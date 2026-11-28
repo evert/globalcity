@@ -89,6 +89,7 @@ const refPlayer: BuildPlayer = {
   railLinked: false,
   countMilestone: (b) => countMilestoneIn(ref, [chunkKey(CX, CY)], b),
   countCustom: (k) => countCustomIn(ref, [chunkKey(CX, CY)], k),
+  sciencePool: Infinity,
 };
 
 // ---- the client's way ----

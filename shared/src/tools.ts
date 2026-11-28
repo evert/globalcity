@@ -381,4 +381,6 @@ export interface CustomBuilding {
   kind: string;
   x: number;
   y: number;
+  /** a university's research funding (science.ts FUNDING_LEVELS); absent = 1 */
+  funding?: number;
 }

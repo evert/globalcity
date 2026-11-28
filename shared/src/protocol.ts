@@ -1,5 +1,6 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { ToolId } from './tools.ts';
+import type { ScienceInfo } from './science.ts';
 import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
@@ -219,6 +220,9 @@ export interface QueryInfo {
   zoneKind?: 'res' | 'com' | 'ind';
   /** height above sea level in metres (below zero: under the sea; from the world's elevation map) */
   elev?: number;
+  /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
+   *  (0 without power) and what the funding costs a game year */
+  research?: { funding: number; perHour: number; costPerYear: number };
 }
 
 // ---------- client -> server (JSON) ----------
@@ -231,6 +235,7 @@ export type ClientMsg =
   /** seq: the client's counter for this build; when present the server answers with 'built' (absent on old clients) */
   | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number }
   | { t: 'query'; x: number; y: number }
+  | { t: 'fund'; x: number; y: number; funding: number } // set the research funding of my university covering (x, y)
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on
   | { t: 'rename'; name: string }
   | { t: 'renameCity'; name: string }
@@ -264,6 +269,7 @@ export type ServerMsg =
   | { t: 'time'; time: GameTime; online: number }
   | { t: 'freeSpot'; cx: number | null; cy: number | null }
   | { t: 'query'; info: QueryInfo }
+  | ({ t: 'science' } & ScienceInfo) // the world's shared research (on welcome, every half minute, at a breakthrough)
   | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; at?: { x: number; y: number }; big?: boolean } // `at`: clickable, fly there; `big`: news to notice (a disaster), shown larger and longer
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver

@@ -164,6 +164,10 @@ import {
   CHRISTMAS_TREE_RANGE,
   CUSTOMCENTRE,
   UPKEEP_UNIVERSITY,
+  RESEARCH_COST,
+  scienceAt,
+  TECHS,
+  type TechDef,
   UNIVERSITY_RANGE,
   UNIVERSITY_POLICE_FACTOR,
   UNIVERSITY_IND_BOOST,
@@ -252,6 +256,8 @@ export interface TickResult {
   toasts: SimToast[];
   /** chunks released this tick because their owner abandoned the city */
   unclaimed: { cx: number; cy: number }[];
+  /** technologies the world's research reached this tick (science.ts) */
+  breakthroughs: TechDef[];
 }
 
 export interface SimOptions {
@@ -548,8 +554,21 @@ export class Sim {
     this.prof.clear();
   }
 
+  /** science made this tick, and by how many universities */
+  private scienceTick = 0;
+  private scienceUnis = 0;
+  private lastScienceAt = 0;
+  /** the pool when breakthroughs were last looked for (-1: not yet) */
+  private sciencePoolSeen = -1;
+  /** the world's research rate, science per real hour (smoothed over several minutes), and the universities making it */
+  sciencePerHour = 0;
+  scienceUniversities = 0;
+
   tick(): TickResult {
     this.tickCount++;
+    if (this.sciencePoolSeen < 0) this.sciencePoolSeen = this.players.science; // a loaded save's techs are no news
+    this.scienceTick = 0;
+    this.scienceUnis = 0;
     this.profMark = performance.now();
     if (ALL_ONLINE) {
       const now = Date.now();
@@ -695,7 +714,17 @@ export class Sim {
     this.shipping.setPorts([...this.seaportsNext, ...keep].sort((a, b) => a.y - b.y || a.x - b.x));
     this.seaportsNext = [];
     this.shipping.step();
-    return { time: { ...t }, disasters, claimsChanged, toasts: this.toasts, unclaimed };
+    // research: the rate (a slow average, so one tick's frozen cities don't swing the estimate) and breakthroughs
+    const nowMs = Date.now();
+    if (this.lastScienceAt > 0) {
+      const inst = (this.scienceTick / Math.max(1, nowMs - this.lastScienceAt)) * 3_600_000;
+      this.sciencePerHour = this.sciencePerHour === 0 ? inst : this.sciencePerHour + (inst - this.sciencePerHour) * 0.02;
+    }
+    this.lastScienceAt = nowMs;
+    this.scienceUniversities = this.scienceUnis;
+    const breakthroughs = TECHS.filter((tech) => this.sciencePoolSeen < tech.cost && this.players.science >= tech.cost);
+    this.sciencePoolSeen = this.players.science;
+    return { time: { ...t }, disasters, claimsChanged, toasts: this.toasts, unclaimed, breakthroughs };
   }
 
   /**
@@ -1212,11 +1241,20 @@ export class Sim {
         const mb = id === CUSTOMCENTRE ? this.world.buildings.at(x, y)?.kind : milestoneForCentre(id);
         if (mb && mb in c.built) c.built[mb]++;
         if (mb === 'university') {
-          c.upkeep.services += UPKEEP_UNIVERSITY;
+          const funding = this.world.buildings.at(x, y)?.funding ?? 1;
+          c.upkeep.services += UPKEEP_UNIVERSITY + RESEARCH_COST * funding;
           if (powered) {
             c.university++;
             this.nextUniversities.push(i);
             this.nextUniCities.add(p.id);
+            // research: into the world's pool, credited to this mayor
+            const s = scienceAt(funding);
+            if (s > 0) {
+              this.players.science += s;
+              p.science = (p.science ?? 0) + s;
+              this.scienceTick += s;
+              this.scienceUnis++;
+            }
           }
         }
         if (mb === 'christmastree' && powered) this.nextXmasTrees.push(i);

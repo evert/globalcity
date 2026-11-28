@@ -49,6 +49,7 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
+import { TECHS, FUNDING_LEVELS, techFor, isResearched, estimateText, type TechDef } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -240,6 +241,9 @@ export class UI {
   private milestones!: HTMLElement;
   private msRows!: HTMLElement;
   private msBtn!: HTMLButtonElement;
+  private researchBtn!: HTMLButtonElement;
+  private research!: HTMLElement;
+  private researchBody!: HTMLElement;
   /** the World panel: tabs for the world stats, the top cities and the monuments */
   private leaderboard!: HTMLElement;
   private lbRows!: HTMLElement;
@@ -292,6 +296,7 @@ export class UI {
     this.buildAbout();
     this.buildLeaderboard();
     this.buildMilestones();
+    this.buildResearch();
     this.buildOverlayBar();
     this.buildLifeline();
     this.buildMonument();
@@ -335,6 +340,12 @@ export class UI {
     this.worldBtn.onclick = () => this.toggleWorld();
     this.msBtn = el('button', { class: 'btn', id: 'msBtn', title: 'Milestones: special buildings your city unlocks as it grows' }, '🏛 Milestones');
     this.msBtn.onclick = () => this.toggleMilestones();
+    this.researchBtn = el(
+      'button',
+      { class: 'btn', id: 'researchBtn', title: "Research: the world's universities unlock new power plants together" },
+      '🔬 Research',
+    );
+    this.researchBtn.onclick = () => this.toggleResearch();
     this.budgetBtn = el('button', { class: 'btn hidden', id: 'budgetBtn', title: 'Budget: what your city earns and pays' }, '💰 Budget');
     this.budgetBtn.onclick = () => this.toggleBudget();
     this.lifelineBtn = el(
@@ -399,6 +410,7 @@ export class UI {
       this.cityBtn,
       this.worldBtn,
       this.msBtn,
+      this.researchBtn,
       this.budgetBtn,
       this.lifelineBtn,
       this.abandonBtn,
@@ -540,7 +552,22 @@ export class UI {
   }
 
   private toolUnlocked(id: ToolId): boolean {
-    return !isMilestoneTool(id) || (this.state.stats?.unlocked?.includes(id) ?? false);
+    return (!isMilestoneTool(id) || (this.state.stats?.unlocked?.includes(id) ?? false)) && this.researched(id);
+  }
+  /** Has the world researched what this tool needs? (Until the server says, yes.) */
+  private researched(id: ToolId): boolean {
+    return isResearched(id, this.state.science?.pool ?? Infinity);
+  }
+  /** "🔬 37%" and a sentence with the estimate, for a tool waiting on research. */
+  private researchLock(id: ToolId): { label: string; text: string } {
+    const t = techFor(id)!,
+      sci = this.state.science;
+    const pct = sci ? Math.floor(Math.min(99, (sci.pool / t.cost) * 100)) : 0;
+    const est = sci ? estimateText(t.cost, sci) : 'unknown';
+    return {
+      label: `🔬 ${pct}%`,
+      text: `needs ${t.name.toLowerCase()} (${t.year}), which the world's universities are researching together: ${pct}% done, ${est === 'researched' ? 'ready' : est} (see 🔬 Research)`,
+    };
   }
 
   /** Group members share one button once two or more are unlocked; otherwise they sit in the bar as before. */
@@ -957,6 +984,10 @@ export class UI {
 
   // ---------- binding ----------
   private bind(): void {
+    this.state.on('science', () => {
+      this.refreshTools();
+      this.refreshResearch();
+    });
     this.state.on('stats', () => {
       this.refreshStats();
       this.refreshTools();
@@ -1138,7 +1169,19 @@ export class UI {
           : `Grand Central — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). Click your east-west rail line: the track runs through the station. ${GRAND_CENTRAL.benefits.slice(0, 2).join('. ')}.`;
         continue;
       }
-      if (!isMilestoneTool(id)) continue;
+      if (!isMilestoneTool(id)) {
+        // a plain tool that needs research (the nuclear plant): locked until the world has it
+        if (techFor(id)) {
+          const ready = this.researched(id);
+          btn.classList.toggle('locked', !ready);
+          const cost = btn.querySelector('.cost');
+          if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
+          btn.title = ready
+            ? `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()})${TOOLS[id].tradeoff ? `. ${TOOLS[id].tradeoff}` : ''}`
+            : `${TOOLS[id].name}: ${this.researchLock(id).text}.`;
+        }
+        continue;
+      }
       // Milestone buildings: show what is unlocked plus only the next one, so the toolbar never fills with
       // locked choices. A per-city limit (city hall) shows as "Built" once reached. A seasonal building (the
       // Christmas tree) is no milestone: it only appears in its season, locked until the city is big enough.
@@ -1146,16 +1189,19 @@ export class UI {
       const unlocked = st?.unlocked?.includes(id) ?? false;
       const atMax = unlocked && m.max !== undefined && (st?.built?.[id] ?? 0) >= m.max;
       const shown = isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0)?.building === id;
+      const waiting = techFor(id) && !this.researched(id) ? this.researchLock(id) : null;
       btn.classList.toggle('hidden', !shown);
-      btn.classList.toggle('locked', !unlocked);
+      btn.classList.toggle('locked', !unlocked || !!waiting);
       btn.classList.toggle('built', atMax);
       const cost = btn.querySelector('.cost');
-      if (cost) cost.textContent = !unlocked ? `🔒 ${fmtCompact(m.pop)} pop` : atMax ? 'Built' : priceLabel(id);
+      if (cost) cost.textContent = !unlocked ? `🔒 ${fmtCompact(m.pop)} pop` : waiting ? waiting.label : atMax ? 'Built' : priceLabel(id);
       btn.title = !unlocked
-        ? `${m.name}: unlocks at ${m.pop.toLocaleString('en-US')} people. ${m.benefits.join('. ')}.`
-        : atMax
-          ? `${m.name}: your city already has one (one per city). It can be rebuilt if it is destroyed.`
-          : `${m.name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
+        ? `${m.name}: unlocks at ${m.pop.toLocaleString('en-US')} people${waiting ? `, and ${waiting.text}` : ''}. ${m.benefits.join('. ')}.`
+        : waiting
+          ? `${m.name}: ${waiting.text}.`
+          : atMax
+            ? `${m.name}: your city already has one (one per city). It can be rebuilt if it is destroyed.`
+            : `${m.name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
     }
     this.layoutToolGroups();
   }
@@ -1714,6 +1760,100 @@ export class UI {
   }
 
   // ---------- milestones ----------
+  private buildResearch(): void {
+    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    close.onclick = () => this.hide(this.research);
+    this.researchBody = el('div', { class: 'ms-rows' });
+    this.research = el(
+      'div',
+      { id: 'research', class: 'panel card hidden' },
+      close,
+      el('h2', { text: '🔬 Research' }),
+      el('p', {
+        class: 'muted',
+        text: 'Every university makes science, more with more funding (click one to set it). It all goes into one pool for the whole world, which unlocks new power plants in the order history found them, for every mayor at once. Their population milestones still apply.',
+      }),
+      this.researchBody,
+    );
+    this.root.append(this.research);
+  }
+  toggleResearch(): void {
+    if (!this.research.classList.contains('hidden')) {
+      this.hide(this.research);
+      return;
+    }
+    this.hide(this.about);
+    this.hide(this.leaderboard);
+    this.hide(this.budgetPanel);
+    this.hide(this.milestones);
+    this.research.classList.remove('hidden');
+    this.refreshResearch();
+  }
+  private refreshResearch(): void {
+    if (!this.research || this.research.classList.contains('hidden')) return;
+    const sci = this.state.science;
+    if (!sci) {
+      this.researchBody.replaceChildren(el('p', { class: 'muted', text: 'Waiting for the server…' }));
+      return;
+    }
+    const n = (v: number): string => Math.round(v).toLocaleString('en-US');
+    const summary = el('div', {
+      class: 'rs-summary',
+      text: `${n(sci.pool)} science so far · ${n(sci.perHour)} an hour from ${sci.universities} funded universit${sci.universities === 1 ? 'y' : 'ies'} in cities being played`,
+    });
+    const next = TECHS.find((t) => sci.pool < t.cost);
+    const row = (t: TechDef): HTMLElement => {
+      const done = sci.pool >= t.cost;
+      const prev = TECHS[TECHS.indexOf(t) - 1]?.cost ?? 0;
+      const pct = done ? 100 : Math.max(0, Math.min(100, ((sci.pool - prev) / (t.cost - prev)) * 100));
+      const icon = el('canvas', { class: 'ms-icon' });
+      this.icons.paint(icon, t.tools[0], 72);
+      const status = done
+        ? el('div', { class: 'ms-status ready', text: 'Researched: every city can build it once it reaches its milestone' })
+        : el(
+            'div',
+            { class: 'ms-progress' },
+            el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill', style: `width:${pct.toFixed(1)}%` })),
+            el('span', {
+              class: 'ms-status locked',
+              text:
+                t === next
+                  ? `${n(t.cost - sci.pool)} to go: ${estimateText(t.cost, sci)}`
+                  : `after ${TECHS[TECHS.indexOf(t) - 1].name.toLowerCase()}: ${estimateText(t.cost, sci)} at today's rate`,
+            }),
+          );
+      return el(
+        'div',
+        { class: `ms-row ${done ? 'ready' : 'locked'}` },
+        icon,
+        el(
+          'div',
+          { class: 'ms-body' },
+          el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip', text: `${n(t.cost)} science` })),
+          el('div', { class: 'muted', text: t.first }),
+          el('div', { class: 'ms-meta', text: `Unlocks: ${t.tools.map((id) => TOOLS[id].name).join(', ')}` }),
+          status,
+        ),
+      );
+    };
+    const me = this.state.me?.id;
+    const top = sci.top.length
+      ? el(
+          'ol',
+          { class: 'rs-top' },
+          ...sci.top.map((c) =>
+            el(
+              'li',
+              { class: c.id === me ? 'me' : '' },
+              el('span', { text: `${c.name}${c.cityName ? ` — ${c.cityName}` : ''}` }),
+              el('b', { text: `${n(c.science)} (${Math.round((c.science / Math.max(1, sci.pool)) * 100)}%)` }),
+            ),
+          ),
+        )
+      : el('p', { class: 'muted', text: 'Nobody yet: a university comes at 200,000 people.' });
+    this.researchBody.replaceChildren(summary, ...TECHS.map(row), el('h3', { text: 'Top contributors' }), top);
+  }
+
   private buildMilestones(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.hide(this.milestones);
@@ -1736,6 +1876,7 @@ export class UI {
     this.hide(this.about);
     this.hide(this.leaderboard);
     this.hide(this.budgetPanel);
+    this.hide(this.research);
     this.milestones.classList.remove('hidden');
     this.refreshMilestones();
   }
@@ -2293,6 +2434,7 @@ export class UI {
           ]
         : []),
       ...this.weatherRow(info.x, info.y),
+      ...this.researchRows(info),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -2304,6 +2446,33 @@ export class UI {
       q.append(el('div', { class: 'qrow qactions' }, rename));
     }
     this.placeQuery();
+  }
+
+  /** A university: the science it makes, and (for its own mayor) the funding to choose from. */
+  private researchRows(info: QueryInfo): HTMLElement[] {
+    const r = info.research;
+    if (!r) return [];
+    const rows: HTMLElement[] = [
+      el('div', {
+        class: 'qrow',
+        text: info.powered ? `🔬 ${r.perHour.toLocaleString('en-US')} science an hour for the world` : '🔬 No science without power',
+      }),
+    ];
+    if (info.owner?.id !== this.state.me?.id) return rows;
+    const buttons = FUNDING_LEVELS.map((f) => {
+      const b = el('button', { class: `btn small${f === r.funding ? ' active' : ''}`, type: 'button', 'aria-pressed': String(f === r.funding) }, `${f * 100}%`);
+      b.onclick = () => this.net.send({ t: 'fund', x: info.x, y: info.y, funding: f });
+      return b;
+    });
+    rows.push(
+      el('div', { class: 'qrow' }, 'Research funding:'),
+      el('div', { class: 'qrow qactions rs-funding' }, ...buttons),
+      el('div', {
+        class: 'qrow muted',
+        text: r.funding > 0 ? `${fmtMoney(r.costPerYear)} a year on top of upkeep` : 'No research: the university still teaches',
+      }),
+    );
+    return rows;
   }
 
   /** The weather at a tile right now, in words: sky, rain or snow, temperature. */

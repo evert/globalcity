@@ -55,6 +55,8 @@ import { config } from './config.ts';
 
 export interface PlayerRecord {
   id: string;
+  /** science this mayor's universities have put into the world's pool (science.ts) */
+  science?: number;
   /** highest displayed population reached; milestones are earned from it */
   peakPop?: number;
   /** milestone buildings the city already had before milestones existed (unlocked without reaching the milestone) */
@@ -158,6 +160,8 @@ export interface StateFile {
   popHistory?: [number, number][];
   /** the climate model's state and its yearly warming history; absent in older saves */
   climate?: ClimateState;
+  /** the world's research pool: all science ever produced (science.ts); absent in older saves */
+  science?: number;
   climateHistory?: [number, number][];
   /** Older saves: released plots that were still crumbling. Nothing decays any more; ignored on load. */
   ruins?: string[];
@@ -283,6 +287,8 @@ export class Players {
   popHistory: [number, number][] = [];
   /** the world's climate (shared/src/climate.ts), stepped once a game year, and its warming once a year */
   climate: ClimateState = startClimate();
+  /** the world's research pool: all science ever produced (science.ts) */
+  science = 0;
   climateHistory: [number, number][] = [];
   /** state changed since last save */
   dirty = false;
@@ -680,12 +686,14 @@ export class Players {
       popHistory: this.popHistory,
       climate: this.climate,
       climateHistory: this.climateHistory,
+      science: this.science,
     };
   }
 
   /** Load a state file; players saved by older versions get the new fields (cityName derived from their first chunk, lastSeen = now). */
   load(state: StateFile): void {
     this.time = { step: 0, ...state.time };
+    this.science = Number.isFinite(state.science) && state.science! > 0 ? state.science! : 0;
     if (state.climate && Number.isFinite(state.climate.co2) && Number.isFinite(state.climate.temp))
       this.climate = {
         co2: state.climate.co2,

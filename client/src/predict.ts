@@ -36,6 +36,8 @@ export interface PredictCustoms {
 export interface PredictState {
   readonly funds: number;
   readonly stats: PlayerStats | null;
+  /** the world's research (absent: not known yet) */
+  readonly science?: { pool: number } | null;
   ownsChunk(cx: number, cy: number): boolean;
   myChunks(): readonly { cx: number; cy: number }[];
 }
@@ -188,6 +190,8 @@ export class Predictor {
       railLinked: unlocked.includes('grandcentral'),
       countMilestone: (b) => countMilestoneIn(world, mine(), b),
       countCustom: (kind) => countCustomIn(world, mine(), kind),
+      // research is the world's; before the server has said, don't predict a refusal it may not make
+      sciencePool: state.science?.pool ?? Infinity,
     };
   }
 }

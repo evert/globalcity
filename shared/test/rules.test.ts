@@ -142,6 +142,7 @@ describe('build rules', () => {
     railLinked: false,
     countMilestone: () => 0,
     countCustom: () => 0,
+    sciencePool: Infinity,
   });
   const rng = (): number => 0;
 

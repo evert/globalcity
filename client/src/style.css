@@ -1012,6 +1012,39 @@ a {
   border-color: #3f9a55;
 }
 
+#research {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+}
+#research .ms-rows {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+.rs-summary {
+  font-weight: 600;
+}
+.rs-top {
+  margin: 0;
+  padding-left: 22px;
+}
+.rs-top li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rs-top li.me {
+  color: #ffd27a;
+}
+.rs-funding .btn.active {
+  background: #2e5b8a;
+  border-color: #6fa8e0;
+}
+
 #milestones {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 80px);

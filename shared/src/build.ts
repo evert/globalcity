@@ -2,6 +2,7 @@
 // Pure tile logic behind small interfaces, so the server applies it to the world and the client can run the
 // same rules on its copy of the map to show a build straight away (a prediction the server then confirms).
 
+import { isResearched, techFor } from './science.ts';
 import {
   LOMASK,
   ZONEBIT,
@@ -135,6 +136,8 @@ export interface BuildPlayer {
   countMilestone(b: string): number;
   /** how many custom-layer buildings of `kind` stand in their plots */
   countCustom(kind: string): number;
+  /** the world's research pool (science.ts): technologies unlock buildings for everyone */
+  readonly sciencePool: number;
 }
 
 /** Random integer 0..n inclusive (rubble variants, fountains). */
@@ -390,6 +393,12 @@ export function applyBuildRules(
     if (!p.unlocked().includes(toolId)) return fail(`The ${milestoneLower(m)} unlocks at ${m.pop.toLocaleString('en-US')} people`);
     if (!p.inSeason(toolId)) return fail(`The ${milestoneLower(m)} can only be built in ${m.seasonName}`, 'info');
     if (m.max !== undefined && p.countMilestone(toolId) >= m.max) return fail(`Your city already has a ${milestoneLower(m)} (one per city)`);
+  }
+
+  // Research: some buildings need a technology the whole world researches first (science.ts).
+  if (!opts.ignoreMilestones && !isResearched(toolId, p.sciencePool)) {
+    const t = techFor(toolId)!;
+    return fail(`${TOOLS[toolId].name}s need ${t.name.toLowerCase()} (${t.year}), which the world hasn't researched yet: see Research`, 'info');
   }
 
   // Grand Central: unlocked by the first rail link to another mayor's city; one per city.

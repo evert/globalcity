@@ -19,6 +19,7 @@ async function city(c: TestClient, near: SiteName, w: number, h: number): Promis
   const s = await settle(c, [at(near), at('inland'), at('east')], w, h, { x0: 2, x1: 61 - w, y0: 2, y1: 61 - h });
   await sleep(300);
   c.sendRaw({ t: 'devFunds', amount: 200000 });
+  c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
   await sleep(200);
   return { X: s.x, Y: s.y };
 }

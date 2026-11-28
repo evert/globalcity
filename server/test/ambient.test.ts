@@ -110,6 +110,7 @@ describe('ambient', () => {
     expect(site, `a free chunk with a ${RW}x${RH} land rectangle`).not.toBeNull();
     await A.claim(site!.cx, site!.cy);
     A.sendRaw({ t: 'devFunds', amount: 200_000 });
+    A.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
     A.sendRaw({ t: 'devPeak', pop: 1_100_000 }); // seaport/airport are milestone buildings
     await waitFor(() => (A.stats?.funds ?? 0) > 100_000, 'devFunds');
 

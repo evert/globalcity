@@ -26,6 +26,7 @@ describe('power from the weather', () => {
     X = s.x;
     Y = s.y;
     c.sendRaw({ t: 'devFunds', amount: 200000 });
+    c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
     c.sendRaw({ t: 'devPeak', pop: 160000 }); // wind farm 150,000, solar farm 120,000
     await ticks(2);
     await c.build('residential', X + 15, Y + 2); // a zone, so the city is simulated
