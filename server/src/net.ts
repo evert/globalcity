@@ -997,6 +997,18 @@ export class Net {
     });
   }
 
+  /** Send these chunks whole again to every socket watching them (the season froze or thawed their water). */
+  resendChunks(chunks: Set<ChunkIndex>): void {
+    for (const c of this.clients) {
+      if (!c.player || c.ws.readyState !== WebSocket.OPEN) continue;
+      for (const ci of c.subs) {
+        if (!chunks.has(ci)) continue;
+        const { cx, cy } = chunkCoords(ci);
+        c.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy)));
+      }
+    }
+  }
+
   /** Send pending tile updates to each socket, filtered to its subscribed chunks, then its pending build acks. */
   flushTiles(): void {
     const pending = this.world.pending;

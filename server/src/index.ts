@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { TICK_MS, DEFAULT_PORT, WORLD_W, WORLD_H, CHUNKS_X, CHUNKS_Y, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld } from '@globalcity/shared';
 import { bootWorld } from './world.ts';
-import { Players } from './players.ts';
+import { Players, seasonMonth } from './players.ts';
 import { Places } from './places.ts';
 import { Persist } from './persist.ts';
 import { Sim, type SimOptions } from './sim.ts';
@@ -75,8 +75,15 @@ log(
   `State: ${hadState ? `${players.players.size} players, ${players.claims.size} claims` : 'fresh'}; ${chunksLoaded} saved chunk(s); clock ${players.time.year}-${String(players.time.month + 1).padStart(2, '0')}`,
 );
 
-const worldId = worldInfo.generatedAt !== undefined ? String(worldInfo.generatedAt) : 'fallback';
-const mapTiles = timed('Map tiles', () => new MapTiles(world, worldId));
+// seasonal ice (ice.bin): the water freezes and thaws with the real month (or SEASON_MONTH)
+if (world.loadIce(path.join(worldDir, 'ice.bin'))) {
+  const n = timed('Seasonal ice', () => world.applyIceMonth(seasonMonth()).size);
+  log(`Seasonal ice: month ${seasonMonth() + 1}, ${n} chunk(s) differ from the generated ice`);
+} else warn(`${path.join(worldDir, 'ice.bin')} not found: the ice stays as generated all year (regenerate the world)`);
+/** Names the landscape for the map images: the generated world, and the month of its ice. */
+const mapWorldId = (): string =>
+  (worldInfo.generatedAt !== undefined ? String(worldInfo.generatedAt) : 'fallback') + (world.iceMonths ? `|ice${world.iceMonth + 1}` : '');
+const mapTiles = timed('Map tiles', () => new MapTiles(world, mapWorldId()));
 // which disasters can strike where (a byte per chunk) and the elevation of every tile, from the world generator
 const hazards = (() => {
   const f = path.join(worldDir, 'hazards.bin');
@@ -145,6 +152,7 @@ const tickTimer = setInterval(() => {
   const t = performance.now();
   const result = sim.tick();
   net.afterTick(result);
+  if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
   const dt = performance.now() - t;
   if (dt > tickMs / 2) warn(`Slow tick #${sim.tickCount}: ${dt.toFixed(0)} ms`);
   tickSum += dt;
@@ -157,6 +165,16 @@ const tickTimer = setInterval(() => {
 const flushTimer = setInterval(() => net.flushTiles(), TILE_FLUSH_MS);
 // oxlint-disable-next-line no-unused-vars -- never cleared in shutdown(), unlike the other timers (left as is in the oxc PR)
 const mapTimer = setInterval(() => mapTiles.refresh(), MAP_REFRESH_MS);
+
+/** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
+function newIceMonth(): void {
+  const t = performance.now();
+  const chunks = world.applyIceMonth(seasonMonth());
+  mapTiles.rebuildAll(mapWorldId());
+  sim.shipping.refreshWater(world);
+  net.resendChunks(chunks);
+  log(`Seasonal ice: month ${seasonMonth() + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
+}
 
 let shuttingDown = false;
 function shutdown(signal: string): void {

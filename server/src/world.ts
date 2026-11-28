@@ -28,6 +28,8 @@ import {
   isHouse,
   BASE_WATER,
   BASE_TREES,
+  BASE_FROZEN,
+  ICE_BLOCK,
   Biome,
   baseIsFrozen,
   baseIsForest,
@@ -46,8 +48,14 @@ const zoneLike = (v: number): boolean => isZoneTile(v) || isHouse(v);
 
 export class World {
   readonly tiles = new Uint32Array(WORLD_W * WORLD_H);
-  /** The generated landscape (base.bin, see shared/terrain.ts): biome, forest, water, frozen. Never changes. */
+  /** The generated landscape (base.bin, see shared/terrain.ts): biome, forest, water, frozen. Never changes, but
+   *  for the frozen bit of water with seasonal ice (iceMonths): that one is this month's (applyIceMonth). */
   base: Uint8Array = new Uint8Array(WORLD_W * WORLD_H);
+  /** Seasonal ice (ice.bin): a 12-month frozen mask per ICE_BLOCK x ICE_BLOCK tiles, or null (the frozen bit then
+   *  stays as generated: ice for half the year or more). */
+  iceMonths: Uint16Array | null = null;
+  /** the month (0 = January) the water's frozen bits are for; -1 before applyIceMonth */
+  iceMonth = -1;
   /** custom-building layer (non-square buildings drawn as images) */
   readonly buildings = new Buildings();
   /** Chunks modified since the last save (only ever-edited chunks get a file). */
@@ -160,7 +168,59 @@ export class World {
     return out;
   }
 
-  /** Water here is ice for at least half of the year: ships can't cross it and it isn't open water for ports or offshore wind. */
+  /** Read ice.bin (seasonal ice); false when there is none. A file of the wrong size stops the server. */
+  loadIce(file: string): boolean {
+    if (!fs.existsSync(file)) return false;
+    const buf = fs.readFileSync(file);
+    const n = (WORLD_W / ICE_BLOCK) * (WORLD_H / ICE_BLOCK);
+    if (buf.length !== n * 2) throw new Error(`${file} has ${buf.length} bytes, expected ${n * 2} (a Uint16 per ${ICE_BLOCK}x${ICE_BLOCK} tiles)`);
+    this.iceMonths = new Uint16Array(n);
+    for (let i = 0; i < n; i++) this.iceMonths[i] = buf.readUInt16LE(i * 2);
+    return true;
+  }
+
+  /**
+   * Freeze and thaw the water for month `m` (0 = January) from iceMonths: the frozen bits in `base`, then the looks
+   * of the tiles that changed and their neighbours (the borders between ice and open water). Tiles change only in
+   * memory: nothing is saved (looks never are) or queued; the caller re-sends the chunks to whoever watches them.
+   * Returns the chunks that changed.
+   */
+  applyIceMonth(m: number): Set<ChunkIndex> {
+    const touched = new Set<ChunkIndex>();
+    const ice = this.iceMonths;
+    this.iceMonth = m;
+    if (!ice) return touched;
+    const b = this.base,
+      BW = WORLD_W / ICE_BLOCK;
+    const changed: number[] = [];
+    for (let by = 0; by < WORLD_H / ICE_BLOCK; by++)
+      for (let bx = 0; bx < BW; bx++) {
+        const want = ((ice[by * BW + bx] >> m) & 1) === 1;
+        for (let dy = 0; dy < ICE_BLOCK; dy++) {
+          const row = (by * ICE_BLOCK + dy) * WORLD_W + bx * ICE_BLOCK;
+          for (let dx = 0; dx < ICE_BLOCK; dx++) {
+            const i = row + dx;
+            if (!(b[i] & BASE_WATER) || ((b[i] & BASE_FROZEN) !== 0) === want) continue;
+            b[i] ^= BASE_FROZEN;
+            changed.push(i);
+          }
+        }
+      }
+    for (const i of changed) {
+      const x = i % WORLD_W,
+        y = (i - x) / WORLD_W;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(WORLD_H - 1, y + 1); yy++)
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(WORLD_W - 1, x + 1); xx++) {
+          const j = yy * WORLD_W + xx;
+          this.tiles[j] = this.withLook(xx, yy, this.tiles[j]);
+        }
+      touched.add(chunkIndex(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
+    }
+    return touched;
+  }
+
+  /** Water here is frozen (this month, with seasonal ice; otherwise ice for at least half of the year): ships can't
+   *  cross it and it isn't open water for ports or offshore wind. */
   frozen(x: number, y: number): boolean {
     return baseIsFrozen(this.base[y * WORLD_W + x]);
   }

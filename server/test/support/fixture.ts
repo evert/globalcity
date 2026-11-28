@@ -14,10 +14,11 @@
 // The main continent spans plots 2..9 x 1..6. Its west coast runs down plot column 2 (24 tiles of sea, then a strip of
 // low land that floods); inland it is flat dry dirt (one small grove where the first city goes, so a bulldozer has
 // trees to clear). A lake in plot 8,4 drains south through the desert in a river to the sea. The east continent
-// (plots 11..14 x 2..6) faces it across a channel, so ships and planes have somewhere far to go.
+// (plots 11..14 x 2..6) faces it across a channel, so ships and planes have somewhere far to go. A winter lake in
+// plot 14,4 freezes from December to March (ice.bin: the frozen sea is ice all year, all other water never freezes).
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASE_FROZEN, BASE_TREES, BASE_WATER, Biome, CHUNK, Disaster, hazardBit } from '@globalcity/shared';
+import { BASE_FROZEN, BASE_TREES, BASE_WATER, Biome, CHUNK, Disaster, ICE_BLOCK, hazardBit } from '@globalcity/shared';
 
 export const FIXTURE_W = 1024,
   FIXTURE_H = 512;
@@ -42,6 +43,13 @@ const plots = (cx0: number, cy0: number, cx1: number, cy1: number): Rect => [cx0
 
 const WEST_COAST = 2 * CHUNK + 24; // the main continent's west shore: plot column 2 has 24 columns of sea, 40 of land
 const FAR_COAST = 11 * CHUNK + 20; // the east continent's west shore
+/** a 32 x 24 lake in plot 14,4, frozen December to March (block-aligned, see ICE_MONTHS) */
+const WINTER_LAKE: Rect = [P(14, 4)[0] + 16, P(14, 4)[1] + 16, P(14, 4)[0] + 48, P(14, 4)[1] + 40];
+/** Seasonal ice (ice.bin): month masks over tile rectangles, painted in order onto no ice anywhere. */
+const ICE_MONTHS: { what: string; rect: Rect; mask: number }[] = [
+  { what: 'frozen sea: all year', rect: plots(0, 0, CX - 1, 0), mask: 0xfff },
+  { what: 'winter lake: December to March', rect: WINTER_LAKE, mask: (1 << 11) | (1 << 0) | (1 << 1) | (1 << 2) },
+];
 
 const PAINT: Paint[] = [
   { what: 'open sea', rect: [0, 0, FIXTURE_W, FIXTURE_H], water: true, frozen: false, biome: Biome.Temperate, trees: false, elev: -80 },
@@ -58,6 +66,7 @@ const PAINT: Paint[] = [
   { what: 'east continent', rect: [FAR_COAST, 2 * CHUNK, 15 * CHUNK, 7 * CHUNK], water: false, elev: 80 },
   { what: 'boreal woods', rect: plots(12, 2, 14, 2), biome: Biome.Boreal, trees: true, elev: 200 },
   { what: 'steppe', rect: plots(13, 5, 14, 6), biome: Biome.Steppe, elev: 300 },
+  { what: 'winter lake', rect: WINTER_LAKE, water: true, frozen: false, elev: 70 },
 ];
 
 /** Which disasters can strike where (whole plots, inclusive). */
@@ -95,6 +104,7 @@ export const SITES = {
   river: { cx: 8, cy: 5, about: 'a 4-wide river running south through the desert to the sea' },
   forest: { cx: 6, cy: 2, about: 'all woods (wildfires)' },
   frozen: { cx: 5, cy: 0, about: 'frozen sea' },
+  winterLake: { cx: 14, cy: 4, about: 'a 32 x 24 lake 16 tiles in from the plot corner, frozen from December to March' },
   snow: { cx: 5, cy: 1, about: 'glacier: snow biome land (blizzards)' },
   desert: { cx: 6, cy: 5, about: 'sand: desert biome land' },
   island: {
@@ -125,6 +135,8 @@ export interface FixtureWorld {
   /** a byte per chunk of hazardBit()s */
   hazards: Uint8Array;
   places: [string, number, number, number, string][];
+  /** a 12-month frozen mask per ICE_BLOCK x ICE_BLOCK tiles (ice.bin) */
+  ice: Uint16Array;
 }
 
 /** Build the fixture world (a few ms). */
@@ -154,7 +166,12 @@ export function buildFixture(): FixtureWorld {
     const [cx0, cy0, cx1, cy1] = h.plots;
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) hazards[cy * CX + cx] |= hazardBit(h.kind);
   }
-  return { w: W, h: H, base, elevation, hazards, places: [...PLACES].sort((a, b) => b[3] - a[3]) };
+  const ice = new Uint16Array((W / ICE_BLOCK) * (H / ICE_BLOCK));
+  for (const r of ICE_MONTHS) {
+    const [x0, y0, x1, y1] = r.rect;
+    for (let by = y0 / ICE_BLOCK; by < y1 / ICE_BLOCK; by++) for (let bx = x0 / ICE_BLOCK; bx < x1 / ICE_BLOCK; bx++) ice[by * (W / ICE_BLOCK) + bx] = r.mask;
+  }
+  return { w: W, h: H, base, elevation, hazards, places: [...PLACES].sort((a, b) => b[3] - a[3]), ice };
 }
 
 /** Land tiles of each chunk, row-major (as the server counts them: what isn't water). */
@@ -171,6 +188,7 @@ export function writeFixture(dir: string, f = buildFixture()): void {
   fs.writeFileSync(path.join(dir, 'base.bin'), f.base);
   fs.writeFileSync(path.join(dir, 'elevation.bin'), new Uint8Array(f.elevation.buffer, f.elevation.byteOffset, f.elevation.byteLength));
   fs.writeFileSync(path.join(dir, 'hazards.bin'), f.hazards);
+  fs.writeFileSync(path.join(dir, 'ice.bin'), new Uint8Array(f.ice.buffer, f.ice.byteOffset, f.ice.byteLength));
   fs.writeFileSync(path.join(dir, 'places.json'), JSON.stringify({ generatedAt: 'fixture', source: 'server/test/support/fixture.ts', places: f.places }));
   fs.writeFileSync(
     path.join(dir, 'base.json'),

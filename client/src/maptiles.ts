@@ -44,6 +44,8 @@ const MAX_INFLIGHT = 6;
 interface Entry {
   img: ImageBitmap;
   ver: number;
+  /** the world (manifest.w) it was drawn for: the landscape can change too (the season's ice) */
+  w: string;
   lastUse: number;
   /** the image with snowy ground where it snows (null: none here), for snow version snowVer */
   snowy?: HTMLCanvasElement | null;
@@ -61,7 +63,7 @@ export class MapTileLayer {
   private lit = new Set<number>();
   private readonly bitmaps = new Map<string, Entry>();
   private readonly inflight = new Set<string>();
-  private queue: { key: string; url: string; ver: number }[] = [];
+  private queue: { key: string; url: string; ver: number; w: string }[] = [];
   private fetchedAt = -Infinity;
   private manifestInflight = false;
   private frame = 0;
@@ -164,8 +166,9 @@ export class MapTileLayer {
     const ver = mapRegionVersion(this.manifest.v, level, rx, ry);
     const e = this.bitmaps.get(key);
     if (e) e.lastUse = this.frame;
-    if ((!e || e.ver !== ver) && !this.inflight.has(key) && !this.queue.some((q) => q.key === key)) {
-      this.queue.push({ key, url: this.url(kind, level, rx, ry, ver), ver });
+    const w = this.manifest.w;
+    if ((!e || e.ver !== ver || e.w !== w) && !this.inflight.has(key) && !this.queue.some((q) => q.key === key)) {
+      this.queue.push({ key, url: this.url(kind, level, rx, ry, ver), ver, w });
       this.pump();
     }
     return e?.img ?? null; // an out-of-date image is still better than nothing while the new one loads
@@ -173,14 +176,14 @@ export class MapTileLayer {
 
   private pump(): void {
     while (this.inflight.size < MAX_INFLIGHT && this.queue.length) {
-      const { key, url, ver } = this.queue.shift()!;
+      const { key, url, ver, w } = this.queue.shift()!;
       this.inflight.add(key);
       fetch(url)
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then((b) => createImageBitmap(b))
         .then((img) => {
           this.bitmaps.get(key)?.img.close();
-          this.bitmaps.set(key, { img, ver, lastUse: this.frame });
+          this.bitmaps.set(key, { img, ver, w, lastUse: this.frame });
           if (key === `day/${mapLevels() - 1}/0/0`) this.onWorldImage(img);
           this.evict();
           this.version++;

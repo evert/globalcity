@@ -20,6 +20,8 @@ import {
   BASE_FROZEN,
   BASE_TREES,
   BASE_BIOME_MASK,
+  ICE_BLOCK,
+  inlandIceMonths,
 } from '@globalcity/shared';
 import { fromFile, type GeoTIFFImage } from 'geotiff';
 import { genPlaces } from './gen-places.js';
@@ -311,7 +313,10 @@ interface IceGrid {
   h: number;
   x0: number;
   y0: number;
+  /** share of all months with ice */
   freq: Float32Array;
+  /** per calendar month (0 = January): share of the years with ice that month */
+  months: Float32Array[];
   south: boolean;
 }
 async function loadSeaIce(south: boolean): Promise<IceGrid> {
@@ -319,6 +324,7 @@ async function loadSeaIce(south: boolean): Promise<IceGrid> {
   let grid: IceGrid | null = null;
   let count: Uint16Array | null = null,
     n = 0;
+  const monthCount: Uint16Array[] = [];
   for (const y of SEAICE_YEARS)
     for (let m = 1; m <= 12; m++) {
       const f = resolve(SEAICE_DIR, `${P}_${y}${String(m).padStart(2, '0')}_extent_v4.0.tif`);
@@ -327,22 +333,38 @@ async function loadSeaIce(south: boolean): Promise<IceGrid> {
       const [band] = (await im.readRasters()) as unknown as Uint8Array[];
       if (!grid) {
         const [x0, y0] = im.getOrigin();
-        grid = { w: im.getWidth(), h: im.getHeight(), x0, y0, freq: new Float32Array(im.getWidth() * im.getHeight()), south };
-        count = new Uint16Array(grid.freq.length);
+        const size = im.getWidth() * im.getHeight();
+        grid = { w: im.getWidth(), h: im.getHeight(), x0, y0, freq: new Float32Array(size), months: [], south };
+        count = new Uint16Array(size);
+        for (let k = 0; k < 12; k++) monthCount.push(new Uint16Array(size));
         for (let i = 0; i < band.length; i++) if (band[i] >= 253) grid.freq[i] = -1; // coast / land
       }
-      for (let i = 0; i < band.length; i++) if (band[i] === 1 || band[i] === 251) count![i]++; // 251: pole hole, always ice
+      for (let i = 0; i < band.length; i++)
+        if (band[i] === 1 || band[i] === 251) {
+          count![i]++; // 251: pole hole, always ice
+          monthCount[m - 1][i]++;
+        }
       n++;
     }
   const g = grid!;
   for (let i = 0; i < g.freq.length; i++) if (g.freq[i] >= 0) g.freq[i] = count![i] / n;
-  // spread ocean values into the coast/land cells, so fjords and inlets next to the coast get a value too
+  for (let k = 0; k < 12; k++) {
+    const f = new Float32Array(g.freq.length);
+    for (let i = 0; i < f.length; i++) f[i] = g.freq[i] >= 0 ? monthCount[k][i] / SEAICE_YEARS.length : -1;
+    g.months.push(spreadIce(g, f));
+  }
+  g.freq = spreadIce(g, g.freq);
+  return g;
+}
+/** Spread ocean values into the coast/land cells (-1), so fjords and inlets next to the coast get a value too. */
+function spreadIce(g: IceGrid, field: Float32Array): Float32Array {
+  let cur = field;
   for (let pass = 0; pass < 6; pass++) {
-    const next = g.freq.slice();
+    const next = cur.slice();
     for (let y = 0; y < g.h; y++)
       for (let x = 0; x < g.w; x++) {
         const i = y * g.w + x;
-        if (g.freq[i] >= 0) continue;
+        if (cur[i] >= 0) continue;
         let s = 0,
           k = 0;
         for (const [dx, dy] of [
@@ -354,7 +376,7 @@ async function loadSeaIce(south: boolean): Promise<IceGrid> {
           const xx = x + dx,
             yy = y + dy;
           if (xx < 0 || yy < 0 || xx >= g.w || yy >= g.h) continue;
-          const v = g.freq[yy * g.w + xx];
+          const v = cur[yy * g.w + xx];
           if (v >= 0) {
             s += v;
             k++;
@@ -362,9 +384,9 @@ async function loadSeaIce(south: boolean): Promise<IceGrid> {
         }
         if (k) next[i] = s / k;
       }
-    g.freq = next;
+    cur = next;
   }
-  return g;
+  return cur;
 }
 // NSIDC polar stereographic (EPSG:3411 north, lon0 -45; EPSG:3412 south, lon0 0), Hughes 1980 ellipsoid, true scale at 70 deg.
 const D2R = Math.PI / 180;
@@ -386,8 +408,9 @@ function polarStereo(lat: number, lon: number, south: boolean): [number, number]
     y = -rho * Math.cos(lam - (south ? -lam0 : lam0));
   return south ? [-x, -y] : [x, y];
 }
-/** Share of the year (0..1) this ocean point is ice, bilinear over the 25 km grid; -1 if unknown. */
-function iceAt(g: IceGrid, lat: number, lon: number): number {
+/** Share of the year (0..1) this ocean point is ice (or of the years it is ice in one month, with `field` one of
+ *  g.months), bilinear over the 25 km grid; -1 if unknown. */
+function iceAt(g: IceGrid, lat: number, lon: number, field = g.freq): number {
   const [x, y] = polarStereo(lat, lon, g.south);
   const fx = (x - g.x0) / 25000 - 0.5,
     fy = (g.y0 - y) / 25000 - 0.5;
@@ -406,7 +429,7 @@ function iceAt(g: IceGrid, lat: number, lon: number): number {
     const xx = ix + dx,
       yy = iy + dy;
     if (xx < 0 || yy < 0 || xx >= g.w || yy >= g.h) continue;
-    const v = g.freq[yy * g.w + xx];
+    const v = field[yy * g.w + xx];
     if (v < 0) continue;
     s += v * w;
     wsum += w;
@@ -474,6 +497,11 @@ async function main() {
   const dryForest = new Uint32Array(CHUNKS_X * CHUNKS_Y),
     coldLand = new Uint32Array(CHUNKS_X * CHUNKS_Y);
   const out = new Uint8Array(W * H);
+  // seasonal ice: a 12-month mask per water tile of the strip, then per ICE_BLOCK x ICE_BLOCK block (a month is
+  // frozen in a block when it is for most of its water tiles)
+  const iceMasks = new Uint16Array((W / ICE_BLOCK) * (H / ICE_BLOCK));
+  const stripMask = new Uint16Array(W * 128),
+    stripWater = new Uint8Array(W * 128);
   const STRIP = 128,
     JIT = 6; // rows per strip, max jitter in tiles
   const kpt = kop.w / W; // source px per tile (both rasters are 1/120 degree)
@@ -481,6 +509,8 @@ async function main() {
   let shownPct = 0; // progress is logged every 10% of the rows
   for (let y0 = 0; y0 < H; y0 += STRIP) {
     const y1 = Math.min(H, y0 + STRIP);
+    stripMask.fill(0);
+    stripWater.fill(0);
     const kr0 = Math.floor((y0 - JIT) * kpt) - 1,
       kr1 = Math.ceil((y1 + JIT) * kpt) + 1;
     const kRows = await readRows(kop, kr0, kr1),
@@ -543,12 +573,24 @@ async function main() {
         }
         if (!isLand) {
           let frozen: boolean;
-          if (k !== 0) frozen = KOPPEN_FROZEN_INLAND.has(k) || ice[i] === 1; // lake or river
-          else if (Math.abs(lat) < 38) frozen = false;
+          let mask = 0;
+          if (k !== 0) {
+            frozen = KOPPEN_FROZEN_INLAND.has(k) || ice[i] === 1; // lake or river
+            mask = ice[i] === 1 ? 0xfff : inlandIceMonths(k, lat);
+          } else if (Math.abs(lat) < 38) frozen = false;
           else {
-            const f = iceAt(lat > 0 ? iceN : iceS, lat, ((x + 0.5) / W) * 360 - 180);
-            frozen = f >= 0 ? f + (fbm(x / 20, y / 20, 4242, 3) - 0.5) * 0.25 >= 0.5 : Math.abs(lat) > 80;
+            const g = lat > 0 ? iceN : iceS,
+              lon = ((x + 0.5) / W) * 360 - 180;
+            const f = iceAt(g, lat, lon);
+            const jitter = (fbm(x / 20, y / 20, 4242, 3) - 0.5) * 0.25;
+            frozen = f >= 0 ? f + jitter >= 0.5 : Math.abs(lat) > 80;
+            for (let m = 0; m < 12; m++) {
+              const fm = iceAt(g, lat, lon, g.months[m]);
+              if (fm >= 0 ? fm + jitter >= 0.5 : Math.abs(lat) > 80) mask |= 1 << m;
+            }
           }
+          stripWater[(y - y0) * W + x] = 1;
+          stripMask[(y - y0) * W + x] = mask;
           out[i] = BASE_WATER | (frozen ? BASE_FROZEN : 0);
           stats[frozen ? 1 : 0]++;
           continue;
@@ -586,6 +628,21 @@ async function main() {
         if (forest) stats[10]++;
       }
     }
+    for (let by = y0 / ICE_BLOCK; by < y1 / ICE_BLOCK; by++)
+      for (let bx = 0; bx < W / ICE_BLOCK; bx++) {
+        let water = 0;
+        const months = new Uint8Array(12);
+        for (let dy = 0; dy < ICE_BLOCK; dy++)
+          for (let dx = 0; dx < ICE_BLOCK; dx++) {
+            const j = (by * ICE_BLOCK + dy - y0) * W + bx * ICE_BLOCK + dx;
+            if (!stripWater[j]) continue;
+            water++;
+            for (let m = 0; m < 12; m++) months[m] += (stripMask[j] >> m) & 1;
+          }
+        let mask = 0;
+        for (let m = 0; m < 12; m++) if (water && months[m] * 2 > water) mask |= 1 << m;
+        iceMasks[by * (W / ICE_BLOCK) + bx] = mask;
+      }
     const pct = Math.floor((y1 / H) * 10) * 10;
     if (pct > shownPct) {
       shownPct = pct;
@@ -699,6 +756,7 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(resolve(OUT, 'elevation.bin'), Buffer.from(elev.buffer));
   writeFileSync(resolve(OUT, 'hazards.bin'), hazards);
+  writeFileSync(resolve(OUT, 'ice.bin'), Buffer.from(iceMasks.buffer));
   writeFileSync(resolve(OUT, 'base.bin'), out);
   writeFileSync(
     resolve(OUT, 'base.json'),
@@ -710,6 +768,7 @@ async function main() {
         layout: 'one byte per tile: bits 0-3 biome (0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow), 0x20 trees, 0x40 frozen, 0x80 water',
         generatedAt: new Date().toISOString(),
         elevation: 'elevation.bin: Int16 little-endian per tile, metres above sea level (negative below), ETOPO 2022 surface',
+        ice: `ice.bin: Uint16 little-endian per ${ICE_BLOCK}x${ICE_BLOCK} tiles (row-major ${W / ICE_BLOCK}x${H / ICE_BLOCK}), bit m set = the water there is frozen in month m (0 = January): NSIDC monthly sea ice, lakes and rivers by climate`,
         hazards: `hazards.bin: one byte per chunk (row-major ${CHUNKS_X}x${CHUNKS_Y}), bit d set = Disaster d possible there (shared/src/disasters.ts)`,
         sources: [land.url, lakes.url, rivers.url, glaciers.url, shelves.url, KOPPEN_URL, TREE_URL, SEAICE_URL, ELEV_URL, PLATES_URL],
       },

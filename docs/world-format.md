@@ -27,10 +27,11 @@ A world is a directory of files. The server plays on the one in `WORLD_DIR` (rel
 | `base.bin`      | `w * h` bytes     | yes      | the landscape, a byte per tile, below                                |
 | `elevation.bin` | `w * h * 2` bytes | no       | Int16 little-endian per tile: metres above sea level, negative below |
 | `hazards.bin`   | `w/64 * h/64`     | no       | a byte per chunk, row-major: bit `d` set = `Disaster` `d` can strike |
+| `ice.bin`       | `w/4 * h/4 * 2`   | no       | seasonal ice: a 12-month frozen mask per 4 x 4 tiles, below          |
 | `places.json`   | any               | no       | populated places, to name cities after                               |
 | `preview.png`   | any               | no       | the generator's preview picture; the game doesn't read it            |
 
-Without `base.bin` the server makes up a noise world (handy for a quick look, not for play). Without
+Without `ice.bin` the ice stays as generated all year. Without `base.bin` the server makes up a noise world (handy for a quick look, not for play). Without
 `elevation.bin` elevation is 0 everywhere (floods then rise anywhere by the water); without `hazards.bin` no
 disasters strike; without `places.json` new cities are called "Settlement cx,cy". A file of the wrong size stops
 the server at boot.
@@ -57,14 +58,23 @@ the server at boot.
 One byte per tile (`shared/src/terrain.ts`). It never changes after generation: the game builds its tiles from it at
 boot, and it decides each tile's look, whether water is frozen, and what grows back on rubble.
 
-| bits   | meaning                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------- |
-| 0-3    | biome: 0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow (ice sheet)           |
-| `0x20` | trees (land only)                                                                        |
-| `0x40` | frozen (water only): ice for half the year or more; ships can't cross it, no ports on it |
-| `0x80` | water                                                                                    |
+| bits   | meaning                                                                                                                                            |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0-3    | biome: 0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow (ice sheet)                                                                     |
+| `0x20` | trees (land only)                                                                                                                                  |
+| `0x40` | frozen (water only): ice for half the year or more (with `ice.bin`, the game sets it to the current month's); ships can't cross it, no ports on it |
+| `0x80` | water                                                                                                                                              |
 
 Water tiles carry the biome of the land next to them, so their shores draw that ground.
+
+### ice.bin
+
+Uint16 little-endian per 4 x 4 tiles (`ICE_BLOCK`), row-major (`w/4` x `h/4`): bit `m` set = the water there is
+frozen in month `m` (0 = January). The server sets the frozen bit of every water tile to the current month's (the real
+UTC month, or `SEASON_MONTH`) at boot and whenever the month turns: ships re-route, seaports on frozen water pause,
+the map and the chunks players watch are drawn again. The generator takes the sea from NSIDC's monthly sea ice extent
+(frozen in a month in at least half of 2015-2024), and lakes and rivers from the climate (`inlandIceMonths`,
+`shared/src/terrain.ts`: from two months in a hot-summer continental climate to all year on an ice sheet).
 
 ### hazards.bin
 

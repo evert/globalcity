@@ -13,7 +13,8 @@ const CELL = 16;
 const PORT_SEARCH_CELLS = 4; // a port uses the nearest water cell within this many cells
 
 export class ShippingPlanner {
-  /** water cells of the coarse grid ships sail on (from the landscape at boot; never changes after) */
+  /** water cells of the coarse grid ships sail on (from the landscape at boot, and again when the sea freezes or
+   *  thaws: refreshWater) */
   readonly water: Uint8Array;
   ports: PortInfo[] = [];
   routes: SeaRoute[] = [];
@@ -34,6 +35,22 @@ export class ShippingPlanner {
     }
     this.water = new Uint8Array(this.gw * this.gh);
     const t0 = performance.now();
+    this.fillWater(world);
+    log(`shipping: water grid ${this.gw}x${this.gh} built in ${(performance.now() - t0).toFixed(0)} ms`);
+  }
+
+  /** The sea froze or thawed: the water grid again (in place: a later planner shares it), and every route anew. */
+  refreshWater(world: World): void {
+    const t0 = performance.now();
+    this.fillWater(world);
+    this.cache.clear();
+    const ports = this.ports;
+    this.portsKey = '';
+    this.setPorts(ports);
+    log(`shipping: water grid refreshed in ${(performance.now() - t0).toFixed(0)} ms; ${this.queue.length} port(s) to route again`);
+  }
+
+  private fillWater(world: World): void {
     for (let gy = 0; gy < this.gh; gy++)
       for (let gx = 0; gx < this.gw; gx++) {
         let n = 0;
@@ -41,7 +58,6 @@ export class ShippingPlanner {
           for (let x = gx * CELL; x < gx * CELL + CELL; x++) if (isWater(world.tiles[y * WORLD_W + x]) && !world.frozen(x, y)) n++;
         this.water[gy * this.gw + gx] = n >= (CELL * CELL) / 2 ? 1 : 0;
       }
-    log(`shipping: water grid ${this.gw}x${this.gh} built in ${(performance.now() - t0).toFixed(0)} ms`);
   }
 
   private static pairKey(a: PortInfo, b: PortInfo): string {

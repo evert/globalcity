@@ -35,5 +35,38 @@ export const baseIsWater = (b: number): boolean => (b & BASE_WATER) !== 0;
 export const baseIsFrozen = (b: number): boolean => (b & (BASE_WATER | BASE_FROZEN)) === (BASE_WATER | BASE_FROZEN);
 export const baseIsForest = (b: number): boolean => (b & (BASE_WATER | BASE_TREES)) === BASE_TREES;
 
+// ---- seasonal ice (ice.bin, docs/world-format.md) ----
+/** ice.bin holds one 12-bit month mask per ICE_BLOCK x ICE_BLOCK tiles: bit m set = the water there is frozen in
+ *  month m (0 = January). The game freezes and thaws water with the real month; base.bin's frozen bit is then
+ *  the current month's, not "half the year or more". */
+export const ICE_BLOCK = 4;
+/** Months of the year lakes and rivers are frozen, by Koppen-Geiger class (Beck et al. legend), in the northern
+ *  hemisphere (the southern is six months on): the colder the winter, the longer. D*a 2 months, D*b 4, D*c 6,
+ *  D*d 8, ET 9, EF all year. Milder climates don't freeze. */
+export function inlandIceMonths(koppen: number, lat: number): number {
+  const span = [17, 21, 25].includes(koppen)
+    ? [0, 1]
+    : [18, 22, 26].includes(koppen)
+      ? [11, 0, 1, 2]
+      : [19, 23, 27].includes(koppen)
+        ? [10, 11, 0, 1, 2, 3]
+        : [20, 24, 28].includes(koppen)
+          ? [9, 10, 11, 0, 1, 2, 3, 4]
+          : koppen === 29
+            ? [9, 10, 11, 0, 1, 2, 3, 4, 5]
+            : koppen === 30
+              ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+              : [];
+  let mask = 0;
+  for (const m of span) mask |= 1 << (lat < 0 ? (m + 6) % 12 : m);
+  return mask;
+}
+/** How many months of the year a mask is frozen. */
+export const iceMonthCount = (mask: number): number => {
+  let n = 0;
+  for (let m = 0; m < 12; m++) n += (mask >> m) & 1;
+  return n;
+};
+
 /** Biome palettes times frozen or not: the skins of the tile art (see looks.ts and biomeart.ts). */
 export const TERRAIN_VARIANTS = BIOME_COUNT * 2;

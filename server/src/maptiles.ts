@@ -59,7 +59,7 @@ export class MapTiles {
 
   constructor(
     private readonly world: World,
-    private readonly worldId: string,
+    private worldId: string,
   ) {
     const t0 = performance.now();
     for (let L = 1; L < mapLevels(); L++) this.levels[L] = new Uint8Array((WORLD_W >> L) * (WORLD_H >> L));
@@ -78,6 +78,20 @@ export class MapTiles {
     }
     set.add(ci);
     this.versions[r] = (this.epoch + this.changes[r]) >>> 0;
+  }
+
+  /**
+   * The landscape changed under the whole map (the season froze or thawed the water): build every level again and
+   * name the world anew, so no image cached by a client or the CDN for the old landscape is used again.
+   */
+  rebuildAll(worldId: string): void {
+    const t0 = performance.now();
+    this.worldId = worldId;
+    this.updateRect(0, 0, WORLD_W, WORLD_H);
+    this.cache.clear();
+    this.cacheBytes = 0;
+    this.manifestCache = null;
+    log(`map tiles: rebuilt for ${worldId} in ${(performance.now() - t0).toFixed(0)} ms`);
   }
 
   /** Fold the chunks changed since the last call into the pyramid and bump their regions' versions. */
