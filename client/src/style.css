@@ -873,6 +873,9 @@ a {
   #researchBtn {
     display: none;
   } /* in the ☰ menu on phones */
+  #topbar .world-pop {
+    display: none;
+  } /* the world's population is under ☰ World on phones */
   #topbar {
     height: auto;
     flex-wrap: wrap;
