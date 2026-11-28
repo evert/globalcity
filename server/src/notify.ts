@@ -9,7 +9,8 @@
 // (RFC 8291, encryptPush).
 //
 //   GET  /api/world-reset          { at: epoch ms | null, vapidKey }
-//   POST /api/notify               a PushSubscription's JSON (+ app): signs up for the world reset notification
+//   POST /api/notify               a PushSubscription's JSON (+ app): signs up for the world reset notification;
+//                                  with topic: 'research', for research breakthroughs only (the 🔔 in Research)
 //   POST /api/notify/remove        { endpoint }: signs off again
 // Admin (admin.ts): GET /admin/notify (sign-ups), POST /admin/reset-at { at }, POST /admin/notify-reset.
 import crypto from 'node:crypto';
@@ -22,6 +23,8 @@ import { log, warn } from './util.ts';
 /** When the world resets unless an admin sets another time: Thursday 3 December 2026, noon in Toronto (EST). */
 export const DEFAULT_RESET_AT = Date.parse('2026-12-03T12:00:00-05:00');
 export const TOPIC_WORLD_RESET = 'world-reset';
+/** Signed up from the Research panel: breakthrough news (sendNotice), never the world reset push. */
+export const TOPIC_RESEARCH = 'research';
 /** VAPID "sub": who to contact about these pushes. */
 const VAPID_SUBJECT = 'https://globalcity.evertpot.com/';
 const MAX_SUBSCRIPTIONS = 200_000;
@@ -157,7 +160,8 @@ export class Notify {
     };
   }
 
-  /** Store a subscription; an error message if it isn't one. */
+  /** Store a subscription; an error message if it isn't one. A research sign-up from a browser already signed up for
+   *  the world reset keeps that sign-up (sendNotice reaches both). */
   subscribe(body: unknown, topic = TOPIC_WORLD_RESET): string | null {
     const j = body as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; app?: unknown } | null;
     const endpoint = typeof j?.endpoint === 'string' ? j.endpoint : '';
@@ -168,7 +172,7 @@ export class Notify {
     if (!exists && this.stats(topic).total >= MAX_SUBSCRIPTIONS) return 'too many subscriptions';
     this.db
       .prepare(`INSERT INTO push_subscriptions (endpoint, topic, p256dh, auth, app, created_at) VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT (endpoint) DO UPDATE SET topic = excluded.topic, p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, sent_at = NULL, last_error = NULL`)
+      ON CONFLICT (endpoint) DO UPDATE SET ${topic === TOPIC_WORLD_RESET ? 'topic = excluded.topic, sent_at = NULL, ' : ''}p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, last_error = NULL`)
       .run(endpoint, topic, key(j?.keys?.p256dh), key(j?.keys?.auth), app, Date.now());
     return null;
   }
@@ -353,7 +357,7 @@ export class Notify {
       }
       try {
         if (pathname === '/api/notify') {
-          const err = this.subscribe(j);
+          const err = this.subscribe(j, (j as { topic?: unknown } | null)?.topic === TOPIC_RESEARCH ? TOPIC_RESEARCH : TOPIC_WORLD_RESET);
           reply(err ? 400 : 200, err ? { error: err } : { ok: true });
         } else {
           const endpoint = (j as { endpoint?: unknown } | null)?.endpoint;

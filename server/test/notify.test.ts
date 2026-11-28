@@ -116,4 +116,18 @@ describe('world reset notifications', () => {
     expect(r.body.sent, 'again: true notifies everyone again').toBe(2);
     expect(got.length).toBe(5);
   });
+
+  it('keeps research sign-ups out of the world reset', async () => {
+    expect((await post('/api/notify', { ...sub('/live/5'), topic: 'research' })).status, 'signs up for research news').toBe(200);
+    expect((await post('/api/notify', { ...sub('/live/1', 'android-app'), topic: 'research' })).status, 'a reset sign-up adds research').toBe(200);
+    expect(await admin('/admin/notify'), 'the reset sign-ups are unchanged, still marked sent').toMatchObject({ total: 2, sent: 2 });
+    const before = got.length;
+    expect((await post('/admin/notify-reset', { again: true }, true)).body.sent, 'the reset goes to its own sign-ups only').toBe(2);
+    expect(
+      got
+        .slice(before)
+        .map((g) => g.url)
+        .sort(),
+    ).toEqual(['/live/1', '/live/2']);
+  });
 });

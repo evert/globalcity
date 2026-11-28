@@ -54,6 +54,7 @@ import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
 import { precipMmH } from './weather.ts';
+import { fetchVapidKey, pushState, enablePush, disablePush, type PushState } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
@@ -1847,6 +1848,7 @@ export class UI {
       this.researchUni = null;
     };
     this.researchBody = el('div', { class: 'ms-rows' });
+    this.researchNotify = el('div', { class: 'rs-notify hidden' });
     this.research = el(
       'div',
       { id: 'research', class: 'panel card hidden' },
@@ -1856,6 +1858,7 @@ export class UI {
         class: 'muted',
         text: 'Every city with a university contributes to global research.',
       }),
+      this.researchNotify,
       this.researchBody,
     );
     this.root.append(this.research);
@@ -1879,6 +1882,42 @@ export class UI {
       if (mine) this.net.send({ t: 'query', x: mine.x + 1, y: mine.y + 1 });
     }
     this.refreshResearch();
+    void this.refreshResearchNotify();
+  }
+
+  // ---------- research: the 🔔, a push notification when a technology is researched ----------
+  private researchNotify!: HTMLElement;
+  private vapidKey: string | null = null;
+  private async refreshResearchNotify(state?: PushState): Promise<void> {
+    this.vapidKey ??= await fetchVapidKey();
+    if (!this.vapidKey) return this.researchNotify.classList.add('hidden');
+    state ??= await pushState(this.vapidKey);
+    const box = this.researchNotify;
+    box.classList.toggle('hidden', state === 'unsupported');
+    const note = (text: string): HTMLElement => el('span', { class: 'muted', text });
+    if (state === 'ios-install') box.replaceChildren(note('🔔 To hear of breakthroughs on an iPhone or iPad, add GlobalCity to your home screen first.'));
+    else if (state === 'denied')
+      box.replaceChildren(note("🔕 Notifications are blocked for this site: allow them in your browser's settings to hear of breakthroughs."));
+    else if (state === 'on') {
+      const off = el('button', { class: 'btn ghost small', text: 'Turn off' });
+      off.onclick = async () => {
+        off.disabled = true;
+        await this.refreshResearchNotify(await disablePush());
+      };
+      box.replaceChildren(el('span', { text: '🔔 This device is notified of every breakthrough' }), off);
+    } else if (state === 'off') {
+      const on = el('button', { class: 'btn small', text: '🔔 Notify me when research completes' });
+      on.onclick = async () => {
+        on.disabled = true;
+        try {
+          await this.refreshResearchNotify(await enablePush(this.vapidKey!, 'research'));
+        } catch (e) {
+          this.toast((e as Error).message || 'Notifications could not be turned on.', 'error');
+          await this.refreshResearchNotify();
+        }
+      };
+      box.replaceChildren(on);
+    }
   }
   private refreshResearch(): void {
     if (!this.research || this.research.classList.contains('hidden')) return;
@@ -2615,7 +2654,7 @@ export class UI {
       el('div', { class: 'qrow qactions rs-funding' }, ...buttons),
       el('div', {
         class: 'qrow muted',
-        text: r.funding > 0 ? `${fmtMoney(r.costPerYear)} a year on top of upkeep` : 'No research: the university still teaches',
+        text: r.funding > 0 ? `${fmtMoney(r.costPerYear)} a year` : 'No research: the university still teaches',
       }),
     );
     return rows;
