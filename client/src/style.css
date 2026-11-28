@@ -858,6 +858,12 @@ a {
 #topMenu .btn {
   text-align: left;
 }
+#topMenu .menu-brand {
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 1px;
+  padding: 2px 4px 4px;
+}
 @media (max-width: 760px) {
   #menuBtn {
     display: inline-block;

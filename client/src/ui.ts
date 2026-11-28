@@ -400,6 +400,7 @@ export class UI {
     const topMenu = el(
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
+      el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
       item('🌍 World', () => this.toggleWorld()),
       item('🏛 Milestones', () => this.toggleMilestones()),
       (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
@@ -420,6 +421,7 @@ export class UI {
     const bar = el(
       'div',
       { id: 'topbar' },
+      menuBtn, // phones only, first
       el('div', { class: 'brand' }, 'GlobalCity'),
       fundsStat,
       el('div', { class: 'stat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
@@ -448,7 +450,6 @@ export class UI {
       this.abandonBtn,
       this.monumentBtn,
       this.fireBtn,
-      menuBtn,
       el('div', { class: 'spacer' }),
       this.status,
       this.cityNameBtn,
