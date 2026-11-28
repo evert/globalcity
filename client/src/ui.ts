@@ -1914,7 +1914,11 @@ export class UI {
         )
       : el('p', { class: 'muted', text: 'Nobody yet: a university comes at 200,000 people.' });
     const uni = this.researchUni ? [this.researchUniRow(this.researchUni)] : [];
-    this.researchBody.replaceChildren(...uni, summary, ...TECHS.map(row), el('h3', { text: 'Top contributors' }), top);
+    // the research under way and the one after it (what is done needs no row; what is further off can wait)
+    const at = next ? TECHS.indexOf(next) : TECHS.length;
+    const techRows = TECHS.slice(at, at + 2).map(row);
+    if (!techRows.length) techRows.push(el('p', { class: 'muted', text: 'Every technology has been researched.' }));
+    this.researchBody.replaceChildren(...uni, summary, ...techRows, el('h3', { text: 'Top contributors' }), top);
   }
 
   private buildMilestones(): void {
