@@ -102,4 +102,12 @@ describe('science', () => {
     await sleep(TICK);
     expect(again.hasToast(/While you were away/), 'told only once').toBe(false);
   });
+
+  it('universities keep making science (and earning the milestone) when everything is researched', async () => {
+    A.sendRaw({ t: 'devScience', amount: TECHS.at(-1)!.cost * 2 }); // the whole timeline done
+    await sleep(TICK * 2);
+    const before = A.stats!.science ?? 0;
+    await sleep(TICK * 4);
+    expect(A.stats!.science ?? 0, "the city's science still grows").toBeGreaterThan(before);
+  });
 });
