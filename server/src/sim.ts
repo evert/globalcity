@@ -680,6 +680,19 @@ export class Sim {
         claimsChanged.push(...this.players.claimInfosOf(p));
       }
     }
+    // universities in cities whose mayor is away, and in monuments, keep researching for the world (unpaid: a frozen
+    // city keeps no budget), as their power plants keep feeding the grid
+    for (const b of this.world.buildings.list()) {
+      if (b.kind !== 'university') continue;
+      const owner = this.players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
+      if (!owner || !this.frozen.has(owner.id) || !(this.world.get(b.x + 1, b.y + 1) & PWRBIT)) continue;
+      const s = scienceAt(b.funding ?? 1);
+      if (s <= 0) continue;
+      this.players.science += s;
+      owner.science = (owner.science ?? 0) + s;
+      this.scienceTick += s;
+      this.scienceUnis++;
+    }
     for (const id of idleChanged) {
       const p = this.players.players.get(id);
       if (p && p.chunks.length > 0) claimsChanged.push(...this.players.claimInfosOf(p));

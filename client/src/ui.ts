@@ -1844,7 +1844,7 @@ export class UI {
     const n = (v: number): string => Math.round(v).toLocaleString('en-US');
     const summary = el('div', {
       class: 'rs-summary',
-      text: `${n(sci.pool)} science so far · ${n(sci.perHour)} an hour from ${sci.universities} funded universit${sci.universities === 1 ? 'y' : 'ies'} in cities being played`,
+      text: `${n(sci.pool)} science so far · ${n(sci.perHour)} an hour from ${sci.universities} funded universit${sci.universities === 1 ? 'y' : 'ies'}`,
     });
     const next = TECHS.find((t) => sci.pool < t.cost);
     const row = (t: TechDef): HTMLElement => {

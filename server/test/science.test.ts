@@ -4,7 +4,7 @@
 // milestones of the others still apply), and everyone hears of the breakthrough.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { TECHS, gameYearAmount, RESEARCH_COST, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, configure, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Science = Extract<ServerMsg, { t: 'science' }>;
@@ -61,6 +61,19 @@ describe('science', () => {
     const s = lastScience(B)!;
     expect(s.pool).toBeGreaterThan(0);
     expect(s.top[0]?.name).toBe('Mayor-Lab');
+  });
+
+  it("keeps researching while its mayor is away (a frozen city's university still works for the world)", async () => {
+    await configure({ cityFreezeMs: 1 }); // every city freezes as soon as its mayor is gone
+    const id = A.id,
+      token = A.token;
+    await A.close();
+    await sleep(TICK * 2);
+    const before = lastScience(B)!.pool;
+    await sleep(TICK * 8);
+    expect(lastScience(B)!.pool, 'the pool still grows').toBeGreaterThan(before);
+    await configure({ cityFreezeMs: 15 * 60_000 });
+    A = await TestClient.connect('Mayor-Lab', { v: 'test', resume: { id, token } });
   });
 
   it('a breakthrough unlocks it for everyone, with the news', async () => {
