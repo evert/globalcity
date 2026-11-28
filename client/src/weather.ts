@@ -6,7 +6,7 @@
 //   zoomed out  clouds drift over the world map, darker where it rains, over the city lights (shaded by the night)
 //   zoomed in   by day clouds cast drifting shadows, as much of the ground as the sky is covered; the city dims
 //               where it rains; rain or snow falls across the screen where the camera is
-// Zoomed in it is always on. The zoomed-out clouds are off until the player turns them on (the Weather button);
+// Zoomed in it is always on. The zoomed-out clouds are on until the player turns them off (the Weather button);
 // that choice is remembered. `?weather=rain|snow|storm|broken|clear` overrides what falls at the camera, to look at the effect.
 import { WORLD_H, WORLD_W } from '@globalcity/shared';
 
@@ -56,9 +56,9 @@ const OVERRIDE: WeatherHere | null = (() => {
 
 function readEnabled(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) === '1';
+    return localStorage.getItem(STORAGE_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 
