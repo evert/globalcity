@@ -1111,6 +1111,17 @@ export class Net {
   afterTick(result: TickResult): void {
     this.broadcast({ t: 'time', time: result.time, online: this.onlineCount() });
     // research: every half minute (6 ticks), and at once with the news of a breakthrough
+    // ... and a push notification to everyone signed up for them, playing or not
+    for (const tech of result.breakthroughs)
+      void this.notify?.sendNotice(
+        {
+          title: `🔬 Breakthrough: ${tech.name} (${tech.year})`,
+          body: `The world's universities did it: ${tech.tools.map((id) => TOOLS[id].name).join(', ')} can now be built in every city that has reached its milestone.`,
+          url: '/',
+          tag: `research-${tech.id}`,
+        },
+        'research',
+      );
     for (const tech of result.breakthroughs)
       for (const c of this.clients)
         if (c.player)

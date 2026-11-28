@@ -4,8 +4,9 @@
 // the app, so it shows as a normal Android notification). Subscriptions live in an SQLite database next to the save
 // directory (<data>/notify.db, so it outlives the world it was made in) together with the VAPID key pair they are
 // bound to: a subscription only accepts pushes signed with the key it was made for, so the keys must never change.
-// Pushes carry no payload (that would need RFC 8291 encryption); the service worker (client/public/sw.js) knows
-// what to say.
+// The world reset push carries no payload: the service worker (client/public/sw.js) knows what to say. News for
+// everyone signed up (a research breakthrough, sendNotice) carries its text, encrypted for each subscription
+// (RFC 8291, encryptPush).
 //
 //   GET  /api/world-reset          { at: epoch ms | null, vapidKey }
 //   POST /api/notify               a PushSubscription's JSON (+ app): signs up for the world reset notification
@@ -42,11 +43,45 @@ export interface SendResult {
 
 const b64url = (b: Buffer): string => b.toString('base64url');
 
+/** A push message's text, as the service worker shows it. */
+export interface PushNotice {
+  title: string;
+  body: string;
+  url?: string;
+  /** notifications with the same tag replace each other on the device */
+  tag?: string;
+}
+
+/**
+ * Encrypt a push payload for one subscription (RFC 8291 Web Push encryption, RFC 8188 aes128gcm, one record):
+ * an ECDH key agreed with the subscription's p256dh key, mixed with its auth secret. `fixed` pins the server's
+ * key pair and salt (the RFC's test vector); otherwise both are fresh for every message.
+ */
+export function encryptPush(payload: Buffer, p256dh: string, auth: string, fixed?: { asPrivate: Buffer; salt: Buffer }): Buffer {
+  const uaPublic = Buffer.from(p256dh, 'base64url'),
+    authSecret = Buffer.from(auth, 'base64url');
+  const ecdh = crypto.createECDH('prime256v1');
+  if (fixed) ecdh.setPrivateKey(fixed.asPrivate);
+  else ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey();
+  const shared = ecdh.computeSecret(uaPublic);
+  const salt = fixed?.salt ?? crypto.randomBytes(16);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, authSecret, Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]), 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const sealed = Buffer.concat([cipher.update(Buffer.concat([payload, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]); // 2: the last record
+  const rs = Buffer.alloc(4);
+  rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, sealed]);
+}
+
 export class Notify {
   private readonly db: DatabaseSync;
   readonly vapidPublic: string;
   private readonly vapidPrivate: crypto.KeyObject;
   private sending = false;
+  private sendingNotice = false;
 
   constructor(
     file: string,
@@ -162,13 +197,19 @@ export class Notify {
     return `vapid t=${unsigned}.${b64url(sig)}, k=${this.vapidPublic}`;
   }
 
-  /** Push to one endpoint: 'ok', 'gone' (the subscription is dead: delete it) or an error. */
-  private async push(endpoint: string): Promise<'ok' | 'gone' | string> {
+  /** Push to one endpoint: 'ok', 'gone' (the subscription is dead: delete it) or an error. With `data` (already
+   *  encrypted for it) the push carries a payload; `topic` lets a newer push replace one not yet delivered. */
+  private async push(endpoint: string, data?: Buffer, topic = 'worldreset'): Promise<'ok' | 'gone' | string> {
     try {
+      const headers: Record<string, string> = { authorization: this.vapidAuth(new URL(endpoint).origin), ttl: String(3 * 86_400), urgency: 'high', topic };
+      if (data) {
+        headers['content-encoding'] = 'aes128gcm';
+        headers['content-type'] = 'application/octet-stream';
+      }
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { authorization: this.vapidAuth(new URL(endpoint).origin), ttl: String(3 * 86_400), urgency: 'high', topic: 'worldreset' },
-        body: '',
+        headers,
+        body: data ? new Uint8Array(data) : '',
         signal: AbortSignal.timeout(15_000),
       });
       await res.arrayBuffer().catch(() => undefined);
@@ -217,6 +258,60 @@ export class Notify {
       return result;
     } finally {
       this.sending = false;
+    }
+  }
+
+  /**
+   * Tell everyone signed up some news (a research breakthrough), whatever they signed up for: the text goes with the
+   * push, encrypted for each subscription. Sign-ups from before the keys were kept are skipped (they could only show
+   * the world reset text). The world reset's "sent" marks are left alone.
+   */
+  async sendNotice(notice: PushNotice, topic = 'news'): Promise<SendResult> {
+    const result: SendResult = { sent: 0, failed: 0, removed: 0, skipped: 0 };
+    if (this.sendingNotice) {
+      result.skipped = -1;
+      return result;
+    }
+    this.sendingNotice = true;
+    try {
+      const rows = this.db.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions').all() as {
+        endpoint: string;
+        p256dh: string | null;
+        auth: string | null;
+      }[];
+      const payload = Buffer.from(JSON.stringify(notice));
+      const markFailed = this.db.prepare('UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?');
+      let next = 0;
+      const worker = async (): Promise<void> => {
+        while (next < rows.length) {
+          const { endpoint, p256dh, auth } = rows[next++];
+          if (!p256dh || !auth) {
+            result.skipped++;
+            continue;
+          }
+          let data: Buffer;
+          try {
+            data = encryptPush(payload, p256dh, auth);
+          } catch {
+            result.failed++;
+            continue;
+          }
+          const r = await this.push(endpoint, data, topic);
+          if (r === 'ok') result.sent++;
+          else if (r === 'gone') {
+            this.unsubscribe(endpoint);
+            result.removed++;
+          } else {
+            markFailed.run(r.slice(0, 200), endpoint);
+            result.failed++;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, rows.length) }, worker));
+      log(`notify: "${notice.title}": ${result.sent} sent, ${result.failed} failed, ${result.removed} expired and removed, ${result.skipped} without keys`);
+      return result;
+    } finally {
+      this.sendingNotice = false;
     }
   }
 
