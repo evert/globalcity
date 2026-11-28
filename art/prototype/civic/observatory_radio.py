@@ -92,3 +92,19 @@ for (x, y) in [(34, 41), (46, 47)]: px(im, x, y, BLACK)   # astronomers
 border(im, 'civic')
 
 save(im, 'observatory_radio', 'Observatory (redesign B)', 'Science milestone landmark: a radio telescope.', 'civic', 'civic')
+
+# ---- night: a strip of two frames that alternate (the client blinks them, CUSTOM_BUILDINGS nightFrames): the
+# control building's windows and the telescope's slit glow in both; the red warning lights on the mast and on the
+# receiver take turns
+WINDOW, SLIT, BEACON = (255, 230, 168, 255), (255, 214, 120, 255), (255, 60, 50, 255)
+night = Image.new('RGBA', (N * 2, N), (0, 0, 0, 0))
+steady = [(south_px(X, Y, W, D, H, 1, u, 1), WINDOW) for u in range(2, W - 1, 2)]
+steady += [((53 + s, 43 - s), SLIT) for s in range(1, 4)]
+blink = [
+    [((X + 9 + 7, Y + 2 - 7), BEACON)],   # the mast
+    [((F[0] + 1, F[1] - 2), BEACON)],     # the receiver
+]
+for f in range(2):
+    for (x, y), c in steady + blink[f]:
+        night.putpixel((f * N + x, y), c)
+night.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'observatory_radio-night.png'))

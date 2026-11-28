@@ -82,7 +82,7 @@ export class NightLights {
   private tileGlows: (HTMLCanvasElement | undefined)[] = [];
   /** per plot: which lit tiles it has (`sig`) and their image, or null when nothing in it is lit */
   private cache = new Map<string, { sig: number; im: NightImage | null; stale: boolean; lastFrame: number }>();
-  private customs = new Map<string, NightImage | null | 'loading'>();
+  private customs = new Map<string, NightImage[] | null | 'loading'>();
   /** called when lights art finishes loading, so the view can redraw */
   onReady: () => void = () => {};
 
@@ -213,20 +213,27 @@ export class NightLights {
     if (this.cache.size > 4096) for (const [k, v] of this.cache) if (!v.im && v.lastFrame !== frame) this.cache.delete(k);
   }
 
-  /** Lights image for a custom building (its art path, e.g. /assets/buildings/university.png), or null when it has none. */
-  forCustom(image: string): NightImage | null {
+  /** Lights images for a custom building (its art path, e.g. /assets/buildings/university.png): one, or `frames`
+   *  of them for blinking lights (the night image is the frames side by side); null when it has none. */
+  forCustom(image: string, frames = 1): NightImage[] | null {
     const got = this.customs.get(image);
     if (got !== undefined) return got === 'loading' ? null : got;
     this.customs.set(image, 'loading');
     loadImage(versioned(image.replace(/\.png$/, '-night.png')))
       .then((img) => {
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth;
-        c.height = img.naturalHeight;
-        const g = c.getContext('2d', { willReadFrequently: true })!;
-        g.drawImage(img, 0, 0);
-        const stamps = lightsIn(g.getImageData(0, 0, c.width, c.height).data, c.width, 0, 0, c.width, c.height);
-        this.customs.set(image, { canvas: c, glow: glowOf(c.width, c.height, stamps) });
+        const fw = Math.floor(img.naturalWidth / frames),
+          h = img.naturalHeight;
+        const out: NightImage[] = [];
+        for (let f = 0; f < frames; f++) {
+          const c = document.createElement('canvas');
+          c.width = fw;
+          c.height = h;
+          const g = c.getContext('2d', { willReadFrequently: true })!;
+          g.drawImage(img, f * fw, 0, fw, h, 0, 0, fw, h);
+          const stamps = lightsIn(g.getImageData(0, 0, fw, h).data, fw, 0, 0, fw, h);
+          out.push({ canvas: c, glow: glowOf(fw, h, stamps) });
+        }
+        this.customs.set(image, out);
         this.onReady();
       })
       .catch(() => this.customs.set(image, null));

@@ -255,6 +255,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly customs = new CustomLayer();
   /** pending redraw for the next frame of an animated custom building on screen */
   private customAnimTimer: ReturnType<typeof setTimeout> | null = null;
+  /** the next frame of blinking night lights (custom buildings' nightFrames) */
+  private blinkTimer: ReturnType<typeof setTimeout> | null = null;
   /** zoomed-out map view: per-plot pixel images + tile-coloured terrain with specks */
   readonly mapTiles = new MapTileLayer();
   /** natural disasters on the go (server 'disasters' messages); `from`: where a tornado was, to glide from */
@@ -1131,12 +1133,25 @@ export class Renderer extends Emitter<RendererEvents> {
             const im = this.nightLights.canvasFor(chunkKey(cx, cy), tiles, this.frame);
             if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
           }
+        let blinkMs = Infinity;
         for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
           const def = CUSTOM_BUILDINGS[b.kind];
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) || !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
-          const lights = this.nightLights.forCustom(def.image);
-          if (!lights) continue;
-          this.drawNightImage(g, lights, this.dx(b.x), this.dy(b.y), this.dx(b.x + b.w) - this.dx(b.x), this.dy(b.y + b.h) - this.dy(b.y));
+          const frames = this.nightLights.forCustom(def.image, def.nightFrames ?? 1);
+          if (!frames) continue;
+          // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
+          let f = 0;
+          if (def.nightFrames && def.nightFrameMs) {
+            f = Math.floor(Date.now() / def.nightFrameMs) % frames.length;
+            blinkMs = Math.min(blinkMs, def.nightFrameMs - (Date.now() % def.nightFrameMs) + 5);
+          }
+          this.drawNightImage(g, frames[f], this.dx(b.x), this.dy(b.y), this.dx(b.x + b.w) - this.dx(b.x), this.dy(b.y + b.h) - this.dy(b.y));
+        }
+        if (blinkMs < Infinity && this.animated && !this.blinkTimer) {
+          this.blinkTimer = setTimeout(() => {
+            this.blinkTimer = null;
+            this.invalidate();
+          }, blinkMs);
         }
         g.globalAlpha = 1;
       }

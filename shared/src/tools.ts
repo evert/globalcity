@@ -349,12 +349,16 @@ export interface CustomDef {
   /** animated: the image is `frames` frames side by side, each shown for `frameMs` */
   frames?: number;
   frameMs?: number;
+  /** blinking night lights: the night image (<image>-night.png) is `nightFrames` frames side by side, each shown
+   *  for `nightFrameMs` */
+  nightFrames?: number;
+  nightFrameMs?: number;
   /** a footprint row that is real rail (trains run through it); it stays when the building is removed */
   railRow?: number;
 }
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png' },
-  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png' },
+  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700 },
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png' },
