@@ -1025,6 +1025,15 @@ a {
   gap: 10px;
   margin-top: 4px;
 }
+.rs-uni {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #3a5f86;
+  border-radius: 8px;
+  background: rgba(46, 91, 138, 0.18);
+}
 .rs-summary {
   font-weight: 600;
 }

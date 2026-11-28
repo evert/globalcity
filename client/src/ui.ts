@@ -1762,7 +1762,10 @@ export class UI {
   // ---------- milestones ----------
   private buildResearch(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.research);
+    close.onclick = () => {
+      this.hide(this.research);
+      this.researchUni = null;
+    };
     this.researchBody = el('div', { class: 'ms-rows' });
     this.research = el(
       'div',
@@ -1771,7 +1774,7 @@ export class UI {
       el('h2', { text: '🔬 Research' }),
       el('p', {
         class: 'muted',
-        text: 'Every university makes science, more with more funding (click one to set it). It all goes into one pool for the whole world, which unlocks new power plants in the order history found them, for every mayor at once. Their population milestones still apply.',
+        text: 'Every university makes science, more with more funding (set your university's here, or click it on the map). It all goes into one pool for the whole world, which unlocks new power plants in the order history found them, for every mayor at once. Their population milestones still apply.',
       }),
       this.researchBody,
     );
@@ -1780,6 +1783,7 @@ export class UI {
   toggleResearch(): void {
     if (!this.research.classList.contains('hidden')) {
       this.hide(this.research);
+      this.researchUni = null;
       return;
     }
     this.hide(this.about);
@@ -1787,6 +1791,13 @@ export class UI {
     this.hide(this.budgetPanel);
     this.hide(this.milestones);
     this.research.classList.remove('hidden');
+    // opened from the top bar: my own university on top, to set its funding (its query answer fills it in)
+    if (!this.researchUni) {
+      const mine = [...this.renderer.customs.ofKind('university')].find((b) =>
+        this.state.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK)),
+      );
+      if (mine) this.net.send({ t: 'query', x: mine.x + 1, y: mine.y + 1 });
+    }
     this.refreshResearch();
   }
   private refreshResearch(): void {
@@ -1851,7 +1862,8 @@ export class UI {
           ),
         )
       : el('p', { class: 'muted', text: 'Nobody yet: a university comes at 200,000 people.' });
-    this.researchBody.replaceChildren(summary, ...TECHS.map(row), el('h3', { text: 'Top contributors' }), top);
+    const uni = this.researchUni ? [this.researchUniRow(this.researchUni)] : [];
+    this.researchBody.replaceChildren(...uni, summary, ...TECHS.map(row), el('h3', { text: 'Top contributors' }), top);
   }
 
   private buildMilestones(): void {
@@ -2399,6 +2411,14 @@ export class UI {
 
   showQuery(info: QueryInfo): void {
     this.queryPending = false;
+    // a university opens the research panel, with that university (and its funding) on top
+    if (info.research) {
+      this.hideQuery();
+      this.researchUni = info;
+      if (this.research.classList.contains('hidden')) this.toggleResearch();
+      else this.refreshResearch();
+      return;
+    }
     // Clicking a fire or police station shows its coverage map; clicking elsewhere drops a map view opened that way.
     const id = info.tile & LOMASK;
     const auto: OverlayMode | null = id >= FIRESTBASE && id < FIRESTBASE + 9 ? 'fire' : id >= POLICESTBASE && id < POLICESTBASE + 9 ? 'crime' : null;
@@ -2434,7 +2454,6 @@ export class UI {
           ]
         : []),
       ...this.weatherRow(info.x, info.y),
-      ...this.researchRows(info),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -2449,9 +2468,15 @@ export class UI {
   }
 
   /** A university: the science it makes, and (for its own mayor) the funding to choose from. */
-  private researchRows(info: QueryInfo): HTMLElement[] {
-    const r = info.research;
-    if (!r) return [];
+  /** The university clicked last (its query), shown on top of the research panel until the panel closes. */
+  private researchUni: QueryInfo | null = null;
+  /** The clicked university in the research panel: whose it is, the science it makes, and (its mayor's) funding. */
+  private researchUniRow(info: QueryInfo): HTMLElement {
+    const r = info.research!;
+    const whose = info.owner ? `${info.owner.cityName ? `${info.owner.cityName} — ` : ''}${info.owner.name}` : '';
+    return el('div', { class: 'rs-uni' }, el('strong', { text: `🎓 University${whose ? ` of ${whose}` : ''}` }), ...this.researchRows(info, r));
+  }
+  private researchRows(info: QueryInfo, r: NonNullable<QueryInfo['research']>): HTMLElement[] {
     const rows: HTMLElement[] = [
       el('div', {
         class: 'qrow',
