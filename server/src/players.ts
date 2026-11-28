@@ -78,6 +78,8 @@ export interface PlayerRecord {
   leftPlots?: { keys: string[]; until: number };
   /** message shown to the player on their next visit (e.g. why their plot was released), then cleared */
   notice?: string;
+  /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
+  techsSeen?: number;
   token: string; // secret, never sent except in 'welcome' to its owner
   name: string;
   /** city name: '' until the first claim, then defaulted from the nearest populated place; kept when claims are released */

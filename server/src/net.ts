@@ -18,6 +18,9 @@ import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   WORLD_W,
   SCIENCE_TOP,
+  researchedTechs,
+  isMilestoneTool,
+  type TechDef,
   FUNDING_LEVELS,
   chunkOf,
   WORLD_H,
@@ -143,6 +146,12 @@ export interface NetOptions {
   /** devReset (dev hooks only): reset everything but the network layer and return the new players and sim, or
    *  an error message when this server can't be reset */
   devReset?: () => { players: Players; sim: Sim } | string;
+}
+
+/** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
+function breakthroughText(tech: TechDef, away: boolean): string {
+  const what = tech.tools.map((id) => TOOLS[id].name).join(', ');
+  return `🔬 ${away ? 'While you were away, the world researched' : 'Breakthrough:'} ${tech.name} (${tech.year}). ${what} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
 }
 
 /** test servers: players may start disasters from the client's test dialog (see index.ts) */
@@ -894,6 +903,14 @@ export class Net {
     this.send(client, { t: 'buildings', list: this.world.buildings.list() });
     this.send(client, this.scienceMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
+    // research breakthroughs since this mayor was last told (they were away when the news came)
+    const techs = researchedTechs(this.players.science);
+    for (const tech of techs.slice(p.techsSeen ?? techs.length))
+      this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, true) });
+    if (p.techsSeen !== techs.length) {
+      p.techsSeen = techs.length;
+      this.players.dirty = true;
+    }
     if (p.notice) {
       this.toast(client, p.notice, 'info');
       delete p.notice;
@@ -1122,15 +1139,15 @@ export class Net {
         },
         'research',
       );
-    for (const tech of result.breakthroughs)
-      for (const c of this.clients)
-        if (c.player)
-          this.send(c, {
-            t: 'toast',
-            kind: 'success',
-            big: true,
-            msg: `🔬 Breakthrough: ${tech.name} (${tech.year}). ${tech.tools.map((id) => TOOLS[id].name).join(', ')} can now be built in every city that has reached its milestone.`,
-          });
+    if (result.breakthroughs.length) {
+      const seen = researchedTechs(this.players.science).length;
+      for (const c of this.clients) {
+        if (!c.player) continue;
+        for (const tech of result.breakthroughs) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, false) });
+        c.player.techsSeen = seen;
+      }
+      this.players.dirty = true;
+    }
     if (result.breakthroughs.length || ++this.scienceTicks >= 6) {
       this.scienceTicks = 0;
       this.broadcast(this.scienceMsg());

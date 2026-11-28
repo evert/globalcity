@@ -84,7 +84,10 @@ describe('science', () => {
     expect(A.stats!.science).toBeGreaterThanOrEqual(SCIENCE_MILESTONE.need);
   });
 
-  it('a breakthrough unlocks it for everyone, with the news', async () => {
+  it('a breakthrough unlocks it for everyone, with the news (and a mayor who was away hears of it on their return)', async () => {
+    const C = await TestClient.connect('Mayor-Away', { v: 'test' });
+    const away = { id: C.id, token: C.token };
+    await C.close();
     const n = B.toasts.length;
     A.sendRaw({ t: 'devScience', amount: TECHS[0].cost });
     const news = await B.toastAfter(n, /Breakthrough: Nuclear fission \(1954\)/, TICK * 10);
@@ -92,5 +95,10 @@ describe('science', () => {
     const r = await A.build('nuclear', X + 12, Y + 6);
     expect(toasts(r).includes('error'), toasts(r)).toBe(false);
     expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(TECHS[0].cost);
+    const back = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
+    await back.toastAfter(0, /While you were away, the world researched Nuclear fission \(1954\)/, TICK * 4);
+    const again = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
+    await sleep(TICK);
+    expect(again.hasToast(/While you were away/), 'told only once').toBe(false);
   });
 });
