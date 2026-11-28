@@ -1037,6 +1037,12 @@ export class UI {
       this.refreshResearch();
     });
     this.state.on('stats', () => {
+      // the globe button comes and goes with the city's observatory
+      if (this.globeUnlocked !== this.globeWasUnlocked) {
+        this.globeWasUnlocked = this.globeUnlocked;
+        this.overlayTileMode = null;
+        this.refreshOverlayMode();
+      }
       // research shows once the city has reached the university (it can only watch before that)
       const uni = this.state.stats?.unlocked?.includes('university') ?? false;
       this.researchBtn.classList.toggle('hidden', !uni);
@@ -1695,11 +1701,16 @@ export class UI {
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
     this.weatherBtn.classList.toggle('hidden', tile);
-    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle);
+    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked);
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
   }
+  /** The globe view comes with an observatory: a city that has one standing sees the 🌐 Globe button. */
+  private get globeUnlocked(): boolean {
+    return (this.state.stats?.built?.observatory ?? 0) > 0;
+  }
+  private globeWasUnlocked = false;
   /** The globe opened or closed (from its button, or by zooming into the flat map). */
   setGlobeShown(on: boolean): void {
     this.globeBtn.textContent = on ? '🗺 Flat map' : '🌐 Globe';

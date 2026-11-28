@@ -62,7 +62,7 @@ export const SCIENCE_MILESTONE = {
   name: 'Contribute to science',
   need: 1_000,
   unlock: "Have your universities put 1,000 science into the world's research",
-  benefits: ['Unlocks the Observatory: lots within 12 tiles gain land value', 'One per city', 'Needs power'],
+  benefits: ['Unlocks the Observatory: lots within 12 tiles gain land value', 'With an observatory, the 🌐 Globe view opens', 'One per city', 'Needs power'],
 } as const;
 
 /** University funding levels a mayor can pick (1 = the standard budget). */
