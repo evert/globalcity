@@ -26,6 +26,7 @@ export type ToolId =
   | 'university'
   | 'grandcentral'
   | 'christmastree'
+  | 'observatory'
   | 'solar';
 
 export interface ToolDef {
@@ -86,6 +87,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: 'k',
     icon: T.CUSTOMCENTRE,
   },
+  observatory: { id: 'observatory', name: 'Observatory', cost: 7000, size: 4, w: 4, h: 4, custom: 'observatory', hotkey: '6', icon: T.CUSTOMCENTRE },
   christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
 };
 
@@ -109,6 +111,7 @@ export const TOOL_ORDER: ToolId[] = [
   'solar',
   'school',
   'university',
+  'observatory',
   'stadium',
   'seaport',
   'airport',
@@ -351,6 +354,7 @@ export interface CustomDef {
 }
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png' },
+  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png' },
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png' },

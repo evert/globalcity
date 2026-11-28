@@ -77,12 +77,17 @@ describe('science', () => {
     A = await TestClient.connect('Mayor-Lab', { v: 'test', resume: { id, token } });
   });
 
-  it('contributing 1,000 science is a milestone', async () => {
+  it('contributing 1,000 science is a milestone, which unlocks the observatory (one per city)', async () => {
     expect(A.stats!.unlocked).not.toContain('science');
+    expect(toasts(await A.build('observatory', X + 6, Y + 7))).toMatch(/observatory unlocks when your universities/);
     A.sendRaw({ t: 'devScience', amount: SCIENCE_MILESTONE.need, mine: true });
     await sleep(TICK * 2);
     expect(A.stats!.unlocked).toContain('science');
     expect(A.stats!.science).toBeGreaterThanOrEqual(SCIENCE_MILESTONE.need);
+    let r = await A.build('observatory', X + 6, Y + 7); // 4x4 from (X+5, Y+6)
+    expect(toasts(r).includes('error'), toasts(r)).toBe(false);
+    r = await A.build('observatory', X + 12, Y + 1);
+    expect(toasts(r)).toMatch(/already has an observatory/);
   });
 
   it('a breakthrough unlocks it for everyone, with the news (and a mayor who was away hears of it on their return)', async () => {

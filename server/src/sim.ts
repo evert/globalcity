@@ -170,6 +170,8 @@ import {
   TECHS,
   type TechDef,
   UNIVERSITY_RANGE,
+  OBSERVATORY_RANGE,
+  UPKEEP_OBSERVATORY,
   UNIVERSITY_POLICE_FACTOR,
   UNIVERSITY_IND_BOOST,
   GRAND_CENTRAL_RANGE,
@@ -200,7 +202,7 @@ const NO_SERVICE_SHRINK_P = 1 / 8;
 const NEG_DEMAND_SHRINK_P = 1 / 32;
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
-const zeroBuilt = (): Record<string, number> => Object.fromEntries([...MILESTONE_ORDER, 'grandcentral'].map((b) => [b, 0]));
+const zeroBuilt = (): Record<string, number> => Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory'].map((b) => [b, 0]));
 /** Zones powered by one plant, by its centre tile id. */
 /** test servers: every mayor counts as online (seen every step), so no city freezes and disasters strike anywhere */
 const ALL_ONLINE = process.env.ALL_ONLINE === '1';
@@ -406,6 +408,9 @@ export class Sim {
   private nextSchools: number[] = [];
   private universities: number[] = [];
   private nextUniversities: number[] = [];
+  /** powered observatories (the science milestone's landmark): land value around them */
+  private observatories: number[] = [];
+  private nextObservatories: number[] = [];
   /** powered Christmas tree centres (last tick / this tick), for land value */
   private xmasTrees: number[] = [];
   private nextXmasTrees: number[] = [];
@@ -627,6 +632,8 @@ export class Sim {
     this.nextSchools = [];
     this.universities = this.nextUniversities;
     this.nextUniversities = [];
+    this.observatories = this.nextObservatories;
+    this.nextObservatories = [];
     this.xmasTrees = this.nextXmasTrees;
     this.nextXmasTrees = [];
     this.grandCentrals = this.nextGrandCentrals;
@@ -1287,6 +1294,10 @@ export class Sim {
           }
         }
         if (mb === 'christmastree' && powered) this.nextXmasTrees.push(i);
+        if (mb === 'observatory') {
+          c.upkeep.services += UPKEEP_OBSERVATORY;
+          if (powered) this.nextObservatories.push(i);
+        }
         if (mb === 'grandcentral') {
           c.upkeep.services += UPKEEP_GRANDCENTRAL;
           if (powered) {
@@ -1673,6 +1684,7 @@ export class Sim {
     if (this.schools.some((sc) => chebyshev(sc, x, y) <= SCHOOL_RANGE)) value++; // a powered school nearby
     if (this.universities.some((u) => chebyshev(u, x, y) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
     if (this.xmasTrees.some((t) => chebyshev(t, x, y) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
+    if (this.observatories.some((o) => chebyshev(o, x, y) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
     // Crime (city-wide, from population) hurts lots outside the reach of a powered police station.
     if (this.curCrime >= CRIME_LAND_VALUE_THRESHOLD && !this.policeCovers(x, y)) value--;
     // per-lot jitter so a street of identical conditions still shows different buildings

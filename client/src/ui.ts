@@ -71,7 +71,7 @@ type WorldTab = 'stats' | 'top' | 'monuments';
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[] }[] = [
   { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar'] },
-  { id: 'education', name: 'Education', members: ['school', 'university'] },
+  { id: 'education', name: 'Education', members: ['school', 'university', 'observatory'] },
   { id: 'ports', name: 'Ports', members: ['seaport', 'airport'] },
 ];
 interface ToolGroupUi {
@@ -1208,6 +1208,19 @@ export class UI {
     for (const [id, btn] of this.toolButtons) {
       btn.classList.toggle('selected', this.state.tool === id);
       btn.classList.toggle('poor', this.state.funds < TOOLS[id].cost);
+      if (id === 'observatory') {
+        // unlocked by the science milestone rather than by population; hidden until then
+        const unlocked = st?.unlocked?.includes(SCIENCE_MILESTONE.id) ?? false,
+          built = (st?.built?.observatory ?? 0) >= 1;
+        btn.classList.toggle('hidden', !unlocked);
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
+        btn.title = built
+          ? 'Observatory: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+          : `Observatory — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${SCIENCE_MILESTONE.benefits.join('. ')}.`;
+        continue;
+      }
       if (id === 'grandcentral') {
         // unlocked by a rail link to another mayor's city rather than by population; hidden until then
         const unlocked = st?.unlocked?.includes(id) ?? false,
@@ -2009,7 +2022,8 @@ export class UI {
     const done = st?.unlocked?.includes(M.id) ?? false,
       have = Math.min(M.need, st?.science ?? 0);
     const c = el('canvas', { class: 'ms-icon' });
-    this.icons.paint(c, 'university', 72);
+    this.icons.paint(c, 'observatory', 72);
+    const built = (st?.built?.observatory ?? 0) >= 1;
     return el(
       'div',
       { class: `ms-row ${done ? 'done' : 'locked'}` },
@@ -2020,7 +2034,10 @@ export class UI {
         el('div', { class: 'ms-head' }, el('strong', { text: M.name }), el('span', { class: 'chip' }, sciAmount(M.need))),
         el('ul', { class: 'ms-benefits' }, ...M.benefits.map((x) => el('li', { text: x }))),
         done
-          ? el('div', { class: 'ms-status done', text: 'Reached: your universities work for the whole world' })
+          ? el('div', {
+              class: `ms-status ${built ? 'done' : 'ready'}`,
+              text: built ? 'Built (one per city)' : 'Unlocked: build the Observatory from the toolbar',
+            })
           : el(
               'div',
               { class: 'ms-progress' },

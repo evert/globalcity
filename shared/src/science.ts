@@ -61,8 +61,8 @@ export const SCIENCE_MILESTONE = {
   id: 'science',
   name: 'Contribute to science',
   need: 1_000,
-  unlock: "Have your universities put 1,000 science into the world's research (a university comes at 200,000 people)",
-  benefits: ["Your city's name among the world's researchers in 🔬 Research", 'Every technology you help research unlocks for the whole world'],
+  unlock: "Have your universities put 1,000 science into the world's research",
+  benefits: ['Unlocks the Observatory: lots within 12 tiles gain land value', 'One per city', 'Needs power'],
 } as const;
 
 /** University funding levels a mayor can pick (1 = the standard budget). */
