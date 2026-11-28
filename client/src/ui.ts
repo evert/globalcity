@@ -145,37 +145,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 /** 1234 -> "1,234", 1234567 -> "1.23M", 1.2e9 -> "1.2B" (top-bar sized). */
-/** The unit of science: a little research flask, drawn in pixels (8 x 9) like the tile art. */
-const FLASK = ['...SS...', '...GG...', '...GG...', '..G..G..', '.G....G.', '.GLLLLG.', 'GLLLLLLG', 'GLLLLLLG', '.GGGGGG.'];
-const FLASK_COLOURS: Record<string, string> = { S: '#a8743c', G: '#d6e2f0', L: '#5fe08a' }; // stopper, glass, potion
-function flask(): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 8 9');
-  svg.setAttribute('class', 'flask');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'science');
-  svg.setAttribute('shape-rendering', 'crispEdges');
-  FLASK.forEach((line, y) =>
-    [...line].forEach((ch, x) => {
-      if (ch === '.') return;
-      const r = document.createElementNS(ns, 'rect');
-      for (const [k, v] of [
-        ['x', x],
-        ['y', y],
-        ['width', 1],
-        ['height', 1],
-      ] as const)
-        r.setAttribute(k, String(v));
-      r.setAttribute('fill', FLASK_COLOURS[ch]);
-      svg.append(r);
-    }),
-  );
-  return svg;
-}
-/** A science amount: the number with its flask ("1,234 ⚗"). */
+/** A science amount: the number with the unit of science, a microscope ("1,234 🔬"). */
 function sciAmount(v: number): HTMLSpanElement {
-  return el('span', { class: 'sci' }, Math.round(v).toLocaleString('en-US'), flask());
+  return el('span', { class: 'sci', title: 'science' }, `${Math.round(v).toLocaleString('en-US')} 🔬`);
 }
 
 /** Community Discord invite (top bar, welcome panel, about panel). */

@@ -1072,16 +1072,7 @@ a {
   background: rgba(46, 91, 138, 0.18);
 }
 .sci {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
   white-space: nowrap;
-}
-.flask {
-  width: 1em;
-  height: 1.125em;
-  align-self: center;
-  flex: none;
 }
 .rs-summary {
   font-weight: 600;
