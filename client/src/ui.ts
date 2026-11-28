@@ -145,6 +145,39 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 /** 1234 -> "1,234", 1234567 -> "1.23M", 1.2e9 -> "1.2B" (top-bar sized). */
+/** The unit of science: a little research flask, drawn in pixels (8 x 9) like the tile art. */
+const FLASK = ['...SS...', '...GG...', '...GG...', '..G..G..', '.G....G.', '.GLLLLG.', 'GLLLLLLG', 'GLLLLLLG', '.GGGGGG.'];
+const FLASK_COLOURS: Record<string, string> = { S: '#a8743c', G: '#d6e2f0', L: '#5fe08a' }; // stopper, glass, potion
+function flask(): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 8 9');
+  svg.setAttribute('class', 'flask');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'science');
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  FLASK.forEach((line, y) =>
+    [...line].forEach((ch, x) => {
+      if (ch === '.') return;
+      const r = document.createElementNS(ns, 'rect');
+      for (const [k, v] of [
+        ['x', x],
+        ['y', y],
+        ['width', 1],
+        ['height', 1],
+      ] as const)
+        r.setAttribute(k, String(v));
+      r.setAttribute('fill', FLASK_COLOURS[ch]);
+      svg.append(r);
+    }),
+  );
+  return svg;
+}
+/** A science amount: the number with its flask ("1,234 ⚗"). */
+function sciAmount(v: number): HTMLSpanElement {
+  return el('span', { class: 'sci' }, Math.round(v).toLocaleString('en-US'), flask());
+}
+
 /** Community Discord invite (top bar, welcome panel, about panel). */
 export const DISCORD_URL = 'https://discord.gg/xgtC47ux4z';
 /** Discord's logo mark (path from Simple Icons, CC0). Used only to link to our Discord server. */
@@ -1858,11 +1891,14 @@ export class UI {
       this.researchBody.replaceChildren(el('p', { class: 'muted', text: 'Waiting for the server…' }));
       return;
     }
-    const n = (v: number): string => Math.round(v).toLocaleString('en-US');
-    const summary = el('div', {
-      class: 'rs-summary',
-      text: `${n(sci.pool)} science so far · ${n(sci.perHour)} an hour from ${sci.universities} funded universit${sci.universities === 1 ? 'y' : 'ies'}`,
-    });
+    const summary = el(
+      'div',
+      { class: 'rs-summary' },
+      sciAmount(sci.pool),
+      ' so far · ',
+      sciAmount(sci.perHour),
+      ` an hour from ${sci.universities} funded universit${sci.universities === 1 ? 'y' : 'ies'}`,
+    );
     const next = TECHS.find((t) => sci.pool < t.cost);
     const row = (t: TechDef): HTMLElement => {
       const done = sci.pool >= t.cost;
@@ -1876,13 +1912,12 @@ export class UI {
             'div',
             { class: 'ms-progress' },
             el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill', style: `width:${pct.toFixed(1)}%` })),
-            el('span', {
-              class: 'ms-status locked',
-              text:
-                t === next
-                  ? `${n(t.cost - sci.pool)} to go: ${estimateText(t.cost, sci)}`
-                  : `after ${TECHS[TECHS.indexOf(t) - 1].name.toLowerCase()}: ${estimateText(t.cost, sci)} at today's rate`,
-            }),
+            t === next
+              ? el('span', { class: 'ms-status locked' }, sciAmount(t.cost - sci.pool), ` to go: ${estimateText(t.cost, sci)}`)
+              : el('span', {
+                  class: 'ms-status locked',
+                  text: `after ${TECHS[TECHS.indexOf(t) - 1].name.toLowerCase()}: ${estimateText(t.cost, sci)} at today's rate`,
+                }),
           );
       return el(
         'div',
@@ -1891,7 +1926,7 @@ export class UI {
         el(
           'div',
           { class: 'ms-body' },
-          el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip', text: `${n(t.need)} science` })),
+          el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip' }, sciAmount(t.need))),
           el('div', { class: 'muted', text: t.first }),
           el('div', { class: 'ms-meta', text: `Unlocks: ${t.tools.map((id) => TOOLS[id].name).join(', ')}` }),
           status,
@@ -1908,7 +1943,7 @@ export class UI {
               'li',
               { class: c.id === me ? 'me' : '' },
               el('span', { text: `${c.name}${c.cityName ? ` — ${c.cityName}` : ''}` }),
-              el('b', { text: `${n(c.science)} (${Math.round((c.science / Math.max(1, sci.pool)) * 100)}%)` }),
+              el('b', {}, sciAmount(c.science), ` (${Math.round((c.science / Math.max(1, sci.pool)) * 100)}%)`),
             ),
           ),
         )
@@ -2010,7 +2045,7 @@ export class UI {
       el(
         'div',
         { class: 'ms-body' },
-        el('div', { class: 'ms-head' }, el('strong', { text: M.name }), el('span', { class: 'chip', text: `🔬 ${M.need.toLocaleString('en-US')} science` })),
+        el('div', { class: 'ms-head' }, el('strong', { text: M.name }), el('span', { class: 'chip' }, sciAmount(M.need))),
         el('ul', { class: 'ms-benefits' }, ...M.benefits.map((x) => el('li', { text: x }))),
         done
           ? el('div', { class: 'ms-status done', text: 'Reached: your universities work for the whole world' })
@@ -2018,10 +2053,9 @@ export class UI {
               'div',
               { class: 'ms-progress' },
               el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill', style: `width:${((have / M.need) * 100).toFixed(1)}%` })),
-              el('span', {
-                class: 'ms-status locked',
-                text: have > 0 ? `${Math.floor(have).toLocaleString('en-US')} of ${M.need.toLocaleString('en-US')}` : M.unlock,
-              }),
+              have > 0
+                ? el('span', { class: 'ms-status locked' }, sciAmount(Math.floor(have)), ' of ', sciAmount(M.need))
+                : el('span', { class: 'ms-status locked', text: M.unlock }),
             ),
       ),
     );
@@ -2566,10 +2600,9 @@ export class UI {
   }
   private researchRows(info: QueryInfo, r: NonNullable<QueryInfo['research']>): HTMLElement[] {
     const rows: HTMLElement[] = [
-      el('div', {
-        class: 'qrow',
-        text: info.powered ? `🔬 ${r.perHour.toLocaleString('en-US')} science an hour for the world` : '🔬 No science without power',
-      }),
+      info.powered
+        ? el('div', { class: 'qrow' }, sciAmount(r.perHour), ' an hour for the world')
+        : el('div', { class: 'qrow', text: 'No science without power' }),
     ];
     if (info.owner?.id !== this.state.me?.id) return rows;
     const buttons = FUNDING_LEVELS.map((f) => {
