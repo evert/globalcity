@@ -177,6 +177,15 @@ async function boot(): Promise<void> {
   };
   renderer.on('settle', updateSubscription);
   renderer.on('settle', (cam) => writeHashCamera(cam));
+  // a link pasted into a tab that is already open (#x=..&y=..&z=..) flies there too; the camera keeping the address up
+  // to date (writeHashCamera, replaceState) doesn't fire this
+  window.addEventListener('hashchange', () => {
+    if (!applyHashCamera(renderer)) return;
+    if (globe.isShown) {
+      globe.hide();
+      ui.setGlobeShown(false);
+    }
+  });
 
   // ---- presence: tell the server where we look / point (max 4/s) ----
   const view = new ViewReporter(net, renderer);
