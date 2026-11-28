@@ -1230,6 +1230,7 @@ export class Sim {
         c.plants++;
         c.supply += NUCLEAR_POWER;
         c.upkeep.power += UPKEEP_NUCLEAR;
+        c.built.nuclear = (c.built.nuclear ?? 0) + 1;
         this.animateNuclear(x, y, powered);
         return;
       }

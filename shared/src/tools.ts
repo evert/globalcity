@@ -168,7 +168,18 @@ TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PE
 // solar farms have no milestone: the world's research unlocks them for every town, big or small, science.ts.)
 // `max` limits how many a city may have (city hall: one); a destroyed one can always be rebuilt. Cities that
 // already had a building before it was unlocked keep it (grandfathered, counts as unlocked).
-export type MilestoneBuilding = 'fire' | 'christmastree' | 'police' | 'cityhall' | 'school' | 'seaport' | 'university' | 'stadium' | 'airport' | 'offshore';
+export type MilestoneBuilding =
+  | 'fire'
+  | 'christmastree'
+  | 'police'
+  | 'cityhall'
+  | 'school'
+  | 'seaport'
+  | 'nuclear'
+  | 'university'
+  | 'stadium'
+  | 'airport'
+  | 'offshore';
 export interface MilestoneDef {
   name: string;
   tool: ToolId;
@@ -227,6 +238,17 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.PORT],
     benefits: ['Industrial demand boost', 'Must be within 6 tiles of water', 'Some pollution', 'Needs power'],
   },
+  nuclear: {
+    name: 'Nuclear plant',
+    tool: 'nuclear',
+    pop: 150_000,
+    centres: [T.NUCLEAR],
+    benefits: [
+      `${fmtPower(NUCLEAR_POWER)} of clean, steady power: enough for a big city, day and night, whatever the weather`,
+      'Needs the world to have researched nuclear fission (🔬 Research)',
+      `$${TOOLS.nuclear.cost.toLocaleString('en-US')} to build`,
+    ],
+  },
   university: {
     name: 'University',
     tool: 'university',
@@ -270,6 +292,7 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
   'school',
   'cityhall',
   'seaport',
+  'nuclear',
   'university',
   'stadium',
   'offshore',

@@ -49,7 +49,7 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
-import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, estimateText, type TechDef } from '@globalcity/shared';
+import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -587,6 +587,12 @@ export class UI {
 
   private toolUnlocked(id: ToolId): boolean {
     return (!isMilestoneTool(id) || (this.state.stats?.unlocked?.includes(id) ?? false)) && this.researched(id);
+  }
+  /** Is this tool's technology the one the world is researching now, with this city's university helping? (Only
+   *  then does the toolbar show it locked.) */
+  private researchingNow(id: ToolId): boolean {
+    const sci = this.state.science;
+    return !!sci && nextTech(sci.pool)?.tools.includes(id) === true && (this.state.stats?.built?.university ?? 0) > 0;
   }
   /** Has the world researched what this tool needs? (Until the server says, yes.) */
   private researched(id: ToolId): boolean {
@@ -1211,9 +1217,11 @@ export class UI {
         continue;
       }
       if (!isMilestoneTool(id)) {
-        // a plain tool that needs research (the nuclear plant): locked until the world has it
+        // a plain tool that needs research (wind, solar): shown locked only while it is being researched and the
+        // city has a university to help; otherwise hidden until the world has it
         if (techFor(id)) {
           const ready = this.researched(id);
+          btn.classList.toggle('hidden', !ready && !this.researchingNow(id));
           btn.classList.toggle('locked', !ready);
           const cost = btn.querySelector('.cost');
           if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
@@ -1231,7 +1239,8 @@ export class UI {
       const atMax = unlocked && m.max !== undefined && (st?.built?.[id] ?? 0) >= m.max;
       const shown = isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0)?.building === id;
       const waiting = techFor(id) && !this.researched(id) ? this.researchLock(id) : null;
-      btn.classList.toggle('hidden', !shown);
+      // a locked one shows only if each of its locks is one being worked on: the next milestone, the research now
+      btn.classList.toggle('hidden', !shown || (!!waiting && !this.researchingNow(id)));
       btn.classList.toggle('locked', !unlocked || !!waiting);
       btn.classList.toggle('built', atMax);
       const cost = btn.querySelector('.cost');
