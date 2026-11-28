@@ -385,6 +385,36 @@ export class UI {
       this.funds,
     );
     fundsStat.onclick = () => this.toggleBudget();
+    // phones: World, Milestones, Research and Budget fold into one menu, so the top bar stays short
+    const menuBtn = el('button', { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' }, '☰');
+    const item = (label: string, open: () => void): HTMLButtonElement => {
+      const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, label);
+      b.onclick = () => {
+        closeMenu();
+        open();
+      };
+      return b;
+    };
+    const topMenu = el(
+      'div',
+      { id: 'topMenu', class: 'panel hidden', role: 'menu' },
+      item('🌍 World', () => this.toggleWorld()),
+      item('🏛 Milestones', () => this.toggleMilestones()),
+      item('🔬 Research', () => this.toggleResearch()),
+      item('💰 Budget', () => this.toggleBudget()),
+    );
+    const closeMenu = (): void => {
+      topMenu.classList.add('hidden');
+      menuBtn.setAttribute('aria-expanded', 'false');
+    };
+    menuBtn.onclick = () => {
+      const open = topMenu.classList.contains('hidden');
+      topMenu.classList.toggle('hidden', !open);
+      menuBtn.setAttribute('aria-expanded', String(open));
+    };
+    document.addEventListener('pointerdown', (e) => {
+      if (!topMenu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) closeMenu();
+    });
     const bar = el(
       'div',
       { id: 'topbar' },
@@ -416,6 +446,7 @@ export class UI {
       this.abandonBtn,
       this.monumentBtn,
       this.fireBtn,
+      menuBtn,
       el('div', { class: 'spacer' }),
       this.status,
       this.cityNameBtn,
@@ -424,7 +455,7 @@ export class UI {
       aboutBtn,
     );
     this.offline = el('div', { id: 'offline', class: 'hidden' }, 'Connecting to server…');
-    this.root.append(bar, this.offline);
+    this.root.append(bar, topMenu, this.offline);
   }
 
   /** Tell the renderer how much of the left / top edge the fixed UI covers, so chunk labels stay readable. */
@@ -570,11 +601,14 @@ export class UI {
     };
   }
 
-  /** Group members share one button once two or more are unlocked; otherwise they sit in the bar as before. */
+  /** Group members share one button once two or more are on show (locked ones too: they wait in the flyout with
+   *  their lock); otherwise they sit in the bar as before. */
   private layoutToolGroups(): void {
     for (const g of this.toolGroups) {
-      const unlocked = g.def.members.filter((id) => this.toolUnlocked(id));
-      const grouped = unlocked.length >= 2;
+      const visible = g.def.members.filter((id) => !this.toolButtons.get(id)!.classList.contains('hidden'));
+      const usable = visible.filter((id) => this.toolUnlocked(id));
+      const unlocked = usable.length ? usable : visible;
+      const grouped = visible.length >= 2;
       if (grouped !== g.grouped) {
         g.grouped = grouped;
         for (const id of g.def.members) {
@@ -592,8 +626,8 @@ export class UI {
       const active = g.def.members.includes(tool);
       g.head.classList.toggle('selected', active);
       g.label.textContent = active ? TOOLS[cur].name : g.def.name;
-      g.cost.textContent = active ? priceLabel(cur) : `${unlocked.length} buildings`;
-      g.head.title = `${g.def.name}: ${unlocked.map((id) => `${TOOLS[id].name} (${TOOLS[id].hotkey.toUpperCase()})`).join(', ')}`;
+      g.cost.textContent = active ? priceLabel(cur) : `${visible.length} buildings`;
+      g.head.title = `${g.def.name}: ${visible.map((id) => `${TOOLS[id].name} (${TOOLS[id].hotkey.toUpperCase()})${this.toolUnlocked(id) ? '' : ', locked'}`).join(', ')}`;
       if (g.shown !== cur) {
         g.shown = cur;
         this.icons.paint(g.icon, cur, TOOL_ICON_PX, TOOL_ICON_OPTS);

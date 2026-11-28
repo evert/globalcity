@@ -838,7 +838,35 @@ a {
   }
 }
 
+#menuBtn {
+  display: none;
+}
+#topMenu {
+  position: fixed;
+  top: var(--overlay-top, 56px);
+  left: 8px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-width: 170px;
+}
+#topMenu.hidden {
+  display: none;
+}
+#topMenu .btn {
+  text-align: left;
+}
 @media (max-width: 760px) {
+  #menuBtn {
+    display: inline-block;
+  }
+  #worldBtn,
+  #msBtn,
+  #researchBtn {
+    display: none;
+  } /* in the ☰ menu on phones */
   #topbar {
     height: auto;
     flex-wrap: wrap;
