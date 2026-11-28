@@ -143,7 +143,7 @@ export interface PlayerStats {
  * `earn` / `spend`), so a year's lines always add up to its funds change.
  */
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
-export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'powerBought', 'repaid', 'construction', 'plots'] as const;
+export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
@@ -164,7 +164,7 @@ export const BUDGET_YEARS_SENT = 5;
 export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; operating: number; net: number } {
   const upkeep = y.roads + y.rail + y.power + y.services;
   const trade = y.powerSold - y.powerBought;
-  const operating = y.taxes - upkeep + trade - y.repaid;
+  const operating = y.taxes - upkeep - (y.research ?? 0) + trade - y.repaid; // research: absent from years before it
   return { upkeep, trade, operating, net: operating - y.construction - y.plots + y.lifeline + y.gifts };
 }
 

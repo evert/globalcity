@@ -1791,6 +1791,7 @@ export class UI {
       row('detail', 'Power plants', (y) => y.power, -1),
       row('detail', 'Services', (y) => y.services, -1),
     ];
+    if (any((y) => y.research ?? 0)) rows.push(row('sub', 'Research', (y) => y.research ?? 0, -1));
     if (any((y) => budgetTotals(y).trade)) rows.push(row('income', 'Power trade', (y) => budgetTotals(y).trade));
     if (any((y) => y.repaid) || (s?.debt ?? 0) > 0) rows.push(row('sub', 'Lifeline repayment', (y) => y.repaid, -1));
     // below the operating result: one-off money (building, land, loans, gifts), each row only when it happened

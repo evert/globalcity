@@ -115,7 +115,7 @@ export function emptyYearBook(): YearBook {
 export const bookOf = (p: PlayerRecord): YearBook => (p.yearBook ??= emptyYearBook());
 export function roundedYear(book: YearBook, year: number): BudgetYear {
   const y = emptyBudgetYear(year);
-  for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) y[k] = Math.round(book[k]);
+  for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) y[k] = Math.round(book[k] ?? 0);
   return y;
 }
 /** Close the game year `year` for a player: file it in the history and start a fresh book. */
@@ -145,7 +145,8 @@ export function spend(p: PlayerRecord, line: ExpenseLine, amount: number): numbe
 }
 function move(p: PlayerRecord, line: MoneyLine, signed: number): number {
   if (!(Math.abs(signed) > 0)) return 0; // nothing, or NaN
-  bookOf(p)[line] += Math.abs(signed);
+  const book = bookOf(p);
+  book[line] = (book[line] ?? 0) + Math.abs(signed); // a line added since this book was opened starts at 0
   const acc = (p.fundsCarry ?? 0) + signed;
   const whole = Math.trunc(acc);
   p.fundsCarry = acc - whole;

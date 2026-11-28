@@ -61,6 +61,7 @@ describe('science', () => {
     const s = lastScience(B)!;
     expect(s.pool).toBeGreaterThan(0);
     expect(s.top[0]?.name).toBe('Mayor-Lab');
+    expect(A.stats!.budget!.current.research, 'research is its own budget line').toBeGreaterThan(0);
   });
 
   it("keeps researching while its mayor is away (a frozen city's university still works for the world)", async () => {

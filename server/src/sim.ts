@@ -311,7 +311,7 @@ interface CityCounters {
   resZones: number;
   civic: number;
   /** yearly upkeep of what stands, by budget line */
-  upkeep: { roads: number; rail: number; power: number; services: number };
+  upkeep: { roads: number; rail: number; power: number; services: number; research: number };
   police: number;
   stadium: number;
   seaport: number;
@@ -1189,7 +1189,7 @@ export class Sim {
       supply: 0,
       demand: 0,
       stations: 0,
-      upkeep: { roads: 0, rail: 0, power: 0, services: 0 },
+      upkeep: { roads: 0, rail: 0, power: 0, services: 0, research: 0 },
       resZones: 0,
       civic: 0,
       police: 0,
@@ -1275,7 +1275,8 @@ export class Sim {
         if (mb && mb in c.built) c.built[mb]++;
         if (mb === 'university') {
           const funding = this.world.buildings.at(x, y)?.funding ?? 1;
-          c.upkeep.services += UPKEEP_UNIVERSITY + RESEARCH_COST * funding;
+          c.upkeep.services += UPKEEP_UNIVERSITY;
+          c.upkeep.research += RESEARCH_COST * funding; // its own budget line
           if (powered) {
             c.university++;
             this.nextUniversities.push(i);
@@ -1368,11 +1369,11 @@ export class Sim {
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
     const yearlyTaxes = (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1);
-    const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services;
+    const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);
     let moved = earn(p, 'taxes', yearlyTaxes / 12);
-    for (const k of ['roads', 'rail', 'power', 'services'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
+    for (const k of ['roads', 'rail', 'power', 'services', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
     moved += trade > 0 ? earn(p, 'powerSold', trade) : trade < 0 ? -spend(p, 'powerBought', -trade) : 0;
     const { repaid, cleared } = repayLifeline(p, (yearlyTaxes - yearlyUpkeep) / 12 + trade);
     if (cleared) this.toasts.push({ playerId: p.id, kind: 'success', msg: 'Lifeline repaid in full. Well done, mayor!' });
