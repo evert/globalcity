@@ -1824,7 +1824,7 @@ export class UI {
       el('h2', { text: '🔬 Research' }),
       el('p', {
         class: 'muted',
-        text: "Every university makes science, more with more funding (set your university's here, or click it on the map). It all goes into one pool for the whole world, which unlocks new power plants in the order history found them, for every mayor at once. Their population milestones still apply.",
+        text: 'Every city with a university contributes to global research.',
       }),
       this.researchBody,
     );
