@@ -3,7 +3,7 @@
 // nuclear plant is refused until the world has researched fission, then anyone can build it (the population
 // milestones of the others still apply), and everyone hears of the breakthrough.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { TECHS, gameYearAmount, RESEARCH_COST, type ServerMsg } from '@globalcity/shared';
+import { TECHS, gameYearAmount, RESEARCH_COST, SCIENCE_MILESTONE, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, configure, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -74,6 +74,14 @@ describe('science', () => {
     expect(lastScience(B)!.pool, 'the pool still grows').toBeGreaterThan(before);
     await configure({ cityFreezeMs: 15 * 60_000 });
     A = await TestClient.connect('Mayor-Lab', { v: 'test', resume: { id, token } });
+  });
+
+  it('contributing 1,000 science is a milestone', async () => {
+    expect(A.stats!.unlocked).not.toContain('science');
+    A.sendRaw({ t: 'devScience', amount: SCIENCE_MILESTONE.need, mine: true });
+    await sleep(TICK * 2);
+    expect(A.stats!.unlocked).toContain('science');
+    expect(A.stats!.science).toBeGreaterThanOrEqual(SCIENCE_MILESTONE.need);
   });
 
   it('a breakthrough unlocks it for everyone, with the news', async () => {

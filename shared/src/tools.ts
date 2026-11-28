@@ -315,11 +315,15 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
 export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS[b].months !== undefined;
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
-/** Everything the Milestones panel lists: the population ladder plus Grand Central (unlocked by a rail link). */
-export const MILESTONE_TOTAL = MILESTONE_LADDER.length + 1;
-/** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and grandcentral). */
+/** Milestones not won by population: Grand Central (a rail link) and contributing to science (science.ts). */
+export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science'];
+/** Everything the Milestones panel lists: the population ladder plus the special milestones. */
+export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
+/** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). */
 export const milestonePercent = (unlocked: readonly string[]): number =>
-  Math.round((100 * new Set(unlocked.filter((b) => b === 'grandcentral' || (MILESTONE_LADDER as readonly string[]).includes(b))).size) / MILESTONE_TOTAL);
+  Math.round(
+    (100 * new Set(unlocked.filter((b) => SPECIAL_MILESTONES.includes(b) || (MILESTONE_LADDER as readonly string[]).includes(b))).size) / MILESTONE_TOTAL,
+  );
 export const isMilestoneTool = (t: ToolId): t is MilestoneBuilding => t in MILESTONE_BUILDINGS;
 /** A milestone building's name mid-sentence ("a fire station", "a Christmas tree"). */
 export const milestoneLower = (m: MilestoneDef): string => m.lower ?? m.name.toLowerCase();

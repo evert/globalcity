@@ -48,6 +48,7 @@ import {
   LIFELINE_AMOUNT,
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
+  SCIENCE_MILESTONE,
 } from '@globalcity/shared';
 import { World, validChunk } from './world.ts';
 import type { Places } from './places.ts';
@@ -55,8 +56,10 @@ import { config } from './config.ts';
 
 export interface PlayerRecord {
   id: string;
-  /** science this mayor's universities have put into the world's pool (science.ts) */
+  /** science this mayor's universities have put into the world's pool (science.ts), ever: the contributors list */
   science?: number;
+  /** ... and by this city (it starts over with the city): the science milestone */
+  citySci?: number;
   /** highest displayed population reached; milestones are earned from it */
   peakPop?: number;
   /** milestone buildings the city already had before milestones existed (unlocked without reaching the milestone) */
@@ -232,7 +235,14 @@ export const NAMES_LOCKED_MSG = 'Your mayor and city names have been set by the 
 
 /** Milestone buildings this player may build: reached by peak population, plus grandfathered. */
 export function unlockedOf(p: PlayerRecord): string[] {
-  return [...new Set([...milestoneUnlocksFor(p.peakPop ?? 0), ...(p.grandfathered ?? []), ...(p.railLinked ? ['grandcentral'] : [])])];
+  return [
+    ...new Set([
+      ...milestoneUnlocksFor(p.peakPop ?? 0),
+      ...(p.grandfathered ?? []),
+      ...(p.railLinked ? ['grandcentral'] : []),
+      ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
+    ]),
+  ];
 }
 
 /** The calendar month for seasonal buildings (0 = January, UTC). SEASON_MONTH=1..12 pretends another month (tests, config.ts). */
@@ -506,6 +516,7 @@ export class Players {
     p.grandfathered = [];
     p.announced = [];
     p.railLinked = false;
+    p.citySci = 0;
     p.active = false;
     p.fundsCarry = 0;
     p.yearIncome = 0;
@@ -528,6 +539,7 @@ export class Players {
       grandfathered: p.grandfathered,
       announced: p.announced,
       railLinked: p.railLinked,
+      citySci: p.citySci,
       namesLocked: true,
       createdAt: p.createdAt,
       lastSeen: now,

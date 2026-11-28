@@ -49,7 +49,7 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
-import { TECHS, FUNDING_LEVELS, techFor, isResearched, estimateText, type TechDef } from '@globalcity/shared';
+import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, estimateText, type TechDef } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -242,6 +242,8 @@ export class UI {
   private msRows!: HTMLElement;
   private msBtn!: HTMLButtonElement;
   private researchBtn!: HTMLButtonElement;
+  /** the ☰ menu's Research entry (phones) */
+  private researchItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
   /** the World panel: tabs for the world stats, the top cities and the monuments */
@@ -342,7 +344,7 @@ export class UI {
     this.msBtn.onclick = () => this.toggleMilestones();
     this.researchBtn = el(
       'button',
-      { class: 'btn', id: 'researchBtn', title: "Research: the world's universities unlock new power plants together" },
+      { class: 'btn hidden', id: 'researchBtn', title: "Research: the world's universities unlock new power plants together" },
       '🔬 Research',
     );
     this.researchBtn.onclick = () => this.toggleResearch();
@@ -400,7 +402,7 @@ export class UI {
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       item('🌍 World', () => this.toggleWorld()),
       item('🏛 Milestones', () => this.toggleMilestones()),
-      item('🔬 Research', () => this.toggleResearch()),
+      (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
       item('💰 Budget', () => this.toggleBudget()),
     );
     const closeMenu = (): void => {
@@ -597,7 +599,7 @@ export class UI {
     const est = sci ? estimateText(t.cost, sci) : 'unknown';
     return {
       label: `🔬 ${pct}%`,
-      text: `needs ${t.name.toLowerCase()} (${t.year}), which the world's universities are researching together: ${pct}% done, ${est === 'researched' ? 'ready' : est} (see 🔬 Research)`,
+      text: `needs ${t.name.toLowerCase()} (${t.year}), which the world's universities are researching together: ${pct}% done, ${est === 'researched' ? 'ready' : est}${this.state.stats?.unlocked?.includes('university') ? ' (see 🔬 Research)' : ''}`,
     };
   }
 
@@ -1023,6 +1025,10 @@ export class UI {
       this.refreshResearch();
     });
     this.state.on('stats', () => {
+      // research shows once the city has reached the university (it can only watch before that)
+      const uni = this.state.stats?.unlocked?.includes('university') ?? false;
+      this.researchBtn.classList.toggle('hidden', !uni);
+      this.researchItem.classList.toggle('hidden', !uni);
       this.refreshStats();
       this.refreshTools();
       this.refreshClaimButtons();
@@ -1970,7 +1976,40 @@ export class UI {
       );
     });
     rows.unshift(this.grandCentralRow());
+    if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
     this.msRows.replaceChildren(...rows);
+  }
+
+  /** The science milestone's row: reached by a city's universities, not by population. */
+  private scienceMilestoneRow(): HTMLDivElement {
+    const st = this.state.stats;
+    const M = SCIENCE_MILESTONE;
+    const done = st?.unlocked?.includes(M.id) ?? false,
+      have = Math.min(M.need, st?.science ?? 0);
+    const c = el('canvas', { class: 'ms-icon' });
+    this.icons.paint(c, 'university', 72);
+    return el(
+      'div',
+      { class: `ms-row ${done ? 'done' : 'locked'}` },
+      c,
+      el(
+        'div',
+        { class: 'ms-body' },
+        el('div', { class: 'ms-head' }, el('strong', { text: M.name }), el('span', { class: 'chip', text: `🔬 ${M.need.toLocaleString('en-US')} science` })),
+        el('ul', { class: 'ms-benefits' }, ...M.benefits.map((x) => el('li', { text: x }))),
+        done
+          ? el('div', { class: 'ms-status done', text: 'Reached: your universities work for the whole world' })
+          : el(
+              'div',
+              { class: 'ms-progress' },
+              el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill', style: `width:${((have / M.need) * 100).toFixed(1)}%` })),
+              el('span', {
+                class: 'ms-status locked',
+                text: have > 0 ? `${Math.floor(have).toLocaleString('en-US')} of ${M.need.toLocaleString('en-US')}` : M.unlock,
+              }),
+            ),
+      ),
+    );
   }
 
   /** Grand Central's row in the milestones panel: unlocked by a rail link, not by population. */

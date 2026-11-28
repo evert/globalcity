@@ -165,6 +165,7 @@ import {
   CUSTOMCENTRE,
   UPKEEP_UNIVERSITY,
   RESEARCH_COST,
+  SCIENCE_MILESTONE,
   scienceAt,
   TECHS,
   type TechDef,
@@ -564,6 +565,28 @@ export class Sim {
   sciencePerHour = 0;
   scienceUniversities = 0;
 
+  /** One university's science this tick: into the world's pool, credited to its mayor and city (the science milestone,
+   *  announced when reached). */
+  creditScience(p: PlayerRecord, s: number): void {
+    this.players.science += s;
+    p.science = (p.science ?? 0) + s;
+    const before = p.citySci ?? 0;
+    p.citySci = before + s;
+    p.stats.science = Math.floor(p.citySci);
+    this.scienceTick += s;
+    this.scienceUnis++;
+    if (before < SCIENCE_MILESTONE.need && p.citySci >= SCIENCE_MILESTONE.need) {
+      refreshMilestoneStats(p);
+      this.players.dirty = true;
+      if (!p.monument)
+        this.toasts.push({
+          playerId: p.id,
+          kind: 'success',
+          msg: `🔬 Milestone: your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. See 🏛 Milestones.`,
+        });
+    }
+  }
+
   tick(): TickResult {
     this.tickCount++;
     if (this.sciencePoolSeen < 0) this.sciencePoolSeen = this.players.science; // a loaded save's techs are no news
@@ -687,11 +710,7 @@ export class Sim {
       const owner = this.players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
       if (!owner || !this.frozen.has(owner.id) || !(this.world.get(b.x + 1, b.y + 1) & PWRBIT)) continue;
       const s = scienceAt(b.funding ?? 1);
-      if (s <= 0) continue;
-      this.players.science += s;
-      owner.science = (owner.science ?? 0) + s;
-      this.scienceTick += s;
-      this.scienceUnis++;
+      if (s > 0) this.creditScience(owner, s);
     }
     for (const id of idleChanged) {
       const p = this.players.players.get(id);
@@ -1262,12 +1281,7 @@ export class Sim {
             this.nextUniCities.add(p.id);
             // research: into the world's pool, credited to this mayor
             const s = scienceAt(funding);
-            if (s > 0) {
-              this.players.science += s;
-              p.science = (p.science ?? 0) + s;
-              this.scienceTick += s;
-              this.scienceUnis++;
-            }
+            if (s > 0) this.creditScience(p, s);
           }
         }
         if (mb === 'christmastree' && powered) this.nextXmasTrees.push(i);

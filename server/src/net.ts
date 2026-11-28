@@ -542,9 +542,11 @@ export class Net {
       return true;
     }
     if (m.t === 'devScience') {
-      // {t:'devScience', amount}: add science to the world's pool (research tests)
+      // {t:'devScience', amount, mine?}: add science to the world's pool (research tests); with mine, as if this
+      // player's university had made it (the science milestone)
       if (isNum(m.amount) && m.amount > 0) {
-        this.players.science += m.amount;
+        if (m.mine && client.player) this.sim.creditScience(client.player, m.amount);
+        else this.players.science += m.amount;
         this.players.dirty = true;
       }
       return true;

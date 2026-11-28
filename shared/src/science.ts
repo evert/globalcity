@@ -55,6 +55,16 @@ export const isResearched = (tool: ToolId, pool: number): boolean => {
 /** The next technology to come, or null when everything is researched. */
 export const nextTech = (pool: number): TechDef | null => TECHS.find((t) => pool < t.cost) ?? null;
 
+/** The science milestone: reached once a city's universities have put this much into the world's research. Like
+ *  Grand Central it isn't won by population; it shows in the stats' `unlocked` as 'science'. */
+export const SCIENCE_MILESTONE = {
+  id: 'science',
+  name: 'Contribute to science',
+  need: 1_000,
+  unlock: "Have your universities put 1,000 science into the world's research (a university comes at 200,000 people)",
+  benefits: ["Your city's name among the world's researchers in 🔬 Research", 'Every technology you help research unlocks for the whole world'],
+} as const;
+
 /** University funding levels a mayor can pick (1 = the standard budget). */
 export const FUNDING_LEVELS: readonly number[] = [0, 0.5, 1, 1.5, 2];
 /** Science a powered university makes per simulation step at funding 1 (720 an hour at 5 s a step). */
