@@ -1,5 +1,5 @@
 import * as T from './tiles.ts';
-import { UPKEEP_WIND, UPKEEP_OFFSHORE, UPKEEP_SOLAR, CHRISTMAS_TREE_RANGE, gameYearAmount, fmtPower } from './constants.ts';
+import { UPKEEP_OFFSHORE, CHRISTMAS_TREE_RANGE, gameYearAmount, fmtPower } from './constants.ts';
 import { WIND_PEAK, OFFSHORE_PEAK, SOLAR_PEAK, WIND_TYPICAL_SHARE, OFFSHORE_TYPICAL_SHARE, SOLAR_TYPICAL_SHARE } from './weatherpower.ts';
 
 export type ToolId =
@@ -164,22 +164,11 @@ TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in t
 TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
 
 // ---- Milestones ----
-// Special buildings unlock when the city's peak population reaches their threshold; unlocks are permanent.
+// Special buildings unlock when the city's peak population reaches their threshold; unlocks are permanent. (Wind and
+// solar farms have no milestone: the world's research unlocks them for every town, big or small, science.ts.)
 // `max` limits how many a city may have (city hall: one); a destroyed one can always be rebuilt. Cities that
 // already had a building before it was unlocked keep it (grandfathered, counts as unlocked).
-export type MilestoneBuilding =
-  | 'fire'
-  | 'christmastree'
-  | 'police'
-  | 'cityhall'
-  | 'windfarm'
-  | 'school'
-  | 'seaport'
-  | 'university'
-  | 'stadium'
-  | 'airport'
-  | 'offshore'
-  | 'solar';
+export type MilestoneBuilding = 'fire' | 'christmastree' | 'police' | 'cityhall' | 'school' | 'seaport' | 'university' | 'stadium' | 'airport' | 'offshore';
 export interface MilestoneDef {
   name: string;
   tool: ToolId;
@@ -230,17 +219,6 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.CITYHALL],
     benefits: ['+10% tax income', 'Crime 40% lower across the city', 'One per city', 'Needs power'],
   },
-  windfarm: {
-    name: 'Wind farm',
-    tool: 'windfarm',
-    pop: 150_000,
-    centres: [T.WINDFARM],
-    benefits: [
-      `Clean power from the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_PEAK)}`,
-      "No pollution, quiet: neighbours don't mind",
-      `$${gameYearAmount(UPKEEP_WIND).toLocaleString('en-US')} a year to run`,
-    ],
-  },
   school: { name: 'Elementary school', tool: 'school', pop: 50_000, centres: [T.SCHOOL], benefits: ['Lots within 8 tiles gain land value', 'Needs power'] },
   seaport: {
     name: 'Seaport',
@@ -248,17 +226,6 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     pop: 100_000,
     centres: [T.PORT],
     benefits: ['Industrial demand boost', 'Must be within 6 tiles of water', 'Some pollution', 'Needs power'],
-  },
-  solar: {
-    name: 'Solar farm',
-    tool: 'solar',
-    pop: 120_000,
-    centres: [],
-    benefits: [
-      `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon on a clear day`,
-      'Less under clouds, nothing at night: pair it with other plants or buy power from a neighbour',
-      `$${gameYearAmount(UPKEEP_SOLAR).toLocaleString('en-US')} a year to run`,
-    ],
   },
   university: {
     name: 'University',
@@ -303,8 +270,6 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
   'school',
   'cityhall',
   'seaport',
-  'solar',
-  'windfarm',
   'university',
   'stadium',
   'offshore',

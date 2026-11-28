@@ -116,10 +116,9 @@ describe('milestones', () => {
     W.sendRaw({ t: 'devPeak', pop: 60000 });
     await ticks(2);
     for (const b of ['fire', 'police', 'school']) expect(W.stats!.unlocked).toContain(b);
-    for (const b of ['cityhall', 'windfarm', 'airport']) expect(W.stats!.unlocked, `${b} still locked at 60,000`).not.toContain(b);
+    for (const b of ['cityhall', 'airport']) expect(W.stats!.unlocked, `${b} still locked at 60,000`).not.toContain(b);
     W.sendRaw({ t: 'devPeak', pop: 160000 });
-    await ticks(2); // the wind farm unlocks at 150,000
-    expect(W.stats!.unlocked).toContain('windfarm');
+    await ticks(2);
     await build(W, 'residential', w.X + 15, w.Y + 2); // keep the city simulated
     await build(W, 'windfarm', w.X + 1, w.Y + 2);
     await ticks(3);
