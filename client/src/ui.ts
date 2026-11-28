@@ -1874,7 +1874,7 @@ export class UI {
         el(
           'div',
           { class: 'ms-body' },
-          el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip', text: `${n(t.cost)} science` })),
+          el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip', text: `${n(t.need)} science` })),
           el('div', { class: 'muted', text: t.first }),
           el('div', { class: 'ms-meta', text: `Unlocks: ${t.tools.map((id) => TOOLS[id].name).join(', ')}` }),
           status,
