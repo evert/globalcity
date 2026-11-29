@@ -172,6 +172,18 @@ const FIND_FREE_MAX_RADIUS = 40;
 const POLAR_CIRCLE_LAT = 66.56;
 /** ...with at least half of it land; failing that, any plot a city can be founded on. */
 const RANDOM_PLOT_MIN_LAND = (CHUNK * CHUNK) / 2;
+/** A random plot is picked up to this many times, to find one on the coast. */
+export const RANDOM_PLOT_TRIES = 10;
+
+/** Up to `tries` results of `pick`: the first that `good` accepts, else the last; null as soon as `pick` has none. */
+export function firstPreferred<T>(pick: () => T | null, good: (t: T) => boolean, tries: number): T | null {
+  let last: T | null = null;
+  for (let k = 0; k < tries; k++) {
+    last = pick();
+    if (last === null || good(last)) return last;
+  }
+  return last;
+}
 
 export function sanitizeName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -608,11 +620,23 @@ export class Players {
   }
 
   /**
+   * A random chunk a new mayor could found a city on, preferably on the coast: up to RANDOM_PLOT_TRIES picks
+   * (randomPlot), the first that `coastal` says reaches the sea, else the last one.
+   */
+  findRandom(coastal: (cx: number, cy: number) => boolean, rand: () => number = Math.random): { cx: number; cy: number } | null {
+    return firstPreferred(
+      () => this.randomPlot(rand),
+      (s) => coastal(s.cx, s.cy),
+      RANDOM_PLOT_TRIES,
+    );
+  }
+
+  /**
    * A random chunk a new mayor could found a city on: at least half land and outside the polar circles if there is
    * one, else any with enough land outside them, else any at all; null if the world is full. Plots are weighted by
    * cos(latitude), the share of the globe they cover, so the pick is even over the Earth, not the stretched map.
    */
-  findRandom(rand: () => number = Math.random): { cx: number; cy: number } | null {
+  private randomPlot(rand: () => number): { cx: number; cy: number } | null {
     const tiers: { minLand: number; polar: boolean }[] = [
       { minLand: RANDOM_PLOT_MIN_LAND, polar: false },
       { minLand: MIN_LAND_TILES_FIRST_CLAIM, polar: false },

@@ -3,7 +3,7 @@
 // (8-neighbour) finds paths to every other port, which are then straightened (line-of-sight string pulling)
 // into a few waypoints. Searches run one per call to step(), so the tick never stalls. Ports whose water
 // doesn't connect (lakes) simply get no routes.
-import { WORLD_W, WORLD_H, isWater, type PortInfo, type SeaRoute } from '@globalcity/shared';
+import { CHUNK, WORLD_W, WORLD_H, isWater, type PortInfo, type SeaRoute } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { log } from './util.ts';
 
@@ -50,7 +50,55 @@ export class ShippingPlanner {
     log(`shipping: water grid refreshed in ${(performance.now() - t0).toFixed(0)} ms; ${this.queue.length} port(s) to route again`);
   }
 
+  /** the cells of the biggest connected water (the world ocean), worked out from `water` when first asked */
+  private ocean: Uint8Array | null = null;
+
+  /** A plot reaches the open sea (a seaport there could trade): one of its cells is water of the world ocean. Lakes,
+   *  and seas cut off at this resolution, don't count. */
+  touchesOcean(cx: number, cy: number): boolean {
+    const ocean = (this.ocean ??= this.findOcean());
+    const n = CHUNK / CELL;
+    for (let gy = cy * n; gy < cy * n + n; gy++) for (let gx = cx * n; gx < cx * n + n; gx++) if (ocean[gy * this.gw + gx]) return true;
+    return false;
+  }
+
+  /** The largest 4-connected body of water cells (wrapping east-west). */
+  private findOcean(): Uint8Array {
+    const { gw, gh, water } = this;
+    const label = new Int32Array(gw * gh),
+      queue = new Int32Array(gw * gh);
+    let best = 0,
+      bestSize = 0,
+      id = 0;
+    for (let s = 0; s < gw * gh; s++) {
+      if (!water[s] || label[s]) continue;
+      id++;
+      let h = 0,
+        t = 0;
+      label[s] = id;
+      queue[t++] = s;
+      while (h < t) {
+        const i = queue[h++],
+          x = i % gw,
+          y = (i - x) / gw;
+        for (const j of [y * gw + ((x + 1) % gw), y * gw + ((x + gw - 1) % gw), y > 0 ? i - gw : -1, y < gh - 1 ? i + gw : -1])
+          if (j >= 0 && water[j] && !label[j]) {
+            label[j] = id;
+            queue[t++] = j;
+          }
+      }
+      if (t > bestSize) {
+        bestSize = t;
+        best = id;
+      }
+    }
+    const ocean = new Uint8Array(gw * gh);
+    for (let i = 0; i < ocean.length; i++) ocean[i] = label[i] === best ? 1 : 0;
+    return ocean;
+  }
+
   private fillWater(world: World): void {
+    this.ocean = null; // the sea froze or thawed: work it out again when next asked
     for (let gy = 0; gy < this.gh; gy++)
       for (let gx = 0; gx < this.gw; gx++) {
         let n = 0;

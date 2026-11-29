@@ -704,7 +704,7 @@ export class Net {
         break;
       case 'findFree':
       case 'findRandom': {
-        const spot = msg.t === 'findFree' ? this.players.findFree(msg.cx, msg.cy) : this.players.findRandom();
+        const spot = msg.t === 'findFree' ? this.players.findFree(msg.cx, msg.cy) : this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
         this.send(client, spot ? { t: 'freeSpot', cx: spot.cx, cy: spot.cy } : { t: 'freeSpot', cx: null, cy: null });
         break;
       }
