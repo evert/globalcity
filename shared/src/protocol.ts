@@ -232,6 +232,7 @@ export type ClientMsg =
   | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number }
   | { t: 'query'; x: number; y: number }
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on
+  | { t: 'findRandom' } // a random chunk a new city can be founded on (half land, outside the polar circles if possible)
   | { t: 'rename'; name: string }
   | { t: 'renameCity'; name: string }
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)

@@ -38,10 +38,9 @@ export class Actions {
     return this.net.send({ t: 'claim', cx, cy });
   }
 
-  /** Ask the server for the nearest claimable chunk to (cx,cy); the answer arrives as 'freeSpot'. */
-  findFree(cx?: number, cy?: number): boolean {
-    if (cx === undefined || cy === undefined) ({ cx, cy } = this.renderer.centerChunk());
-    return this.net.send({ t: 'findFree', cx, cy });
+  /** Ask the server for a random claimable chunk; the answer arrives as 'freeSpot'. */
+  findRandom(): boolean {
+    return this.net.send({ t: 'findRandom' });
   }
 
   build(tool: ToolId, x: number, y: number): boolean {

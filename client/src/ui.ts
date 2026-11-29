@@ -327,8 +327,8 @@ export class UI {
     );
     this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, 'Claim this plot');
     this.claimBtn.onclick = () => this.claimCenter();
-    this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: 'Ask the server for the nearest free plot' }, 'Find free plot');
-    this.findBtn.onclick = () => this.findFree();
+    this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: 'Find a random free plot somewhere in the world' }, 'Find free plot');
+    this.findBtn.onclick = () => this.findRandom();
     this.cityBtn = el('button', { class: 'btn hidden', id: 'cityBtn', title: 'Fly to your city (G)' }, 'Go to my city');
     this.cityBtn.onclick = () => this.actions.goToMyCity();
     this.worldBtn = el('button', { class: 'btn', id: 'worldBtn', title: 'World: stats, top cities and monuments' }, '🌍 World');
@@ -631,8 +631,8 @@ export class UI {
     locBtn.onclick = () => this.useMyLocation();
     const pickBtn = el('button', { class: 'btn' }, '🗺 Pick a spot on the map');
     pickBtn.onclick = () => this.pickOnMap();
-    const freeBtn = el('button', { class: 'btn' }, '✨ Find nearest free plot');
-    freeBtn.onclick = () => this.findFree();
+    const freeBtn = el('button', { class: 'btn' }, '🎲 Find a random free plot');
+    freeBtn.onclick = () => this.findRandom();
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => {
       this.welcomeDismissed = true;
@@ -1827,7 +1827,7 @@ export class UI {
     const tileMode = this.renderer.isTileMode();
     let showClaim = false,
       showFind = false;
-    let findTitle = 'Ask the server for the nearest free plot';
+    let findTitle = 'Find a random free plot somewhere in the world';
     if (tileMode && this.state.me) {
       const { cx, cy } = this.renderer.centerChunk();
       // Same land rule as the server (a founding plot needs much more land than an extra one). Hint only: an
@@ -1838,7 +1838,7 @@ export class UI {
       if (this.state.canClaim(cx, cy) && land < minLand) {
         if (owned === 0) {
           showFind = true;
-          findTitle = `Too little land here for a first plot: it needs at least ${minLand.toLocaleString('en-US')} land tiles, this one has ${land.toLocaleString('en-US')}. Ask the server for the nearest plot with enough land.`;
+          findTitle = `Too little land here for a first plot: it needs at least ${minLand.toLocaleString('en-US')} land tiles, this one has ${land.toLocaleString('en-US')}. Find a random free plot with plenty of land somewhere in the world.`;
         }
       } else if (this.state.canClaim(cx, cy)) {
         showClaim = true;
@@ -1896,9 +1896,8 @@ export class UI {
     if (!this.actions.claim(cx, cy)) this.toast('Not connected — cannot claim right now.', 'error');
   }
 
-  private findFree(): void {
-    const { cx, cy } = this.renderer.centerChunk();
-    if (this.actions.findFree(cx, cy)) this.setWelcomeStatus('Looking for the nearest free plot…');
+  private findRandom(): void {
+    if (this.actions.findRandom()) this.setWelcomeStatus('Looking for a free plot somewhere in the world…');
     else this.toast('Not connected — try again in a moment.', 'error');
   }
 
@@ -1917,10 +1916,10 @@ export class UI {
         this.welcomeMode = 'idle';
         const claim = this.state.claimAt(cx, cy);
         if (claim) {
-          this.setWelcomeStatus(`The plot at your location belongs to ${claim.ownerName}. Try "Find nearest free plot".`, true);
+          this.setWelcomeStatus(`The plot at your location belongs to ${claim.ownerName}. Try a plot next to it, or "Find a random free plot".`, true);
         } else {
           this.setWelcomeStatus(
-            'Found you! Use "Claim this plot" in the top bar once the map has loaded. If there is too little land there (a first plot needs plenty), try "Find nearest free plot".',
+            'Found you! Use "Claim this plot" in the top bar once the map has loaded. If there is too little land there (a first plot needs plenty), "Find free plot" in the top bar finds one somewhere else.',
           );
           this.welcomeDismissed = true;
           setTimeout(() => this.hide(this.welcome), 1500);
@@ -1948,11 +1947,12 @@ export class UI {
     this.show(this.welcome);
   }
 
-  /** Handle the server's answer to findFree. */
+  /** Handle the server's answer to findRandom. */
   onFreeSpot(cx: number | null, cy: number | null): void {
     if (cx === null || cy === null) {
-      this.setWelcomeStatus('No free plot found near here. Try another part of the world.', true);
-      this.toast('No free plot found near here.', 'error');
+      const msg = 'No free plot left anywhere in the world.';
+      this.setWelcomeStatus(msg, true);
+      this.toast(msg, 'error');
       return;
     }
     this.actions.flyToChunk(cx, cy, 1, 900);

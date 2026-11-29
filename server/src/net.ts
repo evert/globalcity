@@ -702,8 +702,9 @@ export class Net {
         if (inWorld(msg.x, msg.y))
           this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, msg.x, msg.y), elev: this.sim.elevation.at(msg.x, msg.y) } });
         break;
-      case 'findFree': {
-        const spot = this.players.findFree(msg.cx, msg.cy);
+      case 'findFree':
+      case 'findRandom': {
+        const spot = msg.t === 'findFree' ? this.players.findFree(msg.cx, msg.cy) : this.players.findRandom();
         this.send(client, spot ? { t: 'freeSpot', cx: spot.cx, cy: spot.cy } : { t: 'freeSpot', cx: null, cy: null });
         break;
       }
@@ -1129,6 +1130,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.cx) && isInt(m.cy) ? { t: 'claim', cx: m.cx, cy: m.cy } : null;
     case 'findFree':
       return isNum(m.cx) && isNum(m.cy) ? { t: 'findFree', cx: m.cx, cy: m.cy } : null;
+    case 'findRandom':
+      return { t: 'findRandom' };
     case 'query':
       return isInt(m.x) && isInt(m.y) ? { t: 'query', x: m.x, y: m.y } : null;
     case 'build':
