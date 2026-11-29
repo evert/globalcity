@@ -1,6 +1,7 @@
 // Air traffic between cities. The server publishes the list of powered airports (and its clock);
 // every client derives the same flights from that list and the time, so all players see the same
-// planes without any per-flight network traffic.
+// planes without any per-flight network traffic. Planes fly great circles, the shortest way on the globe: on the
+// flat (equirectangular) map a long haul bends towards the pole, as real ones do.
 import { WORLD_W, WORLD_H } from './constants.ts';
 
 export interface AirportInfo {
@@ -23,7 +24,7 @@ export interface Flight {
   x: number;
   y: number; // current position in tiles, wrapped into 0..WORLD_W
   vx: number;
-  vy: number; // heading (unit-ish), for the direction frame
+  vy: number; // heading on the map (unit), for the direction frame
 }
 
 /**
@@ -71,8 +72,48 @@ export function wrapDx(dx: number): number {
   return dx;
 }
 
+/** A tile position as a unit vector on the globe (x -> longitude -180..180, y -> latitude 90..-90). */
+function unit(x: number, y: number): [number, number, number] {
+  const lon = (x / WORLD_W) * 2 * Math.PI - Math.PI,
+    lat = Math.PI / 2 - (y / WORLD_H) * Math.PI;
+  return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+}
+
+/** The angle between two tile positions seen from the centre of the globe (radians). */
+function arc(ax: number, ay: number, bx: number, by: number): number {
+  const p = unit(ax, ay),
+    q = unit(bx, by);
+  return Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+}
+
+/**
+ * The point a fraction `t` of the way from (ax, ay) to (bx, by) along the great circle. x is unwrapped next to ax
+ * (within half a world), so a path sampled with it is continuous across the date line.
+ */
+export function greatCircleAt(ax: number, ay: number, bx: number, by: number, t: number): { x: number; y: number } {
+  const p = unit(ax, ay),
+    q = unit(bx, by);
+  const w = Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+  if (Math.sin(w) < 1e-9) return { x: ax + wrapDx(bx - ax) * t, y: ay + (by - ay) * t }; // same place, or antipodes
+  const s = Math.sin(w),
+    k0 = Math.sin((1 - t) * w) / s,
+    k1 = Math.sin(t * w) / s;
+  const v = [k0 * p[0] + k1 * q[0], k0 * p[1] + k1 * q[1], k0 * p[2] + k1 * q[2]];
+  const lat = Math.asin(Math.max(-1, Math.min(1, v[2]))),
+    lon = Math.atan2(v[1], v[0]);
+  const x = ((lon + Math.PI) / (2 * Math.PI)) * WORLD_W;
+  return { x: ax + wrapDx(x - ax), y: ((Math.PI / 2 - lat) / Math.PI) * WORLD_H };
+}
+
+/** Points along a flight's path from take-off to where it is now, x unwrapped next to its airport (for trails). */
+export function flightTrail(f: Flight, steps = 24): { x: number; y: number }[] {
+  const n = Math.max(1, Math.ceil(steps * f.progress));
+  return Array.from({ length: n + 1 }, (_, i) => greatCircleAt(f.fromX, f.fromY, f.toX, f.toY, (f.progress * i) / n));
+}
+
+/** Flight time: the great-circle distance, in tiles as measured at the equator, at FLIGHT_SPEED. */
 export function flightDuration(a: AirportInfo, b: AirportInfo): number {
-  const d = Math.hypot(wrapDx(b.x - a.x), b.y - a.y);
+  const d = (arc(a.x, a.y, b.x, b.y) * WORLD_W) / (2 * Math.PI);
   return Math.max(FLIGHT_MIN_S, d / FLIGHT_SPEED) * 1000;
 }
 
@@ -82,7 +123,7 @@ export function activeFlights(airports: readonly AirportInfo[], now: number): Fl
   const sorted = [...airports].sort((p, q) => (keyOf(p) < keyOf(q) ? -1 : 1));
   if (new Set(sorted.map((a) => a.ownerId)).size < 2) return [];
   const period = flightPeriodS(sorted.length) * 1000;
-  const longest = (Math.max(FLIGHT_MIN_S, Math.hypot(WORLD_W / 2, WORLD_H) / FLIGHT_SPEED) + 1) * 1000;
+  const longest = (Math.max(FLIGHT_MIN_S, WORLD_W / 2 / FLIGHT_SPEED) + 1) * 1000; // half way round the globe
   const out: Flight[] = [];
   for (const a of sorted) {
     const phase = hash(keyOf(a), 0x7f) % period;
@@ -95,26 +136,29 @@ export function activeFlights(airports: readonly AirportInfo[], now: number): Fl
       const duration = flightDuration(a, b);
       const t = (now - depart) / duration;
       if (t < 0 || t >= 1) continue;
-      const dx = wrapDx(b.x - a.x),
-        dy = b.y - a.y;
-      let x = a.x + dx * t;
-      x = ((x % WORLD_W) + WORLD_W) % WORLD_W;
-      const len = Math.hypot(dx, dy) || 1;
+      const toX = a.x + wrapDx(b.x - a.x);
+      const here = greatCircleAt(a.x, a.y, toX, b.y, t);
+      // the heading on the map: towards where the plane will be a moment later
+      const ahead = greatCircleAt(a.x, a.y, toX, b.y, Math.min(1, t + 0.002)),
+        behind = greatCircleAt(a.x, a.y, toX, b.y, Math.max(0, t - 0.002));
+      const hx = ahead.x - behind.x,
+        hy = ahead.y - behind.y,
+        len = Math.hypot(hx, hy) || 1;
       out.push({
         key: `${keyOf(a)}>${keyOf(b)}#${k}`,
         fromX: a.x,
         fromY: a.y,
-        toX: a.x + dx,
+        toX,
         toY: b.y,
         fromOwner: a.ownerId,
         toOwner: b.ownerId,
         depart,
         duration,
         progress: t,
-        x,
-        y: a.y + dy * t,
-        vx: dx / len,
-        vy: dy / len,
+        x: ((here.x % WORLD_W) + WORLD_W) % WORLD_W,
+        y: here.y,
+        vx: hx / len,
+        vy: hy / len,
       });
     }
   }

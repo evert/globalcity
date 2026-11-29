@@ -67,7 +67,7 @@ const NIGHT_MAP_LIGHTS = 0.8;
 /** Night level (0..1) at which a plot's lights switch on: halfway through dusk, the sun about 4° below the horizon. */
 const LIGHTS_ON = 0.5;
 import { MapTileLayer } from './maptiles.ts';
-import { WORLD_W as FLIGHT_WORLD_W } from '@globalcity/shared';
+import { WORLD_W as FLIGHT_WORLD_W, flightTrail } from '@globalcity/shared';
 
 export interface Camera {
   x: number;
@@ -860,11 +860,12 @@ export class Renderer extends Emitter<RendererEvents> {
       g.setLineDash([Math.round(3 * d), Math.round(4 * d)]);
       g.strokeStyle = 'rgba(255,255,255,0.35)';
       for (const f of flights) {
-        const curX = f.fromX + (f.toX - f.fromX) * f.progress;
+        // the great circle flown so far: on the flat map a long haul bends towards the pole
+        const trail = flightTrail(f);
         for (const off of [0, -FLIGHT_WORLD_W, FLIGHT_WORLD_W]) {
           g.beginPath();
-          g.moveTo(this.dx(f.fromX + off), this.dy(f.fromY));
-          g.lineTo(this.dx(curX + off), this.dy(f.y));
+          g.moveTo(this.dx(trail[0].x + off), this.dy(trail[0].y));
+          for (const p of trail) g.lineTo(this.dx(p.x + off), this.dy(p.y));
           g.stroke();
         }
       }
