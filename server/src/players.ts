@@ -168,8 +168,9 @@ export interface StateFile {
 export type ClaimResult = { ok: true; cost: number; inherited: number } | { ok: false; msg: string };
 
 const FIND_FREE_MAX_RADIUS = 40;
-/** A random plot (findRandom) is looked for south of the Arctic Circle and north of the Antarctic one (degrees)... */
-const POLAR_CIRCLE_LAT = 66.56;
+/** A random plot (findRandom) is looked for in the middle half of the map, between 45°S and 45°N (no Alaska, Siberia,
+ *  Scandinavia or Patagonian ice)... */
+const RANDOM_PLOT_MAX_LAT = 45;
 /** ...with at least half of it land; failing that, any plot a city can be founded on. */
 const RANDOM_PLOT_MIN_LAND = (CHUNK * CHUNK) / 2;
 /** A random plot is picked up to this many times, to find one on the coast. */
@@ -632,22 +633,22 @@ export class Players {
   }
 
   /**
-   * A random chunk a new mayor could found a city on: at least half land and outside the polar circles if there is
-   * one, else any with enough land outside them, else any at all; null if the world is full. Plots are weighted by
+   * A random chunk a new mayor could found a city on: at least half land and between 45°S and 45°N if there is one,
+   * else any with enough land there, else any at all; null if the world is full. Plots are weighted by
    * cos(latitude), the share of the globe they cover, so the pick is even over the Earth, not the stretched map.
    */
   private randomPlot(rand: () => number): { cx: number; cy: number } | null {
-    const tiers: { minLand: number; polar: boolean }[] = [
-      { minLand: RANDOM_PLOT_MIN_LAND, polar: false },
-      { minLand: MIN_LAND_TILES_FIRST_CLAIM, polar: false },
-      { minLand: MIN_LAND_TILES_FIRST_CLAIM, polar: true },
+    const tiers: { minLand: number; anywhere: boolean }[] = [
+      { minLand: RANDOM_PLOT_MIN_LAND, anywhere: false },
+      { minLand: MIN_LAND_TILES_FIRST_CLAIM, anywhere: false },
+      { minLand: MIN_LAND_TILES_FIRST_CLAIM, anywhere: true },
     ];
-    for (const { minLand, polar } of tiers) {
+    for (const { minLand, anywhere } of tiers) {
       // weighted reservoir sampling (Efraimidis-Spirakis): the largest rand^(1/weight) wins
       let best: { cx: number; cy: number; key: number } | null = null;
       for (let cy = 0; cy < CHUNKS_Y; cy++) {
         const lat = 90 - (((cy + 0.5) * CHUNK) / WORLD_H) * 180;
-        if (!polar && Math.abs(lat) > POLAR_CIRCLE_LAT) continue;
+        if (!anywhere && Math.abs(lat) > RANDOM_PLOT_MAX_LAT) continue;
         const weight = Math.max(1e-3, Math.cos((lat * Math.PI) / 180));
         for (let cx = 0; cx < CHUNKS_X; cx++) {
           if (!this.isClaimable(cx, cy, minLand)) continue;

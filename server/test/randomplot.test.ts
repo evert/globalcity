@@ -1,5 +1,5 @@
-// "Find a random free plot": the server picks a free plot at random, at least half land and outside the polar
-// circles while there is one (support/fixture.ts has plenty), so a new mayor doesn't land on a sliver of coast or
+// "Find a random free plot": the server picks a free plot at random, at least half land and between 45°S and
+// 45°N while there is one (support/fixture.ts has plenty), so a new mayor doesn't land on a sliver of coast or
 // on the ice, and on the coast if one of up to RANDOM_PLOT_TRIES picks is. The land counts are re-checked on the
 // live tiles the server sends.
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -21,7 +21,7 @@ describe('random free plot', () => {
     c = await TestClient.connect('Wanderer');
   });
 
-  it('picks free plots, half land or more, outside the polar circles, and not always the same one', async () => {
+  it('picks free plots, half land or more, between 45°S and 45°N, and not always the same one', async () => {
     const seen = new Set<string>();
     for (let k = 0; k < 6; k++) {
       const spot = await findRandom(c);
@@ -29,7 +29,7 @@ describe('random free plot', () => {
       const { cx, cy } = spot!;
       seen.add(`${cx},${cy}`);
       const lat = 90 - (((cy + 0.5) * CHUNK) / WORLD_H) * 180;
-      expect(Math.abs(lat), `plot ${cx},${cy} is outside the polar circles`).toBeLessThan(66.56);
+      expect(Math.abs(lat), `plot ${cx},${cy} is between 45°S and 45°N`).toBeLessThanOrEqual(45);
       await c.subscribe([[cx, cy]]);
       expect(chunkLandCount(c.chunk(cx, cy)), `plot ${cx},${cy} is at least half land`).toBeGreaterThanOrEqual((CHUNK * CHUNK) / 2);
     }
