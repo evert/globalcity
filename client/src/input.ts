@@ -1,6 +1,21 @@
 // Mouse / touch / keyboard handling for the map canvas.
 import type { ToolId } from '@globalcity/shared';
-import { BIG_PARKS, CHUNK, LOMASK, LHPOWER, LVPOWER10, TOOLS, TOOL_ORDER, WORLD_W, inWorld, isDirt, isRubble, isTree } from '@globalcity/shared';
+import {
+  BUILD_BURST,
+  BUILD_RATE_PER_SEC,
+  BIG_PARKS,
+  CHUNK,
+  LOMASK,
+  LHPOWER,
+  LVPOWER10,
+  TOOLS,
+  TOOL_ORDER,
+  WORLD_W,
+  inWorld,
+  isDirt,
+  isRubble,
+  isTree,
+} from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -56,7 +71,10 @@ type Mode = 'none' | 'maybe-click' | 'maybe-draw' | 'draw' | 'pan' | 'paint' | '
 const DRAG_THRESHOLD = 4;
 /** css px a finger must move (with a paint or zone tool) before a touch becomes a drawing */
 const TOUCH_DRAW_THRESHOLD = 8;
-const BUILD_INTERVAL_MS = 25;
+/** The client's own build budget, a little under the server's (BUILD_BURST, BUILD_RATE_PER_SEC), so builds sent as
+ *  fast as it allows still arrive within the server's: a drag goes out (and shows) at once, a big fill at the rate. */
+const CLIENT_BURST = BUILD_BURST - 10;
+const CLIENT_RATE_PER_SEC = BUILD_RATE_PER_SEC - 6;
 /** How long the touch cursor (what other players see of a phone player) stays after the finger lifts. */
 export const TOUCH_CURSOR_LINGER_MS = 10_000;
 
@@ -82,7 +100,6 @@ export class Input {
   /** a finger is drawing right now (a second finger turns it into a pinch and drops the drawing) */
   private drafting = false;
   private buildTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastBuildAt = 0;
   private hotkeys = new Map<string, ToolId>();
   private touchCursorTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -692,24 +709,31 @@ export class Input {
     this.drainBuilds();
   }
 
+  /** Send queued builds while the budget lasts (each shows at once, predicted), then wait for it to refill. */
   private drainBuilds(): void {
     if (this.buildTimer) return;
     const now = performance.now();
-    const wait = Math.max(0, this.lastBuildAt + BUILD_INTERVAL_MS - now);
-    this.buildTimer = setTimeout(() => {
-      this.buildTimer = null;
-      let next = this.buildQueue.shift();
+    this.buildTokens = Math.min(CLIENT_BURST, this.buildTokens + ((now - this.tokensAt) / 1000) * CLIENT_RATE_PER_SEC);
+    this.tokensAt = now;
+    while (this.buildQueue.length && this.buildTokens >= 1) {
+      const next = this.buildQueue.shift()!;
       // an area fill's tile the rules refuse now (nothing left to bulldoze, a park on water) is skipped quietly
-      while (next?.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y, { fill: true, variant: next.variant }) === false)
-        next = this.buildQueue.shift();
-      if (next) {
-        this.lastBuildAt = performance.now();
-        if (PAINT_TOOLS.has(next.tool) || ZONE_TOOLS.has(next.tool) || next.tool === 'bigpark')
-          this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant });
-      }
-      if (this.buildQueue.length) this.drainBuilds();
-    }, wait);
+      if (next.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y, { fill: true, variant: next.variant }) === false) continue;
+      if (!PAINT_TOOLS.has(next.tool) && !ZONE_TOOLS.has(next.tool) && next.tool !== 'bigpark') continue;
+      this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant });
+      this.buildTokens--;
+    }
+    if (!this.buildQueue.length) return;
+    this.buildTimer = setTimeout(
+      () => {
+        this.buildTimer = null;
+        this.drainBuilds();
+      },
+      Math.ceil(((1 - this.buildTokens) / CLIENT_RATE_PER_SEC) * 1000),
+    );
   }
+  private buildTokens = CLIENT_BURST;
+  private tokensAt = performance.now();
 
   private flushPaint(): void {
     /* queued builds keep draining; nothing else to do */

@@ -52,6 +52,8 @@ import {
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
   type BuildOpts,
+  BUILD_BURST,
+  BUILD_RATE_PER_SEC,
 } from '@globalcity/shared';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -76,9 +78,6 @@ import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig } from './config.ts';
 
-// Clients paint at most one build per 25 ms (40/s); allow headroom above that so painting is never throttled.
-const BUILD_RATE_PER_SEC = 60;
-const BUILD_BURST = 90;
 const VIEW_RATE_PER_SEC = 10;
 /** a 'view' older than this no longer appears in presence frames */
 const PRESENCE_STALE_MS = 10_000;

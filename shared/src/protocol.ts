@@ -160,6 +160,10 @@ export interface Budget {
   years: BudgetYear[];
 }
 export const BUDGET_YEARS_SENT = 5;
+/** Builds a socket may send: a burst of this many, refilled at BUILD_RATE_PER_SEC (the server drops the rest, with
+ *  a toast). Clients pace themselves just under it (input.ts), so a drag shows all at once and is never dropped. */
+export const BUILD_BURST = 90;
+export const BUILD_RATE_PER_SEC = 60;
 /** Totals of a budget year: upkeep, power trade (sold minus bought), the operating result and the net funds change. */
 export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; operating: number; net: number } {
   const upkeep = y.roads + y.rail + y.power + y.services;
