@@ -1309,7 +1309,7 @@ export class Renderer extends Emitter<RendererEvents> {
         py1 = this.dy(y0 + fh);
       g.fillStyle = t.ok ? `rgba(255,255,255,${box ? 0.22 : 0.35})` : 'rgba(255,60,60,0.35)';
       g.fillRect(px0, py0, px1 - px0, py1 - py0);
-      if (box) continue; // a box: one outline round it, not one per tile
+      if (box && fw === 1) continue; // a box of single tiles: one outline round it, not one per tile
       g.strokeStyle = t.ok ? 'rgba(255,255,255,0.8)' : 'rgba(255,70,70,0.8)';
       g.strokeRect(px0 + 0.5, py0 + 0.5, px1 - px0 - 1, py1 - py0 - 1);
     }

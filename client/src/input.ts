@@ -8,13 +8,16 @@ import type { AppState } from './state.ts';
 export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'rail', 'wire', 'bulldozer', 'park']);
 /** Line tools whose drags lock to one axis (hold Shift for freeform). */
 export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'rail', 'wire']);
-/** Zone tools: a drag lays a zone in every 3x3 cell it crosses, on a grid anchored at the drag start. */
+/** Zone tools: a drag draws a box of 3x3 cells (the grid anchored at the drag start) and lays its outline (AREA_TOOLS). */
 export const ZONE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
 const ZONE = 3;
-/** Area tools: a drag draws a box from where it started, and the whole box is filled when it is dropped. */
-export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park']);
-/** An area box is at most this many tiles on a side (a 32x32 fill takes about 25 s at the build pace). */
+/** Area tools: a drag draws a box from where it started, and the whole box is filled when it is dropped. Zones
+ *  draw their box in 3x3 cells and only lay its outline: the ring of zones round the edge, the middle left empty. */
+export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park', ...ZONE_TOOLS]);
+/** An area box is at most this many tiles on a side (a 32x32 fill takes about 25 s at the build pace)... */
 const AREA_MAX = 32;
+/** ...and a zone box this many zones. */
+const ZONE_AREA_MAX = 10;
 /** Tiles moved from the drag start before the axis locks. */
 const AXIS_LOCK_TILES = 2;
 
@@ -174,8 +177,9 @@ export class Input {
       this.lastPaint = t;
       this.paintStart = t;
       this.area = { tool, tiles: this.areaTiles(tool, t, t) };
-      this.renderer.setPlan({ ...this.area, area: this.areaBox(t, t) });
-    } else if (PAINT_TOOLS.has(tool) || ZONE_TOOLS.has(tool)) {
+      this.renderer.setPlan(this.areaPlan(tool, this.area.tiles, t, t));
+    } else if (PAINT_TOOLS.has(tool)) {
+      // road, rail and power lines: laid tile by tile as the pointer moves
       this.mode = 'paint';
       this.lastPaint = t;
       this.paintStart = t;
@@ -238,16 +242,15 @@ export class Input {
       if (!this.lastPaint || t.x !== this.lastPaint.x || t.y !== this.lastPaint.y) {
         this.lastPaint = t;
         this.area.tiles = this.areaTiles(this.area.tool, this.paintStart, t);
-        this.renderer.setPlan({ ...this.area, area: this.areaBox(this.paintStart, t) });
+        this.renderer.setPlan(this.areaPlan(this.area.tool, this.area.tiles, this.paintStart, t));
       }
       return;
     }
     if (this.mode === 'paint' && this.lastPaint) {
-      const zone = ZONE_TOOLS.has(this.state.tool);
-      const t = zone ? this.snapToZone(this.tileAt(e.clientX, e.clientY)) : this.lockToAxis(this.tileAt(e.clientX, e.clientY), e.shiftKey);
-      if (this.paintStart && (zone || (LINE_TOOLS.has(this.state.tool) && !e.shiftKey))) this.renderer.setHover(t);
+      const t = this.lockToAxis(this.tileAt(e.clientX, e.clientY), e.shiftKey);
+      if (this.paintStart && LINE_TOOLS.has(this.state.tool) && !e.shiftKey) this.renderer.setHover(t);
       if (t.x !== this.lastPaint.x || t.y !== this.lastPaint.y) {
-        this.paintLine(this.lastPaint, t, zone ? ZONE : 1, (x, y) => this.enqueueBuild(x, y, false));
+        this.paintLine(this.lastPaint, t, 1, (x, y) => this.enqueueBuild(x, y, false));
         this.lastPaint = t;
       }
     }
@@ -358,13 +361,6 @@ export class Input {
     return axis === 'h' ? { x: t.x, y: s.y } : { x: s.x, y: t.y };
   }
 
-  /** Zone tools: the centre of the 3x3 grid cell under t, the grid lined up with the drag start. */
-  private snapToZone(t: { x: number; y: number }): { x: number; y: number } {
-    const s = this.paintStart;
-    if (!s) return t;
-    return { x: s.x + ZONE * Math.round((t.x - s.x) / ZONE), y: s.y + ZONE * Math.round((t.y - s.y) / ZONE) };
-  }
-
   /** A zone centred at (x, y) would fit: every tile in a plot we own, and clear (as the server checks it). */
   private zoneFits(x: number, y: number): boolean {
     for (let dy = -1; dy <= 1; dy++)
@@ -431,8 +427,7 @@ export class Input {
   }
 
   /** Grow the drawing to the finger at t: road, rail and power lines go straight from the start along the
-   *  finger's main direction (redrawn as it moves); zones follow the finger on their 3x3 grid, parks and the
-   *  bulldozer tile by tile. */
+   *  finger's main direction (redrawn as it moves); zones, parks and the bulldozer draw a box (AREA_TOOLS). */
   private extendPlan(t: { x: number; y: number }): void {
     const plan = this.plan,
       s = this.paintStart;
@@ -442,38 +437,56 @@ export class Input {
       plan.tiles = this.areaTiles(plan.tool, s, end);
       this.planKeys = new Set(plan.tiles.map((p) => p.y * WORLD_W + p.x));
       this.touchAt(end);
-      this.renderer.setPlan({ ...plan, area: this.areaBox(s, end) });
+      this.renderer.setPlan(this.areaPlan(plan.tool, plan.tiles, s, end));
       return;
     }
-    if (LINE_TOOLS.has(plan.tool)) {
-      const end = Math.abs(t.x - s.x) >= Math.abs(t.y - s.y) ? { x: t.x, y: s.y } : { x: s.x, y: t.y };
-      plan.tiles = [];
-      this.planKeys.clear();
-      this.addToPlan(s.x, s.y);
-      this.paintLine(s, end, 1, (x, y) => this.addToPlan(x, y));
-      this.touchAt(end);
-    } else {
-      const zone = ZONE_TOOLS.has(plan.tool);
-      const to = zone ? this.snapToZone(t) : t;
-      if (to.x === this.lastPaint.x && to.y === this.lastPaint.y) return;
-      this.paintLine(this.lastPaint, to, zone ? ZONE : 1, (x, y) => this.addToPlan(x, y));
-      this.lastPaint = to;
-      this.touchAt(to);
-    }
+    // road, rail and power lines: straight from the start along the finger's main direction
+    const end = Math.abs(t.x - s.x) >= Math.abs(t.y - s.y) ? { x: t.x, y: s.y } : { x: s.x, y: t.y };
+    plan.tiles = [];
+    this.planKeys.clear();
+    this.addToPlan(s.x, s.y);
+    this.paintLine(s, end, 1, (x, y) => this.addToPlan(x, y));
+    this.touchAt(end);
     this.renderer.setPlan(plan);
   }
 
-  /** The far corner of an area box dragged from s to t, at most AREA_MAX tiles on a side. */
+  /** The far corner of an area box dragged from s to t, at most AREA_MAX tiles (or ZONE_AREA_MAX zones) on a side; for
+   *  zones the centre of the zone cell, on the 3x3 grid anchored at the drag start. */
   private areaEnd(s: { x: number; y: number }, t: { x: number; y: number }): { x: number; y: number } {
+    if (ZONE_TOOLS.has(this.state.tool) || (this.plan && ZONE_TOOLS.has(this.plan.tool))) {
+      const lim = (a: number, b: number): number => a + ZONE * Math.max(-(ZONE_AREA_MAX - 1), Math.min(ZONE_AREA_MAX - 1, Math.round((b - a) / ZONE)));
+      return { x: lim(s.x, t.x), y: lim(s.y, t.y) };
+    }
     const lim = (a: number, b: number): number => a + Math.max(-(AREA_MAX - 1), Math.min(AREA_MAX - 1, b - a));
     return { x: lim(s.x, t.x), y: lim(s.y, t.y) };
   }
-  private areaBox(a: { x: number; y: number }, b: { x: number; y: number }): { x0: number; y0: number; x1: number; y1: number } {
-    return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x) + 1, y1: Math.max(a.y, b.y) + 1 };
+  /** The box's outline in tiles; `pad` 1 for zones, whose corners are zone centres. */
+  private areaBox(a: { x: number; y: number }, b: { x: number; y: number }, pad = 0): { x0: number; y0: number; x1: number; y1: number } {
+    return { x0: Math.min(a.x, b.x) - pad, y0: Math.min(a.y, b.y) - pad, x1: Math.max(a.x, b.x) + 1 + pad, y1: Math.max(a.y, b.y) + 1 + pad };
+  }
+  /** The renderer's drawing of an area box. */
+  private areaPlan(tool: ToolId, tiles: { x: number; y: number; ok: boolean }[], a: { x: number; y: number }, b: { x: number; y: number }): Renderer['plan'] {
+    return { tool, tiles, area: this.areaBox(a, b, ZONE_TOOLS.has(tool) ? 1 : 0) };
+  }
+  /** Zones: the centres of the ring of zone cells round the box from a to b (both zone centres), walked clockwise
+   *  from the top-left corner, so the ring is laid in order. */
+  private zoneRing(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number }[] {
+    const x0 = Math.min(a.x, b.x),
+      y0 = Math.min(a.y, b.y),
+      nx = Math.abs(b.x - a.x) / ZONE,
+      ny = Math.abs(b.y - a.y) / ZONE;
+    const cells: [number, number][] = [];
+    for (let i = 0; i <= nx; i++) cells.push([i, 0]);
+    for (let j = 1; j <= ny; j++) cells.push([nx, j]);
+    if (ny > 0) for (let i = nx - 1; i >= 0; i--) cells.push([i, ny]);
+    if (nx > 0) for (let j = ny - 1; j >= 1; j--) cells.push([0, j]);
+    return cells.map(([i, j]) => ({ x: x0 + ZONE * i, y: y0 + ZONE * j }));
   }
   /** Every tile of the box from a to b. A park tile is red where a park can't go; the bulldozer clears whatever is
    *  on my plots (empty ground is skipped as the fill goes). */
   private areaTiles(tool: ToolId, a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number; ok: boolean }[] {
+    if (ZONE_TOOLS.has(tool))
+      return this.zoneRing(a, b).map(({ x, y }) => ({ x, y, ok: this.zoneFits(x, y) && this.actions.predictor.canPlace(tool, x, y) !== false }));
     const { x0, y0, x1, y1 } = this.areaBox(a, b),
       out: { x: number; y: number; ok: boolean }[] = [];
     for (let y = y0; y < y1; y++)
@@ -617,10 +630,8 @@ export class Input {
 
   private enqueueBuild(x: number, y: number, first: boolean): void {
     if (!inWorld(x, y)) return;
-    // while dragging only paint on chunks we own, and zones only where they fit (the first click goes
-    // through so the server can explain)
+    // while dragging only paint on chunks we own (the first click goes through so the server can explain)
     if (!first && !this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) return;
-    if (!first && ZONE_TOOLS.has(this.state.tool) && (!this.zoneFits(x, y) || this.state.funds < TOOLS[this.state.tool].cost)) return;
     this.buildQueue.push({ tool: this.state.tool, x, y });
     this.drainBuilds();
   }
