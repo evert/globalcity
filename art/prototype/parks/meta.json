@@ -136,5 +136,101 @@
     "tiles": 1,
     "zone": "park",
     "idea": "Plain: lawn with a lamp post."
+  },
+  "path_0": {
+    "name": "Path 0",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E0 S0 W0."
+  },
+  "path_1": {
+    "name": "Path 1",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E0 S0 W0."
+  },
+  "path_2": {
+    "name": "Path 2",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E1 S0 W0."
+  },
+  "path_3": {
+    "name": "Path 3",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E1 S0 W0."
+  },
+  "path_4": {
+    "name": "Path 4",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E0 S1 W0."
+  },
+  "path_5": {
+    "name": "Path 5",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E0 S1 W0."
+  },
+  "path_6": {
+    "name": "Path 6",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E1 S1 W0."
+  },
+  "path_7": {
+    "name": "Path 7",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E1 S1 W0."
+  },
+  "path_8": {
+    "name": "Path 8",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E0 S0 W1."
+  },
+  "path_9": {
+    "name": "Path 9",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E0 S0 W1."
+  },
+  "path_10": {
+    "name": "Path 10",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E1 S0 W1."
+  },
+  "path_11": {
+    "name": "Path 11",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E1 S0 W1."
+  },
+  "path_12": {
+    "name": "Path 12",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E0 S1 W1."
+  },
+  "path_13": {
+    "name": "Path 13",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E0 S1 W1."
+  },
+  "path_14": {
+    "name": "Path 14",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N0 E1 S1 W1."
+  },
+  "path_15": {
+    "name": "Path 15",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Path tile, connections N1 E1 S1 W1."
   }
 }
