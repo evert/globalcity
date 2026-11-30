@@ -35,6 +35,7 @@ TESTS=(
   "custom|"
   "notify|"
   "firstplot|"
+  "saveformat|"
 )
 
 want=" $* "

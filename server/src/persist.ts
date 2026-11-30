@@ -1,44 +1,74 @@
 // Persistence: edited chunks as raw little-endian u16 files and players/claims as state.json.
 // Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown.
+//
+// The save's tile format is in format.txt (a save without one is format 1):
+//   1  Micropolis' 16-bit tiles, 2 bytes a tile (kind in bits 0-9, flags 10-15): what this branch writes
+//   2  4 bytes a tile: kind in bits 0-15, flags 16-21 (written by the `next` branch, whose tile kind is wider)
+// Each chunk file is read by its size, so a save can come back here from `next`: format 2 chunks are converted
+// (a kind this branch doesn't know becomes bare ground) and written back as format 1 on the next flush.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK } from '@globalcity/shared';
-import { World, chunkCoords, validChunk } from './world.ts';
+import { CHUNK, LOMASK } from '@globalcity/shared';
+import { World, chunkCoords, chunkIndex, validChunk } from './world.ts';
 import { Players, type StateFile } from './players.ts';
 import { log, warn } from './util.ts';
 
 const FLUSH_INTERVAL_MS = 10_000;
+/** The tile format this server writes (see the top of this file). */
+export const SAVE_FORMAT = 1;
+
+/** A format 2 tile (kind 0-15, flags 16-21) as a 16-bit Micropolis tile; null for a kind beyond Micropolis' 1023. */
+export function fromFormat2(v: number): number | null {
+  const kind = v & 0xffff;
+  return kind > LOMASK ? null : kind | (((v >>> 16) & 0x3f) << 10);
+}
 
 export class Persist {
   private readonly chunksDir: string;
   private readonly stateFile: string;
   private readonly buildingsFile: string;
+  private readonly formatFile: string;
+  private formatWritten = false;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(private readonly world: World, private readonly players: Players, saveDir: string) {
     this.chunksDir = path.join(saveDir, 'chunks');
     this.stateFile = path.join(saveDir, 'state.json');
     this.buildingsFile = path.join(saveDir, 'buildings.json');
+    this.formatFile = path.join(saveDir, 'format.txt');
     fs.mkdirSync(this.chunksDir, { recursive: true });
   }
 
-  /** Overlay every saved chunk file onto the world. Returns the number loaded. */
+  /** The save's tile format (format.txt; 1 when there is none). */
+  get format(): number {
+    try { return Number(fs.readFileSync(this.formatFile, 'utf8').trim()) || 1; } catch { return 1; }
+  }
+
+  /** Overlay every saved chunk file onto the world (either format, by its size). Returns the number loaded. */
   loadChunks(): number {
-    let n = 0;
-    const expected = CHUNK * CHUNK * 2;
+    let n = 0, newer = 0, unknown = 0;
+    const tiles = CHUNK * CHUNK;
     for (const name of fs.readdirSync(this.chunksDir)) {
       const m = /^(\d+)_(\d+)\.bin$/.exec(name);
       if (!m) continue;
       const cx = Number(m[1]), cy = Number(m[2]);
       if (!validChunk(cx, cy)) continue;
       const buf = fs.readFileSync(path.join(this.chunksDir, name));
-      if (buf.length !== expected) { warn(`Skipping ${name}: size ${buf.length} != ${expected}`); continue; }
-      const data = new Uint16Array(CHUNK * CHUNK);
-      for (let i = 0; i < data.length; i++) data[i] = buf.readUInt16LE(i * 2);
+      const data = new Uint16Array(tiles);
+      if (buf.length === tiles * 2) for (let i = 0; i < tiles; i++) data[i] = buf.readUInt16LE(i * 2);
+      else if (buf.length === tiles * 4) {
+        for (let i = 0; i < tiles; i++) {
+          const v = fromFormat2(buf.readUInt32LE(i * 4));
+          if (v === null) unknown++;
+          data[i] = v ?? 0;
+        }
+      } else { warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2)`); continue; }
       this.world.loadChunk(cx, cy, data);
+      if (buf.length === tiles * 4) { this.world.dirty.add(chunkIndex(cx, cy)); newer++; }
       n++;
     }
+    if (newer) log(`${newer} chunk(s) in tile format 2: converted (${unknown} tile(s) of kinds this branch doesn't know are now bare ground), and saved as format ${SAVE_FORMAT} on the next flush`);
     return n;
   }
 
@@ -71,6 +101,8 @@ export class Persist {
       chunks++;
     }
     this.world.dirty.clear();
+    // every chunk file is format 1 now (format 2 ones were marked dirty on load and just written)
+    if (!this.formatWritten) { atomicWrite(this.formatFile, `${SAVE_FORMAT}\n`); this.formatWritten = true; }
     if (this.world.buildings.dirty) {
       atomicWrite(this.buildingsFile, JSON.stringify(this.world.buildings.list()));
       this.world.buildings.dirty = false;
