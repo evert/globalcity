@@ -60,8 +60,9 @@ export async function pushState(vapidKey: string): Promise<PushState> {
   return sub && Notification.permission === 'granted' && sameKey(sub, vapidKey) ? 'on' : 'off';
 }
 
-/** Ask for permission, subscribe and tell the server. Returns the new state, or throws with a message to show. */
-export async function enablePush(vapidKey: string): Promise<PushState> {
+/** Ask for permission, subscribe and tell the server (with the mayor's id and key, so the sign-up is theirs). Returns
+ *  the new state, or throws with a message to show. */
+export async function enablePush(vapidKey: string, player?: { id?: string; token?: string }): Promise<PushState> {
   const reg = await registration();
   if (!reg) return 'unsupported';
   const perm = await Notification.requestPermission();
@@ -73,7 +74,7 @@ export async function enablePush(vapidKey: string): Promise<PushState> {
   const r = await fetch('/api/notify', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...sub.toJSON(), app: appKind() }),
+    body: JSON.stringify({ ...sub.toJSON(), app: appKind(), ...(player?.id && player.token ? { player: { id: player.id, token: player.token } } : {}) }),
   });
   if (!r.ok) throw new Error('The server could not save your sign-up. Please try again later.');
   return 'on';

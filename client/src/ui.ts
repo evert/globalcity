@@ -798,7 +798,7 @@ export class UI {
     const btn = this.resetNotifyBtn;
     btn.disabled = true;
     try {
-      this.showResetPush(this.pushState === 'on' ? await disablePush() : await enablePush(this.vapidKey));
+      this.showResetPush(this.pushState === 'on' ? await disablePush() : await enablePush(this.vapidKey, this.net.identity));
     } catch (e) {
       // e.g. a private window, where Chrome has no Push API but can't say so up front
       const why = (e as Error).message;

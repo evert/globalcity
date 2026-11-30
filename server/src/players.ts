@@ -32,6 +32,9 @@ export interface PlayerRecord {
   leftPlots?: { keys: string[]; until: number };
   /** message shown to the player on their next visit (e.g. why their plot was released), then cleared */
   notice?: string;
+  /** the User-Agent of the browser (or app) the mayor last played from, for the admin (privacy.html); never sent to
+   *  players */
+  userAgent?: string;
   token: string; // secret, never sent except in 'welcome' to its owner
   name: string;
   /** city name: '' until the first claim, then defaulted from the nearest populated place; kept when claims are released */
@@ -230,6 +233,20 @@ export class Players {
     this.players.set(id, p);
     this.dirty = true;
     return p;
+  }
+
+  /** The mayor with this id and key, without touching them (a notification sign-up names its mayor this way). */
+  verify(id: unknown, token: unknown): PlayerRecord | null {
+    if (typeof id !== 'string' || typeof token !== 'string') return null;
+    const p = this.players.get(id);
+    return p && !p.monument && p.token === token ? p : null;
+  }
+
+  /** Remember the browser the mayor plays from (the latest only). */
+  noteUserAgent(p: PlayerRecord, ua: string): void {
+    if (!ua || p.userAgent === ua) return;
+    p.userAgent = ua;
+    this.dirty = true;
   }
 
   resume(id: unknown, token: unknown): PlayerRecord | null {

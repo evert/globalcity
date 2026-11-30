@@ -8,7 +8,8 @@
 // what to say.
 //
 //   GET  /api/world-reset          { at: epoch ms | null, vapidKey }
-//   POST /api/notify               a PushSubscription's JSON (+ app): signs up for the world reset notification
+//   POST /api/notify               a PushSubscription's JSON (+ app, + player: { id, token } to link the sign-up to
+//                                  that mayor): signs up for the world reset notification
 //   POST /api/notify/remove        { endpoint }: signs off again
 // Admin (admin.ts): GET /admin/notify (sign-ups), POST /admin/reset-at { at }, POST /admin/notify-reset.
 import crypto from 'node:crypto';
@@ -31,6 +32,15 @@ export interface NotifyStats { total: number; sent: number; byApp: Record<string
 export interface SendResult { sent: number; failed: number; removed: number; skipped: number }
 
 const b64url = (b: Buffer): string => b.toString('base64url');
+
+/** A sign-up as the admin sees it. */
+export interface SignupRow {
+  createdAt: number;
+  app: string;
+  topic: string;
+  playerId: string | null;
+  sent: number;
+}
 
 export class Notify {
   private readonly db: DatabaseSync;
@@ -55,6 +65,9 @@ export class Notify {
       );
       CREATE INDEX IF NOT EXISTS push_subscriptions_topic ON push_subscriptions (topic);
     `);
+    // the mayor who signed up (sign-ups from before this was kept have none)
+    const cols = (this.db.prepare('PRAGMA table_info(push_subscriptions)').all() as { name: string }[]).map((c) => c.name);
+    if (!cols.includes('player_id')) this.db.exec('ALTER TABLE push_subscriptions ADD COLUMN player_id TEXT');
     let pub = this.setting('vapid_public'), priv = this.setting('vapid_private');
     if (!pub || !priv) {
       const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -96,8 +109,18 @@ export class Notify {
     };
   }
 
-  /** Store a subscription; an error message if it isn't one. */
-  subscribe(body: unknown, topic = TOPIC_WORLD_RESET): string | null {
+  /** Who is signing up: the id of the mayor whose id and key these are, else null (index.ts sets it). */
+  identify: (id: unknown, token: unknown) => string | null = () => null;
+
+  /** Every sign-up, oldest first, without the push addresses (the admin's list). */
+  list(): SignupRow[] {
+    return this.db
+      .prepare('SELECT created_at AS createdAt, app, topic, player_id AS playerId, sent_at IS NOT NULL AS sent FROM push_subscriptions ORDER BY created_at, rowid')
+      .all() as unknown as SignupRow[];
+  }
+
+  /** Store a subscription; an error message if it isn't one. `playerId`: the mayor signing up, if known. */
+  subscribe(body: unknown, topic = TOPIC_WORLD_RESET, playerId: string | null = null): string | null {
     const j = body as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; app?: unknown } | null;
     const endpoint = typeof j?.endpoint === 'string' ? j.endpoint : '';
     if (!this.validEndpoint(endpoint)) return 'invalid endpoint';
@@ -105,9 +128,10 @@ export class Notify {
     const app = typeof j?.app === 'string' && APPS.has(j.app) ? j.app : 'other';
     const exists = this.db.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
     if (!exists && this.stats(topic).total >= MAX_SUBSCRIPTIONS) return 'too many subscriptions';
-    this.db.prepare(`INSERT INTO push_subscriptions (endpoint, topic, p256dh, auth, app, created_at) VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT (endpoint) DO UPDATE SET topic = excluded.topic, p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, sent_at = NULL, last_error = NULL`)
-      .run(endpoint, topic, key(j?.keys?.p256dh), key(j?.keys?.auth), app, Date.now());
+    this.db.prepare(`INSERT INTO push_subscriptions (endpoint, topic, p256dh, auth, app, created_at, player_id) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (endpoint) DO UPDATE SET topic = excluded.topic, p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, sent_at = NULL, last_error = NULL,
+        player_id = COALESCE(excluded.player_id, player_id)`)
+      .run(endpoint, topic, key(j?.keys?.p256dh), key(j?.keys?.auth), app, Date.now(), playerId);
     return null;
   }
 
@@ -198,7 +222,8 @@ export class Notify {
       try { j = JSON.parse(body); } catch { reply(400, { error: 'invalid JSON' }); return; }
       try {
         if (pathname === '/api/notify') {
-          const err = this.subscribe(j);
+          const who = (j as { player?: { id?: unknown; token?: unknown } } | null)?.player;
+          const err = this.subscribe(j, TOPIC_WORLD_RESET, who ? this.identify(who.id, who.token) : null);
           reply(err ? 400 : 200, err ? { error: err } : { ok: true });
         } else {
           const endpoint = (j as { endpoint?: unknown } | null)?.endpoint;

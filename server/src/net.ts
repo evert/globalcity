@@ -38,8 +38,13 @@ const MAX_ZOOM = 64;
 
 interface View { x: number; y: number; zoom: number; cx?: number; cy?: number; at: number }
 
+/** User-Agent headers longer than this are cut (they are a few hundred characters at most in practice). */
+const MAX_USER_AGENT = 400;
+
 interface Client {
   ws: WebSocket;
+  /** the browser's User-Agent header from the WebSocket handshake (kept with the mayor, players.noteUserAgent) */
+  userAgent: string;
   player: PlayerRecord | null;
   subs: Set<ChunkIndex>;
   buildTokens: number;
@@ -108,7 +113,7 @@ export class Net {
     this.admin = new Admin(clientDist, opts.dataDir ?? path.join(repoRoot, 'data/save'),
       (v) => this.broadcast({ t: 'version', version: v }),
       (a) => { for (const c of this.clients) if (c.player) this.sendAnnouncement(c, a); },
-      (who, amount) => this.adminGrant(who, amount), opts.notify ?? null);
+      (who, amount) => this.adminGrant(who, amount), opts.notify ?? null, () => this.players);
     this.notify = opts.notify ?? null;
     this.leaderboard = new Leaderboard(players);
     if (this.devHooks) log('DEV_HOOKS enabled: devIgnite/devFunds/devTraffic/devPeak/devRailLink/devPlace accepted');
@@ -121,7 +126,7 @@ export class Net {
   listen(port: number, host: string): Promise<void> {
     const server = http.createServer((req, res) => this.handleHttp(req, res));
     const wss = new WebSocketServer({ server, path: '/ws' });
-    wss.on('connection', (ws) => this.onConnection(ws));
+    wss.on('connection', (ws, req) => this.onConnection(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT)));
     this.httpServer = server;
     this.presenceTimer = setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
     return new Promise((resolve, reject) => {
@@ -243,9 +248,9 @@ export class Net {
   // ---------------------------------------------------------------------------
   // WebSocket
   // ---------------------------------------------------------------------------
-  private onConnection(ws: WebSocket): void {
+  private onConnection(ws: WebSocket, userAgent = ''): void {
     const client: Client = {
-      ws, player: null, subs: new Set(), buildTokens: BUILD_BURST, lastRefill: Date.now(), droppedAt: 0, clientVersion: '',
+      ws, userAgent, player: null, subs: new Set(), buildTokens: BUILD_BURST, lastRefill: Date.now(), droppedAt: 0, clientVersion: '',
       viewTokens: VIEW_RATE_PER_SEC, viewRefill: Date.now(), lastStatsJson: '', view: null, presenceEmpty: true,
     };
     this.clients.add(client);
@@ -485,6 +490,7 @@ export class Net {
     if (!p) p = this.players.create(sanitizeName(msg.name));
     client.player = p;
     client.clientVersion = msg.v ?? '';
+    this.players.noteUserAgent(p, client.userAgent);
     if (p.chunks.length > 0) this.sim.initMilestones(p); // a returning mayor of a frozen city sees correct unlocks at once
     client.lastStatsJson = JSON.stringify(p.stats);
     this.send(client, this.welcomeMsg(p));

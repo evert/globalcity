@@ -48,6 +48,7 @@ log(`State: ${hadState ? `${players.players.size} players, ${players.claims.size
 
 const sim = new Sim(world, players, { randomFires: !devHooks });
 const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(path.dirname(saveDir), 'notify.db')), devHooks);
+notify.identify = (id, token) => players.verify(id, token)?.id ?? null;
 const net = new Net(world, players, sim, clientDist, root, { devHooks, dataDir: saveDir, notify });
 try {
   await net.listen(port, host);

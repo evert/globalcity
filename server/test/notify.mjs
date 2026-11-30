@@ -5,6 +5,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import WebSocket from 'ws';
 const PORT = process.env.PORT, BASE = `http://127.0.0.1:${PORT}`;
 const fail = (m) => { console.log('FAIL:', m); process.exit(1); };
 const ok = (c, m) => { if (!c) fail(m); console.log('ok', m); };
@@ -80,6 +81,28 @@ r = await post('/admin/notify-reset', {}, true);
 ok(r.body.sent === 0 && r.body.skipped === 2 && got.length === 3, 'sending again skips those already notified');
 r = await post('/admin/notify-reset', { again: true }, true);
 ok(r.body.sent === 2 && got.length === 5, 'again: true notifies everyone again');
+
+// a mayor (playing from a phone) signs up: with their id and key the sign-up is theirs, with a wrong key nobody's
+const UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { 'user-agent': UA } });
+const me = await new Promise((resolve, reject) => {
+  ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', name: 'Signer' })));
+  ws.on('message', (d, bin) => { if (!bin) { const m = JSON.parse(d.toString()); if (m.t === 'welcome') resolve(m.player); } });
+  ws.on('error', reject);
+});
+ok((await post('/api/notify', { ...sub('/live/6', 'android-app'), player: { id: me.id, token: me.token } })).status === 200, 'a mayor signs up with their key');
+ok((await post('/api/notify', { ...sub('/live/7'), player: { id: me.id, token: 'not the key' } })).status === 200, 'a wrong key still signs up');
+let list = (await admin('/admin/notify')).signups;
+ok(list.length === 4 && list.at(-2).mayor === 'Signer' && list.at(-2).id === me.id.slice(0, 8) && list.at(-2).app === 'android-app', `the sign-up names its mayor: ${JSON.stringify(list.at(-2))}`);
+ok(list.at(-1).mayor === null && list.at(-1).id === null, 'the one with a wrong key names nobody');
+ok(!JSON.stringify(list).includes(origin), 'the admin list has no push addresses');
+await post('/api/notify', sub('/live/6', 'android-app'));
+list = (await admin('/admin/notify')).signups;
+ok(list.at(-2).mayor === 'Signer', 'signing up again without the key keeps the mayor');
+const mayors = (await admin('/admin/mayors')).mayors;
+ok(mayors.find((x) => x.name === 'Signer')?.userAgent === UA, 'the admin sees the browser the mayor plays from');
+ok((await fetch(BASE + '/admin/mayors')).status === 404, 'the mayors list needs the token');
+ws.close();
 
 push.close();
 console.log('PASS');
