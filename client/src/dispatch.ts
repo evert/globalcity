@@ -3,7 +3,7 @@
 import { CHUNK, WORLD_W, WORLD_H, type ServerMsg } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
-import type { AppState } from './state.ts';
+import { setReleaseIdleCities, type AppState } from './state.ts';
 import type { UI } from './ui.ts';
 
 /** how long news to notice (a disaster, `big` toasts) stays up */
@@ -24,6 +24,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
     case 'welcome': {
       const { token: _token, ...me } = msg.player;
       state.setMe(me);
+      setReleaseIdleCities(msg.releaseIdleCities ?? true);
       state.replaceClaims(msg.claims);
       state.setStats(msg.stats);
       state.setTime(msg.time, msg.online);
@@ -119,6 +120,10 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       break;
     case 'announceClear':
       ui.clearAnnouncement();
+      break;
+    case 'settings':
+      setReleaseIdleCities(msg.releaseIdleCities);
+      state.replaceClaims([...state.claims.values()]); // redraw the claims
       break;
     case 'pong':
       break;

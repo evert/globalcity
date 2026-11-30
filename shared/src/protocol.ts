@@ -261,7 +261,10 @@ export type ServerMsg =
       time: GameTime;
       /** a test server that lets players start disasters (DISASTER_TRIGGER=1): the client shows its test dialog */
       testDisasters?: boolean;
+      /** the admin's releaseIdleCities setting (absent from old servers: on); off, nobody is shown idle or abandoned */
+      releaseIdleCities?: boolean;
     }
+  | { t: 'settings'; releaseIdleCities: boolean } // an admin changed a setting the client shows (server/src/settings.ts)
   | { t: 'tiles'; u: number[] } // flat triples: x, y, value
   /** answer to a 'build' with a seq: ok = applied, sent after the 'tiles' that carry its changes; not ok = refused or dropped */
   | { t: 'built'; seq: number; ok: boolean }

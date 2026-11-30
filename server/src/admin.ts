@@ -42,6 +42,7 @@ export class Admin {
     private readonly onGrant: (who: { id?: string; name?: string }, amount: number) => GrantResult = () => ({ ok: false, error: 'grants not available' }),
     private readonly notify: Notify | null = null,
     private readonly players: (() => Players) | null = null,
+    private readonly onSettings: () => void = () => {},
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -132,6 +133,7 @@ export class Admin {
           return;
         }
         const err = updateSettings(j as Record<string, unknown>);
+        if (!err) this.onSettings(); // tell the clients (they show idle cities only while releases are on)
         reply(err ? 400 : 200, err ? { error: err } : settings);
       });
       return true;

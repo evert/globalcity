@@ -11,6 +11,7 @@
 // {t:'devScience', amount} adds to the research pool. Any other time these messages are silently dropped like any
 // unknown message.
 
+import { settings } from './settings.ts';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -199,6 +200,8 @@ export class Net {
       (who, amount) => this.adminGrant(who, amount),
       opts.notify ?? null,
       () => this.players,
+      // a setting changed: the clients show idle and abandoned cities only while releases are on
+      () => this.broadcast({ t: 'settings', releaseIdleCities: settings.releaseIdleCities }),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -954,6 +957,7 @@ export class Net {
       claims: this.players.allClaims(),
       online: this.onlineCount(),
       time: { ...this.players.time },
+      releaseIdleCities: settings.releaseIdleCities,
       ...(DISASTER_TRIGGER ? { testDisasters: true } : {}),
     };
   }

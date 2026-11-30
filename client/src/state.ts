@@ -47,8 +47,15 @@ export function claimIdleDays(c: ClaimInfo): number {
   return Math.max(0, Math.floor(c.idleDays ?? 0));
 }
 
+/** The server's releaseIdleCities setting: off, idle cities are never released, so none is shown idle or abandoned. */
+let releaseIdleCities = true;
+export function setReleaseIdleCities(on: boolean): void {
+  releaseIdleCities = on;
+}
+
 export function claimIdleState(c: ClaimInfo): ClaimIdle {
   if (c.monument) return 'active'; // monuments are never abandoned
+  if (!releaseIdleCities) return 'active'; // nobody's city is going anywhere
   const d = claimIdleDays(c);
   if (d >= ABANDON_IDLE_DAYS) return 'abandoned';
   if (d >= IDLE_HINT_DAYS) return 'idle';

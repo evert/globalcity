@@ -36,6 +36,20 @@ describe('releaseIdleCities setting', () => {
     expect((await fetch(httpUrl() + '/admin/settings')).status, 'the settings need the token').toBe(404);
   });
 
+  it('tells the clients, so the map shows idle and abandoned cities only while releases are on', async () => {
+    const V = await TestClient.connect('Viewer');
+    const settingsMsgs = () => V.log.filter((m) => m.t === 'settings') as { releaseIdleCities: boolean }[];
+    const welcome = V.log.find((m) => m.t === 'welcome') as { releaseIdleCities?: boolean } | undefined;
+    expect(welcome?.releaseIdleCities, 'the welcome says off (the previous test turned it off)').toBe(false);
+    await admin('POST', '/admin/settings', { releaseIdleCities: true });
+    await sleep(200);
+    expect(settingsMsgs().at(-1)?.releaseIdleCities).toBe(true);
+    await admin('POST', '/admin/settings', { releaseIdleCities: false });
+    await sleep(200);
+    expect(settingsMsgs().at(-1)?.releaseIdleCities).toBe(false);
+    await V.close();
+  });
+
   it('keeps a small city whose mayor left while it is off, and releases it once it is on again', async () => {
     const W = await TestClient.connect('Watcher'),
       S = await TestClient.connect('Small');
