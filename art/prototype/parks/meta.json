@@ -1,0 +1,74 @@
+{
+  "flowerbeds": {
+    "name": "Flower beds",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "1x1: four flower beds round a cross of gravel paths."
+  },
+  "duckpond": {
+    "name": "Duck pond",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "1x1: a small pond with ducks and reeds."
+  },
+  "playground": {
+    "name": "Playground",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "1x1: a sandpit with a slide and a swing."
+  },
+  "shadetree": {
+    "name": "Shade tree",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "1x1: a big shade tree over a bench, a path cutting across."
+  },
+  "gazebo": {
+    "name": "Gazebo",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "1x1: a little white pavilion with a red roof."
+  },
+  "statue": {
+    "name": "Statue plaza",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "1x1: a paved square round a statue on its plinth."
+  },
+  "formal_garden": {
+    "name": "Formal garden",
+    "tiles": 2,
+    "zone": "park",
+    "idea": "2x2: hedged parterres of flowers on gravel paths, a fountain in the middle."
+  },
+  "pond_park": {
+    "name": "Pond park",
+    "tiles": 2,
+    "zone": "park",
+    "idea": "2x2: a pond and a footbridge, ducks, trees and a bench."
+  },
+  "playground_park": {
+    "name": "Playground park",
+    "tiles": 2,
+    "zone": "park",
+    "idea": "2x2: a merry-go-round, a slide, swings and a climbing frame on sand, benches for the parents."
+  },
+  "japanese_garden": {
+    "name": "Japanese garden",
+    "tiles": 2,
+    "zone": "park",
+    "idea": "2x2: raked gravel and rocks, a red maple, a stream under an arched bridge, a stone lantern."
+  },
+  "community_garden": {
+    "name": "Community garden",
+    "tiles": 2,
+    "zone": "park",
+    "idea": "2x2: allotments of vegetables and flowers, a shed and a water butt."
+  },
+  "bandstand": {
+    "name": "Bandstand",
+    "tiles": 2,
+    "zone": "park",
+    "idea": "2x2: a bandstand on a round lawn, ringed by a path, benches and lamps."
+  }
+}
