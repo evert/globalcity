@@ -1,6 +1,6 @@
-"""Park designs: 1x1 (16 px) and 2x2 (32 px), drawn like the Micropolis parks (speckled grass, a FOREST border
-like the fountain's) in the oblique view: anything with height (trees, the gazebo, the slide, the statue) rises
-up and to the right from where it stands, lit from the west, its shadow falling east."""
+"""Park designs: 1x1 (16 px) and 2x2 (32 px), drawn like the Micropolis parks (speckled grass; no border, so they
+sit in the lawn of a dragged park) in the oblique view: anything with height (trees, the gazebo, the slide, the
+statue) rises up and to the right from where it stands, lit from the west, its shadow falling east."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'civic'))
 from _civ import *  # noqa
@@ -114,7 +114,7 @@ def gazebo(im, cx, cy, r, roof=RED, h=3):
 
 
 def finish(im, slug, name, idea):
-    border(im, 'park')
+    # no border: the lawn runs to the edge, so a park sits in the lawn of the parks around it
     save(im, slug, name, idea, GROUP, 'park')
 
 
