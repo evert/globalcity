@@ -1931,19 +1931,19 @@ export class UI {
       row('🌗', 'Day and night', 'The real sun: it is night in your city when it is night in that part of the real world.'),
       row('❄️', 'Seasons', 'The real month: rivers, lakes and sea freeze and thaw with the seasons where they are.'),
       row('🌧️', 'Weather', 'Real clouds, rain and snow, from the latest forecasts, updated every hour. Snow lies where it is snowing.'),
-      row('🎄', 'Christmas trees', 'Only in December, for every city.'),
+      row('🎄', 'Christmas trees', 'The Christmas tree can only be built in December.'),
       row(
         '💤',
         'When you are away',
         `${mins(CITY_FREEZE_MS / 60_000)} after you leave, your city pauses: nothing grows, no money comes in or goes out. Its power plants keep the grid going and its universities keep researching.`,
       ),
-      row('🔬', 'Research', `Counted in real time: a fully funded university adds about ${sciPerHour} science an hour to the world's research.`),
+      row('🔬', 'Research', `Counted in real time: a university at 100% funding adds about ${sciPerHour} science an hour to the world's research.`),
       row(
         '🌪️',
         'Disasters',
         `At most one in a city every ${hrs(DISASTER_CITY_GAP_MS)}, and none before it has ${DISASTER_MIN_POP.toLocaleString('en-US')} people. Floods are likelier while it is really raining hard there.`,
       ),
-      row('🌱', 'Rubble', `Grows back into grass and trees over time, a little every ${mins(REGROW_MS / 60_000)}.`),
+      row('🌱', 'Rubble', `Grows back into the landscape over time, a little every ${mins(REGROW_MS / 60_000)}.`),
       row('✈️', 'Planes and ships', 'Travel in real time: a long flight or voyage takes several minutes.'),
     ];
     if (releasesIdleCities())
