@@ -253,18 +253,17 @@ const isPlainRail = (id: number): boolean => id >= LHRAIL && id <= LVRAIL10;
 const isPlainWire = (id: number): boolean => id >= LHPOWER && id <= LVPOWER10;
 export const isParkTile = (id: number): boolean => (id >= WOODS2 && id <= WOODS2 + 3) || id === FOUNTAIN || (id >= PARKBASE && id <= LASTPARK);
 
-/** How often the park tool lays each tile: mostly plain lawn (a dragged park reads as one), now and then a tree, a
- *  bench or a lamp, and about one park in eleven something special (the fountain among them). Plain weights in
- *  PARK_PLAIN's order: lawn a, b, c, mown, one tree, two trees, big tree, bush, wildflowers, bench, lamp. */
+/** A park in a dragged box: mostly plain lawn (the box reads as one park), now and then a tree, a bench or a lamp,
+ *  and about one tile in eleven something special. Plain weights in PARK_PLAIN's order: lawn a, b, c, mown, one
+ *  tree, two trees, big tree, bush, wildflowers, bench, lamp. */
 const PARK_PLAIN_WEIGHTS = [20, 20, 20, 12, 12, 12, 16, 8, 8, 4, 4];
-const PARK_WEIGHTS: readonly (readonly [number, number])[] = [
+const PARK_FILL_WEIGHTS: readonly (readonly [number, number])[] = [
   ...PARK_PLAIN_WEIGHTS.map((w, i) => [PARKBASE + i, w] as const),
   ...PARK_SPECIAL.map((_, i) => [PARK_SPECIALBASE + i, 2] as const),
-  [FOUNTAIN, 2],
 ];
-const PARK_TOTAL = PARK_WEIGHTS.reduce((s, [, w]) => s + w, 0);
-const PARK_FILL_WEIGHTS = PARK_WEIGHTS.filter(([k]) => k !== FOUNTAIN);
 const PARK_FILL_TOTAL = PARK_FILL_WEIGHTS.reduce((s, [, w]) => s + w, 0);
+/** A park on its own: any of them, all as likely (Micropolis' fountain too), for variety among small parks. */
+const PARK_SINGLE: readonly number[] = [...Array.from({ length: LASTPARK - PARKBASE + 1 }, (_, i) => PARKBASE + i), FOUNTAIN];
 
 function neighbourMask(world: BuildWorld, x: number, y: number, pred: (v: number) => boolean): number {
   let m = 0;
@@ -632,22 +631,23 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   return { ok: true, cost };
 }
 
-/** A park tile: from PARK_WEIGHTS; in a dragged box (`fill`) never Micropolis' fountain, which only suits a park
- *  on its own. */
+/** A park tile: on its own any park, all as likely (PARK_SINGLE); in a dragged box (`fill`) mostly plain lawn and never
+ *  Micropolis' fountain, which only suits a park on its own (PARK_FILL_WEIGHTS). */
 function layPark(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng, fill: boolean): BuildResult {
   const v = world.get(x, y);
   if (!isDirt(v) && !isRubble(v)) return fail('Parks need clear land');
   const cost = TOOLS.park.cost;
   if (p.funds < cost) return fail('Not enough funds');
-  const weights = fill ? PARK_FILL_WEIGHTS : PARK_WEIGHTS;
-  let r = rng((fill ? PARK_FILL_TOTAL : PARK_TOTAL) - 1),
-    kind = PARKBASE;
-  for (const [k, w] of weights) {
-    if (r < w) {
-      kind = k;
-      break;
+  let kind = PARK_SINGLE[rng(PARK_SINGLE.length - 1)];
+  if (fill) {
+    let r = rng(PARK_FILL_TOTAL - 1);
+    for (const [k, w] of PARK_FILL_WEIGHTS) {
+      if (r < w) {
+        kind = k;
+        break;
+      }
+      r -= w;
     }
-    r -= w;
   }
   const tile = kind === FOUNTAIN ? FOUNTAIN | BLBNBIT | ANIMBIT : kind | BLBNBIT;
   world.set(x, y, tile);

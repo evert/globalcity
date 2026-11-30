@@ -177,7 +177,25 @@ describe('build rules', () => {
     expect(w.reg.size).toBe(1);
   });
 
-  it('lays parks: mostly plain lawn, now and then something special, all of them bulldozable', () => {
+  it('lays a park on its own as any of them, all about as likely', () => {
+    const w = new World();
+    let s = 3;
+    const seeded = (n: number): number => {
+      s = (s * 16807) % 2147483647;
+      return s % (n + 1);
+    };
+    const seen = new Map<number, number>();
+    for (let y = Y0 + 2; y < Y0 + 32; y++)
+      for (let x = X0 + 2; x < X0 + 32; x++) {
+        expect(applyBuildRules(w, player(1e6), 'park', x, y, {}, seeded).ok).toBe(true);
+        const id = w.get(x, y) & LOMASK;
+        seen.set(id, (seen.get(id) ?? 0) + 1);
+      }
+    expect(seen.size, 'every park design and the fountain').toBe(LASTPARK - PARKBASE + 2);
+    for (const n of seen.values()) expect(n, 'about 900 / 18 = 50 each').toBeGreaterThan(25);
+  });
+
+  it('lays parks in a dragged box: mostly plain lawn, now and then something special, all of them bulldozable', () => {
     const w = new World();
     let s = 1;
     const seeded = (n: number): number => {
@@ -188,7 +206,7 @@ describe('build rules', () => {
       special = 0;
     for (let y = Y0 + 2; y < Y0 + 22; y++)
       for (let x = X0 + 2; x < X0 + 22; x++) {
-        expect(applyBuildRules(w, player(1e6), 'park', x, y, {}, seeded).ok).toBe(true);
+        expect(applyBuildRules(w, player(1e6), 'park', x, y, { fill: true }, seeded).ok).toBe(true);
         const v = w.get(x, y),
           id = v & LOMASK;
         expect(isParkTile(id), `tile ${id} is a park`).toBe(true);
