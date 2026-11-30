@@ -7,8 +7,9 @@
 // 'hello' too, for the tests: {t:'devReset'} puts the server back as it was when it booted on an empty save,
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
-// sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok}). Any other time these
-// messages are silently dropped like any unknown message.
+// sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
+// {t:'devScience', amount} adds to the research pool. Any other time these messages are silently dropped like any
+// unknown message.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -16,6 +17,12 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   WORLD_W,
+  SCIENCE_TOP,
+  researchedTechs,
+  isMilestoneTool,
+  type TechDef,
+  FUNDING_LEVELS,
+  chunkOf,
   WORLD_H,
   CHUNK,
   CHUNKS_X,
@@ -146,6 +153,12 @@ export interface NetOptions {
   devReset?: () => { players: Players; sim: Sim } | string;
 }
 
+/** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
+function breakthroughText(tech: TechDef, away: boolean): string {
+  const what = tech.tools.map((id) => TOOLS[id].name).join(', ');
+  return `🔬 ${away ? 'While you were away, the world researched' : 'Breakthrough:'} ${tech.name} (${tech.year}). ${what} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
+}
+
 /** test servers: players may start disasters from the client's test dialog (see index.ts) */
 const DISASTER_TRIGGER = process.env.DISASTER_TRIGGER === '1';
 
@@ -190,7 +203,7 @@ export class Net {
     this.weather = opts.weather ?? null;
     this.leaderboard = new Leaderboard(players);
     this.worldStats = new WorldStatsCounter(world, players, sim);
-    if (this.devHooks) log('DEV_HOOKS enabled: devIgnite/devFunds/devTraffic/devPeak/devIdle/devRailLink/devPlace/devDisaster/devWeather accepted');
+    if (this.devHooks) log('DEV_HOOKS enabled: devIgnite/devFunds/devTraffic/devPeak/devIdle/devRailLink/devPlace/devDisaster/devWeather/devScience accepted');
   }
 
   private get buildCtx(): { world: World; players: Players; railCitiesAt: (x: number, y: number) => number } {
@@ -544,6 +557,16 @@ export class Net {
       }
       return true;
     }
+    if (m.t === 'devScience') {
+      // {t:'devScience', amount, mine?}: add science to the world's pool (research tests); with mine, as if this
+      // player's university had made it (the science milestone)
+      if (isNum(m.amount) && m.amount > 0) {
+        if (m.mine && client.player) this.sim.creditScience(client.player, m.amount);
+        else this.players.science += m.amount;
+        this.players.dirty = true;
+      }
+      return true;
+    }
     if (m.t === 'devPeak') {
       // {t:'devPeak', pop}: raise this player's peak population (milestone tests)
       const p = client.player;
@@ -704,6 +727,9 @@ export class Net {
         break;
       case 'view':
         this.onView(client, msg);
+        break;
+      case 'fund':
+        this.onFund(client, p, msg.x, msg.y, msg.funding);
         break;
       case 'query':
         if (inWorld(msg.x, msg.y))
@@ -884,7 +910,16 @@ export class Net {
     this.send(client, this.santaMsg());
     this.send(client, this.shippingMsg());
     this.send(client, { t: 'buildings', list: this.world.buildings.list() });
+    this.send(client, this.scienceMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
+    // research breakthroughs since this mayor was last told (they were away when the news came)
+    const techs = researchedTechs(this.players.science);
+    for (const tech of techs.slice(p.techsSeen ?? techs.length))
+      this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, true) });
+    if (p.techsSeen !== techs.length) {
+      p.techsSeen = techs.length;
+      this.players.dirty = true;
+    }
     if (p.notice) {
       this.toast(client, p.notice, 'info');
       delete p.notice;
@@ -1070,8 +1105,62 @@ export class Net {
     return { t: 'shipping', ports: this.sim.shipping.ports, routes: this.sim.shipping.routes, now: Date.now() };
   }
 
+  /** The world's research for every client: the pool, the rate, and the mayors who contributed most. */
+  private scienceMsg(): ServerMsg {
+    const top = [...this.players.players.values()]
+      .filter((q) => (q.science ?? 0) > 0)
+      .sort((a, b) => (b.science ?? 0) - (a.science ?? 0))
+      .slice(0, SCIENCE_TOP)
+      .map((q) => ({ id: q.id, name: q.name, cityName: q.cityName ?? '', science: Math.round(q.science ?? 0) }));
+    return {
+      t: 'science',
+      pool: Math.round(this.players.science),
+      perHour: Math.round(this.sim.sciencePerHour),
+      universities: this.sim.scienceUniversities,
+      top,
+    };
+  }
+  private scienceTicks = 0;
+
+  /** Set the research funding of the university covering (x, y), if it is this mayor's. */
+  private onFund(client: Client, p: PlayerRecord, x: number, y: number, funding: number): void {
+    const b = inWorld(x, y) ? this.world.buildings.at(x, y) : undefined;
+    if (!b || b.kind !== 'university') return;
+    const c = chunkOf(b.x + 1, b.y + 1);
+    if (!this.players.ownsChunk(p, c.cx, c.cy)) return this.toast(client, "That isn't your university", 'error');
+    if (!FUNDING_LEVELS.includes(funding)) return;
+    b.funding = funding === 1 ? undefined : funding;
+    this.world.buildings.dirty = true;
+    this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, x, y), elev: this.sim.elevation.at(x, y) } });
+  }
+
   afterTick(result: TickResult): void {
     this.broadcast({ t: 'time', time: result.time, online: this.onlineCount() });
+    // research: every half minute (6 ticks), and at once with the news of a breakthrough
+    // ... and a push notification to everyone signed up for them, playing or not
+    for (const tech of result.breakthroughs)
+      void this.notify?.sendNotice(
+        {
+          title: `🔬 Breakthrough: ${tech.name} (${tech.year})`,
+          body: `The world's universities did it: ${tech.tools.map((id) => TOOLS[id].name).join(', ')} can now be built in every city that has reached its milestone.`,
+          url: '/',
+          tag: `research-${tech.id}`,
+        },
+        'research',
+      );
+    if (result.breakthroughs.length) {
+      const seen = researchedTechs(this.players.science).length;
+      for (const c of this.clients) {
+        if (!c.player) continue;
+        for (const tech of result.breakthroughs) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, false) });
+        c.player.techsSeen = seen;
+      }
+      this.players.dirty = true;
+    }
+    if (result.breakthroughs.length || ++this.scienceTicks >= 6) {
+      this.scienceTicks = 0;
+      this.broadcast(this.scienceMsg());
+    }
     if (result.disasters) this.broadcast({ t: 'disasters', list: result.disasters });
     const aj = JSON.stringify(this.sim.airports);
     if (aj !== this.airportsJson) {
@@ -1142,6 +1231,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'findRandom' };
     case 'query':
       return isInt(m.x) && isInt(m.y) ? { t: 'query', x: m.x, y: m.y } : null;
+    case 'fund':
+      return isInt(m.x) && isInt(m.y) && isNum(m.funding) ? { t: 'fund', x: m.x, y: m.y, funding: m.funding } : null;
     case 'build':
       return typeof m.tool === 'string' && m.tool in TOOLS && isInt(m.x) && isInt(m.y)
         ? { t: 'build', tool: m.tool as ToolId, x: m.x, y: m.y, ...(isInt(m.seq) ? { seq: m.seq } : {}) }

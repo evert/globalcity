@@ -23,6 +23,7 @@ describe('seasonal ice', () => {
     await c.claim(cx, cy);
     await c.subscribe([[cx, cy]]);
     c.sendRaw({ t: 'devFunds', amount: 100000 });
+    c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
     c.sendRaw({ t: 'devPeak', pop: 1500000 }); // offshore wind unlocks at 300,000
     await sleep(TICK * 2);
   });

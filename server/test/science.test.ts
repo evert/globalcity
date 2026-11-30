@@ -1,0 +1,118 @@
+// Science (science.ts): a powered university makes science for the world's shared pool, more with more funding (which
+// costs money), credited to its mayor. The pool unlocks power plants in history's order for every mayor at once: the
+// nuclear plant is refused until the world has researched fission, then anyone can build it (the population
+// milestones of the others still apply), and everyone hears of the breakthrough.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { TECHS, gameYearAmount, RESEARCH_COST, SCIENCE_MILESTONE, type ServerMsg } from '@globalcity/shared';
+import { TestClient, resetServer, configure, settle, sleep, TICK } from './support/client.ts';
+import { at } from './support/fixture.ts';
+
+type Science = Extract<ServerMsg, { t: 'science' }>;
+const lastScience = (c: TestClient): Science | undefined => [...c.log].reverse().find((m): m is Science => m.t === 'science');
+const toasts = (r: { toasts: { kind: string; msg: string }[] }): string => r.toasts.map((t) => `${t.kind}: ${t.msg}`).join(' | ');
+
+describe('science', () => {
+  let A: TestClient, B: TestClient;
+  let X: number, Y: number;
+  beforeAll(async () => {
+    await resetServer();
+    A = await TestClient.connect('Mayor-Lab', { v: 'test' });
+    B = await TestClient.connect('Mayor-Other', { v: 'test' });
+    const s = await settle(A, [at('inland'), at('east')], 16, 10, { x0: 2, x1: 45, y0: 2, y1: 51 });
+    X = s.x;
+    Y = s.y;
+    A.sendRaw({ t: 'devFunds', amount: 200000 });
+    A.sendRaw({ t: 'devPeak', pop: 250000 }); // the university comes at 200,000
+    await sleep(TICK * 2);
+  });
+
+  it('every client hears of the shared research on welcome', () => {
+    const s = lastScience(B);
+    expect(s?.pool).toBe(0);
+    expect(s?.top).toEqual([]);
+  });
+
+  it('the nuclear plant needs fission first', async () => {
+    const r = await A.build('nuclear', X + 12, Y + 6);
+    expect(toasts(r)).toMatch(/need nuclear fission \(1954\)/);
+  });
+
+  it('a powered university makes science for the pool, credited to its mayor; funding sets how much and what it costs', async () => {
+    let r = await A.build('university', X + 2, Y + 2); // 5x4 from (X+1, Y+1)
+    expect(toasts(r).includes('error'), toasts(r)).toBe(false);
+    r = await A.build('coal', X + 7, Y + 2); // 4x4 touching it: powers it
+    expect(toasts(r).includes('error'), toasts(r)).toBe(false);
+    await A.build('residential', X + 2, Y + 7); // a zone, so the city is simulated
+    await sleep(TICK * 4);
+    let q = await A.query(X + 2, Y + 2);
+    expect(q.research, 'the query shows the research').toBeDefined();
+    expect(q.research!.funding).toBe(1);
+    expect(q.research!.perHour).toBeGreaterThan(0);
+    A.send({ t: 'fund', x: X + 2, y: Y + 2, funding: 2 });
+    await sleep(TICK);
+    q = await A.query(X + 2, Y + 2);
+    expect(q.research!.funding).toBe(2);
+    expect(q.research!.costPerYear).toBe(gameYearAmount(RESEARCH_COST * 2));
+    // another mayor can't touch it
+    B.send({ t: 'fund', x: X + 2, y: Y + 2, funding: 0 });
+    await sleep(TICK);
+    expect((await A.query(X + 2, Y + 2)).research!.funding).toBe(2);
+    await sleep(TICK * 8); // the science message comes every 6 ticks
+    const s = lastScience(B)!;
+    expect(s.pool).toBeGreaterThan(0);
+    expect(s.top[0]?.name).toBe('Mayor-Lab');
+    expect(A.stats!.budget!.current.research, 'research is its own budget line').toBeGreaterThan(0);
+  });
+
+  it("keeps researching while its mayor is away (a frozen city's university still works for the world)", async () => {
+    await configure({ cityFreezeMs: 1 }); // every city freezes as soon as its mayor is gone
+    const id = A.id,
+      token = A.token;
+    await A.close();
+    await sleep(TICK * 2);
+    const before = lastScience(B)!.pool;
+    await sleep(TICK * 8);
+    expect(lastScience(B)!.pool, 'the pool still grows').toBeGreaterThan(before);
+    await configure({ cityFreezeMs: 15 * 60_000 });
+    A = await TestClient.connect('Mayor-Lab', { v: 'test', resume: { id, token } });
+  });
+
+  it('contributing 1,000 science is a milestone, which unlocks the observatory (one per city)', async () => {
+    expect(A.stats!.unlocked).not.toContain('science');
+    expect(toasts(await A.build('observatory', X + 6, Y + 7))).toMatch(/observatory unlocks when your universities/);
+    A.sendRaw({ t: 'devScience', amount: SCIENCE_MILESTONE.need, mine: true });
+    await sleep(TICK * 2);
+    expect(A.stats!.unlocked).toContain('science');
+    expect(A.stats!.science).toBeGreaterThanOrEqual(SCIENCE_MILESTONE.need);
+    let r = await A.build('observatory', X + 6, Y + 7); // 4x4 from (X+5, Y+6)
+    expect(toasts(r).includes('error'), toasts(r)).toBe(false);
+    r = await A.build('observatory', X + 12, Y + 1);
+    expect(toasts(r)).toMatch(/already has an observatory/);
+  });
+
+  it('a breakthrough unlocks it for everyone, with the news (and a mayor who was away hears of it on their return)', async () => {
+    const C = await TestClient.connect('Mayor-Away', { v: 'test' });
+    const away = { id: C.id, token: C.token };
+    await C.close();
+    const n = B.toasts.length;
+    A.sendRaw({ t: 'devScience', amount: TECHS[0].cost });
+    const news = await B.toastAfter(n, /Breakthrough: Nuclear fission \(1954\)/, TICK * 10);
+    expect(news.big).toBe(true);
+    const r = await A.build('nuclear', X + 12, Y + 6);
+    expect(toasts(r).includes('error'), toasts(r)).toBe(false);
+    expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(TECHS[0].cost);
+    const back = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
+    await back.toastAfter(0, /While you were away, the world researched Nuclear fission \(1954\)/, TICK * 4);
+    const again = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
+    await sleep(TICK);
+    expect(again.hasToast(/While you were away/), 'told only once').toBe(false);
+  });
+
+  it('universities keep making science (and earning the milestone) when everything is researched', async () => {
+    A.sendRaw({ t: 'devScience', amount: TECHS.at(-1)!.cost * 2 }); // the whole timeline done
+    await sleep(TICK * 2);
+    const before = A.stats!.science ?? 0;
+    await sleep(TICK * 4);
+    expect(A.stats!.science ?? 0, "the city's science still grows").toBeGreaterThan(before);
+  });
+});

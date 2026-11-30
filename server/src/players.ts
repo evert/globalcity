@@ -49,6 +49,7 @@ import {
   LIFELINE_AMOUNT,
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
+  SCIENCE_MILESTONE,
 } from '@globalcity/shared';
 import { World, validChunk } from './world.ts';
 import type { Places } from './places.ts';
@@ -56,6 +57,10 @@ import { config } from './config.ts';
 
 export interface PlayerRecord {
   id: string;
+  /** science this mayor's universities have put into the world's pool (science.ts), ever: the contributors list */
+  science?: number;
+  /** ... and by this city (it starts over with the city): the science milestone */
+  citySci?: number;
   /** highest displayed population reached; milestones are earned from it */
   peakPop?: number;
   /** milestone buildings the city already had before milestones existed (unlocked without reaching the milestone) */
@@ -77,6 +82,8 @@ export interface PlayerRecord {
   /** the User-Agent of the browser (or app) the mayor last played from, for the admin (privacy.html); never sent to
    *  players */
   userAgent?: string;
+  /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
+  techsSeen?: number;
   token: string; // secret, never sent except in 'welcome' to its owner
   name: string;
   /** city name: '' until the first claim, then defaulted from the nearest populated place; kept when claims are released */
@@ -112,7 +119,7 @@ export function emptyYearBook(): YearBook {
 export const bookOf = (p: PlayerRecord): YearBook => (p.yearBook ??= emptyYearBook());
 export function roundedYear(book: YearBook, year: number): BudgetYear {
   const y = emptyBudgetYear(year);
-  for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) y[k] = Math.round(book[k]);
+  for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) y[k] = Math.round(book[k] ?? 0);
   return y;
 }
 /** Close the game year `year` for a player: file it in the history and start a fresh book. */
@@ -142,7 +149,8 @@ export function spend(p: PlayerRecord, line: ExpenseLine, amount: number): numbe
 }
 function move(p: PlayerRecord, line: MoneyLine, signed: number): number {
   if (!(Math.abs(signed) > 0)) return 0; // nothing, or NaN
-  bookOf(p)[line] += Math.abs(signed);
+  const book = bookOf(p);
+  book[line] = (book[line] ?? 0) + Math.abs(signed); // a line added since this book was opened starts at 0
   const acc = (p.fundsCarry ?? 0) + signed;
   const whole = Math.trunc(acc);
   p.fundsCarry = acc - whole;
@@ -162,6 +170,8 @@ export interface StateFile {
   popHistory?: [number, number][];
   /** the climate model's state and its yearly warming history; absent in older saves */
   climate?: ClimateState;
+  /** the world's research pool: all science ever produced (science.ts); absent in older saves */
+  science?: number;
   climateHistory?: [number, number][];
   /** Older saves: released plots that were still crumbling. Nothing decays any more; ignored on load. */
   ruins?: string[];
@@ -249,7 +259,14 @@ export const NAMES_LOCKED_MSG = 'Your mayor and city names have been set by the 
 
 /** Milestone buildings this player may build: reached by peak population, plus grandfathered. */
 export function unlockedOf(p: PlayerRecord): string[] {
-  return [...new Set([...milestoneUnlocksFor(p.peakPop ?? 0), ...(p.grandfathered ?? []), ...(p.railLinked ? ['grandcentral'] : [])])];
+  return [
+    ...new Set([
+      ...milestoneUnlocksFor(p.peakPop ?? 0),
+      ...(p.grandfathered ?? []),
+      ...(p.railLinked ? ['grandcentral'] : []),
+      ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
+    ]),
+  ];
 }
 
 /** The calendar month for seasonal buildings (0 = January, UTC). SEASON_MONTH=1..12 pretends another month (tests, config.ts). */
@@ -304,6 +321,8 @@ export class Players {
   popHistory: [number, number][] = [];
   /** the world's climate (shared/src/climate.ts), stepped once a game year, and its warming once a year */
   climate: ClimateState = startClimate();
+  /** the world's research pool: all science ever produced (science.ts) */
+  science = 0;
   climateHistory: [number, number][] = [];
   /** state changed since last save */
   dirty = false;
@@ -535,6 +554,7 @@ export class Players {
     p.grandfathered = [];
     p.announced = [];
     p.railLinked = false;
+    p.citySci = 0;
     p.active = false;
     p.fundsCarry = 0;
     p.yearIncome = 0;
@@ -557,6 +577,7 @@ export class Players {
       grandfathered: p.grandfathered,
       announced: p.announced,
       railLinked: p.railLinked,
+      citySci: p.citySci,
       namesLocked: true,
       createdAt: p.createdAt,
       lastSeen: now,
@@ -756,12 +777,14 @@ export class Players {
       popHistory: this.popHistory,
       climate: this.climate,
       climateHistory: this.climateHistory,
+      science: this.science,
     };
   }
 
   /** Load a state file; players saved by older versions get the new fields (cityName derived from their first chunk, lastSeen = now). */
   load(state: StateFile): void {
     this.time = { step: 0, ...state.time };
+    this.science = Number.isFinite(state.science) && state.science! > 0 ? state.science! : 0;
     if (state.climate && Number.isFinite(state.climate.co2) && Number.isFinite(state.climate.temp))
       this.climate = {
         co2: state.climate.co2,

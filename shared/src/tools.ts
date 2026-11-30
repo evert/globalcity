@@ -1,5 +1,5 @@
 import * as T from './tiles.ts';
-import { UPKEEP_WIND, UPKEEP_OFFSHORE, UPKEEP_SOLAR, CHRISTMAS_TREE_RANGE, gameYearAmount, fmtPower } from './constants.ts';
+import { UPKEEP_OFFSHORE, CHRISTMAS_TREE_RANGE, gameYearAmount, fmtPower } from './constants.ts';
 import { WIND_PEAK, OFFSHORE_PEAK, SOLAR_PEAK, WIND_TYPICAL_SHARE, OFFSHORE_TYPICAL_SHARE, SOLAR_TYPICAL_SHARE } from './weatherpower.ts';
 
 export type ToolId =
@@ -26,6 +26,7 @@ export type ToolId =
   | 'university'
   | 'grandcentral'
   | 'christmastree'
+  | 'observatory'
   | 'solar';
 
 export interface ToolDef {
@@ -86,6 +87,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: 'k',
     icon: T.CUSTOMCENTRE,
   },
+  observatory: { id: 'observatory', name: 'Observatory', cost: 7000, size: 4, w: 4, h: 4, custom: 'observatory', hotkey: '6', icon: T.CUSTOMCENTRE },
   christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
 };
 
@@ -109,6 +111,7 @@ export const TOOL_ORDER: ToolId[] = [
   'solar',
   'school',
   'university',
+  'observatory',
   'stadium',
   'seaport',
   'airport',
@@ -164,7 +167,8 @@ TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in t
 TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
 
 // ---- Milestones ----
-// Special buildings unlock when the city's peak population reaches their threshold; unlocks are permanent.
+// Special buildings unlock when the city's peak population reaches their threshold; unlocks are permanent. (Wind and
+// solar farms have no milestone: the world's research unlocks them for every town, big or small, science.ts.)
 // `max` limits how many a city may have (city hall: one); a destroyed one can always be rebuilt. Cities that
 // already had a building before it was unlocked keep it (grandfathered, counts as unlocked).
 export type MilestoneBuilding =
@@ -172,14 +176,13 @@ export type MilestoneBuilding =
   | 'christmastree'
   | 'police'
   | 'cityhall'
-  | 'windfarm'
   | 'school'
   | 'seaport'
+  | 'nuclear'
   | 'university'
   | 'stadium'
   | 'airport'
-  | 'offshore'
-  | 'solar';
+  | 'offshore';
 export interface MilestoneDef {
   name: string;
   tool: ToolId;
@@ -230,17 +233,6 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.CITYHALL],
     benefits: ['+10% tax income', 'Crime 40% lower across the city', 'One per city', 'Needs power'],
   },
-  windfarm: {
-    name: 'Wind farm',
-    tool: 'windfarm',
-    pop: 150_000,
-    centres: [T.WINDFARM],
-    benefits: [
-      `Clean power from the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_PEAK)}`,
-      "No pollution, quiet: neighbours don't mind",
-      `$${gameYearAmount(UPKEEP_WIND).toLocaleString('en-US')} a year to run`,
-    ],
-  },
   school: { name: 'Elementary school', tool: 'school', pop: 50_000, centres: [T.SCHOOL], benefits: ['Lots within 8 tiles gain land value', 'Needs power'] },
   seaport: {
     name: 'Seaport',
@@ -249,15 +241,15 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.PORT],
     benefits: ['Industrial demand boost', 'Must be within 6 tiles of water', 'Some pollution', 'Needs power'],
   },
-  solar: {
-    name: 'Solar farm',
-    tool: 'solar',
-    pop: 120_000,
-    centres: [],
+  nuclear: {
+    name: 'Nuclear plant',
+    tool: 'nuclear',
+    pop: 150_000,
+    centres: [T.NUCLEAR],
     benefits: [
-      `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon on a clear day`,
-      'Less under clouds, nothing at night: pair it with other plants or buy power from a neighbour',
-      `$${gameYearAmount(UPKEEP_SOLAR).toLocaleString('en-US')} a year to run`,
+      `${fmtPower(NUCLEAR_POWER)} of clean, steady power: enough for a big city, day and night, whatever the weather`,
+      'Needs the world to have researched nuclear fission (🔬 Research)',
+      `$${TOOLS.nuclear.cost.toLocaleString('en-US')} to build`,
     ],
   },
   university: {
@@ -303,8 +295,7 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
   'school',
   'cityhall',
   'seaport',
-  'solar',
-  'windfarm',
+  'nuclear',
   'university',
   'stadium',
   'offshore',
@@ -315,11 +306,15 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
 export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS[b].months !== undefined;
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
-/** Everything the Milestones panel lists: the population ladder plus Grand Central (unlocked by a rail link). */
-export const MILESTONE_TOTAL = MILESTONE_LADDER.length + 1;
-/** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and grandcentral). */
+/** Milestones not won by population: Grand Central (a rail link) and contributing to science (science.ts). */
+export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science'];
+/** Everything the Milestones panel lists: the population ladder plus the special milestones. */
+export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
+/** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). */
 export const milestonePercent = (unlocked: readonly string[]): number =>
-  Math.round((100 * new Set(unlocked.filter((b) => b === 'grandcentral' || (MILESTONE_LADDER as readonly string[]).includes(b))).size) / MILESTONE_TOTAL);
+  Math.round(
+    (100 * new Set(unlocked.filter((b) => SPECIAL_MILESTONES.includes(b) || (MILESTONE_LADDER as readonly string[]).includes(b))).size) / MILESTONE_TOTAL,
+  );
 export const isMilestoneTool = (t: ToolId): t is MilestoneBuilding => t in MILESTONE_BUILDINGS;
 /** A milestone building's name mid-sentence ("a fire station", "a Christmas tree"). */
 export const milestoneLower = (m: MilestoneDef): string => m.lower ?? m.name.toLowerCase();
@@ -354,11 +349,16 @@ export interface CustomDef {
   /** animated: the image is `frames` frames side by side, each shown for `frameMs` */
   frames?: number;
   frameMs?: number;
+  /** blinking night lights: the night image (<image>-night.png) is `nightFrames` frames side by side, each shown
+   *  for `nightFrameMs` */
+  nightFrames?: number;
+  nightFrameMs?: number;
   /** a footprint row that is real rail (trains run through it); it stays when the building is removed */
   railRow?: number;
 }
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png' },
+  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700 },
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png' },
@@ -381,4 +381,6 @@ export interface CustomBuilding {
   kind: string;
   x: number;
   y: number;
+  /** a university's research funding (science.ts FUNDING_LEVELS); absent = 1 */
+  funding?: number;
 }

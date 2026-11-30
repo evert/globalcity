@@ -19,3 +19,4 @@ export * from './disasters.ts';
 export * from './build.ts';
 export * from './climate.ts';
 export * from './weatherpower.ts';
+export * from './science.ts';

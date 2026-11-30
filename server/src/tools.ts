@@ -5,6 +5,10 @@ import {
   type ToolId,
   type QueryInfo,
   WORLD_W,
+  TICK_MS,
+  RESEARCH_COST,
+  scienceAt,
+  gameYearAmount,
   Biome,
   baseBiome,
   baseIsFrozen,
@@ -124,6 +128,9 @@ function buildPlayer(ctx: BuildCtx, p: PlayerRecord): BuildPlayer {
     },
     countMilestone: (b) => countMilestone(world, p, b),
     countCustom: (kind) => countCustom(world, p, kind),
+    get sciencePool() {
+      return players.science;
+    },
   };
 }
 
@@ -177,6 +184,14 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
   const c = chunkOf(x, y);
   const owner = players.ownerOf(c.cx, c.cy);
   const info: QueryInfo = { x, y, tile: v, name, powered };
+  if (custom?.kind === 'university') {
+    const funding = custom.funding ?? 1;
+    info.research = {
+      funding,
+      perHour: powered ? Math.round(scienceAt(funding) * (3_600_000 / TICK_MS)) : 0,
+      costPerYear: gameYearAmount(RESEARCH_COST * funding),
+    };
+  }
   if (owner) info.owner = players.publicOf(owner);
   if (zonePopN !== undefined) {
     info.zonePop = zonePopN;

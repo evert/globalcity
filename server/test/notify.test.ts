@@ -117,6 +117,20 @@ describe('world reset notifications', () => {
     expect(got.length).toBe(5);
   });
 
+  it('keeps research sign-ups out of the world reset', async () => {
+    expect((await post('/api/notify', { ...sub('/live/5'), topic: 'research' })).status, 'signs up for research news').toBe(200);
+    expect((await post('/api/notify', { ...sub('/live/1', 'android-app'), topic: 'research' })).status, 'a reset sign-up adds research').toBe(200);
+    expect(await admin('/admin/notify'), 'the reset sign-ups are unchanged, still marked sent').toMatchObject({ total: 2, sent: 2 });
+    const before = got.length;
+    expect((await post('/admin/notify-reset', { again: true }, true)).body.sent, 'the reset goes to its own sign-ups only').toBe(2);
+    expect(
+      got
+        .slice(before)
+        .map((g) => g.url)
+        .sort(),
+    ).toEqual(['/live/1', '/live/2']);
+  });
+
   it('links a sign-up to its mayor when the key is theirs, and keeps the browser each mayor plays from', async () => {
     const ua = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
     const m = await TestClient.connect('Signer', { userAgent: ua });
@@ -124,7 +138,7 @@ describe('world reset notifications', () => {
     expect((await post('/api/notify', { ...sub('/live/6', 'android-app'), player: { id: m.id, token: m.token } })).status).toBe(200);
     expect((await post('/api/notify', { ...sub('/live/7'), player: { id: m.id, token: 'not the key' } })).status, 'a wrong key still signs up').toBe(200);
     const signups = (await admin('/admin/notify')).signups as Json[];
-    expect(signups.length).toBe(4);
+    expect(signups.length, 'two reset sign-ups, a research one and these two').toBe(5);
     expect(signups.at(-2), 'the sign-up with the right key names the mayor').toMatchObject({ app: 'android-app', mayor: 'Signer', id: m.id.slice(0, 8) });
     expect(signups.at(-1), 'the one with a wrong key names nobody').toMatchObject({ app: 'desktop', mayor: null, id: null });
     expect(JSON.stringify(signups), 'the admin list has no push addresses').not.toContain(origin);

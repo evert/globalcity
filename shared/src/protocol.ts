@@ -1,5 +1,6 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { ToolId } from './tools.ts';
+import type { ScienceInfo } from './science.ts';
 import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
@@ -125,7 +126,8 @@ export interface PlayerStats {
   // Milestones
   peakPop: number; // highest population reached (milestones are based on it)
   nextMilestone: number | null; // population needed for the next unlock (null when all are reached)
-  unlocked: string[]; // milestone buildings this city may build (reached or grandfathered)
+  unlocked: string[]; // milestone buildings this city may build (reached or grandfathered), and the special milestones reached
+  science?: number; // science this city's universities have put into the world's research (the science milestone)
   inSeason?: string[]; // seasonal buildings that can be built this month (absent from old servers)
   built: Record<string, number>; // milestone buildings currently standing, by id (seaport/airport/cityhall)
   cityHall: number; // powered city halls (benefits apply)
@@ -141,7 +143,7 @@ export interface PlayerStats {
  * `earn` / `spend`), so a year's lines always add up to its funds change.
  */
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
-export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'powerBought', 'repaid', 'construction', 'plots'] as const;
+export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
@@ -162,7 +164,7 @@ export const BUDGET_YEARS_SENT = 5;
 export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; operating: number; net: number } {
   const upkeep = y.roads + y.rail + y.power + y.services;
   const trade = y.powerSold - y.powerBought;
-  const operating = y.taxes - upkeep + trade - y.repaid;
+  const operating = y.taxes - upkeep - (y.research ?? 0) + trade - y.repaid; // research: absent from years before it
   return { upkeep, trade, operating, net: operating - y.construction - y.plots + y.lifeline + y.gifts };
 }
 
@@ -219,6 +221,9 @@ export interface QueryInfo {
   zoneKind?: 'res' | 'com' | 'ind';
   /** height above sea level in metres (below zero: under the sea; from the world's elevation map) */
   elev?: number;
+  /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
+   *  (0 without power) and what the funding costs a game year */
+  research?: { funding: number; perHour: number; costPerYear: number };
 }
 
 // ---------- client -> server (JSON) ----------
@@ -231,6 +236,7 @@ export type ClientMsg =
   /** seq: the client's counter for this build; when present the server answers with 'built' (absent on old clients) */
   | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number }
   | { t: 'query'; x: number; y: number }
+  | { t: 'fund'; x: number; y: number; funding: number } // set the research funding of my university covering (x, y)
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on
   | { t: 'findRandom' } // a random chunk a new city can be founded on (half land, 45°S-45°N, on the coast if possible)
   | { t: 'rename'; name: string }
@@ -265,6 +271,7 @@ export type ServerMsg =
   | { t: 'time'; time: GameTime; online: number }
   | { t: 'freeSpot'; cx: number | null; cy: number | null }
   | { t: 'query'; info: QueryInfo }
+  | ({ t: 'science' } & ScienceInfo) // the world's shared research (on welcome, every half minute, at a breakthrough)
   | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; at?: { x: number; y: number }; big?: boolean } // `at`: clickable, fly there; `big`: news to notice (a disaster), shown larger and longer
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver

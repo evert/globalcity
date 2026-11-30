@@ -1,5 +1,5 @@
 // Wind and solar follow the weather (weatherpower.ts, set here with devWeather): a wind farm makes nothing in a
-// calm and its most in a gale; a solar farm (unlocked at 120,000 people, a 4x4 custom building) makes most with the
+// calm and its most in a gale; a solar farm (a 4x4 custom building, no milestone: research unlocks it) makes most with the
 // sun high in a clear sky, a quarter of that under overcast, and nothing at night. Coal doesn't care. Snow on the
 // roads is in the city's stats (it makes the traffic heavier).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -26,15 +26,12 @@ describe('power from the weather', () => {
     X = s.x;
     Y = s.y;
     c.sendRaw({ t: 'devFunds', amount: 200000 });
-    c.sendRaw({ t: 'devPeak', pop: 160000 }); // wind farm 150,000, solar farm 120,000
+    c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
+    c.sendRaw({ t: 'devPeak', pop: 160000 });
     await ticks(2);
     await c.build('residential', X + 15, Y + 2); // a zone, so the city is simulated
   });
   afterAll(() => c.sendRaw({ t: 'devWeather' }));
-
-  it('unlocks the solar farm at 120,000 people', () => {
-    expect(c.stats!.unlocked).toContain('solar');
-  });
 
   it('a wind farm follows the wind', async () => {
     const r = await c.build('windfarm', X + 1, Y + 1);

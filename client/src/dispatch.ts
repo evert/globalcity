@@ -109,6 +109,11 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
     case 'version':
       updater?.onVersion(msg.version);
       break;
+    case 'science': {
+      const { t: _t, ...info } = msg;
+      state.setScience(info);
+      break;
+    }
     case 'announce':
       ui.showAnnouncement(msg.id, msg.msg, msg.level, msg.until);
       break;

@@ -4,12 +4,14 @@
 // the app, so it shows as a normal Android notification). Subscriptions live in an SQLite database next to the save
 // directory (<data>/notify.db, so it outlives the world it was made in) together with the VAPID key pair they are
 // bound to: a subscription only accepts pushes signed with the key it was made for, so the keys must never change.
-// Pushes carry no payload (that would need RFC 8291 encryption); the service worker (client/public/sw.js) knows
-// what to say.
+// The world reset push carries no payload: the service worker (client/public/sw.js) knows what to say. News for
+// everyone signed up (a research breakthrough, sendNotice) carries its text, encrypted for each subscription
+// (RFC 8291, encryptPush).
 //
 //   GET  /api/world-reset          { at: epoch ms | null, vapidKey }
 //   POST /api/notify               a PushSubscription's JSON (+ app, + player: { id, token } to link the sign-up to
-//                                  that mayor): signs up for the world reset notification
+//                                  that mayor): signs up for the world reset notification; with topic: 'research',
+//                                  for research breakthroughs only (the 🔔 in Research)
 //   POST /api/notify/remove        { endpoint }: signs off again
 // Admin (admin.ts): GET /admin/notify (sign-ups), POST /admin/reset-at { at }, POST /admin/notify-reset.
 import crypto from 'node:crypto';
@@ -22,6 +24,8 @@ import { log, warn } from './util.ts';
 /** When the world resets unless an admin sets another time: Thursday 3 December 2026, noon in Toronto (EST). */
 export const DEFAULT_RESET_AT = Date.parse('2026-12-03T12:00:00-05:00');
 export const TOPIC_WORLD_RESET = 'world-reset';
+/** Signed up from the Research panel: breakthrough news (sendNotice), never the world reset push. */
+export const TOPIC_RESEARCH = 'research';
 /** VAPID "sub": who to contact about these pushes. */
 const VAPID_SUBJECT = 'https://globalcity.evertpot.com/';
 const MAX_SUBSCRIPTIONS = 200_000;
@@ -52,11 +56,45 @@ export interface SignupRow {
   sent: number;
 }
 
+/** A push message's text, as the service worker shows it. */
+export interface PushNotice {
+  title: string;
+  body: string;
+  url?: string;
+  /** notifications with the same tag replace each other on the device */
+  tag?: string;
+}
+
+/**
+ * Encrypt a push payload for one subscription (RFC 8291 Web Push encryption, RFC 8188 aes128gcm, one record):
+ * an ECDH key agreed with the subscription's p256dh key, mixed with its auth secret. `fixed` pins the server's
+ * key pair and salt (the RFC's test vector); otherwise both are fresh for every message.
+ */
+export function encryptPush(payload: Buffer, p256dh: string, auth: string, fixed?: { asPrivate: Buffer; salt: Buffer }): Buffer {
+  const uaPublic = Buffer.from(p256dh, 'base64url'),
+    authSecret = Buffer.from(auth, 'base64url');
+  const ecdh = crypto.createECDH('prime256v1');
+  if (fixed) ecdh.setPrivateKey(fixed.asPrivate);
+  else ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey();
+  const shared = ecdh.computeSecret(uaPublic);
+  const salt = fixed?.salt ?? crypto.randomBytes(16);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, authSecret, Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]), 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const sealed = Buffer.concat([cipher.update(Buffer.concat([payload, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]); // 2: the last record
+  const rs = Buffer.alloc(4);
+  rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, sealed]);
+}
+
 export class Notify {
   private readonly db: DatabaseSync;
   readonly vapidPublic: string;
   private readonly vapidPrivate: crypto.KeyObject;
   private sending = false;
+  private sendingNotice = false;
 
   constructor(
     file: string,
@@ -147,7 +185,8 @@ export class Notify {
       .all() as unknown as SignupRow[];
   }
 
-  /** Store a subscription; an error message if it isn't one. `playerId`: the mayor signing up, if known. */
+  /** Store a subscription; an error message if it isn't one. `playerId`: the mayor signing up, if known. A research
+   *  sign-up from a browser already signed up for the world reset keeps that sign-up (sendNotice reaches both). */
   subscribe(body: unknown, topic = TOPIC_WORLD_RESET, playerId: string | null = null): string | null {
     const j = body as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; app?: unknown } | null;
     const endpoint = typeof j?.endpoint === 'string' ? j.endpoint : '';
@@ -158,7 +197,7 @@ export class Notify {
     if (!exists && this.stats(topic).total >= MAX_SUBSCRIPTIONS) return 'too many subscriptions';
     this.db
       .prepare(`INSERT INTO push_subscriptions (endpoint, topic, p256dh, auth, app, created_at, player_id) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (endpoint) DO UPDATE SET topic = excluded.topic, p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, sent_at = NULL, last_error = NULL,
+      ON CONFLICT (endpoint) DO UPDATE SET ${topic === TOPIC_WORLD_RESET ? 'topic = excluded.topic, sent_at = NULL, ' : ''}p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, last_error = NULL,
         player_id = COALESCE(excluded.player_id, player_id)`)
       .run(endpoint, topic, key(j?.keys?.p256dh), key(j?.keys?.auth), app, Date.now(), playerId);
     return null;
@@ -188,13 +227,19 @@ export class Notify {
     return `vapid t=${unsigned}.${b64url(sig)}, k=${this.vapidPublic}`;
   }
 
-  /** Push to one endpoint: 'ok', 'gone' (the subscription is dead: delete it) or an error. */
-  private async push(endpoint: string): Promise<'ok' | 'gone' | string> {
+  /** Push to one endpoint: 'ok', 'gone' (the subscription is dead: delete it) or an error. With `data` (already
+   *  encrypted for it) the push carries a payload; `topic` lets a newer push replace one not yet delivered. */
+  private async push(endpoint: string, data?: Buffer, topic = 'worldreset'): Promise<'ok' | 'gone' | string> {
     try {
+      const headers: Record<string, string> = { authorization: this.vapidAuth(new URL(endpoint).origin), ttl: String(3 * 86_400), urgency: 'high', topic };
+      if (data) {
+        headers['content-encoding'] = 'aes128gcm';
+        headers['content-type'] = 'application/octet-stream';
+      }
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { authorization: this.vapidAuth(new URL(endpoint).origin), ttl: String(3 * 86_400), urgency: 'high', topic: 'worldreset' },
-        body: '',
+        headers,
+        body: data ? new Uint8Array(data) : '',
         signal: AbortSignal.timeout(15_000),
       });
       await res.arrayBuffer().catch(() => undefined);
@@ -246,6 +291,60 @@ export class Notify {
     }
   }
 
+  /**
+   * Tell everyone signed up some news (a research breakthrough), whatever they signed up for: the text goes with the
+   * push, encrypted for each subscription. Sign-ups from before the keys were kept are skipped (they could only show
+   * the world reset text). The world reset's "sent" marks are left alone.
+   */
+  async sendNotice(notice: PushNotice, topic = 'news'): Promise<SendResult> {
+    const result: SendResult = { sent: 0, failed: 0, removed: 0, skipped: 0 };
+    if (this.sendingNotice) {
+      result.skipped = -1;
+      return result;
+    }
+    this.sendingNotice = true;
+    try {
+      const rows = this.db.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions').all() as {
+        endpoint: string;
+        p256dh: string | null;
+        auth: string | null;
+      }[];
+      const payload = Buffer.from(JSON.stringify(notice));
+      const markFailed = this.db.prepare('UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?');
+      let next = 0;
+      const worker = async (): Promise<void> => {
+        while (next < rows.length) {
+          const { endpoint, p256dh, auth } = rows[next++];
+          if (!p256dh || !auth) {
+            result.skipped++;
+            continue;
+          }
+          let data: Buffer;
+          try {
+            data = encryptPush(payload, p256dh, auth);
+          } catch {
+            result.failed++;
+            continue;
+          }
+          const r = await this.push(endpoint, data, topic);
+          if (r === 'ok') result.sent++;
+          else if (r === 'gone') {
+            this.unsubscribe(endpoint);
+            result.removed++;
+          } else {
+            markFailed.run(r.slice(0, 200), endpoint);
+            result.failed++;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, rows.length) }, worker));
+      log(`notify: "${notice.title}": ${result.sent} sent, ${result.failed} failed, ${result.removed} expired and removed, ${result.skipped} without keys`);
+      return result;
+    } finally {
+      this.sendingNotice = false;
+    }
+  }
+
   /** Handle /api/world-reset and /api/notify*. Returns false if the path isn't one of them. */
   handle(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): boolean {
     const reply = (code: number, body: unknown): void => {
@@ -285,7 +384,8 @@ export class Notify {
       try {
         if (pathname === '/api/notify') {
           const who = (j as { player?: { id?: unknown; token?: unknown } } | null)?.player;
-          const err = this.subscribe(j, TOPIC_WORLD_RESET, who ? this.identify(who.id, who.token) : null);
+          const topic = (j as { topic?: unknown } | null)?.topic === TOPIC_RESEARCH ? TOPIC_RESEARCH : TOPIC_WORLD_RESET;
+          const err = this.subscribe(j, topic, who ? this.identify(who.id, who.token) : null);
           reply(err ? 400 : 200, err ? { error: err } : { ok: true });
         } else {
           const endpoint = (j as { endpoint?: unknown } | null)?.endpoint;

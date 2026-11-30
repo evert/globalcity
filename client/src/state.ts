@@ -12,6 +12,7 @@ import {
   START_YEAR,
 } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
+import type { ScienceInfo } from '@globalcity/shared';
 
 export type StateEvents = {
   me: PlayerPublic | null;
@@ -24,6 +25,8 @@ export type StateEvents = {
   tool: ToolId;
   leaderboard: void;
   presence: void;
+  /** the world's shared research changed */
+  science: void;
 };
 
 export interface LeaderboardMe {
@@ -104,6 +107,12 @@ export class AppState extends Emitter<StateEvents> {
     if (!this.me || this.me.cityName === name) return;
     this.me = { ...this.me, cityName: name };
     this.emit('city', name);
+  }
+  /** the world's shared research (science.ts), from the server every half minute */
+  science: ScienceInfo | null = null;
+  setScience(s: ScienceInfo): void {
+    this.science = s;
+    this.emit('science', undefined);
   }
   setStats(stats: PlayerStats): void {
     this.stats = stats;

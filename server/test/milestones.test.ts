@@ -19,6 +19,7 @@ async function city(c: TestClient, near: SiteName, w: number, h: number): Promis
   const s = await settle(c, [at(near), at('inland'), at('east')], w, h, { x0: 2, x1: 61 - w, y0: 2, y1: 61 - h });
   await sleep(300);
   c.sendRaw({ t: 'devFunds', amount: 200000 });
+  c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
   await sleep(200);
   return { X: s.x, Y: s.y };
 }
@@ -115,10 +116,9 @@ describe('milestones', () => {
     W.sendRaw({ t: 'devPeak', pop: 60000 });
     await ticks(2);
     for (const b of ['fire', 'police', 'school']) expect(W.stats!.unlocked).toContain(b);
-    for (const b of ['cityhall', 'windfarm', 'airport']) expect(W.stats!.unlocked, `${b} still locked at 60,000`).not.toContain(b);
+    for (const b of ['cityhall', 'airport']) expect(W.stats!.unlocked, `${b} still locked at 60,000`).not.toContain(b);
     W.sendRaw({ t: 'devPeak', pop: 160000 });
-    await ticks(2); // the wind farm unlocks at 150,000
-    expect(W.stats!.unlocked).toContain('windfarm');
+    await ticks(2);
     await build(W, 'residential', w.X + 15, w.Y + 2); // keep the city simulated
     await build(W, 'windfarm', w.X + 1, w.Y + 2);
     await ticks(3);

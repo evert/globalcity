@@ -20,8 +20,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
 });
 
-// World reset notification (server/src/notify.ts). The server's pushes carry no payload, so the text lives here;
-// a push with a JSON payload { title, body, url } is shown as given.
+// World reset notification (server/src/notify.ts). That push carries no payload, so the text lives here; a push with
+// a JSON payload { title, body, url, tag } (news such as a research breakthrough) is shown as given.
 const RESET_NOTIFICATION = {
   title: 'The new GlobalCity world is open!',
   body: 'Four times the land, new biomes and natural disasters. Claim your spot before the best ones are taken.',
@@ -40,7 +40,7 @@ self.addEventListener('push', (e) => {
       body: msg.body,
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
-      tag: 'world-reset',
+      tag: msg.tag || 'world-reset',
       data: { url: msg.url },
     }),
   );

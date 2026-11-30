@@ -47,7 +47,7 @@ export class Buildings {
   }
 
   list(): CustomBuilding[] {
-    return [...this.byAnchor.values()].map(({ kind, x, y }) => ({ kind, x, y }));
+    return [...this.byAnchor.values()].map(({ kind, x, y, funding }) => (funding === undefined ? { kind, x, y } : { kind, x, y, funding }));
   }
 
   /** Forget every building, without telling anyone (devReset: the world is back as it was at boot). */

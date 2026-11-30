@@ -164,7 +164,14 @@ import {
   CHRISTMAS_TREE_RANGE,
   CUSTOMCENTRE,
   UPKEEP_UNIVERSITY,
+  RESEARCH_COST,
+  SCIENCE_MILESTONE,
+  scienceAt,
+  TECHS,
+  type TechDef,
   UNIVERSITY_RANGE,
+  OBSERVATORY_RANGE,
+  UPKEEP_OBSERVATORY,
   UNIVERSITY_POLICE_FACTOR,
   UNIVERSITY_IND_BOOST,
   GRAND_CENTRAL_RANGE,
@@ -195,7 +202,7 @@ const NO_SERVICE_SHRINK_P = 1 / 8;
 const NEG_DEMAND_SHRINK_P = 1 / 32;
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
-const zeroBuilt = (): Record<string, number> => Object.fromEntries([...MILESTONE_ORDER, 'grandcentral'].map((b) => [b, 0]));
+const zeroBuilt = (): Record<string, number> => Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory'].map((b) => [b, 0]));
 /** Zones powered by one plant, by its centre tile id. */
 /** test servers: every mayor counts as online (seen every step), so no city freezes and disasters strike anywhere */
 const ALL_ONLINE = process.env.ALL_ONLINE === '1';
@@ -252,6 +259,8 @@ export interface TickResult {
   toasts: SimToast[];
   /** chunks released this tick because their owner abandoned the city */
   unclaimed: { cx: number; cy: number }[];
+  /** technologies the world's research reached this tick (science.ts) */
+  breakthroughs: TechDef[];
 }
 
 export interface SimOptions {
@@ -304,7 +313,7 @@ interface CityCounters {
   resZones: number;
   civic: number;
   /** yearly upkeep of what stands, by budget line */
-  upkeep: { roads: number; rail: number; power: number; services: number };
+  upkeep: { roads: number; rail: number; power: number; services: number; research: number };
   police: number;
   stadium: number;
   seaport: number;
@@ -399,6 +408,9 @@ export class Sim {
   private nextSchools: number[] = [];
   private universities: number[] = [];
   private nextUniversities: number[] = [];
+  /** powered observatories (the science milestone's landmark): land value around them */
+  private observatories: number[] = [];
+  private nextObservatories: number[] = [];
   /** powered Christmas tree centres (last tick / this tick), for land value */
   private xmasTrees: number[] = [];
   private nextXmasTrees: number[] = [];
@@ -548,8 +560,43 @@ export class Sim {
     this.prof.clear();
   }
 
+  /** science made this tick, and by how many universities */
+  private scienceTick = 0;
+  private scienceUnis = 0;
+  private lastScienceAt = 0;
+  /** the pool when breakthroughs were last looked for (-1: not yet) */
+  private sciencePoolSeen = -1;
+  /** the world's research rate, science per real hour (smoothed over several minutes), and the universities making it */
+  sciencePerHour = 0;
+  scienceUniversities = 0;
+
+  /** One university's science this tick: into the world's pool, credited to its mayor and city (the science milestone,
+   *  announced when reached). */
+  creditScience(p: PlayerRecord, s: number): void {
+    this.players.science += s;
+    p.science = (p.science ?? 0) + s;
+    const before = p.citySci ?? 0;
+    p.citySci = before + s;
+    p.stats.science = Math.floor(p.citySci);
+    this.scienceTick += s;
+    this.scienceUnis++;
+    if (before < SCIENCE_MILESTONE.need && p.citySci >= SCIENCE_MILESTONE.need) {
+      refreshMilestoneStats(p);
+      this.players.dirty = true;
+      if (!p.monument)
+        this.toasts.push({
+          playerId: p.id,
+          kind: 'success',
+          msg: `🔬 Milestone: your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. See 🏛 Milestones.`,
+        });
+    }
+  }
+
   tick(): TickResult {
     this.tickCount++;
+    if (this.sciencePoolSeen < 0) this.sciencePoolSeen = this.players.science; // a loaded save's techs are no news
+    this.scienceTick = 0;
+    this.scienceUnis = 0;
     this.profMark = performance.now();
     if (ALL_ONLINE) {
       const now = Date.now();
@@ -585,6 +632,8 @@ export class Sim {
     this.nextSchools = [];
     this.universities = this.nextUniversities;
     this.nextUniversities = [];
+    this.observatories = this.nextObservatories;
+    this.nextObservatories = [];
     this.xmasTrees = this.nextXmasTrees;
     this.nextXmasTrees = [];
     this.grandCentrals = this.nextGrandCentrals;
@@ -661,6 +710,15 @@ export class Sim {
         claimsChanged.push(...this.players.claimInfosOf(p));
       }
     }
+    // universities in cities whose mayor is away, and in monuments, keep researching for the world (unpaid: a frozen
+    // city keeps no budget), as their power plants keep feeding the grid
+    for (const b of this.world.buildings.list()) {
+      if (b.kind !== 'university') continue;
+      const owner = this.players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
+      if (!owner || !this.frozen.has(owner.id) || !(this.world.get(b.x + 1, b.y + 1) & PWRBIT)) continue;
+      const s = scienceAt(b.funding ?? 1);
+      if (s > 0) this.creditScience(owner, s);
+    }
     for (const id of idleChanged) {
       const p = this.players.players.get(id);
       if (p && p.chunks.length > 0) claimsChanged.push(...this.players.claimInfosOf(p));
@@ -695,7 +753,17 @@ export class Sim {
     this.shipping.setPorts([...this.seaportsNext, ...keep].sort((a, b) => a.y - b.y || a.x - b.x));
     this.seaportsNext = [];
     this.shipping.step();
-    return { time: { ...t }, disasters, claimsChanged, toasts: this.toasts, unclaimed };
+    // research: the rate (a slow average, so one tick's frozen cities don't swing the estimate) and breakthroughs
+    const nowMs = Date.now();
+    if (this.lastScienceAt > 0) {
+      const inst = (this.scienceTick / Math.max(1, nowMs - this.lastScienceAt)) * 3_600_000;
+      this.sciencePerHour = this.sciencePerHour === 0 ? inst : this.sciencePerHour + (inst - this.sciencePerHour) * 0.02;
+    }
+    this.lastScienceAt = nowMs;
+    this.scienceUniversities = this.scienceUnis;
+    const breakthroughs = TECHS.filter((tech) => this.sciencePoolSeen < tech.cost && this.players.science >= tech.cost);
+    this.sciencePoolSeen = this.players.science;
+    return { time: { ...t }, disasters, claimsChanged, toasts: this.toasts, unclaimed, breakthroughs };
   }
 
   /**
@@ -1128,7 +1196,7 @@ export class Sim {
       supply: 0,
       demand: 0,
       stations: 0,
-      upkeep: { roads: 0, rail: 0, power: 0, services: 0 },
+      upkeep: { roads: 0, rail: 0, power: 0, services: 0, research: 0 },
       resZones: 0,
       civic: 0,
       police: 0,
@@ -1169,6 +1237,7 @@ export class Sim {
         c.plants++;
         c.supply += NUCLEAR_POWER;
         c.upkeep.power += UPKEEP_NUCLEAR;
+        c.built.nuclear = (c.built.nuclear ?? 0) + 1;
         this.animateNuclear(x, y, powered);
         return;
       }
@@ -1212,14 +1281,23 @@ export class Sim {
         const mb = id === CUSTOMCENTRE ? this.world.buildings.at(x, y)?.kind : milestoneForCentre(id);
         if (mb && mb in c.built) c.built[mb]++;
         if (mb === 'university') {
+          const funding = this.world.buildings.at(x, y)?.funding ?? 1;
           c.upkeep.services += UPKEEP_UNIVERSITY;
+          c.upkeep.research += RESEARCH_COST * funding; // its own budget line
           if (powered) {
             c.university++;
             this.nextUniversities.push(i);
             this.nextUniCities.add(p.id);
+            // research: into the world's pool, credited to this mayor
+            const s = scienceAt(funding);
+            if (s > 0) this.creditScience(p, s);
           }
         }
         if (mb === 'christmastree' && powered) this.nextXmasTrees.push(i);
+        if (mb === 'observatory') {
+          c.upkeep.services += UPKEEP_OBSERVATORY;
+          if (powered) this.nextObservatories.push(i);
+        }
         if (mb === 'grandcentral') {
           c.upkeep.services += UPKEEP_GRANDCENTRAL;
           if (powered) {
@@ -1302,11 +1380,11 @@ export class Sim {
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
     const yearlyTaxes = (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1);
-    const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services;
+    const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);
     let moved = earn(p, 'taxes', yearlyTaxes / 12);
-    for (const k of ['roads', 'rail', 'power', 'services'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
+    for (const k of ['roads', 'rail', 'power', 'services', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
     moved += trade > 0 ? earn(p, 'powerSold', trade) : trade < 0 ? -spend(p, 'powerBought', -trade) : 0;
     const { repaid, cleared } = repayLifeline(p, (yearlyTaxes - yearlyUpkeep) / 12 + trade);
     if (cleared) this.toasts.push({ playerId: p.id, kind: 'success', msg: 'Lifeline repaid in full. Well done, mayor!' });
@@ -1606,6 +1684,7 @@ export class Sim {
     if (this.schools.some((sc) => chebyshev(sc, x, y) <= SCHOOL_RANGE)) value++; // a powered school nearby
     if (this.universities.some((u) => chebyshev(u, x, y) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
     if (this.xmasTrees.some((t) => chebyshev(t, x, y) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
+    if (this.observatories.some((o) => chebyshev(o, x, y) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
     // Crime (city-wide, from population) hurts lots outside the reach of a powered police station.
     if (this.curCrime >= CRIME_LAND_VALUE_THRESHOLD && !this.policeCovers(x, y)) value--;
     // per-lot jitter so a street of identical conditions still shows different buildings

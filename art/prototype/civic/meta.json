@@ -82,5 +82,23 @@
     "tiles": "5x4",
     "zone": "civic",
     "idea": "Raises education level of residents within 15 tiles and attracts high-tech industry."
+  },
+  "observatory_4x4": {
+    "name": "Observatory (4x4)",
+    "tiles": 4,
+    "zone": "civic",
+    "idea": "Science milestone landmark: reached by putting 1,000 science into the world research; lots nearby gain land value."
+  },
+  "observatory_griffith": {
+    "name": "Observatory (redesign A)",
+    "tiles": 4,
+    "zone": "civic",
+    "idea": "Science milestone landmark: a domed hall on a terrace."
+  },
+  "observatory_radio": {
+    "name": "Observatory (redesign B)",
+    "tiles": 4,
+    "zone": "civic",
+    "idea": "Science milestone landmark: a radio telescope."
   }
 }
