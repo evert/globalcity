@@ -49,6 +49,20 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
+import {
+  TICK_MS,
+  STEPS_PER_MONTH,
+  START_YEAR,
+  CITY_FREEZE_MS,
+  REGROW_MS,
+  DISASTER_CITY_GAP_MS,
+  DISASTER_MIN_POP,
+  ABANDON_IDLE_DAYS,
+  ABANDON_FREE_DAYS,
+  SMALL_CITY_MAX_ITEMS,
+  SMALL_CITY_RELEASE_MS,
+  scienceAt,
+} from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
@@ -61,7 +75,7 @@ import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart } from './chart.ts';
-import type { AppState } from './state.ts';
+import { IDLE_HINT_DAYS, releasesIdleCities, type AppState } from './state.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
 const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).toFixed(1)} Gt` : `${Math.round(mt)} Mt`).replace(/^-/, '−');
@@ -191,6 +205,8 @@ export class UI {
   private funds!: HTMLElement;
   private pop!: HTMLElement;
   private date!: HTMLElement;
+  private dateStat!: HTMLElement;
+  private timePanel!: HTMLElement;
   private online!: HTMLElement;
   private worldPop!: HTMLElement;
   private lbWorld!: HTMLElement;
@@ -305,6 +321,7 @@ export class UI {
     this.buildLeaderboard();
     this.buildMilestones();
     this.buildResearch();
+    this.buildTime();
     this.buildOverlayBar();
     this.buildLifeline();
     this.buildMonument();
@@ -431,7 +448,12 @@ export class UI {
       el('div', { class: 'brand' }, 'GlobalCity'),
       fundsStat,
       el('div', { class: 'stat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
-      el('div', { class: 'stat', title: 'Date' }, el('span', { class: 'ico' }, '📅'), this.date),
+      (this.dateStat = el(
+        'div',
+        { class: 'stat clickable', title: 'The game date. Click to see how time works', role: 'button', tabindex: '0' },
+        el('span', { class: 'ico' }, '📅'),
+        this.date,
+      )),
       el('div', { class: 'stat', title: 'Players online' }, el('span', { class: 'ico online-dot' }, '●'), this.online),
       (this.worldPopStat = el(
         'div',
@@ -1863,6 +1885,95 @@ export class UI {
     );
     this.root.append(this.research);
   }
+  // ---------- how time works (the date in the top bar) ----------
+  private buildTime(): void {
+    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    close.onclick = () => this.hide(this.timePanel);
+    this.timePanel = el('div', { id: 'timePanel', class: 'panel card hidden' }, close);
+    this.root.append(this.timePanel);
+    const open = () => this.toggleTime();
+    this.dateStat.onclick = open;
+    this.dateStat.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
+    };
+  }
+  toggleTime(): void {
+    if (!this.timePanel.classList.contains('hidden')) {
+      this.hide(this.timePanel);
+      return;
+    }
+    this.hide(this.about);
+    this.hide(this.leaderboard);
+    this.hide(this.budgetPanel);
+    this.hide(this.milestones);
+    this.hide(this.research);
+    this.fillTime();
+    this.timePanel.classList.remove('hidden');
+  }
+  /** The panel's text, from the game's own numbers (so it stays true when they change). */
+  private fillTime(): void {
+    const dayS = TICK_MS / 1000,
+      monthMin = (TICK_MS * STEPS_PER_MONTH) / 60_000,
+      yearMin = monthMin * 12,
+      yearsPerDay = Math.round((24 * 60) / yearMin);
+    const mins = (m: number): string => (m === 2.5 ? '2½ minutes' : `${m} minute${m === 1 ? '' : 's'}`);
+    const hrs = (ms: number): string => {
+      const h = ms / 3_600_000;
+      return h >= 1 ? `${h} hour${h === 1 ? '' : 's'}` : `${Math.round(ms / 60_000)} minutes`;
+    };
+    const sciPerHour = Math.round((3_600_000 / TICK_MS) * scienceAt(1)).toLocaleString('en-US');
+    const row = (icon: string, title: string, text: string): HTMLElement =>
+      el('div', { class: 'tm-row' }, el('span', { class: 'tm-ico' }, icon), el('div', {}, el('strong', { text: title }), el('div', { class: 'muted', text })));
+    const rows = [
+      row('🌗', 'Day and night', 'The real sun: it is night in your city when it is night in that part of the real world.'),
+      row('❄️', 'Seasons', 'The real month: rivers, lakes and sea freeze and thaw with the seasons where they are.'),
+      row('🌧️', 'Weather', 'Real clouds, rain and snow, from the latest forecasts, updated every hour. Snow lies where it is snowing.'),
+      row('🎄', 'Christmas trees', 'Only in December, for every city.'),
+      row(
+        '💤',
+        'When you are away',
+        `${mins(CITY_FREEZE_MS / 60_000)} after you leave, your city pauses: nothing grows, no money comes in or goes out. Its power plants keep the grid going and its universities keep researching.`,
+      ),
+      row('🔬', 'Research', `Counted in real time: a fully funded university adds about ${sciPerHour} science an hour to the world's research.`),
+      row(
+        '🌪️',
+        'Disasters',
+        `At most one in a city every ${hrs(DISASTER_CITY_GAP_MS)}, and none before it has ${DISASTER_MIN_POP.toLocaleString('en-US')} people. Floods are likelier while it is really raining hard there.`,
+      ),
+      row('🌱', 'Rubble', `Grows back into grass and trees over time, a little every ${mins(REGROW_MS / 60_000)}.`),
+      row('✈️', 'Planes and ships', 'Travel in real time: a long flight or voyage takes several minutes.'),
+    ];
+    if (releasesIdleCities())
+      rows.push(
+        row(
+          '🏚️',
+          'Cities left alone',
+          `A city whose mayor hasn't been back for ${IDLE_HINT_DAYS} days is shown as idle, after ${ABANDON_IDLE_DAYS} as abandoned, and after ${ABANDON_FREE_DAYS} days its plots are released for others to claim. A plot with fewer than ${SMALL_CITY_MAX_ITEMS} things built is released after ${hrs(SMALL_CITY_RELEASE_MS)} away.`,
+        ),
+      );
+    const close = this.timePanel.querySelector('.close')!;
+    this.timePanel.replaceChildren(
+      close,
+      el('h2', { text: '📅 Time in GlobalCity' }),
+      el(
+        'div',
+        { class: 'tm-clock' },
+        el('div', { class: 'tm-now', text: fmtDate(this.state.time.year, this.state.time.month) }),
+        el(
+          'p',
+          {},
+          `Game time runs fast: a day every ${dayS} seconds, a month every ${mins(monthMin)}, a year every ${mins(yearMin)}, so about ${yearsPerDay} years go by in a real day. The world began in ${START_YEAR}. Your budget is counted month by month, and a year's books close every game year.`,
+        ),
+      ),
+      el('h3', { text: 'On the real clock' }),
+      el('p', { class: 'muted', text: 'Everything else keeps the real time, the same for everyone wherever they play:' }),
+      el('div', { class: 'tm-rows' }, ...rows),
+    );
+  }
+
   toggleResearch(): void {
     if (!this.research.classList.contains('hidden')) {
       this.hide(this.research);
