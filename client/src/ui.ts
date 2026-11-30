@@ -49,20 +49,7 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
-import {
-  TICK_MS,
-  STEPS_PER_MONTH,
-  START_YEAR,
-  CITY_FREEZE_MS,
-  REGROW_MS,
-  DISASTER_CITY_GAP_MS,
-  DISASTER_MIN_POP,
-  ABANDON_IDLE_DAYS,
-  ABANDON_FREE_DAYS,
-  SMALL_CITY_MAX_ITEMS,
-  SMALL_CITY_RELEASE_MS,
-  scienceAt,
-} from '@globalcity/shared';
+import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
@@ -75,7 +62,7 @@ import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart } from './chart.ts';
-import { IDLE_HINT_DAYS, releasesIdleCities, type AppState } from './state.ts';
+import type { AppState } from './state.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
 const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).toFixed(1)} Gt` : `${Math.round(mt)} Mt`).replace(/^-/, '−');
@@ -1920,10 +1907,6 @@ export class UI {
       yearMin = monthMin * 12,
       yearsPerDay = Math.round((24 * 60) / yearMin);
     const mins = (m: number): string => (m === 2.5 ? '2½ minutes' : `${m} minute${m === 1 ? '' : 's'}`);
-    const hrs = (ms: number): string => {
-      const h = ms / 3_600_000;
-      return h >= 1 ? `${h} hour${h === 1 ? '' : 's'}` : `${Math.round(ms / 60_000)} minutes`;
-    };
     const sciPerHour = Math.round((3_600_000 / TICK_MS) * scienceAt(1)).toLocaleString('en-US');
     const row = (icon: string, title: string, text: string): HTMLElement =>
       el('div', { class: 'tm-row' }, el('span', { class: 'tm-ico' }, icon), el('div', {}, el('strong', { text: title }), el('div', { class: 'muted', text })));
@@ -1937,22 +1920,7 @@ export class UI {
         `${mins(CITY_FREEZE_MS / 60_000)} after you leave, your city pauses: nothing grows, no money comes in or goes out. Its power plants keep the grid going and its universities keep researching.`,
       ),
       row('🔬', 'Research', `Counted in real time: a university at 100% funding adds about ${sciPerHour} science an hour to the world's research.`),
-      row(
-        '🌪️',
-        'Disasters',
-        `At most one in a city every ${hrs(DISASTER_CITY_GAP_MS)}, and none before it has ${DISASTER_MIN_POP.toLocaleString('en-US')} people. Floods are likelier while it is really raining hard there.`,
-      ),
-      row('🌱', 'Rubble', `Grows back into the landscape over time, a little every ${mins(REGROW_MS / 60_000)}.`),
-      row('✈️', 'Planes and ships', 'Travel in real time: a long flight or voyage takes several minutes.'),
     ];
-    if (releasesIdleCities())
-      rows.push(
-        row(
-          '🏚️',
-          'Cities left alone',
-          `A city whose mayor hasn't been back for ${IDLE_HINT_DAYS} days is shown as idle, after ${ABANDON_IDLE_DAYS} as abandoned, and after ${ABANDON_FREE_DAYS} days its plots are released for others to claim. A plot with fewer than ${SMALL_CITY_MAX_ITEMS} things built is released after ${hrs(SMALL_CITY_RELEASE_MS)} away.`,
-        ),
-      );
     const close = this.timePanel.querySelector('.close')!;
     this.timePanel.replaceChildren(
       close,

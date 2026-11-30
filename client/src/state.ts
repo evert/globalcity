@@ -52,8 +52,6 @@ let releaseIdleCities = true;
 export function setReleaseIdleCities(on: boolean): void {
   releaseIdleCities = on;
 }
-/** Are idle cities released (and shown idle or abandoned) on this server? */
-export const releasesIdleCities = (): boolean => releaseIdleCities;
 
 export function claimIdleState(c: ClaimInfo): ClaimIdle {
   if (c.monument) return 'active'; // monuments are never abandoned
