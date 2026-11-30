@@ -446,6 +446,14 @@ export async function runSelfTest(): Promise<void> {
   assert(lab(1, 0)?.label === 'Napville — Idler · idle 12d' && lab(1, 0)!.idle === 'idle' && !lab(1, 0)!.abandoned, `idle label, got "${lab(1, 0)?.label}"`);
   assert(lab(0, 1)?.label === 'Legacy' && lab(0, 1)!.idle === 'active', `old-server claim tolerated, got "${lab(0, 1)?.label}"`);
   assert(claimLabel(claim(5, 5, 'x', 'Solo', '#fff', 0), false) === 'Solo', 'label without city is just the mayor');
+  // with the server's releaseIdleCities off, nobody is shown idle or abandoned
+  net.emit('msg', { t: 'settings', releaseIdleCities: false });
+  r.render();
+  assert(lab(1, 1)?.label === 'Oldtown — Someone' && !lab(1, 1)!.abandoned && lab(1, 1)!.color === '#ff5f5f', `releases off: not abandoned, got "${lab(1, 1)?.label}"`);
+  assert(lab(1, 0)?.label === 'Napville — Idler' && lab(1, 0)!.idle === 'active', `releases off: not idle, got "${lab(1, 0)?.label}"`);
+  net.emit('msg', { t: 'settings', releaseIdleCities: true });
+  r.render();
+  assert(lab(1, 1)!.abandoned, 'releases on again: abandoned again');
   // query popover shows the city before the mayor
   ui.showQuery({ x: 70, y: 70, tile: 0, name: 'Dirt', powered: false, owner: { id: 'other', name: 'Someone', color: '#ff5f5f', cityName: 'Oldtown' } });
   assert(q('#query')!.textContent!.includes('Owner: Oldtown — Someone'), 'query popover shows city — mayor');

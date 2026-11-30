@@ -33,7 +33,8 @@ export class Admin {
     private readonly onAnnounce: (a: Announcement | null) => void,
     private readonly onGrant: (who: { id?: string; name?: string }, amount: number) => GrantResult = () => ({ ok: false, error: 'grants not available' }),
     private readonly notify: Notify | null = null,
-    private readonly players: (() => Players) | null = null) {
+    private readonly players: (() => Players) | null = null,
+    private readonly onSettings: () => void = () => {}) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
     fs.watchFile(this.versionFile, { interval: 5000 }, () => {
@@ -90,6 +91,7 @@ export class Admin {
         try { j = JSON.parse(body); } catch { reply(400, { error: 'invalid JSON' }); return; }
         if (!j || typeof j !== 'object') { reply(400, { error: 'expected an object of settings' }); return; }
         const err = updateSettings(j as Record<string, unknown>);
+        if (!err) this.onSettings(); // tell the clients (they show idle cities only while releases are on)
         reply(err ? 400 : 200, err ? { error: err } : settings);
       });
       return true;

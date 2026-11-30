@@ -3,7 +3,7 @@
 import type { ServerMsg } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
-import type { AppState } from './state.ts';
+import { setReleaseIdleCities, type AppState } from './state.ts';
 import type { UI } from './ui.ts';
 
 export interface DispatchTargets { state: AppState; map: TileMap; renderer: Renderer; ui: UI; updater?: { onVersion(v: string): void } }
@@ -13,6 +13,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
     case 'welcome': {
       const { token: _token, ...me } = msg.player;
       state.setMe(me);
+      setReleaseIdleCities(msg.releaseIdleCities ?? true);
       state.replaceClaims(msg.claims);
       state.setStats(msg.stats);
       state.setTime(msg.time, msg.online);
@@ -49,6 +50,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
     case 'version': updater?.onVersion(msg.version); break;
     case 'announce': ui.showAnnouncement(msg.id, msg.msg, msg.level, msg.until); break;
     case 'announceClear': ui.clearAnnouncement(); break;
+    case 'settings': setReleaseIdleCities(msg.releaseIdleCities); state.replaceClaims([...state.claims.values()]); break; // redraw the claims
     case 'pong': break;
     default: console.warn('[main] unknown message', msg);
   }

@@ -20,7 +20,8 @@ class C {
     this.ws.on('message', (d, bin) => {
       if (bin) return;
       const m = JSON.parse(d.toString());
-      if (m.t === 'welcome') this.id = m.player.id;
+      if (m.t === 'welcome') { this.id = m.player.id; this.releaseIdle = m.releaseIdleCities; }
+      else if (m.t === 'settings') this.releaseIdle = m.releaseIdleCities;
       else if (m.t === 'unclaim') this.unclaims.push(`${m.cx},${m.cy}`);
       else if (m.t === 'freeSpot') this.spot = m;
     });
@@ -37,10 +38,15 @@ class C {
 }
 
 ok((await admin('GET', '/admin/settings')).body.releaseIdleCities === true, 'idle cities are released by default');
+const V = new C('Viewer'); await V.connect();
+ok(V.releaseIdle === true, 'the welcome says so (the map shows idle cities)');
 ok((await admin('POST', '/admin/settings', { releaseIdleCities: 'no' })).status === 400, 'a setting must be true or false');
 ok((await admin('POST', '/admin/settings', { nonsense: true })).status === 400, 'an unknown setting is refused');
 ok((await admin('POST', '/admin/settings', { releaseIdleCities: false })).body.releaseIdleCities === false, 'the admin turns it off');
 ok(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'settings.json'), 'utf8')).releaseIdleCities === false, 'kept in settings.json');
+await sleep(200);
+ok(V.releaseIdle === false, 'and every client is told (the map stops showing idle and abandoned cities)');
+V.ws.close();
 
 const W = new C('Watcher'), S = new C('Small');
 await W.connect(); await S.connect();
