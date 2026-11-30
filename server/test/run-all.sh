@@ -36,6 +36,7 @@ TESTS=(
   "notify|"
   "firstplot|"
   "saveformat|"
+  "norelease|SMALL_CITY_RELEASE_MS=3000"
 )
 
 want=" $* "

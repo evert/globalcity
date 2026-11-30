@@ -5,6 +5,7 @@
 // special buildings (stadium/seaport/airport demand, police vs crime) and ambient animation flags
 // (coal/industrial smoke, stadium games, airport radar, nuclear swirl; the client cycles ANIMBIT tiles).
 
+import { settings } from './settings.ts';
 import {
   WORLD_W, WORLD_H, CHUNK, DEMAND_SMOOTHING, TAX_RATE, TAX_MULT, COAL_POWER, NUCLEAR_POWER, POWER_PRICE_PER_UNIT,
   UPKEEP_ROAD, UPKEEP_RAIL, UPKEEP_STATION, UPKEEP_COAL, UPKEEP_NUCLEAR, CITY_FREEZE_MS,
@@ -345,7 +346,7 @@ export class Sim {
       if (p.monument) continue; // monuments are never released
       const idle = this.players.idleDays(p, now);
       const small = now - p.lastSeen >= SMALL_RELEASE_MS && this.builtItems(p, SMALL_CITY_MAX_ITEMS) < SMALL_CITY_MAX_ITEMS;
-      if (idle >= ABANDON_FREE_DAYS || small) {
+      if (settings.releaseIdleCities && (idle >= ABANDON_FREE_DAYS || small)) {
         const released = this.players.release(p);
         unclaimed.push(...released);
         this.clearReleased(released);

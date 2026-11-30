@@ -11,6 +11,7 @@
 //   NOTIFY_DB  world reset notification sign-ups (SQLite; default notify.db beside the save directory, so it
 //              survives the world reset)
 
+import { loadSettings } from './settings.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { TICK_MS, DEFAULT_PORT, WORLD_W, WORLD_H, CHUNKS_X, CHUNKS_Y } from '@globalcity/shared';
@@ -29,6 +30,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const baseFile = path.join(root, 'data/world/base.bin');
 const placesFile = path.join(root, 'data/world/places.json');
 const saveDir = path.resolve(root, process.env.DATA_DIR || 'data/save');
+loadSettings(saveDir);
 const clientDist = path.join(root, 'client/dist');
 const port = Number(process.env.PORT) || DEFAULT_PORT;
 const host = process.env.HOST || '0.0.0.0';
