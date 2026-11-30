@@ -57,7 +57,7 @@ function swapsFor(variant: number, id: number): Map<number, number> {
     m.set(MP.speck2, p.speck2);
   }
   if (id >= T.REDGE && id <= T.LASTRIVEDGE) m.set(MP.bank, p.bank);
-  if (id >= T.WOODS_LOW && id <= T.WOODS5) {
+  if ((id >= T.WOODS_LOW && id <= T.WOODS5) || (id >= T.PARKBASE && id <= T.LASTPARK)) {
     m.set(MP.leaf, p.leaf);
     m.set(MP.leafDark, p.leafDark);
     m.set(MP.bank, p.bank);

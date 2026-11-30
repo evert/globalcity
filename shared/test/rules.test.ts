@@ -25,6 +25,13 @@ import {
   applyBuildRules,
   isWater,
   isZoneTile,
+  isParkTile,
+  withoutLook,
+  PARKBASE,
+  PARK_SPECIALBASE,
+  LASTPARK,
+  FOUNTAIN,
+  BULLBIT,
   type BuildBuilding,
   type BuildPlayer,
   type BuildWorld,
@@ -115,7 +122,7 @@ describe('build rules', () => {
       return this.tiles.get(y * WORLD_W + x) ?? (y - Y0 >= 40 && y - Y0 < 44 ? RIVER : DIRT);
     }
     set(x: number, y: number, v: number): void {
-      this.tiles.set(y * WORLD_W + x, v & 0xffff);
+      this.tiles.set(y * WORLD_W + x, withoutLook(v));
     }
     frozen(): boolean {
       return false;
@@ -167,6 +174,32 @@ describe('build rules', () => {
     const w = new World();
     expect(applyBuildRules(w, player(1e6, ['university']), 'university', X0 + 10, Y0 + 10, {}, rng).ok).toBe(true);
     expect(w.reg.size).toBe(1);
+  });
+
+  it('lays parks: mostly plain lawn, now and then something special, all of them bulldozable', () => {
+    const w = new World();
+    let s = 1;
+    const seeded = (n: number): number => {
+      s = (s * 16807) % 2147483647;
+      return s % (n + 1);
+    };
+    let plain = 0,
+      special = 0;
+    for (let y = Y0 + 2; y < Y0 + 22; y++)
+      for (let x = X0 + 2; x < X0 + 22; x++) {
+        expect(applyBuildRules(w, player(1e6), 'park', x, y, {}, seeded).ok).toBe(true);
+        const v = w.get(x, y),
+          id = v & LOMASK;
+        expect(isParkTile(id), `tile ${id} is a park`).toBe(true);
+        expect(v & BULLBIT).toBeTruthy();
+        if (id >= PARKBASE && id < PARK_SPECIALBASE) plain++;
+        else if ((id >= PARK_SPECIALBASE && id <= LASTPARK) || id === FOUNTAIN) special++;
+      }
+    expect(plain + special).toBe(400);
+    expect(special, 'some special parks').toBeGreaterThan(10);
+    expect(special, 'but far fewer than plain ones').toBeLessThan(80);
+    expect(applyBuildRules(w, player(1e6), 'bulldozer', X0 + 5, Y0 + 5, {}, rng).ok).toBe(true);
+    expect(w.get(X0 + 5, Y0 + 5) & LOMASK).toBe(DIRT);
   });
 
   it('bridges water, and bulldozing the bridge leaves water', () => {

@@ -17,12 +17,19 @@ ADDITIONS = [
     (976, 3, 'art/prototype/civic/school.png'),        # SCHOOLBASE
     (985, 4, 'art/prototype/utilities/wind_farm.png'), # WINDBASE
 ]
+# Parks (PARKBASE 1024 on, one tile each, in shared/src/tiles.ts PARK_ART's order): art/prototype/parks.
+PARKBASE = 1024
+PARK_ART = ['lawn_a', 'lawn_b', 'lawn_c', 'lawn_mown', 'tree_one', 'tree_two', 'tree_big', 'bush', 'wildflowers', 'bench',
+            'lamp', 'flowerbeds', 'duckpond', 'playground', 'shadetree', 'gazebo', 'statue']
+for k, name in enumerate(PARK_ART):
+    ADDITIONS.append((PARKBASE + k, 1, f'art/prototype/parks/{name}.png'))
+ART_KINDS = 1056  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024 and two rows of parks)
 # OFFSHOREBASE (1001, 4x4) is added when art/prototype/utilities/offshore_wind.png exists.
 if os.path.exists(os.path.join(ROOT, 'art/prototype/utilities/offshore_wind.png')):
     ADDITIONS.append((1001, 4, 'art/prototype/utilities/offshore_wind.png'))
 orig = Image.open(ORIG).convert('RGB')
 count = max([960] + [b + s * s for b, s, _ in ADDITIONS])
-rows = (max(count, 1023) + COLS - 1) // COLS
+rows = (max(count, ART_KINDS) + COLS - 1) // COLS
 sheet = Image.new('RGB', (COLS * T, rows * T), (0, 0, 0))
 sheet.paste(orig, (0, 0))
 for base, size, src in ADDITIONS:
@@ -61,6 +68,7 @@ def corner(vert, horiz):
 for tid, (v, h) in zip(range(1019, 1023), [('N', 'E'), ('S', 'E'), ('S', 'W'), ('N', 'W')]):
     sheet.paste(corner(v, h), ((tid % COLS) * T, (tid // COLS) * T))
 count = max(count, 1023)
+assert count <= ART_KINDS, f'{count} tiles: grow ART_KINDS here and in shared/src/tiles.ts'
 sheet.save(OUT)
 json.dump({'tileSize': T, 'width': sheet.width, 'height': sheet.height, 'cols': COLS, 'count': count},
           open(os.path.join(os.path.dirname(OUT), 'tiles.json'), 'w'))

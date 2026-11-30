@@ -51,7 +51,7 @@ export function overviewClass(v: number): OvClass {
   if (id >= T.FIRE && id <= T.LASTFIRE) return OvClass.Fire;
   if (id >= T.FLOOD && id <= T.LASTFLOOD) return OvClass.Water; // floodwater shows as water on the map
   if (id >= T.WATER_LOW && id <= T.WATER_HIGH) return OvClass.Water;
-  if ((id >= T.WOODS2 && id <= T.WOODS5) || id === T.FOUNTAIN || (id >= T.FOUNTAIN && id <= T.FOUNTAIN + 3)) return OvClass.Park;
+  if ((id >= T.WOODS2 && id <= T.WOODS5) || (id >= T.FOUNTAIN && id <= T.FOUNTAIN + 3) || (id >= T.PARKBASE && id <= T.LASTPARK)) return OvClass.Park;
   if (id >= T.WOODS_LOW && id <= T.WOODS_HIGH) return OvClass.Trees;
   if (id >= T.RUBBLE && id <= T.LASTRUBBLE) return OvClass.Rubble;
   if (id >= T.HTRFBASE && id <= T.LASTROAD) return OvClass.Traffic;

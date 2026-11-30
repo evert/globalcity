@@ -67,6 +67,8 @@ import {
   WOODS2,
   WOODS5,
   FOUNTAIN,
+  PARKBASE,
+  LASTPARK,
   FREEZ,
   RZB,
   HOUSE,
@@ -354,7 +356,7 @@ const isFireTile = (v: number): boolean => {
 };
 const isParkTile = (v: number): boolean => {
   const id = v & LOMASK;
-  return (id >= WOODS2 && id <= WOODS5) || id === FOUNTAIN;
+  return (id >= WOODS2 && id <= WOODS5) || id === FOUNTAIN || (id >= PARKBASE && id <= LASTPARK);
 };
 const rubbleTile = (): number => (RUBBLE + randInt(3)) | BULLBIT;
 /** Tiles a rail network "serves": any multi-tile zone/building tile or a house. */

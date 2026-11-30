@@ -18,10 +18,11 @@ export const BURNBIT = 0x08 << FLAG_SHIFT; // tile is burnable
 export const CONDBIT = 0x10 << FLAG_SHIFT; // tile conducts power
 export const PWRBIT = 0x20 << FLAG_SHIFT; // tile is powered
 export const ALLBITS = 0x3f << FLAG_SHIFT;
-/** Tile kinds that have pictures (tiles.png, and every biome's copy in skins.png): Micropolis' 0-1023. The sheets
+/** Tile kinds that have pictures (tiles.png, and every biome's copy in skins.png): Micropolis' 0-1023 and the
+ *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1024;
+export const ART_KINDS = 1056; // Micropolis' 1024, then two rows of 16 from PARKBASE
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -213,6 +214,36 @@ export const UWPOWER_SE = 1020;
 export const UWPOWER_SW = 1021;
 export const UWPOWER_NW = 1022;
 export const TILE_COUNT = 1023;
+// ---- parks (GlobalCity, beyond Micropolis' 1024 kinds) ----
+// One tile each, drawn in art/prototype/parks (plain.py, parks.py) and copied into tiles.png from PARKBASE by
+// art/sheet/build_sheet.py, in this order. The plain ones are mostly lawn, for big dragged parks; the special ones
+// (no border either) turn up now and then among them.
+export const PARK_PLAIN = ['lawn_a', 'lawn_b', 'lawn_c', 'lawn_mown', 'tree_one', 'tree_two', 'tree_big', 'bush', 'wildflowers', 'bench', 'lamp'] as const;
+export const PARK_SPECIAL = ['flowerbeds', 'duckpond', 'playground', 'shadetree', 'gazebo', 'statue'] as const;
+export const PARK_ART = [...PARK_PLAIN, ...PARK_SPECIAL] as const;
+export const PARKBASE = 1024;
+export const LASTPARK = PARKBASE + PARK_ART.length - 1;
+export const PARK_SPECIALBASE = PARKBASE + PARK_PLAIN.length;
+/** What Query calls each park tile. */
+export const PARK_NAMES: Record<(typeof PARK_ART)[number], string> = {
+  lawn_a: 'Park',
+  lawn_b: 'Park',
+  lawn_c: 'Park',
+  lawn_mown: 'Park',
+  tree_one: 'Park',
+  tree_two: 'Park',
+  tree_big: 'Park',
+  bush: 'Park',
+  wildflowers: 'Wildflower meadow',
+  bench: 'Park',
+  lamp: 'Park',
+  flowerbeds: 'Flower beds',
+  duckpond: 'Duck pond',
+  playground: 'Playground',
+  shadetree: 'Park',
+  gazebo: 'Gazebo',
+  statue: 'Statue',
+};
 /** Any underwater power line piece: the two straights (208/209) or a corner. */
 export const isUnderwaterWireId = (t: number): boolean => t === HPOWER || t === VPOWER || (t >= UWPOWER_NE && t <= UWPOWER_NW);
 
@@ -415,3 +446,5 @@ export const isCustomTile = (v: number): boolean => {
   const t = v & LOMASK;
   return t === CUSTOMFILL || t === CUSTOMCENTRE;
 };
+
+if (LASTPARK >= ART_KINDS) throw new Error('tiles.ts: the park tiles run past ART_KINDS; grow it');

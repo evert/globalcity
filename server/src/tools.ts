@@ -14,6 +14,10 @@ import {
   baseIsFrozen,
   LOMASK,
   FOUNTAIN,
+  PARKBASE,
+  LASTPARK,
+  PARK_ART,
+  PARK_NAMES,
   FIRE,
   LASTFIRE,
   FLOOD,
@@ -241,6 +245,7 @@ function terrainName(v: number, base: number): string {
         : 'Water';
   if (isTree(v)) return baseBiome(base) === Biome.Boreal ? 'Snowy woods' : 'Woods';
   if (id === FOUNTAIN) return 'Fountain';
+  if (id >= PARKBASE && id <= LASTPARK) return PARK_NAMES[PARK_ART[id - PARKBASE]];
   if (isParkTile(id)) return 'Park';
   if (isRubble(v)) return 'Rubble';
   if (id >= FLOOD && id <= LASTFLOOD) return 'Flood';

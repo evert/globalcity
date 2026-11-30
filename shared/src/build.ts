@@ -15,6 +15,10 @@ import {
   RUBBLE,
   WOODS2,
   FOUNTAIN,
+  PARKBASE,
+  LASTPARK,
+  PARK_SPECIAL,
+  PARK_SPECIALBASE,
   FIRE,
   LASTFIRE,
   FLOOD,
@@ -238,7 +242,18 @@ const isPlainRoadPiece = (p: number): boolean => p >= PIECE_ROADS && p <= PIECE_
 export const trafficLevel = (id: number): 0 | 1 | 2 => (id < LTRFBASE ? 0 : id < HTRFBASE ? 1 : 2);
 const isPlainRail = (id: number): boolean => id >= LHRAIL && id <= LVRAIL10;
 const isPlainWire = (id: number): boolean => id >= LHPOWER && id <= LVPOWER10;
-export const isParkTile = (id: number): boolean => (id >= WOODS2 && id <= WOODS2 + 3) || id === FOUNTAIN;
+export const isParkTile = (id: number): boolean => (id >= WOODS2 && id <= WOODS2 + 3) || id === FOUNTAIN || (id >= PARKBASE && id <= LASTPARK);
+
+/** How often the park tool lays each tile: mostly plain lawn (a dragged park reads as one), now and then a tree, a
+ *  bench or a lamp, and about one park in eleven something special (the fountain among them). Plain weights in
+ *  PARK_PLAIN's order: lawn a, b, c, mown, one tree, two trees, big tree, bush, wildflowers, bench, lamp. */
+const PARK_PLAIN_WEIGHTS = [20, 20, 20, 12, 12, 12, 16, 8, 8, 4, 4];
+const PARK_WEIGHTS: readonly (readonly [number, number])[] = [
+  ...PARK_PLAIN_WEIGHTS.map((w, i) => [PARKBASE + i, w] as const),
+  ...PARK_SPECIAL.map((_, i) => [PARK_SPECIALBASE + i, 2] as const),
+  [FOUNTAIN, 2],
+];
+const PARK_TOTAL = PARK_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 
 function neighbourMask(world: BuildWorld, x: number, y: number, pred: (v: number) => boolean): number {
   let m = 0;
@@ -606,8 +621,16 @@ function layPark(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: B
   if (!isDirt(v) && !isRubble(v)) return fail('Parks need clear land');
   const cost = TOOLS.park.cost;
   if (p.funds < cost) return fail('Not enough funds');
-  // Micropolis: 1 in 4 parks is an animated fountain, the rest WOODS2..WOODS5.
-  const tile = rng(3) === 0 ? FOUNTAIN | BLBNBIT | ANIMBIT : (WOODS2 + rng(3)) | BLBNBIT;
+  let r = rng(PARK_TOTAL - 1),
+    kind = PARKBASE;
+  for (const [k, w] of PARK_WEIGHTS) {
+    if (r < w) {
+      kind = k;
+      break;
+    }
+    r -= w;
+  }
+  const tile = kind === FOUNTAIN ? FOUNTAIN | BLBNBIT | ANIMBIT : kind | BLBNBIT;
   world.set(x, y, tile);
   return { ok: true, cost };
 }
