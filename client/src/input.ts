@@ -11,6 +11,10 @@ export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'rail', 
 /** Zone tools: a drag lays a zone in every 3x3 cell it crosses, on a grid anchored at the drag start. */
 export const ZONE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
 const ZONE = 3;
+/** Area tools: a drag draws a box from where it started, and the whole box is filled when it is dropped. */
+export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park']);
+/** An area box is at most this many tiles on a side (a 32x32 fill takes about 25 s at the build pace). */
+const AREA_MAX = 32;
 /** Tiles moved from the drag start before the axis locks. */
 const AXIS_LOCK_TILES = 2;
 
@@ -64,7 +68,11 @@ export class Input {
   private pinch: { dist: number; zoom: number } | null = null;
   private wheelAcc = 0;
   private lastWheelStep = 0;
-  private buildQueue: { tool: ToolId; x: number; y: number }[] = [];
+  /** builds waiting to be sent; `fill`: part of an area fill, skipped quietly if the rules say no when its turn
+   *  comes (nothing to bulldoze, a park on water) */
+  private buildQueue: { tool: ToolId; x: number; y: number; fill?: boolean }[] = [];
+  /** mouse drag with an area tool: the box being drawn (shown through the renderer's plan) */
+  private area: { tool: ToolId; tiles: { x: number; y: number; ok: boolean }[] } | null = null;
   /** touch drawing: the tiles drawn so far (or waiting for confirmation), each with whether it can be built */
   private plan: { tool: ToolId; tiles: { x: number; y: number; ok: boolean }[] } | null = null;
   private planKeys = new Set<number>();
@@ -161,7 +169,13 @@ export class Input {
       this.mode = 'none';
       return;
     }
-    if (PAINT_TOOLS.has(tool) || ZONE_TOOLS.has(tool)) {
+    if (AREA_TOOLS.has(tool)) {
+      this.mode = 'paint';
+      this.lastPaint = t;
+      this.paintStart = t;
+      this.area = { tool, tiles: this.areaTiles(tool, t, t) };
+      this.renderer.setPlan({ ...this.area, area: this.areaBox(t, t) });
+    } else if (PAINT_TOOLS.has(tool) || ZONE_TOOLS.has(tool)) {
       this.mode = 'paint';
       this.lastPaint = t;
       this.paintStart = t;
@@ -219,6 +233,15 @@ export class Input {
       return;
     }
     this.updateHover(e.clientX, e.clientY);
+    if (this.mode === 'paint' && this.area && this.paintStart) {
+      const t = this.areaEnd(this.paintStart, this.tileAt(e.clientX, e.clientY));
+      if (!this.lastPaint || t.x !== this.lastPaint.x || t.y !== this.lastPaint.y) {
+        this.lastPaint = t;
+        this.area.tiles = this.areaTiles(this.area.tool, this.paintStart, t);
+        this.renderer.setPlan({ ...this.area, area: this.areaBox(this.paintStart, t) });
+      }
+      return;
+    }
     if (this.mode === 'paint' && this.lastPaint) {
       const zone = ZONE_TOOLS.has(this.state.tool);
       const t = zone ? this.snapToZone(this.tileAt(e.clientX, e.clientY)) : this.lockToAxis(this.tileAt(e.clientX, e.clientY), e.shiftKey);
@@ -296,6 +319,15 @@ export class Input {
         }
       }
     }
+    if (this.mode === 'paint' && this.area) {
+      // the box is dropped: fill it (a click without a drag builds its one tile and lets the server explain a no)
+      const { tool, tiles } = this.area,
+        single = tiles.length === 1;
+      for (const t of tiles) if (t.ok || single) this.buildQueue.push({ tool, x: t.x, y: t.y, fill: !single });
+      this.area = null;
+      this.renderer.setPlan(null);
+      this.drainBuilds();
+    }
     if (this.mode === 'paint') this.flushPaint();
     // (a pinch always ends through 'pan' or returns above); after a touch paint the marker goes too
     const wasGesture = this.mode === 'pan' || this.mode === 'paint' || this.mode === 'draw';
@@ -351,7 +383,8 @@ export class Input {
   /** Commit the touch drawing, or else the touch-aimed footprint (the UI's Build button). */
   confirmTouch(): void {
     if (this.plan) {
-      for (const t of this.plan.tiles) if (t.ok) this.buildQueue.push({ tool: this.plan.tool, x: t.x, y: t.y });
+      const fill = AREA_TOOLS.has(this.plan.tool);
+      for (const t of this.plan.tiles) if (t.ok) this.buildQueue.push({ tool: this.plan.tool, x: t.x, y: t.y, fill });
       this.clearPlan();
       this.drainBuilds();
       return;
@@ -404,6 +437,14 @@ export class Input {
     const plan = this.plan,
       s = this.paintStart;
     if (!plan || !s || !this.lastPaint) return;
+    if (AREA_TOOLS.has(plan.tool)) {
+      const end = this.areaEnd(s, t);
+      plan.tiles = this.areaTiles(plan.tool, s, end);
+      this.planKeys = new Set(plan.tiles.map((p) => p.y * WORLD_W + p.x));
+      this.touchAt(end);
+      this.renderer.setPlan({ ...plan, area: this.areaBox(s, end) });
+      return;
+    }
     if (LINE_TOOLS.has(plan.tool)) {
       const end = Math.abs(t.x - s.x) >= Math.abs(t.y - s.y) ? { x: t.x, y: s.y } : { x: s.x, y: t.y };
       plan.tiles = [];
@@ -420,6 +461,28 @@ export class Input {
       this.touchAt(to);
     }
     this.renderer.setPlan(plan);
+  }
+
+  /** The far corner of an area box dragged from s to t, at most AREA_MAX tiles on a side. */
+  private areaEnd(s: { x: number; y: number }, t: { x: number; y: number }): { x: number; y: number } {
+    const lim = (a: number, b: number): number => a + Math.max(-(AREA_MAX - 1), Math.min(AREA_MAX - 1, b - a));
+    return { x: lim(s.x, t.x), y: lim(s.y, t.y) };
+  }
+  private areaBox(a: { x: number; y: number }, b: { x: number; y: number }): { x0: number; y0: number; x1: number; y1: number } {
+    return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x) + 1, y1: Math.max(a.y, b.y) + 1 };
+  }
+  /** Every tile of the box from a to b. A park tile is red where a park can't go; the bulldozer clears whatever is
+   *  on my plots (empty ground is skipped as the fill goes). */
+  private areaTiles(tool: ToolId, a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number; ok: boolean }[] {
+    const { x0, y0, x1, y1 } = this.areaBox(a, b),
+      out: { x: number; y: number; ok: boolean }[] = [];
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) {
+        if (!inWorld(x, y)) continue;
+        const owned = this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+        out.push({ x, y, ok: owned && (tool === 'bulldozer' || this.actions.predictor.canPlace(tool, x, y) !== false) });
+      }
+    return out;
   }
 
   private addToPlan(x: number, y: number): void {
@@ -568,7 +631,9 @@ export class Input {
     const wait = Math.max(0, this.lastBuildAt + BUILD_INTERVAL_MS - now);
     this.buildTimer = setTimeout(() => {
       this.buildTimer = null;
-      const next = this.buildQueue.shift();
+      let next = this.buildQueue.shift();
+      // an area fill's tile the rules refuse now (nothing left to bulldoze, a park on water) is skipped quietly
+      while (next?.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y) === false) next = this.buildQueue.shift();
       if (next) {
         this.lastBuildAt = performance.now();
         if (PAINT_TOOLS.has(next.tool) || ZONE_TOOLS.has(next.tool)) this.actions.build(next.tool, next.x, next.y);

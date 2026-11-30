@@ -218,7 +218,8 @@ export class Renderer extends Emitter<RendererEvents> {
    *  cursor other players see. Not drawn locally. */
   touchCursor: TilePos | null = null;
   /** touch drawing waiting to be confirmed: every tile it would build (`ok` false where it can't) */
-  plan: { tool: ToolId; tiles: readonly (TilePos & { ok: boolean })[] } | null = null;
+  /** a drawing of builds to come (touch drawing, an area box): each tile, and for a box its outline */
+  plan: { tool: ToolId; tiles: readonly (TilePos & { ok: boolean })[]; area?: { x0: number; y0: number; x1: number; y1: number } } | null = null;
   cssW = 1;
   cssH = 1;
   dpr = 1;
@@ -1299,16 +1300,27 @@ export class Renderer extends Emitter<RendererEvents> {
       fw = toolW(tool),
       fh = toolH(tool);
     g.lineWidth = Math.max(1, Math.round(this.dpr));
+    const box = plan.area;
     for (const t of plan.tiles) {
       const { x0, y0 } = footprintOrigin(tool, t.x, t.y);
       const px0 = this.dx(x0),
         py0 = this.dy(y0),
         px1 = this.dx(x0 + fw),
         py1 = this.dy(y0 + fh);
-      g.fillStyle = t.ok ? 'rgba(255,255,255,0.35)' : 'rgba(255,60,60,0.35)';
+      g.fillStyle = t.ok ? `rgba(255,255,255,${box ? 0.22 : 0.35})` : 'rgba(255,60,60,0.35)';
       g.fillRect(px0, py0, px1 - px0, py1 - py0);
+      if (box) continue; // a box: one outline round it, not one per tile
       g.strokeStyle = t.ok ? 'rgba(255,255,255,0.8)' : 'rgba(255,70,70,0.8)';
       g.strokeRect(px0 + 0.5, py0 + 0.5, px1 - px0 - 1, py1 - py0 - 1);
+    }
+    if (box) {
+      const px0 = this.dx(box.x0),
+        py0 = this.dy(box.y0),
+        px1 = this.dx(box.x1),
+        py1 = this.dy(box.y1);
+      g.lineWidth = Math.max(2, Math.round(2 * this.dpr));
+      g.strokeStyle = 'rgba(255,255,255,0.95)';
+      g.strokeRect(px0 + 1, py0 + 1, px1 - px0 - 2, py1 - py0 - 2);
     }
   }
 
