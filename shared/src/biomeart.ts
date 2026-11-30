@@ -97,6 +97,21 @@ export function recolourSheet(px: Uint8ClampedArray | Uint8Array, width: number,
     }
 }
 
+/** Recolour an image's RGBA pixels for one terrain variant as the sheet recolours tile kind `id` (a custom building
+ *  drawn in its biome's colours, e.g. a 2x2 park as the park tiles: CustomDef.biomeArt). */
+export function recolourPixels(px: Uint8ClampedArray | Uint8Array, variant: number, id: number): void {
+  if (variant <= 0 || variant >= TERRAIN_VARIANTS) return;
+  const swaps = swapsFor(variant, id);
+  if (!swaps.size) return;
+  for (let o = 0; o < px.length; o += 4) {
+    const r = swaps.get((px[o] << 16) | (px[o + 1] << 8) | px[o + 2]);
+    if (r === undefined) continue;
+    px[o] = (r >> 16) & 255;
+    px[o + 1] = (r >> 8) & 255;
+    px[o + 2] = r & 255;
+  }
+}
+
 /** Flat colours for the zoomed-out map: ground, its speck, and trees per biome; open water and ice. */
 export function biomeMapColours(biome: Biome): { ground: RGB; speck: RGB; trees: RGB } {
   const p = GROUND_PALETTES[biome] ?? GROUND_PALETTES[Biome.Temperate];

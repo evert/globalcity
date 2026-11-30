@@ -3,7 +3,7 @@
 // lights (each gets a faint halo), translucent ones a wash of light (no halo). Custom buildings have their own
 // lights image next to their art (<name>-night.png). Each plot in darkness gets a transparent lights image at the
 // art's own resolution, drawn over the dimmed city.
-import { CHUNK, LOMASK, PWRBIT } from '@globalcity/shared';
+import { CHUNK, LOMASK, PWRBIT, isParkKind } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
 import { versioned } from './assets.ts';
 
@@ -156,7 +156,7 @@ export class NightLights {
     let h = 0;
     for (let i = 0; i < tiles.length; i++) {
       const t = tiles[i];
-      if (!(t & PWRBIT) || !this.perTile[t & LOMASK]) continue;
+      if ((!(t & PWRBIT) && !isParkKind(t & LOMASK)) || !this.perTile[t & LOMASK]) continue;
       h = Math.imul(h ^ ((i << 10) | (t & LOMASK)), 0x9e3779b1) ^ (h >>> 15);
       if (h === 0) h = 1;
     }
@@ -177,8 +177,8 @@ export class NightLights {
     gg.clearRect(0, 0, glow.width, glow.height);
     gg.globalCompositeOperation = 'lighten'; // overlapping halos don't add up
     for (let i = 0; i < tiles.length; i++) {
-      if (!(tiles[i] & PWRBIT)) continue; // no power, no lights
       const id = tiles[i] & LOMASK;
+      if (!(tiles[i] & PWRBIT) && !isParkKind(id)) continue; // no power, no lights (park lamps aren't wired)
       if (!this.perTile[id]) continue;
       const tx = i % CHUNK,
         ty = (i - tx) / CHUNK;

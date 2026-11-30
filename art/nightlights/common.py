@@ -28,9 +28,12 @@ BUILDINGS += [('PORT', 'Seaport', 'Special', 693, 4, AMBER), ('AIR', 'Airport', 
               ('FIRE', 'Fire station', 'Civic', 761, 3, SOFT), ('POL', 'Police station', 'Civic', 770, 3, SOFT),
               ('STAD', 'Stadium (empty)', 'Special', 779, 4, WHITE), ('STAD2', 'Stadium (game on)', 'Special', 795, 4, WHITE),
               ('NUC', 'Nuclear power plant', 'Special', 811, 4, AMBER), ('HALL', 'City Hall', 'Civic', 960, 4, SOFT), ('SCH', 'Elementary school', 'Civic', 976, 3, SOFT)]
+# the park lamp tile (shared/src/tiles.ts PARKBASE + 10)
+BUILDINGS += [('PLAMP', 'Park lamp', 'Parks', 1034, 1, WARM)]
 # custom buildings: code, name, kind (image name), frames
 CUSTOMS = [('UNI', 'University', 'university', 1), ('GC', 'Grand Central', 'grandcentral', 8),
-           ('XMAS', 'Christmas tree', 'christmastree', 1)]
+           ('XMAS', 'Christmas tree', 'christmastree', 1),
+           ('PPOND', 'Pond park', 'park_pond', 1), ('PBAND', 'Bandstand', 'park_bandstand', 1)]
 
 def pix(p, x, y):
     r, g, b = p[x, y][:3]

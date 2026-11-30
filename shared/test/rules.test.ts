@@ -32,6 +32,7 @@ import {
   LASTPARK,
   FOUNTAIN,
   BULLBIT,
+  BIG_PARKS,
   type BuildBuilding,
   type BuildPlayer,
   type BuildWorld,
@@ -200,6 +201,32 @@ describe('build rules', () => {
     expect(special, 'but far fewer than plain ones').toBeLessThan(80);
     expect(applyBuildRules(w, player(1e6), 'bulldozer', X0 + 5, Y0 + 5, {}, rng).ok).toBe(true);
     expect(w.get(X0 + 5, Y0 + 5) & LOMASK).toBe(DIRT);
+  });
+
+  it("keeps Micropolis' fountain out of dragged parks", () => {
+    const w = new World();
+    let s = 7;
+    const seeded = (n: number): number => {
+      s = (s * 16807) % 2147483647;
+      return s % (n + 1);
+    };
+    let fountains = 0;
+    for (let y = Y0 + 2; y < Y0 + 22; y++)
+      for (let x = X0 + 2; x < X0 + 22; x++) {
+        expect(applyBuildRules(w, player(1e6), 'park', x, y, { fill: true }, seeded).ok).toBe(true);
+        if ((w.get(x, y) & LOMASK) === FOUNTAIN) fountains++;
+      }
+    expect(fountains).toBe(0);
+  });
+
+  it('lays a 2x2 park of the design asked for, as one building the bulldozer clears whole', () => {
+    const w = new World();
+    // anchored at its south-east tile: this one covers (X0+30, Y0+10) to (X0+31, Y0+11)
+    expect(applyBuildRules(w, player(1e6), 'bigpark', X0 + 31, Y0 + 11, { variant: 3 }, rng)).toEqual({ ok: true, cost: TOOLS.bigpark.cost });
+    expect([...w.reg.values()]).toEqual([{ kind: BIG_PARKS[3], x: X0 + 30, y: Y0 + 10, w: 2, h: 2 }]);
+    expect(applyBuildRules(w, player(1e6), 'bigpark', X0 + 32, Y0 + 12, {}, rng).ok, 'not on top of another').toBe(false);
+    expect(applyBuildRules(w, player(1e6), 'bulldozer', X0 + 30, Y0 + 10, {}, rng).ok).toBe(true);
+    expect(w.reg.size).toBe(0);
   });
 
   it('bridges water, and bulldozing the bridge leaves water', () => {

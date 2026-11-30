@@ -17,6 +17,7 @@ import {
   type BuildPlayer,
   type BuildRng,
   type BuildWorld,
+  type BuildOpts,
   type CustomBuilding,
   type PlayerStats,
   type ToolId,
@@ -116,9 +117,9 @@ export class Predictor {
    * Predict build `seq` (tool at x,y) on the client's map. Returns the predicted cost, or null when the rules
    * say no or the client can't tell (then nothing changes on screen: the server explains).
    */
-  predict(seq: number, tool: ToolId, x: number, y: number): number | null {
+  predict(seq: number, tool: ToolId, x: number, y: number, opts: BuildOpts = {}): number | null {
     const world = new ScratchWorld(this.map, this.customs);
-    const r = applyBuildRules(world, this.player(world), tool, x, y, {}, this.rng);
+    const r = applyBuildRules(world, this.player(world), tool, x, y, opts, this.rng);
     const ok = r.ok && !world.missing;
     this.pending.push({ seq, at: this.now(), cost: ok ? r.cost : 0 });
     this.startTimer();
@@ -134,11 +135,11 @@ export class Predictor {
    * null when the client can't tell (tiles it doesn't have). Kept until the map, the funds or the pending builds
    * change, as the hover box asks on every frame.
    */
-  canPlace(tool: ToolId, x: number, y: number): boolean | null {
-    const key = `${tool}|${x}|${y}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}`;
+  canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
+    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}`;
     if (key === this.placeKey) return this.placeOk;
     const world = new ScratchWorld(this.map, this.customs);
-    const r = applyBuildRules(world, this.player(world), tool, x, y, {}, () => 0);
+    const r = applyBuildRules(world, this.player(world), tool, x, y, opts, () => 0);
     this.placeKey = key;
     this.placeOk = world.missing ? null : r.ok;
     return this.placeOk;

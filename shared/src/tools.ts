@@ -27,7 +27,8 @@ export type ToolId =
   | 'grandcentral'
   | 'christmastree'
   | 'observatory'
-  | 'solar';
+  | 'solar'
+  | 'bigpark';
 
 export interface ToolDef {
   id: ToolId;
@@ -88,6 +89,9 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
   },
   observatory: { id: 'observatory', name: 'Observatory', cost: 7000, size: 4, w: 4, h: 4, custom: 'observatory', hotkey: '6', icon: T.CUSTOMCENTRE },
+  // A 2x2 park (BIG_PARKS): not in the toolbar; the park tool lays one for a 2x2 box and now and then in a big one.
+  // `size` only says it isn't a single tile (its footprint is w x h, anchored at its south-east tile).
+  bigpark: { id: 'bigpark', name: 'Park', cost: 40, size: 3, w: 2, h: 2, custom: 'park_formal', hotkey: '', icon: T.WOODS },
   christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
 };
 
@@ -355,10 +359,23 @@ export interface CustomDef {
   nightFrameMs?: number;
   /** a footprint row that is real rail (trains run through it); it stays when the building is removed */
   railRow?: number;
+  /** needs no power (a park): no unpowered bolt, and its night lights (lamps) are on regardless */
+  noPower?: boolean;
+  /** drawn in the colours of the biome it stands in, like the park tiles (shared/src/biomeart.ts) */
+  biomeArt?: boolean;
 }
+/** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
+export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png' },
   observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700 },
+  // 2x2 parks (art/prototype/parks/parks.py), laid by the park tool (the bigpark tool, BIG_PARKS)
+  park_formal: { name: 'Formal garden', w: 2, h: 2, image: '/assets/buildings/park_formal.png', noPower: true, biomeArt: true },
+  park_pond: { name: 'Pond park', w: 2, h: 2, image: '/assets/buildings/park_pond.png', noPower: true, biomeArt: true },
+  park_playground: { name: 'Playground', w: 2, h: 2, image: '/assets/buildings/park_playground.png', noPower: true, biomeArt: true },
+  park_japanese: { name: 'Japanese garden', w: 2, h: 2, image: '/assets/buildings/park_japanese.png', noPower: true, biomeArt: true },
+  park_community: { name: 'Community garden', w: 2, h: 2, image: '/assets/buildings/park_community.png', noPower: true, biomeArt: true },
+  park_bandstand: { name: 'Bandstand', w: 2, h: 2, image: '/assets/buildings/park_bandstand.png', noPower: true, biomeArt: true },
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png' },

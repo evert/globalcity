@@ -97,6 +97,7 @@ import {
   isMilestoneTool,
   milestoneLower,
   CUSTOM_BUILDINGS,
+  BIG_PARKS,
   GRAND_CENTRAL,
 } from './tools.ts';
 
@@ -147,6 +148,14 @@ export interface BuildPlayer {
 /** Random integer 0..n inclusive (rubble variants, fountains). */
 export type BuildRng = (n: number) => number;
 export const mathRandInt: BuildRng = (n) => Math.floor(Math.random() * (n + 1));
+
+/** Extra build choices: `fill`: part of a dragged box (the park tool keeps to the parks made for big ones);
+ * `variant`: which design (the bigpark tool: an index into BIG_PARKS). */
+export interface BuildOpts {
+  ignoreMilestones?: boolean;
+  fill?: boolean;
+  variant?: number;
+}
 
 export type BuildResult = { ok: true; cost: number; msg?: string } | { ok: false; msg: string; kind: 'error' | 'info' };
 
@@ -254,6 +263,8 @@ const PARK_WEIGHTS: readonly (readonly [number, number])[] = [
   [FOUNTAIN, 2],
 ];
 const PARK_TOTAL = PARK_WEIGHTS.reduce((s, [, w]) => s + w, 0);
+const PARK_FILL_WEIGHTS = PARK_WEIGHTS.filter(([k]) => k !== FOUNTAIN);
+const PARK_FILL_TOTAL = PARK_FILL_WEIGHTS.reduce((s, [, w]) => s + w, 0);
 
 function neighbourMask(world: BuildWorld, x: number, y: number, pred: (v: number) => boolean): number {
   let m = 0;
@@ -384,7 +395,7 @@ export function applyBuildRules(
   toolId: ToolId,
   x: number,
   y: number,
-  opts: { ignoreMilestones?: boolean } = {},
+  opts: BuildOpts = {},
   rng: BuildRng = mathRandInt,
 ): BuildResult {
   const tool = TOOLS[toolId];
@@ -445,7 +456,12 @@ export function applyBuildRules(
     case 'wire':
       return layWire(world, p, x, y);
     case 'park':
-      return layPark(world, p, x, y, rng);
+      return layPark(world, p, x, y, rng, opts.fill ?? false);
+    case 'bigpark': {
+      const v = opts.variant;
+      const kind = BIG_PARKS[v !== undefined && Number.isInteger(v) && v >= 0 && v < BIG_PARKS.length ? v : rng(BIG_PARKS.length - 1)];
+      return placeCustom(world, p, kind, tool.cost, x0, y0);
+    }
     case 'offshore':
       return placeOffshore(world, p, tool.base!, tool.size, tool.cost, x0, y0);
     case 'university':
@@ -616,14 +632,17 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   return { ok: true, cost };
 }
 
-function layPark(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng): BuildResult {
+/** A park tile: from PARK_WEIGHTS; in a dragged box (`fill`) never Micropolis' fountain, which only suits a park
+ *  on its own. */
+function layPark(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng, fill: boolean): BuildResult {
   const v = world.get(x, y);
   if (!isDirt(v) && !isRubble(v)) return fail('Parks need clear land');
   const cost = TOOLS.park.cost;
   if (p.funds < cost) return fail('Not enough funds');
-  let r = rng(PARK_TOTAL - 1),
+  const weights = fill ? PARK_FILL_WEIGHTS : PARK_WEIGHTS;
+  let r = rng((fill ? PARK_FILL_TOTAL : PARK_TOTAL) - 1),
     kind = PARKBASE;
-  for (const [k, w] of PARK_WEIGHTS) {
+  for (const [k, w] of weights) {
     if (r < w) {
       kind = k;
       break;

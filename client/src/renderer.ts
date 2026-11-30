@@ -43,6 +43,9 @@ import {
   SLEIGH_PX,
   SLEIGH_NOSE,
   type Sleigh,
+  describeLook,
+  recolourPixels,
+  PARKBASE,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
@@ -1078,9 +1081,15 @@ export class Renderer extends Emitter<RendererEvents> {
           const f = Math.floor(Date.now() / def.frameMs) % def.frames;
           g.drawImage(img, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           customAnimMs = Math.min(customAnimMs, def.frameMs - (Date.now() % def.frameMs) + 5);
-        } else if (img) g.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+        } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
         const cv = this.map.get(b.x + 1, b.y + 1);
-        if (cv !== undefined && cv & ZONEBIT && !(cv & PWRBIT) && this.state.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))) {
+        if (
+          !def?.noPower &&
+          cv !== undefined &&
+          cv & ZONEBIT &&
+          !(cv & PWRBIT) &&
+          this.state.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))
+        ) {
           const t = this.tilePx() * this.dpr;
           drawTile(g, this.sheet, LIGHTNINGBOLT, this.dx(b.x + 1), this.dy(b.y + 1), t, t);
         }
@@ -1142,7 +1151,8 @@ export class Renderer extends Emitter<RendererEvents> {
         let blinkMs = Infinity;
         for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
           const def = CUSTOM_BUILDINGS[b.kind];
-          if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) || !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
+          if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
+          if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
           const frames = this.nightLights.forCustom(def.image, def.nightFrames ?? 1);
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
@@ -1607,6 +1617,29 @@ export class Renderer extends Emitter<RendererEvents> {
     g.imageSmoothingEnabled = false;
     g.drawImage(im.canvas, x, y, w, h);
   }
+
+  /** A custom building's image in the colours of the biome under its north-west tile (CustomDef.biomeArt), made
+   *  once per kind and biome. */
+  private biomeImage(kind: string, img: HTMLImageElement, x: number, y: number): CanvasImageSource {
+    const d = describeLook(lookOf(this.map.get(x, y) ?? 0));
+    const biome = d.kind === 'ground' ? d.a : d.biome;
+    if (!biome) return img;
+    const key = `${kind}|${biome}`;
+    let c = this.biomeImages.get(key);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      const data = g.getImageData(0, 0, c.width, c.height);
+      recolourPixels(data.data, biome * 2, PARKBASE);
+      g.putImageData(data, 0, 0);
+      this.biomeImages.set(key, c);
+    }
+    return c;
+  }
+  private readonly biomeImages = new Map<string, HTMLCanvasElement>();
 
   /** How dark it is (0..1) at the centre of plot (cx, cy) right now. */
   private nightAtChunk(cx: number, cy: number): number {

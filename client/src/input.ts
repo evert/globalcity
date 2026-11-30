@@ -1,6 +1,6 @@
 // Mouse / touch / keyboard handling for the map canvas.
 import type { ToolId } from '@globalcity/shared';
-import { CHUNK, LOMASK, LHPOWER, LVPOWER10, TOOLS, TOOL_ORDER, WORLD_W, inWorld, isDirt, isRubble, isTree } from '@globalcity/shared';
+import { BIG_PARKS, CHUNK, LOMASK, LHPOWER, LVPOWER10, TOOLS, TOOL_ORDER, WORLD_W, inWorld, isDirt, isRubble, isTree } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -73,7 +73,7 @@ export class Input {
   private lastWheelStep = 0;
   /** builds waiting to be sent; `fill`: part of an area fill, skipped quietly if the rules say no when its turn
    *  comes (nothing to bulldoze, a park on water) */
-  private buildQueue: { tool: ToolId; x: number; y: number; fill?: boolean }[] = [];
+  private buildQueue: { tool: ToolId; x: number; y: number; fill?: boolean; variant?: number }[] = [];
   /** mouse drag with an area tool: the box being drawn (shown through the renderer's plan) */
   private area: { tool: ToolId; tiles: { x: number; y: number; ok: boolean }[] } | null = null;
   /** touch drawing: the tiles drawn so far (or waiting for confirmation), each with whether it can be built */
@@ -324,9 +324,7 @@ export class Input {
     }
     if (this.mode === 'paint' && this.area) {
       // the box is dropped: fill it (a click without a drag builds its one tile and lets the server explain a no)
-      const { tool, tiles } = this.area,
-        single = tiles.length === 1;
-      for (const t of tiles) if (t.ok || single) this.buildQueue.push({ tool, x: t.x, y: t.y, fill: !single });
+      this.queueArea(this.area.tool, this.area.tiles);
       this.area = null;
       this.renderer.setPlan(null);
       this.drainBuilds();
@@ -379,8 +377,8 @@ export class Input {
   /** Commit the touch drawing, or else the touch-aimed footprint (the UI's Build button). */
   confirmTouch(): void {
     if (this.plan) {
-      const fill = AREA_TOOLS.has(this.plan.tool);
-      for (const t of this.plan.tiles) if (t.ok) this.buildQueue.push({ tool: this.plan.tool, x: t.x, y: t.y, fill });
+      if (AREA_TOOLS.has(this.plan.tool)) this.queueArea(this.plan.tool, this.plan.tiles.length === 1 ? this.plan.tiles.filter((t) => t.ok) : this.plan.tiles);
+      else for (const t of this.plan.tiles) if (t.ok) this.buildQueue.push({ tool: this.plan.tool, x: t.x, y: t.y });
       this.clearPlan();
       this.drainBuilds();
       return;
@@ -448,6 +446,64 @@ export class Input {
     this.paintLine(s, end, 1, (x, y) => this.addToPlan(x, y));
     this.touchAt(end);
     this.renderer.setPlan(plan);
+  }
+
+  /**
+   * Queue an area box's builds. A lone tile (a click) is built as it is and the server explains a no; otherwise
+   * every tile that can be is built as part of a fill (skipped quietly if it can't be by its turn). A park box of
+   * exactly 2x2 becomes one 2x2 park, and a big one gets a 2x2 park for about every 40 tiles (apart from each other)
+   * among its 1x1 parks.
+   */
+  private queueArea(tool: ToolId, tiles: readonly { x: number; y: number; ok: boolean }[]): void {
+    if (tiles.length === 1) {
+      this.buildQueue.push({ tool, x: tiles[0].x, y: tiles[0].y });
+      return;
+    }
+    const covered = new Set<number>();
+    if (tool === 'park') {
+      for (const b of this.bigParks(tiles)) {
+        // a 2x2 footprint is anchored at its south-east tile
+        this.buildQueue.push({ tool: 'bigpark', x: b.x + 1, y: b.y + 1, fill: true, variant: b.variant });
+        for (const [dx, dy] of [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ])
+          covered.add((b.y + dy) * WORLD_W + b.x + dx);
+      }
+    }
+    for (const t of tiles) if (t.ok && !covered.has(t.y * WORLD_W + t.x)) this.buildQueue.push({ tool, x: t.x, y: t.y, fill: true });
+  }
+
+  /** Where a park box gets its 2x2 parks (north-west corners, and which design): the whole box if it is 2x2, else
+   *  about one per 40 tiles at random spots where all four tiles can take a park, a tile apart from each other. */
+  private bigParks(tiles: readonly { x: number; y: number; ok: boolean }[]): { x: number; y: number; variant: number }[] {
+    const ok = new Set(tiles.filter((t) => t.ok).map((t) => t.y * WORLD_W + t.x));
+    const fits = (x: number, y: number): boolean => [0, 1].every((dy) => [0, 1].every((dx) => ok.has((y + dy) * WORLD_W + x + dx)));
+    const xs = tiles.map((t) => t.x),
+      ys = tiles.map((t) => t.y);
+    const x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys);
+    const w = x1 - x0 + 1,
+      h = y1 - y0 + 1;
+    const design = (): number => Math.floor(Math.random() * BIG_PARKS.length);
+    if (w === 2 && h === 2) return fits(x0, y0) ? [{ x: x0, y: y0, variant: design() }] : [];
+    if (w < 4 || h < 4) return [];
+    const want = Math.floor((w * h) / 40),
+      out: { x: number; y: number; variant: number }[] = [];
+    for (let tries = 0; out.length < want && tries < want * 20; tries++) {
+      const x = x0 + Math.floor(Math.random() * (w - 1)),
+        y = y0 + Math.floor(Math.random() * (h - 1));
+      if (!fits(x, y) || out.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 3)) continue;
+      // no two the same side by side in one box, where there are designs enough
+      let v = design();
+      if (out.length && out[out.length - 1].variant === v) v = (v + 1) % BIG_PARKS.length;
+      out.push({ x, y, variant: v });
+    }
+    return out;
   }
 
   /** The far corner of an area box dragged from s to t, at most AREA_MAX tiles (or ZONE_AREA_MAX zones) on a side; for
@@ -644,10 +700,12 @@ export class Input {
       this.buildTimer = null;
       let next = this.buildQueue.shift();
       // an area fill's tile the rules refuse now (nothing left to bulldoze, a park on water) is skipped quietly
-      while (next?.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y) === false) next = this.buildQueue.shift();
+      while (next?.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y, { fill: true, variant: next.variant }) === false)
+        next = this.buildQueue.shift();
       if (next) {
         this.lastBuildAt = performance.now();
-        if (PAINT_TOOLS.has(next.tool) || ZONE_TOOLS.has(next.tool)) this.actions.build(next.tool, next.x, next.y);
+        if (PAINT_TOOLS.has(next.tool) || ZONE_TOOLS.has(next.tool) || next.tool === 'bigpark')
+          this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant });
       }
       if (this.buildQueue.length) this.drainBuilds();
     }, wait);

@@ -1,5 +1,5 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId } from '@globalcity/shared';
+import type { ToolId, BuildOpts } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -44,11 +44,13 @@ export class Actions {
     return this.net.send({ t: 'findRandom' });
   }
 
-  build(tool: ToolId, x: number, y: number): boolean {
+  /** Build `tool` at (x, y); `opts.fill`: part of a dragged box, `opts.variant`: which design (2x2 parks). */
+  build(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean {
     if (!inWorld(x, y) || tool === 'query') return false;
     const seq = this.predictor.next();
-    if (!this.net.send({ t: 'build', tool, x, y, seq })) return false;
-    this.predictor.predict(seq, tool, x, y);
+    const extra = { ...(opts.fill ? { fill: true } : {}), ...(opts.variant !== undefined ? { variant: opts.variant } : {}) };
+    if (!this.net.send({ t: 'build', tool, x, y, seq, ...extra })) return false;
+    this.predictor.predict(seq, tool, x, y, opts);
     return true;
   }
 

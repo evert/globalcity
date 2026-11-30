@@ -224,6 +224,8 @@ export const PARK_ART = [...PARK_PLAIN, ...PARK_SPECIAL] as const;
 export const PARKBASE = 1024;
 export const LASTPARK = PARKBASE + PARK_ART.length - 1;
 export const PARK_SPECIALBASE = PARKBASE + PARK_PLAIN.length;
+/** One of the park tiles above (their lamps light at night without power: parks aren't wired). */
+export const isParkKind = (id: number): boolean => id >= PARKBASE && id <= LASTPARK;
 /** What Query calls each park tile. */
 export const PARK_NAMES: Record<(typeof PARK_ART)[number], string> = {
   lawn_a: 'Park',

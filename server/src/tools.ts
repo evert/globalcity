@@ -91,6 +91,7 @@ import {
   isParkTile,
   type BuildPlayer,
   type BuildResult,
+  type BuildOpts,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -138,7 +139,7 @@ function buildPlayer(ctx: BuildCtx, p: PlayerRecord): BuildPlayer {
   };
 }
 
-export function applyBuild(ctx: BuildCtx, p: PlayerRecord, toolId: ToolId, x: number, y: number, opts: { ignoreMilestones?: boolean } = {}): BuildResult {
+export function applyBuild(ctx: BuildCtx, p: PlayerRecord, toolId: ToolId, x: number, y: number, opts: BuildOpts = {}): BuildResult {
   const result = applyBuildRules(ctx.world, buildPlayer(ctx, p), toolId, x, y, opts, randInt);
   if (result.ok) {
     spend(p, 'construction', result.cost);

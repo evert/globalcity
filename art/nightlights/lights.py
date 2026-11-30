@@ -50,6 +50,10 @@ APPROVED = {'H01', 'H02', 'H03', 'H04', 'H06', 'R14', 'I01', 'I05',
             'AIR', 'C04', 'C05', 'C13', 'C16', 'HALL', 'R09', 'C15', 'C18', 'POL', 'C14', 'I08'}
 
 EDITS = {
+    # park lamps: just the lamp head
+    'PLAMP': [('none',), ('add', [(10, 7)])],
+    'PPOND': [('none',), ('add', [(31, 10)])],
+    'PBAND': [('none',), ('add', [(9, 21)])],
     # Christmas tree (art/prototype/seasonal/christmas_tree.py, 2x4 tiles): only the star and the Christmas lights
     # (bulbs and baubles) glow, each in its own colour; the tree script lists their pixels.
     'XMAS': [('none',)] + [e for k, pts in XMAS_LIGHTS.items() for e in (('colour', XMAS_BULB[k]), ('add', pts))],

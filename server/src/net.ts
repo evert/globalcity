@@ -50,6 +50,7 @@ import {
   STARTING_FUNDS,
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
+  type BuildOpts,
 } from '@globalcity/shared';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -723,7 +724,7 @@ export class Net {
         this.onClaim(client, p, msg.cx, msg.cy);
         break;
       case 'build':
-        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq);
+        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant });
         break;
       case 'view':
         this.onView(client, msg);
@@ -988,7 +989,7 @@ export class Net {
     log(`${p.name} claimed ${cx},${cy} (cost ${r.cost}${r.inherited ? `, ${r.inherited} zones/buildings inherited` : ''})`);
   }
 
-  private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number): void {
+  private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number, opts: BuildOpts = {}): void {
     // Token-bucket rate limit per socket.
     const now = Date.now();
     client.buildTokens = Math.min(BUILD_BURST, client.buildTokens + ((now - client.lastRefill) / 1000) * BUILD_RATE_PER_SEC);
@@ -1004,7 +1005,7 @@ export class Net {
     }
     client.buildTokens -= 1;
 
-    const r = applyBuild(this.buildCtx, p, tool, x, y);
+    const r = applyBuild(this.buildCtx, p, tool, x, y, opts);
     if (!r.ok) {
       this.toast(client, r.msg, r.kind);
       if (seq !== undefined) this.refuseBuild(client, seq);
@@ -1235,7 +1236,15 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.x) && isInt(m.y) && isNum(m.funding) ? { t: 'fund', x: m.x, y: m.y, funding: m.funding } : null;
     case 'build':
       return typeof m.tool === 'string' && m.tool in TOOLS && isInt(m.x) && isInt(m.y)
-        ? { t: 'build', tool: m.tool as ToolId, x: m.x, y: m.y, ...(isInt(m.seq) ? { seq: m.seq } : {}) }
+        ? {
+            t: 'build',
+            tool: m.tool as ToolId,
+            x: m.x,
+            y: m.y,
+            ...(isInt(m.seq) ? { seq: m.seq } : {}),
+            ...(m.fill === true ? { fill: true } : {}),
+            ...(isInt(m.variant) && m.variant >= 0 && m.variant < 64 ? { variant: m.variant } : {}),
+          }
         : null;
     case 'rename':
       return typeof m.name === 'string' ? { t: 'rename', name: m.name } : null;
