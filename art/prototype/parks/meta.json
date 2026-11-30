@@ -70,5 +70,71 @@
     "tiles": 2,
     "zone": "park",
     "idea": "2x2: a bandstand on a round lawn, ringed by a path, benches and lamps."
+  },
+  "lawn_a": {
+    "name": "Lawn",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: bare lawn."
+  },
+  "lawn_b": {
+    "name": "Lawn",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: bare lawn (another speckle)."
+  },
+  "lawn_c": {
+    "name": "Lawn",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: bare lawn (a third speckle)."
+  },
+  "lawn_mown": {
+    "name": "Mown lawn",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with faint mowing stripes that continue into the next tile."
+  },
+  "tree_one": {
+    "name": "Lawn, tree",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with one small tree."
+  },
+  "tree_two": {
+    "name": "Lawn, two trees",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with two small trees."
+  },
+  "tree_big": {
+    "name": "Lawn, big tree",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with one big tree."
+  },
+  "bush": {
+    "name": "Lawn, bush",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with a low bush."
+  },
+  "wildflowers": {
+    "name": "Lawn, wildflowers",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with a few wildflowers."
+  },
+  "bench": {
+    "name": "Lawn, bench",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with a bench."
+  },
+  "lamp": {
+    "name": "Lawn, lamp",
+    "tiles": 1,
+    "zone": "park",
+    "idea": "Plain: lawn with a lamp post."
   }
 }
