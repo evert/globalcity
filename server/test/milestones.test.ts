@@ -42,7 +42,7 @@ describe('milestones', () => {
     expect(A.stats!.unlocked).toContain('cityhall');
     expect(A.stats!.unlocked).not.toContain('seaport');
     expect(A.hasToast(/Milestone: 75,000 people/), 'milestone message').toBe(true);
-    expect(O.hasToast(/🏛 .*\(Mayor-A\) reached 75,000 people and can build a city hall/), 'everyone else hears of it').toBe(true);
+    expect(O.hasToast(/🏛 .*\(Mayor-A\) reached 75,000 people$/), 'everyone else hears of it').toBe(true);
     expect(A.hasToast(/🏛 .*\(Mayor-A\) reached/), 'but not the mayor twice').toBe(false);
     t = await build(A, 'cityhall', a.X + 1, a.Y + 1);
     const v = A.tile(a.X + 1, a.Y + 1)!;
