@@ -7,6 +7,7 @@
 // Grants: POST /admin/grant {name | id (prefix), amount}: add cash to one city, live (no restart).
 // World reset (notify.ts): GET /admin/notify (sign-ups), POST /admin/reset-at {at: ISO date | epoch ms | null},
 // POST /admin/notify-reset {again?}: send the "new world is open" notification to everyone who signed up.
+// GET /admin/mayors: every mayor, most recently seen first, with the browser they last played from (User-Agent).
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ import crypto from 'node:crypto';
 import type http from 'node:http';
 import { log, warn } from './util.ts';
 import type { Notify } from './notify.ts';
+import type { Players } from './players.ts';
 
 export interface Announcement {
   id: string;
@@ -37,6 +39,7 @@ export class Admin {
     private readonly onAnnounce: (a: Announcement | null) => void,
     private readonly onGrant: (who: { id?: string; name?: string }, amount: number) => GrantResult = () => ({ ok: false, error: 'grants not available' }),
     private readonly notify: Notify | null = null,
+    private readonly players: (() => Players) | null = null,
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -99,6 +102,22 @@ export class Admin {
       });
       return true;
     }
+    if (req.method === 'GET' && pathname === '/admin/mayors') {
+      const list = [...(this.players?.().players.values() ?? [])]
+        .filter((p) => !p.monument)
+        .sort((a, b) => b.lastSeen - a.lastSeen)
+        .map((p) => ({
+          name: p.name,
+          city: p.cityName || null,
+          id: p.id.slice(0, 8),
+          lastSeen: new Date(p.lastSeen).toISOString(),
+          population: p.stats.population,
+          plots: p.chunks.length,
+          userAgent: p.userAgent ?? null,
+        }));
+      reply(200, { mayors: list });
+      return true;
+    }
     if (pathname === '/admin/notify' || pathname === '/admin/reset-at' || pathname === '/admin/notify-reset') {
       const notify = this.notify;
       if (!notify) {
@@ -107,7 +126,19 @@ export class Admin {
       }
       if (req.method === 'GET' && pathname === '/admin/notify') {
         const at = notify.resetAt;
-        reply(200, { resetAt: at === null ? null : new Date(at).toISOString(), ...notify.stats() });
+        const mayors = this.players?.().players;
+        const signups = notify.list().map((r) => {
+          const p = r.playerId ? mayors?.get(r.playerId) : undefined;
+          return {
+            at: new Date(r.createdAt).toISOString(),
+            app: r.app,
+            topic: r.topic,
+            mayor: p ? p.name : null,
+            city: p?.cityName || null,
+            id: r.playerId ? r.playerId.slice(0, 8) : null,
+          };
+        });
+        reply(200, { resetAt: at === null ? null : new Date(at).toISOString(), ...notify.stats(), signups });
         return true;
       }
       if (req.method !== 'POST') {

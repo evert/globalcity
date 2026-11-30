@@ -6,7 +6,8 @@
 #   deploy/pi/admin.sh clear
 #   deploy/pi/admin.sh status
 #   deploy/pi/admin.sh grant <mayor name | player id prefix> <amount>   # cash for one city, live
-#   deploy/pi/admin.sh signups                 # world reset: when, and how many players asked to be notified
+#   deploy/pi/admin.sh signups                 # world reset: when, how many players asked to be notified, and who
+#   deploy/pi/admin.sh mayors                  # every mayor, last seen first, with the browser they last played from
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -34,6 +35,7 @@ case "$cmd" in
     # an id prefix is 6+ hex digits; anything else is taken as the exact mayor name (case-insensitive)
     python3 -c 'import json,re,sys; w,a=sys.argv[1],int(sys.argv[2]); key="id" if re.fullmatch(r"[0-9a-f]{6,}", w) else "name"; print(json.dumps({key: w, "amount": a}))' "$who" "$amount" | call POST /admin/grant ;;
   signups) echo '' | call GET /admin/notify ;;
+  mayors) echo '' | call GET /admin/mayors ;;
   reset-at)
     at="${2:?usage: admin.sh reset-at <ISO date with time zone, e.g. 2026-12-03T12:00:00-05:00> | none}"
     python3 -c 'import json,sys; print(json.dumps({"at": None if sys.argv[1] == "none" else sys.argv[1]}))' "$at" | call POST /admin/reset-at ;;

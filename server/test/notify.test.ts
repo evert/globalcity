@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { resetServer, server, httpUrl } from './support/client.ts';
+import { resetServer, server, httpUrl, TestClient, waitFor } from './support/client.ts';
 
 const b64 = (b: Uint8Array): string => Buffer.from(b).toString('base64url');
 type Json = Record<string, any>; // oxlint-disable-line typescript/no-explicit-any -- loose JSON from the API
@@ -115,5 +115,27 @@ describe('world reset notifications', () => {
     r = await post('/admin/notify-reset', { again: true }, true);
     expect(r.body.sent, 'again: true notifies everyone again').toBe(2);
     expect(got.length).toBe(5);
+  });
+
+  it('links a sign-up to its mayor when the key is theirs, and keeps the browser each mayor plays from', async () => {
+    const ua = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+    const m = await TestClient.connect('Signer', { userAgent: ua });
+    await waitFor(() => m.id || undefined, 'welcome');
+    expect((await post('/api/notify', { ...sub('/live/6', 'android-app'), player: { id: m.id, token: m.token } })).status).toBe(200);
+    expect((await post('/api/notify', { ...sub('/live/7'), player: { id: m.id, token: 'not the key' } })).status, 'a wrong key still signs up').toBe(200);
+    const signups = (await admin('/admin/notify')).signups as Json[];
+    expect(signups.length).toBe(4);
+    expect(signups.at(-2), 'the sign-up with the right key names the mayor').toMatchObject({ app: 'android-app', mayor: 'Signer', id: m.id.slice(0, 8) });
+    expect(signups.at(-1), 'the one with a wrong key names nobody').toMatchObject({ app: 'desktop', mayor: null, id: null });
+    expect(JSON.stringify(signups), 'the admin list has no push addresses').not.toContain(origin);
+    expect((await post('/api/notify', sub('/live/6', 'android-app'))).status, 'signing up again without the key').toBe(200);
+    expect(((await admin('/admin/notify')).signups as Json[]).at(-2)?.mayor, '...keeps the mayor').toBe('Signer');
+    const mayors = (await admin('/admin/mayors')).mayors as Json[];
+    expect(
+      mayors.find((x) => x.name === 'Signer'),
+      'the admin sees the browser',
+    ).toMatchObject({ userAgent: ua });
+    expect((await fetch(BASE + '/admin/mayors')).status, 'the mayors list needs the token').toBe(404);
+    await m.close();
   });
 });

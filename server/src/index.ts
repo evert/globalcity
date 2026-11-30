@@ -103,6 +103,7 @@ const simOptions: SimOptions = { randomFires: !devHooks, hazards, elevation, wea
 let sim = new Sim(world, players, simOptions);
 simOptions.shippingWater = sim.shipping.water;
 const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(path.dirname(saveDir), 'notify.db')), devHooks);
+notify.identify = (id, token) => players.verify(id, token)?.id ?? null; // `players` as it is then (devReset replaces it)
 const net = new Net(world, players, sim, clientDist, root, {
   devHooks,
   dataDir: saveDir,
