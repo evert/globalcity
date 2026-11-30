@@ -1931,7 +1931,6 @@ export class UI {
       row('🌗', 'Day and night', 'The real sun: it is night in your city when it is night in that part of the real world.'),
       row('❄️', 'Seasons', 'The real month: rivers, lakes and sea freeze and thaw with the seasons where they are.'),
       row('🌧️', 'Weather', 'Real clouds, rain and snow, from the latest forecasts, updated every hour. Snow lies where it is snowing.'),
-      row('🎄', 'Christmas trees', 'The Christmas tree can only be built in December.'),
       row(
         '💤',
         'When you are away',
