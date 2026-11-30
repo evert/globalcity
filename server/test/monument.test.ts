@@ -2,9 +2,12 @@
 // record (same names, flagged in claims, off the leaderboard, never claimable), the mayor gets a fresh start
 // (starting funds, no plots) and can found a new city.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { STARTING_FUNDS, type ClaimInfo } from '@globalcity/shared';
+import { STARTING_FUNDS, type ClaimInfo, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, settle, sleep, waitFor, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
+
+type Science = Extract<ServerMsg, { t: 'science' }>;
+const lastScience = (c: TestClient): Science | undefined => [...c.log].reverse().find((m): m is Science => m.t === 'science');
 
 describe('monument', () => {
   let A: TestClient, B: TestClient;
@@ -33,6 +36,18 @@ describe('monument', () => {
     cityName = A.claims.get(key)?.cityName;
   });
 
+  it('gets a university, which researches for the world', { timeout: 30 * TICK + 10_000 }, async () => {
+    const { x: X, y: Y } = s;
+    A.sendRaw({ t: 'devFunds', amount: 200_000 });
+    // a line from the coal plant across the road, and the university below it (5x4 from (X, Y+6))
+    await A.build('wire', X + 1, Y + 4);
+    await A.build('wire', X + 1, Y + 5);
+    A.sendRaw({ t: 'devPlace', tool: 'university', x: X + 1, y: Y + 7 });
+    const t0 = Date.now();
+    while (!((lastScience(B)?.pool ?? 0) > 0) && Date.now() - t0 < 30 * TICK) await sleep(TICK);
+    expect(lastScience(B)?.pool, 'its science reached the pool').toBeGreaterThan(0);
+  });
+
   it('retires it as a monument and the mayor starts over', async () => {
     const welcomesBefore = A.welcomes;
     A.send({ t: 'monument' });
@@ -48,6 +63,14 @@ describe('monument', () => {
     expect(mc.ownerName).toBe('Builder');
     expect(B.claims.get(key)?.monument, 'other players are told about the monument').toBe(true);
     expect(B.hasToast(/retired .* as a monument/), 'announcement for other players').toBe(true);
+  });
+
+  it("takes no part in research: its university adds nothing, and it isn't among the contributors", async () => {
+    await sleep(TICK * 7); // a science message after the monument
+    const before = lastScience(B)!.pool;
+    await sleep(TICK * 13);
+    expect(lastScience(B)!.pool, "the monument's university adds nothing").toBe(before);
+    expect(lastScience(B)!.top.map((t) => t.id)).not.toContain(mc.ownerId);
   });
 
   it('stays frozen, unclaimable and off the leaderboard', async () => {

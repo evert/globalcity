@@ -1109,7 +1109,7 @@ export class Net {
   /** The world's research for every client: the pool, the rate, and the mayors who contributed most. */
   private scienceMsg(): ServerMsg {
     const top = [...this.players.players.values()]
-      .filter((q) => (q.science ?? 0) > 0)
+      .filter((q) => (q.science ?? 0) > 0 && !q.monument) // a monument takes no part in research
       .sort((a, b) => (b.science ?? 0) - (a.science ?? 0))
       .slice(0, SCIENCE_TOP)
       .map((q) => ({ id: q.id, name: q.name, cityName: q.cityName ?? '', science: Math.round(q.science ?? 0) }));
