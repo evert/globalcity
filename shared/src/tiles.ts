@@ -4,15 +4,28 @@
 // connect.cpp (Road/Rail/WireTable), generate.cpp and zone.cpp. Note: the engine's COMLAST is 609;
 // 611 is kept here because tiles 610-611 belong to the last commercial building.
 
-// ---- flag bits (upper 6 bits of a uint16 tile) ----
-export const LOMASK = 0x03ff; // tile id mask
-export const ZONEBIT = 0x0400; // tile is the centre/hot-spot of a zone or building
-export const ANIMBIT = 0x0800; // tile is animated
-export const BULLBIT = 0x1000; // tile is bulldozable
-export const BURNBIT = 0x2000; // tile is burnable
-export const CONDBIT = 0x4000; // tile conducts power
-export const PWRBIT = 0x8000; // tile is powered
-export const ALLBITS = 0xfc00;
+// ---- the tile value ----
+// 32 bits: the tile kind in bits 0-15 (LOMASK: 65,536 kinds; Micropolis' own are 0-1023), its flags in bits
+// 16-21 (ZONEBIT ... PWRBIT, Micropolis' six, which sat at bits 10-15 of its 16-bit tile), and its look in bits
+// 22-30 (looks.ts). A value stays below 2^31, so it never turns negative in JavaScript's 32-bit bit operations.
+// Code names the parts (LOMASK, the flags, LOOK_BITS), never their positions.
+export const LOMASK = 0xffff; // tile kind mask
+export const FLAG_SHIFT = 16;
+export const ZONEBIT = 0x01 << FLAG_SHIFT; // tile is the centre/hot-spot of a zone or building
+export const ANIMBIT = 0x02 << FLAG_SHIFT; // tile is animated
+export const BULLBIT = 0x04 << FLAG_SHIFT; // tile is bulldozable
+export const BURNBIT = 0x08 << FLAG_SHIFT; // tile is burnable
+export const CONDBIT = 0x10 << FLAG_SHIFT; // tile conducts power
+export const PWRBIT = 0x20 << FLAG_SHIFT; // tile is powered
+export const ALLBITS = 0x3f << FLAG_SHIFT;
+/** Tile kinds that have pictures (tiles.png, and every biome's copy in skins.png): Micropolis' 0-1023. The sheets
+ *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
+ *  ground until its art is added (and this grows). */
+export const ART_KINDS = 1024;
+/** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
+export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
+/** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
+export const fromMicropolis16 = (v: number): number => (v & 0x3ff) | (((v >>> 10) & 0x3f) << FLAG_SHIFT);
 export const BLBNBIT = BULLBIT | BURNBIT;
 export const BLBNCNBIT = BULLBIT | BURNBIT | CONDBIT;
 export const BNCNBIT = BURNBIT | CONDBIT;

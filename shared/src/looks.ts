@@ -1,11 +1,11 @@
 // Tile looks: how a tile is drawn, as opposed to what it is.
 //
-// A tile value is 32 bits. The low 16 are Micropolis' own: the tile kind (bits 0-9, LOMASK) and its flags
-// (bits 10-15: ZONEBIT ... PWRBIT). Everything the game does depends on those. Bits 16-24 are the look:
+// A tile value is 32 bits (tiles.ts): the tile kind (bits 0-15, LOMASK) and its flags (bits 16-21: ZONEBIT ...
+// PWRBIT). Everything the game does depends on those. Bits 22-30 are the look:
 // which biome's art the tile is drawn with, whether its water is frozen, or a transition between two
 // biomes (or between ice and open water) at a border. The look follows from where the tile is and what kind
 // it is (see lookAt), so the server stamps it whenever it writes a tile and nothing else ever sets it.
-// Bits 16-24 (9 bits) hold it; a tile value stays below 2^25.
+// Bits 22-30 (9 bits) hold it; a tile value stays below 2^31.
 //
 // The art for every look is baked into one sheet (client/public/assets/micropolis/skins.png, built by
 // `npm run gen:sheet -w tools`): every tile in every biome, the water tiles frozen, and the transition tiles.
@@ -15,12 +15,12 @@ import * as T from './tiles.ts';
 import { Biome, BIOME_COUNT, BASE_BIOME_MASK, BASE_WATER, BASE_FROZEN } from './terrain.ts';
 import { onWaterId } from './biomeart.ts';
 
-export const LOOK_SHIFT = 16;
+export const LOOK_SHIFT = 22;
 export const LOOK_BITS = 0x1ff << LOOK_SHIFT;
 /** The look of a tile value. */
 export const lookOf = (v: number): number => (v >>> LOOK_SHIFT) & 0x1ff;
 /** A tile value without its look (kind + flags): what tools and the simulation work with. */
-export const withoutLook = (v: number): number => v & 0xffff;
+export const withoutLook = (v: number): number => v & (T.LOMASK | T.ALLBITS);
 
 // ---- looks ----
 // 0..11: plain skins, biome * 2 + frozen
@@ -70,7 +70,7 @@ export const GROUND_TRANSITION_KINDS: readonly number[] = [T.DIRT, 1, ...Array.f
 /** Kinds that blend where ice meets open water: water and shore. */
 export const ICE_TRANSITION_KINDS: readonly number[] = Array.from({ length: T.WATER_HIGH - T.WATER_LOW + 1 }, (_, i) => T.WATER_LOW + i);
 /** Kinds whose water freezes (water, shore, bridges, underwater lines, offshore wind). */
-export const FROZEN_KINDS: readonly number[] = Array.from({ length: T.LOMASK + 1 }, (_, i) => i).filter((i) => onWaterId(i));
+export const FROZEN_KINDS: readonly number[] = Array.from({ length: T.ART_KINDS }, (_, i) => i).filter((i) => onWaterId(i));
 
 // ---- the look of a tile at a place ----
 const kindTable = (list: readonly number[]): Uint8Array => {
@@ -178,18 +178,18 @@ export const CORNER_DIR: readonly [number, number][] = [
 ];
 
 // ---- the sheet ----
-// [biome 0 block: tiles 0..1023] ... [biome 5 block]
+// [biome 0 block: tiles 0..ART_KINDS-1] ... [biome 5 block]
 // [frozen: per biome, the FROZEN_KINDS]
 // [ground transitions: per look, the GROUND_TRANSITION_KINDS]
 // [ice transitions: per look, the ICE_TRANSITION_KINDS]
 export const SHEET_COLS = 128;
-const KINDS = T.LOMASK + 1;
+const KINDS = T.ART_KINDS;
 export const SHEET_FROZEN_BASE = BIOME_COUNT * KINDS;
 export const SHEET_GROUND_BASE = SHEET_FROZEN_BASE + BIOME_COUNT * FROZEN_KINDS.length;
 export const SHEET_ICE_BASE = SHEET_GROUND_BASE + GROUND_PAIRS.length * CORNER_MASKS * GROUND_TRANSITION_KINDS.length;
 export const SHEET_TILES = SHEET_ICE_BASE + BIOME_COUNT * CORNER_MASKS * ICE_TRANSITION_KINDS.length;
 
-/** Sheet position of every (look, kind): built once, LOOK_COUNT x 1024 entries. */
+/** Sheet position of every (look, kind): built once, LOOK_COUNT x ART_KINDS entries. */
 const SHEET_OF: Int32Array = (() => {
   const t = new Int32Array(LOOK_COUNT * KINDS);
   const slot = (list: readonly number[]) => {
@@ -226,7 +226,7 @@ const SHEET_OF: Int32Array = (() => {
  *  (an animation frame drawn in the tile's look). */
 export function sheetIndex(v: number, kind = v & T.LOMASK): number {
   const look = lookOf(v);
-  return SHEET_OF[(look < LOOK_COUNT ? look : 0) * KINDS + kind];
+  return SHEET_OF[(look < LOOK_COUNT ? look : 0) * KINDS + T.artKind(kind)];
 }
 
 /** Every (look, kind) the sheet holds, with its position: what the sheet builder draws. */

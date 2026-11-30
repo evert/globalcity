@@ -25,6 +25,7 @@ import {
   clamp,
   inWorld,
   sheetIndex,
+  artKind,
   lookOf,
   skinLook,
   Biome,
@@ -1747,7 +1748,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const kind = isCustomTile(v) ? DIRT : frameId;
     if (cc.snow?.[idx]) v = snowyLook(v); // snow lying (real weather): the tile in the snowy biome's art
     if (this.skins) drawTile(cc.g, this.skins, sheetIndex(v, kind), tx, ty, r, r);
-    else drawTile(cc.g, this.sheet, kind, tx, ty, r, r);
+    else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
     if (this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 

@@ -96,7 +96,7 @@ export class TileMap extends Emitter<MapEvents> {
 
   /**
    * Show predicted values (world index -> tile value) for build `seq` until it is settled. Each keeps the look
-   * (bits 16-24) of the tile it replaces: the client can't work looks out, the server's tiles bring the real one.
+   * (LOOK_BITS) of the tile it replaces: the client can't work looks out, the server's tiles bring the real one.
    */
   predict(seq: number, values: Map<number, number>): void {
     const touched = new Set<string>();

@@ -1,10 +1,11 @@
-// World state: one Uint32Array of tile values for the whole Earth. The low 16 bits are Micropolis' own (bits
-// 0-9 the tile kind, 10-15 flags: ZONEBIT, PWRBIT, ...); bits 16-24 are the tile's look (shared/src/looks.ts),
+// World state: one Uint32Array of tile values for the whole Earth: the tile kind (bits 0-15), its flags (16-21:
+// ZONEBIT, PWRBIT, ...) and the tile's look (22-30, shared/src/looks.ts),
 // which set() stamps from the place and the kind, so the rest of the server never deals with it.
 
 import fs from 'node:fs';
 import { Buildings } from './buildings.ts';
 import {
+  withoutLook,
   WORLD_W,
   WORLD_H,
   CHUNK,
@@ -92,7 +93,7 @@ export class World {
 
   /** The value tile `v` (kind + flags) has at (x, y): with the look for that place stamped on. */
   withLook(x: number, y: number, v: number): number {
-    return ((v & 0xffff) | (lookAt(this.base, x, y, v & LOMASK) << LOOK_SHIFT)) >>> 0;
+    return (withoutLook(v) | (lookAt(this.base, x, y, v & LOMASK) << LOOK_SHIFT)) >>> 0;
   }
 
   /** Set a tile (its look is stamped here); marks the chunk dirty and queues the change for broadcast. No-op if unchanged. */
