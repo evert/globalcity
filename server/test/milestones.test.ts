@@ -29,6 +29,7 @@ describe('milestones', () => {
 
   it('city hall: locked, unlocked by the milestone, one per city, rebuildable', { timeout: 60_000 }, async () => {
     const A = await TestClient.connect('Mayor-A', { v: 'test' });
+    const O = await TestClient.connect('Onlooker', { v: 'test' });
     const a = await city(A, 'inland', 20, 12);
     await build(A, 'residential', a.X + 15, a.Y + 9); // a city with a zone, so it is simulated
     let t = await build(A, 'cityhall', a.X + 1, a.Y + 1);
@@ -41,6 +42,8 @@ describe('milestones', () => {
     expect(A.stats!.unlocked).toContain('cityhall');
     expect(A.stats!.unlocked).not.toContain('seaport');
     expect(A.hasToast(/Milestone: 75,000 people/), 'milestone message').toBe(true);
+    expect(O.hasToast(/🏛 .*\(Mayor-A\) reached 75,000 people and can build a city hall/), 'everyone else hears of it').toBe(true);
+    expect(A.hasToast(/🏛 .*\(Mayor-A\) reached/), 'but not the mayor twice').toBe(false);
     t = await build(A, 'cityhall', a.X + 1, a.Y + 1);
     const v = A.tile(a.X + 1, a.Y + 1)!;
     expect((v & LOMASK) === CITYHALL && (v & ZONEBIT) !== 0, `city hall placed: ${t.join(' | ')}`).toBe(true);

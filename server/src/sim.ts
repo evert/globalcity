@@ -573,6 +573,11 @@ export class Sim {
   sciencePerHour = 0;
   scienceUniversities = 0;
 
+  /** Tell everyone else playing that p's city reached a milestone (`what`: "reached 15,000 people and can build ..."). */
+  private announceMilestone(p: PlayerRecord, what: string): void {
+    this.toasts.push({ playerId: '*', except: p.id, kind: 'info', msg: `🏛 ${p.cityName || `${p.name}'s city`} (${p.name}) ${what}` });
+  }
+
   /** One university's science this tick: into the world's pool, credited to its mayor and city (the science milestone,
    *  announced when reached). */
   creditScience(p: PlayerRecord, s: number): void {
@@ -592,6 +597,8 @@ export class Sim {
           kind: 'success',
           msg: `🔬 Milestone: your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. See 🏛 Milestones.`,
         });
+      if (!p.monument)
+        this.announceMilestone(p, `put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research and can build the observatory`);
     }
   }
 
@@ -876,6 +883,7 @@ export class Sim {
           .sort()
           .join(', ')}! You can now build Grand Central, a landmark station over your line. See 🏛 Milestones.`,
       });
+      this.announceMilestone(p, 'linked its rail to another city and can build Grand Central');
     }
   }
 
@@ -1437,6 +1445,7 @@ export class Sim {
           ? `It's ${m.seasonName}: with ${m.pop.toLocaleString('en-US')} people your city can build ${a} ${milestoneLower(m)} (${m.benefits[0].toLowerCase()}). Find it in the toolbar.`
           : `Milestone: ${m.pop.toLocaleString('en-US')} people! You can now build ${a} ${milestoneLower(m)} (${m.benefits[0].toLowerCase()}). See 🏛 Milestones.`,
       });
+      if (!isSeasonal(b)) this.announceMilestone(p, `reached ${m.pop.toLocaleString('en-US')} people and can build ${a} ${milestoneLower(m)}`);
     }
 
     // 6. Random fire outbreak: p = BASE * sqrt(zones/30), capped; bigger cities burn more often.
