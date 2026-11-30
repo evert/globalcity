@@ -7,6 +7,7 @@
 // Grants: POST /admin/grant {name | id (prefix), amount}: add cash to one city, live (no restart).
 // World reset (notify.ts): GET /admin/notify (sign-ups), POST /admin/reset-at {at: ISO date | epoch ms | null},
 // POST /admin/notify-reset {again?}: send the "new world is open" notification to everyone who signed up.
+// GET /admin/settings, POST /admin/settings {name: value}: server settings (settings.ts), kept across restarts.
 // GET /admin/mayors: every mayor, most recently seen first, with the browser they last played from (User-Agent).
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
@@ -16,6 +17,7 @@ import crypto from 'node:crypto';
 import type http from 'node:http';
 import { log, warn } from './util.ts';
 import type { Notify } from './notify.ts';
+import { settings, updateSettings } from './settings.ts';
 import type { Players } from './players.ts';
 
 export interface Announcement {
@@ -99,6 +101,38 @@ export class Admin {
         version: this.version,
         announcement: this.active(),
         worldReset: this.notify ? { at: this.notify.resetAt, signups: this.notify.stats().total } : null,
+        settings,
+      });
+      return true;
+    }
+    if (pathname === '/admin/settings') {
+      if (req.method === 'GET') {
+        reply(200, settings);
+        return true;
+      }
+      if (req.method !== 'POST') {
+        reply(405, { error: 'GET or POST' });
+        return true;
+      }
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: unknown;
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        if (!j || typeof j !== 'object') {
+          reply(400, { error: 'expected an object of settings' });
+          return;
+        }
+        const err = updateSettings(j as Record<string, unknown>);
+        reply(err ? 400 : 200, err ? { error: err } : settings);
       });
       return true;
     }

@@ -8,6 +8,8 @@
 #   deploy/pi/admin.sh grant <mayor name | player id prefix> <amount>   # cash for one city, live
 #   deploy/pi/admin.sh signups                 # world reset: when, how many players asked to be notified, and who
 #   deploy/pi/admin.sh mayors                  # every mayor, last seen first, with the browser they last played from
+#   deploy/pi/admin.sh settings                # server settings (server/src/settings.ts)
+#   deploy/pi/admin.sh set releaseIdleCities off   # change one (on/off), live and kept across restarts
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -36,11 +38,16 @@ case "$cmd" in
     python3 -c 'import json,re,sys; w,a=sys.argv[1],int(sys.argv[2]); key="id" if re.fullmatch(r"[0-9a-f]{6,}", w) else "name"; print(json.dumps({key: w, "amount": a}))' "$who" "$amount" | call POST /admin/grant ;;
   signups) echo '' | call GET /admin/notify ;;
   mayors) echo '' | call GET /admin/mayors ;;
+  settings) echo '' | call GET /admin/settings ;;
+  set)
+    name="${2:?usage: admin.sh set <setting> on|off}"; val="${3:?usage: admin.sh set <setting> on|off}"
+    case "$val" in on|true) val=true ;; off|false) val=false ;; *) echo "value must be on or off"; exit 1 ;; esac
+    python3 -c 'import json,sys; print(json.dumps({sys.argv[1]: sys.argv[2] == "true"}))' "$name" "$val" | call POST /admin/settings ;;
   reset-at)
     at="${2:?usage: admin.sh reset-at <ISO date with time zone, e.g. 2026-12-03T12:00:00-05:00> | none}"
     python3 -c 'import json,sys; print(json.dumps({"at": None if sys.argv[1] == "none" else sys.argv[1]}))' "$at" | call POST /admin/reset-at ;;
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | signups | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | signups | mayors | settings | set | reset-at | notify-reset)"; exit 1 ;;
 esac

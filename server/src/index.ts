@@ -21,6 +21,7 @@
 //              survives the world reset)
 //   WEATHER    "off": no real weather (clouds, rain and snow from NOAA GFS, fetched hourly; see weather.ts)
 
+import { loadSettings } from './settings.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { TICK_MS, DEFAULT_PORT, WORLD_W, WORLD_H, CHUNKS_X, CHUNKS_Y, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld } from '@globalcity/shared';
@@ -57,6 +58,7 @@ configureWorld(typeof worldInfo.w === 'number' ? worldInfo.w : EARTH_W, typeof w
 const baseFile = path.join(worldDir, 'base.bin');
 const placesFile = path.join(worldDir, 'places.json');
 const saveDir = path.resolve(root, process.env.DATA_DIR || 'data/save');
+loadSettings(saveDir);
 const clientDist = path.join(root, 'client/dist');
 const port = Number(process.env.PORT) || DEFAULT_PORT;
 const host = process.env.HOST || '0.0.0.0';
