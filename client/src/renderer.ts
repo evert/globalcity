@@ -207,6 +207,9 @@ export interface DrawnPresence {
   label: string;
 }
 
+/** Tools dragged across the map (and the query and bulldozer): the hover box doesn't run the build rules for them. */
+const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'rail', 'wire']);
+
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.03 };
@@ -1253,6 +1256,9 @@ export class Renderer extends Emitter<RendererEvents> {
     this.renderCursor(g);
   }
 
+  /** Could this tool be built here (the build rules on the client's map: Predictor.canPlace)? null: can't tell. */
+  canPlace: ((tool: ToolId, x: number, y: number) => boolean | null) | null = null;
+
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
@@ -1271,6 +1277,9 @@ export class Renderer extends Emitter<RendererEvents> {
           }
         }
     }
+    // zones and buildings: red where they can't stand (water, something in the way, one per city, ...); roads, rails,
+    // lines and the bulldozer keep the plain box, as they are dragged over what is there
+    if (ok && !LINE_TOOLS.has(tool.id) && this.canPlace?.(tool.id, h.x, h.y) === false) ok = false;
     const px0 = this.dx(x0),
       py0 = this.dy(y0),
       px1 = this.dx(x0 + fw),

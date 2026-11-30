@@ -15,6 +15,7 @@ export class Actions {
     readonly renderer: Renderer,
   ) {
     this.predictor = new Predictor(renderer.map, renderer.customs, state);
+    renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
   }
 
   flyToChunk(cx: number, cy: number, zoom = 1, ms = 700): void {

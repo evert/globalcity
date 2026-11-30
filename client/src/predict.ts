@@ -129,6 +129,23 @@ export class Predictor {
     return r.cost;
   }
 
+  /**
+   * Could `tool` be built at x,y right now? The build rules on the client's map, changing nothing: true, false, or
+   * null when the client can't tell (tiles it doesn't have). Kept until the map, the funds or the pending builds
+   * change, as the hover box asks on every frame.
+   */
+  canPlace(tool: ToolId, x: number, y: number): boolean | null {
+    const key = `${tool}|${x}|${y}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}`;
+    if (key === this.placeKey) return this.placeOk;
+    const world = new ScratchWorld(this.map, this.customs);
+    const r = applyBuildRules(world, this.player(world), tool, x, y, {}, () => 0);
+    this.placeKey = key;
+    this.placeOk = world.missing ? null : r.ok;
+    return this.placeOk;
+  }
+  private placeKey = '';
+  private placeOk: boolean | null = null;
+
   /** The server's answer for build `seq` (answers come in order): drop every prediction up to it. */
   ack(seq: number, ok: boolean): void {
     const p = this.pending.find((e) => e.seq === seq);

@@ -27,6 +27,8 @@ export class TileMap extends Emitter<MapEvents> {
   /** chunkKey -> list of changed tile indices within the chunk, or [DIRTY_ALL] */
   readonly dirty = new Map<string, number[]>();
   private lastUse = new Map<string, number>();
+  /** bumps on every change to the tiles (the placement check's cache, Predictor.canPlace) */
+  revision = 0;
   private tick = 0;
   /** predicted tiles by world index (y * WORLD_W + x) */
   private readonly predicted = new Map<number, Predicted>();
@@ -67,6 +69,7 @@ export class TileMap extends Emitter<MapEvents> {
       tiles[idx] = p.v;
     }
     this.chunks.set(key, tiles);
+    this.revision++;
     this.lastUse.set(key, ++this.tick);
     this.dirty.set(key, [DIRTY_ALL]);
     this.emit('chunk', { cx, cy });
@@ -137,6 +140,7 @@ export class TileMap extends Emitter<MapEvents> {
     const key = chunkKey(cx, cy);
     const c = this.chunks.get(key);
     if (!c) return;
+    this.revision++;
     const idx = (y - cy * CHUNK) * CHUNK + (x - cx * CHUNK);
     if (c[idx] === v) return;
     c[idx] = v;
