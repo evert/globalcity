@@ -22,7 +22,7 @@ export interface TechDef {
 /** The first technology takes ten universities at standard funding about twelve hours (10 x 720 an hour x 12)... */
 export const FIRST_TECH_NEED = 86_400;
 /** ... and each one after it this much more science than the one before. */
-export const TECH_NEED_GROWTH = 1.25;
+export const TECH_NEED_GROWTH = 1.75;
 
 /** The technologies in the order they are researched (history decides the order; each takes TECH_NEED_GROWTH times
  *  the science of the one before). */
