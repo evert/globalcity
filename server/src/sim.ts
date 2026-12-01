@@ -2065,10 +2065,14 @@ export class Sim {
     }
     this.lastDensityChunk = -1;
     this.lastDensityArr = null; // maps may be deleted below
-    const sums = new Map<string, number>();
+    const sums = new Map<string, number>(),
+      busy = new Map<string, number>(),
+      jammed = new Map<string, number>();
     for (const [ci, arr] of this.density) {
       let max = 0,
-        sum = 0;
+        sum = 0,
+        nBusy = 0,
+        nJammed = 0;
       for (let k = 0; k < arr.length; k++) {
         const d = arr[k];
         if (d === 0) continue;
@@ -2076,6 +2080,8 @@ export class Sim {
         arr[k] = nd;
         sum += nd;
         if (nd > max) max = nd;
+        if (nd >= TRAFFIC_LIGHT) nBusy++;
+        if (nd >= TRAFFIC_HEAVY) nJammed++;
       }
       this.applyTrafficLevels(ci, arr);
       if (max === 0) {
@@ -2084,11 +2090,18 @@ export class Sim {
       }
       const { cx, cy } = chunkCoords(ci);
       const owner = this.players.ownerOf(cx, cy);
-      if (owner) sums.set(owner.id, (sums.get(owner.id) ?? 0) + sum);
+      if (owner) {
+        sums.set(owner.id, (sums.get(owner.id) ?? 0) + sum);
+        busy.set(owner.id, (busy.get(owner.id) ?? 0) + nBusy);
+        jammed.set(owner.id, (jammed.get(owner.id) ?? 0) + nJammed);
+      }
     }
     for (const p of cities) {
       const roads = this.roadCount.get(p.id) ?? 0;
       p.stats.traffic = roads > 0 ? round4((sums.get(p.id) ?? 0) / (roads * 255)) : 0;
+      // (density on rail tiles isn't drawn as traffic, but rail is rarely driven on: counted against roads only)
+      p.stats.trafficBusy = roads > 0 ? round4(Math.min(1, (busy.get(p.id) ?? 0) / roads)) : 0;
+      p.stats.trafficJammed = roads > 0 ? round4(Math.min(1, (jammed.get(p.id) ?? 0) / roads)) : 0;
     }
   }
 

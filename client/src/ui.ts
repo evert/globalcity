@@ -122,12 +122,15 @@ const TOAST_DEDUP_MS = 3000;
 const POWER_TRADE_HELP = 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.';
 export const NEIGHBOUR_HELP = "Neighbouring cities' jobs and shoppers add demand across the border; rail connecting your zones to theirs boosts commerce.";
 export const POLICE_HELP = 'Police stations cover 14 tiles; uncovered lots lose land value once the city grows (crime)';
-export const TRAFFIC_HELP = 'Average traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.';
+export const TRAFFIC_HELP = 'Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.';
 
-/** Traffic word for stats.traffic (0..1), or '' when there is none. */
-export function trafficLabel(t: number): '' | 'light' | 'moderate' | 'heavy' {
+/** Traffic word for the city's traffic, or '' when there is none: heavy once 5% of its roads are jammed, moderate
+ *  once 10% are busy (light or heavy traffic). `busy`/`jammed` are shares of its roads (old servers: undefined, then
+ *  the average density `t` the way it was read before). */
+export function trafficLabel(t: number, busy?: number, jammed?: number): '' | 'light' | 'moderate' | 'heavy' {
   if (!(t > 0)) return '';
-  return t < 0.15 ? 'light' : t < 0.5 ? 'moderate' : 'heavy';
+  if (busy === undefined || jammed === undefined) return t < 0.15 ? 'light' : t < 0.5 ? 'moderate' : 'heavy';
+  return jammed >= 0.05 ? 'heavy' : busy >= 0.1 ? 'moderate' : 'light';
 }
 
 export type ToastKind = 'info' | 'error' | 'success';
@@ -1183,13 +1186,19 @@ export class UI {
     this.crimeText.classList.toggle('hidden', !(crime >= 0.5 && police === 0));
     // traffic
     const traffic = Math.max(0, Math.min(1, s?.traffic ?? 0));
-    const word = trafficLabel(traffic);
+    const busy = s?.trafficBusy,
+      jammed = s?.trafficJammed;
+    const word = trafficLabel(traffic, busy, jammed);
     const snowy = (s?.snowyRoads ?? 0) > 0;
     this.trafficWord.textContent = word ? `${snowy ? '❄ ' : ''}${word} traffic` : '';
-    this.trafficFill.style.width = `${Math.round(traffic * 100)}%`;
+    // the meter: the share of roads with traffic, full at a third of them (old servers: the average density)
+    const meter = busy === undefined ? traffic : Math.min(1, busy * 3);
+    this.trafficFill.style.width = `${Math.round(meter * 100)}%`;
     this.trafficFill.className = `fill ${word}`;
     this.trafficText.classList.toggle('hidden', !word);
-    this.trafficText.title = snowy ? `${TRAFFIC_HELP} Snow on the roads (real weather) slows every drive, so the traffic is heavier.` : TRAFFIC_HELP;
+    const share =
+      busy === undefined || jammed === undefined ? '' : ` Now ${Math.round(busy * 100)}% of your roads are busy, ${Math.round(jammed * 100)}% jammed.`;
+    this.trafficText.title = (snowy ? `${TRAFFIC_HELP} Snow on the roads (real weather) slows every drive, so the traffic is heavier.` : TRAFFIC_HELP) + share;
   }
 
   /** Second line of the power widget: what we buy/sell over the borders and what it costs/earns. */

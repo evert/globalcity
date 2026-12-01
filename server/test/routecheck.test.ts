@@ -16,7 +16,7 @@ describe('route check', () => {
   beforeAll(async () => {
     await resetServer({ routeCheck: true, routeCheckEvery: 1 });
     A = await TestClient.connect('Roadie', { v: 'test' });
-    const s = await settle(A, [at('inland'), at('east')], 50, 28, { x0: 2, x1: 12, y0: 2, y1: 30 });
+    const s = await settle(A, [at('inland'), at('east')], 60, 28, { x0: 1, x1: 3, y0: 2, y1: 30 });
     X = s.x;
     Y = s.y;
     A.sendRaw({ t: 'devFunds', amount: 300_000 });
@@ -38,21 +38,21 @@ describe('route check', () => {
   });
 
   it(`jobs more than ${ROUTE_BUDGET} road tiles away are out of reach`, async () => {
-    await roadRow(16, 0, 45);
+    await roadRow(16, 0, 58); // homes at 2, industry at 56: 53 tiles of road apart
     expect((await A.build('residential', X + 2, Y + 14)).ok).toBe(true);
-    expect((await A.build('industrial', X + 42, Y + 14)).ok).toBe(true);
+    expect((await A.build('industrial', X + 56, Y + 14)).ok).toBe(true);
     expect(await route(2, 14)).toBe('noJobs');
-    expect(await route(42, 14)).toBe('noHomes');
+    expect(await route(56, 14)).toBe('noHomes');
   });
 
   it('rail goes further: the same distance with rail in the middle is in reach', async () => {
     await roadRow(22, 0, 9);
-    await roadRow(22, 10, 35, 'rail');
-    await roadRow(22, 36, 45);
+    await roadRow(22, 10, 50, 'rail');
+    await roadRow(22, 51, 58);
     expect((await A.build('residential', X + 2, Y + 20)).ok).toBe(true);
-    expect((await A.build('industrial', X + 42, Y + 20)).ok).toBe(true);
+    expect((await A.build('industrial', X + 56, Y + 20)).ok).toBe(true);
     expect(await route(2, 20)).toBe('ok');
-    expect(await route(42, 20)).toBe('ok');
+    expect(await route(56, 20)).toBe('ok');
   });
 
   it('homes with a route grow; homes without one stay empty', { timeout: 120_000 }, async () => {
