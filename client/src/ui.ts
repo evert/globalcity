@@ -2697,6 +2697,21 @@ export class UI {
             }),
           ]
         : []),
+      ...(info.route
+        ? [
+            el('div', {
+              class: `qrow ${info.route === 'ok' ? 'good' : 'bad'}`,
+              text:
+                info.route === 'ok'
+                  ? `🚗 Route to ${info.zoneKind === 'res' ? 'jobs' : 'homes'}`
+                  : info.route === 'noRoad'
+                    ? '🚗 No road'
+                    : info.route === 'noJobs'
+                      ? '🚗 No route to jobs'
+                      : '🚗 No route to homes',
+            }),
+          ]
+        : []),
       ...(info.elev !== undefined
         ? [
             el('div', {

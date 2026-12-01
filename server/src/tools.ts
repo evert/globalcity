@@ -108,6 +108,8 @@ export interface BuildCtx {
   players: Players;
   /** number of cities on the rail network through tile (x,y), for the query tool (optional) */
   railCitiesAt?: (x: number, y: number) => number;
+  /** a zone's route status, for the query tool (optional; undefined while the route check is off) */
+  routeAt?: (x: number, y: number) => QueryInfo['route'];
 }
 
 /** How many custom-layer buildings of `kind` stand in p's plots. */
@@ -203,6 +205,8 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
   if (zonePopN !== undefined) {
     info.zonePop = zonePopN;
     if (zoneKindQ) info.zoneKind = zoneKindQ;
+    const route = ctx.routeAt?.(x, y);
+    if (route) info.route = route;
   }
   return info;
 }

@@ -70,7 +70,7 @@ import {
   type PlayerRecord,
 } from './players.ts';
 import { Sim, type TickResult, type SimToast } from './sim.ts';
-import { applyBuild, queryTile } from './tools.ts';
+import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
 import { log } from './util.ts';
 import { Admin, type Announcement, type GrantResult } from './admin.ts';
@@ -209,8 +209,13 @@ export class Net {
     if (this.devHooks) log('DEV_HOOKS enabled: devIgnite/devFunds/devTraffic/devPeak/devIdle/devRailLink/devPlace/devDisaster/devWeather/devScience accepted');
   }
 
-  private get buildCtx(): { world: World; players: Players; railCitiesAt: (x: number, y: number) => number } {
-    return { world: this.world, players: this.players, railCitiesAt: (x, y) => this.sim.railCitiesAt(x, y) };
+  private get buildCtx(): BuildCtx {
+    return {
+      world: this.world,
+      players: this.players,
+      railCitiesAt: (x, y) => this.sim.railCitiesAt(x, y),
+      routeAt: (x, y) => this.sim.routeStatus(x, y),
+    };
   }
 
   listen(port: number, host: string): Promise<void> {

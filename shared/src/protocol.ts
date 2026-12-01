@@ -228,6 +228,8 @@ export interface QueryInfo {
   /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
    *  (0 without power) and what the funding costs a game year */
   research?: { funding: number; perHour: number; costPerYear: number };
+  /** a zone, while the route check is on (server ROUTE_CHECK): whether its people can get to jobs or customers */
+  route?: 'ok' | 'noRoad' | 'noJobs' | 'noHomes';
 }
 
 // ---------- client -> server (JSON) ----------

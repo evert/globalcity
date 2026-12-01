@@ -136,6 +136,12 @@ export const RAIL_LINK_MAX = 0.5;
 // Trip odds per tick scale with the zone's size (a house street is quiet, towers are busy), and a zone
 // with rail within TRAFFIC_RAIL_REACH tiles sends most of its trips by train instead.
 export const TRAFFIC_MAX_STEPS = 16; // tiles per drive
+/** The route check (server config routeCheck): how far a trip from a zone may go looking for jobs or homes, in road
+ *  tiles; a rail tile costs RAIL_ROUTE_COST of one, so rail goes four times as far. A zone with no route this many
+ *  checks in a row stops growing and shrinks. */
+export const ROUTE_BUDGET = 30;
+export const RAIL_ROUTE_COST = 0.25;
+export const ROUTE_FAILS_TO_DECLINE = 3;
 export const TRAFFIC_ADD = 8; // density added to each road tile driven over
 /** RCI demand moves this share of the way to its newly computed value each tick (like Micropolis' valves, which
  *  accumulate rather than jump): most of a change settles within 10-15 simulation steps. */

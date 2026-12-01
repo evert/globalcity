@@ -118,6 +118,10 @@ import {
   isWater,
   isIndZone,
   isComZone,
+  isResZone,
+  ROUTE_BUDGET,
+  RAIL_ROUTE_COST,
+  ROUTE_FAILS_TO_DECLINE,
   isHouse,
   isRubble,
   chunkKey,
@@ -350,6 +354,9 @@ function maxDensity(kind: 'res' | 'com' | 'ind', x: number, y: number): number {
 /** Roughly one hospital or church per this many residential zones. */
 const CIVIC_PER_RES_ZONES = 6;
 const CIVIC_P = 0.05;
+
+/** A zone's route (Sim.findRoute): found, no road or rail touching it, or nothing it needs within reach. */
+type RouteResult = 'ok' | 'noRoad' | 'none';
 
 const roadLike = (v: number): boolean => {
   const id = v & LOMASK;
@@ -615,6 +622,7 @@ export class Sim {
 
   tick(): TickResult {
     this.tickCount++;
+    this.pruneRoutes();
     if (this.sciencePoolSeen < 0) this.sciencePoolSeen = this.players.science; // a loaded save's techs are no news
     this.scienceTick = 0;
     this.scienceUnis = 0;
@@ -1354,7 +1362,8 @@ export class Sim {
         return;
       }
       c.rci++;
-      const road = this.hasRoadAccess(x, y);
+      // transport: with the route check, a route to jobs or homes (routeAccess); else a road within 2 tiles
+      const road = config.routeCheck ? this.routeAccess(i, x, y, kind) : this.hasRoadAccess(x, y);
       if (powered && road && Math.random() < this.tripChance(x, y, v, kind)) this.drive(x, y);
       switch (kind) {
         case 'res':
@@ -1649,6 +1658,102 @@ export class Sim {
       p.stats.fires = 0;
       this.toasts.push({ playerId: id, kind: 'success', msg: 'The fire is out.' });
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Routes (config routeCheck): Micropolis' makeTraffic asks whether a zone's people can get where they need to go;
+  // this answers it with a search instead of a random drive. A zone needs a road or rail tile touching it (on one of
+  // the 12 tiles along its sides), and within ROUTE_BUDGET of road from there (a rail tile costs RAIL_ROUTE_COST of
+  // one, so rail goes four times as far; road and rail connect where they touch or cross) a zone of the kind it needs,
+  // right beside the road or track: homes need jobs (commercial or industrial), shops and industry need homes.
+  // Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
+  // with no road or rail is unserviced at once, one with no route only after ROUTE_FAILS_TO_DECLINE checks in a row.
+  // -------------------------------------------------------------------------
+  private readonly routes = new Map<number, { result: RouteResult; fails: number; at: number }>();
+
+  /** Forget routes no zone has asked about for two intervals (zones gone, cities frozen), so the cache stays bounded. */
+  private pruneRoutes(): void {
+    const every = Math.max(1, Math.round(config.routeCheckEvery));
+    if (this.tickCount % every !== 0) return;
+    if (!config.routeCheck) {
+      this.routes.clear();
+      return;
+    }
+    for (const [i, r] of this.routes) if (this.tickCount - r.at > 2 * every) this.routes.delete(i);
+  }
+
+  /** Is the zone centred at (x, y) (world index i) served: power aside, can its people get to work or to customers? */
+  private routeAccess(i: number, x: number, y: number, kind: 'res' | 'com' | 'ind'): boolean {
+    const every = Math.max(1, Math.round(config.routeCheckEvery));
+    let r = this.routes.get(i);
+    if (!r || this.tickCount - r.at >= every) {
+      const result = this.findRoute(x, y, kind);
+      // the first check of a zone is spread over the interval, so all zones don't recheck on the same tick
+      const at = r ? this.tickCount : this.tickCount - (i % every);
+      r = { result, fails: result === 'ok' ? 0 : (r?.fails ?? 0) + 1, at };
+      this.routes.set(i, r);
+    }
+    return r.result !== 'noRoad' && r.fails < ROUTE_FAILS_TO_DECLINE;
+  }
+
+  /** The route from the zone centred at (x, y): 'ok', 'noRoad' (no road or rail touches it) or 'none' (nothing it
+   *  needs within reach). A cheapest-first search over road and rail, costs in quarter road tiles. */
+  findRoute(x: number, y: number, kind: 'res' | 'com' | 'ind'): RouteResult {
+    const w = this.world;
+    const wanted = kind === 'res' ? (v: number): boolean => isComZone(v) || isIndZone(v) : (v: number): boolean => isResZone(v);
+    const way = (v: number): boolean => isRoad(v) || isRail(v);
+    const stepCost = (v: number): number => (isRail(v) ? RAIL_ROUTE_COST * 4 : 4);
+    const max = ROUTE_BUDGET * 4;
+    const best = new Map<number, number>();
+    const buckets: number[][] = Array.from({ length: max + 1 }, () => []);
+    const reach = (tx: number, ty: number, from: number): void => {
+      if (!inWorld(tx, ty)) return;
+      const v = w.get(tx, ty);
+      if (!way(v)) return;
+      const c = from + stepCost(v);
+      const j = ty * WORLD_W + tx;
+      if (c > max || (best.get(j) ?? Infinity) <= c) return;
+      best.set(j, c);
+      buckets[c].push(j);
+    };
+    for (let k = -1; k <= 1; k++) {
+      reach(x + k, y - 2, 0);
+      reach(x + k, y + 2, 0);
+      reach(x - 2, y + k, 0);
+      reach(x + 2, y + k, 0);
+    }
+    if (best.size === 0) return 'noRoad';
+    for (let c = 0; c <= max; c++) {
+      for (const j of buckets[c]) {
+        if (best.get(j) !== c) continue;
+        const tx = j % WORLD_W,
+          ty = (j - tx) / WORLD_W;
+        for (const [nx, ny] of [
+          [tx, ty - 1],
+          [tx + 1, ty],
+          [tx, ty + 1],
+          [tx - 1, ty],
+        ]) {
+          if (!inWorld(nx, ny)) continue;
+          if (wanted(w.get(nx, ny))) return 'ok';
+          reach(nx, ny, c);
+        }
+      }
+    }
+    return 'none';
+  }
+
+  /** For Query: how the zone at (x, y) is doing for routes, while the route check is on (undefined otherwise). */
+  routeStatus(x: number, y: number): 'ok' | 'noRoad' | 'noJobs' | 'noHomes' | undefined {
+    if (!config.routeCheck) return undefined;
+    const z = findZoneCenter(this.world, x, y);
+    if (!z) return undefined;
+    const kind = zoneKind(this.world.get(z.cx, z.cy));
+    if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return undefined;
+    const r = this.routes.get(z.cy * WORLD_W + z.cx) ?? { result: this.findRoute(z.cx, z.cy, kind), fails: 0 };
+    if (r.result === 'ok') return 'ok';
+    if (r.result === 'noRoad') return 'noRoad';
+    return kind === 'res' ? 'noJobs' : 'noHomes';
   }
 
   /** Micropolis-style road access: a road within 2 tiles of the 3x3 footprint (7x7 box around the centre). */
