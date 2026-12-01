@@ -269,6 +269,8 @@ export type ServerMsg =
       testDisasters?: boolean;
       /** the admin's releaseIdleCities setting (absent from old servers: on); off, nobody is shown idle or abandoned */
       releaseIdleCities?: boolean;
+      /** the route check is on (server ROUTE_CHECK): zones need a route to jobs or homes; the client offers the Routes map view */
+      routeCheck?: boolean;
     }
   | { t: 'settings'; releaseIdleCities: boolean } // an admin changed a setting the client shows (server/src/settings.ts)
   | { t: 'tiles'; u: number[] } // flat triples: x, y, value

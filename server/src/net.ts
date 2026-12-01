@@ -963,6 +963,7 @@ export class Net {
       time: { ...this.players.time },
       releaseIdleCities: settings.releaseIdleCities,
       ...(DISASTER_TRIGGER ? { testDisasters: true } : {}),
+      ...(config.routeCheck ? { routeCheck: true } : {}),
     };
   }
 

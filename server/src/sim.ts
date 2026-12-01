@@ -118,9 +118,9 @@ import {
   isWater,
   isIndZone,
   isComZone,
-  isResZone,
-  ROUTE_BUDGET,
-  RAIL_ROUTE_COST,
+  findRoute,
+  type RouteResult,
+  type RouteZone,
   ROUTE_FAILS_TO_DECLINE,
   isHouse,
   isRubble,
@@ -354,9 +354,6 @@ function maxDensity(kind: 'res' | 'com' | 'ind', x: number, y: number): number {
 /** Roughly one hospital or church per this many residential zones. */
 const CIVIC_PER_RES_ZONES = 6;
 const CIVIC_P = 0.05;
-
-/** A zone's route (Sim.findRoute): found, no road or rail touching it, or nothing it needs within reach. */
-type RouteResult = 'ok' | 'noRoad' | 'none';
 
 const roadLike = (v: number): boolean => {
   const id = v & LOMASK;
@@ -1702,51 +1699,9 @@ export class Sim {
     return r.result !== 'noRoad' && r.fails < ROUTE_FAILS_TO_DECLINE;
   }
 
-  /** The route from the zone centred at (x, y): 'ok', 'noRoad' (no road or rail touches it) or 'none' (nothing it
-   *  needs within reach). A cheapest-first search over road and rail, costs in quarter road tiles. */
-  findRoute(x: number, y: number, kind: 'res' | 'com' | 'ind'): RouteResult {
-    const w = this.world;
-    const wanted = kind === 'res' ? (v: number): boolean => isComZone(v) || isIndZone(v) : (v: number): boolean => isResZone(v);
-    const way = (v: number): boolean => isRoad(v) || isRail(v);
-    const stepCost = (v: number): number => (isRail(v) ? RAIL_ROUTE_COST * 4 : 4);
-    const max = ROUTE_BUDGET * 4;
-    const best = new Map<number, number>();
-    const buckets: number[][] = Array.from({ length: max + 1 }, () => []);
-    const reach = (tx: number, ty: number, from: number): void => {
-      if (!inWorld(tx, ty)) return;
-      const v = w.get(tx, ty);
-      if (!way(v)) return;
-      const c = from + stepCost(v);
-      const j = ty * WORLD_W + tx;
-      if (c > max || (best.get(j) ?? Infinity) <= c) return;
-      best.set(j, c);
-      buckets[c].push(j);
-    };
-    for (let k = -1; k <= 1; k++) {
-      reach(x + k, y - 2, 0);
-      reach(x + k, y + 2, 0);
-      reach(x - 2, y + k, 0);
-      reach(x + 2, y + k, 0);
-    }
-    if (best.size === 0) return 'noRoad';
-    for (let c = 0; c <= max; c++) {
-      for (const j of buckets[c]) {
-        if (best.get(j) !== c) continue;
-        const tx = j % WORLD_W,
-          ty = (j - tx) / WORLD_W;
-        for (const [nx, ny] of [
-          [tx, ty - 1],
-          [tx + 1, ty],
-          [tx, ty + 1],
-          [tx - 1, ty],
-        ]) {
-          if (!inWorld(nx, ny)) continue;
-          if (wanted(w.get(nx, ny))) return 'ok';
-          reach(nx, ny, c);
-        }
-      }
-    }
-    return 'none';
+  /** The route from the zone centred at (x, y) (shared findRoute). */
+  findRoute(x: number, y: number, kind: RouteZone): RouteResult {
+    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind);
   }
 
   /** For Query: how the zone at (x, y) is doing for routes, while the route check is on (undefined otherwise). */

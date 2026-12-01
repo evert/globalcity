@@ -45,11 +45,18 @@ import {
   comZonePop,
   indZonePop,
   displayPopulation,
+  WORLD_W,
+  ROUTE_BUDGET,
+  RAIL_ROUTE_COST,
+  findRoute,
+  routeZoneKind,
+  type RouteResult,
 } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 
-export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'traffic' | 'pollution' | 'value' | 'density';
-export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'traffic', 'pollution', 'value', 'density'];
+export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density';
+/** 'routes' only while the server's route check is on (UI.enableRoutesView) */
+export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'traffic', 'routes', 'pollution', 'value', 'density'];
 
 type RGBA = [number, number, number, number];
 export interface LegendItem {
@@ -94,6 +101,16 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
     ],
     note: 'Rail next to zones takes trips off the roads.',
   },
+  routes: {
+    name: 'Routes',
+    icon: '🛣',
+    legend: [
+      { color: '#3ad16b', label: 'Route' },
+      { color: '#ff8a1e', label: 'Nothing in reach' },
+      { color: '#ff4a3d', label: 'No road' },
+    ],
+    note: `Homes need a road or rail line to jobs (shops or industry), and shops and industry need one to homes, within ${ROUTE_BUDGET} tiles of road; rail goes ${1 / RAIL_ROUTE_COST} times as far. A zone needs the road or track right beside it. Zones with no way there stop growing and empty out.`,
+  },
   pollution: {
     name: 'Pollution',
     icon: '🏭',
@@ -135,6 +152,7 @@ const GREEN: RGBA = [58, 209, 107, 200],
   BLUE: RGBA = [74, 168, 255, 70],
   ORANGE: RGBA = [255, 138, 30, 210],
   YELLOW: RGBA = [255, 210, 58, 220];
+const ROUTE_COLOUR: Record<RouteResult, RGBA> = { ok: [58, 209, 107, 170], none: ORANGE, noRoad: RED };
 const VALUE: RGBA[] = [
   [192, 57, 43, 150],
   [230, 126, 34, 150],
@@ -150,6 +168,7 @@ const DENSITY: RGBA[] = [
 ];
 const DENSITY_STEP = 160; // people per colour step: a full lot of houses is one step, the densest lots five
 const isBuilding = (v: number): boolean => isZoneTile(v) || isHouse(v);
+const ROUTE_RESULTS: readonly RouteResult[] = ['ok', 'none', 'noRoad'];
 
 export class OverlayLayer {
   mode: OverlayMode = 'none';
@@ -166,6 +185,8 @@ export class OverlayLayer {
   /** pollution sources in loaded chunks: x, y, strength, radius */
   private sources: number[] = [];
   private coverDirty = true;
+  /** Routes view: each zone centre's route (world index -> result), worked out as plots are drawn */
+  private routeCache = new Map<number, RouteResult>();
   /** crime level of the viewer's own city (0..1), for the crime/value overlays */
   ownCrime = 0;
   isOwn: (cx: number, cy: number) => boolean = () => false;
@@ -184,6 +205,7 @@ export class OverlayLayer {
   invalidate(): void {
     this.canvases.clear();
     this.coverDirty = true;
+    this.routeCache.clear();
   }
 
   /** 64x64 overlay image for a plot (null in normal mode or when the plot isn't loaded). */
@@ -271,6 +293,7 @@ export class OverlayLayer {
     const value = this.mode === 'value' ? this.landValues(bx, by) : null;
     const smog = this.mode === 'pollution' ? this.pollution(bx, by) : null;
     const dens = this.mode === 'density' ? this.density(bx, by) : null;
+    const routes = this.mode === 'routes' ? this.routes(bx, by) : null;
     for (let i = 0; i < tiles.length; i++) {
       const v = tiles[i],
         id = v & LOMASK;
@@ -308,10 +331,41 @@ export class OverlayLayer {
         case 'density':
           if (dens && dens[i]) put(i, DENSITY[dens[i] - 1]);
           break;
+        case 'routes':
+          if (routes && routes[i]) put(i, ROUTE_COLOUR[ROUTE_RESULTS[routes[i] - 1]]);
+          break;
       }
     }
     g.putImageData(img, 0, 0);
     return c;
+  }
+
+  /** Routes view: for every tile of the plot at (bx, by) on a home, shop or factory lot, its zone's route (1 + its
+   *  index in ROUTE_RESULTS; 0: not on such a lot). Shared findRoute on the loaded tiles, so a route that leaves them
+   *  (more than a plot or so away) isn't seen. */
+  private routes(bx: number, by: number): Uint8Array {
+    const out = new Uint8Array(CHUNK * CHUNK);
+    const get = (x: number, y: number): number => this.get(x, y);
+    // lot centres just outside the plot still cover its edge tiles
+    for (let y = by - 1; y <= by + CHUNK; y++)
+      for (let x = bx - 1; x <= bx + CHUNK; x++) {
+        const kind = routeZoneKind(this.get(x, y));
+        if (!kind) continue;
+        const key = y * WORLD_W + x;
+        let r = this.routeCache.get(key);
+        if (r === undefined) {
+          r = findRoute(get, x, y, kind);
+          this.routeCache.set(key, r);
+        }
+        const step = ROUTE_RESULTS.indexOf(r) + 1;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const lx = x + dx - bx,
+              ly = y + dy - by;
+            if (lx >= 0 && lx < CHUNK && ly >= 0 && ly < CHUNK) out[ly * CHUNK + lx] = step;
+          }
+      }
+    return out;
   }
 
   /** Density step 1..5 for every tile of the plot at (bx, by) from the people on its lot (0: nobody). */

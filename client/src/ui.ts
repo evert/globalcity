@@ -1644,6 +1644,7 @@ export class UI {
         this.autoOverlay = null;
         this.setOverlay(m);
       };
+      if (m === 'routes' && !this.routesView) b.classList.add('hidden');
       return b;
     });
     this.overlayLegend = el('div', { class: 'ov-legend hidden' });
@@ -1702,9 +1703,10 @@ export class UI {
     this.renderer.on('camera', () => this.refreshOverlayMode());
     window.addEventListener('keydown', (e) => {
       if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.tagName === 'INPUT') return;
-      const i = OVERLAY_MODES.indexOf(this.renderer.overlay.mode);
+      const modes = OVERLAY_MODES.filter((m) => m !== 'routes' || this.routesView);
+      const i = modes.indexOf(this.renderer.overlay.mode);
       this.autoOverlay = null;
-      this.setOverlay(OVERLAY_MODES[(i + 1) % OVERLAY_MODES.length]);
+      this.setOverlay(modes[(i + 1) % modes.length]);
     });
   }
   /** Zoomed in: the map view menu; zoomed out: the weather switch. */
@@ -1736,6 +1738,14 @@ export class UI {
     this.weatherBtn.classList.toggle('active', on);
     this.weatherBtn.setAttribute('aria-pressed', String(on));
   }
+  /** The server's route check is on: offer the Routes map view (hidden otherwise). */
+  private routesView = false;
+  enableRoutesView(on: boolean): void {
+    this.routesView = on;
+    this.overlayBar.querySelector<HTMLElement>('.ov-btn[data-mode="routes"]')?.classList.toggle('hidden', !on);
+    if (!on && this.renderer.overlay.mode === 'routes') this.setOverlay('none');
+  }
+
   private setOverlayOpen(open: boolean): void {
     this.overlayBody.classList.toggle('hidden', !open);
     this.overlayToggle.setAttribute('aria-expanded', String(open));

@@ -29,6 +29,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       state.setStats(msg.stats);
       state.setTime(msg.time, msg.online);
       if (msg.testDisasters) ui.enableTestDisasters();
+      ui.enableRoutesView(msg.routeCheck === true);
       if (msg.world.chunk !== CHUNK) console.warn('[main] the server uses another chunk size', msg.world);
       else if (msg.world.w !== WORLD_W || msg.world.h !== WORLD_H) {
         // the server now plays on another world than the one this page was built for (main.ts configures the size
