@@ -52,7 +52,7 @@ export function tileClassColor(id: number): string {
   if (id >= T.WATER_LOW && id <= T.WATER_HIGH) return id === T.RIVER || id === T.CHANNEL ? '#1f4f8f' : '#2b63a8';
   if (id >= T.WOODS_LOW && id <= T.WOODS5) return id >= T.WOODS ? '#1f6a2a' : '#2e7d32';
   if (id >= T.PARKBASE && id <= T.LASTPARK) return '#2e7d32';
-  if (id >= T.RUBBLE && id <= T.LASTRUBBLE) return '#8a7f6a';
+  if ((id >= T.RUBBLE && id <= T.LASTRUBBLE) || T.isBurntKind(id)) return '#8a7f6a';
   if (id >= T.FLOOD && id <= T.LASTFLOOD) return '#6fa8dc';
   if (id === T.RADTILE) return '#9c27b0';
   if (id >= T.FIRE && id <= T.LASTFIRE) return '#ff6f00';

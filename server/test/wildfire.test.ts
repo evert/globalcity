@@ -2,8 +2,8 @@
 // stations can't hold them back. The same fire in the same well-covered park barely spreads without one. (Parks burn
 // tile by tile, like woods; a zone that catches fire is rubble at once, which stops a fire.)
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, FIRE, LASTFIRE, RUBBLE, LASTRUBBLE, Disaster } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { CHUNK, FIRE, LASTFIRE, RUBBLE, LASTRUBBLE, Disaster, isBurntKind, isTree } from '@globalcity/shared';
+import { TestClient, resetServer, settle, configure, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('wildfire surge', () => {
@@ -72,5 +72,30 @@ describe('wildfire surge', () => {
     const spread = burnt() - before;
     console.log('during the wildfire, tiles burnt:', spread);
     expect(spread, 'it spreads through the park').toBeGreaterThanOrEqual(25);
+  });
+
+  it('burnt woods are left where a forest burned, and grow back into it', { timeout: 120_000 }, async () => {
+    // a second mayor on the all-woods plot
+    const F = await TestClient.connect('Forester', { v: 'test' });
+    const spot = (await F.findFree(...at('forest')))!;
+    await F.claim(spot.cx, spot.cy);
+    await F.subscribe([[spot.cx, spot.cy]]);
+    const kinds = (): number[] => [...F.chunk(spot.cx, spot.cy)].map((v) => v & 0xffff);
+    const burning = (): number => kinds().filter((k) => k >= FIRE && k <= LASTFIRE).length;
+    const tree = F.chunk(spot.cx, spot.cy).findIndex((v, i) => isTree(v) && i % CHUNK > 20 && i % CHUNK < 44 && i > 20 * CHUNK);
+    expect(tree, 'the plot has woods').toBeGreaterThanOrEqual(0);
+    const x = spot.cx * CHUNK + (tree % CHUNK),
+      y = spot.cy * CHUNK + Math.floor(tree / CHUNK);
+    F.sendRaw({ t: 'devIgnite', x, y });
+    await sleep(TICK);
+    for (let k = 0; k < 120 && burning() > 0; k++) await sleep(TICK);
+    expect(kinds().filter((k) => isBurntKind(k)).length, 'burnt woods where the trees burned').toBeGreaterThan(0);
+    expect((await F.query(x, y)).name).toBe('Burnt woods');
+    await configure({ regrowMs: 500, regrowP: 1 });
+    for (let k = 0; k < 20 && kinds().some((k) => isBurntKind(k)); k++) await sleep(TICK);
+    await configure({ regrowMs: 5 * 60_000, regrowP: 0.02 });
+    expect(kinds().filter((k) => isBurntKind(k)).length, 'all grown back, in a city in play').toBe(0);
+    expect(isTree(F.chunk(spot.cx, spot.cy)[tree]), 'woods again where the fire started').toBe(true);
+    await F.close();
   });
 });

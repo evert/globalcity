@@ -22,7 +22,7 @@ export const ALLBITS = 0x3f << FLAG_SHIFT;
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1056; // Micropolis' 1024, then two rows of 16 from PARKBASE
+export const ART_KINDS = 1056; // Micropolis' 1024, then two rows of 16 from PARKBASE (parks, burnt woods)
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -224,6 +224,12 @@ export const PARK_ART = [...PARK_PLAIN, ...PARK_SPECIAL] as const;
 export const PARKBASE = 1024;
 export const LASTPARK = PARKBASE + PARK_ART.length - 1;
 export const PARK_SPECIALBASE = PARKBASE + PARK_PLAIN.length;
+// ---- burnt woods (GlobalCity) ----
+// What a forest leaves after a fire (art/prototype/terrain/burnt.py, copied into tiles.png by build_sheet.py): rubble
+// to the game (isRubble: bulldozable, built on, and it grows back into the woods it was, even in a city in play).
+export const BURNTBASE = 1041;
+export const LASTBURNT = 1044;
+export const isBurntKind = (id: number): boolean => id >= BURNTBASE && id <= LASTBURNT;
 /** One of the park tiles above (their lamps light at night without power: parks aren't wired). */
 export const isParkKind = (id: number): boolean => id >= PARKBASE && id <= LASTPARK;
 /** What Query calls each park tile. */
@@ -351,7 +357,7 @@ export const isTree = (v: number): boolean => {
 };
 export const isRubble = (v: number): boolean => {
   const t = v & LOMASK;
-  return t >= RUBBLE && t <= LASTRUBBLE;
+  return (t >= RUBBLE && t <= LASTRUBBLE) || (t >= BURNTBASE && t <= LASTBURNT);
 };
 export const isRoad = (v: number): boolean => {
   const t = v & LOMASK;
@@ -449,4 +455,4 @@ export const isCustomTile = (v: number): boolean => {
   return t === CUSTOMFILL || t === CUSTOMCENTRE;
 };
 
-if (LASTPARK >= ART_KINDS) throw new Error('tiles.ts: the park tiles run past ART_KINDS; grow it');
+if (LASTPARK >= ART_KINDS || LASTBURNT >= ART_KINDS) throw new Error('tiles.ts: the GlobalCity tiles run past ART_KINDS; grow it');

@@ -28,6 +28,9 @@ import {
   FIRE_SPREAD_P,
   WILDFIRE_SPREAD_P,
   WILDFIRE_BURNOUT_P,
+  BURNTBASE,
+  LASTBURNT,
+  isBurntKind,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
   FIRE_STATION_RANGE,
@@ -379,6 +382,8 @@ export class Sim {
   readonly fireChunks = new Set<ChunkIndex>();
   /** fire tile indices that burn down to dirt (trees, parks) instead of rubble */
   private readonly fireToDirt = new Set<number>();
+  /** burning tiles that were woods: they burn out to burnt woods (BURNTBASE), which grows back */
+  private readonly fireToBurnt = new Set<number>();
   /** tiles ignited since the last fire step: they burn for at least one full tick before spreading/burning out */
   private readonly freshFires = new Set<number>();
   /** cities a wildfire broke out in: until when (ms) its fires surge (WILDFIRE_SURGE_MS) */
@@ -792,11 +797,13 @@ export class Sim {
     for (const [ci, orig] of this.world.pristine) {
       const { cx, cy } = chunkCoords(ci);
       const owner = this.players.claims.get(chunkKey(cx, cy));
-      if (owner && !this.frozen.has(owner)) continue;
+      // in a city in play only burnt woods grow back (its mayor clears rubble); elsewhere all rubble does
+      const inPlay = owner !== undefined && !this.frozen.has(owner);
       for (let dy = 0; dy < CHUNK; dy++) {
         const row = (cy * CHUNK + dy) * WORLD_W + cx * CHUNK;
         for (let dx = 0; dx < CHUNK; dx++) {
-          if (!isRubble(tiles[row + dx]) || !chance(config.regrowP)) continue;
+          const v = tiles[row + dx];
+          if (!isRubble(v) || (inPlay && !isBurntKind(v & LOMASK)) || !chance(config.regrowP)) continue;
           const was = orig[dy * CHUNK + dx];
           if (isRubble(was)) continue;
           this.world.set(cx * CHUNK + dx, cy * CHUNK + dy, was);
@@ -1516,7 +1523,9 @@ export class Sim {
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
       if (z) clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
-    } else if (isTree(v) || isParkTile(v)) {
+    } else if (isTree(v)) {
+      this.fireToBurnt.add(i);
+    } else if (isParkTile(v)) {
       this.fireToDirt.add(i);
     }
     w.set(x, y, fireTile());
@@ -1615,8 +1624,9 @@ export class Sim {
         trySpread(x, y + 1, spreadP);
         trySpread(x - 1, y, spreadP);
         if (chance(surging ? WILDFIRE_BURNOUT_P : cover > 0 ? FIRE_BURNOUT_P_COVERED : FIRE_BURNOUT_P)) {
-          const toDirt = this.fireToDirt.delete(i);
-          this.world.set(x, y, toDirt ? DIRT : rubbleTile());
+          const toDirt = this.fireToDirt.delete(i),
+            toBurnt = this.fireToBurnt.delete(i);
+          this.world.set(x, y, toBurnt ? (BURNTBASE + randInt(LASTBURNT - BURNTBASE)) | BULLBIT : toDirt ? DIRT : rubbleTile());
         } else {
           surviving++;
         }

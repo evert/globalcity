@@ -23,6 +23,9 @@ PARK_ART = ['lawn_a', 'lawn_b', 'lawn_c', 'lawn_mown', 'tree_one', 'tree_two', '
             'lamp', 'flowerbeds', 'duckpond', 'playground', 'shadetree', 'gazebo', 'statue']
 for k, name in enumerate(PARK_ART):
     ADDITIONS.append((PARKBASE + k, 1, f'art/prototype/parks/{name}.png'))
+# Burnt woods (BURNTBASE 1041-1044): art/prototype/terrain/burnt.py
+for k in range(4):
+    ADDITIONS.append((1041 + k, 1, f'art/prototype/terrain/burnt_{k}.png'))
 ART_KINDS = 1056  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024 and two rows of parks)
 # OFFSHOREBASE (1001, 4x4) is added when art/prototype/utilities/offshore_wind.png exists.
 if os.path.exists(os.path.join(ROOT, 'art/prototype/utilities/offshore_wind.png')):

@@ -18,6 +18,7 @@ import {
   LASTPARK,
   PARK_ART,
   PARK_NAMES,
+  isBurntKind,
   FIRE,
   LASTFIRE,
   FLOOD,
@@ -248,6 +249,7 @@ function terrainName(v: number, base: number): string {
   if (id === FOUNTAIN) return 'Fountain';
   if (id >= PARKBASE && id <= LASTPARK) return PARK_NAMES[PARK_ART[id - PARKBASE]];
   if (isParkTile(id)) return 'Park';
+  if (isBurntKind(id)) return 'Burnt woods';
   if (isRubble(v)) return 'Rubble';
   if (id >= FLOOD && id <= LASTFLOOD) return 'Flood';
   if (id === RADTILE) return 'Radioactive waste';
