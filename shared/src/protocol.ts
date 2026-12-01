@@ -301,8 +301,9 @@ export type ServerMsg =
   | { t: 'worldStats'; stats: WorldStats }
   | {
       t: 'cityHistory';
-      /** the city asked for (absent when there is none): [game year, population] oldest first, now last */
-      city?: { id: string; cityName: string; mayor: string; history: [number, number][] };
+      /** the city asked for (absent when there is none): a point a game month, oldest first, now last: [game year,
+       *  population, funds, the month's income (so far, for now)] */
+      city?: { id: string; cityName: string; mayor: string; history: [number, number, number, number][] };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }

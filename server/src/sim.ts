@@ -196,11 +196,12 @@ import type { AirportInfo, PortInfo, ActiveDisaster } from '@globalcity/shared';
 import { CHUNKS_X, CHUNKS_Y } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
-import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, recordCityPop, budgetStats } from './players.ts';
+import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats } from './players.ts';
 import { ShippingPlanner } from './shipping.ts';
 import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, clearFootprint } from './zones.ts';
 import { waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
 import { chance, randInt, log } from './util.ts';
+import type { History } from './history.ts';
 import { Disasters } from './disasters.ts';
 import { Elevation } from './elevation.ts';
 import { config } from './config.ts';
@@ -287,6 +288,8 @@ export interface SimOptions {
   shippingWater?: Uint8Array;
   /** the real weather (weather.ts): wind and solar output, snowy roads, floods after heavy rain */
   weather?: Weather;
+  /** where every city's month goes, for the graphs (history.db) */
+  history?: History;
 }
 
 interface PowerScan {
@@ -460,6 +463,8 @@ export class Sim {
   private railVersion = -1;
   private railComputedAt = -Infinity;
 
+  private readonly history: History | null;
+
   constructor(
     private readonly world: World,
     private readonly players: Players,
@@ -479,6 +484,7 @@ export class Sim {
     this.randomFires = opts.randomFires ?? true;
     this.elevation = opts.elevation ?? new Elevation(null);
     this.weather = opts.weather ?? null;
+    this.history = opts.history ?? null;
     this.disasters = new Disasters(world, players, opts.hazards ?? new Uint8Array(CHUNKS_X * CHUNKS_Y), this.elevation, {
       ignite: (x, y) => this.ignite(x, y),
       wildfire: (id, until) => this.wildfireUntil.set(id, until),
@@ -752,8 +758,14 @@ export class Sim {
     // New year: every city's books close (after this month's settlement, which the sidebar's "last year" also
     // includes), running or not: construction is spent by frozen cities too.
     if (newYear) for (const p of this.players.players.values()) if (p.yearBook || p.budgetHistory) closeYear(p, t.year - 1);
-    // every city's population, once a game month (frozen cities too: their line just stays flat)
-    if (newMonth) for (const p of this.players.players.values()) if (p.chunks.length > 0) recordCityPop(p, t.year + t.month / 12);
+    // every city's month for the graphs (history.db), frozen ones too: they just stay flat, earning nothing
+    if (newMonth && this.history) {
+      const rows = [];
+      for (const p of this.players.players.values())
+        if (p.chunks.length > 0)
+          rows.push({ mayor: p.id, population: p.stats.population, funds: p.funds, income: this.frozen.has(p.id) ? 0 : p.stats.lastIncome });
+      this.history.recordMonth(t.year + t.month / 12, rows);
+    }
     // The budget in the stats, for every unfrozen city with land (a city with only roads doesn't run cityStep yet).
     for (const p of this.players.players.values()) if (p.chunks.length > 0 && !this.frozen.has(p.id)) p.stats.budget = budgetStats(p, t.year);
     this.lap('cities');

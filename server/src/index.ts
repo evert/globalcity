@@ -35,6 +35,7 @@ import { MapTiles } from './maptiles.ts';
 import { Elevation } from './elevation.ts';
 import fs from 'node:fs';
 import { Notify } from './notify.ts';
+import { History } from './history.ts';
 import { Weather } from './weather.ts';
 import { log, warn, timed } from './util.ts';
 import { config, resetConfig } from './config.ts';
@@ -105,7 +106,9 @@ const elevation = new Elevation(path.join(worldDir, 'elevation.bin'));
 // the real weather: fetched unless WEATHER=off (tests); test servers can still set one with devWeather
 const weather = new Weather();
 if (process.env.WEATHER !== 'off') weather.start();
-const simOptions: SimOptions = { randomFires: !devHooks, hazards, elevation, weather };
+// every city's months, for the graphs (history.db beside the save's state.json)
+const history = new History(path.join(saveDir, 'history.db'));
+const simOptions: SimOptions = { randomFires: !devHooks, hazards, elevation, weather, history };
 let sim = new Sim(world, players, simOptions);
 simOptions.shippingWater = sim.shipping.water;
 const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(path.dirname(saveDir), 'notify.db')), devHooks);
@@ -116,6 +119,7 @@ const net = new Net(world, players, sim, clientDist, root, {
   mapTiles,
   notify,
   weather,
+  history,
   devReset: devHooks ? devReset : undefined,
 });
 
@@ -134,6 +138,7 @@ function devReset(): { players: Players; sim: Sim } | string {
   resetConfig();
   weather.override = null;
   notify.resetForTests();
+  history.clear();
   players = new Players(world, places);
   persist = new Persist(world, players, saveDir);
   sim = new Sim(world, players, simOptions);

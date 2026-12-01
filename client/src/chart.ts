@@ -50,6 +50,18 @@ export const cityPopulationChart = (points: readonly [number, number][], city: s
     label: (a, b) => `${city}'s population from ${Math.floor(a[0])} to ${Math.floor(b[0])}: ${fmtCompact(a[1])} to ${fmtCompact(b[1])} people`,
   });
 
+/** One city's funds over the years, with the month's income in the tooltip (`income`: by game year). */
+export const cityFundsChart = (points: readonly [number, number][], income: ReadonlyMap<number, number>, city: string): HTMLElement =>
+  lineChart(points, {
+    axis: (v) => `$${axisLabel(v)}`,
+    tip: (t, v) => {
+      const inc = income.get(t);
+      const sign = inc === undefined ? '' : inc < 0 ? ` · −$${(-inc).toLocaleString('en-US')} that month` : ` · +$${inc.toLocaleString('en-US')} that month`;
+      return `${Math.floor(t)} · $${v.toLocaleString('en-US')}${sign}`;
+    },
+    label: (a, b) => `${city}'s funds from ${Math.floor(a[0])} to ${Math.floor(b[0])}: $${a[1].toLocaleString('en-US')} to $${b[1].toLocaleString('en-US')}`,
+  });
+
 /** Warming since 1900 over the years, degC. */
 export const warmingChart = (points: readonly [number, number][]): HTMLElement =>
   lineChart(points, {

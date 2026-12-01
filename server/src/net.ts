@@ -56,7 +56,7 @@ import {
   BUILD_RATE_PER_SEC,
   STEPS_PER_MONTH,
 } from '@globalcity/shared';
-import { withNow } from './worldstats.ts';
+import type { History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
 import { World, chunkIndex, chunkCoords, type ChunkIndex } from './world.ts';
@@ -154,6 +154,8 @@ export interface NetOptions {
   /** devReset (dev hooks only): reset everything but the network layer and return the new players and sim, or
    *  an error message when this server can't be reset */
   devReset?: () => { players: Players; sim: Sim } | string;
+  /** every city's months (history.db), for the City history dialog */
+  history?: History;
 }
 
 /** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
@@ -177,6 +179,7 @@ export class Net {
   private readonly devHooks: boolean;
   private readonly mapTiles: MapTiles | null;
   private readonly devReset: NetOptions['devReset'];
+  private readonly history: History | null;
 
   constructor(
     private readonly world: World,
@@ -205,6 +208,7 @@ export class Net {
       () => this.broadcast({ t: 'settings', releaseIdleCities: settings.releaseIdleCities }),
     );
     this.notify = opts.notify ?? null;
+    this.history = opts.history ?? null;
     this.weather = opts.weather ?? null;
     this.leaderboard = new Leaderboard(players);
     this.worldStats = new WorldStatsCounter(world, players, sim);
@@ -963,12 +967,12 @@ export class Net {
     const c = this.players.players.get(id);
     if (c && c.chunks.length > 0) {
       const t = this.players.time;
-      msg.city = {
-        id: c.id,
-        cityName: c.cityName,
-        mayor: c.name,
-        history: withNow(c.popHistory ?? [], t.year + t.month / 12 + (t.step ?? 0) / (STEPS_PER_MONTH * 12), c.stats.population),
-      };
+      const now = t.year + t.month / 12 + (t.step ?? 0) / (STEPS_PER_MONTH * 12);
+      const months = this.history?.city(c.id) ?? [];
+      const last = months[months.length - 1];
+      // and now, unless the last month is now (income so far this month)
+      if (!last || last[0] < now) months.push([now, c.stats.population, c.funds, c.yearIncome]);
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months };
     }
     if (list)
       msg.cities = [...this.players.players.values()]

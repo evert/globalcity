@@ -1,4 +1,4 @@
-// The hidden City history dialog: every city's population once a game month, any city on request, and the list of
+// The hidden City history dialog: every city's population and money once a game month (history.db), any city on request, and the list of
 // cities to pick from.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
@@ -25,6 +25,9 @@ describe('city history', () => {
     const h = m.city!.history;
     expect(h.length, 'two monthly points and now').toBeGreaterThanOrEqual(3);
     for (let i = 1; i < h.length; i++) expect(h[i][0]).toBeGreaterThan(h[i - 1][0]);
+    // and its money: funds, and the month's income
+    for (const [, pop, funds, income] of h) expect([pop, funds, income].every(Number.isFinite)).toBe(true);
+    expect(h[h.length - 1][2], 'funds now').toBe(a.stats!.funds);
     expect(m.cities!.map((c) => c.id)).toEqual(expect.arrayContaining([a.welcome!.player.id, b.welcome!.player.id]));
     // without an id: my own city, and no list
     b.cityHistory = null;

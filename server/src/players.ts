@@ -107,13 +107,6 @@ export interface PlayerRecord {
   yearBook?: YearBook;
   /** completed years, oldest first, at most BUDGET_HISTORY years (for the budget screen and any future graphs) */
   budgetHistory?: BudgetYear[];
-  /** the city's population over time, oldest first: [game year (fractional), population], once a game month */
-  popHistory?: [number, number][];
-}
-
-/** Note a city's population now (once a game month). */
-export function recordCityPop(p: PlayerRecord, when: number): void {
-  (p.popHistory ??= []).push([when, p.stats.population]);
 }
 
 export type YearBook = Record<MoneyLine, number>;
@@ -825,7 +818,7 @@ export class Players {
       p.stats.chunks = p.chunks.length;
       if ((p.yearBook && typeof p.yearBook.taxes !== 'number') || (p.yearBook as unknown as { upkeep?: unknown })?.upkeep !== undefined) delete p.yearBook; // older book shapes
       if (!Array.isArray(p.budgetHistory)) delete p.budgetHistory;
-      if (!Array.isArray(p.popHistory)) delete p.popHistory;
+      delete (p as { popHistory?: unknown }).popHistory; // briefly kept here before history.db
       this.players.set(p.id, p);
       if (!p.cityName && p.chunks.length > 0) unnamed.push(p);
     }

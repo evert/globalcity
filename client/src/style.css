@@ -1690,3 +1690,7 @@ a.btn {
   margin: 8px 0 0;
   font-size: 13px;
 }
+#historyPanel h3 {
+  margin: 12px 0 2px;
+  font-size: 14px;
+}
