@@ -31,6 +31,7 @@ import {
   BURNTBASE,
   LASTBURNT,
   isBurntKind,
+  isResearched,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
   FIRE_STATION_RANGE,
@@ -1446,6 +1447,8 @@ export class Sim {
       if ((p.announced ?? []).includes(b)) continue;
       // a seasonal building (the Christmas tree) isn't a milestone: it is announced when its season comes
       if (isSeasonal(b) && !inSeason(MILESTONE_BUILDINGS[b].tool, seasonMonth())) continue;
+      // a building that waits on research (the nuclear plant) is news only once the world has researched it
+      if (!isResearched(MILESTONE_BUILDINGS[b].tool, this.players.science)) continue;
       (p.announced ??= []).push(b);
       if ((p.grandfathered ?? []).includes(b)) continue; // they already have one
       const m = MILESTONE_BUILDINGS[b];

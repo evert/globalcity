@@ -2104,17 +2104,28 @@ export class UI {
     if (!this.milestones || this.milestones.classList.contains('hidden')) return;
     const st = this.state.stats;
     const peak = st?.peakPop ?? 0;
-    const next = nextMilestone(peak)?.building;
-    const shown = MILESTONE_LADDER.filter((b) => (st?.unlocked?.includes(b) ?? false) || b === next).reverse(); // next one on top
+    // a building that waits on research (the nuclear plant) shows once researched, or while it is the world's
+    // research with this city's university done; until then the ladder skips it
+    const visible = (b: MilestoneBuilding): boolean => {
+      const tool = MILESTONE_BUILDINGS[b].tool;
+      if (!techFor(tool) || this.researched(tool)) return true;
+      const sci = this.state.science;
+      return !!sci && nextTech(sci.pool)?.tools.includes(tool) === true && (st?.unlocked?.includes('university') ?? false);
+    };
+    const next = MILESTONE_LADDER.find((b) => peak < MILESTONE_BUILDINGS[b].pop && visible(b));
+    const shown = MILESTONE_LADDER.filter((b) => ((st?.unlocked?.includes(b) ?? false) && visible(b)) || b === next).reverse(); // next one on top
     const rows = shown.map((b) => {
       const m = MILESTONE_BUILDINGS[b];
       const unlocked = st?.unlocked?.includes(b) ?? false;
       const built = m.max !== undefined && (st?.built?.[b] ?? 0) >= m.max;
+      const waiting = unlocked && !this.researched(m.tool) ? this.researchLock(m.tool) : null;
       const status = built
         ? { cls: 'done', text: 'Built (one per city)' }
-        : unlocked
-          ? { cls: 'ready', text: 'Unlocked: build it from the toolbar' }
-          : { cls: 'locked', text: `${(m.pop - peak).toLocaleString('en-US')} more people` };
+        : waiting
+          ? { cls: 'locked', text: `Reached: it ${waiting.text}` }
+          : unlocked
+            ? { cls: 'ready', text: 'Unlocked: build it from the toolbar' }
+            : { cls: 'locked', text: `${(m.pop - peak).toLocaleString('en-US')} more people` };
       const pct = Math.max(0, Math.min(100, (peak / m.pop) * 100));
       const t = TOOLS[m.tool];
       return el(

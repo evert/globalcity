@@ -92,7 +92,7 @@ describe('wildfire surge', () => {
     expect(kinds().filter((k) => isBurntKind(k)).length, 'burnt woods where the trees burned').toBeGreaterThan(0);
     expect((await F.query(x, y)).name).toBe('Burnt woods');
     await configure({ regrowMs: 500, regrowP: 1 });
-    for (let k = 0; k < 20 && kinds().some((k) => isBurntKind(k)); k++) await sleep(TICK);
+    for (let k = 0; k < 20 && kinds().some((id) => isBurntKind(id)); k++) await sleep(TICK);
     await configure({ regrowMs: 5 * 60_000, regrowP: 0.02 });
     expect(kinds().filter((k) => isBurntKind(k)).length, 'all grown back, in a city in play').toBe(0);
     expect(isTree(F.chunk(spot.cx, spot.cy)[tree]), 'woods again where the fire started').toBe(true);

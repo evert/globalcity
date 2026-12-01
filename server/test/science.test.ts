@@ -95,9 +95,11 @@ describe('science', () => {
     const away = { id: C.id, token: C.token };
     await C.close();
     const n = B.toasts.length;
+    expect(A.hasToast(/can now build a nuclear/i), 'no nuclear plant news before fission (the city passed 150,000 long ago)').toBe(false);
     A.sendRaw({ t: 'devScience', amount: TECHS[0].cost });
     const news = await B.toastAfter(n, /Breakthrough: Nuclear fission \(1954\)/, TICK * 10);
     expect(news.big).toBe(true);
+    await A.toastAfter(0, /Milestone: 150,000 people! You can now build a nuclear/, TICK * 6); // and now it is news
     const r = await A.build('nuclear', X + 12, Y + 6);
     expect(toasts(r).includes('error'), toasts(r)).toBe(false);
     expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(TECHS[0].cost);
