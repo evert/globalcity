@@ -24,7 +24,19 @@
 import { loadSettings } from './settings.ts';
 import os from 'node:os';
 import path from 'node:path';
-import { TICK_MS, DEFAULT_PORT, WORLD_W, WORLD_H, CHUNKS_X, CHUNKS_Y, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld } from '@globalcity/shared';
+import {
+  TICK_MS,
+  DEFAULT_PORT,
+  WORLD_W,
+  WORLD_H,
+  CHUNKS_X,
+  CHUNKS_Y,
+  STEPS_PER_MONTH,
+  EARTH_W,
+  EARTH_H,
+  configureWorld,
+  BUDGET_YEARS_SENT,
+} from '@globalcity/shared';
 import { bootWorld } from './world.ts';
 import { Players, seasonMonth } from './players.ts';
 import { Places } from './places.ts';
@@ -105,6 +117,12 @@ if (process.env.WEATHER !== 'off') weather.start();
 // every city's months, for the graphs (history.db beside the save's state.json)
 const history = new History(path.join(saveDir, 'history.db'));
 const simOptions: SimOptions = { randomFires: !devHooks, hazards, elevation, weather, history };
+// the books a save still holds (from before history.db) go there; the save keeps the last few years
+const carried = history.importBudgets(players.players.values(), BUDGET_YEARS_SENT);
+if (carried) {
+  log(`history: ${carried} year(s) of city budgets carried over to history.db`);
+  players.dirty = true;
+}
 let sim = new Sim(world, players, simOptions);
 simOptions.shippingWater = sim.shipping.water;
 const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(path.dirname(saveDir), 'notify.db')), devHooks);

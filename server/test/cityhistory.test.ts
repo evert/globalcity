@@ -28,6 +28,9 @@ describe('city history', () => {
     // and its money: funds, and the month's income
     for (const [, pop, funds, income] of h) expect([pop, funds, income].every(Number.isFinite)).toBe(true);
     expect(h[h.length - 1][2], 'funds now').toBe(a.stats!.funds);
+    // and its completed years, from history.db (tests run a game month a step: some years have closed)
+    expect(m.city!.years.length).toBeGreaterThan(0);
+    for (const [t, funds, net] of m.city!.years) expect([t, funds, net].every(Number.isFinite)).toBe(true);
     expect(m.cities!.map((c) => c.id)).toEqual(expect.arrayContaining([a.welcome!.player.id, b.welcome!.player.id]));
     // without an id: my own city, and no list
     b.cityHistory = null;

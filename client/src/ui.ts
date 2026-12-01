@@ -1951,8 +1951,14 @@ export class UI {
       el('span', { class: 'muted', text: ` — ${c.mayor} · ${(last?.[1] ?? 0).toLocaleString('en-US')} people · $${(last?.[2] ?? 0).toLocaleString('en-US')}` }),
     );
     const pop = c.history.map(([t, p]): [number, number] => [t, p]);
-    const funds = c.history.map(([t, , f]): [number, number] => [t, f]);
-    const income = new Map(c.history.map(([t, , , i]) => [t, i]));
+    // funds: the completed years in the city's books, then a point a month since history.db began
+    const start = c.history[0]?.[0] ?? Infinity;
+    const years = c.years.filter(([t]) => t < start);
+    const funds = [...years.map(([t, f]): [number, number] => [t, f]), ...c.history.map(([t, , f]): [number, number] => [t, f])];
+    const income = new Map<number, { amount: number; per: 'year' | 'month' }>([
+      ...years.map(([t, , n]) => [t, { amount: n, per: 'year' as const }] as const),
+      ...c.history.map(([t, , , i]) => [t, { amount: i, per: 'month' as const }] as const),
+    ]);
     this.historyBody.replaceChildren(
       head,
       el('h3', { text: 'Population' }),

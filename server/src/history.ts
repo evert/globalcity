@@ -2,9 +2,32 @@
 // it only grows, and keeping it out of state.json keeps every save as small as the world is now.
 //
 //   city_month  a row per city per game month: population, funds and the month's income (frozen cities: 0)
+//   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
+//               each, added as lines are) and the funds at the year's end. The years a save's state.json still
+//               holds (budgetHistory, from before this) are carried over at boot (importBudgets).
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { INCOME_LINES, EXPENSE_LINES, type BudgetYear, type MoneyLine } from '@globalcity/shared';
+import type { PlayerRecord } from './players.ts';
+
+const LINES: readonly MoneyLine[] = [...INCOME_LINES, ...EXPENSE_LINES];
+/** A year's net: income lines less expense lines. */
+const net = (y: Partial<Record<MoneyLine, number>>): number =>
+  INCOME_LINES.reduce((s, k) => s + (y[k] ?? 0), 0) - EXPENSE_LINES.reduce((s, k) => s + (y[k] ?? 0), 0);
+
+/** A city's funds at the end of each year in `years` (oldest first), worked back from `fundsNow` and the books since
+ *  (`current`: the year so far): every dollar moves through a budget line. About right: funds never go below $0 (a
+ *  city that hit $0 earned less than its books say) and admin grants aren't booked. */
+export function fundsAtYearEnds(years: readonly BudgetYear[], fundsNow: number, current?: Partial<Record<MoneyLine, number>>): number[] {
+  const out = new Array<number>(years.length);
+  let funds = fundsNow - (current ? net(current) : 0);
+  for (let i = years.length - 1; i >= 0; i--) {
+    out[i] = Math.max(0, Math.round(funds));
+    funds -= net(years[i]);
+  }
+  return out;
+}
 
 /** A city's month: [game year (fractional), population, funds, the month's income]. */
 export type CityMonth = [number, number, number, number];
@@ -13,6 +36,8 @@ export class History {
   private readonly db: DatabaseSync;
   private readonly insert: StatementSync;
   private readonly select: StatementSync;
+  private readonly insertYear: StatementSync;
+  private readonly selectYears: StatementSync;
 
   constructor(file: string) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -31,6 +56,46 @@ export class History {
     `);
     this.insert = this.db.prepare('INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income) VALUES (?, ?, ?, ?, ?)');
     this.select = this.db.prepare('SELECT t, population, funds, income FROM city_month WHERE mayor = ? ORDER BY t');
+    this.db.exec(
+      'CREATE TABLE IF NOT EXISTS city_year (mayor TEXT NOT NULL, year INTEGER NOT NULL, funds INTEGER NOT NULL, PRIMARY KEY (mayor, year)) WITHOUT ROWID',
+    );
+    const cols = new Set((this.db.prepare('PRAGMA table_info(city_year)').all() as { name: string }[]).map((c) => c.name));
+    for (const k of LINES) if (!cols.has(k)) this.db.exec(`ALTER TABLE city_year ADD COLUMN "${k}" INTEGER NOT NULL DEFAULT 0`);
+    const names = LINES.map((k) => `"${k}"`).join(', ');
+    this.insertYear = this.db.prepare(`INSERT OR IGNORE INTO city_year (mayor, year, funds, ${names}) VALUES (?, ?, ?, ${LINES.map(() => '?').join(', ')})`);
+    this.selectYears = this.db.prepare(`SELECT year, funds, ${names} FROM city_year WHERE mayor = ? ORDER BY year`);
+  }
+
+  /** A completed year of a city's books, with its funds at the year's end (kept if that year is there already). */
+  recordYear(mayor: string, y: BudgetYear, funds: number): void {
+    this.insertYear.run(mayor, y.year, Math.round(funds), ...LINES.map((k) => Math.round(y[k] ?? 0)));
+  }
+
+  /** A city's completed years, oldest first: the books and the funds at each year's end. */
+  years(mayor: string): (BudgetYear & { funds: number })[] {
+    return this.selectYears.all(mayor) as unknown as (BudgetYear & { funds: number })[];
+  }
+
+  /** Boot: carry every city's books still in the save (budgetHistory) over, their funds worked back from today's
+   *  (fundsAtYearEnds), and keep only the last `keep` years in the save. Returns how many years were carried. */
+  importBudgets(players: Iterable<PlayerRecord>, keep: number): number {
+    let n = 0;
+    this.db.exec('BEGIN');
+    try {
+      for (const p of players) {
+        const years = p.budgetHistory;
+        if (!years?.length) continue;
+        const funds = fundsAtYearEnds(years, p.funds, p.yearBook);
+        years.forEach((y, i) => this.recordYear(p.id, y, funds[i]));
+        n += years.length;
+        if (years.length > keep) p.budgetHistory = years.slice(-keep);
+      }
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    return n;
   }
 
   /** Every city's month `t`, in one transaction. */
@@ -52,6 +117,6 @@ export class History {
 
   /** Forget everything (devReset). */
   clear(): void {
-    this.db.exec('DELETE FROM city_month');
+    this.db.exec('DELETE FROM city_month; DELETE FROM city_year');
   }
 }

@@ -55,6 +55,9 @@ import {
   BUILD_BURST,
   BUILD_RATE_PER_SEC,
   STEPS_PER_MONTH,
+  INCOME_LINES,
+  EXPENSE_LINES,
+  type MoneyLine,
 } from '@globalcity/shared';
 import type { History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
@@ -967,7 +970,7 @@ export class Net {
       const last = months[months.length - 1];
       // and now, unless the last month is now (income so far this month)
       if (!last || last[0] < now) months.push([now, c.stats.population, c.funds, c.yearIncome]);
-      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months };
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c) };
     }
     if (list)
       msg.cities = [...this.players.players.values()]
@@ -975,6 +978,14 @@ export class Net {
         .sort((a, b) => b.stats.population - a.stats.population)
         .map((q) => ({ id: q.id, cityName: q.cityName, mayor: q.name, population: q.stats.population }));
     return msg;
+  }
+
+  /** A city's completed years for the City history dialog: [the year's end, funds then, the year's net]. */
+  private cityYears(p: PlayerRecord): [number, number, number][] {
+    const years = this.history?.years(p.id) ?? [];
+    const net = (y: Partial<Record<MoneyLine, number>>): number =>
+      INCOME_LINES.reduce((s, k) => s + (y[k] ?? 0), 0) - EXPENSE_LINES.reduce((s, k) => s + (y[k] ?? 0), 0);
+    return years.map((y) => [y.year + 1, y.funds, net(y)]);
   }
 
   private welcomeMsg(p: PlayerRecord): ServerMsg {

@@ -752,7 +752,13 @@ export class Sim {
     }
     // New year: every city's books close (after this month's settlement, which the sidebar's "last year" also
     // includes), running or not: construction is spent by frozen cities too.
-    if (newYear) for (const p of this.players.players.values()) if (p.yearBook || p.budgetHistory) closeYear(p, t.year - 1);
+    // (every year goes into history.db; the save keeps the last few, for the budget screen)
+    if (newYear)
+      for (const p of this.players.players.values())
+        if (p.yearBook || p.budgetHistory) {
+          const closed = closeYear(p, t.year - 1);
+          this.history?.recordYear(p.id, closed, p.funds);
+        }
     // every city's month for the graphs (history.db), frozen ones too: they just stay flat, earning nothing
     if (newMonth && this.history) {
       const rows = [];

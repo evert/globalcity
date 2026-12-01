@@ -299,7 +299,15 @@ export type ServerMsg =
       t: 'cityHistory';
       /** the city asked for (absent when there is none): a point a game month, oldest first, now last: [game year,
        *  population, funds, the month's income (so far, for now)] */
-      city?: { id: string; cityName: string; mayor: string; history: [number, number, number, number][] };
+      city?: {
+        id: string;
+        cityName: string;
+        mayor: string;
+        history: [number, number, number, number][];
+        /** the completed game years in the city's books (budgetHistory), oldest first: [the year's end (year + 1),
+         *  funds then (worked back from today's funds through the books: about right), the year's net] */
+        years: [number, number, number][];
+      };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
