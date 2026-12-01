@@ -121,7 +121,11 @@ export interface PlayerStats {
   crime: number; // 0..1 city crime level (lowers land value of uncovered lots)
   policeStations: number; // powered police stations
   specials: { stadium: number; seaport: number; airport: number }; // powered, counted for demand boosts
-  traffic: number; // 0..1 average road density in the city (for the UI)
+  traffic: number; // 0..1 average road density in the city
+  /** shares of the city's road tiles drawn with traffic (light or heavy) and with heavy traffic: the panel's word and
+   *  meter (absent from old servers) */
+  trafficBusy?: number;
+  trafficJammed?: number;
   snowyRoads?: number; // 0..1 how snowy the city's roads are (real weather): drives are slower, traffic heavier
   // Milestones
   peakPop: number; // highest population reached (milestones are based on it)

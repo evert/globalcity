@@ -192,7 +192,11 @@ describe('ambient', () => {
     pump = setInterval(() => {
       for (let dx = 0; dx < RW; dx++) A.sendRaw({ t: 'devTraffic', x: X + dx, y: ROAD_Y, amount: 255 });
     }, TICK);
-    await waitFor(() => roadTiles().some((v) => isTrafficTile(v)) && (A.stats?.traffic ?? 0) > 0, 'traffic tiles and stats.traffic > 0', ticks(15));
+    await waitFor(
+      () => roadTiles().some((v) => isTrafficTile(v)) && (A.stats?.traffic ?? 0) > 0 && (A.stats?.trafficBusy ?? 0) > 0,
+      'traffic tiles, stats.traffic and stats.trafficBusy > 0',
+      ticks(15),
+    );
     for (const v of roadTiles()) {
       expect(isRoad(v), `road tile lost: ${idOf(v)}`).toBe(true);
       expect(anim(v), `ANIMBIT on road tile ${v.toString(16)}`).toBe(isTrafficTile(v));
