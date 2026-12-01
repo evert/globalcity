@@ -1,7 +1,7 @@
 // The route check (ROUTE_CHECK): a zone needs a road or rail tile touching it, and within ROUTE_BUDGET road tiles
 // (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs, jobs need homes.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { ROUTE_BUDGET } from '@globalcity/shared';
+import { ROUTE_BUDGET, CHUNK } from '@globalcity/shared';
 import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -64,5 +64,36 @@ describe('route check', () => {
     expect(await pop(8), 'homes with a route to jobs grow').toBeGreaterThan(0);
     expect((await A.query(X + 2, Y + 14)).powered, 'the homes without a route have power').toBe(true);
     expect(await pop(14), 'homes with no route stay empty').toBe(0);
+  });
+});
+
+describe('route check across cities', () => {
+  let A: TestClient, B: TestClient;
+  let E: number, R: number;
+
+  beforeAll(async () => {
+    await resetServer({ routeCheck: true, routeCheckEvery: 1 });
+    A = await TestClient.connect('Commuter', { v: 'test' });
+    B = await TestClient.connect('Employer', { v: 'test' });
+    // A's plot, with dry land along its east edge; B takes the plot east of it
+    const s = await settle(A, [at('inland'), at('east')], 12, 6, { x0: CHUNK - 12, x1: CHUNK - 12, y0: 4, y1: 50 });
+    await B.claim(s.cx + 1, s.cy);
+    A.sendRaw({ t: 'devFunds', amount: 100_000 });
+    B.sendRaw({ t: 'devFunds', amount: 100_000 });
+    await sleep(TICK * 2);
+    E = (s.cx + 1) * CHUNK - 1; // A's easternmost column
+    R = s.y + 4; // the road's row
+  });
+
+  it('homes find jobs in the next city along a road that runs into it', async () => {
+    for (let x = E - 10; x <= E; x++) expect((await A.build('road', x, R)).ok, `A's road at ${x}`).toBe(true);
+    for (let x = E + 1; x <= E + 8; x++) expect((await B.build('road', x, R)).ok, `B's road at ${x}`).toBe(true);
+    expect((await A.build('residential', E - 6, R - 2)).ok).toBe(true);
+    expect((await A.query(E - 6, R - 2)).route, 'no jobs anywhere yet').toBe('noJobs');
+    expect((await B.build('commercial', E + 4, R - 2)).ok).toBe(true);
+    const shop = await A.query(E + 4, R - 2);
+    expect(shop.owner?.id, 'the shop is in the other city').toBe(B.id);
+    expect((await A.query(E - 6, R - 2)).route, "A's homes reach B's shops").toBe('ok');
+    expect(shop.route, "B's shops reach A's homes").toBe('ok');
   });
 });
