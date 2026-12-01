@@ -139,7 +139,7 @@ export const TRAFFIC_MAX_STEPS = 16; // tiles per drive
 /** The route check (server config routeCheck): how far a trip from a zone may go looking for jobs or homes, in road
  *  tiles; a rail tile costs RAIL_ROUTE_COST of one, so rail goes four times as far. A zone with no route this many
  *  checks in a row stops growing and shrinks. */
-export const ROUTE_BUDGET = 30;
+export const ROUTE_BUDGET = 50;
 export const RAIL_ROUTE_COST = 0.25;
 export const ROUTE_FAILS_TO_DECLINE = 3;
 export const TRAFFIC_ADD = 8; // density added to each road tile driven over
