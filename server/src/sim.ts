@@ -1669,7 +1669,8 @@ export class Sim {
   // Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
   // with no road or rail is unserviced at once, one with no route only after ROUTE_FAILS_TO_DECLINE checks in a row.
   // -------------------------------------------------------------------------
-  private readonly routes = new Map<number, { result: RouteResult; fails: number; at: number }>();
+  /** per zone centre (world index): its last route (null: not checked yet), failed checks in a row, and when */
+  private readonly routes = new Map<number, { result: RouteResult | null; fails: number; at: number }>();
 
   /** Forget routes no zone has asked about for two intervals (zones gone, cities frozen), so the cache stays bounded. */
   private pruneRoutes(): void {
@@ -1686,12 +1687,17 @@ export class Sim {
   private routeAccess(i: number, x: number, y: number, kind: 'res' | 'com' | 'ind'): boolean {
     const every = Math.max(1, Math.round(config.routeCheckEvery));
     let r = this.routes.get(i);
-    if (!r || this.tickCount - r.at >= every) {
-      const result = this.findRoute(x, y, kind);
-      // the first check of a zone is spread over the interval, so all zones don't recheck on the same tick
-      const at = r ? this.tickCount : this.tickCount - (i % every);
-      r = { result, fails: result === 'ok' ? 0 : (r?.fails ?? 0) + 1, at };
+    if (!r) {
+      // a zone seen for the first time (a new zone, or every zone after a restart) gets the benefit of the doubt
+      // until its first check, some time in the next interval, so a whole world's zones aren't checked on one tick
+      r = { result: null, fails: 0, at: this.tickCount - every + 1 + (i % every) };
       this.routes.set(i, r);
+    }
+    if (this.tickCount - r.at >= every) {
+      const result = this.findRoute(x, y, kind);
+      r.fails = result === 'ok' ? 0 : r.fails + 1;
+      r.result = result;
+      r.at = this.tickCount;
     }
     return r.result !== 'noRoad' && r.fails < ROUTE_FAILS_TO_DECLINE;
   }
@@ -1750,9 +1756,9 @@ export class Sim {
     if (!z) return undefined;
     const kind = zoneKind(this.world.get(z.cx, z.cy));
     if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return undefined;
-    const r = this.routes.get(z.cy * WORLD_W + z.cx) ?? { result: this.findRoute(z.cx, z.cy, kind), fails: 0 };
-    if (r.result === 'ok') return 'ok';
-    if (r.result === 'noRoad') return 'noRoad';
+    const result = this.routes.get(z.cy * WORLD_W + z.cx)?.result ?? this.findRoute(z.cx, z.cy, kind);
+    if (result === 'ok') return 'ok';
+    if (result === 'noRoad') return 'noRoad';
     return kind === 'res' ? 'noJobs' : 'noHomes';
   }
 
