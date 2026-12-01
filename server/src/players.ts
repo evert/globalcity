@@ -105,12 +105,11 @@ export interface PlayerRecord {
   yearIncome: number;
   /** the current game year's money so far, by budget line (fractional; rounded into the stats) */
   yearBook?: YearBook;
-  /** completed years, oldest first, at most BUDGET_HISTORY years (for the budget screen and any future graphs) */
+  /** the last completed years, oldest first, at most BUDGET_YEARS_SENT (the budget screen; every year is in history.db) */
   budgetHistory?: BudgetYear[];
 }
 
 export type YearBook = Record<MoneyLine, number>;
-export const BUDGET_HISTORY = 100;
 export function emptyYearBook(): YearBook {
   const { year: _y, ...lines } = emptyBudgetYear(0);
   return lines;
@@ -123,11 +122,13 @@ export function roundedYear(book: YearBook, year: number): BudgetYear {
   return y;
 }
 /** Close the game year `year` for a player: file it in the history and start a fresh book. */
-export function closeYear(p: PlayerRecord, year: number): void {
+export function closeYear(p: PlayerRecord, year: number): BudgetYear {
   const h = (p.budgetHistory ??= []);
-  h.push(roundedYear(bookOf(p), year));
-  if (h.length > BUDGET_HISTORY) h.splice(0, h.length - BUDGET_HISTORY);
+  const closed = roundedYear(bookOf(p), year);
+  h.push(closed);
+  if (h.length > BUDGET_YEARS_SENT) h.splice(0, h.length - BUDGET_YEARS_SENT);
   p.yearBook = emptyYearBook();
+  return closed;
 }
 /** The stats' view of the budget: the year so far plus the last few completed years. */
 export function budgetStats(p: PlayerRecord, year: number): PlayerStats['budget'] {
