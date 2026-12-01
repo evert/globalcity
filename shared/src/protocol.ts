@@ -248,6 +248,9 @@ export type ClientMsg =
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)
   | { t: 'leaderboard' } // ask for the current top list
   | { t: 'worldStats' } // ask for the world stats (answered with a 'worldStats' message)
+  /** a city's population over time (the hidden City history dialog): of mayor `id` (default: mine); with `list`,
+   *  every city too */
+  | { t: 'cityHistory'; id?: string; list?: boolean }
   | { t: 'lifeline' } // take the emergency lifeline loan
   | { t: 'monument' } // retire my city (over MONUMENT_MIN_POP) as a monument and start over
   | { t: 'abandon' } // give up my broke city (owes a lifeline, under ABANDON_MAX_FUNDS): plots released as they stand, start over
@@ -292,6 +295,13 @@ export type ServerMsg =
   | { t: 'buildings'; list: CustomBuilding[] } // every custom-layer building (sent on welcome)
   | { t: 'building'; op: 'add' | 'remove'; b: CustomBuilding } // a custom-layer building appeared / went
   | { t: 'worldStats'; stats: WorldStats }
+  | {
+      t: 'cityHistory';
+      /** the city asked for (absent when there is none): [game year, population] oldest first, now last */
+      city?: { id: string; cityName: string; mayor: string; history: [number, number][] };
+      /** every city with land, biggest first (when asked with `list`) */
+      cities?: { id: string; cityName: string; mayor: string; population: number }[];
+    }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
   | { t: 'pong' };
 

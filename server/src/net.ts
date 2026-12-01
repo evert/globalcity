@@ -54,7 +54,9 @@ import {
   type BuildOpts,
   BUILD_BURST,
   BUILD_RATE_PER_SEC,
+  STEPS_PER_MONTH,
 } from '@globalcity/shared';
+import { withNow } from './worldstats.ts';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
 import { World, chunkIndex, chunkCoords, type ChunkIndex } from './world.ts';
@@ -719,6 +721,9 @@ export class Net {
       case 'worldStats':
         this.send(client, { t: 'worldStats', stats: this.worldStats.get(this.onlineCount()) });
         break;
+      case 'cityHistory':
+        this.send(client, this.cityHistory(msg.id ?? p.id, msg.list === true));
+        break;
       case 'sub':
         this.onSub(client, msg.chunks);
         break;
@@ -947,6 +952,27 @@ export class Net {
   }
 
   /** The welcome message: who the player is, their stats, the world and every claim. */
+  /** The hidden City history dialog: a city's population over time (and, with `list`, every city to pick from). */
+  private cityHistory(id: string, list: boolean): ServerMsg {
+    const msg: Extract<ServerMsg, { t: 'cityHistory' }> = { t: 'cityHistory' };
+    const c = this.players.players.get(id);
+    if (c && c.chunks.length > 0) {
+      const t = this.players.time;
+      msg.city = {
+        id: c.id,
+        cityName: c.cityName,
+        mayor: c.name,
+        history: withNow(c.popHistory ?? [], t.year + t.month / 12 + (t.step ?? 0) / (STEPS_PER_MONTH * 12), c.stats.population),
+      };
+    }
+    if (list)
+      msg.cities = [...this.players.players.values()]
+        .filter((q) => q.chunks.length > 0)
+        .sort((a, b) => b.stats.population - a.stats.population)
+        .map((q) => ({ id: q.id, cityName: q.cityName, mayor: q.name, population: q.stats.population }));
+    return msg;
+  }
+
   private welcomeMsg(p: PlayerRecord): ServerMsg {
     return {
       t: 'welcome',
@@ -1266,6 +1292,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'leaderboard' };
     case 'worldStats':
       return { t: 'worldStats' };
+    case 'cityHistory':
+      return { t: 'cityHistory', ...(typeof m.id === 'string' && m.id.length <= 64 ? { id: m.id } : {}), ...(m.list === true ? { list: true } : {}) };
     case 'lifeline':
       return { t: 'lifeline' };
     case 'monument':

@@ -1673,3 +1673,20 @@ a.btn {
 .ws-tip.hidden {
   display: none;
 }
+
+#historyPanel {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+.ch-pick {
+  width: 100%;
+  margin: 4px 0 10px;
+}
+.ch-head {
+  margin-bottom: 6px;
+}
+.ch-hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+}

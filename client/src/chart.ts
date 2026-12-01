@@ -42,6 +42,14 @@ export const populationChart = (points: readonly [number, number][], fmtCompact:
     label: (a, b) => `World population from ${Math.round(a[0])} to ${Math.round(b[0])}: ${fmtCompact(a[1])} to ${fmtCompact(b[1])} people`,
   });
 
+/** One city's population over the years (the hidden City history dialog). */
+export const cityPopulationChart = (points: readonly [number, number][], city: string, fmtCompact: (n: number) => string): HTMLElement =>
+  lineChart(points, {
+    axis: axisLabel,
+    tip: (t, v) => `${Math.floor(t)} · ${v.toLocaleString('en-US')} people`,
+    label: (a, b) => `${city}'s population from ${Math.floor(a[0])} to ${Math.floor(b[0])}: ${fmtCompact(a[1])} to ${fmtCompact(b[1])} people`,
+  });
+
 /** Warming since 1900 over the years, degC. */
 export const warmingChart = (points: readonly [number, number][]): HTMLElement =>
   lineChart(points, {
