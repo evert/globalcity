@@ -2809,7 +2809,7 @@ export class UI {
               class: `qrow ${info.route === 'ok' ? 'good' : 'bad'}`,
               text:
                 info.route === 'ok'
-                  ? `🚗 Route to ${info.zoneKind === 'res' ? 'jobs' : 'homes'}`
+                  ? `${info.routeByBike ? '🚲' : '🚗'} Route to ${info.zoneKind === 'res' ? 'jobs' : 'homes'}`
                   : info.route === 'noRoad'
                     ? '🚗 No road'
                     : info.route === 'noJobs'

@@ -9,6 +9,14 @@
 import { settings } from './settings.ts';
 import {
   WORLD_W,
+  plainRoadId,
+  roadSetOf,
+  type RoadSet,
+  isBikeRoad,
+  BIKE_SHARE,
+  BIKE_TRIP_MAX,
+  UPKEEP_BIKE_LANE,
+  bikeWeather,
   WORLD_H,
   CHUNK,
   DEMAND_SMOOTHING,
@@ -245,7 +253,10 @@ const TRAFFIC_PIECE_MIN = 2,
 /** Density -> traffic level 0/1/2. */
 const trafficLevelFor = (d: number): 0 | 1 | 2 => (d >= TRAFFIC_HEAVY ? 2 : d >= TRAFFIC_LIGHT ? 1 : 0);
 /** Current traffic level of a road tile id. */
-const tileTrafficLevel = (id: number): 0 | 1 | 2 => (id < LTRFBASE ? 0 : id < HTRFBASE ? 1 : 2);
+const tileTrafficLevel = (id: number): 0 | 1 | 2 => {
+  const r = plainRoadId(id); // bike-lane roads mirror the plain ones
+  return r < LTRFBASE ? 0 : r < HTRFBASE ? 1 : 2;
+};
 /** Chebyshev distance between tile index i and (x,y). */
 const chebyshev = (i: number, x: number, y: number): number => {
   const sx = i % WORLD_W,
@@ -1235,6 +1246,9 @@ export class Sim {
     const snowy = wx ? snowOnRoads(wx.snowDepth, wx.snowing) : 0;
     p.stats.snowyRoads = round4(snowy);
     this.trafficAdd = Math.round(TRAFFIC_ADD * (1 + SNOW_TRAFFIC * snowy));
+    // the share of short trips on bike lanes made by bike, in today's weather
+    this.bikeShare = BIKE_SHARE * (wx ? bikeWeather(wx) : 1);
+    p.stats.bikeShare = round4(this.bikeShare);
     const c: CityCounters = {
       R: 0,
       C: 0,
@@ -1268,7 +1282,7 @@ export class Sim {
       if ((v & ZONEBIT) === 0) {
         // yearly upkeep for infrastructure (roads, rail); charged monthly below
         if (isRoad(v)) {
-          c.upkeep.roads += UPKEEP_ROAD;
+          c.upkeep.roads += isBikeRoad(v) ? UPKEEP_BIKE_LANE : UPKEEP_ROAD;
           c.roads++;
         } else if (isRail(v)) c.upkeep.rail += UPKEEP_RAIL;
         return;
@@ -1381,7 +1395,7 @@ export class Sim {
       c.rci++;
       // transport: with the route check, a route to jobs or homes (routeAccess); else a road within 2 tiles
       const road = config.routeCheck ? this.routeAccess(i, x, y, kind) : this.hasRoadAccess(x, y);
-      if (powered && road && Math.random() < this.tripChance(x, y, v, kind)) this.drive(x, y);
+      if (powered && road && Math.random() < this.tripChance(x, y, v, kind, this.bikeRoute(i, x, y, kind))) this.drive(x, y);
       switch (kind) {
         case 'res':
           c.resZones++;
@@ -1700,6 +1714,34 @@ export class Sim {
     for (const [i, r] of this.routes) if (this.tickCount - r.at > 2 * every) this.routes.delete(i);
   }
 
+  /** per zone centre (world index): can its trips be made by bike (bikeRoute), and when that was checked */
+  private readonly bikes = new Map<number, { bike: boolean; at: number }>();
+  /** this city step's share of bike-able trips made by bike (BIKE_SHARE in today's weather) */
+  private bikeShare = BIKE_SHARE;
+
+  /** Can the trips of the zone centred at (x, y) be made by bike: a route to jobs or homes along roads with bike lanes
+   *  of at most BIKE_TRIP_MAX tiles (a road with bike lanes touching the zone to start). Checked as often as routes,
+   *  route check or not; a new zone has none until its first check. */
+  private bikeRoute(i: number, x: number, y: number, kind: 'res' | 'com' | 'ind'): boolean {
+    const every = Math.max(1, Math.round(config.routeCheckEvery));
+    let b = this.bikes.get(i);
+    if (!b) {
+      b = { bike: false, at: this.tickCount - every + 1 + (i % every) };
+      this.bikes.set(i, b);
+    }
+    if (this.tickCount - b.at >= every) {
+      b.bike = this.findBikeRoute(x, y, kind);
+      b.at = this.tickCount;
+    }
+    if (this.tickCount % every === 0) for (const [k, e] of this.bikes) if (this.tickCount - e.at > 2 * every) this.bikes.delete(k);
+    return b.bike;
+  }
+
+  /** Is there a bike route from the zone centred at (x, y) (shared findRoute on roads with bike lanes only)? */
+  findBikeRoute(x: number, y: number, kind: RouteZone): boolean {
+    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind, { way: isBikeRoad, budget: BIKE_TRIP_MAX }) === 'ok';
+  }
+
   /** Is the zone centred at (x, y) (world index i) served: power aside, can its people get to work or to customers? */
   private routeAccess(i: number, x: number, y: number, kind: 'res' | 'com' | 'ind'): boolean {
     const every = Math.max(1, Math.round(config.routeCheckEvery));
@@ -1737,7 +1779,14 @@ export class Sim {
     return kind === 'res' ? 'noJobs' : 'noHomes';
   }
 
-  /** Micropolis-style road access: a road within 2 tiles of the 3x3 footprint (7x7 box around the centre). */
+  /** For Query: can the trips of the zone at (x, y) be made by bike (findBikeRoute, now)? */
+  routeByBike(x: number, y: number): boolean {
+    const z = findZoneCenter(this.world, x, y);
+    if (!z) return false;
+    const kind = zoneKind(this.world.get(z.cx, z.cy));
+    return (kind === 'res' || kind === 'com' || kind === 'ind') && this.findBikeRoute(z.cx, z.cy, kind);
+  }
+
   /** Road or rail within the 7x7 box around a zone centre (Micropolis lets rail connect zones too). */
   private hasRoadAccess(x: number, y: number): boolean {
     const w = this.world;
@@ -1928,13 +1977,15 @@ export class Sim {
    * (houses ~0.1, full residential 0.2..0.5, commerce/industry 0.1..0.5), and rail within
    * TRAFFIC_RAIL_REACH tiles carries TRAFFIC_RAIL_SHARE of them instead of the road.
    */
-  private tripChance(x: number, y: number, v: number, kind: string): number {
+  /** `bike`: the zone's trips can be made by bike (bikeRoute): this.bikeShare of them are, off the road. */
+  private tripChance(x: number, y: number, v: number, kind: string, bike = false): number {
     const id = v & LOMASK;
     let p: number;
     if (kind === 'res') p = id === FREEZ ? 0.1 : resZonePop(id) / 80;
     else if (kind === 'com') p = id === COMCLR ? 0 : comZonePop(id) / 10;
     else p = id === INDCLR ? 0 : indZonePop(id) / 8;
     if (p > 0 && this.railServedAt(x, y)) p *= 1 - TRAFFIC_RAIL_SHARE;
+    if (p > 0 && bike) p *= 1 - this.bikeShare;
     return p;
   }
 
@@ -2056,10 +2107,11 @@ export class Sim {
         const piece = roadPiece(id);
         if (piece === null || piece < TRAFFIC_PIECE_MIN || piece > TRAFFIC_PIECE_MAX) continue;
         const want = trafficLevelFor(arr ? arr[dy * CHUNK + dx] : 0);
-        if (tileTrafficLevel(id) === want && (want === 0 || id === trafficTile(piece, want))) continue;
+        const set = roadSetOf(id) as RoadSet; // bike lanes stay
+        if (tileTrafficLevel(id) === want && (want === 0 || id === trafficTile(piece, want, 0, set))) continue;
         let flags = v & ~LOMASK & ~ANIMBIT;
         if (want > 0) flags |= ANIMBIT;
-        this.world.set(x0 + dx, y0 + dy, trafficTile(piece, want) | flags);
+        this.world.set(x0 + dx, y0 + dy, trafficTile(piece, want, 0, set) | flags);
       }
     }
   }

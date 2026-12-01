@@ -1,10 +1,12 @@
+import { ART_KINDS, roadSetOf, plainRoadId, inRoadSet, type RoadSet } from './tiles.ts';
+
 /**
  * Micropolis animation table: ANI_TILE[id] is the next frame's tile id (id itself when not animated).
  * Length 1024; ids >= 960 are not in our sheet. Ported verbatim from animate.cpp
  * (SimHacker/micropolis MicropolisCore/src/MicropolisEngine/src/animate.cpp, GPLv3, see ATTRIBUTION.md).
  * Note (upstream quirk, kept): ANI_TILE[621] = 852 (IND1 starts the first smoke animation).
  */
-export const ANI_TILE: readonly number[] = [
+const MICROPOLIS_ANI_TILE: readonly number[] = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
   42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63, 56, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 128,
   129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99,
@@ -39,6 +41,14 @@ export const ANI_TILE: readonly number[] = [
   984, 985, 986, 987, 988, 989, 990, 991, 992, 993, 994, 995, 996, 997, 998, 999, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012,
   1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023,
 ];
+
+/** ...and over every kind with art (ART_KINDS): GlobalCity's still kinds, and the bike-lane roads' traffic frames, which
+ *  step like the plain roads' they mirror. */
+export const ANI_TILE: readonly number[] = Array.from({ length: Math.max(ART_KINDS, MICROPOLIS_ANI_TILE.length) }, (_, id) => {
+  if (id < MICROPOLIS_ANI_TILE.length) return MICROPOLIS_ANI_TILE[id];
+  const set = roadSetOf(id);
+  return set > 0 ? inRoadSet(MICROPOLIS_ANI_TILE[plainRoadId(id)], set as RoadSet) : id;
+});
 
 export const isAnimatedId = (id: number): boolean => ANI_TILE[id] !== undefined && ANI_TILE[id] !== id;
 
@@ -101,8 +111,10 @@ export const NUKE_SWIRL: { dx: number; dy: number; tile: number; still: number }
  */
 export const AIRPORT_RADAR: { dx: number; dy: number; on: number; off: number } = { dx: 1, dy: -1, on: 832, off: 711 };
 
-/** Road piece 0..15 from a road/traffic tile id (64..79 plain, 80..143 light, 144..207 heavy), else null. */
+/** Road piece 0..15 from a road/traffic tile id (64..79 plain, 80..143 light, 144..207 heavy, and the same in the
+ *  bike-lane road sets), else null. */
 export function roadPiece(id: number): number | null {
+  id = plainRoadId(id);
   if (id >= 64 && id <= 79) return id - 64;
   if (id >= 80 && id <= 143) return (id - 80) % 16;
   if (id >= 144 && id <= 207) return (id - 144) % 16;
@@ -111,11 +123,10 @@ export function roadPiece(id: number): number | null {
 
 /**
  * Tile for a road piece at a traffic level (0 none, 1 light, 2 heavy) and animation frame 0..3.
+ * `set`: the road set (0 plain, 1-2 bike lanes, ROAD_SET_BASE).
  * Note ANI_TILE steps light frames in the order 80->128->112->96->80 (frame 0,3,2,1), heavy 144->192->176->160->144.
  */
-export function trafficTile(piece: number, level: 0 | 1 | 2, frame = 0): number {
+export function trafficTile(piece: number, level: 0 | 1 | 2, frame = 0, set: RoadSet = 0): number {
   const f = ((frame % 4) + 4) % 4;
-  if (level === 0) return 64 + piece;
-  if (level === 1) return 80 + piece + 16 * f;
-  return 144 + piece + 16 * f;
+  return inRoadSet(level === 0 ? 64 + piece : level === 1 ? 80 + piece + 16 * f : 144 + piece + 16 * f, set);
 }

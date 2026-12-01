@@ -224,6 +224,7 @@ export class Net {
       players: this.players,
       railCitiesAt: (x, y) => this.sim.railCitiesAt(x, y),
       routeAt: (x, y) => this.sim.routeStatus(x, y),
+      bikeAt: (x, y) => this.sim.routeByBike(x, y),
     };
   }
 

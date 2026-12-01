@@ -21,3 +21,4 @@ export * from './climate.ts';
 export * from './weatherpower.ts';
 export * from './science.ts';
 export * from './routes.ts';
+export * from './bikelanes.ts';

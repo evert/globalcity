@@ -18,16 +18,24 @@ export function routeZoneKind(v: number): RouteZone | null {
 }
 
 /** The route from the `kind` zone centred at (x, y), on the tiles `get` gives. A cheapest-first search over road
- *  and rail, costs in quarter road tiles. */
-export function findRoute(get: (x: number, y: number) => number, x: number, y: number, kind: RouteZone): RouteResult {
+ *  and rail, costs in quarter road tiles. `opts`: the tiles it may use instead (`way`; bike trips: roads with bike
+ *  lanes) and how far it may go (`budget`, in road tiles; default ROUTE_BUDGET). */
+export function findRoute(
+  get: (x: number, y: number) => number,
+  x: number,
+  y: number,
+  kind: RouteZone,
+  opts: { way?: (v: number) => boolean; budget?: number } = {},
+): RouteResult {
   const wanted = kind === 'res' ? (v: number): boolean => isComZone(v) || isIndZone(v) : (v: number): boolean => isResZone(v);
-  const max = ROUTE_BUDGET * 4;
+  const way = opts.way ?? ((v: number): boolean => isRoad(v) || isRail(v));
+  const max = (opts.budget ?? ROUTE_BUDGET) * 4;
   const best = new Map<number, number>();
   const buckets: number[][] = Array.from({ length: max + 1 }, () => []);
   const reach = (tx: number, ty: number, from: number): void => {
     if (!inWorld(tx, ty)) return;
     const v = get(tx, ty);
-    if (!isRoad(v) && !isRail(v)) return;
+    if (!way(v)) return;
     const c = from + (isRail(v) ? RAIL_ROUTE_COST * 4 : 4);
     const j = ty * WORLD_W + tx;
     if (c > max || (best.get(j) ?? Infinity) <= c) return;

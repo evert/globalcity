@@ -79,6 +79,11 @@ import {
   isOffshoreTile,
   isZoneTile,
   zoneSizeForCenter,
+  roadSetOf,
+  plainRoadId,
+  inRoadSet,
+  isBikeRoad,
+  type RoadSet,
 } from './tiles.ts';
 import { WORLD_W, WORLD_H, CHUNK } from './constants.ts';
 import { chunkOf, inWorld } from './geo.ts';
@@ -143,6 +148,9 @@ export interface BuildPlayer {
   countCustom(kind: string): number;
   /** the world's research pool (science.ts): technologies unlock buildings for everyone */
   readonly sciencePool: number;
+  /** the colour of their bike lanes (a road set: 1 green, 2 orange for a city that started in the Netherlands, 3 blue
+   *  for one that started in Japan) */
+  readonly bikeSet?: RoadSet;
 }
 
 /** Random integer 0..n inclusive (rubble variants, fountains). */
@@ -248,7 +256,10 @@ const wireLike = (v: number): boolean => {
 /** Re-tablable road pieces: the 11 plain shapes ROADS..INTERSECTION, at any traffic level. */
 const isPlainRoadPiece = (p: number): boolean => p >= PIECE_ROADS && p <= PIECE_INTERSECTION;
 /** Traffic level 0/1/2 of a road tile id. */
-export const trafficLevel = (id: number): 0 | 1 | 2 => (id < LTRFBASE ? 0 : id < HTRFBASE ? 1 : 2);
+export const trafficLevel = (id: number): 0 | 1 | 2 => {
+  const r = plainRoadId(id); // bike-lane roads mirror the plain ones
+  return r < LTRFBASE ? 0 : r < HTRFBASE ? 1 : 2;
+};
 const isPlainRail = (id: number): boolean => id >= LHRAIL && id <= LVRAIL10;
 const isPlainWire = (id: number): boolean => id >= LHPOWER && id <= LVPOWER10;
 export const isParkTile = (id: number): boolean => (id >= WOODS2 && id <= WOODS2 + 3) || id === FOUNTAIN || (id >= PARKBASE && id <= LASTPARK);
@@ -282,7 +293,8 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   const flags = v & ~LOMASK;
   const piece = pieceOf(v);
   // Traffic variants keep their level (and ANIMBIT, already in flags) while the shape follows the neighbours.
-  if (isPlainRoadPiece(piece)) world.set(x, y, trafficTile(ROAD_TABLE[neighbourMask(world, x, y, roadLike)] - ROADBASE, trafficLevel(id)) | flags);
+  if (isPlainRoadPiece(piece))
+    world.set(x, y, trafficTile(ROAD_TABLE[neighbourMask(world, x, y, roadLike)] - ROADBASE, trafficLevel(id), 0, roadSetOf(id) as RoadSet) | flags);
   else if (isPlainRail(id)) world.set(x, y, RAIL_TABLE[neighbourMask(world, x, y, railLike)] | flags);
   else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
   else if (isUnderwaterWireId(id)) {
@@ -450,6 +462,8 @@ export function applyBuildRules(
       return bulldoze(world, p, x, y, rng);
     case 'road':
       return layRoad(world, p, x, y);
+    case 'bikelane':
+      return layBikeLane(world, p, x, y);
     case 'rail':
       return layRail(world, p, x, y);
     case 'wire':
@@ -563,6 +577,31 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   return { ok: true, cost };
 }
 
+/** Bike lanes: paint them on a road (any shape, a road/power line crossing too, at its traffic level), or lay a road
+ *  with them on open land (the road's cost on top). Not on bridges or where rail crosses. */
+function layBikeLane(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
+  const set: RoadSet = p.bikeSet ?? 1;
+  const v = world.get(x, y);
+  if (isBikeRoad(v)) return fail('This road already has bike lanes', 'info');
+  let extra = 0;
+  if (!isRoad(v)) {
+    if (isWater(v)) return fail("Bike lanes can't go on bridges", 'info');
+    if (isRail(v)) return fail("Bike lanes can't cross rail", 'info');
+    // open land (or a power line): a road first, at the road's price
+    if (p.funds < TOOLS.road.cost + TOOLS.bikelane.cost) return fail('Not enough funds');
+    const r = layRoad(world, p, x, y);
+    if (!r.ok) return r;
+    extra = r.cost;
+  }
+  const now = world.get(x, y);
+  const piece = pieceOf(now);
+  if (piece < PIECE_ROADS || piece > PIECE_VROADPOWER) return fail("Bike lanes can't go on bridges", 'info');
+  if (p.funds < extra + TOOLS.bikelane.cost) return fail('Not enough funds');
+  // the same piece at the same traffic level and animation frame, in the bike-lane road set; flags kept
+  world.set(x, y, inRoadSet(plainRoadId(now & LOMASK), set) | (now & ~LOMASK));
+  return { ok: true, cost: extra + TOOLS.bikelane.cost };
+}
+
 function layRail(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
   const v = world.get(x, y);
   const id = v & LOMASK;
@@ -607,9 +646,10 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
     tile = (orientation(world, x, y, wireLike) === 'h' ? VPOWER : HPOWER) | CONDBIT | BULLBIT;
     cost = UNDERWATER_WIRE_COST;
   } else if (isPlainRoadPiece(pieceOf(v))) {
-    const piece = pieceOf(v);
-    if (piece === PIECE_ROADS) tile = HROADPOWER | CONDBIT | BLBNBIT;
-    else if (piece === PIECE_ROADS2) tile = VROADPOWER | CONDBIT | BLBNBIT;
+    const piece = pieceOf(v),
+      set = roadSetOf(id) as RoadSet; // a road with bike lanes keeps them
+    if (piece === PIECE_ROADS) tile = trafficTile(PIECE_HROADPOWER, 0, 0, set) | CONDBIT | BLBNBIT;
+    else if (piece === PIECE_ROADS2) tile = trafficTile(PIECE_VROADPOWER, 0, 0, set) | CONDBIT | BLBNBIT;
     else return fail('Power lines can only cross straight roads');
     cost = TOOLS.wire.cost;
   } else if (isPlainRail(id)) {

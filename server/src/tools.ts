@@ -110,6 +110,8 @@ export interface BuildCtx {
   railCitiesAt?: (x: number, y: number) => number;
   /** a zone's route status, for the query tool (optional; undefined while the route check is off) */
   routeAt?: (x: number, y: number) => QueryInfo['route'];
+  /** can a zone's trips be made by bike (optional) */
+  bikeAt?: (x: number, y: number) => boolean;
 }
 
 /** How many custom-layer buildings of `kind` stand in p's plots. */
@@ -207,6 +209,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
     if (zoneKindQ) info.zoneKind = zoneKindQ;
     const route = ctx.routeAt?.(x, y);
     if (route) info.route = route;
+    if (route === 'ok' && ctx.bikeAt?.(x, y)) info.routeByBike = true;
   }
   return info;
 }

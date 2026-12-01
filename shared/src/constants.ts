@@ -72,6 +72,13 @@ export const TAX_MULT = 0.1; // multiplier on the SimCity tax formula
 // Yearly maintenance (charged monthly), SimCity-style: infrastructure costs money to keep.
 export const UPKEEP_ROAD = 1; // per road tile per year
 export const UPKEEP_RAIL = 2; // per rail tile per year
+export const UPKEEP_BIKE_LANE = 3; // per road tile with bike lanes per year, instead of UPKEEP_ROAD
+/** Bike trips (sim.ts tripChance): a zone whose route to jobs or homes runs on roads with bike lanes for at most
+ *  BIKE_TRIP_MAX tiles sends BIKE_SHARE of its trips by bike (less in rain, snow or cold: bikeWeather), off the road. */
+export const BIKE_TRIP_MAX = 20;
+export const BIKE_SHARE = 0.75;
+/** Lots with a road with bike lanes this close (tiles from the lot's centre, a square) gain a step of land value. */
+export const BIKE_LAND_VALUE_RANGE = 3;
 export const UPKEEP_STATION = 100; // fire or police station per year
 export const UPKEEP_COAL = 150; // per plant per year
 export const UPKEEP_NUCLEAR = 300;

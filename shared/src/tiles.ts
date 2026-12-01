@@ -22,7 +22,7 @@ export const ALLBITS = 0x3f << FLAG_SHIFT;
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1056; // Micropolis' 1024, then two rows of 16 from PARKBASE (parks, burnt woods)
+export const ART_KINDS = 1488; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE)
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -230,6 +230,34 @@ export const PARK_SPECIALBASE = PARKBASE + PARK_PLAIN.length;
 export const BURNTBASE = 1041;
 export const LASTBURNT = 1044;
 export const isBurntKind = (id: number): boolean => id >= BURNTBASE && id <= LASTBURNT;
+// ---- roads with bike lanes (GlobalCity) ----
+// The road kinds again (ROADBASE..LASTROAD in the same order: the 16 pieces, then 4 frames of light and 4 of heavy
+// traffic), drawn with bike lanes (art/prototype/roads/bikelanes.py), in three road sets: green, orange for cities
+// that started in the Netherlands and blue for cities that started in Japan. To the game they are roads like any other (isRoad, pieces, traffic); only the
+// sim's bike trips, upkeep and land value tell them apart (isBikeRoad). Bridges (pieces 0-1) never get bike lanes.
+export const ROAD_KINDS = LASTROAD - ROADBASE + 1; // 143
+export const BIKE_GREEN_BASE = 1056;
+export const BIKE_ORANGE_BASE = 1200;
+export const BIKE_BLUE_BASE = 1344;
+/** A road set: 0 plain roads, 1 green bike lanes, 2 orange (the Netherlands), 3 blue (Japan). */
+export type RoadSet = 0 | 1 | 2 | 3;
+export const ROAD_SET_BASE: readonly number[] = [ROADBASE, BIKE_GREEN_BASE, BIKE_ORANGE_BASE, BIKE_BLUE_BASE];
+/** The road set kind `id` belongs to, or -1 for anything that isn't a road. */
+export const roadSetOf = (id: number): RoadSet | -1 => {
+  if (id >= ROADBASE && id <= LASTROAD) return 0;
+  if (id < BIKE_GREEN_BASE || id >= BIKE_BLUE_BASE + ROAD_KINDS) return -1;
+  for (let s = 1; s <= 3; s++) if (id >= ROAD_SET_BASE[s] && id < ROAD_SET_BASE[s] + ROAD_KINDS) return s as RoadSet;
+  return -1;
+};
+/** A road kind of any set as the plain road kind it mirrors (anything else unchanged). */
+export const plainRoadId = (id: number): number => {
+  const s = roadSetOf(id);
+  return s > 0 ? id - ROAD_SET_BASE[s] + ROADBASE : id;
+};
+/** Plain road kind `plain` in road set `set`. */
+export const inRoadSet = (plain: number, set: RoadSet): number => plain - ROADBASE + ROAD_SET_BASE[set];
+/** A road with bike lanes (any colour). */
+export const isBikeRoad = (v: number): boolean => roadSetOf(v & LOMASK) > 0;
 /** One of the park tiles above (their lamps light at night without power: parks aren't wired). */
 export const isParkKind = (id: number): boolean => id >= PARKBASE && id <= LASTPARK;
 /** What Query calls each park tile. */
@@ -359,17 +387,15 @@ export const isRubble = (v: number): boolean => {
   const t = v & LOMASK;
   return (t >= RUBBLE && t <= LASTRUBBLE) || (t >= BURNTBASE && t <= LASTBURNT);
 };
-export const isRoad = (v: number): boolean => {
-  const t = v & LOMASK;
-  return t >= ROADBASE && t <= LASTROAD;
-};
+export const isRoad = (v: number): boolean => roadSetOf(v & LOMASK) >= 0; // bike lanes too (ROAD_SET_BASE)
 export const isRail = (v: number): boolean => {
   const t = v & LOMASK;
   return (t >= RAIL_LOW && t <= RAIL_HIGH) || t === RAILHPOWERV || t === RAILVPOWERH;
 };
 export const isWire = (v: number): boolean => {
   const t = v & LOMASK;
-  return (t >= POWER_LOW && t <= POWER_HIGH) || t === HROADPOWER || t === VROADPOWER || (t >= UWPOWER_NE && t <= UWPOWER_NW);
+  const r = plainRoadId(t); // a road/wire crossing with bike lanes too
+  return (t >= POWER_LOW && t <= POWER_HIGH) || r === HROADPOWER || r === VROADPOWER || (t >= UWPOWER_NE && t <= UWPOWER_NW);
 };
 export const isZoneCenter = (v: number): boolean => (v & ZONEBIT) !== 0;
 export const isPowered = (v: number): boolean => (v & PWRBIT) !== 0;

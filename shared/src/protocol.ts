@@ -230,6 +230,8 @@ export interface QueryInfo {
   research?: { funding: number; perHour: number; costPerYear: number };
   /** a zone, while the route check is on (server ROUTE_CHECK): whether its people can get to jobs or customers */
   route?: 'ok' | 'noRoad' | 'noJobs' | 'noHomes';
+  /** that route can be made by bike: along roads with bike lanes, BIKE_TRIP_MAX tiles or less */
+  routeByBike?: boolean;
 }
 
 // ---------- client -> server (JSON) ----------
