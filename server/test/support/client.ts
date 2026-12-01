@@ -77,6 +77,7 @@ export interface TestConfig {
   regrowP: number;
   monumentMinPop: number;
   disasterEveryMs: number;
+  researchSpeed: number;
 }
 
 /** Send one dev message on a socket of its own (no 'hello') and wait for its reply. */
