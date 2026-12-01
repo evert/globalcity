@@ -1,0 +1,36 @@
+// The hidden City history dialog: every city's population once a game month, any city on request, and the list of
+// cities to pick from.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
+import { at } from './support/fixture.ts';
+
+describe('city history', () => {
+  let a: TestClient, b: TestClient;
+  beforeAll(async () => {
+    await resetServer();
+    a = await TestClient.connect('Chronicler');
+    b = await TestClient.connect('Neighbour');
+    const s = await settle(a, [at('inland'), at('east')], 6, 6);
+    expect((await a.build('residential', s.x + 2, s.y + 2)).ok).toBe(true);
+    await settle(b, [at('east'), at('inland')], 6, 6);
+  });
+  afterAll(closeAll);
+
+  it("records a point a month, and shows another mayor's city with the list of cities", async () => {
+    await sleep(ticks(2 * 30 + 2)); // two game months
+    b.cityHistory = null;
+    b.send({ t: 'cityHistory', id: a.welcome!.player.id, list: true });
+    const m = await waitFor(() => b.cityHistory, 'cityHistory');
+    expect(m.city?.id).toBe(a.welcome!.player.id);
+    const h = m.city!.history;
+    expect(h.length, 'two monthly points and now').toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < h.length; i++) expect(h[i][0]).toBeGreaterThan(h[i - 1][0]);
+    expect(m.cities!.map((c) => c.id)).toEqual(expect.arrayContaining([a.welcome!.player.id, b.welcome!.player.id]));
+    // without an id: my own city, and no list
+    b.cityHistory = null;
+    b.send({ t: 'cityHistory' });
+    const mine = await waitFor(() => b.cityHistory, 'cityHistory');
+    expect(mine.city?.id).toBe(b.welcome!.player.id);
+    expect(mine.cities).toBeUndefined();
+  });
+});

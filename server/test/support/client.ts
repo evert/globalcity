@@ -173,6 +173,7 @@ export class TestClient {
   santa: { trees: SantaTree[]; now: number }[] = [];
   leaderboard: Extract<ServerMsg, { t: 'leaderboard' }> | null = null;
   worldStats: Extract<ServerMsg, { t: 'worldStats' }>['stats'] | null = null;
+  cityHistory: Extract<ServerMsg, { t: 'cityHistory' }> | null = null;
   time: Extract<ServerMsg, { t: 'time' }> | null = null;
   /** every JSON message, in order */
   log: ServerMsg[] = [];
@@ -270,6 +271,9 @@ export class TestClient {
         break;
       case 'leaderboard':
         this.leaderboard = m;
+        break;
+      case 'cityHistory':
+        this.cityHistory = m;
         break;
       case 'worldStats':
         this.worldStats = m.stats;

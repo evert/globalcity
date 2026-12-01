@@ -1,5 +1,5 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
-import type { BudgetYear, ClaimInfo, Demand, LeaderboardEntry, MonumentEntry, QueryInfo, ToolId } from '@globalcity/shared';
+import type { BudgetYear, ClaimInfo, Demand, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import {
   budgetTotals,
@@ -61,7 +61,7 @@ import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
-import { populationChart, warmingChart } from './chart.ts';
+import { populationChart, warmingChart, cityPopulationChart } from './chart.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -310,6 +310,7 @@ export class UI {
     this.buildMilestones();
     this.buildResearch();
     this.buildTime();
+    this.buildCityHistory();
     draggableDialogs(this.root); // move them by their title on a desktop
     this.buildOverlayBar();
     this.buildLifeline();
@@ -1884,6 +1885,83 @@ export class UI {
     );
     this.root.append(this.research);
   }
+  // ---------- city history (hidden: Alt+P) ----------
+  // A city's population over time, any city: pick one from the list, or click a city with the Query tool while
+  // the dialog is open. Not in any menu.
+  private historyPanel!: HTMLElement;
+  private historyBody!: HTMLElement;
+  private historyPick!: HTMLInputElement;
+  private historyList!: HTMLDataListElement;
+  /** list label -> mayor id, from the last city list */
+  private historyIds = new Map<string, string>();
+  private buildCityHistory(): void {
+    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    close.onclick = () => this.hide(this.historyPanel);
+    this.historyList = el('datalist', { id: 'historyCities' });
+    this.historyPick = el('input', {
+      type: 'search',
+      class: 'ch-pick',
+      list: 'historyCities',
+      placeholder: 'Find a city…',
+      'aria-label': 'City',
+    }) as HTMLInputElement;
+    this.historyPick.onchange = () => {
+      const id = this.historyIds.get(this.historyPick.value);
+      if (id) this.net.send({ t: 'cityHistory', id });
+    };
+    this.historyBody = el('div', { class: 'ch-body' });
+    this.historyPanel = el(
+      'div',
+      { id: 'historyPanel', class: 'panel card hidden' },
+      close,
+      el('h2', { text: '📈 City history' }),
+      this.historyPick,
+      this.historyList,
+      this.historyBody,
+      el('p', { class: 'muted ch-hint', text: 'Or click a city with the Query tool. One point a game month.' }),
+    );
+    this.root.append(this.historyPanel);
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyP' || !e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      this.toggleCityHistory();
+    });
+  }
+  toggleCityHistory(): void {
+    if (!this.historyPanel.classList.contains('hidden')) {
+      this.hide(this.historyPanel);
+      return;
+    }
+    this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
+    this.historyPanel.classList.remove('hidden');
+    this.net.send({ t: 'cityHistory', list: true });
+  }
+  /** A 'cityHistory' answer: the city's graph (and the list of cities, when sent). */
+  showCityHistory(msg: Extract<ServerMsg, { t: 'cityHistory' }>): void {
+    if (msg.cities) {
+      this.historyIds.clear();
+      const opts = msg.cities.map((c) => {
+        const label = `${c.cityName || '(unnamed)'} — ${c.mayor} (${fmtCompact(c.population)})`;
+        this.historyIds.set(label, c.id);
+        return el('option', { value: label });
+      });
+      this.historyList.replaceChildren(...opts);
+    }
+    const c = msg.city;
+    if (!c) {
+      this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'No city yet: pick one from the list.' }));
+      return;
+    }
+    const now = c.history[c.history.length - 1]?.[1] ?? 0;
+    const head = el(
+      'div',
+      { class: 'ch-head' },
+      el('strong', { text: c.cityName || '(unnamed)' }),
+      el('span', { class: 'muted', text: ` — ${c.mayor} · ${now.toLocaleString('en-US')} people` }),
+    );
+    this.historyBody.replaceChildren(head, cityPopulationChart(c.history, c.cityName || 'This city', fmtCompact));
+  }
+
   // ---------- how time works (the date in the top bar) ----------
   private buildTime(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
@@ -2673,6 +2751,8 @@ export class UI {
 
   showQuery(info: QueryInfo): void {
     this.queryPending = false;
+    // the City history dialog follows the Query tool to the city clicked
+    if (info.owner && !this.historyPanel.classList.contains('hidden')) this.net.send({ t: 'cityHistory', id: info.owner.id });
     // a university opens the research panel, with that university (and its funding) on top
     if (info.research) {
       this.hideQuery();
