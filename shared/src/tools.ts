@@ -67,8 +67,9 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   query: { id: 'query', name: 'Query', cost: 0, size: 1, hotkey: 'q', icon: T.FOUNTAIN },
   bulldozer: { id: 'bulldozer', name: 'Bulldozer', cost: 1, size: 1, hotkey: 'b', icon: T.RUBBLE },
   road: { id: 'road', name: 'Road', cost: 10, size: 1, hotkey: 'r', icon: T.ROADS },
-  // Paints bike lanes on a road (or lays a road with them, the road's cost on top): green, orange in the Netherlands
-  bikelane: { id: 'bikelane', name: 'Bike lanes', cost: 25, size: 1, hotkey: '7', icon: T.BIKE_GREEN_BASE + (T.ROADS - T.ROADBASE) },
+  // Paints bike lanes on a road, or lays a road with them (the road's cost on top): green, orange in most of Europe,
+  // blue in Japan (bikelanes.ts)
+  bikelane: { id: 'bikelane', name: 'Road with bike lanes', cost: 25, size: 1, hotkey: '7', icon: T.BIKE_GREEN_BASE + (T.ROADS - T.ROADBASE) },
   rail: { id: 'rail', name: 'Rail', cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
   wire: { id: 'wire', name: 'Power line', cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
   park: { id: 'park', name: 'Park', cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
@@ -253,13 +254,14 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   },
   school: { name: 'Elementary school', tool: 'school', pop: 50_000, centres: [T.SCHOOL], benefits: ['Lots within 8 tiles gain land value', 'Needs power'] },
   bikelane: {
-    name: 'Bike lanes',
-    lower: 'bike lanes',
+    name: 'Road with bike lanes',
+    lower: 'road with bike lanes',
     tool: 'bikelane',
     pop: 65_000,
     centres: [],
     benefits: [
-      `Paint them on roads: people whose trip to work or home runs on bike lanes for ${BIKE_TRIP_MAX} tiles or less mostly cycle (fewer in rain, snow and cold), off the roads`,
+      'Lay it new, or paint the lanes on a road you have',
+      `People whose trip to work or home runs on bike lanes for ${BIKE_TRIP_MAX} tiles or less mostly cycle (fewer in rain, snow and cold), off the roads`,
       `Lots within ${BIKE_LAND_VALUE_RANGE} tiles gain land value`,
       `$${gameYearAmount(UPKEEP_BIKE_LANE).toLocaleString('en-US')} a year per tile to keep up, instead of a road's $${gameYearAmount(UPKEEP_ROAD).toLocaleString('en-US')}`,
     ],

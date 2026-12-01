@@ -72,7 +72,8 @@ const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).t
 type WorldTab = 'stats' | 'top' | 'monuments';
 
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
-const TOOL_GROUPS: { id: string; name: string; members: ToolId[] }[] = [
+const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
+  { id: 'roads', name: 'Roads', members: ['road', 'bikelane'], unit: 'roads' },
   { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar'] },
   { id: 'education', name: 'Education', members: ['school', 'university', 'observatory'] },
   { id: 'ports', name: 'Ports', members: ['seaport', 'airport'] },
@@ -656,7 +657,7 @@ export class UI {
       const active = g.def.members.includes(tool);
       g.head.classList.toggle('selected', active);
       g.label.textContent = active ? TOOLS[cur].name : g.def.name;
-      g.cost.textContent = active ? priceLabel(cur) : `${visible.length} buildings`;
+      g.cost.textContent = active ? priceLabel(cur) : `${visible.length} ${g.def.unit ?? 'buildings'}`;
       g.head.title = `${g.def.name}: ${visible.map((id) => `${TOOLS[id].name} (${TOOLS[id].hotkey.toUpperCase()})${this.toolUnlocked(id) ? '' : ', locked'}`).join(', ')}`;
       if (g.shown !== cur) {
         g.shown = cur;
