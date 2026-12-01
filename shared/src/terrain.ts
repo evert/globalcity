@@ -35,6 +35,13 @@ export const baseIsWater = (b: number): boolean => (b & BASE_WATER) !== 0;
 export const baseIsFrozen = (b: number): boolean => (b & (BASE_WATER | BASE_FROZEN)) === (BASE_WATER | BASE_FROZEN);
 export const baseIsForest = (b: number): boolean => (b & (BASE_WATER | BASE_TREES)) === BASE_TREES;
 
+/** The base.bin layout of version 1 worlds (the `main` branch's data/world, base.json without a version): a byte
+ *  per tile, 0 water, 1 land, 2 forest. */
+export const BASE_V1_WATER = 0,
+  BASE_V1_FOREST = 2;
+/** A version 1 base.bin byte in today's layout: water, forest or land, all temperate (v1 worlds have no biomes). */
+export const fromBaseV1 = (b: number): number => (b === BASE_V1_WATER ? BASE_WATER : b === BASE_V1_FOREST ? BASE_TREES : 0);
+
 // ---- seasonal ice (ice.bin, docs/world-format.md) ----
 /** ice.bin holds one 12-bit month mask per ICE_BLOCK x ICE_BLOCK tiles: bit m set = the water there is frozen in
  *  month m (0 = January). The game freezes and thaws water with the real month; base.bin's frozen bit is then
