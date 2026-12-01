@@ -26,7 +26,11 @@ for k, name in enumerate(PARK_ART):
 # Burnt woods (BURNTBASE 1041-1044): art/prototype/terrain/burnt.py
 for k in range(4):
     ADDITIONS.append((1041 + k, 1, f'art/prototype/terrain/burnt_{k}.png'))
-ART_KINDS = 1056  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024 and two rows of parks)
+ART_KINDS = 1488  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes)
+# Roads with bike lanes (BIKE_GREEN_BASE 1056, BIKE_ORANGE_BASE 1200, BIKE_BLUE_BASE 1344): each a copy of the road kinds
+# 64..206 (art/prototype/roads/bikeroads.py writes them 16 a row, tile k = kind base + k)
+BIKE_SETS = [(1056, 'art/prototype/roads/bike_green.png'), (1200, 'art/prototype/roads/bike_orange.png'),
+             (1344, 'art/prototype/roads/bike_blue.png')]
 # OFFSHOREBASE (1001, 4x4) is added when art/prototype/utilities/offshore_wind.png exists.
 if os.path.exists(os.path.join(ROOT, 'art/prototype/utilities/offshore_wind.png')):
     ADDITIONS.append((1001, 4, 'art/prototype/utilities/offshore_wind.png'))
@@ -42,6 +46,12 @@ for base, size, src in ADDITIONS:
         dy, dx = divmod(k, size)
         tid = base + k
         sheet.paste(im.crop((dx * T, dy * T, dx * T + T, dy * T + T)), ((tid % COLS) * T, (tid // COLS) * T))
+for base, src in BIKE_SETS:
+    im = Image.open(os.path.join(ROOT, src)).convert('RGB')
+    for k in range(143):
+        tid = base + k
+        sheet.paste(im.crop(((k % 16) * T, (k // 16) * T, (k % 16) * T + T, (k // 16) * T + T)), ((tid % COLS) * T, (tid // COLS) * T))
+    count = max(count, base + 143)
 # Custom-building layer tiles (CUSTOMFILL 1017, CUSTOMCENTRE 1018): plain pavement; the client draws the
 # building image on top, so these only show if that image fails to load.
 from PIL import ImageDraw

@@ -212,7 +212,7 @@ export interface DrawnPresence {
 }
 
 /** Tools dragged across the map (and the query and bulldozer): the hover box doesn't run the build rules for them. */
-const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'rail', 'wire']);
+const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire']);
 
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;

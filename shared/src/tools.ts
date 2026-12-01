@@ -261,7 +261,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     benefits: [
       `Paint them on roads: people whose trip to work or home runs on bike lanes for ${BIKE_TRIP_MAX} tiles or less mostly cycle (fewer in rain, snow and cold), off the roads`,
       `Lots within ${BIKE_LAND_VALUE_RANGE} tiles gain land value`,
-      `$${gameYearAmount(UPKEEP_BIKE_LANE).toLocaleString("en-US")} a year per tile to keep up, instead of a road's $${gameYearAmount(UPKEEP_ROAD).toLocaleString("en-US")}`,
+      `$${gameYearAmount(UPKEEP_BIKE_LANE).toLocaleString('en-US')} a year per tile to keep up, instead of a road's $${gameYearAmount(UPKEEP_ROAD).toLocaleString('en-US')}`,
     ],
   },
   seaport: {

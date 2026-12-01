@@ -15,6 +15,7 @@ import {
   mathRandInt,
   type BuildBuilding,
   type BuildPlayer,
+  type RoadSet,
   type BuildRng,
   type BuildWorld,
   type BuildOpts,
@@ -210,6 +211,8 @@ export class Predictor {
       countCustom: (kind) => countCustomIn(world, mine(), kind),
       // research is the world's; before the server has said, don't predict a refusal it may not make
       sciencePool: state.science?.pool ?? Infinity,
+      // the colour of my bike lanes (old servers: green)
+      bikeSet: (state.stats?.bikeSet ?? 1) as RoadSet,
     };
   }
 }

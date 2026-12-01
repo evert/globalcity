@@ -122,6 +122,11 @@ export interface PlayerStats {
   policeStations: number; // powered police stations
   specials: { stadium: number; seaport: number; airport: number }; // powered, counted for demand boosts
   traffic: number; // 0..1 average road density in the city
+  /** share of the city's short trips on bike lanes made by bike right now (BIKE_SHARE in today's weather; absent from
+   *  old servers) */
+  bikeShare?: number;
+  /** the colour of the city's bike lanes (a road set: 1 green, 2 orange, 3 blue; absent from old servers) */
+  bikeSet?: number;
   /** shares of the city's road tiles drawn with traffic (light or heavy) and with heavy traffic: the panel's word and
    *  meter (absent from old servers) */
   trafficBusy?: number;

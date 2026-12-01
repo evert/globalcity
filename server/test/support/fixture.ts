@@ -83,8 +83,8 @@ const HAZARDS: { kind: Disaster; plots: [number, number, number, number] }[] = [
 /** Populated places, for city names: [name, x, y, population, country]. */
 const PLACES: [string, number, number, number, string][] = [
   ['Middleton', 4 * CHUNK + 32, 4 * CHUNK + 32, 500_000, 'Fixtureland'],
-  ['Farport', FAR_COAST + 12, 3 * CHUNK + 32, 300_000, 'Eastland'],
-  ['Eastbrook', 13 * CHUNK + 32, 4 * CHUNK + 32, 200_000, 'Eastland'],
+  ['Farport', FAR_COAST + 12, 3 * CHUNK + 32, 300_000, 'Netherlands'],
+  ['Eastbrook', 13 * CHUNK + 32, 4 * CHUNK + 32, 200_000, 'Netherlands'],
   ['Seaview', WEST_COAST + 8, 3 * CHUNK + 32, 120_000, 'Fixtureland'],
   ['Lakeside', 8 * CHUNK + 10, 4 * CHUNK + 30, 80_000, 'Fixtureland'],
   ['Southgate', 4 * CHUNK + 32, 6 * CHUNK + 32, 70_000, 'Fixtureland'],

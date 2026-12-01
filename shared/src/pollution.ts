@@ -22,8 +22,9 @@ export function pollutionSource(v: number): { strength: number; radius: number }
     }
     return null;
   }
-  if (id >= T.HTRFBASE && id <= T.LASTROAD) return { strength: 14, radius: 2 }; // heavy traffic
-  if (id >= T.LTRFBASE && id < T.HTRFBASE) return { strength: 6, radius: 1 }; // light traffic
+  const r = T.plainRoadId(id); // roads with bike lanes too
+  if (r >= T.HTRFBASE && r <= T.LASTROAD) return { strength: 14, radius: 2 }; // heavy traffic
+  if (r >= T.LTRFBASE && r < T.HTRFBASE) return { strength: 6, radius: 1 }; // light traffic
   return null;
 }
 

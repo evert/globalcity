@@ -49,6 +49,12 @@ export class Places {
    * dist - 0.5*log10(pop+1); if none in range, the nearest place; null if there are no places at all.
    */
   nearestName(x: number, y: number): string | null {
+    const pick = this.nearestPlace(x, y);
+    return pick && pick.name ? pick.name : null;
+  }
+
+  /** The place a city founded at tile (x, y) is named after (nearestName), with its country; null with no places. */
+  nearestPlace(x: number, y: number): Place | null {
     let best: Place | null = null,
       bestScore = Infinity;
     let nearest: Place | null = null,
@@ -68,7 +74,6 @@ export class Places {
         best = pl;
       }
     }
-    const pick = best ?? nearest;
-    return pick && pick.name ? pick.name : null;
+    return best ?? nearest;
   }
 }

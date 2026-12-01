@@ -15,6 +15,7 @@ import {
   isBikeRoad,
   BIKE_SHARE,
   BIKE_TRIP_MAX,
+  BIKE_LAND_VALUE_RANGE,
   UPKEEP_BIKE_LANE,
   bikeWeather,
   WORLD_H,
@@ -1249,6 +1250,7 @@ export class Sim {
     // the share of short trips on bike lanes made by bike, in today's weather
     this.bikeShare = BIKE_SHARE * (wx ? bikeWeather(wx) : 1);
     p.stats.bikeShare = round4(this.bikeShare);
+    p.stats.bikeSet = this.players.bikeSetOf(p);
     const c: CityCounters = {
       R: 0,
       C: 0,
@@ -1833,7 +1835,8 @@ export class Sim {
       }
     }
     let industry = false,
-      commerce = false;
+      commerce = false,
+      bikes = false;
     let pollution = 0;
     for (let dy = -12; dy <= 12; dy++) {
       const yy = y + dy;
@@ -1844,12 +1847,14 @@ export class Sim {
         const v = w.get(xx, yy);
         if (isIndZone(v)) industry = true;
         if (!commerce && Math.abs(dx) <= 8 && Math.abs(dy) <= 8 && isComZone(v)) commerce = true;
+        if (!bikes && Math.abs(dx) <= BIKE_LAND_VALUE_RANGE && Math.abs(dy) <= BIKE_LAND_VALUE_RANGE && isBikeRoad(v)) bikes = true;
         const src = pollutionSource(v);
         if (src) pollution += pollutionAt(src, Math.max(Math.abs(dx), Math.abs(dy)));
       }
     }
     if (!industry) value++;
     if (commerce) value++;
+    if (bikes) value++; // a road with bike lanes nearby
     if (pollution >= POLLUTION_HIGH) value--; // smog: coal plants, factories, heavy traffic, airports, seaports
     if (pollution >= POLLUTION_SEVERE) value--; // heavy smog, close to a coal plant
     if (this.schools.some((sc) => chebyshev(sc, x, y) <= SCHOOL_RANGE)) value++; // a powered school nearby

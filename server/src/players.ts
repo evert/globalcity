@@ -50,6 +50,8 @@ import {
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
   SCIENCE_MILESTONE,
+  bikeSetForCountry,
+  type RoadSet,
 } from '@globalcity/shared';
 import { World, validChunk } from './world.ts';
 import type { Places } from './places.ts';
@@ -427,6 +429,20 @@ export class Players {
   }
 
   /** Default city name for a city founded on chunk (cx,cy): nearest populated place, made unique. */
+  /** The colour of p's bike lanes (a road set): from the country of the place their first plot is named after
+   *  (shared bikeSetForCountry; green until they have a plot). Cached per first plot. */
+  bikeSetOf(p: PlayerRecord): RoadSet {
+    const first = p.chunks[0];
+    if (!first) return 1;
+    const cached = this.bikeSets.get(p.id);
+    if (cached?.chunk === first) return cached.set;
+    const c = parseChunkKey(first);
+    const set = bikeSetForCountry(this.places.nearestPlace(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2)?.country);
+    this.bikeSets.set(p.id, { chunk: first, set });
+    return set;
+  }
+  private readonly bikeSets = new Map<string, { chunk: string; set: RoadSet }>();
+
   defaultCityName(cx: number, cy: number, except?: PlayerRecord): string {
     const x = cx * CHUNK + CHUNK / 2,
       y = cy * CHUNK + CHUNK / 2;

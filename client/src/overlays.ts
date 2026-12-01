@@ -51,6 +51,9 @@ import {
   findRoute,
   routeZoneKind,
   type RouteResult,
+  isBikeRoad,
+  plainRoadId,
+  BIKE_LAND_VALUE_RANGE,
 } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 
@@ -131,7 +134,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#d4c63a', label: '' },
       { color: '#2ecc71', label: 'High' },
     ],
-    note: 'Parks, forest and water nearby raise value, and so do shops within 8 tiles and a school within 8. Industry within 12 tiles and smog lower it.',
+    note: `Parks, forest and water nearby raise value, and so do shops within 8 tiles, bike lanes within ${BIKE_LAND_VALUE_RANGE} and a school within 8. Industry within 12 tiles and smog lower it.`,
   },
   density: {
     name: 'Density',
@@ -315,7 +318,10 @@ export class OverlayLayer {
           } else if (this.policeCover.has(k)) put(i, BLUE);
           break;
         case 'traffic':
-          if (isRoad(v)) put(i, id >= HTRFBASE && id <= LASTROAD ? RED : id >= LTRFBASE && id < HTRFBASE ? YELLOW : GREEN);
+          if (isRoad(v)) {
+            const r = plainRoadId(id); // bike-lane roads too
+            put(i, r >= HTRFBASE && r <= LASTROAD ? RED : r >= LTRFBASE && r < HTRFBASE ? YELLOW : GREEN);
+          }
           break;
         case 'value':
           if (!isWater(v) && value) put(i, VALUE[value[i]]);
@@ -405,7 +411,8 @@ export class OverlayLayer {
 
   /**
    * Land value 0..3 for every tile of the plot at (bx, by), with the server's rules (sim.ts landValue):
-   * +1 park/forest/water within 3 tiles, +1 no industry within 12, +1 commerce within 8, +1 near a powered school
+   * +1 park/forest/water within 3 tiles, +1 no industry within 12, +1 commerce within 8, +1 bike lanes within 3
+   * (BIKE_LAND_VALUE_RANGE), +1 near a powered school
    * or Christmas tree, -1 for a high-crime
    * own city outside police cover. Box sums keep it to O(1) per tile.
    */
@@ -416,7 +423,8 @@ export class OverlayLayer {
       y0 = by - M;
     const nat = new Int32Array((W + 1) * (W + 1)),
       ind = new Int32Array((W + 1) * (W + 1)),
-      com = new Int32Array((W + 1) * (W + 1));
+      com = new Int32Array((W + 1) * (W + 1)),
+      bike = new Int32Array((W + 1) * (W + 1));
     for (let y = 0; y < W; y++)
       for (let x = 0; x < W; x++) {
         const v = this.get(x0 + x, y0 + y),
@@ -429,6 +437,7 @@ export class OverlayLayer {
         nat[o] = n + nat[up] + nat[left] - nat[diag];
         ind[o] = (isIndZone(v) ? 1 : 0) + ind[up] + ind[left] - ind[diag];
         com[o] = (isComZone(v) ? 1 : 0) + com[up] + com[left] - com[diag];
+        bike[o] = (isBikeRoad(v) ? 1 : 0) + bike[up] + bike[left] - bike[diag];
       }
     const box = (a: Int32Array, x: number, y: number, r: number) => {
       const xa = x - r,
@@ -449,6 +458,7 @@ export class OverlayLayer {
       if (box(nat, x, y, 3) > 0) val++;
       if (box(ind, x, y, 12) === 0) val++;
       if (box(com, x, y, 8) > 0) val++;
+      if (box(bike, x, y, BIKE_LAND_VALUE_RANGE) > 0) val++;
       const wx = bx + lx,
         wy = by + ly;
       if (smog[i] >= POLLUTION_HIGH) val--;

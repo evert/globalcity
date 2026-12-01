@@ -54,7 +54,7 @@ export function overviewClass(v: number): OvClass {
   if ((id >= T.WOODS2 && id <= T.WOODS5) || (id >= T.FOUNTAIN && id <= T.FOUNTAIN + 3) || (id >= T.PARKBASE && id <= T.LASTPARK)) return OvClass.Park;
   if (id >= T.WOODS_LOW && id <= T.WOODS_HIGH) return OvClass.Trees;
   if ((id >= T.RUBBLE && id <= T.LASTRUBBLE) || T.isBurntKind(id)) return OvClass.Rubble;
-  if (id >= T.HTRFBASE && id <= T.LASTROAD) return OvClass.Traffic;
+  if (T.plainRoadId(id) >= T.HTRFBASE && T.plainRoadId(id) <= T.LASTROAD) return OvClass.Traffic;
   if (T.isRoad(v)) return OvClass.Road;
   if (T.isRail(v)) return OvClass.Rail;
   if (T.isWire(v)) return OvClass.Wire;

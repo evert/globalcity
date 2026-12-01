@@ -56,7 +56,7 @@ export function tileClassColor(id: number): string {
   if (id >= T.FLOOD && id <= T.LASTFLOOD) return '#6fa8dc';
   if (id === T.RADTILE) return '#9c27b0';
   if (id >= T.FIRE && id <= T.LASTFIRE) return '#ff6f00';
-  if (id >= T.ROADBASE && id <= T.LASTROAD) return id >= T.HTRFBASE ? '#3a3a3a' : '#5b5b5b';
+  if (T.roadSetOf(id) >= 0) return T.plainRoadId(id) >= T.HTRFBASE ? '#3a3a3a' : '#5b5b5b'; // bike lanes too
   if (id >= T.POWER_LOW && id <= T.POWER_HIGH) return '#c9a227';
   if (id >= T.RAIL_LOW && id <= T.RAIL_HIGH) return '#4a4036';
   if (id >= T.RESBASE && id <= T.HOSPITALBASE - 1) return id >= T.HOUSE && id <= T.HHTHR ? '#8bc34a' : '#5aa849';
@@ -92,9 +92,9 @@ export function proceduralSheet(): SpriteSheet {
     // subtle inner shade so neighbouring tiles of the same class are distinguishable
     g.fillStyle = id % 2 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.06)';
     g.fillRect(x + 1, y + 1, TILE_PX - 2, TILE_PX - 2);
-    if (id >= T.ROADBASE && id <= T.LASTROAD) {
+    if (T.roadSetOf(id) >= 0) {
       g.fillStyle = '#d8d8a0';
-      const k = (id - T.ROADBASE) % 16;
+      const k = (T.plainRoadId(id) - T.ROADBASE) % 16;
       if (k === 2 || k === 0) g.fillRect(x + 2, y + 7, 12, 2);
       else if (k === 3 || k === 1) g.fillRect(x + 7, y + 2, 2, 12);
       else g.fillRect(x + 6, y + 6, 4, 4);

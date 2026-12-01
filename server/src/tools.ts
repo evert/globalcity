@@ -94,6 +94,8 @@ import {
   type BuildPlayer,
   type BuildResult,
   type BuildOpts,
+  isBikeRoad,
+  plainRoadId,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -141,6 +143,9 @@ function buildPlayer(ctx: BuildCtx, p: PlayerRecord): BuildPlayer {
     countCustom: (kind) => countCustom(world, p, kind),
     get sciencePool() {
       return players.science;
+    },
+    get bikeSet() {
+      return players.bikeSetOf(p);
     },
   };
 }
@@ -263,11 +268,13 @@ function terrainName(v: number, base: number): string {
   if (id === RADTILE) return 'Radioactive waste';
   if (id >= FIRE && id <= LASTFIRE) return 'Fire';
   if (id === HBRIDGE || id === VBRIDGE) return 'Bridge';
-  if (id === HROADPOWER || id === VROADPOWER) return 'Road with power line';
+  const bike = isBikeRoad(v) ? ' with bike lanes' : '';
+  const road = plainRoadId(id); // roads with bike lanes are named like the road they are
+  if (road === HROADPOWER || road === VROADPOWER) return `Road${bike} with power line`;
   if (id === HRAILROAD || id === VRAILROAD) return 'Rail crossing';
   if (id === RAILHPOWERV || id === RAILVPOWERH) return 'Rail with power line';
-  if (id >= LTRFBASE && id <= LASTROAD) return id >= HTRFBASE ? 'Road (heavy traffic)' : 'Road (light traffic)';
-  if (isRoad(v)) return 'Road';
+  if (road >= LTRFBASE && road <= LASTROAD) return road >= HTRFBASE ? `Road${bike} (heavy traffic)` : `Road${bike} (light traffic)`;
+  if (isRoad(v)) return `Road${bike}`;
   if (isUnderwaterWireId(id)) return 'Underwater power line';
   if (isWire(v)) return 'Power line';
   if (id === HRAIL || id === VRAIL) return 'Underwater rail';
