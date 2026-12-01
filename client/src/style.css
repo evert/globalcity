@@ -310,6 +310,16 @@ a {
   padding: 18px 20px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
+/* desktop: dialogs move by their title (draggable.ts) */
+@media (pointer: fine) and (min-width: 700px) {
+  .card h2 {
+    cursor: move;
+    user-select: none;
+  }
+  .card.dragging {
+    opacity: 0.92;
+  }
+}
 .card h2 {
   margin: 0 0 10px;
   font-size: 16px;

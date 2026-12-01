@@ -63,6 +63,7 @@ import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart } from './chart.ts';
 import type { AppState } from './state.ts';
+import { draggableDialogs } from './draggable.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
 const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).toFixed(1)} Gt` : `${Math.round(mt)} Mt`).replace(/^-/, '−');
@@ -309,6 +310,7 @@ export class UI {
     this.buildMilestones();
     this.buildResearch();
     this.buildTime();
+    draggableDialogs(this.root); // move them by their title on a desktop
     this.buildOverlayBar();
     this.buildLifeline();
     this.buildMonument();
