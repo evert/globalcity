@@ -61,7 +61,7 @@ import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
-import { populationChart, warmingChart, cityPopulationChart } from './chart.ts';
+import { populationChart, warmingChart, cityPopulationChart, cityFundsChart } from './chart.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -1942,14 +1942,24 @@ export class UI {
       this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'No city yet: pick one from the list.' }));
       return;
     }
-    const now = c.history[c.history.length - 1]?.[1] ?? 0;
+    const last = c.history[c.history.length - 1];
+    const name = c.cityName || '(unnamed)';
     const head = el(
       'div',
       { class: 'ch-head' },
-      el('strong', { text: c.cityName || '(unnamed)' }),
-      el('span', { class: 'muted', text: ` — ${c.mayor} · ${now.toLocaleString('en-US')} people` }),
+      el('strong', { text: name }),
+      el('span', { class: 'muted', text: ` — ${c.mayor} · ${(last?.[1] ?? 0).toLocaleString('en-US')} people · $${(last?.[2] ?? 0).toLocaleString('en-US')}` }),
     );
-    this.historyBody.replaceChildren(head, cityPopulationChart(c.history, c.cityName || 'This city', fmtCompact));
+    const pop = c.history.map(([t, p]): [number, number] => [t, p]);
+    const funds = c.history.map(([t, , f]): [number, number] => [t, f]);
+    const income = new Map(c.history.map(([t, , , i]) => [t, i]));
+    this.historyBody.replaceChildren(
+      head,
+      el('h3', { text: 'Population' }),
+      cityPopulationChart(pop, name, fmtCompact),
+      el('h3', { text: 'Funds' }),
+      cityFundsChart(funds, income, name),
+    );
   }
 
   // ---------- how time works (the date in the top bar) ----------
