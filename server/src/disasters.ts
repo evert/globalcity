@@ -34,6 +34,7 @@ import {
   chunkKey,
   parseChunkKey,
   type ActiveDisaster,
+  WILDFIRE_SURGE_MS,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -94,6 +95,8 @@ interface Run {
 
 export interface DisasterHooks {
   ignite(x: number, y: number): boolean;
+  /** a wildfire broke out in this city: its fires surge (spread faster, past fire stations) until `until` (ms) */
+  wildfire?(playerId: string, until: number): void;
   isFrozen(id: string): boolean;
   /** the real weather at a tile (heavy rain makes floods likelier), if the server has it */
   weatherAt?(x: number, y: number): { rate: number } | null;
@@ -269,6 +272,7 @@ export class Disasters {
         }
         if (!lit || at === null) return false;
         run.until = now + 30_000;
+        this.hooks.wildfire?.(p.id, now + WILDFIRE_SURGE_MS);
         break;
       }
       case Disaster.Blizzard: {

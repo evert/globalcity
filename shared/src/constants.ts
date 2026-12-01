@@ -193,6 +193,11 @@ export const FIRE_SPREAD_P = 1 / 16; // per burning tile, per burnable neighbour
 export const FIRE_BURNOUT_P = 1 / 6; // burning tile -> rubble, no station in range
 export const FIRE_BURNOUT_P_COVERED = 1 / 3; // ...with a powered fire station in range
 export const FIRE_STATION_RANGE = 12; // Chebyshev distance from the station centre
+/** A wildfire (the disaster) surges at first: for this long its city's fires spread WILDFIRE_SPREAD_P, burn out
+ *  only WILDFIRE_BURNOUT_P of the time, and fire stations can't hold them back; then the usual rules take over. */
+export const WILDFIRE_SURGE_MS = 60_000;
+export const WILDFIRE_SPREAD_P = 3 / 16;
+export const WILDFIRE_BURNOUT_P = 1 / 12;
 // The world clock never stops, so outbreaks are rare in real time (~1 per 40 real minutes for a 30-zone
 // city) and only happen while the owner is online (lastSeen within FIRE_OWNER_ONLINE_MS), so nobody
 // comes back to a city that burnt down while they slept.

@@ -26,6 +26,8 @@ import {
   fmtPower,
   POLICESTATION,
   FIRE_SPREAD_P,
+  WILDFIRE_SPREAD_P,
+  WILDFIRE_BURNOUT_P,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
   FIRE_STATION_RANGE,
@@ -379,6 +381,8 @@ export class Sim {
   private readonly fireToDirt = new Set<number>();
   /** tiles ignited since the last fire step: they burn for at least one full tick before spreading/burning out */
   private readonly freshFires = new Set<number>();
+  /** cities a wildfire broke out in: until when (ms) its fires surge (WILDFIRE_SURGE_MS) */
+  private readonly wildfireUntil = new Map<string, number>();
   /** players whose stats.fires was > 0 last tick */
   private readonly burning = new Set<string>();
   /** powered fire station centres (tile indices) collected during this tick's city steps */
@@ -467,6 +471,7 @@ export class Sim {
     this.weather = opts.weather ?? null;
     this.disasters = new Disasters(world, players, opts.hazards ?? new Uint8Array(CHUNKS_X * CHUNKS_Y), this.elevation, {
       ignite: (x, y) => this.ignite(x, y),
+      wildfire: (id, until) => this.wildfireUntil.set(id, until),
       isFrozen: (id) => this.frozen.has(id),
       weatherAt: (x, y) => this.weather?.at(x, y, WORLD_W, WORLD_H) ?? null,
     });
@@ -1565,6 +1570,8 @@ export class Sim {
       if (!unlockedOf(owner).includes('fire')) return; // nor into a city too small to have fire stations
       if (this.ignite(x, y)) countFor(x, y, 1);
     };
+    const now = Date.now();
+    for (const [id, until] of this.wildfireUntil) if (until <= now) this.wildfireUntil.delete(id);
     const work: { ci: ChunkIndex; fires: number[] }[] = [];
     for (const ci of this.fireChunks) {
       const { cx, cy } = chunkCoords(ci);
@@ -1582,12 +1589,16 @@ export class Sim {
       const { cx, cy } = chunkCoords(ci);
       const x0 = cx * CHUNK,
         y0 = cy * CHUNK;
-      // Powered fire stations close enough to cover any tile of this chunk.
-      const near = this.stations.filter((s) => {
-        const sx = s % WORLD_W,
-          sy = (s - sx) / WORLD_W;
-        return sx >= x0 - R && sx < x0 + CHUNK + R && sy >= y0 - R && sy < y0 + CHUNK + R;
-      });
+      // Powered fire stations close enough to cover any tile of this chunk; none while a wildfire surges there.
+      const owner = this.players.ownerOf(cx, cy);
+      const surging = !!owner && this.wildfireUntil.has(owner.id);
+      const near = surging
+        ? []
+        : this.stations.filter((s) => {
+            const sx = s % WORLD_W,
+              sy = (s - sx) / WORLD_W;
+            return sx >= x0 - R && sx < x0 + CHUNK + R && sy >= y0 - R && sy < y0 + CHUNK + R;
+          });
       let surviving = 0;
       for (const i of fires) {
         const x = i % WORLD_W,
@@ -1598,12 +1609,12 @@ export class Sim {
             sy = (s - sx) / WORLD_W;
           if (Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= R) cover++;
         }
-        const spreadP = cover >= 2 ? FIRE_SPREAD_P / 4 : cover === 1 ? FIRE_SPREAD_P / 2 : FIRE_SPREAD_P;
+        const spreadP = surging ? WILDFIRE_SPREAD_P : cover >= 2 ? FIRE_SPREAD_P / 4 : cover === 1 ? FIRE_SPREAD_P / 2 : FIRE_SPREAD_P;
         trySpread(x, y - 1, spreadP);
         trySpread(x + 1, y, spreadP);
         trySpread(x, y + 1, spreadP);
         trySpread(x - 1, y, spreadP);
-        if (chance(cover > 0 ? FIRE_BURNOUT_P_COVERED : FIRE_BURNOUT_P)) {
+        if (chance(surging ? WILDFIRE_BURNOUT_P : cover > 0 ? FIRE_BURNOUT_P_COVERED : FIRE_BURNOUT_P)) {
           const toDirt = this.fireToDirt.delete(i);
           this.world.set(x, y, toDirt ? DIRT : rubbleTile());
         } else {
