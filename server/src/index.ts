@@ -20,7 +20,10 @@
 //   NOTIFY_DB  world reset notification sign-ups (SQLite; default notify.db beside the save directory, so it
 //              survives the world reset)
 //   WEATHER    "off": no real weather (clouds, rain and snow from NOAA GFS, fetched hourly; see weather.ts)
+//   ENV_FILE   settings file (default .env at the repo root; see .env.example); empty: none. The shell's own
+//              variables win over the file's.
 
+import './env.ts'; // first: the .env file, before any module reads the settings
 import { loadSettings } from './settings.ts';
 import os from 'node:os';
 import path from 'node:path';

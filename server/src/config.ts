@@ -9,8 +9,8 @@
 //   MONUMENT_MIN_POP       population a city needs to become a monument (default MONUMENT_MIN_POP)
 //   DISASTER_EVERY_MS      a disaster strikes this often instead of the usual random gaps (0 = the usual)
 //   RESEARCH_SPEED         universities make this many times the science (default 1; a dev server can try 10)
-//   ROUTE_CHECK            "1": zones need a route to grow (sim.ts routeAccess): a road or rail touching them, and jobs
-//                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it; default off
+//   ROUTE_CHECK            on unless "0": zones need a route to grow (sim.ts routeAccess): a road or rail touching them, and jobs
+//                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
 import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH } from '@globalcity/shared';
 
@@ -47,7 +47,7 @@ export function configFromEnv(): Config {
     monumentMinPop: envNum('MONUMENT_MIN_POP', MONUMENT_MIN_POP),
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
     researchSpeed: envNum('RESEARCH_SPEED', 1),
-    routeCheck: process.env.ROUTE_CHECK === '1',
+    routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
   };
 }

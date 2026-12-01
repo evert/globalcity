@@ -58,9 +58,12 @@ Production: `npm run build && npm start` serves the built client and the WebSock
 endpoint from the same port (`PORT`, default 8787). The server is a single long-lived
 process with in-memory state, so run it on a VM or container, not on a serverless platform.
 
+Server settings can go in a `.env` file at the repo root: copy [.env.example](.env.example), which lists
+every one with its default. Variables set in the shell win over the file.
+
 Server environment variables: `PORT`, `HOST`, `DATA_DIR` (save directory relative to the repo
 root, default `data/save`), `WORLD_DIR` (the world to play on, default the generated Earth in
-`data/world-16384x8192`; see [docs/world-format.md](docs/world-format.md)), `TICK_MS` (game-month length,
+`data/world-16384x8192`; see [docs/world-format.md](docs/world-format.md)), `TICK_MS` (simulation step length,
 default 5000) and `DEV_HOOKS=1`, which is for tests only: it accepts non-protocol socket messages (start a
 fire, grant money, reset the server, change test settings, ...) and turns random fire outbreaks off.
 

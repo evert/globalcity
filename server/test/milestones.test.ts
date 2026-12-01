@@ -88,7 +88,9 @@ describe('milestones', () => {
     await build(R, 'coal', r.X + 1, r.Y + 1);
     for (let x = r.X + 4; x < r.X + 9; x++) await build(R, 'wire', x, r.Y + 1);
     await build(R, 'residential', r.X + 10, r.Y + 1);
-    for (let x = r.X; x < r.X + 14; x++) await build(R, 'rail', x, r.Y + 4); // rail along the zone, no road anywhere
+    // rail along the zone (touching it, for the route check) to shops at its end, no road anywhere
+    for (let x = r.X + 4; x < r.X + 16; x++) await build(R, 'rail', x, r.Y + 3);
+    await build(R, 'commercial', r.X + 14, r.Y + 1);
     let grew = false;
     for (let k = 0; k < 40 && !grew; k++) {
       R.send({ t: 'ping' });

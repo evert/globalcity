@@ -58,8 +58,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
     HOST: '127.0.0.1',
     WORLD_DIR: worldDir,
     WEATHER: 'off',
+    ENV_FILE: '', // never the developer's .env
   };
   for (const k of CONFIG_ENV) if (k !== 'HOST') delete env[k];
+  // the tests' towns predate the route check (their roads are near their zones, not touching): off unless a test
+  // turns it on (routecheck.test.ts)
+  env.ROUTE_CHECK = '0';
   const procs: ChildProcess[] = [];
   const servers = ports.map((port, i) => {
     // each server in a directory of its own: the notification database lives beside the save directory
