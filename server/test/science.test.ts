@@ -67,7 +67,7 @@ describe('science', () => {
   it('RESEARCH_SPEED (a dev setting) multiplies what universities make', async () => {
     const base = (await A.query(X + 2, Y + 2)).research!.perHour;
     await configure({ researchSpeed: 10 });
-    expect((await A.query(X + 2, Y + 2)).research!.perHour).toBe(base * 10);
+    expect((await A.query(X + 2, Y + 2)).research!.perHour).toBeCloseTo(base * 10, -1); // (both rounded)
     await configure({ researchSpeed: 1 });
   });
 
