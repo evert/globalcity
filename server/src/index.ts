@@ -25,7 +25,7 @@ import { loadSettings } from './settings.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { TICK_MS, DEFAULT_PORT, WORLD_W, WORLD_H, CHUNKS_X, CHUNKS_Y, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld } from '@globalcity/shared';
-import { bootWorld } from './world.ts';
+import { bootWorld, BASE_VERSION } from './world.ts';
 import { Players, seasonMonth } from './players.ts';
 import { Places } from './places.ts';
 import { Persist } from './persist.ts';
@@ -46,7 +46,7 @@ const MAP_REFRESH_MS = 10_000;
 const root = path.resolve(import.meta.dirname, '../..');
 const worldDir = path.resolve(root, process.env.WORLD_DIR || `data/world-${EARTH_W}x${EARTH_H}`);
 /** The world's description (base.json): its size, and generatedAt, which identifies it. */
-const worldInfo = ((): { w?: unknown; h?: unknown; generatedAt?: unknown } => {
+const worldInfo = ((): { w?: unknown; h?: unknown; version?: unknown; generatedAt?: unknown } => {
   try {
     return JSON.parse(fs.readFileSync(path.join(worldDir, 'base.json'), 'utf8'));
   } catch {
@@ -66,7 +66,11 @@ const tickMs = Number(process.env.TICK_MS) || TICK_MS;
 const devHooks = process.env.DEV_HOOKS === '1';
 
 const t0 = performance.now();
-const world = bootWorld(baseFile);
+// a base.json without a version is a version 1 world (the `main` branch's): bootWorld converts it
+const world = bootWorld(
+  baseFile,
+  typeof worldInfo.version === 'number' ? worldInfo.version : fs.existsSync(path.join(worldDir, 'base.json')) ? 1 : BASE_VERSION,
+);
 const places = new Places();
 places.load(placesFile);
 let players = new Players(world, places);

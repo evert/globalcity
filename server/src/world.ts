@@ -36,6 +36,7 @@ import {
   baseIsForest,
   lookAt,
   LOOK_SHIFT,
+  fromBaseV1,
 } from '@globalcity/shared';
 import { log, warn, timed } from './util.ts';
 
@@ -278,13 +279,19 @@ export class World {
 // Boot: base.bin -> tiles, then Micropolis-style shoreline and tree smoothing.
 // ---------------------------------------------------------------------------
 
-export function loadBaseOrFallback(file: string): Uint8Array {
+export function loadBaseOrFallback(file: string, version = BASE_VERSION): Uint8Array {
   if (fs.existsSync(file)) {
     const buf = fs.readFileSync(file);
     if (buf.length !== WORLD_W * WORLD_H)
       throw new Error(`${file} has ${buf.length} bytes, expected ${WORLD_W * WORLD_H}: regenerate it with \`npm run gen:world\``);
     log(`Loaded base world ${file} (${(buf.length / 1e6).toFixed(1)} MB)`);
-    return new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
+    const base = new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
+    if (version === 1) {
+      // the `main` branch's world (water, land or forest a tile): converted as it loads, all of it temperate
+      for (let i = 0; i < base.length; i++) base[i] = fromBaseV1(base[i]);
+      log(`${file} is a version 1 world (no biomes): converted, all temperate`);
+    }
+    return base;
   } else {
     warn(`${file} not found. Run \`npm run gen:world\` to build the Earth map. Using a tiny deterministic noise world for now.`);
   }
@@ -405,9 +412,12 @@ export function smoothTrees(world: World): void {
   }
 }
 
-export function bootWorld(baseFile: string): World {
+/** The base.bin layout this server reads (base.json "version"; a world without one is version 1, converted on load). */
+export const BASE_VERSION = 2;
+
+export function bootWorld(baseFile: string, version = BASE_VERSION): World {
   const world = new World();
-  const base = loadBaseOrFallback(baseFile);
+  const base = loadBaseOrFallback(baseFile, version);
   timed('Base -> tiles', () => buildFromBase(world, base));
   timed('Shoreline smoothing', () => smoothRivers(world));
   timed('Tree smoothing', () => smoothTrees(world));
