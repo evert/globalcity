@@ -8,6 +8,7 @@
 //   REGROW_MS, REGROW_P    how often rubble may turn back into landscape, and the chance per tile (defaults REGROW_MS, REGROW_P)
 //   MONUMENT_MIN_POP       population a city needs to become a monument (default MONUMENT_MIN_POP)
 //   DISASTER_EVERY_MS      a disaster strikes this often instead of the usual random gaps (0 = the usual)
+//   RESEARCH_SPEED         universities make this many times the science (default 1; a dev server can try 10)
 import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP } from '@globalcity/shared';
 
 export interface Config {
@@ -20,6 +21,7 @@ export interface Config {
   regrowP: number;
   monumentMinPop: number;
   disasterEveryMs: number;
+  researchSpeed: number;
 }
 
 const envMonth = (): number | null => {
@@ -39,6 +41,7 @@ export function configFromEnv(): Config {
     regrowP: envNum('REGROW_P', REGROW_P),
     monumentMinPop: envNum('MONUMENT_MIN_POP', MONUMENT_MIN_POP),
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
+    researchSpeed: envNum('RESEARCH_SPEED', 1),
   };
 }
 

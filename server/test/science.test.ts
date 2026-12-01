@@ -64,6 +64,13 @@ describe('science', () => {
     expect(A.stats!.budget!.current.research, 'research is its own budget line').toBeGreaterThan(0);
   });
 
+  it('RESEARCH_SPEED (a dev setting) multiplies what universities make', async () => {
+    const base = (await A.query(X + 2, Y + 2)).research!.perHour;
+    await configure({ researchSpeed: 10 });
+    expect((await A.query(X + 2, Y + 2)).research!.perHour).toBe(base * 10);
+    await configure({ researchSpeed: 1 });
+  });
+
   it("keeps researching while its mayor is away (a frozen city's university still works for the world)", async () => {
     await configure({ cityFreezeMs: 1 }); // every city freezes as soon as its mayor is gone
     const id = A.id,

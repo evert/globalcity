@@ -1,6 +1,7 @@
 // Applying build tools (the 'build' client message). The rules themselves are shared (shared/src/build.ts) so
 // the client can predict a build; this adapts the world and the player record to them and books the cost.
 
+import { config } from './config.ts';
 import {
   type ToolId,
   type QueryInfo,
@@ -194,7 +195,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
     const funding = custom.funding ?? 1;
     info.research = {
       funding,
-      perHour: powered ? Math.round(scienceAt(funding) * (3_600_000 / TICK_MS)) : 0,
+      perHour: powered ? Math.round(scienceAt(funding) * config.researchSpeed * (3_600_000 / TICK_MS)) : 0,
       costPerYear: gameYearAmount(RESEARCH_COST * funding),
     };
   }

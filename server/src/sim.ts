@@ -737,7 +737,7 @@ export class Sim {
       if (b.kind !== 'university') continue;
       const owner = this.players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
       if (!owner || owner.monument || !this.frozen.has(owner.id) || !(this.world.get(b.x + 1, b.y + 1) & PWRBIT)) continue;
-      const s = scienceAt(b.funding ?? 1);
+      const s = scienceAt(b.funding ?? 1) * config.researchSpeed;
       if (s > 0) this.creditScience(owner, s);
     }
     for (const id of idleChanged) {
@@ -1313,7 +1313,7 @@ export class Sim {
             this.nextUniversities.push(i);
             this.nextUniCities.add(p.id);
             // research: into the world's pool, credited to this mayor
-            const s = scienceAt(funding);
+            const s = scienceAt(funding) * config.researchSpeed;
             if (s > 0) this.creditScience(p, s);
           }
         }
