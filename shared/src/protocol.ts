@@ -155,6 +155,13 @@ export interface PlayerStats {
  */
 /** The kinds of power plant (stats.powerSources). */
 export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar';
+export const POWER_KINDS: readonly PowerSourceKind[] = ['coal', 'nuclear', 'wind', 'offshore', 'solar'];
+/** A city's power in one game month (history): what its zones used and what each kind of plant made, MW. */
+export interface PowerMonth {
+  t: number;
+  used: number;
+  made: Partial<Record<PowerSourceKind, number>>;
+}
 
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
 export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
@@ -330,6 +337,8 @@ export type ServerMsg =
         /** the completed game years in the city's books (budgetHistory), oldest first: [the year's end (year + 1),
          *  funds then (worked back from today's funds through the books: about right), the year's net] */
         years: [number, number, number][];
+        /** power by month, oldest first, now last (absent from old servers) */
+        power?: PowerMonth[];
       };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];

@@ -1,14 +1,16 @@
 // History: what cities did over time, for graphs, in an SQLite database in the save directory (<save>/history.db):
 // it only grows, and keeping it out of state.json keeps every save as small as the world is now.
 //
-//   city_month  a row per city per game month: population, funds and the month's income (frozen cities: 0)
+//   city_month  a row per city per game month: population, funds, the month's income (frozen cities: 0), and the power
+//               its plants made and its zones used, and what each kind of plant made (MW; null in rows from before
+//               they were kept)
 //   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
 //               each, added as lines are) and the funds at the year's end. The years a save's state.json still
 //               holds (budgetHistory, from before this) are carried over at boot (importBudgets).
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
-import { INCOME_LINES, EXPENSE_LINES, type BudgetYear, type MoneyLine } from '@globalcity/shared';
+import { INCOME_LINES, EXPENSE_LINES, POWER_KINDS, type BudgetYear, type MoneyLine, type PowerSourceKind, type PowerMonth } from '@globalcity/shared';
 import type { PlayerRecord } from './players.ts';
 
 const LINES: readonly MoneyLine[] = [...INCOME_LINES, ...EXPENSE_LINES];
@@ -36,6 +38,7 @@ export class History {
   private readonly db: DatabaseSync;
   private readonly insert: StatementSync;
   private readonly select: StatementSync;
+  private readonly selectPower: StatementSync;
   private readonly insertYear: StatementSync;
   private readonly selectYears: StatementSync;
 
@@ -54,8 +57,15 @@ export class History {
         PRIMARY KEY (mayor, t)
       ) WITHOUT ROWID;
     `);
-    this.insert = this.db.prepare('INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income) VALUES (?, ?, ?, ?, ?)');
+    const monthCols = new Set((this.db.prepare('PRAGMA table_info(city_month)').all() as { name: string }[]).map((c) => c.name));
+    for (const k of ['supply', 'demand', ...POWER_KINDS]) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} INTEGER`);
+    this.insert = this.db.prepare(
+      `INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income, supply, demand, ${POWER_KINDS.join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ${POWER_KINDS.map(() => '?').join(', ')})`,
+    );
     this.select = this.db.prepare('SELECT t, population, funds, income FROM city_month WHERE mayor = ? ORDER BY t');
+    this.selectPower = this.db.prepare(
+      `SELECT t, demand, ${POWER_KINDS.join(', ')} FROM city_month WHERE mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL ORDER BY t`,
+    );
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS city_year (mayor TEXT NOT NULL, year INTEGER NOT NULL, funds INTEGER NOT NULL, PRIMARY KEY (mayor, year)) WITHOUT ROWID',
     );
@@ -99,10 +109,24 @@ export class History {
   }
 
   /** Every city's month `t`, in one transaction. */
-  recordMonth(t: number, rows: { mayor: string; population: number; funds: number; income: number }[]): void {
+  recordMonth(
+    t: number,
+    rows: {
+      mayor: string;
+      population: number;
+      funds: number;
+      income: number;
+      supply: number;
+      demand: number;
+      sources: readonly { kind: PowerSourceKind; mw: number }[];
+    }[],
+  ): void {
     this.db.exec('BEGIN');
     try {
-      for (const r of rows) this.insert.run(r.mayor, t, Math.round(r.population), Math.round(r.funds), Math.round(r.income));
+      for (const r of rows) {
+        const made = POWER_KINDS.map((k) => Math.round(r.sources.find((x) => x.kind === k)?.mw ?? 0));
+        this.insert.run(r.mayor, t, Math.round(r.population), Math.round(r.funds), Math.round(r.income), Math.round(r.supply), Math.round(r.demand), ...made);
+      }
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');
@@ -113,6 +137,15 @@ export class History {
   /** A city's months, oldest first. */
   city(mayor: string): CityMonth[] {
     return (this.select.all(mayor) as { t: number; population: number; funds: number; income: number }[]).map((r) => [r.t, r.population, r.funds, r.income]);
+  }
+
+  /** A city's power over the months it was kept, oldest first: what its zones used and what each kind of plant made. */
+  power(mayor: string): PowerMonth[] {
+    return (this.selectPower.all(mayor) as Record<string, number>[]).map((r) => ({
+      t: r.t,
+      used: r.demand,
+      made: Object.fromEntries(POWER_KINDS.filter((k) => r[k] > 0).map((k) => [k, r[k]])),
+    }));
   }
 
   /** Forget everything (devReset). */

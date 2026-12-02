@@ -803,7 +803,15 @@ export class Sim {
       const rows = [];
       for (const p of this.players.players.values())
         if (p.chunks.length > 0)
-          rows.push({ mayor: p.id, population: p.stats.population, funds: p.funds, income: this.frozen.has(p.id) ? 0 : p.stats.lastIncome });
+          rows.push({
+            mayor: p.id,
+            population: p.stats.population,
+            funds: p.funds,
+            income: this.frozen.has(p.id) ? 0 : p.stats.lastIncome,
+            supply: p.stats.powerSupply,
+            demand: p.stats.powerDemand,
+            sources: p.stats.powerSources ?? [],
+          });
       this.history.recordMonth(t.year + t.month / 12, rows);
     }
     // The budget in the stats, for every unfrozen city with land (a city with only roads doesn't run cityStep yet).

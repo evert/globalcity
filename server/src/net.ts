@@ -968,7 +968,10 @@ export class Net {
       const last = months[months.length - 1];
       // and now, unless the last month is now (income so far this month)
       if (!last || last[0] < now) months.push([now, c.stats.population, c.funds, c.yearIncome]);
-      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c) };
+      const power = this.history?.power(c.id) ?? [];
+      if (!power.length || power[power.length - 1].t < now)
+        power.push({ t: now, used: c.stats.powerDemand, made: Object.fromEntries((c.stats.powerSources ?? []).map((x) => [x.kind, x.mw])) });
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power };
     }
     if (list)
       msg.cities = [...this.players.players.values()]

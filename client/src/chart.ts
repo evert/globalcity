@@ -1,3 +1,4 @@
+import { POWER_KINDS, type PowerMonth, type PowerSourceKind } from '@globalcity/shared';
 // The graphs in the World panel's stats tab (world population, warming): one series over game years, inline SVG
 // (a 2px line over a faint area, recessive grid, a crosshair and tooltip on hover or touch).
 const W = 560,
@@ -66,6 +67,117 @@ export const cityFundsChart = (
     label: (a, b) => `${city}'s funds from ${Math.floor(a[0])} to ${Math.floor(b[0])}: $${a[1].toLocaleString('en-US')} to $${b[1].toLocaleString('en-US')}`,
   });
 
+/** Plant colours (a categorical set, checked for colour-blind separation on the dark panel), in stacking order. */
+export const POWER_COLOURS: Record<PowerSourceKind, string> = {
+  coal: '#a8613a',
+  nuclear: '#b89a16',
+  wind: '#2f9bbb',
+  offshore: '#5068e0',
+  solar: '#d46f25',
+};
+const POWER_NAMES: Record<PowerSourceKind, string> = { coal: 'Coal', nuclear: 'Nuclear', wind: 'Wind', offshore: 'Offshore', solar: 'Solar' };
+
+/** A city's power over the years: what each kind of plant made, stacked, and what its zones used as a line on top. */
+export function powerChart(months: readonly PowerMonth[], fmt: (mw: number) => string): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'ws-chart';
+  if (months.length < 2) {
+    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'The graph fills in as the months go by.' }));
+    return wrap;
+  }
+  const kinds = POWER_KINDS.filter((k) => months.some((m) => (m.made[k] ?? 0) > 0));
+  const made = (m: PowerMonth): number => kinds.reduce((n, k) => n + (m.made[k] ?? 0), 0);
+  const t0 = months[0].t,
+    t1 = months[months.length - 1].t;
+  const maxV = Math.max(1, ...months.map((m) => Math.max(made(m), m.used)));
+  const yStep = niceStep(maxV, 3),
+    yMax = Math.ceil(maxV / yStep) * yStep;
+  const x = (t: number) => PAD.l + ((t - t0) / (t1 - t0 || 1)) * (W - PAD.l - PAD.r);
+  const y = (v: number) => H - PAD.b - (v / yMax) * (H - PAD.t - PAD.b);
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'ws-chart-svg', role: 'img' });
+  const a = months[0],
+    b = months[months.length - 1];
+  root.setAttribute('aria-label', `Power from ${Math.floor(a.t)} to ${Math.floor(b.t)}: ${fmt(b.used)} of ${fmt(made(b))} in use now`);
+  for (let v = 0; v <= yMax + 1e-9; v += yStep) {
+    root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 0 ? 'ws-axis' : 'ws-grid-line' }));
+    const label = svg('text', { x: PAD.l - 6, y: y(v) + 4, class: 'ws-tick', 'text-anchor': 'end' });
+    label.textContent = axisLabel(v);
+    root.append(label);
+  }
+  const xStep = Math.max(1, niceStep(t1 - t0 || 1, 4));
+  for (let t = Math.ceil(t0 / xStep) * xStep; t <= t1 + 1e-9; t += xStep) {
+    const at = x(t),
+      anchor = at > W - PAD.r - 16 ? 'end' : at < PAD.l + 16 ? 'start' : 'middle';
+    const label = svg('text', { x: at, y: H - 6, class: 'ws-tick', 'text-anchor': anchor });
+    label.textContent = String(Math.round(t));
+    root.append(label);
+  }
+  // the plants, stacked in POWER_KINDS order (coal at the bottom), a hairline of the panel between bands
+  const base = months.map(() => 0);
+  for (const k of kinds) {
+    const top = months.map((m, i) => base[i] + (m.made[k] ?? 0));
+    const upper = months.map((m, i) => `${i ? 'L' : 'M'}${x(m.t).toFixed(1)},${y(top[i]).toFixed(1)}`).join('');
+    const lower = [...months]
+      .reverse()
+      .map((m, j) => `L${x(m.t).toFixed(1)},${y(base[months.length - 1 - j]).toFixed(1)}`)
+      .join('');
+    root.append(svg('path', { d: `${upper}${lower}Z`, fill: POWER_COLOURS[k], class: 'ws-band' }));
+    top.forEach((v, i) => (base[i] = v));
+  }
+  root.append(svg('path', { d: months.map((m, i) => `${i ? 'L' : 'M'}${x(m.t).toFixed(1)},${y(m.used).toFixed(1)}`).join(''), class: 'ws-used' }));
+  // hover: crosshair and tooltip at the nearest month
+  const cross = svg('line', { y1: PAD.t, y2: H - PAD.b, class: 'ws-cross' });
+  const dot = svg('circle', { r: 4, class: 'ws-dot' });
+  const hover = svg('g', { class: 'ws-hover' });
+  hover.append(cross, dot);
+  hover.style.display = 'none';
+  root.append(hover);
+  const tip = document.createElement('div');
+  tip.className = 'ws-tip hidden';
+  const hit = svg('rect', { x: PAD.l, y: 0, width: W - PAD.l - PAD.r, height: H, fill: 'transparent' });
+  root.append(hit);
+  const show = (clientX: number) => {
+    const r = root.getBoundingClientRect();
+    const t = t0 + ((((clientX - r.left) / r.width) * W - PAD.l) / (W - PAD.l - PAD.r)) * (t1 - t0);
+    let m = months[0];
+    for (const c of months) if (Math.abs(c.t - t) < Math.abs(m.t - t)) m = c;
+    const px = x(m.t),
+      py = y(m.used);
+    cross.setAttribute('x1', String(px));
+    cross.setAttribute('x2', String(px));
+    dot.setAttribute('cx', String(px));
+    dot.setAttribute('cy', String(py));
+    hover.style.display = '';
+    const parts = kinds.filter((k) => (m.made[k] ?? 0) > 0).map((k) => `${POWER_NAMES[k]} ${fmt(m.made[k]!)}`);
+    tip.textContent = `${Math.floor(m.t)} · ${fmt(m.used)} of ${fmt(made(m))} in use${parts.length ? ` · ${parts.join(', ')}` : ''}`;
+    tip.classList.remove('hidden');
+    const left = (px / W) * r.width;
+    tip.style.left = `${Math.min(Math.max(left, 90), r.width - 90)}px`;
+    tip.style.top = `${(py / H) * r.height}px`;
+  };
+  const hide = () => {
+    hover.style.display = 'none';
+    tip.classList.add('hidden');
+  };
+  hit.addEventListener('pointermove', (e) => show(e.clientX));
+  hit.addEventListener('pointerdown', (e) => show(e.clientX));
+  hit.addEventListener('pointerleave', hide);
+  const legend = document.createElement('div');
+  legend.className = 'ws-legend';
+  const key = (cls: string, name: string, colour?: string): HTMLElement => {
+    const k = document.createElement('span');
+    k.className = 'ws-key';
+    const sw = document.createElement('i');
+    sw.className = cls;
+    if (colour) sw.style.background = colour;
+    k.append(sw, name);
+    return k;
+  };
+  legend.append(key('ws-key-used', 'In use'), ...kinds.map((k) => key('ws-key-band', POWER_NAMES[k], POWER_COLOURS[k])));
+  wrap.append(root, tip, legend);
+  return wrap;
+}
+
 /** Warming since 1900 over the years, degC. */
 export const warmingChart = (points: readonly [number, number][]): HTMLElement =>
   lineChart(points, {
@@ -126,8 +238,9 @@ export function lineChart(points: readonly [number, number][], text: LineChartTe
   const show = (clientX: number) => {
     const r = root.getBoundingClientRect();
     const t = t0 + ((((clientX - r.left) / r.width) * W - PAD.l) / (W - PAD.l - PAD.r)) * (t1 - t0);
-    let best = points[0];
-    for (const p of points) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    let bi = 0;
+    for (let i = 0; i < points.length; i++) if (Math.abs(points[i][0] - t) < Math.abs(points[bi][0] - t)) bi = i;
+    const best = points[bi];
     const px = x(best[0]),
       py = y(best[1]);
     cross.setAttribute('x1', String(px));

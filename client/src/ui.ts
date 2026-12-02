@@ -33,6 +33,7 @@ import {
   UPKEEP_OFFSHORE,
   UPKEEP_SOLAR,
   type PowerSourceKind,
+  type PowerMonth,
   gameYearAmount,
 } from '@globalcity/shared';
 import {
@@ -73,7 +74,7 @@ import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
-import { populationChart, warmingChart, cityPopulationChart, cityFundsChart } from './chart.ts';
+import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart } from './chart.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -1972,6 +1973,9 @@ export class UI {
   }
   /** A 'cityHistory' answer: the city's graph (and the list of cities, when sent). */
   showCityHistory(msg: Extract<ServerMsg, { t: 'cityHistory' }>): void {
+    // my own city's power, for the energy panel
+    if (msg.city?.power && msg.city.id === this.state.me?.id) this.showEnergyHistory(msg.city.power);
+    if (!msg.cities && this.historyPanel.classList.contains('hidden')) return; // (asked for by the energy panel)
     if (msg.cities) {
       this.historyIds.clear();
       const opts = msg.cities.map((c) => {
@@ -2042,6 +2046,7 @@ export class UI {
       return;
     }
     if (this.state.ownedChunkCount() === 0) return;
+    this.energyAsked = ''; // fresh history each time it opens
     this.hide(this.budgetPanel);
     this.hide(this.timePanel);
     this.energyPanel.classList.remove('hidden');
@@ -2114,8 +2119,22 @@ export class UI {
     facts.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
     if (last) facts.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
     const list = el('dl', { class: 'en-facts' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+    // power over time (history.db): asked for on opening and again each game month
+    const month = `${this.state.time.year}-${this.state.time.month}`;
+    if (month !== this.energyAsked) {
+      this.energyAsked = month;
+      this.net.send({ t: 'cityHistory' });
+    }
+    this.energyChart ??= el('div', { class: 'en-chart' });
     const close = this.energyPanel.querySelector('.close')!;
-    this.energyPanel.replaceChildren(close, el('h2', { text: '⚡ Energy' }), meter, ...(table ? [table] : []), list);
+    this.energyPanel.replaceChildren(close, el('h2', { text: '⚡ Energy' }), meter, ...(table ? [table] : []), this.energyChart, list);
+  }
+  /** the game month the energy panel last asked for its history, and the chart drawn from it */
+  private energyAsked = '';
+  private energyChart: HTMLElement | null = null;
+  private showEnergyHistory(power: PowerMonth[]): void {
+    this.energyChart ??= el('div', { class: 'en-chart' });
+    this.energyChart.replaceChildren(el('h3', { text: 'Over time' }), powerChart(power, fmtPower));
   }
 
   // ---------- how time works (the date in the top bar) ----------

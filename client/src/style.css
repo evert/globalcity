@@ -1752,3 +1752,43 @@ a.btn {
 .power.clickable {
   cursor: pointer;
 }
+
+.ws-band {
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+.ws-chart .ws-used {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.ws-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.ws-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ws-key i {
+  display: inline-block;
+}
+.ws-key-used {
+  width: 16px;
+  border-top: 2px solid var(--fg);
+}
+.ws-key-band {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.en-chart h3 {
+  margin: 12px 0 2px;
+  font-size: 14px;
+}
