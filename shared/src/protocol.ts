@@ -239,8 +239,9 @@ export interface QueryInfo {
   research?: { funding: number; perHour: number; costPerYear: number };
   /** a zone, while the route check is on (server ROUTE_CHECK): whether its people can get to jobs or customers */
   route?: 'ok' | 'noRoad' | 'noJobs' | 'noHomes';
-  /** that route can be made by bike: along roads with bike lanes, BIKE_TRIP_MAX tiles or less */
-  routeByBike?: boolean;
+  /** how that route is made when not by car: on foot (WALK_TRIP_MAX road tiles or less) or by bike (along bike lanes,
+   *  BIKE_TRIP_MAX tiles or less) */
+  routeBy?: 'walk' | 'bike';
 }
 
 // ---------- client -> server (JSON) ----------

@@ -76,6 +76,9 @@ export const UPKEEP_BIKE_LANE = 3; // per road tile with bike lanes per year, in
 /** Bike trips (sim.ts tripChance): a zone whose route to jobs or homes runs on roads with bike lanes for at most
  *  BIKE_TRIP_MAX tiles sends BIKE_SHARE of its trips by bike (less in rain, snow or cold: bikeWeather), off the road. */
 export const BIKE_TRIP_MAX = 20;
+/** Walking (sim.ts tripMode): a zone whose route to jobs or homes is at most WALK_TRIP_MAX road tiles walks: its trips
+ *  add no traffic at all. */
+export const WALK_TRIP_MAX = 10;
 export const BIKE_SHARE = 0.75;
 /** Lots with a road with bike lanes this close (tiles from the lot's centre, a square) gain a step of land value. */
 export const BIKE_LAND_VALUE_RANGE = 3;

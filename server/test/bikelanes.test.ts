@@ -65,10 +65,20 @@ describe('bike lanes', () => {
     await sleep(TICK * 2);
     const bike = await A.query(X + 2, Y + 3);
     expect(bike.route).toBe('ok');
-    expect(bike.routeByBike, 'by bike').toBe(true);
+    expect(bike.routeBy, 'by bike').toBe('bike');
     const car = await A.query(X + 2, Y + 13);
     expect(car.route).toBe('ok');
-    expect(car.routeByBike ?? false, 'by car: no bike lanes').toBe(false);
+    expect(car.routeBy, 'by car: no bike lanes').toBeUndefined();
+  });
+
+  it('homes with shops 10 road tiles away or less walk', async () => {
+    for (let x = 0; x <= 12; x++) expect((await A.build('road', X + x, Y + 19)).ok).toBe(true);
+    expect((await A.build('residential', X + 2, Y + 17)).ok).toBe(true);
+    expect((await A.build('commercial', X + 8, Y + 17)).ok).toBe(true);
+    await sleep(TICK * 2);
+    const q = await A.query(X + 2, Y + 17);
+    expect(q.route).toBe('ok');
+    expect(q.routeBy, 'on foot').toBe('walk');
   });
 
   it('are orange in a city that started in the Netherlands', async () => {

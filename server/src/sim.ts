@@ -15,6 +15,7 @@ import {
   isBikeRoad,
   BIKE_SHARE,
   BIKE_TRIP_MAX,
+  WALK_TRIP_MAX,
   BIKE_LAND_VALUE_RANGE,
   UPKEEP_BIKE_LANE,
   bikeWeather,
@@ -369,6 +370,9 @@ function maxDensity(kind: 'res' | 'com' | 'ind', x: number, y: number): number {
 /** Roughly one hospital or church per this many residential zones. */
 const CIVIC_PER_RES_ZONES = 6;
 const CIVIC_P = 0.05;
+
+/** How a zone's people make their trips: on foot, by bike or by car (Sim.findTripMode). */
+type TripMode = 'walk' | 'bike' | 'car';
 
 const roadLike = (v: number): boolean => {
   const id = v & LOMASK;
@@ -1397,7 +1401,7 @@ export class Sim {
       c.rci++;
       // transport: with the route check, a route to jobs or homes (routeAccess); else a road within 2 tiles
       const road = config.routeCheck ? this.routeAccess(i, x, y, kind) : this.hasRoadAccess(x, y);
-      if (powered && road && Math.random() < this.tripChance(x, y, v, kind, this.bikeRoute(i, x, y, kind))) this.drive(x, y);
+      if (powered && road && Math.random() < this.tripChance(x, y, v, kind, this.tripMode(i, x, y, kind))) this.drive(x, y);
       switch (kind) {
         case 'res':
           c.resZones++;
@@ -1716,32 +1720,36 @@ export class Sim {
     for (const [i, r] of this.routes) if (this.tickCount - r.at > 2 * every) this.routes.delete(i);
   }
 
-  /** per zone centre (world index): can its trips be made by bike (bikeRoute), and when that was checked */
-  private readonly bikes = new Map<number, { bike: boolean; at: number }>();
+  /** per zone centre (world index): how its trips are made (tripMode), and when that was checked */
+  private readonly tripModes = new Map<number, { mode: TripMode; at: number }>();
   /** this city step's share of bike-able trips made by bike (BIKE_SHARE in today's weather) */
   private bikeShare = BIKE_SHARE;
 
-  /** Can the trips of the zone centred at (x, y) be made by bike: a route to jobs or homes along roads with bike lanes
-   *  of at most BIKE_TRIP_MAX tiles (a road with bike lanes touching the zone to start). Checked as often as routes,
-   *  route check or not; a new zone has none until its first check. */
-  private bikeRoute(i: number, x: number, y: number, kind: 'res' | 'com' | 'ind'): boolean {
+  /** How the trips of the zone centred at (x, y) are made (findTripMode). Checked as often as routes, route check or
+   *  not; a new zone goes by car until its first check. */
+  private tripMode(i: number, x: number, y: number, kind: 'res' | 'com' | 'ind'): TripMode {
     const every = Math.max(1, Math.round(config.routeCheckEvery));
-    let b = this.bikes.get(i);
-    if (!b) {
-      b = { bike: false, at: this.tickCount - every + 1 + (i % every) };
-      this.bikes.set(i, b);
+    let t = this.tripModes.get(i);
+    if (!t) {
+      t = { mode: 'car', at: this.tickCount - every + 1 + (i % every) };
+      this.tripModes.set(i, t);
     }
-    if (this.tickCount - b.at >= every) {
-      b.bike = this.findBikeRoute(x, y, kind);
-      b.at = this.tickCount;
+    if (this.tickCount - t.at >= every) {
+      t.mode = this.findTripMode(x, y, kind);
+      t.at = this.tickCount;
     }
-    if (this.tickCount % every === 0) for (const [k, e] of this.bikes) if (this.tickCount - e.at > 2 * every) this.bikes.delete(k);
-    return b.bike;
+    if (this.tickCount % every === 0) for (const [k, e] of this.tripModes) if (this.tickCount - e.at > 2 * every) this.tripModes.delete(k);
+    return t.mode;
   }
 
-  /** Is there a bike route from the zone centred at (x, y) (shared findRoute on roads with bike lanes only)? */
-  findBikeRoute(x: number, y: number, kind: RouteZone): boolean {
-    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind, { way: isBikeRoad, budget: BIKE_TRIP_MAX }) === 'ok';
+  /** How the trips of the zone centred at (x, y) can be made: on foot when jobs or homes are WALK_TRIP_MAX road tiles
+   *  away or less (any road, one touching the zone to start), by bike within BIKE_TRIP_MAX along roads with bike lanes
+   *  only, else by car (shared findRoute each time). */
+  findTripMode(x: number, y: number, kind: RouteZone): TripMode {
+    const get = (tx: number, ty: number): number => this.world.get(tx, ty);
+    if (findRoute(get, x, y, kind, { way: isRoad, budget: WALK_TRIP_MAX }) === 'ok') return 'walk';
+    if (findRoute(get, x, y, kind, { way: isBikeRoad, budget: BIKE_TRIP_MAX }) === 'ok') return 'bike';
+    return 'car';
   }
 
   /** Is the zone centred at (x, y) (world index i) served: power aside, can its people get to work or to customers? */
@@ -1781,12 +1789,12 @@ export class Sim {
     return kind === 'res' ? 'noJobs' : 'noHomes';
   }
 
-  /** For Query: can the trips of the zone at (x, y) be made by bike (findBikeRoute, now)? */
-  routeByBike(x: number, y: number): boolean {
+  /** For Query: how the trips of the zone at (x, y) are made, now (findTripMode); undefined off a zone. */
+  routeMode(x: number, y: number): TripMode | undefined {
     const z = findZoneCenter(this.world, x, y);
-    if (!z) return false;
+    if (!z) return undefined;
     const kind = zoneKind(this.world.get(z.cx, z.cy));
-    return (kind === 'res' || kind === 'com' || kind === 'ind') && this.findBikeRoute(z.cx, z.cy, kind);
+    return kind === 'res' || kind === 'com' || kind === 'ind' ? this.findTripMode(z.cx, z.cy, kind) : undefined;
   }
 
   /** Road or rail within the 7x7 box around a zone centre (Micropolis lets rail connect zones too). */
@@ -1982,15 +1990,16 @@ export class Sim {
    * (houses ~0.1, full residential 0.2..0.5, commerce/industry 0.1..0.5), and rail within
    * TRAFFIC_RAIL_REACH tiles carries TRAFFIC_RAIL_SHARE of them instead of the road.
    */
-  /** `bike`: the zone's trips can be made by bike (bikeRoute): this.bikeShare of them are, off the road. */
-  private tripChance(x: number, y: number, v: number, kind: string, bike = false): number {
+  private tripChance(x: number, y: number, v: number, kind: string, mode: TripMode = 'car'): number {
+    // `mode` (tripMode): a zone that walks adds no traffic; one that can bike, this.bikeShare of its trips off the road
+    if (mode === 'walk') return 0;
     const id = v & LOMASK;
     let p: number;
     if (kind === 'res') p = id === FREEZ ? 0.1 : resZonePop(id) / 80;
     else if (kind === 'com') p = id === COMCLR ? 0 : comZonePop(id) / 10;
     else p = id === INDCLR ? 0 : indZonePop(id) / 8;
     if (p > 0 && this.railServedAt(x, y)) p *= 1 - TRAFFIC_RAIL_SHARE;
-    if (p > 0 && bike) p *= 1 - this.bikeShare;
+    if (p > 0 && mode === 'bike') p *= 1 - this.bikeShare;
     return p;
   }
 
