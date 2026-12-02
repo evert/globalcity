@@ -604,6 +604,16 @@ export class Input {
     this.actions.flyToChunk(Math.floor(t.x / CHUNK), Math.floor(t.y / CHUNK), 1, 600);
   };
 
+  /** Drop the drag in progress: its box and plan go, and letting go of the button then does nothing. */
+  private cancelDrag(): void {
+    this.area = null;
+    this.renderer.setPlan(null);
+    this.mode = 'none';
+    this.lastPaint = null;
+    this.paintStart = null;
+    this.axis = null;
+  }
+
   private isTyping(e: KeyboardEvent): boolean {
     const t = e.target as HTMLElement | null;
     return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
@@ -617,6 +627,8 @@ export class Input {
       e.preventDefault();
       return;
     }
+    // Q or Esc in the middle of a drag drops it: a zone (or park, bulldozer) box builds nothing, a road stops there
+    if ((key === 'q' || key === 'escape') && this.mode === 'paint') this.cancelDrag();
     if (key === 'escape') {
       this.state.setTool('query');
       this.hooks.onInteract();
