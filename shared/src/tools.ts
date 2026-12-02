@@ -66,10 +66,29 @@ export interface ToolDef {
 export const TOOLS: Record<ToolId, ToolDef> = {
   query: { id: 'query', name: 'Query', cost: 0, size: 1, hotkey: 'q', icon: T.FOUNTAIN },
   bulldozer: { id: 'bulldozer', name: 'Bulldozer', cost: 1, size: 1, hotkey: 'b', icon: T.RUBBLE },
-  road: { id: 'road', name: 'Road', cost: 10, size: 1, hotkey: 'r', icon: T.ROADS },
+  road: {
+    id: 'road',
+    name: 'Road',
+    cost: 10,
+    size: 1,
+    hotkey: 'r',
+    icon: T.ROADS,
+    tradeoff: `$10 a tile to build, $${gameYearAmount(UPKEEP_ROAD)} a year a tile to keep up`,
+  },
   // Paints bike lanes on a road, or lays a road with them (the road's cost on top): green, orange in most of Europe,
   // blue in Japan (bikelanes.ts)
-  bikelane: { id: 'bikelane', name: 'Road with bike lanes', cost: 25, size: 1, hotkey: '7', icon: T.BIKE_GREEN_BASE + (T.ROADS - T.ROADBASE) },
+  bikelane: {
+    id: 'bikelane',
+    name: 'Road with bike lanes',
+    cost: 25,
+    size: 1,
+    hotkey: '7',
+    icon: T.BIKE_GREEN_BASE + (T.ROADS - T.ROADBASE),
+    tradeoff:
+      `$25 a tile to paint the lanes on a road ($35 laid new), $${gameYearAmount(UPKEEP_BIKE_LANE)} a year a tile to keep up ` +
+      `(a road: $${gameYearAmount(UPKEEP_ROAD)}). Trips of ${BIKE_TRIP_MAX} tiles or less on bike lanes mostly go by bike, ` +
+      `and lots within ${BIKE_LAND_VALUE_RANGE} tiles gain land value`,
+  },
   rail: { id: 'rail', name: 'Rail', cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
   wire: { id: 'wire', name: 'Power line', cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
   park: { id: 'park', name: 'Park', cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
@@ -263,7 +282,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
       'Lay it new, or paint the lanes on a road you have',
       `People whose trip to work or home runs on bike lanes for ${BIKE_TRIP_MAX} tiles or less mostly cycle (fewer in rain, snow and cold), off the roads`,
       `Lots within ${BIKE_LAND_VALUE_RANGE} tiles gain land value`,
-      `$${gameYearAmount(UPKEEP_BIKE_LANE).toLocaleString('en-US')} a year per tile to keep up, instead of a road's $${gameYearAmount(UPKEEP_ROAD).toLocaleString('en-US')}`,
+      `$${gameYearAmount(UPKEEP_BIKE_LANE).toLocaleString('en-US')} a year a tile to keep up, three times a road's $${gameYearAmount(UPKEEP_ROAD).toLocaleString('en-US')}`,
     ],
   },
   seaport: {
