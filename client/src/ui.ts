@@ -22,6 +22,18 @@ import {
   chunkKey,
   shipCargo,
   flightLoad,
+  COAL_POWER,
+  NUCLEAR_POWER,
+  WIND_PEAK,
+  OFFSHORE_PEAK,
+  SOLAR_PEAK,
+  UPKEEP_COAL,
+  UPKEEP_NUCLEAR,
+  UPKEEP_WIND,
+  UPKEEP_OFFSHORE,
+  UPKEEP_SOLAR,
+  type PowerSourceKind,
+  gameYearAmount,
 } from '@globalcity/shared';
 import {
   CHUNK,
@@ -316,6 +328,7 @@ export class UI {
     this.buildMilestones();
     this.buildResearch();
     this.buildTime();
+    this.buildEnergy();
     this.buildCityHistory();
     draggableDialogs(this.root); // move them by their title on a desktop
     this.buildOverlayBar();
@@ -1185,9 +1198,10 @@ export class UI {
     const sup = s?.powerSupply ?? 0,
       dem = s?.powerDemand ?? 0;
     this.powerText.textContent = `⚡ ${fmtPowerPair(dem, sup)}`;
-    this.powerText.title = `Power: ${fmtPower(dem)} in use of ${fmtPower(sup)} capacity. ${POWER_TRADE_HELP}`;
+    this.powerText.title = `Power: ${fmtPower(dem)} in use of ${fmtPower(sup)} capacity. Click (or Shift+E) for the energy overview.`;
     this.powerText.classList.toggle('bad', dem > sup);
     this.refreshPowerTrade(s?.powerImported ?? 0, s?.powerExported ?? 0, s?.powerTradeNet ?? 0);
+    this.refreshEnergy();
     const fires = s?.fires ?? 0;
     this.fireBtn.textContent = `🔥 ${fires} ${fires === 1 ? 'fire' : 'fires'}`;
     this.fireBtn.classList.toggle('hidden', fires <= 0);
@@ -1995,6 +2009,135 @@ export class UI {
       cityPopulationChart(pop, name, fmtCompact),
       el('h3', { text: 'Funds' }),
       cityFundsChart(funds, income, name),
+    );
+  }
+
+  // ---------- energy (the power line in the city panel, or Shift+E) ----------
+  private energyPanel!: HTMLElement;
+  private buildEnergy(): void {
+    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    close.onclick = () => this.hide(this.energyPanel);
+    this.energyPanel = el('div', { id: 'energyPanel', class: 'panel card hidden' }, close);
+    this.root.append(this.energyPanel);
+    this.powerText.classList.add('clickable');
+    this.powerText.setAttribute('role', 'button');
+    this.powerText.tabIndex = 0;
+    this.powerText.onclick = () => this.toggleEnergy();
+    this.powerText.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        this.toggleEnergy();
+      }
+    };
+    window.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement | null;
+      if (e.code !== 'KeyE' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return;
+      e.preventDefault();
+      this.toggleEnergy();
+    });
+  }
+  toggleEnergy(): void {
+    if (!this.energyPanel.classList.contains('hidden')) {
+      this.hide(this.energyPanel);
+      return;
+    }
+    if (this.state.ownedChunkCount() === 0) return;
+    this.hide(this.budgetPanel);
+    this.hide(this.timePanel);
+    this.energyPanel.classList.remove('hidden');
+    this.refreshEnergy();
+  }
+  /** The panel's content, from the city's stats (refreshed with them while open). */
+  private refreshEnergy(): void {
+    if (!this.energyPanel || this.energyPanel.classList.contains('hidden')) return;
+    const s = this.state.stats;
+    const sup = s?.powerSupply ?? 0,
+      dem = s?.powerDemand ?? 0;
+    const money = (n: number): string => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+    const SOURCE: Record<PowerSourceKind, { name: string; peak: number; upkeep: number; clean: boolean; weather?: string }> = {
+      coal: { name: 'Coal', peak: COAL_POWER, upkeep: UPKEEP_COAL, clean: false },
+      nuclear: { name: 'Nuclear', peak: NUCLEAR_POWER, upkeep: UPKEEP_NUCLEAR, clean: true },
+      wind: { name: 'Wind farms', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
+      offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
+      solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
+    };
+    const sources = (s?.powerSources ?? []).filter((x) => SOURCE[x.kind]);
+    const use = sup > 0 ? Math.min(1, dem / sup) : dem > 0 ? 1 : 0;
+    const short = dem > sup;
+    const meter = el(
+      'div',
+      { class: 'en-use' },
+      el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), ` in use of ${fmtPower(sup)} your plants make`),
+      el(
+        'div',
+        { class: 'meter en-meter', role: 'img', 'aria-label': `${Math.round(use * 100)}% of the power in use` },
+        el('span', { class: `fill ${short ? 'bad' : ''}`, style: `width:${Math.round(use * 100)}%` }),
+      ),
+      el('p', {
+        class: short ? 'bad' : 'muted',
+        text: short
+          ? `⚠ Short by ${fmtPower(dem - sup)}: zones furthest from the plants go without power. Build a plant, or buy from a neighbour over the wires.`
+          : sup > 0
+            ? `${fmtPower(sup - dem)} spare. ${POWER_TRADE_HELP}`
+            : 'No power plants yet: zones need power to grow.',
+      }),
+    );
+    const rows = sources.map((x) => {
+      const d = SOURCE[x.kind],
+        most = d.peak * x.count;
+      const now = d.weather ? ` (${Math.round((x.mw / Math.max(1, most)) * 100)}% of most: the ${d.weather === 'sun' ? 'sunlight' : 'wind'} now)` : '';
+      return el(
+        'tr',
+        {},
+        el('td', {}, `${d.name} `, el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? 'clean' : 'CO₂' })),
+        el('td', { class: 'num', text: String(x.count) }),
+        el('td', { class: 'num', title: `${fmtPower(x.mw)} now${now}`, text: fmtPower(x.mw) }),
+        el('td', { class: 'num', text: fmtPower(most) }),
+        el('td', { class: 'num', text: sup > 0 ? `${Math.round((x.mw / sup) * 100)}%` : '–' }),
+        el('td', { class: 'num', text: money(gameYearAmount(d.upkeep * x.count)) }),
+      );
+    });
+    const clean = sources.filter((x) => SOURCE[x.kind].clean).reduce((n, x) => n + x.mw, 0);
+    const table = sources.length
+      ? el(
+          'table',
+          { class: 'budget-table en-table' },
+          el('tr', {}, ...['Source', 'Built', 'Now', 'Most', 'Share', 'Upkeep/yr'].map((h) => el('th', { text: h }))),
+          ...rows,
+        )
+      : el('p', { class: 'muted', text: 'Build a power plant: coal to start, wind and solar once the world researches them.' });
+    const imp = s?.powerImported ?? 0,
+      exp = s?.powerExported ?? 0,
+      net = s?.powerTradeNet ?? 0;
+    const last = s?.budget?.years?.at(-1);
+    const bits: HTMLElement[] = [];
+    if (sup > 0)
+      bits.push(
+        el('p', { text: `🌱 Clean power: ${Math.round((clean / sup) * 100)}% of what your plants make (wind, sun and nuclear; coal adds CO₂ and smog).` }),
+      );
+    bits.push(
+      el('p', {
+        text:
+          imp || exp
+            ? `🔌 Trade over the wires: buying ${fmtPower(imp)}, selling ${fmtPower(exp)}; last month ${net >= 0 ? '+' : ''}${money(net)}.`
+            : '🔌 No power trade: connect a power line to a neighbouring city to sell your spare power or buy theirs.',
+      }),
+    );
+    if (last)
+      bits.push(
+        el('p', {
+          class: 'muted',
+          text: `Last year (${last.year}): plants cost ${money(last.power)} to run; power sold ${money(last.powerSold)}, bought ${money(last.powerBought)}.`,
+        }),
+      );
+    const close = this.energyPanel.querySelector('.close')!;
+    this.energyPanel.replaceChildren(
+      close,
+      el('h2', { text: '⚡ Energy' }),
+      meter,
+      table,
+      ...bits,
+      el('p', { class: 'muted en-key', text: 'Shift+E opens and closes this.' }),
     );
   }
 

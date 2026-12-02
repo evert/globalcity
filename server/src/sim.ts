@@ -14,6 +14,7 @@ import {
   type RoadSet,
   isBikeRoad,
   isLevelCrossing,
+  type PowerSourceKind,
   activeVoyages,
   BIKE_SHARE,
   BIKE_TRIP_MAX,
@@ -332,6 +333,14 @@ interface TradeBook {
   sellTo: Map<string, Set<string>>;
 }
 
+/** Count a power plant of `kind` making `mw` now in the city's counters; returns `mw`. */
+function addSource(c: CityCounters, kind: PowerSourceKind, mw: number): number {
+  const e = (c.sources[kind] ??= { count: 0, mw: 0 });
+  e.count++;
+  e.mw += mw;
+  return mw;
+}
+
 interface CityCounters {
   R: number;
   C: number;
@@ -346,6 +355,8 @@ interface CityCounters {
   civic: number;
   /** yearly upkeep of what stands, by budget line */
   upkeep: { roads: number; rail: number; power: number; services: number; research: number };
+  /** power plants by kind: how many, and the power they make now */
+  sources: Partial<Record<PowerSourceKind, { count: number; mw: number }>>;
   police: number;
   stadium: number;
   seaport: number;
@@ -1275,6 +1286,7 @@ export class Sim {
       demand: 0,
       stations: 0,
       upkeep: { roads: 0, rail: 0, power: 0, services: 0, research: 0 },
+      sources: {},
       resZones: 0,
       civic: 0,
       police: 0,
@@ -1307,6 +1319,7 @@ export class Sim {
       if (kind === 'coal') {
         c.plants++;
         c.supply += COAL_POWER;
+        addSource(c, 'coal', COAL_POWER);
         c.upkeep.power += UPKEEP_COAL;
         this.animateCoal(x, y, powered);
         return;
@@ -1314,6 +1327,7 @@ export class Sim {
       if (kind === 'nuclear') {
         c.plants++;
         c.supply += NUCLEAR_POWER;
+        addSource(c, 'nuclear', NUCLEAR_POWER);
         c.upkeep.power += UPKEEP_NUCLEAR;
         c.built.nuclear = (c.built.nuclear ?? 0) + 1;
         this.animateNuclear(x, y, powered);
@@ -1321,14 +1335,14 @@ export class Sim {
       }
       if (kind === 'wind') {
         c.plants++;
-        c.supply += this.plantOutput(i, v);
+        c.supply += addSource(c, 'wind', this.plantOutput(i, v));
         c.upkeep.power += UPKEEP_WIND;
         c.built.windfarm = (c.built.windfarm ?? 0) + 1;
         return;
       }
       if (kind === 'offshore') {
         c.plants++;
-        c.supply += this.plantOutput(i, v);
+        c.supply += addSource(c, 'offshore', this.plantOutput(i, v));
         c.upkeep.power += UPKEEP_OFFSHORE;
         c.built.offshore = (c.built.offshore ?? 0) + 1;
         return;
@@ -1336,7 +1350,7 @@ export class Sim {
       if (this.isPlant(i, v)) {
         // a solar farm (custom layer): a plant, not a consumer
         c.plants++;
-        c.supply += this.plantOutput(i, v);
+        c.supply += addSource(c, 'solar', this.plantOutput(i, v));
         c.upkeep.power += UPKEEP_SOLAR;
         c.built.solar = (c.built.solar ?? 0) + 1;
         return;
@@ -1483,6 +1497,11 @@ export class Sim {
     s.population = displayPopulation(c.R, c.C, c.I);
     s.powerSupply = c.supply;
     s.powerDemand = c.demand;
+    s.powerSources = (Object.entries(c.sources) as [PowerSourceKind, { count: number; mw: number }][]).map(([kind, v]) => ({
+      kind,
+      count: v.count,
+      mw: Math.round(v.mw),
+    }));
     s.demand = newDemand;
     s.chunks = p.chunks.length;
     s.fireStations = c.stations;

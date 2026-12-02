@@ -64,16 +64,7 @@ import type { History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
 import { World, chunkIndex, chunkCoords, type ChunkIndex } from './world.ts';
-import {
-  Players,
-  NAMES_LOCKED_MSG,
-  sanitizeName,
-  sanitizeCityName,
-  refreshMilestoneStats,
-  refreshLifeline,
-  earn,
-  type PlayerRecord,
-} from './players.ts';
+import { Players, NAMES_LOCKED_MSG, sanitizeName, sanitizeCityName, refreshMilestoneStats, refreshLifeline, earn, type PlayerRecord } from './players.ts';
 import { Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';

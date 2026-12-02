@@ -109,6 +109,8 @@ export interface PlayerStats {
   powerImported: number; // power units bought from neighbours' grids
   powerExported: number; // power units sold to neighbours
   powerTradeNet: number; // $ net from power trade last month (positive = income)
+  /** the city's power plants by kind: how many, and the power they make now (absent from old servers) */
+  powerSources?: { kind: PowerSourceKind; count: number; mw: number }[];
   // Fire
   fires: number; // burning tiles in this city right now
   fireStations: number; // powered fire stations
@@ -151,6 +153,9 @@ export interface PlayerStats {
  * The budget lines. Every dollar that enters or leaves a city is booked on one of these (the server's
  * `earn` / `spend`), so a year's lines always add up to its funds change.
  */
+/** The kinds of power plant (stats.powerSources). */
+export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar';
+
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
 export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];

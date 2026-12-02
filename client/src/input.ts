@@ -622,6 +622,7 @@ export class Input {
       this.hooks.onInteract();
       return;
     }
+    if (e.shiftKey && /^[a-z]$/.test(key)) return; // Shift+letter opens a dialog (Shift+E: energy, ui.ts)
     const tool = this.hotkeys.get(key);
     if (tool) {
       this.state.setTool(tool);
