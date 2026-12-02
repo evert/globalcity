@@ -242,6 +242,8 @@ export interface QueryInfo {
   /** how that route is made when not by car: on foot (WALK_TRIP_MAX road tiles or less) or by bike (along bike lanes,
    *  BIKE_TRIP_MAX tiles or less) */
   routeBy?: 'walk' | 'bike';
+  /** that route rides a train part of the way */
+  routeByTrain?: boolean;
 }
 
 // ---------- client -> server (JSON) ----------

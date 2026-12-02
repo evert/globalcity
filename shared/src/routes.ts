@@ -5,7 +5,7 @@
 // The server runs it to decide which zones are served; the client runs it for the Routes map view.
 import { ROUTE_BUDGET, RAIL_ROUTE_COST, WORLD_W } from './constants.ts';
 import { inWorld } from './geo.ts';
-import { isRoad, isRail, isResZone, isComZone, isIndZone, isZoneCenter } from './tiles.ts';
+import { isRoad, isRail, isResZone, isComZone, isIndZone, isZoneCenter, LOMASK, HRAILROAD, VRAILROAD } from './tiles.ts';
 
 /** A zone's route: found, no road or rail touching it, or nothing it needs within reach. */
 export type RouteResult = 'ok' | 'noRoad' | 'none';
@@ -19,20 +19,23 @@ export function routeZoneKind(v: number): RouteZone | null {
 
 /** The route from the `kind` zone centred at (x, y), on the tiles `get` gives. A cheapest-first search over road
  *  and rail, costs in quarter road tiles. `opts`: the tiles it may use instead (`way`; bike trips: roads with bike
- *  lanes) and how far it may go (`budget`, in road tiles; default ROUTE_BUDGET). */
+ *  lanes), how far it may go (`budget`, in road tiles; default ROUTE_BUDGET), and `out`, told whether the route found
+ *  rides a train (`rail`: any track on it, a road's level crossing aside). */
 export function findRoute(
   get: (x: number, y: number) => number,
   x: number,
   y: number,
   kind: RouteZone,
-  opts: { way?: (v: number) => boolean; budget?: number } = {},
+  opts: { way?: (v: number) => boolean; budget?: number; out?: { rail: boolean } } = {},
 ): RouteResult {
   const wanted = kind === 'res' ? (v: number): boolean => isComZone(v) || isIndZone(v) : (v: number): boolean => isResZone(v);
   const way = opts.way ?? ((v: number): boolean => isRoad(v) || isRail(v));
   const max = (opts.budget ?? ROUTE_BUDGET) * 4;
   const best = new Map<number, number>();
+  /** tiles reached by a route that has ridden a train on the way */
+  const byTrain = new Set<number>();
   const buckets: number[][] = Array.from({ length: max + 1 }, () => []);
-  const reach = (tx: number, ty: number, from: number): void => {
+  const reach = (tx: number, ty: number, from: number, train: boolean): void => {
     if (!inWorld(tx, ty)) return;
     const v = get(tx, ty);
     if (!way(v)) return;
@@ -40,13 +43,16 @@ export function findRoute(
     const j = ty * WORLD_W + tx;
     if (c > max || (best.get(j) ?? Infinity) <= c) return;
     best.set(j, c);
+    const id = v & LOMASK;
+    if (train || (isRail(v) && id !== HRAILROAD && id !== VRAILROAD)) byTrain.add(j);
+    else byTrain.delete(j);
     buckets[c].push(j);
   };
   for (let k = -1; k <= 1; k++) {
-    reach(x + k, y - 2, 0);
-    reach(x + k, y + 2, 0);
-    reach(x - 2, y + k, 0);
-    reach(x + 2, y + k, 0);
+    reach(x + k, y - 2, 0, false);
+    reach(x + k, y + 2, 0, false);
+    reach(x - 2, y + k, 0, false);
+    reach(x + 2, y + k, 0, false);
   }
   if (best.size === 0) return 'noRoad';
   const DX = [0, 1, 0, -1],
@@ -60,8 +66,11 @@ export function findRoute(
         const nx = tx + DX[d],
           ny = ty + DY[d];
         if (!inWorld(nx, ny)) continue;
-        if (wanted(get(nx, ny))) return 'ok';
-        reach(nx, ny, c);
+        if (wanted(get(nx, ny))) {
+          if (opts.out) opts.out.rail = byTrain.has(j);
+          return 'ok';
+        }
+        reach(nx, ny, c, byTrain.has(j));
       }
     }
   }

@@ -114,6 +114,8 @@ export interface BuildCtx {
   routeAt?: (x: number, y: number) => QueryInfo['route'];
   /** how a zone's trips are made (optional) */
   tripModeAt?: (x: number, y: number) => 'walk' | 'bike' | 'car' | undefined;
+  /** does a zone's route ride a train part of the way (optional) */
+  trainAt?: (x: number, y: number) => boolean;
 }
 
 /** How many custom-layer buildings of `kind` stand in p's plots. */
@@ -216,6 +218,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
     if (route) info.route = route;
     const mode = route === 'ok' ? ctx.tripModeAt?.(x, y) : undefined;
     if (mode === 'walk' || mode === 'bike') info.routeBy = mode;
+    else if (mode === 'car' && ctx.trainAt?.(x, y)) info.routeByTrain = true;
   }
   return info;
 }

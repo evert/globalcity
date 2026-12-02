@@ -1789,6 +1789,16 @@ export class Sim {
     return kind === 'res' ? 'noJobs' : 'noHomes';
   }
 
+  /** For Query: does the route from the zone at (x, y) ride a train on the way (findRoute's `out.rail`, now)? */
+  routeByTrain(x: number, y: number): boolean {
+    const z = findZoneCenter(this.world, x, y);
+    if (!z) return false;
+    const kind = zoneKind(this.world.get(z.cx, z.cy));
+    if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return false;
+    const out = { rail: false };
+    return findRoute((tx, ty) => this.world.get(tx, ty), z.cx, z.cy, kind, { out }) === 'ok' && out.rail;
+  }
+
   /** For Query: how the trips of the zone at (x, y) are made, now (findTripMode); undefined off a zone. */
   routeMode(x: number, y: number): TripMode | undefined {
     const z = findZoneCenter(this.world, x, y);

@@ -53,6 +53,8 @@ describe('route check', () => {
     expect((await A.build('industrial', X + 56, Y + 20)).ok).toBe(true);
     expect(await route(2, 20)).toBe('ok');
     expect(await route(56, 20)).toBe('ok');
+    expect((await A.query(X + 2, Y + 20)).routeByTrain, 'the route rides the train').toBe(true);
+    expect((await A.query(X + 2, Y + 8)).routeByTrain ?? false, 'a road-only route does not').toBe(false);
   });
 
   it('homes with a route grow; homes without one stay empty', { timeout: 120_000 }, async () => {

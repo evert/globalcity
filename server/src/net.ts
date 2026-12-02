@@ -225,6 +225,7 @@ export class Net {
       railCitiesAt: (x, y) => this.sim.railCitiesAt(x, y),
       routeAt: (x, y) => this.sim.routeStatus(x, y),
       tripModeAt: (x, y) => this.sim.routeMode(x, y),
+      trainAt: (x, y) => this.sim.routeByTrain(x, y),
     };
   }
 
