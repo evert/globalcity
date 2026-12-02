@@ -14,6 +14,7 @@ import {
   type RoadSet,
   isBikeRoad,
   isLevelCrossing,
+  activeVoyages,
   BIKE_SHARE,
   BIKE_TRIP_MAX,
   WALK_TRIP_MAX,
@@ -213,6 +214,7 @@ import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuild
 import { waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
 import { chance, randInt, log } from './util.ts';
 import type { History } from './history.ts';
+import { Drawbridges, closeSavedBridges } from './drawbridges.ts';
 import { Disasters } from './disasters.ts';
 import { Elevation } from './elevation.ts';
 import { config } from './config.ts';
@@ -425,6 +427,7 @@ export class Sim {
   private seaportsNext: PortInfo[] = [];
   /** sea routes between seaports (ships sail them, see shared/ships.ts) */
   readonly shipping: ShippingPlanner;
+  readonly drawbridges = new Drawbridges();
   readonly disasters: Disasters;
   /** metres above sea level per tile (the world generator's elevation.bin) */
   readonly elevation: Elevation;
@@ -535,6 +538,9 @@ export class Sim {
       }
     this.shipping.setPorts(seed.sort((a, b) => a.y - b.y || a.x - b.x));
     this.shipping.step(Infinity); // the whole route map at boot (a few ms per port, a second or two in all): no re-dealt ships after a restart
+    // bridges a save left open close (the ships that opened them are elsewhere now)
+    const closed = closeSavedBridges(world, [...players.claims.keys()].map(parseChunkKey));
+    if (closed) log(`drawbridges: ${closed} left open in the save closed`);
     this.airports.sort((a, b) => a.y - b.y || a.x - b.x);
   }
 
@@ -816,6 +822,8 @@ export class Sim {
     this.shipping.setPorts([...this.seaportsNext, ...keep].sort((a, b) => a.y - b.y || a.x - b.x));
     this.seaportsNext = [];
     this.shipping.step();
+    // drawbridges open for the ships near them, and close behind them
+    this.drawbridges.step(this.world, activeVoyages(this.shipping.ports, this.shipping.routes, Date.now()));
     // research: the rate (a slow average, so one tick's frozen cities don't swing the estimate) and breakthroughs
     const nowMs = Date.now();
     if (this.lastScienceAt > 0) {

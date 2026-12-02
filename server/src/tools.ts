@@ -95,6 +95,12 @@ import {
   type BuildResult,
   type BuildOpts,
   isBikeRoad,
+  BRWH,
+  BRWV,
+  HBRDG0,
+  HBRDG3,
+  VBRDG0,
+  VBRDG3,
   plainRoadId,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
@@ -272,6 +278,7 @@ function terrainName(v: number, base: number): string {
   if (id === RADTILE) return 'Radioactive waste';
   if (id >= FIRE && id <= LASTFIRE) return 'Fire';
   if (id === HBRIDGE || id === VBRIDGE) return 'Bridge';
+  if (id === BRWH || id === BRWV || (id >= HBRDG0 && id <= HBRDG3) || (id >= VBRDG0 && id <= VBRDG3)) return 'Drawbridge (open for a ship)';
   const bike = isBikeRoad(v) ? ' with bike lanes' : '';
   const road = plainRoadId(id); // roads with bike lanes are named like the road they are
   if (road === HROADPOWER || road === VROADPOWER) return `Road${bike} with power line`;

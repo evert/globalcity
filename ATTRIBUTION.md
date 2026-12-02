@@ -21,6 +21,8 @@ GlobalCity is licensed under the GNU General Public License, version 3 or (at yo
   repository, packed one row per sprite type without modification. `shared/src/animation.ts` ports the
   tile animation table (`animate.cpp`) and the smoke/stadium/radar animation tables
   (`simulate.cpp`, `micropolis-activity/src/sim/s_zone.c`) from the same repository.
+  `server/src/drawbridges.ts` ports the drawbridge layout tables (`HBRTAB`, `VBRTAB` and their offsets in
+  `doBridge`, `simulate.cpp`) and its ship distances.
   The simulation itself is a simplified re-implementation inspired by the Micropolis sources; no
   Micropolis code is copied.
 - Micropolis is distributed under the GPLv3 with additional terms per GPL Section 7. The additional terms
