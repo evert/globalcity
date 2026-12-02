@@ -573,7 +573,15 @@ export class UI {
     const wrap = el('div', { class: 'tool-group', 'data-group': def.id }, head);
     this.root.append(flyout); // outside the toolbar so it stacks above the minimap and RCI panel
     const g: ToolGroupUi = { def, wrap, head, icon, label, cost, flyout, grouped: null, last: null, shown: null };
-    head.onclick = () => (this.openGroup === g ? this.closeToolGroup() : this.openToolGroup(g));
+    head.onclick = () => {
+      if (this.openGroup === g) return this.closeToolGroup();
+      // opening the group picks its tool you used last (or its first you can use), so a click on the map right away
+      // builds with it; the flyout is there to switch
+      const usable = g.def.members.filter((id) => !this.toolButtons.get(id)!.classList.contains('hidden') && this.toolUnlocked(id));
+      const pick = g.last && usable.includes(g.last) ? g.last : usable[0];
+      if (pick && this.state.tool !== pick) this.state.setTool(pick);
+      this.openToolGroup(g);
+    };
     bar.append(wrap);
     this.toolGroups.push(g);
     return g;
