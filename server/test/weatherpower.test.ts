@@ -3,7 +3,7 @@
 // sun high in a clear sky, a quarter of that under overcast, and nothing at night. Coal doesn't care. Snow on the
 // roads is in the city's stats (it makes the traffic heavier).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { SOLAR_PEAK, WIND_PEAK, COAL_POWER, solarShare, windShare } from '@globalcity/shared';
+import { SOLAR_PEAK, WIND_TURBINE_PEAK, COAL_POWER, solarShare, windShare } from '@globalcity/shared';
 import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -33,12 +33,12 @@ describe('power from the weather', () => {
   });
   afterAll(() => c.sendRaw({ t: 'devWeather' }));
 
-  it('a wind farm follows the wind', async () => {
+  it('a wind turbine follows the wind', async () => {
     const r = await c.build('windfarm', X + 1, Y + 1);
     expect(r.toasts.filter((t) => t.kind === 'error')).toEqual([]);
     expect(await weather({ wind: 0 }), 'a calm').toBe(0);
-    expect(await weather({ wind: 6 })).toBe(Math.round(WIND_PEAK * windShare(6, false)));
-    expect(await weather({ wind: 12 }), 'a gale').toBe(Math.round(WIND_PEAK * 0.6));
+    expect(await weather({ wind: 6 })).toBe(Math.round(WIND_TURBINE_PEAK * windShare(6, false)));
+    expect(await weather({ wind: 12 }), 'a gale').toBe(Math.round(WIND_TURBINE_PEAK * 0.6));
     expect(await weather({ wind: 25 }), 'a storm: shut down').toBe(0);
   });
 

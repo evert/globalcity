@@ -110,7 +110,7 @@ export interface PlayerStats {
   powerExported: number; // power units sold to neighbours
   powerTradeNet: number; // $ net from power trade last month (positive = income)
   /** the city's power plants by kind: how many, and the power they make now (absent from old servers) */
-  powerSources?: { kind: PowerSourceKind; count: number; mw: number }[];
+  powerSources?: { kind: PowerSourceKind; count: number; mw: number; max?: number; upkeep?: number }[];
   // Fire
   fires: number; // burning tiles in this city right now
   fireStations: number; // powered fire stations

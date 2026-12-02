@@ -177,6 +177,7 @@ export const CITYHALL_CRIME_FACTOR = 0.6; // crime x0.6 with a powered city hall
 export const UPKEEP_CITYHALL = 200; // per year
 export const UPKEEP_SCHOOL = 100;
 export const UPKEEP_WIND = 10;
+export const UPKEEP_WIND_TURBINE = 2.5; // a quarter of a farm's
 export const UPKEEP_OFFSHORE = 30;
 export const UPKEEP_SOLAR = 15;
 export const UPKEEP_UNIVERSITY = 300;

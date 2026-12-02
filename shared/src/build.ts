@@ -484,6 +484,7 @@ export function applyBuildRules(
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'christmastree':
     case 'solar':
+    case 'windfarm':
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     default:
       return placeZone(world, p, tool.base!, tool.size, tool.cost, x0, y0);

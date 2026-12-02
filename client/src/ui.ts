@@ -2062,7 +2062,7 @@ export class UI {
     const SOURCE: Record<PowerSourceKind, { name: string; peak: number; upkeep: number; clean: boolean; weather?: string }> = {
       coal: { name: 'Coal', peak: COAL_POWER, upkeep: UPKEEP_COAL, clean: false },
       nuclear: { name: 'Nuclear', peak: NUCLEAR_POWER, upkeep: UPKEEP_NUCLEAR, clean: true },
-      wind: { name: 'Wind farms', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
+      wind: { name: 'Wind', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
       offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
       solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
     };
@@ -2085,7 +2085,7 @@ export class UI {
     );
     const rows = sources.map((x) => {
       const d = SOURCE[x.kind],
-        most = d.peak * x.count;
+        most = x.max ?? d.peak * x.count; // (old servers: farms only)
       return el(
         'tr',
         {},
@@ -2098,7 +2098,7 @@ export class UI {
         }),
         el('td', { class: 'num', text: fmtPower(most) }),
         el('td', { class: 'num', text: sup > 0 ? `${Math.round((x.mw / sup) * 100)}%` : '–' }),
-        el('td', { class: 'num', text: money(gameYearAmount(d.upkeep * x.count)) }),
+        el('td', { class: 'num', text: money(gameYearAmount(x.upkeep ?? d.upkeep * x.count)) }),
       );
     });
     const clean = sources.filter((x) => SOURCE[x.kind].clean).reduce((n, x) => n + x.mw, 0);

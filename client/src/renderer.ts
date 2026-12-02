@@ -1076,10 +1076,13 @@ export class Renderer extends Emitter<RendererEvents> {
           y1 = this.dy(b.y + b.h);
         const def = CUSTOM_BUILDINGS[b.kind];
         if (img && def?.frames && def.frameMs) {
-          // animated building: a strip of frames, all players see the same frame (wall clock)
+          // animated building: a strip of frames, all players see the same frame (wall clock); many of one kind
+          // (wind turbines) each start on their own frame, so a field of them doesn't move in lockstep
           const fw = img.naturalWidth / def.frames;
-          const f = Math.floor(Date.now() / def.frameMs) % def.frames;
-          g.drawImage(img, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
+          const phase = def.biomeArt ? (b.x * 7 + b.y * 13) % def.frames : 0;
+          const f = (Math.floor(Date.now() / def.frameMs) + phase) % def.frames;
+          const src = def.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img;
+          g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           customAnimMs = Math.min(customAnimMs, def.frameMs - (Date.now() % def.frameMs) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
         const cv = this.map.get(b.x + 1, b.y + 1);

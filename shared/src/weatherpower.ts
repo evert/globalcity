@@ -5,7 +5,8 @@
 // cloudy sky; solar still follows the sun, so it makes nothing at night either way.
 
 /** Peak output, MW: wind and offshore at full wind, solar with the sun overhead in a clear sky. */
-export const WIND_PEAK = 200;
+export const WIND_PEAK = 200; // a 4x4 wind farm (the old tile building, still in older cities)
+export const WIND_TURBINE_PEAK = 50; // one 2x2 wind turbine (the Wind turbine tool): four of them make a farm
 export const OFFSHORE_PEAK = 150;
 export const SOLAR_PEAK = 150;
 /** Shares of the peak without weather: what a wind farm makes on a typical day (40 MW, offshore 60 MW). */

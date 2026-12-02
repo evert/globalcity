@@ -9,7 +9,7 @@ import {
   BIKE_TRIP_MAX,
   BIKE_LAND_VALUE_RANGE,
 } from './constants.ts';
-import { WIND_PEAK, OFFSHORE_PEAK, SOLAR_PEAK, WIND_TYPICAL_SHARE, OFFSHORE_TYPICAL_SHARE, SOLAR_TYPICAL_SHARE } from './weatherpower.ts';
+import { WIND_PEAK, WIND_TURBINE_PEAK, OFFSHORE_PEAK, SOLAR_PEAK, WIND_TYPICAL_SHARE, OFFSHORE_TYPICAL_SHARE, SOLAR_TYPICAL_SHARE } from './weatherpower.ts';
 
 export type ToolId =
   | 'query'
@@ -104,7 +104,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   airport: { id: 'airport', name: 'Airport', cost: 10000, size: 6, base: T.AIRPORTBASE, hotkey: 'j', icon: T.AIRPORT },
   cityhall: { id: 'cityhall', name: 'City hall', cost: 6000, size: 4, base: T.CITYHALLBASE, hotkey: 'u', icon: T.CITYHALL },
   school: { id: 'school', name: 'Elementary school', cost: 1500, size: 3, base: T.SCHOOLBASE, hotkey: 'e', icon: T.SCHOOL },
-  windfarm: { id: 'windfarm', name: 'Wind farm', cost: 1600, size: 4, base: T.WINDBASE, hotkey: 'z', icon: T.WINDFARM },
+  // one turbine on a 2x2 lot (CUSTOM_BUILDINGS.windturbine), placed many times; old cities keep their 4x4 tile farms
+  windfarm: { id: 'windfarm', name: 'Wind turbine', cost: 400, size: 3, w: 2, h: 2, custom: 'windturbine', hotkey: 'z', icon: T.CUSTOMCENTRE },
   offshore: { id: 'offshore', name: 'Offshore wind farm', cost: 4000, size: 4, base: T.OFFSHOREBASE, hotkey: 'x', icon: T.OFFSHORE },
   solar: { id: 'solar', name: 'Solar farm', cost: 2500, size: 4, w: 4, h: 4, custom: 'solar', hotkey: '5', icon: T.CUSTOMCENTRE },
   university: { id: 'university', name: 'University', cost: 8000, size: 5, w: 5, h: 4, custom: 'university', hotkey: 'y', icon: T.CUSTOMCENTRE },
@@ -183,7 +184,8 @@ export function footprintOrigin(tool: ToolDef, x: number, y: number): { x0: numb
 export const COAL_POWER = 400;
 export const NUCLEAR_POWER = 1200;
 // Wind and solar follow the real weather (weatherpower.ts): these are what they make on a typical day.
-export const WIND_POWER = Math.round(WIND_PEAK * WIND_TYPICAL_SHARE); // a handful of turbines, not a whole farm: wind's price is land, you need many of them
+export const WIND_POWER = Math.round(WIND_TURBINE_PEAK * WIND_TYPICAL_SHARE); // one turbine: wind's price is land, you need many of them
+export const WIND_FARM_POWER = Math.round(WIND_PEAK * WIND_TYPICAL_SHARE); // an old 4x4 farm
 export const OFFSHORE_POWER = Math.round(OFFSHORE_PEAK * OFFSHORE_TYPICAL_SHARE); // bigger turbines than on land, dearer to build and keep, but it takes no land
 export const SOLAR_POWER = Math.round(SOLAR_PEAK * SOLAR_TYPICAL_SHARE); // averaged over day and night
 /** Power each plant makes (typical, for wind and solar), for labels. */
@@ -199,7 +201,7 @@ export const WEATHER_PLANTS: ReadonlySet<ToolId> = new Set<ToolId>(['windfarm', 
 // The trade-off of each plant, one sentence each (toolbar tooltips).
 TOOLS.coal.tradeoff = `Cheap power, ${fmtPower(COAL_POWER)}, but its smog drags down land value for a dozen tiles around.`;
 TOOLS.nuclear.tradeoff = `${fmtPower(NUCLEAR_POWER)} of clean power, if you can find the $${TOOLS.nuclear.cost.toLocaleString('en-US')} up front.`;
-TOOLS.windfarm.tradeoff = `Clean and cheap to run, but it follows the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_PEAK)} in a gale, little in a calm.`;
+TOOLS.windfarm.tradeoff = `Clean and cheap to run, but it follows the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_TURBINE_PEAK)} in a gale, little in a calm.`;
 TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in the steadier sea wind: dearer than turbines on land, but takes no usable land!`;
 TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
 
@@ -427,6 +429,8 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png' },
+  // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
+  windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: true },
 };
 
 /**

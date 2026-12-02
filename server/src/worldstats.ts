@@ -22,7 +22,7 @@ import {
   OFFSHORE,
   COAL_POWER,
   NUCLEAR_POWER,
-  WIND_POWER,
+  WIND_FARM_POWER,
   OFFSHORE_POWER,
   SOLAR_POWER,
   CUSTOMCENTRE,
@@ -66,7 +66,7 @@ export function bucketed(points: readonly [number, number][], n: number, decimal
 const PLANT_POWER = new Map([
   [POWERPLANT, COAL_POWER],
   [NUCLEAR, NUCLEAR_POWER],
-  [WINDFARM, WIND_POWER],
+  [WINDFARM, WIND_FARM_POWER],
   [OFFSHORE, OFFSHORE_POWER],
 ]);
 
