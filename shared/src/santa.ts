@@ -1,5 +1,5 @@
-// Santa's sleigh. In December (the real calendar), once at least SANTA_MIN_TREES Christmas trees stand anywhere
-// in the world, Santa makes trips: he flies in from the east, goes from tree to tree westward (the way midnight
+// Santa's sleigh. From December 20 to 31 (anywhere on Earth: inSantaSeason), once SANTA_MIN_TREES cities have a
+// Christmas tree, Santa makes trips: he flies in from the east, goes from tree to tree westward (the way midnight
 // travels), stopping for a moment above each one, flies off past the last one and is gone for SANTA_REST_S before
 // the next trip. The server publishes the trees (an empty list outside December or below the minimum) and its
 // clock; every client derives the same sleigh from that, like the planes (flights.ts).
@@ -23,7 +23,17 @@ export const SANTA_STOP_S = 4;
 export const SANTA_ARRIVE_TILES = 60;
 export const SANTA_ARRIVE_S = 5;
 /** Gone this long between trips. */
-export const SANTA_REST_S = 15 * 60;
+export const SANTA_REST_S = 10 * 60;
+
+/** Is it Santa's season: December 20 to 31 somewhere on Earth? From midnight on the 20th in the first time zone to
+ *  reach it (UTC+14) to midnight after the 31st in the last (UTC-12): Dec 19 10:00 UTC to Jan 1 12:00 UTC. */
+export function inSantaSeason(now: number): boolean {
+  const d = new Date(now);
+  const year = d.getUTCMonth() === 0 ? d.getUTCFullYear() - 1 : d.getUTCFullYear();
+  const start = Date.UTC(year, 11, 20) - 14 * 3_600_000,
+    end = Date.UTC(year + 1, 0, 1) + 12 * 3_600_000;
+  return now >= start && now < end;
+}
 /** The sleigh sprite (client/public/assets/vehicles/sleigh.png): px size, drawn this many tiles wide, facing
  *  west; the lead reindeer's nose glows at night (art/prototype/seasonal/sleigh.py prints its position). */
 export const SLEIGH_PX = { w: 64, h: 32 };

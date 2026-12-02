@@ -45,6 +45,7 @@ import {
   type ToolId,
   type Presence,
   type SantaTree,
+  inSantaSeason,
   SANTA_MIN_TREES,
   LIFELINE_AMOUNT,
   LIFELINE_MAX_FUNDS,
@@ -71,7 +72,6 @@ import {
   refreshMilestoneStats,
   refreshLifeline,
   earn,
-  seasonMonth,
   type PlayerRecord,
 } from './players.ts';
 import { Sim, type TickResult, type SimToast } from './sim.ts';
@@ -1142,9 +1142,10 @@ export class Net {
   }
   /** Santa's stops (the tops of the Christmas trees) in December once there are enough of them, else none */
   /** Santa's stops: one Christmas tree per city (its northernmost, then westernmost; a tree on unclaimed land counts
-   *  as a city of its own), in December, once SANTA_MIN_TREES cities have one. */
+   *  as a city of its own), in his season (December 20-31 anywhere on Earth; a test server's SEASON_MONTH=12: all
+   *  December), once SANTA_MIN_TREES cities have one. */
   private santaTrees(): SantaTree[] {
-    if (seasonMonth() !== 11) return [];
+    if (config.seasonMonth !== null ? config.seasonMonth !== 12 : !inSantaSeason(Date.now())) return [];
     const byCity = new Map<string, SantaTree>();
     const trees = this.world.buildings
       .list()
