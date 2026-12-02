@@ -89,7 +89,7 @@ car(im, 26, 51, RED)
 for (tx, ty) in [(1, 1), (58, 2), (2, 56), (52, 56), (60, 22), (1, 32)]:
     tree(im, tx, ty, big=True)
 for (x, y) in [(34, 41), (46, 47)]: px(im, x, y, BLACK)   # astronomers
-border(im, 'civic')
+# (no border: it stands in the landscape like the parks and wind turbines)
 
 save(im, 'observatory_radio', 'Observatory (redesign B)', 'Science milestone landmark: a radio telescope.', 'civic', 'civic')
 

@@ -428,7 +428,7 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   park_bandstand: { name: 'Bandstand', w: 2, h: 2, image: '/assets/buildings/park_bandstand.png', noPower: true, biomeArt: true },
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
-  solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png' },
+  solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: true },
   // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
   windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: true },
 };

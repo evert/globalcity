@@ -46,7 +46,7 @@ line(im, [(26, 55), (26, 50)], DARK)                                        # li
 fence(im, 1, 1, 62, 62, DARK, 3, gaps=[('s', 28, 33)])
 car(im, 30, 58, WHITE)
 truck(im, 30, 20, ORANGE, LIGHT, horiz=False)
-border(im, 'power')
+# (no border: it stands in the landscape like the parks and wind turbines)
 save(im, 'solar_farm', 'Solar Farm',
      'Clean power, 250 units by day and none at night; zero pollution, cheap upkeep, desert/low-cloud regions give a bonus.',
      'utilities', 'power')

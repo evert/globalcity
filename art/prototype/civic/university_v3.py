@@ -113,7 +113,7 @@ hall(14, 20, 9, 30, 5, 'ns')
 for (bx, by) in [(28, 22), (44, 22)]: rect(im, bx, by, bx + 1, by + 2, BLUE); px(im, bx, by, WHITE)
 for (x, y) in [(34, 38), (44, 44), (39, 50), (39, 30), (28, 41), (50, 41), (42, 37), (35, 47), (40, 58), (25, 32), (53, 48)]:
     person(im, x, y, BLACK if (x + y) % 3 else BLUE)
-border(im, 'civic')
+# (no border: it stands in the landscape like the parks and wind turbines)
 rect(im, CX - 1, 63, CX, 63, LIGHT)
 save_wide(im, 'university_v3', 'University',
           'Raises education level of residents within 15 tiles and attracts high-tech industry.', 'civic')
