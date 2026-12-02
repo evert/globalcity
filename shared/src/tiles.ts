@@ -258,6 +258,8 @@ export const plainRoadId = (id: number): number => {
 export const inRoadSet = (plain: number, set: RoadSet): number => plain - ROADBASE + ROAD_SET_BASE[set];
 /** A road with bike lanes (any colour). */
 export const isBikeRoad = (v: number): boolean => roadSetOf(v & LOMASK) > 0;
+/** A level crossing (road over rail): walking and cycling routes go over it (shared routes.ts). */
+export const isLevelCrossing = (v: number): boolean => (v & LOMASK) === HRAILROAD || (v & LOMASK) === VRAILROAD;
 /** One of the park tiles above (their lamps light at night without power: parks aren't wired). */
 export const isParkKind = (id: number): boolean => id >= PARKBASE && id <= LASTPARK;
 /** What Query calls each park tile. */

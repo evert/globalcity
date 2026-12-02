@@ -578,7 +578,8 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
 }
 
 /** Bike lanes: paint them on a road (any shape, a road/power line crossing too, at its traffic level), or lay a road
- *  with them on open land (the road's cost on top). Not on bridges or where rail crosses. */
+ *  with them on open land (the road's cost on top). Not on bridges. Across straight rail the road crosses it like any
+ *  road (Micropolis' level crossing; the lanes carry on either side), and a crossing already there is passed over. */
 function layBikeLane(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
   const set: RoadSet = p.bikeSet ?? 1;
   const v = world.get(x, y);
@@ -586,7 +587,9 @@ function layBikeLane(world: BuildWorld, p: BuildPlayer, x: number, y: number): B
   let extra = 0;
   if (!isRoad(v)) {
     if (isWater(v)) return fail("Bike lanes can't go on bridges", 'info');
-    if (isRail(v)) return fail("Bike lanes can't cross rail", 'info');
+    const id = v & LOMASK;
+    if (id === HRAILROAD || id === VRAILROAD) return { ok: true, cost: 0 }; // a level crossing: nothing to paint
+    if (isRail(v)) return layRoad(world, p, x, y); // straight rail: a level crossing, at a road's price
     // open land (or a power line): a road first, at the road's price
     if (p.funds < TOOLS.road.cost + TOOLS.bikelane.cost) return fail('Not enough funds');
     const r = layRoad(world, p, x, y);

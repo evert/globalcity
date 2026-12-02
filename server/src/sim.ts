@@ -13,6 +13,7 @@ import {
   roadSetOf,
   type RoadSet,
   isBikeRoad,
+  isLevelCrossing,
   BIKE_SHARE,
   BIKE_TRIP_MAX,
   WALK_TRIP_MAX,
@@ -1747,8 +1748,10 @@ export class Sim {
    *  only, else by car (shared findRoute each time). */
   findTripMode(x: number, y: number, kind: RouteZone): TripMode {
     const get = (tx: number, ty: number): number => this.world.get(tx, ty);
-    if (findRoute(get, x, y, kind, { way: isRoad, budget: WALK_TRIP_MAX }) === 'ok') return 'walk';
-    if (findRoute(get, x, y, kind, { way: isBikeRoad, budget: BIKE_TRIP_MAX }) === 'ok') return 'bike';
+    const onFoot = (v: number): boolean => isRoad(v) || isLevelCrossing(v);
+    const onBike = (v: number): boolean => isBikeRoad(v) || isLevelCrossing(v);
+    if (findRoute(get, x, y, kind, { way: onFoot, budget: WALK_TRIP_MAX }) === 'ok') return 'walk';
+    if (findRoute(get, x, y, kind, { way: onBike, budget: BIKE_TRIP_MAX }) === 'ok') return 'bike';
     return 'car';
   }
 

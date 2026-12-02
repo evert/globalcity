@@ -1,7 +1,7 @@
 // Bike lanes: unlocked at 65,000 people, painted on roads (any shape, which they keep) or laid with a new road, green
 // (orange in most of Europe, blue in Japan); homes on them reach jobs by bike, and Query says so.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { LOMASK, isBikeRoad, roadSetOf, roadPiece } from '@globalcity/shared';
+import { LOMASK, isBikeRoad, isLevelCrossing, roadSetOf, roadPiece } from '@globalcity/shared';
 import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -79,6 +79,21 @@ describe('bike lanes', () => {
     const q = await A.query(X + 2, Y + 17);
     expect(q.route).toBe('ok');
     expect(q.routeBy, 'on foot').toBe('walk');
+  });
+
+  it('cross rail at a level crossing, which trips on foot and by bike go over', async () => {
+    for (let y = 2; y <= 8; y++) expect((await A.build('rail', X + 26, Y + y)).ok).toBe(true);
+    for (let x = 24; x <= 28; x++) expect((await A.build('bikelane', X + x, Y + 5)).ok, `across the rail at ${x}`).toBe(true);
+    await sleep(TICK);
+    expect(isLevelCrossing(A.tile(X + 26, Y + 5)!), 'a level crossing').toBe(true);
+    expect(isBikeRoad(A.tile(X + 25, Y + 5)!) && isBikeRoad(A.tile(X + 27, Y + 5)!), 'lanes either side').toBe(true);
+    // shops past the crossing, homes before it: they walk, over the crossing
+    expect((await A.build('residential', X + 22, Y + 7)).ok).toBe(true);
+    expect((await A.build('commercial', X + 28, Y + 3)).ok).toBe(true);
+    await sleep(TICK * 2);
+    const q = await A.query(X + 28, Y + 3);
+    expect(q.route).toBe('ok');
+    expect(q.routeBy, 'on foot over the crossing').toBe('walk');
   });
 
   it('are orange in a city that started in the Netherlands', async () => {
