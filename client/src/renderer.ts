@@ -46,6 +46,7 @@ import {
   describeLook,
   recolourPixels,
   PARKBASE,
+  CUSTOMCENTRE,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
@@ -1636,7 +1637,8 @@ export class Renderer extends Emitter<RendererEvents> {
       const g = c.getContext('2d', { willReadFrequently: true })!;
       g.drawImage(img, 0, 0);
       const data = g.getImageData(0, 0, c.width, c.height);
-      recolourPixels(data.data, biome * 2, PARKBASE);
+      // a park's lawn takes the biome's lawn; a building on bare ground ('ground') the biome's ground
+      recolourPixels(data.data, biome * 2, CUSTOM_BUILDINGS[kind]?.biomeArt === 'ground' ? CUSTOMCENTRE : PARKBASE);
       g.putImageData(data, 0, 0);
       this.biomeImages.set(key, c);
     }

@@ -411,8 +411,9 @@ export interface CustomDef {
   railRow?: number;
   /** needs no power (a park): no unpowered bolt, and its night lights (lamps) are on regardless */
   noPower?: boolean;
-  /** drawn in the colours of the biome it stands in, like the park tiles (shared/src/biomeart.ts) */
-  biomeArt?: boolean;
+  /** drawn in the colours of the biome it stands in (shared/src/biomeart.ts): true, its lawn like the park tiles';
+   *  'ground', on bare ground, which becomes the biome's ground like a bare land tile (wind turbines, solar) */
+  biomeArt?: boolean | 'ground';
 }
 /** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
 export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
@@ -428,9 +429,9 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   park_bandstand: { name: 'Bandstand', w: 2, h: 2, image: '/assets/buildings/park_bandstand.png', noPower: true, biomeArt: true },
   grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
   christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
-  solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: true },
+  solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: 'ground' },
   // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
-  windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: true },
+  windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: 'ground' },
 };
 
 /**

@@ -16,10 +16,10 @@ def turbine(im, bx, by, H, ang, L, shadow=(9, 6)):
     """The land farm's turbine (wind_farm.py): tower from ground (bx, by) rising H px up-right, a 3-blade rotor of
     blade length L at angle `ang`, its shadow on the ground to the bottom-right."""
     sx, sy = bx + shadow[0], by + shadow[1]
-    line(im, [(bx + 1, by + 1), (sx, sy)], FOREST)
+    line(im, [(bx + 1, by + 1), (sx, sy)], SAND)
     for k in range(3):
         a = math.radians(ang + 120 * k)
-        line(im, [(sx, sy), (sx + round(math.cos(a) * (L - 2)), sy + round(math.sin(a) * (L - 3)))], FOREST)
+        line(im, [(sx, sy), (sx + round(math.cos(a) * (L - 2)), sy + round(math.sin(a) * (L - 3)))], SAND)
     rect(im, bx - 1, by - 1, bx + 1, by + 1, LIGHT)
     px(im, bx - 1, by - 1, WHITE)  # concrete pad
     hx, hy = bx + H, by - H
@@ -41,9 +41,9 @@ def turbine(im, bx, by, H, ang, L, shadow=(9, 6)):
 
 def lot(tiles, off, seed='turbine'):
     """One turbine on a grass lot of `tiles` x `tiles`, rotor turned by `off` degrees."""
-    im = ground(tiles, 'grass', seed)
+    im = ground(tiles, 'dirt', seed)  # bare ground: the game paints it the biome's ground (CUSTOM_BUILDINGS biomeArt)
     if tiles == 2:
-        track(im, [(0, 29), (6, 27)], SAND, 2)  # the service track in from the west
+        track(im, [(0, 29), (6, 27)], LIGHT, 1)  # the service track in from the west
         turbine(im, 8, 27, 14, -100 + off, 8, shadow=(7, 3))
     else:
         turbine(im, 4, 13, 7, -100 + off, 4, shadow=(3, 2))
@@ -71,7 +71,7 @@ if __name__ == '__main__':
         spots = [(0, 0), (2, 1), (4, 0), (6, 1), (8, 0), (1, 3), (3, 4), (5, 3), (7, 4)] if tiles == 2 else \
                 [(x, y) for y in range(0, 6, 2) for x in range(y % 4 // 2, 10, 2)]
         for k in range(FRAMES):
-            im = ground(max(W, H), 'grass', 'field').crop((0, 0, W * 16, H * 16))
+            im = ground(max(W, H), 'dirt', 'field').crop((0, 0, W * 16, H * 16))
             for n, (tx, ty) in enumerate(spots):
                 if tx + tiles <= W and ty + tiles <= H:
                     im.paste(frames[(k + n) % FRAMES], (tx * 16, ty * 16))

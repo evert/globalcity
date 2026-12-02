@@ -1,7 +1,8 @@
-"""Solar farm: rows of tilted blue PV panels on mown grass, a gravel spine road and an inverter shed."""
+"""Solar farm: rows of tilted blue PV panels on bare ground (the game paints it the biome's ground), a gravel spine
+road and an inverter shed."""
 from _style import *
 
-im = ground(4, 'grass', 'solar_farm')
+im = ground(4, 'dirt', 'solar_farm')
 
 def panel_row(x0, x1, y, rows=4):
     """South-facing tilted panel row: frame, blue cells with grid, dark lower lip, ground shadow."""
@@ -27,9 +28,6 @@ for y in range(4, 44, 7):
     panel_row(4, 27, y)
 for y in range(4, 58, 7):
     panel_row(35, 60, y)
-# sheep grazing between the rows (solar grazing keeps the grass short)
-for (x, y) in [(8, 9), (19, 23), (44, 16), (52, 37), (39, 51), (24, 44), (57, 23)]:
-    px(im, x, y, WHITE); px(im, x + 1, y, WHITE); px(im, x + 2, y, BLACK)
 # inverter / transformer yard
 rect(im, 3, 53, 27, 61, DIRT)
 for y in range(53, 62):
