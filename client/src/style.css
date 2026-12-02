@@ -1736,8 +1736,18 @@ a.btn {
 .en-tag.bad {
   color: var(--bad, #ff7b6b);
 }
-.en-key {
-  font-size: 12px;
+.en-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.en-facts dt {
+  color: var(--muted);
+}
+.en-facts dd {
+  margin: 0;
 }
 .power.clickable {
   cursor: pointer;
