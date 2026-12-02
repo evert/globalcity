@@ -22,13 +22,16 @@ import {
   BASE_BIOME_MASK,
   ICE_BLOCK,
   inlandIceMonths,
+  BIOME_COUNT,
+  BIOME_NAMES,
 } from '@globalcity/shared';
 import { fromFile, type GeoTIFFImage } from 'geotiff';
 import { genPlaces } from './gen-places.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const RAW = resolve(ROOT, 'data/raw');
-const OUT = resolve(ROOT, `data/world-${WORLD_TAG}`);
+// WORLD_OUT=<dir>: write the world there instead (a test world next to the one in use)
+const OUT = resolve(ROOT, process.env.WORLD_OUT || `data/world-${WORLD_TAG}`);
 const BASE = 'https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master';
 
 const t0 = Date.now();
@@ -300,7 +303,9 @@ for (let c = 0; c <= 30; c++) {
             ? Biome.Tundra
             : c === 30
               ? Biome.Snow
-              : Biome.Temperate;
+              : c === 15 || c === 16
+                ? Biome.Oceanic // Cfb, Cfc: the wet oceanic climates are green, not brown
+                : Biome.Temperate;
 }
 /** Climates where forests burn in dry seasons: savanna, steppe, Mediterranean, and the boreal forest. */
 const DRY_FOREST_KOPPEN = new Set([3, 6, 7, 8, 9, 19, 20, 23, 24, 27, 28]);
@@ -649,8 +654,8 @@ async function main() {
       log(`climate/forest/ice ${pct}%`);
     }
   }
-  // 4. water tiles take the ground of the land beside them (most common among the four sides), so shore pieces,
-  // which draw a strip of that land, match it. Water with no land beside it keeps the default; it never shows.
+  // 4. water tiles take the ground of the land beside them (most common among the four sides, else the four corners),
+  // so shore pieces, which draw a strip of that land, match it. Water with no land beside it keeps the default.
   {
     const counts = new Uint8Array(16);
     for (let y = 0; y < H; y++)
@@ -664,6 +669,17 @@ async function main() {
           counts[out[j] & BASE_BIOME_MASK]++;
           any = true;
         }
+        // a water tile touching land only at a corner (an outside corner of the shore) draws a corner of that land too
+        if (!any)
+          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const nx = x + dx,
+              ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const j = ny * W + nx;
+            if (out[j] & BASE_WATER) continue;
+            counts[out[j] & BASE_BIOME_MASK]++;
+            any = true;
+          }
         if (!any) continue;
         let best = 0;
         for (let b = 1; b < 16; b++) if (counts[b] > counts[best]) best = b;
@@ -797,6 +813,8 @@ async function main() {
     t3: [0x40, 0x80, 0x40],
     t4: [0x1c, 0x60, 0x3c],
     t5: [0x1c, 0x60, 0x3c],
+    g6: [0x86, 0xa3, 0x5e],
+    t6: [0x1d, 0x5c, 0x27],
   };
   const counts = new Map<string, number>();
   for (let my = 0; my < mh; my++)
@@ -823,11 +841,11 @@ async function main() {
     }
   writeFileSync(resolve(OUT, 'preview.png'), encodePng(mw, mh, rgb));
 
-  const landCount = stats.slice(2, 8).reduce((a, b) => a + b, 0);
+  const landCount = stats.slice(2, 2 + BIOME_COUNT).reduce((a, b) => a + b, 0);
   const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(1)}%`;
   console.log('--- summary ---');
   console.log(`land:   ${landCount} tiles (${pct(landCount, W * H)} of world), forest ${pct(stats[10], landCount)} of land`);
-  console.log(`biomes: ${['temperate', 'desert', 'steppe', 'tundra', 'boreal', 'snow'].map((n, b) => `${n} ${pct(stats[2 + b], landCount)}`).join(', ')}`);
+  console.log(`biomes: ${BIOME_NAMES.map((n, b) => `${n} ${pct(stats[2 + b], landCount)}`).join(', ')}`);
   console.log(`water:  ${stats[0] + stats[1]} tiles, frozen ${pct(stats[1], stats[0] + stats[1])}`);
   console.log(`elapsed: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }

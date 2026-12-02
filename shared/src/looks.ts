@@ -23,13 +23,13 @@ export const lookOf = (v: number): number => (v >>> LOOK_SHIFT) & 0x1ff;
 export const withoutLook = (v: number): number => v & (T.LOMASK | T.ALLBITS);
 
 // ---- looks ----
-// 0..11: plain skins, biome * 2 + frozen
+// 0..SKIN_COUNT-1: plain skins, biome * 2 + frozen
 // GROUND_LOOKS: biome A's tile with some corners in biome B (A above B in BIOME_PRECEDENCE)
 // ICE_LOOKS: a frozen water tile with some corners open
 export const SKIN_COUNT = BIOME_COUNT * 2;
 export const skinLook = (biome: Biome, frozen: boolean): number => biome * 2 + (frozen ? 1 : 0);
 /** Which biome's ground wins a border: transitions are drawn inside the tiles of the higher one. */
-export const BIOME_PRECEDENCE: readonly Biome[] = [Biome.Snow, Biome.Boreal, Biome.Tundra, Biome.Temperate, Biome.Steppe, Biome.Desert];
+export const BIOME_PRECEDENCE: readonly Biome[] = [Biome.Snow, Biome.Boreal, Biome.Tundra, Biome.Oceanic, Biome.Temperate, Biome.Steppe, Biome.Desert];
 const RANK: number[] = [];
 BIOME_PRECEDENCE.forEach((b, i) => {
   RANK[b] = i;
