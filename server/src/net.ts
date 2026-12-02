@@ -1141,13 +1141,21 @@ export class Net {
     return { t: 'airports', airports: this.sim.airports, now: Date.now() };
   }
   /** Santa's stops (the tops of the Christmas trees) in December once there are enough of them, else none */
+  /** Santa's stops: one Christmas tree per city (its northernmost, then westernmost; a tree on unclaimed land counts
+   *  as a city of its own), in December, once SANTA_MIN_TREES cities have one. */
   private santaTrees(): SantaTree[] {
     if (seasonMonth() !== 11) return [];
+    const byCity = new Map<string, SantaTree>();
     const trees = this.world.buildings
       .list()
       .filter((b) => b.kind === 'christmastree')
-      .map((b) => ({ x: b.x + 1, y: b.y }));
-    return trees.length >= SANTA_MIN_TREES ? trees : [];
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const b of trees) {
+      const c = chunkOf(b.x, b.y);
+      const city = this.players.ownerOf(c.cx, c.cy)?.id ?? `plot ${c.cx},${c.cy}`;
+      if (!byCity.has(city)) byCity.set(city, { x: b.x + 1, y: b.y });
+    }
+    return byCity.size >= SANTA_MIN_TREES ? [...byCity.values()] : [];
   }
   private santaJson = '[]';
   private santaMsg(): ServerMsg {
