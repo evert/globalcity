@@ -256,6 +256,7 @@ const GROUND_NAMES: Record<Biome, string> = {
   [Biome.Tundra]: 'Tundra',
   [Biome.Boreal]: 'Snowy ground',
   [Biome.Snow]: 'Ice sheet',
+  [Biome.Oceanic]: 'Meadow',
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;
