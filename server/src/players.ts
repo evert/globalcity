@@ -73,6 +73,9 @@ export interface PlayerRecord {
   debt?: number;
   /** the city's rail has reached another mayor's city at least once (unlocks Grand Central for good) */
   railLinked?: boolean;
+  /** the colour of the city's bike lanes (a road set), decided once from its first plot (bikeSetOf) and kept for the
+   *  whole city (lanes on a plot taken over from another city keep their colour) */
+  bikeSet?: RoadSet;
   /** set by the admin: the mayor and city names can no longer be changed by the player */
   namesLocked?: boolean;
   /** a retired city kept as a monument (a record of its own, no player behind it): frozen, never released */
@@ -429,19 +432,17 @@ export class Players {
   }
 
   /** Default city name for a city founded on chunk (cx,cy): nearest populated place, made unique. */
-  /** The colour of p's bike lanes (a road set): from the country of the place their first plot is named after
-   *  (shared bikeSetForCountry; green until they have a plot). Cached per first plot. */
+  /** The colour of p's bike lanes (a road set), one for the whole city: decided from the country of the place their
+   *  first plot is named after (shared bikeSetForCountry) and kept (p.bikeSet); green until they have a plot. */
   bikeSetOf(p: PlayerRecord): RoadSet {
+    if (p.bikeSet) return p.bikeSet;
     const first = p.chunks[0];
     if (!first) return 1;
-    const cached = this.bikeSets.get(p.id);
-    if (cached?.chunk === first) return cached.set;
     const c = parseChunkKey(first);
-    const set = bikeSetForCountry(this.places.nearestPlace(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2)?.country);
-    this.bikeSets.set(p.id, { chunk: first, set });
-    return set;
+    p.bikeSet = bikeSetForCountry(this.places.nearestPlace(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2)?.country);
+    this.dirty = true;
+    return p.bikeSet;
   }
-  private readonly bikeSets = new Map<string, { chunk: string; set: RoadSet }>();
 
   defaultCityName(cx: number, cy: number, except?: PlayerRecord): string {
     const x = cx * CHUNK + CHUNK / 2,
@@ -571,6 +572,7 @@ export class Players {
     p.grandfathered = [];
     p.announced = [];
     p.railLinked = false;
+    delete p.bikeSet; // the next city decides its own
     p.citySci = 0;
     p.active = false;
     p.fundsCarry = 0;
@@ -619,6 +621,7 @@ export class Players {
       out.push(parseChunkKey(key));
     }
     p.chunks = [];
+    delete p.bikeSet; // the next city decides its own
     p.active = false;
     p.fundsCarry = 0;
     p.yearIncome = 0;
