@@ -7,7 +7,7 @@ import { setReleaseIdleCities, type AppState } from './state.ts';
 import type { UI } from './ui.ts';
 
 /** how long news to notice (a disaster, `big` toasts) stays up */
-const BIG_TOAST_MS = 12_000;
+const BIG_TOAST_MS = 60_000;
 
 export interface DispatchTargets {
   state: AppState;

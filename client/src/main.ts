@@ -161,7 +161,7 @@ async function boot(): Promise<void> {
     } catch {
       /* no storage: show it anyway */
     }
-    ui.toast('Draw with one finger · move the map with two', 'info', 6000);
+    ui.toast('Draw with one finger · move the map with two', 'info');
   });
 
   // ---- subscriptions follow the camera ----

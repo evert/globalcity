@@ -134,6 +134,8 @@ export function trafficLabel(t: number, busy?: number, jammed?: number): '' | 'l
   return jammed >= 0.05 ? 'heavy' : busy >= 0.1 ? 'moderate' : 'light';
 }
 
+/** How long a message stays up (news to notice, `big` ones: dispatch.ts BIG_TOAST_MS). */
+export const TOAST_MS = 10_000;
 export type ToastKind = 'info' | 'error' | 'success';
 export interface ToastAt {
   x: number;
@@ -2403,7 +2405,7 @@ export class UI {
         const city = this.state.cityName;
         if (city) {
           this.foundedToastShown = true;
-          this.toast(`You founded ${city}!`, 'success', 7000); // (renaming, from the top bar or the city hall, goes unadvertised)
+          this.toast(`You founded ${city}!`, 'success'); // (renaming, from the top bar or the city hall, goes unadvertised)
         } else if (!this.welcome.classList.contains('hidden')) {
           this.toast('Plot claimed — happy building!', 'success');
         }
@@ -2465,7 +2467,7 @@ export class UI {
     this.welcomeMode = 'pick';
     this.hide(this.welcome);
     if (this.renderer.isTileMode()) this.renderer.showWorld();
-    this.toast('Double-click anywhere on the world to zoom in, then press "Claim this plot" in the top bar.', 'info', 7000);
+    this.toast('Double-click anywhere on the world to zoom in, then press "Claim this plot" in the top bar.', 'info');
   }
 
   private setWelcomeStatus(text: string, bad = false): void {
@@ -2485,7 +2487,7 @@ export class UI {
     this.actions.flyToChunk(cx, cy, 1, 900);
     this.welcomeDismissed = true;
     this.hide(this.welcome);
-    this.toast('Found a free plot — press "Claim this plot" in the top bar.', 'success', 6000);
+    this.toast('Found a free plot — press "Claim this plot" in the top bar.', 'success');
   }
 
   // ---------- leaderboard ----------
@@ -2742,7 +2744,7 @@ export class UI {
     this.touchBar.classList.remove('hidden');
   }
 
-  toast(msg: string, kind: ToastKind = 'info', ms = 4000, at?: ToastAt, big = false): HTMLElement {
+  toast(msg: string, kind: ToastKind = 'info', ms = TOAST_MS, at?: ToastAt, big = false): HTMLElement {
     const now = performance.now();
     const last = this.lastToast;
     if (last && last.msg === msg && last.kind === kind && now - last.at < TOAST_DEDUP_MS && last.el.isConnected) {
@@ -3077,7 +3079,7 @@ export class UI {
   /** A chunk was released after its owner went idle (state already dropped it; its buildings stay on the map). */
   onUnclaim(prev: ClaimInfo): void {
     if (this.state.me && prev.ownerId === this.state.me.id && Date.now() - this.abandonedAt > 30_000) {
-      this.toast(`Your plot ${prev.cx},${prev.cy} was released after inactivity. Anyone can now claim it with what you built there.`, 'error', 8000, {
+      this.toast(`Your plot ${prev.cx},${prev.cy} was released after inactivity. Anyone can now claim it with what you built there.`, 'error', TOAST_MS, {
         x: prev.cx * CHUNK + CHUNK / 2,
         y: prev.cy * CHUNK + CHUNK / 2,
       });
