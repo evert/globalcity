@@ -39,6 +39,10 @@ export const GROUND_PALETTES: Record<Biome, GroundPalette> = {
   [Biome.Snow]: { dirt: 0xf6f9fc, speck: 0xc4d2e2, speck2: 0xa4b4cc, bank: 0xc8d6e6, leaf: 0xe6eef0, leafDark: 0x2c6448 },
   // the "polder" green (art test: the Netherlands, December 2026): grass-green ground, darker woods so they still show
   [Biome.Oceanic]: { dirt: 0x86a35e, speck: 0x657f46, speck2: 0x43582f, bank: 0x8f8259, leaf: 0x3f9a42, leafDark: 0x1d5c27 },
+  // red laterite earth under deep, dark jungle green
+  [Biome.Tropical]: { dirt: 0xb4553a, speck: 0x7c3424, speck2: 0x4c1c14, bank: 0x8c5434, leaf: 0x22a83c, leafDark: 0x0a4a1c },
+  // summer-dry straw grass under olive-green scrub and trees
+  [Biome.Mediterranean]: { dirt: 0xc8a878, speck: 0x96784c, speck2: 0x5e4a2c, bank: 0xa48a5c, leaf: 0x7a9a3a, leafDark: 0x3e5422 },
 };
 export const ICE = { water: 0xd2e6f4, waterDark: 0x9cc4e0 } as const;
 

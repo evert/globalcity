@@ -6,7 +6,7 @@ import { lonLatToTile, WORLD_TAG, WORLD_W } from '@globalcity/shared';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const RAW = resolve(ROOT, 'data/raw');
-const OUT = resolve(ROOT, `data/world-${WORLD_TAG}`);
+const OUT = resolve(ROOT, process.env.WORLD_OUT || `data/world-${WORLD_TAG}`);
 const BASE = 'https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master';
 
 const pick = (p: Record<string, unknown>, ...keys: string[]): unknown => {

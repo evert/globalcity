@@ -305,7 +305,11 @@ for (let c = 0; c <= 30; c++) {
               ? Biome.Snow
               : c === 15 || c === 16
                 ? Biome.Oceanic // Cfb, Cfc: the wet oceanic climates are green, not brown
-                : Biome.Temperate;
+                : c >= 1 && c <= 3
+                  ? Biome.Tropical // Af, Am, Aw
+                  : c >= 8 && c <= 10
+                    ? Biome.Mediterranean // Csa, Csb, Csc
+                    : Biome.Temperate;
 }
 /** Climates where forests burn in dry seasons: savanna, steppe, Mediterranean, and the boreal forest. */
 const DRY_FOREST_KOPPEN = new Set([3, 6, 7, 8, 9, 19, 20, 23, 24, 27, 28]);
@@ -630,7 +634,7 @@ async function main() {
         if (forest && DRY_FOREST_KOPPEN.has(k)) dryForest[ci]++;
         if ((k >= 17 && k <= 30) || biome === Biome.Snow) coldLand[ci]++;
         stats[2 + biome]++;
-        if (forest) stats[10]++;
+        if (forest) stats[2 + BIOME_COUNT]++;
       }
     }
     for (let by = y0 / ICE_BLOCK; by < y1 / ICE_BLOCK; by++)
@@ -671,7 +675,12 @@ async function main() {
         }
         // a water tile touching land only at a corner (an outside corner of the shore) draws a corner of that land too
         if (!any)
-          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          for (const [dx, dy] of [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ]) {
             const nx = x + dx,
               ny = y + dy;
             if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
@@ -781,7 +790,7 @@ async function main() {
         w: W,
         h: H,
         version: 2,
-        layout: 'one byte per tile: bits 0-3 biome (0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow), 0x20 trees, 0x40 frozen, 0x80 water',
+        layout: `one byte per tile: bits 0-3 biome (${BIOME_NAMES.map((n, b) => `${b} ${n}`).join(', ')}), 0x20 trees, 0x40 frozen, 0x80 water`,
         generatedAt: new Date().toISOString(),
         elevation: 'elevation.bin: Int16 little-endian per tile, metres above sea level (negative below), ETOPO 2022 surface',
         ice: `ice.bin: Uint16 little-endian per ${ICE_BLOCK}x${ICE_BLOCK} tiles (row-major ${W / ICE_BLOCK}x${H / ICE_BLOCK}), bit m set = the water there is frozen in month m (0 = January): NSIDC monthly sea ice, lakes and rivers by climate`,
@@ -815,6 +824,10 @@ async function main() {
     t5: [0x1c, 0x60, 0x3c],
     g6: [0x86, 0xa3, 0x5e],
     t6: [0x1d, 0x5c, 0x27],
+    g7: [0xb4, 0x55, 0x3a],
+    t7: [0x0a, 0x4a, 0x1c],
+    g8: [0xc8, 0xa8, 0x78],
+    t8: [0x3e, 0x54, 0x22],
   };
   const counts = new Map<string, number>();
   for (let my = 0; my < mh; my++)
@@ -844,7 +857,7 @@ async function main() {
   const landCount = stats.slice(2, 2 + BIOME_COUNT).reduce((a, b) => a + b, 0);
   const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(1)}%`;
   console.log('--- summary ---');
-  console.log(`land:   ${landCount} tiles (${pct(landCount, W * H)} of world), forest ${pct(stats[10], landCount)} of land`);
+  console.log(`land:   ${landCount} tiles (${pct(landCount, W * H)} of world), forest ${pct(stats[2 + BIOME_COUNT], landCount)} of land`);
   console.log(`biomes: ${BIOME_NAMES.map((n, b) => `${n} ${pct(stats[2 + b], landCount)}`).join(', ')}`);
   console.log(`water:  ${stats[0] + stats[1]} tiles, frozen ${pct(stats[1], stats[0] + stats[1])}`);
   console.log(`elapsed: ${((Date.now() - t0) / 1000).toFixed(1)}s`);

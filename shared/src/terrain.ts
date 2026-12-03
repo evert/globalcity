@@ -4,7 +4,8 @@
 
 /** Ground palettes. Water tiles carry the biome of the land next to them, so shorelines draw that ground. */
 export enum Biome {
-  /** Micropolis brown dirt and green trees: temperate and tropical climates (Koppen A and C, warm D), but the oceanic */
+  /** Micropolis brown dirt and green trees: the humid subtropical and dry-winter climates and the warm continental ones
+   *  (Koppen Cfa, Cw*, warm D) */
   Temperate = 0,
   /** sand, hardly any trees (Koppen BW) */
   Desert = 1,
@@ -19,9 +20,15 @@ export enum Biome {
   /** green meadow and darker woods: the wet oceanic climates (Koppen Cfb, Cfc: the Netherlands, Britain, Ireland,
    *  northern France and Germany, Denmark, New Zealand, the Pacific Northwest, southern Chile) */
   Oceanic = 6,
+  /** red earth and deep green jungle: rainforest, monsoon and savanna (Koppen A: the Amazon, the Congo, India,
+   *  South-East Asia, northern Australia) */
+  Tropical = 7,
+  /** straw-coloured dry grass and olive scrub: the dry-summer climates (Koppen Cs*: around the Mediterranean,
+   *  California, central Chile, the Cape, south-west Australia) */
+  Mediterranean = 8,
 }
-export const BIOME_COUNT = 7;
-export const BIOME_NAMES: readonly string[] = ['temperate', 'desert', 'steppe', 'tundra', 'boreal', 'snow', 'oceanic'];
+export const BIOME_COUNT = 9;
+export const BIOME_NAMES: readonly string[] = ['temperate', 'desert', 'steppe', 'tundra', 'boreal', 'snow', 'oceanic', 'tropical', 'mediterranean'];
 
 /** base.bin byte layout */
 export const BASE_BIOME_MASK = 0x0f;

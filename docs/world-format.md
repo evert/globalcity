@@ -60,7 +60,7 @@ boot, and it decides each tile's look, whether water is frozen, and what grows b
 
 | bits   | meaning                                                                                                                                            |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0-3    | biome: 0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow (ice sheet)                                                                     |
+| 0-3    | biome: 0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow (ice sheet), 6 oceanic, 7 tropical, 8 mediterranean                             |
 | `0x20` | trees (land only)                                                                                                                                  |
 | `0x40` | frozen (water only): ice for half the year or more (with `ice.bin`, the game sets it to the current month's); ships can't cross it, no ports on it |
 | `0x80` | water                                                                                                                                              |
