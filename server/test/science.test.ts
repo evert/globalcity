@@ -104,14 +104,14 @@ describe('science', () => {
     const n = B.toasts.length;
     expect(A.hasToast(/can now build a nuclear/i), 'no nuclear plant news before fission (the city passed 150,000 long ago)').toBe(false);
     A.sendRaw({ t: 'devScience', amount: TECHS[0].cost });
-    const news = await B.toastAfter(n, /Breakthrough: Nuclear fission \(1954\)/, TICK * 10);
+    const news = await B.toastAfter(n, /The world discovers Nuclear fission!/, TICK * 10);
     expect(news.big).toBe(true);
     await A.toastAfter(0, /Milestone: 150,000 people! You can now build a nuclear/, TICK * 6); // and now it is news
     const r = await A.build('nuclear', X + 12, Y + 6);
     expect(toasts(r).includes('error'), toasts(r)).toBe(false);
     expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(TECHS[0].cost);
     const back = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
-    await back.toastAfter(0, /While you were away, the world researched Nuclear fission \(1954\)/, TICK * 4);
+    await back.toastAfter(0, /While you were away, the world discovered Nuclear fission!/, TICK * 4);
     const again = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
     await sleep(TICK);
     expect(again.hasToast(/While you were away/), 'told only once').toBe(false);

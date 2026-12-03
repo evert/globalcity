@@ -156,7 +156,7 @@ export interface NetOptions {
 /** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
 function breakthroughText(tech: TechDef, away: boolean): string {
   const what = tech.tools.map((id) => TOOLS[id].name).join(', ');
-  return `🔬 ${away ? 'While you were away, the world researched' : 'Breakthrough:'} ${tech.name} (${tech.year}). ${what} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
+  return `🔬 ${away ? 'While you were away, the world discovered' : 'The world discovers'} ${tech.name}! ${what} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
 }
 
 /** test servers: players may start disasters from the client's test dialog (see index.ts) */
@@ -1229,7 +1229,7 @@ export class Net {
     for (const tech of result.breakthroughs)
       void this.notify?.sendNotice(
         {
-          title: `🔬 Breakthrough: ${tech.name} (${tech.year})`,
+          title: `🔬 The world discovers ${tech.name}!`,
           body: `The world's universities did it: ${tech.tools.map((id) => TOOLS[id].name).join(', ')} can now be built in every city that has reached its milestone.`,
           url: '/',
           tag: `research-${tech.id}`,
