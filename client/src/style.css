@@ -1781,6 +1781,10 @@ a.btn {
 .power.clickable {
   cursor: pointer;
 }
+/* it opens the Energy dialog, like the budget line opens the budget */
+.power.clickable:hover {
+  text-decoration: underline;
+}
 
 .ws-band {
   stroke: var(--bg);
