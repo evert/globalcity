@@ -1,9 +1,9 @@
 // Wind and solar follow the weather (weatherpower.ts, set here with devWeather): a wind farm makes nothing in a
 // calm and its most in a gale; a solar farm (a 4x4 custom building, no milestone: research unlocks it) makes most with the
 // sun high in a clear sky, a quarter of that under overcast, and nothing at night. Coal doesn't care. Snow on the
-// roads is in the city's stats (it makes the traffic heavier).
+// roads is in the city's stats (it makes the traffic heavier). Coal burns only for what wind and sun leave over.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { SOLAR_PEAK, WIND_TURBINE_PEAK, COAL_POWER, solarShare, windShare } from '@globalcity/shared';
+import { SOLAR_PEAK, WIND_TURBINE_PEAK, COAL_POWER, COAL_REF_LOAD, coalMt, solarShare, windShare } from '@globalcity/shared';
 import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -67,5 +67,23 @@ describe('power from the weather', () => {
     await c.build('coal', X + 6, Y + 1);
     expect(await weather({ wind: 0, sun: -5, cloud: 1 })).toBe(COAL_POWER);
     expect(await weather({ wind: 0, sun: 80, cloud: 0 })).toBe(COAL_POWER);
+  });
+
+  it('coal burns only for what the wind leaves over, and emits that much', async () => {
+    const coal = () => c.stats!.powerSources!.find((x) => x.kind === 'coal')!;
+    expect((await c.build('residential', X + 10, Y + 2)).ok, 'homes against the plants: on their grid').toBe(true);
+    for (let x = 2; x <= 4; x++) expect((await c.build('wire', X + x, Y + 1)).ok, 'the turbine wired to the coal plant').toBe(true);
+    await weather({ wind: 12, sun: -5, cloud: 1 }); // a gale: the turbine covers the city
+    await ticks(2); // (the load comes from the last settle)
+    expect(c.stats!.powerDemand).toBeLessThan(WIND_TURBINE_PEAK * 0.6);
+    expect(coal().mw, 'idle').toBe(0);
+    expect(c.stats!.co2Sources!.coal).toBe(0);
+    await weather({ wind: 0 }); // a calm: coal makes what the city uses
+    await ticks(2);
+    expect(coal().mw).toBeGreaterThan(0);
+    expect(coal().mw).toBeLessThan(COAL_POWER);
+    expect(c.stats!.co2Sources!.coal).toBeGreaterThan(0);
+    expect(c.stats!.co2Sources!.coal, 'less than a plant at the usual load').toBeLessThan(coalMt(1, COAL_REF_LOAD));
+    expect(c.stats!.co2).toBeCloseTo(c.stats!.co2Sources!.coal + c.stats!.co2Sources!.industry + c.stats!.co2Sources!.traffic, 3);
   });
 });

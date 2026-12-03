@@ -54,6 +54,9 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
     case 'cityHistory':
       ui.showCityHistory(msg);
       break;
+    case 'emissions':
+      ui.showEmissions(msg);
+      break;
     case 'claim': {
       const prev = state.claimAt(msg.claim.cx, msg.claim.cy);
       state.setClaim(msg.claim);

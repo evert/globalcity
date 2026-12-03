@@ -28,6 +28,7 @@ import {
   OFFSHORE_PEAK,
   SOLAR_PEAK,
   UPKEEP_COAL,
+  EMISSIONS_TOP_YEARS,
   UPKEEP_NUCLEAR,
   UPKEEP_WIND,
   UPKEEP_OFFSHORE,
@@ -74,7 +75,7 @@ import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
-import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart } from './chart.ts';
+import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -330,6 +331,7 @@ export class UI {
     this.buildResearch();
     this.buildTime();
     this.buildEnergy();
+    this.buildEmissions();
     this.buildCityHistory();
     draggableDialogs(this.root); // move them by their title on a desktop
     this.buildOverlayBar();
@@ -2013,6 +2015,7 @@ export class UI {
       cityPopulationChart(pop, name, fmtCompact),
       el('h3', { text: 'Funds' }),
       cityFundsChart(funds, income, name),
+      ...(c.co2?.length ? [el('h3', { text: 'CO₂ a year' }), co2Chart(c.co2, `${name}'s CO₂ a year`)] : []),
     );
   }
 
@@ -2117,6 +2120,8 @@ export class UI {
     const facts: [string, string][] = [];
     if (sup > 0) facts.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
     facts.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
+    const coalCo2 = s?.co2Sources?.coal ?? 0;
+    if (coalCo2 > 0) facts.push(['CO₂', `${fmtMt(coalCo2)} a year from coal`]);
     if (last) facts.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
     const list = el('dl', { class: 'en-facts' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
     // power over time (history.db): asked for on opening and again each game month
@@ -2135,6 +2140,81 @@ export class UI {
   private showEnergyHistory(power: PowerMonth[]): void {
     this.energyChart ??= el('div', { class: 'en-chart' });
     this.energyChart.replaceChildren(el('h3', { text: 'Over time' }), powerChart(power, fmtPower));
+  }
+
+  // ---------- emissions (Shift+C; not linked anywhere yet: CO2 has no effect in the game so far) ----------
+  private emissionsPanel!: HTMLElement;
+  private emissionsBody!: HTMLElement;
+  private buildEmissions(): void {
+    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    close.onclick = () => this.hide(this.emissionsPanel);
+    this.emissionsBody = el('div');
+    this.emissionsPanel = el('div', { id: 'emissionsPanel', class: 'panel card hidden' }, close, el('h2', { text: '🏭 Emissions' }), this.emissionsBody);
+    this.root.append(this.emissionsPanel);
+    window.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement | null;
+      if (e.code !== 'KeyC' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return;
+      e.preventDefault();
+      this.toggleEmissions();
+    });
+  }
+  toggleEmissions(): void {
+    if (!this.emissionsPanel.classList.contains('hidden')) {
+      this.hide(this.emissionsPanel);
+      return;
+    }
+    this.emissionsBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
+    this.emissionsPanel.classList.remove('hidden');
+    this.net.send({ t: 'emissions' });
+  }
+  /** An 'emissions' answer: the world's CO2 over time, the biggest emitters lately, and my city's now. */
+  showEmissions(msg: Extract<ServerMsg, { t: 'emissions' }>): void {
+    if (this.emissionsPanel.classList.contains('hidden')) return;
+    const me = this.state.me?.id;
+    const share = (mt: number): string => (msg.total > 0 ? `${Math.round((mt / msg.total) * 100)}%` : '–');
+    const rows = msg.top.map((c, i) =>
+      el(
+        'tr',
+        { class: c.id === me ? 'me' : '' },
+        el('td', { class: 'num', text: String(i + 1) }),
+        el('td', {}, el('strong', { text: c.cityName || '(unnamed)' }), el('span', { class: 'muted', text: ` ${c.mayor}` })),
+        el('td', { class: 'num', text: fmtMt(c.mt) }),
+        el('td', { class: 'num', text: share(c.mt) }),
+      ),
+    );
+    if (msg.mine && msg.mine.rank > msg.top.length) {
+      const name = this.state.me?.cityName || 'My city';
+      rows.push(
+        el(
+          'tr',
+          { class: 'me' },
+          el('td', { class: 'num', text: String(msg.mine.rank) }),
+          el('td', {}, el('strong', { text: name })),
+          el('td', { class: 'num', text: fmtMt(msg.mine.mt) }),
+          el('td', { class: 'num', text: share(msg.mine.mt) }),
+        ),
+      );
+    }
+    const top = rows.length
+      ? el('table', { class: 'budget-table em-table' }, el('tr', {}, ...['#', 'City', 'CO₂', 'Share'].map((h) => el('th', { text: h }))), ...rows)
+      : el('p', { class: 'muted', text: 'Nobody has emitted anything yet.' });
+    const now = this.state.stats?.co2Sources;
+    const mine = now
+      ? el(
+          'dl',
+          { class: 'en-facts' },
+          el('dt', { text: 'Total' }),
+          el('dd', { text: `${fmtMt(now.coal + now.industry + now.traffic)} a year` }),
+          ...(['coal', 'industry', 'traffic'] as Co2Source[]).flatMap((k) => [el('dt', { text: CO2_NAMES[k] }), el('dd', { text: fmtMt(now[k]) })]),
+        )
+      : null;
+    this.emissionsBody.replaceChildren(
+      el('h3', { text: 'World CO₂ a year' }),
+      co2Chart(msg.world, 'World CO₂ a year'),
+      el('h3', { text: `Most emitted, last ${EMISSIONS_TOP_YEARS} years` }),
+      top,
+      ...(mine ? [el('h3', { text: 'My city now' }), mine] : []),
+    );
   }
 
   // ---------- how time works (the date in the top bar) ----------

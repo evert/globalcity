@@ -36,4 +36,36 @@ describe('history.db', () => {
     expect(h.years('m1').at(-1)).toMatchObject({ year: 1908, funds: 1234, taxes: 10 });
     fs.rmSync(dir, { recursive: true });
   });
+
+  it('keeps CO2 a month per city, adds the world up, and ranks who emitted most', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-history-'));
+    const h = new History(path.join(dir, 'history.db'));
+    const row = (mayor: string, coal: number, industry: number, traffic: number) => ({
+      mayor,
+      population: 1,
+      funds: 1,
+      income: 0,
+      supply: 0,
+      demand: 0,
+      sources: [],
+      co2: { coal, industry, traffic },
+    });
+    h.recordMonth(1900, [row('a', 1.2, 0.3, 0.1), row('b', 0, 0.2, 0.2)]);
+    h.recordMonth(1900 + 1 / 12, [row('a', 0.6, 0.3, 0.1), row('b', 0, 2.2, 0.2)]);
+    h.recordMonth(1900 + 2 / 12, [{ ...row('c', 0, 0, 0), co2: undefined }]); // (an old row: no CO2)
+    expect(h.co2('a').map((m) => m.coal)).toEqual([1.2, 0.6]);
+    const w = h.worldCo2();
+    expect(w).toHaveLength(2);
+    expect(w[1].coal).toBe(0.6);
+    expect(w[1].traffic).toBeCloseTo(0.3);
+    const top = h.emittedSince(1900);
+    expect(top.map((r) => r.mayor)).toEqual(['b', 'a']);
+    expect(top[0].mt).toBeCloseTo(2.8 / 12);
+    expect(
+      h.emittedSince(1900.05).map((r) => r.mayor),
+      'only the months since',
+    ).toEqual(['b', 'a']);
+    expect(h.emittedSince(1900.05)[1].mt).toBeCloseTo(1 / 12);
+    fs.rmSync(dir, { recursive: true });
+  });
 });

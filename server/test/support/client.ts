@@ -174,6 +174,7 @@ export class TestClient {
   leaderboard: Extract<ServerMsg, { t: 'leaderboard' }> | null = null;
   worldStats: Extract<ServerMsg, { t: 'worldStats' }>['stats'] | null = null;
   cityHistory: Extract<ServerMsg, { t: 'cityHistory' }> | null = null;
+  emissions: Extract<ServerMsg, { t: 'emissions' }> | null = null;
   time: Extract<ServerMsg, { t: 'time' }> | null = null;
   /** every JSON message, in order */
   log: ServerMsg[] = [];
@@ -271,6 +272,9 @@ export class TestClient {
         break;
       case 'leaderboard':
         this.leaderboard = m;
+        break;
+      case 'emissions':
+        this.emissions = m;
         break;
       case 'cityHistory':
         this.cityHistory = m;

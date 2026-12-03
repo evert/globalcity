@@ -2,15 +2,24 @@
 // it only grows, and keeping it out of state.json keeps every save as small as the world is now.
 //
 //   city_month  a row per city per game month: population, funds, the month's income (frozen cities: 0), and the power
-//               its plants made and its zones used, and what each kind of plant made (MW; null in rows from before
-//               they were kept)
+//               its plants made and its zones used, what each kind of plant made (MW), and its CO2 a year by source
+//               (megatonnes: coal, industry, car trips) (null in rows from before they were kept)
 //   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
 //               each, added as lines are) and the funds at the year's end. The years a save's state.json still
 //               holds (budgetHistory, from before this) are carried over at boot (importBudgets).
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
-import { INCOME_LINES, EXPENSE_LINES, POWER_KINDS, type BudgetYear, type MoneyLine, type PowerSourceKind, type PowerMonth } from '@globalcity/shared';
+import {
+  INCOME_LINES,
+  EXPENSE_LINES,
+  POWER_KINDS,
+  type BudgetYear,
+  type MoneyLine,
+  type PowerSourceKind,
+  type PowerMonth,
+  type Co2Month,
+} from '@globalcity/shared';
 import type { PlayerRecord } from './players.ts';
 
 const LINES: readonly MoneyLine[] = [...INCOME_LINES, ...EXPENSE_LINES];
@@ -34,11 +43,17 @@ export function fundsAtYearEnds(years: readonly BudgetYear[], fundsNow: number, 
 /** A city's month: [game year (fractional), population, funds, the month's income]. */
 export type CityMonth = [number, number, number, number];
 
+/** city_month's CO2 columns, by source (megatonnes a year). */
+const CO2_COLS = ['co2_coal', 'co2_industry', 'co2_traffic'];
+
 export class History {
   private readonly db: DatabaseSync;
   private readonly insert: StatementSync;
   private readonly select: StatementSync;
   private readonly selectPower: StatementSync;
+  private readonly selectCo2: StatementSync;
+  private readonly worldCo2Stmt: StatementSync;
+  private readonly topStmt: StatementSync;
   private readonly insertYear: StatementSync;
   private readonly selectYears: StatementSync;
 
@@ -59,10 +74,18 @@ export class History {
     `);
     const monthCols = new Set((this.db.prepare('PRAGMA table_info(city_month)').all() as { name: string }[]).map((c) => c.name));
     for (const k of ['supply', 'demand', ...POWER_KINDS]) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} INTEGER`);
+    for (const k of CO2_COLS) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} REAL`);
     this.insert = this.db.prepare(
-      `INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income, supply, demand, ${POWER_KINDS.join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ${POWER_KINDS.map(() => '?').join(', ')})`,
+      `INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income, supply, demand, ${[...POWER_KINDS, ...CO2_COLS].join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ${[...POWER_KINDS, ...CO2_COLS].map(() => '?').join(', ')})`,
     );
     this.select = this.db.prepare('SELECT t, population, funds, income FROM city_month WHERE mayor = ? ORDER BY t');
+    this.worldCo2Stmt = this.db.prepare(
+      'SELECT t, SUM(co2_coal) AS coal, SUM(co2_industry) AS industry, SUM(co2_traffic) AS traffic FROM city_month WHERE co2_coal IS NOT NULL GROUP BY t ORDER BY t',
+    );
+    this.topStmt = this.db.prepare(
+      'SELECT mayor, SUM(co2_coal + co2_industry + co2_traffic) / 12 AS mt FROM city_month WHERE co2_coal IS NOT NULL AND t >= ? GROUP BY mayor ORDER BY mt DESC',
+    );
+    this.selectCo2 = this.db.prepare(`SELECT t, ${CO2_COLS.join(', ')} FROM city_month WHERE mayor = ? AND co2_coal IS NOT NULL ORDER BY t`);
     this.selectPower = this.db.prepare(
       `SELECT t, demand, ${POWER_KINDS.join(', ')} FROM city_month WHERE mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL ORDER BY t`,
     );
@@ -119,13 +142,25 @@ export class History {
       supply: number;
       demand: number;
       sources: readonly { kind: PowerSourceKind; mw: number }[];
+      co2?: { coal: number; industry: number; traffic: number };
     }[],
   ): void {
     this.db.exec('BEGIN');
     try {
       for (const r of rows) {
         const made = POWER_KINDS.map((k) => Math.round(r.sources.find((x) => x.kind === k)?.mw ?? 0));
-        this.insert.run(r.mayor, t, Math.round(r.population), Math.round(r.funds), Math.round(r.income), Math.round(r.supply), Math.round(r.demand), ...made);
+        const co2 = r.co2 ? [r.co2.coal, r.co2.industry, r.co2.traffic] : [null, null, null];
+        this.insert.run(
+          r.mayor,
+          t,
+          Math.round(r.population),
+          Math.round(r.funds),
+          Math.round(r.income),
+          Math.round(r.supply),
+          Math.round(r.demand),
+          ...made,
+          ...co2,
+        );
       }
       this.db.exec('COMMIT');
     } catch (e) {
@@ -146,6 +181,21 @@ export class History {
       used: r.demand,
       made: Object.fromEntries(POWER_KINDS.filter((k) => r[k] > 0).map((k) => [k, r[k]])),
     }));
+  }
+
+  /** Every city's CO2 a year added up, by month and source, oldest first (megatonnes). */
+  worldCo2(): Co2Month[] {
+    return (this.worldCo2Stmt.all() as unknown as Co2Month[]).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic }));
+  }
+
+  /** What each city emitted since game year `since`, most first: megatonnes (a month at a yearly rate is a twelfth). */
+  emittedSince(since: number): { mayor: string; mt: number }[] {
+    return this.topStmt.all(since) as { mayor: string; mt: number }[];
+  }
+
+  /** A city's CO2 a year by source over the months it was kept, oldest first (megatonnes). */
+  co2(mayor: string): Co2Month[] {
+    return (this.selectCo2.all(mayor) as Record<string, number>[]).map((r) => ({ t: r.t, coal: r.co2_coal, industry: r.co2_industry, traffic: r.co2_traffic }));
   }
 
   /** Forget everything (devReset). */

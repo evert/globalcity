@@ -167,6 +167,9 @@ import {
   OFFSHORE_PEAK,
   SOLAR_PEAK,
   WIND_TYPICAL_SHARE,
+  COAL_FIXED_SHARE,
+  COAL_REF_LOAD,
+  coalMt,
   OFFSHORE_TYPICAL_SHARE,
   TYPICAL_CLOUD,
   UPKEEP_SOLAR,
@@ -322,8 +325,13 @@ interface PowerScan {
 interface GridCity {
   p: PlayerRecord;
   supply: number;
+  /** of supply: what the clean plants (wind, sun, nuclear) make, and the coal plants could */
+  clean: number;
+  coalCap: number;
   zones: number[];
   bought: number;
+  /** power sold to the grid's other cities */
+  sold: number;
 }
 
 interface TradeBook {
@@ -370,6 +378,10 @@ interface CityCounters {
   /** milestone buildings standing by id (powered or not), and powered city halls */
   built: Record<string, number>;
   hall: number;
+  /** coal plants, industrial zones, and residents (zone units) near rail: the city's CO2 (stats.co2) */
+  coal: number;
+  indZones: number;
+  railR: number;
   university: number;
 }
 
@@ -510,7 +522,7 @@ export class Sim {
     const t0 = performance.now();
     const trees = world.treeCount(),
       t1 = performance.now();
-    const e = this.climateSurvey.sweep(world, players.claims.keys(), this.railServedAt),
+    const e = this.climateSurvey.sweep(world, players.claims.keys(), this.railServedAt, this.coalWeight),
       t2 = performance.now();
     this.players.measureClimate(builtEmissions(e.coal, e.industry, e.residents, e.railResidents), trees);
     log(
@@ -686,7 +698,7 @@ export class Sim {
     }
     const newYear = newMonth && t.month === 0;
     // the climate survey takes a slice of the plots every step; each year uses its last full sweep
-    this.climateSurvey.step(this.world, () => this.players.claims.keys(), STEPS * 12, this.railServedAt);
+    this.climateSurvey.step(this.world, () => this.players.claims.keys(), STEPS * 12, this.railServedAt, this.coalWeight);
     if (newYear) {
       this.players.recordPopulation();
       const e = this.climateSurvey.last!;
@@ -815,6 +827,7 @@ export class Sim {
             supply: p.stats.powerSupply,
             demand: p.stats.powerDemand,
             sources: p.stats.powerSources ?? [],
+            co2: p.stats.co2Sources,
           });
       this.history.recordMonth(t.year + t.month / 12, rows);
     }
@@ -1138,6 +1151,14 @@ export class Sim {
         if (want !== ((v & PWRBIT) !== 0)) this.world.set(x, y, v ^ PWRBIT);
       });
     }
+    // each city's coal load this tick (dispatch, settleGrid); cities without a coal plant on a grid drop out
+    for (const p of cities) {
+      if (this.frozen.has(p.id)) continue;
+      const u = this.coalUseNext.get(p.id);
+      if (u && u.cap > 0) this.coalLoad.set(p.id, u.out / u.cap);
+      else this.coalLoad.delete(p.id);
+    }
+    this.coalUseNext.clear();
     // Hand each city its net from power trading (cityStep books it with the month's taxes and upkeep) and
     // announce new trade relationships.
     for (const p of cities) {
@@ -1182,14 +1203,18 @@ export class Sim {
       if (!p) return null;
       let c = byId.get(p.id);
       if (!c) {
-        c = { p, supply: 0, zones: [], bought: 0 };
+        c = { p, supply: 0, clean: 0, coalCap: 0, zones: [], bought: 0, sold: 0 };
         byId.set(p.id, c);
       }
       return c;
     };
     for (const i of plants) {
       const c = cityOf(i);
-      if (c) c.supply += this.plantOutput(i, tiles[i]);
+      if (!c) continue;
+      const mw = this.plantOutput(i, tiles[i]);
+      c.supply += mw;
+      if ((tiles[i] & LOMASK) === POWERPLANT) c.coalCap += mw;
+      else c.clean += mw;
     }
     for (const i of zones) {
       const c = cityOf(i);
@@ -1221,6 +1246,7 @@ export class Sim {
         const sold = apportion(bought, surplus);
         exporters.forEach((c, k) => {
           if (sold[k] <= 0) return;
+          c.sold = sold[k];
           if (this.frozen.has(c.p.id)) return; // a frozen exporter's power is used, but its books stay as they were
           book.net.set(c.p.id, (book.net.get(c.p.id) ?? 0) + sold[k] * POWER_PRICE_PER_UNIT);
           c.p.stats.powerExported += sold[k];
@@ -1231,6 +1257,16 @@ export class Sim {
           }
         });
       }
+    }
+    // Dispatch: what each city's plants deliver (its own zones and what it sells) comes from wind, sun and nuclear
+    // first; coal makes the rest, burning (and emitting) only that much (coalLoad, a frozen city's kept as it was).
+    for (const c of cs) {
+      if (this.frozen.has(c.p.id) || c.coalCap <= 0) continue;
+      const delivered = Math.min(c.supply, c.zones.length) + c.sold;
+      const u = this.coalUseNext.get(c.p.id) ?? { cap: 0, out: 0 };
+      u.cap += c.coalCap;
+      u.out += Math.min(c.coalCap, Math.max(0, delivered - c.clean));
+      this.coalUseNext.set(c.p.id, u);
     }
     // Brownout: zones beyond own supply + bought units lose power this tick (random pick, as Micropolis).
     for (const c of cs) {
@@ -1308,6 +1344,9 @@ export class Sim {
       roads: 0,
       built: zeroBuilt(),
       hall: 0,
+      coal: 0,
+      indZones: 0,
+      railR: 0,
       university: 0,
     };
     const demand = p.stats.demand;
@@ -1329,11 +1368,15 @@ export class Sim {
       const kind = zoneKind(v);
       const powered = (v & PWRBIT) !== 0;
       if (kind === 'coal') {
+        // it stands ready with all of its power, but burns (and costs fuel) only what the grid needs of it
+        const load = this.coalLoadOf(p);
+        const upkeep = UPKEEP_COAL * (COAL_FIXED_SHARE + (1 - COAL_FIXED_SHARE) * load);
         c.plants++;
+        c.coal++;
         c.supply += COAL_POWER;
-        addSource(c, 'coal', COAL_POWER, COAL_POWER, UPKEEP_COAL);
-        c.upkeep.power += UPKEEP_COAL;
-        this.animateCoal(x, y, powered);
+        addSource(c, 'coal', COAL_POWER * load, COAL_POWER, upkeep);
+        c.upkeep.power += upkeep;
+        this.animateCoal(x, y, powered && load > 0);
         return;
       }
       if (kind === 'nuclear') {
@@ -1446,12 +1489,17 @@ export class Sim {
       switch (kind) {
         case 'res':
           c.resZones++;
-          c.R += this.stepRes(x, y, v, powered && road, demand.r, wantCivic);
+          {
+            const units = this.stepRes(x, y, v, powered && road, demand.r, wantCivic);
+            c.R += units;
+            if (units > 0 && this.railServedAt(x, y)) c.railR += units;
+          }
           break;
         case 'com':
           c.C += this.stepCom(x, y, v, powered && road, demand.c);
           break;
         case 'ind':
+          c.indZones++;
           c.I += this.stepInd(x, y, v, powered && road, demand.i, cityPop);
           this.animateInd(x, y);
           break;
@@ -1522,6 +1570,13 @@ export class Sim {
       max: Math.round(v.max),
       upkeep: v.upkeep,
     }));
+    // the city's own CO2 a year, by source: its coal at the load it burns, its industry, its residents' car trips
+    {
+      const e = builtEmissions(0, c.indZones, c.R * 20, c.railR * 20);
+      const coal = coalMt(c.coal, this.coalLoadOf(p));
+      s.co2 = round4(coal + e.industry + e.traffic);
+      s.co2Sources = { coal: round4(coal), industry: round4(e.industry), traffic: round4(e.traffic) };
+    }
     s.demand = newDemand;
     s.chunks = p.chunks.length;
     s.fireStations = c.stations;
@@ -1767,6 +1822,20 @@ export class Sim {
     }
     for (const [i, r] of this.routes) if (this.tickCount - r.at > 2 * every) this.routes.delete(i);
   }
+
+  /** each city's coal load (0..1): what its coal plants burn of what they could, from the last power scan (dispatch,
+   *  settleGrid); a frozen city keeps its last. A city not yet measured counts at COAL_REF_LOAD. */
+  private readonly coalLoad = new Map<string, number>();
+  private readonly coalUseNext = new Map<string, { cap: number; out: number }>();
+  coalLoadOf(p: PlayerRecord | string): number {
+    return this.coalLoad.get(typeof p === 'string' ? p : p.id) ?? COAL_REF_LOAD;
+  }
+  /** Climate survey: a coal plant in plot `key` counts as this many plants at the reference load (its city's load). */
+  private readonly coalWeight = (key: string): number => {
+    const { cx, cy } = parseChunkKey(key);
+    const owner = this.players.ownerOf(cx, cy);
+    return (owner ? this.coalLoadOf(owner) : COAL_REF_LOAD) / COAL_REF_LOAD;
+  };
 
   /** per zone centre (world index): how its trips are made (tripMode), and when that was checked */
   private readonly tripModes = new Map<number, { mode: TripMode; at: number }>();

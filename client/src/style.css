@@ -1695,6 +1695,18 @@ a.btn {
   font-size: 14px;
 }
 
+#emissionsPanel {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+#emissionsPanel h3 {
+  margin: 12px 0 2px;
+  font-size: 14px;
+}
+.em-table tr.me td {
+  background: rgba(255, 255, 255, 0.06);
+}
 #energyPanel {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 80px);

@@ -1,4 +1,4 @@
-import { POWER_KINDS, type PowerMonth, type PowerSourceKind } from '@globalcity/shared';
+import { POWER_KINDS, type Co2Month, type PowerMonth, type PowerSourceKind } from '@globalcity/shared';
 // The graphs in the World panel's stats tab (world population, warming): one series over game years, inline SVG
 // (a 2px line over a faint area, recessive grid, a crosshair and tooltip on hover or touch).
 const W = 560,
@@ -78,18 +78,57 @@ export const POWER_COLOURS: Record<PowerSourceKind, string> = {
 const POWER_NAMES: Record<PowerSourceKind, string> = { coal: 'Coal', nuclear: 'Nuclear', wind: 'Wind', offshore: 'Offshore', solar: 'Solar' };
 
 /** A city's power over the years: what each kind of plant made, stacked, and what its zones used as a line on top. */
-export function powerChart(months: readonly PowerMonth[], fmt: (mw: number) => string): HTMLElement {
+export const powerChart = (months: readonly PowerMonth[], fmt: (mw: number) => string): HTMLElement =>
+  stackedChart(
+    months.map((m) => ({ t: m.t, v: m.made, line: m.used })),
+    { kinds: POWER_KINDS, colours: POWER_COLOURS, names: POWER_NAMES, fmt, lineName: 'In use' },
+    (p, total) => `${fmt(p.line ?? 0)} of ${fmt(total)} in use`,
+    (a, b, total) => `Power from ${Math.floor(a.t)} to ${Math.floor(b.t)}: ${fmt(b.line ?? 0)} of ${fmt(total)} in use now`,
+  );
+
+/** Emission sources (a categorical set, checked for colour-blind separation on the dark panel; coal as in POWER_COLOURS). */
+export const CO2_COLOURS: Record<Co2Source, string> = { coal: '#a8613a', industry: '#8e72d8', traffic: '#3f9a7a' };
+export const CO2_NAMES: Record<Co2Source, string> = { coal: 'Coal power', industry: 'Industry', traffic: 'Cars' };
+const CO2_SOURCES: readonly Co2Source[] = ['coal', 'industry', 'traffic'];
+export type Co2Source = 'coal' | 'industry' | 'traffic';
+
+/** CO2 a year over time, stacked by source (megatonnes). */
+export const co2Chart = (months: readonly Co2Month[], what: string): HTMLElement =>
+  stackedChart(
+    months.map((m) => ({ t: m.t, v: { coal: m.coal, industry: m.industry, traffic: m.traffic } })),
+    { kinds: CO2_SOURCES, colours: CO2_COLOURS, names: CO2_NAMES, fmt: fmtMt },
+    (_p, total) => `${fmtMt(total)} a year`,
+    (a, b, total) => `${what} from ${Math.floor(a.t)} to ${Math.floor(b.t)}: ${fmtMt(total)} a year now`,
+  );
+export const fmtMt = (mt: number): string => `${mt >= 10 ? Math.round(mt).toLocaleString('en-US') : mt >= 0.1 ? mt.toFixed(1) : mt.toFixed(2)} Mt`;
+
+interface StackPoint<K extends string> {
+  t: number;
+  v: Partial<Record<K, number>>;
+  /** a line drawn over the bands (power in use) */
+  line?: number;
+}
+
+/** Bands stacked in `kinds` order (the first at the bottom), each a colour, with an optional line on top, a legend, and
+ *  a crosshair and tooltip at the nearest point. */
+function stackedChart<K extends string>(
+  months: readonly StackPoint<K>[],
+  o: { kinds: readonly K[]; colours: Record<K, string>; names: Record<K, string>; fmt: (v: number) => string; lineName?: string },
+  tipHead: (p: StackPoint<K>, total: number) => string,
+  ariaLabel: (a: StackPoint<K>, b: StackPoint<K>, totalNow: number) => string,
+): HTMLElement {
+  const { colours, names, fmt } = o;
   const wrap = document.createElement('div');
   wrap.className = 'ws-chart';
   if (months.length < 2) {
     wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'The graph fills in as the months go by.' }));
     return wrap;
   }
-  const kinds = POWER_KINDS.filter((k) => months.some((m) => (m.made[k] ?? 0) > 0));
-  const made = (m: PowerMonth): number => kinds.reduce((n, k) => n + (m.made[k] ?? 0), 0);
+  const kinds = o.kinds.filter((k) => months.some((m) => (m.v[k] ?? 0) > 0));
+  const made = (m: StackPoint<K>): number => kinds.reduce((n, k) => n + (m.v[k] ?? 0), 0);
   const t0 = months[0].t,
     t1 = months[months.length - 1].t;
-  const maxV = Math.max(1, ...months.map((m) => Math.max(made(m), m.used)));
+  const maxV = Math.max(1, ...months.map((m) => Math.max(made(m), m.line ?? 0)));
   const yStep = niceStep(maxV, 3),
     yMax = Math.ceil(maxV / yStep) * yStep;
   const x = (t: number) => PAD.l + ((t - t0) / (t1 - t0 || 1)) * (W - PAD.l - PAD.r);
@@ -97,7 +136,7 @@ export function powerChart(months: readonly PowerMonth[], fmt: (mw: number) => s
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'ws-chart-svg', role: 'img' });
   const a = months[0],
     b = months[months.length - 1];
-  root.setAttribute('aria-label', `Power from ${Math.floor(a.t)} to ${Math.floor(b.t)}: ${fmt(b.used)} of ${fmt(made(b))} in use now`);
+  root.setAttribute('aria-label', ariaLabel(a, b, made(b)));
   for (let v = 0; v <= yMax + 1e-9; v += yStep) {
     root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 0 ? 'ws-axis' : 'ws-grid-line' }));
     const label = svg('text', { x: PAD.l - 6, y: y(v) + 4, class: 'ws-tick', 'text-anchor': 'end' });
@@ -112,19 +151,20 @@ export function powerChart(months: readonly PowerMonth[], fmt: (mw: number) => s
     label.textContent = String(Math.round(t));
     root.append(label);
   }
-  // the plants, stacked in POWER_KINDS order (coal at the bottom), a hairline of the panel between bands
+  // the bands, stacked in order, a hairline of the panel between them
   const base = months.map(() => 0);
   for (const k of kinds) {
-    const top = months.map((m, i) => base[i] + (m.made[k] ?? 0));
+    const top = months.map((m, i) => base[i] + (m.v[k] ?? 0));
     const upper = months.map((m, i) => `${i ? 'L' : 'M'}${x(m.t).toFixed(1)},${y(top[i]).toFixed(1)}`).join('');
     const lower = [...months]
       .reverse()
       .map((m, j) => `L${x(m.t).toFixed(1)},${y(base[months.length - 1 - j]).toFixed(1)}`)
       .join('');
-    root.append(svg('path', { d: `${upper}${lower}Z`, fill: POWER_COLOURS[k], class: 'ws-band' }));
+    root.append(svg('path', { d: `${upper}${lower}Z`, fill: colours[k], class: 'ws-band' }));
     top.forEach((v, i) => (base[i] = v));
   }
-  root.append(svg('path', { d: months.map((m, i) => `${i ? 'L' : 'M'}${x(m.t).toFixed(1)},${y(m.used).toFixed(1)}`).join(''), class: 'ws-used' }));
+  if (o.lineName)
+    root.append(svg('path', { d: months.map((m, i) => `${i ? 'L' : 'M'}${x(m.t).toFixed(1)},${y(m.line ?? 0).toFixed(1)}`).join(''), class: 'ws-used' }));
   // hover: crosshair and tooltip at the nearest month
   const cross = svg('line', { y1: PAD.t, y2: H - PAD.b, class: 'ws-cross' });
   const dot = svg('circle', { r: 4, class: 'ws-dot' });
@@ -142,14 +182,14 @@ export function powerChart(months: readonly PowerMonth[], fmt: (mw: number) => s
     let m = months[0];
     for (const c of months) if (Math.abs(c.t - t) < Math.abs(m.t - t)) m = c;
     const px = x(m.t),
-      py = y(m.used);
+      py = y(o.lineName ? (m.line ?? 0) : made(m));
     cross.setAttribute('x1', String(px));
     cross.setAttribute('x2', String(px));
     dot.setAttribute('cx', String(px));
     dot.setAttribute('cy', String(py));
     hover.style.display = '';
-    const parts = kinds.filter((k) => (m.made[k] ?? 0) > 0).map((k) => `${POWER_NAMES[k]} ${fmt(m.made[k]!)}`);
-    tip.textContent = `${Math.floor(m.t)} · ${fmt(m.used)} of ${fmt(made(m))} in use${parts.length ? ` · ${parts.join(', ')}` : ''}`;
+    const parts = kinds.filter((k) => (m.v[k] ?? 0) > 0).map((k) => `${names[k]} ${fmt(m.v[k]!)}`);
+    tip.textContent = `${Math.floor(m.t)} · ${tipHead(m, made(m))}${parts.length ? ` · ${parts.join(', ')}` : ''}`;
     tip.classList.remove('hidden');
     const left = (px / W) * r.width;
     tip.style.left = `${Math.min(Math.max(left, 90), r.width - 90)}px`;
@@ -173,7 +213,7 @@ export function powerChart(months: readonly PowerMonth[], fmt: (mw: number) => s
     k.append(sw, name);
     return k;
   };
-  legend.append(key('ws-key-used', 'In use'), ...kinds.map((k) => key('ws-key-band', POWER_NAMES[k], POWER_COLOURS[k])));
+  legend.append(...(o.lineName ? [key('ws-key-used', o.lineName)] : []), ...kinds.map((k) => key('ws-key-band', names[k], colours[k])));
   wrap.append(root, tip, legend);
   return wrap;
 }

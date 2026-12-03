@@ -1,5 +1,5 @@
 // World population and climate history: one point per game year in the world stats, oldest first; long histories
-// are sent as at most HISTORY_POINTS averaged points. A coal plant makes the world emit CO2 and all its power dirty.
+// are sent as at most HISTORY_POINTS averaged points. A coal plant makes the world emit CO2 (for what it powers) and all its power dirty.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { START_PPM } from '@globalcity/shared';
 import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
@@ -18,6 +18,7 @@ describe('world population and climate history', () => {
     const s0 = await settle(c, [at('inland'), at('east')], 6, 6);
     const coal = await c.build('coal', s0.x + 1, s0.y + 1);
     expect(coal.ok, 'coal plant built').toBe(true);
+    expect((await c.build('residential', s0.x + 5, s0.y + 2)).ok, 'homes for it to power').toBe(true);
     await sleep(ticks(30)); // tests run one step to the month: two and a half years
     c.send({ t: 'worldStats' });
     const s = await waitFor(() => c.worldStats, 'worldStats');
@@ -32,9 +33,11 @@ describe('world population and climate history', () => {
     const cl = s.climate!;
     expect(cl, 'climate in the world stats').toBeTruthy();
     expect(cl.cleanShare).toBe(0);
-    expect(cl.sources?.power).toBe(2); // one coal plant, 2 Mt a year
+    // one coal plant burning for a few homes: well under its 2 Mt a year at the usual load (whole Mt in the world stats)
+    expect(c.stats!.co2Sources!.coal).toBeGreaterThan(0);
+    expect(c.stats!.co2Sources!.coal).toBeLessThan(0.5);
+    expect(cl.sources?.power).toBe(0);
     expect(cl.sources?.industry).toBe(0);
-    expect(cl.sources?.traffic).toBe(0); // nobody lives here yet
     expect(cl.emissions).toBe(Object.values(cl.sources!).reduce((a, b) => a + b, 0));
     expect(cl.co2).toBeGreaterThan(START_PPM - 1);
     expect(cl.history.map((p) => p[0])).toEqual(h.map((p) => p[0]));

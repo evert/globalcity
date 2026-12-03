@@ -1,5 +1,5 @@
 // The hidden City history dialog: every city's population and money once a game month (history.db), any city on request, and the list of
-// cities to pick from.
+// cities to pick from. And the hidden Emissions dialog: the world's CO2 over time and who emitted most.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
@@ -12,6 +12,7 @@ describe('city history', () => {
     b = await TestClient.connect('Neighbour');
     const s = await settle(a, [at('inland'), at('east')], 6, 6);
     expect((await a.build('residential', s.x + 2, s.y + 2)).ok).toBe(true);
+    expect((await a.build('industrial', s.x + 2, s.y + 6)).ok).toBe(true); // industry: CO2
     await settle(b, [at('east'), at('inland')], 6, 6);
   });
   afterAll(closeAll);
@@ -38,5 +39,24 @@ describe('city history', () => {
     const mine = await waitFor(() => b.cityHistory, 'cityHistory');
     expect(mine.city?.id).toBe(b.welcome!.player.id);
     expect(mine.cities).toBeUndefined();
+    // CO2 a month, by source
+    expect(m.city!.co2!.length).toBeGreaterThanOrEqual(3);
+    expect(m.city!.co2!.at(-1)!.industry).toBeGreaterThan(0);
+  });
+
+  it('adds up the world’s CO2 and ranks the emitters', async () => {
+    b.emissions = null;
+    b.send({ t: 'emissions' });
+    const e = await waitFor(() => b.emissions, 'emissions');
+    expect(e.world.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < e.world.length; i++) expect(e.world[i].t).toBeGreaterThan(e.world[i - 1].t);
+    expect(e.top[0].id).toBe(a.welcome!.player.id);
+    expect(e.top[0].cityName).toBeTruthy();
+    expect(e.top[0].mt).toBeGreaterThan(0);
+    expect(e.total).toBeGreaterThanOrEqual(e.top[0].mt);
+    expect(e.mine, 'b emits nothing').toBeUndefined();
+    a.emissions = null;
+    a.send({ t: 'emissions' });
+    expect((await waitFor(() => a.emissions, 'emissions')).mine).toMatchObject({ rank: 1 });
   });
 });

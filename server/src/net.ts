@@ -57,6 +57,7 @@ import {
   BUILD_RATE_PER_SEC,
   STEPS_PER_MONTH,
   INCOME_LINES,
+  EMISSIONS_TOP_YEARS,
   EXPENSE_LINES,
   type MoneyLine,
 } from '@globalcity/shared';
@@ -729,6 +730,9 @@ export class Net {
       case 'cityHistory':
         this.send(client, this.cityHistory(msg.id ?? p.id, msg.list === true));
         break;
+      case 'emissions':
+        this.send(client, this.emissions(p.id));
+        break;
       case 'sub':
         this.onSub(client, msg.chunks);
         break;
@@ -971,7 +975,9 @@ export class Net {
       const power = this.history?.power(c.id) ?? [];
       if (!power.length || power[power.length - 1].t < now)
         power.push({ t: now, used: c.stats.powerDemand, made: Object.fromEntries((c.stats.powerSources ?? []).map((x) => [x.kind, x.mw])) });
-      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power };
+      const co2 = this.history?.co2(c.id) ?? [];
+      if (c.stats.co2Sources && (!co2.length || co2[co2.length - 1].t < now)) co2.push({ t: now, ...c.stats.co2Sources });
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power, co2 };
     }
     if (list)
       msg.cities = [...this.players.players.values()]
@@ -979,6 +985,32 @@ export class Net {
         .sort((a, b) => b.stats.population - a.stats.population)
         .map((q) => ({ id: q.id, cityName: q.cityName, mayor: q.name, population: q.stats.population }));
     return msg;
+  }
+
+  /** The Emissions dialog: the world's CO2 over time (bucketed to ~240 points) and who emitted most lately. */
+  private emissions(me: string): ServerMsg {
+    const t = this.players.time;
+    const now = t.year + t.month / 12;
+    const all = this.history?.worldCo2() ?? [];
+    const n = Math.ceil(all.length / 240) || 1;
+    const world = [];
+    for (let i = 0; i < all.length; i += n) {
+      const g = all.slice(i, i + n);
+      const avg = (k: 'coal' | 'industry' | 'traffic') => Math.round((g.reduce((s, r) => s + r[k], 0) / g.length) * 1000) / 1000;
+      world.push({ t: g[g.length - 1].t, coal: avg('coal'), industry: avg('industry'), traffic: avg('traffic') });
+    }
+    const emitted = this.history?.emittedSince(now - EMISSIONS_TOP_YEARS) ?? [];
+    const total = emitted.reduce((s, e) => s + e.mt, 0);
+    const named = emitted.map((e) => ({ e, p: this.players.players.get(e.mayor) })).filter((x) => x.p && x.e.mt > 0);
+    const top = named.slice(0, 10).map(({ e, p }) => ({ id: e.mayor, cityName: p!.cityName, mayor: p!.name, mt: Math.round(e.mt * 1000) / 1000 }));
+    const idx = named.findIndex((x) => x.e.mayor === me);
+    return {
+      t: 'emissions',
+      world,
+      top,
+      ...(idx >= 0 ? { mine: { rank: idx + 1, mt: Math.round(named[idx].e.mt * 1000) / 1000 } } : {}),
+      total: Math.round(total * 1000) / 1000,
+    };
   }
 
   /** A city's completed years for the City history dialog: [the year's end, funds then, the year's net]. */
@@ -1318,6 +1350,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'leaderboard' };
     case 'worldStats':
       return { t: 'worldStats' };
+    case 'emissions':
+      return { t: 'emissions' };
     case 'cityHistory':
       return { t: 'cityHistory', ...(typeof m.id === 'string' && m.id.length <= 64 ? { id: m.id } : {}), ...(m.list === true ? { list: true } : {}) };
     case 'lifeline':

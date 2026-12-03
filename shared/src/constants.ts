@@ -177,6 +177,10 @@ export const CITYHALL_CRIME_FACTOR = 0.6; // crime x0.6 with a powered city hall
 export const UPKEEP_CITYHALL = 200; // per year
 export const UPKEEP_SCHOOL = 100;
 export const UPKEEP_WIND = 10;
+/** Share of a coal plant's upkeep it costs standing idle; the rest is fuel, paid in proportion to its load. */
+export const COAL_FIXED_SHARE = 1 / 3;
+/** The Emissions dialog ranks cities by what they emitted over this many game years. */
+export const EMISSIONS_TOP_YEARS = 5;
 export const UPKEEP_WIND_TURBINE = 2.5; // a quarter of a farm's
 export const UPKEEP_OFFSHORE = 30;
 export const UPKEEP_SOLAR = 15;

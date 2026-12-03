@@ -110,7 +110,8 @@ describe.skipIf(!present)('the generated world', () => {
     expect(biomeAt(13, 23), 'the Sahara is desert').toBe(Biome.Desert);
     expect(biomeAt(-40, 75), 'Greenland is an ice sheet').toBe(Biome.Snow);
     expect(biomeAt(0, -80), 'Antarctica is an ice sheet').toBe(Biome.Snow);
-    expect(biomeAt(2.35, 48.85), 'Paris is temperate').toBe(Biome.Temperate);
+    expect(biomeAt(2.35, 48.85), 'Paris is oceanic').toBe(Biome.Oceanic);
+    expect(biomeAt(9.19, 45.46), 'Milan is temperate').toBe(Biome.Temperate);
     expect([Biome.Boreal, Biome.Tundra], 'Siberia is boreal or tundra').toContain(biomeAt(105, 62));
   });
 

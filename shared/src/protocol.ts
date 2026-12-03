@@ -127,6 +127,10 @@ export interface PlayerStats {
   /** share of the city's short trips on bike lanes made by bike right now (BIKE_SHARE in today's weather; absent from
    *  old servers) */
   bikeShare?: number;
+  /** the city's CO2 a year, megatonnes, and by source: its coal at the load it burns, its industry and its residents'
+   *  car trips (absent from old servers) */
+  co2?: number;
+  co2Sources?: { coal: number; industry: number; traffic: number };
   /** the colour of the city's bike lanes (a road set: 1 green, 2 orange, 3 blue; absent from old servers) */
   bikeSet?: number;
   /** shares of the city's road tiles drawn with traffic (light or heavy) and with heavy traffic: the panel's word and
@@ -156,6 +160,13 @@ export interface PlayerStats {
 /** The kinds of power plant (stats.powerSources). */
 export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar';
 export const POWER_KINDS: readonly PowerSourceKind[] = ['coal', 'nuclear', 'wind', 'offshore', 'solar'];
+/** A city's CO2 a year in one game month (history), megatonnes, by source. */
+export interface Co2Month {
+  t: number;
+  coal: number;
+  industry: number;
+  traffic: number;
+}
 /** A city's power in one game month (history): what its zones used and what each kind of plant made, MW. */
 export interface PowerMonth {
   t: number;
@@ -276,6 +287,7 @@ export type ClientMsg =
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)
   | { t: 'leaderboard' } // ask for the current top list
   | { t: 'worldStats' } // ask for the world stats (answered with a 'worldStats' message)
+  | { t: 'emissions' } // the world's CO2 over time and its biggest emitters (the hidden Emissions dialog)
   /** a city's population over time (the hidden City history dialog): of mayor `id` (default: mine); with `list`,
    *  every city too */
   | { t: 'cityHistory'; id?: string; list?: boolean }
@@ -326,6 +338,17 @@ export type ServerMsg =
   | { t: 'building'; op: 'add' | 'remove'; b: CustomBuilding } // a custom-layer building appeared / went
   | { t: 'worldStats'; stats: WorldStats }
   | {
+      t: 'emissions';
+      /** every city's CO2 a year added up, by month and source (megatonnes), oldest first, at most ~240 points */
+      world: Co2Month[];
+      /** the cities that emitted the most in the last EMISSIONS_TOP_YEARS game years, most first (megatonnes) */
+      top: { id: string; cityName: string; mayor: string; mt: number }[];
+      /** my city's place in that list (1 = the most) and what it emitted, when it emitted anything */
+      mine?: { rank: number; mt: number };
+      /** everything all cities emitted in those years (megatonnes) */
+      total: number;
+    }
+  | {
       t: 'cityHistory';
       /** the city asked for (absent when there is none): a point a game month, oldest first, now last: [game year,
        *  population, funds, the month's income (so far, for now)] */
@@ -339,6 +362,8 @@ export type ServerMsg =
         years: [number, number, number][];
         /** power by month, oldest first, now last (absent from old servers) */
         power?: PowerMonth[];
+        /** CO2 a year by month and source, oldest first, now last (absent from old servers) */
+        co2?: Co2Month[];
       };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];

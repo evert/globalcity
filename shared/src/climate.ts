@@ -34,6 +34,11 @@ export const AIR_SCALE = 8;
 /** Megatonnes of CO2 a year: a coal plant (400 MW running ~60% of the time: ~2.1 TWh at ~0.95 t of CO2 per MWh),
  *  and an industrial zone. */
 export const COAL_PLANT_MT = 2;
+/** ...at this load: a coal plant burns (and emits) in proportion to how much of its 400 MW the grid needs from it
+ *  (sim.ts dispatch: wind, sun and nuclear first). */
+export const COAL_REF_LOAD = 0.6;
+/** CO2 a year, megatonnes, of `plants` coal plants running at `load` (0..1). */
+export const coalMt = (plants: number, load: number): number => (plants * COAL_PLANT_MT * load) / COAL_REF_LOAD;
 export const INDUSTRY_ZONE_MT = 0.02;
 /** Tonnes of CO2 a resident's car trips emit a year (car-heavy cities; road transport averages ~1 t a person in the
  *  real world, over 2 t in the US). Homes with rail nearby make TRAFFIC_RAIL_SHARE of their trips by train. */

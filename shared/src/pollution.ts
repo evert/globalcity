@@ -13,7 +13,6 @@ export const POLLUTION_MAX_RADIUS = 12; // the server's land value scan covers 1
 export function pollutionSource(v: number): { strength: number; radius: number } | null {
   const id = v & T.LOMASK;
   if (v & T.ZONEBIT) {
-    if (id === T.POWERPLANT) return { strength: 300, radius: 12 }; // smog to ~10 tiles, severe to ~6
     if (id === T.AIRPORT) return { strength: 50, radius: 8 };
     if (id === T.PORT) return { strength: 40, radius: 6 };
     if (id >= T.INDBASE && id <= T.INDLAST && id !== T.INDCLR) {
@@ -22,6 +21,8 @@ export function pollutionSource(v: number): { strength: number; radius: number }
     }
     return null;
   }
+  // a coal plant's smog comes out of its chimney: only while it burns (its first chimney smokes, sim.ts animateCoal)
+  if (id >= T.COALSMOKE1 && id <= T.COALSMOKE1 + 3) return { strength: 300, radius: 12 }; // smog to ~10 tiles, severe to ~6
   const r = T.plainRoadId(id); // roads with bike lanes too
   if (r >= T.HTRFBASE && r <= T.LASTROAD) return { strength: 14, radius: 2 }; // heavy traffic
   if (r >= T.LTRFBASE && r < T.HTRFBASE) return { strength: 6, radius: 1 }; // light traffic
