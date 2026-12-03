@@ -2620,10 +2620,10 @@ export class UI {
         this.claimBtn.title = this.claimBtn.disabled
           ? `Not enough funds: plot #${owned + 1} costs ${fmtMoney(cost)}`
           : `Claim chunk ${cx},${cy}. Each extra plot costs more than the last.`;
-      } else if (owned === 0) {
-        showFind = true;
       }
     }
+    // no city yet: a way to one is always there (zoomed out and on the globe too), Claim here or Find one elsewhere
+    if (owned === 0 && this.state.me && !showClaim) showFind = true;
     this.claimBtn.classList.toggle('hidden', !showClaim);
     this.findBtn.classList.toggle('hidden', !showFind);
     this.findBtn.title = findTitle;
