@@ -236,6 +236,8 @@ export class UI {
   private rciBars!: Record<'r' | 'c' | 'i', HTMLElement>;
   private rciBoost!: Record<'r' | 'c' | 'i', HTMLElement>;
   private powerText!: HTMLElement;
+  /** the demand panel (bars, power, budget), shown once there is a city */
+  private rciBox!: HTMLElement;
   private tradeText!: HTMLElement;
   private neighbourText!: HTMLElement;
   private budgetText!: HTMLElement;
@@ -740,9 +742,10 @@ export class UI {
         'Net budget over the last game year: taxes on your population minus upkeep for roads, rail, stations and power plants. Click for the budget screen.',
     });
     this.budgetText.onclick = () => this.toggleBudget();
-    const box = el(
+    // (hidden until the first city: there is nothing to show before)
+    const box = (this.rciBox = el(
       'div',
-      { id: 'rci', class: 'panel', title: 'Residential / Commercial / Industrial demand' },
+      { id: 'rci', class: 'panel hidden', title: 'Residential / Commercial / Industrial demand' },
       el('div', { class: 'rci-bars' }, r.wrap, c.wrap, i.wrap),
       el('div', { class: 'power-line' }, this.powerText),
       el('div', { class: 'power-line', id: 'safety' }, this.crimeText),
@@ -750,7 +753,7 @@ export class UI {
       this.tradeText,
       this.neighbourText,
       this.budgetText,
-    );
+    ));
     // phones show only the bars, power and budget; a tap on the panel opens or closes the rest
     box.addEventListener('click', (e) => {
       if (this.budgetText.contains(e.target as Node) || !window.matchMedia('(max-width: 760px)').matches) return;
@@ -1126,6 +1129,7 @@ export class UI {
     this.state.on('time', () => this.refreshTime());
     this.state.on('tool', () => this.refreshTools());
     this.state.on('claims', () => {
+      this.rciBox.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
       this.refreshGlobeUnlocked();
       this.refreshClaimButtons();
       this.refreshWelcome();
