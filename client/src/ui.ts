@@ -36,6 +36,9 @@ import {
   type PowerSourceKind,
   type PowerMonth,
   gameYearAmount,
+  Biome,
+  BIOME_LABELS,
+  GROUND_PALETTES,
 } from '@globalcity/shared';
 import {
   CHUNK,
@@ -1023,19 +1026,18 @@ export class UI {
       ),
     );
     const totalBiome = s.biomes.reduce((a: number, b: number) => a + b, 0) || 1;
-    const biomeLabels = ['Temperate', 'Desert', 'Steppe', 'Tundra', 'Boreal', 'Ice sheet'];
-    const biomeColours = ['#cc7f66', '#e6c68a', '#b8b47c', '#a8a48c', '#dde4ec', '#f6f9fc'];
     const biomes = el(
       'div',
       { class: 'ws-bars' },
       ...s.biomes.map((c: number, b: number) => {
         const bar = el('div', { class: 'ws-bar-fill' });
         bar.style.width = `${(c / totalBiome) * 100}%`;
-        bar.style.background = biomeColours[b] ?? '#888';
+        const ground = GROUND_PALETTES[b as Biome]?.dirt; // (the bar in the biome's ground colour)
+        bar.style.background = ground === undefined ? '#888' : `#${ground.toString(16).padStart(6, '0')}`;
         return el(
           'div',
           { class: 'ws-bar', title: `${n(c)} plots` },
-          el('span', { class: 'ws-k', text: biomeLabels[b] ?? `Biome ${b}` }),
+          el('span', { class: 'ws-k', text: BIOME_LABELS[b as Biome] ?? `Biome ${b}` }),
           el('div', { class: 'ws-bar-track' }, bar),
           el('span', { class: 'ws-pct', text: `${Math.round((c / totalBiome) * 100)}%` }),
         );

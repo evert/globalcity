@@ -29,6 +29,18 @@ export enum Biome {
 }
 export const BIOME_COUNT = 9;
 export const BIOME_NAMES: readonly string[] = ['temperate', 'desert', 'steppe', 'tundra', 'boreal', 'snow', 'oceanic', 'tropical', 'mediterranean'];
+/** What players see a biome called (the World dialog). */
+export const BIOME_LABELS: Record<Biome, string> = {
+  [Biome.Temperate]: 'Temperate',
+  [Biome.Desert]: 'Desert',
+  [Biome.Steppe]: 'Steppe',
+  [Biome.Tundra]: 'Tundra',
+  [Biome.Boreal]: 'Boreal',
+  [Biome.Snow]: 'Ice sheet',
+  [Biome.Oceanic]: 'Oceanic',
+  [Biome.Tropical]: 'Tropical',
+  [Biome.Mediterranean]: 'Mediterranean',
+};
 
 /** base.bin byte layout */
 export const BASE_BIOME_MASK = 0x0f;
