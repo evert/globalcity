@@ -3,7 +3,8 @@ import type { ChunkFrame, ServerMsg } from '@globalcity/shared';
 import { chunkKey, configureWorld } from '@globalcity/shared';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
-import { loadSpriteSheet, loadSkinSheet, proceduralMinimap } from './assets.ts';
+import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
+import { TileSkins } from './skins.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -82,14 +83,14 @@ async function boot(): Promise<void> {
     net.connect();
   }
 
-  const [[sheet, skins, spriteAssets]] = await Promise.all([Promise.all([loadSpriteSheet(), loadSkinSheet(), loadSprites()]), sized]);
+  const [[sheet, spriteAssets]] = await Promise.all([Promise.all([loadSpriteSheet(), loadSprites()]), sized]);
   // the corner minimap starts plain and becomes the server's whole-world map image once that loads
   const minimap = proceduralMinimap();
 
   const state = new AppState();
   const map = new TileMap();
   const renderer = new Renderer(canvas, sheet, minimap, map, state);
-  renderer.skins = skins;
+  renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
   renderer.sprites = new SpriteEngine(map, spriteAssets);
   document.addEventListener('visibilitychange', () => renderer.invalidate()); // sprites pause while hidden, resume on return
   renderer.resizeToWindow();
@@ -208,7 +209,7 @@ async function boot(): Promise<void> {
     updateSubscription();
   });
   net.on('close', () => state.setConnected(false));
-  net.on('chunk', ({ cx, cy, tiles }) => map.setChunk(cx, cy, tiles));
+  net.on('chunk', ({ cx, cy, tiles, terrain }) => map.setChunk(cx, cy, tiles, terrain));
   const updater = new Updater(__BUILD_VERSION__, (reload) => ui.showUpdateBanner(reload));
   const targets = { state, map, renderer, ui, updater, predictor: actions.predictor };
   net.on('msg', (msg: ServerMsg) => handleServerMsg(msg, targets));
@@ -221,7 +222,7 @@ async function boot(): Promise<void> {
   }
   for (const e of early.splice(0)) {
     if ('msg' in e) handleServerMsg(e.msg, targets);
-    else map.setChunk(e.chunk.cx, e.chunk.cy, e.chunk.tiles);
+    else map.setChunk(e.chunk.cx, e.chunk.cy, e.chunk.tiles, e.chunk.terrain);
   }
   if (demo) {
     // offline demo with synthetic data (for screenshots / eyeballing the leaderboard / social UI)

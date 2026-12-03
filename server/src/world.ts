@@ -1,6 +1,6 @@
-// World state: one Uint32Array of tile values for the whole Earth: the tile kind (bits 0-15), its flags (16-21:
-// ZONEBIT, PWRBIT, ...) and the tile's look (22-30, shared/src/looks.ts),
-// which set() stamps from the place and the kind, so the rest of the server never deals with it.
+// World state: one Uint32Array of tile values for the whole Earth: the tile kind (bits 0-15) and its flags (16-21:
+// ZONEBIT, PWRBIT, ...), and the landscape it was generated from (base). How a tile looks (its biome's colours, the
+// borders) is the client's business: it gets each chunk's landscape with the tiles (chunkTerrain).
 
 import fs from 'node:fs';
 import { Buildings } from './buildings.ts';
@@ -34,9 +34,8 @@ import {
   Biome,
   baseIsFrozen,
   baseIsForest,
-  lookAt,
-  LOOK_SHIFT,
   fromBaseV1,
+  ringWidth,
 } from '@globalcity/shared';
 import { log, warn, timed } from './util.ts';
 
@@ -92,15 +91,10 @@ export class World {
     return false;
   }
 
-  /** The value tile `v` (kind + flags) has at (x, y): with the look for that place stamped on. */
-  withLook(x: number, y: number, v: number): number {
-    return (withoutLook(v) | (lookAt(this.base, x, y, v & LOMASK) << LOOK_SHIFT)) >>> 0;
-  }
-
-  /** Set a tile (its look is stamped here); marks the chunk dirty and queues the change for broadcast. No-op if unchanged. */
+  /** Set a tile (kind + flags); marks the chunk dirty and queues the change for broadcast. No-op if unchanged. */
   set(x: number, y: number, v: number): void {
     const i = y * WORLD_W + x;
-    v = this.withLook(x, y, v);
+    v = withoutLook(v);
     const old = this.tiles[i];
     if (old === v) return;
     const cx = Math.floor(x / CHUNK),
@@ -182,10 +176,9 @@ export class World {
   }
 
   /**
-   * Freeze and thaw the water for month `m` (0 = January) from iceMonths: the frozen bits in `base`, then the looks
-   * of the tiles that changed and their neighbours (the borders between ice and open water). Tiles change only in
-   * memory: nothing is saved (looks never are) or queued; the caller re-sends the chunks to whoever watches them.
-   * Returns the chunks that changed.
+   * Freeze and thaw the water for month `m` (0 = January) from iceMonths: the frozen bits in `base`. Nothing is
+   * saved or queued; the caller re-sends the chunks whose landscape changed (with their ring: chunkTerrain) to
+   * whoever watches them. Returns those chunks.
    */
   applyIceMonth(m: number): Set<ChunkIndex> {
     const touched = new Set<ChunkIndex>();
@@ -211,12 +204,9 @@ export class World {
     for (const i of changed) {
       const x = i % WORLD_W,
         y = (i - x) / WORLD_W;
+      // its chunk, and a neighbour's whose ring it is in
       for (let yy = Math.max(0, y - 1); yy <= Math.min(WORLD_H - 1, y + 1); yy++)
-        for (let xx = Math.max(0, x - 1); xx <= Math.min(WORLD_W - 1, x + 1); xx++) {
-          const j = yy * WORLD_W + xx;
-          this.tiles[j] = this.withLook(xx, yy, this.tiles[j]);
-        }
-      touched.add(chunkIndex(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(WORLD_W - 1, x + 1); xx++) touched.add(chunkIndex(Math.floor(xx / CHUNK), Math.floor(yy / CHUNK)));
     }
     return touched;
   }
@@ -234,20 +224,26 @@ export class World {
     for (let dy = 0; dy < CHUNK; dy++) {
       this.tiles.set(data.subarray(dy * CHUNK, dy * CHUNK + CHUNK), base + dy * WORLD_W);
     }
-    this.stampLooks(cx * CHUNK, cy * CHUNK, CHUNK, CHUNK); // saves made before a look change still draw right
+    for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++)
+      for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) this.tiles[y * WORLD_W + x] = withoutLook(this.tiles[y * WORLD_W + x]); // (old saves' look bits)
     this.landCache[chunkIndex(cx, cy)] = -1;
     this.loaded.add(chunkIndex(cx, cy));
     this.trees = -1;
   }
 
-  /** Stamp the right look on every tile of a rectangle (boot: after building the landscape, and on loaded chunks). */
-  stampLooks(x0: number, y0: number, w: number, h: number): void {
-    const t = this.tiles;
-    for (let y = y0; y < y0 + h; y++)
-      for (let x = x0; x < x0 + w; x++) {
-        const i = y * WORLD_W + x;
-        t[i] = this.withLook(x, y, t[i]);
+  /** The landscape of chunk (cx, cy) and a tile all round it (ringWidth(CHUNK) square, see looks.ts): what the
+   *  client draws its tiles' looks from. Beyond the world's edge, the edge tile again. */
+  chunkTerrain(cx: number, cy: number): Uint8Array {
+    const w = ringWidth(CHUNK),
+      out = new Uint8Array(w * w);
+    for (let dy = -1; dy <= CHUNK; dy++) {
+      const y = Math.min(WORLD_H - 1, Math.max(0, cy * CHUNK + dy));
+      for (let dx = -1; dx <= CHUNK; dx++) {
+        const x = Math.min(WORLD_W - 1, Math.max(0, cx * CHUNK + dx));
+        out[(dy + 1) * w + dx + 1] = this.base[y * WORLD_W + x];
       }
+    }
+    return out;
   }
 
   /** Number of non-water tiles in a chunk (lazily cached). */
@@ -421,6 +417,5 @@ export function bootWorld(baseFile: string, version = BASE_VERSION): World {
   timed('Base -> tiles', () => buildFromBase(world, base));
   timed('Shoreline smoothing', () => smoothRivers(world));
   timed('Tree smoothing', () => smoothTrees(world));
-  timed('Looks', () => world.stampLooks(0, 0, WORLD_W, WORLD_H));
   return world;
 }

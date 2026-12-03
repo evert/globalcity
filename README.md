@@ -23,10 +23,10 @@ SimCity is a trademark of Electronic Arts; this project is not affiliated with E
   boundaries, elevation (elevation.bin, metres per tile, from ETOPO 2022), climate and storm and
   tornado regions. A disaster strikes about every 15 minutes in the whole world, always a city whose
   mayor is online, and everyone playing is told (shared/src/disasters.ts, server/src/disasters.ts).
-- Tiles are 32 bits: Micropolis' 16 (tile kind + flags) plus a look (shared/src/looks.ts): the
-  biome the tile is drawn in, frozen water, or a transition at a biome border or an ice edge.
-  The server stamps the look from the place; `npm run gen:sheet -w tools` bakes skins.png, the
-  sheet of every tile in every look (the Micropolis art in other colours, shared/src/biomeart.ts).
+- Tiles are Micropolis' tile kind + flags. How a tile looks (shared/src/looks.ts: the biome it is
+  drawn in, frozen water, a transition at a biome border or an ice edge) the client works out from
+  the landscape, which comes with each chunk, and paints the Micropolis art in that biome's colours
+  as it is needed (shared/src/biomeart.ts, client/src/skins.ts).
 - The grid is split into 64 x 64 tile chunks. A chunk is the unit players claim and the
   unit the client streams. Your first claim is free; each further plot costs more than the last
   ($25,000 for the second, rising 1.75x per plot, 15 plots max) and must touch a chunk you already own.

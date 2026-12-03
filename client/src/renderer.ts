@@ -24,15 +24,13 @@ import {
   parseChunkKey,
   clamp,
   inWorld,
-  sheetIndex,
   artKind,
-  lookOf,
   skinLook,
+  lookIn,
+  ringIndex,
+  ringWidth,
+  BASE_BIOME_MASK,
   Biome,
-  SKIN_COUNT,
-  ICE_LOOK_BASE,
-  LOOK_BITS,
-  LOOK_SHIFT,
   Disaster,
   DISASTERS,
   TICK_MS,
@@ -50,6 +48,7 @@ import {
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
+import type { TileSkins } from './skins.ts';
 import { drawTile, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -128,17 +127,17 @@ interface ChunkCanvas {
 }
 
 /**
- * Tile value v drawn as snowy ground: plain ground, trees, buildings and shores in the boreal skin (snowy ground,
- * snow-laden trees), border transitions too. Ice sheets and snowy ground already are; frozen water stays frozen.
+ * Look `look` (looks.ts) under snow lying: plain ground, trees, buildings and shores in the boreal skin (snowy
+ * ground, snow-laden trees), border transitions too. Ice sheets and snowy ground already are; ice stays ice.
  */
-export function snowyLook(v: number): number {
-  const look = lookOf(v);
-  if (look >= ICE_LOOK_BASE) return v; // ice against open water
-  const frozen = look < SKIN_COUNT && (look & 1) === 1;
-  const biome = look < SKIN_COUNT ? look >> 1 : -1;
-  if (biome === Biome.Boreal || biome === Biome.Snow) return v;
-  return (v & ~LOOK_BITS) | (skinLook(Biome.Boreal, frozen) << LOOK_SHIFT);
+export function snowyLook(look: number): number {
+  const d = describeLook(look);
+  if (d.kind === 'ice') return look; // ice against open water
+  if (d.kind === 'skin' && (d.biome === Biome.Boreal || d.biome === Biome.Snow)) return look;
+  return skinLook(Biome.Boreal, d.kind === 'skin' && d.frozen);
 }
+
+const RING_W = ringWidth(CHUNK);
 
 export function isFireTile(v: number): boolean {
   const id = v & LOMASK;
@@ -272,7 +271,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private disasters: { d: ActiveDisaster; from: { x: number; y: number }; at: number }[] = [];
   private disasterTimer: ReturnType<typeof setTimeout> | null = null;
   /** every tile in every look (shared/src/looks.ts); until it loads, tiles are drawn from the plain sheet */
-  skins: SpriteSheet | null = null;
+  /** the tiles in their looks (biomes, ice, borders), made as they are needed; null: the plain sheet */
+  skins: TileSkins | null = null;
   /** scratch canvas the zoomed-out map's night lights are drawn into before the night mask is applied */
   private lightsLayer: HTMLCanvasElement | null = null;
   /** real-time day and night (the actual sun over the actual Earth) */
@@ -1625,8 +1625,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** A custom building's image in the colours of the biome under its north-west tile (CustomDef.biomeArt), made
    *  once per kind and biome. */
   private biomeImage(kind: string, img: HTMLImageElement, x: number, y: number): CanvasImageSource {
-    const d = describeLook(lookOf(this.map.get(x, y) ?? 0));
-    const biome = d.kind === 'ground' ? d.a : d.biome;
+    const biome = (this.map.terrainAt(x, y) ?? 0) & BASE_BIOME_MASK;
     if (!biome) return img;
     const key = `${kind}|${biome}`;
     let c = this.biomeImages.get(key);
@@ -1780,13 +1779,17 @@ export class Renderer extends Emitter<RendererEvents> {
     const r = cc.res,
       tx = (idx % CHUNK) * r,
       ty = Math.floor(idx / CHUNK) * r;
-    // the tile in its look (biome, ice, border); the plain sheet until the skins sheet is there. A custom
-    // building's tiles show the bare ground of their biome: its image is drawn on top, and where the image is
-    // transparent (the Christmas tree's grounds) the local sand, grass or snow shows through.
-    const kind = isCustomTile(v) ? DIRT : frameId;
-    if (cc.snow?.[idx]) v = snowyLook(v); // snow lying (real weather): the tile in the snowy biome's art
-    if (this.skins) drawTile(cc.g, this.skins, sheetIndex(v, kind), tx, ty, r, r);
-    else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
+    // the tile in its look (biome, ice, border: looks.ts), from the chunk's landscape; the plain sheet without one. A
+    // custom building's tiles show the bare ground of their biome: its image is drawn on top, and where the image
+    // is transparent (the Christmas tree's grounds) the local sand, grass or snow shows through.
+    const custom = isCustomTile(v),
+      kind = custom ? DIRT : frameId;
+    const terrain = this.skins ? this.map.terrain.get(cc.key) : undefined;
+    if (terrain) {
+      let look = lookIn(terrain, RING_W, ringIndex(idx % CHUNK, Math.floor(idx / CHUNK), CHUNK), custom ? DIRT : v & LOMASK);
+      if (cc.snow?.[idx]) look = snowyLook(look); // snow lying (real weather): the tile in the snowy biome's art
+      this.skins!.draw(cc.g, look, artKind(kind), tx, ty, r, r);
+    } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
     if (this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 

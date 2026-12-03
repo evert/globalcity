@@ -181,14 +181,3 @@ export function drawTile(g: CanvasRenderingContext2D, sheet: SpriteSheet, id: nu
   const sy = Math.floor(id / sheet.cols) * ts;
   g.drawImage(sheet.image, sx, sy, ts, ts, dx, dy, dw, dh);
 }
-
-/** The sheet of every tile in every look (biomes, ice, transitions; shared/src/looks.ts), or null without one. */
-export async function loadSkinSheet(url = versioned('/assets/micropolis/skins.png')): Promise<SpriteSheet | null> {
-  try {
-    const img = await loadImage(url);
-    return { image: img, cols: T.SHEET_COLS, tileSize: TILE_PX, count: T.SHEET_TILES, procedural: false };
-  } catch (e) {
-    console.warn('[assets] no skins sheet, drawing plain tiles:', (e as Error).message);
-    return null;
-  }
-}

@@ -1,7 +1,8 @@
-// Client-side tile store: one Uint32Array of tile values per loaded chunk, plus dirty tracking for the renderer.
+// Client-side tile store: one Uint32Array of tile values per loaded chunk and its landscape (terrain bytes for the
+// chunk and a ring of tiles round it, what the tiles' looks come from: looks.ts), plus dirty tracking for the renderer.
 // Predicted builds (predict.ts) are written into the same arrays, so everything that reads the map sees them;
 // the server's value underneath is kept aside until the prediction is settled.
-import { CHUNK, WORLD_W, LOOK_BITS, chunkKey, chunkOf, inWorld } from '@globalcity/shared';
+import { CHUNK, WORLD_W, chunkKey, chunkOf, inWorld, ringIndex } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 
 export const DIRTY_ALL = -1;
@@ -24,6 +25,8 @@ interface Predicted {
 
 export class TileMap extends Emitter<MapEvents> {
   readonly chunks = new Map<string, Uint32Array>();
+  /** chunkKey -> the chunk's landscape and a tile all round it (ringWidth(CHUNK) square), when the server sent it */
+  readonly terrain = new Map<string, Uint8Array>();
   /** chunkKey -> list of changed tile indices within the chunk, or [DIRTY_ALL] */
   readonly dirty = new Map<string, number[]>();
   private lastUse = new Map<string, number>();
@@ -57,8 +60,16 @@ export class TileMap extends Emitter<MapEvents> {
     return c[(y - cy * CHUNK) * CHUNK + (x - cx * CHUNK)];
   }
 
-  setChunk(cx: number, cy: number, tiles: Uint32Array): void {
+  /** The landscape byte (terrain.ts) at world coords, or undefined if its chunk's is not loaded. */
+  terrainAt(x: number, y: number): number | undefined {
+    if (!inWorld(x, y)) return undefined;
+    const { cx, cy } = chunkOf(x, y);
+    return this.terrain.get(chunkKey(cx, cy))?.[ringIndex(x - cx * CHUNK, y - cy * CHUNK, CHUNK)];
+  }
+
+  setChunk(cx: number, cy: number, tiles: Uint32Array, terrain?: Uint8Array): void {
     const key = chunkKey(cx, cy);
+    if (terrain) this.terrain.set(key, terrain);
     // predictions in this chunk stay on top of the fresh tiles
     for (const [i, p] of this.predicted) {
       const x = i % WORLD_W,
@@ -95,8 +106,7 @@ export class TileMap extends Emitter<MapEvents> {
   }
 
   /**
-   * Show predicted values (world index -> tile value) for build `seq` until it is settled. Each keeps the look
-   * (LOOK_BITS) of the tile it replaces: the client can't work looks out, the server's tiles bring the real one.
+   * Show predicted values (world index -> tile value) for build `seq` until it is settled.
    */
   predict(seq: number, values: Map<number, number>): void {
     const touched = new Set<string>();
@@ -105,7 +115,7 @@ export class TileMap extends Emitter<MapEvents> {
         y = (i - x) / WORLD_W;
       const cur = this.get(x, y);
       if (cur === undefined) continue;
-      const v = ((value & ~LOOK_BITS) | (cur & LOOK_BITS)) >>> 0;
+      const v = value >>> 0;
       const p = this.predicted.get(i);
       if (p) {
         p.v = v;
@@ -175,6 +185,7 @@ export class TileMap extends Emitter<MapEvents> {
 
   drop(key: string): void {
     if (this.chunks.delete(key)) {
+      this.terrain.delete(key);
       this.dirty.delete(key);
       this.lastUse.delete(key);
       this.emit('drop', key);

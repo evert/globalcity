@@ -372,9 +372,11 @@ export type ServerMsg =
   | { t: 'pong' };
 
 // ---------- binary frames (server -> client) ----------
-// Full chunk: u8 kind=3, u16 cx, u16 cy, u8 flags, then the CHUNK*CHUNK tile values (kind, flags and look; see
-// looks.ts), all little-endian: raw u32 (flags & 1 clear) or runs of (u8 count 1..255, u32 value) when that is
-// smaller. Most of the world is untouched landscape, so a typical chunk is a few hundred bytes.
+// Full chunk: u8 kind=3, u16 cx, u16 cy, u8 flags, then the CHUNK*CHUNK tile values (kind and flags), all
+// little-endian: raw u32 (flags & 1 clear) or runs of (u8 count 1..255, u32 value) when that is smaller. Then, with
+// flags & 2, the chunk's landscape and a tile all round it (ringWidth(CHUNK) squared terrain bytes, terrain.ts) as
+// runs of (u8 count 1..255, u8 byte): what the client draws the tiles' looks from (looks.ts). Most of the world is
+// untouched landscape, so a typical chunk is a few hundred bytes.
 export const BIN_CHUNK = 3;
 const CHUNK_TILES = CHUNK * CHUNK;
 
@@ -382,9 +384,12 @@ export interface ChunkFrame {
   cx: number;
   cy: number;
   tiles: Uint32Array;
+  /** the landscape: the chunk and a tile all round it (ringWidth(CHUNK) square) */
+  terrain?: Uint8Array;
 }
+const RING_BYTES = (CHUNK + 2) * (CHUNK + 2);
 
-export function encodeChunk(cx: number, cy: number, tiles: Uint32Array): ArrayBuffer {
+export function encodeChunk(cx: number, cy: number, tiles: Uint32Array, terrain?: Uint8Array): ArrayBuffer {
   let runs = 0;
   for (let i = 0; i < CHUNK_TILES;) {
     let j = i + 1;
@@ -393,12 +398,20 @@ export function encodeChunk(cx: number, cy: number, tiles: Uint32Array): ArrayBu
     i = j;
   }
   const rle = runs * 5 < CHUNK_TILES * 4;
-  const buf = new ArrayBuffer(6 + (rle ? runs * 5 : CHUNK_TILES * 4));
+  let terrainRuns = 0;
+  if (terrain)
+    for (let i = 0; i < RING_BYTES;) {
+      let j = i + 1;
+      while (j < RING_BYTES && j - i < 255 && terrain[j] === terrain[i]) j++;
+      terrainRuns++;
+      i = j;
+    }
+  const buf = new ArrayBuffer(6 + (rle ? runs * 5 : CHUNK_TILES * 4) + terrainRuns * 2);
   const dv = new DataView(buf);
   dv.setUint8(0, BIN_CHUNK);
   dv.setUint16(1, cx, true);
   dv.setUint16(3, cy, true);
-  dv.setUint8(5, rle ? 1 : 0);
+  dv.setUint8(5, (rle ? 1 : 0) | (terrain ? 2 : 0));
   let o = 6;
   if (rle) {
     for (let i = 0; i < CHUNK_TILES;) {
@@ -412,6 +425,15 @@ export function encodeChunk(cx: number, cy: number, tiles: Uint32Array): ArrayBu
   } else {
     for (let i = 0; i < CHUNK_TILES; i++, o += 4) dv.setUint32(o, tiles[i], true);
   }
+  if (terrain)
+    for (let i = 0; i < RING_BYTES;) {
+      let j = i + 1;
+      while (j < RING_BYTES && j - i < 255 && terrain[j] === terrain[i]) j++;
+      dv.setUint8(o, j - i);
+      dv.setUint8(o + 1, terrain[i]);
+      o += 2;
+      i = j;
+    }
   return buf;
 }
 
@@ -421,7 +443,8 @@ export function decodeChunk(buf: ArrayBuffer): ChunkFrame | null {
   if (dv.getUint8(0) !== BIN_CHUNK) return null;
   const cx = dv.getUint16(1, true),
     cy = dv.getUint16(3, true),
-    rle = (dv.getUint8(5) & 1) !== 0;
+    rle = (dv.getUint8(5) & 1) !== 0,
+    withTerrain = (dv.getUint8(5) & 2) !== 0;
   const tiles = new Uint32Array(CHUNK_TILES);
   let o = 6;
   if (rle) {
@@ -438,7 +461,17 @@ export function decodeChunk(buf: ArrayBuffer): ChunkFrame | null {
     if (o + CHUNK_TILES * 4 > buf.byteLength) return null;
     for (let i = 0; i < CHUNK_TILES; i++, o += 4) tiles[i] = dv.getUint32(o, true);
   }
-  return o === buf.byteLength ? { cx, cy, tiles } : null;
+  if (!withTerrain) return o === buf.byteLength ? { cx, cy, tiles } : null;
+  const terrain = new Uint8Array(RING_BYTES);
+  for (let i = 0; i < RING_BYTES;) {
+    if (o + 2 > buf.byteLength) return null;
+    const n = dv.getUint8(o);
+    o += 2;
+    if (!n || i + n > RING_BYTES) return null;
+    terrain.fill(dv.getUint8(o - 1), i, i + n);
+    i += n;
+  }
+  return o === buf.byteLength ? { cx, cy, tiles, terrain } : null;
 }
 
 /** Deterministic player colour from id. */

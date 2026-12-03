@@ -7,8 +7,6 @@ import {
   CHUNK,
   WORLD_W,
   LOMASK,
-  LOOK_BITS,
-  LOOK_SHIFT,
   CUSTOM_BUILDINGS,
   DIRT,
   RIVER,
@@ -37,8 +35,6 @@ const CX = 10,
   Y0 = CY * CHUNK;
 const owned = (cx: number, cy: number) => cx === CX && cy === CY;
 const idx = (x: number, y: number) => y * WORLD_W + x;
-/** a fixed look per place (even looks: unfrozen skins), standing in for the server's biome skin */
-const lookAtPlace = (x: number, y: number) => (((x * 7 + y * 3) % 3) * 2) << LOOK_SHIFT;
 function terrain(x: number, y: number): number {
   const dy = y - Y0,
     dx = x - X0;
@@ -47,16 +43,16 @@ function terrain(x: number, y: number): number {
   return DIRT;
 }
 
-// ---- the server's way: a world that stamps a look on write ----
+// ---- the server's way: a plain world ----
 class RefWorld implements BuildWorld {
   readonly tiles = new Map<number, number>();
   readonly reg = new Map<string, BuildBuilding>();
   readonly changed = new Set<number>();
   get(x: number, y: number): number {
-    return this.tiles.get(idx(x, y)) ?? terrain(x, y) | lookAtPlace(x, y);
+    return this.tiles.get(idx(x, y)) ?? terrain(x, y);
   }
   set(x: number, y: number, v: number): void {
-    this.tiles.set(idx(x, y), ((v & 0xffff) | lookAtPlace(x, y)) >>> 0);
+    this.tiles.set(idx(x, y), (v & 0xffff) >>> 0);
     this.changed.add(idx(x, y));
   }
   frozen(): boolean {
@@ -102,7 +98,7 @@ for (const cx of [CX, CX + 1]) {
         y = Y0 + dy;
       a[dy * CHUNK + dx] = ref.get(x, y);
     }
-  map.setChunk(cx, CY, a);
+  map.setChunk(cx, CY, a, new Uint8Array((CHUNK + 2) * (CHUNK + 2))); // the landscape: temperate, nothing frozen
 }
 const customs = new CustomLayer();
 const stats = { funds, unlocked, inSeason: [] } as unknown as PlayerStats;
@@ -126,8 +122,7 @@ const seeded = (): BuildRng => {
 const refRng = seeded();
 const predictor = new Predictor(map, customs, state, () => clock, seeded());
 
-/** Every tile either side touched, compared on kind and flags (looks: the client keeps the old one): the first
- *  difference, or null. */
+/** Every tile either side touched, compared on kind and flags: the first difference, or null. */
 function compare(label: string): string | null {
   for (let dy = 0; dy < CHUNK; dy++)
     for (let dx = 0; dx < 2 * CHUNK; dx++) {
@@ -183,8 +178,6 @@ describe('build prediction', () => {
     }
     // road pieces connected while painting: the road crossing the rail is a crossing, its neighbours straight
     expect(map.get(X0 + 15, Y0 + 10)! & LOMASK, 'rail/road crossing').toBe(ref.get(X0 + 15, Y0 + 10) & LOMASK);
-    // looks kept on predicted tiles
-    expect(map.get(X0 + 3, Y0 + 10)! & LOOK_BITS, 'predicted tile keeps the look of the tile it replaced').toBe(lookAtPlace(X0 + 3, Y0 + 10));
     // the university shows before the server says so
     expect(universities(), 'predicted university is shown').toBe(1);
     expect(map.predictedCount, 'tiles are predicted').toBeGreaterThan(0);

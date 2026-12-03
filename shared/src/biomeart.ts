@@ -5,6 +5,7 @@
 // on tiles that lie on water, and only where it is frozen.
 import { Biome, TERRAIN_VARIANTS } from './terrain.ts';
 import * as T from './tiles.ts';
+import { describeLook } from './looks.ts';
 
 type RGB = readonly [number, number, number];
 const hex = (h: number): RGB => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
@@ -77,35 +78,8 @@ function swapsFor(variant: number, id: number): Map<number, number> {
   return m;
 }
 
-/**
- * Recolour a copy of the tile sheet's RGBA pixels for one terrain variant (in place). `cols` tiles per row of
- * `tile` px. Variant 0 (temperate, open water) is the sheet as it is.
- */
-export function recolourSheet(px: Uint8ClampedArray | Uint8Array, width: number, height: number, tile: number, variant: number): void {
-  if (variant <= 0 || variant >= TERRAIN_VARIANTS) return;
-  const cols = Math.floor(width / tile),
-    rows = Math.floor(height / tile);
-  for (let ty = 0; ty < rows; ty++)
-    for (let tx = 0; tx < cols; tx++) {
-      const id = ty * cols + tx;
-      const swaps = swapsFor(variant, id);
-      if (!swaps.size) continue;
-      for (let y = ty * tile; y < ty * tile + tile; y++) {
-        let o = (y * width + tx * tile) * 4;
-        for (let x = 0; x < tile; x++, o += 4) {
-          const c = (px[o] << 16) | (px[o + 1] << 8) | px[o + 2];
-          const r = swaps.get(c);
-          if (r === undefined) continue;
-          px[o] = (r >> 16) & 255;
-          px[o + 1] = (r >> 8) & 255;
-          px[o + 2] = r & 255;
-        }
-      }
-    }
-}
-
-/** Recolour an image's RGBA pixels for one terrain variant as the sheet recolours tile kind `id` (a custom building
- *  drawn in its biome's colours, e.g. a 2x2 park as the park tiles: CustomDef.biomeArt). */
+/** Recolour RGBA pixels for one terrain variant (biome * 2 + frozen) as tile kind `id` is recoloured: a tile's
+ *  picture, or a custom building drawn in its biome's colours (e.g. a 2x2 park as the park tiles: CustomDef.biomeArt). */
 export function recolourPixels(px: Uint8ClampedArray | Uint8Array, variant: number, id: number): void {
   if (variant <= 0 || variant >= TERRAIN_VARIANTS) return;
   const swaps = swapsFor(variant, id);
@@ -128,3 +102,51 @@ export function biomeMapColours(biome: Biome): { ground: RGB; speck: RGB; trees:
 }
 export const ICE_RGB: RGB = hex(ICE.water);
 export const ICE_SPECK_RGB: RGB = hex(ICE.waterDark);
+
+// ---- a tile's picture in a look (looks.ts) ----
+// How much of a tile belongs to its frayed corners, per pixel: 1 at a corner, fading to 0 about two thirds of the
+// way along the edges, turned into pixels with an ordered dither (the Micropolis way of shading).
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** Is pixel (x, y) of a `size` px tile in the frayed corners `mask` (1 NE, 2 SE, 4 SW, 8 NW)? */
+export function inCorners(mask: number, x: number, y: number, size: number): boolean {
+  const corners: [number, number][] = [
+    [size, 0],
+    [size, size],
+    [0, size],
+    [0, 0],
+  ];
+  const full = size * 0.45,
+    none = size * 0.8;
+  let w = 0;
+  for (let c = 0; c < 4; c++) {
+    if (!(mask & (1 << c))) continue;
+    const d = Math.hypot(x + 0.5 - corners[c][0], y + 0.5 - corners[c][1]);
+    w = Math.max(w, Math.min(1, Math.max(0, (none - d) / (none - full))));
+  }
+  return (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 < w;
+}
+
+/**
+ * Tile kind `kind`'s picture in look `look`: `src` is its Micropolis picture (`size` px square, RGBA), recoloured
+ * for the look's biome; at a border, the frayed corners from the other biome (or open water, against ice).
+ */
+export function lookPixels(src: Uint8ClampedArray, size: number, look: number, kind: number): Uint8ClampedArray {
+  const d = describeLook(look);
+  const skin = (variant: number): Uint8ClampedArray => {
+    const px = src.slice();
+    recolourPixels(px, variant, kind);
+    return px;
+  };
+  if (d.kind === 'skin') return skin(d.biome * 2 + (d.frozen ? 1 : 0));
+  const [main, corner] = d.kind === 'ground' ? [skin(d.a * 2), skin(d.b * 2)] : [skin(d.biome * 2 + 1), skin(d.biome * 2)];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      if (!inCorners(d.mask, x, y, size)) continue;
+      const o = (y * size + x) * 4;
+      main[o] = corner[o];
+      main[o + 1] = corner[o + 1];
+      main[o + 2] = corner[o + 2];
+      main[o + 3] = corner[o + 3];
+    }
+  return main;
+}

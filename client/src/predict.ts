@@ -10,8 +10,7 @@ import {
   countCustomIn,
   countMilestoneIn,
   chunkKey,
-  describeLook,
-  lookOf,
+  baseIsFrozen,
   mathRandInt,
   type BuildBuilding,
   type BuildPlayer,
@@ -44,12 +43,6 @@ export interface PredictState {
   myChunks(): readonly { cx: number; cy: number }[];
 }
 
-/** Frozen water, read from a water tile's look (the client has no landscape map; the look says it). */
-function lookFrozen(v: number): boolean {
-  const d = describeLook(lookOf(v));
-  return d.kind === 'ice' || (d.kind === 'skin' && d.frozen);
-}
-
 /** The map as the build rules see it: writes go to a scratch layer, kept only if the whole build works out. */
 class ScratchWorld implements BuildWorld {
   readonly writes = new Map<number, number>();
@@ -75,7 +68,9 @@ class ScratchWorld implements BuildWorld {
     this.writes.set(y * WORLD_W + x, v);
   }
   frozen(x: number, y: number): boolean {
-    return lookFrozen(this.get(x, y));
+    const t = this.map.terrainAt(x, y);
+    if (t === undefined) this.missing = true;
+    return t !== undefined && baseIsFrozen(t);
   }
   readonly buildings = {
     at: (x: number, y: number): BuildBuilding | undefined => {

@@ -2,7 +2,7 @@
 // to March: an offshore wind farm, which needs open water, goes on it in July, is refused in January, and goes on it
 // again in April; the lake's tiles look frozen in January (the chunk comes again when the month turns).
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, LOMASK, OFFSHORE, describeLook, lookOf } from '@globalcity/shared';
+import { CHUNK, LOMASK, OFFSHORE, describeLook } from '@globalcity/shared';
 import { TestClient, resetServer, configure, sleep, TICK } from './support/client.ts';
 import { site } from './support/fixture.ts';
 
@@ -13,7 +13,7 @@ describe('seasonal ice', () => {
     Y = cy * CHUNK + 16; // the lake's top-left corner
   const toasts = (r: { toasts: { kind: string; msg: string }[] }): string => r.toasts.map((t) => `${t.kind}: ${t.msg}`).join(' | ');
   const frozenLook = (x: number, y: number): boolean => {
-    const d = describeLook(lookOf(c.tile(x, y)!));
+    const d = describeLook(c.look(x, y));
     return d.kind === 'ice' || (d.kind === 'skin' && d.frozen);
   };
 

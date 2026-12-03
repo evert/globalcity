@@ -18,7 +18,7 @@ export const BURNBIT = 0x08 << FLAG_SHIFT; // tile is burnable
 export const CONDBIT = 0x10 << FLAG_SHIFT; // tile conducts power
 export const PWRBIT = 0x20 << FLAG_SHIFT; // tile is powered
 export const ALLBITS = 0x3f << FLAG_SHIFT;
-/** Tile kinds that have pictures (tiles.png, and every biome's copy in skins.png): Micropolis' 0-1023 and the
+/** Tile kinds that have pictures (tiles.png, recoloured per biome: looks.ts): Micropolis' 0-1023 and the
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */

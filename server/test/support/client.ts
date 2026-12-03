@@ -9,6 +9,9 @@ import {
   chunkOf,
   chunkKey,
   decodeChunk,
+  lookIn,
+  ringIndex,
+  ringWidth,
   isWater,
   type ActiveDisaster,
   type AirportInfo,
@@ -156,6 +159,8 @@ export class TestClient {
   toasts: Toast[] = [];
   /** subscribed chunks by chunk key, kept up to date from 'tiles' */
   chunks = new Map<string, Uint32Array>();
+  /** each chunk's landscape and a ring round it (ringWidth(CHUNK) square), as sent with it */
+  terrain = new Map<string, Uint8Array>();
   /** tile updates received (x, y, v triples), in or out of a known chunk */
   tileUpdates = 0;
   /** every claim this client knows about, by chunk key (welcome + 'claim' + 'claims' - 'unclaim') */
@@ -212,6 +217,7 @@ export class TestClient {
       const ab = d instanceof ArrayBuffer ? d : (d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer);
       const c = decodeChunk(ab);
       if (c) this.chunks.set(chunkKey(c.cx, c.cy), c.tiles);
+      if (c?.terrain) this.terrain.set(chunkKey(c.cx, c.cy), c.terrain);
       return;
     }
     const m = JSON.parse(d.toString()) as ServerMsg;
@@ -323,6 +329,13 @@ export class TestClient {
   tile(x: number, y: number): number | undefined {
     const c = chunkOf(x, y);
     return this.chunks.get(chunkKey(c.cx, c.cy))?.[(y - c.cy * CHUNK) * CHUNK + (x - c.cx * CHUNK)];
+  }
+  /** How the tile at (x, y) is drawn (looks.ts), from its chunk's landscape; throws if the chunk isn't loaded. */
+  look(x: number, y: number): number {
+    const c = chunkOf(x, y);
+    const t = this.terrain.get(chunkKey(c.cx, c.cy));
+    if (!t) throw new Error(`${this.name} has no terrain for ${x},${y}`);
+    return lookIn(t, ringWidth(CHUNK), ringIndex(x - c.cx * CHUNK, y - c.cy * CHUNK, CHUNK), this.kind(x, y));
   }
   /** The tile kind (value & LOMASK) at (x, y); throws if the chunk isn't loaded. */
   kind(x: number, y: number): number {

@@ -1045,7 +1045,7 @@ export class Net {
     for (const ci of next) {
       if (client.subs.has(ci)) continue;
       const { cx, cy } = chunkCoords(ci);
-      if (client.ws.readyState === WebSocket.OPEN) client.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy)));
+      if (client.ws.readyState === WebSocket.OPEN) client.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy), this.world.chunkTerrain(cx, cy)));
     }
     client.subs = next;
   }
@@ -1127,7 +1127,7 @@ export class Net {
       for (const ci of c.subs) {
         if (!chunks.has(ci)) continue;
         const { cx, cy } = chunkCoords(ci);
-        c.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy)));
+        c.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy), this.world.chunkTerrain(cx, cy)));
       }
     }
   }
