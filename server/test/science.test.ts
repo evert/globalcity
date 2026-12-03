@@ -3,7 +3,7 @@
 // nuclear plant is refused until the world has researched fission, then anyone can build it (the population
 // milestones of the others still apply), and everyone hears of the breakthrough.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { TECHS, gameYearAmount, RESEARCH_COST, SCIENCE_MILESTONE, type ServerMsg } from '@globalcity/shared';
+import { TECHS, techFor, gameYearAmount, RESEARCH_COST, SCIENCE_MILESTONE, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, configure, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -103,13 +103,13 @@ describe('science', () => {
     await C.close();
     const n = B.toasts.length;
     expect(A.hasToast(/can now build a nuclear/i), 'no nuclear plant news before fission (the city passed 150,000 long ago)').toBe(false);
-    A.sendRaw({ t: 'devScience', amount: TECHS[0].cost });
+    A.sendRaw({ t: 'devScience', amount: techFor('nuclear')!.cost });
     const news = await B.toastAfter(n, /The world discovers Nuclear fission!/, TICK * 10);
     expect(news.big).toBe(true);
     await A.toastAfter(0, /Milestone: 150,000 people! You can now build a nuclear/, TICK * 6); // and now it is news
     const r = await A.build('nuclear', X + 12, Y + 6);
     expect(toasts(r).includes('error'), toasts(r)).toBe(false);
-    expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(TECHS[0].cost);
+    expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(techFor('nuclear')!.cost);
     const back = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
     await back.toastAfter(0, /While you were away, the world discovered Nuclear fission!/, TICK * 4);
     const again = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });

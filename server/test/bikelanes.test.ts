@@ -1,7 +1,7 @@
-// Bike lanes: unlocked at 65,000 people, painted on roads (any shape, which they keep) or laid with a new road, green
+// Bike lanes: the world's first research, and then a city of 65,000 people; painted on roads (any shape, which they keep) or laid with a new road, green
 // (orange in most of Europe, blue in Japan); homes on them reach jobs by bike, and Query says so.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { LOMASK, isBikeRoad, isLevelCrossing, roadSetOf, roadPiece } from '@globalcity/shared';
+import { LOMASK, isBikeRoad, isLevelCrossing, roadSetOf, roadPiece, techFor, TECHS } from '@globalcity/shared';
 import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -22,7 +22,8 @@ describe('bike lanes', () => {
     await sleep(TICK * 2);
   });
 
-  it('unlock at 65,000 people', async () => {
+  it('are the first research, and unlock at 65,000 people', async () => {
+    expect(TECHS[0].tools).toEqual(['bikelane']);
     expect((await A.build('road', X, Y + 5)).ok).toBe(true);
     const n = A.toasts.length;
     expect((await A.build('bikelane', X, Y + 5)).ok).toBe(false);
@@ -30,6 +31,11 @@ describe('bike lanes', () => {
     A.sendRaw({ t: 'devPeak', pop: 70_000 });
     await sleep(TICK * 2);
     expect(A.stats!.unlocked).toContain('bikelane');
+    const m = A.toasts.length;
+    expect((await A.build('bikelane', X, Y + 5)).ok, 'not before the world has researched them').toBe(false);
+    expect(A.toastText(m)).toMatch(/Roads with bike lanes need bike lanes \(1894\)/);
+    A.sendRaw({ t: 'devScience', amount: techFor('bikelane')!.cost });
+    await sleep(TICK * 2);
   });
 
   it('paints them on roads, keeping each shape, and lays new road with them', async () => {

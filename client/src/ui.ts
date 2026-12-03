@@ -379,7 +379,7 @@ export class UI {
     this.msBtn.onclick = () => this.toggleMilestones();
     this.researchBtn = el(
       'button',
-      { class: 'btn hidden', id: 'researchBtn', title: "Research: the world's universities unlock new power plants together" },
+      { class: 'btn hidden', id: 'researchBtn', title: "Research: the world's universities unlock bike lanes and new power plants together" },
       '🔬 Research',
     );
     this.researchBtn.onclick = () => this.toggleResearch();

@@ -370,6 +370,8 @@ export const milestonePercent = (unlocked: readonly string[]): number =>
     (100 * new Set(unlocked.filter((b) => SPECIAL_MILESTONES.includes(b) || (MILESTONE_LADDER as readonly string[]).includes(b))).size) / MILESTONE_TOTAL,
   );
 export const isMilestoneTool = (t: ToolId): t is MilestoneBuilding => t in MILESTONE_BUILDINGS;
+/** A tool's name for more than one ("Nuclear power plants", "Roads with bike lanes"). */
+export const toolPlural = (t: ToolId): string => (t === 'bikelane' ? 'Roads with bike lanes' : `${TOOLS[t].name}s`);
 /** A milestone building's name mid-sentence ("a fire station", "a Christmas tree"). */
 export const milestoneLower = (m: MilestoneDef): string => m.lower ?? m.name.toLowerCase();
 /** Is this tool in season in month `month` (0 = January)? True for every tool that isn't seasonal. */

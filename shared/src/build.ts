@@ -100,6 +100,7 @@ import {
   toolH,
   MILESTONE_BUILDINGS,
   isMilestoneTool,
+  toolPlural,
   milestoneLower,
   CUSTOM_BUILDINGS,
   BIG_PARKS,
@@ -435,7 +436,7 @@ export function applyBuildRules(
   // Research: some buildings need a technology the whole world researches first (science.ts).
   if (!opts.ignoreMilestones && !isResearched(toolId, p.sciencePool)) {
     const t = techFor(toolId)!;
-    return fail(`${TOOLS[toolId].name}s need ${t.name.toLowerCase()} (${t.year}), which the world hasn't researched yet: see Research`, 'info');
+    return fail(`${toolPlural(toolId)} need ${t.name.toLowerCase()} (${t.year}), which the world hasn't researched yet: see Research`, 'info');
   }
 
   // The observatory: unlocked by the science milestone (science.ts); one per city.

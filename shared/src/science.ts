@@ -1,13 +1,13 @@
 // Science: universities turn money into research, and the research of every city goes into one pool shared by the
 // whole world. The pool unlocks technologies in their historical order, each harder than the last; a technology is
-// unlocked for every mayor at once, but its buildings keep their population milestones. Coal is where everyone
-// starts; nuclear, wind, solar and offshore wind come with research.
+// unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
+// where everyone starts; bike lanes, nuclear, wind, solar and offshore wind come with research.
 import type { ToolId } from './tools.ts';
 
 export interface TechDef {
   id: string;
   name: string;
-  /** the year it first produced power for a grid */
+  /** the year it was first used (a power plant: first produced power for a grid) */
   year: number;
   /** where that was */
   first: string;
@@ -19,8 +19,9 @@ export interface TechDef {
   tools: ToolId[];
 }
 
-/** The first technology takes ten universities at standard funding about twelve hours (10 x 720 an hour x 12)... */
-export const FIRST_TECH_NEED = 86_400;
+/** The first technology (bike lanes) takes 40,000 science: ten universities at standard funding about five and a half
+ *  hours (10 x 720 an hour)... */
+export const FIRST_TECH_NEED = 40_000;
 /** ... and each one after it this much more science than the one before. */
 export const TECH_NEED_GROWTH = 1.75;
 
@@ -28,6 +29,13 @@ export const TECH_NEED_GROWTH = 1.75;
  *  the science of the one before). */
 export const TECHS: readonly TechDef[] = (() => {
   const list: Omit<TechDef, 'need' | 'cost'>[] = [
+    {
+      id: 'bikelanes',
+      name: 'Bike lanes',
+      year: 1894,
+      first: 'Ocean Parkway, Brooklyn: the first designated bike path in the United States',
+      tools: ['bikelane'],
+    },
     { id: 'fission', name: 'Nuclear fission', year: 1954, first: 'Obninsk, USSR: the first nuclear power station on a grid', tools: ['nuclear'] },
     { id: 'wind', name: 'Wind turbines', year: 1980, first: 'Crotched Mountain, New Hampshire: the first wind farm', tools: ['windfarm'] },
     { id: 'photovoltaics', name: 'Photovoltaics', year: 1982, first: 'Hesperia, California: the first megawatt solar plant', tools: ['solar'] },
