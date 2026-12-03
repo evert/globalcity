@@ -358,7 +358,6 @@ export class GlobeView {
       this.onView?.();
     }
     if (this.spinning) {
-      const now = performance.now();
       this.lon -= (Math.min(100, now - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
       this.spinAt = now;
       this.invalidate();
