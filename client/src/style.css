@@ -1704,6 +1704,9 @@ a.btn {
   margin: 12px 0 2px;
   font-size: 14px;
 }
+.em-table th:nth-child(2) {
+  text-align: left;
+}
 .em-table tr.me td {
   background: rgba(255, 255, 255, 0.06);
 }
