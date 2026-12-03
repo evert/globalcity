@@ -1080,12 +1080,7 @@ export class UI {
       this.refreshResearch();
     });
     this.state.on('stats', () => {
-      // the globe button comes and goes with the city's observatory
-      if (this.globeUnlocked !== this.globeWasUnlocked) {
-        this.globeWasUnlocked = this.globeUnlocked;
-        this.overlayTileMode = null;
-        this.refreshOverlayMode();
-      }
+      this.refreshGlobeUnlocked();
       // research shows once the city has reached the university (it can only watch before that)
       const uni = this.state.stats?.unlocked?.includes('university') ?? false;
       this.researchBtn.classList.toggle('hidden', !uni);
@@ -1115,6 +1110,7 @@ export class UI {
     this.state.on('time', () => this.refreshTime());
     this.state.on('tool', () => this.refreshTools());
     this.state.on('claims', () => {
+      this.refreshGlobeUnlocked();
       this.refreshClaimButtons();
       this.refreshWelcome();
       this.miniDirty = true;
@@ -1758,11 +1754,19 @@ export class UI {
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
   }
-  /** The globe view comes with an observatory: a city that has one standing sees the 🌐 Globe button. */
+  /** The globe view is there before your first city, and after that comes with an observatory: a city that has one
+   *  standing sees the 🌐 Globe button. */
   private get globeUnlocked(): boolean {
-    return (this.state.stats?.built?.observatory ?? 0) > 0;
+    return this.state.ownedChunkCount() === 0 || (this.state.stats?.built?.observatory ?? 0) > 0;
   }
   private globeWasUnlocked = false;
+  /** The globe button comes and goes with the first city and the observatory. */
+  private refreshGlobeUnlocked(): void {
+    if (this.globeUnlocked === this.globeWasUnlocked) return;
+    this.globeWasUnlocked = this.globeUnlocked;
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+  }
   /** The globe opened or closed (from its button, or by zooming into the flat map). */
   setGlobeShown(on: boolean): void {
     this.globeBtn.textContent = on ? '🗺 Flat map' : '🌐 Globe';

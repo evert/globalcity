@@ -1,7 +1,7 @@
 // The world as a 3D globe (WebGL): the zoomed-out map's own images wrapped around a sphere, in the flat map's colours,
 // with the real snow on the ground (the map's own snowy ground, maptiles.ts) and the real night (from the actual time), city lights on the night side, and the
 // real clouds when they are on. Drag to turn it, scroll or pinch to zoom; zooming in far enough, or double-clicking
-// a spot, hands over to the flat map there.
+// a spot, hands over to the flat map there. It can turn by itself (spin), slowly, until it is touched.
 // One full-screen quad: each pixel works out where its ray meets the sphere, so there is no mesh to build.
 import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPoint } from '@globalcity/shared';
 import { MapTileLayer } from './maptiles.ts';
@@ -14,6 +14,8 @@ const MAX_TEX_W = 4096;
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides), the globe hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
+/** Turning by itself (spin): one turn in this many seconds, west to east like the Earth. */
+const SPIN_SECONDS = 150;
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -146,8 +148,18 @@ export class GlobeView {
 
   hide(): void {
     this.shown = false;
+    this.spinning = false;
     this.canvas.style.display = 'none';
   }
+
+  /** Turn slowly by itself until it is dragged, zoomed or clicked (or closed). */
+  spin(): void {
+    this.spinning = true;
+    this.spinAt = performance.now();
+    this.invalidate();
+  }
+  private spinning = false;
+  private spinAt = 0;
 
   // ---------- textures ----------
   /**
@@ -312,6 +324,12 @@ export class GlobeView {
     gl.uniform1f(u('uClouds_on'), this.weather.cloudsShown ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.tiles.maybeRefresh();
+    if (this.spinning) {
+      const now = performance.now();
+      this.lon -= (Math.min(100, now - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
+      this.spinAt = now;
+      this.invalidate();
+    }
   }
 
   // ---------- input ----------
@@ -362,6 +380,7 @@ export class GlobeView {
     const pointers = new Map<number, { x: number; y: number }>();
     let pinch = 0;
     c.addEventListener('pointerdown', (e) => {
+      this.spinning = false;
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       c.style.cursor = 'grabbing';
@@ -401,6 +420,7 @@ export class GlobeView {
       'wheel',
       (e) => {
         e.preventDefault();
+        this.spinning = false;
         this.zoomBy(Math.exp(-e.deltaY * 0.0015));
       },
       { passive: false },

@@ -1,6 +1,6 @@
 // Bootstrap: load assets, wire net <-> state <-> map <-> renderer <-> ui <-> input.
 import type { ChunkFrame, ServerMsg } from '@globalcity/shared';
-import { chunkKey, configureWorld } from '@globalcity/shared';
+import { chunkKey, configureWorld, WORLD_W, WORLD_H } from '@globalcity/shared';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
@@ -95,7 +95,8 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => renderer.invalidate()); // sprites pause while hidden, resume on return
   renderer.resizeToWindow();
   const sky = new WeatherOverlay(canvas, renderer, renderer.weather);
-  if (!applyHashCamera(renderer)) renderer.showWorld();
+  const linked = applyHashCamera(renderer);
+  if (!linked) renderer.showWorld();
   const actions = new Actions(state, net, renderer);
   const ui = new UI(state, net, renderer, actions, sheet, minimap);
   // the globe: opened from the zoomed-out map; zooming in on it (or double-clicking a spot) comes back to the flat map
@@ -129,6 +130,20 @@ async function boot(): Promise<void> {
       }
     });
   }
+  // a visitor without a city starts on the globe, turning slowly, facing their own part of the world (by their
+  // timezone); a link to a place opens the flat map there instead
+  let globeDecided = linked || !globe.supported;
+  state.on('me', (me) => {
+    if (globeDecided || !me) return;
+    globeDecided = true;
+    queueMicrotask(() => {
+      if (state.ownedChunkCount() > 0 || renderer.isTileMode()) return; // (the claims come right after 'me')
+      const lon = (-new Date().getTimezoneOffset() / 60) * 15;
+      globe.show(((lon + 180) / 360) * WORLD_W, (0.5 - 20 / 180) * WORLD_H);
+      globe.spin();
+      ui.setGlobeShown(true);
+    });
+  });
   installLongPressTooltips();
   const input = new Input(renderer, state, actions, {
     onQueryClick: (x, y) => ui.queryPendingAt(x, y),
