@@ -1,12 +1,15 @@
 // The world as a 3D globe (WebGL): the zoomed-out map's own images wrapped around a sphere, in the flat map's colours,
 // with the real snow on the ground (the map's own snowy ground, maptiles.ts) and the real night (from the actual time), city lights on the night side, and the
 // real clouds when they are on. Drag to turn it, scroll or pinch to zoom; zooming in far enough, or double-clicking
-// a spot, hands over to the flat map there. It can turn by itself (spin), slowly, until it is touched.
+// a spot, hands over to the flat map there. It can turn by itself (spin), slowly, until it is touched. Other players
+// show as dots with their names where they look or point (on the side facing us), and while it is open it is what
+// we report as our own view (viewReport).
 // One full-screen quad: each pixel works out where its ray meets the sphere, so there is no mesh to build.
 import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPoint } from '@globalcity/shared';
 import { MapTileLayer } from './maptiles.ts';
 import { sunNow } from './night.ts';
 import type { WeatherLayer } from './weather.ts';
+import { presenceLabel, type PresenceTracker } from './presence.ts';
 
 /** The map texture is never wider than this (map images to fetch and to keep: 4096 is 128 of them on the Earth). */
 const MAX_TEX_W = 4096;
@@ -83,6 +86,15 @@ export interface GlobeHost {
 
 export class GlobeView {
   readonly canvas = document.createElement('canvas');
+  /** other players' dots and names, over the globe */
+  private readonly marks = document.createElement('canvas');
+  /** other players (set by main.ts) */
+  presence: PresenceTracker | null = null;
+  /** called whenever what we look at or point to on the globe may have changed (main.ts reports it) */
+  onView: (() => void) | null = null;
+  private viewAt = 0;
+  /** the mouse over the globe, CSS px, or null */
+  private hover: { x: number; y: number } | null = null;
   private readonly gl: WebGL2RenderingContext | null;
   private prog: WebGLProgram | null = null;
   private tex: { day: WebGLTexture; lights: WebGLTexture; clouds: WebGLTexture } | null = null;
@@ -107,6 +119,9 @@ export class GlobeView {
   ) {
     Object.assign(this.canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', touchAction: 'none', cursor: 'grab' });
     after.after(this.canvas);
+    Object.assign(this.marks.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', pointerEvents: 'none' });
+    this.marks.setAttribute('aria-hidden', 'true');
+    this.canvas.after(this.marks);
     this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false });
     this.tiles.onUpdate = () => this.scheduleUpload();
     this.tiles.snow = weather;
@@ -141,6 +156,7 @@ export class GlobeView {
     this.radius = Math.min(w, h) * START_RADIUS;
     this.shown = true;
     this.canvas.style.display = 'block';
+    this.marks.style.display = 'block';
     this.tiles.maybeRefresh();
     this.compose();
     this.invalidate();
@@ -150,6 +166,16 @@ export class GlobeView {
     this.shown = false;
     this.spinning = false;
     this.canvas.style.display = 'none';
+    this.marks.style.display = 'none';
+  }
+
+  /** What we look at (the centre of the globe) and point to (the mouse, when it is over the globe), as tiles, and a
+   *  flat-map zoom of the same scale: our own view for the other players while the globe is open. */
+  viewReport(): { x: number; y: number; zoom: number; cx?: number; cy?: number } {
+    const { w, h } = this.host.cssSize();
+    const c = this.pick(w / 2, h / 2) ?? { tx: 0, ty: 0 };
+    const m = this.hover && this.pick(this.hover.x, this.hover.y);
+    return { x: c.tx, y: c.ty, zoom: this.flatZoom(), ...(m ? { cx: Math.floor(m.tx), cy: Math.floor(m.ty) } : {}) };
   }
 
   /** Turn slowly by itself until it is dragged, zoomed or clicked (or closed). */
@@ -324,6 +350,13 @@ export class GlobeView {
     gl.uniform1f(u('uClouds_on'), this.weather.cloudsShown ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.tiles.maybeRefresh();
+    this.drawMarks(W, H, dpr);
+    // our view moved: turning by itself, report it once a second at most (a drag or the mouse reports at once)
+    const now = performance.now();
+    if (!this.spinning || now - this.viewAt > 1000) {
+      this.viewAt = now;
+      this.onView?.();
+    }
     if (this.spinning) {
       const now = performance.now();
       this.lon -= (Math.min(100, now - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
@@ -333,6 +366,74 @@ export class GlobeView {
   }
 
   // ---------- input ----------
+  /** Other players: a dot where each points (or looks, without a cursor) and their name, on the near side only. */
+  private drawMarks(W: number, H: number, dpr: number): void {
+    const c = this.marks;
+    if (c.width !== W || c.height !== H) {
+      c.width = W;
+      c.height = H;
+    }
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, W, H);
+    const now = performance.now();
+    const marks = this.presence?.markers(now) ?? [];
+    if (!marks.length) return;
+    const { w, h } = this.host.cssSize();
+    g.font = `${Math.round(11 * dpr)}px ui-monospace, Menlo, Consolas, monospace`;
+    g.textBaseline = 'middle';
+    for (const m of marks) {
+      const s = this.project(m.hasCursor && m.cx !== undefined ? m.cx + 0.5 : m.x, m.hasCursor && m.cy !== undefined ? m.cy + 0.5 : m.y);
+      if (!s) continue;
+      const x = (w / 2 + s.x * this.radius) * dpr,
+        y = (h / 2 - s.y * this.radius) * dpr;
+      g.globalAlpha = Math.min(1, s.z / 0.15); // fading out towards the edge, round the back
+      const r = 3.5 * dpr,
+        colour = m.p.color || '#ffffff';
+      g.fillStyle = 'rgba(0,0,0,0.6)';
+      g.beginPath();
+      g.arc(x, y, r + 1.5 * dpr, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = colour;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      // the name in a small dark chip, as on the flat map
+      const label = presenceLabel(m.p),
+        pad = 5 * dpr,
+        ch = 16 * dpr;
+      const cw = g.measureText(label).width + pad * 2,
+        cx = x + 8 * dpr,
+        cy = y - 19 * dpr;
+      g.fillStyle = 'rgba(8,10,16,0.78)';
+      g.beginPath();
+      g.roundRect(cx, cy, cw, ch, 3 * dpr);
+      g.fill();
+      g.fillStyle = colour;
+      g.fillText(label, cx + pad, cy + ch / 2 + 0.5);
+    }
+    g.globalAlpha = 1;
+    if (this.presence?.animating(now)) this.invalidate();
+  }
+
+  /** Where tile (tx, ty) is in the view: x right and y up from the centre in globe radii, z towards us; null round
+   *  the back. (The inverse of pick.) */
+  private project(tx: number, ty: number): { x: number; y: number; z: number } | null {
+    const lon = (tx / WORLD_W) * 2 * Math.PI - Math.PI,
+      lat = (0.5 - ty / WORLD_H) * Math.PI;
+    const nx = Math.cos(lat) * Math.sin(lon),
+      ny = Math.sin(lat),
+      nz = Math.cos(lat) * Math.cos(lon);
+    const cl = Math.cos(this.lon),
+      sl = Math.sin(this.lon),
+      ca = Math.cos(-this.lat),
+      sa = Math.sin(-this.lat);
+    const vx = nx * cl - nz * sl,
+      z1 = nx * sl + nz * cl;
+    const vy = ny * ca + z1 * sa,
+      vz = -ny * sa + z1 * ca;
+    return vz > 0.02 ? { x: vx, y: vy, z: vz } : null;
+  }
+
   /** The tile under a screen point (CSS px), or null off the globe. */
   private pick(cx: number, cy: number): { tx: number; ty: number } | null {
     const { w, h } = this.host.cssSize();
@@ -390,6 +491,10 @@ export class GlobeView {
       }
     });
     c.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') {
+        this.hover = { x: e.clientX, y: e.clientY };
+        this.onView?.();
+      }
       const p = pointers.get(e.pointerId);
       if (!p) return;
       if (pointers.size === 2) {
@@ -414,6 +519,10 @@ export class GlobeView {
       if (pointers.size < 2) pinch = 0;
       if (!pointers.size) c.style.cursor = 'grab';
     };
+    c.addEventListener('pointerleave', () => {
+      this.hover = null;
+      this.onView?.();
+    });
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
     c.addEventListener(

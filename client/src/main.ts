@@ -205,6 +205,11 @@ async function boot(): Promise<void> {
 
   // ---- presence: tell the server where we look / point (max 4/s) ----
   const view = new ViewReporter(net, renderer);
+  // the globe: other players on it, and while it is open it is what we report as our view
+  view.globe = globe;
+  globe.presence = renderer.presence;
+  globe.onView = () => view.poke();
+  state.on('presence', () => globe.invalidate());
   renderer.on('camera', () => view.poke());
   renderer.on('camera', () => sky.poke());
   renderer.on('hover', () => view.poke());

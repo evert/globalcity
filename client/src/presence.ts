@@ -25,6 +25,9 @@ export class ViewReporter {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastKey = '';
 
+  /** while it is open, the globe is our view (globe.ts viewReport) */
+  globe: { isShown: boolean; viewReport(): { x: number; y: number; zoom: number; cx?: number; cy?: number } } | null = null;
+
   constructor(
     readonly net: Net,
     readonly renderer: Renderer,
@@ -53,15 +56,16 @@ export class ViewReporter {
   /** Send the current view right away (e.g. right after welcome), regardless of throttling. */
   sendNow(): boolean {
     const r = this.renderer;
-    const cam = r.cam;
+    const globe = this.globe?.isShown ? this.globe.viewReport() : null;
+    const cam = globe ?? r.cam;
     const msg: { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } = {
       t: 'view',
       x: Math.round(cam.x * 10) / 10,
       y: Math.round(cam.y * 10) / 10,
       zoom: Math.round(cam.zoom * 10000) / 10000,
     };
-    const cursor = r.hover ?? r.touchCursor; // a mouse hovers; a finger leaves its last touch behind
-    if (r.isTileMode() && cursor) {
+    const cursor = globe ? (globe.cx !== undefined ? { x: globe.cx, y: globe.cy! } : null) : r.isTileMode() ? (r.hover ?? r.touchCursor) : null; // (a finger leaves its last touch behind)
+    if (cursor) {
       msg.cx = cursor.x;
       msg.cy = cursor.y;
     }
