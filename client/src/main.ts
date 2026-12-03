@@ -139,7 +139,7 @@ async function boot(): Promise<void> {
     queueMicrotask(() => {
       if (state.ownedChunkCount() > 0 || renderer.isTileMode()) return; // (the claims come right after 'me')
       const lon = (-new Date().getTimezoneOffset() / 60) * 15;
-      globe.show(((lon + 180) / 360) * WORLD_W, (0.5 - 20 / 180) * WORLD_H);
+      globe.show(((lon + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
       globe.spin();
       ui.setGlobeShown(true);
     });
