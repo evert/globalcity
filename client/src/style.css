@@ -851,6 +851,20 @@ a {
 #menuBtn {
   display: none;
 }
+/* a window too narrow for the whole top bar (fitTopbar): the menu, as on phones */
+#topbar.compact #menuBtn {
+  display: inline-block;
+}
+#topbar.compact #worldBtn,
+#topbar.compact #msBtn,
+#topbar.compact #researchBtn,
+#topbar.compact #budgetBtn,
+#topbar.compact .brand,
+#topbar.compact .world-pop,
+#topbar.tight .discord-label,
+#topbar.tight .btn.city {
+  display: none;
+}
 #topMenu {
   position: fixed;
   top: var(--overlay-top, 56px);

@@ -422,7 +422,8 @@ export class UI {
       this.funds,
     );
     fundsStat.onclick = () => this.toggleBudget();
-    // phones: World, Milestones, Research and Budget fold into one menu, so the top bar stays short
+    // phones, and any window too narrow for the whole bar (fitTopbar): World, Milestones, Research and Budget fold
+    // into one menu, so the top bar stays on screen
     const menuBtn = el('button', { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' }, '☰');
     const item = (label: string, open: () => void): HTMLButtonElement => {
       const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, label);
@@ -456,7 +457,7 @@ export class UI {
     const bar = el(
       'div',
       { id: 'topbar' },
-      menuBtn, // phones only, first
+      menuBtn, // folded only (phones, narrow windows), first
       el('div', { class: 'brand' }, 'GlobalCity'),
       fundsStat,
       el('div', { class: 'stat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
@@ -499,6 +500,21 @@ export class UI {
     );
     this.offline = el('div', { id: 'offline', class: 'hidden' }, 'Connecting to server…');
     this.root.append(bar, topMenu, this.offline);
+    // what the bar holds changes (the city's name, Claim, Lifeline, fires, the funds): fit it again whenever it
+    // does, or the window changes size
+    let queued = false;
+    const refit = (): void => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        fitTopbar(bar);
+      });
+    };
+    new ResizeObserver(refit).observe(bar);
+    new MutationObserver((records) => {
+      if (records.some((r) => r.target !== bar)) refit();
+    }).observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   }
 
   /** Tell the renderer how much of the left / top edge the fixed UI covers, so chunk labels stay readable. */
@@ -3308,4 +3324,13 @@ export class UI {
       });
     }
   }
+}
+
+/** Fold the top bar until it fits its window: first World, Milestones, Research and Budget into the ☰ menu (with
+ *  the game's name and the world population), then the Discord label and the city's name too. */
+export function fitTopbar(bar: HTMLElement): void {
+  bar.classList.remove('compact', 'tight');
+  if (bar.scrollWidth <= bar.clientWidth) return;
+  bar.classList.add('compact');
+  if (bar.scrollWidth > bar.clientWidth) bar.classList.add('tight');
 }
