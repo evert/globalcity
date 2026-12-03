@@ -289,40 +289,52 @@ interface Drop {
 /** Cloud shadows: a tileable noise field, one point per half tile, drifting with the wind. */
 const NOISE = 256;
 const SHADOW_TILES_PER_PX = 0.5;
-/** The shadows are worked out at one point per this many device pixels, then smoothed up to the screen. */
+/** The shadows are worked out at one point per this many CSS pixels, then smoothed up to the screen. */
 const SHADOW_STEP = 8;
+/** The soft edge of a shadow, in noise values either side of where it starts. */
+const SHADOW_EDGE = 0.08;
 /** Darkest a cloud shadow gets (alpha), in full daylight. */
 const SHADOW_ALPHA = 0.3;
 /** Cloud shadows drift with the real wind at the camera, sped up so it shows: tiles per second per m/s. */
 const DRIFT_PER_MS = 0.06;
 
-/** Tileable fractal value noise, 0..1, NOISE x NOISE. */
-function cloudNoise(): Float32Array {
-  const out = new Float32Array(NOISE * NOISE);
+/** The noise's octaves: random values on ever finer square lattices over the NOISE x NOISE field (tileable). */
+const LATTICES = (() => {
   let seed = 1234567;
   const rand = (): number => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
-  let amp = 1,
+  return [4, 8, 16, 32].map((cells) => ({ cells, step: NOISE / cells, v: Float32Array.from({ length: cells * cells }, rand) }));
+})();
+
+/** Fractal value noise, 0..1, at (u, v) in the field's points (wrapping every NOISE): smooth between the lattice
+ *  points of every octave, so where it crosses a level is a smooth curve at any zoom. */
+function cloudNoiseAt(u: number, v: number): number {
+  let sum = 0,
+    amp = 1,
     total = 0;
-  for (const cells of [4, 8, 16, 32]) {
-    const lattice = Float32Array.from({ length: cells * cells }, rand);
-    const at = (i: number, j: number): number => lattice[(j % cells) * cells + (i % cells)];
-    const step = NOISE / cells;
-    for (let y = 0; y < NOISE; y++)
-      for (let x = 0; x < NOISE; x++) {
-        const fx = x / step,
-          fy = y / step,
-          i = Math.floor(fx),
-          j = Math.floor(fy);
-        const sx = (fx - i) * (fx - i) * (3 - 2 * (fx - i)),
-          sy = (fy - j) * (fy - j) * (3 - 2 * (fy - j));
-        const top = at(i, j) * (1 - sx) + at(i + 1, j) * sx,
-          bottom = at(i, j + 1) * (1 - sx) + at(i + 1, j + 1) * sx;
-        out[y * NOISE + x] += (top * (1 - sy) + bottom * sy) * amp;
-      }
+  for (const { cells, step, v: lat } of LATTICES) {
+    const fx = u / step,
+      fy = v / step,
+      i = Math.floor(fx),
+      j = Math.floor(fy);
+    const ax = fx - i,
+      ay = fy - j,
+      sx = ax * ax * (3 - 2 * ax),
+      sy = ay * ay * (3 - 2 * ay);
+    const i0 = ((i % cells) + cells) % cells,
+      i1 = (i0 + 1) % cells,
+      j0 = (((j % cells) + cells) % cells) * cells,
+      j1 = ((((j + 1) % cells) + cells) % cells) * cells;
+    sum += ((lat[j0 + i0] * (1 - sx) + lat[j0 + i1] * sx) * (1 - sy) + (lat[j1 + i0] * (1 - sx) + lat[j1 + i1] * sx) * sy) * amp;
     total += amp;
     amp *= 0.5;
   }
-  for (let i = 0; i < out.length; i++) out[i] /= total;
+  return sum / total;
+}
+
+/** The noise over its whole field, NOISE x NOISE (for its spread of values: drawShadows' thresholds). */
+function cloudNoise(): Float32Array {
+  const out = new Float32Array(NOISE * NOISE);
+  for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) out[y * NOISE + x] = cloudNoiseAt(x, y);
   return out;
 }
 
@@ -450,8 +462,9 @@ export class WeatherOverlay {
       const sorted = Float32Array.from(noise).sort();
       return Float32Array.from({ length: 101 }, (_, p) => sorted[Math.min(sorted.length - 1, Math.floor((1 - p / 100) * sorted.length))]);
     })());
-    const lw = Math.ceil(cw / SHADOW_STEP),
-      lh = Math.ceil(ch / SHADOW_STEP);
+    const step = SHADOW_STEP * dpr; // (device px)
+    const lw = Math.ceil(cw / step),
+      lh = Math.ceil(ch / step);
     if (this.low.width !== lw || this.low.height !== lh || !this.lowImg) {
       this.low.width = lw;
       this.low.height = lh;
@@ -467,26 +480,20 @@ export class WeatherOverlay {
       { x: camX, y: camY } = this.view.cam;
     const maxA = SHADOW_ALPHA * day * 255;
     for (let j = 0; j < lh; j++) {
-      const ty = camY + ((j + 0.5) * SHADOW_STEP - ch / 2) / perTile;
+      const ty = camY + ((j + 0.5) * step - ch / 2) / perTile;
       const v = (ty - this.drift.y) / SHADOW_TILES_PER_PX;
-      const vj = Math.floor(v),
-        fv = v - vj,
-        r0 = (((vj % NOISE) + NOISE) % NOISE) * NOISE,
-        r1 = ((((vj + 1) % NOISE) + NOISE) % NOISE) * NOISE;
       for (let i = 0; i < lw; i++) {
-        const tx = camX + ((i + 0.5) * SHADOW_STEP - cw / 2) / perTile;
+        const tx = camX + ((i + 0.5) * step - cw / 2) / perTile;
         const cover = this.weather.cloudAt(tx, ty);
         const b = broken(cover);
         let a = 0;
         if (b > 0.01) {
-          const u = (tx - this.drift.x) / SHADOW_TILES_PER_PX;
-          const ui = Math.floor(u),
-            fu = u - ui,
-            c0 = ((ui % NOISE) + NOISE) % NOISE,
-            c1 = (c0 + 1) % NOISE;
-          const n = (noise[r0 + c0] * (1 - fu) + noise[r0 + c1] * fu) * (1 - fv) + (noise[r1 + c0] * (1 - fu) + noise[r1 + c1] * fu) * fv;
-          const t = thresholds[Math.round(cover * 100)];
-          a = smooth(t - 0.05, t + 0.05, n) * b * maxA;
+          const n = cloudNoiseAt((tx - this.drift.x) / SHADOW_TILES_PER_PX, v);
+          // (between the whole percents: near an overcast sky one percent moves the edge a long way)
+          const p = Math.min(100, Math.max(0, cover * 100)),
+            p0 = Math.floor(p),
+            t = thresholds[p0] + (thresholds[Math.min(100, p0 + 1)] - thresholds[p0]) * (p - p0);
+          a = smooth(t - SHADOW_EDGE, t + SHADOW_EDGE, n) * b * maxA;
         }
         px[(j * lw + i) * 4 + 3] = a;
       }
@@ -495,7 +502,7 @@ export class WeatherOverlay {
     const g = this.g;
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(this.low, 0, 0, lw * SHADOW_STEP, lh * SHADOW_STEP);
+    g.drawImage(this.low, 0, 0, lw * step, lh * step);
   }
 
   private drawPrecipitation(w: WeatherHere, dt: number, dpr: number, cw: number, ch: number): void {
