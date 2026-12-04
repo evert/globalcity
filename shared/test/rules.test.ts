@@ -17,6 +17,8 @@ import {
   claimCost,
   minLandToClaim,
   milestonePercent,
+  TECHS,
+  techFor,
   nextMilestone,
   MILESTONE_LADDER,
   MILESTONE_TOTAL,
@@ -64,9 +66,20 @@ describe('milestones', () => {
     expect(nextMilestone(MILESTONE_BUILDINGS.fire.pop)?.building, 'after the fire station').toBe('police');
     const all = [...MILESTONE_LADDER, 'grandcentral', 'science'];
     expect(MILESTONE_TOTAL).toBe(all.length);
-    expect(milestonePercent(all)).toBe(100);
-    expect(milestonePercent([...all, 'christmastree'])).toBe(100);
-    expect(milestonePercent(['christmastree'])).toBe(0);
+    const everything = TECHS.at(-1)!.cost;
+    expect(milestonePercent(all, everything)).toBe(100);
+    expect(milestonePercent([...all, 'christmastree'], everything)).toBe(100);
+    expect(milestonePercent(['christmastree'], everything)).toBe(0);
+  });
+
+  it('a step that needs research counts once the world has researched it', () => {
+    const all = [...MILESTONE_LADDER, 'grandcentral', 'science'];
+    const gated = MILESTONE_LADDER.filter((b) => techFor(b));
+    expect(gated).toEqual(['bikelane', 'nuclear', 'offshore']);
+    expect(milestonePercent(all, 0), 'no research: 10 of 13').toBe(Math.round((100 * 10) / 13));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 11 of 13').toBe(85);
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 12 of 13').toBe(92);
+    expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
   });
 });
 

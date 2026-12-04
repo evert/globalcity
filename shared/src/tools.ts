@@ -1,4 +1,5 @@
 import * as T from './tiles.ts';
+import { isResearched } from './science.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -364,10 +365,18 @@ export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.fi
 export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science'];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
-/** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). */
-export const milestonePercent = (unlocked: readonly string[]): number =>
+/** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). A
+ *  step that also needs research (bike lanes, nuclear, offshore wind: science.ts) only counts once the world's
+ *  research pool `sciencePool` has it: until then the city can't build it either. */
+export const milestonePercent = (unlocked: readonly string[], sciencePool: number): number =>
   Math.round(
-    (100 * new Set(unlocked.filter((b) => SPECIAL_MILESTONES.includes(b) || (MILESTONE_LADDER as readonly string[]).includes(b))).size) / MILESTONE_TOTAL,
+    (100 *
+      new Set(
+        unlocked.filter(
+          (b) => SPECIAL_MILESTONES.includes(b) || ((MILESTONE_LADDER as readonly string[]).includes(b) && isResearched(b as ToolId, sciencePool)),
+        ),
+      ).size) /
+      MILESTONE_TOTAL,
   );
 export const isMilestoneTool = (t: ToolId): t is MilestoneBuilding => t in MILESTONE_BUILDINGS;
 /** A tool's name for more than one ("Nuclear power plants", "Roads with bike lanes"). */

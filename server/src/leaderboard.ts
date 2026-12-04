@@ -35,7 +35,7 @@ export class Leaderboard {
         cx: c.cx,
         cy: c.cy,
         fires: p.stats.fires,
-        milestones: milestonePercent(unlockedOf(p)),
+        milestones: milestonePercent(unlockedOf(p), this.players.science),
       };
     });
     const monuments = [...this.players.players.values()]
