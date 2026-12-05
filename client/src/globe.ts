@@ -901,10 +901,8 @@ export class GlobeView {
       if (!pl) return;
       title(pl.name, pl.colour);
       line(`planet, magnitude ${signed(pl.mag, 1)}`);
-      const km = pl.dist * AU_KM,
-        minutes = km / 299_792.458 / 60;
+      const km = pl.dist * AU_KM;
       line(`${pl.dist.toFixed(pl.dist < 2 ? 3 : 2)} AU away: ${km < 1e9 ? `${roughly(km / 1e6)} million` : `${roughly(km / 1e9)} billion`} km`);
-      line(`its light takes ${minutes < 90 ? `${Math.round(minutes)} minutes` : `${(minutes / 60).toFixed(1)} hours`}`);
       const lit = Math.round(((1 + Math.cos((pl.phase * Math.PI) / 180)) / 2) * 100);
       if (lit < 99) line(`${lit}% lit`);
       line(raDecText(pl.dir), true);
