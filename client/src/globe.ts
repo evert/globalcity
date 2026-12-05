@@ -16,6 +16,8 @@ import {
   skyFrameJ2000,
   skyUnit,
   planetsSeenFrom,
+  sunSeenFrom,
+  SUN_RADIUS_KM,
   brightestNear,
   describeSpectrum,
   raDecOf,
@@ -90,7 +92,7 @@ const MIN_PARALLAX = 0.02;
 const UNIFORMS = ['uRes', 'uCentre', 'uRadius', 'uRot', 'uSun', 'uDay', 'uLights', 'uClouds', 'uClouds_on', 'uAir'] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 /** What a click in the sky picked. */
-type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId };
+type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId } | { kind: 'sun' };
 /** The star catalogue's details, fetched on the first click (assets/stars-info.json, tools/src/gen-stars.ts): per star
  *  HR, Bayer letter, Flamsteed number, constellation, spectral type, parallax, IAU name. */
 interface StarInfo {
@@ -215,6 +217,8 @@ export class GlobeView {
   private planets: { at: number; list: PlanetPlace[]; sx: Float64Array; sy: Float64Array } | null = null;
   /** the star or planet clicked, shown with a ring and a card (`card`) beside it until another click */
   private picked: SkyPick | null = null;
+  /** where the sun was drawn last (CSS px, its disc's radius), to click; null when hidden */
+  private sunAt: { x: number; y: number; r: number } | null = null;
   private readonly card = document.createElement('div');
   private readonly bodyCanvas = document.createElement('canvas');
   /** what bodyCanvas holds now (size, light, map), so the other world is only drawn again when that changes */
@@ -713,8 +717,10 @@ export class GlobeView {
     }
     // the sun: a white-hot disc in a wide glow
     const sp = place(sunV.map((v) => v * 1e9));
+    this.sunAt = null;
     if (sp) {
-      const r = Math.max(SKY_MIN_R, f * Math.tan(SUN_RADIUS)) * dpr,
+      this.sunAt = { x: sp.x, y: sp.y, r: Math.max(SKY_MIN_R, f * Math.tan(SUN_RADIUS)) };
+      const r = this.sunAt.r * dpr,
         x = sp.x * dpr,
         y = sp.y * dpr;
       const glow = g.createRadialGradient(x, y, 0, x, y, r * 12);
@@ -805,6 +811,7 @@ export class GlobeView {
   /** Where the picked star or planet was drawn (CSS px), or null when it is hidden. */
   private pickedAt(): { x: number; y: number; r: number } | null {
     const p = this.picked;
+    if (p?.kind === 'sun') return this.sunAt;
     if (p?.kind === 'star' && this.stars) {
       const x = this.stars.sx[p.i];
       return Number.isNaN(x) ? null : { x, y: this.stars.sy[p.i], r: this.stars.r[p.i] };
@@ -859,6 +866,9 @@ export class GlobeView {
       const k = brightestNear(pl.sx, pl.sy, mags, x, y, radius + 2);
       if (k >= 0 && mags[k] < bestMag) best = { kind: 'planet', id: pl.list[k].id };
     }
+    // the sun outshines anything near it: on its disc or within the pick distance of it
+    const s = this.sunAt;
+    if (s && Math.hypot(x - s.x, y - s.y) <= s.r + radius) best = { kind: 'sun' };
     return best;
   }
 
@@ -896,6 +906,17 @@ export class GlobeView {
       Object.assign(dot.style, { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: colour, marginRight: '6px' });
       d.prepend(dot);
     };
+    if (p.kind === 'sun') {
+      const s = sunSeenFrom(PAGE_WORLD, sunNow()),
+        km = s.dist * AU_KM;
+      title('Sun', '#fff4d6');
+      line(`star, magnitude ${signed(s.mag, 1)}`);
+      line('G2V: yellow main-sequence star');
+      line(`${s.dist.toFixed(3)} AU away: ${roughly(km / 1e6)} million km`);
+      line(`${((2 * Math.atan(SUN_RADIUS_KM / km) * 180) / Math.PI).toFixed(2)}° across`);
+      line(raDecText(s.dir), true);
+      return;
+    }
     if (p.kind === 'planet') {
       const pl = this.planets?.list.find((q) => q.id === p.id);
       if (!pl) return;

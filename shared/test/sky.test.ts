@@ -6,6 +6,7 @@ import {
   brightestNear,
   describeSpectrum,
   planetsSeenFrom,
+  sunSeenFrom,
   precessionMatrix,
   raDecOf,
   skyFrame,
@@ -133,6 +134,21 @@ describe('the planets, against JPL Horizons', () => {
     const e = planetsSeenFrom('earth', ms).find((p) => p.id === 'venus')!,
       m = planetsSeenFrom('moon', ms).find((p) => p.id === 'venus')!;
     expect(sep(raDecOf(e.dir), raDecOf(m.dir))).toBeGreaterThan(0.05);
+  });
+
+  it('the sun from the Earth, the Moon and Mars, against Horizons', () => {
+    const ms = Date.parse('2026-12-04T00:00:00Z');
+    const want = {
+      earth: [249.921926387, -22.15295863, -26.773, 0.98573527145773],
+      moon: [250.05925928, -22.159906709, -26.776, 0.9843135647917],
+      mars: [298.156068144, -22.642284778, -25.686, 1.62627836660349],
+    } as const;
+    for (const [world, [ra, dec, mag, dist]] of Object.entries(want)) {
+      const s = sunSeenFrom(world as keyof typeof want, ms);
+      expect(sep(raDecOf(s.dir), { ra, dec }) * 60, `${world}, arcminutes off`).toBeLessThan(1);
+      expect(Math.abs(s.dist - dist) / dist).toBeLessThan(0.0005);
+      expect(Math.abs(s.mag - mag)).toBeLessThan(0.05);
+    }
   });
 
   it('the Moon’s distance, against Horizons (centre to centre)', () => {

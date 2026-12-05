@@ -226,6 +226,27 @@ function magnitude(id: PlanetId, r: number, delta: number, i: number, ringTilt: 
  * magnitudes. Each is where it was when the light we see left it. Within an arcminute or two of JPL's ephemeris over
  * 1800-2050 (shared/test/sky.test.ts).
  */
+/** The observer's place from the sun (skyUnit axes, AU) at `t` Julian centuries (TT): a world's centre. */
+function observer(world: WorldId, t: number, moon: readonly number[]): number[] {
+  if (world === 'mars') return eclToSky(helioEcliptic('mars', t));
+  const emb = eclToSky(helioEcliptic('emb', t));
+  const k = 1 / (1 + EARTH_MOON_MASS),
+    f = world === 'moon' ? 1 - k : -k; // (the Earth is the barycentre less the Moon's share; the Moon the rest of the way)
+  return [emb[0] + moon[0] * f, emb[1] + moon[1] * f, emb[2] + moon[2] * f];
+}
+
+/** The sun's radius, km (IAU nominal). */
+export const SUN_RADIUS_KM = 695_700;
+
+/** The sun at `ms` as seen from a world's centre: its direction on the J2000 equator (as planetsSeenFrom's),
+ *  distance (AU) and apparent magnitude (-26.74 at 1 AU). */
+export function sunSeenFrom(world: WorldId, ms: number): { dir: [number, number, number]; dist: number; mag: number } {
+  const t = (daysJ2000(ms) + DELTA_T / 86400) / 36525;
+  const o = observer(world, t, moonFromEarth(ms));
+  const dist = Math.hypot(o[0], o[1], o[2]);
+  return { dir: [-o[0] / dist, -o[1] / dist, -o[2] / dist], dist, mag: -26.74 + 5 * Math.log10(dist) };
+}
+
 export function planetsSeenFrom(world: WorldId, ms: number): PlanetPlace[] {
   const t = (daysJ2000(ms) + DELTA_T / 86400) / 36525;
   const moon = moonFromEarth(ms);
@@ -238,8 +259,7 @@ export function planetsSeenFrom(world: WorldId, ms: number): PlanetPlace[] {
   };
   // the observer, from the sun
   const self: PlanetId = world === 'mars' ? 'mars' : 'earth';
-  let obs = helio(self, t);
-  if (world === 'moon') obs = [obs[0] + moon[0], obs[1] + moon[1], obs[2] + moon[2]];
+  const obs = observer(world, t, moon);
   const R = Math.hypot(obs[0], obs[1], obs[2]);
   return PLANETS.filter((p) => p.id !== self).map(({ id, name, colour }) => {
     let p = helio(id, t);
