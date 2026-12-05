@@ -110,6 +110,34 @@ export function nightLevelOn(world: WorldId, elevation: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** One lunar day (sunrise to sunrise), Earth days: the synodic month. */
+export const LUNAR_DAY_DAYS = 29.530589;
+
+/**
+ * The Moon's surface at a place (selenographic degrees) at time `ms`: how high the sun is, the temperature of the
+ * ground, and Earth days until the sun rises or sets. A model after the LRO Diviner measurements: by day the ground is
+ * in balance with the sunlight, about 390 K under a sun straight overhead and the fourth root of its height lower
+ * down; at night it cools from about 125 K at sunset towards 95 K before dawn (colder towards the poles). There is no
+ * air, so nothing in between: the shadowed side is cold at once.
+ */
+export function lunarSurface(lat: number, lon: number, ms: number): { tempC: number; sunUp: boolean; sun: number; daysToChange: number } {
+  const sub = lunarSubsolarPoint(ms);
+  const sun = sunElevation(lat, lon, sub);
+  // the local hour angle: 0 at noon, 90 at sunset, 270 at sunrise (the subsolar point moves west as the Moon turns)
+  const h = (((lon - sub.lon) % 360) + 360) % 360;
+  const perDay = 360 / LUNAR_DAY_DAYS;
+  let kelvin: number, daysToChange: number;
+  if (sun > 0) {
+    kelvin = Math.max(130, 392 * Math.pow(Math.sin(sun * RAD), 0.25));
+    daysToChange = ((((90 - h) % 360) + 360) % 360) / perDay; // to sunset
+  } else {
+    const f = Math.min(1, Math.max(0, (h - 90) / 180)); // how much of the night has gone
+    kelvin = (95 + 30 * Math.exp(-3 * f)) * (0.75 + 0.25 * Math.cos(lat * RAD));
+    daysToChange = ((((270 - h) % 360) + 360) % 360) / perDay; // to sunrise
+  }
+  return { tempC: kelvin - 273.15, sunUp: sun > 0, sun, daysToChange };
+}
+
 /** Sun elevation (degrees above the horizon) at a place, given the subsolar point. */
 export function sunElevation(lat: number, lon: number, sub: { lat: number; lon: number }): number {
   const s = Math.sin(lat * RAD) * Math.sin(sub.lat * RAD) + Math.cos(lat * RAD) * Math.cos(sub.lat * RAD) * Math.cos((lon - sub.lon) * RAD);

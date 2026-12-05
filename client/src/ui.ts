@@ -38,6 +38,8 @@ import {
   gameYearAmount,
   Biome,
   BIOME_LABELS,
+  lunarSurface,
+  tileToLonLat,
   GROUND_PALETTES,
 } from '@globalcity/shared';
 import {
@@ -76,10 +78,10 @@ import { fetchVapidKey, pushState, enablePush, disablePush, type PushState } fro
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
-import { NIGHT_REFRESH_MS } from './night.ts';
+import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
-import { worldUrl } from './pageworld.ts';
+import { worldUrl, ON_MOON } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -3106,7 +3108,11 @@ export class UI {
         ? [
             el('div', {
               class: 'qrow',
-              text: info.elev < 0 ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level` : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
+              text: ON_MOON
+                ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} the Moon's mean radius` // (no sea)
+                : info.elev < 0
+                  ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level`
+                  : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
             }),
           ]
         : []),
@@ -3156,8 +3162,9 @@ export class UI {
     return rows;
   }
 
-  /** The weather at a tile right now, in words: sky, rain or snow, temperature. */
+  /** The weather at a tile right now, in words: sky, rain or snow, temperature. (On the Moon: its day or night.) */
   private weatherRow(x: number, y: number): HTMLElement[] {
+    if (ON_MOON) return this.moonSurfaceRow(x, y);
     const wx = this.renderer.weather;
     const w = wx.at(x, y);
     if (w.temp === null) return [];
@@ -3186,6 +3193,20 @@ export class UI {
     return [
       el('div', { class: 'qrow', text: `${sky}, ${c} °C`, title: `Real weather here at ${when}: NOAA GFS forecast` }),
       ...(extra ? [el('div', { class: 'qrow muted', text: extra })] : []),
+    ];
+  }
+
+  /** The Moon's surface at a tile right now: lunar day or night, how high the sun is, the ground's temperature, and
+   *  how long until the sun rises or sets (lunarSurface: a model after the LRO Diviner measurements). */
+  private moonSurfaceRow(x: number, y: number): HTMLElement[] {
+    const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
+    const m = lunarSurface(lat, lon, sunNow());
+    const c = Math.round(m.tempC);
+    const days = m.daysToChange < 1 ? `${Math.max(1, Math.round(m.daysToChange * 24))} hours` : `${Math.round(m.daysToChange)} days`;
+    const text = m.sunUp ? `☀ Lunar day, sun ${Math.round(m.sun)}° up, ${c} °C` : `🌑 Lunar night, ${c} °C`;
+    return [
+      el('div', { class: 'qrow', text, title: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)' }),
+      el('div', { class: 'qrow muted', text: `${m.sunUp ? 'Sunset' : 'Sunrise'} in ${days} (a lunar day is 29.5 Earth days)` }),
     ];
   }
 
