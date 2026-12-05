@@ -69,7 +69,7 @@ import { Players, NAMES_LOCKED_MSG, sanitizeName, sanitizeCityName, refreshMiles
 import { Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
-import { log } from './util.ts';
+import { log, warn } from './util.ts';
 import { Admin, type Announcement, type GrantResult } from './admin.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
@@ -114,6 +114,9 @@ interface Client {
   /** last presence frame sent was empty (so an empty one is not repeated) */
   presenceEmpty: boolean;
 }
+
+/** The biggest message a client may send (bytes): far more than any real one. */
+const MAX_MESSAGE_BYTES = 64 * 1024;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -222,8 +225,18 @@ export class Net {
   }
 
   listen(port: number, host: string): Promise<void> {
-    const server = http.createServer((req, res) => this.handleHttp(req, res));
-    const wss = new WebSocketServer({ server, path: '/ws' });
+    // a request that trips anything below answers 500; it never takes the server down
+    const server = http.createServer((req, res) => {
+      try {
+        this.handleHttp(req, res);
+      } catch (e) {
+        warn(`HTTP ${req.method} ${String(req.url).slice(0, 200)} failed:`, e);
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      }
+    });
+    // (no message from the client is anywhere near this big: a bigger one is refused, not parsed)
+    const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
     wss.on('connection', (ws, req) => this.onConnection(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT)));
     this.httpServer = server;
     this.presenceTimer = setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
@@ -362,7 +375,14 @@ export class Net {
   }
 
   private handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost');
+    } catch {
+      res.writeHead(400); // ("//", "\\" and the like: not an address of ours)
+      res.end();
+      return;
+    }
     if (this.admin.handle(req, res, url.pathname)) return;
     if (this.notify?.handle(req, res, url.pathname)) return;
     if (this.weather?.handle(req, res, url.pathname)) return;
@@ -444,7 +464,9 @@ export class Net {
       res.end();
       return;
     }
-    fs.createReadStream(file).pipe(res);
+    fs.createReadStream(file)
+      .on('error', () => res.destroy()) // (the file went away mid-deploy: drop this response, not the server)
+      .pipe(res);
   }
 
   // ---------------------------------------------------------------------------
@@ -478,7 +500,12 @@ export class Net {
       }
       if (this.devHooks && this.onDevMessage(client, raw)) return;
       const msg = parseClientMsg(raw);
-      if (msg) this.onMessage(client, msg);
+      if (!msg) return;
+      try {
+        this.onMessage(client, msg);
+      } catch (e) {
+        warn(`${msg.t} from ${client.player?.name ?? 'a socket'} failed:`, e); // one bad message doesn't end the game
+      }
     });
     ws.on('close', () => {
       if (client.player) {

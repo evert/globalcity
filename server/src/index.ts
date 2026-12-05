@@ -183,9 +183,13 @@ let tickSum = 0,
   tickN = 0;
 const tickTimer = setInterval(() => {
   const t = performance.now();
-  const result = sim.tick();
-  net.afterTick(result);
-  if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
+  try {
+    const result = sim.tick();
+    net.afterTick(result);
+    if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
+  } catch (e) {
+    warn(`Tick #${sim.tickCount} failed:`, e); // logged, and the next tick tries again: the server keeps running
+  }
   const dt = performance.now() - t;
   if (dt > tickMs / 2) warn(`Slow tick #${sim.tickCount}: ${dt.toFixed(0)} ms`);
   tickSum += dt;
