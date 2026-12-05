@@ -5,7 +5,24 @@
 // show as dots with their names where they look or point (on the side facing us), and while it is open it is what
 // we report as our own view (viewReport).
 // One full-screen quad: each pixel works out where its ray meets the sphere, so there is no mesh to build.
-import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPointOn, sublunarPoint, skyFrame, skyUnit, type WorldId } from '@globalcity/shared';
+import {
+  WORLD_H,
+  WORLD_W,
+  TILE_PX,
+  AU_KM,
+  mapLevels,
+  subsolarPointOn,
+  sublunarPoint,
+  skyFrameJ2000,
+  skyUnit,
+  planetsSeenFrom,
+  brightestNear,
+  describeSpectrum,
+  raDecOf,
+  type PlanetPlace,
+  type PlanetId,
+  type WorldId,
+} from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { MapTileLayer } from './maptiles.ts';
 import { sunNow } from './night.ts';
@@ -59,6 +76,44 @@ function starRgb(bv: number): [number, number, number] {
 }
 /** Turning by itself (spin): one turn in this many seconds, west to east like the Earth. */
 const SPIN_SECONDS = 150;
+/** The planets are worked out again after this much (sun) time: they creep along the sky over days. */
+const PLANETS_MS = 10_000;
+/** A click picks the brightest star or planet within this many CSS px (a finger: more). */
+const PICK_PX = 7;
+const PICK_PX_TOUCH = 16;
+/** Light years in a parsec (a star's distance is 1 / its parallax in arcseconds, parsecs). */
+const LY_PER_PC = 3.26156;
+/** Below this parallax (arcsec) the Bright Star Catalogue's (mostly pre-Hipparcos) measurement is too rough for a
+ *  distance, only a lower limit. */
+const MIN_PARALLAX = 0.02;
+/** The shader's uniforms, looked up once per program. */
+const UNIFORMS = ['uRes', 'uCentre', 'uRadius', 'uRot', 'uSun', 'uDay', 'uLights', 'uClouds', 'uClouds_on', 'uAir'] as const;
+type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
+/** What a click in the sky picked. */
+type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId };
+/** The star catalogue's details, fetched on the first click (assets/stars-info.json, tools/src/gen-stars.ts): per star
+ *  HR, Bayer letter, Flamsteed number, constellation, spectral type, parallax, IAU name. */
+interface StarInfo {
+  cons: Record<string, [string, string]>;
+  stars: [number, string, number, string, string, number, string][];
+}
+/** A magnitude or other signed number with a real minus sign. */
+const signed = (v: number, digits: number): string => (v < 0 ? '−' : '') + Math.abs(v).toFixed(digits);
+/** Right ascension and declination of a skyUnit direction (J2000), in hours/minutes and degrees/minutes. */
+function raDecText(v: readonly number[]): string {
+  const { ra, dec } = raDecOf(v);
+  const h = ra / 15,
+    hh = Math.floor(h),
+    mm = Math.floor((h - hh) * 60);
+  const d = Math.abs(dec),
+    dd = Math.floor(d),
+    dm = Math.floor((d - dd) * 60);
+  return `RA ${hh}h${String(mm).padStart(2, '0')}m, Dec ${dec < 0 ? '−' : '+'}${dd}°${String(dm).padStart(2, '0')}′ (J2000)`;
+}
+/** A planet's dot (CSS px radius): bigger as it is brighter, never too small to see and click. */
+const planetRadius = (mag: number): number => Math.max(1.3, Math.min(3.2, 0.9 + (6 - mag) * 0.3));
+/** Two significant figures, with thousands separators: 8.6, 25, 640, 1,300. */
+const roughly = (v: number): string => Number(v.toPrecision(2)).toLocaleString('en');
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -135,10 +190,35 @@ export class GlobeView {
   /** the other world's whole map (its top level image), to draw it with */
   private bodyTex: { w: number; h: number; px: Uint8ClampedArray } | null = null;
   private bodyTexAsked = false;
-  /** the stars (assets/stars.json, tools/src/gen-stars.ts): unit vectors in the sky (skyUnit), and how each is drawn */
-  private stars: { dir: Float32Array; r: Float32Array; colour: string[] } | null = null;
+  /**
+   * The stars (assets/stars.json, tools/src/gen-stars.ts), brightest first: unit vectors in the sky (skyUnit, J2000),
+   * magnitude, radius (CSS px) and a colour bucket each (`order` runs through them bucket by bucket, so the whole sky
+   * is drawn with a few fills); `sx`, `sy` are where each was drawn last (CSS px; NaN when hidden), to click.
+   */
+  private stars: {
+    dir: Float32Array;
+    mag: Float32Array;
+    bv: Float32Array;
+    r: Float32Array;
+    bucket: Uint16Array;
+    styles: string[];
+    order: Uint32Array;
+    sx: Float32Array;
+    sy: Float32Array;
+  } | null = null;
   private starsAsked = false;
+  private starInfo: StarInfo | null = null;
+  private starInfoAsked = false;
+  /** the planets as last worked out (sun time `at`), and where each was drawn (CSS px; NaN when hidden) */
+  private planets: { at: number; list: PlanetPlace[]; sx: Float64Array; sy: Float64Array } | null = null;
+  /** the star or planet clicked, shown with a ring and a card (`card`) beside it until another click */
+  private picked: SkyPick | null = null;
+  private readonly card = document.createElement('div');
   private readonly bodyCanvas = document.createElement('canvas');
+  /** what bodyCanvas holds now (size, light, map), so the other world is only drawn again when that changes */
+  private bodyKey = '';
+  /** the user asks for less motion: no turning by itself */
+  private readonly calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   /** other players (set by main.ts) */
   presence: PresenceTracker | null = null;
   /** called whenever what we look at or point to on the globe may have changed (main.ts reports it) */
@@ -148,6 +228,7 @@ export class GlobeView {
   private hover: { x: number; y: number } | null = null;
   private readonly gl: WebGL2RenderingContext | null;
   private prog: WebGLProgram | null = null;
+  private uni: Uniforms | null = null;
   private tex: { day: WebGLTexture; lights: WebGLTexture; clouds: WebGLTexture } | null = null;
   private readonly tiles = new MapTileLayer(mapBase());
   private readonly dayCanvas = document.createElement('canvas');
@@ -184,7 +265,37 @@ export class GlobeView {
     Object.assign(this.marks.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', pointerEvents: 'none' });
     this.marks.setAttribute('aria-hidden', 'true');
     this.canvas.after(this.marks);
+    // the card for a clicked star or planet: it follows it round as the globe turns, and doesn't catch the pointer
+    Object.assign(this.card.style, {
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      display: 'none',
+      pointerEvents: 'none',
+      maxWidth: '260px',
+      padding: '6px 9px',
+      borderRadius: '4px',
+      background: 'rgba(8,10,16,0.86)',
+      border: '1px solid rgba(255,255,255,0.14)',
+      color: '#d8dce8',
+      font: '12px/1.45 ui-monospace, Menlo, Consolas, monospace',
+      whiteSpace: 'normal',
+      zIndex: '20', // (over the minimap and the panels, under menus and dialogs)
+    });
+    this.card.setAttribute('role', 'status');
+    this.marks.after(this.card);
     this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+    // the GPU can drop the context (a driver reset, too many tabs): forget the program and textures, and build them
+    // again when it comes back
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); // (so that it can be restored)
+      this.prog = null;
+      this.uni = null;
+      this.tex = null;
+      this.texVersion = -1;
+      this.cloudVersion = -1;
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => this.invalidate());
     this.tiles.onUpdate = () => this.scheduleUpload();
     this.tiles.snow = weather;
     let snowVer = weather.snowVersion;
@@ -231,6 +342,8 @@ export class GlobeView {
     this.canvas.style.display = 'none';
     this.marks.style.display = 'none';
     this.sky.style.display = 'none';
+    this.picked = null;
+    this.card.style.display = 'none';
   }
 
   /** What we look at (the centre of the globe) and point to (the mouse, when it is over the globe), as tiles, and a
@@ -242,8 +355,9 @@ export class GlobeView {
     return { x: c.tx, y: c.ty, zoom: this.flatZoom(), ...(m ? { cx: Math.floor(m.tx), cy: Math.floor(m.ty) } : {}) };
   }
 
-  /** Turn slowly by itself until it is dragged, zoomed or clicked (or closed). */
+  /** Turn slowly by itself until it is dragged, zoomed or clicked (or closed); not for those who ask for less motion. */
   spin(): void {
+    if (this.calm?.matches) return;
     this.spinning = true;
     this.spinAt = performance.now();
     this.invalidate();
@@ -319,6 +433,14 @@ export class GlobeView {
       return false;
     }
     this.prog = prog;
+    const uni = {} as Uniforms;
+    for (const n of UNIFORMS) uni[n] = gl.getUniformLocation(prog, n);
+    this.uni = uni;
+    // the three textures stay on units 0-2
+    gl.useProgram(prog);
+    gl.uniform1i(uni.uDay, 0);
+    gl.uniform1i(uni.uLights, 1);
+    gl.uniform1i(uni.uClouds, 2);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -364,7 +486,7 @@ export class GlobeView {
 
   private draw(): void {
     const gl = this.gl;
-    if (!gl || !this.shown) return;
+    if (!gl || !this.shown || gl.isContextLost()) return; // (lost: drawn again once it is restored)
     if (!this.prog && !this.initGl(gl)) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const { w: cssW, h: cssH } = this.host.cssSize();
@@ -387,33 +509,27 @@ export class GlobeView {
     }
     gl.viewport(0, 0, W, H);
     gl.useProgram(this.prog);
-    const u = (n: string) => gl.getUniformLocation(this.prog!, n);
-    gl.uniform2f(u('uRes'), W, H);
-    gl.uniform2f(u('uCentre'), W / 2, H / 2);
-    gl.uniform1f(u('uRadius'), this.radius * dpr);
-    // view -> world: turn by latitude about x, then by longitude about y (column-major)
-    const cl = Math.cos(this.lon),
-      sl = Math.sin(this.lon),
-      ca = Math.cos(-this.lat),
-      sa = Math.sin(-this.lat);
-    // Ry(lon) * Rx(-lat)
-    const m = [cl, 0, -sl, sl * sa, ca, cl * sa, sl * ca, -sa, cl * ca];
-    gl.uniformMatrix3fv(u('uRot'), false, m);
+    const u = this.uni!;
+    gl.uniform2f(u.uRes, W, H);
+    gl.uniform2f(u.uCentre, W / 2, H / 2);
+    gl.uniform1f(u.uRadius, this.radius * dpr);
+    // view -> world, column-major (the same numbers read as rows turn world -> view, viewMatrix)
+    const m = this.viewMatrix();
+    gl.uniformMatrix3fv(u.uRot, false, m);
     const sun = unitOf(subsolarPointOn(PAGE_WORLD, sunNow()));
-    gl.uniform3f(u('uSun'), sun[0], sun[1], sun[2]);
-    gl.uniform1f(u('uAir'), ON_MOON ? 0 : 1);
-    const bind = (unit: number, t: WebGLTexture, name: string) => {
+    gl.uniform3f(u.uSun, sun[0], sun[1], sun[2]);
+    gl.uniform1f(u.uAir, ON_MOON ? 0 : 1);
+    const bind = (unit: number, t: WebGLTexture) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.uniform1i(u(name), unit);
     };
-    bind(0, tex.day, 'uDay');
-    bind(1, tex.lights, 'uLights');
-    bind(2, tex.clouds, 'uClouds');
-    gl.uniform1f(u('uClouds_on'), this.weather.cloudsShown ? 1 : 0);
+    bind(0, tex.day);
+    bind(1, tex.lights);
+    bind(2, tex.clouds);
+    gl.uniform1f(u.uClouds_on, this.weather.cloudsShown ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.tiles.maybeRefresh();
-    this.drawSky(W, H, dpr);
+    this.drawSky(W, H, dpr, m);
     this.drawMarks(W, H, dpr);
     // our view moved: turning by itself, report it once a second at most (a drag or the mouse reports at once)
     const now = performance.now();
@@ -421,6 +537,7 @@ export class GlobeView {
       this.viewAt = now;
       this.onView?.();
     }
+    if (this.spinning && this.calm?.matches) this.spinning = false; // (asked for less motion meanwhile)
     if (this.spinning) {
       this.lon -= (Math.min(100, now - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
       this.spinAt = now;
@@ -428,14 +545,16 @@ export class GlobeView {
     }
   }
 
-  // ---------- input ----------
+  // ---------- the sky ----------
   /**
-   * Space behind the globe, at the real time: the sun, and the other world (from the Earth the Moon, where it really
-   * is; from the Moon the Earth, which hangs in the same place in its sky), lit by the sun so it shows its phase.
-   * They are where a camera would see them, at their true size: the globe hides what is behind it, and what is off
-   * to the side or behind the camera is out of the picture. (The Moon is a few pixels across: as small as the sun.)
+   * Space behind the globe, at the real time: the stars and the planets where they stand over this world now, the
+   * sun, and the other world (from the Earth the Moon, where it really is; from the Moon the Earth, which hangs in the
+   * same place in its sky), lit by the sun so it shows its phase. They are where a camera would see them, at their
+   * true size: the globe hides what is behind it, and what is off to the side or behind the camera is out of the
+   * picture. (The Moon is a few pixels across: as small as the sun.) `view` turns world directions into view space
+   * (rows; viewMatrix). Nothing is allocated per star: this runs every frame while the globe turns.
    */
-  private drawSky(W: number, H: number, dpr: number): void {
+  private drawSky(W: number, H: number, dpr: number, view: readonly number[]): void {
     const c = this.sky;
     if (c.width !== W || c.height !== H) {
       c.width = W;
@@ -445,16 +564,22 @@ export class GlobeView {
     g.clearRect(0, 0, W, H);
     this.bodyHit = null;
     const now = sunNow();
-    const sunV = this.toView(unitOf(subsolarPointOn(PAGE_WORLD, now)));
+    const V = view;
+    const toView = (n: readonly number[]): [number, number, number] => [
+      V[0] * n[0] + V[1] * n[1] + V[2] * n[2],
+      V[3] * n[0] + V[4] * n[1] + V[5] * n[2],
+      V[6] * n[0] + V[7] * n[1] + V[8] * n[2],
+    ];
+    const sunV = toView(unitOf(subsolarPointOn(PAGE_WORLD, now)));
     const other: WorldId = ON_MOON ? 'earth' : 'moon';
     // (the Moon keeps its near side, longitude 0, towards the Earth: from the Moon the Earth stays put in the sky)
-    const bodyV = this.toView(ON_MOON ? unitOf({ lat: 0, lon: 0 }) : unitOf(sublunarPoint(now)));
+    const bodyV = toView(ON_MOON ? unitOf({ lat: 0, lon: 0 }) : unitOf(sublunarPoint(now)));
     const { w, h } = this.host.cssSize();
     // the camera: on the view axis (z) at the distance where the globe (radius 1) is `radius` px across the field
     const f = h / 2 / Math.tan(SKY_FOV / 2),
       cam = Math.sqrt((f / this.radius) ** 2 + 1);
-    /** Where something at view position `p` (in this world's radii; far away: its direction) is on screen, and how far
-     *  from the camera; null when the globe hides it or it is behind the camera or off the screen. */
+    /** Where something at view position `p` (in this world's radii) is on screen, and how far from the camera; null
+     *  when the globe hides it or it is behind the camera or off the screen. */
     const place = (p: readonly number[]): { x: number; y: number; dist: number } | null => {
       const rx = p[0],
         ry = p[1],
@@ -475,35 +600,113 @@ export class GlobeView {
         y = h / 2 - (f * uy) / -uz;
       return x < -50 || y < -50 || x > w + 50 || y > h + 50 ? null : { x, y, dist };
     };
-    // the stars, where they stand over this world now (its sidereal turn; the Moon's frame on the Moon)
+    // Far away (the stars, the planets, the sun) only the direction counts: from the camera, one pointing away from us
+    // (uz < 0) is behind the globe when it is within the globe's angular radius of straight back.
+    const hidden2 = 1 - 1 / (cam * cam);
+    // the sky as it stands over this world now (its sidereal turn and the precession since J2000; the Moon's own frame
+    // on the Moon), then the view: one matrix for every star and planet
+    const F = skyFrameJ2000(PAGE_WORLD, now);
+    const A0 = V[0] * F[0] + V[1] * F[3] + V[2] * F[6],
+      A1 = V[0] * F[1] + V[1] * F[4] + V[2] * F[7],
+      A2 = V[0] * F[2] + V[1] * F[5] + V[2] * F[8],
+      A3 = V[3] * F[0] + V[4] * F[3] + V[5] * F[6],
+      A4 = V[3] * F[1] + V[4] * F[4] + V[5] * F[7],
+      A5 = V[3] * F[2] + V[4] * F[5] + V[5] * F[8],
+      A6 = V[6] * F[0] + V[7] * F[3] + V[8] * F[6],
+      A7 = V[6] * F[1] + V[7] * F[4] + V[8] * F[7],
+      A8 = V[6] * F[2] + V[7] * F[5] + V[8] * F[8];
+    const at = this.at;
+    /** Where a J2000 sky direction is on screen (CSS px, into `at`); false when hidden or off the screen. */
+    const placeSky = (ex: number, ey: number, ez: number): boolean => {
+      const uz = A6 * ex + A7 * ey + A8 * ez;
+      if (uz >= 0 || uz * uz > hidden2) return false;
+      const k = f / -uz,
+        x = w / 2 + (A0 * ex + A1 * ey + A2 * ez) * k,
+        y = h / 2 - (A3 * ex + A4 * ey + A5 * ez) * k;
+      if (x < -50 || y < -50 || x > w + 50 || y > h + 50) return false;
+      at.x = x;
+      at.y = y;
+      return true;
+    };
     if (!this.starsAsked) this.loadStars();
     const st = this.stars;
     if (st) {
-      const M = skyFrame(PAGE_WORLD, now);
-      for (let i = 0, n = st.r.length; i < n; i++) {
-        const ex = st.dir[i * 3],
-          ey = st.dir[i * 3 + 1],
-          ez = st.dir[i * 3 + 2];
-        const v = this.toView([M[0] * ex + M[1] * ey + M[2] * ez, M[3] * ex + M[4] * ey + M[5] * ez, M[6] * ex + M[7] * ey + M[8] * ez]);
-        const p = place([v[0] * 1e9, v[1] * 1e9, v[2] * 1e9]);
-        if (!p) continue;
-        const r = st.r[i] * dpr;
-        g.fillStyle = st.colour[i];
-        if (r < 1.2) g.fillRect(p.x * dpr - r, p.y * dpr - r, r * 2, r * 2);
-        else {
-          if (st.r[i] > 1.6) {
-            // the brightest: a soft halo, so the constellations stand out
-            g.globalAlpha = 0.18;
-            g.beginPath();
-            g.arc(p.x * dpr, p.y * dpr, r * 2.6, 0, Math.PI * 2);
-            g.fill();
-            g.globalAlpha = 1;
-          }
+      const n = st.mag.length,
+        { dir, sx, sy, r } = st;
+      for (let i = 0; i < n; i++)
+        if (placeSky(dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2])) {
+          sx[i] = at.x;
+          sy[i] = at.y;
+        } else sx[i] = sy[i] = NaN;
+      // the brightest (they come first): a soft halo, so the constellations stand out
+      g.globalAlpha = 0.18;
+      for (let i = 0; i < n && r[i] > 1.6; i++) {
+        if (Number.isNaN(sx[i])) continue;
+        g.fillStyle = st.styles[st.bucket[i]];
+        g.beginPath();
+        g.arc(sx[i] * dpr, sy[i] * dpr, r[i] * dpr * 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      // then every star, one fill per colour
+      let b = -1;
+      for (let k = 0; k < n; k++) {
+        const i = st.order[k];
+        if (st.bucket[i] !== b) {
+          if (b >= 0) g.fill();
+          b = st.bucket[i];
+          g.fillStyle = st.styles[b];
           g.beginPath();
-          g.arc(p.x * dpr, p.y * dpr, r, 0, Math.PI * 2);
-          g.fill();
+        }
+        if (Number.isNaN(sx[i])) continue;
+        const x = sx[i] * dpr,
+          y = sy[i] * dpr,
+          rr = r[i] * dpr;
+        if (rr < 1.2) g.rect(x - rr, y - rr, rr * 2, rr * 2);
+        else {
+          g.moveTo(x + rr, y);
+          g.arc(x, y, rr, 0, Math.PI * 2);
         }
       }
+      if (b >= 0) g.fill();
+    }
+    // the planets, seen from this world's centre: a dot of their colour, as bright as they are
+    let pl = this.planets;
+    if (!pl || Math.abs(now - pl.at) > PLANETS_MS) {
+      const list = planetsSeenFrom(PAGE_WORLD, now);
+      pl = this.planets = { at: now, list, sx: new Float64Array(list.length), sy: new Float64Array(list.length) };
+    }
+    for (let k = 0; k < pl.list.length; k++) {
+      const p = pl.list[k];
+      if (!placeSky(p.dir[0], p.dir[1], p.dir[2])) {
+        pl.sx[k] = pl.sy[k] = NaN;
+        continue;
+      }
+      pl.sx[k] = at.x;
+      pl.sy[k] = at.y;
+      const x = at.x * dpr,
+        y = at.y * dpr,
+        r = planetRadius(p.mag) * dpr;
+      g.fillStyle = p.colour;
+      if (p.mag < 0) {
+        g.globalAlpha = 0.2;
+        g.beginPath();
+        g.arc(x, y, r * 2.8, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = Math.max(0.55, Math.min(1, 0.35 + (6 - p.mag) * 0.14));
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      if (p.id === 'saturn') {
+        // a hint of the rings
+        g.strokeStyle = p.colour;
+        g.lineWidth = Math.max(1, 0.5 * dpr);
+        g.beginPath();
+        g.ellipse(x, y, r * 2.1, r * 0.75, -0.35, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
     }
     // the sun: a white-hot disc in a wide glow
     const sp = place(sunV.map((v) => v * 1e9));
@@ -525,16 +728,42 @@ export class GlobeView {
     // the other world, at its real distance and size: its map wrapped on a ball, lit from the sun's side (its phase)
     const body = ON_MOON ? EARTH_FROM_MOON : MOON_FROM_EARTH;
     const bp = place(bodyV.map((v) => v * body.dist));
-    if (!bp) return;
-    if (!this.bodyTexAsked) this.loadBodyTex(other);
-    const rc = Math.max(SKY_MIN_R, (f * body.r) / bp.dist),
-      rd = Math.max(2, Math.round(rc * dpr));
+    if (bp) {
+      if (!this.bodyTexAsked) this.loadBodyTex(other);
+      const rc = Math.max(SKY_MIN_R, (f * body.r) / bp.dist),
+        rd = Math.max(2, Math.round(rc * dpr));
+      this.paintBody(rd, sunV, now);
+      const x = Math.round(bp.x * dpr) - rd,
+        y = Math.round(bp.y * dpr) - rd;
+      if (ON_MOON) {
+        // the Earth's air: a faint blue rim
+        g.fillStyle = 'rgba(90,150,255,0.25)';
+        g.beginPath();
+        g.arc(x + rd, y + rd, rd + 2 * dpr, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.drawImage(this.bodyCanvas, x, y);
+      this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
+    }
+    this.placeCard(g, dpr, w, h);
+  }
+
+  /**
+   * The other world's disc into bodyCanvas (`rd` device px radius), lit by the sun (`sunV`, view space). Pixel by
+   * pixel, so only when something shows: its size, the light (to a degree or so), its map arriving, or (from the Moon)
+   * the Earth's turn by half a degree.
+   */
+  private paintBody(rd: number, sunV: readonly number[], now: number): void {
+    const tex = this.bodyTex;
+    const centreLon = ON_MOON ? (sublunarPoint(now).lon * Math.PI) / 180 : 0; // the Earth's side that faces the Moon
+    const q = (v: number): number => Math.round(v * 50);
+    const key = `${rd} ${q(sunV[0])} ${q(sunV[1])} ${q(sunV[2])} ${tex ? 1 : 0} ${Math.round((centreLon * 360) / Math.PI)}`;
+    if (key === this.bodyKey) return;
+    this.bodyKey = key;
     const bc = this.bodyCanvas;
     if (bc.width !== rd * 2) bc.width = bc.height = rd * 2;
     const bg = bc.getContext('2d')!;
     const img = bg.createImageData(rd * 2, rd * 2);
-    const tex = this.bodyTex;
-    const centreLon = ON_MOON ? (sublunarPoint(now).lon * Math.PI) / 180 : 0; // the Earth's side that faces the Moon
     for (let py = 0; py < rd * 2; py++)
       for (let px = 0; px < rd * 2; px++) {
         const nx = (px + 0.5 - rd) / rd,
@@ -564,20 +793,144 @@ export class GlobeView {
         img.data[o + 3] = 255;
       }
     bg.putImageData(img, 0, 0);
-    const x = Math.round(bp.x * dpr) - rd,
-      y = Math.round(bp.y * dpr) - rd;
-    if (ON_MOON) {
-      // the Earth's air: a faint blue rim
-      g.fillStyle = 'rgba(90,150,255,0.25)';
-      g.beginPath();
-      g.arc(x + rd, y + rd, rd + 2 * dpr, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.drawImage(bc, x, y);
-    this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
   }
 
-  /** The star catalogue, once: a direction, a size and a colour for each star (brighter: bigger and whiter-hot). */
+  /** Where placeSky puts what it places (one object, not one per star). */
+  private readonly at = { x: 0, y: 0 };
+
+  /** Where the picked star or planet was drawn (CSS px), or null when it is hidden. */
+  private pickedAt(): { x: number; y: number; r: number } | null {
+    const p = this.picked;
+    if (p?.kind === 'star' && this.stars) {
+      const x = this.stars.sx[p.i];
+      return Number.isNaN(x) ? null : { x, y: this.stars.sy[p.i], r: this.stars.r[p.i] };
+    }
+    if (p?.kind === 'planet' && this.planets) {
+      const k = this.planets.list.findIndex((q) => q.id === p.id);
+      const x = this.planets.sx[k];
+      return k < 0 || Number.isNaN(x) ? null : { x, y: this.planets.sy[k], r: planetRadius(this.planets.list[k].mag) };
+    }
+    return null;
+  }
+
+  /** A ring round the picked star or planet, and its card beside it (to the left near the right edge); both gone
+   *  while it is behind the globe or off the screen. */
+  private placeCard(g: CanvasRenderingContext2D, dpr: number, w: number, h: number): void {
+    const at = this.pickedAt();
+    if (!at) {
+      this.card.style.display = 'none';
+      return;
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = dpr;
+    g.beginPath();
+    g.arc(at.x * dpr, at.y * dpr, (at.r + 5) * dpr, 0, Math.PI * 2);
+    g.stroke();
+    const card = this.card;
+    card.style.display = 'block';
+    const cw = card.offsetWidth,
+      ch = card.offsetHeight;
+    let x = at.x + at.r + 12;
+    if (x + cw > w - 8) x = at.x - at.r - 12 - cw;
+    const y = Math.max(8, Math.min(h - ch - 8, at.y - 14));
+    card.style.transform = `translate(${Math.round(Math.max(8, x))}px, ${Math.round(y)}px)`;
+  }
+
+  /** The brightest star or planet within a few pixels of a screen point (CSS px), or null. */
+  private skyPickAt(x: number, y: number, touch: boolean): SkyPick | null {
+    const radius = touch ? PICK_PX_TOUCH : PICK_PX;
+    let best: SkyPick | null = null,
+      bestMag = Infinity;
+    const st = this.stars;
+    if (st) {
+      const i = brightestNear(st.sx, st.sy, st.mag, x, y, radius);
+      if (i >= 0) {
+        best = { kind: 'star', i };
+        bestMag = st.mag[i];
+      }
+    }
+    const pl = this.planets;
+    if (pl) {
+      const mags = pl.list.map((p) => p.mag);
+      const k = brightestNear(pl.sx, pl.sy, mags, x, y, radius + 2);
+      if (k >= 0 && mags[k] < bestMag) best = { kind: 'planet', id: pl.list[k].id };
+    }
+    return best;
+  }
+
+  /** Pick a star or planet (or nothing) and show its card. */
+  private select(p: SkyPick | null): void {
+    this.picked = p;
+    this.fillCard();
+    if (!p) this.card.style.display = 'none';
+    this.invalidate();
+  }
+
+  /** What the card says about the picked star (from the catalogue, stars-info.json) or planet. */
+  private fillCard(): void {
+    const p = this.picked,
+      card = this.card;
+    card.replaceChildren();
+    if (!p) return;
+    const line = (text: string, dim = false): HTMLDivElement => {
+      const d = document.createElement('div');
+      d.textContent = text;
+      if (dim) d.style.color = '#8f96a8';
+      card.append(d);
+      return d;
+    };
+    const title = (text: string, colour: string): void => {
+      const d = line(text);
+      Object.assign(d.style, { color: '#fff', fontWeight: 'bold' });
+      const dot = document.createElement('span');
+      Object.assign(dot.style, { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: colour, marginRight: '6px' });
+      d.prepend(dot);
+    };
+    if (p.kind === 'planet') {
+      const pl = this.planets?.list.find((q) => q.id === p.id);
+      if (!pl) return;
+      title(pl.name, pl.colour);
+      line(`planet, magnitude ${signed(pl.mag, 1)}`);
+      const km = pl.dist * AU_KM,
+        minutes = km / 299_792.458 / 60;
+      line(`${pl.dist.toFixed(pl.dist < 2 ? 3 : 2)} AU away: ${km < 1e9 ? `${roughly(km / 1e6)} million` : `${roughly(km / 1e9)} billion`} km`);
+      line(`its light takes ${minutes < 90 ? `${Math.round(minutes)} minutes` : `${(minutes / 60).toFixed(1)} hours`}`);
+      if (pl.id === 'mercury' || pl.id === 'venus' || pl.id === 'mars') line(`${Math.round(((1 + Math.cos((pl.phase * Math.PI) / 180)) / 2) * 100)}% lit`);
+      line(raDecText(pl.dir), true);
+      return;
+    }
+    const st = this.stars;
+    if (!st) return;
+    const i = p.i,
+      mag = st.mag[i],
+      colour = `rgb(${starRgb(Number.isNaN(st.bv[i]) ? 0.6 : st.bv[i]).join(',')})`;
+    const info = this.starInfo?.stars[i];
+    if (!info) {
+      title('A star', colour);
+      line(`magnitude ${signed(mag, 2)}`);
+      line('…', true);
+      if (!this.starInfoAsked) this.loadStarInfo();
+      return;
+    }
+    const [hr, bayer, flam, con, sp, plx, name] = info;
+    const [conName, gen] = this.starInfo!.cons[con] ?? [con, con];
+    const ids = [bayer ? `${bayer} ${gen}` : '', flam ? `${flam} ${gen}` : '', `HR ${hr}`].filter(Boolean);
+    title(name || ids.shift()!, colour);
+    if (ids.length) line(ids.join(' · '));
+    line(`star in ${conName}, magnitude ${signed(mag, 2)}`);
+    if (sp) {
+      const d = describeSpectrum(sp);
+      line(d.colour || d.kind ? `${sp}: ${[d.colour, d.kind || 'star'].filter(Boolean).join(' ')}` : sp);
+    }
+    if (plx >= MIN_PARALLAX) line(`about ${roughly(LY_PER_PC / plx)} light years away`);
+    else if (plx > 0) line(`more than ${roughly(LY_PER_PC / MIN_PARALLAX)} light years away`);
+    line(raDecText([st.dir[i * 3], st.dir[i * 3 + 1], st.dir[i * 3 + 2]]), true);
+  }
+
+  /**
+   * The star catalogue, once: a direction, magnitude, size and colour for each star (brighter: bigger and whiter-hot).
+   * The colours are rounded (B-V to a tenth, the alpha to a tenth) into a few dozen buckets, one fill each.
+   */
   private loadStars(): void {
     this.starsAsked = true;
     void fetch(versioned('/assets/stars.json'))
@@ -585,19 +938,47 @@ export class GlobeView {
       .then(({ stars }) => {
         const n = stars.length,
           dir = new Float32Array(n * 3),
+          mag = new Float32Array(n),
+          bv = new Float32Array(n),
           r = new Float32Array(n),
-          colour: string[] = [];
-        stars.forEach(([ra, dec, mag, bv], i) => {
+          bucket = new Uint16Array(n),
+          styles: string[] = [],
+          seen = new Map<string, number>();
+        stars.forEach(([ra, dec, m, b], i) => {
           dir.set(skyUnit(ra, dec), i * 3);
-          r[i] = Math.max(0.5, Math.min(2.8, 0.5 + (6 - mag) * 0.33)); // (radius, CSS px: magnitude 6 to Sirius)
-          const a = Math.max(0.3, Math.min(1, 0.3 + (6 - mag) * 0.14));
-          colour.push(`rgba(${starRgb(bv ?? 0.6).join(',')},${a.toFixed(2)})`);
+          mag[i] = m;
+          bv[i] = b ?? NaN;
+          r[i] = Math.max(0.5, Math.min(2.8, 0.5 + (6 - m) * 0.33)); // (radius, CSS px: magnitude 6 to Sirius)
+          const a = Math.round(Math.max(0.3, Math.min(1, 0.3 + (6 - m) * 0.14)) * 10) / 10;
+          const style = `rgba(${starRgb(Math.round((b ?? 0.6) * 10) / 10).join(',')},${a})`;
+          let k = seen.get(style);
+          if (k === undefined) seen.set(style, (k = styles.push(style) - 1));
+          bucket[i] = k;
         });
-        this.stars = { dir, r, colour };
+        const order = new Uint32Array(n).map((_, i) => i).sort((p, q) => bucket[p] - bucket[q] || p - q);
+        const sx = new Float32Array(n).fill(NaN);
+        this.stars = { dir, mag, bv, r, bucket, styles, order, sx, sy: sx.slice() };
         this.invalidate();
       })
       .catch(() => {
         /* no stars: the sky stays dark */
+      });
+  }
+
+  /** The stars' names and details (stars-info.json), the first time one is clicked. */
+  private loadStarInfo(): void {
+    this.starInfoAsked = true;
+    void fetch(versioned('/assets/stars-info.json'))
+      .then((r) => r.json() as Promise<StarInfo>)
+      .then((info) => {
+        this.starInfo = info;
+        if (this.picked?.kind === 'star') {
+          this.fillCard();
+          this.invalidate();
+        }
+      })
+      .catch(() => {
+        this.starInfoAsked = false; // (asked again on the next click)
       });
   }
 
@@ -617,15 +998,14 @@ export class GlobeView {
     img.src = `${mapBase(world)}/top.png`;
   }
 
-  /** A world direction (a unit vector in the shader's axes) in view space: x right, y up, z towards us. */
-  private toView(n: readonly number[]): [number, number, number] {
+  /** World -> view as rows (x right, y up, z towards us): turn by longitude about y, then by latitude about x. The
+   *  same nine numbers read column-major are view -> world, for the shader. */
+  private viewMatrix(): number[] {
     const cl = Math.cos(this.lon),
       sl = Math.sin(this.lon),
       ca = Math.cos(-this.lat),
       sa = Math.sin(-this.lat);
-    const vx = n[0] * cl - n[2] * sl,
-      z1 = n[0] * sl + n[2] * cl;
-    return [vx, n[1] * ca + z1 * sa, -n[1] * sa + z1 * ca];
+    return [cl, 0, -sl, sl * sa, ca, cl * sa, sl * ca, -sa, cl * ca];
   }
 
   /** Other players: a dot where each points (or looks, without a cursor) and their name, on the near side only. */
@@ -796,8 +1176,10 @@ export class GlobeView {
       },
       { passive: false },
     );
-    // the other world in the sky: a click goes there (its page); the pointer shows it can be clicked
-    let downAt: { x: number; y: number } | null = null;
+    // the other world in the sky: a click goes there (its page); a star or planet: a click (or tap) shows what it is,
+    // a click anywhere else puts that away; the pointer shows what can be clicked
+    let downAt: { x: number; y: number } | null = null,
+      touch = false;
     const onBody = (x: number, y: number): WorldId | null => {
       const b = this.bodyHit;
       if (!b || Math.hypot(x - b.x, y - b.y) > b.r + 4) return null;
@@ -806,14 +1188,17 @@ export class GlobeView {
     };
     c.addEventListener('pointerdown', (e) => {
       downAt = { x: e.clientX, y: e.clientY };
+      touch = e.pointerType !== 'mouse';
     });
     c.addEventListener('pointermove', (e) => {
-      if (!pointers.size) c.style.cursor = onBody(e.clientX, e.clientY) ? 'pointer' : 'grab';
+      if (!pointers.size) c.style.cursor = onBody(e.clientX, e.clientY) || this.skyPickAt(e.clientX, e.clientY, false) ? 'pointer' : 'grab';
     });
     c.addEventListener('click', (e) => {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
-      const w = moved < 6 ? onBody(e.clientX, e.clientY) : null;
+      if (moved >= 6) return; // (a drag)
+      const w = onBody(e.clientX, e.clientY);
       if (w) location.href = worldUrl(w);
+      else this.select(this.skyPickAt(e.clientX, e.clientY, touch));
     });
     c.addEventListener('dblclick', (e) => {
       const t = this.pick(e.clientX, e.clientY);
