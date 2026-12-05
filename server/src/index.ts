@@ -185,7 +185,7 @@ function bootMoon(): {
   const moonPlaces = new Places();
   moonPlaces.load(path.join(dir, 'places.json'));
   const moonPlayers = new Players(w, moonPlaces);
-  const moonPersist = new Persist(w, moonPlayers, save);
+  const moonPersist = new Persist(w, moonPlayers, save, `${w.W}x${w.H}`);
   moonPersist.loadState();
   const chunks = moonPersist.loadChunks();
   const moonMap = new MapTiles(w, `moon|${String(info.generatedAt ?? '')}`);
@@ -236,7 +236,7 @@ function devReset(): { players: Players; sim: Sim } | string {
     moon.persist.wipe();
     moon.history.clear();
     moon.players = new Players(moon.world, moon.places);
-    moon.persist = new Persist(moon.world, moon.players, path.join(saveDir, 'moon'));
+    moon.persist = new Persist(moon.world, moon.players, path.join(saveDir, 'moon'), `${moon.world.W}x${moon.world.H}`);
     moon.sim = new Sim(moon.world, moon.players, moon.simOptions);
     moon.net.resetGame(moon.players, moon.sim);
     moon.persist.start();

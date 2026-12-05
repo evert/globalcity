@@ -28,10 +28,13 @@ export class Persist {
   private formatWritten = false;
   private timer: NodeJS.Timeout | null = null;
 
+  /** `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: 8192x4096; another
+   *  world's: its own) */
   constructor(
     private readonly world: World,
     private readonly players: Players,
     saveDir: string,
+    unstamped = '8192x4096',
   ) {
     this.chunksDir = path.join(saveDir, 'chunks');
     this.stateFile = path.join(saveDir, 'state.json');
@@ -41,7 +44,7 @@ export class Persist {
     const stamp = path.join(saveDir, 'world.txt');
     const hasSave = fs.existsSync(path.join(saveDir, 'state.json')) || (fs.existsSync(this.chunksDir) && fs.readdirSync(this.chunksDir).length > 0);
     const worldTag = `${world.W}x${world.H}`;
-    const tag = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : hasSave ? '8192x4096' : worldTag;
+    const tag = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : hasSave ? unstamped : worldTag;
     if (tag !== worldTag) throw new Error(`${saveDir} is a save of the ${tag} world; this server runs the ${worldTag} world. Use another DATA_DIR.`);
     fs.mkdirSync(this.chunksDir, { recursive: true });
     fs.writeFileSync(stamp, worldTag + '\n');
