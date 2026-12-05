@@ -71,12 +71,19 @@ async function boot(): Promise<void> {
   if (!demo) {
     const waiting = bootNotice();
     const offStatus = net.on('status', (s) => (waiting.textContent = s));
-    sized = new Promise((resolve) => {
+    // (a throw inside the listener would be swallowed by the emitter and leave the page on the notice: reject instead,
+    // so it reaches boot().catch)
+    sized = new Promise((resolve, reject) => {
       const off = net.on('msg', (msg) => {
         if (msg.t !== 'welcome') return;
-        configureWorld(msg.world.w, msg.world.h);
         off();
         offStatus();
+        try {
+          configureWorld(msg.world.w, msg.world.h);
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error(String(err)));
+          return;
+        }
         waiting.remove();
         resolve();
       });

@@ -335,6 +335,10 @@ a {
   gap: 8px;
   margin: 12px 0 6px;
 }
+/* a dialog takes the focus when it opens (panels.ts): its controls show where the focus is, the dialog needn't */
+.card:focus {
+  outline: none;
+}
 .card .close {
   position: absolute;
   right: 8px;

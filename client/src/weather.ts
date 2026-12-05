@@ -9,6 +9,7 @@
 // Zoomed in it is always on. The zoomed-out clouds are on until the player turns them off (the Weather button);
 // that choice is remembered. `?weather=rain|snow|storm|broken|clear` overrides what falls at the camera, to look at the effect.
 import { WORLD_H, WORLD_W } from '@globalcity/shared';
+import { reducedMotion } from './motion.ts';
 
 const W = 720,
   H = 360;
@@ -363,7 +364,6 @@ export class WeatherOverlay {
   private last = 0;
   /** how far the cloud shadows have drifted, tiles (with the wind at the camera, frame by frame) */
   private drift = { x: 0, y: 0 };
-  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
   private noise: Float32Array | null = null;
   /** noise value above which that share of the field is in shadow, per percent of cloud cover */
   private thresholds: Float32Array | null = null;
@@ -387,7 +387,7 @@ export class WeatherOverlay {
 
   /** What to draw now, or null (zoomed out, nothing to show, or reduced motion). `day` is the sunlight at the camera. */
   private sky(): { w: WeatherHere; day: number; shadows: boolean } | null {
-    if (this.reduced.matches || document.hidden || !this.view.isTileMode()) return null;
+    if (reducedMotion() || document.hidden || !this.view.isTileMode()) return null;
     const { x, y } = this.view.cam;
     const w = this.weather.at(x, y);
     const day = 1 - this.view.night.levelAt(90 - (y / WORLD_H) * 180, (x / WORLD_W) * 360 - 180);
@@ -514,7 +514,10 @@ export class WeatherOverlay {
     while (this.drops.length < want) this.drops.push(this.spawn(cw, ch, w.snow, true));
     if (this.drops.length > want) this.drops.length = want;
     if (w.snow) {
+      // one colour, one fill: the small flakes as squares, the bigger ones as circles in a single path
       g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.beginPath();
+      const small = 1.5 * dpr;
       for (const d of this.drops) {
         d.y += d.v * dt;
         d.ph += dt;
@@ -522,10 +525,13 @@ export class WeatherOverlay {
         if (d.x < -40) d.x += cw + 80; // blown off one side: back in at the other
         else if (d.x > cw + 40) d.x -= cw + 80;
         if (d.y > ch + 4) Object.assign(d, this.spawn(cw, ch, true, false));
-        g.beginPath();
-        g.arc(d.x, d.y, d.s, 0, Math.PI * 2);
-        g.fill();
+        if (d.s < small) g.fillRect(d.x - d.s, d.y - d.s, d.s * 2, d.s * 2);
+        else {
+          g.moveTo(d.x + d.s, d.y);
+          g.arc(d.x, d.y, d.s, 0, Math.PI * 2);
+        }
       }
+      g.fill();
     } else {
       g.strokeStyle = 'rgba(190,205,240,0.45)';
       g.lineWidth = Math.max(1, dpr);
