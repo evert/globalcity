@@ -7,8 +7,8 @@
 // draws the tile in that look: the Micropolis picture with the biome's colours swapped in (biomeart.ts lookPixels),
 // made in the browser the first time it is needed.
 //
-// A look is a small number: the biome (bits 0-3), the other biome at a border (4-7), the corners that are in the
-// other biome or open water (8-11: 1 NE, 2 SE, 4 SW, 8 NW), frozen (12) and which kind of look (13-14).
+// A look is a small number: the biome (bits 0-4), the other biome at a border (5-9), the corners that are in the
+// other biome or open water (10-13: 1 NE, 2 SE, 4 SW, 8 NW), frozen (14) and which kind of look (15-16).
 // Bits 22-30 of a tile value once held a look baked in by the server; saves from then may still carry them
 // (withoutLook clears them).
 import * as T from './tiles.ts';
@@ -24,25 +24,32 @@ export const withoutLook = (v: number): number => v & (T.LOMASK | T.ALLBITS);
 const SKIN = 0,
   GROUND = 1,
   ICE = 2;
+/** bits per biome in a look (as in base.bin: BASE_BIOME_MASK) */
+const BB = 5,
+  BM = (1 << BB) - 1,
+  OTHER = BB,
+  MASK = 2 * BB,
+  FROZEN = MASK + 4,
+  KIND = FROZEN + 1;
 /** A biome's plain picture, its water frozen or not. */
-export const skinLook = (biome: Biome, frozen: boolean): number => biome | (frozen ? 1 << 12 : 0) | (SKIN << 13);
+export const skinLook = (biome: Biome, frozen: boolean): number => biome | (frozen ? 1 << FROZEN : 0) | (SKIN << KIND);
 /** Biome a's bare ground or trees with the `mask` corners frayed into biome b (b below a in BIOME_PRECEDENCE). */
-export const groundLook = (a: Biome, b: Biome, mask: number): number => a | (b << 4) | (mask << 8) | (GROUND << 13);
+export const groundLook = (a: Biome, b: Biome, mask: number): number => a | (b << OTHER) | (mask << MASK) | (GROUND << KIND);
 /** Frozen water of `biome` with the `mask` corners open. */
-export const iceLook = (biome: Biome, mask: number): number => biome | (mask << 8) | (1 << 12) | (ICE << 13);
+export const iceLook = (biome: Biome, mask: number): number => biome | (mask << MASK) | (1 << FROZEN) | (ICE << KIND);
 /** Every look is below this. */
-export const LOOK_SPAN = 1 << 15;
+export const LOOK_SPAN = 1 << (KIND + 2);
 
 export type LookInfo =
   | { kind: 'skin'; biome: Biome; frozen: boolean }
   | { kind: 'ground'; a: Biome; b: Biome; mask: number }
   | { kind: 'ice'; biome: Biome; mask: number };
 export function describeLook(look: number): LookInfo {
-  const k = look >> 13,
-    biome = (look & 15) as Biome;
-  if (k === GROUND) return { kind: 'ground', a: biome, b: ((look >> 4) & 15) as Biome, mask: (look >> 8) & 15 };
-  if (k === ICE) return { kind: 'ice', biome, mask: (look >> 8) & 15 };
-  return { kind: 'skin', biome, frozen: ((look >> 12) & 1) === 1 };
+  const k = look >> KIND,
+    biome = (look & BM) as Biome;
+  if (k === GROUND) return { kind: 'ground', a: biome, b: ((look >> OTHER) & BM) as Biome, mask: (look >> MASK) & 15 };
+  if (k === ICE) return { kind: 'ice', biome, mask: (look >> MASK) & 15 };
+  return { kind: 'skin', biome, frozen: ((look >> FROZEN) & 1) === 1 };
 }
 
 /** Which biome's ground wins a border: transitions are drawn inside the tiles of the higher one. */
@@ -63,8 +70,16 @@ export const BIOME_PRECEDENCE: readonly Biome[] = [
   Biome.Regolith2,
   Biome.Regolith1,
   Biome.Regolith0,
+  // Mars': the ice caps, then the brighter dust over the darker sand and basalt
+  Biome.PolarCap,
+  Biome.Rust5,
+  Biome.Rust4,
+  Biome.Rust3,
+  Biome.Rust2,
+  Biome.Rust1,
+  Biome.Rust0,
 ];
-const RANK: number[] = Array(16).fill(0);
+const RANK: number[] = Array(BASE_BIOME_MASK + 1).fill(0);
 BIOME_PRECEDENCE.forEach((b, i) => {
   RANK[b] = i;
 });

@@ -1,4 +1,4 @@
-// The real sun over the game's Earth (and the Moon, worlds.ts). The world map is equirectangular (tile x -> longitude, y -> latitude),
+// The real sun over the game's Earth (and the Moon and Mars, worlds.ts). The world map is equirectangular (tile x -> longitude, y -> latitude),
 // so day and night follow the actual time: night falls on each city when it is night there. Cosmetic only;
 // the simulation does not depend on it. Accuracy (about a degree, a few minutes of time) is plenty for shading.
 import { WORLD_W, WORLD_H } from './constants.ts';
@@ -36,6 +36,60 @@ export function lunarSubsolarPoint(ms: number): { lat: number; lon: number } {
   const elong = D / RAD + 6.289 * Math.sin(Mp) - 2.1 * Math.sin(M) + 1.274 * Math.sin(2 * D - Mp) + 0.658 * Math.sin(2 * D);
   const lon = ((((180 - elong) % 360) + 540) % 360) - 180;
   return { lat: 1.54 * Math.sin(F), lon };
+}
+
+/** TT - UTC (seconds) at Unix time `ms`: 32.184 s plus the leap seconds (TAI - UTC) since 1999. */
+function ttMinusUtc(ms: number): number {
+  const leaps: [number, number][] = [
+    [Date.UTC(2017, 0, 1), 37],
+    [Date.UTC(2015, 6, 1), 36],
+    [Date.UTC(2012, 6, 1), 35],
+    [Date.UTC(2009, 0, 1), 34],
+    [Date.UTC(2006, 0, 1), 33],
+  ];
+  for (const [t, n] of leaps) if (ms >= t) return 32.184 + n;
+  return 32.184 + 32;
+}
+
+/** One Martian solar day (a sol, 24 h 39 m 35 s), in Earth days. */
+export const MARS_SOL_DAYS = 1.0274912517;
+
+/**
+ * Mars' place round the sun and its clock at time `ms`, after the NASA GISS Mars24 algorithm (Allison and McEwen
+ * 2000, as revised; https://www.giss.nasa.gov/tools/mars24/help/algorithm.html): the areocentric solar longitude Ls
+ * (the season: 0 the northern spring equinox, 90 northern summer), the equation of centre, the equation of time
+ * (degrees) and the mean solar time at the prime meridian (MST, hours).
+ */
+export function marsClock(ms: number): { ls: number; eot: number; mst: number; nuM: number } {
+  const jdTT = ms / 86_400_000 + 2440587.5 + ttMinusUtc(ms) / 86400;
+  const d = jdTT - 2451545.0; // days since J2000.0 (TT)
+  const M = (19.3871 + 0.52402073 * d) * RAD; // mean anomaly
+  const aFMS = 270.3871 + 0.524038496 * d; // the fictitious mean sun
+  const A = [0.0071, 0.0057, 0.0039, 0.0037, 0.0021, 0.002, 0.0018],
+    tau = [2.2353, 2.7543, 1.1177, 15.7866, 2.1354, 2.4694, 32.8493],
+    phi = [49.409, 168.173, 191.837, 21.736, 15.704, 95.528, 49.095];
+  let pbs = 0; // the planets' perturbations
+  for (let i = 0; i < 7; i++) pbs += A[i] * Math.cos(((0.985626 * d) / tau[i] + phi[i]) * RAD);
+  const nuM = (10.691 + 3.0e-7 * d) * Math.sin(M) + 0.623 * Math.sin(2 * M) + 0.05 * Math.sin(3 * M) + 0.005 * Math.sin(4 * M) + 0.0005 * Math.sin(5 * M) + pbs;
+  const ls = (((aFMS + nuM) % 360) + 360) % 360;
+  const L = ls * RAD;
+  const eot = 2.861 * Math.sin(2 * L) - 0.071 * Math.sin(4 * L) + 0.002 * Math.sin(6 * L) - nuM;
+  const mst = (((24 * ((jdTT - 2451549.5) / MARS_SOL_DAYS + 44796.0 - 0.0009626)) % 24) + 24) % 24;
+  return { ls, eot, mst, nuM };
+}
+
+/**
+ * Where the sun is overhead on Mars at time `ms` (degrees: latitude, longitude east from -180 to 180), by the Mars24
+ * algorithm (marsClock): the subsolar longitude is the prime meridian's true solar time turned into an angle, its
+ * latitude the declination from Mars' tilt of 25.19 degrees and the season. Within a few hundredths of a degree of
+ * Mars24 (planetographic latitude, which differs from the map's planetocentric by under a third of a degree).
+ */
+export function marsSubsolarPoint(ms: number): { lat: number; lon: number } {
+  const c = marsClock(ms);
+  const west = c.mst * 15 + c.eot + 180; // Mars24's subsolar longitude, degrees west
+  const lon = (((-west % 360) + 540) % 360) - 180;
+  const L = c.ls * RAD;
+  return { lat: Math.asin(0.42565 * Math.sin(L)) / RAD + 0.25 * Math.sin(L), lon };
 }
 
 /**
@@ -81,6 +135,7 @@ export function skyUnit(ra: number, dec: number): [number, number, number] {
  * degree and a half).
  */
 export function skyFrame(world: WorldId, ms: number): number[] {
+  if (world === 'mars') return marsSkyFrame(ms);
   if (world !== 'moon') {
     const t = gmstDeg(ms) * RAD,
       c = Math.cos(t),
@@ -99,14 +154,37 @@ export function skyFrame(world: WorldId, ms: number): number[] {
   return [...x, ...y, ...z];
 }
 
+/** Mars' axes among the stars (the IAU WGCCRE 2009 rotation model: its north pole at right ascension 317.68,
+ *  declination 52.89, its prime meridian turning 350.89 degrees a day), rows as skyFrame's. */
+function marsSkyFrame(ms: number): number[] {
+  const d = ms / 86_400_000 + 2440587.5 - 2451545.0,
+    T = d / 36525;
+  const n = skyUnit(317.68143 - 0.1061 * T, 52.8865 - 0.0609 * T); // north pole
+  const q = skyUnit(317.68143 - 0.1061 * T + 90, 0); // where Mars' equator crosses the Earth's, ascending
+  const w = (176.63 + 350.89198226 * d) * RAD;
+  const nq = [n[1] * q[2] - n[2] * q[1], n[2] * q[0] - n[0] * q[2], n[0] * q[1] - n[1] * q[0]];
+  const z = [0, 1, 2].map((i) => q[i] * Math.cos(w) + nq[i] * Math.sin(w)); // the prime meridian
+  const x = [n[1] * z[2] - n[2] * z[1], n[2] * z[0] - n[0] * z[2], n[0] * z[1] - n[1] * z[0]]; // longitude 90 east
+  return [...x, ...n, ...z];
+}
+
 /** Where the sun is overhead on a world at time `ms`. */
-export const subsolarPointOn = (world: WorldId, ms: number): { lat: number; lon: number } => (world === 'moon' ? lunarSubsolarPoint(ms) : subsolarPoint(ms));
+export const subsolarPointOn = (world: WorldId, ms: number): { lat: number; lon: number } =>
+  world === 'moon' ? lunarSubsolarPoint(ms) : world === 'mars' ? marsSubsolarPoint(ms) : subsolarPoint(ms);
 
 /** How dark it is on a world, 0 (day) .. 1 (night), at a sun elevation: the Earth's twilight (nightLevel); on the
- *  Moon dark as soon as the sun's disc is gone, over a degree and a half (no air to scatter the light). */
+ *  Moon dark as soon as the sun's disc is gone, over a degree and a half (no air to scatter the light); on Mars a
+ *  short twilight, from sunset to the sun 6 degrees down (the thin, dusty air glows a little after sunset). */
 export function nightLevelOn(world: WorldId, elevation: number): number {
+  if (world === 'mars') return marsNightLevel(elevation);
   if (world !== 'moon') return nightLevel(elevation);
   const t = Math.max(0, Math.min(1, (0.5 - elevation) / 1.5));
+  return t * t * (3 - 2 * t);
+}
+
+/** Night on Mars, 0 (day) .. 1 (night): fades from the sun 1 degree up to 6 degrees down, half the Earth's span. */
+export function marsNightLevel(elevation: number): number {
+  const t = Math.max(0, Math.min(1, (1 - elevation) / 7));
   return t * t * (3 - 2 * t);
 }
 

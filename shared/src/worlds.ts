@@ -3,8 +3,11 @@
 // (data/world-*), size and map. A client page shows one world (?world=moon in its address; the Earth without).
 // The Moon can only be looked at for now: nobody has a mayor there yet.
 
-export type WorldId = 'earth' | 'moon';
+// Mars (tools/src/gen-mars.ts, data/world-mars) has its landscape, ground and sun, but no server holds it yet:
+// WORLD_IDS and isWorldId are the worlds a server serves, and Mars joins them when it is wired in.
+
+export type WorldId = 'earth' | 'moon' | 'mars';
 export const WORLD_IDS: readonly WorldId[] = ['earth', 'moon'];
 export const isWorldId = (v: unknown): v is WorldId => v === 'earth' || v === 'moon';
 /** What players see a world called. */
-export const WORLD_NAMES: Record<WorldId, string> = { earth: 'Earth', moon: 'Moon' };
+export const WORLD_NAMES: Record<WorldId, string> = { earth: 'Earth', moon: 'Moon', mars: 'Mars' };
