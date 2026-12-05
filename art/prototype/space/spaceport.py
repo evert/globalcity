@@ -25,7 +25,7 @@ blink = [{}, {}]              # lights that take turns (tower beacons)
 PAD = (80, 96)                # the launch mount: where the rocket's base centre goes
 
 # ---------- ground works: the crawlerway (two lanes of concrete, gravel between) from the VAB door to the pad
-CRAWL = [(19, 54), (19, 70), (46, 97), (62, 97)]
+CRAWL = [(19, 42), (19, 70), (46, 97), (62, 97)]   # (from the VAB's door, 12 px above the 8x8 drawing's top + 16)
 line(im, CRAWL, LIGHT, 9)
 line(im, CRAWL, SAND, 3)
 for (x, y) in CRAWL[1:3]: ellipse(im, x - 4, y - 4, x + 4, y + 4, LIGHT)
@@ -39,9 +39,9 @@ ROAD = MID
 rect(im, 50, 112, 53, 127, ROAD)
 rect(im, 40, 112, 66, 114, ROAD)
 for y in range(114, 127, 4): px(im, 51, y, LIGHT)
-rect(im, 2, 56, 4, 110, ROAD)                                          # service road up the west side
+rect(im, 2, 44, 4, 110, ROAD)                                          # service road up the west side
 rect(im, 2, 108, 40, 110, ROAD)
-rect(im, 2, 56, 13, 58, ROAD)
+rect(im, 2, 44, 13, 46, ROAD)
 
 # ---------- the pad: a raised concrete hardstand, flame trench running south and opening in the south wall
 MX, MY, MW, MD, MH = 62, 82, 34, 24, 4
@@ -113,40 +113,6 @@ for v in (12, 22, 32):
     px(im, x1, y1, WHITE)
 for v in (16, 30):
     p = west_px(RX, RY, TS, TS - 1, TH, 1, 0, TH - v); blink[1][p] = BEACON        # warning lights down the tower
-
-# ---------- the vehicle assembly building (north-west), its tall door on the south face, a low bay to the west
-VX, VY, VW, VD, VH = 30, 9, 30, 22, 25
-prism(im, VX, VY, VW, VD, VH, roof=LIGHT, west=WHITE, south=MID, shadow=6, rivets=False)
-# panel ribs up the walls (they lean up-right with the walls)
-for u in range(2, VW - 1, 4):
-    for v in range(0, VH): px(im, *south_px(VX, VY, VW, VD - 1, VH, 1, u, v), LIGHT if v % 4 else DARK)
-for u in range(2, VD - 1, 4):
-    for v in range(1, VH + 1): px(im, *west_px(VX, VY, VW, VD - 1, VH, 1, u, v), LIGHT if v % 4 else MID)
-# the tall door: a dark slot up most of the south face, outlined, with the leaves' seam up the middle
-for v in range(3, VH):
-    for u in range(10, 19):
-        c = BLACK if u in (10, 18) or v == 3 else MID if u == 14 else DARK
-        px(im, *south_px(VX, VY, VW, VD - 1, VH, 1, u, v), c)
-# rows of windows on both walls; some lit at night
-for v in (5, 11, 17):
-    for u in list(range(3, 9, 2)) + list(range(21, VW - 2, 2)):
-        p = south_px(VX, VY, VW, VD - 1, VH, 1, u, v); px(im, *p, DARK)
-        if rnd(u, v, 'vabs') % 3: lit[p] = WINDOW
-    for u in range(3, VD - 2, 2):
-        p = west_px(VX, VY, VW, VD - 1, VH, 1, u, VH - v); px(im, *p, MID)
-        if rnd(u, v, 'vabw') % 3 == 0: lit[p] = WINDOW
-# roof: plant, vents, and a round agency emblem (a blue disc with a white orbit)
-rect(im, VX + 4, VY + 3, VX + 10, VY + 6, MID); line(im, [(VX + 4, VY + 3), (VX + 10, VY + 3)], WHITE)
-for x in range(VX + 14, VX + 26, 3): rect(im, x, VY + 3, x + 1, VY + 4, MID)
-ellipse(im, VX + 16, VY + 9, VX + 26, VY + 18, BLUE)
-ellipse(im, VX + 17, VY + 12, VX + 25, VY + 15, None, WHITE)
-px(im, VX + 19, VY + 11, WHITE); px(im, VX + 23, VY + 15, WHITE); px(im, VX + 21, VY + 13, RED)
-px(im, VX + VW - 2, VY + 1, RED); blink[1][(VX + VW - 2, VY + 1)] = BEACON
-# the low bay hall against its west side (drawn after: it stands in front)
-LX, LY, LW, LD, LH = 15, 27, 11, 12, 8
-prism(im, LX, LY, LW, LD, LH, roof=MID, west=LIGHT, south=DARK, shadow=3, rivets=False)
-for u in range(2, LW - 1, 3):
-    p = south_px(LX, LY, LW, LD - 1, LH, 1, u, 3); px(im, *p, LIGHT); lit[p] = WINDOW
 
 # ---------- the crawler-transporter, parked on the crawlerway
 CX, CY = 33, 84
@@ -226,7 +192,7 @@ for a, b in zip(CRAWL, CRAWL[1:]):
     for k in range(4, n, 8):
         x, y = a[0] + (b[0] - a[0]) * k // n, a[1] + (b[1] - a[1]) * k // n
         lit[(x + 5, y - 1)] = WARM
-for y in range(60, 108, 8): lit[(5, y)] = WARM
+for y in range(48, 108, 8): lit[(5, y)] = WARM
 for x in range(10, 40, 8): lit[(x, 111)] = WARM
 for y in range(118, 128, 6): lit[(54, y)] = WARM
 assert im.size == (N, N)
@@ -240,6 +206,40 @@ im = full
 lit = {(x, y + DY): c for (x, y), c in lit.items()}
 blink = [{(x, y + DY): c for (x, y), c in b.items()} for b in blink]
 PAD = (PAD[0], PAD[1] + DY)
+# ---------- the vehicle assembly building (north-west), drawn in the 9x9 image so it can stand higher, its tall door on the south face, a low bay to the west
+VX, VY, VW, VD, VH = 30, 13, 30, 22, 25    # (in the 9x9 image: 12 px higher than the rest moved)
+prism(im, VX, VY, VW, VD, VH, roof=LIGHT, west=WHITE, south=MID, shadow=6, rivets=False)
+# panel ribs up the walls (they lean up-right with the walls)
+for u in range(2, VW - 1, 4):
+    for v in range(0, VH): px(im, *south_px(VX, VY, VW, VD - 1, VH, 1, u, v), LIGHT if v % 4 else DARK)
+for u in range(2, VD - 1, 4):
+    for v in range(1, VH + 1): px(im, *west_px(VX, VY, VW, VD - 1, VH, 1, u, v), LIGHT if v % 4 else MID)
+# the tall door: a dark slot up most of the south face, outlined, with the leaves' seam up the middle
+for v in range(3, VH):
+    for u in range(10, 19):
+        c = BLACK if u in (10, 18) or v == 3 else MID if u == 14 else DARK
+        px(im, *south_px(VX, VY, VW, VD - 1, VH, 1, u, v), c)
+# rows of windows on both walls; some lit at night
+for v in (5, 11, 17):
+    for u in list(range(3, 9, 2)) + list(range(21, VW - 2, 2)):
+        p = south_px(VX, VY, VW, VD - 1, VH, 1, u, v); px(im, *p, DARK)
+        if rnd(u, v, 'vabs') % 3: lit[p] = WINDOW
+    for u in range(3, VD - 2, 2):
+        p = west_px(VX, VY, VW, VD - 1, VH, 1, u, VH - v); px(im, *p, MID)
+        if rnd(u, v, 'vabw') % 3 == 0: lit[p] = WINDOW
+# roof: plant, vents, and a round agency emblem (a blue disc with a white orbit)
+rect(im, VX + 4, VY + 3, VX + 10, VY + 6, MID); line(im, [(VX + 4, VY + 3), (VX + 10, VY + 3)], WHITE)
+for x in range(VX + 14, VX + 26, 3): rect(im, x, VY + 3, x + 1, VY + 4, MID)
+ellipse(im, VX + 16, VY + 9, VX + 26, VY + 18, BLUE)
+ellipse(im, VX + 17, VY + 12, VX + 25, VY + 15, None, WHITE)
+px(im, VX + 19, VY + 11, WHITE); px(im, VX + 23, VY + 15, WHITE); px(im, VX + 21, VY + 13, RED)
+px(im, VX + VW - 2, VY + 1, RED); blink[1][(VX + VW - 2, VY + 1)] = BEACON
+# the low bay hall against its west side (drawn after: it stands in front)
+LX, LY, LW, LD, LH = 15, 31, 11, 12, 8
+prism(im, LX, LY, LW, LD, LH, roof=MID, west=LIGHT, south=DARK, shadow=3, rivets=False)
+for u in range(2, LW - 1, 3):
+    p = south_px(LX, LY, LW, LD - 1, LH, 1, u, 3); px(im, *p, LIGHT); lit[p] = WINDOW
+
 cx, cy, rx, ry = 120, 20, 20, 15          # the lagoon: a rounded, slightly lopsided oval
 def lagoon(grow):
     return [(cx + round((rx + grow) * math.cos(a) * (1.1 if math.cos(a) < 0 else 1)),
