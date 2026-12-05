@@ -1,7 +1,7 @@
 // The hidden City history dialog: every city's population and money once a game month (history.db), any city on request, and the list of
 // cities to pick from. And the hidden Emissions dialog: the world's CO2 over time and who emitted most.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
+import { resetServer, closeAll, TestClient, waitFor, settle, sleep } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('city history', () => {
@@ -18,7 +18,7 @@ describe('city history', () => {
   afterAll(closeAll);
 
   it("records a point a month, and shows another mayor's city with the list of cities", async () => {
-    await sleep(ticks(2 * 30 + 2)); // two game months
+    await a.waitTicks(2 * 30 + 2); // two game months
     b.cityHistory = null;
     b.send({ t: 'cityHistory', id: a.welcome!.player.id, list: true });
     const m = await waitFor(() => b.cityHistory, 'cityHistory');

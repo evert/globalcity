@@ -1,7 +1,7 @@
 // Zones can be placed over overland power lines; power keeps flowing through the zone.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ZONEBIT } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('zones over power lines', () => {
@@ -19,13 +19,11 @@ describe('zones over power lines', () => {
     const site = await settle(c, [at('inland')], 30, 8, { x0: 2, x1: 29, y0: 4, y1: 49 });
     X = site.x;
     Y = site.y;
-    await sleep(300);
-    c.sendRaw({ t: 'devFunds', amount: 20000 });
-    await sleep(300);
+    c.sendRaw({ t: 'devFunds', amount: 20000 }); // (handled before the builds)
     // coal plant occupies X..X+3, Y..Y+3 (hot-spot X+1,Y+1); line along row Y+1 from X+4 to X+24
     await c.build('coal', X + 1, Y + 1);
     for (let x = X + 4; x <= X + 24; x++) await c.build('wire', x, Y + 1);
-    await sleep(500);
+    await c.sync(); // (the builds' stats)
     funds0 = c.stats!.funds;
     // trees/rubble in the two footprints are auto-bulldozed at $1 each on top of the line tiles
     for (const zx of [X + 12, X + 26])
@@ -41,7 +39,7 @@ describe('zones over power lines', () => {
     await c.build('residential', X + 12, Y + 1);
     // far zone just past the end of the line (footprint X+25..X+27)
     await c.build('residential', X + 26, Y + 1);
-    await sleep(600);
+    await c.sync();
     expect(c.tile(X + 26, Y + 1)! & ZONEBIT, `far zone placed (${c.toastText()})`).toBeTruthy();
     expect(c.tile(X + 12, Y + 1)! & ZONEBIT, `zone over the power line placed (${c.toastText()})`).toBeTruthy();
     const expected = 2 * 100 + 3 + clearing;
@@ -52,7 +50,7 @@ describe('zones over power lines', () => {
   it('powers the far zone through the first one', async () => {
     let powered = false;
     for (let k = 0; k < 6 && !powered; k++) {
-      await sleep(TICK);
+      await c.waitTicks(0);
       powered = (await c.query(X + 26, Y + 1)).powered;
     }
     expect(powered, 'power flows through the zone').toBe(true);

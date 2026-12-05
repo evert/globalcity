@@ -4,10 +4,8 @@
 // roads is in the city's stats (it makes the traffic heavier). Coal burns only for what wind and sun leave over.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { SOLAR_PEAK, WIND_TURBINE_PEAK, COAL_POWER, COAL_REF_LOAD, coalMt, solarShare, windShare } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
-
-const ticks = (n: number): Promise<void> => sleep(n * TICK);
 
 describe('power from the weather', () => {
   let c: TestClient;
@@ -15,7 +13,7 @@ describe('power from the weather', () => {
   /** Set the weather everywhere and wait for the next power settle. */
   async function weather(w: Record<string, number | boolean>): Promise<number> {
     c.sendRaw({ t: 'devWeather', ...w });
-    await ticks(3);
+    await c.waitTicks(2);
     return c.stats!.powerSupply;
   }
 
@@ -27,8 +25,7 @@ describe('power from the weather', () => {
     Y = s.y;
     c.sendRaw({ t: 'devFunds', amount: 200000 });
     c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
-    c.sendRaw({ t: 'devPeak', pop: 160000 });
-    await ticks(2);
+    c.sendRaw({ t: 'devPeak', pop: 160000 }); // (handled before the build)
     await c.build('residential', X + 15, Y + 2); // a zone, so the city is simulated
   });
   afterAll(() => c.sendRaw({ t: 'devWeather' }));
@@ -74,12 +71,12 @@ describe('power from the weather', () => {
     expect((await c.build('residential', X + 10, Y + 2)).ok, 'homes against the plants: on their grid').toBe(true);
     for (let x = 2; x <= 4; x++) expect((await c.build('wire', X + x, Y + 1)).ok, 'the turbine wired to the coal plant').toBe(true);
     await weather({ wind: 12, sun: -5, cloud: 1 }); // a gale: the turbine covers the city
-    await ticks(2); // (the load comes from the last settle)
+    await c.waitTicks(1); // (the load comes from the last settle)
     expect(c.stats!.powerDemand).toBeLessThan(WIND_TURBINE_PEAK * 0.6);
     expect(coal().mw, 'idle').toBe(0);
     expect(c.stats!.co2Sources!.coal).toBe(0);
     await weather({ wind: 0 }); // a calm: coal makes what the city uses
-    await ticks(2);
+    await c.waitTicks(1);
     expect(coal().mw).toBeGreaterThan(0);
     expect(coal().mw).toBeLessThan(COAL_POWER);
     expect(c.stats!.co2Sources!.coal).toBeGreaterThan(0);

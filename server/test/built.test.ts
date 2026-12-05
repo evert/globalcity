@@ -4,7 +4,7 @@
 import type { Socket } from 'node:net';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, waitFor } from './support/client.ts';
+import { TestClient, resetServer, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Built = Extract<ServerMsg, { t: 'built' }>;
@@ -35,8 +35,7 @@ describe("'built' acks", () => {
     expect(spot).not.toBeNull();
     await c.subscribe([[spot!.cx, spot!.cy]]);
     await c.claim(spot!.cx, spot!.cy);
-    c.sendRaw({ t: 'devFunds', amount: 20000 });
-    await sleep(300);
+    c.sendRaw({ t: 'devFunds', amount: 20000 }); // (handled before the builds below)
     const a = c.chunk(spot!.cx, spot!.cy);
     for (let y = 4; y < 60 && X < 0; y++)
       for (let x = 4; x < 60 && X < 0; x++)
@@ -76,8 +75,11 @@ describe("'built' acks", () => {
     const from = c.log.length;
     c.send({ t: 'build', tool: 'road', x: X + 1, y: Y });
     c.send({ t: 'build', tool: 'road', x: outside, y: Y });
-    await sleep(600);
-    const log = since(from);
+    // a build with a seq after them: its ack comes after theirs would have, and after their tiles
+    c.send({ t: 'build', tool: 'road', x: outside, y: Y, seq: 4 });
+    await waitAck(from, 4);
+    await waitFor(() => since(from).some((m) => m.t === 'tiles'), 'the tiles of the build without seq');
+    const log = since(from).filter((m) => !(m.t === 'built' && m.seq === 4));
     expect(
       log.some((m) => m.t === 'built'),
       'an ack for a build without seq',
@@ -100,7 +102,7 @@ describe("'built' acks", () => {
     for (let i = 0; i < N; i++) c.send({ t: 'build', tool: 'bulldozer', x: X, y: Y, seq: 100 + i });
     sock.uncork();
     await waitAck(from, 100 + N - 1).catch(() => -1); // (checked below)
-    await sleep(200);
+    await c.sync(); // (any ack after the last would be here by now)
     const burst = since(from).filter((m): m is Built => m.t === 'built');
     expect(
       burst.map((m) => m.seq),

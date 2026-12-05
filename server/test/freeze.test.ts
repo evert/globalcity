@@ -2,7 +2,7 @@
 // from its plant; the city resumes when the mayor is back.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, isWater, type PlayerStats } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const FREEZE = 4000;
@@ -59,7 +59,7 @@ describe('frozen cities', () => {
     while (Date.now() - t0 < 60 * TICK && !((A.stats?.population ?? 0) > 0 && (B.stats?.powerImported ?? 0) > 0)) {
       A.send({ t: 'ping' });
       B.send({ t: 'ping' });
-      await sleep(TICK);
+      await B.waitTicks(0);
     }
     expect(A.stats!.population, 'A grew').toBeGreaterThan(0);
     expect(B.stats!.powerImported, 'B imports power from A').toBeGreaterThan(0);
@@ -70,13 +70,13 @@ describe('frozen cities', () => {
     const quietAt = Date.now();
     while (Date.now() - quietAt < FREEZE + 2 * TICK) {
       B.send({ t: 'ping' });
-      await sleep(TICK);
+      await B.waitTicks(0);
     }
     const frozenStats = JSON.stringify(A.stats),
       msgs = A.statsCount;
     for (let k = 0; k < 8; k++) {
       B.send({ t: 'ping' });
-      await sleep(TICK);
+      await B.waitTicks(0); // (counted in server ticks: a slow machine can't make this pass)
     }
     const a = JSON.parse(frozenStats) as Record<string, unknown>,
       b = A.stats as unknown as Record<string, unknown>;
@@ -93,7 +93,7 @@ describe('frozen cities', () => {
     for (let k = 0; k < 10 && A.statsCount === m0; k++) {
       A.send({ t: 'ping' });
       B.send({ t: 'ping' });
-      await sleep(TICK);
+      await B.waitTicks(0);
     }
     expect(A.statsCount, 'the city resumed').toBeGreaterThan(m0);
   });

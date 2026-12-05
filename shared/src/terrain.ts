@@ -96,6 +96,10 @@ export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.PolarCap]: 'Polar cap',
 };
 
+/** The base.bin layout version: base.json "version", written by the generators and read by the server (a world
+ *  without one is version 1, converted on load). Bump it when the layout below changes. */
+export const BASE_VERSION = 2;
+
 /** base.bin byte layout: the biome is bits 0-4 (version 2 worlds before Mars only used 0-3; bit 4 was always clear) */
 export const BASE_BIOME_MASK = 0x1f;
 /** the tile was generated as forest */

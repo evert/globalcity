@@ -9,7 +9,7 @@ the site is served over https.
 
 ```sh
 # from your dev machine, in the repo root
-deploy/pi/push.sh node05                 # rsync the code to /opt/globalcity on the Pi
+deploy/pi/push.sh node05                 # copy the committed code to /opt/globalcity on the Pi
 ssh node05 bash /opt/globalcity/deploy/pi/setup.sh
 ```
 
@@ -39,10 +39,20 @@ WebSockets are proxied by tunnels out of the box. Cloudflare closes idle WebSock
 ssh node05 sudo systemctl status globalcity       # running?
 ssh node05 sudo journalctl -u globalcity -f       # logs
 ssh node05 curl -s http://127.0.0.1:8787/health   # {"online":..,"players":..,"claims":..,"tick":..}
-deploy/pi/push.sh node05                          # redeploy client/static: rsync + npm install + build, no restart
+deploy/pi/push.sh node05                          # redeploy client/static: rsync + npm ci + build, no restart
 deploy/pi/push.sh node05 --restart                # ...and restart the server (drops players for ~3 s; saves first)
+deploy/pi/push.sh node05 --worlds                 # ...and copy the locally generated worlds (data/world-*)
 ssh node05 sudo systemctl status cloudflared      # tunnel health
 ```
+
+`push.sh` deploys main's last commit (`git archive HEAD`), not the working tree: untracked files never ship, and
+it refuses to run while tracked files have uncommitted changes. It never sends or deletes a `.env` (the server's
+settings live in `/opt/globalcity/.env` on the Pi), and leaves the Pi's `data/`, `node_modules` and `dist` alone.
+
+`--worlds` copies every `data/world-*` folder (not copies like `world-16384x8192.before-x`, never `data/save*`)
+into `/opt/globalcity/data`, then checks each file's sha256 on the Pi. `--worlds=16384x8192,moon` sends only
+those. The server reads its world at start, so it needs `--restart` (or a later restart) to use a new one, and a
+world that differs from the one the save was played on is a world reset: see below.
 
 Reset the world: `ssh node05 'sudo systemctl stop globalcity && sudo rm -rf /opt/globalcity/data/save && sudo systemctl start globalcity'`.
 

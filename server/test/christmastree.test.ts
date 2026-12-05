@@ -3,7 +3,7 @@
 // it doesn't count towards them, and its notice comes when December does.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { LOMASK, ZONEBIT, CUSTOMFILL, CUSTOMCENTRE } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const toastsText = (r: { toasts: { kind: string; msg: string }[] }): string => r.toasts.map((t) => `${t.kind}: ${t.msg}`).join(' | ');
@@ -21,10 +21,9 @@ function climbToTheTree(month: number): { A: () => TestClient; at: () => { X: nu
     const site = await settle(A, [at('inland'), at('east')], 12, 8, { x0: 2, x1: 49, y0: 2, y1: 49 });
     X = site.x;
     Y = site.y;
-    A.sendRaw({ t: 'devFunds', amount: 100000 });
-    await sleep(200);
+    A.sendRaw({ t: 'devFunds', amount: 100000 }); // (handled before the build)
     await A.build('residential', X + 8, Y + 2); // a zone, so the city is simulated and milestones get announced
-    await sleep(TICK * 3); // inSeason comes with the stats of the next tick
+    await A.waitTicks(1); // inSeason comes with the stats of the next tick
     expect(A.stats!.inSeason?.includes('christmastree') ?? false).toBe(month === 12);
   });
 
@@ -32,7 +31,7 @@ function climbToTheTree(month: number): { A: () => TestClient; at: () => { X: nu
     const r = await A.build('christmastree', X + 1, Y + 1);
     expect(toastsText(r)).toMatch(/Christmas tree unlocks at 20,000 people/);
     A.sendRaw({ t: 'devPeak', pop: 16000 });
-    await sleep(TICK * 3);
+    await A.sync(); // (its reply is the new stats)
     expect(A.stats!.unlocked, '16,000 unlocks the fire station').toContain('fire');
     expect(A.stats!.unlocked, '... and not the tree').not.toContain('christmastree');
     expect(A.stats!.nextMilestone, 'the next milestone after the fire station is the police station, not the tree').toBe(30000);
@@ -40,7 +39,7 @@ function climbToTheTree(month: number): { A: () => TestClient; at: () => { X: nu
 
   it(`unlocks at 20,000 people; ${month === 12 ? 'a notice says so (no milestone)' : 'no notice before December'}`, async () => {
     A.sendRaw({ t: 'devPeak', pop: 21000 });
-    await sleep(TICK * 3);
+    await A.waitTicks(2); // the stats at once; any milestone news or notice by the next tick
     expect(A.stats!.unlocked, '21,000 unlocks the tree').toContain('christmastree');
     expect(A.stats!.unlocked, '... not police').not.toContain('police');
     expect(
@@ -80,7 +79,7 @@ describe('the Christmas tree in December', () => {
       { X, Y } = s.at();
     const r = await A.build('christmastree', X + 4, Y + 1);
     expect(A.kind(X + 4, Y + 1), `a second tree (${toastsText(r)})`).toBe(CUSTOMCENTRE);
-    await sleep(TICK * 3);
+    await waitFor(() => A.stats!.built.christmastree === 2, 'the built count', ticks(3)).catch(() => undefined); // (checked below)
     expect(A.stats!.built.christmastree, 'built count').toBe(2);
   });
 });

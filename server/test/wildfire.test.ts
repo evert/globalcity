@@ -3,7 +3,7 @@
 // tile by tile, like woods; a zone that catches fire is rubble at once, which stops a fire.)
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, FIRE, LASTFIRE, RUBBLE, LASTRUBBLE, Disaster, isBurntKind, isTree } from '@globalcity/shared';
-import { TestClient, resetServer, settle, configure, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle, configure, waitFor, ticks, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('wildfire surge', () => {
@@ -33,13 +33,12 @@ describe('wildfire surge', () => {
     Y = s.y;
     A.sendRaw({ t: 'devFunds', amount: 300_000 });
     A.sendRaw({ t: 'devPeak', pop: 20_000 }); // fire stations (and fires spreading into the city) come at 15,000
-    await sleep(TICK * 2);
     // a coal plant, two fire stations touching it (powered), and a park filling the area below them
     expect((await A.build('coal', X + 1, Y + 1)).ok).toBe(true);
     expect((await A.build('fire', X + 5, Y + 1)).ok).toBe(true);
     expect((await A.build('fire', X + 8, Y + 1)).ok).toBe(true);
     for (let y = Y + 4; y <= Y + 12; y++) for (let x = X; x <= X + 20; x++) await A.build('park', x, y);
-    await sleep(TICK * 4);
+    await A.waitTicks(3);
     expect(burnt(), 'the park is whole').toBe(0);
   });
 
@@ -51,16 +50,17 @@ describe('wildfire surge', () => {
       [9, 6],
     ])
       A.sendRaw({ t: 'devIgnite', x: X + dx, y: Y + dy });
-    await sleep(TICK * 8);
+    await A.waitTicks(7);
     const spread = burnt() - before;
     console.log('without a wildfire, tiles burnt:', spread);
     expect(spread, 'the fire stations hold the three fires to a few tiles').toBeLessThan(12);
-    for (let k = 0; k < 30 && fires() > 0; k++) await sleep(TICK);
+    await waitFor(() => fires() === 0, 'the fires out', 30 * TICK).catch(() => undefined);
   });
 
   it('during a wildfire the same fire sweeps through, fire stations or not', { timeout: 30_000 }, async () => {
+    const n = A.toasts.length;
     A.sendRaw({ t: 'devDisaster', kind: Disaster.Wildfire });
-    await sleep(300);
+    await A.toastAfter(n, /devDisaster/);
     const before = burnt();
     for (const [dx, dy] of [
       [13, 6],
@@ -68,7 +68,7 @@ describe('wildfire surge', () => {
       [19, 6],
     ])
       A.sendRaw({ t: 'devIgnite', x: X + dx, y: Y + dy });
-    await sleep(TICK * 8);
+    await waitFor(() => burnt() - before >= 25, 'the fire sweeping through', ticks(8)).catch(() => undefined); // (checked below)
     const spread = burnt() - before;
     console.log('during the wildfire, tiles burnt:', spread);
     expect(spread, 'it spreads through the park').toBeGreaterThanOrEqual(25);
@@ -87,12 +87,12 @@ describe('wildfire surge', () => {
     const x = spot.cx * CHUNK + (tree % CHUNK),
       y = spot.cy * CHUNK + Math.floor(tree / CHUNK);
     F.sendRaw({ t: 'devIgnite', x, y });
-    await sleep(TICK);
-    for (let k = 0; k < 120 && burning() > 0; k++) await sleep(TICK);
+    await waitFor(() => burning() > 0, 'the fire');
+    await waitFor(() => burning() === 0, 'the fire burnt out', 120 * TICK).catch(() => undefined); // (checked below)
     expect(kinds().filter((k) => isBurntKind(k)).length, 'burnt woods where the trees burned').toBeGreaterThan(0);
     expect((await F.query(x, y)).name).toBe('Burnt woods');
     await configure({ regrowMs: 500, regrowP: 1 });
-    for (let k = 0; k < 20 && kinds().some((id) => isBurntKind(id)); k++) await sleep(TICK);
+    await waitFor(() => !kinds().some((id) => isBurntKind(id)), 'the woods grown back', 20 * TICK).catch(() => undefined);
     await configure({ regrowMs: 5 * 60_000, regrowP: 0.02 });
     expect(kinds().filter((k) => isBurntKind(k)).length, 'all grown back, in a city in play').toBe(0);
     expect(isTree(F.chunk(spot.cx, spot.cy)[tree]), 'woods again where the fire started').toBe(true);

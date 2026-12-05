@@ -2,12 +2,13 @@
 // counting as transport access for zone growth, early milestones, and wind and offshore power.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, ZONEBIT, WIND_POWER, isWater, type ToolId } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
 import { at, type SiteName } from './support/fixture.ts';
 
 const CITYHALL = 965,
   OFFSHORE = 1006;
-const ticks = (n: number): Promise<void> => sleep(n * TICK);
+/** Wait (up to n ticks) for `pred`; the caller checks it after. */
+const until = (pred: () => boolean, n: number): Promise<unknown> => waitFor(pred, `up to ${n} ticks`, ticks(n)).catch(() => undefined);
 
 /** Build; the toasts it brought as "kind: msg". */
 const build = async (c: TestClient, tool: ToolId, x: number, y: number): Promise<string[]> =>
@@ -17,10 +18,9 @@ const build = async (c: TestClient, tool: ToolId, x: number, y: number): Promise
  *  $200,000 granted. */
 async function city(c: TestClient, near: SiteName, w: number, h: number): Promise<{ X: number; Y: number }> {
   const s = await settle(c, [at(near), at('inland'), at('east')], w, h, { x0: 2, x1: 61 - w, y0: 2, y1: 61 - h });
-  await sleep(300);
   c.sendRaw({ t: 'devFunds', amount: 200000 });
   c.sendRaw({ t: 'devScience', amount: 1e9 }); // every power plant researched (science.test.ts covers research)
-  await sleep(200);
+  await c.sync();
   return { X: s.x, Y: s.y };
 }
 
@@ -38,7 +38,9 @@ describe('milestones', () => {
       t.join(' | '),
     ).toBe(true);
     A.sendRaw({ t: 'devPeak', pop: 80000 });
-    await ticks(3);
+    await A.toastAfter(0, /Milestone: 75,000 people/, ticks(3));
+    await O.toastAfter(0, /reached 75,000 people/, ticks(1));
+    await A.sync(); // (a second toast for A would have come with O's)
     expect(A.stats!.unlocked).toContain('cityhall');
     expect(A.stats!.unlocked).not.toContain('seaport');
     expect(A.hasToast(/Milestone: 75,000 people/), 'milestone message').toBe(true);
@@ -52,10 +54,10 @@ describe('milestones', () => {
       t.some((x) => /already has a city hall/.test(x)),
       t.join(' | '),
     ).toBe(true);
-    await ticks(2);
+    await until(() => A.stats!.built.cityhall === 1, 2);
     expect(A.stats!.built.cityhall).toBe(1);
     await build(A, 'bulldozer', a.X + 1, a.Y + 1);
-    await ticks(2);
+    await until(() => A.stats!.built.cityhall === 0, 2);
     expect(A.stats!.built.cityhall, 'city hall gone').toBe(0);
     t = await build(A, 'cityhall', a.X + 7, a.Y + 1);
     expect(A.kind(a.X + 7, a.Y + 1), `rebuild: ${t.join(' | ')}`).toBe(CITYHALL);
@@ -65,16 +67,12 @@ describe('milestones', () => {
     const B = await TestClient.connect('Mayor-B', { v: 'test' });
     const b = await city(B, 'east', 15, 15);
     B.sendRaw({ t: 'devPlace', tool: 'airport', x: b.X + 1, y: b.Y + 1 });
-    await sleep(200);
     B.sendRaw({ t: 'devPlace', tool: 'airport', x: b.X + 8, y: b.Y + 1 });
-    await sleep(200);
-    await ticks(3);
+    await until(() => B.stats!.built.airport === 2 && B.stats!.unlocked.includes('airport'), 3);
     expect(B.stats!.built.airport).toBe(2);
     expect(B.stats!.unlocked).toContain('airport');
-    B.sendRaw({ t: 'devFunds', amount: 50000 });
-    await sleep(200);
+    B.sendRaw({ t: 'devFunds', amount: 50000 }); // (handled before the build)
     const t = await build(B, 'airport', b.X + 1, b.Y + 8);
-    await ticks(2);
     // no per-city limit any more
     expect(
       t.filter((x) => x.startsWith('error')),
@@ -91,12 +89,8 @@ describe('milestones', () => {
     // rail along the zone (touching it, for the route check) to shops at its end, no road anywhere
     for (let x = r.X + 4; x < r.X + 16; x++) await build(R, 'rail', x, r.Y + 3);
     await build(R, 'commercial', r.X + 14, r.Y + 1);
-    let grew = false;
-    for (let k = 0; k < 40 && !grew; k++) {
-      R.send({ t: 'ping' });
-      await ticks(1);
-      grew = (R.stats?.population ?? 0) > 0;
-    }
+    await until(() => (R.stats?.population ?? 0) > 0, 40);
+    const grew = (R.stats?.population ?? 0) > 0;
     expect(grew, 'zone with only rail access grew').toBe(true);
   });
 
@@ -111,7 +105,7 @@ describe('milestones', () => {
     // a row of road in a city below the fire milestone: an ignited tile must not spread
     for (let x = w.X; x < w.X + 12; x++) await build(W, 'road', x, w.Y + 8);
     W.sendRaw({ t: 'devIgnite', x: w.X + 6, y: w.Y + 8 });
-    await ticks(14);
+    await W.waitTicks(13);
     let burnt = 0;
     for (let x = w.X; x < w.X + 12; x++) {
       const id = W.kind(x, w.Y + 8);
@@ -119,14 +113,13 @@ describe('milestones', () => {
     }
     expect(burnt, 'road tiles lost to a fire in a city below 15,000 people').toBeLessThanOrEqual(1);
     W.sendRaw({ t: 'devPeak', pop: 60000 });
-    await ticks(2);
+    await W.sync();
     for (const b of ['fire', 'police', 'school']) expect(W.stats!.unlocked).toContain(b);
     for (const b of ['cityhall', 'airport']) expect(W.stats!.unlocked, `${b} still locked at 60,000`).not.toContain(b);
-    W.sendRaw({ t: 'devPeak', pop: 160000 });
-    await ticks(2);
+    W.sendRaw({ t: 'devPeak', pop: 160000 }); // (handled before the builds)
     await build(W, 'residential', w.X + 15, w.Y + 2); // keep the city simulated
     await build(W, 'windfarm', w.X + 1, w.Y + 2);
-    await ticks(3);
+    await until(() => W.stats!.powerSupply >= WIND_POWER, 3);
     expect(W.stats!.powerSupply).toBeGreaterThanOrEqual(WIND_POWER);
   });
 
@@ -157,15 +150,13 @@ describe('milestones', () => {
       if (wet && dry) {
         site = { wet, dry };
         await O.claim(spot.cx, spot.cy);
-        await sleep(300);
         break;
       }
     }
     expect(site, 'a coastal plot with a 4x4 of open water').not.toBeNull();
     const { wet, dry } = site!;
     O.sendRaw({ t: 'devFunds', amount: 100000 });
-    O.sendRaw({ t: 'devPeak', pop: 1500000 });
-    await sleep(300);
+    O.sendRaw({ t: 'devPeak', pop: 1500000 }); // (handled before the builds)
     let t = await build(O, 'offshore', dry.x + 1, dry.y + 1);
     expect(
       t.some((x) => /entirely on water/.test(x)),

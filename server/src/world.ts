@@ -26,6 +26,7 @@ import {
   isZoneTile,
   isHouse,
   BASE_WATER,
+  BASE_VERSION,
   BASE_TREES,
   BASE_FROZEN,
   ICE_BLOCK,
@@ -433,8 +434,8 @@ export function smoothTrees(world: World): void {
   }
 }
 
-/** The base.bin layout this server reads (base.json "version"; a world without one is version 1, converted on load). */
-export const BASE_VERSION = 2;
+/** The base.bin layout this server reads (shared/src/terrain.ts). */
+export { BASE_VERSION };
 
 /** Load a world from its base.bin: the configured world (the Earth) unless another size is given. */
 export function bootWorld(baseFile: string, version = BASE_VERSION, size?: { w: number; h: number }): World {

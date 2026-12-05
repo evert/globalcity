@@ -17,7 +17,7 @@ import {
   isHouse,
   type ClaimInfo,
 } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, waitFor, ticks } from './support/client.ts';
+import { TestClient, resetServer, waitFor, ticks } from './support/client.ts';
 import { site as siteNamed, type SiteName } from './support/fixture.ts';
 
 /** Sites with lots of land around, for the 15-plot city and the abandoned town. */
@@ -100,7 +100,7 @@ describe('social', () => {
     dKey = chunkKey(dSite.cx, dSite.cy);
     for (let k = 0; k < 6; k++) D.send({ t: 'build', tool: 'residential', x: dSite.X + 1 + k * 3, y: dSite.Y + 1 });
     for (let dx = 0; dx < 20; dx++) D.send({ t: 'build', tool: 'road', x: dSite.X + dx, y: dSite.Y + 4 });
-    await sleep(600);
+    await D.sync(); // (every build handled)
     expect(D.hasToast(/^error/), `D error toasts: ${D.toastText()}`).toBe(false);
     await A.subscribe([[dSite.cx, dSite.cy]]);
     dBuilt = 0;
@@ -176,7 +176,7 @@ describe('social', () => {
     expect(pa.cityName).toBe(aClaim.cityName);
     expect(pa.name).toBe('Alice');
     expect(frame.at - sentAt, 'presence within 1 s').toBeLessThanOrEqual(1000);
-    await sleep(600);
+    await A.sync(); // (A's frame of the same round, if any, came before)
     expect(
       A.presence.some((f) => f.players.some((p) => p.id === A.id)),
       "A's own entry in A's presence frames",
@@ -205,7 +205,8 @@ describe('social', () => {
     for (let dx = 0; dx <= 2; dx++) B.send({ t: 'build', tool: 'rail', x: BX + dx, y: Y + 5 });
     B.send({ t: 'build', tool: 'rail', x: BX + 2, y: Y + 4 });
     B.send({ t: 'build', tool: 'rail', x: BX + 2, y: Y + 3 });
-    await sleep(500);
+    await A.sync(); // (every build handled, any error toast sent)
+    await B.sync();
     for (const c of [A, B]) expect(c.hasToast(/^error/, toastsBefore.get(c)), `${c.name} error toasts: ${c.toastText(toastsBefore.get(c))}`).toBe(false);
     await waitFor(
       () => A.stats?.railLinks === 1 && B.stats?.railLinks === 1 && A.stats.railDemand > 0 && B.stats.railDemand > 0,
@@ -308,7 +309,7 @@ describe('social', () => {
     idleFor(ABANDON_FREE_DAYS);
     await waitFor(() => A.unclaims.includes(dKey), `unclaim of D's chunk`, ticks(4));
     expect(A.claims.has(dKey), "D's claim listed after unclaim").toBe(false);
-    await sleep(ticks(10));
+    await A.waitTicks(10);
     intact('after the release');
     const spot = await A.findFree(dSite.cx, dSite.cy);
     expect(spot, 'findFree returns the released chunk').toEqual({ cx: dSite.cx, cy: dSite.cy });
@@ -318,7 +319,7 @@ describe('social', () => {
       nE = E.toasts.length;
     expect(await E.tryClaim(dSite.cx, dSite.cy), 'E claims the released chunk').toBe(true);
     await E.toastAfter(nE, /^success: Welcome, Mayor!.*with the 6 zones and buildings already standing there/);
-    await sleep(ticks(6));
+    await A.waitTicks(6);
     intact('after E claimed it');
     expect(E.stats!.chunks).toBe(1);
     // the first plot is free and the buildings cost nothing extra (E's new road and zone upkeep aside: frozen or

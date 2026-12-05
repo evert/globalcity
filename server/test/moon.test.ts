@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { BASE_BIOME_MASK, Biome, CHUNK, LOMASK, DIRT, ringIndex } from '@globalcity/shared';
 import fs from 'node:fs';
 import path from 'node:path';
-import { TestClient, resetServer, sleep, TICK, httpUrl, configure, server, waitFor } from './support/client.ts';
+import { TestClient, resetServer, httpUrl, configure, server, waitFor } from './support/client.ts';
 import { MOON_W, MOON_H } from './support/fixture.ts';
 
 describe('the Moon', () => {
@@ -42,7 +42,8 @@ describe('the Moon', () => {
     m.sendRaw({ t: 'build', tool: 'road', x: 10, y: 10, seq: 1 });
     m.sendRaw({ t: 'claim', cx: 0, cy: 0 });
     const earth = await TestClient.connect('Earthling');
-    await sleep(TICK * 3);
+    await earth.waitTicks(2); // (the Moon ticks with the Earth)
+    await m.sync(); // (any reply to the build or the claim came before)
     expect(m.kind(10, 10) & LOMASK).toBe(DIRT);
     expect(m.log.slice(n).map((x) => x.t)).not.toContain('built');
     expect(m.log.slice(n).some((x) => x.t === 'presence' || x.t === 'leaderboard' || x.t === 'claim')).toBe(false);
@@ -88,7 +89,7 @@ describe('the Moon', () => {
     await waitFor(() => (m.stats?.population ?? 0) > 0, 'people move in on the Moon', 30_000);
     // the Earth's mayors don't see the Moon's (a world of its own: its own mayors and ranking)
     const earth = await TestClient.connect('Earthling');
-    await sleep(TICK * 2);
+    await earth.waitTicks(1);
     expect([...earth.claims.values()].some((c) => c.ownerId === m.welcome!.player.id)).toBe(false);
     // kept in the same save: save/moon, with its own state
     await waitFor(() => fs.existsSync(path.join(server().dataDir, 'moon', 'state.json')), 'the Moon game saved', 15_000);

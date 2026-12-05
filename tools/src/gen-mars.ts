@@ -18,7 +18,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import { fromFile, fromUrl } from 'geotiff';
-import { Biome, CHUNK, BASE_BIOME_MASK, GROUND_PALETTES } from '@globalcity/shared';
+import { Biome, CHUNK, BASE_BIOME_MASK, BASE_VERSION, GROUND_PALETTES, Disaster, hazardBit } from '@globalcity/shared';
 import { writePngRgb } from './png.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -509,7 +509,7 @@ async function main(): Promise<void> {
   for (let i = 0; i < W * H; i++) elevI[i] = Math.max(-32768, Math.min(32767, Math.round(elev[i])));
   // marsquakes can strike anywhere (InSight felt over 1300 of them); dust storms aren't a disaster here: in air a
   // hundredth as thick as the Earth's they don't knock anything down
-  const hazards = new Uint8Array((W / CHUNK) * (H / CHUNK)).fill(1 << 0);
+  const hazards = new Uint8Array((W / CHUNK) * (H / CHUNK)).fill(hazardBit(Disaster.Earthquake));
 
   writeFileSync(resolve(OUT, 'base.bin'), base);
   writeFileSync(resolve(OUT, 'elevation.bin'), Buffer.from(elevI.buffer));
@@ -528,7 +528,7 @@ async function main(): Promise<void> {
       {
         w: W,
         h: H,
-        version: 2,
+        version: BASE_VERSION,
         planet: 'mars',
         layout: 'one byte per tile: bits 0-4 biome, 15-20 rust shade (darkest to brightest), 21 polar cap; no water, trees or ice',
         generatedAt: new Date().toISOString(),

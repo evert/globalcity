@@ -2,7 +2,7 @@
 // city's mayor is playing.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, isWater, isRubble } from '@globalcity/shared';
-import { TestClient, resetServer, sleep } from './support/client.ts';
+import { TestClient, resetServer, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const FREEZE_MS = 3000;
@@ -66,14 +66,22 @@ describe('regrow', () => {
     // several regrowth passes
     for (let i = 0; i < 8; i++) {
       A.send({ t: 'ping' });
-      await sleep(500);
+      await A.waitTicks(0);
     }
     expect(rubbleIn(await snapshot(cx, cy))).toBe(site.length);
   });
 
   it('grows back to exactly what was there once the mayor has left', async () => {
+    // watched: the city freezes, then a few regrowth passes (up to 8 s of them)
+    const w = await TestClient.connect('Watcher', { v: 'test' });
+    await w.subscribe([[cx, cy]]);
     await A.close();
-    await sleep(FREEZE_MS + 8000); // the city freezes, then a few regrowth passes
+    await waitFor(
+      () => rubbleIn(w.chunk(cx, cy)) <= 2 && restoredIn(w.chunk(cx, cy)) + rubbleIn(w.chunk(cx, cy)) === site.length,
+      'the site grown back',
+      FREEZE_MS + 8000,
+    ).catch(() => undefined); // (checked below)
+    await w.close();
     const now = await snapshot(cx, cy);
     expect(rubbleIn(now), 'rubble left').toBeLessThanOrEqual(2);
     expect(restoredIn(now) + rubbleIn(now), 'regrown tiles match the original landscape').toBe(site.length);

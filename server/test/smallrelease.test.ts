@@ -3,7 +3,7 @@
 // the released plot stays there for the next claimant.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const WAIT = 3000;
@@ -42,12 +42,12 @@ describe('small city release', () => {
     const t0 = Date.now();
     while (Date.now() - t0 < WAIT + 8 * TICK && !W.unclaims.includes(sKey)) {
       W.send({ t: 'ping' });
-      await sleep(TICK);
+      await W.waitTicks(0);
     }
     expect(W.unclaims, 'the small city was released').toContain(sKey);
     for (let k = 0; k < 4; k++) {
       W.send({ t: 'ping' });
-      await sleep(TICK);
+      await W.waitTicks(0);
     }
     expect(W.unclaims, 'the city with 6 things built is kept').not.toContain(bKey);
   });
@@ -62,13 +62,13 @@ describe('small city release', () => {
 
   it('tells the returning mayor why, once', async () => {
     const S2 = await TestClient.connect('Small', { resume: { id: sId, token: sTok } });
-    await sleep(400);
+    await S2.sync(); // (the notice comes with the welcome)
     expect(
       S2.toasts.some((t) => /released because fewer than 5/.test(t.msg)),
       `notice on return (got: ${S2.toastText()})`,
     ).toBe(true);
     const S3 = await TestClient.connect('Small', { resume: { id: sId, token: sTok } });
-    await sleep(400);
+    await S3.sync();
     expect(
       S3.toasts.some((t) => /released because/.test(t.msg)),
       'notice shown twice',

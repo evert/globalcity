@@ -1,6 +1,5 @@
 import './world-size.js';
 import { mkdirSync, existsSync, writeFileSync, readFileSync, statSync } from 'node:fs';
-import { deflateSync } from 'node:zlib';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -24,9 +23,12 @@ import {
   inlandIceMonths,
   BIOME_COUNT,
   BIOME_NAMES,
+  BASE_VERSION,
+  DISASTER_COUNT,
 } from '@globalcity/shared';
 import { fromFile, type GeoTIFFImage } from 'geotiff';
 import { genPlaces } from './gen-places.js';
+import { encodeRgbPng } from './png.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const RAW = resolve(ROOT, 'data/raw');
@@ -203,48 +205,6 @@ function fbm(x: number, y: number, seed = 1337, octaves = 4): number {
     freq *= 2;
   }
   return sum / norm;
-}
-
-// ---- PNG ----
-const crcTable = new Uint32Array(256);
-for (let n = 0; n < 256; n++) {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  crcTable[n] = c >>> 0;
-}
-function crc32(buf: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-function chunk(type: string, data: Uint8Array): Buffer {
-  const out = Buffer.alloc(12 + data.length);
-  out.writeUInt32BE(data.length, 0);
-  out.write(type, 4, 'ascii');
-  out.set(data, 8);
-  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-  return out;
-}
-function encodePng(w: number, h: number, rgb: Uint8Array): Buffer {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) {
-    raw[y * (w * 3 + 1)] = 0;
-    raw.set(rgb.subarray(y * w * 3, (y + 1) * w * 3), y * (w * 3 + 1) + 1);
-  }
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw, { level: 9 })),
-    chunk('IEND', new Uint8Array(0)),
-  ]);
 }
 
 // ---- rasters (GeoTIFF, read in strips of output rows) ----
@@ -771,7 +731,7 @@ async function main() {
         if (dryForest[ci] >= 200) h |= hazardBit(Disaster.Wildfire);
         if (coldLand[ci] >= land / 2) h |= hazardBit(Disaster.Blizzard);
         hazards[ci] = h;
-        for (let d = 0; d < 6; d++) if (h & (1 << d)) counts[d]++;
+        for (let d = 0; d < DISASTER_COUNT; d++) if (h & hazardBit(d)) counts[d]++;
       }
     log(
       `hazards (chunks): earthquake ${counts[0]}, flood ${counts[1]}, tornado ${counts[2]}, storm ${counts[3]}, wildfire ${counts[4]}, blizzard ${counts[5]}`,
@@ -789,7 +749,7 @@ async function main() {
       {
         w: W,
         h: H,
-        version: 2,
+        version: BASE_VERSION,
         layout: `one byte per tile: bits 0-4 biome (${BIOME_NAMES.map((n, b) => `${b} ${n}`).join(', ')}), 0x20 trees, 0x40 frozen, 0x80 water`,
         generatedAt: new Date().toISOString(),
         elevation: 'elevation.bin: Int16 little-endian per tile, metres above sea level (negative below), ETOPO 2022 surface',
@@ -852,7 +812,7 @@ async function main() {
       rgb[o + 1] = c[1];
       rgb[o + 2] = c[2];
     }
-  writeFileSync(resolve(OUT, 'preview.png'), encodePng(mw, mh, rgb));
+  writeFileSync(resolve(OUT, 'preview.png'), encodeRgbPng(mw, mh, rgb));
 
   const landCount = stats.slice(2, 2 + BIOME_COUNT).reduce((a, b) => a + b, 0);
   const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(1)}%`;

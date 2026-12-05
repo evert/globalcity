@@ -1,4 +1,4 @@
-// Minimal PNG reading and writing for the sheet tools (8-bit RGB / RGBA / palette, not interlaced).
+// Minimal PNG reading and writing for the tools (8-bit RGB / RGBA / palette, not interlaced).
 import { inflateSync, deflateSync } from 'node:zlib';
 
 export interface RGBA {
@@ -109,20 +109,21 @@ function chunk(type: string, data: Uint8Array): Buffer {
 
 /** Opaque RGB PNG from RGBA pixels (alpha dropped). */
 export function writePngRgb({ w, h, px }: RGBA): Buffer {
+  const rgb = new Uint8Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) rgb.set(px.subarray(i * 4, i * 4 + 3), i * 3);
+  return encodeRgbPng(w, h, rgb);
+}
+
+/** RGB PNG from packed RGB pixels (3 bytes each, row-major). */
+export function encodeRgbPng(w: number, h: number, rgb: Uint8Array): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
   ihdr[8] = 8;
   ihdr[9] = 2;
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const s = (y * w + x) * 4,
-        d = y * (w * 3 + 1) + 1 + x * 3;
-      raw[d] = px[s];
-      raw[d + 1] = px[s + 1];
-      raw[d + 2] = px[s + 2];
-    }
+  const stride = w * 3;
+  const raw = Buffer.alloc((stride + 1) * h); // filter byte 0 (None) on every row
+  for (let y = 0; y < h; y++) raw.set(rgb.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', ihdr),
