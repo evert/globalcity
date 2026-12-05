@@ -9,7 +9,8 @@
     "gen:places": "tsx src/gen-places.ts",
     "stats": "tsx src/stats.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:moon": "tsx src/gen-moon.ts"
   },
   "dependencies": {
     "@globalcity/shared": "*"

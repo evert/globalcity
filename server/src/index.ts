@@ -3,6 +3,8 @@
 // Environment:
 //   PORT       listen port (default 8787)          HOST      bind address (default 0.0.0.0)
 //   DATA_DIR   save directory, relative to the repo root (default data/save)
+//   MOON_DIR   the Moon (tools/src/gen-moon.ts; default data/world-moon): looked at from the globe, nobody plays
+//              there yet; without it the game is the Earth alone (worlds.ts)
 //   WORLD_DIR  the world to play on (docs/world-format.md), relative to the repo root (default the generated
 //              Earth, data/world-16384x8192); its base.json gives the size
 //   TICK_MS    simulation step length in ms (default TICK_MS from shared; shorten for tests)
@@ -45,7 +47,7 @@ import { Players, seasonMonth } from './players.ts';
 import { Places } from './places.ts';
 import { Persist } from './persist.ts';
 import { Sim, type SimOptions } from './sim.ts';
-import { Net } from './net.ts';
+import { Net, type ViewWorld } from './net.ts';
 import { MapTiles } from './maptiles.ts';
 import { Elevation } from './elevation.ts';
 import fs from 'node:fs';
@@ -106,6 +108,24 @@ if (world.loadIce(path.join(worldDir, 'ice.bin'))) {
 const mapWorldId = (): string =>
   (worldInfo.generatedAt !== undefined ? String(worldInfo.generatedAt) : 'fallback') + (world.iceMonths ? `|ice${world.iceMonth + 1}` : '');
 const mapTiles = timed('Map tiles', () => new MapTiles(world, mapWorldId()));
+// the other worlds, to look at: the Moon (its own size and landscape, its own map; no mayors or simulation yet)
+const views: ViewWorld[] = [];
+{
+  const dir = path.resolve(root, process.env.MOON_DIR || 'data/world-moon');
+  const info = ((): { w?: unknown; h?: unknown; version?: unknown; generatedAt?: unknown } => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, 'base.json'), 'utf8'));
+    } catch {
+      return {};
+    }
+  })();
+  if (typeof info.w === 'number' && typeof info.h === 'number' && fs.existsSync(path.join(dir, 'base.bin'))) {
+    const size = { w: info.w, h: info.h };
+    const moon = timed('The Moon', () => bootWorld(path.join(dir, 'base.bin'), BASE_VERSION, size));
+    views.push({ id: 'moon', world: moon, mapTiles: new MapTiles(moon, `moon|${String(info.generatedAt ?? '')}`) });
+    log(`  Moon       ${size.w} x ${size.h} tiles (${path.relative(root, dir)}), to look at`);
+  } else log(`No Moon (${path.relative(root, dir)}: run \`npm run gen:moon -w tools\`)`);
+}
 // which disasters can strike where (a byte per chunk) and the elevation of every tile, from the world generator
 const hazards = (() => {
   const f = path.join(worldDir, 'hazards.bin');
@@ -138,6 +158,7 @@ const net = new Net(world, players, sim, clientDist, root, {
   devHooks,
   dataDir: saveDir,
   mapTiles,
+  views,
   notify,
   weather,
   history,

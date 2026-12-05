@@ -56,6 +56,13 @@ export const BIOME_PRECEDENCE: readonly Biome[] = [
   Biome.Tropical,
   Biome.Steppe,
   Biome.Desert,
+  // the Moon's: the brighter wins a border, so bright crater rims fray into the dark maria
+  Biome.Regolith5,
+  Biome.Regolith4,
+  Biome.Regolith3,
+  Biome.Regolith2,
+  Biome.Regolith1,
+  Biome.Regolith0,
 ];
 const RANK: number[] = Array(16).fill(0);
 BIOME_PRECEDENCE.forEach((b, i) => {

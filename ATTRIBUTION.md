@@ -59,6 +59,14 @@ The world's biomes (desert, steppe, tundra, boreal forest, ice sheets), its fore
 - Elevation: NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model (60 arc-second surface elevation). NOAA National Centers for Environmental Information. https://doi.org/10.25921/fd45-gt74 (public domain: CC0 1.0). Stored per tile in data/world-*/elevation.bin; floods only cover low land.
 - Earthquake zones: Bird, P. (2003), An updated digital model of plate boundaries, Geochemistry, Geophysics, Geosystems 4(3), 1027, doi:10.1029/2001GC000252, as converted by the fraxen/tectonicplates project (GeoJSON by csterling; https://github.com/fraxen/tectonicplates), licensed under the Open Data Commons Attribution License 1.0.
 
+## The Moon
+
+The Moon world (`tools/src/gen-moon.ts`, data/world-moon) is made from public-domain NASA and USGS data:
+
+- Elevation: Smith, D.E., et al., Lunar Orbiter Laser Altimeter (LOLA) Gridded Data Record, LDEM_16 (16 pixels per degree), NASA Planetary Data System, LRO-L-LOLA-4-GDR-V1.0. https://pds-geosciences.wustl.edu/missions/lro/lola.htm. Used for the hillshade that draws the craters, and stored per tile in elevation.bin.
+- Albedo: Clementine UVVIS 750 nm Global Mosaic 118 m v2, USGS Astrogeology Science Center / NASA. https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_global_mosaic_118m. The dark maria and bright highlands.
+- Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on the Moon are named after craters, maria and landing sites.
+
 ## Weather
 
 - Clouds, rain and snow come from the NOAA Global Forecast System (GFS, 0.25 degree), National Centers for Environmental Prediction, fetched each hour from the NOAA Open Data Dissemination program on AWS (https://registry.opendata.aws/noaa-gfs-bdp-pds/). US government work, public domain.

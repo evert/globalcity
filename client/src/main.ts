@@ -5,6 +5,7 @@ import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
+import { ON_MOON } from './pageworld.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -138,7 +139,8 @@ async function boot(): Promise<void> {
     globeDecided = true;
     queueMicrotask(() => {
       if (state.ownedChunkCount() > 0 || renderer.isTileMode()) return; // (the claims come right after 'me')
-      const lon = (-new Date().getTimezoneOffset() / 60) * 15;
+      // facing the visitor's part of the Earth (by their timezone); the Moon's near side, the one that faces the Earth
+      const lon = ON_MOON ? 0 : (-new Date().getTimezoneOffset() / 60) * 15;
       globe.show(((lon + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
       globe.spin();
       ui.setGlobeShown(true);

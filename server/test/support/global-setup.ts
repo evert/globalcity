@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { TestProject } from 'vitest/node';
-import { writeFixture } from './fixture.ts';
+import { writeFixture, writeMoonFixture } from './fixture.ts';
 
 const TICK_MS = 500;
 /** Settings the tests set themselves (devConfig): never inherited from the shell running the tests. */
@@ -50,6 +50,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   const worldDir = path.join(work, 'world');
   writeFixture(worldDir);
+  const moonDir = path.join(work, 'moon');
+  writeMoonFixture(moonDir);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     DEV_HOOKS: '1',
@@ -57,6 +59,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     STEPS_PER_MONTH: '1',
     HOST: '127.0.0.1',
     WORLD_DIR: worldDir,
+    MOON_DIR: moonDir,
     WEATHER: 'off',
     ENV_FILE: '', // never the developer's .env
   };

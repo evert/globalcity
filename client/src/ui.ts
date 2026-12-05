@@ -79,6 +79,7 @@ import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
+import { worldUrl } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -303,6 +304,23 @@ export class UI {
   private welcome!: HTMLElement;
   private welcomeStatus!: HTMLElement;
   private welcomeDismissed = false;
+  /** on another world's page: back to the Earth (shown to visitors) */
+  private readonly backBtn = ((): HTMLAnchorElement => {
+    const a = el(
+      'a',
+      { class: 'btn primary hidden', id: 'backBtn', href: worldUrl('earth'), title: 'Back to the Earth' },
+      '🌍 Back to Earth',
+    ) as HTMLAnchorElement;
+    return a;
+  })();
+  /** This page shows another world, only to look at (nobody has a mayor there yet): no tools, claims or city, a way
+   *  back to the Earth. */
+  enterVisitorMode(): void {
+    this.welcomeDismissed = true;
+    this.hide(this.welcome);
+    this.root.classList.add('visitor');
+    this.backBtn.classList.remove('hidden');
+  }
   private welcomeMode: 'idle' | 'locating' | 'pick' = 'idle';
   /** we saw this player with zero plots this session, so the next plot is a founding */
   private sawNoPlots = false;
@@ -465,7 +483,7 @@ export class UI {
       menuBtn, // folded only (phones, narrow windows), first
       el('div', { class: 'brand' }, 'GlobalCity'),
       fundsStat,
-      el('div', { class: 'stat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
+      el('div', { class: 'stat', id: 'popStat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
       (this.dateStat = el(
         'div',
         { class: 'stat clickable', title: 'The game date. Click to see how time works', role: 'button', tabindex: '0' },
@@ -500,6 +518,7 @@ export class UI {
       this.status,
       this.cityNameBtn,
       this.nameBtn,
+      this.backBtn,
       discordBtn,
       aboutBtn,
     );
@@ -1737,7 +1756,7 @@ export class UI {
       this.renderer.weather.setEnabled(!this.renderer.weather.enabled);
       this.refreshWeatherBtn();
     };
-    this.globeBtn = el('button', { class: 'btn ov-toggle hidden', type: 'button', title: 'See the world as a globe' }, '🌐 Globe');
+    this.globeBtn = el('button', { class: 'btn ov-toggle globe-btn hidden', type: 'button', title: 'See the world as a globe' }, '🌐 Globe');
     this.globeBtn.onclick = () => this.setGlobeShown(this.onGlobeToggle?.() ?? false);
     this.overlayBar = el(
       'div',

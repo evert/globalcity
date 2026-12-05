@@ -182,6 +182,17 @@ export function landPerChunk(f: FixtureWorld): Int32Array {
   return out;
 }
 
+/** A small Moon (MOON_DIR): MOON_W x MOON_H tiles of regolith, a band of each shade from west to east. */
+export const MOON_W = 512,
+  MOON_H = 256;
+export function writeMoonFixture(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+  const base = new Uint8Array(MOON_W * MOON_H);
+  for (let y = 0; y < MOON_H; y++) for (let x = 0; x < MOON_W; x++) base[y * MOON_W + x] = Biome.Regolith0 + Math.floor((x / MOON_W) * 6);
+  fs.writeFileSync(path.join(dir, 'base.bin'), base);
+  fs.writeFileSync(path.join(dir, 'base.json'), JSON.stringify({ w: MOON_W, h: MOON_H, version: 2, planet: 'moon', generatedAt: 'moon-fixture' }));
+}
+
 /** Write the fixture world into `dir` as a world directory the server can play on (WORLD_DIR). */
 export function writeFixture(dir: string, f = buildFixture()): void {
   fs.mkdirSync(dir, { recursive: true });

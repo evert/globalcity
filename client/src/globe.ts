@@ -5,11 +5,12 @@
 // show as dots with their names where they look or point (on the side facing us), and while it is open it is what
 // we report as our own view (viewReport).
 // One full-screen quad: each pixel works out where its ray meets the sphere, so there is no mesh to build.
-import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPoint } from '@globalcity/shared';
+import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPointOn, sublunarPoint, type WorldId } from '@globalcity/shared';
 import { MapTileLayer } from './maptiles.ts';
 import { sunNow } from './night.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
+import { ON_MOON, PAGE_WORLD, mapBase, worldUrl } from './pageworld.ts';
 
 /** The map texture is never wider than this (map images to fetch and to keep: 4096 is 128 of them on the Earth). */
 const MAX_TEX_W = 4096;
@@ -17,6 +18,15 @@ const MAX_TEX_W = 4096;
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides), the globe hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
+/** The sky behind the globe: how far round from straight behind it the sun and the other world can still be seen. */
+const SKY_FIELD = (100 * Math.PI) / 180;
+const SPACE = '#03040a';
+/** A place (degrees) as a unit vector, in the shader's axes (x towards longitude 90, y north, z longitude 0). */
+const unitOf = (p: { lat: number; lon: number }): [number, number, number] => {
+  const la = (p.lat * Math.PI) / 180,
+    lo = (p.lon * Math.PI) / 180;
+  return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+};
 /** Turning by itself (spin): one turn in this many seconds, west to east like the Earth. */
 const SPIN_SECONDS = 150;
 
@@ -33,6 +43,7 @@ uniform mat3 uRot;      // view -> world
 uniform vec3 uSun;      // world, unit
 uniform sampler2D uDay, uLights, uClouds;
 uniform float uClouds_on;
+uniform float uAir;      // 1 with an atmosphere (the Earth), 0 without (the Moon)
 out vec4 outColor;
 const float PI = 3.14159265359;
 
@@ -44,12 +55,11 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 q = (p - uCentre) / uRadius;
   float r2 = dot(q, q);
-  vec3 space = vec3(0.012, 0.016, 0.035);
   if (r2 > 1.0) {
-    // atmosphere: a thin blue glow just outside the limb
+    // space shows through (the sky behind: the sun, the Moon); with air, a thin blue glow just outside the limb
     float d = sqrt(r2) - 1.0;
-    float glow = exp(-d * 28.0) * 0.55;
-    outColor = vec4(space + vec3(0.35, 0.6, 1.0) * glow, 1.0);
+    float glow = exp(-d * 28.0) * 0.55 * uAir;
+    outColor = vec4(vec3(0.35, 0.6, 1.0) * glow, glow); // (premultiplied)
     return;
   }
   float z = sqrt(1.0 - r2);
@@ -73,7 +83,7 @@ void main() {
     col = mix(col, mix(c.rgb, nightRGB, night * 0.6), c.a);
   }
   // a faint haze right at the edge on the day side
-  col += vec3(0.25, 0.45, 0.9) * pow(1.0 - z, 4.0) * 0.3 * (1.0 - night);
+  col += vec3(0.25, 0.45, 0.9) * pow(1.0 - z, 4.0) * 0.3 * (1.0 - night) * uAir;
   outColor = vec4(col, 1.0);
 }`;
 
@@ -88,6 +98,14 @@ export class GlobeView {
   readonly canvas = document.createElement('canvas');
   /** other players' dots and names, over the globe */
   private readonly marks = document.createElement('canvas');
+  /** space behind the globe: the sun, and the other world (the Moon from the Earth, the Earth from the Moon) */
+  private readonly sky = document.createElement('canvas');
+  /** the other world in the sky as drawn last (CSS px), to click */
+  private bodyHit: { x: number; y: number; r: number; world: WorldId } | null = null;
+  /** the other world's whole map (its top level image), to draw it with */
+  private bodyTex: { w: number; h: number; px: Uint8ClampedArray } | null = null;
+  private bodyTexAsked = false;
+  private readonly bodyCanvas = document.createElement('canvas');
   /** other players (set by main.ts) */
   presence: PresenceTracker | null = null;
   /** called whenever what we look at or point to on the globe may have changed (main.ts reports it) */
@@ -98,7 +116,7 @@ export class GlobeView {
   private readonly gl: WebGL2RenderingContext | null;
   private prog: WebGLProgram | null = null;
   private tex: { day: WebGLTexture; lights: WebGLTexture; clouds: WebGLTexture } | null = null;
-  private readonly tiles = new MapTileLayer();
+  private readonly tiles = new MapTileLayer(mapBase());
   private readonly dayCanvas = document.createElement('canvas');
   private readonly lightsCanvas = document.createElement('canvas');
   private texVersion = -1;
@@ -118,11 +136,22 @@ export class GlobeView {
     private readonly weather: WeatherLayer,
   ) {
     Object.assign(this.canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', touchAction: 'none', cursor: 'grab' });
-    after.after(this.canvas);
+    Object.assign(this.sky.style, {
+      position: 'fixed',
+      inset: '0',
+      width: '100vw',
+      height: '100vh',
+      display: 'none',
+      pointerEvents: 'none',
+      background: SPACE,
+    });
+    this.sky.setAttribute('aria-hidden', 'true');
+    after.after(this.sky);
+    this.sky.after(this.canvas);
     Object.assign(this.marks.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', pointerEvents: 'none' });
     this.marks.setAttribute('aria-hidden', 'true');
     this.canvas.after(this.marks);
-    this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false });
+    this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
     this.tiles.onUpdate = () => this.scheduleUpload();
     this.tiles.snow = weather;
     let snowVer = weather.snowVersion;
@@ -157,6 +186,7 @@ export class GlobeView {
     this.shown = true;
     this.canvas.style.display = 'block';
     this.marks.style.display = 'block';
+    this.sky.style.display = 'block';
     this.tiles.maybeRefresh();
     this.compose();
     this.invalidate();
@@ -167,6 +197,7 @@ export class GlobeView {
     this.spinning = false;
     this.canvas.style.display = 'none';
     this.marks.style.display = 'none';
+    this.sky.style.display = 'none';
   }
 
   /** What we look at (the centre of the globe) and point to (the mouse, when it is over the globe), as tiles, and a
@@ -335,10 +366,9 @@ export class GlobeView {
     // Ry(lon) * Rx(-lat)
     const m = [cl, 0, -sl, sl * sa, ca, cl * sa, sl * ca, -sa, cl * ca];
     gl.uniformMatrix3fv(u('uRot'), false, m);
-    const s = subsolarPoint(sunNow());
-    const slat = (s.lat * Math.PI) / 180,
-      slon = (s.lon * Math.PI) / 180;
-    gl.uniform3f(u('uSun'), Math.cos(slat) * Math.sin(slon), Math.sin(slat), Math.cos(slat) * Math.cos(slon));
+    const sun = unitOf(subsolarPointOn(PAGE_WORLD, sunNow()));
+    gl.uniform3f(u('uSun'), sun[0], sun[1], sun[2]);
+    gl.uniform1f(u('uAir'), ON_MOON ? 0 : 1);
     const bind = (unit: number, t: WebGLTexture, name: string) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -350,6 +380,7 @@ export class GlobeView {
     gl.uniform1f(u('uClouds_on'), this.weather.cloudsShown ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.tiles.maybeRefresh();
+    this.drawSky(W, H, dpr);
     this.drawMarks(W, H, dpr);
     // our view moved: turning by itself, report it once a second at most (a drag or the mouse reports at once)
     const now = performance.now();
@@ -365,6 +396,137 @@ export class GlobeView {
   }
 
   // ---------- input ----------
+  /**
+   * Space behind the globe, at the real time: the sun, and the other world (from the Earth the Moon, where it really
+   * is; from the Moon the Earth, which hangs in the same place in its sky), lit by the sun so it shows its phase.
+   * They are drawn beside the globe, on the side where they are: the more of the way round from straight behind it,
+   * the further out (a background, not to scale), and round the back of the view they are out of sight.
+   */
+  private drawSky(W: number, H: number, dpr: number): void {
+    const c = this.sky;
+    if (c.width !== W || c.height !== H) {
+      c.width = W;
+      c.height = H;
+    }
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, W, H);
+    this.bodyHit = null;
+    const now = sunNow();
+    const sunV = this.toView(unitOf(subsolarPointOn(PAGE_WORLD, now)));
+    const other: WorldId = ON_MOON ? 'earth' : 'moon';
+    // (the Moon keeps its near side, longitude 0, towards the Earth: from the Moon the Earth stays put in the sky)
+    const bodyV = this.toView(ON_MOON ? unitOf({ lat: 0, lon: 0 }) : unitOf(sublunarPoint(now)));
+    const { w, h } = this.host.cssSize();
+    const place = (v: [number, number, number]): { x: number; y: number } | null => {
+      const a = Math.acos(Math.max(-1, Math.min(1, -v[2]))); // how far round from straight behind the globe
+      if (a > SKY_FIELD) return null;
+      const len = Math.hypot(v[0], v[1]) || 1,
+        ux = v[0] / len,
+        uy = -v[1] / len;
+      // out from the limb towards the window's edge in that direction (keeping clear of it)
+      const edge = Math.min(ux ? w / 2 / Math.abs(ux) : Infinity, uy ? h / 2 / Math.abs(uy) : Infinity) - Math.max(40, this.radius * 0.25);
+      const near = this.radius * 1.3,
+        dist = near + (a / SKY_FIELD) * Math.max(0, edge - near);
+      return { x: w / 2 + ux * dist, y: h / 2 + uy * dist };
+    };
+    // the sun: a white-hot disc in a wide glow
+    const sp = place(sunV);
+    if (sp) {
+      const r = Math.max(8, this.radius * 0.06) * dpr,
+        x = sp.x * dpr,
+        y = sp.y * dpr;
+      const glow = g.createRadialGradient(x, y, 0, x, y, r * 7);
+      glow.addColorStop(0, 'rgba(255,250,230,0.9)');
+      glow.addColorStop(0.15, 'rgba(255,230,170,0.35)');
+      glow.addColorStop(1, 'rgba(255,200,120,0)');
+      g.fillStyle = glow;
+      g.fillRect(x - r * 7, y - r * 7, r * 14, r * 14);
+      g.fillStyle = '#fffdf2';
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    // the other world: its map wrapped on a ball, lit from the sun's side (so it shows its phase)
+    const bp = place(bodyV);
+    if (!bp) return;
+    if (!this.bodyTexAsked) this.loadBodyTex(other);
+    const rc = Math.max(14, this.radius * (ON_MOON ? 0.3 : 0.16)), // (the Earth looks about four times the Moon's size)
+      rd = Math.round(rc * dpr);
+    const bc = this.bodyCanvas;
+    if (bc.width !== rd * 2) bc.width = bc.height = rd * 2;
+    const bg = bc.getContext('2d')!;
+    const img = bg.createImageData(rd * 2, rd * 2);
+    const tex = this.bodyTex;
+    const centreLon = ON_MOON ? (sublunarPoint(now).lon * Math.PI) / 180 : 0; // the Earth's side that faces the Moon
+    for (let py = 0; py < rd * 2; py++)
+      for (let px = 0; px < rd * 2; px++) {
+        const nx = (px + 0.5 - rd) / rd,
+          ny = -(py + 0.5 - rd) / rd,
+          r2 = nx * nx + ny * ny;
+        if (r2 > 1) continue;
+        const nz = Math.sqrt(1 - r2);
+        const lit = nx * sunV[0] + ny * sunV[1] + nz * sunV[2];
+        const k = lit > 0 ? 0.22 + 0.78 * Math.min(1, lit * 1.4) : 0.22; // (the night side: earthshine, so it still shows)
+        let cr = ON_MOON ? 70 : 150,
+          cg = ON_MOON ? 110 : 148,
+          cb = ON_MOON ? 200 : 142;
+        if (tex) {
+          const lon = Math.atan2(nx, nz) + centreLon,
+            lat = Math.asin(ny);
+          const u = ((((lon / (2 * Math.PI) + 0.5) % 1) + 1) % 1) * tex.w,
+            v = (0.5 - lat / Math.PI) * tex.h;
+          const t = (Math.min(tex.h - 1, Math.floor(v)) * tex.w + Math.min(tex.w - 1, Math.floor(u))) * 4;
+          cr = tex.px[t];
+          cg = tex.px[t + 1];
+          cb = tex.px[t + 2];
+        }
+        const o = (py * rd * 2 + px) * 4;
+        img.data[o] = cr * k;
+        img.data[o + 1] = cg * k;
+        img.data[o + 2] = cb * k;
+        img.data[o + 3] = 255;
+      }
+    bg.putImageData(img, 0, 0);
+    const x = Math.round(bp.x * dpr) - rd,
+      y = Math.round(bp.y * dpr) - rd;
+    if (ON_MOON) {
+      // the Earth's air: a faint blue rim
+      g.fillStyle = 'rgba(90,150,255,0.25)';
+      g.beginPath();
+      g.arc(x + rd, y + rd, rd + 2 * dpr, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.drawImage(bc, x, y);
+    this.bodyHit = { x: bp.x, y: bp.y, r: rc, world: other };
+  }
+
+  /** The other world's whole map (its top level image, /map/<world>/top.png), once, to draw it in the sky. */
+  private loadBodyTex(world: WorldId): void {
+    this.bodyTexAsked = true;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      this.bodyTex = { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data };
+      this.invalidate();
+    };
+    img.src = `${mapBase(world)}/top.png`;
+  }
+
+  /** A world direction (a unit vector in the shader's axes) in view space: x right, y up, z towards us. */
+  private toView(n: readonly number[]): [number, number, number] {
+    const cl = Math.cos(this.lon),
+      sl = Math.sin(this.lon),
+      ca = Math.cos(-this.lat),
+      sa = Math.sin(-this.lat);
+    const vx = n[0] * cl - n[2] * sl,
+      z1 = n[0] * sl + n[2] * cl;
+    return [vx, n[1] * ca + z1 * sa, -n[1] * sa + z1 * ca];
+  }
+
   /** Other players: a dot where each points (or looks, without a cursor) and their name, on the near side only. */
   private drawMarks(W: number, H: number, dpr: number): void {
     const c = this.marks;
@@ -533,6 +695,25 @@ export class GlobeView {
       },
       { passive: false },
     );
+    // the other world in the sky: a click goes there (its page); the pointer shows it can be clicked
+    let downAt: { x: number; y: number } | null = null;
+    const onBody = (x: number, y: number): WorldId | null => {
+      const b = this.bodyHit;
+      if (!b || Math.hypot(x - b.x, y - b.y) > b.r + 4) return null;
+      const { w, h } = this.host.cssSize();
+      return Math.hypot(x - w / 2, y - h / 2) > this.radius ? b.world : null; // (not where the globe covers it)
+    };
+    c.addEventListener('pointerdown', (e) => {
+      downAt = { x: e.clientX, y: e.clientY };
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!pointers.size) c.style.cursor = onBody(e.clientX, e.clientY) ? 'pointer' : 'grab';
+    });
+    c.addEventListener('click', (e) => {
+      const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
+      const w = moved < 6 ? onBody(e.clientX, e.clientY) : null;
+      if (w) location.href = worldUrl(w);
+    });
     c.addEventListener('dblclick', (e) => {
       const t = this.pick(e.clientX, e.clientY);
       if (t) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));

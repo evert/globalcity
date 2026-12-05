@@ -26,9 +26,33 @@ export enum Biome {
   /** straw-coloured dry grass and olive scrub: the dry-summer climates (Koppen Cs*: around the Mediterranean,
    *  California, central Chile, the Cape, south-west Australia) */
   Mediterranean = 8,
+  /** the Moon's ground: six shades of regolith, dark maria (0) to bright highlands and crater rims (5), from the real
+   *  albedo and a hillshade (tools/src/gen-moon.ts). Only the Moon has them; the Earth's biomes never meet them. */
+  Regolith0 = 9,
+  Regolith1 = 10,
+  Regolith2 = 11,
+  Regolith3 = 12,
+  Regolith4 = 13,
+  Regolith5 = 14,
 }
-export const BIOME_COUNT = 9;
-export const BIOME_NAMES: readonly string[] = ['temperate', 'desert', 'steppe', 'tundra', 'boreal', 'snow', 'oceanic', 'tropical', 'mediterranean'];
+export const BIOME_COUNT = 15;
+export const BIOME_NAMES: readonly string[] = [
+  'temperate',
+  'desert',
+  'steppe',
+  'tundra',
+  'boreal',
+  'snow',
+  'oceanic',
+  'tropical',
+  'mediterranean',
+  'regolith0',
+  'regolith1',
+  'regolith2',
+  'regolith3',
+  'regolith4',
+  'regolith5',
+];
 /** What players see a biome called (the World dialog). */
 export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.Temperate]: 'Temperate',
@@ -40,6 +64,12 @@ export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.Oceanic]: 'Oceanic',
   [Biome.Tropical]: 'Tropical',
   [Biome.Mediterranean]: 'Mediterranean',
+  [Biome.Regolith0]: 'Mare',
+  [Biome.Regolith1]: 'Dark regolith',
+  [Biome.Regolith2]: 'Regolith',
+  [Biome.Regolith3]: 'Light regolith',
+  [Biome.Regolith4]: 'Highlands',
+  [Biome.Regolith5]: 'Bright highlands',
 };
 
 /** base.bin byte layout */

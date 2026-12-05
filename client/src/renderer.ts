@@ -49,6 +49,7 @@ import {
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
+import { ON_MOON, mapBase } from './pageworld.ts';
 import { drawTile, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -266,7 +267,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** the next frame of blinking night lights (custom buildings' nightFrames) */
   private blinkTimer: ReturnType<typeof setTimeout> | null = null;
   /** zoomed-out map view: per-plot pixel images + tile-coloured terrain with specks */
-  readonly mapTiles = new MapTileLayer();
+  readonly mapTiles = new MapTileLayer(mapBase());
   /** natural disasters on the go (server 'disasters' messages); `from`: where a tornado was, to glide from */
   private disasters: { d: ActiveDisaster; from: { x: number; y: number }; at: number }[] = [];
   private disasterTimer: ReturnType<typeof setTimeout> | null = null;
@@ -346,7 +347,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.animated) {
       this.weather.onChange = () => this.invalidate();
       this.mapTiles.snow = this.weather; // the zoomed-out map shows the snow lying on the ground
-      this.weather.start();
+      if (!ON_MOON) this.weather.start(); // (the Moon has no weather)
     }
     this.customs.load();
     this.overlay.isOwn = (cx, cy) => this.state.ownsChunk(cx, cy);

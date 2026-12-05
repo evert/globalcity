@@ -1,7 +1,8 @@
 // Real-time night for the world map: a 1-degree grid of how dark it is right now, drawn stretched (smoothed)
 // over the map, so the line between day and night sweeps across the world as the Earth turns. Recomputed at
 // most once a minute; the renderer asks for a redraw on the same cadence. `?day=<minutes>` speeds the day up.
-import { nightLevel, subsolarPoint, sunElevation } from '@globalcity/shared';
+import { nightLevelOn, subsolarPointOn, sunElevation } from '@globalcity/shared';
+import { PAGE_WORLD } from './pageworld.ts';
 
 const W = 360,
   H = 180;
@@ -32,7 +33,7 @@ export class NightLayer {
   /** where city lights are on: white, opaque where it's night (for 'destination-in' over a lights layer) */
   readonly mask = document.createElement('canvas');
   private computedAt = -Infinity;
-  private sub = subsolarPoint(sunNow());
+  private sub = subsolarPointOn(PAGE_WORLD, sunNow());
   /** bumped every time the shade is recomputed */
   version = 0;
 
@@ -46,7 +47,7 @@ export class NightLayer {
     const now = sunNow();
     if (now - this.computedAt < 60_000) return false;
     this.computedAt = now;
-    this.sub = subsolarPoint(now);
+    this.sub = subsolarPointOn(PAGE_WORLD, now);
     this.version++;
     const g = this.canvas.getContext('2d')!;
     const img = g.createImageData(W, H);
@@ -56,7 +57,7 @@ export class NightLayer {
       const lat = 90 - (y + 0.5);
       for (let x = 0; x < W; x++) {
         const lon = x + 0.5 - 180;
-        const a = nightLevel(sunElevation(lat, lon, this.sub)) * NIGHT_MAX;
+        const a = nightLevelOn(PAGE_WORLD, sunElevation(lat, lon, this.sub)) * NIGHT_MAX;
         const i = (y * W + x) * 4;
         img.data[i] = NIGHT_RGB[0];
         img.data[i + 1] = NIGHT_RGB[1];
@@ -73,6 +74,6 @@ export class NightLayer {
 
   /** How dark it is (0..1) at a latitude/longitude, from the last update. */
   levelAt(lat: number, lon: number): number {
-    return nightLevel(sunElevation(lat, lon, this.sub));
+    return nightLevelOn(PAGE_WORLD, sunElevation(lat, lon, this.sub));
   }
 }

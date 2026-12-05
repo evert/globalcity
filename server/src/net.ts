@@ -17,6 +17,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
+  isWorldId,
+  type WorldId,
   WORLD_W,
   SCIENCE_TOP,
   researchedTechs,
@@ -26,8 +28,6 @@ import {
   chunkOf,
   WORLD_H,
   CHUNK,
-  CHUNKS_X,
-  CHUNKS_Y,
   MAX_SUBSCRIBED_CHUNKS,
   TOOLS,
   LEADERBOARD_PUSH_TICKS,
@@ -64,8 +64,18 @@ import {
 import type { History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
-import { World, chunkIndex, chunkCoords, type ChunkIndex } from './world.ts';
-import { Players, NAMES_LOCKED_MSG, sanitizeName, sanitizeCityName, refreshMilestoneStats, refreshLifeline, earn, type PlayerRecord } from './players.ts';
+import { World, chunkCoords, type ChunkIndex } from './world.ts';
+import {
+  Players,
+  NAMES_LOCKED_MSG,
+  sanitizeName,
+  sanitizeCityName,
+  refreshMilestoneStats,
+  refreshLifeline,
+  earn,
+  emptyStats,
+  type PlayerRecord,
+} from './players.ts';
 import { Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
@@ -113,6 +123,15 @@ interface Client {
   view: View | null;
   /** last presence frame sent was empty (so an empty one is not repeated) */
   presenceEmpty: boolean;
+  /** a socket looking at another world than the Earth (hello's world): it can only watch that world's chunks */
+  visit: ViewWorld | null;
+}
+
+/** A world besides the Earth that can be looked at (worlds.ts): its tiles and map, no mayors or simulation yet. */
+export interface ViewWorld {
+  id: WorldId;
+  world: World;
+  mapTiles: MapTiles;
 }
 
 const MIME: Record<string, string> = {
@@ -142,6 +161,8 @@ export interface NetOptions {
   dataDir?: string;
   /** the zoomed-out map images (/map/...) */
   mapTiles?: MapTiles;
+  /** the other worlds, to look at (/map/<id>/..., and sockets whose hello names them) */
+  views?: ViewWorld[];
   /** world reset time and notification sign-ups (/api/world-reset, /api/notify) */
   notify?: Notify;
   /** real weather (/api/weather) */
@@ -173,6 +194,7 @@ export class Net {
   private worldStats: WorldStatsCounter;
   private readonly devHooks: boolean;
   private readonly mapTiles: MapTiles | null;
+  private readonly views = new Map<WorldId, ViewWorld>();
   private readonly devReset: NetOptions['devReset'];
   private readonly history: History | null;
 
@@ -187,6 +209,7 @@ export class Net {
   ) {
     this.devHooks = opts.devHooks ?? false;
     this.mapTiles = opts.mapTiles ?? null;
+    for (const v of opts.views ?? []) this.views.set(v.id, v);
     this.devReset = opts.devReset;
     world.buildings.onChange = (op, b) => this.broadcast({ t: 'building', op, b });
     this.admin = new Admin(
@@ -323,7 +346,11 @@ export class Net {
   // Zoomed-out map (shared/src/maptiles.ts): the manifest of region versions, and region images. An image asked
   // for at its current version never changes, so it may be cached for good (by browsers and the CDN).
   private serveMap(req: http.IncomingMessage, res: http.ServerResponse, url: URL): void {
-    const m = this.mapTiles;
+    // another world's map: /map/<world>/... (the Earth's has no world in its address)
+    const other = /^\/map\/([a-z]+)(\/.*)$/.exec(url.pathname);
+    const view = other && isWorldId(other[1]) ? this.views.get(other[1]) : undefined;
+    if (view) url = new URL(`/map${other![2]}${url.search}`, url);
+    const m = view ? view.mapTiles : this.mapTiles;
     if (!m) {
       res.writeHead(404);
       res.end();
@@ -340,6 +367,13 @@ export class Net {
         ...(gzip ? { 'content-encoding': 'gzip' } : {}),
       });
       res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
+    if (url.pathname === '/map/top.png') {
+      // the whole world in one image (its top level), for drawing it as a ball (the other world in the globe's sky)
+      const { png } = m.image('day', m.topLevel, 0, 0);
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': png.length, 'cache-control': 'public, max-age=3600' });
+      res.end(req.method === 'HEAD' ? undefined : png);
       return;
     }
     const r = /^\/map\/(day|lights)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(url.pathname);
@@ -466,6 +500,7 @@ export class Net {
       lastStatsJson: '',
       view: null,
       presenceEmpty: true,
+      visit: null,
     };
     this.clients.add(client);
     ws.on('message', (data: RawData, isBinary: boolean) => {
@@ -695,6 +730,7 @@ export class Net {
       lastStatsJson: '',
       view: null,
       presenceEmpty: true,
+      visit: null,
     } satisfies Partial<Client>);
     const ms = Math.round(performance.now() - t0);
     log(`devReset in ${ms} ms`);
@@ -712,6 +748,12 @@ export class Net {
   private onMessage(client: Client, msg: ClientMsg): void {
     if (msg.t === 'hello') {
       this.onHello(client, msg);
+      return;
+    }
+    if (client.visit) {
+      // a visitor to another world only watches it
+      if (msg.t === 'ping') this.send(client, { t: 'pong' });
+      else if (msg.t === 'sub') this.onSub(client, msg.chunks);
       return;
     }
     const p = client.player;
@@ -912,7 +954,14 @@ export class Net {
   }
 
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
-    if (client.player) return;
+    if (client.player || client.visit) return;
+    const view = msg.world && msg.world !== 'earth' ? this.views.get(msg.world) : undefined;
+    if (view) {
+      client.visit = view;
+      client.clientVersion = msg.v ?? '';
+      this.send(client, this.visitorWelcome(view));
+      return;
+    }
     let p = this.players.resume(msg.id, msg.token);
     if (!p) p = this.players.create(sanitizeName(msg.name));
     client.player = p;
@@ -1037,17 +1086,34 @@ export class Net {
   }
 
   private onSub(client: Client, chunks: [number, number][]): void {
+    const world = client.visit?.world ?? this.world; // (a visitor's chunks are its world's)
     const next = new Set<ChunkIndex>();
     for (const [cx, cy] of chunks) {
       if (next.size >= MAX_SUBSCRIBED_CHUNKS) break;
-      next.add(chunkIndex(clamp(Math.floor(cx), 0, CHUNKS_X - 1), clamp(Math.floor(cy), 0, CHUNKS_Y - 1)));
+      next.add(world.ci(clamp(Math.floor(cx), 0, world.CX - 1), clamp(Math.floor(cy), 0, world.CY - 1)));
     }
     for (const ci of next) {
       if (client.subs.has(ci)) continue;
-      const { cx, cy } = chunkCoords(ci);
-      if (client.ws.readyState === WebSocket.OPEN) client.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy), this.world.chunkTerrain(cx, cy)));
+      const cx = ci % world.CX,
+        cy = Math.floor(ci / world.CX);
+      if (client.ws.readyState === WebSocket.OPEN) client.ws.send(encodeChunk(cx, cy, world.chunkView(cx, cy), world.chunkTerrain(cx, cy)));
     }
     client.subs = next;
+  }
+
+  /** The welcome for a visitor to another world: its size, the game's time, nobody's claims, no mayor. */
+  private visitorWelcome(v: ViewWorld): ServerMsg {
+    return {
+      t: 'welcome',
+      player: { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
+      stats: emptyStats(0),
+      world: { w: v.world.W, h: v.world.H, chunk: CHUNK, id: v.id },
+      visitor: true,
+      claims: [],
+      online: this.onlineCount(),
+      time: { ...this.players.time },
+      releaseIdleCities: settings.releaseIdleCities,
+    };
   }
 
   private onClaim(client: Client, p: PlayerRecord, cx: number, cy: number): void {
@@ -1301,6 +1367,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof m.token === 'string') out.token = m.token;
       if (typeof m.name === 'string') out.name = m.name;
       if (typeof m.v === 'string') out.v = m.v.slice(0, 64);
+      if (isWorldId(m.world)) out.world = m.world;
       return out;
     }
     case 'sub': {
