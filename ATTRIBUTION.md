@@ -69,7 +69,14 @@ The Moon world (`tools/src/gen-moon.ts`, data/world-moon) is made from public-do
 
 ## Stars
 
-The stars behind the globe (`tools/src/gen-stars.ts`, `client/public/assets/stars.json`) are those of the Yale Bright Star Catalogue to magnitude 6: Hoffleit, D., Warren Jr., W.H., The Bright Star Catalogue, 5th Revised Ed. (Yale University Observatory, 1991), via the Harvard-Smithsonian Center for Astrophysics, http://tdc-www.harvard.edu/catalogs/bsc5.html (CDS catalogue V/50).
+The stars behind the globe (`tools/src/gen-stars.ts`, `client/public/assets/stars.json`) are those of the Yale Bright Star Catalogue to magnitude 6: Hoffleit, D., Warren Jr., W.H., The Bright Star Catalogue, 5th Revised Ed. (Yale University Observatory, 1991), via the Harvard-Smithsonian Center for Astrophysics, http://tdc-www.harvard.edu/catalogs/bsc5.html (CDS catalogue V/50). What a click on a star shows (`client/public/assets/stars-info.json`) comes from the same catalogue (Bayer and Flamsteed designations, spectral type, parallax), and from:
+
+- Star names: the IAU Catalog of Star Names (IAU-CSN), IAU Division C Working Group on Star Names (WGSN), https://www.iau.org/public/themes/naming_stars/, as published by the WGSN at https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt (version of 2022-04-04). IAU material is released under the Creative Commons Attribution licence (CC BY 4.0).
+- Constellations: Roman, N. G. (1987), Identification of a Constellation From a Position, Publications of the Astronomical Society of the Pacific 99, 695 (NASA ADC / CDS catalogue VI/42), the IAU constellation boundaries (Delporte 1930) as a lookup table, fetched from VizieR.
+
+## Planets
+
+The planets behind the globe (`shared/src/sky.ts`) are placed with the approximate Keplerian elements of E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets", JPL Solar System Dynamics, https://ssd.jpl.nasa.gov/planets/approx_pos.html (Table 1, 1800-2050; a work of the US government, public domain). Their magnitudes, the Moon's distance and the precession of the stars follow the formulas in J. Meeus, Astronomical Algorithms, 2nd ed. (Willmann-Bell, 1998). The positions are tested against the JPL Horizons ephemeris (https://ssd.jpl.nasa.gov/horizons/), whose values for two dates are quoted in `shared/test/sky.test.ts`.
 
 ## Weather
 
