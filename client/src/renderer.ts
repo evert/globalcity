@@ -213,8 +213,9 @@ export interface DrawnPresence {
   label: string;
 }
 
-/** Tools dragged across the map (and the query and bulldozer): the hover box doesn't run the build rules for them. */
-const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire']);
+/** Tools whose hover box skips the build rules (canPlace): the drag tools, the query and the bulldozer. (Not
+ *  input.ts LINE_TOOLS, the drags that lock to one axis.) */
+const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire']);
 
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
@@ -570,6 +571,23 @@ export class Renderer extends Emitter<RendererEvents> {
       cx1: clamp(Math.floor((v.x1 - 1e-6) / CHUNK) + margin, 0, CHUNKS_X - 1),
       cy1: clamp(Math.floor((v.y1 - 1e-6) / CHUNK) + margin, 0, CHUNKS_Y - 1),
     };
+  }
+
+  /** Calls `fn` for each chunk of `r` that is on screen, with its screen rectangle (device pixels). */
+  private forVisibleChunks(r: ChunkRect, fn: (cx: number, cy: number, x0: number, y0: number, x1: number, y1: number) => void): void {
+    const W = this.canvas.width,
+      H = this.canvas.height;
+    for (let cy = r.cy0; cy <= r.cy1; cy++) {
+      const y0 = this.dy(cy * CHUNK),
+        y1 = this.dy((cy + 1) * CHUNK);
+      if (y1 <= 0 || y0 >= H) continue;
+      for (let cx = r.cx0; cx <= r.cx1; cx++) {
+        const x0 = this.dx(cx * CHUNK),
+          x1 = this.dx((cx + 1) * CHUNK);
+        if (x1 <= 0 || x0 >= W) continue;
+        fn(cx, cy, x0, y0, x1, y1);
+      }
+    }
   }
 
   /** Chunks the client wants subscribed for the current camera: viewport + 1 chunk margin, capped, nearest first. */
@@ -1037,40 +1055,33 @@ export class Renderer extends Emitter<RendererEvents> {
     this.pendingBuilds = 0;
     let built = 0;
     // 1. chunk blits
-    for (let cy = r.cy0; cy <= r.cy1; cy++) {
-      for (let cx = r.cx0; cx <= r.cx1; cx++) {
-        const x0 = this.dx(cx * CHUNK),
-          x1 = this.dx((cx + 1) * CHUNK);
-        const y0 = this.dy(cy * CHUNK),
-          y1 = this.dy((cy + 1) * CHUNK);
-        if (x1 <= 0 || y1 <= 0 || x0 >= W || y0 >= H) continue;
-        const key = chunkKey(cx, cy);
-        let cc = this.chunkCanvases.get(key);
-        if (!cc || cc.res < res || cc.snowVer !== this.weather.snowVersion) {
-          // missing, or too coarse for this zoom (the coarse one stands in until the sharper one is built)
-          const tiles = this.map.getChunk(cx, cy);
-          if (tiles && built < CHUNK_BUILD_BUDGET) {
-            cc = this.buildChunkCanvas(key, cx, cy, tiles, res);
-            built++;
-          } else if (tiles) this.pendingBuilds++;
-        }
-        if (cc) {
-          cc.lastUse = this.frame;
-          if (cc.anim.size) this.visibleAnim.push(cc);
-          g.drawImage(cc.canvas, 0, 0, cc.canvas.width, cc.canvas.height, x0, y0, x1 - x0, y1 - y0);
-        } else {
-          g.fillStyle = this.getChecker(g) ?? '#0c1018';
-          g.fillRect(x0, y0, x1 - x0, y1 - y0);
-          if (this.subscribed.has(key)) {
-            g.fillStyle = 'rgba(255,255,255,0.35)';
-            g.font = `${Math.round(11 * this.dpr)}px ui-monospace, monospace`;
-            g.textBaseline = 'middle';
-            g.textAlign = 'center';
-            g.fillText('loading…', (x0 + x1) / 2, (y0 + y1) / 2);
-          }
+    this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+      const key = chunkKey(cx, cy);
+      let cc = this.chunkCanvases.get(key);
+      if (!cc || cc.res < res || cc.snowVer !== this.weather.snowVersion) {
+        // missing, or too coarse for this zoom (the coarse one stands in until the sharper one is built)
+        const tiles = this.map.getChunk(cx, cy);
+        if (tiles && built < CHUNK_BUILD_BUDGET) {
+          cc = this.buildChunkCanvas(key, cx, cy, tiles, res);
+          built++;
+        } else if (tiles) this.pendingBuilds++;
+      }
+      if (cc) {
+        cc.lastUse = this.frame;
+        if (cc.anim.size) this.visibleAnim.push(cc);
+        g.drawImage(cc.canvas, 0, 0, cc.canvas.width, cc.canvas.height, x0, y0, x1 - x0, y1 - y0);
+      } else {
+        g.fillStyle = this.getChecker(g) ?? '#0c1018';
+        g.fillRect(x0, y0, x1 - x0, y1 - y0);
+        if (this.subscribed.has(key)) {
+          g.fillStyle = 'rgba(255,255,255,0.35)';
+          g.font = `${Math.round(11 * this.dpr)}px ui-monospace, monospace`;
+          g.textBaseline = 'middle';
+          g.textAlign = 'center';
+          g.fillText('loading…', (x0 + x1) / 2, (y0 + y1) / 2);
         }
       }
-    }
+    });
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
     {
@@ -1123,48 +1134,27 @@ export class Renderer extends Emitter<RendererEvents> {
     this.night.update();
     {
       const v = this.viewRect();
-      const x0w = Math.max(0, v.x0),
-        y0w = Math.max(0, v.y0),
-        x1w = Math.min(WORLD_W, v.x1),
-        y1w = Math.min(WORLD_H, v.y1);
       const nc = this.night.canvas;
-      if (x1w > x0w && y1w > y0w) {
-        g.imageSmoothingEnabled = true;
-        g.globalAlpha = NIGHT_CITY_DIM;
-        g.drawImage(
-          nc,
-          (x0w / WORLD_W) * nc.width,
-          (y0w / WORLD_H) * nc.height,
-          ((x1w - x0w) / WORLD_W) * nc.width,
-          ((y1w - y0w) / WORLD_H) * nc.height,
-          this.dx(x0w),
-          this.dy(y0w),
-          this.dx(x1w) - this.dx(x0w),
-          this.dy(y1w) - this.dy(y0w),
-        );
-        g.globalAlpha = 1;
-        g.imageSmoothingEnabled = false;
-      }
-      if (this.nightLights) {
-        for (let cy = r.cy0; cy <= r.cy1; cy++)
-          for (let cx = r.cx0; cx <= r.cx1; cx++) {
-            if (!this.lightsOnAt(cx, cy)) continue;
-            const tiles = this.map.getChunk(cx, cy);
-            if (!tiles) continue;
-            const x0 = this.dx(cx * CHUNK),
-              x1 = this.dx((cx + 1) * CHUNK),
-              y0 = this.dy(cy * CHUNK),
-              y1 = this.dy((cy + 1) * CHUNK);
-            if (x1 <= 0 || y1 <= 0 || x0 >= W || y0 >= H) continue;
-            const im = this.nightLights.canvasFor(chunkKey(cx, cy), tiles, this.frame);
-            if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
-          }
+      g.imageSmoothingEnabled = true;
+      g.globalAlpha = NIGHT_CITY_DIM;
+      this.drawWorldImage(g, nc, nc.width, nc.height, 0, 0, W, H);
+      g.globalAlpha = 1;
+      g.imageSmoothingEnabled = false;
+      const lights = this.nightLights;
+      if (lights) {
+        this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+          if (!this.lightsOnAt(cx, cy)) return;
+          const tiles = this.map.getChunk(cx, cy);
+          if (!tiles) return;
+          const im = lights.canvasFor(chunkKey(cx, cy), tiles, this.frame);
+          if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
+        });
         let blinkMs = Infinity;
         for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
           const def = CUSTOM_BUILDINGS[b.kind];
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
-          const frames = this.nightLights.forCustom(def.image, def.nightFrames ?? 1);
+          const frames = lights.forCustom(def.image, def.nightFrames ?? 1);
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
           let f = 0;
@@ -1189,16 +1179,10 @@ export class Renderer extends Emitter<RendererEvents> {
       g.fillStyle = 'rgba(6,8,14,0.55)';
       g.fillRect(0, 0, W, H);
       g.imageSmoothingEnabled = false;
-      for (let cy = r.cy0; cy <= r.cy1; cy++)
-        for (let cx = r.cx0; cx <= r.cx1; cx++) {
-          const x0 = this.dx(cx * CHUNK),
-            x1 = this.dx((cx + 1) * CHUNK),
-            y0 = this.dy(cy * CHUNK),
-            y1 = this.dy((cy + 1) * CHUNK);
-          if (x1 <= 0 || y1 <= 0 || x0 >= W || y0 >= H) continue;
-          const oc = this.overlay.canvasFor(cx, cy);
-          if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
-        }
+      this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+        const oc = this.overlay.canvasFor(cx, cy);
+        if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
+      });
     }
     // 1b. sprites above the tiles, below outlines / labels / cursor
     if (this.overlay.mode === 'none') this.renderSprites(g, now);
@@ -1207,71 +1191,65 @@ export class Renderer extends Emitter<RendererEvents> {
     const me = this.state.me;
     const labelFont = `${Math.round(12 * this.dpr)}px ui-monospace, Menlo, Consolas, monospace`;
     const labelled = new Set<string>();
-    for (let cy = r.cy0; cy <= r.cy1; cy++) {
-      for (let cx = r.cx0; cx <= r.cx1; cx++) {
-        const x0 = this.dx(cx * CHUNK),
-          x1 = this.dx((cx + 1) * CHUNK);
-        const y0 = this.dy(cy * CHUNK),
-          y1 = this.dy((cy + 1) * CHUNK);
-        const claim = this.state.claimAt(cx, cy);
-        if (claim) {
-          const own = !!me && claim.ownerId === me.id;
-          const st = claimStyle(claim, own);
-          this.drawnClaims.set(chunkKey(cx, cy), st);
-          // No tint over the artwork: ownership is shown by an outline around the whole city (only the
-          // edges that face land this city does not own are drawn, so multi-plot cities merge into one
-          // shape) plus one name chip per city. Fills are only used in the overview.
-          const bw = Math.max(2, Math.round((own ? 3 : 2) * this.dpr));
-          const inset = bw / 2 + 1;
-          const edges: [number, number, number, number][] = [];
-          if (!this.sameOwner(cx, cy - 1, claim.ownerId)) edges.push([x0, y0 + inset, x1, y0 + inset]);
-          if (!this.sameOwner(cx, cy + 1, claim.ownerId)) edges.push([x0, y1 - inset, x1, y1 - inset]);
-          if (!this.sameOwner(cx - 1, cy, claim.ownerId)) edges.push([x0 + inset, y0, x0 + inset, y1]);
-          if (!this.sameOwner(cx + 1, cy, claim.ownerId)) edges.push([x1 - inset, y0, x1 - inset, y1]);
-          if (edges.length) {
-            g.setLineDash(st.abandoned ? [Math.round(10 * this.dpr), Math.round(7 * this.dpr)] : []);
-            for (const [pass, style, lw] of [
-              [0, 'rgba(0,0,0,0.45)', bw + Math.max(2, Math.round(2 * this.dpr))],
-              [1, st.abandoned ? 'rgba(200,200,200,0.9)' : withAlpha(st.color, own ? 1 : 0.85), bw],
-            ] as [number, string, number][]) {
-              void pass;
-              g.strokeStyle = style;
-              g.lineWidth = lw;
-              g.beginPath();
-              for (const [ax, ay, bx, by] of edges) {
-                g.moveTo(ax, ay);
-                g.lineTo(bx, by);
-              }
-              g.stroke();
+    this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+      const claim = this.state.claimAt(cx, cy);
+      if (claim) {
+        const own = !!me && claim.ownerId === me.id;
+        const st = claimStyle(claim, own);
+        this.drawnClaims.set(chunkKey(cx, cy), st);
+        // No tint over the artwork: ownership is shown by an outline around the whole city (only the
+        // edges that face land this city does not own are drawn, so multi-plot cities merge into one
+        // shape) plus one name chip per city. Fills are only used in the overview.
+        const bw = Math.max(2, Math.round((own ? 3 : 2) * this.dpr));
+        const inset = bw / 2 + 1;
+        const edges: [number, number, number, number][] = [];
+        if (!this.sameOwner(cx, cy - 1, claim.ownerId)) edges.push([x0, y0 + inset, x1, y0 + inset]);
+        if (!this.sameOwner(cx, cy + 1, claim.ownerId)) edges.push([x0, y1 - inset, x1, y1 - inset]);
+        if (!this.sameOwner(cx - 1, cy, claim.ownerId)) edges.push([x0 + inset, y0, x0 + inset, y1]);
+        if (!this.sameOwner(cx + 1, cy, claim.ownerId)) edges.push([x1 - inset, y0, x1 - inset, y1]);
+        if (edges.length) {
+          g.setLineDash(st.abandoned ? [Math.round(10 * this.dpr), Math.round(7 * this.dpr)] : []);
+          for (const [pass, style, lw] of [
+            [0, 'rgba(0,0,0,0.45)', bw + Math.max(2, Math.round(2 * this.dpr))],
+            [1, st.abandoned ? 'rgba(200,200,200,0.9)' : withAlpha(st.color, own ? 1 : 0.85), bw],
+          ] as [number, string, number][]) {
+            void pass;
+            g.strokeStyle = style;
+            g.lineWidth = lw;
+            g.beginPath();
+            for (const [ax, ay, bx, by] of edges) {
+              g.moveTo(ax, ay);
+              g.lineTo(bx, by);
             }
-            g.setLineDash([]);
+            g.stroke();
           }
-          if (!labelled.has(claim.ownerId) && x1 - x0 >= 90 * this.dpr) {
-            // one label per city: on the first (top-left-most) visible plot, in the visible part of it
-            // and out from under the toolbar / top bar, so partially scrolled plots stay identifiable
-            labelled.add(claim.ownerId);
-            g.font = labelFont;
-            g.textBaseline = 'top';
-            g.textAlign = 'left';
-            const tw = g.measureText(st.label).width;
-            const px = Math.round(6 * this.dpr),
-              py = Math.round(4 * this.dpr);
-            const insetL = Math.round(this.overlayInset.left * this.dpr),
-              insetT = Math.round(this.overlayInset.top * this.dpr);
-            const lx = x1 - insetL >= tw + 3 * px ? Math.max(x0, insetL) : Math.max(x0, 0);
-            const ly = y1 - insetT >= 40 * this.dpr ? Math.max(y0, insetT) : Math.max(y0, 0);
-            g.fillStyle = 'rgba(0,0,0,0.55)';
-            g.fillRect(lx + px, ly + py, tw + px, Math.round(16 * this.dpr));
-            g.fillStyle = st.abandoned ? '#b8b8b8' : st.color;
-            g.fillText(st.label, lx + px + px / 2, ly + py + Math.round(2 * this.dpr));
-          }
-        } else {
-          g.strokeStyle = 'rgba(255,255,255,0.08)';
-          g.lineWidth = Math.max(1, Math.round(this.dpr));
-          g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
+          g.setLineDash([]);
         }
+        if (!labelled.has(claim.ownerId) && x1 - x0 >= 90 * this.dpr) {
+          // one label per city: on the first (top-left-most) visible plot, in the visible part of it
+          // and out from under the toolbar / top bar, so partially scrolled plots stay identifiable
+          labelled.add(claim.ownerId);
+          g.font = labelFont;
+          g.textBaseline = 'top';
+          g.textAlign = 'left';
+          const tw = g.measureText(st.label).width;
+          const px = Math.round(6 * this.dpr),
+            py = Math.round(4 * this.dpr);
+          const insetL = Math.round(this.overlayInset.left * this.dpr),
+            insetT = Math.round(this.overlayInset.top * this.dpr);
+          const lx = x1 - insetL >= tw + 3 * px ? Math.max(x0, insetL) : Math.max(x0, 0);
+          const ly = y1 - insetT >= 40 * this.dpr ? Math.max(y0, insetT) : Math.max(y0, 0);
+          g.fillStyle = 'rgba(0,0,0,0.55)';
+          g.fillRect(lx + px, ly + py, tw + px, Math.round(16 * this.dpr));
+          g.fillStyle = st.abandoned ? '#b8b8b8' : st.color;
+          g.fillText(st.label, lx + px + px / 2, ly + py + Math.round(2 * this.dpr));
+        }
+      } else {
+        g.strokeStyle = 'rgba(255,255,255,0.08)';
+        g.lineWidth = Math.max(1, Math.round(this.dpr));
+        g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
       }
-    }
+    });
     // 3. world edge
     g.strokeStyle = 'rgba(255,255,255,0.25)';
     g.strokeRect(this.dx(0) + 0.5, this.dy(0) + 0.5, this.dx(WORLD_W) - this.dx(0) - 1, this.dy(WORLD_H) - this.dy(0) - 1);
@@ -1302,7 +1280,7 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // zones and buildings: red where they can't stand (water, something in the way, one per city, ...); roads, rails,
     // lines and the bulldozer keep the plain box, as they are dragged over what is there
-    if (ok && !LINE_TOOLS.has(tool.id) && this.canPlace?.(tool.id, h.x, h.y) === false) ok = false;
+    if (ok && !NO_PLACE_CHECK_TOOLS.has(tool.id) && this.canPlace?.(tool.id, h.x, h.y) === false) ok = false;
     const px0 = this.dx(x0),
       py0 = this.dy(y0),
       px1 = this.dx(x0 + fw),
