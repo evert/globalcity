@@ -182,29 +182,39 @@ function bootMoon(): {
   const w = bootWorld(path.join(dir, 'base.bin'), BASE_VERSION, { w: info.w, h: info.h });
   const save = path.join(saveDir, 'moon');
   fs.mkdirSync(save, { recursive: true });
-  const places = new Places();
-  places.load(path.join(dir, 'places.json'));
-  const players = new Players(w, places);
-  const persist = new Persist(w, players, save);
-  persist.loadState();
-  const chunks = persist.loadChunks();
-  const mapTiles = new MapTiles(w, `moon|${String(info.generatedAt ?? '')}`);
+  const moonPlaces = new Places();
+  moonPlaces.load(path.join(dir, 'places.json'));
+  const moonPlayers = new Players(w, moonPlaces);
+  const moonPersist = new Persist(w, moonPlayers, save);
+  moonPersist.loadState();
+  const chunks = moonPersist.loadChunks();
+  const moonMap = new MapTiles(w, `moon|${String(info.generatedAt ?? '')}`);
   const hz = path.join(dir, 'hazards.bin');
-  const history = new History(path.join(save, 'history.db'));
-  const simOptions: SimOptions = {
+  const moonHistory = new History(path.join(save, 'history.db'));
+  const moonOptions: SimOptions = {
     randomFires: !devHooks,
     hazards: fs.existsSync(hz) ? new Uint8Array(fs.readFileSync(hz)) : undefined,
     elevation: new Elevation(path.join(dir, 'elevation.bin'), w.W, w.H),
-    history,
+    history: moonHistory,
   };
-  const sim = new Sim(w, players, simOptions);
-  simOptions.shippingWater = sim.shipping.water;
-  const moonNet = new Net(w, players, sim, clientDist, root, { devHooks, dataDir: save, mapTiles, history, worldId: 'moon' });
-  persist.start();
+  const moonSim = new Sim(w, moonPlayers, moonOptions);
+  moonOptions.shippingWater = moonSim.shipping.water;
+  const moonNet = new Net(w, moonPlayers, moonSim, clientDist, root, { devHooks, dataDir: save, mapTiles: moonMap, history: moonHistory, worldId: 'moon' });
+  moonPersist.start();
   log(
-    `  Moon       ${w.W} x ${w.H} tiles (${path.relative(root, dir)}), ${players.players.size} mayor(s), ${chunks} saved chunk(s), ${config.moonBuild ? 'played (MOON_BUILD)' : 'to look at'} (${(performance.now() - t).toFixed(0)} ms)`,
+    `  Moon       ${w.W} x ${w.H} tiles (${path.relative(root, dir)}), ${moonPlayers.players.size} mayor(s), ${chunks} saved chunk(s), ${config.moonBuild ? 'played (MOON_BUILD)' : 'to look at'} (${(performance.now() - t).toFixed(0)} ms)`,
   );
-  return { world: w, players, persist, sim, net: moonNet, mapTiles, history, simOptions, places };
+  return {
+    world: w,
+    players: moonPlayers,
+    persist: moonPersist,
+    sim: moonSim,
+    net: moonNet,
+    mapTiles: moonMap,
+    history: moonHistory,
+    simOptions: moonOptions,
+    places: moonPlaces,
+  };
 }
 
 /**
