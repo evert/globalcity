@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "gen:moon": "tsx src/gen-moon.ts",
+    "gen:mars": "tsx src/gen-mars.ts",
     "gen:stars": "tsx src/gen-stars.ts"
   },
   "dependencies": {

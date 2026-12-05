@@ -264,6 +264,13 @@ const GROUND_NAMES: Record<Biome, string> = {
   [Biome.Regolith3]: 'Regolith',
   [Biome.Regolith4]: 'Highland regolith',
   [Biome.Regolith5]: 'Highland regolith',
+  [Biome.Rust0]: 'Basaltic sand',
+  [Biome.Rust1]: 'Dark sand',
+  [Biome.Rust2]: 'Regolith',
+  [Biome.Rust3]: 'Regolith',
+  [Biome.Rust4]: 'Dust',
+  [Biome.Rust5]: 'Dust',
+  [Biome.PolarCap]: 'Polar ice',
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;

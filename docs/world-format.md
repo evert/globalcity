@@ -55,6 +55,9 @@ the server at boot.
   default `data/world-moon`); absent for the Earth. The Moon's ground is its own six biomes, the shades of regolith
   9-14 (`shared/src/terrain.ts`). One server holds a game for each world it has (`shared/src/worlds.ts`); another
   world than the Earth is played while the server's `PLAY_WORLDS` names it, else only looked at.
+- `"mars"` for Mars (`npm run gen:mars -w tools`, `tools/src/gen-mars.ts`, written to `data/world-mars`, 8192 x 4096
+  tiles of about 2.6 km): its ground is six shades of rust 15-20 and the polar caps 21. Looked at unless `PLAY_WORLDS`
+  names it.
 - Anything else is for people: the generator records its sources and the layout, the fixture its named sites.
 
 ### base.bin
@@ -62,14 +65,15 @@ the server at boot.
 One byte per tile (`shared/src/terrain.ts`). It never changes after generation: the game builds its tiles from it at
 boot, and it decides each tile's look, whether water is frozen, and what grows back on rubble.
 
-| bits   | meaning                                                                                                                                            |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0-3    | biome: 0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow (ice sheet), 6 oceanic, 7 tropical, 8 mediterranean                             |
-| `0x20` | trees (land only)                                                                                                                                  |
-| `0x40` | frozen (water only): ice for half the year or more (with `ice.bin`, the game sets it to the current month's); ships can't cross it, no ports on it |
-| `0x80` | water                                                                                                                                              |
+| bits   | meaning                                                                                                                                              |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0-4    | biome: 0 temperate, 1 desert, 2 steppe, 3 tundra, 4 boreal, 5 snow (ice sheet), 6 oceanic, 7 tropical, 8 mediterranean; the Moon's 9-14; Mars' 15-21 |
+| `0x20` | trees (land only)                                                                                                                                    |
+| `0x40` | frozen (water only): ice for half the year or more (with `ice.bin`, the game sets it to the current month's); ships can't cross it, no ports on it   |
+| `0x80` | water                                                                                                                                                |
 
-Water tiles carry the biome of the land next to them, so their shores draw that ground.
+Water tiles carry the biome of the land next to them, so their shores draw that ground. The biome was bits 0-3 until
+Mars needed more than 16; bit 4 was always clear before, so older worlds read the same.
 
 ### ice.bin
 

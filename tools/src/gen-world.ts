@@ -790,7 +790,7 @@ async function main() {
         w: W,
         h: H,
         version: 2,
-        layout: `one byte per tile: bits 0-3 biome (${BIOME_NAMES.map((n, b) => `${b} ${n}`).join(', ')}), 0x20 trees, 0x40 frozen, 0x80 water`,
+        layout: `one byte per tile: bits 0-4 biome (${BIOME_NAMES.map((n, b) => `${b} ${n}`).join(', ')}), 0x20 trees, 0x40 frozen, 0x80 water`,
         generatedAt: new Date().toISOString(),
         elevation: 'elevation.bin: Int16 little-endian per tile, metres above sea level (negative below), ETOPO 2022 surface',
         ice: `ice.bin: Uint16 little-endian per ${ICE_BLOCK}x${ICE_BLOCK} tiles (row-major ${W / ICE_BLOCK}x${H / ICE_BLOCK}), bit m set = the water there is frozen in month m (0 = January): NSIDC monthly sea ice, lakes and rivers by climate`,
