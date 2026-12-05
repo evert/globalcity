@@ -25,7 +25,7 @@ blink = [{}, {}]              # lights that take turns (tower beacons)
 PAD = (80, 96)                # the launch mount: where the rocket's base centre goes
 
 # ---------- ground works: the crawlerway (two lanes of concrete, gravel between) from the VAB door to the pad
-CRAWL = [(19, 42), (19, 70), (46, 97), (62, 97)]   # (from the VAB's door, 12 px above the 8x8 drawing's top + 16)
+CRAWL = [(19, 31), (19, 70), (46, 97), (62, 97)]   # (from the VAB's door, up near the top)
 line(im, CRAWL, LIGHT, 9)
 line(im, CRAWL, SAND, 3)
 for (x, y) in CRAWL[1:3]: ellipse(im, x - 4, y - 4, x + 4, y + 4, LIGHT)
@@ -39,9 +39,9 @@ ROAD = MID
 rect(im, 50, 112, 53, 127, ROAD)
 rect(im, 40, 112, 66, 114, ROAD)
 for y in range(114, 127, 4): px(im, 51, y, LIGHT)
-rect(im, 2, 44, 4, 110, ROAD)                                          # service road up the west side
+rect(im, 2, 33, 4, 110, ROAD)                                          # service road up the west side
 rect(im, 2, 108, 40, 110, ROAD)
-rect(im, 2, 44, 13, 46, ROAD)
+rect(im, 2, 33, 13, 35, ROAD)
 
 # ---------- the pad: a raised concrete hardstand, flame trench running south and opening in the south wall
 MX, MY, MW, MD, MH = 62, 82, 34, 24, 4
@@ -192,7 +192,7 @@ for a, b in zip(CRAWL, CRAWL[1:]):
     for k in range(4, n, 8):
         x, y = a[0] + (b[0] - a[0]) * k // n, a[1] + (b[1] - a[1]) * k // n
         lit[(x + 5, y - 1)] = WARM
-for y in range(48, 108, 8): lit[(5, y)] = WARM
+for y in range(40, 108, 8): lit[(5, y)] = WARM
 for x in range(10, 40, 8): lit[(x, 111)] = WARM
 for y in range(118, 128, 6): lit[(54, y)] = WARM
 assert im.size == (N, N)
@@ -207,7 +207,7 @@ lit = {(x, y + DY): c for (x, y), c in lit.items()}
 blink = [{(x, y + DY): c for (x, y), c in b.items()} for b in blink]
 PAD = (PAD[0], PAD[1] + DY)
 # ---------- the vehicle assembly building (north-west), drawn in the 9x9 image so it can stand higher, its tall door on the south face, a low bay to the west
-VX, VY, VW, VD, VH = 30, 13, 30, 22, 25    # (in the 9x9 image: 12 px higher than the rest moved)
+VX, VY, VW, VD, VH = 30, 2, 30, 22, 25    # (in the 9x9 image, near its top edge: 23 px higher than the rest moved)
 prism(im, VX, VY, VW, VD, VH, roof=LIGHT, west=WHITE, south=MID, shadow=6, rivets=False)
 # panel ribs up the walls (they lean up-right with the walls)
 for u in range(2, VW - 1, 4):
@@ -235,7 +235,7 @@ ellipse(im, VX + 17, VY + 12, VX + 25, VY + 15, None, WHITE)
 px(im, VX + 19, VY + 11, WHITE); px(im, VX + 23, VY + 15, WHITE); px(im, VX + 21, VY + 13, RED)
 px(im, VX + VW - 2, VY + 1, RED); blink[1][(VX + VW - 2, VY + 1)] = BEACON
 # the low bay hall against its west side (drawn after: it stands in front)
-LX, LY, LW, LD, LH = 15, 31, 11, 12, 8
+LX, LY, LW, LD, LH = 15, 20, 11, 12, 8
 prism(im, LX, LY, LW, LD, LH, roof=MID, west=LIGHT, south=DARK, shadow=3, rivets=False)
 for u in range(2, LW - 1, 3):
     p = south_px(LX, LY, LW, LD - 1, LH, 1, u, 3); px(im, *p, LIGHT); lit[p] = WINDOW
@@ -254,7 +254,8 @@ line(im, [(cx - 12, cy + 4), (cx - 6, cy + 4)], BLUE); line(im, [(cx + 4, cy - 6
 # a jetty for the recovery boats, and trees round the new ground
 rect(im, cx - 2, cy + ry, cx, cy + ry + 6, LIGHT); line(im, [(cx - 2, cy + ry + 6), (cx, cy + ry + 6)], DARK)
 for (x, y) in [p for t in [(4, 2), (14, 4), (24, 2), (36, 4), (48, 2), (58, 6), (68, 2), (82, 4), (92, 2), (96, 40), (140, 44), (134, 52),
-               (140, 64), (140, 80), (140, 96), (136, 112), (140, 128), (130, 140), (88, 46)] for p in grove(*t)]:
+               (140, 64), (140, 80), (140, 96), (136, 112), (140, 128), (130, 140), (88, 46),
+                             (7, 52), (27, 54), (33, 62)] for p in grove(*t)]:
     if room(im, x, y):
         tree(im, x + 1, y + 1, big=True)
 assert im.size == (N9, N9)
