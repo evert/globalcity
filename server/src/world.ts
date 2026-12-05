@@ -9,8 +9,6 @@ import {
   WORLD_W,
   WORLD_H,
   CHUNK,
-  CHUNKS_X,
-  CHUNKS_Y,
   MIN_LAND_TILES_TO_CLAIM,
   RIVER,
   DIRT,
@@ -28,6 +26,7 @@ import {
   isZoneTile,
   isHouse,
   BASE_WATER,
+  BASE_VERSION,
   BASE_TREES,
   BASE_FROZEN,
   ICE_BLOCK,
@@ -39,26 +38,27 @@ import {
 } from '@globalcity/shared';
 import { log, warn, timed } from './util.ts';
 
-/** Chunk index = cy * CHUNKS_X + cx; used as a compact Map/Set key everywhere on the server. */
+/** Chunk index = cy * world.CX + cx (World.ci); used as a compact Map/Set key everywhere on the server. */
 export type ChunkIndex = number;
-export const chunkIndex = (cx: number, cy: number): ChunkIndex => cy * CHUNKS_X + cx;
-export const chunkCoords = (ci: ChunkIndex): { cx: number; cy: number } => ({ cx: ci % CHUNKS_X, cy: Math.floor(ci / CHUNKS_X) });
-export const validChunk = (cx: number, cy: number): boolean =>
-  Number.isInteger(cx) && Number.isInteger(cy) && cx >= 0 && cy >= 0 && cx < CHUNKS_X && cy < CHUNKS_Y;
 const zoneLike = (v: number): boolean => isZoneTile(v) || isHouse(v);
 
 export class World {
-  readonly tiles = new Uint32Array(WORLD_W * WORLD_H);
+  /** Its size: tiles across and down, and chunks (the configured world's, the Earth's, unless given). */
+  readonly W: number;
+  readonly H: number;
+  readonly CX: number;
+  readonly CY: number;
+  readonly tiles: Uint32Array;
   /** The generated landscape (base.bin, see shared/terrain.ts): biome, forest, water, frozen. Never changes, but
    *  for the frozen bit of water with seasonal ice (iceMonths): that one is this month's (applyIceMonth). */
-  base: Uint8Array = new Uint8Array(WORLD_W * WORLD_H);
+  base: Uint8Array;
   /** Seasonal ice (ice.bin): a 12-month frozen mask per ICE_BLOCK x ICE_BLOCK tiles, or null (the frozen bit then
    *  stays as generated: ice for half the year or more). */
   iceMonths: Uint16Array | null = null;
   /** the month (0 = January) the water's frozen bits are for; -1 before applyIceMonth */
   iceMonth = -1;
   /** custom-building layer (non-square buildings drawn as images) */
-  readonly buildings = new Buildings();
+  readonly buildings: Buildings;
   /** Chunks modified since the last save (only ever-edited chunks get a file). */
   readonly dirty = new Set<ChunkIndex>();
   /** Chunks changed since the zoomed-out map (MapTiles) last caught up. */
@@ -72,20 +72,46 @@ export class World {
   /** The untouched landscape of every chunk that has been built on, copied just before its first change
    *  (so rubble can grow back into what was there). Rebuilt each boot from the base map. */
   readonly pristine = new Map<ChunkIndex, Uint32Array>();
-  private landCache = new Int32Array(CHUNKS_X * CHUNKS_Y).fill(-1);
+  private landCache: Int32Array;
+
+  constructor(w = WORLD_W, h = WORLD_H) {
+    this.W = w;
+    this.H = h;
+    this.buildings = new Buildings(w);
+    this.CX = w / CHUNK;
+    this.CY = h / CHUNK;
+    this.tiles = new Uint32Array(w * h);
+    this.base = new Uint8Array(w * h);
+    this.landCache = new Int32Array(this.CX * this.CY).fill(-1);
+  }
+
+  /** Is (cx, cy) a chunk of this world? */
+  validChunk(cx: number, cy: number): boolean {
+    return Number.isInteger(cx) && Number.isInteger(cy) && cx >= 0 && cy >= 0 && cx < this.CX && cy < this.CY;
+  }
+
+  /** A chunk index's chunk in this world (ci). */
+  coords(ci: ChunkIndex): { cx: number; cy: number } {
+    return { cx: ci % this.CX, cy: Math.floor(ci / this.CX) };
+  }
+
+  /** A chunk's index in this world. */
+  ci(cx: number, cy: number): ChunkIndex {
+    return cy * this.CX + cx;
+  }
 
   get(x: number, y: number): number {
-    return this.tiles[y * WORLD_W + x];
+    return this.tiles[y * this.W + x];
   }
 
   /** Any rail tile within 3 tiles of (x,y)? (A 3x3 zone touching rail has track within 3 of each of its tiles.) */
   private railAround(x: number, y: number): boolean {
     for (let dy = -3; dy <= 3; dy++) {
       const yy = y + dy;
-      if (yy < 0 || yy >= WORLD_H) continue;
+      if (yy < 0 || yy >= this.H) continue;
       for (let dx = -3; dx <= 3; dx++) {
         const xx = x + dx;
-        if (xx >= 0 && xx < WORLD_W && isRail(this.tiles[yy * WORLD_W + xx])) return true;
+        if (xx >= 0 && xx < this.W && isRail(this.tiles[yy * this.W + xx])) return true;
       }
     }
     return false;
@@ -93,19 +119,19 @@ export class World {
 
   /** Set a tile (kind + flags); marks the chunk dirty and queues the change for broadcast. No-op if unchanged. */
   set(x: number, y: number, v: number): void {
-    const i = y * WORLD_W + x;
+    const i = y * this.W + x;
     v = withoutLook(v);
     const old = this.tiles[i];
     if (old === v) return;
     const cx = Math.floor(x / CHUNK),
       cy = Math.floor(y / CHUNK);
-    if (!this.pristine.has(chunkIndex(cx, cy))) this.pristine.set(chunkIndex(cx, cy), this.chunkView(cx, cy));
+    if (!this.pristine.has(this.ci(cx, cy))) this.pristine.set(this.ci(cx, cy), this.chunkView(cx, cy));
     this.tiles[i] = v;
     if (this.trees >= 0 && isTree(old) !== isTree(v)) this.trees += isTree(v) ? 1 : -1;
     // Rail networks only care about rail tiles and the zones that touch them: a zone/house change only
     // dirties them when there is track next to it (zone growth elsewhere happens every tick).
     if (isRail(old) !== isRail(v) || (zoneLike(old) !== zoneLike(v) && this.railAround(x, y))) this.railDirty = true;
-    const ci = chunkIndex(cx, cy);
+    const ci = this.ci(cx, cy);
     this.dirty.add(ci);
     this.mapDirty.add(ci);
     let arr = this.pending.get(ci);
@@ -125,9 +151,10 @@ export class World {
   resetToBoot(): number {
     const n = this.pristine.size;
     for (const [ci, view] of this.pristine) {
-      const { cx, cy } = chunkCoords(ci);
-      const base = cy * CHUNK * WORLD_W + cx * CHUNK;
-      for (let dy = 0; dy < CHUNK; dy++) this.tiles.set(view.subarray(dy * CHUNK, dy * CHUNK + CHUNK), base + dy * WORLD_W);
+      const cx = ci % this.CX,
+        cy = Math.floor(ci / this.CX);
+      const base = cy * CHUNK * this.W + cx * CHUNK;
+      for (let dy = 0; dy < CHUNK; dy++) this.tiles.set(view.subarray(dy * CHUNK, dy * CHUNK + CHUNK), base + dy * this.W);
       this.landCache[ci] = -1;
       this.mapDirty.add(ci);
     }
@@ -157,9 +184,9 @@ export class World {
   /** Copy of a chunk's tiles, row-major CHUNK*CHUNK, for sending/saving. */
   chunkView(cx: number, cy: number): Uint32Array {
     const out = new Uint32Array(CHUNK * CHUNK);
-    const base = cy * CHUNK * WORLD_W + cx * CHUNK;
+    const base = cy * CHUNK * this.W + cx * CHUNK;
     for (let dy = 0; dy < CHUNK; dy++) {
-      out.set(this.tiles.subarray(base + dy * WORLD_W, base + dy * WORLD_W + CHUNK), dy * CHUNK);
+      out.set(this.tiles.subarray(base + dy * this.W, base + dy * this.W + CHUNK), dy * CHUNK);
     }
     return out;
   }
@@ -168,7 +195,7 @@ export class World {
   loadIce(file: string): boolean {
     if (!fs.existsSync(file)) return false;
     const buf = fs.readFileSync(file);
-    const n = (WORLD_W / ICE_BLOCK) * (WORLD_H / ICE_BLOCK);
+    const n = (this.W / ICE_BLOCK) * (this.H / ICE_BLOCK);
     if (buf.length !== n * 2) throw new Error(`${file} has ${buf.length} bytes, expected ${n * 2} (a Uint16 per ${ICE_BLOCK}x${ICE_BLOCK} tiles)`);
     this.iceMonths = new Uint16Array(n);
     for (let i = 0; i < n; i++) this.iceMonths[i] = buf.readUInt16LE(i * 2);
@@ -186,13 +213,13 @@ export class World {
     this.iceMonth = m;
     if (!ice) return touched;
     const b = this.base,
-      BW = WORLD_W / ICE_BLOCK;
+      BW = this.W / ICE_BLOCK;
     const changed: number[] = [];
-    for (let by = 0; by < WORLD_H / ICE_BLOCK; by++)
+    for (let by = 0; by < this.H / ICE_BLOCK; by++)
       for (let bx = 0; bx < BW; bx++) {
         const want = ((ice[by * BW + bx] >> m) & 1) === 1;
         for (let dy = 0; dy < ICE_BLOCK; dy++) {
-          const row = (by * ICE_BLOCK + dy) * WORLD_W + bx * ICE_BLOCK;
+          const row = (by * ICE_BLOCK + dy) * this.W + bx * ICE_BLOCK;
           for (let dx = 0; dx < ICE_BLOCK; dx++) {
             const i = row + dx;
             if (!(b[i] & BASE_WATER) || ((b[i] & BASE_FROZEN) !== 0) === want) continue;
@@ -202,11 +229,11 @@ export class World {
         }
       }
     for (const i of changed) {
-      const x = i % WORLD_W,
-        y = (i - x) / WORLD_W;
+      const x = i % this.W,
+        y = (i - x) / this.W;
       // its chunk, and a neighbour's whose ring it is in
-      for (let yy = Math.max(0, y - 1); yy <= Math.min(WORLD_H - 1, y + 1); yy++)
-        for (let xx = Math.max(0, x - 1); xx <= Math.min(WORLD_W - 1, x + 1); xx++) touched.add(chunkIndex(Math.floor(xx / CHUNK), Math.floor(yy / CHUNK)));
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(this.H - 1, y + 1); yy++)
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(this.W - 1, x + 1); xx++) touched.add(this.ci(Math.floor(xx / CHUNK), Math.floor(yy / CHUNK)));
     }
     return touched;
   }
@@ -214,20 +241,20 @@ export class World {
   /** Water here is frozen (this month, with seasonal ice; otherwise ice for at least half of the year): ships can't
    *  cross it and it isn't open water for ports or offshore wind. */
   frozen(x: number, y: number): boolean {
-    return baseIsFrozen(this.base[y * WORLD_W + x]);
+    return baseIsFrozen(this.base[y * this.W + x]);
   }
 
   /** Overlay saved chunk data without marking dirty or broadcasting (boot only). */
   loadChunk(cx: number, cy: number, data: Uint32Array): void {
-    if (!this.pristine.has(chunkIndex(cx, cy))) this.pristine.set(chunkIndex(cx, cy), this.chunkView(cx, cy));
-    const base = cy * CHUNK * WORLD_W + cx * CHUNK;
+    if (!this.pristine.has(this.ci(cx, cy))) this.pristine.set(this.ci(cx, cy), this.chunkView(cx, cy));
+    const base = cy * CHUNK * this.W + cx * CHUNK;
     for (let dy = 0; dy < CHUNK; dy++) {
-      this.tiles.set(data.subarray(dy * CHUNK, dy * CHUNK + CHUNK), base + dy * WORLD_W);
+      this.tiles.set(data.subarray(dy * CHUNK, dy * CHUNK + CHUNK), base + dy * this.W);
     }
     for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++)
-      for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) this.tiles[y * WORLD_W + x] = withoutLook(this.tiles[y * WORLD_W + x]); // (old saves' look bits)
-    this.landCache[chunkIndex(cx, cy)] = -1;
-    this.loaded.add(chunkIndex(cx, cy));
+      for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) this.tiles[y * this.W + x] = withoutLook(this.tiles[y * this.W + x]); // (old saves' look bits)
+    this.landCache[this.ci(cx, cy)] = -1;
+    this.loaded.add(this.ci(cx, cy));
     this.trees = -1;
   }
 
@@ -237,10 +264,10 @@ export class World {
     const w = ringWidth(CHUNK),
       out = new Uint8Array(w * w);
     for (let dy = -1; dy <= CHUNK; dy++) {
-      const y = Math.min(WORLD_H - 1, Math.max(0, cy * CHUNK + dy));
+      const y = Math.min(this.H - 1, Math.max(0, cy * CHUNK + dy));
       for (let dx = -1; dx <= CHUNK; dx++) {
-        const x = Math.min(WORLD_W - 1, Math.max(0, cx * CHUNK + dx));
-        out[(dy + 1) * w + dx + 1] = this.base[y * WORLD_W + x];
+        const x = Math.min(this.W - 1, Math.max(0, cx * CHUNK + dx));
+        out[(dy + 1) * w + dx + 1] = this.base[y * this.W + x];
       }
     }
     return out;
@@ -248,14 +275,14 @@ export class World {
 
   /** Number of non-water tiles in a chunk (lazily cached). */
   landCount(cx: number, cy: number): number {
-    const ci = chunkIndex(cx, cy);
+    const ci = this.ci(cx, cy);
     let n = this.landCache[ci];
     if (n >= 0) return n;
     n = 0;
-    const base = cy * CHUNK * WORLD_W + cx * CHUNK;
+    const base = cy * CHUNK * this.W + cx * CHUNK;
     const t = this.tiles;
     for (let dy = 0; dy < CHUNK; dy++) {
-      const row = base + dy * WORLD_W;
+      const row = base + dy * this.W;
       for (let dx = 0; dx < CHUNK; dx++) {
         const id = t[row + dx] & LOMASK;
         if (id < WATER_LOW || id > WATER_HIGH) n++;
@@ -275,11 +302,10 @@ export class World {
 // Boot: base.bin -> tiles, then Micropolis-style shoreline and tree smoothing.
 // ---------------------------------------------------------------------------
 
-export function loadBaseOrFallback(file: string, version = BASE_VERSION): Uint8Array {
+export function loadBaseOrFallback(file: string, version = BASE_VERSION, w = WORLD_W, h = WORLD_H): Uint8Array {
   if (fs.existsSync(file)) {
     const buf = fs.readFileSync(file);
-    if (buf.length !== WORLD_W * WORLD_H)
-      throw new Error(`${file} has ${buf.length} bytes, expected ${WORLD_W * WORLD_H}: regenerate it with \`npm run gen:world\``);
+    if (buf.length !== w * h) throw new Error(`${file} has ${buf.length} bytes, expected ${w * h}: regenerate it with \`npm run gen:world\``);
     log(`Loaded base world ${file} (${(buf.length / 1e6).toFixed(1)} MB)`);
     const base = new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
     if (version === 1) {
@@ -291,16 +317,16 @@ export function loadBaseOrFallback(file: string, version = BASE_VERSION): Uint8A
   } else {
     warn(`${file} not found. Run \`npm run gen:world\` to build the Earth map. Using a tiny deterministic noise world for now.`);
   }
-  return timed('Generated fallback noise world', generateFallbackBase);
+  return timed('Generated fallback noise world', () => generateFallbackBase(w, h));
 }
 
 /** Deterministic value-noise world so the server runs standalone without data/world/base.bin. */
-export function generateFallbackBase(): Uint8Array {
-  const out = new Uint8Array(WORLD_W * WORLD_H);
+export function generateFallbackBase(w = WORLD_W, h = WORLD_H): Uint8Array {
+  const out = new Uint8Array(w * h);
   const hash = (ix: number, iy: number, seed: number): number => {
-    let h = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    let v = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+    v = Math.imul(v ^ (v >>> 13), 1274126177);
+    return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
   };
   const smooth = (t: number): number => t * t * (3 - 2 * t);
   const noise = (x: number, y: number, cell: number, seed: number): number => {
@@ -316,10 +342,10 @@ export function generateFallbackBase(): Uint8Array {
       d = hash(ix + 1, iy + 1, seed);
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
   };
-  for (let y = 0; y < WORLD_H; y++) {
-    const polar = Math.abs(y / WORLD_H - 0.5) * 2; // 0 equator .. 1 poles
-    for (let x = 0; x < WORLD_W; x++) {
-      const i = y * WORLD_W + x;
+  for (let y = 0; y < h; y++) {
+    const polar = Math.abs(y / h - 0.5) * 2; // 0 equator .. 1 poles
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
       const n = noise(x, y, 96, 1) * 0.6 + noise(x, y, 24, 2) * 0.3 + noise(x, y, 6, 3) * 0.1;
       const biome = polar > 0.85 ? Biome.Snow : polar > 0.7 ? Biome.Boreal : Biome.Temperate;
       if (n + (polar > 0.9 ? 0.2 : 0) <= 0.52) {
@@ -351,8 +377,8 @@ export function buildFromBase(world: World, base: Uint8Array): void {
  */
 export function smoothRivers(world: World): void {
   const t = world.tiles;
-  const W = WORLD_W,
-    H = WORLD_H;
+  const W = world.W,
+    H = world.H;
   const isWaterV = (v: number): boolean => {
     const id = v & LOMASK;
     return id >= WATER_LOW && id <= WATER_HIGH;
@@ -381,8 +407,8 @@ export function smoothRivers(world: World): void {
  */
 export function smoothTrees(world: World): void {
   const t = world.tiles;
-  const W = WORLD_W,
-    H = WORLD_H;
+  const W = world.W,
+    H = world.H;
   const isTreeV = (v: number): boolean => {
     const id = v & LOMASK;
     return id >= WOODS_LOW && id <= WOODS_HIGH;
@@ -408,12 +434,13 @@ export function smoothTrees(world: World): void {
   }
 }
 
-/** The base.bin layout this server reads (base.json "version"; a world without one is version 1, converted on load). */
-export const BASE_VERSION = 2;
+/** The base.bin layout this server reads (shared/src/terrain.ts). */
+export { BASE_VERSION };
 
-export function bootWorld(baseFile: string, version = BASE_VERSION): World {
-  const world = new World();
-  const base = loadBaseOrFallback(baseFile, version);
+/** Load a world from its base.bin: the configured world (the Earth) unless another size is given. */
+export function bootWorld(baseFile: string, version = BASE_VERSION, size?: { w: number; h: number }): World {
+  const world = new World(size?.w, size?.h);
+  const base = loadBaseOrFallback(baseFile, version, world.W, world.H);
   timed('Base -> tiles', () => buildFromBase(world, base));
   timed('Shoreline smoothing', () => smoothRivers(world));
   timed('Tree smoothing', () => smoothTrees(world));

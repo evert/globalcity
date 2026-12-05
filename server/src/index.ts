@@ -1,10 +1,14 @@
-// GlobalCity server entry point: boots the world, loads saves, starts networking and the sim clock.
+// GlobalCity server entry point: boots a game for every world (game.ts, worlds.ts), loads their saves, starts
+// networking and the sim clock.
 //
 // Environment:
 //   PORT       listen port (default 8787)          HOST      bind address (default 0.0.0.0)
-//   DATA_DIR   save directory, relative to the repo root (default data/save)
-//   WORLD_DIR  the world to play on (docs/world-format.md), relative to the repo root (default the generated
+//   DATA_DIR   save directory, relative to the repo root (default data/save); another world's save is in DATA_DIR/<id>
+//   WORLD_DIR  the Earth to play on (docs/world-format.md), relative to the repo root (default the generated
 //              Earth, data/world-16384x8192); its base.json gives the size
+//   <ID>_DIR   another world (worlds.ts), e.g. MOON_DIR (tools/src/gen-moon.ts; default data/world-moon): a game of its
+//              own beside the Earth's, played while PLAY_WORLDS names it (config.ts), else only looked at from the
+//              globe; without its landscape the server goes without that world
 //   TICK_MS    simulation step length in ms (default TICK_MS from shared; shorten for tests)
 //   STEPS_PER_MONTH  simulation steps per game month (default STEPS_PER_MONTH from shared; tests use 1)
 //   DEV_HOOKS  "1" enables dev-only hooks: the {t:'devIgnite',x,y} socket message starts a fire,
@@ -27,52 +31,33 @@ import './env.ts'; // first: the .env file, before any module reads the settings
 import { loadSettings } from './settings.ts';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  TICK_MS,
-  DEFAULT_PORT,
-  WORLD_W,
-  WORLD_H,
-  CHUNKS_X,
-  CHUNKS_Y,
-  STEPS_PER_MONTH,
-  EARTH_W,
-  EARTH_H,
-  configureWorld,
-  BUDGET_YEARS_SENT,
-} from '@globalcity/shared';
-import { bootWorld, BASE_VERSION } from './world.ts';
-import { Players, seasonMonth } from './players.ts';
-import { Places } from './places.ts';
-import { Persist } from './persist.ts';
-import { Sim, type SimOptions } from './sim.ts';
-import { Net } from './net.ts';
-import { MapTiles } from './maptiles.ts';
-import { Elevation } from './elevation.ts';
-import fs from 'node:fs';
+import { TICK_MS, DEFAULT_PORT, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld, WORLD_IDS, type WorldId } from '@globalcity/shared';
+import { OLD_EARTH_SAVE } from './persist.ts';
+import { Game, hasWorld, readWorldInfo } from './game.ts';
 import { Notify } from './notify.ts';
-import { History } from './history.ts';
 import { Weather } from './weather.ts';
-import { log, warn, timed } from './util.ts';
-import { config, resetConfig } from './config.ts';
+import { log, warn } from './util.ts';
+import { config, resetConfig, canPlay } from './config.ts';
+import { checkLandscape, generateLater, generateNow, generateWorlds } from './generate.ts';
 
 const TILE_FLUSH_MS = 100;
 /** How often the zoomed-out map catches up with what was built. */
 const MAP_REFRESH_MS = 10_000;
 
 const root = path.resolve(import.meta.dirname, '../..');
-const worldDir = path.resolve(root, process.env.WORLD_DIR || `data/world-${EARTH_W}x${EARTH_H}`);
-/** The world's description (base.json): its size, and generatedAt, which identifies it. */
-const worldInfo = ((): { w?: unknown; h?: unknown; version?: unknown; generatedAt?: unknown } => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(worldDir, 'base.json'), 'utf8'));
-  } catch {
-    return {};
-  }
-})();
-// before anything that depends on the world's size is built
-configureWorld(typeof worldInfo.w === 'number' ? worldInfo.w : EARTH_W, typeof worldInfo.h === 'number' ? worldInfo.h : EARTH_H);
-const baseFile = path.join(worldDir, 'base.bin');
-const placesFile = path.join(worldDir, 'places.json');
+/** Where a world's generated landscape is: WORLD_DIR for the Earth, <ID>_DIR (MOON_DIR, ...) for another. */
+const worldDirOf = (id: WorldId): string =>
+  path.resolve(
+    root,
+    id === 'earth' ? process.env.WORLD_DIR || `data/world-${EARTH_W}x${EARTH_H}` : process.env[`${id.toUpperCase()}_DIR`] || `data/world-${id}`,
+  );
+const earthDir = worldDirOf('earth');
+// no Earth yet: make it before anything else (the game can't start without it; minutes, on the first start only)
+if (!hasWorld(earthDir) && generateWorlds() && !generateNow('earth', earthDir, root))
+  warn('No Earth: playing on a small noise world instead (see docs/world-format.md to generate it)');
+// before anything that depends on the Earth's size is built (the shared helpers' default size)
+const earthInfo = readWorldInfo(earthDir);
+configureWorld(typeof earthInfo.w === 'number' ? earthInfo.w : EARTH_W, typeof earthInfo.h === 'number' ? earthInfo.h : EARTH_H);
 const saveDir = path.resolve(root, process.env.DATA_DIR || 'data/save');
 loadSettings(saveDir);
 const clientDist = path.join(root, 'client/dist');
@@ -82,99 +67,75 @@ const tickMs = Number(process.env.TICK_MS) || TICK_MS;
 const devHooks = process.env.DEV_HOOKS === '1';
 
 const t0 = performance.now();
-// a base.json without a version is a version 1 world (the `main` branch's): bootWorld converts it
-const world = bootWorld(
-  baseFile,
-  typeof worldInfo.version === 'number' ? worldInfo.version : fs.existsSync(path.join(worldDir, 'base.json')) ? 1 : BASE_VERSION,
-);
-const places = new Places();
-places.load(placesFile);
-let players = new Players(world, places);
-let persist = new Persist(world, players, saveDir);
-const hadState = persist.loadState();
-const chunksLoaded = timed('Overlay saved chunks', () => persist.loadChunks());
-log(
-  `State: ${hadState ? `${players.players.size} players, ${players.claims.size} claims` : 'fresh'}; ${chunksLoaded} saved chunk(s); clock ${players.time.year}-${String(players.time.month + 1).padStart(2, '0')}`,
-);
-
-// seasonal ice (ice.bin): the water freezes and thaws with the real month (or SEASON_MONTH)
-if (world.loadIce(path.join(worldDir, 'ice.bin'))) {
-  const n = timed('Seasonal ice', () => world.applyIceMonth(seasonMonth()).size);
-  log(`Seasonal ice: month ${seasonMonth() + 1}, ${n} chunk(s) differ from the generated ice`);
-} else warn(`${path.join(worldDir, 'ice.bin')} not found: the ice stays as generated all year (regenerate the world)`);
-/** Names the landscape for the map images: the generated world, and the month of its ice. */
-const mapWorldId = (): string =>
-  (worldInfo.generatedAt !== undefined ? String(worldInfo.generatedAt) : 'fallback') + (world.iceMonths ? `|ice${world.iceMonth + 1}` : '');
-const mapTiles = timed('Map tiles', () => new MapTiles(world, mapWorldId()));
-// which disasters can strike where (a byte per chunk) and the elevation of every tile, from the world generator
-const hazards = (() => {
-  const f = path.join(worldDir, 'hazards.bin');
-  if (!fs.existsSync(f)) {
-    warn(`${f} not found: no natural disasters (regenerate the world)`);
-    return undefined;
-  }
-  const h = new Uint8Array(fs.readFileSync(f));
-  if (h.length !== CHUNKS_X * CHUNKS_Y) throw new Error(`${f} has ${h.length} bytes, expected ${CHUNKS_X * CHUNKS_Y} (a byte per chunk)`);
-  return h;
-})();
-const elevation = new Elevation(path.join(worldDir, 'elevation.bin'));
-// the real weather: fetched unless WEATHER=off (tests); test servers can still set one with devWeather
+// the real weather (the Earth's): fetched unless WEATHER=off (tests); test servers can still set one with devWeather
 const weather = new Weather();
 if (process.env.WEATHER !== 'off') weather.start();
-// every city's months, for the graphs (history.db beside the save's state.json)
-const history = new History(path.join(saveDir, 'history.db'));
-const simOptions: SimOptions = { randomFires: !devHooks, hazards, elevation, weather, history };
-// the books a save still holds (from before history.db) go there; the save keeps the last few years
-const carried = history.importBudgets(players.players.values(), BUDGET_YEARS_SENT);
-if (carried) {
-  log(`history: ${carried} year(s) of city budgets carried over to history.db`);
-  players.dirty = true;
-}
-let sim = new Sim(world, players, simOptions);
-simOptions.shippingWater = sim.shipping.water;
 const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(path.dirname(saveDir), 'notify.db')), devHooks);
-notify.identify = (id, token) => players.verify(id, token)?.id ?? null; // `players` as it is then (devReset replaces it)
-const net = new Net(world, players, sim, clientDist, root, {
-  devHooks,
-  dataDir: saveDir,
-  mapTiles,
-  notify,
-  weather,
-  history,
-  devReset: devHooks ? devReset : undefined,
-});
+
+/** A game for every world there is a landscape for: the Earth (always; the front, a fallback world without one) first. */
+const games: Game[] = [];
+/** World `id`'s game, from its generated landscape (and its save, which must be of that landscape). */
+function bootGame(id: WorldId): Game {
+  const dir = worldDirOf(id);
+  const front = id === 'earth';
+  const t = performance.now();
+  const info = readWorldInfo(dir);
+  const gameSave = front ? saveDir : path.join(saveDir, id);
+  checkLandscape(id, dir, gameSave);
+  const game = new Game({
+    id,
+    worldDir: dir,
+    saveDir: gameSave,
+    // the Earth's saves from before the world.txt stamp are of the old Earth; another world's of itself
+    unstamped: front ? OLD_EARTH_SAVE : `${String(info.w)}x${String(info.h)}`,
+    clientDist,
+    root,
+    devHooks,
+    ...(front ? { front, ice: true, weather, notify, devReset: devHooks ? devReset : undefined } : {}),
+  });
+  log(`${id}: booted in ${(performance.now() - t).toFixed(0)} ms`);
+  return game;
+}
+/** Worlds still being generated (in the background): each joins the running server when it's made. */
+const generating: WorldId[] = [];
+for (const id of WORLD_IDS) {
+  const dir = worldDirOf(id);
+  if (id !== 'earth' && !hasWorld(dir)) {
+    if (generateWorlds()) generating.push(id);
+    else log(`No ${id} (${path.relative(root, dir)}: generate it, see docs/world-format.md)`);
+    continue;
+  }
+  games.push(bootGame(id));
+}
+const earth = games[0];
+notify.identify = (id, token) => earth.players.verify(id, token)?.id ?? null; // (the players as they are then: devReset replaces them)
+for (const g of games.slice(1)) {
+  earth.net.addGame(g.id, g.net);
+  g.net.start();
+}
 
 /**
- * devReset (DEV_HOOKS only, for the tests): everything back to how this server booted on an empty save, keeping
- * the generated world in memory: built chunks restored, custom buildings gone, the save deleted, settings back to
- * the environment's, no notification sign-ups, and new players (so the clock starts over) and a new sim (no
- * fires, disasters, rail networks, ports or airports). Net resets its own part and closes every other socket.
- * Refused on a server that booted from a save, so a dev server's city can't be wiped by a stray message.
+ * devReset (DEV_HOOKS only, for the tests): every game back to how this server booted on an empty save (Game.reset),
+ * the settings back to the environment's, no weather override and no notification sign-ups. Refused on a server
+ * where any world booted from a save, so a dev server's cities can't be wiped by a stray message.
  */
-function devReset(): { players: Players; sim: Sim } | string {
-  if (hadState || chunksLoaded > 0) return 'this server booted from a save; devReset only resets servers that started on an empty one';
-  persist.stop();
-  const chunks = world.resetToBoot();
-  persist.wipe();
+function devReset(): string | null {
+  const saved = games.filter((g) => g.hadSave).map((g) => g.id);
+  if (saved.length) return `this server booted from a save (${saved.join(', ')}); devReset only resets servers that started on an empty one`;
+  for (const g of games) log(`devReset: ${g.id}: ${g.reset()} chunk(s) restored`);
   resetConfig();
   weather.override = null;
   notify.resetForTests();
-  history.clear();
-  players = new Players(world, places);
-  persist = new Persist(world, players, saveDir);
-  sim = new Sim(world, players, simOptions);
-  persist.start();
-  log(`devReset: ${chunks} chunk(s) restored`);
-  return { players, sim };
+  return null;
 }
 try {
-  await net.listen(port, host);
+  await earth.net.listen(port, host);
 } catch (e) {
   const err = e as NodeJS.ErrnoException;
   warn(err.code === 'EADDRINUSE' ? `Port ${port} is already in use (another server running? set PORT=...)` : `Could not listen on ${port}: ${err.message}`);
   process.exit(1);
 }
-persist.start();
+for (const g of games) g.start();
 
 /** Tick times, logged every TICK_LOG_EVERY ticks (average and slowest), so a long-running server shows its load. */
 const TICK_LOG_EVERY = 60;
@@ -183,15 +144,10 @@ let tickSum = 0,
   tickN = 0;
 const tickTimer = setInterval(() => {
   const t = performance.now();
-  try {
-    const result = sim.tick();
-    net.afterTick(result);
-    if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
-  } catch (e) {
-    warn(`Tick #${sim.tickCount} failed:`, e); // logged, and the next tick tries again: the server keeps running
-  }
+  // each world's tick on its own: a failing one is logged, the others go on, and the next tick tries again
+  for (const g of games) g.tick();
   const dt = performance.now() - t;
-  if (dt > tickMs / 2) warn(`Slow tick #${sim.tickCount}: ${dt.toFixed(0)} ms`);
+  if (dt > tickMs / 2) warn(`Slow tick #${earth.sim.tickCount}: ${dt.toFixed(0)} ms`);
   tickSum += dt;
   tickMax = Math.max(tickMax, dt);
   if (++tickN >= TICK_LOG_EVERY) {
@@ -199,19 +155,12 @@ const tickTimer = setInterval(() => {
     tickSum = tickMax = tickN = 0;
   }
 }, tickMs);
-const flushTimer = setInterval(() => net.flushTiles(), TILE_FLUSH_MS);
-// oxlint-disable-next-line no-unused-vars -- never cleared in shutdown(), unlike the other timers (left as is in the oxc PR)
-const mapTimer = setInterval(() => mapTiles.refresh(), MAP_REFRESH_MS);
-
-/** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
-function newIceMonth(): void {
-  const t = performance.now();
-  const chunks = world.applyIceMonth(seasonMonth());
-  mapTiles.rebuildAll(mapWorldId());
-  sim.shipping.refreshWater(world);
-  net.resendChunks(chunks);
-  log(`Seasonal ice: month ${seasonMonth() + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
-}
+const flushTimer = setInterval(() => {
+  for (const g of games) g.net.flushTiles();
+}, TILE_FLUSH_MS);
+const mapTimer = setInterval(() => {
+  for (const g of games) g.mapTiles.refresh();
+}, MAP_REFRESH_MS);
 
 let shuttingDown = false;
 function shutdown(signal: string): void {
@@ -220,24 +169,41 @@ function shutdown(signal: string): void {
   log(`${signal} received, saving...`);
   clearInterval(tickTimer);
   clearInterval(flushTimer);
-  persist.stop();
-  try {
-    const r = persist.flush();
-    log(`Saved ${r.chunks} chunk(s)${r.state ? ' and state.json' : ''}`);
-  } catch (e) {
-    warn('Final save failed:', e);
-  }
-  net.close();
+  clearInterval(mapTimer);
+  for (const g of games)
+    try {
+      g.flush();
+    } catch (e) {
+      warn(`Final save of the ${g.id} failed:`, e);
+    }
+  for (const g of games) g.close();
   setTimeout(() => process.exit(0), 200).unref();
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
+// the worlds being generated, one after another, each added to the running server when it's made
+void (async () => {
+  for (const id of generating) {
+    if (!(await generateLater(id, worldDirOf(id), root)) || shuttingDown) continue;
+    try {
+      const g = bootGame(id);
+      games.push(g);
+      earth.net.addGame(g.id, g.net);
+      g.net.start();
+      g.start();
+      log(`${id}: generated and added (${g.describe(root)})`);
+    } catch (e) {
+      warn(`Could not add the generated ${id}:`, e);
+    }
+  }
+})();
+
 log(`Boot complete in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 console.log(`
   GlobalCity server
   -----------------
-  World      ${WORLD_W} x ${WORLD_H} tiles, ${CHUNKS_X} x ${CHUNKS_Y} chunks (${worldDir.startsWith(root + path.sep) ? path.relative(root, worldDir) : worldDir})
+${games.map((g) => `  ${g.id.padEnd(10)} ${g.describe(root)}${g.id === 'earth' ? '' : canPlay(g.id) ? ', played (PLAY_WORLDS)' : ', to look at'}`).join('\n')}
   Listening  ${host}:${port}
   WebSocket  ws://localhost:${port}/ws
   HTTP       http://localhost:${port}/  (health: /health, /ATTRIBUTION.md)

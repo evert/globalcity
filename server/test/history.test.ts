@@ -2,7 +2,7 @@
 // are sent as at most HISTORY_POINTS averaged points. A coal plant makes the world emit CO2 (for what it powers) and all its power dirty.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { START_PPM } from '@globalcity/shared';
-import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
+import { resetServer, closeAll, TestClient, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 import { bucketed } from '../src/worldstats.ts';
 
@@ -19,7 +19,7 @@ describe('world population and climate history', () => {
     const coal = await c.build('coal', s0.x + 1, s0.y + 1);
     expect(coal.ok, 'coal plant built').toBe(true);
     expect((await c.build('residential', s0.x + 5, s0.y + 2)).ok, 'homes for it to power').toBe(true);
-    await sleep(ticks(30)); // tests run one step to the month: two and a half years
+    await c.waitTicks(30); // tests run one step to the month: two and a half years
     c.send({ t: 'worldStats' });
     const s = await waitFor(() => c.worldStats, 'worldStats');
     const h = s.history ?? [];

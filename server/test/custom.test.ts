@@ -3,7 +3,7 @@
 // by fire.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { LOMASK, ZONEBIT, CUSTOMFILL, CUSTOMCENTRE } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, waitFor, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const toastsText = (r: { toasts: { kind: string; msg: string }[] }): string => r.toasts.map((t) => `${t.kind}: ${t.msg}`).join(' | ');
@@ -21,15 +21,13 @@ describe('custom buildings (the university)', () => {
     const site = await settle(A, [at('inland'), at('east')], 18, 12, { x0: 2, x1: 43, y0: 2, y1: 49 });
     X = site.x;
     Y = site.y;
-    A.sendRaw({ t: 'devFunds', amount: 100000 });
-    await sleep(200);
+    A.sendRaw({ t: 'devFunds', amount: 100000 }); // (the server handles it before the build)
     const r = await A.build('university', X + 1, Y + 1);
     expect(toastsText(r)).toMatch(/unlocks at 200,000 people/);
   });
 
   it('is placed as one 5x4 building and reported to every client', async () => {
     A.sendRaw({ t: 'devPeak', pop: 260000 });
-    await sleep(300);
     await A.build('university', X + 1, Y + 1);
     let fill = 0,
       centre = 0;
@@ -71,7 +69,6 @@ describe('custom buildings (the university)', () => {
     const r = await A.build('university', X + 1, Y + 7);
     expect(A.kind(X + 1, Y + 7), `rebuilt after bulldozing (${toastsText(r)})`).toBe(CUSTOMCENTRE);
     A.sendRaw({ t: 'devIgnite', x: X + 3, y: Y + 8 });
-    await sleep(TICK * 2);
-    expect(V.buildingEvents, 'the fire removes the building from the layer').toContain(`remove university ${X},${Y + 6}`);
+    await waitFor(() => V.buildingEvents.includes(`remove university ${X},${Y + 6}`), 'the fire removes the building from the layer', ticks(4));
   });
 });

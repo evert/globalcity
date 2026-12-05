@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it, expect } from 'vitest';
 import { emptyBudgetYear, type BudgetYear } from '@globalcity/shared';
 import { History, fundsAtYearEnds } from '../src/history.ts';
@@ -66,6 +67,69 @@ describe('history.db', () => {
       'only the months since',
     ).toEqual(['b', 'a']);
     expect(h.emittedSince(1900.05)[1].mt).toBeCloseTo(1 / 12);
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  it('reads long histories in a bounded number of points, averaged over stretches of time', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-history-'));
+    const h = new History(path.join(dir, 'history.db'));
+    const MONTHS = 3000; // 250 game years: about five days of a server
+    const row = (mayor: string, m: number) => ({
+      mayor,
+      population: m,
+      funds: 2 * m,
+      income: 10,
+      supply: 0,
+      demand: m,
+      sources: [{ kind: 'coal' as const, mw: 100 }],
+      co2: { coal: 1, industry: 2, traffic: m / 1000 },
+    });
+    for (let m = 0; m < MONTHS; m++) h.recordMonth(1900 + m / 12, [row('a', m), row('b', m)]);
+    const last = 1900 + (MONTHS - 1) / 12;
+    // a city's series
+    const city = h.city('a', 500);
+    expect(city.length).toBeLessThanOrEqual(500);
+    expect(city.length).toBeGreaterThan(400);
+    expect(city.at(-1)![0], 'the last stretch ends with the last month').toBeCloseTo(last);
+    for (let i = 1; i < city.length; i++) expect(city[i][0]).toBeGreaterThan(city[i - 1][0]);
+    for (const [t, pop, funds, income] of city) {
+      const m = (t - 1900) * 12; // the stretch's last month; its average is a few months before
+      expect(pop).toBeLessThanOrEqual(m);
+      expect(pop).toBeGreaterThan(m - 8);
+      expect(funds).toBeCloseTo(2 * pop, -1);
+      expect(income).toBe(10);
+    }
+    expect(h.city('a'), 'everything when it fits').toHaveLength(MONTHS);
+    expect(h.city('a', 1)).toEqual([[last, Math.round((MONTHS - 1) / 2), MONTHS - 1, 10]]);
+    const power = h.power('a', 500);
+    expect(power.length).toBeLessThanOrEqual(500);
+    expect(power[0].made).toEqual({ coal: 100 });
+    const co2 = h.co2('a', 240);
+    expect(co2.length).toBeLessThanOrEqual(240);
+    expect(co2[5]).toMatchObject({ coal: 1, industry: 2 });
+    // the world's: each stretch the average of its months' totals
+    const world = h.worldCo2(240);
+    expect(world.length).toBeLessThanOrEqual(240);
+    expect(world.length).toBeGreaterThan(200);
+    expect(world.at(-1)!.t).toBeCloseTo(last);
+    for (const w of world) {
+      expect(w.coal).toBeCloseTo(2);
+      expect(w.industry).toBeCloseTo(4);
+    }
+    expect(h.worldCo2(240), 'kept until a month is recorded').toBe(world);
+    h.recordMonth(last + 1 / 12, [row('a', MONTHS)]);
+    expect(h.worldCo2(240)).not.toBe(world);
+    expect(h.city('nobody', 500)).toEqual([]);
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  it('indexes city_month by month', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-history-'));
+    new History(path.join(dir, 'history.db'));
+    const db = new DatabaseSync(path.join(dir, 'history.db'));
+    const plan = db.prepare('EXPLAIN QUERY PLAN SELECT MIN(t) FROM city_month WHERE t >= 1900').all() as { detail: string }[];
+    expect(plan.map((r) => r.detail).join(' ')).toMatch(/city_month_t/);
+    db.close();
     fs.rmSync(dir, { recursive: true });
   });
 });

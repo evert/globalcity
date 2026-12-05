@@ -26,9 +26,50 @@ export enum Biome {
   /** straw-coloured dry grass and olive scrub: the dry-summer climates (Koppen Cs*: around the Mediterranean,
    *  California, central Chile, the Cape, south-west Australia) */
   Mediterranean = 8,
+  /** the Moon's ground: six shades of regolith, dark maria (0) to bright highlands and crater rims (5), from the real
+   *  albedo and a hillshade (tools/src/gen-moon.ts). Only the Moon has them; the Earth's biomes never meet them. */
+  Regolith0 = 9,
+  Regolith1 = 10,
+  Regolith2 = 11,
+  Regolith3 = 12,
+  Regolith4 = 13,
+  Regolith5 = 14,
+  /** Mars' ground: six shades of rusty regolith, dark basalt sand (0: Syrtis Major, Acidalia) to bright dust (5:
+   *  Tharsis, Arabia, Elysium), from the real colour and a hillshade (tools/src/gen-mars.ts). */
+  Rust0 = 15,
+  Rust1 = 16,
+  Rust2 = 17,
+  Rust3 = 18,
+  Rust4 = 19,
+  Rust5 = 20,
+  /** Mars' polar caps: water ice (and in the south a skin of dry ice) under a film of red dust */
+  PolarCap = 21,
 }
-export const BIOME_COUNT = 9;
-export const BIOME_NAMES: readonly string[] = ['temperate', 'desert', 'steppe', 'tundra', 'boreal', 'snow', 'oceanic', 'tropical', 'mediterranean'];
+export const BIOME_COUNT = 22;
+export const BIOME_NAMES: readonly string[] = [
+  'temperate',
+  'desert',
+  'steppe',
+  'tundra',
+  'boreal',
+  'snow',
+  'oceanic',
+  'tropical',
+  'mediterranean',
+  'regolith0',
+  'regolith1',
+  'regolith2',
+  'regolith3',
+  'regolith4',
+  'regolith5',
+  'rust0',
+  'rust1',
+  'rust2',
+  'rust3',
+  'rust4',
+  'rust5',
+  'polarcap',
+];
 /** What players see a biome called (the World dialog). */
 export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.Temperate]: 'Temperate',
@@ -40,10 +81,27 @@ export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.Oceanic]: 'Oceanic',
   [Biome.Tropical]: 'Tropical',
   [Biome.Mediterranean]: 'Mediterranean',
+  [Biome.Regolith0]: 'Mare',
+  [Biome.Regolith1]: 'Dark regolith',
+  [Biome.Regolith2]: 'Regolith',
+  [Biome.Regolith3]: 'Light regolith',
+  [Biome.Regolith4]: 'Highlands',
+  [Biome.Regolith5]: 'Bright highlands',
+  [Biome.Rust0]: 'Dark basalt',
+  [Biome.Rust1]: 'Dark sand',
+  [Biome.Rust2]: 'Rusty regolith',
+  [Biome.Rust3]: 'Red plains',
+  [Biome.Rust4]: 'Dusty plains',
+  [Biome.Rust5]: 'Bright dust',
+  [Biome.PolarCap]: 'Polar cap',
 };
 
-/** base.bin byte layout */
-export const BASE_BIOME_MASK = 0x0f;
+/** The base.bin layout version: base.json "version", written by the generators and read by the server (a world
+ *  without one is version 1, converted on load). Bump it when the layout below changes. */
+export const BASE_VERSION = 2;
+
+/** base.bin byte layout: the biome is bits 0-4 (version 2 worlds before Mars only used 0-3; bit 4 was always clear) */
+export const BASE_BIOME_MASK = 0x1f;
 /** the tile was generated as forest */
 export const BASE_TREES = 0x20;
 /** frozen water (only with BASE_WATER): ice for at least half of the year. Still water in the game (bridges,

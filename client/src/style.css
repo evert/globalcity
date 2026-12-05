@@ -335,6 +335,10 @@ a {
   gap: 8px;
   margin: 12px 0 6px;
 }
+/* a dialog takes the focus when it opens (panels.ts): its controls show where the focus is, the dialog needn't */
+.card:focus {
+  outline: none;
+}
 .card .close {
   position: absolute;
   right: 8px;
@@ -850,6 +854,28 @@ a {
 
 #menuBtn {
   display: none;
+}
+/* another world's page, only to look at (UI.enterVisitorMode): no tools, claims, city or player panels */
+.visitor #toolbar,
+.visitor #rci,
+.visitor #claimBtn,
+.visitor #findBtn,
+.visitor #cityBtn,
+.visitor #plots,
+.visitor #fundsStat,
+.visitor #worldBtn,
+.visitor #msBtn,
+.visitor #researchBtn,
+.visitor #budgetBtn,
+.visitor #menuBtn,
+.visitor #nameBtn,
+.visitor #cityNameBtn,
+.visitor .world-pop,
+.visitor #popStat,
+.visitor #welcome,
+.visitor #discordInvite,
+.visitor #overlays .ov-toggle:not(.globe-btn) {
+  display: none !important;
 }
 /* a window too narrow for the whole top bar (fitTopbar): the menu, as on phones */
 #topbar.compact #menuBtn {

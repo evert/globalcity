@@ -3,7 +3,7 @@
 // (8-neighbour) finds paths to every other port, which are then straightened (line-of-sight string pulling)
 // into a few waypoints. Searches run one per call to step(), so the tick never stalls. Ports whose water
 // doesn't connect (lakes) simply get no routes.
-import { CHUNK, WORLD_W, WORLD_H, isWater, type PortInfo, type SeaRoute } from '@globalcity/shared';
+import { CHUNK, isWater, type PortInfo, type SeaRoute } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { log } from './util.ts';
 
@@ -24,11 +24,16 @@ export class ShippingPlanner {
   private readonly cache = new Map<string, number[] | null>(); // "ax,ay>bx,by" (sorted) -> waypoints
   private queue: PortInfo[] = [];
   /** grid cells across and down */
-  private readonly gw = WORLD_W / CELL;
-  private readonly gh = WORLD_H / CELL;
+  private readonly gw: number;
+  private readonly gh: number;
+  /** the world's width (tiles), for wrapping round the date line */
+  private readonly worldW: number;
 
   /** `water`: the grid of an earlier planner on the same world, to skip building it again (devReset). */
   constructor(world: World, water?: Uint8Array) {
+    this.gw = world.W / CELL;
+    this.gh = world.H / CELL;
+    this.worldW = world.W;
     if (water) {
       this.water = water;
       return;
@@ -103,7 +108,7 @@ export class ShippingPlanner {
       for (let gx = 0; gx < this.gw; gx++) {
         let n = 0;
         for (let y = gy * CELL; y < gy * CELL + CELL; y++)
-          for (let x = gx * CELL; x < gx * CELL + CELL; x++) if (isWater(world.tiles[y * WORLD_W + x]) && !world.frozen(x, y)) n++;
+          for (let x = gx * CELL; x < gx * CELL + CELL; x++) if (isWater(world.tiles[y * world.W + x]) && !world.frozen(x, y)) n++;
         this.water[gy * this.gw + gx] = n >= (CELL * CELL) / 2 ? 1 : 0;
       }
   }
@@ -267,8 +272,8 @@ export class ShippingPlanner {
     // end at the destination port, unwrapped next to the last waypoint
     let ex = to.x;
     const lastX = pts[pts.length - 2];
-    while (ex - lastX > WORLD_W / 2) ex -= WORLD_W;
-    while (lastX - ex > WORLD_W / 2) ex += WORLD_W;
+    while (ex - lastX > this.worldW / 2) ex -= this.worldW;
+    while (lastX - ex > this.worldW / 2) ex += this.worldW;
     pts.push(ex, to.y);
     return pts;
   }

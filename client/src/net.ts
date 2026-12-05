@@ -1,5 +1,6 @@
 // WebSocket client: identity, hello/welcome, auto-reconnect, typed send, ping, binary chunks.
 import type { ClientMsg, ServerMsg } from '@globalcity/shared';
+import { PAGE_WORLD } from './pageworld.ts';
 import { decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 
@@ -9,7 +10,8 @@ export interface Identity {
   name?: string;
 }
 
-const ID_KEY = 'globalcity.identity';
+// one mayor per world (worlds.ts): the Earth's under the old key, another world's under its own
+const ID_KEY = PAGE_WORLD === 'earth' ? 'globalcity.identity' : `globalcity.identity.${PAGE_WORLD}`;
 const PING_MS = 20_000;
 
 export type NetEvents = {
@@ -84,7 +86,14 @@ export class Net extends Emitter<NetEvents> {
       if (this.ws !== ws) return;
       this.attempt = 0;
       this.connected = true;
-      this.sendRaw({ t: 'hello', id: this.identity.id, token: this.identity.token, name: this.identity.name, v: __BUILD_VERSION__ });
+      this.sendRaw({
+        t: 'hello',
+        id: this.identity.id,
+        token: this.identity.token,
+        name: this.identity.name,
+        v: __BUILD_VERSION__,
+        ...(PAGE_WORLD !== 'earth' ? { world: PAGE_WORLD } : {}), // (another world: looked at as a visitor)
+      });
       if (this.subscription.length) this.sendRaw({ t: 'sub', chunks: this.subscription });
       this.startPing();
       this.emit('status', 'Connected');

@@ -5,7 +5,6 @@ import { config } from './config.ts';
 import {
   type ToolId,
   type QueryInfo,
-  WORLD_W,
   TICK_MS,
   RESEARCH_COST,
   scienceAt,
@@ -199,7 +198,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
       name = custom ? (CUSTOM_BUILDINGS[custom.kind]?.name ?? 'Building') : buildingName(cv & LOMASK);
     }
   } else {
-    name = terrainName(v, world.base[y * WORLD_W + x]);
+    name = terrainName(v, world.base[y * world.W + x]);
     if (isRail(v) && ctx.railCitiesAt) {
       const n = ctx.railCitiesAt(x, y);
       if (n >= 2) name = `${name} (links ${n} cities)`;
@@ -259,6 +258,19 @@ const GROUND_NAMES: Record<Biome, string> = {
   [Biome.Oceanic]: 'Meadow',
   [Biome.Tropical]: 'Red earth',
   [Biome.Mediterranean]: 'Dry grassland',
+  [Biome.Regolith0]: 'Mare basalt',
+  [Biome.Regolith1]: 'Regolith',
+  [Biome.Regolith2]: 'Regolith',
+  [Biome.Regolith3]: 'Regolith',
+  [Biome.Regolith4]: 'Highland regolith',
+  [Biome.Regolith5]: 'Highland regolith',
+  [Biome.Rust0]: 'Basaltic sand',
+  [Biome.Rust1]: 'Dark sand',
+  [Biome.Rust2]: 'Regolith',
+  [Biome.Rust3]: 'Regolith',
+  [Biome.Rust4]: 'Dust',
+  [Biome.Rust5]: 'Dust',
+  [Biome.PolarCap]: 'Polar ice',
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;

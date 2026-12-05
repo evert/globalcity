@@ -59,6 +59,34 @@ The world's biomes (desert, steppe, tundra, boreal forest, ice sheets), its fore
 - Elevation: NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model (60 arc-second surface elevation). NOAA National Centers for Environmental Information. https://doi.org/10.25921/fd45-gt74 (public domain: CC0 1.0). Stored per tile in data/world-*/elevation.bin; floods only cover low land.
 - Earthquake zones: Bird, P. (2003), An updated digital model of plate boundaries, Geochemistry, Geophysics, Geosystems 4(3), 1027, doi:10.1029/2001GC000252, as converted by the fraxen/tectonicplates project (GeoJSON by csterling; https://github.com/fraxen/tectonicplates), licensed under the Open Data Commons Attribution License 1.0.
 
+## The Moon
+
+The Moon world (`tools/src/gen-moon.ts`, data/world-moon) is made from public-domain NASA and USGS data:
+
+- Elevation: Smith, D.E., et al., Lunar Orbiter Laser Altimeter (LOLA) Gridded Data Record, LDEM_16 (16 pixels per degree), NASA Planetary Data System, LRO-L-LOLA-4-GDR-V1.0. https://pds-geosciences.wustl.edu/missions/lro/lola.htm. Used for the hillshade that draws the craters, and stored per tile in elevation.bin.
+- Albedo: Clementine UVVIS 750 nm Global Mosaic 118 m v2, USGS Astrogeology Science Center / NASA. https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_global_mosaic_118m. The dark maria and bright highlands.
+- Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on the Moon are named after craters, maria and landing sites.
+
+## Mars
+
+The Mars world (`tools/src/gen-mars.ts`, data/world-mars) is made from public-domain NASA and USGS data:
+
+- Elevation: Smith, D.E., et al., Mars Global Surveyor Mars Orbiter Laser Altimeter (MOLA) Mission Experiment Gridded Data Record (MEGDR), MEGT90N000FB (32 pixels per degree), NASA Planetary Data System, MGS-M-MOLA-5-MEGDR-L3-V1.0. https://pds-geosciences.wustl.edu/missions/mgs/megdr.html. Used for the hillshade that draws the craters, volcanoes and canyons, and stored per tile in elevation.bin.
+- Colour: Mars Viking Global Color Mosaic 925m, USGS Astrogeology Science Center / NASA / JPL, from about 1000 Viking Orbiter red- and violet-filter images tied to the Mars Digital Image Model (Eliason, E., Batson, R., Manley, A., MDIM and DTM, "Mission to Mars", VO1/VO2-M-VIS-5-DIM-V1.0, NASA PDS, 2001). https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m. The dark basalt, the bright dust and the polar caps.
+- Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on Mars are named after craters, montes, valles, plana, terrae and other features; the landing sites (Viking, Pathfinder, the rovers, Phoenix, InSight, Zhurong, Mars 3) are added by the generator.
+- The sun: the Mars24 algorithm, NASA Goddard Institute for Space Studies (https://www.giss.nasa.gov/tools/mars24/help/algorithm.html), after Allison, M., McEwen, M. (2000), A post-Pathfinder evaluation of areocentric solar coordinates with improved timing recipes for Mars seasonal/diurnal climate studies, Planetary and Space Science 48, 215-235. Mars' axes among the stars: the IAU Working Group on Cartographic Coordinates and Rotational Elements.
+
+## Stars
+
+The stars behind the globe (`tools/src/gen-stars.ts`, `client/public/assets/stars.json`) are those of the Yale Bright Star Catalogue to magnitude 6: Hoffleit, D., Warren Jr., W.H., The Bright Star Catalogue, 5th Revised Ed. (Yale University Observatory, 1991), via the Harvard-Smithsonian Center for Astrophysics, http://tdc-www.harvard.edu/catalogs/bsc5.html (CDS catalogue V/50). What a click on a star shows (`client/public/assets/stars-info.json`) comes from the same catalogue (Bayer and Flamsteed designations, spectral type, parallax), and from:
+
+- Star names: the IAU Catalog of Star Names (IAU-CSN), IAU Division C Working Group on Star Names (WGSN), https://www.iau.org/public/themes/naming_stars/, as published by the WGSN at https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt (version of 2022-04-04). IAU material is released under the Creative Commons Attribution licence (CC BY 4.0).
+- Constellations: Roman, N. G. (1987), Identification of a Constellation From a Position, Publications of the Astronomical Society of the Pacific 99, 695 (NASA ADC / CDS catalogue VI/42), the IAU constellation boundaries (Delporte 1930) as a lookup table, fetched from VizieR.
+
+## Planets
+
+The planets behind the globe (`shared/src/sky.ts`) are placed with the approximate Keplerian elements of E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets", JPL Solar System Dynamics, https://ssd.jpl.nasa.gov/planets/approx_pos.html (Table 1, 1800-2050; a work of the US government, public domain). Their magnitudes, the Moon's distance and the precession of the stars follow the formulas in J. Meeus, Astronomical Algorithms, 2nd ed. (Willmann-Bell, 1998). The positions are tested against the JPL Horizons ephemeris (https://ssd.jpl.nasa.gov/horizons/), whose values for two dates are quoted in `shared/test/sky.test.ts`.
+
 ## Weather
 
 - Clouds, rain and snow come from the NOAA Global Forecast System (GFS, 0.25 degree), National Centers for Environmental Prediction, fetched each hour from the NOAA Open Data Dissemination program on AWS (https://registry.opendata.aws/noaa-gfs-bdp-pds/). US government work, public domain.

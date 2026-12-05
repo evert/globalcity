@@ -1,14 +1,17 @@
 import { WORLD_W, WORLD_H, CHUNK } from './constants.ts';
 
-/** Equirectangular: lon -180..180 -> x 0..WORLD_W, lat 90..-90 -> y 0..WORLD_H */
-export function lonLatToTile(lon: number, lat: number): { x: number; y: number } {
-  const x = Math.floor(((lon + 180) / 360) * WORLD_W);
-  const y = Math.floor(((90 - lat) / 180) * WORLD_H);
-  return { x: clamp(x, 0, WORLD_W - 1), y: clamp(y, 0, WORLD_H - 1) };
+// The world's size (w x h tiles) is the configured world's (configureWorld: the page's on the client, the Earth on the
+// server) unless another world's is given.
+
+/** Equirectangular: lon -180..180 -> x 0..w, lat 90..-90 -> y 0..h */
+export function lonLatToTile(lon: number, lat: number, w = WORLD_W, h = WORLD_H): { x: number; y: number } {
+  const x = Math.floor(((lon + 180) / 360) * w);
+  const y = Math.floor(((90 - lat) / 180) * h);
+  return { x: clamp(x, 0, w - 1), y: clamp(y, 0, h - 1) };
 }
 
-export function tileToLonLat(x: number, y: number): { lon: number; lat: number } {
-  return { lon: (x / WORLD_W) * 360 - 180, lat: 90 - (y / WORLD_H) * 180 };
+export function tileToLonLat(x: number, y: number, w = WORLD_W, h = WORLD_H): { lon: number; lat: number } {
+  return { lon: (x / w) * 360 - 180, lat: 90 - (y / h) * 180 };
 }
 
 export function chunkOf(x: number, y: number): { cx: number; cy: number } {
@@ -24,8 +27,8 @@ export function parseChunkKey(key: string): { cx: number; cy: number } {
   return { cx: Number(a), cy: Number(b) };
 }
 
-export function inWorld(x: number, y: number): boolean {
-  return x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H;
+export function inWorld(x: number, y: number, w = WORLD_W, h = WORLD_H): boolean {
+  return x >= 0 && y >= 0 && x < w && y < h;
 }
 
 export function clamp(v: number, lo: number, hi: number): number {

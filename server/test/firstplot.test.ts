@@ -7,7 +7,7 @@
 // the live tiles the server sends.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { chunkKey, chunkLandCount, CHUNKS_X, MIN_LAND_TILES_FIRST_CLAIM, MIN_LAND_TILES_TO_CLAIM } from '@globalcity/shared';
-import { TestClient, resetServer, sleep } from './support/client.ts';
+import { TestClient, resetServer } from './support/client.ts';
 import { buildFixture, landPerChunk, site } from './support/fixture.ts';
 
 type Chunk = { cx: number; cy: number };
@@ -71,8 +71,7 @@ describe('first plot', () => {
 
   it('sells it as an extra plot next to the city', async () => {
     expect(await claim(big.cx, big.cy), `founding on ${big.cx},${big.cy} (${bigLand} land)`).toBeNull();
-    c.sendRaw({ t: 'devFunds', amount: 100_000 });
-    await sleep(300);
+    c.sendRaw({ t: 'devFunds', amount: 100_000 }); // (handled before the claim)
     expect(await claim(small.cx, small.cy), 'the mostly-water plot as an extra, adjacent plot').toBeNull();
   });
 });

@@ -27,7 +27,7 @@ import {
   isRubble,
   roadPiece,
 } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor, ticks, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, waitFor, ticks, TICK } from './support/client.ts';
 import { site as siteNamed } from './support/fixture.ts';
 
 // Layout, origin (X,Y) = top-left of a 25 x 13 land rectangle. Everything is powered from the coal plant through
@@ -154,7 +154,7 @@ describe('ambient', () => {
     await A.build('industrial', ind.x, ind.y);
     await A.build('nuclear', nuclear.x, nuclear.y);
     for (let dx = 0; dx < RW; dx++) await A.build('road', X + dx, ROAD_Y);
-    await sleep(500);
+    await A.sync();
     expect(
       A.toasts.filter((t) => t.kind === 'error'),
       'error toasts while building',
@@ -234,7 +234,7 @@ describe('ambient', () => {
   it('lets traffic decay when the zones go', { timeout: ticks(45) + 30_000 }, async () => {
     clearInterval(pump);
     for (const z of zones) await A.build('bulldozer', z.x, ZY);
-    await sleep(300);
+    await A.sync(); // (the acks come after the tiles anyway)
     for (const z of zones) expect(isRubble(tile(z.x, ZY)), `zone at ${z.x},${ZY} bulldozed`).toBe(true);
     await waitFor(
       () => roadTiles().every((v) => isRoad(v) && !isTrafficTile(v) && !anim(v)) && A.stats?.traffic === 0,

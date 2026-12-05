@@ -1,7 +1,7 @@
 // Feature test: power trading across a chunk border, leaderboard, budget, fire (via the devIgnite dev hook).
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, FIRE, LASTFIRE, RUBBLE, LASTRUBBLE, CHUNKS_X, chunkKey, isWater, type LeaderboardEntry, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, waitFor, ticks, TICK } from './support/client.ts';
+import { TestClient, resetServer, waitFor, ticks } from './support/client.ts';
 import { site as siteNamed } from './support/fixture.ts';
 
 // Layout (Y = top row). A owns chunk (cx,cy), B owns (cx+1,cy); the border is between columns cx*64+63 and (cx+1)*64.
@@ -109,11 +109,11 @@ describe('features', () => {
     B.send({ t: 'build', tool: 'residential', x: BX + 3, y: Y + 1 });
     B.send({ t: 'build', tool: 'residential', x: BX + 6, y: Y + 1 });
     B.send({ t: 'build', tool: 'residential', x: BX + 9, y: Y + 1 });
-    B.sendRaw({ t: 'devPeak', pop: 20000 }); // fire stations unlock at 15,000 people
-    await sleep(200);
+    B.sendRaw({ t: 'devPeak', pop: 20000 }); // fire stations unlock at 15,000 people (handled before the build)
     B.send({ t: 'build', tool: 'fire', x: BX + 12, y: Y + 1 });
     for (let dx = 0; dx < B_COLS; dx++) B.send({ t: 'build', tool: 'road', x: BX + dx, y: Y + 4 });
-    await sleep(500);
+    await A.sync(); // (every build handled, any error toast sent)
+    await B.sync();
     for (const c of [A, B]) expect(c.hasToast(/^error/), `${c.name} error toasts: ${c.toastText()}`).toBe(false);
   });
 
@@ -126,7 +126,7 @@ describe('features', () => {
     expect(as0.powerExported, 'exported = imported').toBe(bs.powerImported);
     expect(as0.powerTradeNet).toBeGreaterThan(0);
     expect(bs.powerTradeNet).toBeLessThan(0);
-    await sleep(ticks(3));
+    await A.waitTicks(2);
     // upkeep (plant + roads) can outweigh a tiny trade, so only the trade itself is asserted
     expect(A.stats!.powerTradeNet, 'A trade income goes on').toBeGreaterThan(0);
     await waitFor(() => B.hasToast(/^info: Buying [\d,.]+ [MGT]W of power from Exporter-A/), 'B buying toast', ticks(2));
@@ -154,7 +154,7 @@ describe('features', () => {
         lb = got;
         break;
       }
-      await sleep(TICK);
+      await B.waitTicks(0);
     }
     expect(lb, 'the leaderboard lists both A and B').not.toBeNull();
     const ea = lb!.entries.find((e) => e.id === A.id)!,

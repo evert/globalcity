@@ -2,7 +2,7 @@
 // (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs, jobs need homes.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ROUTE_BUDGET, CHUNK } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('route check', () => {
@@ -20,7 +20,7 @@ describe('route check', () => {
     X = s.x;
     Y = s.y;
     A.sendRaw({ t: 'devFunds', amount: 300_000 });
-    await sleep(TICK * 2);
+    await A.sync();
   });
 
   it('a zone with no road or rail touching it has no road', async () => {
@@ -62,7 +62,7 @@ describe('route check', () => {
     expect((await A.build('coal', X + 5, Y + 7)).ok).toBe(true);
     expect((await A.build('coal', X + 5, Y + 13)).ok).toBe(true);
     const pop = async (y: number) => (await A.query(X + 2, Y + y)).zonePop ?? 0;
-    for (let k = 0; k < 60 && (await pop(8)) === 0; k++) await sleep(TICK);
+    for (let k = 0; k < 60 && (await pop(8)) === 0; k++) await A.waitTicks(0);
     expect(await pop(8), 'homes with a route to jobs grow').toBeGreaterThan(0);
     expect((await A.query(X + 2, Y + 14)).powered, 'the homes without a route have power').toBe(true);
     expect(await pop(14), 'homes with no route stay empty').toBe(0);
@@ -82,7 +82,8 @@ describe('route check across cities', () => {
     await B.claim(s.cx + 1, s.cy);
     A.sendRaw({ t: 'devFunds', amount: 100_000 });
     B.sendRaw({ t: 'devFunds', amount: 100_000 });
-    await sleep(TICK * 2);
+    await A.sync();
+    await B.sync();
     E = (s.cx + 1) * CHUNK - 1; // A's easternmost column
     R = s.y + 4; // the road's row
   });

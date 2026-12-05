@@ -9,6 +9,7 @@ import {
   chunkOf,
   chunkKey,
   decodeChunk,
+  type WorldId,
   lookIn,
   ringIndex,
   ringWidth,
@@ -83,6 +84,8 @@ export interface TestConfig {
   researchSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
+  newMayorLimit: boolean;
+  playWorlds: WorldId[];
 }
 
 /** Send one dev message on a socket of its own (no 'hello') and wait for its reply. */
@@ -181,6 +184,10 @@ export class TestClient {
   cityHistory: Extract<ServerMsg, { t: 'cityHistory' }> | null = null;
   emissions: Extract<ServerMsg, { t: 'emissions' }> | null = null;
   time: Extract<ServerMsg, { t: 'time' }> | null = null;
+  /** 'time' messages received: the server sends one each tick */
+  timeCount = 0;
+  /** 'pong' replies received */
+  pongs = 0;
   /** every JSON message, in order */
   log: ServerMsg[] = [];
   closeCode: number | null = null;
@@ -188,13 +195,16 @@ export class TestClient {
   constructor(readonly name: string) {}
 
   /** Connect and say hello (as a new mayor, or as `resume`'s); resolves on 'welcome'. */
-  static async connect(name: string, opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string } = {}): Promise<TestClient> {
+  static async connect(
+    name: string,
+    opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string; world?: WorldId } = {},
+  ): Promise<TestClient> {
     const c = new TestClient(name);
     await c.open(opts);
     return c;
   }
 
-  private async open(opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string }): Promise<void> {
+  private async open(opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string; world?: WorldId }): Promise<void> {
     this.ws = new WebSocket(wsUrl(), opts.userAgent ? { headers: { 'user-agent': opts.userAgent } } : {});
     this.ws.binaryType = 'arraybuffer';
     open.add(this);
@@ -208,7 +218,7 @@ export class TestClient {
       open.delete(this);
     });
     const n = this.welcomes;
-    this.send({ t: 'hello', name: this.name, ...(opts.v ? { v: opts.v } : {}), ...opts.resume });
+    this.send({ t: 'hello', name: this.name, ...(opts.v ? { v: opts.v } : {}), ...(opts.world ? { world: opts.world } : {}), ...opts.resume });
     await waitFor(() => this.welcomes > n, `welcome for ${this.name}`);
   }
 
@@ -290,6 +300,10 @@ export class TestClient {
         break;
       case 'time':
         this.time = m;
+        this.timeCount++;
+        break;
+      case 'pong':
+        this.pongs++;
         break;
       case 'tiles':
         for (let k = 0; k < m.u.length; k += 3) {
@@ -323,6 +337,23 @@ export class TestClient {
       this.ws.once('close', () => res());
       this.ws.close();
     });
+  }
+
+  /** A round trip: resolves once the server answered a ping sent now. It handles a socket's messages in order, so
+   *  by then this client has the replies to everything it sent before (dev hooks, claims, queries: no fixed sleep),
+   *  and whatever the server sent it while handling another client's earlier, answered message. */
+  async sync(): Promise<void> {
+    const n = this.pongs;
+    this.send({ t: 'ping' });
+    await waitFor(() => this.pongs > n, `pong for ${this.name}`);
+  }
+
+  /** Wait until the server has run n more ticks and this client has heard everything they brought, tiles too (a
+   *  tick's tiles go out before the next tick's 'time'). Unlike sleep(n * TICK), a check after it can't pass just
+   *  because a slow machine hadn't got that far yet. */
+  async waitTicks(n: number): Promise<void> {
+    const want = this.timeCount + n + 1;
+    await waitFor(() => this.timeCount >= want, `${n} ticks for ${this.name}`, (n + 1) * TICK * 3 + 5000);
   }
 
   /** The tile at (x, y), if this client has its chunk. */

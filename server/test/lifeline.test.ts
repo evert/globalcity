@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { ToolId } from '@globalcity/shared';
 import { repayLifeline, type PlayerRecord } from '../src/players.ts';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('lifeline', () => {
@@ -14,13 +14,14 @@ describe('lifeline', () => {
     const t = c.toasts[c.toasts.length - 1];
     return t ? `${t.kind}: ${t.msg}` : '';
   };
+  // (the replies, a toast and new stats, are in by the pong)
   const lifeline = async (): Promise<void> => {
     c.send({ t: 'lifeline' });
-    await sleep(300);
+    await c.sync();
   };
-  const setFunds = async (amount: number, ms: number): Promise<void> => {
+  const setFunds = async (amount: number): Promise<void> => {
     c.sendRaw({ t: 'devSetFunds', amount });
-    await sleep(ms);
+    await c.sync();
   };
 
   beforeAll(async () => {
@@ -32,7 +33,6 @@ describe('lifeline', () => {
     // only the nearest free plot to 150,30: a dry 22x12 site at offsets 3..39, 3..47
     const site = await settle(c, [at('inland')], 22, 12, { x0: 3, x1: 39, y0: 3, y1: 47 });
     ({ x: X, y: Y } = site);
-    await sleep(400);
     await lifeline();
     expect(last()).toMatch(/only for cities with less than/);
   });
@@ -46,7 +46,7 @@ describe('lifeline', () => {
     await build('commercial', X + 5, Y + 7);
     await build('industrial', X + 8, Y + 7);
     for (let x = X; x < X + 21; x++) await build('road', x, Y + 5);
-    await setFunds(500, 300);
+    await setFunds(500);
     expect(c.stats!.lifelineAvailable, 'lifeline offered at $500').toBe(true);
     const before = c.stats!.funds;
     await lifeline();
@@ -59,31 +59,30 @@ describe('lifeline', () => {
   it('stacks for an early city up to $30,000 owed', async () => {
     // an early city (peak below 2,000) may stack lifelines while repaying
     for (const owed of [20000, 30000]) {
-      await setFunds(100, 200);
+      await setFunds(100);
       expect(c.stats!.lifelineAvailable, `another lifeline at debt ${c.stats!.debt}`).toBe(true);
       await lifeline();
       expect(c.stats!.debt).toBe(owed);
     }
-    await setFunds(100, 200);
+    await setFunds(100);
     expect(c.stats!.lifelineAvailable, 'no lifeline beyond $30,000 owed').toBe(false);
     await lifeline();
     expect(last()).toMatch(/the limit is \$30,000/);
   });
 
   it('makes a bigger city repay first', async () => {
-    c.sendRaw({ t: 'devPeak', pop: 5000 });
-    await sleep(600);
+    c.sendRaw({ t: 'devPeak', pop: 5000 }); // (handled before the lifeline)
     await lifeline();
     const reply = [...c.toasts].reverse().find((t) => t.kind === 'error');
     expect(reply?.msg).toMatch(/Repay your current lifeline first/);
   });
 
   it('leaves the debt alone in loss months', { timeout: 60_000 }, async () => {
-    await setFunds(10500, 200);
+    await setFunds(10500);
     // a small town runs at a loss for a while
     for (let k = 0; k < 20; k++) {
       c.send({ t: 'ping' });
-      await sleep(TICK);
+      await c.waitTicks(0);
     }
     expect(c.stats!.debt).toBe(30000);
   });

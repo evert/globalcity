@@ -17,6 +17,7 @@ import {
   isTree,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
+import { addShortcuts, onControl, type Shortcut } from './keys.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 
@@ -100,7 +101,6 @@ export class Input {
   /** a finger is drawing right now (a second finger turns it into a pinch and drops the drawing) */
   private drafting = false;
   private buildTimer: ReturnType<typeof setTimeout> | null = null;
-  private hotkeys = new Map<string, ToolId>();
   private touchCursorTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -109,8 +109,8 @@ export class Input {
     readonly actions: Actions,
     readonly hooks: InputHooks,
   ) {
-    for (const id of TOOL_ORDER) this.hotkeys.set(TOOLS[id].hotkey.toLowerCase(), id);
     this.attach();
+    this.addShortcuts();
   }
 
   private attach(): void {
@@ -128,7 +128,6 @@ export class Input {
     c.addEventListener('wheel', this.onWheel, { passive: false });
     c.addEventListener('dblclick', this.onDblClick);
     c.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', () => {
       this.spaceHeld = false;
@@ -376,13 +375,13 @@ export class Input {
     return axis === 'h' ? { x: t.x, y: s.y } : { x: s.x, y: t.y };
   }
 
-  /** A zone centred at (x, y) would fit: every tile in a plot we own, and clear (as the server checks it). */
+  /** A zone centred at (x, y) would fit: every tile where I may build (canBuildOn), and clear (as the server checks it). */
   private zoneFits(x: number, y: number): boolean {
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const tx = x + dx,
           ty = y + dy;
-        if (!inWorld(tx, ty) || !this.state.ownsChunk(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK))) return false;
+        if (!inWorld(tx, ty) || !this.state.canBuildOn(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK))) return false;
         const v = this.renderer.map.get(tx, ty);
         if (v === undefined) return false;
         const id = v & LOMASK;
@@ -565,7 +564,7 @@ export class Input {
     for (let y = y0; y < y1; y++)
       for (let x = x0; x < x1; x++) {
         if (!inWorld(x, y)) continue;
-        const owned = this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+        const owned = this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
         out.push({ x, y, ok: owned && (tool === 'bulldozer' || this.actions.predictor.canPlace(tool, x, y) !== false) });
       }
     return out;
@@ -575,7 +574,7 @@ export class Input {
     const plan = this.plan;
     if (!plan || !inWorld(x, y) || this.planKeys.has(y * WORLD_W + x)) return;
     this.planKeys.add(y * WORLD_W + x);
-    const owned = this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+    const owned = this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
     plan.tiles.push({ x, y, ok: owned && (!ZONE_TOOLS.has(plan.tool) || this.zoneFits(x, y)) });
     this.renderer.setPlan(plan);
   }
@@ -614,69 +613,46 @@ export class Input {
     this.axis = null;
   }
 
-  private isTyping(e: KeyboardEvent): boolean {
-    const t = e.target as HTMLElement | null;
-    return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-  }
-
-  private onKeyDown = (e: KeyboardEvent): void => {
-    if (this.isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
-    if (key === ' ') {
-      this.spaceHeld = true;
-      e.preventDefault();
-      return;
-    }
-    // Q or Esc in the middle of a drag drops it: a zone (or park, bulldozer) box builds nothing, a road stops there
-    if ((key === 'q' || key === 'escape') && this.mode === 'paint') this.cancelDrag();
-    if (key === 'escape') {
-      this.state.setTool('query');
-      this.hooks.onInteract();
-      return;
-    }
-    if (e.shiftKey && /^[a-z]$/.test(key)) return; // Shift+letter opens a dialog (Shift+E: energy, ui.ts)
-    const tool = this.hotkeys.get(key);
-    if (tool) {
-      this.state.setTool(tool);
-      return;
-    }
+  /** The map's keys (keys.ts: the one table, with the dialogs' keys from ui.ts). */
+  private addShortcuts(): void {
     const step = 64;
-    switch (key) {
-      case 'arrowleft':
-      case 'a':
-        this.renderer.panBy(step, 0);
-        break;
-      case 'arrowright':
-      case 'd':
-        this.renderer.panBy(-step, 0);
-        break;
-      case 'arrowup':
-      case 'w':
-        this.renderer.panBy(0, step);
-        break;
-      case 'arrowdown':
-      case 's':
-        this.renderer.panBy(0, -step);
-        break;
-      case '+':
-      case '=':
-        this.renderer.zoomStep(1);
-        break;
-      case '-':
-      case '_':
-        this.renderer.zoomStep(-1);
-        break;
-      case 'h':
-        this.renderer.showWorld();
-        break;
-      case 'g':
-        this.actions.goToMyCity();
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-  };
+    const pan = (keys: string[], dx: number, dy: number): Shortcut[] => keys.map((key) => ({ key, run: () => this.renderer.panBy(dx, dy) }));
+    addShortcuts(
+      {
+        key: ' ',
+        // (a focused button takes its Space itself)
+        run: (e) => {
+          if (onControl(e)) return false;
+          this.spaceHeld = true;
+        },
+      },
+      {
+        key: 'escape',
+        run: () => {
+          // in the middle of a drag: a zone (or park, bulldozer) box builds nothing, a road stops there
+          if (this.mode === 'paint') this.cancelDrag();
+          this.state.setTool('query');
+          this.hooks.onInteract();
+        },
+      },
+      // the tools' own letters and digits (Shift+E and Shift+C are dialogs: ui.ts, tried first)
+      ...TOOL_ORDER.filter((id) => TOOLS[id].hotkey).map((id): Shortcut => ({
+        key: TOOLS[id].hotkey.toLowerCase(),
+        run: () => {
+          if (id === 'query' && this.mode === 'paint') this.cancelDrag(); // (Q drops a drag, like Esc)
+          this.state.setTool(id);
+        },
+      })),
+      ...pan(['arrowleft', 'a'], step, 0),
+      ...pan(['arrowright', 'd'], -step, 0),
+      ...pan(['arrowup', 'w'], 0, step),
+      ...pan(['arrowdown', 's'], 0, -step),
+      ...['+', '='].map((key): Shortcut => ({ key, run: () => this.renderer.zoomStep(1) })),
+      ...['-', '_'].map((key): Shortcut => ({ key, run: () => this.renderer.zoomStep(-1) })),
+      { key: 'h', run: () => this.renderer.showWorld() },
+      { key: 'g', run: () => this.actions.goToMyCity() },
+    );
+  }
 
   private onKeyUp = (e: KeyboardEvent): void => {
     if (e.key === ' ') this.spaceHeld = false;
@@ -716,8 +692,9 @@ export class Input {
 
   private enqueueBuild(x: number, y: number, first: boolean): void {
     if (!inWorld(x, y)) return;
-    // while dragging only paint on chunks we own (the first click goes through so the server can explain)
-    if (!first && !this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) return;
+    // while dragging only paint where I may build (my plots; anywhere for a builder): the first click goes through so
+    // the server can explain
+    if (!first && !this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) return;
     this.buildQueue.push({ tool: this.state.tool, x, y });
     this.drainBuilds();
   }

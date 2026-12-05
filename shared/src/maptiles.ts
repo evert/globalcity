@@ -9,7 +9,7 @@
 //   GET /map/manifest                      { w, v: number[], lit: number[] } (see MapManifest)
 //   GET /map/day/<L>/<rx>/<ry>.png?v=<n>   the map: terrain and what is built
 //   GET /map/lights/<L>/<rx>/<ry>.png?v=<n> night lights (transparent where dark), only for regions in `lit`
-import { WORLD_W, WORLD_H, CHUNK } from './constants.ts';
+import { CHUNK, configuredSize, type WorldSize } from './constants.ts';
 import { Biome, BIOME_COUNT, BASE_WATER, baseBiome, baseIsFrozen } from './terrain.ts';
 import { OvClass, OV_DARK, OV_CLASS_MASK, overviewClass, overviewByte, OVERVIEW_PALETTE } from './overview.ts';
 import { biomeMapColours, ICE_RGB, ICE_SPECK_RGB } from './biomeart.ts';
@@ -17,21 +17,21 @@ import { LOMASK } from './tiles.ts';
 
 export const MAP_REGION = 256;
 /** Levels 0..mapLevels()-1; the top one shows the whole world in one image. (Functions, not constants: they follow
- *  the world's size, configureWorld.) */
-export const mapLevels = (): number => Math.max(0, Math.ceil(Math.log2(Math.max(WORLD_W, WORLD_H) / MAP_REGION))) + 1;
+ *  the world's size: the configured world's unless another world's is given.) */
+export const mapLevels = (s: WorldSize = configuredSize()): number => Math.max(0, Math.ceil(Math.log2(Math.max(s.w, s.h) / MAP_REGION))) + 1;
 /** Level-0 regions across and down. */
-export const mapL0Cols = (): number => Math.ceil(WORLD_W / MAP_REGION);
-export const mapL0Rows = (): number => Math.ceil(WORLD_H / MAP_REGION);
+export const mapL0Cols = (s: WorldSize = configuredSize()): number => Math.ceil(s.w / MAP_REGION);
+export const mapL0Rows = (s: WorldSize = configuredSize()): number => Math.ceil(s.h / MAP_REGION);
 
 /** Regions across and down at a level. */
-export function mapRegionGrid(level: number): { cols: number; rows: number } {
+export function mapRegionGrid(level: number, s: WorldSize = configuredSize()): { cols: number; rows: number } {
   const span = MAP_REGION << level;
-  return { cols: Math.ceil(WORLD_W / span), rows: Math.ceil(WORLD_H / span) };
+  return { cols: Math.ceil(s.w / span), rows: Math.ceil(s.h / span) };
 }
 /** Pixel size of one region image (the last row/column of a level may be smaller). */
-export function mapRegionSize(level: number, rx: number, ry: number): { w: number; h: number } {
-  const lw = WORLD_W >> level,
-    lh = WORLD_H >> level;
+export function mapRegionSize(level: number, rx: number, ry: number, s: WorldSize = configuredSize()): { w: number; h: number } {
+  const lw = s.w >> level,
+    lh = s.h >> level;
   return { w: Math.min(MAP_REGION, lw - rx * MAP_REGION), h: Math.min(MAP_REGION, lh - ry * MAP_REGION) };
 }
 
@@ -45,11 +45,11 @@ export interface MapManifest {
 }
 
 /** Version of region (rx, ry) at `level`: the sum of the level-0 versions it covers (u32). */
-export function mapRegionVersion(v: ArrayLike<number>, level: number, rx: number, ry: number): number {
+export function mapRegionVersion(v: ArrayLike<number>, level: number, rx: number, ry: number, size: WorldSize = configuredSize()): number {
   const n = 1 << level;
   let s = 0;
-  const cols = mapL0Cols(),
-    rows = mapL0Rows();
+  const cols = mapL0Cols(size),
+    rows = mapL0Rows(size);
   for (let y = ry * n; y < Math.min(rows, (ry + 1) * n); y++) for (let x = rx * n; x < Math.min(cols, (rx + 1) * n); x++) s = (s + v[y * cols + x]) >>> 0;
   return s;
 }

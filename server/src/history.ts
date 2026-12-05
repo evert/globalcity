@@ -7,9 +7,12 @@
 //   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
 //               each, added as lines are) and the funds at the year's end. The years a save's state.json still
 //               holds (budgetHistory, from before this) are carried over at boot (importBudgets).
+//
+// A city's series and the world's CO2 are read bucketed (bucketQuery): at most n points however long the history, each
+// the average of an equal stretch of time, so an answer stays small as the server runs for months.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import {
   INCOME_LINES,
   EXPENSE_LINES,
@@ -46,13 +49,22 @@ export type CityMonth = [number, number, number, number];
 /** city_month's CO2 columns, by source (megatonnes a year). */
 const CO2_COLS = ['co2_coal', 'co2_industry', 'co2_traffic'];
 
+/** The most points a series is read in, asked for or not (a month each up to there: ~800 game years). */
+const MAX_POINTS = 10_000;
+
+/** A bucketed query: the rows its arguments pick, averaged over at most `n` equal stretches of time (t: the last month
+ *  of each). */
+type Bucketed = (args: SQLInputValue[], n: number) => Record<string, number>[];
+
 export class History {
   private readonly db: DatabaseSync;
   private readonly insert: StatementSync;
-  private readonly select: StatementSync;
-  private readonly selectPower: StatementSync;
-  private readonly selectCo2: StatementSync;
-  private readonly worldCo2Stmt: StatementSync;
+  private readonly select: Bucketed;
+  private readonly selectPower: Bucketed;
+  private readonly selectCo2: Bucketed;
+  private readonly worldCo2Query: Bucketed;
+  /** worldCo2's last answer, until a month is recorded */
+  private worldCo2Cache: { n: number; rows: Co2Month[] } | null = null;
   private readonly topStmt: StatementSync;
   private readonly insertYear: StatementSync;
   private readonly selectYears: StatementSync;
@@ -75,20 +87,22 @@ export class History {
     const monthCols = new Set((this.db.prepare('PRAGMA table_info(city_month)').all() as { name: string }[]).map((c) => c.name));
     for (const k of ['supply', 'demand', ...POWER_KINDS]) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} INTEGER`);
     for (const k of CO2_COLS) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} REAL`);
+    // the world's CO2 and who emitted most lately go by month across every city
+    this.db.exec('CREATE INDEX IF NOT EXISTS city_month_t ON city_month (t)');
     this.insert = this.db.prepare(
       `INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income, supply, demand, ${[...POWER_KINDS, ...CO2_COLS].join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ${[...POWER_KINDS, ...CO2_COLS].map(() => '?').join(', ')})`,
     );
-    this.select = this.db.prepare('SELECT t, population, funds, income FROM city_month WHERE mayor = ? ORDER BY t');
-    this.worldCo2Stmt = this.db.prepare(
-      'SELECT t, SUM(co2_coal) AS coal, SUM(co2_industry) AS industry, SUM(co2_traffic) AS traffic FROM city_month WHERE co2_coal IS NOT NULL GROUP BY t ORDER BY t',
+    this.select = this.bucketQuery('mayor = ?', 'AVG(population) AS population, AVG(funds) AS funds, AVG(income) AS income');
+    // a stretch's average of the months' world totals
+    this.worldCo2Query = this.bucketQuery(
+      'co2_coal IS NOT NULL',
+      'SUM(co2_coal) / COUNT(DISTINCT t) AS coal, SUM(co2_industry) / COUNT(DISTINCT t) AS industry, SUM(co2_traffic) / COUNT(DISTINCT t) AS traffic',
     );
     this.topStmt = this.db.prepare(
       'SELECT mayor, SUM(co2_coal + co2_industry + co2_traffic) / 12 AS mt FROM city_month WHERE co2_coal IS NOT NULL AND t >= ? GROUP BY mayor ORDER BY mt DESC',
     );
-    this.selectCo2 = this.db.prepare(`SELECT t, ${CO2_COLS.join(', ')} FROM city_month WHERE mayor = ? AND co2_coal IS NOT NULL ORDER BY t`);
-    this.selectPower = this.db.prepare(
-      `SELECT t, demand, ${POWER_KINDS.join(', ')} FROM city_month WHERE mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL ORDER BY t`,
-    );
+    this.selectCo2 = this.bucketQuery('mayor = ? AND co2_coal IS NOT NULL', CO2_COLS.map((k) => `AVG(${k}) AS ${k}`).join(', '));
+    this.selectPower = this.bucketQuery(`mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL`, ['demand', ...POWER_KINDS].map((k) => `AVG(${k}) AS ${k}`).join(', '));
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS city_year (mayor TEXT NOT NULL, year INTEGER NOT NULL, funds INTEGER NOT NULL, PRIMARY KEY (mayor, year)) WITHOUT ROWID',
     );
@@ -97,6 +111,20 @@ export class History {
     const names = LINES.map((k) => `"${k}"`).join(', ');
     this.insertYear = this.db.prepare(`INSERT OR IGNORE INTO city_year (mayor, year, funds, ${names}) VALUES (?, ?, ?, ${LINES.map(() => '?').join(', ')})`);
     this.selectYears = this.db.prepare(`SELECT year, funds, ${names} FROM city_year WHERE mayor = ? ORDER BY year`);
+  }
+
+  /** city_month's rows `where` picks, `select` (aggregates) over at most n equal stretches of time between the first
+   *  and last of them; a stretch with one month in it is that month as it is. */
+  private bucketQuery(where: string, select: string): Bucketed {
+    const bounds = this.db.prepare(`SELECT MIN(t) AS lo, MAX(t) AS hi FROM city_month WHERE ${where}`);
+    const rows = this.db.prepare(`SELECT MAX(t) AS t, ${select} FROM city_month WHERE ${where} GROUP BY MIN(CAST((t - ?) / ? AS INTEGER), ?) ORDER BY t`);
+    return (args, n) => {
+      const b = bounds.get(...args) as { lo: number | null; hi: number | null } | undefined;
+      if (!b || b.lo === null || b.hi === null) return [];
+      n = Math.max(1, Math.floor(n));
+      const width = b.hi > b.lo ? (b.hi - b.lo) / n : 1;
+      return rows.all(...args, b.lo, width, n - 1) as Record<string, number>[];
+    };
   }
 
   /** A completed year of a city's books, with its funds at the year's end (kept if that year is there already). */
@@ -145,6 +173,7 @@ export class History {
       co2?: { coal: number; industry: number; traffic: number };
     }[],
   ): void {
+    this.worldCo2Cache = null;
     this.db.exec('BEGIN');
     try {
       for (const r of rows) {
@@ -169,23 +198,27 @@ export class History {
     }
   }
 
-  /** A city's months, oldest first. */
-  city(mayor: string): CityMonth[] {
-    return (this.select.all(mayor) as { t: number; population: number; funds: number; income: number }[]).map((r) => [r.t, r.population, r.funds, r.income]);
+  /** A city's months, oldest first, in at most `n` points (stretches of time averaged). */
+  city(mayor: string, n = MAX_POINTS): CityMonth[] {
+    return this.select([mayor], Math.min(n, MAX_POINTS)).map((r) => [r.t, Math.round(r.population), Math.round(r.funds), Math.round(r.income)]);
   }
 
-  /** A city's power over the months it was kept, oldest first: what its zones used and what each kind of plant made. */
-  power(mayor: string): PowerMonth[] {
-    return (this.selectPower.all(mayor) as Record<string, number>[]).map((r) => ({
+  /** A city's power over the months it was kept, oldest first, in at most `n` points: what its zones used and what
+   *  each kind of plant made. */
+  power(mayor: string, n = MAX_POINTS): PowerMonth[] {
+    return this.selectPower([mayor], Math.min(n, MAX_POINTS)).map((r) => ({
       t: r.t,
-      used: r.demand,
-      made: Object.fromEntries(POWER_KINDS.filter((k) => r[k] > 0).map((k) => [k, r[k]])),
+      used: Math.round(r.demand),
+      made: Object.fromEntries(POWER_KINDS.filter((k) => r[k] > 0).map((k) => [k, Math.round(r[k])])),
     }));
   }
 
-  /** Every city's CO2 a year added up, by month and source, oldest first (megatonnes). */
-  worldCo2(): Co2Month[] {
-    return (this.worldCo2Stmt.all() as unknown as Co2Month[]).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic }));
+  /** Every city's CO2 a year added up, by month and source, oldest first, in at most `n` points (megatonnes). */
+  worldCo2(n = MAX_POINTS): Co2Month[] {
+    n = Math.min(n, MAX_POINTS);
+    if (this.worldCo2Cache?.n !== n)
+      this.worldCo2Cache = { n, rows: this.worldCo2Query([], n).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic })) };
+    return this.worldCo2Cache.rows;
   }
 
   /** What each city emitted since game year `since`, most first: megatonnes (a month at a yearly rate is a twelfth). */
@@ -193,13 +226,14 @@ export class History {
     return this.topStmt.all(since) as { mayor: string; mt: number }[];
   }
 
-  /** A city's CO2 a year by source over the months it was kept, oldest first (megatonnes). */
-  co2(mayor: string): Co2Month[] {
-    return (this.selectCo2.all(mayor) as Record<string, number>[]).map((r) => ({ t: r.t, coal: r.co2_coal, industry: r.co2_industry, traffic: r.co2_traffic }));
+  /** A city's CO2 a year by source over the months it was kept, oldest first, in at most `n` points (megatonnes). */
+  co2(mayor: string, n = MAX_POINTS): Co2Month[] {
+    return this.selectCo2([mayor], Math.min(n, MAX_POINTS)).map((r) => ({ t: r.t, coal: r.co2_coal, industry: r.co2_industry, traffic: r.co2_traffic }));
   }
 
   /** Forget everything (devReset). */
   clear(): void {
+    this.worldCo2Cache = null;
     this.db.exec('DELETE FROM city_month; DELETE FROM city_year');
   }
 }

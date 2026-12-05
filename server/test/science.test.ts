@@ -4,11 +4,17 @@
 // milestones of the others still apply), and everyone hears of the breakthrough.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { TECHS, techFor, gameYearAmount, RESEARCH_COST, SCIENCE_MILESTONE, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, configure, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, configure, settle, waitFor, ticks, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Science = Extract<ServerMsg, { t: 'science' }>;
 const lastScience = (c: TestClient): Science | undefined => [...c.log].reverse().find((m): m is Science => m.t === 'science');
+const scienceCount = (c: TestClient): number => c.log.filter((m) => m.t === 'science').length;
+/** Wait for the next 'science' message (one every 6 ticks). */
+const nextScience = (c: TestClient): Promise<unknown> => {
+  const want = scienceCount(c) + 1;
+  return waitFor(() => scienceCount(c) >= want, 'a science message', ticks(12));
+};
 const toasts = (r: { toasts: { kind: string; msg: string }[] }): string => r.toasts.map((t) => `${t.kind}: ${t.msg}`).join(' | ');
 
 describe('science', () => {
@@ -23,7 +29,7 @@ describe('science', () => {
     Y = s.y;
     A.sendRaw({ t: 'devFunds', amount: 200000 });
     A.sendRaw({ t: 'devPeak', pop: 250000 }); // the university comes at 200,000
-    await sleep(TICK * 2);
+    await A.sync();
   });
 
   it('every client hears of the shared research on welcome', () => {
@@ -43,21 +49,24 @@ describe('science', () => {
     r = await A.build('coal', X + 7, Y + 2); // 4x4 touching it: powers it
     expect(toasts(r).includes('error'), toasts(r)).toBe(false);
     await A.build('residential', X + 2, Y + 7); // a zone, so the city is simulated
-    await sleep(TICK * 4);
+    await A.waitTicks(3);
     let q = await A.query(X + 2, Y + 2);
     expect(q.research, 'the query shows the research').toBeDefined();
     expect(q.research!.funding).toBe(1);
     expect(q.research!.perHour).toBeGreaterThan(0);
-    A.send({ t: 'fund', x: X + 2, y: Y + 2, funding: 2 });
-    await sleep(TICK);
+    A.send({ t: 'fund', x: X + 2, y: Y + 2, funding: 2 }); // (handled before the query)
     q = await A.query(X + 2, Y + 2);
     expect(q.research!.funding).toBe(2);
     expect(q.research!.costPerYear).toBe(gameYearAmount(RESEARCH_COST * 2));
     // another mayor can't touch it
     B.send({ t: 'fund', x: X + 2, y: Y + 2, funding: 0 });
-    await sleep(TICK);
+    await B.sync();
     expect((await A.query(X + 2, Y + 2)).research!.funding).toBe(2);
-    await sleep(TICK * 8); // the science message comes every 6 ticks
+    await waitFor(
+      () => (lastScience(B)?.pool ?? 0) > 0 && (A.stats!.budget?.current.research ?? 0) > 0,
+      'science in the pool and research in the budget',
+      ticks(8), // the science message comes every 6 ticks
+    ).catch(() => undefined); // (checked below)
     const s = lastScience(B)!;
     expect(s.pool).toBeGreaterThan(0);
     expect(s.top[0]?.name).toBe('Mayor-Lab');
@@ -76,9 +85,10 @@ describe('science', () => {
     const id = A.id,
       token = A.token;
     await A.close();
-    await sleep(TICK * 2);
+    await B.waitTicks(1); // frozen
+    await nextScience(B); // made after the freeze
     const before = lastScience(B)!.pool;
-    await sleep(TICK * 8);
+    await nextScience(B);
     expect(lastScience(B)!.pool, 'the pool still grows').toBeGreaterThan(before);
     await configure({ cityFreezeMs: 15 * 60_000 });
     A = await TestClient.connect('Mayor-Lab', { v: 'test', resume: { id, token } });
@@ -88,7 +98,7 @@ describe('science', () => {
     expect(A.stats!.unlocked).not.toContain('science');
     expect(toasts(await A.build('observatory', X + 6, Y + 7))).toMatch(/observatory unlocks when your universities/);
     A.sendRaw({ t: 'devScience', amount: SCIENCE_MILESTONE.need, mine: true });
-    await sleep(TICK * 2);
+    await waitFor(() => A.stats!.unlocked.includes('science'), 'the science milestone', ticks(2)).catch(() => undefined); // (checked below)
     expect(A.stats!.unlocked).toContain('science');
     expect(A.stats!.science).toBeGreaterThanOrEqual(SCIENCE_MILESTONE.need);
     let r = await A.build('observatory', X + 6, Y + 7); // 4x4 from (X+5, Y+6)
@@ -113,15 +123,15 @@ describe('science', () => {
     const back = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
     await back.toastAfter(0, /While you were away, the world discovered Nuclear fission!/, TICK * 4);
     const again = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
-    await sleep(TICK);
+    await again.sync(); // (the news would come with the welcome)
     expect(again.hasToast(/While you were away/), 'told only once').toBe(false);
   });
 
   it('universities keep making science (and earning the milestone) when everything is researched', async () => {
     A.sendRaw({ t: 'devScience', amount: TECHS.at(-1)!.cost * 2 }); // the whole timeline done
-    await sleep(TICK * 2);
+    await A.waitTicks(1);
     const before = A.stats!.science ?? 0;
-    await sleep(TICK * 4);
+    await waitFor(() => (A.stats!.science ?? 0) > before, 'more science', ticks(4)).catch(() => undefined); // (checked below)
     expect(A.stats!.science ?? 0, "the city's science still grows").toBeGreaterThan(before);
   });
 });

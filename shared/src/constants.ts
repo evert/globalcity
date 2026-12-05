@@ -19,6 +19,14 @@ export let WORLD_TAG = `${WORLD_W}x${WORLD_H}`;
 
 /** Set the world's size (once at boot, before anything size-dependent is built). Throws on a size the game can't
  *  use: both must be positive multiples of WORLD_SIZE_STEP. */
+/** A world's size in tiles. */
+export interface WorldSize {
+  w: number;
+  h: number;
+}
+/** The configured world's size (configureWorld): what size-aware helpers use when not given another world's. */
+export const configuredSize = (): WorldSize => ({ w: WORLD_W, h: WORLD_H });
+
 export function configureWorld(w: number, h: number): void {
   if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0 || w % WORLD_SIZE_STEP || h % WORLD_SIZE_STEP)
     throw new Error(`world size ${w}x${h}: both sides must be positive multiples of ${WORLD_SIZE_STEP} tiles`);

@@ -1,5 +1,5 @@
 // Central client state shared by net, renderer, input and ui.
-import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId } from '@globalcity/shared';
+import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
 import {
   ABANDON_IDLE_DAYS,
   ABANDON_FREE_DAYS,
@@ -18,6 +18,8 @@ export type StateEvents = {
   me: PlayerPublic | null;
   /** my city name changed (from a claim update or a rename); cheaper than 'me' which rebuilds chunk canvases */
   city: string;
+  /** the worlds the server has (from the welcome) */
+  worlds: readonly WorldId[];
   stats: PlayerStats | null;
   claims: void;
   time: void;
@@ -85,6 +87,9 @@ export class AppState extends Emitter<StateEvents> {
   claims = new Map<string, ClaimInfo>();
   time: GameTime = { year: START_YEAR, month: 0 };
   online = 0;
+  /** every world the server has, the Earth first (the welcome's; an old server's: the Earth alone): only these can be
+   *  shown (?world=...) */
+  worlds: readonly WorldId[] = ['earth'];
   connected = false;
   tool: ToolId = 'query';
   /** last top list from the server (kept so the panel opens instantly) */
@@ -129,6 +134,10 @@ export class AppState extends Emitter<StateEvents> {
     this.time = time;
     this.online = online;
     this.emit('time', undefined);
+  }
+  setWorlds(worlds: readonly WorldId[]): void {
+    this.worlds = worlds;
+    this.emit('worlds', worlds);
   }
   setConnected(v: boolean): void {
     if (this.connected !== v) {
@@ -217,6 +226,10 @@ export class AppState extends Emitter<StateEvents> {
   ownsChunk(cx: number, cy: number): boolean {
     const c = this.claims.get(chunkKey(cx, cy));
     return !!c && !!this.me && c.ownerId === this.me.id;
+  }
+  /** May I build on this plot (one of mine; the server has the final say). */
+  canBuildOn(cx: number, cy: number): boolean {
+    return this.ownsChunk(cx, cy);
   }
   myChunks(): ClaimInfo[] {
     if (!this.me) return [];

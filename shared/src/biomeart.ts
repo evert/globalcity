@@ -31,6 +31,11 @@ export interface GroundPalette {
   leafDark: number;
 }
 
+/** A shade of regolith (the Moon's grey, Mars' rust): ground and specks, green (greenhouse) leaves. */
+function regolith(dirt: number, speck: number): GroundPalette {
+  return { dirt, speck, speck2: speck, bank: speck, leaf: 0x4cc84c, leafDark: 0x247824 };
+}
+
 export const GROUND_PALETTES: Record<Biome, GroundPalette> = {
   [Biome.Temperate]: { dirt: MP.dirt, speck: MP.speck, speck2: MP.speck2, bank: MP.bank, leaf: MP.leaf, leafDark: MP.leafDark },
   [Biome.Desert]: { dirt: 0xe6c68a, speck: 0xb8955a, speck2: 0x8c6c3c, bank: 0xc4a066, leaf: 0x8cb43c, leafDark: 0x4c6c1c },
@@ -44,6 +49,22 @@ export const GROUND_PALETTES: Record<Biome, GroundPalette> = {
   [Biome.Tropical]: { dirt: 0xb4553a, speck: 0x7c3424, speck2: 0x4c1c14, bank: 0x8c5434, leaf: 0x22a83c, leafDark: 0x0a4a1c },
   // summer-dry straw grass under olive-green scrub and trees
   [Biome.Mediterranean]: { dirt: 0xc8a878, speck: 0x96784c, speck2: 0x5e4a2c, bank: 0xa48a5c, leaf: 0x7a9a3a, leafDark: 0x3e5422 },
+  // the Moon: shades of grey regolith; what grows there (parks) grows in a greenhouse, so leaves stay green
+  [Biome.Regolith0]: regolith(0x57544f, 0x403e3a),
+  [Biome.Regolith1]: regolith(0x6c6964, 0x524f4b),
+  [Biome.Regolith2]: regolith(0x84817b, 0x67645f),
+  [Biome.Regolith3]: regolith(0x9b9892, 0x7c7974),
+  [Biome.Regolith4]: regolith(0xb3b0aa, 0x918e89),
+  [Biome.Regolith5]: regolith(0xcecbc5, 0xaaa7a1),
+  // Mars: rust from dark basalt sand to bright ochre dust (the colours of the Viking mosaic), greenhouse-green leaves
+  [Biome.Rust0]: regolith(0x5b4336, 0x3f2d24),
+  [Biome.Rust1]: regolith(0x724b37, 0x55352a),
+  [Biome.Rust2]: regolith(0x8b5739, 0x693f29),
+  [Biome.Rust3]: regolith(0xa3653f, 0x7d4a2e),
+  [Biome.Rust4]: regolith(0xba784b, 0x925935),
+  [Biome.Rust5]: regolith(0xcf9060, 0xa86d45),
+  // the polar caps: white ice with a film of pinkish dust in its folds
+  [Biome.PolarCap]: regolith(0xf0e8e0, 0xcbb5a6),
 };
 export const ICE = { water: 0xd2e6f4, waterDark: 0x9cc4e0 } as const;
 

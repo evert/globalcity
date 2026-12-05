@@ -1,6 +1,8 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
 import type { BudgetYear, ClaimInfo, Demand, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
+import { Panels } from './panels.ts';
+import { addShortcuts } from './keys.ts';
 import {
   budgetTotals,
   MONUMENT_MIN_POP,
@@ -38,6 +40,9 @@ import {
   gameYearAmount,
   Biome,
   BIOME_LABELS,
+  lunarSurface,
+  marsSurface,
+  tileToLonLat,
   GROUND_PALETTES,
 } from '@globalcity/shared';
 import {
@@ -76,9 +81,10 @@ import { fetchVapidKey, pushState, enablePush, disablePush, type PushState } fro
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
-import { NIGHT_REFRESH_MS } from './night.ts';
+import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
+import { worldUrl, ON_MOON, ON_MARS } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -213,6 +219,8 @@ export function fmtDate(year: number, month: number): string {
 
 export class UI {
   readonly root: HTMLElement;
+  /** every dialog: one way to open and close them (panels.ts) */
+  private readonly panels = new Panels();
   private funds!: HTMLElement;
   private pop!: HTMLElement;
   private date!: HTMLElement;
@@ -303,6 +311,23 @@ export class UI {
   private welcome!: HTMLElement;
   private welcomeStatus!: HTMLElement;
   private welcomeDismissed = false;
+  /** on another world's page: back to the Earth (shown to visitors) */
+  private readonly backBtn = ((): HTMLAnchorElement => {
+    const a = el(
+      'a',
+      { class: 'btn primary hidden', id: 'backBtn', href: worldUrl('earth'), title: 'Back to the Earth' },
+      '🌍 Back to Earth',
+    ) as HTMLAnchorElement;
+    return a;
+  })();
+  /** This page shows another world, only to look at (it can't be played here): no tools, claims or city, a way back
+   *  to the Earth. */
+  enterVisitorMode(): void {
+    this.welcomeDismissed = true;
+    this.hide(this.welcome);
+    this.root.classList.add('visitor');
+    this.backBtn.classList.remove('hidden');
+  }
   private welcomeMode: 'idle' | 'locating' | 'pick' = 'idle';
   /** we saw this player with zero plots this session, so the next plot is a founding */
   private sawNoPlots = false;
@@ -419,7 +444,7 @@ export class UI {
     discordBtn.setAttribute('aria-label', 'GlobalCity Discord');
     discordBtn.title = 'Join the GlobalCity Discord: chat with other mayors, report bugs, suggest features';
     const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: 'About & attribution' }, 'ⓘ');
-    aboutBtn.onclick = () => this.toggle(this.about);
+    aboutBtn.onclick = () => this.panels.toggle(this.about);
     const fundsStat = el(
       'div',
       { class: 'stat clickable', id: 'fundsStat', title: 'Funds — click for the budget' },
@@ -447,10 +472,13 @@ export class UI {
       (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
       item('💰 Budget', () => this.toggleBudget()),
     );
-    const closeMenu = (): void => {
+    const closeMenu = (): boolean => {
+      if (topMenu.classList.contains('hidden')) return false;
       topMenu.classList.add('hidden');
       menuBtn.setAttribute('aria-expanded', 'false');
+      return true;
     };
+    this.closeTopMenu = closeMenu;
     menuBtn.onclick = () => {
       const open = topMenu.classList.contains('hidden');
       topMenu.classList.toggle('hidden', !open);
@@ -465,7 +493,7 @@ export class UI {
       menuBtn, // folded only (phones, narrow windows), first
       el('div', { class: 'brand' }, 'GlobalCity'),
       fundsStat,
-      el('div', { class: 'stat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
+      el('div', { class: 'stat', id: 'popStat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
       (this.dateStat = el(
         'div',
         { class: 'stat clickable', title: 'The game date. Click to see how time works', role: 'button', tabindex: '0' },
@@ -500,6 +528,7 @@ export class UI {
       this.status,
       this.cityNameBtn,
       this.nameBtn,
+      this.backBtn,
       discordBtn,
       aboutBtn,
     );
@@ -572,9 +601,6 @@ export class UI {
     document.addEventListener('pointerdown', (e) => {
       const g = this.openGroup;
       if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.closeToolGroup();
     });
     window.addEventListener('resize', () => this.closeToolGroup());
     this.root.append(bar);
@@ -774,10 +800,7 @@ export class UI {
     const freeBtn = el('button', { class: 'btn' }, '🎲 Find a random free plot');
     freeBtn.onclick = () => this.findRandom();
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => {
-      this.welcomeDismissed = true;
-      this.hide(this.welcome);
-    };
+    close.onclick = () => this.panels.close(this.welcome);
     this.welcome = el(
       'div',
       { id: 'welcome', class: 'panel card hidden' },
@@ -790,12 +813,14 @@ export class UI {
       this.welcomeStatus,
       el('p', { class: 'muted community' }, 'Meet your neighbours, find trading partners and suggest features on ', discordLink('our Discord'), '.'),
     );
+    // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
+    this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
     this.root.append(this.welcome);
   }
 
   private buildAbout(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.about);
+    close.onclick = () => this.panels.close(this.about);
     const link = (href: string, text: string) => {
       const a = el('a', { href, target: '_blank', rel: 'noopener' }, text);
       return a;
@@ -823,6 +848,7 @@ export class UI {
         'Controls: drag to pan (query tool, middle/right button or hold Space) or use WASD / the arrow keys, wheel or +/- to zoom, H shows the whole world, G goes to your city, double-click a plot in the world view to zoom in, hotkeys select tools, drag roads, rail, power lines, parks and zones to lay several at once (Shift for a freeform line), Esc returns to query.',
       ),
     );
+    this.panels.register(this.about);
     this.root.append(this.about);
   }
 
@@ -896,6 +922,14 @@ export class UI {
       this.lbView,
       this.monView,
     );
+    this.panels.register(this.leaderboard, {
+      onClose: () => {
+        if (this.wsTimer) {
+          clearInterval(this.wsTimer);
+          this.wsTimer = null;
+        }
+      },
+    });
     this.root.append(this.leaderboard);
     const open = () => this.openWorld('stats');
     this.worldPopStat.onclick = open;
@@ -918,8 +952,8 @@ export class UI {
 
   /** Open the World panel on a tab (default: the one used last). */
   openWorld(tab: WorldTab = this.worldTab): void {
-    this.closePanels();
-    this.show(this.leaderboard);
+    this.hideQuery();
+    this.panels.open(this.leaderboard);
     this.setWorldTab(tab);
   }
 
@@ -929,11 +963,7 @@ export class UI {
   }
 
   private closeWorld(): void {
-    this.hide(this.leaderboard);
-    if (this.wsTimer) {
-      clearInterval(this.wsTimer);
-      this.wsTimer = null;
-    }
+    this.panels.close(this.leaderboard); // (its onClose stops the stats timer)
   }
 
   private setWorldTab(tab: WorldTab): void {
@@ -1095,7 +1125,31 @@ export class UI {
   }
 
   // ---------- binding ----------
+  /** closes the ☰ menu; false when it was closed */
+  private closeTopMenu: () => boolean = () => false;
+
+  /** The dialogs' keys (keys.ts: the one table, with the map's keys from input.ts). */
+  private addShortcuts(): void {
+    addShortcuts(
+      {
+        key: 'escape',
+        whileTyping: true, // (in the mayor's name field: closes the dialog)
+        priority: 1, // (before the map's Escape, which picks the query tool)
+        run: () => {
+          if (this.closeTopMenu() || this.panels.closeTop()) return;
+          this.closeToolGroup();
+          return false; // (and on to the map's: back to the query tool)
+        },
+      },
+      { key: 'v', run: () => this.cycleOverlay() },
+      { code: 'KeyP', alt: true, run: () => this.toggleCityHistory() },
+      { code: 'KeyE', shift: true, run: () => this.toggleEnergy() },
+      { code: 'KeyC', shift: true, run: () => this.toggleEmissions() },
+    );
+  }
+
   private bind(): void {
+    this.addShortcuts();
     this.state.on('science', () => {
       this.refreshTools();
       this.refreshResearch();
@@ -1202,15 +1256,15 @@ export class UI {
     this.lifelineBtn.classList.toggle('hidden', !s?.lifelineAvailable);
     const canRetire = (s?.population ?? 0) >= MONUMENT_MIN_POP && this.state.ownedChunkCount() > 0;
     this.monumentBtn.classList.toggle('hidden', !canRetire);
-    if (!canRetire) this.monumentPanel?.classList.add('hidden');
+    if (!canRetire && this.monumentPanel) this.panels.close(this.monumentPanel);
     const canAbandon = this.state.ownedChunkCount() > 0 && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
     this.abandonBtn.classList.toggle('hidden', !canAbandon);
     if (this.mayorPanel && !this.mayorPanel.classList.contains('hidden')) this.refreshMayorStart();
-    if (!s?.lifelineAvailable) this.lifelinePanel?.classList.add('hidden');
+    if (!s?.lifelineAvailable && this.lifelinePanel) this.panels.close(this.lifelinePanel);
     this.budgetText.classList.toggle('bad', net < 0);
     this.budgetText.classList.toggle('hidden', !s);
     this.budgetBtn.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
-    if (this.state.ownedChunkCount() === 0) this.budgetPanel?.classList.add('hidden');
+    if (this.state.ownedChunkCount() === 0 && this.budgetPanel) this.panels.close(this.budgetPanel);
     this.refreshBudget();
     const neighbours = s?.neighbours ?? 0,
       railLinks = s?.railLinks ?? 0;
@@ -1352,16 +1406,16 @@ export class UI {
   /** Asks returning players (from their second visit, once) to join the Discord for news of world resets and updates. */
   private buildDiscordInvite(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.discordInvite);
+    close.onclick = () => this.panels.close(this.discordInvite);
     const join = el(
       'a',
       { class: 'btn primary', href: DISCORD_URL, target: '_blank', rel: 'noopener noreferrer' },
       discordIcon(),
       el('span', {}, 'Join the Discord'),
     );
-    join.addEventListener('click', () => this.hide(this.discordInvite));
+    join.addEventListener('click', () => this.panels.close(this.discordInvite));
     const later = el('button', { class: 'btn', type: 'button' }, 'Maybe later');
-    later.onclick = () => this.hide(this.discordInvite);
+    later.onclick = () => this.panels.close(this.discordInvite);
     this.discordInvite = el(
       'div',
       { id: 'discordInvite', class: 'panel card hidden' },
@@ -1373,6 +1427,7 @@ export class UI {
       el('p', { text: "It's also where neighbours meet, find trading partners, and suggest what to build next." }),
       el('div', { class: 'row' }, join, later),
     );
+    this.panels.register(this.discordInvite);
     this.root.append(this.discordInvite);
     let visits = 0,
       asked = false;
@@ -1387,7 +1442,7 @@ export class UI {
     // a few seconds in, once nothing else (the welcome, a budget screen, ...) is open; give up after a minute
     let tries = 0;
     const attempt = (): void => {
-      const busy = !this.state.me || [...this.root.querySelectorAll('.card')].some((c) => c !== this.discordInvite && !c.classList.contains('hidden'));
+      const busy = !this.state.me || this.panels.anyOpen(this.discordInvite);
       if (busy) {
         if (++tries < 12) setTimeout(attempt, 5000);
         return;
@@ -1397,7 +1452,7 @@ export class UI {
       } catch {
         /* ignore */
       }
-      this.show(this.discordInvite);
+      this.panels.open(this.discordInvite);
     };
     setTimeout(attempt, 4000);
   }
@@ -1425,7 +1480,7 @@ export class UI {
     });
     const panel = el(
       'div',
-      { id: 'testDisasters', class: 'panel card hidden', role: 'dialog', 'aria-label': 'Start a disaster' },
+      { id: 'testDisasters', class: 'panel card hidden' },
       close,
       el('h2', { text: '🧪 Start a disaster' }),
       el('p', {
@@ -1435,25 +1490,26 @@ export class UI {
       el('label', { class: 'mp-field' }, el('span', { text: 'Where' }), where),
       el('div', { class: 'td-kinds' }, ...kinds),
     );
-    close.onclick = () => this.hide(panel);
+    close.onclick = () => this.panels.close(panel);
+    this.panels.register(panel, { stacks: true }); // (at the bottom of the screen, used while watching the map)
     this.testDisasters = panel;
     this.root.append(panel);
     const btn = el('button', { class: 'btn', id: 'testDisastersBtn', title: 'Test server: start a disaster' }, '🧪 Disasters');
-    btn.onclick = () => this.toggle(panel);
+    btn.onclick = () => this.panels.toggle(panel);
     const spacer = this.root.querySelector('#topbar .spacer');
     spacer?.parentElement?.insertBefore(btn, spacer);
   }
 
   private buildLifeline(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.lifelinePanel);
+    close.onclick = () => this.panels.close(this.lifelinePanel);
     const take = el('button', { class: 'btn primary', type: 'button' }, `Take the ${fmtMoney(LIFELINE_AMOUNT)} lifeline`);
     take.onclick = () => {
       this.actions.lifeline();
-      this.hide(this.lifelinePanel);
+      this.panels.close(this.lifelinePanel);
     };
     const later = el('button', { class: 'btn', type: 'button' }, 'Not now');
-    later.onclick = () => this.hide(this.lifelinePanel);
+    later.onclick = () => this.panels.close(this.lifelinePanel);
     this.lifelinePanel = el(
       'div',
       { id: 'lifeline', class: 'panel card hidden' },
@@ -1475,18 +1531,19 @@ export class UI {
       ),
       el('div', { class: 'row' }, take, later),
     );
+    this.panels.register(this.lifelinePanel);
     this.root.append(this.lifelinePanel);
   }
   private buildMonument(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.monumentPanel);
+    close.onclick = () => this.panels.close(this.monumentPanel);
     const go = el('button', { class: 'btn primary', type: 'button' }, 'Make it a monument and start over');
     go.onclick = () => {
       this.actions.monument();
-      this.hide(this.monumentPanel);
+      this.panels.close(this.monumentPanel);
     };
     const later = el('button', { class: 'btn', type: 'button' }, 'Keep playing');
-    later.onclick = () => this.hide(this.monumentPanel);
+    later.onclick = () => this.panels.close(this.monumentPanel);
     this.monumentCity = el('p');
     this.monumentPanel = el(
       'div',
@@ -1505,17 +1562,18 @@ export class UI {
       ),
       el('div', { class: 'row' }, go, later),
     );
+    this.panels.register(this.monumentPanel);
     this.root.append(this.monumentPanel);
   }
   private buildMayor(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close', type: 'button' }, '×');
-    close.onclick = () => this.hide(this.mayorPanel);
+    close.onclick = () => this.panels.close(this.mayorPanel);
     this.mayorName = el('input', { type: 'text', maxlength: String(MAX_MAYOR_NAME), autocomplete: 'off', spellcheck: 'false' });
     this.mayorCity = el('input', { type: 'text', maxlength: String(MAX_CITY_NAME), autocomplete: 'off', spellcheck: 'false' });
     this.mayorCityRow = el('label', { class: 'mp-field' }, el('span', { text: 'City name' }), this.mayorCity);
     const save = el('button', { class: 'btn primary', type: 'submit' }, 'Save');
     const cancel = el('button', { class: 'btn', type: 'button' }, 'Close');
-    cancel.onclick = () => this.hide(this.mayorPanel);
+    cancel.onclick = () => this.panels.close(this.mayorPanel);
     const form = el(
       'form',
       { class: 'mp-form' },
@@ -1539,15 +1597,12 @@ export class UI {
         return;
       }
       this.abandonedAt = Date.now();
-      this.hide(this.mayorPanel);
+      this.panels.close(this.mayorPanel);
     };
     const keep = el('button', { class: 'btn', type: 'button' }, 'Keep my city');
     keep.onclick = () => this.showAbandonConfirm(false);
     this.mayorMonumentBtn = el('button', { class: 'btn hidden', type: 'button' }, '🏛 Retire it as a monument instead');
-    this.mayorMonumentBtn.onclick = () => {
-      this.hide(this.mayorPanel);
-      this.toggleMonument();
-    };
+    this.mayorMonumentBtn.onclick = () => this.toggleMonument(); // (closes this one)
     this.mayorConfirm = el(
       'div',
       { class: 'mp-confirm hidden' },
@@ -1563,36 +1618,24 @@ export class UI {
       this.mayorConfirm,
     );
 
-    this.mayorPanel = el(
-      'div',
-      { id: 'mayorPanel', class: 'panel card hidden', role: 'dialog', 'aria-label': 'Mayor' },
-      close,
-      el('h2', { text: '🎩 Mayor' }),
-      form,
-      this.mayorStart,
-    );
+    this.mayorPanel = el('div', { id: 'mayorPanel', class: 'panel card hidden' }, close, el('h2', { text: '🎩 Mayor' }), form, this.mayorStart);
+    this.panels.register(this.mayorPanel);
     this.root.append(this.mayorPanel);
   }
 
   /** Open (or close) the mayor dialog, focused on the mayor name, the city name, or the abandon confirmation. */
   private toggleMayor(focus: 'mayor' | 'city' | 'abandon'): void {
-    if (!this.mayorPanel.classList.contains('hidden') && focus !== 'abandon') {
-      this.hide(this.mayorPanel);
+    if (this.panels.isOpen(this.mayorPanel) && focus !== 'abandon') {
+      this.panels.close(this.mayorPanel);
       return;
     }
-    this.hide(this.milestones);
-    this.hide(this.leaderboard);
-    this.hide(this.about);
-    this.hide(this.lifelinePanel);
-    this.hide(this.monumentPanel);
-    this.hide(this.budgetPanel);
     this.mayorName.value = this.state.me?.name ?? this.net.identity.name ?? '';
     this.mayorCity.value = this.state.cityName;
     this.mayorCityRow.classList.toggle('hidden', !this.state.cityName);
     this.showAbandonConfirm(focus === 'abandon');
-    this.show(this.mayorPanel);
-    if (focus === 'abandon') this.mayorConfirmBtn.focus();
-    else (focus === 'city' && this.state.cityName ? this.mayorCity : this.mayorName).select();
+    const field = focus === 'city' && this.state.cityName ? this.mayorCity : this.mayorName;
+    this.panels.open(this.mayorPanel, focus === 'abandon' ? this.mayorConfirmBtn : field);
+    if (focus !== 'abandon') field.select();
   }
 
   private saveMayor(): void {
@@ -1613,7 +1656,7 @@ export class UI {
       return;
     }
     this.refreshName();
-    this.hide(this.mayorPanel);
+    this.panels.close(this.mayorPanel);
   }
 
   private showAbandonConfirm(on: boolean): void {
@@ -1651,31 +1694,18 @@ export class UI {
   }
 
   private toggleMonument(): void {
-    if (!this.monumentPanel.classList.contains('hidden')) {
-      this.hide(this.monumentPanel);
+    if (this.panels.isOpen(this.monumentPanel)) {
+      this.panels.close(this.monumentPanel);
       return;
     }
-    this.hide(this.milestones);
-    this.hide(this.leaderboard);
-    this.hide(this.about);
-    this.hide(this.lifelinePanel);
-    this.hide(this.budgetPanel);
     const s = this.state.stats,
       city = this.state.cityName || 'Your city';
     this.monumentCity.textContent = `${city} has ${(s?.population ?? 0).toLocaleString('en-US')} people. You can retire it as a monument: a lasting record of what you built, while you start a new city somewhere else.`;
-    this.monumentPanel.classList.remove('hidden');
+    this.panels.open(this.monumentPanel);
   }
 
   private toggleLifeline(): void {
-    if (!this.lifelinePanel.classList.contains('hidden')) {
-      this.hide(this.lifelinePanel);
-      return;
-    }
-    this.hide(this.milestones);
-    this.hide(this.leaderboard);
-    this.hide(this.about);
-    this.hide(this.budgetPanel);
-    this.lifelinePanel.classList.remove('hidden');
+    this.panels.toggle(this.lifelinePanel);
   }
 
   // ---------- map overlays ----------
@@ -1737,7 +1767,7 @@ export class UI {
       this.renderer.weather.setEnabled(!this.renderer.weather.enabled);
       this.refreshWeatherBtn();
     };
-    this.globeBtn = el('button', { class: 'btn ov-toggle hidden', type: 'button', title: 'See the world as a globe' }, '🌐 Globe');
+    this.globeBtn = el('button', { class: 'btn ov-toggle globe-btn hidden', type: 'button', title: 'See the world as a globe' }, '🌐 Globe');
     this.globeBtn.onclick = () => this.setGlobeShown(this.onGlobeToggle?.() ?? false);
     this.overlayBar = el(
       'div',
@@ -1757,13 +1787,13 @@ export class UI {
     this.refreshWeatherBtn();
     this.refreshOverlayMode();
     this.renderer.on('camera', () => this.refreshOverlayMode());
-    window.addEventListener('keydown', (e) => {
-      if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.tagName === 'INPUT') return;
-      const modes = OVERLAY_MODES.filter((m) => m !== 'routes' || this.routesView);
-      const i = modes.indexOf(this.renderer.overlay.mode);
-      this.autoOverlay = null;
-      this.setOverlay(modes[(i + 1) % modes.length]);
-    });
+  }
+  /** The next map view (V). */
+  private cycleOverlay(): void {
+    const modes = OVERLAY_MODES.filter((m) => m !== 'routes' || this.routesView);
+    const i = modes.indexOf(this.renderer.overlay.mode);
+    this.autoOverlay = null;
+    this.setOverlay(modes[(i + 1) % modes.length]);
   }
   /** Zoomed in: the map view menu; zoomed out: the weather switch. */
   private refreshOverlayMode(): void {
@@ -1857,24 +1887,14 @@ export class UI {
   // ---------- budget ----------
   private buildBudget(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.budgetPanel);
+    close.onclick = () => this.panels.close(this.budgetPanel);
     this.budgetTable = el('table', { class: 'budget-table' });
     this.budgetPanel = el('div', { id: 'budgetPanel', class: 'panel card hidden' }, close, el('h2', { text: '💰 Budget' }), this.budgetTable);
+    this.panels.register(this.budgetPanel);
     this.root.append(this.budgetPanel);
   }
   toggleBudget(): void {
-    if (!this.budgetPanel.classList.contains('hidden')) {
-      this.hide(this.budgetPanel);
-      return;
-    }
-    this.hide(this.about);
-    this.hide(this.leaderboard);
-    this.hide(this.milestones);
-    this.hide(this.lifelinePanel);
-    this.hide(this.monumentPanel);
-    this.hide(this.mayorPanel);
-    this.budgetPanel.classList.remove('hidden');
-    this.refreshBudget();
+    if (this.panels.toggle(this.budgetPanel)) this.refreshBudget();
   }
   private refreshBudget(): void {
     if (!this.budgetPanel || this.budgetPanel.classList.contains('hidden')) return;
@@ -1928,10 +1948,7 @@ export class UI {
   // ---------- milestones ----------
   private buildResearch(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => {
-      this.hide(this.research);
-      this.researchUni = null;
-    };
+    close.onclick = () => this.panels.close(this.research);
     this.researchBody = el('div', { class: 'ms-rows' });
     this.researchNotify = el('div', { class: 'rs-notify hidden' });
     this.research = el(
@@ -1946,6 +1963,7 @@ export class UI {
       this.researchNotify,
       this.researchBody,
     );
+    this.panels.register(this.research, { onClose: () => (this.researchUni = null) });
     this.root.append(this.research);
   }
   // ---------- city history (hidden: Alt+P) ----------
@@ -1959,7 +1977,7 @@ export class UI {
   private historyIds = new Map<string, string>();
   private buildCityHistory(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.historyPanel);
+    close.onclick = () => this.panels.close(this.historyPanel);
     this.historyList = el('datalist', { id: 'historyCities' });
     this.historyPick = el('input', {
       type: 'search',
@@ -1983,20 +2001,16 @@ export class UI {
       this.historyBody,
       el('p', { class: 'muted ch-hint', text: 'Or click a city with the Query tool. One point a game month.' }),
     );
+    this.panels.register(this.historyPanel);
     this.root.append(this.historyPanel);
-    window.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyP' || !e.altKey || e.ctrlKey || e.metaKey) return;
-      e.preventDefault();
-      this.toggleCityHistory();
-    });
   }
   toggleCityHistory(): void {
-    if (!this.historyPanel.classList.contains('hidden')) {
-      this.hide(this.historyPanel);
+    if (this.panels.isOpen(this.historyPanel)) {
+      this.panels.close(this.historyPanel);
       return;
     }
     this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
-    this.historyPanel.classList.remove('hidden');
+    this.panels.open(this.historyPanel, this.historyPick);
     this.net.send({ t: 'cityHistory', list: true });
   }
   /** A 'cityHistory' answer: the city's graph (and the list of cities, when sent). */
@@ -2047,10 +2061,13 @@ export class UI {
 
   // ---------- energy (the power line in the city panel, or Shift+E) ----------
   private energyPanel!: HTMLElement;
+  /** (kept as the content is redrawn: the dialog is labelled by it) */
+  private readonly energyTitle = el('h2', { text: '⚡ Energy' });
   private buildEnergy(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.energyPanel);
-    this.energyPanel = el('div', { id: 'energyPanel', class: 'panel card hidden' }, close);
+    close.onclick = () => this.panels.close(this.energyPanel);
+    this.energyPanel = el('div', { id: 'energyPanel', class: 'panel card hidden' }, close, this.energyTitle);
+    this.panels.register(this.energyPanel);
     this.root.append(this.energyPanel);
     this.powerText.classList.add('clickable');
     this.powerText.setAttribute('role', 'button');
@@ -2062,23 +2079,15 @@ export class UI {
         this.toggleEnergy();
       }
     };
-    window.addEventListener('keydown', (e) => {
-      const t = e.target as HTMLElement | null;
-      if (e.code !== 'KeyE' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return;
-      e.preventDefault();
-      this.toggleEnergy();
-    });
   }
   toggleEnergy(): void {
-    if (!this.energyPanel.classList.contains('hidden')) {
-      this.hide(this.energyPanel);
+    if (this.panels.isOpen(this.energyPanel)) {
+      this.panels.close(this.energyPanel);
       return;
     }
     if (this.state.ownedChunkCount() === 0) return;
     this.energyAsked = ''; // fresh history each time it opens
-    this.hide(this.budgetPanel);
-    this.hide(this.timePanel);
-    this.energyPanel.classList.remove('hidden');
+    this.panels.open(this.energyPanel);
     this.refreshEnergy();
   }
   /** The panel's content, from the city's stats (refreshed with them while open). */
@@ -2158,7 +2167,7 @@ export class UI {
     }
     this.energyChart ??= el('div', { class: 'en-chart' });
     const close = this.energyPanel.querySelector('.close')!;
-    this.energyPanel.replaceChildren(close, el('h2', { text: '⚡ Energy' }), meter, ...(table ? [table] : []), this.energyChart, list);
+    this.energyPanel.replaceChildren(close, this.energyTitle, meter, ...(table ? [table] : []), this.energyChart, list);
   }
   /** the game month the energy panel last asked for its history, and the chart drawn from it */
   private energyAsked = '';
@@ -2173,24 +2182,19 @@ export class UI {
   private emissionsBody!: HTMLElement;
   private buildEmissions(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.emissionsPanel);
+    close.onclick = () => this.panels.close(this.emissionsPanel);
     this.emissionsBody = el('div');
     this.emissionsPanel = el('div', { id: 'emissionsPanel', class: 'panel card hidden' }, close, el('h2', { text: '🏭 Emissions' }), this.emissionsBody);
+    this.panels.register(this.emissionsPanel);
     this.root.append(this.emissionsPanel);
-    window.addEventListener('keydown', (e) => {
-      const t = e.target as HTMLElement | null;
-      if (e.code !== 'KeyC' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return;
-      e.preventDefault();
-      this.toggleEmissions();
-    });
   }
   toggleEmissions(): void {
-    if (!this.emissionsPanel.classList.contains('hidden')) {
-      this.hide(this.emissionsPanel);
+    if (this.panels.isOpen(this.emissionsPanel)) {
+      this.panels.close(this.emissionsPanel);
       return;
     }
     this.emissionsBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
-    this.emissionsPanel.classList.remove('hidden');
+    this.panels.open(this.emissionsPanel);
     this.net.send({ t: 'emissions' });
   }
   /** An 'emissions' answer: the world's CO2 over time, the biggest emitters lately, and my city's now. */
@@ -2244,10 +2248,13 @@ export class UI {
   }
 
   // ---------- how time works (the date in the top bar) ----------
+  /** (kept as the content is redrawn: the dialog is labelled by it) */
+  private readonly timeTitle = el('h2', { text: '📅 Time in GlobalCity' });
   private buildTime(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.timePanel);
-    this.timePanel = el('div', { id: 'timePanel', class: 'panel card hidden' }, close);
+    close.onclick = () => this.panels.close(this.timePanel);
+    this.timePanel = el('div', { id: 'timePanel', class: 'panel card hidden' }, close, this.timeTitle);
+    this.panels.register(this.timePanel);
     this.root.append(this.timePanel);
     const open = () => this.toggleTime();
     this.dateStat.onclick = open;
@@ -2259,17 +2266,12 @@ export class UI {
     };
   }
   toggleTime(): void {
-    if (!this.timePanel.classList.contains('hidden')) {
-      this.hide(this.timePanel);
+    if (this.panels.isOpen(this.timePanel)) {
+      this.panels.close(this.timePanel);
       return;
     }
-    this.hide(this.about);
-    this.hide(this.leaderboard);
-    this.hide(this.budgetPanel);
-    this.hide(this.milestones);
-    this.hide(this.research);
     this.fillTime();
-    this.timePanel.classList.remove('hidden');
+    this.panels.open(this.timePanel);
   }
   /** The panel's text, from the game's own numbers (so it stays true when they change). */
   private fillTime(): void {
@@ -2295,7 +2297,7 @@ export class UI {
     const close = this.timePanel.querySelector('.close')!;
     this.timePanel.replaceChildren(
       close,
-      el('h2', { text: '📅 Time in GlobalCity' }),
+      this.timeTitle,
       el(
         'div',
         { class: 'tm-clock' },
@@ -2313,16 +2315,11 @@ export class UI {
   }
 
   toggleResearch(): void {
-    if (!this.research.classList.contains('hidden')) {
-      this.hide(this.research);
-      this.researchUni = null;
+    if (this.panels.isOpen(this.research)) {
+      this.panels.close(this.research); // (its onClose forgets the university shown)
       return;
     }
-    this.hide(this.about);
-    this.hide(this.leaderboard);
-    this.hide(this.budgetPanel);
-    this.hide(this.milestones);
-    this.research.classList.remove('hidden');
+    this.panels.open(this.research);
     // opened from the top bar: my own university on top, to set its funding (its query answer fills it in)
     if (!this.researchUni) {
       const mine = [...this.renderer.customs.ofKind('university')].find((b) =>
@@ -2442,7 +2439,7 @@ export class UI {
 
   private buildMilestones(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
-    close.onclick = () => this.hide(this.milestones);
+    close.onclick = () => this.panels.close(this.milestones);
     this.msRows = el('div', { class: 'ms-rows' });
     this.milestones = el(
       'div',
@@ -2452,19 +2449,11 @@ export class UI {
       el('p', { class: 'muted', text: 'As your city grows it unlocks special buildings. Here is what you have unlocked, and the next one to work towards.' }),
       this.msRows,
     );
+    this.panels.register(this.milestones);
     this.root.append(this.milestones);
   }
   toggleMilestones(): void {
-    if (!this.milestones.classList.contains('hidden')) {
-      this.hide(this.milestones);
-      return;
-    }
-    this.hide(this.about);
-    this.hide(this.leaderboard);
-    this.hide(this.budgetPanel);
-    this.hide(this.research);
-    this.milestones.classList.remove('hidden');
-    this.refreshMilestones();
+    if (this.panels.toggle(this.milestones)) this.refreshMilestones();
   }
   private msIcon(b: MilestoneBuilding): HTMLCanvasElement {
     const c = el('canvas', { class: 'ms-icon' });
@@ -3087,7 +3076,13 @@ export class UI {
         ? [
             el('div', {
               class: 'qrow',
-              text: info.elev < 0 ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level` : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
+              text: ON_MOON
+                ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} the Moon's mean radius` // (no sea)
+                : ON_MARS
+                  ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} Mars' datum` // (MOLA's areoid)
+                  : info.elev < 0
+                    ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level`
+                    : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
             }),
           ]
         : []),
@@ -3137,8 +3132,11 @@ export class UI {
     return rows;
   }
 
-  /** The weather at a tile right now, in words: sky, rain or snow, temperature. */
+  /** The weather at a tile right now, in words: sky, rain or snow, temperature. (On the Moon or Mars: its day or
+   *  night and the ground's temperature.) */
   private weatherRow(x: number, y: number): HTMLElement[] {
+    if (ON_MOON) return this.moonSurfaceRow(x, y);
+    if (ON_MARS) return this.marsSurfaceRow(x, y);
     const wx = this.renderer.weather;
     const w = wx.at(x, y);
     if (w.temp === null) return [];
@@ -3167,6 +3165,37 @@ export class UI {
     return [
       el('div', { class: 'qrow', text: `${sky}, ${c} °C`, title: `Real weather here at ${when}: NOAA GFS forecast` }),
       ...(extra ? [el('div', { class: 'qrow muted', text: extra })] : []),
+    ];
+  }
+
+  /** The Moon's surface at a tile right now: lunar day or night, the ground's temperature, and
+   *  how long until the sun rises or sets (lunarSurface: a model after the LRO Diviner measurements). */
+  private moonSurfaceRow(x: number, y: number): HTMLElement[] {
+    const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
+    const m = lunarSurface(lat, lon, sunNow());
+    const c = Math.round(m.tempC);
+    const days = m.daysToChange < 1 ? `${Math.max(1, Math.round(m.daysToChange * 24))} hours` : `${Math.round(m.daysToChange)} days`;
+    const text = m.sunUp ? `☀ Lunar day, ${c} °C` : `🌑 Lunar night, ${c} °C`;
+    return [
+      el('div', { class: 'qrow', text, title: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)' }),
+      el('div', { class: 'qrow muted', text: `${m.sunUp ? 'Sunset' : 'Sunrise'} in ${days} (a lunar day is 29.5 Earth days)` }),
+    ];
+  }
+
+  /** Mars' surface at a tile right now: day or night, a rough temperature of the ground, and the local solar time. */
+  private marsSurfaceRow(x: number, y: number): HTMLElement[] {
+    const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
+    const m = marsSurface(lat, lon, sunNow());
+    const c = Math.round(m.tempC);
+    const hh = Math.floor(m.hour),
+      mm = Math.floor((m.hour - hh) * 60);
+    return [
+      el('div', {
+        class: 'qrow',
+        text: m.sunUp ? `☀ Martian day, ${c} °C` : `🌑 Martian night, ${c} °C`,
+        title: 'The ground’s temperature: a rough model after the rovers’ measurements (no dust storms)',
+      }),
+      el('div', { class: 'qrow muted', text: `Local time ${hh}:${String(mm).padStart(2, '0')} (a sol is 24 h 40 min)` }),
     ];
   }
 
@@ -3235,9 +3264,9 @@ export class UI {
     }
   }
 
+  /** Close every dialog and the query popover. */
   closePanels(): void {
-    this.hide(this.about);
-    this.closeWorld();
+    this.panels.closeAll();
     this.hideQuery();
   }
 
@@ -3306,14 +3335,12 @@ export class UI {
   }
 
   // ---------- helpers ----------
+  /** (the welcome's own showing and hiding, which follows the game's state: refreshWelcome) */
   private show(e: HTMLElement): void {
     e.classList.remove('hidden');
   }
   private hide(e: HTMLElement): void {
     e.classList.add('hidden');
-  }
-  private toggle(e: HTMLElement): void {
-    e.classList.toggle('hidden');
   }
 
   /** For claims arriving as a single update: notify when it's ours. */

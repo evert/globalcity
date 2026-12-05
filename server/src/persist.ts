@@ -1,5 +1,8 @@
 // Persistence: edited chunks as raw little-endian tile files (tile kind + flags; looks follow from the map) and players/claims as state.json.
-// Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown.
+// Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown. The simulation changes state.json
+// every tick (time, funds, stats): that alone (Players.progress) is written at most every STATE_PROGRESS_MS, so a crash
+// loses at most that much; what mayors do (Players.dirty: claims, builds, names) is written within 10 s.
+// Mayors away too long with nothing to keep are forgotten every PRUNE_EVERY_MS (Players.prune).
 //
 // The save's tile format is in format.txt (a save without one is format 1):
 //   1  Micropolis' 16-bit tiles, 2 bytes a tile (kind in bits 0-9, flags 10-15): every save made before format 2,
@@ -11,14 +14,21 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK, WORLD_TAG, fromMicropolis16, withoutLook } from '@globalcity/shared';
-import { World, chunkCoords, chunkIndex, validChunk } from './world.ts';
+import { CHUNK, fromMicropolis16, withoutLook } from '@globalcity/shared';
+import { World } from './world.ts';
 import { Players, type StateFile } from './players.ts';
 import { log, warn } from './util.ts';
 
 const FLUSH_INTERVAL_MS = 10_000;
+/** state.json is written at least this far apart when only the simulation moved on (Players.progress) */
+export const STATE_PROGRESS_MS = 60_000;
+/** how often mayors with nothing to keep are looked for (Players.prune) */
+const PRUNE_EVERY_MS = 60 * 60_000;
 /** The tile format this server writes (see the top of this file). */
 export const SAVE_FORMAT = 2;
+
+/** The world the Earth's saves from before the world.txt stamp are of (Persist's `unstamped`). */
+export const OLD_EARTH_SAVE = '8192x4096';
 
 export class Persist {
   private readonly chunksDir: string;
@@ -27,23 +37,29 @@ export class Persist {
   private readonly formatFile: string;
   private formatWritten = false;
   private timer: NodeJS.Timeout | null = null;
+  private pruneTimer: NodeJS.Timeout | null = null;
+  private stateWrittenAt = 0;
 
+  /** `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: OLD_EARTH_SAVE;
+   *  another world's: its own size) */
   constructor(
     private readonly world: World,
     private readonly players: Players,
     saveDir: string,
+    unstamped: string,
   ) {
     this.chunksDir = path.join(saveDir, 'chunks');
     this.stateFile = path.join(saveDir, 'state.json');
     this.buildingsFile = path.join(saveDir, 'buildings.json');
     this.formatFile = path.join(saveDir, 'format.txt');
-    // A save belongs to one world size. Saves from before the stamp are from the 8192x4096 world.
+    // A save belongs to one world size. Saves from before the stamp are `unstamped`'s.
     const stamp = path.join(saveDir, 'world.txt');
     const hasSave = fs.existsSync(path.join(saveDir, 'state.json')) || (fs.existsSync(this.chunksDir) && fs.readdirSync(this.chunksDir).length > 0);
-    const tag = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : hasSave ? '8192x4096' : WORLD_TAG;
-    if (tag !== WORLD_TAG) throw new Error(`${saveDir} is a save of the ${tag} world; this server runs the ${WORLD_TAG} world. Use another DATA_DIR.`);
+    const worldTag = `${world.W}x${world.H}`;
+    const tag = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : hasSave ? unstamped : worldTag;
+    if (tag !== worldTag) throw new Error(`${saveDir} is a save of the ${tag} world; this server runs the ${worldTag} world. Use another DATA_DIR.`);
     fs.mkdirSync(this.chunksDir, { recursive: true });
-    fs.writeFileSync(stamp, WORLD_TAG + '\n');
+    fs.writeFileSync(stamp, worldTag + '\n');
   }
 
   /** The save's tile format (format.txt; 1 when there is none). */
@@ -57,32 +73,7 @@ export class Persist {
 
   /** Overlay every saved chunk file onto the world (either format, by its size). Returns the number loaded. */
   loadChunks(): number {
-    let n = 0,
-      old = 0;
-    const tiles = CHUNK * CHUNK; // kind + flags only: looks are stamped again on load
-    for (const name of fs.readdirSync(this.chunksDir)) {
-      const m = /^(\d+)_(\d+)\.bin$/.exec(name);
-      if (!m) continue;
-      const cx = Number(m[1]),
-        cy = Number(m[2]);
-      if (!validChunk(cx, cy)) continue;
-      const buf = fs.readFileSync(path.join(this.chunksDir, name));
-      const data = new Uint32Array(tiles);
-      if (buf.length === tiles * 4) for (let i = 0; i < tiles; i++) data[i] = withoutLook(buf.readUInt32LE(i * 4));
-      else if (buf.length === tiles * 2) for (let i = 0; i < tiles; i++) data[i] = fromMicropolis16(buf.readUInt16LE(i * 2));
-      else {
-        warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2)`);
-        continue;
-      }
-      this.world.loadChunk(cx, cy, data);
-      if (buf.length === tiles * 2) {
-        this.world.dirty.add(chunkIndex(cx, cy)); // written back as format 2 on the next flush
-        old++;
-      }
-      n++;
-    }
-    if (old) log(`${old} chunk(s) in tile format 1: converted, and saved as format ${SAVE_FORMAT} on the next flush`);
-    return n;
+    return loadChunkFiles(this.world, this.chunksDir);
   }
 
   loadState(): boolean {
@@ -105,18 +96,10 @@ export class Persist {
     }
   }
 
-  /** Write dirty chunks and (if dirty) state.json. */
-  flush(): { chunks: number; state: boolean } {
-    let chunks = 0;
-    for (const ci of this.world.dirty) {
-      const { cx, cy } = chunkCoords(ci);
-      const view = this.world.chunkView(cx, cy);
-      const buf = Buffer.allocUnsafe(view.length * 4);
-      for (let i = 0; i < view.length; i++) buf.writeUInt32LE(withoutLook(view[i]), i * 4); // the look is not saved
-      atomicWrite(path.join(this.chunksDir, `${cx}_${cy}.bin`), buf);
-      chunks++;
-    }
-    this.world.dirty.clear();
+  /** Write dirty chunks and (if anything changed) state.json. `lazy` (the periodic save): state.json only if dirty, or
+   *  if the simulation moved on and the last write is STATE_PROGRESS_MS old. */
+  flush(lazy = false, now = Date.now()): { chunks: number; state: boolean } {
+    const chunks = writeDirtyChunks(this.world, this.chunksDir);
     // every chunk file is format 2 now (format 1 ones were marked dirty on load and just written)
     if (!this.formatWritten) {
       atomicWrite(this.formatFile, `${SAVE_FORMAT}\n`);
@@ -127,9 +110,12 @@ export class Persist {
       this.world.buildings.dirty = false;
     }
     let state = false;
-    if (this.players.dirty) {
+    const progress = this.players.progress && (!lazy || now - this.stateWrittenAt >= STATE_PROGRESS_MS);
+    if (this.players.dirty || progress) {
       atomicWrite(this.stateFile, JSON.stringify(this.players.serialize()));
       this.players.dirty = false;
+      this.players.progress = false;
+      this.stateWrittenAt = now;
       state = true;
     }
     return { chunks, state };
@@ -145,18 +131,77 @@ export class Persist {
   start(): void {
     this.timer = setInterval(() => {
       try {
-        const r = this.flush();
+        const r = this.flush(true);
         if (r.chunks > 0) log(`Saved ${r.chunks} chunk(s)`);
       } catch (e) {
         warn('Save failed:', e);
       }
     }, FLUSH_INTERVAL_MS);
+    const prune = (): void => {
+      try {
+        const n = this.players.prune();
+        if (n > 0) log(`Forgot ${n} mayor(s) away too long with nothing to keep`);
+      } catch (e) {
+        warn('Prune failed:', e);
+      }
+    };
+    prune();
+    this.pruneTimer = setInterval(prune, PRUNE_EVERY_MS);
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.pruneTimer) clearInterval(this.pruneTimer);
     this.timer = null;
+    this.pruneTimer = null;
   }
+}
+
+/** Overlay a world's saved chunk files (either tile format, by size); a format 1 chunk is marked to be written back
+ *  as format 2. Returns how many were loaded. */
+function loadChunkFiles(world: World, chunksDir: string): number {
+  let n = 0,
+    old = 0;
+  const tiles = CHUNK * CHUNK; // kind + flags only (old saves' look bits are cleared)
+  for (const name of fs.readdirSync(chunksDir)) {
+    const m = /^(\d+)_(\d+)\.bin$/.exec(name);
+    if (!m) continue;
+    const cx = Number(m[1]),
+      cy = Number(m[2]);
+    if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx >= world.CX || cy >= world.CY) continue;
+    const buf = fs.readFileSync(path.join(chunksDir, name));
+    const data = new Uint32Array(tiles);
+    if (buf.length === tiles * 4) for (let i = 0; i < tiles; i++) data[i] = withoutLook(buf.readUInt32LE(i * 4));
+    else if (buf.length === tiles * 2) for (let i = 0; i < tiles; i++) data[i] = fromMicropolis16(buf.readUInt16LE(i * 2));
+    else {
+      warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2)`);
+      continue;
+    }
+    world.loadChunk(cx, cy, data);
+    if (buf.length === tiles * 2) {
+      world.dirty.add(world.ci(cx, cy)); // written back as format 2 on the next flush
+      old++;
+    }
+    n++;
+  }
+  if (old) log(`${old} chunk(s) in tile format 1: converted, and saved as format ${SAVE_FORMAT} on the next flush`);
+  return n;
+}
+
+/** Write a world's changed chunks (kind and flags) and forget they changed. Returns how many. */
+function writeDirtyChunks(world: World, chunksDir: string): number {
+  let n = 0;
+  for (const ci of world.dirty) {
+    const cx = ci % world.CX,
+      cy = Math.floor(ci / world.CX);
+    const view = world.chunkView(cx, cy);
+    const buf = Buffer.allocUnsafe(view.length * 4);
+    for (let i = 0; i < view.length; i++) buf.writeUInt32LE(withoutLook(view[i]), i * 4);
+    atomicWrite(path.join(chunksDir, `${cx}_${cy}.bin`), buf);
+    n++;
+  }
+  world.dirty.clear();
+  return n;
 }
 
 function atomicWrite(file: string, data: Buffer | string): void {

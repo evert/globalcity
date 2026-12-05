@@ -1,7 +1,7 @@
 // The hidden City history dialog: every city's population and money once a game month (history.db), any city on request, and the list of
 // cities to pick from. And the hidden Emissions dialog: the world's CO2 over time and who emitted most.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { resetServer, closeAll, TestClient, waitFor, sleep, ticks, settle } from './support/client.ts';
+import { resetServer, closeAll, TestClient, waitFor, settle, sleep } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('city history', () => {
@@ -18,7 +18,7 @@ describe('city history', () => {
   afterAll(closeAll);
 
   it("records a point a month, and shows another mayor's city with the list of cities", async () => {
-    await sleep(ticks(2 * 30 + 2)); // two game months
+    await a.waitTicks(2 * 30 + 2); // two game months
     b.cityHistory = null;
     b.send({ t: 'cityHistory', id: a.welcome!.player.id, list: true });
     const m = await waitFor(() => b.cityHistory, 'cityHistory');
@@ -58,5 +58,21 @@ describe('city history', () => {
     a.emissions = null;
     a.send({ t: 'emissions' });
     expect((await waitFor(() => a.emissions, 'emissions')).mine).toMatchObject({ rank: 1 });
+  });
+
+  it('answers a socket asking too often at its pace, the latest question last', async () => {
+    const c = await TestClient.connect('Impatient');
+    const answers = () => c.log.filter((m) => m.t === 'emissions' || m.t === 'cityHistory').length;
+    for (let i = 0; i < 8; i++) c.send({ t: 'emissions' });
+    c.send({ t: 'cityHistory', id: a.welcome!.player.id });
+    await waitFor(() => answers() >= 4, 'the first few at once');
+    await sleep(300);
+    expect(answers(), 'a few at once').toBe(4);
+    // then the latest of each kind, one every 2 s
+    await waitFor(() => answers() >= 6, 'the waiting ones', 8000);
+    await sleep(2500);
+    expect(answers()).toBe(6);
+    const last = c.log.filter((m) => m.t === 'cityHistory');
+    expect(last.length).toBe(1);
   });
 });

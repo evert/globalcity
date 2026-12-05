@@ -1,4 +1,5 @@
 import type { ActiveDisaster } from './disasters.ts';
+import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
 import type { ScienceInfo } from './science.ts';
 import type { AirportInfo } from './flights.ts';
@@ -271,7 +272,7 @@ export interface QueryInfo {
 
 // ---------- client -> server (JSON) ----------
 export type ClientMsg =
-  | { t: 'hello'; id?: string; token?: string; name?: string; v?: string } // v: client build version (absent on old clients)
+  | { t: 'hello'; id?: string; token?: string; name?: string; v?: string; world?: WorldId } // v: client build version (absent on old clients); world: the world this page shows (absent: the Earth)
   | { t: 'sub'; chunks: [number, number][] } // replaces the whole subscription set
   | { t: 'claim'; cx: number; cy: number }
   /** test servers (DISASTER_TRIGGER=1): start a disaster now in the city owning chunk cx,cy, or in a random city */
@@ -302,7 +303,12 @@ export type ServerMsg =
       t: 'welcome';
       player: PlayerPublic & { token: string };
       stats: PlayerStats;
-      world: { w: number; h: number; chunk: number };
+      /** id: which world (absent: the Earth, worlds.ts) */
+      world: { w: number; h: number; chunk: number; id?: WorldId };
+      /** every world this server has, the Earth first (absent from old servers: the Earth alone); a page can show any */
+      worlds?: WorldId[];
+      /** this world can only be looked at: the player is a visitor, with no mayor or city here */
+      visitor?: true;
       claims: ClaimInfo[];
       online: number;
       time: GameTime;

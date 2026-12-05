@@ -9,7 +9,7 @@ import { configureWorld, CHUNK, ROADS, FREEZ, WOODS2, ZONEBIT, BULLBIT, BURNBIT,
 import { World } from '../src/world.ts';
 import { Players } from '../src/players.ts';
 import { Places } from '../src/places.ts';
-import { Persist, SAVE_FORMAT } from '../src/persist.ts';
+import { Persist, SAVE_FORMAT, OLD_EARTH_SAVE } from '../src/persist.ts';
 
 const TILES = CHUNK * CHUNK;
 // Micropolis' 16-bit flags, as format 1 has them
@@ -17,7 +17,7 @@ const OLD = { ZONE: 0x0400, ANIM: 0x0800, BULL: 0x1000, BURN: 0x2000, COND: 0x40
 
 function open(dir: string): { world: World; persist: Persist } {
   const world = new World();
-  const persist = new Persist(world, new Players(world, new Places()), dir);
+  const persist = new Persist(world, new Players(world, new Places()), dir, OLD_EARTH_SAVE);
   persist.loadState();
   persist.loadChunks();
   return { world, persist };
