@@ -63,6 +63,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     WORLD_DIR: worldDir,
     MOON_DIR: moonDir,
     MARS_DIR: path.join(work, 'no-mars'), // (no Mars on test servers: a world without a landscape is skipped)
+    GENERATE_WORLDS: '0', // (and none generated)
     WEATHER: 'off',
     ENV_FILE: '', // never the developer's .env
   };

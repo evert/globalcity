@@ -98,3 +98,11 @@ low land by the water in `elevation.bin` (10 m or less).
 
 `places` is `[name, x, y, population, country]` with x and y in tiles, sorted by population, largest first. A new
 city takes the name of a big place nearby (within 160 tiles; otherwise the nearest), made unique.
+
+## Generated at first start
+
+A server generates the worlds it doesn't have when it starts (`GENERATE_WORLDS`, on unless `0`;
+`server/src/generate.ts`): the Earth before anything else (the game can't run without it: minutes, on the first start
+only), the other worlds in the background, each added to the running server when it's made. The generators are
+deterministic, so the same code makes the same landscape on any machine. Each save keeps its landscape's fingerprint
+(`landscape.sha256`, the SHA-256 of `base.bin`) and the server refuses to start on a save whose land changed.

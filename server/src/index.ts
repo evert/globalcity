@@ -38,6 +38,7 @@ import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
 import { log, warn } from './util.ts';
 import { config, resetConfig, canPlay } from './config.ts';
+import { checkLandscape, generateLater, generateNow, generateWorlds } from './generate.ts';
 
 const TILE_FLUSH_MS = 100;
 /** How often the zoomed-out map catches up with what was built. */
@@ -51,6 +52,9 @@ const worldDirOf = (id: WorldId): string =>
     id === 'earth' ? process.env.WORLD_DIR || `data/world-${EARTH_W}x${EARTH_H}` : process.env[`${id.toUpperCase()}_DIR`] || `data/world-${id}`,
   );
 const earthDir = worldDirOf('earth');
+// no Earth yet: make it before anything else (the game can't start without it; minutes, on the first start only)
+if (!hasWorld(earthDir) && generateWorlds() && !generateNow('earth', earthDir, root))
+  warn('No Earth: playing on a small noise world instead (see docs/world-format.md to generate it)');
 // before anything that depends on the Earth's size is built (the shared helpers' default size)
 const earthInfo = readWorldInfo(earthDir);
 configureWorld(typeof earthInfo.w === 'number' ? earthInfo.w : EARTH_W, typeof earthInfo.h === 'number' ? earthInfo.h : EARTH_H);
@@ -70,19 +74,18 @@ const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(
 
 /** A game for every world there is a landscape for: the Earth (always; the front, a fallback world without one) first. */
 const games: Game[] = [];
-for (const id of WORLD_IDS) {
+/** World `id`'s game, from its generated landscape (and its save, which must be of that landscape). */
+function bootGame(id: WorldId): Game {
   const dir = worldDirOf(id);
   const front = id === 'earth';
-  if (!front && !hasWorld(dir)) {
-    log(`No ${id} (${path.relative(root, dir)}: generate it, see docs/world-format.md)`);
-    continue;
-  }
   const t = performance.now();
   const info = readWorldInfo(dir);
+  const gameSave = front ? saveDir : path.join(saveDir, id);
+  checkLandscape(id, dir, gameSave);
   const game = new Game({
     id,
     worldDir: dir,
-    saveDir: front ? saveDir : path.join(saveDir, id),
+    saveDir: gameSave,
     // the Earth's saves from before the world.txt stamp are of the old Earth; another world's of itself
     unstamped: front ? OLD_EARTH_SAVE : `${String(info.w)}x${String(info.h)}`,
     clientDist,
@@ -91,7 +94,18 @@ for (const id of WORLD_IDS) {
     ...(front ? { front, ice: true, weather, notify, devReset: devHooks ? devReset : undefined } : {}),
   });
   log(`${id}: booted in ${(performance.now() - t).toFixed(0)} ms`);
-  games.push(game);
+  return game;
+}
+/** Worlds still being generated (in the background): each joins the running server when it's made. */
+const generating: WorldId[] = [];
+for (const id of WORLD_IDS) {
+  const dir = worldDirOf(id);
+  if (id !== 'earth' && !hasWorld(dir)) {
+    if (generateWorlds()) generating.push(id);
+    else log(`No ${id} (${path.relative(root, dir)}: generate it, see docs/world-format.md)`);
+    continue;
+  }
+  games.push(bootGame(id));
 }
 const earth = games[0];
 notify.identify = (id, token) => earth.players.verify(id, token)?.id ?? null; // (the players as they are then: devReset replaces them)
@@ -167,6 +181,23 @@ function shutdown(signal: string): void {
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+// the worlds being generated, one after another, each added to the running server when it's made
+void (async () => {
+  for (const id of generating) {
+    if (!(await generateLater(id, worldDirOf(id), root)) || shuttingDown) continue;
+    try {
+      const g = bootGame(id);
+      games.push(g);
+      earth.net.addGame(g.id, g.net);
+      g.net.start();
+      g.start();
+      log(`${id}: generated and added (${g.describe(root)})`);
+    } catch (e) {
+      warn(`Could not add the generated ${id}:`, e);
+    }
+  }
+})();
 
 log(`Boot complete in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 console.log(`
