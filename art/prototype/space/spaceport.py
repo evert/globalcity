@@ -22,10 +22,11 @@ N = 128
 im = dirt(8, 8, 'spaceport', False)       # drawn as 8x8, then set into the 9x9 image 16 px down (see the end)
 lit = {}                      # steady night lights
 blink = [{}, {}]              # lights that take turns (tower beacons)
-PAD = (80, 96)                # the launch mount: where the rocket's base centre goes
+PAD = (80, 96)                # the launch mount: where the rocket's base centre goes (in the 8x8 drawing)
+SX = 12                       # the pad and the propellant spheres stand this much further right in the 9x9 image
 
 # ---------- ground works: the crawlerway (two lanes of concrete, gravel between) from the VAB door to the pad
-CRAWL = [(19, 31), (19, 70), (46, 97), (62, 97)]   # (from the VAB's door, up near the top)
+CRAWL = [(19, 31), (19, 70), (46, 97), (62 + SX, 97)]   # (from the VAB's door, up near the top)
 line(im, CRAWL, LIGHT, 9)
 line(im, CRAWL, SAND, 3)
 for (x, y) in CRAWL[1:3]: ellipse(im, x - 4, y - 4, x + 4, y + 4, LIGHT)
@@ -37,14 +38,93 @@ for a, b in zip(CRAWL, CRAWL[1:]):                                    # gravel t
 # access road from the south edge to the control centre, a lane east to the pad, a lane north to the VAB
 ROAD = MID
 rect(im, 50, 112, 53, 127, ROAD)
-rect(im, 40, 112, 66, 114, ROAD)
+rect(im, 40, 112, 66 + SX, 114, ROAD)
 for y in range(114, 127, 4): px(im, 51, y, LIGHT)
 rect(im, 2, 33, 4, 110, ROAD)                                          # service road up the west side
 rect(im, 2, 108, 40, 110, ROAD)
 rect(im, 2, 33, 13, 35, ROAD)
 
-# ---------- the pad: a raised concrete hardstand, flame trench running south and opening in the south wall
-MX, MY, MW, MD, MH = 62, 82, 34, 24, 4
+# ---------- the crawler-transporter, parked on the crawlerway
+CX, CY = 33, 84
+prism(im, CX, CY, 9, 7, 3, roof=MID, west=LIGHT, south=DARK, shadow=2, rivets=False)
+for (dx, dy) in [(0, 0), (6, 0), (0, 5), (6, 5)]: rect(im, CX + dx - 3, CY + dy + 3, CX + dx - 2, CY + dy + 4, BLACK)
+px(im, CX + 1, CY + 1, YELLOW); px(im, CX + 7, CY + 1, YELLOW)
+
+# ---------- payload hall (north), the water tower and the propellant spheres
+prism(im, 76, 4, 18, 10, 8, roof=MID, west=LIGHT, south=DARK, shadow=3)
+for u in range(2, 16, 3):
+    p = south_px(76, 4, 18, 9, 8, 1, u, 3); px(im, *p, LIGHT); lit[p] = WINDOW
+# water tower: four legs up-right, a round tank on top
+WT = (56, 66)
+for (dx, dy) in [(0, 0), (4, 0), (0, 3), (4, 3)]:
+    line(im, [(WT[0] + dx, WT[1] + dy), (WT[0] + dx + 14, WT[1] + dy - 14)], DARK if dx else LIGHT)
+shadow_poly(im, [(WT[0] + 5, WT[1] + 2), (WT[0] + 14, WT[1] + 6), (WT[0] + 14, WT[1] + 8), (WT[0] + 5, WT[1] + 5)])
+cylinder(im, WT[0] + 16, WT[1] - 14, 4, 4, top=LIGHT, rim=WHITE, body=(WHITE, LIGHT, MID, DARK), shadow=0)
+px(im, WT[0] + 20, WT[1] - 20, RED); blink[0][(WT[0] + 20, WT[1] - 20)] = BEACON
+# ---------- the control centre (south-west) with a dish and a row of flags
+KX, KY, KW, KD, KH = 26, 96, 24, 10, 8
+prism(im, KX, KY, KW, KD, KH, roof=MID, west=LIGHT, south=DARK, shadow=3)
+for v in (2, 4, 6):
+    for u in range(2, KW - 2, 2):
+        p = south_px(KX, KY, KW, KD - 1, KH, 1, u, v); px(im, *p, LIGHT if v != 4 else WATER); lit[p] = WINDOW
+for u in (2, 5, 8):
+    p = west_px(KX, KY, KW, KD - 1, KH, 1, u, 3); px(im, *p, MID); lit[p] = WINDOW
+# the dish on the roof, looking up and south
+ellipse(im, KX + 13, KY + 1, KX + 21, KY + 6, WHITE, LIGHT)
+ellipse(im, KX + 15, KY + 2, KX + 19, KY + 5, LIGHT)
+line(im, [(KX + 17, KY + 3), (KX + 20, KY + 0)], DARK); px(im, KX + 20, KY - 1, RED)
+blink[1][(KX + 20, KY - 1)] = BEACON
+# flags in front: many colours, one for every partner (leaning up-right like every pole)
+for i, c in enumerate([RED, BLUE, YELLOW, WHITE, ORANGE, GRASS]):
+    x, y = 20 + i * 4, 123
+    line(im, [(x, y), (x + 6, y - 6)], WHITE); px(im, x + 1, y + 1, FOREST)
+    rect(im, x + 7, y - 6, x + 8, y - 5, c)
+    if c == GRASS: px(im, x + 8, y - 5, FOREST)
+# paved forecourt and a path to the road
+rect(im, 18, 115, 49, 117, LIGHT)
+car(im, 44, 120, RED); car(im, 55, 116, WHITE)
+
+# ---------- gardens: a pond, a little rocket garden, trees
+ellipse(im, 6, 70, 17, 86, SAND); ellipse(im, 6, 69, 16, 85, WATER)
+for (x, y) in [(9, 74), (12, 79)]: line(im, [(x, y), (x + 2, y)], BLUE)
+for (x, y, h) in [(8, 100, 8), (12, 102, 6), (15, 99, 10)]:       # display rockets
+    for s in range(h):
+        px(im, x + s, y - s, WHITE); px(im, x + s + 1, y - s, LIGHT)
+    px(im, x + h, y - h, RED); px(im, x + 1, y + 1, FOREST); px(im, x + 2, y + 1, FOREST)
+TREES = [(2, 2), (8, 4), (3, 10), (2, 20), (6, 30), (2, 40), (9, 46), (64, 2), (68, 10), (60, 18), (66, 26), (74, 30),
+         (84, 30), (92, 36), (102, 40), (96, 50), (104, 46), (114, 44), (122, 52), (108, 58), (120, 66), (124, 80), (112, 84), (120, 92),
+         (100, 120), (124, 124), (88, 122), (76, 124), (64, 120), (62, 126), (6, 116), (2, 122), (12, 124),
+         (20, 64), (26, 70), (34, 60), (40, 66), (48, 72), (52, 62), (58, 68), (22, 88), (16, 92), (2, 92), (12, 64)]
+OPEN = (DIRT, SAND)   # bare ground: room for a tree
+def room(im, x, y):
+    n = im.width
+    return all(0 <= x + dx < n and 0 <= y + dy < n and im.getpixel((x + dx, y + dy)) in OPEN
+               for dx in (-1, 2, 4) for dy in (-1, 2, 4))
+def grove(x, y):
+    return [(x, y), (x + 4, y + 1), (x + 1, y + 4)] if rnd(x, y, 'grove') % 2 else [(x, y), (x + 4, y + 2)]
+
+# night extras: lamps along the crawlerway and the roads, 
+for a, b in zip(CRAWL, CRAWL[1:]):
+    n = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+    for k in range(4, n, 8):
+        x, y = a[0] + (b[0] - a[0]) * k // n, a[1] + (b[1] - a[1]) * k // n
+        lit[(x + 5, y - 1)] = WARM
+for y in range(40, 108, 8): lit[(5, y)] = WARM
+for x in range(10, 40, 8): lit[(x, 111)] = WARM
+for y in range(118, 128, 6): lit[(54, y)] = WARM
+assert im.size == (N, N)
+
+# ---------- the 9x9 image: the 8x8 drawing set 16 px down, the whole lagoon with sandy shores in the north-east
+DY = 16
+N9 = 144
+full = dirt(9, 9, 'spaceport9', False)
+full.paste(im, (0, DY))
+im = full
+lit = {(x, y + DY): c for (x, y), c in lit.items()}
+blink = [{(x, y + DY): c for (x, y), c in b.items()} for b in blink]
+PAD = (PAD[0] + SX, PAD[1] + DY)
+# ---------- the pad (in the 9x9 image, SX px right of where the 8x8 drawing had it): a raised concrete hardstand, flame trench running south and opening in the south wall
+MX, MY, MW, MD, MH = 62 + SX, 82 + DY, 34, 24, 4
 prism(im, MX, MY, MW, MD, MH, roof=LIGHT, west=MID, south=DARK, shadow=3, rivets=False)
 # the scorched fan below the trench's mouth
 for y in range(MY + MD + MH, MY + MD + MH + 10):
@@ -114,98 +194,16 @@ for v in (12, 22, 32):
 for v in (16, 30):
     p = west_px(RX, RY, TS, TS - 1, TH, 1, 0, TH - v); blink[1][p] = BEACON        # warning lights down the tower
 
-# ---------- the crawler-transporter, parked on the crawlerway
-CX, CY = 33, 84
-prism(im, CX, CY, 9, 7, 3, roof=MID, west=LIGHT, south=DARK, shadow=2, rivets=False)
-for (dx, dy) in [(0, 0), (6, 0), (0, 5), (6, 5)]: rect(im, CX + dx - 3, CY + dy + 3, CX + dx - 2, CY + dy + 4, BLACK)
-px(im, CX + 1, CY + 1, YELLOW); px(im, CX + 7, CY + 1, YELLOW)
-
-# ---------- payload hall (north), the water tower and the propellant spheres
-prism(im, 76, 4, 18, 10, 8, roof=MID, west=LIGHT, south=DARK, shadow=3)
-for u in range(2, 16, 3):
-    p = south_px(76, 4, 18, 9, 8, 1, u, 3); px(im, *p, LIGHT); lit[p] = WINDOW
-# water tower: four legs up-right, a round tank on top
-WT = (56, 66)
-for (dx, dy) in [(0, 0), (4, 0), (0, 3), (4, 3)]:
-    line(im, [(WT[0] + dx, WT[1] + dy), (WT[0] + dx + 14, WT[1] + dy - 14)], DARK if dx else LIGHT)
-shadow_poly(im, [(WT[0] + 5, WT[1] + 2), (WT[0] + 14, WT[1] + 6), (WT[0] + 14, WT[1] + 8), (WT[0] + 5, WT[1] + 5)])
-cylinder(im, WT[0] + 16, WT[1] - 14, 4, 4, top=LIGHT, rim=WHITE, body=(WHITE, LIGHT, MID, DARK), shadow=0)
-px(im, WT[0] + 20, WT[1] - 20, RED); blink[0][(WT[0] + 20, WT[1] - 20)] = BEACON
 # propellant spheres east of the pad, piped to it
-line(im, [(98, 98), (106, 104)], MID, 2); line(im, [(98, 102), (110, 116)], MID, 2)
-for (x, y, tag) in [(110, 104, BLUE), (116, 117, ORANGE)]:
+for (a, b) in [((98, 98), (106, 104)), ((98, 102), (110, 116))]:
+    line(im, [(a[0] + SX, a[1] + DY), (b[0] + SX, b[1] + DY)], MID, 2)
+for (x, y, tag) in [(110 + SX, 104 + DY, BLUE), (116 + SX, 117 + DY, ORANGE)]:
     shadow_poly(im, [(x + 3 + round(math.cos(a) * 7), y + 3 + round(math.sin(a) * 5)) for a in [i * math.pi / 8 for i in range(16)]])
     for (dx, dy) in [(-4, 5), (3, 5), (0, 6)]: line(im, [(x + dx, y + dy), (x + dx + 2, y + dy - 3)], DARK)
     sphere(im, x + 2, y - 2, 6)
     px(im, x, y - 5, tag); px(im, x + 1, y - 5, tag)
     lit[(x - 5, y + 6)] = WARM
 
-# ---------- the control centre (south-west) with a dish and a row of flags
-KX, KY, KW, KD, KH = 26, 96, 24, 10, 8
-prism(im, KX, KY, KW, KD, KH, roof=MID, west=LIGHT, south=DARK, shadow=3)
-for v in (2, 4, 6):
-    for u in range(2, KW - 2, 2):
-        p = south_px(KX, KY, KW, KD - 1, KH, 1, u, v); px(im, *p, LIGHT if v != 4 else WATER); lit[p] = WINDOW
-for u in (2, 5, 8):
-    p = west_px(KX, KY, KW, KD - 1, KH, 1, u, 3); px(im, *p, MID); lit[p] = WINDOW
-# the dish on the roof, looking up and south
-ellipse(im, KX + 13, KY + 1, KX + 21, KY + 6, WHITE, LIGHT)
-ellipse(im, KX + 15, KY + 2, KX + 19, KY + 5, LIGHT)
-line(im, [(KX + 17, KY + 3), (KX + 20, KY + 0)], DARK); px(im, KX + 20, KY - 1, RED)
-blink[1][(KX + 20, KY - 1)] = BEACON
-# flags in front: many colours, one for every partner (leaning up-right like every pole)
-for i, c in enumerate([RED, BLUE, YELLOW, WHITE, ORANGE, GRASS]):
-    x, y = 20 + i * 4, 123
-    line(im, [(x, y), (x + 6, y - 6)], WHITE); px(im, x + 1, y + 1, FOREST)
-    rect(im, x + 7, y - 6, x + 8, y - 5, c)
-    if c == GRASS: px(im, x + 8, y - 5, FOREST)
-# paved forecourt and a path to the road
-rect(im, 18, 115, 49, 117, LIGHT)
-car(im, 44, 120, RED); car(im, 55, 116, WHITE)
-
-# ---------- gardens: a pond, a little rocket garden, trees
-ellipse(im, 6, 70, 17, 86, SAND); ellipse(im, 6, 69, 16, 85, WATER)
-for (x, y) in [(9, 74), (12, 79)]: line(im, [(x, y), (x + 2, y)], BLUE)
-for (x, y, h) in [(8, 100, 8), (12, 102, 6), (15, 99, 10)]:       # display rockets
-    for s in range(h):
-        px(im, x + s, y - s, WHITE); px(im, x + s + 1, y - s, LIGHT)
-    px(im, x + h, y - h, RED); px(im, x + 1, y + 1, FOREST); px(im, x + 2, y + 1, FOREST)
-TREES = [(2, 2), (8, 4), (3, 10), (2, 20), (6, 30), (2, 40), (9, 46), (64, 2), (68, 10), (60, 18), (66, 26), (74, 30),
-         (84, 30), (92, 36), (102, 40), (96, 50), (104, 46), (114, 44), (122, 52), (108, 58), (120, 66), (124, 80), (112, 84), (120, 92),
-         (100, 120), (124, 124), (88, 122), (76, 124), (64, 120), (62, 126), (6, 116), (2, 122), (12, 124),
-         (20, 64), (26, 70), (34, 60), (40, 66), (48, 72), (52, 62), (58, 68), (22, 88), (16, 92), (2, 92), (12, 64)]
-OPEN = (DIRT, SAND)   # bare ground: room for a tree
-def room(im, x, y):
-    n = im.width
-    return all(0 <= x + dx < n and 0 <= y + dy < n and im.getpixel((x + dx, y + dy)) in OPEN
-               for dx in (-1, 2, 4) for dy in (-1, 2, 4))
-def grove(x, y):
-    return [(x, y), (x + 4, y + 1), (x + 1, y + 4)] if rnd(x, y, 'grove') % 2 else [(x, y), (x + 4, y + 2)]
-TREES = [p for t in TREES for p in grove(*t)]
-for (x, y) in TREES:
-    if room(im, x, y):
-        tree(im, x + 1, y + 1, big=True)
-
-# night extras: lamps along the crawlerway and the roads, 
-for a, b in zip(CRAWL, CRAWL[1:]):
-    n = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
-    for k in range(4, n, 8):
-        x, y = a[0] + (b[0] - a[0]) * k // n, a[1] + (b[1] - a[1]) * k // n
-        lit[(x + 5, y - 1)] = WARM
-for y in range(40, 108, 8): lit[(5, y)] = WARM
-for x in range(10, 40, 8): lit[(x, 111)] = WARM
-for y in range(118, 128, 6): lit[(54, y)] = WARM
-assert im.size == (N, N)
-
-# ---------- the 9x9 image: the 8x8 drawing set 16 px down, the whole lagoon with sandy shores in the north-east
-DY = 16
-N9 = 144
-full = dirt(9, 9, 'spaceport9', False)
-full.paste(im, (0, DY))
-im = full
-lit = {(x, y + DY): c for (x, y), c in lit.items()}
-blink = [{(x, y + DY): c for (x, y), c in b.items()} for b in blink]
-PAD = (PAD[0], PAD[1] + DY)
 # ---------- the vehicle assembly building (north-west), drawn in the 9x9 image so it can stand higher, its tall door on the south face, a low bay to the west
 VX, VY, VW, VD, VH = 30, 2, 30, 22, 25    # (in the 9x9 image, near its top edge: 23 px higher than the rest moved)
 prism(im, VX, VY, VW, VD, VH, roof=LIGHT, west=WHITE, south=MID, shadow=6, rivets=False)
@@ -251,6 +249,12 @@ for y in range(0, 44):
     for x in range(92, N9):
         if im.getpixel((x, y)) == WATER and rnd(x, y, 'lag') % 9 == 0: px(im, x, y, BLUE)
 line(im, [(cx - 12, cy + 4), (cx - 6, cy + 4)], BLUE); line(im, [(cx + 4, cy - 6), (cx + 11, cy - 6)], BLUE)
+# the 8x8 drawing's trees, planted last so none stands under what was moved
+TREES = [(x, y + DY) for t in TREES for (x, y) in grove(*t)]
+for (x, y) in TREES:
+    if room(im, x, y):
+        tree(im, x + 1, y + 1, big=True)
+
 # a jetty for the recovery boats, and trees round the new ground
 rect(im, cx - 2, cy + ry, cx, cy + ry + 6, LIGHT); line(im, [(cx - 2, cy + ry + 6), (cx, cy + ry + 6)], DARK)
 for (x, y) in [p for t in [(4, 2), (14, 4), (24, 2), (36, 4), (48, 2), (58, 6), (68, 2), (82, 4), (92, 2), (96, 40), (140, 44), (134, 52),

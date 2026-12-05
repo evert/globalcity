@@ -12,7 +12,7 @@ const IGNITE_MS = 5_000,
   EMPTY_MS = 10 * 60_000;
 /** Where the rocket stands in spaceport.png (its base, art px), and its sprite: rocket.png, frames side by side
  *  (standing, firing, firing), each anchored at its base. */
-export const PAD = { x: 80, y: 112 };
+export const PAD = { x: 92, y: 112 };
 export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
 /** How far it climbs (art px) by the end of the ascent, and its drift to the right as it climbs: in the oblique view
  *  an upright thing leans up-right at 45 degrees (the rocket is drawn so), so straight up is one right for one up. */
@@ -28,9 +28,21 @@ export type RocketPhase =
   | { kind: 'rising'; climb: number; t: number }
   | { kind: 'gone'; t: number };
 
+/** `?launchIn=3` on the page: every pad launches 3 minutes after the page opened (then on schedule from there), to
+ *  watch one without waiting up to half an hour. Only this page's own view changes. */
+const LAUNCH_AT = ((): number | null => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('launchIn');
+  return v !== null && Number.isFinite(Number(v)) ? Date.now() + Number(v) * 60_000 : null;
+})();
+/** Pad (bx, by)'s place in the schedule: each its own, so pads don't all launch at once. */
+const padOffset = (bx: number, by: number): number =>
+  LAUNCH_AT !== null
+    ? (LAUNCH_EVERY_MS - (LAUNCH_AT % LAUNCH_EVERY_MS)) % LAUNCH_EVERY_MS
+    : ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
+
 /** Where pad (bx, by) is in its schedule at `now` (`t`: ms since ignition). */
 export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
-  const offset = ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
+  const offset = padOffset(bx, by);
   const t = (now + offset) % LAUNCH_EVERY_MS;
   if (t < IGNITE_MS) return { kind: 'firing', t };
   if (t < IGNITE_MS + ASCENT_MS) {
@@ -47,7 +59,7 @@ export function rocketRedrawIn(bx: number, by: number, now: number): number {
   const p = rocketPhase(bx, by, now);
   if (p.kind === 'firing' || p.kind === 'rising') return 40;
   if (p.kind === 'gone' && p.t < IGNITE_MS + ASCENT_MS + LINGER_MS) return 80;
-  const offset = ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
+  const offset = padOffset(bx, by);
   const t = (now + offset) % LAUNCH_EVERY_MS;
   const next = p.kind === 'gone' ? IGNITE_MS + ASCENT_MS + EMPTY_MS : LAUNCH_EVERY_MS;
   return next - t + 5;
