@@ -467,7 +467,7 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: 'ground' },
   tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1 },
   // the rocket on its pad is a sprite of its own (client/src/rockets.ts)
-  spaceport: { name: 'Spaceport', w: 8, h: 8, image: '/assets/buildings/spaceport.png', nightFrames: 1 },
+  spaceport: { name: 'Spaceport', w: 8, h: 8, image: '/assets/buildings/spaceport.png', nightFrames: 2, nightFrameMs: 700 },
 };
 
 /**

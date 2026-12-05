@@ -12,12 +12,12 @@ const IGNITE_MS = 5_000,
   EMPTY_MS = 10 * 60_000;
 /** Where the rocket stands in spaceport.png (its base, art px), and its sprite: rocket.png, frames side by side
  *  (standing, firing, firing), each anchored at its base. */
-export const PAD = { x: 0, y: 0 };
-export const ROCKET = { frames: 3, baseX: 0, baseY: 0 };
-/** How far it climbs (art px) by the end of the ascent, and its drift to the right as it climbs (the oblique view:
- *  up is up and a little right). */
+export const PAD = { x: 80, y: 96 };
+export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
+/** How far it climbs (art px) by the end of the ascent, and its drift to the right as it climbs: in the oblique view
+ *  an upright thing leans up-right at 45 degrees (the rocket is drawn so), so straight up is one right for one up. */
 const CLIMB_PX = 1600,
-  DRIFT = 0.45;
+  DRIFT = 1;
 
 export type RocketPhase = { kind: 'pad' } | { kind: 'firing' } | { kind: 'rising'; climb: number } | { kind: 'gone' };
 
