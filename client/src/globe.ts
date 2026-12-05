@@ -18,8 +18,16 @@ const MAX_TEX_W = 4096;
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides), the globe hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
-/** The sky behind the globe: how far round from straight behind it the sun and the other world can still be seen. */
-const SKY_FIELD = (100 * Math.PI) / 180;
+/** The camera the sky is seen through: this vertical field of view, at whatever distance makes the globe its size on
+ *  screen (zooming out moves it back, so more of the sky shows round the globe). */
+const SKY_FOV = (40 * Math.PI) / 180;
+/** The other world, in radii of this one: how far away, and how big (the Moon from the Earth; the Earth from the Moon). */
+const MOON_FROM_EARTH = { dist: 384_400 / 6371, r: 1737.4 / 6371 };
+const EARTH_FROM_MOON = { dist: 384_400 / 1737.4, r: 6371 / 1737.4 };
+/** The sun's apparent radius (radians), from either. */
+const SUN_RADIUS = (0.2666 * Math.PI) / 180;
+/** Nothing in the sky is drawn smaller than this (CSS px radius), so it is still there to see and click. */
+const SKY_MIN_R = 3;
 const SPACE = '#03040a';
 /** A place (degrees) as a unit vector, in the shader's axes (x towards longitude 90, y north, z longitude 0). */
 const unitOf = (p: { lat: number; lon: number }): [number, number, number] => {
@@ -399,8 +407,8 @@ export class GlobeView {
   /**
    * Space behind the globe, at the real time: the sun, and the other world (from the Earth the Moon, where it really
    * is; from the Moon the Earth, which hangs in the same place in its sky), lit by the sun so it shows its phase.
-   * They are drawn beside the globe, on the side where they are: the more of the way round from straight behind it,
-   * the further out (a background, not to scale), and round the back of the view they are out of sight.
+   * They are where a camera would see them, at their true size: the globe hides what is behind it, and what is off
+   * to the side or behind the camera is out of the picture. (The Moon is a few pixels across: as small as the sun.)
    */
   private drawSky(W: number, H: number, dpr: number): void {
     const c = this.sky;
@@ -417,41 +425,55 @@ export class GlobeView {
     // (the Moon keeps its near side, longitude 0, towards the Earth: from the Moon the Earth stays put in the sky)
     const bodyV = this.toView(ON_MOON ? unitOf({ lat: 0, lon: 0 }) : unitOf(sublunarPoint(now)));
     const { w, h } = this.host.cssSize();
-    const place = (v: [number, number, number]): { x: number; y: number } | null => {
-      const a = Math.acos(Math.max(-1, Math.min(1, -v[2]))); // how far round from straight behind the globe
-      if (a > SKY_FIELD) return null;
-      const len = Math.hypot(v[0], v[1]) || 1,
-        ux = v[0] / len,
-        uy = -v[1] / len;
-      // out from the limb towards the window's edge in that direction (keeping clear of it)
-      const edge = Math.min(ux ? w / 2 / Math.abs(ux) : Infinity, uy ? h / 2 / Math.abs(uy) : Infinity) - Math.max(40, this.radius * 0.25);
-      const near = this.radius * 1.3,
-        dist = near + (a / SKY_FIELD) * Math.max(0, edge - near);
-      return { x: w / 2 + ux * dist, y: h / 2 + uy * dist };
+    // the camera: on the view axis (z) at the distance where the globe (radius 1) is `radius` px across the field
+    const f = h / 2 / Math.tan(SKY_FOV / 2),
+      cam = Math.sqrt((f / this.radius) ** 2 + 1);
+    /** Where something at view position `p` (in this world's radii; far away: its direction) is on screen, and how far
+     *  from the camera; null when the globe hides it or it is behind the camera or off the screen. */
+    const place = (p: readonly number[]): { x: number; y: number; dist: number } | null => {
+      const rx = p[0],
+        ry = p[1],
+        rz = p[2] - cam;
+      if (rz >= 0) return null; // behind the camera
+      const dist = Math.hypot(rx, ry, rz),
+        ux = rx / dist,
+        uy = ry / dist,
+        uz = rz / dist;
+      // the globe in the way: the ray from the camera meets the sphere before it gets there
+      const b = cam * uz,
+        disc = b * b - (cam * cam - 1);
+      if (disc > 0) {
+        const t = -b - Math.sqrt(disc);
+        if (t > 0 && t < dist) return null;
+      }
+      const x = w / 2 + (f * ux) / -uz,
+        y = h / 2 - (f * uy) / -uz;
+      return x < -50 || y < -50 || x > w + 50 || y > h + 50 ? null : { x, y, dist };
     };
     // the sun: a white-hot disc in a wide glow
-    const sp = place(sunV);
+    const sp = place(sunV.map((v) => v * 1e9));
     if (sp) {
-      const r = Math.max(8, this.radius * 0.06) * dpr,
+      const r = Math.max(SKY_MIN_R, f * Math.tan(SUN_RADIUS)) * dpr,
         x = sp.x * dpr,
         y = sp.y * dpr;
-      const glow = g.createRadialGradient(x, y, 0, x, y, r * 7);
+      const glow = g.createRadialGradient(x, y, 0, x, y, r * 12);
       glow.addColorStop(0, 'rgba(255,250,230,0.9)');
       glow.addColorStop(0.15, 'rgba(255,230,170,0.35)');
       glow.addColorStop(1, 'rgba(255,200,120,0)');
       g.fillStyle = glow;
-      g.fillRect(x - r * 7, y - r * 7, r * 14, r * 14);
+      g.fillRect(x - r * 12, y - r * 12, r * 24, r * 24);
       g.fillStyle = '#fffdf2';
       g.beginPath();
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
     }
-    // the other world: its map wrapped on a ball, lit from the sun's side (so it shows its phase)
-    const bp = place(bodyV);
+    // the other world, at its real distance and size: its map wrapped on a ball, lit from the sun's side (its phase)
+    const body = ON_MOON ? EARTH_FROM_MOON : MOON_FROM_EARTH;
+    const bp = place(bodyV.map((v) => v * body.dist));
     if (!bp) return;
     if (!this.bodyTexAsked) this.loadBodyTex(other);
-    const rc = Math.max(14, this.radius * (ON_MOON ? 0.3 : 0.16)), // (the Earth looks about four times the Moon's size)
-      rd = Math.round(rc * dpr);
+    const rc = Math.max(SKY_MIN_R, (f * body.r) / bp.dist),
+      rd = Math.max(2, Math.round(rc * dpr));
     const bc = this.bodyCanvas;
     if (bc.width !== rd * 2) bc.width = bc.height = rd * 2;
     const bg = bc.getContext('2d')!;
@@ -497,7 +519,7 @@ export class GlobeView {
       g.fill();
     }
     g.drawImage(bc, x, y);
-    this.bodyHit = { x: bp.x, y: bp.y, r: rc, world: other };
+    this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
   }
 
   /** The other world's whole map (its top level image, /map/<world>/top.png), once, to draw it in the sky. */
