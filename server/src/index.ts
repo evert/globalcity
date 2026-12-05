@@ -199,12 +199,12 @@ function bootMoon(): {
   };
   const sim = new Sim(w, players, simOptions);
   simOptions.shippingWater = sim.shipping.water;
-  const net = new Net(w, players, sim, clientDist, root, { devHooks, dataDir: save, mapTiles, history, worldId: 'moon' });
+  const moonNet = new Net(w, players, sim, clientDist, root, { devHooks, dataDir: save, mapTiles, history, worldId: 'moon' });
   persist.start();
   log(
     `  Moon       ${w.W} x ${w.H} tiles (${path.relative(root, dir)}), ${players.players.size} mayor(s), ${chunks} saved chunk(s), ${config.moonBuild ? 'played (MOON_BUILD)' : 'to look at'} (${(performance.now() - t).toFixed(0)} ms)`,
   );
-  return { world: w, players, persist, sim, net, mapTiles, history, simOptions, places };
+  return { world: w, players, persist, sim, net: moonNet, mapTiles, history, simOptions, places };
 }
 
 /**
