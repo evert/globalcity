@@ -218,6 +218,12 @@ export class AppState extends Emitter<StateEvents> {
     const c = this.claims.get(chunkKey(cx, cy));
     return !!c && !!this.me && c.ownerId === this.me.id;
   }
+  /** a builder on another world (the welcome's canBuild, a dev feature): builds on any plot, free */
+  builder = false;
+  /** May I build on this plot: one of mine, or anywhere for a builder. (The server has the final say.) */
+  canBuildOn(cx: number, cy: number): boolean {
+    return this.builder || this.ownsChunk(cx, cy);
+  }
   myChunks(): ClaimInfo[] {
     if (!this.me) return [];
     const out: ClaimInfo[] = [];

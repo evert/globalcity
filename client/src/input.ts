@@ -376,13 +376,13 @@ export class Input {
     return axis === 'h' ? { x: t.x, y: s.y } : { x: s.x, y: t.y };
   }
 
-  /** A zone centred at (x, y) would fit: every tile in a plot we own, and clear (as the server checks it). */
+  /** A zone centred at (x, y) would fit: every tile where I may build (canBuildOn), and clear (as the server checks it). */
   private zoneFits(x: number, y: number): boolean {
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const tx = x + dx,
           ty = y + dy;
-        if (!inWorld(tx, ty) || !this.state.ownsChunk(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK))) return false;
+        if (!inWorld(tx, ty) || !this.state.canBuildOn(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK))) return false;
         const v = this.renderer.map.get(tx, ty);
         if (v === undefined) return false;
         const id = v & LOMASK;
@@ -565,7 +565,7 @@ export class Input {
     for (let y = y0; y < y1; y++)
       for (let x = x0; x < x1; x++) {
         if (!inWorld(x, y)) continue;
-        const owned = this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+        const owned = this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
         out.push({ x, y, ok: owned && (tool === 'bulldozer' || this.actions.predictor.canPlace(tool, x, y) !== false) });
       }
     return out;
@@ -575,7 +575,7 @@ export class Input {
     const plan = this.plan;
     if (!plan || !inWorld(x, y) || this.planKeys.has(y * WORLD_W + x)) return;
     this.planKeys.add(y * WORLD_W + x);
-    const owned = this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+    const owned = this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
     plan.tiles.push({ x, y, ok: owned && (!ZONE_TOOLS.has(plan.tool) || this.zoneFits(x, y)) });
     this.renderer.setPlan(plan);
   }
@@ -716,8 +716,9 @@ export class Input {
 
   private enqueueBuild(x: number, y: number, first: boolean): void {
     if (!inWorld(x, y)) return;
-    // while dragging only paint on chunks we own (the first click goes through so the server can explain)
-    if (!first && !this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) return;
+    // while dragging only paint where I may build (my plots; anywhere for a builder): the first click goes through so
+    // the server can explain
+    if (!first && !this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) return;
     this.buildQueue.push({ tool: this.state.tool, x, y });
     this.drainBuilds();
   }

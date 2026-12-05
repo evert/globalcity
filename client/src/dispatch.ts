@@ -32,6 +32,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       ui.enableRoutesView(msg.routeCheck === true);
       if (msg.visitor) {
         // another world: only to look at, or (a dev feature) to build on anywhere, free
+        state.builder = msg.canBuild === true;
         if (predictor) predictor.builder = msg.canBuild === true;
         ui.enterVisitorMode(msg.canBuild === true);
       }

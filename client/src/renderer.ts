@@ -1288,7 +1288,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (tool.id !== 'query') {
       for (let y = y0; y < y0 + fh && ok; y++)
         for (let x = x0; x < x0 + fw; x++) {
-          if (!inWorld(x, y) || !this.state.ownsChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) {
+          if (!inWorld(x, y) || !this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) {
             ok = false;
             break;
           }
