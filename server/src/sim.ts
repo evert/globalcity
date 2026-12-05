@@ -209,7 +209,6 @@ import {
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster } from '@globalcity/shared';
-import { CHUNKS_Y } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
 import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats } from './players.ts';

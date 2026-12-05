@@ -21,14 +21,12 @@ import {
   BUILDER,
   isWorldId,
   type WorldId,
-  WORLD_W,
   SCIENCE_TOP,
   researchedTechs,
   isMilestoneTool,
   type TechDef,
   FUNDING_LEVELS,
   chunkOf,
-  WORLD_H,
   CHUNK,
   MAX_SUBSCRIBED_CHUNKS,
   TOOLS,
@@ -66,7 +64,7 @@ import {
 import type { History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
-import { World, chunkCoords, type ChunkIndex } from './world.ts';
+import { World, type ChunkIndex } from './world.ts';
 import {
   Players,
   NAMES_LOCKED_MSG,
@@ -588,7 +586,7 @@ export class Net {
     }
     if (!client.player) return false; // the others only after 'hello'
     if (m.t === 'devIgnite') {
-      if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y)) {
+      if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H)) {
         const lit = this.sim.ignite(m.x, m.y);
         this.toast(client, lit ? `devIgnite: fire started at ${m.x},${m.y}` : `devIgnite: ${m.x},${m.y} is not burnable`, 'info', { x: m.x, y: m.y });
         log(`devIgnite ${m.x},${m.y} by ${client.player?.name}: ${lit ? 'ignited' : 'not burnable'}`);
@@ -661,7 +659,8 @@ export class Net {
     if (m.t === 'devTraffic') {
       // {t:'devTraffic', x, y, amount} adds traffic density to a road tile (tests the traffic pipeline
       // without building a city big enough to jam its roads)
-      if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y) && isInt(m.amount) && m.amount > 0 && m.amount <= 255) this.sim.devTraffic(m.x, m.y, m.amount);
+      if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H) && isInt(m.amount) && m.amount > 0 && m.amount <= 255)
+        this.sim.devTraffic(m.x, m.y, m.amount);
       return true;
     }
     if (m.t === 'devDisaster') {
@@ -796,7 +795,7 @@ export class Net {
         this.onFund(client, p, msg.x, msg.y, msg.funding);
         break;
       case 'query':
-        if (inWorld(msg.x, msg.y))
+        if (inWorld(msg.x, msg.y, this.world.W, this.world.H))
           this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, msg.x, msg.y), elev: this.sim.elevation.at(msg.x, msg.y) } });
         break;
       case 'findFree':
@@ -916,14 +915,14 @@ export class Net {
     if (client.viewTokens < 1) return;
     client.viewTokens -= 1;
     const view: View = {
-      x: clamp(Math.round(msg.x * 10) / 10, 0, WORLD_W - 1),
-      y: clamp(Math.round(msg.y * 10) / 10, 0, WORLD_H - 1),
+      x: clamp(Math.round(msg.x * 10) / 10, 0, this.world.W - 1),
+      y: clamp(Math.round(msg.y * 10) / 10, 0, this.world.H - 1),
       zoom: clamp(Math.round(msg.zoom * 100) / 100, 0.01, MAX_ZOOM),
       at: now,
     };
     if (msg.cx !== undefined && msg.cy !== undefined) {
-      view.cx = clamp(Math.floor(msg.cx), 0, WORLD_W - 1);
-      view.cy = clamp(Math.floor(msg.cy), 0, WORLD_H - 1);
+      view.cx = clamp(Math.floor(msg.cx), 0, this.world.W - 1);
+      view.cy = clamp(Math.floor(msg.cy), 0, this.world.H - 1);
     }
     client.view = view;
   }
@@ -1080,7 +1079,7 @@ export class Net {
       t: 'welcome',
       player: { ...this.players.publicOf(p), token: p.token },
       stats: p.stats,
-      world: { w: WORLD_W, h: WORLD_H, chunk: CHUNK },
+      world: { w: this.world.W, h: this.world.H, chunk: CHUNK },
       claims: this.players.allClaims(),
       online: this.onlineCount(),
       time: { ...this.players.time },
@@ -1211,7 +1210,7 @@ export class Net {
       if (!c.player || c.ws.readyState !== WebSocket.OPEN) continue;
       for (const ci of c.subs) {
         if (!chunks.has(ci)) continue;
-        const { cx, cy } = chunkCoords(ci);
+        const { cx, cy } = this.world.coords(ci);
         c.ws.send(encodeChunk(cx, cy, this.world.chunkView(cx, cy), this.world.chunkTerrain(cx, cy)));
       }
     }
@@ -1305,7 +1304,7 @@ export class Net {
 
   /** Set the research funding of the university covering (x, y), if it is this mayor's. */
   private onFund(client: Client, p: PlayerRecord, x: number, y: number, funding: number): void {
-    const b = inWorld(x, y) ? this.world.buildings.at(x, y) : undefined;
+    const b = inWorld(x, y, this.world.W, this.world.H) ? this.world.buildings.at(x, y) : undefined;
     if (!b || b.kind !== 'university') return;
     const c = chunkOf(b.x + 1, b.y + 1);
     if (!this.players.ownsChunk(p, c.cx, c.cy)) return this.toast(client, "That isn't your university", 'error');
