@@ -81,7 +81,7 @@ import { log, warn } from './util.ts';
 import { Admin, type Announcement, type GrantResult } from './admin.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
-import { config, updateConfig } from './config.ts';
+import { config, updateConfig, canPlay } from './config.ts';
 
 const VIEW_RATE_PER_SEC = 10;
 /** a 'view' older than this no longer appears in presence frames */
@@ -121,15 +121,29 @@ interface Client {
   view: View | null;
   /** last presence frame sent was empty (so an empty one is not repeated) */
   presenceEmpty: boolean;
-  /** a socket looking at another world than the Earth (hello's world): it can only watch that world's chunks */
-  visit: ViewWorld | null;
+  /** a socket only looking at this world (one nobody may play, config.playWorlds): it can only watch its chunks */
+  visitor: boolean;
 }
 
-/** A world besides the Earth that can be looked at (worlds.ts): its tiles and map, no mayors or simulation yet. */
-export interface ViewWorld {
-  id: WorldId;
-  world: World;
-  mapTiles: MapTiles;
+/** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
+function newClient(ws: WebSocket, userAgent: string): Client {
+  return {
+    ws,
+    userAgent,
+    player: null,
+    subs: new Set(),
+    buildTokens: BUILD_BURST,
+    lastRefill: Date.now(),
+    droppedAt: 0,
+    acks: [],
+    clientVersion: '',
+    viewTokens: VIEW_RATE_PER_SEC,
+    viewRefill: Date.now(),
+    lastStatsJson: '',
+    view: null,
+    presenceEmpty: true,
+    visitor: false,
+  };
 }
 
 /** The biggest message a client may send (bytes): far more than any real one. */
@@ -158,21 +172,22 @@ const ROOT_FILES: Record<string, { file: string; type: string }> = {
 export interface NetOptions {
   /** accept dev-only messages such as devIgnite (never in production) */
   devHooks?: boolean;
-  /** save directory (admin token lives there) */
+  /** save directory (the front's admin token lives there) */
   dataDir?: string;
   /** the zoomed-out map images (/map/...) */
   mapTiles?: MapTiles;
-  /** the other worlds, to look at (/map/<id>/..., and sockets whose hello names them) */
-  views?: ViewWorld[];
-  /** which world this is (absent: the Earth); another world's Net takes the sockets the Earth's hands it (adopt) */
+  /** which world this is (absent: the Earth); another world's Net takes the sockets the front's hands it (adopt) */
   worldId?: WorldId;
+  /** the front world's Net (the Earth's): it listens, has the admin, and hands each socket whose hello names another
+   *  world to that world's Net (addGame) */
+  front?: boolean;
   /** world reset time and notification sign-ups (/api/world-reset, /api/notify) */
   notify?: Notify;
   /** real weather (/api/weather) */
   weather?: Weather;
-  /** devReset (dev hooks only): reset everything but the network layer and return the new players and sim, or
-   *  an error message when this server can't be reset */
-  devReset?: () => { players: Players; sim: Sim } | string;
+  /** devReset (dev hooks only): reset every game (each Net's resetGame) and return null, or an error message when
+   *  this server can't be reset */
+  devReset?: () => string | null;
   /** every city's months (history.db), for the City history dialog */
   history?: History;
 }
@@ -190,16 +205,18 @@ export class Net {
   private readonly clients = new Set<Client>();
   private httpServer: http.Server | null = null;
   private presenceTimer: NodeJS.Timeout | null = null;
-  readonly admin: Admin;
+  /** the front's admin (version, announcements, grants, settings), shared with the other worlds' Nets (addGame) */
+  private admin: Admin | null = null;
   private readonly notify: Notify | null;
   private readonly weather: Weather | null;
   private leaderboard: Leaderboard;
   private worldStats: WorldStatsCounter;
   private readonly devHooks: boolean;
   private readonly mapTiles: MapTiles | null;
-  private readonly views = new Map<WorldId, ViewWorld>();
-  /** the other worlds' games: a hello to one of them (while they may be played, MOON_BUILD) goes to its Net */
+  /** the other worlds' games (the front's): a hello to one of them goes to its Net, which plays it or shows it */
   private readonly games = new Map<WorldId, Net>();
+  /** every world this server has (the welcome tells the clients), shared by every world's Net */
+  private worlds: WorldId[];
   private readonly worldId: WorldId;
   private readonly devReset: NetOptions['devReset'];
   private readonly history: History | null;
@@ -215,23 +232,25 @@ export class Net {
   ) {
     this.devHooks = opts.devHooks ?? false;
     this.mapTiles = opts.mapTiles ?? null;
-    for (const v of opts.views ?? []) this.views.set(v.id, v);
     this.worldId = opts.worldId ?? 'earth';
+    this.worlds = [this.worldId];
     this.devReset = opts.devReset;
     world.buildings.onChange = (op, b) => this.broadcast({ t: 'building', op, b });
-    this.admin = new Admin(
-      clientDist,
-      opts.dataDir ?? path.join(repoRoot, 'data/save'),
-      (v) => this.broadcast({ t: 'version', version: v }),
-      (a) => {
-        for (const c of this.clients) if (c.player) this.sendAnnouncement(c, a);
-      },
-      (who, amount) => this.adminGrant(who, amount),
-      opts.notify ?? null,
-      () => this.players,
-      // a setting changed: the clients show idle and abandoned cities only while releases are on
-      () => this.broadcast({ t: 'settings', releaseIdleCities: settings.releaseIdleCities }),
-    );
+    if (opts.front)
+      this.admin = new Admin(
+        clientDist,
+        opts.dataDir ?? path.join(repoRoot, 'data/save'),
+        (v) => this.everyNet((n) => n.broadcast({ t: 'version', version: v })),
+        (a) =>
+          this.everyNet((n) => {
+            for (const c of n.clients) if (c.player) n.sendAnnouncement(c, a);
+          }),
+        (who, amount) => this.adminGrant(who, amount),
+        opts.notify ?? null,
+        () => this.players,
+        // a setting changed: the clients show idle and abandoned cities only while releases are on
+        () => this.everyNet((n) => n.broadcast({ t: 'settings', releaseIdleCities: settings.releaseIdleCities })),
+      );
     this.notify = opts.notify ?? null;
     this.history = opts.history ?? null;
     this.weather = opts.weather ?? null;
@@ -281,25 +300,44 @@ export class Net {
     this.presenceTimer ??= setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
   }
 
-  /** Another world's game, played in the same process: hellos to it go to its Net (while MOON_BUILD allows). */
+  /** Another world's game, in the same process (the front's): hellos to it go to its Net, which shares the admin. */
   addGame(id: WorldId, net: Net): void {
     this.games.set(id, net);
+    this.worlds.push(id);
+    net.worlds = this.worlds;
+    net.admin = this.admin;
+  }
+
+  /** This Net and the other worlds' (the front's). */
+  private everyNet(f: (n: Net) => void): void {
+    f(this);
+    for (const n of this.games.values()) f(n);
   }
 
   /**
-   * A new game for this world (a test's devReset of the server): its players and sim, a new leaderboard and stats,
-   * and every socket on it closed (their players are gone).
+   * A new game for this world (a test's devReset of the server): its players and sim, the network layer's own state
+   * starting over, and every socket on it closed (their players are gone).
    */
   resetGame(players: Players, sim: Sim): void {
     this.players = players;
     this.sim = sim;
-    this.leaderboard = new Leaderboard(players);
-    this.worldStats = new WorldStatsCounter(this.world, players, sim);
+    this.resetState();
     for (const c of this.clients) {
-      c.player = null;
+      c.player = null; // its close event must not touch the new players
       c.ws.close(4000, 'devReset');
     }
     this.clients.clear();
+  }
+
+  /** The network layer's state for this game, as at boot (resetGame). */
+  private resetState(): void {
+    this.leaderboard = new Leaderboard(this.players);
+    this.worldStats = new WorldStatsCounter(this.world, this.players, this.sim);
+    if (this.admin) this.admin.announcement = null;
+    this.airportsJson = '[]';
+    this.santaJson = '[]';
+    this.shippingVersion = -1;
+    this.scienceTicks = 0;
   }
 
   close(): void {
@@ -391,7 +429,7 @@ export class Net {
   private serveMap(req: http.IncomingMessage, res: http.ServerResponse, url: URL): void {
     // another world's map: /map/<world>/... (the Earth's has no world in its address)
     const other = /^\/map\/([a-z]+)(\/.*)$/.exec(url.pathname);
-    const view = other && isWorldId(other[1]) ? this.views.get(other[1]) : undefined;
+    const view = other && isWorldId(other[1]) ? this.games.get(other[1]) : undefined;
     if (view) url = new URL(`/map${other![2]}${url.search}`, url);
     const m = view ? view.mapTiles : this.mapTiles;
     if (!m) {
@@ -447,7 +485,7 @@ export class Net {
       res.end();
       return;
     }
-    if (this.admin.handle(req, res, url.pathname)) return;
+    if (this.admin?.handle(req, res, url.pathname)) return;
     if (this.notify?.handle(req, res, url.pathname)) return;
     if (this.weather?.handle(req, res, url.pathname)) return;
     if (url.pathname.startsWith('/map/')) {
@@ -538,23 +576,7 @@ export class Net {
   // ---------------------------------------------------------------------------
   /** Take a socket on: one this Net accepted, or one another world's Net handed over at hello. */
   adopt(ws: WebSocket, userAgent = ''): Client {
-    const client: Client = {
-      ws,
-      userAgent,
-      player: null,
-      subs: new Set(),
-      buildTokens: BUILD_BURST,
-      lastRefill: Date.now(),
-      droppedAt: 0,
-      acks: [],
-      clientVersion: '',
-      viewTokens: VIEW_RATE_PER_SEC,
-      viewRefill: Date.now(),
-      lastStatsJson: '',
-      view: null,
-      presenceEmpty: true,
-      visit: null,
-    };
+    const client = newClient(ws, userAgent);
     this.clients.add(client);
     ws.on('message', (data: RawData, isBinary: boolean) => {
       if (isBinary) return;
@@ -613,9 +635,11 @@ export class Net {
       const error = updateConfig(patch);
       if (!error) {
         log(`devConfig ${JSON.stringify(patch)}`);
-        // the season is in every mayor's stats (what can be built now)
-        for (const p of this.players.players.values()) refreshMilestoneStats(p);
-        for (const c of this.clients) this.sendStatsIfChanged(c);
+        // the season is in every mayor's stats (what can be built now), in every world
+        this.everyNet((n) => {
+          for (const p of n.players.players.values()) refreshMilestoneStats(p);
+          for (const c of n.clients) n.sendStatsIfChanged(c);
+        });
       }
       this.sendRaw(client, error ? { t: 'devConfig', ok: false, error } : { t: 'devConfig', ok: true, config });
       return true;
@@ -752,46 +776,21 @@ export class Net {
   }
 
   /**
-   * devReset: the server as it was when it booted on an empty save. index.ts resets the world, the save, the
-   * settings and the notification sign-ups and makes new players and a new sim; here every other socket is closed
-   * (their players are gone) and the per-world state of the network layer starts over. The socket that asked
-   * stays open, without a player: it may say 'hello' as a new mayor.
+   * devReset: the server as it was when it booted on an empty save. index.ts resets every game (the world, the save,
+   * new players and a new sim, and its Net's resetGame: every socket closed, the network layer's state starting
+   * over), the settings and the notification sign-ups. The socket that asked stays open, without a player: it may
+   * say 'hello' as a new mayor.
    */
   private onDevReset(client: Client): void {
     const t0 = performance.now();
-    const r = this.devReset ? this.devReset() : 'devReset is not available on this server';
-    if (typeof r === 'string') {
-      this.sendRaw(client, { t: 'devReset', ok: false, error: r });
+    this.clients.delete(client); // (kept out of resetGame's closing)
+    const error = this.devReset ? this.devReset() : 'devReset is not available on this server';
+    if (error === null) Object.assign(client, newClient(client.ws, client.userAgent));
+    this.clients.add(client);
+    if (error !== null) {
+      this.sendRaw(client, { t: 'devReset', ok: false, error });
       return;
     }
-    this.players = r.players;
-    this.sim = r.sim;
-    this.leaderboard = new Leaderboard(r.players);
-    this.worldStats = new WorldStatsCounter(this.world, r.players, r.sim);
-    this.admin.announcement = null;
-    this.airportsJson = '[]';
-    this.santaJson = '[]';
-    this.shippingVersion = -1;
-    for (const c of this.clients) {
-      if (c === client) continue;
-      c.player = null; // its close event must not touch the new players
-      c.ws.close(4000, 'devReset');
-      this.clients.delete(c);
-    }
-    Object.assign(client, {
-      player: null,
-      subs: new Set(),
-      buildTokens: BUILD_BURST,
-      lastRefill: Date.now(),
-      droppedAt: 0,
-      acks: [],
-      viewTokens: VIEW_RATE_PER_SEC,
-      viewRefill: Date.now(),
-      lastStatsJson: '',
-      view: null,
-      presenceEmpty: true,
-      visit: null,
-    } satisfies Partial<Client>);
     const ms = Math.round(performance.now() - t0);
     log(`devReset in ${ms} ms`);
     this.sendRaw(client, { t: 'devReset', ok: true, ms });
@@ -810,8 +809,8 @@ export class Net {
       this.onHello(client, msg);
       return;
     }
-    if (client.visit) {
-      // a visitor to another world only watches it
+    if (client.visitor) {
+      // a visitor only watches
       if (msg.t === 'ping') this.send(client, { t: 'pong' });
       else if (msg.t === 'sub') this.onSub(client, msg.chunks);
       return;
@@ -1014,9 +1013,9 @@ export class Net {
   }
 
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
-    if (client.player || client.visit) return;
-    // a hello to another world that can be played: that world's Net takes the socket over from here
-    const game = msg.world && msg.world !== this.worldId && config.moonBuild ? this.games.get(msg.world) : undefined;
+    if (client.player || client.visitor) return;
+    // a hello to another world: that world's Net takes the socket over from here
+    const game = msg.world && msg.world !== this.worldId ? this.games.get(msg.world) : undefined;
     if (game) {
       this.clients.delete(client);
       client.ws.removeAllListeners('message');
@@ -1024,11 +1023,11 @@ export class Net {
       game.onMessage(game.adopt(client.ws, client.userAgent), msg);
       return;
     }
-    const view = msg.world && msg.world !== this.worldId ? this.views.get(msg.world) : undefined;
-    if (view) {
-      client.visit = view;
+    // a world nobody may play (config.playWorlds) is only looked at
+    if (!canPlay(this.worldId)) {
+      client.visitor = true;
       client.clientVersion = msg.v ?? '';
-      this.send(client, this.visitorWelcome(view));
+      this.send(client, this.visitorWelcome());
       return;
     }
     let p = this.players.resume(msg.id, msg.token);
@@ -1046,7 +1045,7 @@ export class Net {
     this.send(client, this.shippingMsg());
     this.send(client, { t: 'buildings', list: this.world.buildings.list() });
     this.send(client, this.scienceMsg());
-    if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
+    if (this.admin?.version) this.send(client, { t: 'version', version: this.admin.version });
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
     for (const tech of techs.slice(p.techsSeen ?? techs.length))
@@ -1060,7 +1059,7 @@ export class Net {
       delete p.notice;
       this.players.dirty = true;
     }
-    const ann = this.admin.active();
+    const ann = this.admin?.active();
     if (ann) this.sendAnnouncement(client, ann);
     log(`${p.name} (${p.id.slice(0, 8)}) connected; online=${this.onlineCount()}`);
   }
@@ -1145,6 +1144,7 @@ export class Net {
       player: { ...this.players.publicOf(p), token: p.token },
       stats: p.stats,
       world: { w: this.world.W, h: this.world.H, chunk: CHUNK, ...(this.worldId !== 'earth' ? { id: this.worldId } : {}) },
+      worlds: this.worlds,
       claims: this.players.allClaims(),
       online: this.onlineCount(),
       time: { ...this.players.time },
@@ -1155,7 +1155,7 @@ export class Net {
   }
 
   private onSub(client: Client, chunks: [number, number][]): void {
-    const world = client.visit?.world ?? this.world; // (a visitor's chunks are its world's)
+    const world = this.world;
     const next = new Set<ChunkIndex>();
     for (const [cx, cy] of chunks) {
       if (next.size >= MAX_SUBSCRIBED_CHUNKS) break;
@@ -1170,13 +1170,14 @@ export class Net {
     client.subs = next;
   }
 
-  /** The welcome for a visitor to another world: its size, the game's time, nobody's claims, no mayor. */
-  private visitorWelcome(v: ViewWorld): ServerMsg {
+  /** The welcome for a visitor: this world's size, its game's time, nobody's claims, no mayor. */
+  private visitorWelcome(): ServerMsg {
     return {
       t: 'welcome',
       player: { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
       stats: emptyStats(0),
-      world: { w: v.world.W, h: v.world.H, chunk: CHUNK, id: v.id },
+      world: { w: this.world.W, h: this.world.H, chunk: CHUNK, id: this.worldId },
+      worlds: this.worlds,
       visitor: true,
       claims: [],
       online: this.onlineCount(),
@@ -1267,23 +1268,17 @@ export class Net {
     }
   }
 
-  /** Send pending tile updates to each socket, filtered to its subscribed chunks, then its pending build acks. */
+  /** Send this world's pending tile updates to each socket on it (players and visitors), filtered to its subscribed
+   *  chunks, then its pending build acks. Only this world's Net empties its queue. */
   flushTiles(): void {
     const pending = this.world.pending;
     for (const c of this.clients) {
-      if (pending.size > 0 && c.player && c.subs.size > 0 && c.ws.readyState === WebSocket.OPEN) {
+      if (pending.size > 0 && (c.player || c.visitor) && c.subs.size > 0 && c.ws.readyState === WebSocket.OPEN) {
         const u: number[] = [];
         for (const [ci, arr] of pending) {
           if (!c.subs.has(ci)) continue;
           for (let i = 0; i < arr.length; i++) u.push(arr[i]);
         }
-        if (u.length > 0) c.ws.send(JSON.stringify({ t: 'tiles', u } satisfies ServerMsg));
-      }
-      // a visitor to another world: that world's changes
-      const vp = c.visit?.world.pending;
-      if (vp && vp.size > 0 && c.subs.size > 0 && c.ws.readyState === WebSocket.OPEN) {
-        const u: number[] = [];
-        for (const [ci, arr] of vp) if (c.subs.has(ci)) for (let i = 0; i < arr.length; i++) u.push(arr[i]);
         if (u.length > 0) c.ws.send(JSON.stringify({ t: 'tiles', u } satisfies ServerMsg));
       }
       if (c.acks.length) {
@@ -1292,7 +1287,6 @@ export class Net {
       }
     }
     pending.clear();
-    for (const v of this.views.values()) v.world.pending.clear();
   }
 
   /** New clients get a banner; old clients (no version in hello) only understand toasts. */

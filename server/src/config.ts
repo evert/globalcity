@@ -12,9 +12,10 @@
 //   ROUTE_CHECK            on unless "0": zones need a route to grow (sim.ts routeAccess): a road or rail touching them, and jobs
 //                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
-//   MOON_BUILD             "1": the Moon is played, a game of its own beside the Earth's (its own mayors, simulation and
-//                          save, DATA_DIR/moon); a dev feature, never in production. Otherwise it is only looked at
-import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH } from '@globalcity/shared';
+//   PLAY_WORLDS            the worlds besides the Earth that are played (comma-separated ids, worlds.ts: "moon,mars"):
+//                          each a game of its own beside the Earth's (its own mayors, simulation and save, DATA_DIR/<id>);
+//                          a dev feature for now. Default none: every other world is only looked at
+import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH, isWorldId, type WorldId } from '@globalcity/shared';
 
 export interface Config {
   /** 1..12, or null for the real month */
@@ -29,7 +30,8 @@ export interface Config {
   researchSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
-  moonBuild: boolean;
+  /** the worlds besides the Earth that are played (the others are only looked at) */
+  playWorlds: WorldId[];
 }
 
 const envMonth = (): number | null => {
@@ -37,6 +39,11 @@ const envMonth = (): number | null => {
   return Number.isInteger(m) && m >= 1 && m <= 12 ? m : null;
 };
 const envNum = (name: string, dflt: number): number => Number(process.env[name]) || dflt;
+const envWorlds = (name: string): WorldId[] =>
+  (process.env[name] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(isWorldId);
 
 /** The settings as the environment gives them. */
 export function configFromEnv(): Config {
@@ -52,12 +59,17 @@ export function configFromEnv(): Config {
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
-    moonBuild: process.env.MOON_BUILD === '1',
+    playWorlds: envWorlds('PLAY_WORLDS'),
   };
 }
 
 /** The live settings: read them where they are used, never copy them into a constant. */
 export const config: Config = configFromEnv();
+
+/** May world `id` be played (the Earth always; another while PLAY_WORLDS has it)? Otherwise it is only looked at. */
+export function canPlay(id: WorldId): boolean {
+  return id === 'earth' || config.playWorlds.includes(id);
+}
 
 /** Back to the environment's settings (devReset). */
 export function resetConfig(): void {
@@ -72,9 +84,12 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
     if (k === 'seasonMonth') {
       if (v !== null && !(Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 12)) return 'seasonMonth must be 1..12 or null';
       next.seasonMonth = v as number | null;
-    } else if (k === 'routeCheck' || k === 'moonBuild') {
+    } else if (k === 'routeCheck') {
       if (typeof v !== 'boolean') return `${k} must be true or false`;
       next[k] = v;
+    } else if (k === 'playWorlds') {
+      if (!Array.isArray(v) || !v.every(isWorldId)) return 'playWorlds must be a list of world ids';
+      next.playWorlds = [...new Set(v)];
     } else if (k === 'regrowP') {
       if (typeof v !== 'number' || !(v > 0 && v <= 1)) return 'regrowP must be in (0, 1]';
       next.regrowP = v;
