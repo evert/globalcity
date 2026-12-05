@@ -72,6 +72,10 @@ export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.Regolith5]: 'Bright highlands',
 };
 
+/** The base.bin layout version: base.json "version", written by the generators and read by the server (a world
+ *  without one is version 1, converted on load). Bump it when the layout below changes. */
+export const BASE_VERSION = 2;
+
 /** base.bin byte layout */
 export const BASE_BIOME_MASK = 0x0f;
 /** the tile was generated as forest */

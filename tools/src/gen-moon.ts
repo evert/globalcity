@@ -11,7 +11,7 @@ import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
-import { Biome, CHUNK, BASE_BIOME_MASK } from '@globalcity/shared';
+import { Biome, CHUNK, BASE_BIOME_MASK, BASE_VERSION, Disaster, hazardBit } from '@globalcity/shared';
 import { writePngRgb } from './png.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -19,6 +19,7 @@ const RAW = resolve(ROOT, 'data/raw/moon');
 const OUT = resolve(ROOT, process.env.WORLD_OUT || 'data/world-moon');
 const W = 4096,
   H = 2048;
+export { W as MOON_W, H as MOON_H };
 const LDEM_URL = 'https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/ldem_16.img';
 const ALBEDO_URL = 'https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/Lunar_Clementine_UVVIS_750nm_Global_Mosaic_118m_v2.1.tif';
 const NAMES_URL = 'https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/MOON_nomenclature_center_pts.kmz';
@@ -110,8 +111,8 @@ async function albedo(): Promise<Uint8Array> {
   return out;
 }
 
-/** Fill albedo gaps (0) from the nearest data along the row, then the column. */
-function fillGaps(a: Uint8Array): Float32Array {
+/** Fill albedo gaps (0) with the last data to the west along the row (the mean of all data before any). */
+export function fillGaps(a: Uint8Array): Float32Array {
   const out = new Float32Array(W * H);
   let have = 0,
     sum = 0;
@@ -133,7 +134,7 @@ function fillGaps(a: Uint8Array): Float32Array {
 }
 
 /** Box blur (radius r), wrapping east-west. */
-function blur(src: Float32Array, r: number): Float32Array {
+export function blur(src: Float32Array, r: number): Float32Array {
   const tmp = new Float32Array(W * H),
     out = new Float32Array(W * H);
   for (let y = 0; y < H; y++)
@@ -169,7 +170,7 @@ function boxRow(src: Float32Array, y: number, k: number): Float32Array {
   return out;
 }
 
-interface Place {
+export interface Place {
   name: string;
   x: number;
   y: number;
@@ -177,11 +178,15 @@ interface Place {
   kind: string;
 }
 
-/** Named features from the IAU gazetteer: landing sites first, then maria, then craters and mountains by size. */
+/** Named features from the IAU gazetteer. */
 async function places(): Promise<Place[]> {
   const kmz = resolve(RAW, 'MOON_nomenclature_center_pts.kmz');
   await download(NAMES_URL, kmz);
-  const kml = unzipFirst(readFileSync(kmz), /\.kml$/);
+  return parsePlaces(unzipFirst(readFileSync(kmz), /\.kml$/));
+}
+
+/** The gazetteer's KML as places: landing sites first, then maria, then craters and mountains by size. */
+export function parsePlaces(kml: string): Place[] {
   const out: Place[] = [];
   const KINDS: Record<string, [string, number]> = {
     ST: ['Landing site', 5000], // statio: where a lander came down
@@ -225,7 +230,7 @@ async function places(): Promise<Place[]> {
 }
 
 /** The first file in a zip whose name matches (stored or deflated): enough for a KMZ. */
-function unzipFirst(zip: Buffer, name: RegExp): string {
+export function unzipFirst(zip: Buffer, name: RegExp): string {
   let o = 0;
   while (o + 30 <= zip.length && zip.readUInt32LE(o) === 0x04034b50) {
     const method = zip.readUInt16LE(o + 8),
@@ -299,7 +304,7 @@ async function main(): Promise<void> {
   const elevI = new Int16Array(W * H);
   for (let i = 0; i < W * H; i++) elevI[i] = Math.max(-32768, Math.min(32767, Math.round(elev[i])));
   // moonquakes can strike anywhere (they do: the Apollo seismometers felt them)
-  const hazards = new Uint8Array((W / CHUNK) * (H / CHUNK)).fill(1 << 0);
+  const hazards = new Uint8Array((W / CHUNK) * (H / CHUNK)).fill(hazardBit(Disaster.Earthquake));
 
   writeFileSync(resolve(OUT, 'base.bin'), base);
   writeFileSync(resolve(OUT, 'elevation.bin'), Buffer.from(elevI.buffer));
@@ -318,7 +323,7 @@ async function main(): Promise<void> {
       {
         w: W,
         h: H,
-        version: 2,
+        version: BASE_VERSION,
         planet: 'moon',
         layout: 'one byte per tile: bits 0-3 regolith shade (1 darkest, 2, 0, 3, 4, 5 brightest); no water, trees or ice',
         generatedAt: new Date().toISOString(),
@@ -347,7 +352,9 @@ async function main(): Promise<void> {
   log(`wrote ${OUT}`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// run as a script, not when a test imports it
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
