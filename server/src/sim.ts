@@ -1864,8 +1864,8 @@ export class Sim {
     const get = (tx: number, ty: number): number => this.world.get(tx, ty);
     const onFoot = (v: number): boolean => isRoad(v) || isLevelCrossing(v);
     const onBike = (v: number): boolean => isBikeRoad(v) || isLevelCrossing(v);
-    if (findRoute(get, x, y, kind, { way: onFoot, budget: WALK_TRIP_MAX }) === 'ok') return 'walk';
-    if (findRoute(get, x, y, kind, { way: onBike, budget: BIKE_TRIP_MAX }) === 'ok') return 'bike';
+    if (findRoute(get, x, y, kind, { way: onFoot, budget: WALK_TRIP_MAX, w: this.world.W, h: this.world.H }) === 'ok') return 'walk';
+    if (findRoute(get, x, y, kind, { way: onBike, budget: BIKE_TRIP_MAX, w: this.world.W, h: this.world.H }) === 'ok') return 'bike';
     return 'car';
   }
 
@@ -1890,7 +1890,7 @@ export class Sim {
 
   /** The route from the zone centred at (x, y) (shared findRoute). */
   findRoute(x: number, y: number, kind: RouteZone): RouteResult {
-    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind);
+    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind, { w: this.world.W, h: this.world.H });
   }
 
   /** For Query: how the zone at (x, y) is doing for routes, while the route check is on (undefined otherwise). */
@@ -1913,7 +1913,7 @@ export class Sim {
     const kind = zoneKind(this.world.get(z.cx, z.cy));
     if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return false;
     const out = { rail: false };
-    return findRoute((tx, ty) => this.world.get(tx, ty), z.cx, z.cy, kind, { out }) === 'ok' && out.rail;
+    return findRoute((tx, ty) => this.world.get(tx, ty), z.cx, z.cy, kind, { out, w: this.world.W, h: this.world.H }) === 'ok' && out.rail;
   }
 
   /** For Query: how the trips of the zone at (x, y) are made, now (findTripMode); undefined off a zone. */

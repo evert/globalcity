@@ -3,7 +3,7 @@
 // its middle three deck tiles become water (the middle one BRWH/BRWV) and the decks either side are drawn as raised
 // halves (HBRDG0-3 / VBRDG0-3), exactly as Micropolis lays them out; the road is cut while it is open. Micropolis only
 // opens bridges over its shipping channel; GlobalCity has none, so a long enough bridge opens wherever it is.
-import { LOMASK, BULLBIT, HBRIDGE, VBRIDGE, BRWH, BRWV, HBRDG0, VBRDG0, RIVER, CHUNK, WORLD_W, isWater, inWorld } from '@globalcity/shared';
+import { LOMASK, BULLBIT, HBRIDGE, VBRIDGE, BRWH, BRWV, HBRDG0, VBRDG0, RIVER, CHUNK, isWater, inWorld } from '@globalcity/shared';
 import type { World } from './world.ts';
 
 /** Micropolis' ship distances (300 and 340 px, Manhattan), in tiles. */
@@ -83,7 +83,7 @@ export class Drawbridges {
     const mid = lo + Math.floor((hi - lo) / 2);
     const cx = x + ax * mid,
       cy = y + ay * mid;
-    const key = cy * WORLD_W + cx;
+    const key = cy * world.W + cx;
     if (this.open.has(key)) return;
     const offs = horizontal ? H_OFFS : V_OFFS,
       tiles = horizontal ? H_OPEN : V_OPEN;
