@@ -80,7 +80,10 @@ export function moonDistanceKm(ms: number): number {
   );
 }
 
-export type PlanetId = 'mercury' | 'venus' | 'mars' | 'jupiter' | 'saturn' | 'uranus' | 'neptune';
+/** A planet with its own orbit in ELEMENTS (the Earth's is the Earth-Moon barycentre's). */
+type Orbit = Exclude<PlanetId, 'earth'> | 'emb';
+
+export type PlanetId = 'mercury' | 'venus' | 'earth' | 'mars' | 'jupiter' | 'saturn' | 'uranus' | 'neptune';
 
 /**
  * The planets' orbits: Standish, E.M., "Keplerian Elements for Approximate Positions of the Major Planets" (JPL Solar
@@ -88,7 +91,7 @@ export type PlanetId = 'mercury' | 'venus' | 'mars' | 'jupiter' | 'saturn' | 'ur
  * equinox of J2000. Per body: a (AU), e, I, L, long. perihelion, long. node (degrees), each with its rate per Julian
  * century. Then the magnitude at 1 AU from both the sun and us (Meeus ch. 41, after the Explanatory Supplement).
  */
-const ELEMENTS: Record<PlanetId | 'emb', { el: number[]; rate: number[] }> = {
+const ELEMENTS: Record<Orbit, { el: number[]; rate: number[] }> = {
   mercury: {
     el: [0.38709927, 0.20563593, 7.00497902, 252.2503235, 77.45779628, 48.33076593],
     rate: [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081],
@@ -127,6 +130,7 @@ const ELEMENTS: Record<PlanetId | 'emb', { el: number[]; rate: number[] }> = {
 export const PLANETS: { id: PlanetId; name: string; colour: string }[] = [
   { id: 'mercury', name: 'Mercury', colour: '#c9bfb2' },
   { id: 'venus', name: 'Venus', colour: '#fff6dc' },
+  { id: 'earth', name: 'Earth', colour: '#9cc8ff' }, // (seen from Mars)
   { id: 'mars', name: 'Mars', colour: '#ff9466' },
   { id: 'jupiter', name: 'Jupiter', colour: '#f5e2c0' },
   { id: 'saturn', name: 'Saturn', colour: '#f0dca0' },
@@ -135,7 +139,7 @@ export const PLANETS: { id: PlanetId; name: string; colour: string }[] = [
 ];
 
 /** Heliocentric position (AU), mean ecliptic of J2000, at `t` Julian centuries (TT) since J2000. */
-function helioEcliptic(id: PlanetId | 'emb', t: number): [number, number, number] {
+function helioEcliptic(id: Orbit, t: number): [number, number, number] {
   const { el, rate } = ELEMENTS[id];
   const [a, e, I, L, wbar, node] = el.map((v, k) => v + rate[k] * t);
   let M = ((((L - wbar) % 360) + 540) % 360) - 180;
@@ -195,6 +199,8 @@ export interface PlanetPlace {
 function magnitude(id: PlanetId, r: number, delta: number, i: number, ringTilt: number): number {
   const base = 5 * Math.log10(r * delta);
   switch (id) {
+    case 'earth': // (Mallama & Hilton 2018)
+      return -3.99 + base - 0.00106 * i + 0.0002054 * i * i;
     case 'mercury':
       return -0.42 + base + 0.038 * i - 0.000273 * i * i + 0.000002 * i ** 3;
     case 'venus':
@@ -215,26 +221,33 @@ function magnitude(id: PlanetId, r: number, delta: number, i: number, ringTilt: 
 }
 
 /**
- * The seven planets at `ms` as seen from a world's centre (the Earth's, or the Moon's): directions on the J2000
- * equator (turn them with skyFrameJ2000, as the stars), distances and magnitudes. Each is where it was when the light
- * we see left it. Within an arcminute or two of JPL's ephemeris over 1800-2050 (shared/test/sky.test.ts).
+ * The seven other planets at `ms` as seen from a world's centre (the Earth's, the Moon's, or Mars': from there the
+ * Earth is one of them): directions on the J2000 equator (turn them with skyFrameJ2000, as the stars), distances and
+ * magnitudes. Each is where it was when the light we see left it. Within an arcminute or two of JPL's ephemeris over
+ * 1800-2050 (shared/test/sky.test.ts).
  */
 export function planetsSeenFrom(world: WorldId, ms: number): PlanetPlace[] {
   const t = (daysJ2000(ms) + DELTA_T / 86400) / 36525;
   const moon = moonFromEarth(ms);
-  const emb = eclToSky(helioEcliptic('emb', t));
   const k = 1 / (1 + EARTH_MOON_MASS);
-  // the observer, from the sun (skyUnit axes, AU)
-  let obs: number[] = [emb[0] - moon[0] * k, emb[1] - moon[1] * k, emb[2] - moon[2] * k];
+  /** Heliocentric position at `tt` (skyUnit axes, AU): the Earth is the barycentre less the Moon's share. */
+  const helio = (id: PlanetId, tt: number): number[] => {
+    if (id !== 'earth') return eclToSky(helioEcliptic(id, tt));
+    const emb = eclToSky(helioEcliptic('emb', tt));
+    return [emb[0] - moon[0] * k, emb[1] - moon[1] * k, emb[2] - moon[2] * k];
+  };
+  // the observer, from the sun
+  const self: PlanetId = world === 'mars' ? 'mars' : 'earth';
+  let obs = helio(self, t);
   if (world === 'moon') obs = [obs[0] + moon[0], obs[1] + moon[1], obs[2] + moon[2]];
   const R = Math.hypot(obs[0], obs[1], obs[2]);
-  return PLANETS.map(({ id, name, colour }) => {
-    let p = eclToSky(helioEcliptic(id, t));
+  return PLANETS.filter((p) => p.id !== self).map(({ id, name, colour }) => {
+    let p = helio(id, t);
     let d = [p[0] - obs[0], p[1] - obs[1], p[2] - obs[2]];
     for (let n = 0; n < 2; n++) {
       // light time: the planet where it was when the light left
       const tau = Math.hypot(d[0], d[1], d[2]) / C_AU_DAY / 36525;
-      p = eclToSky(helioEcliptic(id, t - tau));
+      p = helio(id, t - tau);
       d = [p[0] - obs[0], p[1] - obs[1], p[2] - obs[2]];
     }
     const dist = Math.hypot(d[0], d[1], d[2]),

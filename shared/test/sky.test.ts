@@ -1,6 +1,6 @@
 // The sky behind the globe (sky.ts): precession checked against Meeus's worked example, the planets against JPL
-// Horizons (astrometric J2000 RA/Dec, distance and magnitude, from the Earth's centre, 500@399, and the Moon's,
-// 500@301), spectral types in words, and picking the brightest point near a click.
+// Horizons (astrometric J2000 RA/Dec, distance and magnitude, from the Earth's centre, 500@399, the Moon's,
+// 500@301, and Mars', 500@499), spectral types in words, and picking the brightest point near a click.
 import { describe, it, expect } from 'vitest';
 import {
   brightestNear,
@@ -44,7 +44,7 @@ describe('precession', () => {
 });
 
 /** JPL Horizons, astrometric RA/Dec (ICRF, degrees), APmag, delta (AU). */
-const HORIZONS: Record<'earth' | 'moon', Record<string, Record<PlanetId, [number, number, number, number]>>> = {
+const HORIZONS: Record<'earth' | 'moon' | 'mars', Record<string, Partial<Record<PlanetId, [number, number, number, number]>>>> = {
   earth: {
     '2026-12-04': {
       mercury: [234.066123394, -18.107733932, -0.683, 1.26770225481064],
@@ -85,20 +85,42 @@ const HORIZONS: Record<'earth' | 'moon', Record<string, Record<PlanetId, [number
       neptune: [11.985968493, 3.526173483, 7.788, 30.3809030251499],
     },
   },
+  mars: {
+    '2026-12-04': {
+      mercury: [282.310857741, -23.723901635, 1.19, 1.61151607021968],
+      venus: [313.236492295, -19.585053294, -2.139, 0.98015954040492],
+      earth: [335.489915835, -12.76394748, -1.815, 1.15143362226018],
+      jupiter: [147.088367097, 13.614239007, -2.797, 3.84495489777626],
+      saturn: [4.498111623, -0.887243144, 0.932, 9.90579764043947],
+      uranus: [57.248815199, 19.727462483, 5.633, 18.4840279411693],
+      neptune: [0.776469632, -1.233606859, 7.824, 30.5441106632312],
+    },
+    '2030-06-01': {
+      mercury: [260.352054219, -25.361579583, 0.568, 1.62105870926704],
+      venus: [273.628828239, -25.386656979, -3.084, 1.66217734440748],
+      earth: [246.680511182, -22.051977815, -1.949, 2.52636093039315],
+      jupiter: [234.584434971, -18.822611216, -1.547, 6.87092677737016],
+      saturn: [54.925130506, 16.908933331, -0.398, 7.60668119381728],
+      uranus: [78.090704038, 22.999324773, 5.477, 17.7075584810727],
+      neptune: [8.216150982, 1.816955255, 7.711, 29.049266534766],
+    },
+  },
 };
 
 /** How close (arcminutes): Standish's Table 1 leaves Jupiter and Saturn a few arcminutes out (their mutual pull, the
  *  "great inequality", is not in the mean elements); the others come within a fraction of an arcminute. On screen a
  *  degree is about 20 px, so even Saturn's error is a pixel or two. */
-const TOLERANCE: Record<PlanetId, number> = { mercury: 0.5, venus: 0.5, mars: 0.5, jupiter: 3, saturn: 6, uranus: 0.5, neptune: 1 };
+const TOLERANCE: Record<PlanetId, number> = { mercury: 0.5, venus: 0.5, earth: 0.5, mars: 0.5, jupiter: 3, saturn: 6, uranus: 0.5, neptune: 1 };
 
 describe('the planets, against JPL Horizons', () => {
-  for (const world of ['earth', 'moon'] as const)
+  for (const world of ['earth', 'moon', 'mars'] as const)
     for (const [date, want] of Object.entries(HORIZONS[world]))
-      it(`from the ${world === 'earth' ? 'Earth' : 'Moon'}, ${date} 0h UT`, () => {
+      it(`from ${world === 'mars' ? 'Mars' : `the ${world === 'earth' ? 'Earth' : 'Moon'}`}, ${date} 0h UT`, () => {
         const ms = Date.parse(date + 'T00:00:00Z');
-        for (const p of planetsSeenFrom(world, ms)) {
-          const [ra, dec, mag, dist] = want[p.id];
+        const seen = planetsSeenFrom(world, ms);
+        expect(seen.map((p) => p.id).sort(), 'the other seven').toEqual(Object.keys(want).sort());
+        for (const p of seen) {
+          const [ra, dec, mag, dist] = want[p.id]!;
           const off = sep(raDecOf(p.dir), { ra, dec });
           expect(off * 60, `${p.name}, arcminutes off`).toBeLessThan(TOLERANCE[p.id]);
           expect(Math.abs(p.dist - dist) / dist, `${p.name} distance`).toBeLessThan(0.001);

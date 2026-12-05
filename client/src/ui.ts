@@ -41,6 +41,7 @@ import {
   Biome,
   BIOME_LABELS,
   lunarSurface,
+  marsSurface,
   tileToLonLat,
   GROUND_PALETTES,
 } from '@globalcity/shared';
@@ -83,7 +84,7 @@ import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
-import { worldUrl, ON_MOON } from './pageworld.ts';
+import { worldUrl, ON_MOON, ON_MARS } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -3077,9 +3078,11 @@ export class UI {
               class: 'qrow',
               text: ON_MOON
                 ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} the Moon's mean radius` // (no sea)
-                : info.elev < 0
-                  ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level`
-                  : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
+                : ON_MARS
+                  ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} Mars' datum` // (MOLA's areoid)
+                  : info.elev < 0
+                    ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level`
+                    : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
             }),
           ]
         : []),
@@ -3129,9 +3132,11 @@ export class UI {
     return rows;
   }
 
-  /** The weather at a tile right now, in words: sky, rain or snow, temperature. (On the Moon: its day or night.) */
+  /** The weather at a tile right now, in words: sky, rain or snow, temperature. (On the Moon or Mars: its day or
+   *  night and the ground's temperature.) */
   private weatherRow(x: number, y: number): HTMLElement[] {
     if (ON_MOON) return this.moonSurfaceRow(x, y);
+    if (ON_MARS) return this.marsSurfaceRow(x, y);
     const wx = this.renderer.weather;
     const w = wx.at(x, y);
     if (w.temp === null) return [];
@@ -3174,6 +3179,23 @@ export class UI {
     return [
       el('div', { class: 'qrow', text, title: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)' }),
       el('div', { class: 'qrow muted', text: `${m.sunUp ? 'Sunset' : 'Sunrise'} in ${days} (a lunar day is 29.5 Earth days)` }),
+    ];
+  }
+
+  /** Mars' surface at a tile right now: day or night, a rough temperature of the ground, and the local solar time. */
+  private marsSurfaceRow(x: number, y: number): HTMLElement[] {
+    const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
+    const m = marsSurface(lat, lon, sunNow());
+    const c = Math.round(m.tempC);
+    const hh = Math.floor(m.hour),
+      mm = Math.floor((m.hour - hh) * 60);
+    return [
+      el('div', {
+        class: 'qrow',
+        text: m.sunUp ? `☀ Martian day, ${c} °C` : `🌑 Martian night, ${c} °C`,
+        title: 'The ground’s temperature: a rough model after the rovers’ measurements (no dust storms)',
+      }),
+      el('div', { class: 'qrow muted', text: `Local time ${hh}:${String(mm).padStart(2, '0')} (a sol is 24 h 40 min)` }),
     ];
   }
 

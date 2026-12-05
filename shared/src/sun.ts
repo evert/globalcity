@@ -216,6 +216,40 @@ export function lunarSurface(lat: number, lon: number, ms: number): { tempC: num
   return { tempC: kelvin - 273.15, sunUp: sun > 0, sun, daysToChange };
 }
 
+/**
+ * Mars' surface at a place (areocentric degrees, east) at time `ms`: the local true solar time (Mars hours, a 24th of
+ * a sol), whether the sun is up, and a rough temperature of the ground. The model: the ground warms from its night
+ * low at sunrise to a peak at about 2 in the afternoon, as hot as the sunlight allows (about 300 K under a sun
+ * straight overhead at Mars' mean distance, the fourth root of its noon height lower down, more near perihelion), and
+ * has cooled back to the low about 4 hours after sunset; the low is about 185 K at the equator, colder towards the
+ * poles, never below the frost point of carbon dioxide (148 K). That gives Gale crater's day of Curiosity's ground
+ * sensor, around 0 °C in the afternoon and -85 °C before dawn. No dust storms, no seasons' lag.
+ */
+export function marsSurface(lat: number, lon: number, ms: number): { tempC: number; sunUp: boolean; hour: number } {
+  const sub = marsSubsolarPoint(ms);
+  const hour = (((12 + (lon - sub.lon) / 15) % 24) + 24) % 24;
+  const sunUp = sunElevation(lat, lon, sub) > 0;
+  const r = (MARS_A * (1 - MARS_E * MARS_E)) / (1 + MARS_E * Math.cos((marsClock(ms).ls - MARS_PERIHELION_LS) * RAD));
+  const low = Math.max(CO2_FROST_K, 185 * (0.8 + 0.2 * Math.cos(lat * RAD)));
+  const noon = Math.max(0, 90 - Math.abs(lat - sub.lat));
+  const peak = Math.max(low, 300 * Math.sqrt(MARS_A / r) * Math.pow(Math.sin(noon * RAD), 0.25));
+  const cosH = -Math.tan(lat * RAD) * Math.tan(sub.lat * RAD);
+  const dayHours = cosH >= 1 ? 0 : cosH <= -1 ? 24 : (2 * Math.acos(cosH)) / RAD / 15;
+  let kelvin = low;
+  if (dayHours > 0) {
+    const span = Math.min(24, dayHours + 4),
+      p = ((((hour - (12 - dayHours / 2)) % 24) + 24) % 24) / span;
+    if (p < 1) kelvin = low + (peak - low) * Math.sin(Math.PI * p);
+  }
+  return { tempC: kelvin - 273.15, sunUp, hour };
+}
+/** Mars' orbit: semi-major axis (AU), eccentricity, and the solar longitude of perihelion (degrees). */
+const MARS_A = 1.52368,
+  MARS_E = 0.0934,
+  MARS_PERIHELION_LS = 251;
+/** Carbon dioxide freezes out of Mars' air below this (K): the polar caps' winter temperature. */
+const CO2_FROST_K = 148;
+
 /** Sun elevation (degrees above the horizon) at a place, given the subsolar point. */
 export function sunElevation(lat: number, lon: number, sub: { lat: number; lon: number }): number {
   const s = Math.sin(lat * RAD) * Math.sin(sub.lat * RAD) + Math.cos(lat * RAD) * Math.cos(sub.lat * RAD) * Math.cos((lon - sub.lon) * RAD);

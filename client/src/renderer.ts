@@ -49,7 +49,7 @@ import {
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
-import { ON_MOON, mapBase } from './pageworld.ts';
+import { ON_EARTH, mapBase } from './pageworld.ts';
 import { drawTile, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -350,7 +350,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.animated) {
       this.weather.onChange = () => this.invalidate();
       this.mapTiles.snow = this.weather; // the zoomed-out map shows the snow lying on the ground
-      if (!ON_MOON) this.weather.start(); // (the Moon has no weather)
+      if (ON_EARTH) this.weather.start(); // (the real weather is the Earth's)
     }
     this.customs.load();
     this.overlay.isOwn = (cx, cy) => this.state.ownsChunk(cx, cy);

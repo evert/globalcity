@@ -28,7 +28,7 @@ import { MapTileLayer } from './maptiles.ts';
 import { sunNow } from './night.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
-import { ON_MOON, PAGE_WORLD, mapBase, worldUrl } from './pageworld.ts';
+import { ON_MOON, ON_MARS, PAGE_WORLD, mapBase, worldUrl } from './pageworld.ts';
 
 /** The map texture is never wider than this (map images to fetch and to keep: 4096 is 128 of them on the Earth). */
 const MAX_TEX_W = 4096;
@@ -42,8 +42,8 @@ const SKY_FOV = (40 * Math.PI) / 180;
 /** The other world, in radii of this one: how far away, and how big (the Moon from the Earth; the Earth from the Moon). */
 const MOON_FROM_EARTH = { dist: 384_400 / 6371, r: 1737.4 / 6371 };
 const EARTH_FROM_MOON = { dist: 384_400 / 1737.4, r: 6371 / 1737.4 };
-/** The sun's apparent radius (radians), from either. */
-const SUN_RADIUS = (0.2666 * Math.PI) / 180;
+/** The sun's apparent radius (radians): from the Earth or the Moon, or from Mars. */
+const SUN_RADIUS = ((ON_MARS ? 1 / 1.524 : 1) * 0.2666 * Math.PI) / 180; // (from Mars, half again as far: smaller)
 /** Nothing in the sky is drawn smaller than this (CSS px radius), so it is still there to see and click. */
 const SKY_MIN_R = 3;
 const SPACE = '#03040a';
@@ -128,7 +128,7 @@ uniform mat3 uRot;      // view -> world
 uniform vec3 uSun;      // world, unit
 uniform sampler2D uDay, uLights, uClouds;
 uniform float uClouds_on;
-uniform float uAir;      // 1 with an atmosphere (the Earth), 0 without (the Moon)
+uniform float uAir;      // how much air: 1 the Earth, a little Mars, 0 the Moon
 out vec4 outColor;
 const float PI = 3.14159265359;
 
@@ -177,13 +177,15 @@ export interface GlobeHost {
   showFlat(tx: number, ty: number, zoom: number): void;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
+  /** the worlds the server has (only those can be gone to from the sky) */
+  worlds(): readonly WorldId[];
 }
 
 export class GlobeView {
   readonly canvas = document.createElement('canvas');
   /** other players' dots and names, over the globe */
   private readonly marks = document.createElement('canvas');
-  /** space behind the globe: the sun, and the other world (the Moon from the Earth, the Earth from the Moon) */
+  /** space behind the globe: the sun, the stars and planets, and the other world (the Moon from the Earth, the Earth from the Moon; from Mars, none) */
   private readonly sky = document.createElement('canvas');
   /** the other world in the sky as drawn last (CSS px), to click */
   private bodyHit: { x: number; y: number; r: number; world: WorldId } | null = null;
@@ -518,7 +520,7 @@ export class GlobeView {
     gl.uniformMatrix3fv(u.uRot, false, m);
     const sun = unitOf(subsolarPointOn(PAGE_WORLD, sunNow()));
     gl.uniform3f(u.uSun, sun[0], sun[1], sun[2]);
-    gl.uniform1f(u.uAir, ON_MOON ? 0 : 1);
+    gl.uniform1f(u.uAir, ON_MOON ? 0 : ON_MARS ? 0.3 : 1);
     const bind = (unit: number, t: WebGLTexture) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -571,7 +573,8 @@ export class GlobeView {
       V[6] * n[0] + V[7] * n[1] + V[8] * n[2],
     ];
     const sunV = toView(unitOf(subsolarPointOn(PAGE_WORLD, now)));
-    const other: WorldId = ON_MOON ? 'earth' : 'moon';
+    // (from Mars the Earth is a point, one of the planets: no disc)
+    const other: WorldId | null = ON_MARS ? null : ON_MOON ? 'earth' : 'moon';
     // (the Moon keeps its near side, longitude 0, towards the Earth: from the Moon the Earth stays put in the sky)
     const bodyV = toView(ON_MOON ? unitOf({ lat: 0, lon: 0 }) : unitOf(sublunarPoint(now)));
     const { w, h } = this.host.cssSize();
@@ -727,8 +730,8 @@ export class GlobeView {
     }
     // the other world, at its real distance and size: its map wrapped on a ball, lit from the sun's side (its phase)
     const body = ON_MOON ? EARTH_FROM_MOON : MOON_FROM_EARTH;
-    const bp = place(bodyV.map((v) => v * body.dist));
-    if (bp) {
+    const bp = other ? place(bodyV.map((v) => v * body.dist)) : null;
+    if (other && bp) {
       if (!this.bodyTexAsked) this.loadBodyTex(other);
       const rc = Math.max(SKY_MIN_R, (f * body.r) / bp.dist),
         rd = Math.max(2, Math.round(rc * dpr));
@@ -743,7 +746,8 @@ export class GlobeView {
         g.fill();
       }
       g.drawImage(this.bodyCanvas, x, y);
-      this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
+      // (a little to spare, it is small); a world the server doesn't have can't be gone to
+      if (this.host.worlds().includes(other)) this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other };
     }
     this.placeCard(g, dpr, w, h);
   }
@@ -858,6 +862,12 @@ export class GlobeView {
     return best;
   }
 
+  /** The world a planet is, when the server has it and this page isn't it (the Earth from Mars, Mars from the Earth). */
+  private worldOf(id: PlanetId): WorldId | null {
+    const w = this.host.worlds().find((x) => x === id);
+    return w && w !== PAGE_WORLD ? w : null;
+  }
+
   /** Pick a star or planet (or nothing) and show its card. */
   private select(p: SkyPick | null): void {
     this.picked = p;
@@ -895,8 +905,10 @@ export class GlobeView {
         minutes = km / 299_792.458 / 60;
       line(`${pl.dist.toFixed(pl.dist < 2 ? 3 : 2)} AU away: ${km < 1e9 ? `${roughly(km / 1e6)} million` : `${roughly(km / 1e9)} billion`} km`);
       line(`its light takes ${minutes < 90 ? `${Math.round(minutes)} minutes` : `${(minutes / 60).toFixed(1)} hours`}`);
-      if (pl.id === 'mercury' || pl.id === 'venus' || pl.id === 'mars') line(`${Math.round(((1 + Math.cos((pl.phase * Math.PI) / 180)) / 2) * 100)}% lit`);
+      const lit = Math.round(((1 + Math.cos((pl.phase * Math.PI) / 180)) / 2) * 100);
+      if (lit < 99) line(`${lit}% lit`);
       line(raDecText(pl.dir), true);
+      if (this.worldOf(pl.id)) line(`click again to go to ${pl.id === 'earth' ? 'the Earth' : pl.name}`, true);
       return;
     }
     const st = this.stars;
@@ -1197,8 +1209,15 @@ export class GlobeView {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
       if (moved >= 6) return; // (a drag)
       const w = onBody(e.clientX, e.clientY);
-      if (w) location.href = worldUrl(w);
-      else this.select(this.skyPickAt(e.clientX, e.clientY, touch));
+      if (w) {
+        location.href = worldUrl(w);
+        return;
+      }
+      const p = this.skyPickAt(e.clientX, e.clientY, touch);
+      // a planet that is a world of this server, clicked again while its card shows: its page
+      const again = p?.kind === 'planet' && this.picked?.kind === 'planet' && this.picked.id === p.id ? this.worldOf(p.id) : null;
+      if (again) location.href = worldUrl(again);
+      else this.select(p);
     });
     c.addEventListener('dblclick', (e) => {
       const t = this.pick(e.clientX, e.clientY);
