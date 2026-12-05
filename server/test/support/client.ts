@@ -197,14 +197,20 @@ export class TestClient {
   /** Connect and say hello (as a new mayor, or as `resume`'s); resolves on 'welcome'. */
   static async connect(
     name: string,
-    opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string; world?: WorldId } = {},
+    opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string; world?: WorldId; earth?: { id: string; token: string } } = {},
   ): Promise<TestClient> {
     const c = new TestClient(name);
     await c.open(opts);
     return c;
   }
 
-  private async open(opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string; world?: WorldId }): Promise<void> {
+  private async open(opts: {
+    v?: string;
+    resume?: { id: string; token: string };
+    userAgent?: string;
+    world?: WorldId;
+    earth?: { id: string; token: string };
+  }): Promise<void> {
     this.ws = new WebSocket(wsUrl(), opts.userAgent ? { headers: { 'user-agent': opts.userAgent } } : {});
     this.ws.binaryType = 'arraybuffer';
     open.add(this);
@@ -218,7 +224,14 @@ export class TestClient {
       open.delete(this);
     });
     const n = this.welcomes;
-    this.send({ t: 'hello', name: this.name, ...(opts.v ? { v: opts.v } : {}), ...(opts.world ? { world: opts.world } : {}), ...opts.resume });
+    this.send({
+      t: 'hello',
+      name: this.name,
+      ...(opts.v ? { v: opts.v } : {}),
+      ...(opts.world ? { world: opts.world } : {}),
+      ...(opts.earth ? { earth: opts.earth } : {}),
+      ...opts.resume,
+    });
     await waitFor(() => this.welcomes > n, `welcome for ${this.name}`);
   }
 

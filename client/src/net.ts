@@ -14,6 +14,16 @@ export interface Identity {
 const ID_KEY = PAGE_WORLD === 'earth' ? 'globalcity.identity' : `globalcity.identity.${PAGE_WORLD}`;
 const PING_MS = 20_000;
 
+/** The Earth mayor of this browser (their identity under the Earth's key), for another world's hello. */
+function earthMayor(): { earth?: { id: string; token: string } } {
+  try {
+    const e = JSON.parse(localStorage.getItem('globalcity.identity') ?? 'null') as Partial<Identity> | null;
+    return e && typeof e.id === 'string' && typeof e.token === 'string' ? { earth: { id: e.id, token: e.token } } : {};
+  } catch {
+    return {};
+  }
+}
+
 export type NetEvents = {
   open: void;
   close: void;
@@ -92,7 +102,8 @@ export class Net extends Emitter<NetEvents> {
         token: this.identity.token,
         name: this.identity.name,
         v: __BUILD_VERSION__,
-        ...(PAGE_WORLD !== 'earth' ? { world: PAGE_WORLD } : {}), // (another world: looked at as a visitor)
+        // another world: looked at as a visitor, by the Earth mayor who went there (a discovery: discover.ts)
+        ...(PAGE_WORLD !== 'earth' ? { world: PAGE_WORLD, ...earthMayor() } : {}),
       });
       if (this.subscription.length) this.sendRaw({ t: 'sub', chunks: this.subscription });
       this.startPing();

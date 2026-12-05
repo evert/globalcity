@@ -36,6 +36,7 @@ import {
   FOUNTAIN,
   BULLBIT,
   BIG_PARKS,
+  DISCOVERIES,
   type BuildBuilding,
   type BuildPlayer,
   type BuildWorld,
@@ -65,7 +66,7 @@ describe('milestones', () => {
   it('the Christmas tree is not one: every milestone can be reached in any month', () => {
     expect(MILESTONE_LADDER).not.toContain('christmastree');
     expect(nextMilestone(MILESTONE_BUILDINGS.fire.pop)?.building, 'after the fire station').toBe('police');
-    const all = [...MILESTONE_LADDER, 'grandcentral', 'science'];
+    const all = [...MILESTONE_LADDER, 'grandcentral', 'science', ...DISCOVERIES.map((d) => d.id)];
     expect(MILESTONE_TOTAL).toBe(all.length);
     const everything = TECHS.at(-1)!.cost;
     expect(milestonePercent(all, everything)).toBe(100);
@@ -74,12 +75,12 @@ describe('milestones', () => {
   });
 
   it('a step that needs research counts once the world has researched it', () => {
-    const all = [...MILESTONE_LADDER, 'grandcentral', 'science'];
+    const all = [...MILESTONE_LADDER, 'grandcentral', 'science', ...DISCOVERIES.map((d) => d.id)];
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore']);
-    expect(milestonePercent(all, 0), 'no research: 10 of 13').toBe(Math.round((100 * 10) / 13));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 11 of 13').toBe(85);
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 12 of 13').toBe(92);
+    expect(milestonePercent(all, 0), 'no research: 12 of 15').toBe(Math.round((100 * 12) / 15));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 13 of 15').toBe(87);
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 14 of 15').toBe(93);
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
   });
 });
@@ -191,6 +192,26 @@ describe('build rules', () => {
     const w = new World();
     expect(applyBuildRules(w, player(1e6, ['university']), 'university', X0 + 10, Y0 + 10, {}, rng).ok).toBe(true);
     expect(w.reg.size).toBe(1);
+  });
+
+  it('the discoveries’ buildings: locked until then; the tidal plant on the coast, one spaceport a city', () => {
+    const tidalAt = (w: World, unlocked: string[]) => applyBuildRules(w, player(1e6, unlocked), 'tidal', X0 + 10, Y0 + 38, {}, rng); // 4x3 from (9, 37): next to the river at 40
+    expect(tidalAt(new World(), [])).toMatchObject({ ok: false, msg: expect.stringMatching(/unlocks when you go to the Moon/) });
+    expect(tidalAt(new World(), ['discover_moon']).ok, 'by the water').toBe(true);
+    const inland = applyBuildRules(new World(), player(1e6, ['discover_moon']), 'tidal', X0 + 10, Y0 + 10, {}, rng);
+    expect(inland).toMatchObject({ ok: false, msg: expect.stringMatching(/on the coast/) });
+    const port = (count: number) => ({ ...player(1e6, ['discover_mars']), countCustom: (k: string) => (k === 'spaceport' ? count : 0) });
+    expect(applyBuildRules(new World(), player(1e6), 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
+      ok: false,
+      msg: expect.stringMatching(/go to Mars/),
+    });
+    const w = new World();
+    expect(applyBuildRules(w, port(0), 'spaceport', X0 + 11, Y0 + 11, {}, rng).ok).toBe(true);
+    expect([...w.reg.values()][0]).toMatchObject({ kind: 'spaceport', w: 8, h: 8 });
+    expect(applyBuildRules(new World(), port(1), 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
+      ok: false,
+      msg: expect.stringMatching(/one per city/),
+    });
   });
 
   it('lays a park on its own as any of them, all about as likely', () => {

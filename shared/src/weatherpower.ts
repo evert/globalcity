@@ -17,6 +17,11 @@ export const TYPICAL_CLOUD = 0.5;
 /** A solar farm's output averaged over a day and night at mid latitudes (for labels: about 30 MW). */
 export const SOLAR_TYPICAL_SHARE = 0.2;
 
+/** A tidal power plant at the strongest tidal stream (spring tides, mid-tide), MW, and its average over a month: it
+ *  follows the real Moon and sun (tides.ts), not the weather. */
+export const TIDAL_PEAK = 500;
+export const TIDAL_TYPICAL_SHARE = 0.38;
+
 /** How snowy a place's roads are, 0..1: snow lying (full from 10 cm) or falling (at least half). */
 export function snowOnRoads(snowDepth: number, snowing: boolean): number {
   return Math.max(Math.min(1, Math.max(0, snowDepth) / 0.1), snowing ? 0.5 : 0);

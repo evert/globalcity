@@ -22,6 +22,7 @@ import {
   WIND_FARM_POWER,
   OFFSHORE_POWER,
   SOLAR_POWER,
+  TIDAL_POWER,
   CUSTOMCENTRE,
   warming,
   totalEmissions,
@@ -164,6 +165,10 @@ export class WorldStatsCounter {
             plants++;
             powerSupply += SOLAR_POWER; // typical: what it makes averaged over day and night
             cleanSupply += SOLAR_POWER;
+          } else if (v & ZONEBIT && (v & LOMASK) === CUSTOMCENTRE && w.buildings.at(x, y)?.kind === 'tidal') {
+            plants++;
+            powerSupply += TIDAL_POWER; // typical: averaged over a month of tides
+            cleanSupply += TIDAL_POWER;
           } else if (v & ZONEBIT) {
             if (c === OvClass.Res) res++;
             else if (c === OvClass.Com) com++;

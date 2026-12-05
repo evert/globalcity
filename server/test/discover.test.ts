@@ -1,0 +1,66 @@
+// The discoveries (discover.ts): going to the Moon from the Earth's sky. The Moon's page says hello with the Earth
+// mayor's identity; the Earth's server credits the hidden milestone once, tells that page, and tells everyone else.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { milestonePercent, MILESTONE_TOTAL } from '@globalcity/shared';
+import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
+import { at } from './support/fixture.ts';
+
+describe('discovering the Moon', () => {
+  let a: TestClient, b: TestClient;
+  const creds = () => ({ id: a.welcome!.player.id, token: a.welcome!.player.token });
+  beforeAll(async () => {
+    await resetServer();
+    a = await TestClient.connect('Explorer');
+    b = await TestClient.connect('Bystander');
+  });
+
+  it('a stranger’s identity counts for nothing', async () => {
+    const m = await TestClient.connect('Impostor', { world: 'moon', earth: { id: a.welcome!.player.id, token: 'wrong' } });
+    await m.sync();
+    expect(m.hasToast(/Milestone/)).toBe(false);
+    expect(a.stats?.unlocked ?? []).not.toContain('discover_moon');
+  });
+
+  it('the first visit: the milestone, told on the Moon page and to everyone else; the tidal plant unlocked', async () => {
+    const nb = b.toasts.length,
+      na = a.toasts.length;
+    const m = await TestClient.connect('Explorer on the Moon', { world: 'moon', earth: creds() });
+    await m.toastAfter(0, /success: 🌙 Milestone: Discovering the Moon! It unlocks the tidal power plant/);
+    await b.toastAfter(nb, /discovered the Moon/);
+    await waitFor(() => a.stats?.unlocked?.includes('discover_moon'), 'the Earth mayor has it');
+    await a.sync();
+    expect(a.hasToast(/discovered the Moon/, na), 'the discoverer is told on the page they went to, not twice').toBe(false);
+    expect(milestonePercent(a.stats!.unlocked!, 0)).toBe(Math.round(100 / MILESTONE_TOTAL));
+  });
+
+  it('its tidal plant goes on the coast and feeds the grid from the tides', async () => {
+    // the west coast plot: open sea in its first 24 columns, land after
+    const site = await settle(a, [at('coast')], 4, 3, { x0: 24, x1: 24, y0: 20, y1: 30 });
+    a.sendRaw({ t: 'devFunds', amount: 100000 });
+    await a.sync();
+    expect((await a.build('tidal', site.x + 30, site.y + 1)).toasts.map((t) => t.msg).join(), 'inland').toMatch(/on the coast/);
+    expect((await a.build('tidal', site.x + 1, site.y + 1)).ok).toBe(true);
+    const src = await waitFor(() => a.stats?.powerSources?.find((x) => x.kind === 'tidal'), 'a tidal source');
+    expect(src).toMatchObject({ count: 1, max: 500 });
+    expect(src.mw).toBeGreaterThanOrEqual(0);
+    expect(src.mw).toBeLessThanOrEqual(500);
+  });
+
+  it('only the first time', async () => {
+    const nb = b.toasts.length;
+    const m = await TestClient.connect('Explorer again', { world: 'moon', earth: creds() });
+    await m.sync();
+    await b.sync();
+    expect(m.hasToast(/Milestone/)).toBe(false);
+    expect(b.hasToast(/discovered/, nb)).toBe(false);
+  });
+
+  it('a world this server doesn’t have can’t be discovered (no Mars on test servers)', async () => {
+    const nb = b.toasts.length;
+    const m = await TestClient.connect('Explorer on Mars', { world: 'mars', earth: creds() });
+    await m.sync();
+    await b.sync();
+    expect(b.hasToast(/discovered Mars/, nb)).toBe(false);
+    expect(a.stats?.unlocked).not.toContain('discover_mars');
+  });
+});

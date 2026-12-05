@@ -86,6 +86,7 @@ import {
   type RoadSet,
 } from './tiles.ts';
 import { CHUNK } from './constants.ts';
+import { discoveryFor } from './discover.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
 import {
@@ -456,6 +457,15 @@ export function applyBuildRules(
     if (!p.railLinked) return fail(`Grand Central unlocks when you ${GRAND_CENTRAL.unlock.toLowerCase()}`);
     if (p.countCustom('grandcentral') >= 1) return fail('Your city already has a Grand Central (one per city)');
   }
+  // The discoveries' buildings (discover.ts): the tidal plant on the coast, the spaceport one per city.
+  const found = discoveryFor(toolId);
+  if (found && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes(found.id))
+      return fail(`The ${tool.name.toLowerCase()} unlocks when you go to ${found.world === 'moon' ? 'the Moon' : 'Mars'} from the Earth's sky`);
+    if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail('Your city already has a spaceport (one per city)');
+  }
+  if (toolId === 'tidal' && !waterNearRect(world, x0, y0, toolW(tool), toolH(tool), 1, true))
+    return fail('A tidal power plant must stand on the coast, right next to the sea');
   // Tiles inside a custom building (e.g. Grand Central's track) only change through the building itself.
   if ((toolId === 'road' || toolId === 'rail' || toolId === 'wire' || toolId === 'park') && world.buildings.at(x, y)) {
     return fail(`That is part of the ${(CUSTOM_BUILDINGS[world.buildings.at(x, y)!.kind]?.name ?? 'building').toLowerCase()}`, 'info');
@@ -487,6 +497,8 @@ export function applyBuildRules(
     case 'grandcentral':
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'christmastree':
+    case 'tidal':
+    case 'spaceport':
     case 'solar':
     case 'windfarm':
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
@@ -813,10 +825,23 @@ export const SEAPORT_WATER_RANGE = 6;
 
 /** Any open (unfrozen) water tile within `range` tiles (Chebyshev) of the size x size footprint whose top-left is (x0,y0)? */
 export function waterNear(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number, range: number): boolean {
-  for (let y = y0 - range; y < y0 + size + range; y++) {
+  return waterNearRect(world, x0, y0, size, size, range);
+}
+/** Open water within `range` tiles of a w x h footprint at (x0, y0); `iceToo`: frozen water counts as well (the tide
+ *  runs under the ice). */
+export function waterNearRect(
+  world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  range: number,
+  iceToo = false,
+): boolean {
+  for (let y = y0 - range; y < y0 + h + range; y++) {
     if (y < 0 || y >= world.H) continue;
-    for (let x = x0 - range; x < x0 + size + range; x++) {
-      if (x >= 0 && x < world.W && isWater(world.get(x, y)) && !world.frozen(x, y)) return true;
+    for (let x = x0 - range; x < x0 + w + range; x++) {
+      if (x >= 0 && x < world.W && isWater(world.get(x, y)) && (iceToo || !world.frozen(x, y))) return true;
     }
   }
   return false;

@@ -70,6 +70,8 @@ export interface PlayerRecord {
   debt?: number;
   /** the city's rail has reached another mayor's city at least once (unlocks Grand Central for good) */
   railLinked?: boolean;
+  /** the discovery milestones reached (discover.ts ids: going to the Moon, to Mars), for good */
+  discovered?: string[];
   /** the colour of the city's bike lanes (a road set), decided once from its first plot (bikeSetOf) and kept for the
    *  whole city (lanes on a plot taken over from another city keep their colour) */
   bikeSet?: RoadSet;
@@ -298,6 +300,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.grandfathered ?? []),
       ...(p.railLinked ? ['grandcentral'] : []),
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
+      ...(p.discovered ?? []),
     ]),
   ];
 }

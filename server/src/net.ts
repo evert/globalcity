@@ -74,7 +74,7 @@ import {
   emptyStats,
   type PlayerRecord,
 } from './players.ts';
-import { Sim, type TickResult, type SimToast } from './sim.ts';
+import { Sim, milestoneNews, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
 import { log, warn } from './util.ts';
@@ -1041,6 +1041,17 @@ export class Net {
     // a hello to another world: that world's Net takes the socket over from here
     const game = msg.world && msg.world !== this.worldId ? this.games.get(msg.world) : undefined;
     if (game) {
+      // the Earth mayor who came from the Earth's sky: a discovery (discover.ts), told on the page they're on now
+      const earthling = msg.earth ? this.players.verify(msg.earth.id, msg.earth.token) : null;
+      const found = earthling ? this.sim.discover(earthling, msg.world!) : null;
+      if (found) {
+        this.toast(
+          client,
+          `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`,
+          'success',
+        );
+        this.deliverToast(milestoneNews(earthling!, found.announce));
+      }
       this.clients.delete(client);
       client.ws.removeAllListeners('message');
       client.ws.removeAllListeners('close');
@@ -1490,6 +1501,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof m.name === 'string') out.name = m.name;
       if (typeof m.v === 'string') out.v = m.v.slice(0, 64);
       if (isWorldId(m.world)) out.world = m.world;
+      const e = m.earth as { id?: unknown; token?: unknown } | null | undefined;
+      if (e && typeof e === 'object' && typeof e.id === 'string' && typeof e.token === 'string') out.earth = { id: e.id, token: e.token };
       return out;
     }
     case 'sub': {

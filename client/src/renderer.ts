@@ -61,7 +61,8 @@ import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts
 import type { SpriteEngine } from './sprites.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { OverlayLayer } from './overlays.ts';
-import { CustomLayer } from './custom.ts';
+import { CustomLayer, ROCKET_IMAGE } from './custom.ts';
+import { drawRocket, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
@@ -1106,6 +1107,12 @@ export class Renderer extends Emitter<RendererEvents> {
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           customAnimMs = Math.min(customAnimMs, def.frameMs - (Date.now() % def.frameMs) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
+        if (img && b.kind === 'spaceport') {
+          // its rocket, standing on the pad (the launch is drawn after the night shade: it shines)
+          const rocket = this.customs.ready(ROCKET_IMAGE);
+          if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, Date.now(), false);
+          if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
+        }
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1119,12 +1126,7 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     }
-    if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
-      this.customAnimTimer = setTimeout(() => {
-        this.customAnimTimer = null;
-        this.invalidate();
-      }, customAnimMs);
-    }
+    // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
     // falls are drawn over everything, see WeatherOverlay)
     if (this.weather.ready) {
@@ -1173,6 +1175,27 @@ export class Renderer extends Emitter<RendererEvents> {
           }, blinkMs);
         }
         g.globalAlpha = 1;
+      }
+    }
+    // 1c. rockets lifting off from spaceports: the flame, the smoke and the climbing rocket, bright by night too
+    {
+      const v = this.viewRect(),
+        rocket = this.customs.ready(ROCKET_IMAGE),
+        img = this.customs.ready('spaceport');
+      // (a rocket climbs far above its pad: look for pads up to a screen below the view)
+      if (rocket && img)
+        for (const b of this.customs.within(Math.floor(v.x0) - 8, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1 + (v.y1 - v.y0)))) {
+          if (b.kind !== 'spaceport') continue;
+          const x0 = this.dx(b.x),
+            x1 = this.dx(b.x + b.w);
+          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, Date.now(), true);
+          if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
+        }
+      if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
+        this.customAnimTimer = setTimeout(() => {
+          this.customAnimTimer = null;
+          this.invalidate();
+        }, customAnimMs);
       }
     }
     // 1a. map overlay: dim the city, then one pixel per tile from the overlay layer

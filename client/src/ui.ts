@@ -71,6 +71,7 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
+import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
@@ -97,9 +98,9 @@ type WorldTab = 'stats' | 'top' | 'monuments';
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: 'Roads', members: ['road', 'bikelane'], unit: 'roads' },
-  { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar'] },
+  { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal'] },
   { id: 'education', name: 'Education', members: ['school', 'university', 'observatory'] },
-  { id: 'ports', name: 'Ports', members: ['seaport', 'airport'] },
+  { id: 'ports', name: 'Ports', members: ['seaport', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {
   def: (typeof TOOL_GROUPS)[number];
@@ -1349,6 +1350,20 @@ export class UI {
           : `Observatory — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${SCIENCE_MILESTONE.benefits.join('. ')}.`;
         continue;
       }
+      const found = discoveryFor(id);
+      if (found) {
+        // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself
+        const unlocked = st?.unlocked?.includes(found.id) ?? false,
+          built = id === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
+        btn.classList.toggle('hidden', !unlocked);
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
+        btn.title = built
+          ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+          : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? found.benefits.slice(1).join('. ') + '.'}`;
+        continue;
+      }
       if (id === 'grandcentral') {
         // unlocked by a rail link to another mayor's city rather than by population; hidden until then
         const unlocked = st?.unlocked?.includes(id) ?? false,
@@ -2103,6 +2118,7 @@ export class UI {
       wind: { name: 'Wind', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
       offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
       solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
+      tidal: { name: 'Tidal', peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
     };
     const sources = (s?.powerSources ?? []).filter((x) => SOURCE[x.kind]);
     const use = sup > 0 ? Math.min(1, dem / sup) : dem > 0 ? 1 : 0;
@@ -2131,7 +2147,9 @@ export class UI {
         el('td', { class: 'num', text: String(x.count) }),
         el('td', {
           class: 'num',
-          title: d.weather ? `${d.weather === 'sun' ? 'Sunlight' : 'Wind'} now: ${Math.round((x.mw / Math.max(1, most)) * 100)}% of max` : '',
+          title: d.weather
+            ? `${d.weather === 'sun' ? 'Sunlight' : d.weather === 'tide' ? 'Tidal stream' : 'Wind'} now: ${Math.round((x.mw / Math.max(1, most)) * 100)}% of max`
+            : '',
           text: fmtPower(x.mw),
         }),
         el('td', { class: 'num', text: fmtPower(most) }),
@@ -2510,6 +2528,8 @@ export class UI {
       );
     });
     rows.unshift(this.grandCentralRow());
+    // the discoveries: hidden until reached (they count towards the city's milestones all the same)
+    for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
     if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
     this.msRows.replaceChildren(...rows);
   }
@@ -2545,6 +2565,31 @@ export class UI {
                 ? el('span', { class: 'ms-status locked' }, sciAmount(Math.floor(have)), ' of ', sciAmount(M.need))
                 : el('span', { class: 'ms-status locked', text: M.unlock }),
             ),
+      ),
+    );
+  }
+
+  /** A discovery's row (discover.ts), once reached: what it unlocked. */
+  private discoveryRow(d: DiscoveryDef): HTMLDivElement {
+    const st = this.state.stats;
+    const t = TOOLS[d.tool];
+    const built = d.tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
+    const status = built
+      ? { cls: 'done', text: 'Built (one per city)' }
+      : { cls: 'ready', text: `Unlocked: build the ${t.name.toLowerCase()} from the toolbar` };
+    const c = el('canvas', { class: 'ms-icon' });
+    this.icons.paint(c, d.tool, 72);
+    return el(
+      'div',
+      { class: `ms-row ${status.cls}` },
+      c,
+      el(
+        'div',
+        { class: 'ms-body' },
+        el('div', { class: 'ms-head' }, el('strong', { text: d.name }), el('span', { class: 'chip', text: `${d.icon} discovery` })),
+        el('ul', { class: 'ms-benefits' }, ...d.benefits.map((x) => el('li', { text: x }))),
+        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
+        el('div', { class: `ms-status ${status.cls}`, text: status.text }),
       ),
     );
   }

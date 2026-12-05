@@ -1,5 +1,6 @@
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
+import { DISCOVERIES } from './discover.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -10,7 +11,17 @@ import {
   BIKE_TRIP_MAX,
   BIKE_LAND_VALUE_RANGE,
 } from './constants.ts';
-import { WIND_PEAK, WIND_TURBINE_PEAK, OFFSHORE_PEAK, SOLAR_PEAK, WIND_TYPICAL_SHARE, OFFSHORE_TYPICAL_SHARE, SOLAR_TYPICAL_SHARE } from './weatherpower.ts';
+import {
+  WIND_PEAK,
+  WIND_TURBINE_PEAK,
+  OFFSHORE_PEAK,
+  SOLAR_PEAK,
+  WIND_TYPICAL_SHARE,
+  OFFSHORE_TYPICAL_SHARE,
+  SOLAR_TYPICAL_SHARE,
+  TIDAL_PEAK,
+  TIDAL_TYPICAL_SHARE,
+} from './weatherpower.ts';
 
 export type ToolId =
   | 'query'
@@ -39,14 +50,16 @@ export type ToolId =
   | 'observatory'
   | 'solar'
   | 'bigpark'
-  | 'bikelane';
+  | 'bikelane'
+  | 'tidal'
+  | 'spaceport';
 
 export interface ToolDef {
   id: ToolId;
   name: string;
   cost: number;
   /** footprint side in tiles; 1 for single-tile tools */
-  size: 1 | 3 | 4 | 5 | 6;
+  size: 1 | 3 | 4 | 5 | 6 | 8;
   /** non-square footprints (custom-building layer): width and height in tiles; default size x size */
   w?: number;
   h?: number;
@@ -127,6 +140,9 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   // `size` only says it isn't a single tile (its footprint is w x h, anchored at its south-east tile).
   bigpark: { id: 'bigpark', name: 'Park', cost: 40, size: 3, w: 2, h: 2, custom: 'park_formal', hotkey: '', icon: T.WOODS },
   christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
+  // unlocked by the discovery milestones (discover.ts): going to the Moon, going to Mars
+  tidal: { id: 'tidal', name: 'Tidal power plant', cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
+  spaceport: { id: 'spaceport', name: 'Spaceport', cost: 60000, size: 8, w: 8, h: 8, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
 };
 
 export const TOOL_ORDER: ToolId[] = [
@@ -148,12 +164,14 @@ export const TOOL_ORDER: ToolId[] = [
   'windfarm',
   'offshore',
   'solar',
+  'tidal',
   'school',
   'university',
   'observatory',
   'stadium',
   'seaport',
   'airport',
+  'spaceport',
   'grandcentral',
   'cityhall',
 ];
@@ -189,6 +207,7 @@ export const WIND_POWER = Math.round(WIND_TURBINE_PEAK * WIND_TYPICAL_SHARE); //
 export const WIND_FARM_POWER = Math.round(WIND_PEAK * WIND_TYPICAL_SHARE); // an old 4x4 farm
 export const OFFSHORE_POWER = Math.round(OFFSHORE_PEAK * OFFSHORE_TYPICAL_SHARE); // bigger turbines than on land, dearer to build and keep, but it takes no land
 export const SOLAR_POWER = Math.round(SOLAR_PEAK * SOLAR_TYPICAL_SHARE); // averaged over day and night
+export const TIDAL_POWER = Math.round(TIDAL_PEAK * TIDAL_TYPICAL_SHARE); // averaged over a month of tides
 /** Power each plant makes (typical, for wind and solar), for labels. */
 export const PLANT_OUTPUT: Partial<Record<ToolId, number>> = {
   coal: COAL_POWER,
@@ -196,14 +215,16 @@ export const PLANT_OUTPUT: Partial<Record<ToolId, number>> = {
   windfarm: WIND_POWER,
   offshore: OFFSHORE_POWER,
   solar: SOLAR_POWER,
+  tidal: TIDAL_POWER,
 };
 /** Plants whose output follows the weather (labels say "about"). */
-export const WEATHER_PLANTS: ReadonlySet<ToolId> = new Set<ToolId>(['windfarm', 'offshore', 'solar']);
+export const WEATHER_PLANTS: ReadonlySet<ToolId> = new Set<ToolId>(['windfarm', 'offshore', 'solar', 'tidal']);
 // The trade-off of each plant, one sentence each (toolbar tooltips).
 TOOLS.coal.tradeoff = `Cheap power, ${fmtPower(COAL_POWER)}, but its smog drags down land value for a dozen tiles around.`;
 TOOLS.nuclear.tradeoff = `${fmtPower(NUCLEAR_POWER)} of clean power, if you can find the $${TOOLS.nuclear.cost.toLocaleString('en-US')} up front.`;
 TOOLS.windfarm.tradeoff = `Clean and cheap to run, but it follows the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_TURBINE_PEAK)} in a gale, little in a calm.`;
 TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in the steadier sea wind: dearer than turbines on land, but takes no usable land!`;
+TOOLS.tidal.tradeoff = `Clean power from the real Moon's tides, about ${fmtPower(TIDAL_POWER)} and up to ${fmtPower(TIDAL_PEAK)}: most between high and low water, none at slack water. On the coast of the open sea.`;
 TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
 
 // ---- Milestones ----
@@ -361,8 +382,9 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
 export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS[b].months !== undefined;
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
-/** Milestones not won by population: Grand Central (a rail link) and contributing to science (science.ts). */
-export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science'];
+/** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), and the hidden
+ *  discoveries of the Moon and Mars (discover.ts). */
+export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science', ...DISCOVERIES.map((d) => d.id)];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
 /** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). A
@@ -443,6 +465,9 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: 'ground' },
   // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
   windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: 'ground' },
+  tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1 },
+  // the rocket on its pad is a sprite of its own (client/src/rockets.ts)
+  spaceport: { name: 'Spaceport', w: 8, h: 8, image: '/assets/buildings/spaceport.png', nightFrames: 1 },
 };
 
 /**

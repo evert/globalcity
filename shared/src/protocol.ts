@@ -159,8 +159,8 @@ export interface PlayerStats {
  * `earn` / `spend`), so a year's lines always add up to its funds change.
  */
 /** The kinds of power plant (stats.powerSources). */
-export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar';
-export const POWER_KINDS: readonly PowerSourceKind[] = ['coal', 'nuclear', 'wind', 'offshore', 'solar'];
+export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar' | 'tidal';
+export const POWER_KINDS: readonly PowerSourceKind[] = ['coal', 'nuclear', 'wind', 'offshore', 'solar', 'tidal'];
 /** A city's CO2 a year in one game month (history), megatonnes, by source. */
 export interface Co2Month {
   t: number;
@@ -272,7 +272,7 @@ export interface QueryInfo {
 
 // ---------- client -> server (JSON) ----------
 export type ClientMsg =
-  | { t: 'hello'; id?: string; token?: string; name?: string; v?: string; world?: WorldId } // v: client build version (absent on old clients); world: the world this page shows (absent: the Earth)
+  | { t: 'hello'; id?: string; token?: string; name?: string; v?: string; world?: WorldId; earth?: { id: string; token: string } } // v: client build version (absent on old clients); world: the world this page shows (absent: the Earth); earth: on another world's page, the Earth mayor who went there (discover.ts)
   | { t: 'sub'; chunks: [number, number][] } // replaces the whole subscription set
   | { t: 'claim'; cx: number; cy: number }
   /** test servers (DISASTER_TRIGGER=1): start a disaster now in the city owning chunk cx,cy, or in a random city */

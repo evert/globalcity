@@ -4,6 +4,9 @@
 import { CUSTOM_BUILDINGS, type CustomBuilding } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 
+/** The images key of the spaceports' rocket sprite (rockets.ts). */
+export const ROCKET_IMAGE = 'rocket';
+
 export class CustomLayer {
   readonly images = new Map<string, HTMLImageElement>();
   private readonly byKey = new Map<string, CustomBuilding>();
@@ -19,6 +22,11 @@ export class CustomLayer {
       img.src = versioned(def.image);
       this.images.set(kind, img);
     }
+    // the spaceports' rocket (rockets.ts)
+    const rocket = new Image();
+    rocket.onload = () => this.onChange();
+    rocket.src = versioned('/assets/buildings/rocket.png');
+    this.images.set(ROCKET_IMAGE, rocket);
   }
   set(list: CustomBuilding[]): void {
     this.byKey.clear();

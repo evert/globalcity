@@ -206,6 +206,16 @@ import {
   GRAND_CENTRAL_RANGE,
   GRAND_CENTRAL_RAIL_BOOST,
   UPKEEP_GRANDCENTRAL,
+  TIDAL_PEAK,
+  UPKEEP_TIDAL,
+  UPKEEP_SPACEPORT,
+  SPACEPORT_IND_BOOST,
+  SPACEPORT_COM_BOOST,
+  SPACEPORT_NOISE_RANGE,
+  tideShare,
+  discoveryOf,
+  type DiscoveryDef,
+  type WorldId,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster } from '@globalcity/shared';
@@ -232,7 +242,8 @@ const NO_SERVICE_SHRINK_P = 1 / 8;
 const NEG_DEMAND_SHRINK_P = 1 / 32;
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
-const zeroBuilt = (): Record<string, number> => Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory'].map((b) => [b, 0]));
+const zeroBuilt = (): Record<string, number> =>
+  Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport'].map((b) => [b, 0]));
 /** Zones powered by one plant, by its centre tile id. */
 /** test servers: every mayor counts as online (seen every step), so no city freezes and disasters strike anywhere */
 const ALL_ONLINE = process.env.ALL_ONLINE === '1';
@@ -265,6 +276,13 @@ const tileTrafficLevel = (id: number): 0 | 1 | 2 => {
   const r = plainRoadId(id); // bike-lane roads mirror the plain ones
   return r < LTRFBASE ? 0 : r < HTRFBASE ? 1 : 2;
 };
+/** What everyone else is told when p's city reaches a milestone (`what`: "reached 15,000 people"). */
+export const milestoneNews = (p: PlayerRecord, what: string): SimToast => ({
+  playerId: '*',
+  except: p.id,
+  kind: 'info',
+  msg: `🏛 ${p.cityName || `${p.name}'s city`} (${p.name}) ${what}`,
+});
 /** Chebyshev distance between tile index i and (x,y). */
 const chebyshev = (i: number, x: number, y: number, w: number): number => {
   const sx = i % w,
@@ -370,6 +388,7 @@ interface CityCounters {
   stadium: number;
   seaport: number;
   airport: number;
+  spaceport: number;
   roads: number;
   /** milestone buildings standing (powered or not), and powered city halls */
   /** milestone buildings standing by id (powered or not), and powered city halls */
@@ -475,6 +494,9 @@ export class Sim {
   /** powered observatories (the science milestone's landmark): land value around them */
   private observatories: number[] = [];
   private nextObservatories: number[] = [];
+  /** spaceports (their middles), powered or not: launch noise around them */
+  private spaceports: number[] = [];
+  private nextSpaceports: number[] = [];
   /** powered Christmas tree centres (last tick / this tick), for land value */
   private xmasTrees: number[] = [];
   private nextXmasTrees: number[] = [];
@@ -645,7 +667,20 @@ export class Sim {
   /** Tell everyone else playing that p's city reached a milestone (`what`: "reached 15,000 people"; what it unlocks is
    *  only for its mayor). */
   private announceMilestone(p: PlayerRecord, what: string): void {
-    this.toasts.push({ playerId: '*', except: p.id, kind: 'info', msg: `🏛 ${p.cityName || `${p.name}'s city`} (${p.name}) ${what}` });
+    this.toasts.push(milestoneNews(p, what));
+  }
+
+  /**
+   * p went to another world from the Earth's sky (discover.ts): the discovery milestone, the first time. Returns the
+   * discovery when it's new (between ticks: the caller tells its mayor, on the page they're on, and everyone else).
+   */
+  discover(p: PlayerRecord, world: WorldId): DiscoveryDef | null {
+    const d = discoveryOf(world);
+    if (!d || p.monument || p.discovered?.includes(d.id)) return null;
+    (p.discovered ??= []).push(d.id);
+    refreshMilestoneStats(p);
+    this.players.dirty = true;
+    return d;
   }
 
   /** One university's science this tick: into the world's pool, credited to its mayor and city (the science milestone,
@@ -714,6 +749,8 @@ export class Sim {
     this.nextUniversities = [];
     this.observatories = this.nextObservatories;
     this.nextObservatories = [];
+    this.spaceports = this.nextSpaceports;
+    this.nextSpaceports = [];
     this.xmasTrees = this.nextXmasTrees;
     this.nextXmasTrees = [];
     this.grandCentrals = this.nextGrandCentrals;
@@ -1339,6 +1376,7 @@ export class Sim {
       stadium: 0,
       seaport: 0,
       airport: 0,
+      spaceport: 0,
       roads: 0,
       built: zeroBuilt(),
       hall: 0,
@@ -1403,6 +1441,12 @@ export class Sim {
       if (this.isPlant(i, v)) {
         // a plant on the custom layer (a solar farm, a wind turbine): a plant, not a consumer
         c.plants++;
+        if (this.world.buildings.at(x, y)?.kind === 'tidal') {
+          c.supply += addSource(c, 'tidal', this.plantOutput(i, v), TIDAL_PEAK, UPKEEP_TIDAL);
+          c.upkeep.power += UPKEEP_TIDAL;
+          c.built.tidal++;
+          return;
+        }
         if (this.world.buildings.at(x, y)?.kind === 'windturbine') {
           c.supply += addSource(c, 'wind', this.plantOutput(i, v), WIND_TURBINE_PEAK, UPKEEP_WIND_TURBINE);
           c.upkeep.power += UPKEEP_WIND_TURBINE;
@@ -1448,6 +1492,11 @@ export class Sim {
         if (mb === 'observatory') {
           c.upkeep.services += UPKEEP_OBSERVATORY;
           if (powered) this.nextObservatories.push(i);
+        }
+        if (mb === 'spaceport') {
+          c.upkeep.services += UPKEEP_SPACEPORT;
+          this.nextSpaceports.push(i + 3 + 3 * this.world.W); // (its middle: the centre tile is (1, 1) of 8 x 8)
+          if (powered) c.spaceport++;
         }
         if (mb === 'grandcentral') {
           c.upkeep.services += UPKEEP_GRANDCENTRAL;
@@ -1524,8 +1573,10 @@ export class Sim {
     r = clamp(r + nd.r + rail / 2 + (c.stadium > 0 ? STADIUM_RES_BOOST : 0), -1, 1);
     // An airport only helps once there is somewhere to fly: another mayor's powered airport (last tick's list).
     const connected = c.airport > 0 && this.airports.some((a) => a.ownerId !== p.id);
-    cd = clamp(cd + nd.c + rail + (connected ? AIRPORT_COM_BOOST : 0), -1, 1);
-    id = clamp(id + nd.i + (c.seaport > 0 ? SEAPORT_IND_BOOST : 0) + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0), -1, 1);
+    // a spaceport's aerospace jobs: industry and commerce
+    const space = c.spaceport > 0;
+    cd = clamp(cd + nd.c + rail + (connected ? AIRPORT_COM_BOOST : 0) + (space ? SPACEPORT_COM_BOOST : 0), -1, 1);
+    id = clamp(id + nd.i + (c.seaport > 0 ? SEAPORT_IND_BOOST : 0) + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0) + (space ? SPACEPORT_IND_BOOST : 0), -1, 1);
     // Smoothed: the bars (and growth, which reads them next tick) drift towards the target instead of jumping.
     // A city with nobody living or working in it yet starts at its target, so a new mayor sees demand at once.
     const was = p.stats.demand,
@@ -1996,6 +2047,7 @@ export class Sim {
     if (this.universities.some((u) => chebyshev(u, x, y, this.world.W) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
     if (this.xmasTrees.some((t) => chebyshev(t, x, y, this.world.W) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
     if (this.observatories.some((o) => chebyshev(o, x, y, this.world.W) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
+    if (this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_NOISE_RANGE)) value--; // launch noise
     // Crime (city-wide, from population) hurts lots outside the reach of a powered police station.
     if (this.curCrime >= CRIME_LAND_VALUE_THRESHOLD && !this.policeCovers(x, y)) value--;
     // per-lot jitter so a street of identical conditions still shows different buildings
@@ -2049,7 +2101,7 @@ export class Sim {
     if (isPlantCenter(v)) return true;
     if ((v & ZONEBIT) === 0 || (v & LOMASK) !== CUSTOMCENTRE) return false;
     const kind = this.world.buildings.at(i % this.world.W, Math.floor(i / this.world.W))?.kind;
-    return kind === 'solar' || kind === 'windturbine';
+    return kind === 'solar' || kind === 'windturbine' || kind === 'tidal';
   }
 
   /** The sun's position, recomputed at most once a minute. */
@@ -2060,7 +2112,7 @@ export class Sim {
   }
 
   /** What the plant centred at tile i makes right now, MW: coal and nuclear always the same, wind and solar from the
-   *  weather there (weatherpower.ts). */
+   *  weather there (weatherpower.ts), tidal from the Moon (tides.ts). */
   plantOutput(i: number, v: number): number {
     const id = v & LOMASK;
     if (id === POWERPLANT) return COAL_POWER;
@@ -2072,6 +2124,13 @@ export class Sim {
     if (id === OFFSHORE) return Math.round(OFFSHORE_PEAK * (w ? windShare(w.wind, true) : OFFSHORE_TYPICAL_SHARE));
     if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'windturbine')
       return Math.round(WIND_TURBINE_PEAK * (w ? windShare(w.wind, false) : WIND_TYPICAL_SHARE));
+    if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'tidal') {
+      // the real tides (tides.ts), on the open sea only: lakes have none
+      if (!this.shipping.touchesOcean(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) return 0;
+      const lat = 90 - (y / this.world.H) * 180,
+        lon = (x / this.world.W) * 360 - 180;
+      return Math.round(TIDAL_PEAK * tideShare(lat, lon, Date.now()));
+    }
     if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'solar') {
       const lat = 90 - (y / this.world.H) * 180,
         lon = (x / this.world.W) * 360 - 180;
