@@ -102,10 +102,7 @@ export class History {
       'SELECT mayor, SUM(co2_coal + co2_industry + co2_traffic) / 12 AS mt FROM city_month WHERE co2_coal IS NOT NULL AND t >= ? GROUP BY mayor ORDER BY mt DESC',
     );
     this.selectCo2 = this.bucketQuery('mayor = ? AND co2_coal IS NOT NULL', CO2_COLS.map((k) => `AVG(${k}) AS ${k}`).join(', '));
-    this.selectPower = this.bucketQuery(
-      `mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL`,
-      ['demand', ...POWER_KINDS].map((k) => `AVG(${k}) AS ${k}`).join(', '),
-    );
+    this.selectPower = this.bucketQuery(`mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL`, ['demand', ...POWER_KINDS].map((k) => `AVG(${k}) AS ${k}`).join(', '));
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS city_year (mayor TEXT NOT NULL, year INTEGER NOT NULL, funds INTEGER NOT NULL, PRIMARY KEY (mayor, year)) WITHOUT ROWID',
     );

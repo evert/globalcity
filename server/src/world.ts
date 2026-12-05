@@ -9,8 +9,6 @@ import {
   WORLD_W,
   WORLD_H,
   CHUNK,
-  CHUNKS_X,
-  CHUNKS_Y,
   MIN_LAND_TILES_TO_CLAIM,
   RIVER,
   DIRT,
@@ -39,12 +37,8 @@ import {
 } from '@globalcity/shared';
 import { log, warn, timed } from './util.ts';
 
-/** Chunk index = cy * CHUNKS_X + cx; used as a compact Map/Set key everywhere on the server. */
+/** Chunk index = cy * world.CX + cx (World.ci); used as a compact Map/Set key everywhere on the server. */
 export type ChunkIndex = number;
-export const chunkIndex = (cx: number, cy: number): ChunkIndex => cy * CHUNKS_X + cx;
-export const chunkCoords = (ci: ChunkIndex): { cx: number; cy: number } => ({ cx: ci % CHUNKS_X, cy: Math.floor(ci / CHUNKS_X) });
-export const validChunk = (cx: number, cy: number): boolean =>
-  Number.isInteger(cx) && Number.isInteger(cy) && cx >= 0 && cy >= 0 && cx < CHUNKS_X && cy < CHUNKS_Y;
 const zoneLike = (v: number): boolean => isZoneTile(v) || isHouse(v);
 
 export class World {
@@ -63,7 +57,7 @@ export class World {
   /** the month (0 = January) the water's frozen bits are for; -1 before applyIceMonth */
   iceMonth = -1;
   /** custom-building layer (non-square buildings drawn as images) */
-  readonly buildings = new Buildings();
+  readonly buildings: Buildings;
   /** Chunks modified since the last save (only ever-edited chunks get a file). */
   readonly dirty = new Set<ChunkIndex>();
   /** Chunks changed since the zoomed-out map (MapTiles) last caught up. */
@@ -82,6 +76,7 @@ export class World {
   constructor(w = WORLD_W, h = WORLD_H) {
     this.W = w;
     this.H = h;
+    this.buildings = new Buildings(w);
     this.CX = w / CHUNK;
     this.CY = h / CHUNK;
     this.tiles = new Uint32Array(w * h);
@@ -99,7 +94,7 @@ export class World {
     return { cx: ci % this.CX, cy: Math.floor(ci / this.CX) };
   }
 
-  /** A chunk's index in this world (for the configured world, the same as chunkIndex). */
+  /** A chunk's index in this world. */
   ci(cx: number, cy: number): ChunkIndex {
     return cy * this.CX + cx;
   }

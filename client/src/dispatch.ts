@@ -28,6 +28,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       state.replaceClaims(msg.claims);
       state.setStats(msg.stats);
       state.setTime(msg.time, msg.online);
+      state.setWorlds(msg.worlds ?? ['earth']);
       if (msg.testDisasters) ui.enableTestDisasters();
       ui.enableRoutesView(msg.routeCheck === true);
       if (msg.visitor) ui.enterVisitorMode(); // (another world, only to look at)

@@ -102,7 +102,7 @@ describe('save bounds', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-savebounds-'));
     fs.writeFileSync(path.join(dir, 'world.txt'), '512x256\n');
     const players = new Players(world, new Places());
-    const persist = new Persist(world, players, dir);
+    const persist = new Persist(world, players, dir, '512x256');
     const file = path.join(dir, 'state.json');
     const saved = () => JSON.parse(fs.readFileSync(file, 'utf8')).time.step as number;
     let t = 1_000_000;

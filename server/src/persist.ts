@@ -27,6 +27,9 @@ const PRUNE_EVERY_MS = 60 * 60_000;
 /** The tile format this server writes (see the top of this file). */
 export const SAVE_FORMAT = 2;
 
+/** The world the Earth's saves from before the world.txt stamp are of (Persist's `unstamped`). */
+export const OLD_EARTH_SAVE = '8192x4096';
+
 export class Persist {
   private readonly chunksDir: string;
   private readonly stateFile: string;
@@ -37,19 +40,19 @@ export class Persist {
   private pruneTimer: NodeJS.Timeout | null = null;
   private stateWrittenAt = 0;
 
-  /** `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: 8192x4096; another
-   *  world's: its own) */
+  /** `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: OLD_EARTH_SAVE;
+   *  another world's: its own size) */
   constructor(
     private readonly world: World,
     private readonly players: Players,
     saveDir: string,
-    unstamped = '8192x4096',
+    unstamped: string,
   ) {
     this.chunksDir = path.join(saveDir, 'chunks');
     this.stateFile = path.join(saveDir, 'state.json');
     this.buildingsFile = path.join(saveDir, 'buildings.json');
     this.formatFile = path.join(saveDir, 'format.txt');
-    // A save belongs to one world size. Saves from before the stamp are from the 8192x4096 world.
+    // A save belongs to one world size. Saves from before the stamp are `unstamped`'s.
     const stamp = path.join(saveDir, 'world.txt');
     const hasSave = fs.existsSync(path.join(saveDir, 'state.json')) || (fs.existsSync(this.chunksDir) && fs.readdirSync(this.chunksDir).length > 0);
     const worldTag = `${world.W}x${world.H}`;

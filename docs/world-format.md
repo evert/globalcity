@@ -53,8 +53,8 @@ the server at boot.
 - `version`: the `base.bin` layout, 2.
 - `planet`: `"moon"` for the Moon (`npm run gen:moon -w tools`, `tools/src/gen-moon.ts`, loaded from `MOON_DIR`,
   default `data/world-moon`); absent for the Earth. The Moon's ground is its own six biomes, the shades of regolith
-  9-14 (`shared/src/terrain.ts`). One server holds both worlds (`shared/src/worlds.ts`); the Moon can only be looked
-  at for now.
+  9-14 (`shared/src/terrain.ts`). One server holds a game for each world it has (`shared/src/worlds.ts`); another
+  world than the Earth is played while the server's `PLAY_WORLDS` names it, else only looked at.
 - Anything else is for people: the generator records its sources and the layout, the fixture its named sites.
 
 ### base.bin

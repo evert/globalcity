@@ -1,6 +1,6 @@
 // The world this page shows (worlds.ts): ?world=moon in the address; the Earth without. A page shows one world, and
 // going to another is going to its page (worldUrl). On the Moon: no weather, the lunar sun, no air around the globe,
-// and the player is a visitor (nobody has a mayor there yet).
+// and the player is a visitor unless the server plays the Moon (PLAY_WORLDS, server/src/config.ts).
 import { isWorldId, type WorldId } from '@globalcity/shared';
 
 export const PAGE_WORLD: WorldId = ((): WorldId => {

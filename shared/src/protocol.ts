@@ -305,6 +305,8 @@ export type ServerMsg =
       stats: PlayerStats;
       /** id: which world (absent: the Earth, worlds.ts) */
       world: { w: number; h: number; chunk: number; id?: WorldId };
+      /** every world this server has, the Earth first (absent from old servers: the Earth alone); a page can show any */
+      worlds?: WorldId[];
       /** this world can only be looked at: the player is a visitor, with no mayor or city here */
       visitor?: true;
       claims: ClaimInfo[];
