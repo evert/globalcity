@@ -1352,16 +1352,24 @@ export class UI {
       }
       const found = discoveryFor(id);
       if (found) {
-        // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself
+        // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself. One that also needs
+        // research and a population (the spaceport) shows once researched and its population is the next step
         const unlocked = st?.unlocked?.includes(found.id) ?? false,
           built = id === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
-        btn.classList.toggle('hidden', !unlocked);
+        const peak = st?.peakPop ?? 0,
+          reached = found.pop === undefined || peak >= found.pop,
+          next = nextMilestone(peak);
+        const isNext = !reached && (!next || next.pop > found.pop!);
+        btn.classList.toggle('hidden', !unlocked || !this.researched(id) || !(reached || isNext));
+        btn.classList.toggle('locked', !reached);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
-        btn.title = built
-          ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-          : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? found.benefits.slice(1).join('. ') + '.'}`;
+        if (cost) cost.textContent = !reached ? `🔒 ${fmtCompact(found.pop!)} pop` : built ? 'Built' : priceLabel(id);
+        btn.title = !reached
+          ? `${TOOLS[id].name}: unlocks at ${found.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? found.benefits.slice(1).join('. ') + '.'}`
+          : built
+            ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+            : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? found.benefits.slice(1).join('. ') + '.'}`;
         continue;
       }
       if (id === 'grandcentral') {
@@ -2574,14 +2582,19 @@ export class UI {
     const st = this.state.stats;
     const t = TOOLS[d.tool];
     const built = d.tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
+    const tech = techFor(d.tool);
     const status = built
       ? { cls: 'done', text: 'Built (one per city)' }
-      : { cls: 'ready', text: `Unlocked: build the ${t.name.toLowerCase()} from the toolbar` };
+      : tech && !this.researched(d.tool)
+        ? { cls: 'locked', text: `Waiting for ${tech.name.toLowerCase()} research` }
+        : d.pop !== undefined && (st?.peakPop ?? 0) < d.pop
+          ? { cls: 'locked', text: `The ${t.name.toLowerCase()} unlocks at ${d.pop.toLocaleString('en-US')} people` }
+          : { cls: 'ready', text: `Unlocked: build the ${t.name.toLowerCase()} from the toolbar` };
     const c = el('canvas', { class: 'ms-icon' });
     this.icons.paint(c, d.tool, 72);
     return el(
       'div',
-      { class: `ms-row ${status.cls}` },
+      { class: `ms-row ${built ? 'done' : 'ready'}` },
       c,
       el(
         'div',

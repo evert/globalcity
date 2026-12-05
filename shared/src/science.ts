@@ -1,7 +1,8 @@
 // Science: universities turn money into research, and the research of every city goes into one pool shared by the
 // whole world. The pool unlocks technologies in their historical order, each harder than the last; a technology is
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
-// where everyone starts; bike lanes, nuclear, wind, solar and offshore wind come with research.
+// where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
+// the spaceport (which also needs Mars discovered) come with research.
 import type { ToolId } from './tools.ts';
 
 export interface TechDef {
@@ -40,12 +41,19 @@ export const TECHS: readonly TechDef[] = (() => {
     { id: 'wind', name: 'Wind turbines', year: 1980, first: 'Crotched Mountain, New Hampshire: the first wind farm', tools: ['windfarm'] },
     { id: 'photovoltaics', name: 'Photovoltaics', year: 1982, first: 'Hesperia, California: the first megawatt solar plant', tools: ['solar'] },
     { id: 'offshore', name: 'Offshore wind', year: 1991, first: 'Vindeby, Denmark: the first offshore wind farm', tools: ['offshore'] },
+    {
+      id: 'spaceflight',
+      name: 'Space missions',
+      year: 2004,
+      first: 'Mojave Air and Space Port, California: SpaceShipOne, the first private crewed spaceflight',
+      tools: ['spaceport'],
+    },
   ];
   let need = FIRST_TECH_NEED,
     cost = 0;
   return list.map((t) => {
-    cost += need;
-    const def: TechDef = Object.assign(t, { need: Math.round(need), cost: Math.round(cost) });
+    cost += Math.round(need); // (the rounded needs add up to the cost exactly)
+    const def: TechDef = Object.assign(t, { need: Math.round(need), cost });
     need *= TECH_NEED_GROWTH;
     return def;
   });

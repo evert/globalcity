@@ -16,6 +16,8 @@ export interface DiscoveryDef {
   /** what everyone else is told: "<city> (<mayor>) discovered the Moon" */
   announce: string;
   benefits: string[];
+  /** the building also needs this peak population (it shows in the toolbar once it is the next population step) */
+  pop?: number;
 }
 
 export const DISCOVERIES: readonly DiscoveryDef[] = [
@@ -39,10 +41,12 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
     icon: '🔴',
     tool: 'spaceport',
     announce: 'discovered Mars',
+    pop: 600_000,
     benefits: [
       'Unlocks the spaceport, the biggest building there is: rockets launch from it now and then',
       'Aerospace jobs: industrial and commercial demand boost',
-      'Launch noise: lots right next to it lose land value',
+      'Launch danger: nobody lives or works within 10 tiles of it, and land loses value for 24 tiles',
+      'Also needs space missions research and 600,000 people',
       'One per city',
       'Needs power',
     ],

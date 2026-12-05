@@ -43,6 +43,7 @@ import {
   LASTBURNT,
   isBurntKind,
   isResearched,
+  CUSTOM_BUILDINGS,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
   FIRE_STATION_RANGE,
@@ -212,6 +213,7 @@ import {
   SPACEPORT_IND_BOOST,
   SPACEPORT_COM_BOOST,
   SPACEPORT_NOISE_RANGE,
+  SPACEPORT_DANGER_RANGE,
   tideShare,
   discoveryOf,
   type DiscoveryDef,
@@ -1495,7 +1497,8 @@ export class Sim {
         }
         if (mb === 'spaceport') {
           c.upkeep.services += UPKEEP_SPACEPORT;
-          this.nextSpaceports.push(i + 3 + 3 * this.world.W); // (its middle: the centre tile is (1, 1) of 8 x 8)
+          const sp = CUSTOM_BUILDINGS.spaceport; // its middle (the centre tile is (1, 1) of the footprint)
+          this.nextSpaceports.push(i + ((sp.w >> 1) - 1) + ((sp.h >> 1) - 1) * this.world.W);
           if (powered) c.spaceport++;
         }
         if (mb === 'grandcentral') {
@@ -1991,8 +1994,11 @@ export class Sim {
   }
 
   /** Grow (true) / shrink (false) / nothing (null) decision shared by all zone kinds. */
-  private decide(serviced: boolean, demand: number, growP: number): boolean | null {
+  private decide(serviced: boolean, demand: number, growP: number, x: number, y: number): boolean | null {
     if (!serviced) return chance(NO_SERVICE_SHRINK_P) ? false : null;
+    // next to a launch pad nobody wants to live or work: no growth, and it empties as at strongly negative demand
+    if (this.spaceports.length && this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_DANGER_RANGE))
+      return chance(NEG_DEMAND_SHRINK_P) ? false : null;
     // At zero/negative demand allow a trickle of growth (10% of ticks act as if demand were 0.1).
     const d = demand > 0 ? demand : chance(0.1) ? 0.1 : 0;
     if (d > 0) return chance(growP * d) ? true : null;
@@ -2047,7 +2053,7 @@ export class Sim {
     if (this.universities.some((u) => chebyshev(u, x, y, this.world.W) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
     if (this.xmasTrees.some((t) => chebyshev(t, x, y, this.world.W) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
     if (this.observatories.some((o) => chebyshev(o, x, y, this.world.W) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
-    if (this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_NOISE_RANGE)) value--; // launch noise
+    if (this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_NOISE_RANGE)) value -= 2; // launch noise
     // Crime (city-wide, from population) hurts lots outside the reach of a powered police station.
     if (this.curCrime >= CRIME_LAND_VALUE_THRESHOLD && !this.policeCovers(x, y)) value--;
     // per-lot jitter so a street of identical conditions still shows different buildings
@@ -2427,7 +2433,7 @@ export class Sim {
     const id = v & LOMASK;
     if (id === FREEZ) {
       const houses = countHouses(w, x, y);
-      const action = this.decide(serviced, demand, HOUSE_GROW_P);
+      const action = this.decide(serviced, demand, HOUSE_GROW_P, x, y);
       if (action === true) {
         const value = this.landValue(x, y);
         if (houses < 8) {
@@ -2447,7 +2453,7 @@ export class Sim {
     }
     const density = Math.floor((id - RZB) / 9) % 4;
     const value = Math.floor((id - RZB) / 36);
-    const action = this.decide(serviced, demand, DENSITY_GROW_P);
+    const action = this.decide(serviced, demand, DENSITY_GROW_P, x, y);
     if (action === true && wantCivic && density >= 1 && Math.random() < CIVIC_P) {
       // Micropolis sprinkles hospitals and churches into growing residential areas.
       plopZone(w, x, y, lotHash(x, y, 3) < 0.5 ? HOSPITALBASE : CHURCHBASE);
@@ -2508,7 +2514,7 @@ export class Sim {
   private stepCom(x: number, y: number, v: number, serviced: boolean, demand: number): number {
     const w = this.world;
     const id = v & LOMASK;
-    const action = this.decide(serviced, demand, DENSITY_GROW_P);
+    const action = this.decide(serviced, demand, DENSITY_GROW_P, x, y);
     if (id === COMCLR) {
       if (action === true) {
         const centre = comBuildingCenter(0, this.landValue(x, y));
@@ -2542,7 +2548,7 @@ export class Sim {
     const id = v & LOMASK;
     // Micropolis: industrial "value" is really city size; mix the two sprite sets per lot once the city is big.
     const value = cityPop > 500 && lotHash(x, y, 4) < 0.5 ? 1 : 0;
-    const action = this.decide(serviced, demand, DENSITY_GROW_P);
+    const action = this.decide(serviced, demand, DENSITY_GROW_P, x, y);
     if (id === INDCLR) {
       if (action === true) {
         const centre = indBuildingCenter(0, value);

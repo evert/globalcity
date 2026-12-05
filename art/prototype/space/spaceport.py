@@ -1,4 +1,4 @@
-"""Spaceport, 8x8 tiles (128x128 px), and the rocket that stands on its pad (a separate sprite).
+"""Spaceport, 9x9 tiles (144x144 px), and the rocket that stands on its pad (a separate sprite).
 
   spaceport.png   the launch complex: a raised pad with a flame trench opening south, the red service tower with
                   its swing arms beside an EMPTY launch mount, the big vehicle assembly building with its tall door,
@@ -19,19 +19,10 @@ spaceport_preview.png with the rocket on the pad, and the game copies in client/
 from _space import *  # noqa: F401,F403
 
 N = 128
-im = grass(8, 8, 'spaceport')
+im = dirt(8, 8, 'spaceport', False)       # drawn as 8x8, then set into the 9x9 image 16 px down (see the end)
 lit = {}                      # steady night lights
 blink = [{}, {}]              # lights that take turns (tower beacons)
 PAD = (80, 96)                # the launch mount: where the rocket's base centre goes
-
-# ---------- lagoon in the north-east corner with sandy shores
-lag = [(92, 0), (127, 0), (127, 30), (118, 34), (108, 29), (100, 20), (94, 10)]
-poly(im, [(x + (1 if x < 127 else 0), y + 1) for x, y in lag], SAND)
-poly(im, lag, WATER)
-for y in range(0, 34):
-    for x in range(92, 128):
-        if im.getpixel((x, y)) == WATER and rnd(x, y, 'lag') % 9 == 0: px(im, x, y, BLUE)
-line(im, lag[-3:] + [lag[0]], SAND)
 
 # ---------- ground works: the crawlerway (two lanes of concrete, gravel between) from the VAB door to the pad
 CRAWL = [(19, 54), (19, 70), (46, 97), (62, 97)]
@@ -217,8 +208,16 @@ TREES = [(2, 2), (8, 4), (3, 10), (2, 20), (6, 30), (2, 40), (9, 46), (64, 2), (
          (84, 30), (92, 36), (102, 40), (96, 50), (104, 46), (114, 44), (122, 52), (108, 58), (120, 66), (124, 80), (112, 84), (120, 92),
          (100, 120), (124, 124), (88, 122), (76, 124), (64, 120), (62, 126), (6, 116), (2, 122), (12, 124),
          (20, 64), (26, 70), (34, 60), (40, 66), (48, 72), (52, 62), (58, 68), (22, 88), (16, 92), (2, 92), (12, 64)]
+OPEN = (DIRT, SAND)   # bare ground: room for a tree
+def room(im, x, y):
+    n = im.width
+    return all(0 <= x + dx < n and 0 <= y + dy < n and im.getpixel((x + dx, y + dy)) in OPEN
+               for dx in (-1, 2, 4) for dy in (-1, 2, 4))
+def grove(x, y):
+    return [(x, y), (x + 4, y + 1), (x + 1, y + 4)] if rnd(x, y, 'grove') % 2 else [(x, y), (x + 4, y + 2)]
+TREES = [p for t in TREES for p in grove(*t)]
 for (x, y) in TREES:
-    if im.getpixel((x, y)) in (GRASS, FOREST) and im.getpixel((min(x + 3, N - 1), min(y + 3, N - 1))) in (GRASS, FOREST):
+    if room(im, x, y):
         tree(im, x + 1, y + 1, big=True)
 
 # night extras: lamps along the crawlerway and the roads, 
@@ -231,12 +230,41 @@ for y in range(60, 108, 8): lit[(5, y)] = WARM
 for x in range(10, 40, 8): lit[(x, 111)] = WARM
 for y in range(118, 128, 6): lit[(54, y)] = WARM
 assert im.size == (N, N)
-save_building(im, 'spaceport', 'spaceport', 8, 8, 'Spaceport',
+
+# ---------- the 9x9 image: the 8x8 drawing set 16 px down, the whole lagoon with sandy shores in the north-east
+DY = 16
+N9 = 144
+full = dirt(9, 9, 'spaceport9', False)
+full.paste(im, (0, DY))
+im = full
+lit = {(x, y + DY): c for (x, y), c in lit.items()}
+blink = [{(x, y + DY): c for (x, y), c in b.items()} for b in blink]
+PAD = (PAD[0], PAD[1] + DY)
+cx, cy, rx, ry = 120, 20, 20, 15          # the lagoon: a rounded, slightly lopsided oval
+def lagoon(grow):
+    return [(cx + round((rx + grow) * math.cos(a) * (1.1 if math.cos(a) < 0 else 1)),
+             cy + round((ry + grow) * math.sin(a) * (1.15 if math.sin(a) > 0 else 1)))
+            for a in [i * math.pi / 18 for i in range(36)]]
+poly(im, lagoon(2), SAND)
+poly(im, lagoon(0), WATER)
+for y in range(0, 44):
+    for x in range(92, N9):
+        if im.getpixel((x, y)) == WATER and rnd(x, y, 'lag') % 9 == 0: px(im, x, y, BLUE)
+line(im, [(cx - 12, cy + 4), (cx - 6, cy + 4)], BLUE); line(im, [(cx + 4, cy - 6), (cx + 11, cy - 6)], BLUE)
+# a jetty for the recovery boats, and trees round the new ground
+rect(im, cx - 2, cy + ry, cx, cy + ry + 6, LIGHT); line(im, [(cx - 2, cy + ry + 6), (cx, cy + ry + 6)], DARK)
+for (x, y) in [p for t in [(4, 2), (14, 4), (24, 2), (36, 4), (48, 2), (58, 6), (68, 2), (82, 4), (92, 2), (96, 40), (140, 44), (134, 52),
+               (140, 64), (140, 80), (140, 96), (136, 112), (140, 128), (130, 140), (88, 46)] for p in grove(*t)]:
+    if room(im, x, y):
+        tree(im, x + 1, y + 1, big=True)
+assert im.size == (N9, N9)
+N = N9
+save_building(im, 'spaceport', 'spaceport', 9, 9, 'Spaceport',
               'Discovering Mars milestone landmark: a launch complex; its rocket (rocket.png) stands on the pad and '
               'launches now and then.')
 f0 = {**lit, **blink[0]}
 f1 = {**lit, **blink[1]}
-save_night([f0, f1], 'spaceport', 8, 8)
+save_night([f0, f1], 'spaceport', 9, 9)
 
 # =====================================================================================================================
 # the rocket: 3 frames, RGBA. Drawn on a key colour that becomes transparent.
@@ -318,5 +346,5 @@ for i, fr in enumerate((0, 1)):
     sp.alpha_composite(rocket.crop((fr * FW, 0, fr * FW + FW, FH)), (PAD[0] - BASE[0], PAD[1] - BASE[1]))
     prev.paste(sp.convert('RGB'), (i * (N + 8), 0))
 prev.resize((prev.width * 3, prev.height * 3), Image.NEAREST).save(os.path.join(HERE, 'spaceport_preview.png'))
-print(f'wrote spaceport.png (128x128), spaceport-night.png (2 frames), rocket.png ({FW * 3}x{FH}, 3 frames); '
+print(f'wrote spaceport.png (144x144), spaceport-night.png (2 frames), rocket.png ({FW * 3}x{FH}, 3 frames); '
       f'rocket base {BASE} in each frame goes on {PAD} in spaceport.png')

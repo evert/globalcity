@@ -24,9 +24,9 @@ FLOOD = (255, 244, 214, 255)
 BEACON = (255, 60, 50, 255)
 
 
-def dirt(w, h, seed):
+def dirt(w, h, seed, grass_specks=True):
     """Speckled dirt ground like the originals, w x h tiles."""
-    return _civ.ground(max(w, h), 'dirt', seed).crop((0, 0, w * 16, h * 16))
+    return _civ.ground(max(w, h), 'dirt', seed, grass_specks).crop((0, 0, w * 16, h * 16))
 
 
 def grass(w, h, seed):

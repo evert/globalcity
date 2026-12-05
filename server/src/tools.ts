@@ -148,6 +148,9 @@ function buildPlayer(ctx: BuildCtx, p: PlayerRecord): BuildPlayer {
     },
     countMilestone: (b) => countMilestone(world, p, b),
     countCustom: (kind) => countCustom(world, p, kind),
+    get peakPop() {
+      return p.peakPop ?? 0;
+    },
     get sciencePool() {
       return players.science;
     },

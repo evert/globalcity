@@ -1188,7 +1188,8 @@ export class Renderer extends Emitter<RendererEvents> {
           if (b.kind !== 'spaceport') continue;
           const x0 = this.dx(b.x),
             x1 = this.dx(b.x + b.w);
-          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, Date.now(), true);
+          const night = this.nightAtChunk(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) >= LIGHTS_ON;
+          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, Date.now(), true, night);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
       if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {

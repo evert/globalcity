@@ -214,6 +214,7 @@ export class Predictor {
       countCustom: (kind) => countCustomIn(world, mine(), kind),
       // research is the world's; before the server has said, don't predict a refusal it may not make
       sciencePool: state.science?.pool ?? Infinity,
+      peakPop: state.stats?.peakPop ?? Infinity,
       // the colour of my bike lanes (old servers: green)
       bikeSet: (state.stats?.bikeSet ?? 1) as RoadSet,
     };

@@ -151,6 +151,8 @@ export interface BuildPlayer {
   countMilestone(b: string): number;
   /** how many custom-layer buildings of `kind` stand in their plots */
   countCustom(kind: string): number;
+  /** their city's peak population (some buildings need one besides their milestone; unknown: no refusal) */
+  readonly peakPop?: number;
   /** the world's research pool (science.ts): technologies unlock buildings for everyone */
   readonly sciencePool: number;
   /** the colour of their bike lanes (a road set: 1 green, 2 orange for a city that started in the Netherlands, 3 blue
@@ -462,6 +464,8 @@ export function applyBuildRules(
   if (found && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(found.id))
       return fail(`The ${tool.name.toLowerCase()} unlocks when you go to ${found.world === 'moon' ? 'the Moon' : 'Mars'} from the Earth's sky`);
+    if (found.pop !== undefined && (p.peakPop ?? Infinity) < found.pop)
+      return fail(`The ${tool.name.toLowerCase()} also needs ${found.pop.toLocaleString('en-US')} people`);
     if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail('Your city already has a spaceport (one per city)');
   }
   if (toolId === 'tidal' && !waterNearRect(world, x0, y0, toolW(tool), toolH(tool), 1, true))

@@ -207,11 +207,22 @@ describe('build rules', () => {
     });
     const w = new World();
     expect(applyBuildRules(w, port(0), 'spaceport', X0 + 11, Y0 + 11, {}, rng).ok).toBe(true);
-    expect([...w.reg.values()][0]).toMatchObject({ kind: 'spaceport', w: 8, h: 8 });
+    expect([...w.reg.values()][0]).toMatchObject({ kind: 'spaceport', w: 9, h: 9 });
     expect(applyBuildRules(new World(), port(1), 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
       ok: false,
       msg: expect.stringMatching(/one per city/),
     });
+    // it also needs the space missions research and 600,000 people
+    const before = { ...port(0), sciencePool: techFor('spaceport')!.cost - 1 };
+    expect(applyBuildRules(new World(), before, 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
+      ok: false,
+      msg: expect.stringMatching(/space missions/),
+    });
+    expect(applyBuildRules(new World(), { ...port(0), peakPop: 599_999 }, 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
+      ok: false,
+      msg: expect.stringMatching(/600,000 people/),
+    });
+    expect(applyBuildRules(new World(), { ...port(0), peakPop: 600_000 }, 'spaceport', X0 + 11, Y0 + 11, {}, rng).ok).toBe(true);
   });
 
   it('lays a park on its own as any of them, all about as likely', () => {

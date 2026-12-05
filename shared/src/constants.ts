@@ -196,7 +196,11 @@ export const UPKEEP_TIDAL = 40; // a tidal power plant (discover.ts: the Moon)
 export const UPKEEP_SPACEPORT = 800; // the spaceport (discover.ts: Mars)
 export const SPACEPORT_IND_BOOST = 0.15; // aerospace jobs: industrial demand from a powered spaceport...
 export const SPACEPORT_COM_BOOST = 0.15; // ... and commercial
-export const SPACEPORT_NOISE_RANGE = 7; // launch noise: lots this close to its middle (within 3 tiles of its edge) lose land value
+/** Launch danger: within this many tiles of a spaceport's middle nobody wants to live or work. Zones there don't grow
+ *  and slowly empty, as they would at strongly negative demand. */
+export const SPACEPORT_DANGER_RANGE = 14;
+/** Launch noise: lots within this many tiles of its middle lose two steps of land value. */
+export const SPACEPORT_NOISE_RANGE = 28;
 export const UPKEEP_UNIVERSITY = 300;
 export const GRAND_CENTRAL_RANGE = 20; // zones within this many tiles of a powered Grand Central count as rail-served
 export const GRAND_CENTRAL_RAIL_BOOST = 1.5; // rail-link demand multiplier for a city with a powered Grand Central

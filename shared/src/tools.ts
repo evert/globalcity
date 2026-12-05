@@ -59,7 +59,7 @@ export interface ToolDef {
   name: string;
   cost: number;
   /** footprint side in tiles; 1 for single-tile tools */
-  size: 1 | 3 | 4 | 5 | 6 | 8;
+  size: 1 | 3 | 4 | 5 | 6 | 8 | 9;
   /** non-square footprints (custom-building layer): width and height in tiles; default size x size */
   w?: number;
   h?: number;
@@ -142,7 +142,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
   // unlocked by the discovery milestones (discover.ts): going to the Moon, going to Mars
   tidal: { id: 'tidal', name: 'Tidal power plant', cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
-  spaceport: { id: 'spaceport', name: 'Spaceport', cost: 60000, size: 8, w: 8, h: 8, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
+  spaceport: { id: 'spaceport', name: 'Spaceport', cost: 60000, size: 9, w: 9, h: 9, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
 };
 
 export const TOOL_ORDER: ToolId[] = [
@@ -465,9 +465,9 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: 'ground' },
   // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
   windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: 'ground' },
-  tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1 },
+  tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
   // the rocket on its pad is a sprite of its own (client/src/rockets.ts)
-  spaceport: { name: 'Spaceport', w: 8, h: 8, image: '/assets/buildings/spaceport.png', nightFrames: 2, nightFrameMs: 700 },
+  spaceport: { name: 'Spaceport', w: 9, h: 9, image: '/assets/buildings/spaceport.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
 };
 
 /**

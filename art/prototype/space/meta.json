@@ -8,8 +8,8 @@
   },
   "spaceport": {
     "name": "Spaceport",
-    "w": 8,
-    "h": 8,
+    "w": 9,
+    "h": 9,
     "game": "/assets/buildings/spaceport.png",
     "idea": "Discovering Mars milestone landmark: a launch complex; its rocket (rocket.png) stands on the pad and launches now and then."
   }
