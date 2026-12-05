@@ -67,6 +67,15 @@ The Moon world (`tools/src/gen-moon.ts`, data/world-moon) is made from public-do
 - Albedo: Clementine UVVIS 750 nm Global Mosaic 118 m v2, USGS Astrogeology Science Center / NASA. https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_global_mosaic_118m. The dark maria and bright highlands.
 - Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on the Moon are named after craters, maria and landing sites.
 
+## Mars
+
+The Mars world (`tools/src/gen-mars.ts`, data/world-mars) is made from public-domain NASA and USGS data:
+
+- Elevation: Smith, D.E., et al., Mars Global Surveyor Mars Orbiter Laser Altimeter (MOLA) Mission Experiment Gridded Data Record (MEGDR), MEGT90N000FB (32 pixels per degree), NASA Planetary Data System, MGS-M-MOLA-5-MEGDR-L3-V1.0. https://pds-geosciences.wustl.edu/missions/mgs/megdr.html. Used for the hillshade that draws the craters, volcanoes and canyons, and stored per tile in elevation.bin.
+- Colour: Mars Viking Global Color Mosaic 925m, USGS Astrogeology Science Center / NASA / JPL, from about 1000 Viking Orbiter red- and violet-filter images tied to the Mars Digital Image Model (Eliason, E., Batson, R., Manley, A., MDIM and DTM, "Mission to Mars", VO1/VO2-M-VIS-5-DIM-V1.0, NASA PDS, 2001). https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m. The dark basalt, the bright dust and the polar caps.
+- Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on Mars are named after craters, montes, valles, plana, terrae and other features; the landing sites (Viking, Pathfinder, the rovers, Phoenix, InSight, Zhurong, Mars 3) are added by the generator.
+- The sun: the Mars24 algorithm, NASA Goddard Institute for Space Studies (https://www.giss.nasa.gov/tools/mars24/help/algorithm.html), after Allison, M., McEwen, M. (2000), A post-Pathfinder evaluation of areocentric solar coordinates with improved timing recipes for Mars seasonal/diurnal climate studies, Planetary and Space Science 48, 215-235. Mars' axes among the stars: the IAU Working Group on Cartographic Coordinates and Rotational Elements.
+
 ## Stars
 
 The stars behind the globe (`tools/src/gen-stars.ts`, `client/public/assets/stars.json`) are those of the Yale Bright Star Catalogue to magnitude 6: Hoffleit, D., Warren Jr., W.H., The Bright Star Catalogue, 5th Revised Ed. (Yale University Observatory, 1991), via the Harvard-Smithsonian Center for Astrophysics, http://tdc-www.harvard.edu/catalogs/bsc5.html (CDS catalogue V/50).
