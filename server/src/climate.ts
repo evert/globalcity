@@ -2,7 +2,7 @@
 // claimed plots (frozen cities included: like the world stats, their plants keep running), and which residents
 // live near rail. Counted by a survey that sweeps a slice of the claimed plots every tick, so the work is spread
 // evenly over the year instead of one big scan; each year uses the last completed sweep.
-import { CHUNK, WORLD_W, LOMASK, ZONEBIT, POWERPLANT, isIndZone, isResZone, parseChunkKey } from '@globalcity/shared';
+import { CHUNK, LOMASK, ZONEBIT, POWERPLANT, isIndZone, isResZone, parseChunkKey } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { zonePop } from './zones.ts';
 
@@ -24,7 +24,7 @@ function surveyChunk(world: World, key: string, t: SurveyTotals, railServed: (x:
   const tiles = world.tiles;
   const { cx, cy } = parseChunkKey(key);
   for (let y = cy * CHUNK; y < cy * CHUNK + CHUNK; y++) {
-    const row = y * WORLD_W;
+    const row = y * world.W;
     for (let x = cx * CHUNK; x < cx * CHUNK + CHUNK; x++) {
       const v = tiles[row + x];
       if (!(v & ZONEBIT)) continue;

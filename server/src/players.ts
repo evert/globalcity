@@ -17,12 +17,8 @@ import {
   claimCost,
   minLandToClaim,
   MIN_LAND_TILES_FIRST_CLAIM,
-  CHUNKS_X,
-  CHUNKS_Y,
   CHUNK,
-  WORLD_H,
   MAX_CHUNKS_PER_PLAYER,
-  WORLD_W,
   ZONEBIT,
   chunkKey,
   parseChunkKey,
@@ -53,7 +49,7 @@ import {
   bikeSetForCountry,
   type RoadSet,
 } from '@globalcity/shared';
-import { World, validChunk } from './world.ts';
+import { World } from './world.ts';
 import type { Places } from './places.ts';
 import { config } from './config.ts';
 
@@ -474,7 +470,7 @@ export class Players {
 
   /** Unclaimed and at least `minLand` land tiles (defaults to the stricter founding-plot rule). */
   isClaimable(cx: number, cy: number, minLand = MIN_LAND_TILES_FIRST_CLAIM): boolean {
-    return validChunk(cx, cy) && !this.claims.has(chunkKey(cx, cy)) && this.world.hasEnoughLand(cx, cy, minLand);
+    return this.world.validChunk(cx, cy) && !this.claims.has(chunkKey(cx, cy)) && this.world.hasEnoughLand(cx, cy, minLand);
   }
 
   /**
@@ -483,7 +479,7 @@ export class Players {
    * and at no extra cost; the city starts simulating right away if that includes a zone or building.
    */
   claim(p: PlayerRecord, cx: number, cy: number): ClaimResult {
-    if (!validChunk(cx, cy)) return { ok: false, msg: 'Invalid chunk' };
+    if (!this.world.validChunk(cx, cy)) return { ok: false, msg: 'Invalid chunk' };
     const key = chunkKey(cx, cy);
     if (this.claims.has(key)) {
       return { ok: false, msg: this.claims.get(key) === p.id ? 'You already own this chunk' : 'Chunk already claimed' };
@@ -539,7 +535,7 @@ export class Players {
     const t = this.world.tiles;
     let n = 0;
     for (let dy = 0; dy < CHUNK; dy++) {
-      const row = (cy * CHUNK + dy) * WORLD_W + cx * CHUNK;
+      const row = (cy * CHUNK + dy) * this.world.W + cx * CHUNK;
       for (let dx = 0; dx < CHUNK; dx++) if (t[row + dx] & ZONEBIT) n++;
     }
     return n;
@@ -658,8 +654,8 @@ export class Players {
   /** Nearest chunk a new mayor could found a city on (unclaimed, founding-plot land rule) to (cx,cy), by expanding
    *  square rings; null if none within the radius cap. */
   findFree(cx: number, cy: number): { cx: number; cy: number } | null {
-    cx = Math.min(Math.max(Math.round(cx), 0), CHUNKS_X - 1);
-    cy = Math.min(Math.max(Math.round(cy), 0), CHUNKS_Y - 1);
+    cx = Math.min(Math.max(Math.round(cx), 0), this.world.CX - 1);
+    cy = Math.min(Math.max(Math.round(cy), 0), this.world.CY - 1);
     if (this.isClaimable(cx, cy)) return { cx, cy };
     for (let r = 1; r <= FIND_FREE_MAX_RADIUS; r++) {
       let best: { cx: number; cy: number; d: number } | null = null;
@@ -668,7 +664,7 @@ export class Players {
         for (let dx = -r; dx <= r; dx += edgeRow ? 1 : 2 * r) {
           const x = cx + dx,
             y = cy + dy;
-          if (!validChunk(x, y) || !this.isClaimable(x, y)) continue;
+          if (!this.world.validChunk(x, y) || !this.isClaimable(x, y)) continue;
           const d = dx * dx + dy * dy;
           if (!best || d < best.d) best = { cx: x, cy: y, d };
         }
@@ -704,11 +700,11 @@ export class Players {
     for (const { minLand, anywhere } of tiers) {
       // weighted reservoir sampling (Efraimidis-Spirakis): the largest rand^(1/weight) wins
       let best: { cx: number; cy: number; key: number } | null = null;
-      for (let cy = 0; cy < CHUNKS_Y; cy++) {
-        const lat = 90 - (((cy + 0.5) * CHUNK) / WORLD_H) * 180;
+      for (let cy = 0; cy < this.world.CY; cy++) {
+        const lat = 90 - (((cy + 0.5) * CHUNK) / this.world.H) * 180;
         if (!anywhere && Math.abs(lat) > RANDOM_PLOT_MAX_LAT) continue;
         const weight = Math.max(1e-3, Math.cos((lat * Math.PI) / 180));
-        for (let cx = 0; cx < CHUNKS_X; cx++) {
+        for (let cx = 0; cx < this.world.CX; cx++) {
           if (!this.isClaimable(cx, cy, minLand)) continue;
           const key = Math.pow(rand(), 1 / weight);
           if (!best || key > best.key) best = { cx, cy, key };

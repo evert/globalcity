@@ -5,7 +5,6 @@ import { config } from './config.ts';
 import {
   type ToolId,
   type QueryInfo,
-  WORLD_W,
   TICK_MS,
   RESEARCH_COST,
   scienceAt,
@@ -199,7 +198,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
       name = custom ? (CUSTOM_BUILDINGS[custom.kind]?.name ?? 'Building') : buildingName(cv & LOMASK);
     }
   } else {
-    name = terrainName(v, world.base[y * WORLD_W + x]);
+    name = terrainName(v, world.base[y * world.W + x]);
     if (isRail(v) && ctx.railCitiesAt) {
       const n = ctx.railCitiesAt(x, y);
       if (n >= 2) name = `${name} (links ${n} cities)`;

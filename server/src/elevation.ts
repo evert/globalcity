@@ -9,10 +9,15 @@ export class Elevation {
   private fd: number | null = null;
   private readonly cache = new Map<number, Int16Array>();
 
-  constructor(file: string | null) {
+  /** `w` x `h`: the world's size (the configured world's unless given) */
+  constructor(
+    file: string | null,
+    private readonly w = WORLD_W,
+    h = WORLD_H,
+  ) {
     if (file && fs.existsSync(file)) {
       const size = fs.statSync(file).size;
-      if (size !== WORLD_W * WORLD_H * 2) throw new Error(`${file} has ${size} bytes, expected ${WORLD_W * WORLD_H * 2} (an Int16 per tile)`);
+      if (size !== w * h * 2) throw new Error(`${file} has ${size} bytes, expected ${w * h * 2} (an Int16 per tile)`);
       this.fd = fs.openSync(file, 'r');
     } else if (file) warn(`${file} not found: elevation is 0 everywhere (regenerate the world for real elevation)`);
   }
@@ -34,7 +39,7 @@ export class Elevation {
     if (this.fd !== null) {
       const row = Buffer.alloc(CHUNK * 2);
       for (let dy = 0; dy < CHUNK; dy++) {
-        fs.readSync(this.fd, row, 0, row.length, ((cy * CHUNK + dy) * WORLD_W + cx * CHUNK) * 2);
+        fs.readSync(this.fd, row, 0, row.length, ((cy * CHUNK + dy) * this.w + cx * CHUNK) * 2);
         for (let dx = 0; dx < CHUNK; dx++) out[dy * CHUNK + dx] = row.readInt16LE(dx * 2);
       }
     }

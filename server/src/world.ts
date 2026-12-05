@@ -89,6 +89,11 @@ export class World {
     this.landCache = new Int32Array(this.CX * this.CY).fill(-1);
   }
 
+  /** Is (cx, cy) a chunk of this world? */
+  validChunk(cx: number, cy: number): boolean {
+    return Number.isInteger(cx) && Number.isInteger(cy) && cx >= 0 && cy >= 0 && cx < this.CX && cy < this.CY;
+  }
+
   /** A chunk's index in this world (for the configured world, the same as chunkIndex). */
   ci(cx: number, cy: number): ChunkIndex {
     return cy * this.CX + cx;

@@ -56,7 +56,7 @@ export class Drawbridges {
         for (let dx = -OPEN_RANGE + Math.abs(dy); dx <= OPEN_RANGE - Math.abs(dy); dx++) {
           const x = sx + dx,
             y = sy + dy;
-          if (!inWorld(x, y)) continue;
+          if (!inWorld(x, y, world.W, world.H)) continue;
           const id = world.get(x, y) & LOMASK;
           if (id === HBRIDGE || id === VBRIDGE) this.tryOpen(world, x, y, id === HBRIDGE);
         }
@@ -74,7 +74,7 @@ export class Drawbridges {
   private tryOpen(world: World, x: number, y: number, horizontal: boolean): void {
     const deck = horizontal ? HBRIDGE : VBRIDGE;
     const [ax, ay] = horizontal ? [1, 0] : [0, 1];
-    const isDeck = (k: number): boolean => inWorld(x + ax * k, y + ay * k) && (world.get(x + ax * k, y + ay * k) & LOMASK) === deck;
+    const isDeck = (k: number): boolean => inWorld(x + ax * k, y + ay * k, world.W, world.H) && (world.get(x + ax * k, y + ay * k) & LOMASK) === deck;
     let lo = 0,
       hi = 0;
     while (isDeck(lo - 1)) lo--;
@@ -91,7 +91,7 @@ export class Drawbridges {
     for (let k = 0; k < offs.length; k++) {
       const tx = cx + offs[k][0],
         ty = cy + offs[k][1];
-      if (!inWorld(tx, ty)) return;
+      if (!inWorld(tx, ty, world.W, world.H)) return;
       const v = world.get(tx, ty);
       if ((v & LOMASK) !== deck && !isWater(v)) return;
     }
@@ -122,7 +122,7 @@ export function closeSavedBridges(world: World, chunks: Iterable<{ cx: number; c
         for (let k = 0; k < offs.length; k++) {
           const tx = x + offs[k][0],
             ty = y + offs[k][1];
-          if (!inWorld(tx, ty)) continue;
+          if (!inWorld(tx, ty, world.W, world.H)) continue;
           const t = world.get(tx, ty) & LOMASK;
           if (t !== open[k] && !(open[k] === RIVER && isWater(world.get(tx, ty)))) continue;
           // the deck is where the open bridge's deck row (or column) is; the raised halves' tops go back to water

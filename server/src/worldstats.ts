@@ -2,9 +2,6 @@
 // cached for WORLD_STATS_MS and only computed when someone asks.
 import {
   CHUNK,
-  CHUNKS_X,
-  CHUNKS_Y,
-  WORLD_W,
   LOMASK,
   ZONEBIT,
   BIOME_COUNT,
@@ -101,7 +98,7 @@ export class WorldStatsCounter {
       t = w.tiles;
     if (this.landPlots < 0) {
       let n = 0;
-      for (let cy = 0; cy < CHUNKS_Y; cy++) for (let cx = 0; cx < CHUNKS_X; cx++) if (w.landCount(cx, cy) >= MIN_LAND_TILES_TO_CLAIM) n++;
+      for (let cy = 0; cy < w.CY; cy++) for (let cx = 0; cx < w.CX; cx++) if (w.landCount(cx, cy) >= MIN_LAND_TILES_TO_CLAIM) n++;
       this.landPlots = n;
     }
     let population = 0,
@@ -137,13 +134,13 @@ export class WorldStatsCounter {
       ind = 0;
     for (const key of this.players.claims.keys()) {
       const { cx, cy } = parseChunkKey(key),
-        ci = cy * CHUNKS_X + cx;
+        ci = w.ci(cx, cy);
       let b = this.biomeOf.get(ci);
       if (b === undefined) {
         const counts = new Array(16).fill(0);
         for (let y = cy * CHUNK; y < cy * CHUNK + CHUNK; y++)
           for (let x = cx * CHUNK; x < cx * CHUNK + CHUNK; x++) {
-            const v = w.base[y * WORLD_W + x];
+            const v = w.base[y * w.W + x];
             if (!(v & BASE_WATER)) counts[v & BASE_BIOME_MASK]++;
           }
         b = counts.indexOf(Math.max(...counts));
@@ -151,7 +148,7 @@ export class WorldStatsCounter {
       }
       if (b < BIOME_COUNT) biomes[b]++;
       for (let y = cy * CHUNK; y < cy * CHUNK + CHUNK; y++) {
-        const row = y * WORLD_W;
+        const row = y * w.W;
         for (let x = cx * CHUNK; x < cx * CHUNK + CHUNK; x++) {
           const v = t[row + x],
             c = MAP_CLASS_OF_ID[v & LOMASK];
