@@ -12,6 +12,8 @@
 //   ROUTE_CHECK            on unless "0": zones need a route to grow (sim.ts routeAccess): a road or rail touching them, and jobs
 //                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
+//   MOON_BUILD             "1": anyone looking at the Moon may build on it, anywhere and free (a dev feature; never in
+//                          production)
 import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH } from '@globalcity/shared';
 
 export interface Config {
@@ -27,6 +29,7 @@ export interface Config {
   researchSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
+  moonBuild: boolean;
 }
 
 const envMonth = (): number | null => {
@@ -49,6 +52,7 @@ export function configFromEnv(): Config {
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
+    moonBuild: process.env.MOON_BUILD === '1',
   };
 }
 
@@ -68,9 +72,9 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
     if (k === 'seasonMonth') {
       if (v !== null && !(Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 12)) return 'seasonMonth must be 1..12 or null';
       next.seasonMonth = v as number | null;
-    } else if (k === 'routeCheck') {
-      if (typeof v !== 'boolean') return 'routeCheck must be true or false';
-      next.routeCheck = v;
+    } else if (k === 'routeCheck' || k === 'moonBuild') {
+      if (typeof v !== 'boolean') return `${k} must be true or false`;
+      next[k] = v;
     } else if (k === 'regrowP') {
       if (typeof v !== 'number' || !(v > 0 && v <= 1)) return 'regrowP must be in (0, 1]';
       next.regrowP = v;

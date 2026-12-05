@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CHUNK, WORLD_TAG, fromMicropolis16, withoutLook } from '@globalcity/shared';
-import { World, chunkCoords, chunkIndex, validChunk } from './world.ts';
+import { World } from './world.ts';
 import { Players, type StateFile } from './players.ts';
 import { log, warn } from './util.ts';
 
@@ -57,33 +57,26 @@ export class Persist {
 
   /** Overlay every saved chunk file onto the world (either format, by its size). Returns the number loaded. */
   loadChunks(): number {
-    let n = 0,
-      old = 0;
-    const tiles = CHUNK * CHUNK; // kind + flags only: looks are stamped again on load
-    for (const name of fs.readdirSync(this.chunksDir)) {
-      const m = /^(\d+)_(\d+)\.bin$/.exec(name);
-      if (!m) continue;
-      const cx = Number(m[1]),
-        cy = Number(m[2]);
-      if (!validChunk(cx, cy)) continue;
-      const buf = fs.readFileSync(path.join(this.chunksDir, name));
-      const data = new Uint32Array(tiles);
-      if (buf.length === tiles * 4) for (let i = 0; i < tiles; i++) data[i] = withoutLook(buf.readUInt32LE(i * 4));
-      else if (buf.length === tiles * 2) for (let i = 0; i < tiles; i++) data[i] = fromMicropolis16(buf.readUInt16LE(i * 2));
-      else {
-        warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2)`);
-        continue;
-      }
-      this.world.loadChunk(cx, cy, data);
-      if (buf.length === tiles * 2) {
-        this.world.dirty.add(chunkIndex(cx, cy)); // written back as format 2 on the next flush
-        old++;
-      }
-      n++;
-    }
-    if (old) log(`${old} chunk(s) in tile format 1: converted, and saved as format ${SAVE_FORMAT} on the next flush`);
-    return n;
+    return loadChunkFiles(this.world, this.chunksDir);
   }
+
+  /** Another world's edits, kept in the same save (`dir`, e.g. save/moon): its chunks and buildings are loaded now
+   *  and written with the Earth's from then on. Returns the chunks loaded. */
+  addWorld(world: World, dir: string): number {
+    const chunksDir = path.join(dir, 'chunks'),
+      buildingsFile = path.join(dir, 'buildings.json');
+    fs.mkdirSync(chunksDir, { recursive: true });
+    if (fs.existsSync(buildingsFile)) {
+      try {
+        world.buildings.load(JSON.parse(fs.readFileSync(buildingsFile, 'utf8')));
+      } catch (e) {
+        warn(`Could not load ${buildingsFile}: ${(e as Error).message}`);
+      }
+    }
+    this.extras.push({ world, chunksDir, buildingsFile });
+    return loadChunkFiles(world, chunksDir);
+  }
+  private readonly extras: { world: World; chunksDir: string; buildingsFile: string }[] = [];
 
   loadState(): boolean {
     if (fs.existsSync(this.buildingsFile)) {
@@ -107,16 +100,14 @@ export class Persist {
 
   /** Write dirty chunks and (if dirty) state.json. */
   flush(): { chunks: number; state: boolean } {
-    let chunks = 0;
-    for (const ci of this.world.dirty) {
-      const { cx, cy } = chunkCoords(ci);
-      const view = this.world.chunkView(cx, cy);
-      const buf = Buffer.allocUnsafe(view.length * 4);
-      for (let i = 0; i < view.length; i++) buf.writeUInt32LE(withoutLook(view[i]), i * 4); // the look is not saved
-      atomicWrite(path.join(this.chunksDir, `${cx}_${cy}.bin`), buf);
-      chunks++;
+    let chunks = writeDirtyChunks(this.world, this.chunksDir);
+    for (const x of this.extras) {
+      chunks += writeDirtyChunks(x.world, x.chunksDir);
+      if (x.world.buildings.dirty) {
+        atomicWrite(x.buildingsFile, JSON.stringify(x.world.buildings.list()));
+        x.world.buildings.dirty = false;
+      }
     }
-    this.world.dirty.clear();
     // every chunk file is format 2 now (format 1 ones were marked dirty on load and just written)
     if (!this.formatWritten) {
       atomicWrite(this.formatFile, `${SAVE_FORMAT}\n`);
@@ -157,6 +148,53 @@ export class Persist {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
+}
+
+/** Overlay a world's saved chunk files (either tile format, by size); a format 1 chunk is marked to be written back
+ *  as format 2. Returns how many were loaded. */
+function loadChunkFiles(world: World, chunksDir: string): number {
+  let n = 0,
+    old = 0;
+  const tiles = CHUNK * CHUNK; // kind + flags only (old saves' look bits are cleared)
+  for (const name of fs.readdirSync(chunksDir)) {
+    const m = /^(\d+)_(\d+)\.bin$/.exec(name);
+    if (!m) continue;
+    const cx = Number(m[1]),
+      cy = Number(m[2]);
+    if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx >= world.CX || cy >= world.CY) continue;
+    const buf = fs.readFileSync(path.join(chunksDir, name));
+    const data = new Uint32Array(tiles);
+    if (buf.length === tiles * 4) for (let i = 0; i < tiles; i++) data[i] = withoutLook(buf.readUInt32LE(i * 4));
+    else if (buf.length === tiles * 2) for (let i = 0; i < tiles; i++) data[i] = fromMicropolis16(buf.readUInt16LE(i * 2));
+    else {
+      warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2)`);
+      continue;
+    }
+    world.loadChunk(cx, cy, data);
+    if (buf.length === tiles * 2) {
+      world.dirty.add(world.ci(cx, cy)); // written back as format 2 on the next flush
+      old++;
+    }
+    n++;
+  }
+  if (old) log(`${old} chunk(s) in tile format 1: converted, and saved as format ${SAVE_FORMAT} on the next flush`);
+  return n;
+}
+
+/** Write a world's changed chunks (kind and flags) and forget they changed. Returns how many. */
+function writeDirtyChunks(world: World, chunksDir: string): number {
+  let n = 0;
+  for (const ci of world.dirty) {
+    const cx = ci % world.CX,
+      cy = Math.floor(ci / world.CX);
+    const view = world.chunkView(cx, cy);
+    const buf = Buffer.allocUnsafe(view.length * 4);
+    for (let i = 0; i < view.length; i++) buf.writeUInt32LE(withoutLook(view[i]), i * 4);
+    atomicWrite(path.join(chunksDir, `${cx}_${cy}.bin`), buf);
+    n++;
+  }
+  world.dirty.clear();
+  return n;
 }
 
 function atomicWrite(file: string, data: Buffer | string): void {

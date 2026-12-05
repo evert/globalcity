@@ -313,12 +313,13 @@ export class UI {
     ) as HTMLAnchorElement;
     return a;
   })();
-  /** This page shows another world, only to look at (nobody has a mayor there yet): no tools, claims or city, a way
-   *  back to the Earth. */
-  enterVisitorMode(): void {
+  /** This page shows another world, only to look at (nobody has a mayor there yet): no claims or city, a way back to
+   *  the Earth; the tools only for a builder (`canBuild`, a dev feature). */
+  enterVisitorMode(canBuild = false): void {
     this.welcomeDismissed = true;
     this.hide(this.welcome);
     this.root.classList.add('visitor');
+    this.root.classList.toggle('can-build', canBuild);
     this.backBtn.classList.remove('hidden');
   }
   private welcomeMode: 'idle' | 'locating' | 'pick' = 'idle';

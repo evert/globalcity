@@ -17,6 +17,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
+  applyBuildRules,
+  BUILDER,
   isWorldId,
   type WorldId,
   WORLD_W,
@@ -79,7 +81,7 @@ import {
 import { Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
-import { log } from './util.ts';
+import { randInt, log } from './util.ts';
 import { Admin, type Announcement, type GrantResult } from './admin.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
@@ -133,6 +135,8 @@ export interface ViewWorld {
   world: World;
   mapTiles: MapTiles;
 }
+/** Visitors may build on another world, anywhere and free (BUILDER; a dev feature: MOON_BUILD, config.ts). */
+const buildable = (_v: ViewWorld): boolean => config.moonBuild;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -751,9 +755,10 @@ export class Net {
       return;
     }
     if (client.visit) {
-      // a visitor to another world only watches it
+      // a visitor to another world watches it (and, where it is allowed, builds on it)
       if (msg.t === 'ping') this.send(client, { t: 'pong' });
       else if (msg.t === 'sub') this.onSub(client, msg.chunks);
+      else if (msg.t === 'build' && buildable(client.visit)) this.onVisitBuild(client, client.visit, msg);
       return;
     }
     const p = client.player;
@@ -1101,14 +1106,28 @@ export class Net {
     client.subs = next;
   }
 
+  /** A build on another world (where visitors may build): anything, anywhere on it, free. Its tiles go to whoever watches
+   *  that world with the next flush (flushTiles). */
+  private onVisitBuild(client: Client, v: ViewWorld, msg: Extract<ClientMsg, { t: 'build' }>): void {
+    const w = v.world;
+    // the build rules know the Earth's size: keep the biggest footprint (6 tiles) inside this world
+    const ok = msg.x >= 0 && msg.y >= 0 && msg.x + 6 <= w.W && msg.y + 6 <= w.H;
+    const r = ok ? applyBuildRules(w, BUILDER, msg.tool, msg.x, msg.y, { fill: msg.fill, variant: msg.variant }, randInt) : null;
+    if (r && !r.ok) this.toast(client, r.msg, r.kind);
+    if (msg.seq !== undefined) client.acks.push({ seq: msg.seq, ok: !!r?.ok });
+    this.scheduleFlush(); // (the tiles, and the ack after them)
+  }
+
   /** The welcome for a visitor to another world: its size, the game's time, nobody's claims, no mayor. */
   private visitorWelcome(v: ViewWorld): ServerMsg {
     return {
       t: 'welcome',
       player: { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
-      stats: emptyStats(0),
+      // (a builder there has every tool: BUILDER)
+      stats: buildable(v) ? { ...emptyStats(1_000_000_000), unlocked: [...BUILDER.unlocked()] } : emptyStats(0), // (free: prices read as affordable)
       world: { w: v.world.W, h: v.world.H, chunk: CHUNK, id: v.id },
       visitor: true,
+      ...(buildable(v) ? { canBuild: true as const } : {}),
       claims: [],
       online: this.onlineCount(),
       time: { ...this.players.time },
@@ -1210,12 +1229,20 @@ export class Net {
         }
         if (u.length > 0) c.ws.send(JSON.stringify({ t: 'tiles', u } satisfies ServerMsg));
       }
+      // a visitor to another world: that world's changes
+      const vp = c.visit?.world.pending;
+      if (vp && vp.size > 0 && c.subs.size > 0 && c.ws.readyState === WebSocket.OPEN) {
+        const u: number[] = [];
+        for (const [ci, arr] of vp) if (c.subs.has(ci)) for (let i = 0; i < arr.length; i++) u.push(arr[i]);
+        if (u.length > 0) c.ws.send(JSON.stringify({ t: 'tiles', u } satisfies ServerMsg));
+      }
       if (c.acks.length) {
         for (const a of c.acks) this.send(c, { t: 'built', seq: a.seq, ok: a.ok });
         c.acks.length = 0;
       }
     }
     pending.clear();
+    for (const v of this.views.values()) v.world.pending.clear();
   }
 
   /** New clients get a banner; old clients (no version in hello) only understand toasts. */

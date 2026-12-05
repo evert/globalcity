@@ -4,7 +4,7 @@
 //   PORT       listen port (default 8787)          HOST      bind address (default 0.0.0.0)
 //   DATA_DIR   save directory, relative to the repo root (default data/save)
 //   MOON_DIR   the Moon (tools/src/gen-moon.ts; default data/world-moon): looked at from the globe, nobody plays
-//              there yet; without it the game is the Earth alone (worlds.ts)
+//              there yet; without it the game is the Earth alone (worlds.ts). Its edits are kept in DATA_DIR/moon.
 //   WORLD_DIR  the world to play on (docs/world-format.md), relative to the repo root (default the generated
 //              Earth, data/world-16384x8192); its base.json gives the size
 //   TICK_MS    simulation step length in ms (default TICK_MS from shared; shorten for tests)
@@ -122,8 +122,12 @@ const views: ViewWorld[] = [];
   if (typeof info.w === 'number' && typeof info.h === 'number' && fs.existsSync(path.join(dir, 'base.bin'))) {
     const size = { w: info.w, h: info.h };
     const moon = timed('The Moon', () => bootWorld(path.join(dir, 'base.bin'), BASE_VERSION, size));
+    // its edits live in the same save (save/moon); visitors build on it only with MOON_BUILD (config.ts, a dev feature)
+    const edits = persist.addWorld(moon, path.join(saveDir, 'moon')); // (save/<world id>)
     views.push({ id: 'moon', world: moon, mapTiles: new MapTiles(moon, `moon|${String(info.generatedAt ?? '')}`) });
-    log(`  Moon       ${size.w} x ${size.h} tiles (${path.relative(root, dir)}), to look at`);
+    log(
+      `  Moon       ${size.w} x ${size.h} tiles (${path.relative(root, dir)}), ${edits} edited chunk(s), ${config.moonBuild ? 'anyone may build (MOON_BUILD)' : 'to look at'}`,
+    );
   } else log(`No Moon (${path.relative(root, dir)}: run \`npm run gen:moon -w tools\`)`);
 }
 // which disasters can strike where (a byte per chunk) and the elevation of every tile, from the world generator
@@ -177,12 +181,17 @@ function devReset(): { players: Players; sim: Sim } | string {
   persist.stop();
   const chunks = world.resetToBoot();
   persist.wipe();
+  for (const v of views) {
+    v.world.resetToBoot(); // (the other worlds too: their edits gone, their save with them)
+    fs.rmSync(path.join(saveDir, v.id), { recursive: true, force: true });
+  }
   resetConfig();
   weather.override = null;
   notify.resetForTests();
   history.clear();
   players = new Players(world, places);
   persist = new Persist(world, players, saveDir);
+  for (const v of views) persist.addWorld(v.world, path.join(saveDir, v.id));
   sim = new Sim(world, players, simOptions);
   persist.start();
   log(`devReset: ${chunks} chunk(s) restored`);
@@ -218,7 +227,10 @@ const tickTimer = setInterval(() => {
 }, tickMs);
 const flushTimer = setInterval(() => net.flushTiles(), TILE_FLUSH_MS);
 // oxlint-disable-next-line no-unused-vars -- never cleared in shutdown(), unlike the other timers (left as is in the oxc PR)
-const mapTimer = setInterval(() => mapTiles.refresh(), MAP_REFRESH_MS);
+const mapTimer = setInterval(() => {
+  mapTiles.refresh();
+  for (const v of views) v.mapTiles.refresh();
+}, MAP_REFRESH_MS);
 
 /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
 function newIceMonth(): void {

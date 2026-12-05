@@ -318,9 +318,9 @@ export function loadBaseOrFallback(file: string, version = BASE_VERSION, w = WOR
 export function generateFallbackBase(w = WORLD_W, h = WORLD_H): Uint8Array {
   const out = new Uint8Array(w * h);
   const hash = (ix: number, iy: number, seed: number): number => {
-    let h = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    let v = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+    v = Math.imul(v ^ (v >>> 13), 1274126177);
+    return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
   };
   const smooth = (t: number): number => t * t * (3 - 2 * t);
   const noise = (x: number, y: number, cell: number, seed: number): number => {
