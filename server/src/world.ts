@@ -143,6 +143,28 @@ export class World {
     this.landCache[ci] = -1;
   }
 
+  /** Put chunk (cx, cy) back to its untouched landscape (from `pristine`), tile by tile so the change is saved and
+   *  broadcast like any edit, and remove the custom buildings on it (admin: reset a city). Returns the tiles changed. */
+  restoreChunk(cx: number, cy: number): number {
+    const gone = new Set<ReturnType<Buildings['at']>>();
+    for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) gone.add(this.buildings.at(x, y));
+    for (const b of gone) if (b) this.buildings.remove(b);
+    const view = this.pristine.get(this.ci(cx, cy));
+    if (!view) return 0; // never built on
+    let n = 0;
+    for (let dy = 0; dy < CHUNK; dy++)
+      for (let dx = 0; dx < CHUNK; dx++) {
+        const x = cx * CHUNK + dx,
+          y = cy * CHUNK + dy,
+          v = view[dy * CHUNK + dx];
+        if (this.get(x, y) !== v) {
+          this.set(x, y, v);
+          n++;
+        }
+      }
+    return n;
+  }
+
   /**
    * Put every chunk that was built on back as boot left it (from `pristine`) and forget all edits: no custom
    * buildings, nothing dirty or pending (devReset; the generated landscape is kept, so this takes milliseconds).

@@ -5,6 +5,8 @@
 //
 // Announcements: POST /admin/announce {msg, minutes?, level?}, POST /admin/clear, GET /admin/status.
 // Grants: POST /admin/grant {name | id (prefix), amount}: add cash to one city, live (no restart).
+// Reset a city: POST /admin/reset-city {name | id (prefix) | city}: its plots back to the untouched landscape and
+// released (graffiti and the like); the mayor starts over as after abandoning, kept off those plots for a while.
 // World reset (notify.ts): GET /admin/notify (sign-ups), POST /admin/reset-at {at: ISO date | epoch ms | null},
 // POST /admin/notify-reset {again?}: send the "new world is open" notification to everyone who signed up.
 // GET /admin/settings, POST /admin/settings {name: value}: server settings (settings.ts), kept across restarts.
@@ -27,6 +29,8 @@ export interface Announcement {
   until: number;
 }
 export type GrantResult = { ok: true; id: string; name: string; cityName: string; funds: number } | { ok: false; error: string };
+export type ResetCityResult = { ok: true; id: string; name: string; cityName: string; plots: number; tiles: number } | { ok: false; error: string };
+export type Who = { id?: string; name?: string; city?: string };
 
 export class Admin {
   version = '';
@@ -43,6 +47,7 @@ export class Admin {
     private readonly notify: Notify | null = null,
     private readonly players: (() => Players) | null = null,
     private readonly onSettings: () => void = () => {},
+    private readonly onResetCity: (who: Who) => ResetCityResult = () => ({ ok: false, error: 'resets not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -280,6 +285,32 @@ export class Admin {
         }
         const r = this.onGrant(who, amount);
         if (r.ok) log(`admin: granted $${amount} to ${r.name} (${r.id.slice(0, 8)}, ${r.cityName || 'no city'}); funds now $${r.funds}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/reset-city') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { id?: unknown; name?: unknown; city?: unknown };
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+        const who: Who = { id: str(j.id), name: str(j.name), city: str(j.city) };
+        if (!who.id && !who.name && !who.city) {
+          reply(400, { error: 'name, id or city required' });
+          return;
+        }
+        const r = this.onResetCity(who);
+        if (r.ok) log(`admin: reset ${r.cityName || 'the city'} of ${r.name} (${r.id.slice(0, 8)}): ${r.plots} plot(s), ${r.tiles} tile(s) restored`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

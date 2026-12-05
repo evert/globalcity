@@ -25,6 +25,7 @@ import {
   type TechDef,
   FUNDING_LEVELS,
   chunkOf,
+  parseChunkKey,
   CHUNK,
   MAX_SUBSCRIBED_CHUNKS,
   TOOLS,
@@ -78,7 +79,7 @@ import { Sim, milestoneNews, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
 import { log, warn } from './util.ts';
-import { Admin, type Announcement, type GrantResult } from './admin.ts';
+import { Admin, type Announcement, type GrantResult, type ResetCityResult, type Who } from './admin.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig, canPlay } from './config.ts';
@@ -276,6 +277,7 @@ export class Net {
         () => this.players,
         // a setting changed: the clients show idle and abandoned cities only while releases are on
         () => this.everyNet((n) => n.broadcast({ t: 'settings', releaseIdleCities: settings.releaseIdleCities })),
+        (who) => this.adminResetCity(who),
       );
     this.notify = opts.notify ?? null;
     this.history = opts.history ?? null;
@@ -375,16 +377,24 @@ export class Net {
     this.httpServer?.close();
   }
 
-  /** Admin cash grant (from the admin API): one player by id prefix (6+ chars) or exact mayor name. */
-  private adminGrant(who: { id?: string; name?: string }, amount: number): GrantResult {
+  /** The one player an admin request means: by id prefix (6+ chars), exact mayor name or exact city name. */
+  private adminPlayer(who: Who): PlayerRecord | string {
     const all = [...this.players.players.values()];
+    const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
     const matches = who.id
       ? who.id.length >= 6
         ? all.filter((p) => p.id.startsWith(who.id!))
         : []
-      : all.filter((p) => p.name.toLowerCase() === who.name!.trim().toLowerCase());
-    if (matches.length !== 1) return { ok: false, error: `expected exactly one player, found ${matches.length}` };
-    const p = matches[0];
+      : who.name
+        ? all.filter((p) => same(p.name, who.name!))
+        : all.filter((p) => !p.monument && !!p.cityName && same(p.cityName, who.city!));
+    return matches.length === 1 ? matches[0] : `expected exactly one player, found ${matches.length}`;
+  }
+
+  /** Admin cash grant (from the admin API): one player by id prefix (6+ chars) or exact mayor name. */
+  private adminGrant(who: { id?: string; name?: string }, amount: number): GrantResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
     earn(p, 'gifts', amount);
     this.players.dirty = true;
     for (const c of this.clients) {
@@ -393,6 +403,33 @@ export class Net {
       this.sendStatsIfChanged(c);
     }
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, funds: p.funds };
+  }
+
+  /** Admin city reset (graffiti and the like): every plot of the city back to its untouched landscape, its buildings
+   *  gone, the plots released; the mayor starts over as after abandoning (kept off those plots for a while). */
+  private adminResetCity(who: Who): ResetCityResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    if (p.monument) return { ok: false, error: 'that is a monument' };
+    if (p.chunks.length === 0) return { ok: false, error: `${p.name} has no city` };
+    const city = p.cityName;
+    let tiles = 0;
+    for (const key of p.chunks) {
+      const { cx, cy } = parseChunkKey(key);
+      tiles += this.world.restoreChunk(cx, cy);
+    }
+    const released = this.players.abandon(p);
+    this.sim.clearReleased(released);
+    for (const u of released) this.broadcast({ t: 'unclaim', cx: u.cx, cy: u.cy });
+    for (const c of this.clients) {
+      if (c.player !== p) continue;
+      this.send(c, this.welcomeMsg(p));
+      this.sendDisasters(c);
+      this.send(c, this.leaderboard.messageFor(p));
+      c.lastStatsJson = JSON.stringify(p.stats);
+      this.toast(c, `The GlobalCity team cleared ${city || 'your city'}. Claim a plot anywhere to start again.`, 'info');
+    }
+    return { ok: true, id: p.id, name: p.name, cityName: city, plots: released.length, tiles };
   }
 
   /** Test servers (DISASTER_TRIGGER=1): a player starts a disaster now, in the city owning chunk cx,cy or in a
