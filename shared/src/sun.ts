@@ -43,6 +43,15 @@ export function lunarSubsolarPoint(ms: number): { lat: number; lon: number } {
  * with the largest periodic terms (Meeus, ch. 47; about half a degree), turned to the equator and the Earth's turn.
  */
 export function sublunarPoint(ms: number): { lat: number; lon: number } {
+  const m = moonEquatorial(ms);
+  return { lat: m.dec, lon: ((((m.ra - gmstDeg(ms)) % 360) + 540) % 360) - 180 };
+}
+
+/** Greenwich mean sidereal time at `ms`, degrees: how far the Earth has turned under the stars. */
+export const gmstDeg = (ms: number): number => 280.46061837 + 360.98564736629 * (ms / 86_400_000 + 2440587.5 - 2451545.0);
+
+/** The Moon's place in the sky seen from the Earth's centre (right ascension and declination, degrees, of date). */
+export function moonEquatorial(ms: number): { ra: number; dec: number } {
   const d = ms / 86_400_000 + 2440587.5 - 2451545.0; // days since J2000.0
   const Lp = 218.3165 + 13.17639648 * d, // mean longitude
     D = (297.8502 + 12.19074912 * d) * RAD, // mean elongation
@@ -54,8 +63,40 @@ export function sublunarPoint(ms: number): { lat: number; lon: number } {
   const e = (23.439 - 0.00000036 * d) * RAD;
   const dec = Math.asin(Math.sin(beta) * Math.cos(e) + Math.cos(beta) * Math.sin(e) * Math.sin(lambda));
   const ra = Math.atan2(Math.sin(lambda) * Math.cos(e) - Math.tan(beta) * Math.sin(e), Math.cos(lambda)) / RAD;
-  const gmst = 280.46061837 + 360.98564736629 * d;
-  return { lat: dec / RAD, lon: ((((ra - gmst) % 360) + 540) % 360) - 180 };
+  return { ra, dec: dec / RAD };
+}
+
+/** A direction in the sky (right ascension and declination, degrees) as a unit vector: the same axes as a place on
+ *  a world (x towards longitude 90, y north, z longitude 0), with right ascension for longitude. */
+export function skyUnit(ra: number, dec: number): [number, number, number] {
+  const a = ra * RAD,
+    d = dec * RAD;
+  return [Math.cos(d) * Math.sin(a), Math.sin(d), Math.cos(d) * Math.cos(a)];
+}
+
+/**
+ * The sky as it stands over a world at `ms`: a 3x3 matrix (rows) that turns a sky direction (skyUnit) into that
+ * world's own axes, so the stars can be drawn behind its globe. The Earth turns under the stars by its sidereal
+ * time. The Moon keeps its near side (longitude 0) towards the Earth, its north towards the ecliptic's (within a
+ * degree and a half).
+ */
+export function skyFrame(world: WorldId, ms: number): number[] {
+  if (world !== 'moon') {
+    const t = gmstDeg(ms) * RAD,
+      c = Math.cos(t),
+      s = Math.sin(t);
+    // longitude = right ascension - sidereal time: a turn about the north axis
+    return [c, 0, -s, 0, 1, 0, s, 0, c];
+  }
+  const m = moonEquatorial(ms);
+  const z = skyUnit(m.ra + 180, -m.dec); // from the Moon towards the Earth
+  const np = skyUnit(270, 66.56); // the ecliptic's north pole
+  const k = np[0] * z[0] + np[1] * z[1] + np[2] * z[2];
+  let y = [np[0] - k * z[0], np[1] - k * z[1], np[2] - k * z[2]];
+  const n = Math.hypot(y[0], y[1], y[2]);
+  y = [y[0] / n, y[1] / n, y[2] / n];
+  const x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
+  return [...x, ...y, ...z];
 }
 
 /** Where the sun is overhead on a world at time `ms`. */

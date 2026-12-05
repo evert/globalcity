@@ -10,7 +10,8 @@
     "stats": "tsx src/stats.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "gen:moon": "tsx src/gen-moon.ts"
+    "gen:moon": "tsx src/gen-moon.ts",
+    "gen:stars": "tsx src/gen-stars.ts"
   },
   "dependencies": {
     "@globalcity/shared": "*"

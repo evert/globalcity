@@ -5,7 +5,8 @@
 // show as dots with their names where they look or point (on the side facing us), and while it is open it is what
 // we report as our own view (viewReport).
 // One full-screen quad: each pixel works out where its ray meets the sphere, so there is no mesh to build.
-import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPointOn, sublunarPoint, type WorldId } from '@globalcity/shared';
+import { WORLD_H, WORLD_W, TILE_PX, mapLevels, subsolarPointOn, sublunarPoint, skyFrame, skyUnit, type WorldId } from '@globalcity/shared';
+import { versioned } from './assets.ts';
 import { MapTileLayer } from './maptiles.ts';
 import { sunNow } from './night.ts';
 import type { WeatherLayer } from './weather.ts';
@@ -35,6 +36,27 @@ const unitOf = (p: { lat: number; lon: number }): [number, number, number] => {
     lo = (p.lon * Math.PI) / 180;
   return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
 };
+/** A star's colour from its B-V colour index: blue-white hot stars to orange-red cool ones. */
+function starRgb(bv: number): [number, number, number] {
+  const stops: [number, [number, number, number]][] = [
+    [-0.4, [155, 176, 255]],
+    [0, [202, 216, 255]],
+    [0.4, [248, 247, 255]],
+    [0.8, [255, 236, 200]],
+    [1.2, [255, 210, 150]],
+    [2, [255, 170, 100]],
+  ];
+  if (bv <= stops[0][0]) return stops[0][1];
+  for (let k = 1; k < stops.length; k++) {
+    const [b1, c1] = stops[k],
+      [b0, c0] = stops[k - 1];
+    if (bv <= b1) {
+      const t = (bv - b0) / (b1 - b0);
+      return [0, 1, 2].map((j) => Math.round(c0[j] + (c1[j] - c0[j]) * t)) as [number, number, number];
+    }
+  }
+  return stops[stops.length - 1][1];
+}
 /** Turning by itself (spin): one turn in this many seconds, west to east like the Earth. */
 const SPIN_SECONDS = 150;
 
@@ -113,6 +135,9 @@ export class GlobeView {
   /** the other world's whole map (its top level image), to draw it with */
   private bodyTex: { w: number; h: number; px: Uint8ClampedArray } | null = null;
   private bodyTexAsked = false;
+  /** the stars (assets/stars.json, tools/src/gen-stars.ts): unit vectors in the sky (skyUnit), and how each is drawn */
+  private stars: { dir: Float32Array; r: Float32Array; colour: string[] } | null = null;
+  private starsAsked = false;
   private readonly bodyCanvas = document.createElement('canvas');
   /** other players (set by main.ts) */
   presence: PresenceTracker | null = null;
@@ -450,6 +475,36 @@ export class GlobeView {
         y = h / 2 - (f * uy) / -uz;
       return x < -50 || y < -50 || x > w + 50 || y > h + 50 ? null : { x, y, dist };
     };
+    // the stars, where they stand over this world now (its sidereal turn; the Moon's frame on the Moon)
+    if (!this.starsAsked) this.loadStars();
+    const st = this.stars;
+    if (st) {
+      const M = skyFrame(PAGE_WORLD, now);
+      for (let i = 0, n = st.r.length; i < n; i++) {
+        const ex = st.dir[i * 3],
+          ey = st.dir[i * 3 + 1],
+          ez = st.dir[i * 3 + 2];
+        const v = this.toView([M[0] * ex + M[1] * ey + M[2] * ez, M[3] * ex + M[4] * ey + M[5] * ez, M[6] * ex + M[7] * ey + M[8] * ez]);
+        const p = place([v[0] * 1e9, v[1] * 1e9, v[2] * 1e9]);
+        if (!p) continue;
+        const r = st.r[i] * dpr;
+        g.fillStyle = st.colour[i];
+        if (r < 1.2) g.fillRect(p.x * dpr - r, p.y * dpr - r, r * 2, r * 2);
+        else {
+          if (st.r[i] > 1.6) {
+            // the brightest: a soft halo, so the constellations stand out
+            g.globalAlpha = 0.18;
+            g.beginPath();
+            g.arc(p.x * dpr, p.y * dpr, r * 2.6, 0, Math.PI * 2);
+            g.fill();
+            g.globalAlpha = 1;
+          }
+          g.beginPath();
+          g.arc(p.x * dpr, p.y * dpr, r, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
     // the sun: a white-hot disc in a wide glow
     const sp = place(sunV.map((v) => v * 1e9));
     if (sp) {
@@ -520,6 +575,30 @@ export class GlobeView {
     }
     g.drawImage(bc, x, y);
     this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
+  }
+
+  /** The star catalogue, once: a direction, a size and a colour for each star (brighter: bigger and whiter-hot). */
+  private loadStars(): void {
+    this.starsAsked = true;
+    void fetch(versioned('/assets/stars.json'))
+      .then((r) => r.json() as Promise<{ stars: [number, number, number, number | null][] }>)
+      .then(({ stars }) => {
+        const n = stars.length,
+          dir = new Float32Array(n * 3),
+          r = new Float32Array(n),
+          colour: string[] = [];
+        stars.forEach(([ra, dec, mag, bv], i) => {
+          dir.set(skyUnit(ra, dec), i * 3);
+          r[i] = Math.max(0.5, Math.min(2.8, 0.5 + (6 - mag) * 0.33)); // (radius, CSS px: magnitude 6 to Sirius)
+          const a = Math.max(0.3, Math.min(1, 0.3 + (6 - mag) * 0.14));
+          colour.push(`rgba(${starRgb(bv ?? 0.6).join(',')},${a.toFixed(2)})`);
+        });
+        this.stars = { dir, r, colour };
+        this.invalidate();
+      })
+      .catch(() => {
+        /* no stars: the sky stays dark */
+      });
   }
 
   /** The other world's whole map (its top level image, /map/<world>/top.png), once, to draw it in the sky. */

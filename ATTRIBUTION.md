@@ -67,6 +67,10 @@ The Moon world (`tools/src/gen-moon.ts`, data/world-moon) is made from public-do
 - Albedo: Clementine UVVIS 750 nm Global Mosaic 118 m v2, USGS Astrogeology Science Center / NASA. https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_global_mosaic_118m. The dark maria and bright highlands.
 - Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on the Moon are named after craters, maria and landing sites.
 
+## Stars
+
+The stars behind the globe (`tools/src/gen-stars.ts`, `client/public/assets/stars.json`) are those of the Yale Bright Star Catalogue to magnitude 6: Hoffleit, D., Warren Jr., W.H., The Bright Star Catalogue, 5th Revised Ed. (Yale University Observatory, 1991), via the Harvard-Smithsonian Center for Astrophysics, http://tdc-www.harvard.edu/catalogs/bsc5.html (CDS catalogue V/50).
+
 ## Weather
 
 - Clouds, rain and snow come from the NOAA Global Forecast System (GFS, 0.25 degree), National Centers for Environmental Prediction, fetched each hour from the NOAA Open Data Dissemination program on AWS (https://registry.opendata.aws/noaa-gfs-bdp-pds/). US government work, public domain.
