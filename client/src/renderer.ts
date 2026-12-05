@@ -56,6 +56,7 @@ import { TileMap, DIRTY_ALL } from './map.ts';
 import type { AppState, ClaimIdle } from './state.ts';
 import { claimIdleState, claimLabel, claimShortLabel } from './state.ts';
 import { Emitter } from './emitter.ts';
+import { onReducedMotionChange, reducedMotion } from './motion.ts';
 import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts';
 import type { SpriteEngine } from './sprites.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
@@ -339,6 +340,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.nightLights = null;
     }
     this.customs.onChange = () => this.invalidate();
+    onReducedMotionChange(() => this.invalidate());
     // day and night move with the real sun: check once a minute and redraw when the shade changed
     if (this.animated)
       setInterval(() => {
@@ -644,8 +646,9 @@ export class Renderer extends Emitter<RendererEvents> {
     return { x: e.from.x + (e.d.x - e.from.x) * k, y: e.from.y + (e.d.y - e.from.y) * k };
   }
 
-  /** A quake in view shakes the picture. */
+  /** A quake in view shakes the picture (not with reduced motion). */
   private quakeShake(): { x: number; y: number } {
+    if (reducedMotion()) return { x: 0, y: 0 };
     const v = this.viewRect(),
       now = Date.now();
     for (const { d } of this.disasters) {
@@ -665,6 +668,8 @@ export class Renderer extends Emitter<RendererEvents> {
       W = this.canvas.width,
       H = this.canvas.height;
     let animate = false;
+    // with reduced motion: a still picture (the rings don't pulse, the snow and rain don't fall)
+    const still = reducedMotion();
     for (const e of this.disasters) {
       const p = this.disasterPos(e, now),
         x = this.dx(p.x),
@@ -673,7 +678,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (!tile) {
         if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
         // a pulsing ring and the disaster's emoji
-        const r = (8 + 3 * Math.sin(now / 250)) * d;
+        const r = (8 + (still ? 0 : 3 * Math.sin(now / 250))) * d;
         g.strokeStyle = 'rgba(255,80,40,0.9)';
         g.lineWidth = Math.max(1, 2 * d);
         g.beginPath();
@@ -683,7 +688,7 @@ export class Renderer extends Emitter<RendererEvents> {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(DISASTERS[kind].emoji, x, y - r - 8 * d);
-        animate = true;
+        if (!still) animate = true;
         continue;
       }
       const tp = this.tilePx() * d;
@@ -714,8 +719,10 @@ export class Renderer extends Emitter<RendererEvents> {
         g.strokeStyle = 'rgba(190,215,255,0.7)';
         g.lineWidth = Math.max(1, d);
         const n = 1100,
-          t = now / 1000,
+          t = still ? 0 : now / 1000,
           flake = Math.max(2, Math.round(tp / 5));
+        // one path for all the streaks, stroked once (one colour)
+        if (!snow) g.beginPath();
         for (let i = 0; i < n; i++) {
           const fx = hash01(i * 2 + 1),
             fy = hash01(i * 2 + 2); // independent positions, no stripes
@@ -723,14 +730,13 @@ export class Renderer extends Emitter<RendererEvents> {
           const py = y - span + ((fy * 2 * span + t * (snow ? 60 : 420) * d) % (2 * span));
           if (snow) g.fillRect(px, py, flake, flake);
           else {
-            g.beginPath();
             g.moveTo(px, py);
             g.lineTo(px - 3 * d, py + 9 * d);
-            g.stroke();
           }
         }
+        if (!snow) g.stroke();
         g.restore();
-        animate = true;
+        if (!still) animate = true;
       }
     }
     if (animate && this.animated && !this.disasterTimer)
