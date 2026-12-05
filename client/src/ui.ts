@@ -3196,14 +3196,14 @@ export class UI {
     ];
   }
 
-  /** The Moon's surface at a tile right now: lunar day or night, how high the sun is, the ground's temperature, and
+  /** The Moon's surface at a tile right now: lunar day or night, the ground's temperature, and
    *  how long until the sun rises or sets (lunarSurface: a model after the LRO Diviner measurements). */
   private moonSurfaceRow(x: number, y: number): HTMLElement[] {
     const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
     const m = lunarSurface(lat, lon, sunNow());
     const c = Math.round(m.tempC);
     const days = m.daysToChange < 1 ? `${Math.max(1, Math.round(m.daysToChange * 24))} hours` : `${Math.round(m.daysToChange)} days`;
-    const text = m.sunUp ? `☀ Lunar day, sun ${Math.round(m.sun)}° up, ${c} °C` : `🌑 Lunar night, ${c} °C`;
+    const text = m.sunUp ? `☀ Lunar day, ${c} °C` : `🌑 Lunar night, ${c} °C`;
     return [
       el('div', { class: 'qrow', text, title: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)' }),
       el('div', { class: 'qrow muted', text: `${m.sunUp ? 'Sunset' : 'Sunrise'} in ${days} (a lunar day is 29.5 Earth days)` }),
