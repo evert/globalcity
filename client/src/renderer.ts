@@ -361,12 +361,14 @@ export class Renderer extends Emitter<RendererEvents> {
     });
     state.on('claims', () => {
       this.claimsVersion++;
+      this.overlay.claimsChanged();
       this.invalidate();
     });
     state.on('stats', () => this.invalidate());
     state.on('tool', () => this.invalidate());
     state.on('me', () => {
       this.chunkCanvases.clear();
+      this.overlay.invalidate(); // (which plots are your own)
       this.claimsVersion++;
       this.invalidate();
     });
