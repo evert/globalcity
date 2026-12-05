@@ -42,12 +42,12 @@ import {
   configureWorld,
   BUDGET_YEARS_SENT,
 } from '@globalcity/shared';
-import { bootWorld, BASE_VERSION } from './world.ts';
+import { bootWorld, BASE_VERSION, type World } from './world.ts';
 import { Players, seasonMonth } from './players.ts';
 import { Places } from './places.ts';
 import { Persist } from './persist.ts';
 import { Sim, type SimOptions } from './sim.ts';
-import { Net, type ViewWorld } from './net.ts';
+import { Net } from './net.ts';
 import { MapTiles } from './maptiles.ts';
 import { Elevation } from './elevation.ts';
 import fs from 'node:fs';
@@ -108,28 +108,6 @@ if (world.loadIce(path.join(worldDir, 'ice.bin'))) {
 const mapWorldId = (): string =>
   (worldInfo.generatedAt !== undefined ? String(worldInfo.generatedAt) : 'fallback') + (world.iceMonths ? `|ice${world.iceMonth + 1}` : '');
 const mapTiles = timed('Map tiles', () => new MapTiles(world, mapWorldId()));
-// the other worlds, to look at: the Moon (its own size and landscape, its own map; no mayors or simulation yet)
-const views: ViewWorld[] = [];
-{
-  const dir = path.resolve(root, process.env.MOON_DIR || 'data/world-moon');
-  const info = ((): { w?: unknown; h?: unknown; version?: unknown; generatedAt?: unknown } => {
-    try {
-      return JSON.parse(fs.readFileSync(path.join(dir, 'base.json'), 'utf8'));
-    } catch {
-      return {};
-    }
-  })();
-  if (typeof info.w === 'number' && typeof info.h === 'number' && fs.existsSync(path.join(dir, 'base.bin'))) {
-    const size = { w: info.w, h: info.h };
-    const moon = timed('The Moon', () => bootWorld(path.join(dir, 'base.bin'), BASE_VERSION, size));
-    // its edits live in the same save (save/moon); visitors build on it only with MOON_BUILD (config.ts, a dev feature)
-    const edits = persist.addWorld(moon, path.join(saveDir, 'moon')); // (save/<world id>)
-    views.push({ id: 'moon', world: moon, mapTiles: new MapTiles(moon, `moon|${String(info.generatedAt ?? '')}`) });
-    log(
-      `  Moon       ${size.w} x ${size.h} tiles (${path.relative(root, dir)}), ${edits} edited chunk(s), ${config.moonBuild ? 'anyone may build (MOON_BUILD)' : 'to look at'}`,
-    );
-  } else log(`No Moon (${path.relative(root, dir)}: run \`npm run gen:moon -w tools\`)`);
-}
 // which disasters can strike where (a byte per chunk) and the elevation of every tile, from the world generator
 const hazards = (() => {
   const f = path.join(worldDir, 'hazards.bin');
@@ -158,16 +136,76 @@ let sim = new Sim(world, players, simOptions);
 simOptions.shippingWater = sim.shipping.water;
 const notify = new Notify(path.resolve(root, process.env.NOTIFY_DB || path.join(path.dirname(saveDir), 'notify.db')), devHooks);
 notify.identify = (id, token) => players.verify(id, token)?.id ?? null; // `players` as it is then (devReset replaces it)
+// the Moon (MOON_DIR): a game of its own in this process, from the same save (save/moon): its own landscape, mayors,
+// simulation and map. Played only while MOON_BUILD allows (config.ts, a dev feature); otherwise only looked at.
+const moon = bootMoon();
 const net = new Net(world, players, sim, clientDist, root, {
   devHooks,
   dataDir: saveDir,
   mapTiles,
-  views,
+  views: moon ? [{ id: 'moon', world: moon.world, mapTiles: moon.mapTiles }] : [],
   notify,
   weather,
   history,
   devReset: devHooks ? devReset : undefined,
 });
+if (moon) {
+  net.addGame('moon', moon.net);
+  moon.net.start();
+}
+
+/** The Moon's game, or null without one (no MOON_DIR world). */
+function bootMoon(): {
+  world: World;
+  players: Players;
+  persist: Persist;
+  sim: Sim;
+  net: Net;
+  mapTiles: MapTiles;
+  history: History;
+  simOptions: SimOptions;
+  places: Places;
+} | null {
+  const dir = path.resolve(root, process.env.MOON_DIR || 'data/world-moon');
+  const info = ((): { w?: unknown; h?: unknown; generatedAt?: unknown } => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, 'base.json'), 'utf8'));
+    } catch {
+      return {};
+    }
+  })();
+  if (typeof info.w !== 'number' || typeof info.h !== 'number' || !fs.existsSync(path.join(dir, 'base.bin'))) {
+    log(`No Moon (${path.relative(root, dir)}: run \`npm run gen:moon -w tools\`)`);
+    return null;
+  }
+  const t = performance.now();
+  const w = bootWorld(path.join(dir, 'base.bin'), BASE_VERSION, { w: info.w, h: info.h });
+  const save = path.join(saveDir, 'moon');
+  fs.mkdirSync(save, { recursive: true });
+  const places = new Places();
+  places.load(path.join(dir, 'places.json'));
+  const players = new Players(w, places);
+  const persist = new Persist(w, players, save);
+  persist.loadState();
+  const chunks = persist.loadChunks();
+  const mapTiles = new MapTiles(w, `moon|${String(info.generatedAt ?? '')}`);
+  const hz = path.join(dir, 'hazards.bin');
+  const history = new History(path.join(save, 'history.db'));
+  const simOptions: SimOptions = {
+    randomFires: !devHooks,
+    hazards: fs.existsSync(hz) ? new Uint8Array(fs.readFileSync(hz)) : undefined,
+    elevation: new Elevation(path.join(dir, 'elevation.bin'), w.W, w.H),
+    history,
+  };
+  const sim = new Sim(w, players, simOptions);
+  simOptions.shippingWater = sim.shipping.water;
+  const net = new Net(w, players, sim, clientDist, root, { devHooks, dataDir: save, mapTiles, history, worldId: 'moon' });
+  persist.start();
+  log(
+    `  Moon       ${w.W} x ${w.H} tiles (${path.relative(root, dir)}), ${players.players.size} mayor(s), ${chunks} saved chunk(s), ${config.moonBuild ? 'played (MOON_BUILD)' : 'to look at'} (${(performance.now() - t).toFixed(0)} ms)`,
+  );
+  return { world: w, players, persist, sim, net, mapTiles, history, simOptions, places };
+}
 
 /**
  * devReset (DEV_HOOKS only, for the tests): everything back to how this server booted on an empty save, keeping
@@ -181,9 +219,17 @@ function devReset(): { players: Players; sim: Sim } | string {
   persist.stop();
   const chunks = world.resetToBoot();
   persist.wipe();
-  for (const v of views) {
-    v.world.resetToBoot(); // (the other worlds too: their edits gone, their save with them)
-    fs.rmSync(path.join(saveDir, v.id), { recursive: true, force: true });
+  if (moon) {
+    // the Moon's game too: its edits, mayors and save gone
+    moon.persist.stop();
+    moon.world.resetToBoot();
+    moon.persist.wipe();
+    moon.history.clear();
+    moon.players = new Players(moon.world, moon.places);
+    moon.persist = new Persist(moon.world, moon.players, path.join(saveDir, 'moon'));
+    moon.sim = new Sim(moon.world, moon.players, moon.simOptions);
+    moon.net.resetGame(moon.players, moon.sim);
+    moon.persist.start();
   }
   resetConfig();
   weather.override = null;
@@ -191,7 +237,6 @@ function devReset(): { players: Players; sim: Sim } | string {
   history.clear();
   players = new Players(world, places);
   persist = new Persist(world, players, saveDir);
-  for (const v of views) persist.addWorld(v.world, path.join(saveDir, v.id));
   sim = new Sim(world, players, simOptions);
   persist.start();
   log(`devReset: ${chunks} chunk(s) restored`);
@@ -215,6 +260,7 @@ const tickTimer = setInterval(() => {
   const t = performance.now();
   const result = sim.tick();
   net.afterTick(result);
+  if (moon) moon.net.afterTick(moon.sim.tick());
   if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
   const dt = performance.now() - t;
   if (dt > tickMs / 2) warn(`Slow tick #${sim.tickCount}: ${dt.toFixed(0)} ms`);
@@ -225,11 +271,14 @@ const tickTimer = setInterval(() => {
     tickSum = tickMax = tickN = 0;
   }
 }, tickMs);
-const flushTimer = setInterval(() => net.flushTiles(), TILE_FLUSH_MS);
+const flushTimer = setInterval(() => {
+  net.flushTiles();
+  moon?.net.flushTiles();
+}, TILE_FLUSH_MS);
 // oxlint-disable-next-line no-unused-vars -- never cleared in shutdown(), unlike the other timers (left as is in the oxc PR)
 const mapTimer = setInterval(() => {
   mapTiles.refresh();
-  for (const v of views) v.mapTiles.refresh();
+  moon?.mapTiles.refresh();
 }, MAP_REFRESH_MS);
 
 /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
@@ -250,13 +299,19 @@ function shutdown(signal: string): void {
   clearInterval(tickTimer);
   clearInterval(flushTimer);
   persist.stop();
+  moon?.persist.stop();
   try {
     const r = persist.flush();
     log(`Saved ${r.chunks} chunk(s)${r.state ? ' and state.json' : ''}`);
+    if (moon) {
+      const m = moon.persist.flush();
+      log(`Saved the Moon: ${m.chunks} chunk(s)${m.state ? ' and state.json' : ''}`);
+    }
   } catch (e) {
     warn('Final save failed:', e);
   }
   net.close();
+  moon?.net.close();
   setTimeout(() => process.exit(0), 200).unref();
 }
 process.on('SIGINT', () => shutdown('SIGINT'));

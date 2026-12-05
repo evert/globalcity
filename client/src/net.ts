@@ -10,7 +10,8 @@ export interface Identity {
   name?: string;
 }
 
-const ID_KEY = 'globalcity.identity';
+// one mayor per world (worlds.ts): the Earth's under the old key, another world's under its own
+const ID_KEY = PAGE_WORLD === 'earth' ? 'globalcity.identity' : `globalcity.identity.${PAGE_WORLD}`;
 const PING_MS = 20_000;
 
 export type NetEvents = {

@@ -852,7 +852,7 @@ a {
   display: none;
 }
 /* another world's page, only to look at (UI.enterVisitorMode): no tools, claims, city or player panels */
-.visitor:not(.can-build) #toolbar,
+.visitor #toolbar,
 .visitor #rci,
 .visitor #claimBtn,
 .visitor #findBtn,

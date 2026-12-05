@@ -12,8 +12,8 @@
 //   ROUTE_CHECK            on unless "0": zones need a route to grow (sim.ts routeAccess): a road or rail touching them, and jobs
 //                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
-//   MOON_BUILD             "1": anyone looking at the Moon may build on it, anywhere and free (a dev feature; never in
-//                          production)
+//   MOON_BUILD             "1": the Moon is played, a game of its own beside the Earth's (its own mayors, simulation and
+//                          save, DATA_DIR/moon); a dev feature, never in production. Otherwise it is only looked at
 import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH } from '@globalcity/shared';
 
 export interface Config {

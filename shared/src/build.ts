@@ -157,20 +157,6 @@ export interface BuildPlayer {
   readonly bikeSet?: RoadSet;
 }
 
-/** A builder who may build anything anywhere, free (a dev feature: building on the Moon, which has no mayors yet):
- *  every plot theirs, every milestone and technology unlocked, no limits per city. */
-export const BUILDER: BuildPlayer = {
-  funds: Number.MAX_SAFE_INTEGER,
-  ownsChunk: () => true,
-  unlocked: () => [...Object.keys(MILESTONE_BUILDINGS), 'grandcentral', 'science'],
-  inSeason: () => true,
-  railLinked: true,
-  countMilestone: () => 0,
-  countCustom: () => 0,
-  sciencePool: Infinity,
-  bikeSet: 1,
-};
-
 /** Random integer 0..n inclusive (rubble variants, fountains). */
 export type BuildRng = (n: number) => number;
 export const mathRandInt: BuildRng = (n) => Math.floor(Math.random() * (n + 1));

@@ -12,7 +12,6 @@ import {
   countMilestoneIn,
   chunkKey,
   baseIsFrozen,
-  BUILDER,
   mathRandInt,
   type BuildBuilding,
   type BuildPlayer,
@@ -197,12 +196,8 @@ export class Predictor {
     if (!this.timer) this.timer = setInterval(() => this.expire(), 1000);
   }
 
-  /** a builder on another world (the welcome's canBuild): anything, anywhere, free (BUILDER) */
-  builder = false;
-
   /** Me as the build rules see me. Funds leave out what the builds still in flight will cost. */
   private player(world: ScratchWorld): BuildPlayer {
-    if (this.builder) return BUILDER;
     const { state } = this;
     const inFlight = this.pending.reduce((s, e) => s + e.cost, 0);
     const unlocked = state.stats?.unlocked ?? [];

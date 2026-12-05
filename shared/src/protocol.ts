@@ -307,8 +307,6 @@ export type ServerMsg =
       world: { w: number; h: number; chunk: number; id?: WorldId };
       /** this world can only be looked at: the player is a visitor, with no mayor or city here */
       visitor?: true;
-      /** ... but may build on it anyway, anywhere and free (a dev feature: MOON_BUILD on the server) */
-      canBuild?: true;
       claims: ClaimInfo[];
       online: number;
       time: GameTime;

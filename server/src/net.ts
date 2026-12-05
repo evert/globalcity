@@ -17,8 +17,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
-  applyBuildRules,
-  BUILDER,
   isWorldId,
   type WorldId,
   SCIENCE_TOP,
@@ -79,7 +77,7 @@ import {
 import { Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
-import { randInt, log } from './util.ts';
+import { log } from './util.ts';
 import { Admin, type Announcement, type GrantResult } from './admin.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
@@ -133,8 +131,6 @@ export interface ViewWorld {
   world: World;
   mapTiles: MapTiles;
 }
-/** Visitors may build on another world, anywhere and free (BUILDER; a dev feature: MOON_BUILD, config.ts). */
-const buildable = (_v: ViewWorld): boolean => config.moonBuild;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -165,6 +161,8 @@ export interface NetOptions {
   mapTiles?: MapTiles;
   /** the other worlds, to look at (/map/<id>/..., and sockets whose hello names them) */
   views?: ViewWorld[];
+  /** which world this is (absent: the Earth); another world's Net takes the sockets the Earth's hands it (adopt) */
+  worldId?: WorldId;
   /** world reset time and notification sign-ups (/api/world-reset, /api/notify) */
   notify?: Notify;
   /** real weather (/api/weather) */
@@ -197,6 +195,9 @@ export class Net {
   private readonly devHooks: boolean;
   private readonly mapTiles: MapTiles | null;
   private readonly views = new Map<WorldId, ViewWorld>();
+  /** the other worlds' games: a hello to one of them (while they may be played, MOON_BUILD) goes to its Net */
+  private readonly games = new Map<WorldId, Net>();
+  private readonly worldId: WorldId;
   private readonly devReset: NetOptions['devReset'];
   private readonly history: History | null;
 
@@ -212,6 +213,7 @@ export class Net {
     this.devHooks = opts.devHooks ?? false;
     this.mapTiles = opts.mapTiles ?? null;
     for (const v of opts.views ?? []) this.views.set(v.id, v);
+    this.worldId = opts.worldId ?? 'earth';
     this.devReset = opts.devReset;
     world.buildings.onChange = (op, b) => this.broadcast({ t: 'building', op, b });
     this.admin = new Admin(
@@ -249,9 +251,9 @@ export class Net {
   listen(port: number, host: string): Promise<void> {
     const server = http.createServer((req, res) => this.handleHttp(req, res));
     const wss = new WebSocketServer({ server, path: '/ws' });
-    wss.on('connection', (ws, req) => this.onConnection(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT)));
+    wss.on('connection', (ws, req) => this.adopt(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT)));
     this.httpServer = server;
-    this.presenceTimer = setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
+    this.start();
     return new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, () => {
@@ -259,6 +261,32 @@ export class Net {
         resolve();
       });
     });
+  }
+
+  /** Its timers (presence), for a Net that doesn't listen itself: another world's, fed by the Earth's (adopt). */
+  start(): void {
+    this.presenceTimer ??= setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
+  }
+
+  /** Another world's game, played in the same process: hellos to it go to its Net (while MOON_BUILD allows). */
+  addGame(id: WorldId, net: Net): void {
+    this.games.set(id, net);
+  }
+
+  /**
+   * A new game for this world (a test's devReset of the server): its players and sim, a new leaderboard and stats,
+   * and every socket on it closed (their players are gone).
+   */
+  resetGame(players: Players, sim: Sim): void {
+    this.players = players;
+    this.sim = sim;
+    this.leaderboard = new Leaderboard(players);
+    this.worldStats = new WorldStatsCounter(this.world, players, sim);
+    for (const c of this.clients) {
+      c.player = null;
+      c.ws.close(4000, 'devReset');
+    }
+    this.clients.clear();
   }
 
   close(): void {
@@ -486,7 +514,8 @@ export class Net {
   // ---------------------------------------------------------------------------
   // WebSocket
   // ---------------------------------------------------------------------------
-  private onConnection(ws: WebSocket, userAgent = ''): void {
+  /** Take a socket on: one this Net accepted, or one another world's Net handed over at hello. */
+  adopt(ws: WebSocket, userAgent = ''): Client {
     const client: Client = {
       ws,
       userAgent,
@@ -527,6 +556,7 @@ export class Net {
     ws.on('error', () => {
       /* close follows */
     });
+    return client;
   }
 
   private send(client: Client, msg: ServerMsg): void {
@@ -748,16 +778,15 @@ export class Net {
     if (client.ws.readyState === WebSocket.OPEN) client.ws.send(`{"t":"stats","stats":${json}}`);
   }
 
-  private onMessage(client: Client, msg: ClientMsg): void {
+  onMessage(client: Client, msg: ClientMsg): void {
     if (msg.t === 'hello') {
       this.onHello(client, msg);
       return;
     }
     if (client.visit) {
-      // a visitor to another world watches it (and, where it is allowed, builds on it)
+      // a visitor to another world only watches it
       if (msg.t === 'ping') this.send(client, { t: 'pong' });
       else if (msg.t === 'sub') this.onSub(client, msg.chunks);
-      else if (msg.t === 'build' && buildable(client.visit)) this.onVisitBuild(client, client.visit, msg);
       return;
     }
     const p = client.player;
@@ -959,7 +988,16 @@ export class Net {
 
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
     if (client.player || client.visit) return;
-    const view = msg.world && msg.world !== 'earth' ? this.views.get(msg.world) : undefined;
+    // a hello to another world that can be played: that world's Net takes the socket over from here
+    const game = msg.world && msg.world !== this.worldId && config.moonBuild ? this.games.get(msg.world) : undefined;
+    if (game) {
+      this.clients.delete(client);
+      client.ws.removeAllListeners('message');
+      client.ws.removeAllListeners('close');
+      game.onMessage(game.adopt(client.ws, client.userAgent), msg);
+      return;
+    }
+    const view = msg.world && msg.world !== this.worldId ? this.views.get(msg.world) : undefined;
     if (view) {
       client.visit = view;
       client.clientVersion = msg.v ?? '';
@@ -1079,7 +1117,7 @@ export class Net {
       t: 'welcome',
       player: { ...this.players.publicOf(p), token: p.token },
       stats: p.stats,
-      world: { w: this.world.W, h: this.world.H, chunk: CHUNK },
+      world: { w: this.world.W, h: this.world.H, chunk: CHUNK, ...(this.worldId !== 'earth' ? { id: this.worldId } : {}) },
       claims: this.players.allClaims(),
       online: this.onlineCount(),
       time: { ...this.players.time },
@@ -1105,28 +1143,14 @@ export class Net {
     client.subs = next;
   }
 
-  /** A build on another world (where visitors may build): anything, anywhere on it, free. Its tiles go to whoever watches
-   *  that world with the next flush (flushTiles). */
-  private onVisitBuild(client: Client, v: ViewWorld, msg: Extract<ClientMsg, { t: 'build' }>): void {
-    const w = v.world;
-    // the build rules know the Earth's size: keep the biggest footprint (6 tiles) inside this world
-    const ok = msg.x >= 0 && msg.y >= 0 && msg.x + 6 <= w.W && msg.y + 6 <= w.H;
-    const r = ok ? applyBuildRules(w, BUILDER, msg.tool, msg.x, msg.y, { fill: msg.fill, variant: msg.variant }, randInt) : null;
-    if (r && !r.ok) this.toast(client, r.msg, r.kind);
-    if (msg.seq !== undefined) client.acks.push({ seq: msg.seq, ok: !!r?.ok });
-    this.scheduleFlush(); // (the tiles, and the ack after them)
-  }
-
   /** The welcome for a visitor to another world: its size, the game's time, nobody's claims, no mayor. */
   private visitorWelcome(v: ViewWorld): ServerMsg {
     return {
       t: 'welcome',
       player: { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
-      // (a builder there has every tool: BUILDER)
-      stats: buildable(v) ? { ...emptyStats(1_000_000_000), unlocked: [...BUILDER.unlocked()] } : emptyStats(0), // (free: prices read as affordable)
+      stats: emptyStats(0),
       world: { w: v.world.W, h: v.world.H, chunk: CHUNK, id: v.id },
       visitor: true,
-      ...(buildable(v) ? { canBuild: true as const } : {}),
       claims: [],
       online: this.onlineCount(),
       time: { ...this.players.time },

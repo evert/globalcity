@@ -16,7 +16,7 @@ export interface DispatchTargets {
   ui: UI;
   updater?: { onVersion(v: string): void };
   /** build predictions, settled by 'built' */
-  predictor?: { ack(seq: number, ok: boolean): void; builder: boolean };
+  predictor?: { ack(seq: number, ok: boolean): void };
 }
 
 export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, updater, predictor }: DispatchTargets): void {
@@ -30,12 +30,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       state.setTime(msg.time, msg.online);
       if (msg.testDisasters) ui.enableTestDisasters();
       ui.enableRoutesView(msg.routeCheck === true);
-      if (msg.visitor) {
-        // another world: only to look at, or (a dev feature) to build on anywhere, free
-        state.builder = msg.canBuild === true;
-        if (predictor) predictor.builder = msg.canBuild === true;
-        ui.enterVisitorMode(msg.canBuild === true);
-      }
+      if (msg.visitor) ui.enterVisitorMode(); // (another world, only to look at)
       if (msg.world.chunk !== CHUNK) console.warn('[main] the server uses another chunk size', msg.world);
       else if (msg.world.w !== WORLD_W || msg.world.h !== WORLD_H) {
         // the server now plays on another world than the one this page was built for (main.ts configures the size

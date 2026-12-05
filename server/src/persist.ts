@@ -61,24 +61,6 @@ export class Persist {
     return loadChunkFiles(this.world, this.chunksDir);
   }
 
-  /** Another world's edits, kept in the same save (`dir`, e.g. save/moon): its chunks and buildings are loaded now
-   *  and written with the Earth's from then on. Returns the chunks loaded. */
-  addWorld(world: World, dir: string): number {
-    const chunksDir = path.join(dir, 'chunks'),
-      buildingsFile = path.join(dir, 'buildings.json');
-    fs.mkdirSync(chunksDir, { recursive: true });
-    if (fs.existsSync(buildingsFile)) {
-      try {
-        world.buildings.load(JSON.parse(fs.readFileSync(buildingsFile, 'utf8')));
-      } catch (e) {
-        warn(`Could not load ${buildingsFile}: ${(e as Error).message}`);
-      }
-    }
-    this.extras.push({ world, chunksDir, buildingsFile });
-    return loadChunkFiles(world, chunksDir);
-  }
-  private readonly extras: { world: World; chunksDir: string; buildingsFile: string }[] = [];
-
   loadState(): boolean {
     if (fs.existsSync(this.buildingsFile)) {
       try {
@@ -101,14 +83,7 @@ export class Persist {
 
   /** Write dirty chunks and (if dirty) state.json. */
   flush(): { chunks: number; state: boolean } {
-    let chunks = writeDirtyChunks(this.world, this.chunksDir);
-    for (const x of this.extras) {
-      chunks += writeDirtyChunks(x.world, x.chunksDir);
-      if (x.world.buildings.dirty) {
-        atomicWrite(x.buildingsFile, JSON.stringify(x.world.buildings.list()));
-        x.world.buildings.dirty = false;
-      }
-    }
+    const chunks = writeDirtyChunks(this.world, this.chunksDir);
     // every chunk file is format 2 now (format 1 ones were marked dirty on load and just written)
     if (!this.formatWritten) {
       atomicWrite(this.formatFile, `${SAVE_FORMAT}\n`);
