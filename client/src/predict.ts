@@ -3,6 +3,7 @@
 // the server answers 'built' (after the tiles that carry the real change), and the prediction is dropped then.
 import {
   WORLD_W,
+  WORLD_H,
   CUSTOM_BUILDINGS,
   MILESTONE_BUILDINGS,
   isMilestoneTool,
@@ -46,6 +47,13 @@ export interface PredictState {
 
 /** The map as the build rules see it: writes go to a scratch layer, kept only if the whole build works out. */
 class ScratchWorld implements BuildWorld {
+  /** the page's world (configureWorld) */
+  get W(): number {
+    return WORLD_W;
+  }
+  get H(): number {
+    return WORLD_H;
+  }
   readonly writes = new Map<number, number>();
   readonly added: BuildBuilding[] = [];
   readonly removed: BuildBuilding[] = [];

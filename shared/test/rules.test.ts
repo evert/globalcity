@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   CHUNK,
   WORLD_W,
+  WORLD_H,
   LOMASK,
   DIRT,
   RIVER,
@@ -130,6 +131,8 @@ describe('build rules', () => {
     X0 = CX * CHUNK,
     Y0 = CY * CHUNK;
   class World implements BuildWorld {
+    readonly W = WORLD_W;
+    readonly H = WORLD_H;
     readonly tiles = new Map<number, number>();
     readonly reg = new Map<string, BuildBuilding>();
     get(x: number, y: number): number {

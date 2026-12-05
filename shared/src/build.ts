@@ -85,7 +85,7 @@ import {
   isBikeRoad,
   type RoadSet,
 } from './tiles.ts';
-import { WORLD_W, WORLD_H, CHUNK } from './constants.ts';
+import { CHUNK } from './constants.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
 import {
@@ -120,6 +120,9 @@ export interface BuildBuilding {
 
 /** The tiles the rules read and write. */
 export interface BuildWorld {
+  /** its size in tiles (the Earth's, the Moon's, ...) */
+  readonly W: number;
+  readonly H: number;
   /** tile value at (x,y) (in the world; looks above bit 16 are ignored) */
   get(x: number, y: number): number;
   set(x: number, y: number, v: number): void;
@@ -211,7 +214,7 @@ export const isBuildingTile = (v: number): boolean => {
  * Centres lie within [x-4, x+1] x [y-4, y+1] for footprints up to 6x6 with the (1,1) hot-spot.
  */
 export function findZoneCenter(
-  world: Pick<BuildWorld, 'get' | 'buildings'>,
+  world: Pick<BuildWorld, 'get' | 'buildings' | 'W' | 'H'>,
   x: number,
   y: number,
 ): { cx: number; cy: number; size: number; w: number; h: number } | null {
@@ -221,7 +224,7 @@ export function findZoneCenter(
   }
   for (let cy = y - 4; cy <= y + 1; cy++) {
     for (let cx = x - 4; cx <= x + 1; cx++) {
-      if (!inWorld(cx, cy)) continue;
+      if (!inWorld(cx, cy, world.W, world.H)) continue;
       const v = world.get(cx, cy);
       if ((v & ZONEBIT) === 0) continue;
       const size = zoneSizeForCenter(v);
@@ -294,15 +297,15 @@ const PARK_SINGLE: readonly number[] = [...Array.from({ length: LASTPARK - PARKB
 function neighbourMask(world: BuildWorld, x: number, y: number, pred: (v: number) => boolean): number {
   let m = 0;
   if (y > 0 && pred(world.get(x, y - 1))) m |= 1;
-  if (inWorld(x + 1, y) && pred(world.get(x + 1, y))) m |= 2;
-  if (inWorld(x, y + 1) && pred(world.get(x, y + 1))) m |= 4;
+  if (inWorld(x + 1, y, world.W, world.H) && pred(world.get(x + 1, y))) m |= 2;
+  if (inWorld(x, y + 1, world.W, world.H) && pred(world.get(x, y + 1))) m |= 4;
   if (x > 0 && pred(world.get(x - 1, y))) m |= 8;
   return m;
 }
 
 /** Re-table a plain road/rail/wire tile from its same-kind neighbours (Micropolis fixSingle). */
 export function fixTile(world: BuildWorld, x: number, y: number): void {
-  if (!inWorld(x, y)) return;
+  if (!inWorld(x, y, world.W, world.H)) return;
   const v = world.get(x, y);
   const id = v & LOMASK;
   const flags = v & ~LOMASK;
@@ -426,14 +429,14 @@ export function applyBuildRules(
 ): BuildResult {
   const tool = TOOLS[toolId];
   if (!tool || toolId === 'query') return fail('Unknown tool');
-  if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y)) return fail('Outside the world');
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y, world.W, world.H)) return fail('Outside the world');
   const { x0, y0 } = footprintOrigin(tool, x, y);
   // Every footprint tile must be in the world and in a chunk owned by this player.
   for (let dy = 0; dy < toolH(tool); dy++) {
     for (let dx = 0; dx < toolW(tool); dx++) {
       const tx = x0 + dx,
         ty = y0 + dy;
-      if (!inWorld(tx, ty)) return fail('Outside the world');
+      if (!inWorld(tx, ty, world.W, world.H)) return fail('Outside the world');
       const c = chunkOf(tx, ty);
       if (!p.ownsChunk(c.cx, c.cy)) return fail('You can only build on land you have claimed');
     }
@@ -823,11 +826,11 @@ function placeOffshore(world: BuildWorld, p: BuildPlayer, base: number, size: nu
 export const SEAPORT_WATER_RANGE = 6;
 
 /** Any open (unfrozen) water tile within `range` tiles (Chebyshev) of the size x size footprint whose top-left is (x0,y0)? */
-export function waterNear(world: Pick<BuildWorld, 'get' | 'frozen'>, x0: number, y0: number, size: number, range: number): boolean {
+export function waterNear(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number, range: number): boolean {
   for (let y = y0 - range; y < y0 + size + range; y++) {
-    if (y < 0 || y >= WORLD_H) continue;
+    if (y < 0 || y >= world.H) continue;
     for (let x = x0 - range; x < x0 + size + range; x++) {
-      if (x >= 0 && x < WORLD_W && isWater(world.get(x, y)) && !world.frozen(x, y)) return true;
+      if (x >= 0 && x < world.W && isWater(world.get(x, y)) && !world.frozen(x, y)) return true;
     }
   }
   return false;

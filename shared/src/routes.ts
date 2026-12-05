@@ -3,7 +3,7 @@
 // rail tile costs RAIL_ROUTE_COST of one; road and rail connect where they touch or cross) a zone of the kind it
 // needs, right beside the road or track: homes need jobs (commercial or industrial), shops and industry need homes.
 // The server runs it to decide which zones are served; the client runs it for the Routes map view.
-import { ROUTE_BUDGET, RAIL_ROUTE_COST, WORLD_W } from './constants.ts';
+import { ROUTE_BUDGET, RAIL_ROUTE_COST, WORLD_W, WORLD_H } from './constants.ts';
 import { inWorld } from './geo.ts';
 import { isRoad, isRail, isResZone, isComZone, isIndZone, isZoneCenter, LOMASK, HRAILROAD, VRAILROAD } from './tiles.ts';
 
@@ -26,8 +26,10 @@ export function findRoute(
   x: number,
   y: number,
   kind: RouteZone,
-  opts: { way?: (v: number) => boolean; budget?: number; out?: { rail: boolean } } = {},
+  opts: { way?: (v: number) => boolean; budget?: number; out?: { rail: boolean }; w?: number; h?: number } = {},
 ): RouteResult {
+  const W = opts.w ?? WORLD_W,
+    H = opts.h ?? WORLD_H; // (the world's size: the configured world's unless given)
   const wanted = kind === 'res' ? (v: number): boolean => isComZone(v) || isIndZone(v) : (v: number): boolean => isResZone(v);
   const way = opts.way ?? ((v: number): boolean => isRoad(v) || isRail(v));
   const max = (opts.budget ?? ROUTE_BUDGET) * 4;
@@ -36,11 +38,11 @@ export function findRoute(
   const byTrain = new Set<number>();
   const buckets: number[][] = Array.from({ length: max + 1 }, () => []);
   const reach = (tx: number, ty: number, from: number, train: boolean): void => {
-    if (!inWorld(tx, ty)) return;
+    if (!inWorld(tx, ty, W, H)) return;
     const v = get(tx, ty);
     if (!way(v)) return;
     const c = from + (isRail(v) ? RAIL_ROUTE_COST * 4 : 4);
-    const j = ty * WORLD_W + tx;
+    const j = ty * W + tx;
     if (c > max || (best.get(j) ?? Infinity) <= c) return;
     best.set(j, c);
     const id = v & LOMASK;
@@ -60,12 +62,12 @@ export function findRoute(
   for (let c = 0; c <= max; c++) {
     for (const j of buckets[c]) {
       if (best.get(j) !== c) continue;
-      const tx = j % WORLD_W,
-        ty = (j - tx) / WORLD_W;
+      const tx = j % W,
+        ty = (j - tx) / W;
       for (let d = 0; d < 4; d++) {
         const nx = tx + DX[d],
           ny = ty + DY[d];
-        if (!inWorld(nx, ny)) continue;
+        if (!inWorld(nx, ny, W, H)) continue;
         if (wanted(get(nx, ny))) {
           if (opts.out) opts.out.rail = byTrain.has(j);
           return 'ok';

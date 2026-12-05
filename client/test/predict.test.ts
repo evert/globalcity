@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import {
   CHUNK,
   WORLD_W,
+  WORLD_H,
   LOMASK,
   CUSTOM_BUILDINGS,
   DIRT,
@@ -45,6 +46,8 @@ function terrain(x: number, y: number): number {
 
 // ---- the server's way: a plain world ----
 class RefWorld implements BuildWorld {
+  readonly W = WORLD_W;
+  readonly H = WORLD_H;
   readonly tiles = new Map<number, number>();
   readonly reg = new Map<string, BuildBuilding>();
   readonly changed = new Set<number>();
