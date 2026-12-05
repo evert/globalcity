@@ -881,6 +881,7 @@ a {
 #topbar.compact #menuBtn {
   display: inline-block;
 }
+#topbar.notop #topBtn,
 #topbar.compact #worldBtn,
 #topbar.compact #msBtn,
 #topbar.compact #researchBtn,
@@ -919,10 +920,11 @@ a {
     display: inline-block;
   }
   #worldBtn,
+  #topBtn,
   #msBtn,
   #researchBtn {
     display: none;
-  } /* in the ☰ menu on phones */
+  } /* in the ☰ menu on phones (Top cities: under World) */
   #topbar .world-pop {
     display: none;
   } /* the world's population is under ☰ World on phones */

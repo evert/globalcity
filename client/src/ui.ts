@@ -406,6 +406,9 @@ export class UI {
     this.cityBtn.onclick = () => this.actions.goToMyCity();
     this.worldBtn = el('button', { class: 'btn', id: 'worldBtn', title: 'World: stats, top cities and monuments' }, '🌍 World');
     this.worldBtn.onclick = () => this.toggleWorld();
+    // a shortcut to the World panel's top cities, shown only while the bar has room for it (fitTopbar)
+    const topBtn = el('button', { class: 'btn', id: 'topBtn', title: 'Top cities: the biggest cities in the world' }, '🏆 Top cities');
+    topBtn.onclick = () => (this.isWorldOpen() && this.worldTab === 'top' ? this.closeWorld() : this.openWorld('top'));
     this.msBtn = el('button', { class: 'btn', id: 'msBtn', title: 'Milestones: special buildings your city unlocks as it grows' }, '🏛 Milestones');
     this.msBtn.onclick = () => this.toggleMilestones();
     this.researchBtn = el(
@@ -518,6 +521,7 @@ export class UI {
       this.findBtn,
       this.cityBtn,
       this.worldBtn,
+      topBtn,
       this.msBtn,
       this.researchBtn,
       this.budgetBtn,
@@ -3417,10 +3421,13 @@ export class UI {
   }
 }
 
-/** Fold the top bar until it fits its window: first World, Milestones, Research and Budget into the ☰ menu (with
- *  the game's name and the world population), then the Discord label and the city's name too. */
+/** Fold the top bar until it fits its window: first drop the Top cities shortcut, then fold World, Milestones,
+ *  Research and Budget into the ☰ menu (with the game's name and the world population), then the Discord label and
+ *  the city's name too. */
 export function fitTopbar(bar: HTMLElement): void {
-  bar.classList.remove('compact', 'tight');
+  bar.classList.remove('notop', 'compact', 'tight');
+  if (bar.scrollWidth <= bar.clientWidth) return;
+  bar.classList.add('notop'); // the Top cities shortcut goes first: it is also under World
   if (bar.scrollWidth <= bar.clientWidth) return;
   bar.classList.add('compact');
   if (bar.scrollWidth > bar.clientWidth) bar.classList.add('tight');
