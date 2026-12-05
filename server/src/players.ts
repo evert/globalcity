@@ -52,6 +52,7 @@ import {
 import { World } from './world.ts';
 import type { Places } from './places.ts';
 import { config } from './config.ts';
+import { TokenBucket } from './ratelimit.ts';
 
 export interface PlayerRecord {
   id: string;
@@ -177,6 +178,36 @@ export interface StateFile {
   climateHistory?: [number, number][];
   /** Older saves: released plots that were still crumbling. Nothing decays any more; ignored on load. */
   ruins?: string[];
+}
+
+/** A mayor who never founded a city (no plots, no city name, nothing left behind) is forgotten after this many days
+ *  away: most are visitors who looked and left, and every hello without a key makes one. */
+export const PRUNE_VISITOR_DAYS = 3;
+/** Any other mayor without plots after this many (their city was abandoned or released long ago). Mayors with plots,
+ *  monuments, the founders of monuments, science contributors and admin-named mayors are kept for good. */
+export const PRUNE_MAYOR_DAYS = 60;
+/** New mayors (a hello without a key) from one address: a few at once, then one every two minutes... */
+const NEW_MAYORS_ADDR_BURST = 5;
+const NEW_MAYORS_ADDR_PER_SEC = 1 / 120;
+/** ...and from everywhere: bounds what a flood of hellos can add to the save (with PRUNE_VISITOR_DAYS, a few
+ *  thousand records at most). */
+const NEW_MAYORS_BURST = 60;
+const NEW_MAYORS_PER_SEC = 1 / 30;
+/** The yearly world histories (popHistory, climateHistory) keep at most this many points: past it, the older half is
+ *  merged in pairs (old years get coarser; the World dialog draws 500). */
+export const HISTORY_MAX_POINTS = 2000;
+
+/** At most `max` points: while over, the older half's points are averaged in pairs (time and value, the value to
+ *  `decimals` places); the newer half is kept as it is. */
+export function compactHistory(points: [number, number][], max = HISTORY_MAX_POINTS, decimals = 0): [number, number][] {
+  const f = 10 ** decimals;
+  while (points.length > max) {
+    const half = Math.floor(points.length / 2) & ~1;
+    const merged: [number, number][] = [];
+    for (let i = 0; i < half; i += 2) merged.push([(points[i][0] + points[i + 1][0]) / 2, Math.round(((points[i][1] + points[i + 1][1]) / 2) * f) / f]);
+    points = [...merged, ...points.slice(half)];
+  }
+  return points;
 }
 
 /** `inherited`: zones and buildings already standing on the plot (left by an earlier city), now the claimant's. */
@@ -326,8 +357,11 @@ export class Players {
   /** the world's research pool: all science ever produced (science.ts) */
   science = 0;
   climateHistory: [number, number][] = [];
-  /** state changed since last save */
+  /** state changed since last save: saved within seconds (persist.ts) */
   dirty = false;
+  /** the simulation moved on or a mayor was seen since the last save (time, funds, stats, lastSeen): saved at a slower,
+   *  bounded pace (persist.ts STATE_PROGRESS_MS), and always on shutdown */
+  progress = false;
   /** bumped whenever the claims map changes (consumers cache per version: neighbours, rail networks) */
   claimsVersion = 0;
   /** length of an abandonment "day" in ms (ABANDON_DAY_MS, config.ts; tests shorten it) */
@@ -336,6 +370,9 @@ export class Players {
   }
   private neighbourCache = new Map<string, Set<string>>();
   private neighbourCacheVersion = -1;
+  /** new mayors (allowNew): a bucket per address that made one lately, and one for everyone */
+  private readonly newByAddr = new Map<string, TokenBucket>();
+  private readonly newAll = new TokenBucket(NEW_MAYORS_BURST, NEW_MAYORS_PER_SEC);
 
   constructor(
     private readonly world: World,
@@ -364,6 +401,40 @@ export class Players {
     return p;
   }
 
+  /** May `addr` (the socket's address) have a new mayor now? Takes one from its rate limits if so (NEW_MAYOR_LIMIT,
+   *  config.ts). */
+  allowNew(addr: string, now = Date.now()): boolean {
+    if (!config.newMayorLimit) return true;
+    const mine = this.newByAddr.get(addr);
+    if ((mine && !mine.has(now)) || !this.newAll.has(now)) return false;
+    if (this.newByAddr.size >= 1000) for (const [k, b] of this.newByAddr) if (b.full(now)) this.newByAddr.delete(k);
+    const b = mine ?? new TokenBucket(NEW_MAYORS_ADDR_BURST, NEW_MAYORS_ADDR_PER_SEC, now);
+    this.newByAddr.set(addr, b);
+    b.take(now);
+    this.newAll.take(now);
+    return true;
+  }
+
+  /**
+   * Forget mayors away too long with nothing to keep (PRUNE_VISITOR_DAYS, PRUNE_MAYOR_DAYS): every hello without a
+   * key makes a mayor, so the save would only grow. Mayors playing now are never away that long (the client pings
+   * every 20 s and every message counts). Returns how many were forgotten.
+   */
+  prune(now = Date.now()): number {
+    const founders = new Set<string>();
+    for (const p of this.players.values()) if (p.monument) founders.add(p.monument.founderId);
+    let n = 0;
+    for (const p of this.players.values()) {
+      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked) continue;
+      const visitor = !p.cityName && !p.leftPlots && !p.notice;
+      if (now - p.lastSeen < (visitor ? PRUNE_VISITOR_DAYS : PRUNE_MAYOR_DAYS) * this.dayMs) continue;
+      this.players.delete(p.id);
+      n++;
+    }
+    if (n > 0) this.dirty = true;
+    return n;
+  }
+
   /** The mayor with this id and key, without touching them (a notification sign-up names its mayor this way). */
   verify(id: unknown, token: unknown): PlayerRecord | null {
     if (typeof id !== 'string' || typeof token !== 'string') return null;
@@ -383,7 +454,7 @@ export class Players {
     const p = this.players.get(id);
     if (!p || p.token !== token) return null;
     p.lastSeen = Date.now();
-    this.dirty = true;
+    this.progress = true;
     return p;
   }
 
@@ -398,7 +469,7 @@ export class Players {
   /** Mark the player as seen now (any message from their socket). */
   touch(p: PlayerRecord): void {
     p.lastSeen = Date.now();
-    this.dirty = true;
+    this.progress = true;
   }
 
   /** Whole days since the owner was last seen (0 while online, since every message touches lastSeen). */
@@ -751,9 +822,10 @@ export class Players {
   }
 
   /** World population now (every city with land, monuments not counted): one point of the history, once a game
-   *  year. Every point is kept: the server runs for months, 48 game years a day, so ~1,440 points a month (~35 KB). */
+   *  year. The server runs for months at 48 game years a day: past HISTORY_MAX_POINTS, old years are merged. */
   recordPopulation(): void {
     this.popHistory.push([this.time.year, this.worldPopulation()]);
+    this.popHistory = compactHistory(this.popHistory);
   }
 
   /** People in every city with land (monuments not counted). */
@@ -782,6 +854,7 @@ export class Players {
     const sources: Emissions = { ...built, land: f.land };
     this.climate = { ...climateYear(this.climate, totalEmissions(sources)), forest: f.stock, sources };
     this.climateHistory.push([this.time.year, Math.round(warming(this.climate) * 1000) / 1000]);
+    this.climateHistory = compactHistory(this.climateHistory, HISTORY_MAX_POINTS, 3);
   }
 
   serialize(): StateFile {
@@ -809,10 +882,10 @@ export class Players {
         ...(Number.isFinite(state.climate.forest) ? { forest: state.climate.forest } : {}),
         ...(state.climate.sources ? { sources: state.climate.sources } : {}),
       };
-    this.climateHistory = Array.isArray(state.climateHistory)
-      ? state.climateHistory.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
-      : [];
-    this.popHistory = Array.isArray(state.popHistory) ? state.popHistory.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
+    const points = (h: unknown): [number, number][] =>
+      Array.isArray(h) ? h.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
+    this.climateHistory = compactHistory(points(state.climateHistory), HISTORY_MAX_POINTS, 3);
+    this.popHistory = compactHistory(points(state.popHistory));
     const now = Date.now();
     const unnamed: PlayerRecord[] = [];
     for (const raw of state.players) {

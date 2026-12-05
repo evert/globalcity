@@ -1,5 +1,8 @@
 // Persistence: edited chunks as raw little-endian tile files (tile kind + flags; looks follow from the map) and players/claims as state.json.
-// Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown.
+// Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown. The simulation changes state.json
+// every tick (time, funds, stats): that alone (Players.progress) is written at most every STATE_PROGRESS_MS, so a crash
+// loses at most that much; what mayors do (Players.dirty: claims, builds, names) is written within 10 s.
+// Mayors away too long with nothing to keep are forgotten every PRUNE_EVERY_MS (Players.prune).
 //
 // The save's tile format is in format.txt (a save without one is format 1):
 //   1  Micropolis' 16-bit tiles, 2 bytes a tile (kind in bits 0-9, flags 10-15): every save made before format 2,
@@ -17,6 +20,10 @@ import { Players, type StateFile } from './players.ts';
 import { log, warn } from './util.ts';
 
 const FLUSH_INTERVAL_MS = 10_000;
+/** state.json is written at least this far apart when only the simulation moved on (Players.progress) */
+export const STATE_PROGRESS_MS = 60_000;
+/** how often mayors with nothing to keep are looked for (Players.prune) */
+const PRUNE_EVERY_MS = 60 * 60_000;
 /** The tile format this server writes (see the top of this file). */
 export const SAVE_FORMAT = 2;
 
@@ -27,6 +34,8 @@ export class Persist {
   private readonly formatFile: string;
   private formatWritten = false;
   private timer: NodeJS.Timeout | null = null;
+  private pruneTimer: NodeJS.Timeout | null = null;
+  private stateWrittenAt = 0;
 
   /** `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: 8192x4096; another
    *  world's: its own) */
@@ -84,8 +93,9 @@ export class Persist {
     }
   }
 
-  /** Write dirty chunks and (if dirty) state.json. */
-  flush(): { chunks: number; state: boolean } {
+  /** Write dirty chunks and (if anything changed) state.json. `lazy` (the periodic save): state.json only if dirty, or
+   *  if the simulation moved on and the last write is STATE_PROGRESS_MS old. */
+  flush(lazy = false, now = Date.now()): { chunks: number; state: boolean } {
     const chunks = writeDirtyChunks(this.world, this.chunksDir);
     // every chunk file is format 2 now (format 1 ones were marked dirty on load and just written)
     if (!this.formatWritten) {
@@ -97,9 +107,12 @@ export class Persist {
       this.world.buildings.dirty = false;
     }
     let state = false;
-    if (this.players.dirty) {
+    const progress = this.players.progress && (!lazy || now - this.stateWrittenAt >= STATE_PROGRESS_MS);
+    if (this.players.dirty || progress) {
       atomicWrite(this.stateFile, JSON.stringify(this.players.serialize()));
       this.players.dirty = false;
+      this.players.progress = false;
+      this.stateWrittenAt = now;
       state = true;
     }
     return { chunks, state };
@@ -115,17 +128,29 @@ export class Persist {
   start(): void {
     this.timer = setInterval(() => {
       try {
-        const r = this.flush();
+        const r = this.flush(true);
         if (r.chunks > 0) log(`Saved ${r.chunks} chunk(s)`);
       } catch (e) {
         warn('Save failed:', e);
       }
     }, FLUSH_INTERVAL_MS);
+    const prune = (): void => {
+      try {
+        const n = this.players.prune();
+        if (n > 0) log(`Forgot ${n} mayor(s) away too long with nothing to keep`);
+      } catch (e) {
+        warn('Prune failed:', e);
+      }
+    };
+    prune();
+    this.pruneTimer = setInterval(prune, PRUNE_EVERY_MS);
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.pruneTimer) clearInterval(this.pruneTimer);
     this.timer = null;
+    this.pruneTimer = null;
   }
 }
 

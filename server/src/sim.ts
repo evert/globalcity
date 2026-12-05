@@ -702,7 +702,7 @@ export class Sim {
       const e = this.climateSurvey.last!;
       this.players.recordClimate(builtEmissions(e.coal, e.industry, e.residents, e.railResidents), this.world.treeCount());
     }
-    this.players.dirty = true;
+    this.players.progress = true; // time, funds and stats moved on: saved at a bounded pace (persist.ts)
     this.toasts = [];
     this.stations = [];
     this.police = this.nextPolice;

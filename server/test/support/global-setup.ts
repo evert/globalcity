@@ -28,6 +28,7 @@ const CONFIG_ENV = [
   'ROUTE_CHECK',
   'ROUTE_CHECK_EVERY',
   'MOON_BUILD',
+  'NEW_MAYOR_LIMIT',
   'DISASTER_TRIGGER',
   'NOTIFY_DB',
   'HOST',
@@ -68,6 +69,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
   // the tests' towns predate the route check (their roads are near their zones, not touching): off unless a test
   // turns it on (routecheck.test.ts)
   env.ROUTE_CHECK = '0';
+  // every test connects mayor after mayor from one address: no new mayor limit unless a test turns it on
+  env.NEW_MAYOR_LIMIT = '0';
   const procs: ChildProcess[] = [];
   const servers = ports.map((port, i) => {
     // each server in a directory of its own: the notification database lives beside the save directory

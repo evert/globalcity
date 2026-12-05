@@ -59,4 +59,20 @@ describe('city history', () => {
     a.send({ t: 'emissions' });
     expect((await waitFor(() => a.emissions, 'emissions')).mine).toMatchObject({ rank: 1 });
   });
+
+  it('answers a socket asking too often at its pace, the latest question last', async () => {
+    const c = await TestClient.connect('Impatient');
+    const answers = () => c.log.filter((m) => m.t === 'emissions' || m.t === 'cityHistory').length;
+    for (let i = 0; i < 8; i++) c.send({ t: 'emissions' });
+    c.send({ t: 'cityHistory', id: a.welcome!.player.id });
+    await waitFor(() => answers() >= 4, 'the first few at once');
+    await sleep(300);
+    expect(answers(), 'a few at once').toBe(4);
+    // then the latest of each kind, one every 2 s
+    await waitFor(() => answers() >= 6, 'the waiting ones', 8000);
+    await sleep(2500);
+    expect(answers()).toBe(6);
+    const last = c.log.filter((m) => m.t === 'cityHistory');
+    expect(last.length).toBe(1);
+  });
 });

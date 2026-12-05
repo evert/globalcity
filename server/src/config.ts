@@ -14,6 +14,8 @@
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
 //   MOON_BUILD             "1": the Moon is played, a game of its own beside the Earth's (its own mayors, simulation and
 //                          save, DATA_DIR/moon); a dev feature, never in production. Otherwise it is only looked at
+//   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
+//                          (players.ts allowNew); the tests turn it off
 import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH } from '@globalcity/shared';
 
 export interface Config {
@@ -30,6 +32,7 @@ export interface Config {
   routeCheck: boolean;
   routeCheckEvery: number;
   moonBuild: boolean;
+  newMayorLimit: boolean;
 }
 
 const envMonth = (): number | null => {
@@ -53,6 +56,7 @@ export function configFromEnv(): Config {
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     moonBuild: process.env.MOON_BUILD === '1',
+    newMayorLimit: process.env.NEW_MAYOR_LIMIT !== '0',
   };
 }
 
@@ -72,7 +76,7 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
     if (k === 'seasonMonth') {
       if (v !== null && !(Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 12)) return 'seasonMonth must be 1..12 or null';
       next.seasonMonth = v as number | null;
-    } else if (k === 'routeCheck' || k === 'moonBuild') {
+    } else if (k === 'routeCheck' || k === 'moonBuild' || k === 'newMayorLimit') {
       if (typeof v !== 'boolean') return `${k} must be true or false`;
       next[k] = v;
     } else if (k === 'regrowP') {

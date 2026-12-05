@@ -85,6 +85,7 @@ export interface TestConfig {
   routeCheck: boolean;
   routeCheckEvery: number;
   moonBuild: boolean;
+  newMayorLimit: boolean;
 }
 
 /** Send one dev message on a socket of its own (no 'hello') and wait for its reply. */

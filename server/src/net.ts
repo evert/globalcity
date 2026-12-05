@@ -82,6 +82,7 @@ import { Admin, type Announcement, type GrantResult } from './admin.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig } from './config.ts';
+import { TokenBucket } from './ratelimit.ts';
 
 const VIEW_RATE_PER_SEC = 10;
 /** a 'view' older than this no longer appears in presence frames */
@@ -99,11 +100,32 @@ interface View {
 
 /** User-Agent headers longer than this are cut (they are a few hundred characters at most in practice). */
 const MAX_USER_AGENT = 400;
+/** History queries (cityHistory, emissions: SQL over history.db) a socket may make: a few at once, then one every 2 s.
+ *  One asked too soon is answered when it may be (the latest of each kind). */
+const QUERY_BURST = 4;
+const QUERY_PER_SEC = 0.5;
+/** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
+const CITY_HISTORY_POINTS = 500;
+const WORLD_CO2_POINTS = 240;
+
+/** The address a socket comes from: Cloudflare's header when cloudflared (on this machine) passes it on, else the peer. */
+function clientAddr(req: http.IncomingMessage): string {
+  const peer = req.socket.remoteAddress ?? '';
+  const cf = req.headers['cf-connecting-ip'];
+  const local = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+  return local && typeof cf === 'string' && cf ? cf.slice(0, 64) : peer;
+}
 
 interface Client {
   ws: WebSocket;
   /** the browser's User-Agent header from the WebSocket handshake (kept with the mayor, players.noteUserAgent) */
   userAgent: string;
+  /** where the socket comes from (clientAddr): new mayors are rate limited by it */
+  addr: string;
+  /** history queries (QUERY_BURST), and the ones waiting for it, by kind */
+  queries: TokenBucket;
+  queryWaiting: Map<string, ClientMsg>;
+  queryTimer: NodeJS.Timeout | null;
   player: PlayerRecord | null;
   subs: Set<ChunkIndex>;
   buildTokens: number;
@@ -264,7 +286,7 @@ export class Net {
     });
     // (no message from the client is anywhere near this big: a bigger one is refused, not parsed)
     const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
-    wss.on('connection', (ws, req) => this.adopt(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT)));
+    wss.on('connection', (ws, req) => this.adopt(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT), clientAddr(req)));
     this.httpServer = server;
     this.start();
     return new Promise((resolve, reject) => {
@@ -537,10 +559,14 @@ export class Net {
   // WebSocket
   // ---------------------------------------------------------------------------
   /** Take a socket on: one this Net accepted, or one another world's Net handed over at hello. */
-  adopt(ws: WebSocket, userAgent = ''): Client {
+  adopt(ws: WebSocket, userAgent = '', addr = ''): Client {
     const client: Client = {
       ws,
       userAgent,
+      addr,
+      queries: new TokenBucket(QUERY_BURST, QUERY_PER_SEC),
+      queryWaiting: new Map(),
+      queryTimer: null,
       player: null,
       subs: new Set(),
       buildTokens: BUILD_BURST,
@@ -830,10 +856,8 @@ export class Net {
         this.send(client, { t: 'worldStats', stats: this.worldStats.get(this.onlineCount()) });
         break;
       case 'cityHistory':
-        this.send(client, this.cityHistory(msg.id ?? p.id, msg.list === true));
-        break;
       case 'emissions':
-        this.send(client, this.emissions(p.id));
+        this.historyQuery(client, msg);
         break;
       case 'sub':
         this.onSub(client, msg.chunks);
@@ -1021,7 +1045,7 @@ export class Net {
       this.clients.delete(client);
       client.ws.removeAllListeners('message');
       client.ws.removeAllListeners('close');
-      game.onMessage(game.adopt(client.ws, client.userAgent), msg);
+      game.onMessage(game.adopt(client.ws, client.userAgent, client.addr), msg);
       return;
     }
     const view = msg.world && msg.world !== this.worldId ? this.views.get(msg.world) : undefined;
@@ -1032,7 +1056,15 @@ export class Net {
       return;
     }
     let p = this.players.resume(msg.id, msg.token);
-    if (!p) p = this.players.create(sanitizeName(msg.name));
+    if (!p) {
+      if (!this.players.allowNew(client.addr)) {
+        // too many new mayors lately: the client tries again (it reconnects by itself, waiting longer each time)
+        this.toast(client, 'The server is busy: too many new mayors at once. Trying again shortly.', 'error');
+        client.ws.close(1013, 'too many new mayors');
+        return;
+      }
+      p = this.players.create(sanitizeName(msg.name));
+    }
     client.player = p;
     client.clientVersion = msg.v ?? '';
     this.players.noteUserAgent(p, client.userAgent);
@@ -1079,6 +1111,31 @@ export class Net {
   }
 
   /** The welcome message: who the player is, their stats, the world and every claim. */
+  /** A history query (cityHistory, emissions), within the socket's rate (QUERY_BURST): asked too soon, it is answered
+   *  as soon as it may be, the latest of each kind. */
+  private historyQuery(client: Client, msg: ClientMsg): void {
+    const wait = client.queries.take();
+    if (wait > 0) {
+      client.queryWaiting.set(msg.t, msg);
+      client.queryTimer ??= setTimeout(() => {
+        client.queryTimer = null;
+        const waiting = [...client.queryWaiting.values()];
+        client.queryWaiting.clear();
+        if (client.ws.readyState !== WebSocket.OPEN || !client.player) return;
+        for (const m of waiting) this.historyQuery(client, m);
+      }, wait);
+      return;
+    }
+    const p = client.player;
+    if (!p) return;
+    try {
+      if (msg.t === 'cityHistory') this.send(client, this.cityHistory(msg.id ?? p.id, msg.list === true));
+      else if (msg.t === 'emissions') this.send(client, this.emissions(p.id));
+    } catch (e) {
+      warn(`${msg.t} for ${p.name} failed:`, e);
+    }
+  }
+
   /** The hidden City history dialog: a city's population over time (and, with `list`, every city to pick from). */
   private cityHistory(id: string, list: boolean): ServerMsg {
     const msg: Extract<ServerMsg, { t: 'cityHistory' }> = { t: 'cityHistory' };
@@ -1086,14 +1143,14 @@ export class Net {
     if (c && c.chunks.length > 0) {
       const t = this.players.time;
       const now = t.year + t.month / 12 + (t.step ?? 0) / (STEPS_PER_MONTH * 12);
-      const months = this.history?.city(c.id) ?? [];
+      const months = this.history?.city(c.id, CITY_HISTORY_POINTS) ?? [];
       const last = months[months.length - 1];
       // and now, unless the last month is now (income so far this month)
       if (!last || last[0] < now) months.push([now, c.stats.population, c.funds, c.yearIncome]);
-      const power = this.history?.power(c.id) ?? [];
+      const power = this.history?.power(c.id, CITY_HISTORY_POINTS) ?? [];
       if (!power.length || power[power.length - 1].t < now)
         power.push({ t: now, used: c.stats.powerDemand, made: Object.fromEntries((c.stats.powerSources ?? []).map((x) => [x.kind, x.mw])) });
-      const co2 = this.history?.co2(c.id) ?? [];
+      const co2 = this.history?.co2(c.id, CITY_HISTORY_POINTS) ?? [];
       if (c.stats.co2Sources && (!co2.length || co2[co2.length - 1].t < now)) co2.push({ t: now, ...c.stats.co2Sources });
       msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power, co2 };
     }
@@ -1105,18 +1162,12 @@ export class Net {
     return msg;
   }
 
-  /** The Emissions dialog: the world's CO2 over time (bucketed to ~240 points) and who emitted most lately. */
+  /** The Emissions dialog: the world's CO2 over time (bucketed to WORLD_CO2_POINTS) and who emitted most lately. */
   private emissions(me: string): ServerMsg {
     const t = this.players.time;
     const now = t.year + t.month / 12;
-    const all = this.history?.worldCo2() ?? [];
-    const n = Math.ceil(all.length / 240) || 1;
-    const world = [];
-    for (let i = 0; i < all.length; i += n) {
-      const g = all.slice(i, i + n);
-      const avg = (k: 'coal' | 'industry' | 'traffic') => Math.round((g.reduce((s, r) => s + r[k], 0) / g.length) * 1000) / 1000;
-      world.push({ t: g[g.length - 1].t, coal: avg('coal'), industry: avg('industry'), traffic: avg('traffic') });
-    }
+    const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+    const world = (this.history?.worldCo2(WORLD_CO2_POINTS) ?? []).map((m) => ({ t: m.t, coal: r3(m.coal), industry: r3(m.industry), traffic: r3(m.traffic) }));
     const emitted = this.history?.emittedSince(now - EMISSIONS_TOP_YEARS) ?? [];
     const total = emitted.reduce((s, e) => s + e.mt, 0);
     const named = emitted.map((e) => ({ e, p: this.players.players.get(e.mayor) })).filter((x) => x.p && x.e.mt > 0);
