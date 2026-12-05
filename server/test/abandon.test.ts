@@ -4,7 +4,7 @@
 // plot price (the first plot is free), with its power and zones working.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { LOMASK, ZONEBIT, ROADBASE, chunkKey, isRubble } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle, waitFor, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 /** The latest toast as "kind: msg". */
@@ -37,22 +37,21 @@ describe('abandoning a city', () => {
     for (let x = X + 4; x < X + 20; x++) await A.build('wire', x, Y + 1);
     for (let i = 0; i < 5; i++) await A.build('residential', X + 5 + i * 3, Y + 3);
     for (let x = X; x < X + 21; x++) await A.build('road', x, Y + 5);
-    const t0 = Date.now();
-    while (!((A.stats?.population ?? 0) > 0) && Date.now() - t0 < 60 * TICK) await sleep(TICK);
+    await waitFor(() => (A.stats?.population ?? 0) > 0, 'people', 60 * TICK).catch(() => undefined); // (checked below)
     expect(A.stats!.population, 'the town grew').toBeGreaterThan(0);
   });
 
   it('lets the broke mayor take a lifeline, then abandon the city', async () => {
     A.sendRaw({ t: 'devSetFunds', amount: 50 });
-    await sleep(300);
     A.send({ t: 'lifeline' });
-    await sleep(300);
+    await A.sync();
     expect(A.stats!.debt, 'lifeline taken').toBeGreaterThan(0);
     A.sendRaw({ t: 'devSetFunds', amount: 50 });
-    await sleep(300);
-    const before = A.welcomes;
+    const before = A.welcomes,
+      n = A.toasts.length;
     A.send({ t: 'abandon' });
-    await sleep(600);
+    await A.toastAfter(n, /You left/); // the reply: after the fresh welcome, and the news for everyone else
+    await B.sync();
     expect(last(A), 'the toast says the plots can be claimed with their buildings').toMatch(/Anyone can claim its plots and everything built on them/);
     expect(A.welcomes, 'a fresh welcome').toBe(before + 1);
     expect({ funds: A.stats!.funds, debt: A.stats!.debt, chunks: A.stats!.chunks }, 'the mayor starts over').toEqual({ funds: 20000, debt: 0, chunks: 0 });
@@ -61,11 +60,10 @@ describe('abandoning a city', () => {
 
   it('refuses abandoning again, and reclaiming the plot just left', async () => {
     A.send({ t: 'abandon' });
-    await sleep(300);
+    await A.sync();
     expect(last(A)).toMatch(/You have no city to abandon/);
     // no free restart with the old town: the mayor can't claim the plot they just left
-    A.send({ t: 'claim', cx: spot.cx, cy: spot.cy });
-    await sleep(300);
+    expect(await A.tryClaim(spot.cx, spot.cy), 'claiming the plot just left').toBe(false);
     expect(last(A)).toMatch(/You left this plot when you abandoned your city: you can claim it again in 7 days/);
     expect(A.stats!.chunks, 'the mayor did not get their old plot back').toBe(0);
   });
@@ -82,7 +80,7 @@ describe('abandoning a city', () => {
     };
     const s0 = Array.from(tiles(), (v) => v & LOMASK),
       c0 = census();
-    await sleep(30 * TICK);
+    await B.waitTicks(29); // (30 ticks begun)
     const c1 = census();
     expect(c1.rubble, 'the released town did not crumble').toBeLessThanOrEqual(c0.rubble);
     expect(c1.zones, 'zones/buildings on the released plot').toBe(c0.zones);
@@ -96,14 +94,14 @@ describe('abandoning a city', () => {
 
   it('hands the town to a new mayor, free, with power and people', { timeout: 20 * TICK + 10_000 }, async () => {
     const nB = B.toasts.length;
-    B.send({ t: 'claim', cx: spot.cx, cy: spot.cy });
-    await sleep(600);
+    await B.claim(spot.cx, spot.cy);
+    await B.sync();
+    await waitFor(() => B.stats?.chunks === 1, "the newcomer's stats").catch(() => undefined); // (checked below)
     const claimToast = B.toastText(nB);
     expect(claimToast, 'the claim toast mentions the buildings taken over').toMatch(/^success: Welcome, Mayor!.*zones and buildings already standing there/);
     expect(B.stats!.chunks, 'the newcomer owns the plot').toBe(1);
     // power and zones keep working for the new owner: the homes are powered and people live there
-    const t0 = Date.now();
-    while (!((B.stats?.population ?? 0) > 0 && (B.stats?.powerSupply ?? 0) > 0) && Date.now() - t0 < 20 * TICK) await sleep(TICK);
+    await waitFor(() => (B.stats?.population ?? 0) > 0 && (B.stats?.powerSupply ?? 0) > 0, 'people and power', 20 * TICK).catch(() => undefined);
     const home = await B.query(X + 5, Y + 3);
     expect(B.stats!.population, 'the taken-over town has people').toBeGreaterThan(0);
     const book = B.stats!.budget?.current;
@@ -119,18 +117,20 @@ describe('abandoning a city', () => {
     const R = await TestClient.connect('Restless Mayor', { v: 'test' });
     const first = await R.findFree(...at('inland'));
     expect(first).not.toBeNull();
-    R.send({ t: 'claim', cx: first!.cx, cy: first!.cy });
-    await sleep(400);
+    const chunks = (n: number): Promise<unknown> => waitFor(() => R.stats?.chunks === n, `${n} plots`).catch(() => undefined); // (checked after)
+    await R.tryClaim(first!.cx, first!.cy);
+    await chunks(1);
     expect(R.stats!.chunks, `restless mayor has a plot (${last(R)})`).toBe(1);
+    const n = R.toasts.length;
     R.send({ t: 'abandon' });
-    await sleep(400);
+    await R.toastAfter(n, /You left/);
     expect(last(R)).toMatch(/Anyone can claim its plots/);
     expect(R.stats!.chunks).toBe(0);
     const next = await R.findFree(...at('east'));
     expect(next).not.toBeNull();
     expect(chunkKey(next!.cx, next!.cy), 'findFree does not offer the plot just left').not.toBe(chunkKey(first!.cx, first!.cy));
-    R.send({ t: 'claim', cx: next!.cx, cy: next!.cy });
-    await sleep(400);
+    await R.tryClaim(next!.cx, next!.cy);
+    await chunks(1);
     expect(R.stats!.chunks, `founded a new city elsewhere (${last(R)})`).toBe(1);
   });
 });

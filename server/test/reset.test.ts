@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, START_YEAR, STARTING_FUNDS, CITY_FREEZE_MS, MONUMENT_MIN_POP, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, configure, settle, server, httpUrl, waitFor, sleep } from './support/client.ts';
+import { TestClient, resetServer, configure, settle, server, httpUrl, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const health = async (): Promise<{ online: number; players: number; claims: number; tick: number }> => (await fetch(`${httpUrl()}/health`)).json();
@@ -76,7 +76,6 @@ describe('devReset', () => {
     expect(await configure({})).toMatchObject({ cityFreezeMs: CITY_FREEZE_MS, monumentMinPop: MONUMENT_MIN_POP, seasonMonth: null });
     // and the plot can be founded again
     await b.claim(site.cx, site.cy);
-    await sleep(100);
     expect((await health()).claims).toBe(1);
   });
 

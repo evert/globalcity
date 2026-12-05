@@ -3,7 +3,7 @@
 // bulldozed or built over on its own; bulldozing the station leaves the track.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { LOMASK, type ToolId } from '@globalcity/shared';
-import { TestClient, resetServer, settle, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const CUSTOMFILL = 1017,
@@ -30,9 +30,7 @@ describe('grandcentral', () => {
     const site = await settle(A, [at('inland'), at('east')], 18, 12, { x0: 2, x1: 43, y0: 2, y1: 49 });
     X = site.x;
     R = site.y + 2; // the line
-    await sleep(300);
-    A.sendRaw({ t: 'devFunds', amount: 100000 });
-    await sleep(200);
+    A.sendRaw({ t: 'devFunds', amount: 100000 }); // (handled before the builds)
     for (let x = X; x < X + 12; x++) await build('rail', x, R);
     const t = await build('grandcentral', X + 3, R);
     expect(
@@ -40,7 +38,7 @@ describe('grandcentral', () => {
       t.join(' | '),
     ).toBe(true);
     A.sendRaw({ t: 'devRailLink' });
-    await sleep(300);
+    await A.sync(); // (its reply is the new stats)
     expect(A.stats!.unlocked).toContain('grandcentral');
   });
 
@@ -76,7 +74,7 @@ describe('grandcentral', () => {
 
   it('is counted, and bulldozing it leaves the track', async () => {
     // tick a little: upkeep and stats run with the station
-    await sleep(TICK * 3);
+    await waitFor(() => A.stats!.built?.grandcentral === 1, 'the station counted', ticks(3)).catch(() => undefined); // (checked below)
     expect(A.stats!.built?.grandcentral ?? 0).toBe(1);
     await build('bulldozer', X + 2, R - 2);
     expect(A.buildingEvents).toContain(`remove grandcentral ${X + 1},${R - 2}`);

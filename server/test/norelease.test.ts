@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { CHUNK } from '@globalcity/shared';
-import { TestClient, resetServer, server, httpUrl, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, server, httpUrl } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const WAIT = 3000;
@@ -41,11 +41,12 @@ describe('releaseIdleCities setting', () => {
     const settingsMsgs = () => V.log.filter((m) => m.t === 'settings') as { releaseIdleCities: boolean }[];
     const welcome = V.log.find((m) => m.t === 'welcome') as { releaseIdleCities?: boolean } | undefined;
     expect(welcome?.releaseIdleCities, 'the welcome says off (the previous test turned it off)').toBe(false);
+    // (the broadcast goes out before the admin's reply; the round trip brings it in)
     await admin('POST', '/admin/settings', { releaseIdleCities: true });
-    await sleep(200);
+    await V.sync();
     expect(settingsMsgs().at(-1)?.releaseIdleCities).toBe(true);
     await admin('POST', '/admin/settings', { releaseIdleCities: false });
-    await sleep(200);
+    await V.sync();
     expect(settingsMsgs().at(-1)?.releaseIdleCities).toBe(false);
     await V.close();
   });
@@ -58,15 +59,20 @@ describe('releaseIdleCities setting', () => {
     for (let k = 0; k < 3; k++) expect((await S.build('road', s.cx * CHUNK + 10 + k, s.cy * CHUNK + 10)).ok).toBe(true);
     await S.close();
     const key = `${s.cx},${s.cy}`;
-    for (const t0 = Date.now(); Date.now() - t0 < WAIT + 8 * TICK;) {
+    // the wait, then 8 ticks on the server to release it in
+    for (const t0 = Date.now(); Date.now() - t0 < WAIT;) {
       W.send({ t: 'ping' });
-      await sleep(TICK);
+      await W.waitTicks(0);
+    }
+    for (let k = 0; k < 8; k++) {
+      W.send({ t: 'ping' });
+      await W.waitTicks(0);
     }
     expect(W.unclaims, 'not released with the setting off').not.toContain(key);
     expect((await admin('POST', '/admin/settings', { releaseIdleCities: true })).body.releaseIdleCities).toBe(true);
-    for (const t0 = Date.now(); Date.now() - t0 < 8 * TICK && !W.unclaims.includes(key);) {
+    for (let k = 0; k < 8 && !W.unclaims.includes(key); k++) {
       W.send({ t: 'ping' });
-      await sleep(TICK);
+      await W.waitTicks(0);
     }
     expect(W.unclaims, 'released once it is on').toContain(key);
     await W.close();

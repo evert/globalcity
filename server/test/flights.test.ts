@@ -2,7 +2,7 @@
 // schedule produces flights between them only.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, activeFlights, chunkKey, isWater, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, waitFor, TICK } from './support/client.ts';
+import { TestClient, resetServer, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 /** The last 'airports' message a client got (the list and the server clock). */
@@ -50,7 +50,7 @@ describe('flights', () => {
 
   it('a lone airport gets no boost', async () => {
     await airportCity(A, ...at('coast'));
-    await sleep(TICK * 4);
+    await A.waitTicks(3);
     const others = (A.airports ?? []).filter((p) => p.ownerId !== A.id).length;
     // (a fresh server has no other mayors' airports, so this always applies)
     expect(others).toBe(0);
@@ -59,9 +59,11 @@ describe('flights', () => {
 
   it('two connected airports both count and are published', async () => {
     await airportCity(B, ...at('farCoast'));
-    const t0 = Date.now();
-    while (Date.now() - t0 < 15000 && !(A.airports?.some((p) => p.ownerId === B.id) && A.stats!.specials.airport === 1 && B.stats!.specials.airport === 1))
-      await sleep(100);
+    await waitFor(
+      () => A.airports?.some((p) => p.ownerId === B.id) && A.stats!.specials.airport === 1 && B.stats!.specials.airport === 1,
+      'both airports counted and published',
+      15000,
+    ).catch(() => undefined); // (checked below)
     expect(
       A.airports?.some((p) => p.ownerId === A.id),
       "A's airport published",

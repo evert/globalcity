@@ -4,7 +4,7 @@
 // but its mayor hears the news.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, Disaster, isWater, type ActiveDisaster } from '@globalcity/shared';
-import { TestClient, resetServer, sleep, TICK } from './support/client.ts';
+import { TestClient, resetServer, sleep, waitFor, ticks, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const isRubble = (t: number): boolean => t >= 44 && t <= 47,
@@ -24,16 +24,17 @@ describe('disasters', () => {
     return n;
   };
 
-  /** Start a disaster in A's city: it is announced to A (an error toast ending in '!') and listed; then wait. */
-  async function strike(kind: Disaster, name: string, waitTicks: number): Promise<void> {
-    const n = A.toasts.length,
+  /** Start a disaster in A's city: it is announced to A (an error toast ending in '!') and listed; then wait for
+   *  `until` (up to n ticks), or n ticks without one. */
+  async function strike(kind: Disaster, name: string, n: number, until?: () => boolean): Promise<void> {
+    const t0 = A.toasts.length,
       seenBefore = seen(A).length;
     A.sendRaw({ t: 'devDisaster', kind });
-    await sleep(400);
-    const toasts = A.toasts.slice(n);
+    await A.toastAfter(t0, /devDisaster/); // its reply, after the announcement and the list
+    const toasts = A.toasts.slice(t0);
     expect(
       toasts.some((t) => t.kind === 'error' && t.msg.endsWith('!')),
-      `${name} announced (${A.toastText(n)})`,
+      `${name} announced (${A.toastText(t0)})`,
     ).toBe(true);
     expect(
       seen(A)
@@ -41,7 +42,8 @@ describe('disasters', () => {
         .some((d) => d.kind === kind && d.ownerId === A.id),
       `${name} in the disasters list`,
     ).toBe(true);
-    await sleep(waitTicks * TICK);
+    if (until) await waitFor(until, `${name} at work`, ticks(n)).catch(() => undefined); // (the caller checks)
+    else await A.waitTicks(n - 1); // (n ticks begun)
   }
 
   beforeAll(async () => {
@@ -61,8 +63,7 @@ describe('disasters', () => {
     sb = (await B.findFree(s.cx + 1, s.cy))!;
     await B.claim(sb.cx, sb.cy);
     await B.subscribe([[sb.cx, sb.cy]]);
-    A.sendRaw({ t: 'devFunds', amount: 200000 });
-    await sleep(200);
+    A.sendRaw({ t: 'devFunds', amount: 200000 }); // (handled before the builds)
     // a town on A's plot: a power line grid and residential zones on dry land
     const a = A.chunk(s.cx, s.cy);
     const dry = (x: number, y: number): boolean => !isWater(a[y * CHUNK + x]);
@@ -89,30 +90,35 @@ describe('disasters', () => {
         A.send({ t: 'build', tool: 'wire', x: s.cx * CHUNK + x, y: s.cy * CHUNK + wireY });
         await sleep(30);
       }
-    await sleep(1000);
+    await A.sync();
+    await B.sync();
     bBefore = B.chunk(sb.cx, sb.cy).slice();
   });
 
   it('a blizzard brings power lines down', { timeout: 60_000 }, async () => {
     // the blizzard first, while the power line is whole (an earthquake can take all of it down)
     const wires0 = count(isWire);
-    await strike(Disaster.Blizzard, 'blizzard', 30);
+    await strike(Disaster.Blizzard, 'blizzard', 30, () => count(isWire) < wires0);
     expect(count(isWire)).toBeLessThan(wires0);
   });
 
   it('an earthquake leaves rubble', async () => {
     const rubble0 = count(isRubble);
-    await strike(Disaster.Earthquake, 'earthquake', 4);
+    await strike(Disaster.Earthquake, 'earthquake', 4, () => count(isRubble) > rubble0);
     expect(count(isRubble)).toBeGreaterThan(rubble0);
   });
 
   it('a tornado moves', { timeout: 60_000 }, async () => {
-    await strike(Disaster.Tornado, 'tornado', 4);
-    const path = seen(A)
-      .filter((d) => d.kind === Disaster.Tornado)
-      .map((d) => `${d.x.toFixed(0)},${d.y.toFixed(0)}`);
-    await sleep(30 * TICK);
-    expect(new Set(path).size, 'spots the tornado moved through').toBeGreaterThanOrEqual(3);
+    const spots = (): number =>
+      new Set(
+        seen(A)
+          .filter((d) => d.kind === Disaster.Tornado)
+          .map((d) => `${d.x.toFixed(0)},${d.y.toFixed(0)}`),
+      ).size;
+    await strike(Disaster.Tornado, 'tornado', 30, () => spots() >= 3);
+    expect(spots(), 'spots the tornado moved through').toBeGreaterThanOrEqual(3);
+    // (then it runs out, before the next disaster)
+    await waitFor(() => !A.disasters?.some((d) => d.kind === Disaster.Tornado), 'the tornado gone', ticks(40));
   });
 
   it('a wildfire starts', async () => {
@@ -120,9 +126,9 @@ describe('disasters', () => {
   });
 
   it('a flood covers low land by the water and recedes', { timeout: 120_000 }, async () => {
-    await strike(Disaster.Flood, 'flood', 8);
+    await strike(Disaster.Flood, 'flood', 8, () => count(isFlood) > 0);
     expect(count(isFlood), 'flooded tiles after 8 steps (this plot should have low land by the water)').toBeGreaterThan(0);
-    for (let k = 0; k < 120 && count(isFlood) > 0; k++) await sleep(TICK);
+    await waitFor(() => count(isFlood) === 0, 'the flood receding', 120 * TICK).catch(() => undefined); // (checked below)
     expect(count(isFlood), 'flood tiles left after it receded').toBe(0);
   });
 
