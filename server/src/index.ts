@@ -268,10 +268,20 @@ let tickSum = 0,
   tickN = 0;
 const tickTimer = setInterval(() => {
   const t = performance.now();
-  const result = sim.tick();
-  net.afterTick(result);
-  if (moon) moon.net.afterTick(moon.sim.tick());
-  if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
+  // each world's tick on its own: a failing one is logged, the other goes on, and the next tick tries again
+  try {
+    const result = sim.tick();
+    net.afterTick(result);
+    if (world.iceMonths && seasonMonth() !== world.iceMonth) newIceMonth();
+  } catch (e) {
+    warn(`Tick #${sim.tickCount} failed:`, e);
+  }
+  if (moon)
+    try {
+      moon.net.afterTick(moon.sim.tick());
+    } catch (e) {
+      warn(`Moon tick #${moon.sim.tickCount} failed:`, e);
+    }
   const dt = performance.now() - t;
   if (dt > tickMs / 2) warn(`Slow tick #${sim.tickCount}: ${dt.toFixed(0)} ms`);
   tickSum += dt;
