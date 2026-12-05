@@ -53,9 +53,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Every file the generator and its tests import, and the lockfile (geotiff, tsx): a new import belongs here too.
       - name: World key
         id: key
-        run: echo "key=world-${{ hashFiles('tools/src/gen-world.ts', 'tools/src/gen-places.ts', 'tools/fetch-terrain-data.sh', 'shared/src/constants.ts', 'shared/src/terrain.ts', 'shared/src/disasters.ts', 'tools/test/**', 'tools/vitest.config.ts') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=world-${{ hashFiles('tools/src/gen-world.ts', 'tools/src/gen-places.ts', 'tools/src/world-size.ts', 'tools/src/png.ts', 'tools/fetch-terrain-data.sh', 'tools/package.json', 'shared/src/constants.ts', 'shared/src/geo.ts', 'shared/src/terrain.ts', 'shared/src/disasters.ts', 'package-lock.json', 'tools/test/**', 'tools/vitest.config.ts') }}" >> "$GITHUB_OUTPUT"
 
       - name: Is this world already tested?
         id: tested
