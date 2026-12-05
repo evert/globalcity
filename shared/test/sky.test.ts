@@ -7,6 +7,7 @@ import {
   describeSpectrum,
   planetsSeenFrom,
   sunSeenFrom,
+  nearbyWorldSeenFrom,
   precessionMatrix,
   raDecOf,
   skyFrame,
@@ -149,6 +150,21 @@ describe('the planets, against JPL Horizons', () => {
       expect(Math.abs(s.dist - dist) / dist).toBeLessThan(0.0005);
       expect(Math.abs(s.mag - mag)).toBeLessThan(0.05);
     }
+  });
+
+  /** Horizons, 301 from 500@399, 2026-12-04 0h UT: astrometric RA, Dec, APmag, illuminated fraction. */
+  const MOON_FROM_EARTH = [191.906206101, -9.381681588, -8.611, 0.228145];
+  it('the Moon from the Earth and the Earth from the Moon, against Horizons', () => {
+    const ms = Date.parse('2026-12-04T00:00:00Z');
+    const moon = nearbyWorldSeenFrom('earth', ms),
+      earth = nearbyWorldSeenFrom('moon', ms);
+    expect(sep(raDecOf(moon.dir), { ra: MOON_FROM_EARTH[0], dec: MOON_FROM_EARTH[1] }) * 60, 'arcminutes off').toBeLessThan(15);
+    expect(Math.abs(moon.mag - MOON_FROM_EARTH[2])).toBeLessThan(0.3);
+    expect(Math.abs(moon.lit - MOON_FROM_EARTH[3])).toBeLessThan(0.02);
+    // the same line, the other way; lit as much as the Moon is dark
+    expect(sep(raDecOf(earth.dir), raDecOf(moon.dir.map((v) => -v)))).toBeLessThan(1e-9);
+    expect(Math.abs(earth.lit - (1 - moon.lit))).toBeLessThan(0.01);
+    expect(earth.mag).toBeLessThan(-15);
   });
 
   it('the Moon’s distance, against Horizons (centre to centre)', () => {

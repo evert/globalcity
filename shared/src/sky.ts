@@ -247,6 +247,26 @@ export function sunSeenFrom(world: WorldId, ms: number): { dir: [number, number,
   return { dir: [-o[0] / dist, -o[1] / dist, -o[2] / dist], dist, mag: -26.74 + 5 * Math.log10(dist) };
 }
 
+/**
+ * The other world close by at `ms`: the Moon from the Earth's centre, or the Earth from the Moon's (Mars has none). Its
+ * direction on the J2000 equator, distance (km), how much of its face is lit (0..1) and its apparent magnitude
+ * (the Moon after Allen, the Earth after Mallama & Hilton 2018).
+ */
+export function nearbyWorldSeenFrom(world: 'earth' | 'moon', ms: number): { dir: [number, number, number]; km: number; lit: number; mag: number } {
+  const m = moonFromEarth(ms),
+    b = world === 'earth' ? m : [-m[0], -m[1], -m[2]]; // (AU, from the observer)
+  const sun = sunSeenFrom(world, ms),
+    S = sun.dir.map((v) => v * sun.dist);
+  const d = Math.hypot(b[0], b[1], b[2]);
+  const toSun = [S[0] - b[0], S[1] - b[1], S[2] - b[2]],
+    r = Math.hypot(toSun[0], toSun[1], toSun[2]);
+  const i = Math.acos(Math.max(-1, Math.min(1, -(toSun[0] * b[0] + toSun[1] * b[1] + toSun[2] * b[2]) / (r * d)))) / RAD; // phase angle
+  const km = d * AU_KM;
+  const mag =
+    world === 'earth' ? -12.73 + 0.026 * i + 4e-9 * i ** 4 + 5 * Math.log10(km / 384_400) : -3.99 + 5 * Math.log10(r * d) - 0.00106 * i + 0.0002054 * i * i;
+  return { dir: [b[0] / d, b[1] / d, b[2] / d], km, lit: (1 + Math.cos(i * RAD)) / 2, mag };
+}
+
 export function planetsSeenFrom(world: WorldId, ms: number): PlanetPlace[] {
   const t = (daysJ2000(ms) + DELTA_T / 86400) / 36525;
   const moon = moonFromEarth(ms);

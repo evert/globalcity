@@ -16,6 +16,7 @@ import {
   skyFrameJ2000,
   skyUnit,
   planetsSeenFrom,
+  nearbyWorldSeenFrom,
   sunSeenFrom,
   SUN_RADIUS_KM,
   brightestNear,
@@ -92,7 +93,7 @@ const MIN_PARALLAX = 0.02;
 const UNIFORMS = ['uRes', 'uCentre', 'uRadius', 'uRot', 'uSun', 'uDay', 'uLights', 'uClouds', 'uClouds_on', 'uAir'] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 /** What a click in the sky picked. */
-type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId } | { kind: 'sun' };
+type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId } | { kind: 'sun' } | { kind: 'body' };
 /** The star catalogue's details, fetched on the first click (assets/stars-info.json, tools/src/gen-stars.ts): per star
  *  HR, Bayer letter, Flamsteed number, constellation, spectral type, parallax, IAU name. */
 interface StarInfo {
@@ -189,7 +190,7 @@ export class GlobeView {
   private readonly marks = document.createElement('canvas');
   /** space behind the globe: the sun, the stars and planets, and the other world (the Moon from the Earth, the Earth from the Moon; from Mars, none) */
   private readonly sky = document.createElement('canvas');
-  /** the other world in the sky as drawn last (CSS px), to click */
+  /** the other world in the sky as drawn last (CSS px), to click (a card, then its page) */
   private bodyHit: { x: number; y: number; r: number; world: WorldId } | null = null;
   /** the other world's whole map (its top level image), to draw it with */
   private bodyTex: { w: number; h: number; px: Uint8ClampedArray } | null = null;
@@ -752,8 +753,7 @@ export class GlobeView {
         g.fill();
       }
       g.drawImage(this.bodyCanvas, x, y);
-      // (a little to spare, it is small); a world the server doesn't have can't be gone to
-      if (this.host.worlds().includes(other)) this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other };
+      this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
     }
     this.placeCard(g, dpr, w, h);
   }
@@ -812,6 +812,7 @@ export class GlobeView {
   private pickedAt(): { x: number; y: number; r: number } | null {
     const p = this.picked;
     if (p?.kind === 'sun') return this.sunAt;
+    if (p?.kind === 'body') return this.bodyHit;
     if (p?.kind === 'star' && this.stars) {
       const x = this.stars.sx[p.i];
       return Number.isNaN(x) ? null : { x, y: this.stars.sy[p.i], r: this.stars.r[p.i] };
@@ -873,7 +874,7 @@ export class GlobeView {
   }
 
   /** The world a planet is, when the server has it and this page isn't it (the Earth from Mars, Mars from the Earth). */
-  private worldOf(id: PlanetId): WorldId | null {
+  private worldOf(id: PlanetId | WorldId): WorldId | null {
     const w = this.host.worlds().find((x) => x === id);
     return w && w !== PAGE_WORLD ? w : null;
   }
@@ -906,6 +907,19 @@ export class GlobeView {
       Object.assign(dot.style, { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: colour, marginRight: '6px' });
       d.prepend(dot);
     };
+    if (p.kind === 'body') {
+      const b = this.bodyHit;
+      if (!b || PAGE_WORLD === 'mars') return;
+      const s = nearbyWorldSeenFrom(PAGE_WORLD, sunNow()),
+        moon = b.world === 'moon';
+      title(moon ? 'Moon' : 'Earth', moon ? '#d8d4c8' : '#9cc8ff');
+      line(`${moon ? 'the Earth’s moon' : 'planet'}, magnitude ${signed(s.mag, 1)}`);
+      line(`${(Math.round(s.km / 100) * 100).toLocaleString('en-US')} km away`);
+      line(`${Math.round(s.lit * 100)}% lit`);
+      line(raDecText(s.dir), true);
+      if (this.worldOf(b.world)) line(`click again to go to the ${moon ? 'Moon' : 'Earth'}`, true);
+      return;
+    }
     if (p.kind === 'sun') {
       const s = sunSeenFrom(PAGE_WORLD, sunNow()),
         km = s.dist * AU_KM;
@@ -1207,8 +1221,9 @@ export class GlobeView {
       },
       { passive: false },
     );
-    // the other world in the sky: a click goes there (its page); a star or planet: a click (or tap) shows what it is,
-    // a click anywhere else puts that away; the pointer shows what can be clicked
+    // the sun, the other world in the sky, a star or a planet: a click (or tap) shows what it is, a click anywhere else
+    // puts that away; a world this server has, clicked again while its card shows, is gone to (its page); the pointer
+    // shows what can be clicked
     let downAt: { x: number; y: number } | null = null,
       touch = false;
     const onBody = (x: number, y: number): WorldId | null => {
@@ -1227,14 +1242,15 @@ export class GlobeView {
     c.addEventListener('click', (e) => {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
       if (moved >= 6) return; // (a drag)
-      const w = onBody(e.clientX, e.clientY);
-      if (w) {
-        location.href = worldUrl(w);
-        return;
-      }
-      const p = this.skyPickAt(e.clientX, e.clientY, touch);
-      // a planet that is a world of this server, clicked again while its card shows: its page
-      const again = p?.kind === 'planet' && this.picked?.kind === 'planet' && this.picked.id === p.id ? this.worldOf(p.id) : null;
+      const body = onBody(e.clientX, e.clientY);
+      const p: SkyPick | null = body ? { kind: 'body' } : this.skyPickAt(e.clientX, e.clientY, touch);
+      const q = this.picked;
+      const again =
+        p?.kind === 'body' && q?.kind === 'body'
+          ? this.worldOf(body!)
+          : p?.kind === 'planet' && q?.kind === 'planet' && q.id === p.id
+            ? this.worldOf(p.id)
+            : null;
       if (again) location.href = worldUrl(again);
       else this.select(p);
     });
