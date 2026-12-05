@@ -8,7 +8,6 @@
 
 import { settings } from './settings.ts';
 import {
-  WORLD_W,
   plainRoadId,
   roadSetOf,
   type RoadSet,
@@ -22,7 +21,6 @@ import {
   BIKE_LAND_VALUE_RANGE,
   UPKEEP_BIKE_LANE,
   bikeWeather,
-  WORLD_H,
   CHUNK,
   DEMAND_SMOOTHING,
   TAX_RATE,
@@ -209,9 +207,9 @@ import {
   GRAND_CENTRAL_RAIL_BOOST,
   UPKEEP_GRANDCENTRAL,
 } from '@globalcity/shared';
-import { type World, chunkIndex, chunkCoords, type ChunkIndex } from './world.ts';
+import { type World, type ChunkIndex } from './world.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster } from '@globalcity/shared';
-import { CHUNKS_X, CHUNKS_Y } from '@globalcity/shared';
+import { CHUNKS_Y } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
 import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats } from './players.ts';
@@ -269,9 +267,9 @@ const tileTrafficLevel = (id: number): 0 | 1 | 2 => {
   return r < LTRFBASE ? 0 : r < HTRFBASE ? 1 : 2;
 };
 /** Chebyshev distance between tile index i and (x,y). */
-const chebyshev = (i: number, x: number, y: number): number => {
-  const sx = i % WORLD_W,
-    sy = (i - sx) / WORLD_W;
+const chebyshev = (i: number, x: number, y: number, w: number): number => {
+  const sx = i % w,
+    sy = (i - sx) / w;
   return Math.max(Math.abs(sx - x), Math.abs(sy - y));
 };
 
@@ -517,6 +515,7 @@ export class Sim {
     private readonly players: Players,
     opts: SimOptions = {},
   ) {
+    this.gridStamp = new Uint8Array(world.W * world.H);
     this.players.seedHistories();
     // the climate's starting numbers: trees counted once (then kept up to date) and one full survey, at boot
     const t0 = performance.now();
@@ -532,11 +531,11 @@ export class Sim {
     this.elevation = opts.elevation ?? new Elevation(null);
     this.weather = opts.weather ?? null;
     this.history = opts.history ?? null;
-    this.disasters = new Disasters(world, players, opts.hazards ?? new Uint8Array(CHUNKS_X * CHUNKS_Y), this.elevation, {
+    this.disasters = new Disasters(world, players, opts.hazards ?? new Uint8Array(this.world.CX * this.world.CY), this.elevation, {
       ignite: (x, y) => this.ignite(x, y),
       wildfire: (id, until) => this.wildfireUntil.set(id, until),
       isFrozen: (id) => this.frozen.has(id),
-      weatherAt: (x, y) => this.weather?.at(x, y, WORLD_W, WORLD_H) ?? null,
+      weatherAt: (x, y) => this.weather?.at(x, y, this.world.W, this.world.H) ?? null,
     });
     this.seedFireChunks();
     // Saved chunks may hold traffic tiles from before the restart; density starts at 0, so redraw them plain.
@@ -557,7 +556,7 @@ export class Sim {
           for (let dx = 0; dx < CHUNK; dx++) {
             const x = cx * CHUNK + dx,
               y = cy * CHUNK + dy,
-              v = world.tiles[y * WORLD_W + x];
+              v = world.tiles[y * this.world.W + x];
             if (v & ZONEBIT && (v & LOMASK) === PORT && v & PWRBIT && waterNear(world, x - 1, y - 1, 4, SEAPORT_WATER_RANGE))
               seed.push({ x, y, ownerId: p.id });
             if (v & ZONEBIT && (v & LOMASK) === AIRPORT && v & PWRBIT) this.airports.push({ x, y, ownerId: p.id });
@@ -582,7 +581,7 @@ export class Sim {
     for (const key of p.chunks) {
       const { cx, cy } = parseChunkKey(key);
       for (let dy = 0; dy < CHUNK; dy++) {
-        const row = (cy * CHUNK + dy) * WORLD_W + cx * CHUNK;
+        const row = (cy * CHUNK + dy) * this.world.W + cx * CHUNK;
         for (let dx = 0; dx < CHUNK; dx++) {
           const v = tiles[row + dx];
           if (!(v & ZONEBIT)) continue;
@@ -603,7 +602,7 @@ export class Sim {
    * gridStamp[i] === gridEpoch. Replaces a Set of hundreds of thousands of indices that was rebuilt
    * every tick (slow, and a steady source of garbage-collection pauses).
    */
-  private readonly gridStamp = new Uint8Array(WORLD_W * WORLD_H);
+  private readonly gridStamp: Uint8Array; // (a byte per tile of this world, set in the constructor)
   /** ids of cities frozen this tick (mayor away >= CITY_FREEZE_MS) */
   readonly frozen = new Set<string>();
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
@@ -882,12 +881,12 @@ export class Sim {
     const tiles = this.world.tiles;
     let n = 0;
     for (const [ci, orig] of this.world.pristine) {
-      const { cx, cy } = chunkCoords(ci);
+      const { cx, cy } = this.world.coords(ci);
       const owner = this.players.claims.get(chunkKey(cx, cy));
       // in a city in play only burnt woods grow back (its mayor clears rubble); elsewhere all rubble does
       const inPlay = owner !== undefined && !this.frozen.has(owner);
       for (let dy = 0; dy < CHUNK; dy++) {
-        const row = (cy * CHUNK + dy) * WORLD_W + cx * CHUNK;
+        const row = (cy * CHUNK + dy) * this.world.W + cx * CHUNK;
         for (let dx = 0; dx < CHUNK; dx++) {
           const v = tiles[row + dx];
           if (!isRubble(v) || (inPlay && !isBurntKind(v & LOMASK)) || !chance(config.regrowP)) continue;
@@ -904,7 +903,7 @@ export class Sim {
   /** Released plots: drop their traffic maps and redraw their roads plain (shared by idle release and abandon). */
   clearReleased(chunks: { cx: number; cy: number }[]): void {
     for (const u of chunks) {
-      const ci = chunkIndex(u.cx, u.cy);
+      const ci = this.world.ci(u.cx, u.cy);
       this.density.delete(ci);
       this.applyTrafficLevels(ci, null);
     }
@@ -922,7 +921,7 @@ export class Sim {
     for (const key of p.chunks) {
       const { cx, cy } = parseChunkKey(key);
       for (let dy = 0; dy < CHUNK; dy++) {
-        const row = (cy * CHUNK + dy) * WORLD_W + cx * CHUNK;
+        const row = (cy * CHUNK + dy) * this.world.W + cx * CHUNK;
         for (let dx = 0; dx < CHUNK; dx++) {
           const v = tiles[row + dx];
           if (v & ZONEBIT || isRoad(v) || isRail(v) || isWire(v) || isParkTile(v)) {
@@ -1017,8 +1016,8 @@ export class Sim {
       this.railComp.set(start, comp);
       while (head < tail) {
         const i = queue[head++];
-        const x = i % WORLD_W,
-          y = (i - x) / WORLD_W;
+        const x = i % this.world.W,
+          y = (i - x) / this.world.W;
         const visit = (j: number): void => {
           const v = tiles[j];
           if (isRail(v)) {
@@ -1032,9 +1031,9 @@ export class Sim {
             if (owner) cities.add(owner.id);
           }
         };
-        if (y > 0) visit(i - WORLD_W);
-        if (x < WORLD_W - 1) visit(i + 1);
-        if (y < WORLD_H - 1) visit(i + WORLD_W);
+        if (y > 0) visit(i - this.world.W);
+        if (x < this.world.W - 1) visit(i + 1);
+        if (y < this.world.H - 1) visit(i + this.world.W);
         if (x > 0) visit(i - 1);
       }
       for (const id of cities) {
@@ -1051,7 +1050,7 @@ export class Sim {
       const x0 = cx * CHUNK,
         y0 = cy * CHUNK;
       for (let dy = 0; dy < CHUNK && total < RAIL_FILL_CAP; dy++) {
-        let i = (y0 + dy) * WORLD_W + x0;
+        let i = (y0 + dy) * this.world.W + x0;
         for (let dx = 0; dx < CHUNK; dx++, i++) if (isRail(tiles[i]) && !this.railComp.has(i)) fill(i);
       }
     }
@@ -1059,7 +1058,7 @@ export class Sim {
 
   /** Number of cities on the rail network containing tile (x,y); 0 if it is not (known) rail. */
   railCitiesAt(x: number, y: number): number {
-    const comp = this.railComp.get(y * WORLD_W + x);
+    const comp = this.railComp.get(y * this.world.W + x);
     return comp === undefined ? 0 : this.compCities[comp].size;
   }
 
@@ -1103,24 +1102,24 @@ export class Sim {
           else zones.push(i);
         }
         if (tail >= POWER_FILL_CAP) continue;
-        const x = i % WORLD_W;
+        const x = i % this.world.W;
         let j: number;
-        if (i >= WORLD_W) {
-          j = i - WORLD_W;
+        if (i >= this.world.W) {
+          j = i - this.world.W;
           if (stamp[j] !== epoch && tiles[j] & CONDBIT) {
             stamp[j] = epoch;
             queue[tail++] = j;
           }
         }
-        if (x < WORLD_W - 1) {
+        if (x < this.world.W - 1) {
           j = i + 1;
           if (stamp[j] !== epoch && tiles[j] & CONDBIT) {
             stamp[j] = epoch;
             queue[tail++] = j;
           }
         }
-        if (i < WORLD_W * (WORLD_H - 1)) {
-          j = i + WORLD_W;
+        if (i < this.world.W * (this.world.H - 1)) {
+          j = i + this.world.W;
           if (stamp[j] !== epoch && tiles[j] & CONDBIT) {
             stamp[j] = epoch;
             queue[tail++] = j;
@@ -1290,8 +1289,8 @@ export class Sim {
 
   /** Owner of the chunk containing tile index i. */
   private ownerAt(i: number): PlayerRecord | undefined {
-    const x = i % WORLD_W,
-      y = (i - x) / WORLD_W;
+    const x = i % this.world.W,
+      y = (i - x) / this.world.W;
     return this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
   }
 
@@ -1302,7 +1301,7 @@ export class Sim {
         y0 = cy * CHUNK;
       for (let dy = 0; dy < CHUNK; dy++) {
         const y = y0 + dy;
-        let i = y * WORLD_W + x0;
+        let i = y * this.world.W + x0;
         for (let dx = 0; dx < CHUNK; dx++, i++) fn(i, x0 + dx, y);
       }
     }
@@ -1315,7 +1314,7 @@ export class Sim {
     const tiles = this.world.tiles;
     // snow on the city's roads (real weather, at its first plot) slows its drives: more traffic on the roads
     const first = p.chunks[0] ? parseChunkKey(p.chunks[0]) : null;
-    const wx = first ? this.weather?.at((first.cx + 0.5) * CHUNK, (first.cy + 0.5) * CHUNK, WORLD_W, WORLD_H) : null;
+    const wx = first ? this.weather?.at((first.cx + 0.5) * CHUNK, (first.cy + 0.5) * CHUNK, this.world.W, this.world.H) : null;
     const snowy = wx ? snowOnRoads(wx.snowDepth, wx.snowing) : 0;
     p.stats.snowyRoads = round4(snowy);
     this.trafficAdd = Math.round(TRAFFIC_ADD * (1 + SNOW_TRAFFIC * snowy));
@@ -1639,7 +1638,7 @@ export class Sim {
       const { cx, cy } = parseChunkKey(key);
       const n = this.fireTilesIn(cx, cy).length;
       if (n === 0) continue;
-      this.fireChunks.add(chunkIndex(cx, cy));
+      this.fireChunks.add(this.world.ci(cx, cy));
       const p = this.players.players.get(id);
       if (p) {
         p.stats.fires += n;
@@ -1655,7 +1654,7 @@ export class Sim {
       y0 = cy * CHUNK;
     const out: number[] = [];
     for (let dy = 0; dy < CHUNK; dy++) {
-      let i = (y0 + dy) * WORLD_W + x0;
+      let i = (y0 + dy) * this.world.W + x0;
       for (let dx = 0; dx < CHUNK; dx++, i++) if (isFireTile(tiles[i])) out.push(i);
     }
     return out;
@@ -1667,11 +1666,11 @@ export class Sim {
    * Returns false for water, dirt, rubble, fire and anything else without BURNBIT.
    */
   ignite(x: number, y: number): boolean {
-    if (!inWorld(x, y)) return false;
+    if (!inWorld(x, y, this.world.W, this.world.H)) return false;
     const w = this.world;
     const v = w.get(x, y);
     if ((v & BURNBIT) === 0 || isFireTile(v)) return false;
-    const i = y * WORLD_W + x;
+    const i = y * this.world.W + x;
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
       if (z) clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
@@ -1682,7 +1681,7 @@ export class Sim {
     }
     w.set(x, y, fireTile());
     this.freshFires.add(i);
-    this.fireChunks.add(chunkIndex(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
+    this.fireChunks.add(this.world.ci(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
     return true;
   }
 
@@ -1700,10 +1699,10 @@ export class Sim {
     const pool = preferred.length > 0 ? preferred : other;
     if (pool.length === 0) return;
     const i = pool[randInt(pool.length - 1)];
-    const x = i % WORLD_W,
-      y = (i - x) / WORLD_W;
+    const x = i % this.world.W,
+      y = (i - x) / this.world.W;
     // Inside a powered fire station's range most outbreaks are caught before they start.
-    if (this.stations.some((s) => chebyshev(s, x, y) <= FIRE_STATION_RANGE) && chance(FIRE_PREVENTED_P)) return;
+    if (this.stations.some((s) => chebyshev(s, x, y, this.world.W) <= FIRE_STATION_RANGE) && chance(FIRE_PREVENTED_P)) return;
     if (this.ignite(x, y)) this.toasts.push({ playerId: p.id, kind: 'error', msg: 'Fire! A blaze broke out in your city', at: { x, y } });
   }
 
@@ -1722,8 +1721,8 @@ export class Sim {
       if (owner) firesByPlayer.set(owner.id, (firesByPlayer.get(owner.id) ?? 0) + n);
     };
     const trySpread = (x: number, y: number, p: number): void => {
-      if (!inWorld(x, y)) return;
-      const v = tiles[y * WORLD_W + x];
+      if (!inWorld(x, y, this.world.W, this.world.H)) return;
+      const v = tiles[y * this.world.W + x];
       if ((v & BURNBIT) === 0 || isFireTile(v) || !chance(p)) return;
       const owner = this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
       if (!owner) return; // no wildfires on unclaimed land
@@ -1735,7 +1734,7 @@ export class Sim {
     for (const [id, until] of this.wildfireUntil) if (until <= now) this.wildfireUntil.delete(id);
     const work: { ci: ChunkIndex; fires: number[] }[] = [];
     for (const ci of this.fireChunks) {
-      const { cx, cy } = chunkCoords(ci);
+      const { cx, cy } = this.world.coords(ci);
       const all = this.fireTilesIn(cx, cy);
       if (all.length === 0) {
         this.fireChunks.delete(ci);
@@ -1747,7 +1746,7 @@ export class Sim {
     }
     this.freshFires.clear();
     for (const { ci, fires } of work) {
-      const { cx, cy } = chunkCoords(ci);
+      const { cx, cy } = this.world.coords(ci);
       const x0 = cx * CHUNK,
         y0 = cy * CHUNK;
       // Powered fire stations close enough to cover any tile of this chunk; none while a wildfire surges there.
@@ -1756,18 +1755,18 @@ export class Sim {
       const near = surging
         ? []
         : this.stations.filter((s) => {
-            const sx = s % WORLD_W,
-              sy = (s - sx) / WORLD_W;
+            const sx = s % this.world.W,
+              sy = (s - sx) / this.world.W;
             return sx >= x0 - R && sx < x0 + CHUNK + R && sy >= y0 - R && sy < y0 + CHUNK + R;
           });
       let surviving = 0;
       for (const i of fires) {
-        const x = i % WORLD_W,
-          y = (i - x) / WORLD_W;
+        const x = i % this.world.W,
+          y = (i - x) / this.world.W;
         let cover = 0;
         for (const s of near) {
-          const sx = s % WORLD_W,
-            sy = (s - sx) / WORLD_W;
+          const sx = s % this.world.W,
+            sy = (s - sx) / this.world.W;
           if (Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= R) cover++;
         }
         const spreadP = surging ? WILDFIRE_SPREAD_P : cover >= 2 ? FIRE_SPREAD_P / 4 : cover === 1 ? FIRE_SPREAD_P / 2 : FIRE_SPREAD_P;
@@ -1902,7 +1901,7 @@ export class Sim {
     if (!z) return undefined;
     const kind = zoneKind(this.world.get(z.cx, z.cy));
     if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return undefined;
-    const result = this.routes.get(z.cy * WORLD_W + z.cx)?.result ?? this.findRoute(z.cx, z.cy, kind);
+    const result = this.routes.get(z.cy * this.world.W + z.cx)?.result ?? this.findRoute(z.cx, z.cy, kind);
     if (result === 'ok') return 'ok';
     if (result === 'noRoad') return 'noRoad';
     return kind === 'res' ? 'noJobs' : 'noHomes';
@@ -1931,10 +1930,10 @@ export class Sim {
     const w = this.world;
     for (let dy = -3; dy <= 3; dy++) {
       const yy = y + dy;
-      if (yy < 0 || yy >= WORLD_H) continue;
+      if (yy < 0 || yy >= this.world.H) continue;
       for (let dx = -3; dx <= 3; dx++) {
         const xx = x + dx;
-        if (xx < 0 || xx >= WORLD_W) continue;
+        if (xx < 0 || xx >= this.world.W) continue;
         if (transportLike(w.get(xx, yy))) return true;
       }
     }
@@ -1962,7 +1961,7 @@ export class Sim {
       for (let dx = -3; dx <= 3; dx++) {
         const xx = x + dx,
           yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= WORLD_W || yy >= WORLD_H) continue;
+        if (xx < 0 || yy < 0 || xx >= this.world.W || yy >= this.world.H) continue;
         const v = w.get(xx, yy);
         const id = v & LOMASK;
         if (isTree(v) || isWater(v) || (id >= 40 && id <= 43)) {
@@ -1977,10 +1976,10 @@ export class Sim {
     let pollution = 0;
     for (let dy = -12; dy <= 12; dy++) {
       const yy = y + dy;
-      if (yy < 0 || yy >= WORLD_H) continue;
+      if (yy < 0 || yy >= this.world.H) continue;
       for (let dx = -12; dx <= 12; dx++) {
         const xx = x + dx;
-        if (xx < 0 || xx >= WORLD_W) continue;
+        if (xx < 0 || xx >= this.world.W) continue;
         const v = w.get(xx, yy);
         if (isIndZone(v)) industry = true;
         if (!commerce && Math.abs(dx) <= 8 && Math.abs(dy) <= 8 && isComZone(v)) commerce = true;
@@ -1994,10 +1993,10 @@ export class Sim {
     if (bikes) value++; // a road with bike lanes nearby
     if (pollution >= POLLUTION_HIGH) value--; // smog: coal plants, factories, heavy traffic, airports, seaports
     if (pollution >= POLLUTION_SEVERE) value--; // heavy smog, close to a coal plant
-    if (this.schools.some((sc) => chebyshev(sc, x, y) <= SCHOOL_RANGE)) value++; // a powered school nearby
-    if (this.universities.some((u) => chebyshev(u, x, y) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
-    if (this.xmasTrees.some((t) => chebyshev(t, x, y) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
-    if (this.observatories.some((o) => chebyshev(o, x, y) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
+    if (this.schools.some((sc) => chebyshev(sc, x, y, this.world.W) <= SCHOOL_RANGE)) value++; // a powered school nearby
+    if (this.universities.some((u) => chebyshev(u, x, y, this.world.W) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
+    if (this.xmasTrees.some((t) => chebyshev(t, x, y, this.world.W) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
+    if (this.observatories.some((o) => chebyshev(o, x, y, this.world.W) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
     // Crime (city-wide, from population) hurts lots outside the reach of a powered police station.
     if (this.curCrime >= CRIME_LAND_VALUE_THRESHOLD && !this.policeCovers(x, y)) value--;
     // per-lot jitter so a street of identical conditions still shows different buildings
@@ -2014,10 +2013,10 @@ export class Sim {
     let p = 0;
     for (let dy = -R; dy <= R; dy++) {
       const yy = y + dy;
-      if (yy < 0 || yy >= WORLD_H) continue;
+      if (yy < 0 || yy >= this.world.H) continue;
       for (let dx = -R; dx <= R; dx++) {
         const xx = x + dx;
-        if (xx < 0 || xx >= WORLD_W) continue;
+        if (xx < 0 || xx >= this.world.W) continue;
         const src = pollutionSource(w.get(xx, yy));
         if (src) p += pollutionAt(src, Math.max(Math.abs(dx), Math.abs(dy)));
       }
@@ -2033,7 +2032,7 @@ export class Sim {
 
   /** Is (x,y) within reach (Chebyshev) of a police station that was powered last tick? A university doubles the reach. */
   private policeCovers(x: number, y: number): boolean {
-    for (let k = 0; k < this.police.length; k++) if (chebyshev(this.police[k], x, y) <= this.policeRange[k]) return true;
+    for (let k = 0; k < this.police.length; k++) if (chebyshev(this.police[k], x, y, this.world.W) <= this.policeRange[k]) return true;
     return false;
   }
 
@@ -2050,7 +2049,7 @@ export class Sim {
   private isPlant(i: number, v: number): boolean {
     if (isPlantCenter(v)) return true;
     if ((v & ZONEBIT) === 0 || (v & LOMASK) !== CUSTOMCENTRE) return false;
-    const kind = this.world.buildings.at(i % WORLD_W, Math.floor(i / WORLD_W))?.kind;
+    const kind = this.world.buildings.at(i % this.world.W, Math.floor(i / this.world.W))?.kind;
     return kind === 'solar' || kind === 'windturbine';
   }
 
@@ -2067,16 +2066,16 @@ export class Sim {
     const id = v & LOMASK;
     if (id === POWERPLANT) return COAL_POWER;
     if (id === NUCLEAR) return NUCLEAR_POWER;
-    const x = i % WORLD_W,
-      y = Math.floor(i / WORLD_W);
-    const w = this.weather?.at(x, y, WORLD_W, WORLD_H) ?? null;
+    const x = i % this.world.W,
+      y = Math.floor(i / this.world.W);
+    const w = this.weather?.at(x, y, this.world.W, this.world.H) ?? null;
     if (id === WINDFARM) return Math.round(WIND_PEAK * (w ? windShare(w.wind, false) : WIND_TYPICAL_SHARE));
     if (id === OFFSHORE) return Math.round(OFFSHORE_PEAK * (w ? windShare(w.wind, true) : OFFSHORE_TYPICAL_SHARE));
     if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'windturbine')
       return Math.round(WIND_TURBINE_PEAK * (w ? windShare(w.wind, false) : WIND_TYPICAL_SHARE));
     if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'solar') {
-      const lat = 90 - (y / WORLD_H) * 180,
-        lon = (x / WORLD_W) * 360 - 180;
+      const lat = 90 - (y / this.world.H) * 180,
+        lon = (x / this.world.W) * 360 - 180;
       const sun = this.weather?.override?.sun ?? sunElevation(lat, lon, this.subsolar(Date.now()));
       return Math.round(SOLAR_PEAK * solarShare(sun, w ? w.cloud : TYPICAL_CLOUD));
     }
@@ -2094,7 +2093,7 @@ export class Sim {
   private addDensity(x: number, y: number): void {
     const cx = Math.floor(x / CHUNK),
       cy = Math.floor(y / CHUNK);
-    const ci = chunkIndex(cx, cy);
+    const ci = this.world.ci(cx, cy);
     let arr: Uint8Array | null | undefined;
     if (ci === this.lastDensityChunk) arr = this.lastDensityArr; // consecutive steps mostly stay in one chunk
     else {
@@ -2138,7 +2137,7 @@ export class Sim {
 
   /** A zone centred at (x, y) is rail-served: track within TRAFFIC_RAIL_REACH, or a powered Grand Central near. */
   private readonly railServedAt = (x: number, y: number): boolean =>
-    this.railNear(x, y) || this.grandCentrals.some((g) => chebyshev(g, x, y) <= GRAND_CENTRAL_RANGE);
+    this.railNear(x, y) || this.grandCentrals.some((g) => chebyshev(g, x, y, this.world.W) <= GRAND_CENTRAL_RANGE);
   private readonly climateSurvey = new ClimateSurvey();
 
   private railNear(x: number, y: number): boolean {
@@ -2149,7 +2148,7 @@ export class Sim {
         if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue; // the zone's own footprint
         const tx = x + dx,
           ty = y + dy;
-        if (inWorld(tx, ty) && isRail(w.get(tx, ty))) return true;
+        if (inWorld(tx, ty, this.world.W, this.world.H) && isRail(w.get(tx, ty))) return true;
       }
     return false;
   }
@@ -2165,14 +2164,14 @@ export class Sim {
           if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
           const tx = x + dx,
             ty = y + dy;
-          if (inWorld(tx, ty) && roadLike(w.get(tx, ty))) starts.push(ty * WORLD_W + tx);
+          if (inWorld(tx, ty, this.world.W, this.world.H) && roadLike(w.get(tx, ty))) starts.push(ty * this.world.W + tx);
         }
       }
     }
     if (starts.length === 0) return;
     const start = starts[randInt(starts.length - 1)];
-    let cx = start % WORLD_W,
-      cy = (start - cx) / WORLD_W;
+    let cx = start % this.world.W,
+      cy = (start - cx) / this.world.W;
     let dir = -1; // 0 N, 1 E, 2 S, 3 W
     const DX = [0, 1, 0, -1],
       DY = [-1, 0, 1, 0];
@@ -2185,11 +2184,11 @@ export class Sim {
         if (d === back) continue;
         const nx = cx + DX[d],
           ny = cy + DY[d];
-        if (inWorld(nx, ny) && roadLike(w.get(nx, ny))) opts[n++] = d;
+        if (inWorld(nx, ny, this.world.W, this.world.H) && roadLike(w.get(nx, ny))) opts[n++] = d;
       }
       let d: number;
       if (n > 0) d = opts[randInt(n - 1)];
-      else if (back >= 0 && inWorld(cx + DX[back], cy + DY[back]) && roadLike(w.get(cx + DX[back], cy + DY[back]))) d = back; // dead end: turn around
+      else if (back >= 0 && inWorld(cx + DX[back], cy + DY[back], this.world.W, this.world.H) && roadLike(w.get(cx + DX[back], cy + DY[back]))) d = back; // dead end: turn around
       else return;
       cx += DX[d];
       cy += DY[d];
@@ -2205,7 +2204,7 @@ export class Sim {
   private trafficStep(cities: PlayerRecord[]): void {
     for (const key of this.players.claims.keys()) {
       const { cx, cy } = parseChunkKey(key);
-      const ci = chunkIndex(cx, cy);
+      const ci = this.world.ci(cx, cy);
       if (this.trafficSeen.has(ci)) continue;
       this.trafficSeen.add(ci);
       if (!this.density.has(ci)) this.applyTrafficLevels(ci, null);
@@ -2235,7 +2234,7 @@ export class Sim {
         this.density.delete(ci);
         continue;
       }
-      const { cx, cy } = chunkCoords(ci);
+      const { cx, cy } = this.world.coords(ci);
       const owner = this.players.ownerOf(cx, cy);
       if (owner) {
         sums.set(owner.id, (sums.get(owner.id) ?? 0) + sum);
@@ -2255,11 +2254,11 @@ export class Sim {
   /** Redraw every traffic-capable road tile of chunk ci at the level its density (0 if `arr` is null) calls for. */
   private applyTrafficLevels(ci: ChunkIndex, arr: Uint8Array | null): void {
     const tiles = this.world.tiles;
-    const { cx, cy } = chunkCoords(ci);
+    const { cx, cy } = this.world.coords(ci);
     const x0 = cx * CHUNK,
       y0 = cy * CHUNK;
     for (let dy = 0; dy < CHUNK; dy++) {
-      let i = (y0 + dy) * WORLD_W + x0;
+      let i = (y0 + dy) * this.world.W + x0;
       for (let dx = 0; dx < CHUNK; dx++, i++) {
         const v = tiles[i];
         if (!isRoad(v)) continue;

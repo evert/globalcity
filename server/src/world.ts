@@ -94,6 +94,11 @@ export class World {
     return Number.isInteger(cx) && Number.isInteger(cy) && cx >= 0 && cy >= 0 && cx < this.CX && cy < this.CY;
   }
 
+  /** A chunk index's chunk in this world (ci). */
+  coords(ci: ChunkIndex): { cx: number; cy: number } {
+    return { cx: ci % this.CX, cy: Math.floor(ci / this.CX) };
+  }
+
   /** A chunk's index in this world (for the configured world, the same as chunkIndex). */
   ci(cx: number, cy: number): ChunkIndex {
     return cy * this.CX + cx;

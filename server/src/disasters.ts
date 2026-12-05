@@ -4,8 +4,6 @@
 // told; a disaster only ever touches the plots of the city it strikes. Damage is Micropolis-style: buildings hit become rubble (or catch fire),
 // floods cover low land next to water and then recede, a tornado tears a path across town.
 import {
-  WORLD_W,
-  WORLD_H,
   CHUNK,
   LOMASK,
   BULLBIT,
@@ -158,7 +156,7 @@ export class Disasters {
     let h = 0;
     for (const key of p.chunks) {
       const { cx, cy } = parseChunkKey(key);
-      h |= this.hazards[cy * (WORLD_W / CHUNK) + cx] ?? 0;
+      h |= this.hazards[cy * this.world.CX + cx] ?? 0;
     }
     return h;
   }
@@ -219,7 +217,7 @@ export class Disasters {
       case Disaster.Earthquake: {
         at = pick(built);
         if (at === null) return false;
-        this.quake(p, at % WORLD_W, Math.floor(at / WORLD_W));
+        this.quake(p, at % this.world.W, Math.floor(at / this.world.W));
         run.until = now + QUAKE_SHAKE_MS;
         break;
       }
@@ -230,9 +228,9 @@ export class Disasters {
         const shore = tiles.filter((i) => isWater(this.world.tiles[i]) && this.landBeside(i, p));
         if (kind === Disaster.Flood && !shore.length) return false;
         const e0 = shore.length ? shore[randInt(shore.length)] : 0,
-          ex = e0 % WORLD_W,
-          ey = Math.floor(e0 / WORLD_W);
-        const edge = shore.filter((i) => Math.max(Math.abs((i % WORLD_W) - ex), Math.abs(Math.floor(i / WORLD_W) - ey)) <= FLOOD_STRETCH);
+          ex = e0 % this.world.W,
+          ey = Math.floor(e0 / this.world.W);
+        const edge = shore.filter((i) => Math.max(Math.abs((i % this.world.W) - ex), Math.abs(Math.floor(i / this.world.W) - ey)) <= FLOOD_STRETCH);
         run.flooded = new Set();
         run.rise = kind === Disaster.Flood ? FLOOD_RISE_STEPS : 5;
         for (const i of edge) run.flooded.add(i); // spreads from here (water tiles are never changed)
@@ -256,7 +254,7 @@ export class Disasters {
         run.dx = ((tx - x) / len) * TORNADO_SPEED;
         run.dy = ((ty - y) / len) * TORNADO_SPEED;
         run.until = now + 5 * 60_000;
-        at = y * WORLD_W + x;
+        at = y * this.world.W + x;
         break;
       }
       case Disaster.Wildfire: {
@@ -265,7 +263,7 @@ export class Disasters {
         for (let k = 0; k < 40 && lit < 5; k++) {
           const i = pick((v) => isTree(v)) ?? pick((v) => (v & BURNBIT) !== 0);
           if (i === null) break;
-          if (this.hooks.ignite(i % WORLD_W, Math.floor(i / WORLD_W))) {
+          if (this.hooks.ignite(i % this.world.W, Math.floor(i / this.world.W))) {
             lit++;
             at ??= i;
           }
@@ -284,8 +282,8 @@ export class Disasters {
         break;
       }
     }
-    run.x ||= at % WORLD_W;
-    run.y ||= Math.floor(at / WORLD_W);
+    run.x ||= at % this.world.W;
+    run.y ||= Math.floor(at / this.world.W);
     p.lastDisaster = now;
     this.lastStrike = now;
     this.past = this.past.filter((e) => now - e.at < 86_400_000);
@@ -363,7 +361,7 @@ export class Disasters {
           break;
         }
         const i = tiles.splice(randInt(tiles.length), 1)[0];
-        this.world.set(i % WORLD_W, Math.floor(i / WORLD_W), rubble());
+        this.world.set(i % this.world.W, Math.floor(i / this.world.W), rubble());
       }
     }
     void now;
@@ -379,13 +377,13 @@ export class Disasters {
         if ((x - x0) ** 2 + (y - y0) ** 2 > r * r || !this.inCity(p, x, y)) continue;
         const v = w.get(x, y);
         if (v & BULLBIT && !isWater(v) && !isOverWater(v) && (v & LOMASK) !== DIRT && !((v & LOMASK) >= RUBBLE && (v & LOMASK) < RUBBLE + 4))
-          standing.push(y * WORLD_W + x);
+          standing.push(y * this.world.W + x);
       }
     const hits = Math.min(standing.length, 30 + Math.min(120, Math.floor(this.cityTiles(p).length / 150)));
     for (let k = 0; k < hits; k++) {
       const i = standing.splice(randInt(standing.length), 1)[0],
-        x = i % WORLD_W,
-        y = (i - x) / WORLD_W;
+        x = i % this.world.W,
+        y = (i - x) / this.world.W;
       if (rand() < 0.15) this.hooks.ignite(x, y);
       else this.smash(p, x, y);
     }
@@ -412,8 +410,8 @@ export class Disasters {
     const w = this.world,
       next: number[] = [];
     for (const i of r.flooded!) {
-      const x = i % WORLD_W,
-        y = (i - x) / WORLD_W;
+      const x = i % this.world.W,
+        y = (i - x) / this.world.W;
       for (const [dx, dy] of [
         [1, 0],
         [-1, 0],
@@ -422,8 +420,8 @@ export class Disasters {
       ]) {
         const xx = x + dx,
           yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= WORLD_W || yy >= WORLD_H || !this.inCity(r.p, xx, yy)) continue;
-        const j = yy * WORLD_W + xx;
+        if (xx < 0 || yy < 0 || xx >= this.world.W || yy >= this.world.H || !this.inCity(r.p, xx, yy)) continue;
+        const j = yy * this.world.W + xx;
         if (r.flooded!.has(j) || rand() >= FLOOD_SPREAD_P) continue;
         const v = w.tiles[j],
           id = v & LOMASK;
@@ -453,7 +451,7 @@ export class Disasters {
         continue;
       } // bulldozed or rebuilt meanwhile
       if (rand() < FLOOD_RECEDE_P) {
-        this.world.set(i % WORLD_W, Math.floor(i / WORLD_W), DIRT);
+        this.world.set(i % this.world.W, Math.floor(i / this.world.W), DIRT);
         r.flooded!.delete(i);
       }
     }
@@ -465,8 +463,8 @@ export class Disasters {
   }
 
   private landBeside(i: number, p: PlayerRecord): boolean {
-    const x = i % WORLD_W,
-      y = (i - x) / WORLD_W;
+    const x = i % this.world.W,
+      y = (i - x) / this.world.W;
     for (const [dx, dy] of [
       [1, 0],
       [-1, 0],
@@ -482,7 +480,7 @@ export class Disasters {
   }
 
   private inCity(p: PlayerRecord, x: number, y: number): boolean {
-    if (x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H) return false;
+    if (x < 0 || y < 0 || x >= this.world.W || y >= this.world.H) return false;
     return this.players.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) === p.id;
   }
 
@@ -490,7 +488,7 @@ export class Disasters {
     const out: number[] = [];
     for (const key of p.chunks) {
       const { cx, cy } = parseChunkKey(key);
-      for (let y = cy * CHUNK; y < cy * CHUNK + CHUNK; y++) for (let x = cx * CHUNK; x < cx * CHUNK + CHUNK; x++) out.push(y * WORLD_W + x);
+      for (let y = cy * CHUNK; y < cy * CHUNK + CHUNK; y++) for (let x = cx * CHUNK; x < cx * CHUNK + CHUNK; x++) out.push(y * this.world.W + x);
     }
     return out;
   }
