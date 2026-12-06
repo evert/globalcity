@@ -88,6 +88,8 @@ export interface PlayerRecord {
   userAgent?: string;
   /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
   techsSeen?: number;
+  /** game months the city has spent past the first facility threshold (facilities.ts: the grace, the complaints) */
+  facilityMonths?: number;
   token: string; // secret, never sent except in 'welcome' to its owner
   name: string;
   /** city name: '' until the first claim, then defaulted from the nearest populated place; kept when claims are released */
@@ -641,6 +643,7 @@ export class Players {
     p.peakPop = 0;
     p.grandfathered = [];
     p.announced = [];
+    delete p.facilityMonths;
     p.railLinked = false;
     delete p.bikeSet; // the next city decides its own
     p.citySci = 0;

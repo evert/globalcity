@@ -436,6 +436,14 @@ a {
 #rci .police {
   color: var(--muted);
 }
+#rci .facilities {
+  cursor: pointer;
+  color: var(--muted);
+}
+#rci .facilities.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
 #rci .crime {
   font-weight: 600;
   animation: pulse 1.2s infinite;

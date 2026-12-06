@@ -45,6 +45,7 @@ import {
   recolourPixels,
   PARKBASE,
   CUSTOMCENTRE,
+  PARK_BUILDINGS,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
@@ -326,6 +327,8 @@ export class Renderer extends Emitter<RendererEvents> {
       }
       return out;
     };
+    // the facilities view: a 2x2 park counts as a park for the homes around it
+    this.overlay.parkBuildingAt = (x, y) => PARK_BUILDINGS.has(this.customs.at(x, y)?.kind ?? '');
     // a powered Christmas tree raises land value around it: the overlay asks where the lit ones stand
     this.overlay.xmasTrees = () => {
       const out: { x: number; y: number }[] = [];

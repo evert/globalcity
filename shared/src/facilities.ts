@@ -1,0 +1,44 @@
+// Facilities: once a city has grown big, its residents expect a park and an elementary school near their homes.
+// Judged per home (each residential lot, weighted by the people living there): a powered school within SCHOOL_RANGE
+// of the lot's centre, and a park within PARK_REACH, where natural woods and water count as parks too (woods only as
+// long as they stand). A home without a school stops growing past medium density; one without a park gets one step
+// less land value, so cheaper buildings; and the share of homes without either drags the city's residential demand.
+// It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
+// cliff, and a city that was already big when this came in gets FACILITY_GRACE_MONTHS before it bites in full.
+import { LOMASK, isTree, isWater } from './tiles.ts';
+import { isParkTile } from './build.ts';
+import { BIG_PARKS } from './tools.ts';
+
+/** A park, woods or water this close (Chebyshev, from a home's lot centre) counts. */
+export const PARK_REACH = 6;
+/** Residents expect a park nearby from this peak population... */
+export const PARKS_FROM = 75_000;
+/** ... and an elementary school (they unlock at 50,000) from this one. */
+export const SCHOOLS_FROM = 100_000;
+/** Each expectation comes in over this many people: none at its threshold, in full this many people later. */
+export const FACILITY_RAMP = 100_000;
+/** The mayor is warned this many people before each threshold. */
+export const FACILITY_WARN_AHEAD = 15_000;
+/** Residential demand drops by up to this much for each facility (all homes without it, in full). */
+export const FACILITY_DRAG = 0.15;
+/** The highest density (0..3) a home without a school grows to: medium. */
+export const FACILITY_SCHOOL_CAP = 1;
+/** A city that was already past the thresholds when facilities came in gets this many game months to catch up. */
+export const FACILITY_GRACE_MONTHS = 12;
+/** Residents complain this often (game months) while a facility is missing for many homes. */
+export const FACILITY_NAG_MONTHS = 24;
+/** ... "many": fewer than this share of homes have it. */
+export const FACILITY_NAG_BELOW = 0.7;
+
+/** How hard an expectation bites (0..1) at peak population `peak` for a threshold `from`. */
+export const facilityStrength = (peak: number, from: number): number => Math.max(0, Math.min(1, (peak - from) / FACILITY_RAMP));
+
+/** Custom-layer buildings that are parks (the 2x2 parks). */
+export const PARK_BUILDINGS: ReadonlySet<string> = new Set(BIG_PARKS);
+
+/** Does this tile count as a park for the homes around it: a park, standing woods (natural or planted) or water.
+ *  (A 2x2 park is on the custom layer: see PARK_BUILDINGS.) */
+export const isParkLike = (v: number): boolean => isWater(v) || isTree(v) || isParkTile(v & LOMASK);
+
+/** "4 in 10" for a share of homes without something (rounded to tenths, at least 1 in 10). */
+export const inTen = (share: number): string => `${Math.max(1, Math.round(share * 10))} in 10`;

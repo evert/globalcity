@@ -44,6 +44,20 @@ import {
   isBurntKind,
   isResearched,
   CUSTOM_BUILDINGS,
+  facilityStrength,
+  isParkLike,
+  isCustomTile,
+  inTen,
+  PARK_BUILDINGS,
+  PARK_REACH,
+  PARKS_FROM,
+  SCHOOLS_FROM,
+  FACILITY_DRAG,
+  FACILITY_GRACE_MONTHS,
+  FACILITY_NAG_BELOW,
+  FACILITY_NAG_MONTHS,
+  FACILITY_SCHOOL_CAP,
+  FACILITY_WARN_AHEAD,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
   FIRE_STATION_RANGE,
@@ -1392,6 +1406,15 @@ export class Sim {
     const wantCivic = prev.civic < Math.floor(prev.resZones / CIVIC_PER_RES_ZONES);
     const cityPop = p.stats.population;
     this.curCrime = p.stats.crime;
+    // facilities (facilities.ts): how hard residents' expectations bite now, and the homes (by residents) with each
+    const peak = p.peakPop ?? 0;
+    const judge = peak >= PARKS_FROM - FACILITY_WARN_AHEAD;
+    const grace = Math.min(1, (p.facilityMonths ?? 0) / FACILITY_GRACE_MONTHS);
+    const parkStrength = facilityStrength(peak, PARKS_FROM) * grace,
+      schoolStrength = facilityStrength(peak, SCHOOLS_FROM) * grace;
+    let homes = 0,
+      homesSchool = 0,
+      homesPark = 0;
 
     this.forEachChunkTile(p, (i, x, y) => {
       const v = tiles[i];
@@ -1540,7 +1563,17 @@ export class Sim {
         case 'res':
           c.resZones++;
           {
-            const units = this.stepRes(x, y, v, powered && road, demand.r, wantCivic);
+            const school = judge && this.schools.some((sc) => chebyshev(sc, x, y, this.world.W) <= SCHOOL_RANGE);
+            const park = judge && this.parkNear(x, y);
+            const noSchool = schoolStrength > 0 && !school,
+              noPark = parkStrength > 0 && !park;
+            const units = this.stepRes(x, y, v, powered && road, demand.r, wantCivic, noSchool, noPark);
+            if (judge) {
+              // weighted by residents (+1: a lot zoned for homes counts before anyone lives there)
+              homes += units + 1;
+              if (school) homesSchool += units + 1;
+              if (park) homesPark += units + 1;
+            }
             c.R += units;
             if (units > 0 && this.railServedAt(x, y)) c.railR += units;
           }
@@ -1574,6 +1607,10 @@ export class Sim {
     const nd = p.stats.neighbourDemand,
       rail = p.stats.railDemand;
     r = clamp(r + nd.r + rail / 2 + (c.stadium > 0 ? STADIUM_RES_BOOST : 0), -1, 1);
+    // homes without a school or a park nearby put people off moving in (facilities.ts)
+    const schoolShare = homes > 0 ? homesSchool / homes : 1,
+      parkShare = homes > 0 ? homesPark / homes : 1;
+    r = clamp(r - FACILITY_DRAG * (schoolStrength * (1 - schoolShare) + parkStrength * (1 - parkShare)), -1, 1);
     // An airport only helps once there is somewhere to fly: another mayor's powered airport (last tick's list).
     const connected = c.airport > 0 && this.airports.some((a) => a.ownerId !== p.id);
     // a spaceport's aerospace jobs: industry and commerce
@@ -1635,6 +1672,10 @@ export class Sim {
     s.policeStations = c.police;
     s.specials = { stadium: c.stadium, seaport: c.seaport, airport: connected ? c.airport : 0 };
     s.crime = round4(Math.min(1, s.population * CRIME_PER_POP) * (c.hall > 0 ? CITYHALL_CRIME_FACTOR : 1));
+    if (judge) {
+      s.facilities = { school: round4(schoolShare), park: round4(parkShare), schoolStrength: round4(schoolStrength), parkStrength: round4(parkStrength) };
+      this.facilityNews(p, peak, schoolShare, parkShare, schoolStrength, parkStrength, newMonth);
+    } else delete s.facilities;
     // Milestones: peak population, what stands, and grandfathering. Buildings that exist without having
     // been unlocked can only predate milestones (placement requires an unlock), so they are grandfathered.
     p.peakPop = Math.max(p.peakPop ?? 0, s.population);
@@ -2081,6 +2122,53 @@ export class Sim {
     return p;
   }
 
+  /** A park, standing woods or water within PARK_REACH of (x, y): what residents expect near home (facilities.ts). */
+  private parkNear(x: number, y: number): boolean {
+    const w = this.world;
+    for (let yy = Math.max(0, y - PARK_REACH); yy <= Math.min(w.H - 1, y + PARK_REACH); yy++)
+      for (let xx = Math.max(0, x - PARK_REACH); xx <= Math.min(w.W - 1, x + PARK_REACH); xx++) {
+        const v = w.get(xx, yy);
+        if (isParkLike(v) || (isCustomTile(v) && PARK_BUILDINGS.has(w.buildings.at(xx, yy)?.kind ?? ''))) return true;
+      }
+    return false;
+  }
+
+  /** Facilities news for the mayor (facilities.ts): a warning before each expectation, word when it starts, and now
+   *  and then a complaint while many homes go without. Counts the game months past the first threshold. */
+  private facilityNews(p: PlayerRecord, peak: number, school: number, park: number, schoolStrength: number, parkStrength: number, newMonth: boolean): void {
+    const told = (p.announced ??= []);
+    const say = (id: string, msg: string): void => {
+      if (told.includes(id)) return;
+      told.push(id);
+      this.toasts.push({ playerId: p.id, kind: 'info', msg });
+    };
+    const pct = (share: number): string => `${Math.round(share * 100)}%`;
+    const PARK_TEXT = `a park, woods or water within ${PARK_REACH} tiles`,
+      SCHOOL_TEXT = `a powered elementary school within ${SCHOOL_RANGE} tiles`;
+    if (peak < PARKS_FROM)
+      say(
+        'facilities:parks-soon',
+        `🌳 From ${PARKS_FROM.toLocaleString('en-US')} people your residents will expect ${PARK_TEXT} of home. Homes without one get cheaper buildings, and fewer people want to move in. See 🏫 Facilities in the map views.`,
+      );
+    else say('facilities:parks', `🌳 Your residents now expect ${PARK_TEXT} of home: ${pct(park)} of homes have one. See 🏫 Facilities in the map views.`);
+    if (peak >= SCHOOLS_FROM - FACILITY_WARN_AHEAD && peak < SCHOOLS_FROM)
+      say(
+        'facilities:schools-soon',
+        `🏫 From ${SCHOOLS_FROM.toLocaleString('en-US')} people your residents will expect ${SCHOOL_TEXT} of home. Homes without one stop growing past medium height, and fewer people want to move in.`,
+      );
+    else if (peak >= SCHOOLS_FROM) say('facilities:schools', `🏫 Your residents now expect ${SCHOOL_TEXT} of home: ${pct(school)} of homes have one. See 🏫 Facilities in the map views.`);
+    if (!newMonth || peak < PARKS_FROM) return;
+    p.facilityMonths = (p.facilityMonths ?? 0) + 1;
+    if (p.facilityMonths % FACILITY_NAG_MONTHS !== 0) return;
+    // the worse of the two, if residents feel it
+    const gaps = [
+      { what: 'school', share: school, strength: schoolStrength },
+      { what: 'park, woods or water', share: park, strength: parkStrength },
+    ].filter((g) => g.strength > 0 && g.share < FACILITY_NAG_BELOW);
+    const worst = gaps.sort((a, b) => a.share - b.share)[0];
+    if (worst) this.toasts.push({ playerId: p.id, kind: 'info', msg: `Residents complain: ${inTen(1 - worst.share)} homes have no ${worst.what} nearby.` });
+  }
+
   /** Smog caps how tall homes grow: one step in smog, none in heavy smog. Existing buildings don't shrink. */
   private resSmogCap(x: number, y: number): number {
     const p = this.smogAt(x, y);
@@ -2428,14 +2516,17 @@ export class Sim {
   }
 
   // ---- residential ----
-  private stepRes(x: number, y: number, v: number, serviced: boolean, demand: number, wantCivic = false): number {
+  /** A residential lot's step. `noSchool`, `noPark`: its residents expect one nearby and there is none (facilities.ts):
+   *  no school, it grows no taller than FACILITY_SCHOOL_CAP; no park, its new buildings get one step less land value. */
+  private stepRes(x: number, y: number, v: number, serviced: boolean, demand: number, wantCivic = false, noSchool = false, noPark = false): number {
     const w = this.world;
     const id = v & LOMASK;
+    const valueHere = (): number => Math.max(0, this.landValue(x, y) - (noPark ? 1 : 0));
     if (id === FREEZ) {
       const houses = countHouses(w, x, y);
       const action = this.decide(serviced, demand, HOUSE_GROW_P, x, y);
       if (action === true) {
-        const value = this.landValue(x, y);
+        const value = valueHere();
         if (houses < 8) {
           this.placeHouse(x, y, value);
           return houses + 1;
@@ -2459,8 +2550,8 @@ export class Sim {
       plopZone(w, x, y, lotHash(x, y, 3) < 0.5 ? HOSPITALBASE : CHURCHBASE);
       return 0;
     }
-    if (action === true && density < maxDensity('res', x, y) && density < this.resSmogCap(x, y)) {
-      const centre = resBuildingCenter(density + 1, this.landValue(x, y));
+    if (action === true && density < maxDensity('res', x, y) && density < this.resSmogCap(x, y) && !(noSchool && density >= FACILITY_SCHOOL_CAP)) {
+      const centre = resBuildingCenter(density + 1, valueHere());
       plopZone(w, x, y, centre - 4);
       return resZonePop(centre);
     }

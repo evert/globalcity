@@ -74,6 +74,7 @@ import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
+import { FACILITY_NAG_BELOW, PARK_REACH, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -254,6 +255,7 @@ export class UI {
   private neighbourText!: HTMLElement;
   private budgetText!: HTMLElement;
   private crimeText!: HTMLElement;
+  private facilityText!: HTMLElement;
   private trafficText!: HTMLElement;
   private trafficWord!: HTMLElement;
   private trafficFill!: HTMLElement;
@@ -744,6 +746,22 @@ export class UI {
     }
   }
 
+  /** The facilities line: homes with a school and with a park nearby; red while residents feel a gap. */
+  private refreshFacilities(f: PlayerStats['facilities']): void {
+    this.facilityText.classList.toggle('hidden', !f);
+    if (!f) return;
+    const pct = (x: number): string => `${Math.round(x * 100)}%`;
+    const gap = (share: number, strength: number): boolean => strength > 0 && share < FACILITY_NAG_BELOW;
+    this.facilityText.textContent = `🏫 ${pct(f.school)} · 🌳 ${pct(f.park)} of homes`;
+    this.facilityText.classList.toggle('bad', gap(f.school, f.schoolStrength) || gap(f.park, f.parkStrength));
+    const state = (strength: number, from: number): string =>
+      strength <= 0 ? `residents expect one from ${from.toLocaleString('en-US')} people` : strength >= 1 ? 'residents expect one' : `residents start to expect one (${pct(strength)})`;
+    this.facilityText.title =
+      `Homes with a powered elementary school within ${SCHOOL_RANGE} tiles: ${pct(f.school)} (${state(f.schoolStrength, SCHOOLS_FROM)}). ` +
+      `With a park, woods or water within ${PARK_REACH}: ${pct(f.park)} (${state(f.parkStrength, PARKS_FROM)}). ` +
+      'Homes without a school stop at medium height, without a park they get cheaper buildings, and both put people off moving in. Click for the Facilities map view.';
+  }
+
   private buildRci(): void {
     const mk = (cls: string, label: string) => {
       const fill = el('div', { class: 'fill' });
@@ -758,6 +776,12 @@ export class UI {
     this.rciBoost = { r: r.boost, c: c.boost, i: i.boost };
     this.powerText = el('span', { class: 'power', text: '⚡ 0 / 0 MW' });
     this.crimeText = el('span', { class: 'crime bad hidden', id: 'crime', title: `Crime is high and no police station is powered. ${POLICE_HELP}` }, '⚠ crime');
+    // facilities (facilities.ts): the share of homes with a school / a park nearby, once residents start to care
+    this.facilityText = el('span', { class: 'facilities hidden', id: 'facilities', role: 'button', tabindex: '0' });
+    this.facilityText.onclick = () => {
+      this.autoOverlay = null;
+      this.setOverlay('facilities');
+    };
     this.trafficWord = el('span', { class: 'word' });
     this.trafficFill = el('span', { class: 'fill' });
     this.trafficText = el(
@@ -783,6 +807,7 @@ export class UI {
       el('div', { class: 'rci-bars' }, r.wrap, c.wrap, i.wrap),
       el('div', { class: 'power-line' }, this.powerText),
       el('div', { class: 'power-line', id: 'safety' }, this.crimeText),
+      el('div', { class: 'power-line' }, this.facilityText),
       this.trafficText,
       this.tradeText,
       this.neighbourText,
@@ -1289,6 +1314,7 @@ export class UI {
     const police = s?.policeStations ?? 0,
       crime = s?.crime ?? 0;
     this.crimeText.classList.toggle('hidden', !(crime >= 0.5 && police === 0));
+    this.refreshFacilities(s?.facilities);
     // traffic
     const traffic = Math.max(0, Math.min(1, s?.traffic ?? 0));
     const busy = s?.trafficBusy,
@@ -1775,7 +1801,7 @@ export class UI {
         type: 'button',
         'aria-expanded': 'false',
         'aria-controls': 'ovBody',
-        title: 'Map views: power, fire hazard, crime, traffic, pollution, land value, density (V)',
+        title: 'Map views: power, fire hazard, crime, facilities, traffic, pollution, land value, density (V)',
       },
       '🗺 Map view',
     );

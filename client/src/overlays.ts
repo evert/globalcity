@@ -1,4 +1,4 @@
-// Map overlays (SimCity "map views") for the zoomed-in view: power, fire hazard, crime, traffic, pollution,
+// Map overlays (SimCity "map views") for the zoomed-in view: power, fire hazard, crime, facilities, traffic, pollution,
 // land value and density. Computed in the browser from the tiles the client already has; one 64x64 image per plot (one
 // pixel per tile) drawn on top of a dimmed map. Rebuilt only when tiles change or the mode changes.
 import {
@@ -56,12 +56,17 @@ import {
   isBikeRoad,
   plainRoadId,
   BIKE_LAND_VALUE_RANGE,
+  isParkLike,
+  isCustomTile,
+  PARK_REACH,
+  PARKS_FROM,
+  SCHOOLS_FROM,
 } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 
-export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density';
+export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density';
 /** 'routes' only while the server's route check is on (UI.enableRoutesView) */
-export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'traffic', 'routes', 'pollution', 'value', 'density'];
+export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'facilities', 'traffic', 'routes', 'pollution', 'value', 'density'];
 
 type RGBA = [number, number, number, number];
 export interface LegendItem {
@@ -95,6 +100,17 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#ff8a1e', label: 'Unpatrolled zones' },
     ],
     note: `Powered police stations cover ${POLICE_RANGE} tiles, or ${POLICE_RANGE * UNIVERSITY_POLICE_FACTOR} in a city with a powered university. In a city with high crime, lots outside that range lose land value.`,
+  },
+  facilities: {
+    name: 'Facilities',
+    icon: '🏫',
+    legend: [
+      { color: '#3ad16b', label: 'School and park nearby' },
+      { color: '#ffd23a', label: 'No park nearby' },
+      { color: '#ff8a1e', label: 'No school nearby' },
+      { color: '#ff4a3d', label: 'Neither' },
+    ],
+    note: `From ${PARKS_FROM.toLocaleString('en-US')} people residents expect a park, woods or water within ${PARK_REACH} tiles of home, and from ${SCHOOLS_FROM.toLocaleString('en-US')} a powered elementary school within ${SCHOOL_RANGE}. Homes without a park get cheaper buildings, homes without a school stop at medium height, and both put people off moving in.`,
   },
   traffic: {
     name: 'Traffic',
@@ -158,6 +174,8 @@ const GREEN: RGBA = [58, 209, 107, 200],
   ORANGE: RGBA = [255, 138, 30, 210],
   YELLOW: RGBA = [255, 210, 58, 220];
 const ROUTE_COLOUR: Record<RouteResult, RGBA> = { ok: [58, 209, 107, 170], none: ORANGE, noRoad: RED };
+/** Facilities view, per home: both nearby, no park, no school, neither */
+const FACILITY_COLOUR: RGBA[] = [[58, 209, 107, 170], YELLOW, ORANGE, RED];
 const VALUE: RGBA[] = [
   [192, 57, 43, 150],
   [230, 126, 34, 150],
@@ -195,6 +213,8 @@ const MODE_FEATURE: Record<Exclude<OverlayMode, 'none'>, { feature: (v: number) 
   power: { feature: (v) => (v & CONDBIT ? (v & PWRBIT ? 2 : 1) : 0), ring: 0 },
   fire: { feature: (v) => (isBuilding(v) ? (v & BURNBIT ? 2 : 1) : 0), ring: 0 },
   crime: { feature: (v) => (isBuilding(v) ? 1 : 0), ring: 0 },
+  // what counts as a park (a 2x2 park is a custom tile), and the homes (a park reaches into the plots around)
+  facilities: { feature: (v) => (isParkLike(v) ? 1 : 0) | (isCustomTile(v) ? 2 : 0) | (v & ZONEBIT && isResZone(v) ? 4 : 0), ring: 1 },
   traffic: {
     feature: (v) => {
       if (!isRoad(v)) return 0;
@@ -239,6 +259,8 @@ export class OverlayLayer {
   /** set by the renderer: owner id of the plot under a tile, and the owners whose university is powered */
   ownerAt: (x: number, y: number) => string | undefined = () => undefined;
   uniOwners: () => Set<string> = () => new Set();
+  /** set by the renderer: is the custom building on (x, y) a park (the 2x2 parks: facilities.ts PARK_BUILDINGS) */
+  parkBuildingAt: (x: number, y: number) => boolean = () => false;
   /** set by the renderer: centres of the powered Christmas trees */
   xmasTrees: () => { x: number; y: number }[] = () => [];
   private schoolCover = new Set<number>();
@@ -316,7 +338,7 @@ export class OverlayLayer {
       return;
     }
     const spec = MODE_FEATURE[mode];
-    const usesCover = mode === 'fire' || mode === 'crime' || mode === 'value';
+    const usesCover = mode === 'fire' || mode === 'crime' || mode === 'value' || mode === 'facilities';
     const usesSmog = mode === 'pollution' || mode === 'value';
     if (usesCover && this.extrasChanged()) {
       // a university or a Christmas tree came on or went off: police reach and the trees' cover change
@@ -532,6 +554,7 @@ export class OverlayLayer {
     const smog = this.mode === 'pollution' ? this.pollution(bx, by) : null;
     const dens = this.mode === 'density' ? this.density(bx, by) : null;
     const routes = this.mode === 'routes' ? this.routes(bx, by) : null;
+    const homes = this.mode === 'facilities' ? this.facilities(bx, by) : null;
     for (let i = 0; i < tiles.length; i++) {
       const v = tiles[i],
         id = v & LOMASK;
@@ -575,6 +598,9 @@ export class OverlayLayer {
         case 'routes':
           if (routes && routes[i]) put(i, ROUTE_COLOUR[ROUTE_RESULTS[routes[i] - 1]]);
           break;
+        case 'facilities':
+          if (homes && homes[i]) put(i, FACILITY_COLOUR[homes[i] - 1]);
+          break;
       }
     }
     g.putImageData(img, 0, 0);
@@ -598,6 +624,46 @@ export class OverlayLayer {
           this.routeCache.set(key, r);
         }
         const step = ROUTE_RESULTS.indexOf(r) + 1;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const lx = x + dx - bx,
+              ly = y + dy - by;
+            if (lx >= 0 && lx < CHUNK && ly >= 0 && ly < CHUNK) out[ly * CHUNK + lx] = step;
+          }
+      }
+    return out;
+  }
+
+  /** Facilities view: for every tile of the plot at (bx, by) on a home's lot, 1 school and park nearby, 2 no park, 3 no
+   *  school, 4 neither (0: no home), with the server's rules (sim.ts parkNear, the school's reach). */
+  private facilities(bx: number, by: number): Uint8Array {
+    const out = new Uint8Array(CHUNK * CHUNK);
+    const M = PARK_REACH + 1, // (lot centres just outside the plot still cover its edge tiles)
+      W = CHUNK + 2 * M,
+      x0 = bx - M,
+      y0 = by - M;
+    const parks = new Int32Array((W + 1) * (W + 1)); // box sums of the park-like tiles
+    for (let y = 0; y < W; y++)
+      for (let x = 0; x < W; x++) {
+        const v = this.get(x0 + x, y0 + y);
+        const park = isParkLike(v) || (isCustomTile(v) && this.parkBuildingAt(x0 + x, y0 + y)) ? 1 : 0;
+        const o = (y + 1) * (W + 1) + (x + 1);
+        parks[o] = park + parks[o - (W + 1)] + parks[o - 1] - parks[o - (W + 1) - 1];
+      }
+    const parkNear = (x: number, y: number): boolean => {
+      const xa = Math.max(0, x - x0 - PARK_REACH),
+        ya = Math.max(0, y - y0 - PARK_REACH),
+        xb = Math.min(W, x - x0 + PARK_REACH + 1),
+        yb = Math.min(W, y - y0 + PARK_REACH + 1);
+      return parks[yb * (W + 1) + xb] - parks[ya * (W + 1) + xb] - parks[yb * (W + 1) + xa] + parks[ya * (W + 1) + xa] > 0;
+    };
+    for (let y = by - 1; y <= by + CHUNK; y++)
+      for (let x = bx - 1; x <= bx + CHUNK; x++) {
+        const v = this.get(x, y);
+        if (!(v & ZONEBIT) || !isResZone(v)) continue;
+        const school = this.schoolCover.has(y * 65536 + x),
+          park = parkNear(x, y);
+        const step = school ? (park ? 1 : 2) : park ? 3 : 4;
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) {
             const lx = x + dx - bx,
