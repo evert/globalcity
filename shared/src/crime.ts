@@ -24,3 +24,8 @@ export const crimeBite = (crime: number): number => Math.max(0, crime - CRIME_FE
 
 /** Land value steps a lot outside police cover loses at this crime level. */
 export const crimeLandValueLoss = (crime: number): number => (crime >= CRIME_LAND_VALUE_SEVERE ? 2 : crime >= CRIME_LAND_VALUE_THRESHOLD ? 1 : 0);
+
+/** A crime level in words (the game's level isn't a real-world crime rate, so it isn't shown as a percentage): high
+ *  from CRIME_FELT, where it starts to bite, severe from CRIME_LAND_VALUE_SEVERE. */
+export const crimeWord = (crime: number): 'low' | 'moderate' | 'high' | 'severe' =>
+  crime >= CRIME_LAND_VALUE_SEVERE ? 'severe' : crime >= CRIME_FELT ? 'high' : crime >= CRIME_FELT / 2 ? 'moderate' : 'low';

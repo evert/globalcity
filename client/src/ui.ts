@@ -82,7 +82,7 @@ import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
 import { FACILITY_ENOUGH, FACILITY_NAG_BELOW, PARK_REACH, UNIVERSITY_SCHOOL_RANGE, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
-import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss } from '@globalcity/shared';
+import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -1360,7 +1360,7 @@ export class UI {
     this.crimeText.classList.toggle('hidden', bite <= 0);
     if (bite > 0)
       this.crimeText.title =
-        `Crime ${Math.round(crime * 100)}%: residential demand -${Math.round(CRIME_DRAG * bite * 100)}%, ${Math.round(CRIME_TAX_LOSS * bite * 100)}% of taxes unpaid, ` +
+        `Crime is ${crimeWord(crime)} (${Math.round(crime * 100)} of 100): residential demand -${Math.round(CRIME_DRAG * bite * 100)}%, ${Math.round(CRIME_TAX_LOSS * bite * 100)}% of taxes unpaid, ` +
         `lots outside police cover lose ${crimeLandValueLoss(crime) === 2 ? 'two land value steps' : 'a land value step'}.` +
         (police === 0 ? ' No police station is powered.' : '') +
         ` ${POLICE_HELP}`;

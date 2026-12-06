@@ -1,6 +1,6 @@
 // Crime (crime.ts): grows with population, falls with a city hall and police near homes, bites past CRIME_FELT.
 import { describe, it, expect } from 'vitest';
-import { CRIME_FELT, crimeBite, crimeLandValueLoss, crimeLevel } from '../src/crime.ts';
+import { CRIME_FELT, crimeBite, crimeLandValueLoss, crimeLevel, crimeWord } from '../src/crime.ts';
 
 describe('crime', () => {
   it('grows with population and bites from 30,000 people without police', () => {
@@ -23,5 +23,9 @@ describe('crime', () => {
     expect(crimeLandValueLoss(0.49)).toBe(0);
     expect(crimeLandValueLoss(0.5)).toBe(1);
     expect(crimeLandValueLoss(0.8)).toBe(2);
+  });
+
+  it('reads as a word: high where it starts to bite, severe where land value loses two steps', () => {
+    expect([0.1, 0.34, 0.5, 0.79, 0.8].map(crimeWord)).toEqual(['low', 'moderate', 'high', 'high', 'severe']);
   });
 });

@@ -1,4 +1,4 @@
-import { POWER_KINDS, type Co2Month, type PowerMonth, type PowerSourceKind, type RatesMonth } from '@globalcity/shared';
+import { POWER_KINDS, crimeWord, type Co2Month, type PowerMonth, type PowerSourceKind, type RatesMonth } from '@globalcity/shared';
 // The graphs in the World panel's stats tab (world population, warming): one series over game years, inline SVG
 // (a 2px line over a faint area, recessive grid, a crosshair and tooltip on hover or touch).
 const W = 560,
@@ -327,6 +327,8 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
   }
   const rates = RATES.filter((r) => months.some((m) => m[r.k] !== undefined));
   const pct = (v: number): string => `${Math.round(v * 100)}%`;
+  // crime in words: the game's crime level isn't a real-world rate (crime.ts)
+  const value = (k: Rate, v: number): string => (k === 'crime' ? crimeWord(v) : pct(v));
   const t0 = months[0].t,
     t1 = months[months.length - 1].t;
   const x = (t: number) => PAD.l + ((t - t0) / (t1 - t0 || 1)) * (W - PAD.l - PAD.r);
@@ -335,7 +337,7 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
   const last = months[months.length - 1];
   root.setAttribute(
     'aria-label',
-    `${city} from ${Math.floor(t0)} to ${Math.floor(t1)}, now: ` + rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? 'not yet' : pct(last[r.k]!)}`).join(', '),
+    `${city} from ${Math.floor(t0)} to ${Math.floor(t1)}, now: ` + rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? 'not yet' : value(r.k, last[r.k]!)}`).join(', '),
   );
   for (let v = 0; v <= 1 + 1e-9; v += 0.5) {
     root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 0 ? 'ws-axis' : 'ws-grid-line' }));
@@ -390,7 +392,7 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
     }
     hover.style.display = '';
     // a line each (four don't fit across)
-    tip.textContent = [String(Math.floor(m.t)), ...rates.filter((r) => m[r.k] !== undefined).map((r) => `${r.name} ${pct(m[r.k]!)}`)].join('\n');
+    tip.textContent = [String(Math.floor(m.t)), ...rates.filter((r) => m[r.k] !== undefined).map((r) => `${r.name} ${value(r.k, m[r.k]!)}`)].join('\n');
     tip.style.whiteSpace = 'pre';
     tip.style.maxWidth = 'none';
     tip.classList.remove('hidden');
