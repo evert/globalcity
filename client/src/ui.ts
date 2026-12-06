@@ -173,7 +173,7 @@ export const GRAPH_RANGES: readonly { years: number; label: string }[] = [
   { years: 100, label: '100 years' },
   { years: 0, label: 'Max' },
 ];
-export const GRAPH_RANGE = 10;
+export const GRAPH_RANGE = 100;
 /** As a message field: absent for all of it. */
 const rangeField = (years: number): { range?: number } => (years ? { range: years } : {});
 
