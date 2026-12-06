@@ -44,8 +44,8 @@ export const TECHS: readonly TechDef[] = (() => {
     {
       id: 'spaceflight',
       name: 'Space missions',
-      year: 2004,
-      first: 'Mojave Air and Space Port, California: SpaceShipOne, the first private crewed spaceflight',
+      year: 1996,
+      first: 'Cape Canaveral, Florida: NASA launches Mars Pathfinder, with the first rover to drive on Mars',
       tools: ['spaceport'],
     },
   ];
