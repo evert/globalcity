@@ -30,13 +30,14 @@ export interface Voyage {
 }
 
 /**
- * Each port launches a ship every shipPeriodS(ports) seconds. The interval grows with the square root of
- * the number of ports, so total traffic still rises (gently) as more ports join: 4 ports -> one sailing
- * each per 20 min, 16 ports -> each per 40 min (twice the world-wide traffic of 4 ports, not four times).
- * With ~40-minute voyages that keeps roughly 15 ships at sea for 16 ports.
+ * Each city with a seaport launches a ship every shipPeriodS(cities) seconds, from one of its ports, to
+ * another city (each city equally likely, however many ports it has), docking at one of that city's ports.
+ * The interval grows with the square root of the number of cities, so total traffic still rises (gently)
+ * as more join: 4 cities -> one sailing each per 20 min, 16 cities -> each per 40 min (twice the world-wide
+ * traffic of 4, not four times). With ~40-minute voyages that keeps roughly 15 ships at sea for 16 cities.
  */
 export const SHIP_PERIOD_BASE_S = 600;
-export const shipPeriodS = (ports: number): number => SHIP_PERIOD_BASE_S * Math.sqrt(Math.max(1, ports));
+export const shipPeriodS = (cities: number): number => SHIP_PERIOD_BASE_S * Math.sqrt(Math.max(1, cities));
 /** Cruise speed in tiles per second: ships are slow, an ocean crossing takes the better part of an hour. */
 export const SHIP_SPEED = 2;
 export const SHIP_MIN_S = 20;
@@ -71,28 +72,45 @@ export function activeVoyages(ports: readonly PortInfo[], routes: readonly SeaRo
     (from.get(r.a) ?? from.set(r.a, []).get(r.a)!).push({ to: r.b, pts: r.pts, len });
     (from.get(r.b) ?? from.set(r.b, []).get(r.b)!).push({ to: r.a, pts: rev, len });
   }
-  const period = shipPeriodS(ports.length) * 1000;
+  // the cities with somewhere to sail, and their ports that have routes (in port order)
+  const cities = new Map<string, number[]>();
+  ports.forEach((p, i) => {
+    if ((from.get(i) ?? []).some((o) => ports[o.to] && ports[o.to].ownerId !== p.ownerId))
+      (cities.get(p.ownerId) ?? cities.set(p.ownerId, []).get(p.ownerId)!).push(i);
+  });
+  const period = shipPeriodS(cities.size) * 1000;
   const longest = (Math.max(...routes.map((r) => routeLength(r.pts))) / SHIP_SPEED) * 1000 + 1000;
+  // rendezvous hashing: the candidate with the highest hash for this departure. A port or route appearing or
+  // vanishing only moves the departures that prefer it; every other ship stays on its course.
+  const pick = <T>(items: readonly T[], name: (t: T) => string, k: number): T => {
+    let best = items[0],
+      top = -1;
+    for (const it of items) {
+      const h = hash(name(it), k);
+      if (h > top) {
+        top = h;
+        best = it;
+      }
+    }
+    return best;
+  };
   const out: Voyage[] = [];
-  ports.forEach((p, ai) => {
-    const opts = (from.get(ai) ?? []).filter((o) => ports[o.to] && ports[o.to].ownerId !== p.ownerId).sort((u, v) => u.to - v.to);
-    if (!opts.length) return;
-    const phase = hash(keyOf(p), 0x5e) % period;
+  for (const [owner, own] of cities) {
+    const phase = hash(owner, 0x5e) % period;
     const kMax = Math.floor((now - phase) / period),
       kMin = Math.floor((now - longest - phase) / period);
     for (let k = kMin; k <= kMax; k++) {
       const depart = k * period + phase;
-      // rendezvous hashing: the destination with the highest hash for this departure. A route appearing or
-      // vanishing only moves the departures that prefer it; every other ship stays on its course.
-      let o = opts[0],
-        best = -1;
-      for (const c of opts) {
-        const h = hash(`${keyOf(p)}>${keyOf(ports[c.to])}`, k);
-        if (h > best) {
-          best = h;
-          o = c;
-        }
-      }
+      const ai = pick(own, (i) => `${owner}@${keyOf(ports[i])}`, k);
+      const p = ports[ai];
+      const opts = (from.get(ai) ?? []).filter((o) => ports[o.to] && ports[o.to].ownerId !== owner);
+      // a city first (each as likely as any other), then one of its ports
+      const dest = pick([...new Set(opts.map((o) => ports[o.to].ownerId))].sort(), (id) => `${keyOf(p)}>${id}`, k);
+      const o = pick(
+        opts.filter((c) => ports[c.to].ownerId === dest),
+        (c) => `${keyOf(p)}>${keyOf(ports[c.to])}`,
+        k,
+      );
       const duration = Math.max(SHIP_MIN_S * 1000, (o.len / SHIP_SPEED) * 1000);
       const t = (now - depart) / duration;
       if (t < 0 || t >= 1) continue;
@@ -135,6 +153,6 @@ export function activeVoyages(ports: readonly PortInfo[], routes: readonly SeaRo
         depart,
       });
     }
-  });
+  }
   return out;
 }
