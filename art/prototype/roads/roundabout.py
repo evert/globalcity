@@ -1,8 +1,9 @@
 """Roundabouts for the tile sheet (shared/src/tiles.ts ROUNDABOUT_BASE).
 
 A ring of 8 road tiles round a non-road tile, with a road out of the middle of 3 or 4 of its sides, is drawn as a
-roundabout (shared/src/roundabout.ts, the client's renderer): a ring road round a grass island, flat and top-down
-like Micropolis' roads, the same widths, dashes and black kerb shadow (south and west of the road). With bike lanes
+roundabout (shared/src/roundabout.ts, the client's renderer): a ring road round an island with a tree, flat and top-down
+like Micropolis' roads, the same widths, dashes and black kerb shadow (south and west of the road). The island is bare
+ground, so the game draws it in the biome's own ground (grass, sand, snow). With bike lanes
 (the road sets of bikeroads.py) the ring has a lane on the outside only, and each exit brings its two lanes into it.
 
 Each road set gets a row of 16 tiles (tile k = ROUNDABOUT_BASE + set * 16 + k):
@@ -90,7 +91,6 @@ def classes(exits, bike):
     return out
 
 
-LAWN_TILE = Image.open(os.path.join(HERE, '..', 'parks', 'lawn_a.png')).convert('RGB')
 TREE = Image.open(os.path.join(HERE, '..', 'parks', 'tree_one.png')).convert('RGB')
 
 
@@ -100,7 +100,7 @@ def paint(cls, lane, exits):
         for x in range(48):
             c = cls[y][x]
             if c == 'i':
-                p = LAWN_TILE.getpixel((x % T, y % T))
+                p = DIRT  # bare ground: the game draws it in the biome's own ground (grass, sand, snow)
                 tx, ty = x - 16, y - 15  # a tree in the middle (tree_one, a pixel up: the island's middle)
                 if 0 <= tx < T and 0 <= ty < T and TREE.getpixel((tx, ty)) != LAWN: p = TREE.getpixel((tx, ty))
             elif c == 'c':
