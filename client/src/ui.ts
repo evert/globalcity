@@ -17,6 +17,13 @@ import {
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
   LOMASK,
+  OFFSHOREBASE,
+  LASTOFFSHORE,
+  WINDBASE,
+  LASTWIND,
+  WIND_TURBINE_PEAK,
+  windShare,
+  windCutIn,
   FIRESTBASE,
   POLICESTBASE,
   CITYHALLBASE,
@@ -86,7 +93,7 @@ import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, ratesChart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
-import { worldUrl, ON_MOON, ON_MARS } from './pageworld.ts';
+import { worldUrl, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -1782,7 +1789,7 @@ export class UI {
   onGlobeToggle: (() => boolean) | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
-    const btns = OVERLAY_MODES.map((m) => {
+    const btns = OVERLAY_MODES.filter((m) => m !== 'wind' || ON_EARTH).map((m) => {
       const info = OVERLAY_INFO[m];
       const b = el(
         'button',
@@ -1853,7 +1860,7 @@ export class UI {
   }
   /** The next map view (V). */
   private cycleOverlay(): void {
-    const modes = OVERLAY_MODES.filter((m) => m !== 'routes' || this.routesView);
+    const modes = OVERLAY_MODES.filter((m) => (m !== 'routes' || this.routesView) && (m !== 'wind' || ON_EARTH));
     const i = modes.indexOf(this.renderer.overlay.mode);
     this.autoOverlay = null;
     this.setOverlay(modes[(i + 1) % modes.length]);
@@ -3186,6 +3193,7 @@ export class UI {
           ]
         : []),
       ...this.weatherRow(info.x, info.y),
+      ...this.turbineRow(info.x, info.y, id),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -3229,6 +3237,28 @@ export class UI {
       }),
     );
     return rows;
+  }
+
+  /** On a wind turbine or wind farm: what the wind lets it make right now (windShare, the wind the server reads there),
+   *  or that it is too calm, and from what wind it turns. */
+  private turbineRow(x: number, y: number, id: number): HTMLElement[] {
+    if (ON_MOON || ON_MARS) return [];
+    const offshore = id >= OFFSHOREBASE && id <= LASTOFFSHORE,
+      farm = id >= WINDBASE && id <= LASTWIND;
+    const peak = offshore ? OFFSHORE_PEAK : farm ? WIND_PEAK : this.renderer.customs.at(x, y)?.kind === 'windturbine' ? WIND_TURBINE_PEAK : 0;
+    const wind = peak ? this.renderer.weather.windAt(x, y) : null;
+    if (wind === null) return [];
+    const share = windShare(wind, offshore);
+    const kmh = Math.round(wind * 3.6),
+      needs = Math.ceil(windCutIn(offshore) * 3.6);
+    return [
+      share > 0
+        ? el('div', { class: 'qrow good', text: `🌀 Wind ${kmh} km/h: making ${fmtPower(Math.round(peak * share))}` })
+        : el('div', {
+            class: 'qrow bad',
+            text: wind > 20 ? `🌀 Storm (${kmh} km/h): shut down to be safe` : `🌀 Too calm (${kmh} km/h): turbines start at ${needs} km/h`,
+          }),
+    ];
   }
 
   /** The weather at a tile right now, in words: sky, rain or snow, temperature. (On the Moon or Mars: its day or

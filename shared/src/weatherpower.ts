@@ -37,6 +37,9 @@ export const FLOOD_RAIN_MM_H = 8;
  * this is the average output of turbines whose mean wind is that speed (a capacity-factor curve), not one turbine's
  * power curve: ~17% at a 5 m/s hub mean, ~43% at 8, 60% from 10. In a storm (over 20 m/s at 10 m) they shut down.
  */
+/** The 10 m wind (m/s) below which wind turbines make nothing (windShare: 3 m/s at the hub). */
+export const windCutIn = (offshore: boolean): number => 3 / (offshore ? 1.15 : 1.35);
+
 export function windShare(wind10: number, offshore: boolean): number {
   if (!(wind10 >= 0) || wind10 > 20) return 0;
   const hub = wind10 * (offshore ? 1.15 : 1.35);

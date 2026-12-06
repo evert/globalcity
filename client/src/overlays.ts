@@ -1,5 +1,5 @@
 // Map overlays (SimCity "map views") for the zoomed-in view: power, fire hazard, crime, facilities, traffic, pollution,
-// land value and density. Computed in the browser from the tiles the client already has; one 64x64 image per plot (one
+// land value, density, and the wind (from the real weather). Computed in the browser from the tiles the client already has; one 64x64 image per plot (one
 // pixel per tile) drawn on top of a dimmed map. Rebuilt only when tiles change or the mode changes.
 import {
   CHUNK,
@@ -59,6 +59,7 @@ import {
   isParkLike,
   isCustomTile,
   PARK_REACH,
+  windCutIn,
   UNIVERSITY_SCHOOL_RANGE,
   FACILITY_ENOUGH,
   PARKS_FROM,
@@ -66,9 +67,10 @@ import {
 } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 
-export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density';
+export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density' | 'wind';
 /** 'routes' only while the server's route check is on (UI.enableRoutesView) */
-export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'facilities', 'traffic', 'routes', 'pollution', 'value', 'density'];
+/** 'wind' only on the Earth (the real weather) */
+export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'facilities', 'traffic', 'routes', 'pollution', 'value', 'density', 'wind'];
 
 type RGBA = [number, number, number, number];
 export interface LegendItem {
@@ -168,6 +170,32 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
     ],
     note: 'People living or working on each lot, counted as in your population: a lot of houses holds up to 160, apartment blocks and offices up to 800, factories up to 640.',
   },
+  wind: {
+    name: 'Wind',
+    icon: '🌬',
+    legend: [
+      { color: '#8a8f9c', label: `Too calm for turbines (under ${Math.ceil(windCutIn(false) * 3.6)} km/h)` },
+      { color: '#cdeefa', label: `${Math.ceil(windCutIn(false) * 3.6)}–15 km/h` },
+      { color: '#7cc8ea', label: '15–27 km/h' },
+      { color: '#3a8fd6', label: '27–45 km/h: turbines at full power' },
+      { color: '#1f4fb0', label: '45–72 km/h' },
+      { color: '#d23c8c', label: 'Storm: turbines shut down' },
+    ],
+    note: 'The real wind 10 m above the ground (NOAA GFS, this hour), in the squares the game reads it in; arrows point the way it blows. Turbines higher up catch more: offshore ones start a little later.',
+  },
+};
+/** Wind view colours, by the speeds in its legend (km/h) */
+const WIND_COLOUR: RGBA[] = [
+  [138, 143, 156, 70],
+  [205, 238, 250, 120],
+  [124, 200, 234, 145],
+  [58, 143, 214, 165],
+  [31, 79, 176, 185],
+  [210, 60, 140, 200],
+];
+const windBand = (ms: number): number => {
+  const kmh = ms * 3.6;
+  return ms < windCutIn(false) ? 0 : kmh < 15 ? 1 : kmh < 27 ? 2 : kmh < 45 ? 3 : ms <= 20 ? 4 : 5;
 };
 
 const GREEN: RGBA = [58, 209, 107, 200],
@@ -248,6 +276,7 @@ const MODE_FEATURE: Record<Exclude<OverlayMode, 'none'>, { feature: (v: number) 
   },
   // the lots (a lot centre on the edge of the next plot covers this one's edge)
   density: { feature: (v) => (v & ZONEBIT || isHouse(v) ? (v & LOMASK) + 1 : 0), ring: 1 },
+  wind: { feature: () => 0, ring: 0 }, // (the weather, not the tiles: redrawn when a new hour comes in)
 };
 
 export class OverlayLayer {
@@ -265,6 +294,8 @@ export class OverlayLayer {
   universities: () => { x: number; y: number }[] = () => [];
   /** set by the renderer: is the custom building on (x, y) a park (the 2x2 parks: facilities.ts PARK_BUILDINGS) */
   parkBuildingAt: (x: number, y: number) => boolean = () => false;
+  /** set by the renderer: the wind (m/s, 10 m up) at a tile as wind power reads it, null before the weather is in */
+  windAt: (x: number, y: number) => number | null = () => null;
   /** set by the renderer: centres of the powered Christmas trees */
   xmasTrees: () => { x: number; y: number }[] = () => [];
   private schoolCover = new Set<number>();
@@ -612,6 +643,11 @@ export class OverlayLayer {
         case 'facilities':
           if (homes && homes[i]) put(i, FACILITY_COLOUR[homes[i] - 1]);
           break;
+        case 'wind': {
+          const w = this.windAt(x, y);
+          if (w !== null) put(i, WIND_COLOUR[windBand(w)]);
+          break;
+        }
       }
     }
     g.putImageData(img, 0, 0);

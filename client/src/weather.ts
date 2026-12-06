@@ -13,6 +13,9 @@ import { reducedMotion } from './motion.ts';
 
 const W = 720,
   H = 360;
+/** the weather grid's squares across and down (wind arrows: one a square) */
+export const WEATHER_GRID_W = W,
+  WEATHER_GRID_H = H;
 /** How often to ask the server which hour it has (the image itself is only fetched when that changes). */
 const POLL_MS = 10 * 60_000;
 const STORAGE_KEY = 'globalcity.weather';
@@ -243,6 +246,23 @@ export class WeatherLayer {
       ra = y0 * W,
       rb = Math.min(H - 1, y0 + 1) * W;
     return ((d[(ra + xa) * 4] * (1 - ax) + d[(ra + xb) * 4] * ax) * (1 - ay) + (d[(rb + xa) * 4] * (1 - ax) + d[(rb + xb) * 4] * ax) * ay) / 255;
+  }
+
+  /** The wind 10 m up (m/s) at a tile as the server reads it for wind power: its grid square's, not blended (null
+   *  until the weather is in). */
+  windAt(tx: number, ty: number): number | null {
+    const w = this.windVector(Math.floor((tx / WORLD_W) * W), Math.floor((ty / WORLD_H) * H));
+    return w && Math.hypot(w.u, w.v);
+  }
+
+  /** The wind 10 m up in grid square (gx, gy) (WEATHER_GRID_W x WEATHER_GRID_H over the map): m/s towards the east and the
+   *  north; null until the weather is in. */
+  windVector(gx: number, gy: number): { u: number; v: number } | null {
+    if (OVERRIDE) return { u: OVERRIDE.windU, v: OVERRIDE.windV };
+    const gd = this.ground;
+    if (!gd) return null;
+    const o = (Math.min(H - 1, Math.max(0, gy)) * W + ((gx % W) + W) % W) * 4;
+    return { u: gd[o + 1] / 4 - 32, v: gd[o + 2] / 4 - 32 };
   }
 
   /** The weather at a tile (bilinear between the grid's points). */

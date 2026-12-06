@@ -12,7 +12,7 @@
 //     blue   air temperature 2 m above the ground, (degC + 60) * 2: -60 to +67.5 degC in half degrees
 //   rows 360-719 (the ground)
 //     red    snow on the ground, cm (whole cm below 10, then 5 cm steps; 255 = 2.55 m or more)
-//     green  wind 10 m above the ground towards the east, (whole m/s + 32) * 4
+//     green  wind 10 m above the ground towards the east, (m/s + 32) * 4 (quarter m/s: turbines start at ~2.2 m/s)
 //     blue   ... towards the north, the same
 import type http from 'node:http';
 import { decodeGrib2, type GribField } from './grib.ts';
@@ -316,8 +316,9 @@ export function encodeGrid(g: WeatherGrid): Uint8Array {
     rgb[o + 2] = byte((g.temp[i] + 60) * 2);
     const cm = g.snowDepth[i] * 100;
     rgb[p] = byte(cm < 10 ? cm : Math.round(cm / 5) * 5); // whole cm while it's thin, 5 cm steps once the ground is white
-    rgb[p + 1] = byte(Math.round(g.windU[i] + 32) * 4); // whole m/s: plenty for drifting clouds, and it compresses
-    rgb[p + 2] = byte(Math.round(g.windV[i] + 32) * 4);
+    // quarter m/s: clients show the wind turbines still or turning as the server has them make power or not
+    rgb[p + 1] = byte(Math.round((g.windU[i] + 32) * 4));
+    rgb[p + 2] = byte(Math.round((g.windV[i] + 32) * 4));
   }
   return rgb;
 }

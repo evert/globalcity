@@ -49,6 +49,7 @@ import {
   roundaboutTile,
   roundaboutClass,
   ROUNDABOUT_REACH,
+  windShare,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
@@ -68,7 +69,7 @@ import { OverlayLayer } from './overlays.ts';
 import { CustomLayer, ROCKET_IMAGE } from './custom.ts';
 import { drawRocket, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
-import { WeatherLayer } from './weather.ts';
+import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
@@ -344,6 +345,7 @@ export class Renderer extends Emitter<RendererEvents> {
       return out;
     };
     // the facilities view: a 2x2 park counts as a park for the homes around it
+    this.overlay.windAt = (x, y) => this.weather.windAt(x, y);
     this.overlay.parkBuildingAt = (x, y) => PARK_BUILDINGS.has(this.customs.at(x, y)?.kind ?? '');
     // a powered Christmas tree raises land value around it: the overlay asks where the lit ones stand
     this.overlay.xmasTrees = () => {
@@ -368,7 +370,10 @@ export class Renderer extends Emitter<RendererEvents> {
         if (this.night.update()) this.invalidate();
       }, NIGHT_REFRESH_MS);
     if (this.animated) {
-      this.weather.onChange = () => this.invalidate();
+      this.weather.onChange = () => {
+        if (this.overlay.mode === 'wind') this.overlay.invalidate(); // (a new hour's wind)
+        this.invalidate();
+      };
       this.mapTiles.snow = this.weather; // the zoomed-out map shows the snow lying on the ground
       if (ON_EARTH) this.weather.start(); // (the real weather is the Earth's)
     }
@@ -1121,10 +1126,11 @@ export class Renderer extends Emitter<RendererEvents> {
           // (wind turbines) each start on their own frame, so a field of them doesn't move in lockstep
           const fw = img.naturalWidth / def.frames;
           const phase = def.biomeArt ? (b.x * 7 + b.y * 13) % def.frames : 0;
-          const f = (Math.floor(Date.now() / def.frameMs) + phase) % def.frames;
+          const ms = b.kind === 'windturbine' ? this.turbineFrameMs(b.x + 1, b.y + 1, def.frameMs) : def.frameMs;
+          const f = (ms ? Math.floor(Date.now() / ms) + phase : phase) % def.frames;
           const src = def.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img;
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
-          customAnimMs = Math.min(customAnimMs, def.frameMs - (Date.now() % def.frameMs) + 5);
+          if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
         if (img && b.kind === 'spaceport') {
           // its rocket, standing on the pad (the launch is drawn after the night shade: it shines)
@@ -1228,6 +1234,7 @@ export class Renderer extends Emitter<RendererEvents> {
         const oc = this.overlay.canvasFor(cx, cy);
         if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
       });
+      if (this.overlay.mode === 'wind') this.drawWindArrows(g);
     }
     // 1b. sprites above the tiles, below outlines / labels / cursor
     if (this.overlay.mode === 'none') this.renderSprites(g, now);
@@ -1898,6 +1905,70 @@ export class Renderer extends Emitter<RendererEvents> {
         if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
       }
     }
+  }
+
+  /** The wind view's arrows: one in each weather square on screen (fewer when they would crowd), pointing the way the
+   *  wind blows, longer the stronger it is; a dot where it is all but still. */
+  private drawWindArrows(g: CanvasRenderingContext2D): void {
+    const v = this.viewRect();
+    const sqW = WORLD_W / WEATHER_GRID_W,
+      sqH = WORLD_H / WEATHER_GRID_H;
+    const px = this.tilePx() * this.dpr * sqW; // a square's width on screen
+    const step = Math.max(1, Math.ceil((44 * this.dpr) / px));
+    const cell = px * step;
+    const gx0 = Math.floor(v.x0 / sqW / step) * step,
+      gy0 = Math.floor(v.y0 / sqH / step) * step;
+    const d = this.dpr;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (let gy = gy0; gy * sqH < v.y1; gy += step)
+      for (let gx = gx0; gx * sqW < v.x1; gx += step) {
+        const w = this.weather.windVector(gx + Math.floor(step / 2), gy + Math.floor(step / 2));
+        if (!w) return;
+        const cx = this.dx((gx + step / 2) * sqW),
+          cy = this.dy((gy + step / 2) * sqH);
+        const speed = Math.hypot(w.u, w.v);
+        if (speed < 0.5) {
+          g.fillStyle = 'rgba(255,255,255,0.8)';
+          g.fillRect(cx - d, cy - d, 2 * d, 2 * d);
+          continue;
+        }
+        // screen: east is right, north is up
+        const ux = w.u / speed,
+          uy = -w.v / speed;
+        const len = cell * (0.18 + 0.27 * Math.min(1, speed / 15));
+        const hx = cx + (ux * len) / 2,
+          hy = cy + (uy * len) / 2;
+        const tx = cx - (ux * len) / 2,
+          ty = cy - (uy * len) / 2;
+        const head = Math.min(len * 0.45, 9 * d);
+        const path = (): void => {
+          g.beginPath();
+          g.moveTo(tx, ty);
+          g.lineTo(hx, hy);
+          g.moveTo(hx - ux * head - uy * head * 0.6, hy - uy * head + ux * head * 0.6);
+          g.lineTo(hx, hy);
+          g.lineTo(hx - ux * head + uy * head * 0.6, hy - uy * head - ux * head * 0.6);
+        };
+        path();
+        g.strokeStyle = 'rgba(6,8,14,0.75)';
+        g.lineWidth = 4 * d;
+        g.stroke();
+        path();
+        g.strokeStyle = 'rgba(255,255,255,0.92)';
+        g.lineWidth = 2 * d;
+        g.stroke();
+      }
+  }
+
+  /** How fast a wind turbine at (x, y) turns: ms a frame, faster in more wind (`fastest` at full output), or 0 standing
+   *  still when it is too calm to make power (windShare, the wind the server reads there); before the weather is in,
+   *  as fast as ever. */
+  private turbineFrameMs(x: number, y: number, fastest: number): number {
+    const wind = this.weather.windAt(x, y);
+    if (wind === null) return fastest;
+    const share = windShare(wind, false);
+    return share > 0 ? Math.round(Math.min(fastest * 6, (fastest * 0.6) / share)) : 0;
   }
 
   /** (for roundabout.ts) */
