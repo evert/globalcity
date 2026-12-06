@@ -144,8 +144,7 @@ export const REGROW_P = 0.02;
 export const SMALL_CITY_MAX_ITEMS = 5;
 export const SMALL_CITY_RELEASE_MS = 60 * 60_000;
 
-// Neighbour effects
-export const NEIGHBOUR_DEMAND_MAX = 0.35; // cap on demand added by adjacent cities' pops
+// Rail links
 export const RAIL_LINK_BOOST = 0.15; // commercial demand per rail-linked neighbour city (scaled by its pop)
 export const RAIL_LINK_MAX = 0.5;
 

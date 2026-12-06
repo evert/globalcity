@@ -1,7 +1,7 @@
 // Headless-ish self test (open /#selftest): renders a synthetic 2x2 chunk area with the
 // procedural sprite sheet to an offscreen canvas, then drives the DOM UI with synthetic server
 // messages (leaderboard, power trade stats, clickable fire toasts, fire animation, presence, city
-// names, abandonment, neighbour demand) and logs "selftest ok" or throws. Also exports the synthetic
+// names, abandonment, neighbours and rail links) and logs "selftest ok" or throws. Also exports the synthetic
 // data sets used by /#demo-leaderboard and /#demo-social.
 import type { ClaimInfo, LeaderboardEntry, PlayerStats, Presence, ServerMsg } from '@globalcity/shared';
 import {
@@ -89,7 +89,6 @@ export function baseStats(over: Partial<PlayerStats> = {}): PlayerStats {
     fires: 0,
     fireStations: 0,
     neighbours: 0,
-    neighbourDemand: { r: 0, c: 0, i: 0 },
     railLinks: 0,
     railDemand: 0,
     crime: 0,
@@ -204,7 +203,7 @@ export function demoLeaderboard(t: DispatchTargets): void {
   t.ui.openLeaderboard();
 }
 
-/** /#demo-social: city-name labels (one abandoned, one idle), other players' cursors, neighbour/rail boost, at zoom 1.
+/** /#demo-social: city-name labels (one abandoned, one idle), other players' cursors, rail boost, at zoom 1.
  *  /#demo-social-overview: the same data zoomed out (viewport rectangles, short labels). */
 export function demoSocial(t: DispatchTargets, overview = false): void {
   const feed = (m: ServerMsg) => handleServerMsg(m, t);
@@ -223,9 +222,8 @@ export function demoSocial(t: DispatchTargets, overview = false): void {
       demand: { r: 0.45, c: 0.7, i: 0.3 },
       chunks: 2,
       neighbours: 2,
-      neighbourDemand: { r: 0.15, c: 0.2, i: 0.1 },
       railLinks: 1,
-      railDemand: 0.1,
+      railDemand: 0.3,
     }),
     world: { w: WORLD_W, h: WORLD_H, chunk: CHUNK },
     claims: DEMO_SOCIAL_CLAIMS,
@@ -707,7 +705,7 @@ export async function runSelfTest(): Promise<void> {
   // ---- neighbour / rail indicators ----
   net.emit('msg', {
     t: 'stats',
-    stats: baseStats({ demand: { r: 0.5, c: 0.6, i: 0.1 }, neighbours: 2, railLinks: 1, neighbourDemand: { r: 0, c: 0.2, i: 0 }, railDemand: 0.1 }),
+    stats: baseStats({ demand: { r: 0.5, c: 0.6, i: 0.1 }, neighbours: 2, railLinks: 1, railDemand: 0.3 }),
   });
   const nb = q<HTMLElement>('#neighbours')!;
   assert(!nb.classList.contains('hidden') && nb.textContent === '🤝 2 neighbours · 🚆 1 rail link', `neighbour line, got "${nb.textContent}"`);
@@ -721,14 +719,14 @@ export async function runSelfTest(): Promise<void> {
     boostR = q<HTMLElement>('#rci .bar.r .boost')!;
   assert(
     !boostC.classList.contains('hidden') && Math.abs(parseFloat(boostC.style.height) - 15) < 0.01 && boostC.style.top === '20%',
-    `C boost overlay (0.2+0.1)*50% at the tip, got h=${boostC.style.height} top=${boostC.style.top}`,
+    `C boost overlay (rail 0.3)*50% at the tip, got h=${boostC.style.height} top=${boostC.style.top}`,
   );
-  assert(boostR.classList.contains('hidden'), 'no boost overlay without neighbour demand');
+  assert(boostR.classList.contains('hidden'), 'no boost overlay on R (only rail, on C)');
   net.emit('msg', { t: 'stats', stats: baseStats() });
   assert(nb.classList.contains('hidden') && boostC.classList.contains('hidden'), 'neighbour line + overlay hidden when zero');
   net.emit('msg', {
     t: 'stats',
-    stats: { ...baseStats(), neighbours: undefined, neighbourDemand: undefined, railLinks: undefined, railDemand: undefined } as unknown as PlayerStats,
+    stats: { ...baseStats(), neighbours: undefined, railLinks: undefined, railDemand: undefined } as unknown as PlayerStats,
   });
   assert(nb.classList.contains('hidden'), 'old server stats without neighbour fields tolerated');
 

@@ -274,7 +274,6 @@ export function emptyStats(funds: number): PlayerStats {
     fires: 0,
     fireStations: 0,
     neighbours: 0,
-    neighbourDemand: { r: 0, c: 0, i: 0 },
     railLinks: 0,
     railDemand: 0,
     crime: 0,
@@ -897,7 +896,7 @@ export class Players {
     for (const raw of state.players) {
       const legacy = raw as Partial<PlayerRecord>;
       const stats = { ...emptyStats(raw.funds), ...raw.stats };
-      stats.neighbourDemand = { ...emptyStats(0).neighbourDemand, ...raw.stats?.neighbourDemand };
+      delete (stats as { neighbourDemand?: unknown }).neighbourDemand; // old saves: neighbour demand is gone
       stats.specials = { ...emptyStats(0).specials, ...raw.stats?.specials };
       stats.unlocked = Array.isArray(raw.stats?.unlocked) ? raw.stats.unlocked : [];
       stats.built = { ...raw.stats?.built };

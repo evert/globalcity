@@ -1,7 +1,7 @@
 // Simulation: one tick = one simulation step (a game month is STEPS_PER_MONTH of them), run for every active
 // city (player with built tiles).
 // Rules are a readable simplification of Micropolis (power scan, zone growth, RCI valves, taxes),
-// plus cross-border power trading, fire (doFire/fireZone), neighbour and rail-link demand,
+// plus cross-border power trading, fire (doFire/fireZone), rail-link demand,
 // abandonment (idle cities' plots are released, buildings intact, for others to claim), traffic (makeTraffic),
 // special buildings (stadium/seaport/airport demand, police vs crime) and ambient animation flags
 // (coal/industrial smoke, stadium games, airport radar, nuclear swirl; the client cycles ANIMBIT tiles).
@@ -71,7 +71,6 @@ import {
   ABANDON_IDLE_DAYS,
   ABANDON_FREE_DAYS,
   SMALL_CITY_MAX_ITEMS,
-  NEIGHBOUR_DEMAND_MAX,
   RAIL_LINK_BOOST,
   RAIL_LINK_MAX,
   TRAFFIC_MAX_STEPS,
@@ -831,7 +830,7 @@ export class Sim {
       this.regrow();
       this.lap('regrow');
     }
-    // 1. Neighbourhood: rail networks and neighbour/rail demand for every running city with land.
+    // 1. Neighbourhood: rail networks, neighbour counts and rail demand for every running city with land.
     this.updateRailNetworks();
     this.lap('rail');
     for (const p of this.players.players.values()) if (p.chunks.length > 0 && !this.frozen.has(p.id)) this.neighbourhoodStep(p, abandoned);
@@ -999,27 +998,12 @@ export class Sim {
   }
 
   // -------------------------------------------------------------------------
-  // 1. Neighbourhood. Neighbours (cities owning a chunk 8-adjacent to mine) add demand: their jobs
-  //    attract my residents, their residents shop in my stores. Cities linked by rail to my zones add
-  //    commercial (and half as much residential) demand. Abandoned neighbours count for nothing.
+  // 1. Neighbourhood. Counts the neighbours (cities owning a chunk 8-adjacent to mine). Cities linked by
+  //    rail to my zones add commercial (and half as much residential) demand. Abandoned ones count for nothing.
   // -------------------------------------------------------------------------
   private neighbourhoodStep(p: PlayerRecord, abandoned: Set<string>): void {
     const s = p.stats;
-    const nb = this.players.neighboursOf(p);
-    let jobs = 0,
-      R = 0;
-    for (const id of nb) {
-      const q = this.players.players.get(id);
-      if (!q || abandoned.has(id)) continue;
-      jobs += (q.stats.comPop + q.stats.indPop) * 8;
-      R += q.stats.resPop;
-    }
-    s.neighbours = nb.size;
-    s.neighbourDemand = {
-      r: round4(clamp(jobs / 400, 0, NEIGHBOUR_DEMAND_MAX)),
-      c: round4(clamp(R / 800, 0, NEIGHBOUR_DEMAND_MAX)),
-      i: round4(clamp(R / 1600, 0, NEIGHBOUR_DEMAND_MAX / 2)),
-    };
+    s.neighbours = this.players.neighboursOf(p).size;
     const linked = new Set<string>();
     for (const comp of this.cityComps.get(p.id) ?? []) for (const id of this.compCities[comp]) if (id !== p.id) linked.add(id);
     let rail = 0;
@@ -1623,12 +1607,11 @@ export class Sim {
     if (c.C < 4 && c.R > 0) cd = Math.max(cd, 0.2);
     let id = clamp((c.R / 8 - c.I * 2 + 4) / 16, -1, 1);
     if (c.I < 6) id = Math.max(id, 0.3);
-    // Neighbours' jobs and shoppers, and rail links (commercial, half of it residential).
+    // Rail links (commercial, half of it residential).
     // Special buildings (powered; one of each counts): a stadium draws residents, a seaport near water
     // attracts industry, an airport attracts commerce.
-    const nd = p.stats.neighbourDemand,
-      rail = p.stats.railDemand;
-    r = clamp(r + nd.r + rail / 2 + (c.stadium > 0 ? STADIUM_RES_BOOST : 0), -1, 1);
+    const rail = p.stats.railDemand;
+    r = clamp(r + rail / 2 + (c.stadium > 0 ? STADIUM_RES_BOOST : 0), -1, 1);
     // homes without a school or a park nearby put people off moving in (facilities.ts)
     const schoolShare = homes > 0 ? homesSchool / homes : 1,
       parkShare = homes > 0 ? homesPark / homes : 1;
@@ -1641,8 +1624,8 @@ export class Sim {
     const connected = c.airport > 0 && this.airports.some((a) => a.ownerId !== p.id);
     // a spaceport's aerospace jobs: industry and commerce
     const space = c.spaceport > 0;
-    cd = clamp(cd + nd.c + rail + (connected ? AIRPORT_COM_BOOST : 0) + (space ? SPACEPORT_COM_BOOST : 0), -1, 1);
-    id = clamp(id + nd.i + (c.seaport > 0 ? SEAPORT_IND_BOOST : 0) + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0) + (space ? SPACEPORT_IND_BOOST : 0), -1, 1);
+    cd = clamp(cd + rail + (connected ? AIRPORT_COM_BOOST : 0) + (space ? SPACEPORT_COM_BOOST : 0), -1, 1);
+    id = clamp(id + (c.seaport > 0 ? SEAPORT_IND_BOOST : 0) + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0) + (space ? SPACEPORT_IND_BOOST : 0), -1, 1);
     // Smoothed: the bars (and growth, which reads them next tick) drift towards the target instead of jumping.
     // A city with nobody living or working in it yet starts at its target, so a new mayor sees demand at once.
     const was = p.stats.demand,

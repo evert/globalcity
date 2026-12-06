@@ -1,5 +1,5 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
-import type { BudgetYear, CityEnergy, ClaimInfo, Demand, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
+import type { BudgetYear, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import { addShortcuts } from './keys.ts';
@@ -157,7 +157,7 @@ const DISCORD_ASKED_KEY = 'globalcity.discordAsked';
 const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
 const POWER_TRADE_HELP = 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.';
-export const NEIGHBOUR_HELP = "Neighbouring cities' jobs and shoppers add demand across the border; rail connecting your zones to theirs boosts commerce.";
+export const NEIGHBOUR_HELP = 'Cities next to yours, and cities your rail reaches. Rail connecting your zones to theirs boosts commerce.';
 export const POLICE_HELP = 'Police stations cover 14 tiles: homes in range bring crime down, and lots in range keep their land value. A city hall lowers crime too.';
 export const TRAFFIC_HELP = 'Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.';
 
@@ -796,7 +796,7 @@ export class UI {
   private buildRci(): void {
     const mk = (cls: string, label: string) => {
       const fill = el('div', { class: 'fill' });
-      const boost = el('div', { class: 'boost', title: NEIGHBOUR_HELP }); // lighter tip: the share coming from neighbours / rail
+      const boost = el('div', { class: 'boost', title: NEIGHBOUR_HELP }); // lighter tip: the share coming from rail links
       const bar = el('div', { class: `bar ${cls}` }, el('div', { class: 'mid' }), fill, boost);
       return { fill, boost, wrap: el('div', { class: 'rci-col' }, bar, el('span', { class: 'lbl', text: label })) };
     };
@@ -1306,7 +1306,6 @@ export class UI {
     this.funds.classList.toggle('bad', this.state.funds < 0);
     this.pop.textContent = (s?.population ?? 0).toLocaleString('en-US');
     const d = s?.demand ?? { r: 0, c: 0, i: 0 };
-    const nd: Demand = s?.neighbourDemand ?? { r: 0, c: 0, i: 0 };
     const rail = s?.railDemand ?? 0;
     for (const k of ['r', 'c', 'i'] as const) {
       const v = Math.max(-1, Math.min(1, d[k] ?? 0));
@@ -1314,8 +1313,8 @@ export class UI {
       const h = Math.abs(v) * 50;
       bar.style.height = `${h}%`;
       bar.style.top = v >= 0 ? `${50 - h}%` : '50%';
-      // boost overlay: the part of a positive demand that neighbours (and, for C, rail links) contribute
-      const extra = Math.max(0, (nd[k] ?? 0) + (k === 'c' ? rail : 0));
+      // boost overlay: the part of a positive commercial demand that rail links contribute
+      const extra = k === 'c' ? Math.max(0, rail) : 0;
       const bh = v > 0 ? Math.min(h, extra * 50) : 0;
       const boost = this.rciBoost[k];
       boost.style.height = `${bh}%`;

@@ -117,7 +117,6 @@ export interface PlayerStats {
   fireStations: number; // powered fire stations
   // Neighbourhood
   neighbours: number; // distinct cities owning a chunk 8-adjacent to one of mine
-  neighbourDemand: Demand; // part of `demand` contributed by neighbours (jobs/shoppers across the border)
   railLinks: number; // neighbour cities reachable from my zones over connected rail
   railDemand: number; // commercial demand added by rail links (already included in demand.c)
   // Special buildings

@@ -190,7 +190,7 @@ describe('social', () => {
     expect(pb.cx).toBeUndefined();
   });
 
-  it('links neighbours by rail and gives them demand', { timeout: 120_000 }, async () => {
+  it('links neighbours by rail and gives them rail demand', { timeout: 120_000 }, async () => {
     const toastsBefore = new Map([A, B].map((c) => [c, c.toasts.length]));
     A.send({ t: 'build', tool: 'coal', x: AX + 1, y: Y + 1 });
     A.send({ t: 'build', tool: 'wire', x: AX + 4, y: Y + 1 });
@@ -223,9 +223,6 @@ describe('social', () => {
     expect(B.stats!.neighbours).toBeGreaterThanOrEqual(1);
     const rq = await A.query(AX + 4, Y + 5);
     expect(rq.name.startsWith('Rail (links 2 cities)'), `rail query name "${rq.name}"`).toBe(true);
-    // neighbour demand needs people next door
-    await waitFor(() => (A.stats?.resPop ?? 0) > 0 && (B.stats?.resPop ?? 0) > 0, 'both resPop > 0', ticks(40));
-    await waitFor(() => (A.stats?.neighbourDemand.c ?? 0) > 0 && (B.stats?.neighbourDemand.c ?? 0) > 0, 'neighbourDemand.c > 0 on both', ticks(3));
   });
 
   it(`caps a city at ${MAX_CHUNKS_PER_PLAYER} plots`, async () => {
