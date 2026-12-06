@@ -389,10 +389,13 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
       if (v !== undefined) hover.append(svg('circle', { r: 4, cx: px, cy: y(v), class: 'ws-rate-dot', fill: r.colour }));
     }
     hover.style.display = '';
-    tip.textContent = `${Math.floor(m.t)} · ` + rates.filter((r) => m[r.k] !== undefined).map((r) => `${r.name} ${pct(m[r.k]!)}`).join(', ');
+    // a line each (four don't fit across)
+    tip.textContent = [String(Math.floor(m.t)), ...rates.filter((r) => m[r.k] !== undefined).map((r) => `${r.name} ${pct(m[r.k]!)}`)].join('\n');
+    tip.style.whiteSpace = 'pre';
+    tip.style.maxWidth = 'none';
     tip.classList.remove('hidden');
-    tip.style.left = `${Math.min(Math.max((px / W) * rect.width, 120), rect.width - 120)}px`;
-    tip.style.top = `${(PAD.t / H) * rect.height}px`;
+    tip.style.left = `${Math.min(Math.max((px / W) * rect.width, 100), rect.width - 100)}px`;
+    tip.style.top = `${rect.height * 0.75}px`; // (the box sits above this: inside the chart)
   };
   const hide = () => {
     hover.style.display = 'none';
