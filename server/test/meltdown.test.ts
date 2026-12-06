@@ -1,5 +1,5 @@
-// Nuclear meltdown (server/src/disasters.ts meltdown): a nuclear plant brought down by an earthquake, or set on fire,
-// melts down: it is announced, it shows in the 'disasters' list, fire breaks out round it, and radioactive fallout
+// Nuclear meltdown (server/src/disasters.ts meltdown): a nuclear plant brought down by an earthquake or a tornado, or
+// set on fire, melts down (the tornado's path is random, so only the earthquake and the fire are tested here): it is announced, it shows in the 'disasters' list, fire breaks out round it, and radioactive fallout
 // covers the land about it; the fallout can't be bulldozed.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, NUCLEAR, RADTILE, ZONEBIT, Disaster, type ActiveDisaster } from '@globalcity/shared';

@@ -11,7 +11,7 @@ export enum Disaster {
   Storm = 3,
   Wildfire = 4,
   Blizzard = 5,
-  /** not a natural disaster: a nuclear plant that burns or falls in an earthquake melts down (MELTDOWN_*) */
+  /** not a natural disaster: a nuclear plant that burns, or that an earthquake or a tornado brings down, melts down (MELTDOWN_*) */
   Meltdown = 6,
 }
 /** the natural disasters (0..DISASTER_COUNT-1): these strike at random, where the hazard map allows */

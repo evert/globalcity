@@ -316,9 +316,9 @@ export class Disasters {
   }
 
   /**
-   * The nuclear plant centred at (x, y) in city p burned (sim.ts ignite) or fell in an earthquake: it melts down. Fire
-   * breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads, rail, power lines and woods
-   * around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades over the hours
+   * The nuclear plant centred at (x, y) in city p burned (sim.ts ignite), or an earthquake or a tornado brought it
+   * down: it melts down. Fire breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads,
+   * rail, power lines and woods around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades over the hours
    * (sim.ts), and empties the homes and workplaces beside it. Everyone playing hears of it.
    */
   meltdown(p: PlayerRecord, x: number, y: number, now = Date.now()): void {
@@ -398,7 +398,7 @@ export class Disasters {
       r.y += r.dy!;
       const x = Math.round(r.x),
         y = Math.round(r.y);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (rand() < TORNADO_HIT_P) this.smash(r.p, x + dx, y + dy);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (rand() < TORNADO_HIT_P) this.smash(r.p, x + dx, y + dy, true);
       return;
     }
     if (r.kind === Disaster.Flood || r.kind === Disaster.Storm) {
@@ -456,9 +456,9 @@ export class Disasters {
     }
   }
 
-  /** Destroy what stands on (x, y) if it belongs to city p: a building's whole footprint, or the tile. In an
-   *  earthquake (`quake`) a nuclear plant brought down melts down. */
-  private smash(p: PlayerRecord, x: number, y: number, quake = false): void {
+  /** Destroy what stands on (x, y) if it belongs to city p: a building's whole footprint, or the tile. A nuclear plant
+   *  brought down by an earthquake or a tornado (`melts`) melts down. */
+  private smash(p: PlayerRecord, x: number, y: number, melts = false): void {
     if (!this.inCity(p, x, y)) return;
     const w = this.world,
       v = w.get(x, y);
@@ -469,7 +469,7 @@ export class Disasters {
       if (z && this.inCity(p, z.cx, z.cy)) {
         const nuclear = (w.get(z.cx, z.cy) & LOMASK) === NUCLEAR;
         clearFootprint(w, z, () => rubble());
-        if (nuclear && quake) this.meltdown(p, z.cx, z.cy);
+        if (nuclear && melts) this.meltdown(p, z.cx, z.cy);
         return;
       }
     }
