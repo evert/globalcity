@@ -85,7 +85,6 @@ import {
   SEAPORT_IND_BOOST,
   AIRPORT_COM_BOOST,
   POLICE_RANGE,
-  CRIME_PER_POP,
   LTRFBASE,
   HTRFBASE,
   LOMASK,
@@ -167,14 +166,17 @@ import {
   type GameTime,
   CITYHALL,
   CITYHALL_TAX_BONUS,
-  CITYHALL_CRIME_FACTOR,
   UPKEEP_CITYHALL,
   MILESTONE_BUILDINGS,
   milestoneUnlocksFor,
   isSeasonal,
   inSeason,
   lotHash,
-  CRIME_LAND_VALUE_THRESHOLD,
+  CRIME_DRAG,
+  CRIME_TAX_LOSS,
+  crimeBite,
+  crimeLevel,
+  crimeLandValueLoss,
   WINDFARM,
   OFFSHORE,
   SCHOOL,
@@ -282,7 +284,6 @@ const RAIL_LINK_FULL_POP = 2000;
 /** Stadium cadence (Micropolis doSpecialZone): an empty powered stadium starts a game with p = 1/32 per tick, a full one empties with p = 1/8. */
 const STADIUM_GAME_P = 1 / 32;
 const STADIUM_EMPTY_P = 1 / 8;
-/** Crime level at or above which lots outside police cover lose a land-value point. */
 /**
  * Road pieces that get traffic variants: the 11 plain shapes plus the two road/wire crossings (pieces 2..14).
  * Bridges (0, 1) never carry traffic (Micropolis doRoad handles them as drawbridges) and piece 15 (BRWH) is not a road.
@@ -1431,6 +1432,9 @@ export class Sim {
     let homes = 0,
       homesSchool = 0,
       homesPark = 0;
+    // homes (by residents) within reach of a police station, for the crime level (crime.ts)
+    let allHomes = 0,
+      homesPolice = 0;
 
     this.forEachChunkTile(p, (i, x, y) => {
       const v = tiles[i];
@@ -1590,6 +1594,8 @@ export class Sim {
               if (school) homesSchool += units + 1;
               if (park) homesPark += units + 1;
             }
+            allHomes += units + 1;
+            if (this.police.length && this.policeCovers(x, y)) homesPolice += units + 1;
             c.R += units;
             if (units > 0 && this.railServedAt(x, y)) c.railR += units;
           }
@@ -1627,6 +1633,10 @@ export class Sim {
     const schoolShare = homes > 0 ? homesSchool / homes : 1,
       parkShare = homes > 0 ? homesPark / homes : 1;
     r = clamp(r - FACILITY_DRAG * (schoolStrength * facilityShortfall(schoolShare) + parkStrength * facilityShortfall(parkShare)), -1, 1);
+    // crime (crime.ts): from the population, less with a city hall and police near homes; high, it puts people off
+    const crime = crimeLevel(displayPopulation(c.R, c.C, c.I), c.hall > 0, allHomes > 0 ? homesPolice / allHomes : 0),
+      bite = crimeBite(crime);
+    r = clamp(r - CRIME_DRAG * bite, -1, 1);
     // An airport only helps once there is somewhere to fly: another mayor's powered airport (last tick's list).
     const connected = c.airport > 0 && this.airports.some((a) => a.ownerId !== p.id);
     // a spaceport's aerospace jobs: industry and commerce
@@ -1643,7 +1653,7 @@ export class Sim {
     // 4. Budget: this step's share (1/12) of the per-12-steps taxes and upkeep, and the power scan's trade, through the
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
-    const yearlyTaxes = (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1);
+    const yearlyTaxes = (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) * (1 - CRIME_TAX_LOSS * bite);
     const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);
@@ -1687,7 +1697,8 @@ export class Sim {
     s.fireStations = c.stations;
     s.policeStations = c.police;
     s.specials = { stadium: c.stadium, seaport: c.seaport, airport: connected ? c.airport : 0 };
-    s.crime = round4(Math.min(1, s.population * CRIME_PER_POP) * (c.hall > 0 ? CITYHALL_CRIME_FACTOR : 1));
+    s.crime = round4(crime);
+    if (bite > 0) this.crimeNews(p);
     if (judge) {
       s.facilities = { school: round4(schoolShare), park: round4(parkShare), schoolStrength: round4(schoolStrength), parkStrength: round4(parkStrength) };
       this.facilityNews(p, peak, schoolShare, parkShare, schoolStrength, parkStrength, newMonth);
@@ -2111,8 +2122,9 @@ export class Sim {
     if (this.xmasTrees.some((t) => chebyshev(t, x, y, this.world.W) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
     if (this.observatories.some((o) => chebyshev(o, x, y, this.world.W) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
     if (this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_NOISE_RANGE)) value -= 2; // launch noise
-    // Crime (city-wide, from population) hurts lots outside the reach of a powered police station.
-    if (this.curCrime >= CRIME_LAND_VALUE_THRESHOLD && !this.policeCovers(x, y)) value--;
+    // High crime (crime.ts) hurts lots outside the reach of a powered police station: one step, two when severe.
+    const loss = crimeLandValueLoss(this.curCrime);
+    if (loss && !this.policeCovers(x, y)) value -= loss;
     // per-lot jitter so a street of identical conditions still shows different buildings
     const h = lotHash(x, y, 1);
     if (h < 0.25) value--;
@@ -2189,6 +2201,18 @@ export class Sim {
     ].filter((g) => g.strength > 0 && g.share < FACILITY_NAG_BELOW);
     const worst = gaps.sort((a, b) => a.share - b.share)[0];
     if (worst) this.toasts.push({ playerId: p.id, kind: 'info', msg: `Residents complain: ${inTen(1 - worst.share)} homes have no ${worst.what} nearby.` });
+  }
+
+  /** Word for the mayor, once, when crime first bites (crime.ts). */
+  private crimeNews(p: PlayerRecord): void {
+    const told = (p.announced ??= []);
+    if (told.includes('crime:bites')) return;
+    told.push('crime:bites');
+    this.toasts.push({
+      playerId: p.id,
+      kind: 'info',
+      msg: '👮 Crime is hurting your city: fewer people want to move in, some taxes go unpaid, and lots outside police cover lose land value. Police stations near homes and a city hall bring it down. See 👮 Crime in the map views.',
+    });
   }
 
   /** Smog caps how tall homes grow: one step in smog, none in heavy smog. Existing buildings don't shrink. */

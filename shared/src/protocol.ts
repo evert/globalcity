@@ -121,7 +121,7 @@ export interface PlayerStats {
   railLinks: number; // neighbour cities reachable from my zones over connected rail
   railDemand: number; // commercial demand added by rail links (already included in demand.c)
   // Special buildings
-  crime: number; // 0..1 city crime level (lowers land value of uncovered lots)
+  crime: number; // 0..1 city crime level (crime.ts): past CRIME_FELT it slows residential demand, costs taxes and land value
   /** facilities.ts: the share (0..1) of homes, by residents, with a powered school / a park (woods, water) nearby, and
    *  how hard each expectation bites now (0..1); only from FACILITY_WARN_AHEAD before the first one (old servers: absent) */
   facilities?: { school: number; park: number; schoolStrength: number; parkStrength: number };

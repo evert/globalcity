@@ -13,7 +13,7 @@ import {
   FIRE_STATION_RANGE,
   POLICE_RANGE,
   UNIVERSITY_POLICE_FACTOR,
-  CRIME_LAND_VALUE_THRESHOLD,
+  crimeLandValueLoss,
   LTRFBASE,
   HTRFBASE,
   LASTROAD,
@@ -103,7 +103,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#4aa8ff', label: 'Police coverage' },
       { color: '#ff8a1e', label: 'Unpatrolled zones' },
     ],
-    note: `Powered police stations cover ${POLICE_RANGE} tiles, or ${POLICE_RANGE * UNIVERSITY_POLICE_FACTOR} in a city with a powered university. In a city with high crime, lots outside that range lose land value.`,
+    note: `Powered police stations cover ${POLICE_RANGE} tiles, or ${POLICE_RANGE * UNIVERSITY_POLICE_FACTOR} in a city with a powered university. Homes in range bring the city's crime down (a city hall does too). High crime puts people off moving in, costs taxes, and lots outside police range lose land value.`,
   },
   facilities: {
     name: 'Facilities',
@@ -341,7 +341,7 @@ export class OverlayLayer {
     }
   }
   private crimeLook(c: number): number {
-    return this.mode === 'crime' ? Math.round(90 + 140 * Math.min(1, c * 2)) : c >= CRIME_LAND_VALUE_THRESHOLD ? 1 : 0;
+    return this.mode === 'crime' ? Math.round(90 + 140 * Math.min(1, c * 2)) : crimeLandValueLoss(c);
   }
 
   setMode(m: OverlayMode): void {
@@ -760,7 +760,7 @@ export class OverlayLayer {
    * Land value 0..3 for every tile of the plot at (bx, by), with the server's rules (sim.ts landValue):
    * +1 park/forest/water within 3 tiles, +1 no industry within 12, +1 commerce within 8, +1 bike lanes within 3
    * (BIKE_LAND_VALUE_RANGE), +1 near a powered school
-   * or Christmas tree, -1 for a high-crime
+   * or Christmas tree, -1 (-2 when severe: crimeLandValueLoss) for a high-crime
    * own city outside police cover. Box sums keep it to O(1) per tile.
    */
   private landValues(bx: number, by: number): Uint8Array {
@@ -795,7 +795,7 @@ export class OverlayLayer {
     };
     const out = new Uint8Array(CHUNK * CHUNK);
     const smog = this.pollution(bx, by);
-    const highCrime = this.isOwn(Math.floor(bx / CHUNK), Math.floor(by / CHUNK)) && this.crime >= CRIME_LAND_VALUE_THRESHOLD;
+    const crimeLoss = this.isOwn(Math.floor(bx / CHUNK), Math.floor(by / CHUNK)) ? crimeLandValueLoss(this.crime) : 0;
     for (let i = 0; i < out.length; i++) {
       const lx = i % CHUNK,
         ly = Math.floor(i / CHUNK),
@@ -812,7 +812,7 @@ export class OverlayLayer {
       if (smog[i] >= POLLUTION_SEVERE) val--;
       if (this.schoolCover.has(wy * 65536 + wx)) val++;
       if (this.xmasCover.has(wy * 65536 + wx)) val++;
-      if (highCrime && !this.policeCover.has(wy * 65536 + wx)) val--;
+      if (crimeLoss && !this.policeCover.has(wy * 65536 + wx)) val -= crimeLoss;
       // (The server also adds a per-lot random step to vary building looks; the overlay leaves it out so
       // it shows the underlying value as smooth areas rather than speckle.)
       out[i] = Math.max(0, Math.min(3, val));

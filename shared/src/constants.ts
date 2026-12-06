@@ -217,7 +217,7 @@ export const SEAPORT_IND_BOOST = 0.2; // industrial demand per powered seaport (
 export const AIRPORT_COM_BOOST = 0.2; // commercial demand per powered airport
 export const CRIME_LAND_VALUE_THRESHOLD = 0.5; // city crime at/above this costs uncovered lots one land value step
 export const POLICE_RANGE = 14; // Chebyshev tiles covered by a powered police station
-export const CRIME_PER_POP = 1 / 60_000; // city crime level = min(1, population * CRIME_PER_POP); reaches CRIME_LAND_VALUE_THRESHOLD (0.5) at 30,000 people, the police milestone
+export const CRIME_PER_POP = 1 / 60_000; // city crime level (crime.ts) before a city hall and police: min(1, population * CRIME_PER_POP); reaches CRIME_LAND_VALUE_THRESHOLD (0.5) at 30,000 people, the police milestone
 
 // Presence
 export const PRESENCE_INTERVAL_MS = 500; // server broadcast cadence

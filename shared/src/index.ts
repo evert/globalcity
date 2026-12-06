@@ -28,3 +28,4 @@ export * from './science.ts';
 export * from './routes.ts';
 export * from './bikelanes.ts';
 export * from './facilities.ts';
+export * from './crime.ts';

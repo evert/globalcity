@@ -82,6 +82,7 @@ import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
 import { FACILITY_ENOUGH, FACILITY_NAG_BELOW, PARK_REACH, UNIVERSITY_SCHOOL_RANGE, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
+import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -154,7 +155,7 @@ const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
 const POWER_TRADE_HELP = 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.';
 export const NEIGHBOUR_HELP = "Neighbouring cities' jobs and shoppers add demand across the border; rail connecting your zones to theirs boosts commerce.";
-export const POLICE_HELP = 'Police stations cover 14 tiles; uncovered lots lose land value once the city grows (crime)';
+export const POLICE_HELP = 'Police stations cover 14 tiles: homes in range bring crime down, and lots in range keep their land value. A city hall lowers crime too.';
 export const TRAFFIC_HELP = 'Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.';
 
 /** Traffic word for the city's traffic, or '' when there is none: heavy once 5% of its roads are jammed, moderate
@@ -802,7 +803,7 @@ export class UI {
     this.rciBars = { r: r.fill, c: c.fill, i: i.fill };
     this.rciBoost = { r: r.boost, c: c.boost, i: i.boost };
     this.powerText = el('span', { class: 'power', text: '⚡ 0 / 0 MW' });
-    this.crimeText = el('span', { class: 'crime bad hidden', id: 'crime', title: `Crime is high and no police station is powered. ${POLICE_HELP}` }, '⚠ crime');
+    this.crimeText = el('span', { class: 'crime bad hidden', id: 'crime', title: POLICE_HELP }, '⚠ crime');
     // facilities (facilities.ts): the share of homes with a school / a park nearby, once residents start to care
     this.facilityText = el('span', { class: 'facilities hidden', id: 'facilities', role: 'button', tabindex: '0' });
     this.facilityText.onclick = () => {
@@ -1351,7 +1352,15 @@ export class UI {
     // crime warning (old servers omit these: treat as no police, no crime)
     const police = s?.policeStations ?? 0,
       crime = s?.crime ?? 0;
-    this.crimeText.classList.toggle('hidden', !(crime >= 0.5 && police === 0));
+    // shown while crime bites (crime.ts), with what it costs
+    const bite = crimeBite(crime);
+    this.crimeText.classList.toggle('hidden', bite <= 0);
+    if (bite > 0)
+      this.crimeText.title =
+        `Crime ${Math.round(crime * 100)}%: residential demand -${Math.round(CRIME_DRAG * bite * 100)}%, ${Math.round(CRIME_TAX_LOSS * bite * 100)}% of taxes unpaid, ` +
+        `lots outside police cover lose ${crimeLandValueLoss(crime) === 2 ? 'two land value steps' : 'a land value step'}.` +
+        (police === 0 ? ' No police station is powered.' : '') +
+        ` ${POLICE_HELP}`;
     this.refreshFacilities(s?.facilities);
     // traffic
     const traffic = Math.max(0, Math.min(1, s?.traffic ?? 0));

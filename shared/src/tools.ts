@@ -286,7 +286,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     tool: 'police',
     pop: 30_000,
     centres: [T.POLICESTATION],
-    benefits: ['Covers 14 tiles: no crime penalty on land value there', 'Needs power'],
+    benefits: ['Covers 14 tiles: less crime for the homes there, and no crime penalty on land value', 'Needs power'],
   },
   cityhall: {
     name: 'City hall',
