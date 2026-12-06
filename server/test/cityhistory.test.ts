@@ -42,6 +42,11 @@ describe('city history', () => {
     // CO2 a month, by source
     expect(m.city!.co2!.length).toBeGreaterThanOrEqual(3);
     expect(m.city!.co2!.at(-1)!.industry).toBeGreaterThan(0);
+    // its power now, for the Energy tab: the same stats as the last power point
+    const e = m.city!.energy!;
+    expect(e.powerDemand).toBe(m.city!.power!.at(-1)!.used);
+    for (const v of [e.powerSupply, e.powerImported, e.powerExported, e.powerTradeNet]) expect(Number.isFinite(v)).toBe(true);
+    expect(e.lastYear, 'a completed year').toMatchObject({ year: expect.any(Number), power: expect.any(Number), powerSold: expect.any(Number) });
   });
 
   it('adds up the world’s CO2 and ranks the emitters', async () => {

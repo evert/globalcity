@@ -187,6 +187,13 @@ export interface PowerMonth {
   made: Partial<Record<PowerSourceKind, number>>;
 }
 
+/** A city's power right now, as the Energy panel shows it: its stats' power figures, its coal's CO2 a year (Mt) and
+ *  the power lines of its last completed budget year (cityHistory, for any city). */
+export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powerImported' | 'powerExported' | 'powerTradeNet' | 'powerSources'> & {
+  coalCo2?: number;
+  lastYear?: Pick<BudgetYear, 'year' | 'power' | 'powerSold' | 'powerBought'>;
+};
+
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
 export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];
@@ -388,6 +395,8 @@ export type ServerMsg =
         co2?: Co2Month[];
         /** crime, traffic, schools and parks by month, oldest first, now last (absent from old servers) */
         rates?: RatesMonth[];
+        /** its power now, for the Energy tab (absent from old servers) */
+        energy?: CityEnergy;
       };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];

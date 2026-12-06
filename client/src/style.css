@@ -1890,3 +1890,6 @@ a.btn {
   border-color: var(--accent);
   color: #0b0f17;
 }
+.ch-tabs {
+  margin-top: 4px;
+}

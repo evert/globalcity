@@ -40,6 +40,7 @@ import {
   DISASTER_COUNT,
   hazardBit,
   type ClientMsg,
+  type CityEnergy,
   type ServerMsg,
   type ToolId,
   type Presence,
@@ -1202,7 +1203,19 @@ export class Net {
       if (c.stats.co2Sources && (!co2.length || co2[co2.length - 1].t < now)) co2.push({ t: now, ...c.stats.co2Sources });
       const rates = this.history?.rates(c.id, CITY_HISTORY_POINTS, since) ?? [];
       if (!rates.length || rates[rates.length - 1].t < now) rates.push({ t: now, ...cityRates(c.stats) });
-      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c, since), power, co2, rates };
+      const s = c.stats;
+      const y = s.budget?.years?.at(-1);
+      const energy: CityEnergy = {
+        powerSupply: s.powerSupply,
+        powerDemand: s.powerDemand,
+        powerImported: s.powerImported,
+        powerExported: s.powerExported,
+        powerTradeNet: s.powerTradeNet,
+        ...(s.powerSources ? { powerSources: s.powerSources } : {}),
+        ...(s.co2Sources ? { coalCo2: s.co2Sources.coal } : {}),
+        ...(y ? { lastYear: { year: y.year, power: y.power, powerSold: y.powerSold, powerBought: y.powerBought } } : {}),
+      };
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c, since), power, co2, rates, energy };
     }
     if (list)
       msg.cities = [...this.players.players.values()]

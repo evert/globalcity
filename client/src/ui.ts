@@ -1,5 +1,5 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
-import type { BudgetYear, ClaimInfo, Demand, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
+import type { BudgetYear, CityEnergy, ClaimInfo, Demand, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import { addShortcuts } from './keys.ts';
@@ -103,6 +103,9 @@ const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).t
 
 /** Tabs of the World panel. */
 type WorldTab = 'stats' | 'top' | 'monuments';
+/** the City history dialog's tabs */
+const HISTORY_TABS = ['history', 'energy'] as const;
+type HistoryTab = (typeof HISTORY_TABS)[number];
 
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
@@ -2161,19 +2164,58 @@ export class UI {
       ...years.map(([t, , n]) => [t, { amount: n, per: 'year' as const }] as const),
       ...c.history.map(([t, , , i]) => [t, { amount: i, per: 'month' as const }] as const),
     ]);
-    this.historyBody.replaceChildren(
-      head,
+    // (one range for both tabs; each tab has its own buttons, by its graphs)
+    const rangeButtons = (): HTMLElement =>
       this.rangePicker(this.historyRange, (r) => {
         this.historyRange = r;
         this.askCityHistory(c.id);
-      }),
-      el('h3', { text: 'Population' }),
-      cityPopulationChart(pop, name, fmtCompact),
-      el('h3', { text: 'Funds' }),
-      cityFundsChart(funds, income, name),
-      ...(c.rates?.length ? [el('h3', { text: 'Crime, traffic, schools and parks' }), ratesChart(c.rates, name)] : []),
-      ...(c.co2?.length ? [el('h3', { text: 'CO₂ a year' }), co2Chart(c.co2, `${name}'s CO₂ a year`)] : []),
+      });
+    const views: Record<HistoryTab, HTMLElement> = {
+      history: el(
+        'div',
+        { class: 'ch-view', role: 'tabpanel' },
+        rangeButtons(),
+        el('h3', { text: 'Population' }),
+        cityPopulationChart(pop, name, fmtCompact),
+        el('h3', { text: 'Funds' }),
+        cityFundsChart(funds, income, name),
+        ...(c.rates?.length ? [el('h3', { text: 'Crime, traffic, schools and parks' }), ratesChart(c.rates, name)] : []),
+        ...(c.co2?.length ? [el('h3', { text: 'CO₂ a year' }), co2Chart(c.co2, `${name}'s CO₂ a year`)] : []),
+      ),
+      energy: el('div', { class: 'ch-view', role: 'tabpanel' }, ...this.cityEnergyView(c, rangeButtons)),
+    };
+    const tabs = el('div', { class: 'world-tabs ch-tabs', role: 'tablist' });
+    const btns = new Map<HistoryTab, HTMLElement>();
+    const select = (tab: HistoryTab): void => {
+      this.historyTab = tab;
+      for (const [t, b] of btns) {
+        b.classList.toggle('selected', t === tab);
+        b.setAttribute('aria-selected', String(t === tab));
+      }
+      for (const t of HISTORY_TABS) views[t].classList.toggle('hidden', t !== tab);
+    };
+    for (const t of HISTORY_TABS) {
+      const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, t === 'history' ? '📈 History' : '⚡ Energy');
+      b.onclick = () => select(t);
+      btns.set(t, b);
+      tabs.append(b);
+    }
+    select(this.historyTab);
+    this.historyBody.replaceChildren(
+      head,
+      tabs,
+      views.history,
+      views.energy,
     );
+  }
+  /** the City history dialog's tab (kept as cities are picked) */
+  private historyTab: HistoryTab = 'history';
+  /** The City history dialog's Energy tab: the Energy panel's content for that city, power now and over time. */
+  private cityEnergyView(c: NonNullable<Extract<ServerMsg, { t: 'cityHistory' }>['city']>, range: () => HTMLElement): HTMLElement[] {
+    const chart = c.power?.length ? [el('div', { class: 'en-chart' }, el('h3', { text: 'Over time' }), range(), powerChart(c.power, fmtPower))] : [];
+    if (!c.energy) return [el('p', { class: 'muted', text: 'No energy figures from this server.' }), ...chart];
+    const { meter, table, facts } = energyDetails(c.energy);
+    return [meter, ...(table ? [table] : []), ...chart, facts];
   }
 
   // ---------- energy (the power line in the city panel, or Shift+E) ----------
@@ -2211,74 +2253,17 @@ export class UI {
   private refreshEnergy(): void {
     if (!this.energyPanel || this.energyPanel.classList.contains('hidden')) return;
     const s = this.state.stats;
-    const sup = s?.powerSupply ?? 0,
-      dem = s?.powerDemand ?? 0;
-    const money = (n: number): string => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
-    const SOURCE: Record<PowerSourceKind, { name: string; peak: number; upkeep: number; clean: boolean; weather?: string }> = {
-      coal: { name: 'Coal', peak: COAL_POWER, upkeep: UPKEEP_COAL, clean: false },
-      nuclear: { name: 'Nuclear', peak: NUCLEAR_POWER, upkeep: UPKEEP_NUCLEAR, clean: true },
-      wind: { name: 'Wind', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
-      offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
-      solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
-      tidal: { name: 'Tidal', peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
-    };
-    const sources = (s?.powerSources ?? []).filter((x) => SOURCE[x.kind]);
-    const use = sup > 0 ? Math.min(1, dem / sup) : dem > 0 ? 1 : 0;
-    const short = dem > sup;
-    const meter = el(
-      'div',
-      { class: 'en-use' },
-      el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), ` of ${fmtPower(sup)} in use`),
-      el(
-        'div',
-        { class: 'meter en-meter', role: 'img', 'aria-label': `${Math.round(use * 100)}% in use` },
-        el('span', { class: `fill ${short ? 'bad' : ''}`, style: `width:${Math.round(use * 100)}%` }),
-      ),
-      el('p', {
-        class: short ? 'bad' : 'muted',
-        text: short ? `⚠ ${fmtPower(dem - sup)} short: some zones have no power` : sup > 0 ? `${fmtPower(sup - dem)} spare` : 'No power plants',
-      }),
-    );
-    const rows = sources.map((x) => {
-      const d = SOURCE[x.kind],
-        most = x.max ?? d.peak * x.count; // (old servers: farms only)
-      return el(
-        'tr',
-        {},
-        el('td', {}, `${d.name} `, el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? 'clean' : 'CO₂' })),
-        el('td', { class: 'num', text: String(x.count) }),
-        el('td', {
-          class: 'num',
-          title: d.weather
-            ? `${d.weather === 'sun' ? 'Sunlight' : d.weather === 'tide' ? 'Tidal stream' : 'Wind'} now: ${Math.round((x.mw / Math.max(1, most)) * 100)}% of max`
-            : '',
-          text: fmtPower(x.mw),
-        }),
-        el('td', { class: 'num', text: fmtPower(most) }),
-        el('td', { class: 'num', text: sup > 0 ? `${Math.round((x.mw / sup) * 100)}%` : '–' }),
-        el('td', { class: 'num', text: money(gameYearAmount(x.upkeep ?? d.upkeep * x.count)) }),
-      );
-    });
-    const clean = sources.filter((x) => SOURCE[x.kind].clean).reduce((n, x) => n + x.mw, 0);
-    const table = sources.length
-      ? el(
-          'table',
-          { class: 'budget-table en-table' },
-          el('tr', {}, ...['Plant', 'Count', 'Output', 'Max', 'Share', 'Cost/yr'].map((h) => el('th', { text: h }))),
-          ...rows,
-        )
-      : null;
-    const imp = s?.powerImported ?? 0,
-      exp = s?.powerExported ?? 0,
-      net = s?.powerTradeNet ?? 0;
     const last = s?.budget?.years?.at(-1);
-    const facts: [string, string][] = [];
-    if (sup > 0) facts.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
-    facts.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
-    const coalCo2 = s?.co2Sources?.coal ?? 0;
-    if (coalCo2 > 0) facts.push(['CO₂', `${fmtMt(coalCo2)} a year from coal`]);
-    if (last) facts.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
-    const list = el('dl', { class: 'en-facts' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+    const { meter, table, facts } = energyDetails({
+      powerSupply: s?.powerSupply ?? 0,
+      powerDemand: s?.powerDemand ?? 0,
+      powerImported: s?.powerImported ?? 0,
+      powerExported: s?.powerExported ?? 0,
+      powerTradeNet: s?.powerTradeNet ?? 0,
+      powerSources: s?.powerSources,
+      coalCo2: s?.co2Sources?.coal,
+      lastYear: last,
+    });
     // power over time (history.db): asked for on opening and again each game month
     const month = `${this.state.time.year}-${this.state.time.month}`;
     if (month !== this.energyAsked) {
@@ -2287,7 +2272,7 @@ export class UI {
     }
     this.energyChart ??= el('div', { class: 'en-chart' });
     const close = this.energyPanel.querySelector('.close')!;
-    this.energyPanel.replaceChildren(close, this.energyTitle, meter, ...(table ? [table] : []), this.energyChart, list);
+    this.energyPanel.replaceChildren(close, this.energyTitle, meter, ...(table ? [table] : []), this.energyChart, facts);
   }
   /** the game month the energy panel last asked for its history, and the chart drawn from it */
   private energyAsked = '';
@@ -3578,4 +3563,78 @@ export function fitTopbar(bar: HTMLElement): void {
   if (bar.scrollWidth <= bar.clientWidth) return;
   bar.classList.add('compact');
   if (bar.scrollWidth > bar.clientWidth) bar.classList.add('tight');
+}
+
+/** The Energy panel's content for a city's power now (CityEnergy: my stats, or any city's from cityHistory): the
+ *  in-use meter, the plants table (null without plants) and the facts list (clean share, trade, CO2, last year). */
+function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement | null; facts: HTMLElement } {
+  const sup = e.powerSupply,
+    dem = e.powerDemand;
+  const money = (n: number): string => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+  const SOURCE: Record<PowerSourceKind, { name: string; peak: number; upkeep: number; clean: boolean; weather?: string }> = {
+    coal: { name: 'Coal', peak: COAL_POWER, upkeep: UPKEEP_COAL, clean: false },
+    nuclear: { name: 'Nuclear', peak: NUCLEAR_POWER, upkeep: UPKEEP_NUCLEAR, clean: true },
+    wind: { name: 'Wind', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
+    offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
+    solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
+    tidal: { name: 'Tidal', peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
+  };
+  const sources = (e.powerSources ?? []).filter((x) => SOURCE[x.kind]);
+  const use = sup > 0 ? Math.min(1, dem / sup) : dem > 0 ? 1 : 0;
+  const short = dem > sup;
+  const meter = el(
+    'div',
+    { class: 'en-use' },
+    el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), ` of ${fmtPower(sup)} in use`),
+    el(
+      'div',
+      { class: 'meter en-meter', role: 'img', 'aria-label': `${Math.round(use * 100)}% in use` },
+      el('span', { class: `fill ${short ? 'bad' : ''}`, style: `width:${Math.round(use * 100)}%` }),
+    ),
+    el('p', {
+      class: short ? 'bad' : 'muted',
+      text: short ? `⚠ ${fmtPower(dem - sup)} short: some zones have no power` : sup > 0 ? `${fmtPower(sup - dem)} spare` : 'No power plants',
+    }),
+  );
+  const rows = sources.map((x) => {
+    const d = SOURCE[x.kind],
+      most = x.max ?? d.peak * x.count; // (old servers: farms only)
+    return el(
+      'tr',
+      {},
+      el('td', {}, `${d.name} `, el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? 'clean' : 'CO₂' })),
+      el('td', { class: 'num', text: String(x.count) }),
+      el('td', {
+        class: 'num',
+        title: d.weather
+          ? `${d.weather === 'sun' ? 'Sunlight' : d.weather === 'tide' ? 'Tidal stream' : 'Wind'} now: ${Math.round((x.mw / Math.max(1, most)) * 100)}% of max`
+          : '',
+        text: fmtPower(x.mw),
+      }),
+      el('td', { class: 'num', text: fmtPower(most) }),
+      el('td', { class: 'num', text: sup > 0 ? `${Math.round((x.mw / sup) * 100)}%` : '–' }),
+      el('td', { class: 'num', text: money(gameYearAmount(x.upkeep ?? d.upkeep * x.count)) }),
+    );
+  });
+  const clean = sources.filter((x) => SOURCE[x.kind].clean).reduce((n, x) => n + x.mw, 0);
+  const table = sources.length
+    ? el(
+        'table',
+        { class: 'budget-table en-table' },
+        el('tr', {}, ...['Plant', 'Count', 'Output', 'Max', 'Share', 'Cost/yr'].map((h) => el('th', { text: h }))),
+        ...rows,
+      )
+    : null;
+  const imp = e.powerImported,
+    exp = e.powerExported,
+    net = e.powerTradeNet;
+  const last = e.lastYear;
+  const list: [string, string][] = [];
+  if (sup > 0) list.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
+  list.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
+  const coalCo2 = e.coalCo2 ?? 0;
+  if (coalCo2 > 0) list.push(['CO₂', `${fmtMt(coalCo2)} a year from coal`]);
+  if (last) list.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
+  const facts = el('dl', { class: 'en-facts' }, ...list.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+  return { meter, table, facts };
 }
