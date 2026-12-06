@@ -2656,7 +2656,9 @@ export class UI {
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
     if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
-    this.msRows.replaceChildren(...rows);
+    // what is still to unlock first (not reached yet, or reached but waiting on research or people), in the same order
+    const pending = (r: HTMLElement): boolean => r.classList.contains('locked') || r.querySelector('.ms-status.locked') !== null;
+    this.msRows.replaceChildren(...rows.filter(pending), ...rows.filter((r) => !pending(r)));
   }
 
   /** The science milestone's row: reached by a city's universities, not by population. */
