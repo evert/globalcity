@@ -37,6 +37,9 @@ export const DISASTER_CITY_GAP_MS = 4 * 60 * 60_000;
 /** Once the gap has passed, the chance per simulation step that a disaster strikes one of the cities that can be
  *  struck (60 steps in 5 minutes at 5 s): on average 5 minutes later, so roughly one every 15 minutes worldwide. */
 export const DISASTER_STEP_P = 1 / 60;
+/** A mayor who just came online is spared for this long (real time): with few playing, the disaster waiting for a
+ *  city to strike would otherwise land on whoever joins, within minutes. */
+export const DISASTER_JOIN_GRACE_MS = 10 * 60_000;
 /** Small towns are spared: disasters start once a city has this many people (the fire station milestone). */
 export const DISASTER_MIN_POP = 15_000;
 

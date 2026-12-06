@@ -1,6 +1,6 @@
 // Natural disasters (shared/src/disasters.ts): which kinds a city can get comes from the world's hazard map; at
-// most one strikes every 10 minutes in the whole world (about one every 15 on average), always in a city whose mayor is online and that hasn't
-// been struck in the last 4 hours (DISASTER_CITY_GAP_MS), and everyone playing is
+// most one strikes every 10 minutes in the whole world (about one every 15 on average), always in a city whose mayor is online (for
+// 10 minutes or more: DISASTER_JOIN_GRACE_MS, sim.ts) and that hasn't been struck in the last 4 hours (DISASTER_CITY_GAP_MS), and everyone playing is
 // told; a disaster only ever touches the plots of the city it strikes. Damage is Micropolis-style: buildings hit become rubble (or catch fire),
 // floods cover low land next to water and then recede, a tornado tears a path across town.
 import {

@@ -66,6 +66,7 @@ import {
   FIRE_STATION_RANGE,
   FIRE_OUTBREAK_BASE_P,
   FIRE_OWNER_ONLINE_MS,
+  DISASTER_JOIN_GRACE_MS,
   FIRE_PREVENTED_P,
   ABANDON_IDLE_DAYS,
   ABANDON_FREE_DAYS,
@@ -643,6 +644,8 @@ export class Sim {
    * every tick (slow, and a steady source of garbage-collection pauses).
    */
   private readonly gridStamp: Uint8Array; // (a byte per tile of this world, set in the constructor)
+  /** when each mayor playing now came online (ms; a server start counts as coming online): disasters wait a while */
+  private readonly onlineSince = new Map<string, number>();
   /** ids of cities frozen this tick (mayor away >= CITY_FREEZE_MS) */
   readonly frozen = new Set<string>();
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
@@ -893,9 +896,14 @@ export class Sim {
     this.lap('traffic');
     this.fireStep();
     this.lap('fire');
-    // natural disasters, only in cities whose mayor is playing right now
+    // natural disasters, only in cities whose mayor is playing right now, and has been for a while (DISASTER_JOIN_GRACE_MS)
+    const playing = cities.filter((p) => now - p.lastSeen < FIRE_OWNER_ONLINE_MS);
+    const ids = new Set(playing.map((p) => p.id));
+    for (const id of this.onlineSince.keys()) if (!ids.has(id)) this.onlineSince.delete(id);
+    for (const p of playing) if (!this.onlineSince.has(p.id)) this.onlineSince.set(p.id, now);
+    const grace = config.disasterEveryMs ? 0 : DISASTER_JOIN_GRACE_MS; // (testing: none)
     this.disasters.step(
-      cities.filter((p) => now - p.lastSeen < FIRE_OWNER_ONLINE_MS),
+      playing.filter((p) => now - this.onlineSince.get(p.id)! >= grace),
       now,
       this.randomFires,
     );
