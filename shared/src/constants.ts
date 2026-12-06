@@ -193,7 +193,7 @@ export const UPKEEP_WIND_TURBINE = 2.5; // a quarter of a farm's
 export const UPKEEP_OFFSHORE = 30;
 export const UPKEEP_SOLAR = 15;
 export const UPKEEP_TIDAL = 40; // a tidal power plant (discover.ts: the Moon)
-export const UPKEEP_SPACEPORT = 800; // the spaceport (discover.ts: Mars)
+export const UPKEEP_SPACEPORT = 2000; // the spaceport (discover.ts: Mars)
 export const SPACEPORT_IND_BOOST = 0.15; // aerospace jobs: industrial demand from a powered spaceport...
 export const SPACEPORT_COM_BOOST = 0.15; // ... and commercial
 /** Launch danger: within this many tiles of a spaceport's middle nobody wants to live or work. Zones there don't grow

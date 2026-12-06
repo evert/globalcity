@@ -143,7 +143,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
   // unlocked by the discovery milestones (discover.ts): going to the Moon, going to Mars
   tidal: { id: 'tidal', name: 'Tidal power plant', cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
-  spaceport: { id: 'spaceport', name: 'Spaceport', cost: 60000, size: 9, w: 9, h: 9, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
+  spaceport: { id: 'spaceport', name: 'Spaceport', cost: 1_000_000, size: 9, w: 9, h: 9, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
 };
 
 export const TOOL_ORDER: ToolId[] = [
