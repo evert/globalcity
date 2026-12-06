@@ -90,6 +90,7 @@ describe('history.db', () => {
       { t: 1900 + 1 / 12, crime: 0.2, traffic: 0.1 },
       { t: 1900 + 2 / 12, crime: 0.4, traffic: 0.3, school: 0.5, park: 0.9 },
     ]);
+    expect(h.rates('a', 100, 1900.1).map((m) => m.crime), 'from a game year on (a graph\'s range)').toEqual([0.4]);
     fs.rmSync(dir, { recursive: true });
   });
 

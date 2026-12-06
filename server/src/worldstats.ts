@@ -86,12 +86,26 @@ export class WorldStatsCounter {
     return this.players.time.year + this.players.time.month / 12;
   }
 
-  get(online: number): WorldStats {
+  get(online: number, range?: number): WorldStats {
     const now = Date.now();
-    if (this.cache && now - this.cache.at < WORLD_STATS_MS) return { ...this.cache.stats, online };
-    const stats = this.compute(online, now);
-    this.cache = { at: now, stats };
-    return stats;
+    if (!this.cache || now - this.cache.at >= WORLD_STATS_MS) this.cache = { at: now, stats: this.compute(online, now) };
+    const stats = { ...this.cache.stats, online };
+    if (!range) return stats;
+    // the graphs over the last `range` game years only (still at most HISTORY_POINTS)
+    const since = this.now() - range;
+    const recent = (h: [number, number][]): [number, number][] => h.filter(([t]) => t >= since);
+    return {
+      ...stats,
+      history: withNow(bucketed(recent(this.players.popHistory), HISTORY_POINTS), this.now(), stats.population),
+      ...(stats.climate
+        ? {
+            climate: {
+              ...stats.climate,
+              history: withNow(bucketed(recent(this.players.climateHistory), HISTORY_POINTS, 3), this.now(), stats.climate.history.at(-1)?.[1] ?? 0),
+            },
+          }
+        : {}),
+    };
   }
 
   private compute(online: number, now: number): WorldStats {

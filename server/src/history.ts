@@ -64,9 +64,11 @@ const RATE_COLS = ['crime', 'traffic', 'school', 'park'];
 /** The most points a series is read in, asked for or not (a month each up to there: ~800 game years). */
 const MAX_POINTS = 10_000;
 
-/** A bucketed query: the rows its arguments pick, averaged over at most `n` equal stretches of time (t: the last month
- *  of each). */
-type Bucketed = (args: SQLInputValue[], n: number) => Record<string, number>[];
+/** A bucketed query: the rows its arguments pick from game year `since` on, averaged over at most `n` equal stretches of
+ *  time (t: the last month of each). */
+type Bucketed = (args: SQLInputValue[], n: number, since?: number) => Record<string, number>[];
+/** (since: every month) */
+const ALWAYS = -1e9;
 
 export class History {
   private readonly db: DatabaseSync;
@@ -77,7 +79,7 @@ export class History {
   private readonly selectRates: Bucketed;
   private readonly worldCo2Query: Bucketed;
   /** worldCo2's last answer, until a month is recorded */
-  private worldCo2Cache: { n: number; rows: Co2Month[] } | null = null;
+  private worldCo2Cache: { n: number; since: number; rows: Co2Month[] } | null = null;
   private readonly topStmt: StatementSync;
   private readonly insertYear: StatementSync;
   private readonly selectYears: StatementSync;
@@ -130,14 +132,15 @@ export class History {
   /** city_month's rows `where` picks, `select` (aggregates) over at most n equal stretches of time between the first
    *  and last of them; a stretch with one month in it is that month as it is. */
   private bucketQuery(where: string, select: string): Bucketed {
+    where = `${where} AND t >= ?`;
     const bounds = this.db.prepare(`SELECT MIN(t) AS lo, MAX(t) AS hi FROM city_month WHERE ${where}`);
     const rows = this.db.prepare(`SELECT MAX(t) AS t, ${select} FROM city_month WHERE ${where} GROUP BY MIN(CAST((t - ?) / ? AS INTEGER), ?) ORDER BY t`);
-    return (args, n) => {
-      const b = bounds.get(...args) as { lo: number | null; hi: number | null } | undefined;
+    return (args, n, since = ALWAYS) => {
+      const b = bounds.get(...args, since) as { lo: number | null; hi: number | null } | undefined;
       if (!b || b.lo === null || b.hi === null) return [];
       n = Math.max(1, Math.floor(n));
       const width = b.hi > b.lo ? (b.hi - b.lo) / n : 1;
-      return rows.all(...args, b.lo, width, n - 1) as Record<string, number>[];
+      return rows.all(...args, since, b.lo, width, n - 1) as Record<string, number>[];
     };
   }
 
@@ -215,27 +218,29 @@ export class History {
     }
   }
 
-  /** A city's months, oldest first, in at most `n` points (stretches of time averaged). */
-  city(mayor: string, n = MAX_POINTS): CityMonth[] {
-    return this.select([mayor], Math.min(n, MAX_POINTS)).map((r) => [r.t, Math.round(r.population), Math.round(r.funds), Math.round(r.income)]);
+  /** A city's months from game year `since` on, oldest first, in at most `n` points (stretches of time averaged). */
+  city(mayor: string, n = MAX_POINTS, since = ALWAYS): CityMonth[] {
+    return this.select([mayor], Math.min(n, MAX_POINTS), since).map((r) => [r.t, Math.round(r.population), Math.round(r.funds), Math.round(r.income)]);
   }
 
   /** A city's power over the months it was kept, oldest first, in at most `n` points: what its zones used and what
    *  each kind of plant made. */
-  power(mayor: string, n = MAX_POINTS): PowerMonth[] {
-    return this.selectPower([mayor], Math.min(n, MAX_POINTS)).map((r) => ({
+  power(mayor: string, n = MAX_POINTS, since = ALWAYS): PowerMonth[] {
+    return this.selectPower([mayor], Math.min(n, MAX_POINTS), since).map((r) => ({
       t: r.t,
       used: Math.round(r.demand),
       made: Object.fromEntries(POWER_KINDS.filter((k) => r[k] > 0).map((k) => [k, Math.round(r[k])])),
     }));
   }
 
-  /** Every city's CO2 a year added up, by month and source, oldest first, in at most `n` points (megatonnes). */
-  worldCo2(n = MAX_POINTS): Co2Month[] {
+  /** Every city's CO2 a year added up, by month and source, from game year `since`, oldest first, in at most `n` points
+   *  (megatonnes). */
+  worldCo2(n = MAX_POINTS, since = ALWAYS): Co2Month[] {
     n = Math.min(n, MAX_POINTS);
-    if (this.worldCo2Cache?.n !== n)
-      this.worldCo2Cache = { n, rows: this.worldCo2Query([], n).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic })) };
-    return this.worldCo2Cache.rows;
+    const c = this.worldCo2Cache;
+    if (c?.n !== n || c.since !== since)
+      this.worldCo2Cache = { n, since, rows: this.worldCo2Query([], n, since).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic })) };
+    return this.worldCo2Cache!.rows;
   }
 
   /** What each city emitted since game year `since`, most first: megatonnes (a month at a yearly rate is a twelfth). */
@@ -244,13 +249,13 @@ export class History {
   }
 
   /** A city's CO2 a year by source over the months it was kept, oldest first, in at most `n` points (megatonnes). */
-  co2(mayor: string, n = MAX_POINTS): Co2Month[] {
-    return this.selectCo2([mayor], Math.min(n, MAX_POINTS)).map((r) => ({ t: r.t, coal: r.co2_coal, industry: r.co2_industry, traffic: r.co2_traffic }));
+  co2(mayor: string, n = MAX_POINTS, since = ALWAYS): Co2Month[] {
+    return this.selectCo2([mayor], Math.min(n, MAX_POINTS), since).map((r) => ({ t: r.t, coal: r.co2_coal, industry: r.co2_industry, traffic: r.co2_traffic }));
   }
 
   /** A city's crime, traffic, schools and parks over the months they were kept, oldest first, in at most `n` points. */
-  rates(mayor: string, n = MAX_POINTS): RatesMonth[] {
-    return this.selectRates([mayor], Math.min(n, MAX_POINTS)).map((r) => {
+  rates(mayor: string, n = MAX_POINTS, since = ALWAYS): RatesMonth[] {
+    return this.selectRates([mayor], Math.min(n, MAX_POINTS), since).map((r) => {
       const m: RatesMonth = { t: r.t, crime: r.crime, traffic: r.traffic };
       if (r.school !== null) m.school = r.school;
       if (r.park !== null) m.park = r.park;

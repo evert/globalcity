@@ -299,11 +299,13 @@ export type ClientMsg =
   | { t: 'renameCity'; name: string }
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)
   | { t: 'leaderboard' } // ask for the current top list
-  | { t: 'worldStats' } // ask for the world stats (answered with a 'worldStats' message)
-  | { t: 'emissions' } // the world's CO2 over time and its biggest emitters (the hidden Emissions dialog)
-  /** a city's population over time (the hidden City history dialog): of mayor `id` (default: mine); with `list`,
-   *  every city too */
-  | { t: 'cityHistory'; id?: string; list?: boolean }
+  /** ask for the world stats (answered with a 'worldStats' message); `range`: its graphs over the last that many game
+   *  years (absent: all of them) */
+  | { t: 'worldStats'; range?: number }
+  | { t: 'emissions'; range?: number } // the world's CO2 over time and its biggest emitters (the hidden Emissions dialog)
+  /** a city's history (the City history dialog, the energy panel): of mayor `id` (default: mine), over the last `range`
+   *  game years (absent: all of it); with `list`, every city too */
+  | { t: 'cityHistory'; id?: string; list?: boolean; range?: number }
   | { t: 'lifeline' } // take the emergency lifeline loan
   | { t: 'monument' } // retire my city (over MONUMENT_MIN_POP) as a monument and start over
   | { t: 'abandon' } // give up my broke city (owes a lifeline, under ABANDON_MAX_FUNDS): plots released as they stand, start over
@@ -368,6 +370,8 @@ export type ServerMsg =
     }
   | {
       t: 'cityHistory';
+      /** the range asked for (absent: all of it) */
+      range?: number;
       /** the city asked for (absent when there is none): a point a game month, oldest first, now last: [game year,
        *  population, funds, the month's income (so far, for now)] */
       city?: {

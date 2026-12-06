@@ -889,7 +889,7 @@ export class Net {
         this.send(client, this.leaderboard.messageFor(p));
         break;
       case 'worldStats':
-        this.send(client, { t: 'worldStats', stats: this.worldStats.get(this.onlineCount()) });
+        this.send(client, { t: 'worldStats', stats: this.worldStats.get(this.onlineCount(), msg.range) });
         break;
       case 'cityHistory':
       case 'emissions':
@@ -1176,32 +1176,33 @@ export class Net {
     const p = client.player;
     if (!p) return;
     try {
-      if (msg.t === 'cityHistory') this.send(client, this.cityHistory(msg.id ?? p.id, msg.list === true));
-      else if (msg.t === 'emissions') this.send(client, this.emissions(p.id));
+      if (msg.t === 'cityHistory') this.send(client, this.cityHistory(msg.id ?? p.id, msg.list === true, msg.range));
+      else if (msg.t === 'emissions') this.send(client, this.emissions(p.id, msg.range));
     } catch (e) {
       warn(`${msg.t} for ${p.name} failed:`, e);
     }
   }
 
   /** The hidden City history dialog: a city's population over time (and, with `list`, every city to pick from). */
-  private cityHistory(id: string, list: boolean): ServerMsg {
-    const msg: Extract<ServerMsg, { t: 'cityHistory' }> = { t: 'cityHistory' };
+  private cityHistory(id: string, list: boolean, range?: number): ServerMsg {
+    const msg: Extract<ServerMsg, { t: 'cityHistory' }> = { t: 'cityHistory', ...(range ? { range } : {}) };
     const c = this.players.players.get(id);
     if (c && c.chunks.length > 0) {
       const t = this.players.time;
       const now = t.year + t.month / 12 + (t.step ?? 0) / (STEPS_PER_MONTH * 12);
-      const months = this.history?.city(c.id, CITY_HISTORY_POINTS) ?? [];
+      const since = range ? now - range : undefined;
+      const months = this.history?.city(c.id, CITY_HISTORY_POINTS, since) ?? [];
       const last = months[months.length - 1];
       // and now, unless the last month is now (income so far this month)
       if (!last || last[0] < now) months.push([now, c.stats.population, c.funds, c.yearIncome]);
-      const power = this.history?.power(c.id, CITY_HISTORY_POINTS) ?? [];
+      const power = this.history?.power(c.id, CITY_HISTORY_POINTS, since) ?? [];
       if (!power.length || power[power.length - 1].t < now)
         power.push({ t: now, used: c.stats.powerDemand, made: Object.fromEntries((c.stats.powerSources ?? []).map((x) => [x.kind, x.mw])) });
-      const co2 = this.history?.co2(c.id, CITY_HISTORY_POINTS) ?? [];
+      const co2 = this.history?.co2(c.id, CITY_HISTORY_POINTS, since) ?? [];
       if (c.stats.co2Sources && (!co2.length || co2[co2.length - 1].t < now)) co2.push({ t: now, ...c.stats.co2Sources });
-      const rates = this.history?.rates(c.id, CITY_HISTORY_POINTS) ?? [];
+      const rates = this.history?.rates(c.id, CITY_HISTORY_POINTS, since) ?? [];
       if (!rates.length || rates[rates.length - 1].t < now) rates.push({ t: now, ...cityRates(c.stats) });
-      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power, co2, rates };
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c, since), power, co2, rates };
     }
     if (list)
       msg.cities = [...this.players.players.values()]
@@ -1212,11 +1213,11 @@ export class Net {
   }
 
   /** The Emissions dialog: the world's CO2 over time (bucketed to WORLD_CO2_POINTS) and who emitted most lately. */
-  private emissions(me: string): ServerMsg {
+  private emissions(me: string, range?: number): ServerMsg {
     const t = this.players.time;
     const now = t.year + t.month / 12;
     const r3 = (v: number): number => Math.round(v * 1000) / 1000;
-    const world = (this.history?.worldCo2(WORLD_CO2_POINTS) ?? []).map((m) => ({ t: m.t, coal: r3(m.coal), industry: r3(m.industry), traffic: r3(m.traffic) }));
+    const world = (this.history?.worldCo2(WORLD_CO2_POINTS, range ? now - range : undefined) ?? []).map((m) => ({ t: m.t, coal: r3(m.coal), industry: r3(m.industry), traffic: r3(m.traffic) }));
     const emitted = this.history?.emittedSince(now - EMISSIONS_TOP_YEARS) ?? [];
     const total = emitted.reduce((s, e) => s + e.mt, 0);
     const named = emitted.map((e) => ({ e, p: this.players.players.get(e.mayor) })).filter((x) => x.p && x.e.mt > 0);
@@ -1232,8 +1233,8 @@ export class Net {
   }
 
   /** A city's completed years for the City history dialog: [the year's end, funds then, the year's net]. */
-  private cityYears(p: PlayerRecord): [number, number, number][] {
-    const years = this.history?.years(p.id) ?? [];
+  private cityYears(p: PlayerRecord, since = -Infinity): [number, number, number][] {
+    const years = (this.history?.years(p.id) ?? []).filter((y) => y.year + 1 >= since);
     const net = (y: Partial<Record<MoneyLine, number>>): number =>
       INCOME_LINES.reduce((s, k) => s + (y[k] ?? 0), 0) - EXPENSE_LINES.reduce((s, k) => s + (y[k] ?? 0), 0);
     return years.map((y) => [y.year + 1, y.funds, net(y)]);
@@ -1529,6 +1530,9 @@ function statOrNull(file: string): fs.Stats | null {
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 
+/** A graph's range from a client message: game years back, or nothing (all of it). */
+const range = (r: unknown): { range?: number } => (typeof r === 'number' && r > 0 && r <= 1e5 ? { range: r } : {});
+
 function parseClientMsg(raw: unknown): ClientMsg | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const m = raw as Record<string, unknown>;
@@ -1590,11 +1594,16 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'leaderboard':
       return { t: 'leaderboard' };
     case 'worldStats':
-      return { t: 'worldStats' };
+      return { t: 'worldStats', ...range(m.range) };
     case 'emissions':
-      return { t: 'emissions' };
+      return { t: 'emissions', ...range(m.range) };
     case 'cityHistory':
-      return { t: 'cityHistory', ...(typeof m.id === 'string' && m.id.length <= 64 ? { id: m.id } : {}), ...(m.list === true ? { list: true } : {}) };
+      return {
+        t: 'cityHistory',
+        ...(typeof m.id === 'string' && m.id.length <= 64 ? { id: m.id } : {}),
+        ...(m.list === true ? { list: true } : {}),
+        ...range(m.range),
+      };
     case 'lifeline':
       return { t: 'lifeline' };
     case 'monument':

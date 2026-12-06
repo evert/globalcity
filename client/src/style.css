@@ -1873,3 +1873,20 @@ a.btn {
   margin: 12px 0 2px;
   font-size: 14px;
 }
+
+/* a graph's time range (Year, 10 years, 100 years, Max) */
+.graph-range {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 2px;
+  flex-wrap: wrap;
+}
+.graph-range .btn {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.graph-range .btn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0f17;
+}

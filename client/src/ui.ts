@@ -166,6 +166,17 @@ export function trafficLabel(t: number, busy?: number, jammed?: number): '' | 'l
   return jammed >= 0.05 ? 'heavy' : busy >= 0.1 ? 'moderate' : 'light';
 }
 
+/** A graph's time range: game years back, 0 for all of it. Graphs start at GRAPH_RANGE. */
+export const GRAPH_RANGES: readonly { years: number; label: string }[] = [
+  { years: 1, label: 'Year' },
+  { years: 10, label: '10 years' },
+  { years: 100, label: '100 years' },
+  { years: 0, label: 'Max' },
+];
+export const GRAPH_RANGE = 10;
+/** As a message field: absent for all of it. */
+const rangeField = (years: number): { range?: number } => (years ? { range: years } : {});
+
 /** How long a message stays up (news to notice, `big` ones: dispatch.ts BIG_TOAST_MS). */
 export const TOAST_MS = 10_000;
 export type ToastKind = 'info' | 'error' | 'success';
@@ -990,6 +1001,8 @@ export class UI {
   // ---------- the World panel: stats, top cities, monuments ----------
   private worldPopStat!: HTMLElement;
   private wsBody!: HTMLElement;
+  /** the World stats graphs' range (GRAPH_RANGES) */
+  private wsRange = GRAPH_RANGE;
   private wsTimer: ReturnType<typeof setInterval> | null = null;
 
   isWorldOpen(): boolean {
@@ -1023,7 +1036,7 @@ export class UI {
     this.monView.classList.toggle('hidden', tab !== 'monuments');
     this.refreshWorldTitle();
     if (tab === 'stats') {
-      this.net.send({ t: 'worldStats' });
+      this.net.send({ t: 'worldStats', ...rangeField(this.wsRange) });
       // fresh numbers while it's open (the server counts them at most every 30 s)
       if (!this.wsTimer)
         this.wsTimer = setInterval(() => {
@@ -1031,7 +1044,7 @@ export class UI {
             this.closeWorld();
             return;
           }
-          if (this.worldTab === 'stats') this.net.send({ t: 'worldStats' });
+          if (this.worldTab === 'stats') this.net.send({ t: 'worldStats', ...rangeField(this.wsRange) });
         }, 30_000);
     } else {
       this.refreshLeaderboard();
@@ -1121,6 +1134,15 @@ export class UI {
     );
     this.wsBody.replaceChildren(
       top,
+      // (the population and warming are kept a point a year: no 'Year')
+      this.rangePicker(
+        this.wsRange,
+        (r) => {
+          this.wsRange = r;
+          this.net.send({ t: 'worldStats', ...rangeField(r) });
+        },
+        false,
+      ),
       el('h3', { text: 'Population' }),
       populationChart(s.history ?? [], fmtCompact),
       ...(s.climate ? [el('h3', { text: 'Climate' }), this.climateSection(s.climate)] : []),
@@ -2058,7 +2080,7 @@ export class UI {
     }) as HTMLInputElement;
     this.historyPick.onchange = () => {
       const id = this.historyIds.get(this.historyPick.value);
-      if (id) this.net.send({ t: 'cityHistory', id });
+      if (id) this.askCityHistory(id);
     };
     this.historyBody = el('div', { class: 'ch-body' });
     this.historyPanel = el(
@@ -2081,13 +2103,24 @@ export class UI {
     }
     this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
     this.panels.open(this.historyPanel, this.historyPick);
-    this.net.send({ t: 'cityHistory', list: true });
+    this.historyCity = '';
+    this.net.send({ t: 'cityHistory', list: true, ...rangeField(this.historyRange) });
+  }
+  /** the City history dialog's city (mayor id; '' until the first answer: mine) and its graphs' range (GRAPH_RANGES) */
+  private historyCity = '';
+  private historyRange = GRAPH_RANGE;
+  private askCityHistory(id: string): void {
+    this.historyCity = id;
+    this.net.send({ t: 'cityHistory', id, ...rangeField(this.historyRange) });
   }
   /** A 'cityHistory' answer: the city's graph (and the list of cities, when sent). */
   showCityHistory(msg: Extract<ServerMsg, { t: 'cityHistory' }>): void {
+    const range = msg.range ?? 0;
     // my own city's power, for the energy panel
-    if (msg.city?.power && msg.city.id === this.state.me?.id) this.showEnergyHistory(msg.city.power);
-    if (!msg.cities && this.historyPanel.classList.contains('hidden')) return; // (asked for by the energy panel)
+    if (msg.city?.power && msg.city.id === this.state.me?.id && range === this.energyRange) this.showEnergyHistory(msg.city.power);
+    if (this.historyPanel.classList.contains('hidden') || range !== this.historyRange) return; // (asked for by the energy panel)
+    if (!msg.cities && msg.city && this.historyCity && msg.city.id !== this.historyCity) return; // (the energy panel's: my city)
+    if (msg.city) this.historyCity = msg.city.id;
     if (msg.cities) {
       this.historyIds.clear();
       const opts = msg.cities.map((c) => {
@@ -2121,6 +2154,10 @@ export class UI {
     ]);
     this.historyBody.replaceChildren(
       head,
+      this.rangePicker(this.historyRange, (r) => {
+        this.historyRange = r;
+        this.askCityHistory(c.id);
+      }),
       el('h3', { text: 'Population' }),
       cityPopulationChart(pop, name, fmtCompact),
       el('h3', { text: 'Funds' }),
@@ -2237,7 +2274,7 @@ export class UI {
     const month = `${this.state.time.year}-${this.state.time.month}`;
     if (month !== this.energyAsked) {
       this.energyAsked = month;
-      this.net.send({ t: 'cityHistory' });
+      this.net.send({ t: 'cityHistory', ...rangeField(this.energyRange) });
     }
     this.energyChart ??= el('div', { class: 'en-chart' });
     const close = this.energyPanel.querySelector('.close')!;
@@ -2248,12 +2285,40 @@ export class UI {
   private energyChart: HTMLElement | null = null;
   private showEnergyHistory(power: PowerMonth[]): void {
     this.energyChart ??= el('div', { class: 'en-chart' });
-    this.energyChart.replaceChildren(el('h3', { text: 'Over time' }), powerChart(power, fmtPower));
+    this.energyChart.replaceChildren(
+      el('h3', { text: 'Over time' }),
+      this.rangePicker(this.energyRange, (r) => {
+        this.energyRange = r;
+        this.energyAsked = '';
+        this.refreshEnergy();
+      }),
+      powerChart(power, fmtPower),
+    );
+  }
+  /** the energy graph's range (GRAPH_RANGES) */
+  private energyRange = GRAPH_RANGE;
+
+  /** Buttons to pick a graph's range (GRAPH_RANGES; `withYear` false: from 10 years, for graphs with a point a year). */
+  private rangePicker(selected: number, pick: (years: number) => void, withYear = true): HTMLElement {
+    const box = el('div', { class: 'graph-range', role: 'group', 'aria-label': 'Time range' });
+    for (const r of GRAPH_RANGES) {
+      if (!withYear && r.years === 1) continue;
+      const b = el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': String(r.years === selected) }, r.label);
+      b.onclick = () => {
+        if (r.years === selected) return;
+        for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
+        pick(r.years);
+      };
+      box.append(b);
+    }
+    return box;
   }
 
   // ---------- emissions (Shift+C; not linked anywhere yet: CO2 has no effect in the game so far) ----------
   private emissionsPanel!: HTMLElement;
   private emissionsBody!: HTMLElement;
+  /** the Emissions graph's range (GRAPH_RANGES) */
+  private emissionsRange = GRAPH_RANGE;
   private buildEmissions(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.panels.close(this.emissionsPanel);
@@ -2269,7 +2334,7 @@ export class UI {
     }
     this.emissionsBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
     this.panels.open(this.emissionsPanel);
-    this.net.send({ t: 'emissions' });
+    this.net.send({ t: 'emissions', ...rangeField(this.emissionsRange) });
   }
   /** An 'emissions' answer: the world's CO2 over time, the biggest emitters lately, and my city's now. */
   showEmissions(msg: Extract<ServerMsg, { t: 'emissions' }>): void {
@@ -2314,6 +2379,10 @@ export class UI {
       : null;
     this.emissionsBody.replaceChildren(
       el('h3', { text: 'World CO₂ a year' }),
+      this.rangePicker(this.emissionsRange, (r) => {
+        this.emissionsRange = r;
+        this.net.send({ t: 'emissions', ...rangeField(r) });
+      }),
       co2Chart(msg.world, 'World CO₂ a year'),
       el('h3', { text: `Most emitted, last ${EMISSIONS_TOP_YEARS} years` }),
       top,
@@ -3128,7 +3197,7 @@ export class UI {
   showQuery(info: QueryInfo): void {
     this.queryPending = false;
     // the City history dialog follows the Query tool to the city clicked
-    if (info.owner && !this.historyPanel.classList.contains('hidden')) this.net.send({ t: 'cityHistory', id: info.owner.id });
+    if (info.owner && !this.historyPanel.classList.contains('hidden')) this.askCityHistory(info.owner.id);
     // a university opens the research panel, with that university (and its funding) on top
     if (info.research) {
       this.hideQuery();
