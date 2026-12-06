@@ -85,7 +85,7 @@ import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
-import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
+import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, ratesChart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
 import { worldUrl, ON_MOON, ON_MARS } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
@@ -2118,6 +2118,7 @@ export class UI {
       cityPopulationChart(pop, name, fmtCompact),
       el('h3', { text: 'Funds' }),
       cityFundsChart(funds, income, name),
+      ...(c.rates?.length ? [el('h3', { text: 'Crime, traffic, schools and parks' }), ratesChart(c.rates, name)] : []),
       ...(c.co2?.length ? [el('h3', { text: 'CO₂ a year' }), co2Chart(c.co2, `${name}'s CO₂ a year`)] : []),
     );
   }

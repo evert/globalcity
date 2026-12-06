@@ -60,7 +60,7 @@ import {
   EXPENSE_LINES,
   type MoneyLine,
 } from '@globalcity/shared';
-import type { History } from './history.ts';
+import { cityRates, type History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
 import { WorldStatsCounter } from './worldstats.ts';
 import { World, type ChunkIndex } from './world.ts';
@@ -1199,7 +1199,9 @@ export class Net {
         power.push({ t: now, used: c.stats.powerDemand, made: Object.fromEntries((c.stats.powerSources ?? []).map((x) => [x.kind, x.mw])) });
       const co2 = this.history?.co2(c.id, CITY_HISTORY_POINTS) ?? [];
       if (c.stats.co2Sources && (!co2.length || co2[co2.length - 1].t < now)) co2.push({ t: now, ...c.stats.co2Sources });
-      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power, co2 };
+      const rates = this.history?.rates(c.id, CITY_HISTORY_POINTS) ?? [];
+      if (!rates.length || rates[rates.length - 1].t < now) rates.push({ t: now, ...cityRates(c.stats) });
+      msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c), power, co2, rates };
     }
     if (list)
       msg.cities = [...this.players.players.values()]

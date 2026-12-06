@@ -1855,6 +1855,15 @@ a.btn {
   width: 16px;
   border-top: 2px solid var(--fg);
 }
+.ws-chart .ws-rate {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.ws-chart .ws-rate-dot {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
 .ws-key-band {
   width: 10px;
   height: 10px;

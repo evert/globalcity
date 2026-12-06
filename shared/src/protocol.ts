@@ -171,6 +171,15 @@ export interface Co2Month {
   industry: number;
   traffic: number;
 }
+/** How a city's residents fared in one game month (history), shares 0..1: its crime level, the share of its roads
+ *  with traffic, and of its homes with a school and with a park nearby (facilities.ts; absent before it was judged). */
+export interface RatesMonth {
+  t: number;
+  crime: number;
+  traffic: number;
+  school?: number;
+  park?: number;
+}
 /** A city's power in one game month (history): what its zones used and what each kind of plant made, MW. */
 export interface PowerMonth {
   t: number;
@@ -373,6 +382,8 @@ export type ServerMsg =
         power?: PowerMonth[];
         /** CO2 a year by month and source, oldest first, now last (absent from old servers) */
         co2?: Co2Month[];
+        /** crime, traffic, schools and parks by month, oldest first, now last (absent from old servers) */
+        rates?: RatesMonth[];
       };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];

@@ -1,4 +1,4 @@
-import { POWER_KINDS, type Co2Month, type PowerMonth, type PowerSourceKind } from '@globalcity/shared';
+import { POWER_KINDS, type Co2Month, type PowerMonth, type PowerSourceKind, type RatesMonth } from '@globalcity/shared';
 // The graphs in the World panel's stats tab (world population, warming): one series over game years, inline SVG
 // (a 2px line over a faint area, recessive grid, a crosshair and tooltip on hover or touch).
 const W = 560,
@@ -303,5 +303,116 @@ export function lineChart(points: readonly [number, number][], text: LineChartTe
   hit.addEventListener('pointerdown', (e) => show(e.clientX));
   hit.addEventListener('pointerleave', hide);
   wrap.append(root, tip);
+  return wrap;
+}
+
+/** A city's rates (a categorical set, checked for colour-blind separation on the dark panel; school and park dashed as
+ *  well, as crime and park are close for deutan eyes). */
+type Rate = 'crime' | 'traffic' | 'school' | 'park';
+const RATES: readonly { k: Rate; name: string; colour: string; dash?: string }[] = [
+  { k: 'crime', name: 'Crime', colour: '#d9534f' },
+  { k: 'traffic', name: 'Roads with traffic', colour: '#b89a16' },
+  { k: 'school', name: 'Homes with a school', colour: '#5068e0', dash: '6 3' },
+  { k: 'park', name: 'Homes with a park', colour: '#3f9a7a', dash: '2 3' },
+];
+
+/** A city's crime, traffic, schools and parks over time: shares on one 0-100% axis, a line each, with a legend and a
+ *  crosshair and tooltip giving every value at the nearest month. */
+export function ratesChart(months: readonly RatesMonth[], city: string): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'ws-chart';
+  if (months.length < 2) {
+    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'The graph fills in as the months go by.' }));
+    return wrap;
+  }
+  const rates = RATES.filter((r) => months.some((m) => m[r.k] !== undefined));
+  const pct = (v: number): string => `${Math.round(v * 100)}%`;
+  const t0 = months[0].t,
+    t1 = months[months.length - 1].t;
+  const x = (t: number) => PAD.l + ((t - t0) / (t1 - t0 || 1)) * (W - PAD.l - PAD.r);
+  const y = (v: number) => H - PAD.b - Math.max(0, Math.min(1, v)) * (H - PAD.t - PAD.b);
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'ws-chart-svg', role: 'img' });
+  const last = months[months.length - 1];
+  root.setAttribute(
+    'aria-label',
+    `${city} from ${Math.floor(t0)} to ${Math.floor(t1)}, now: ` + rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? 'not yet' : pct(last[r.k]!)}`).join(', '),
+  );
+  for (let v = 0; v <= 1 + 1e-9; v += 0.5) {
+    root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 0 ? 'ws-axis' : 'ws-grid-line' }));
+    const label = svg('text', { x: PAD.l - 6, y: y(v) + 4, class: 'ws-tick', 'text-anchor': 'end' });
+    label.textContent = pct(v);
+    root.append(label);
+  }
+  const xStep = Math.max(1, niceStep(t1 - t0 || 1, 4));
+  for (let t = Math.ceil(t0 / xStep) * xStep; t <= t1 + 1e-9; t += xStep) {
+    const at = x(t),
+      anchor = at > W - PAD.r - 16 ? 'end' : at < PAD.l + 16 ? 'start' : 'middle';
+    const label = svg('text', { x: at, y: H - 6, class: 'ws-tick', 'text-anchor': anchor });
+    label.textContent = String(Math.round(t));
+    root.append(label);
+  }
+  // a 2px line each, broken where a rate wasn't kept (school and park before they were judged)
+  for (const r of rates) {
+    let d = '',
+      pen = false;
+    for (const m of months) {
+      const v = m[r.k];
+      if (v === undefined) {
+        pen = false;
+        continue;
+      }
+      d += `${pen ? 'L' : 'M'}${x(m.t).toFixed(1)},${y(v).toFixed(1)}`;
+      pen = true;
+    }
+    root.append(svg('path', { d, class: 'ws-rate', stroke: r.colour, ...(r.dash ? { 'stroke-dasharray': r.dash } : {}) }));
+  }
+  const cross = svg('line', { y1: PAD.t, y2: H - PAD.b, class: 'ws-cross' });
+  const hover = svg('g', { class: 'ws-hover' });
+  hover.append(cross);
+  hover.style.display = 'none';
+  root.append(hover);
+  const tip = document.createElement('div');
+  tip.className = 'ws-tip hidden';
+  const hit = svg('rect', { x: PAD.l, y: 0, width: W - PAD.l - PAD.r, height: H, fill: 'transparent' });
+  root.append(hit);
+  const show = (clientX: number) => {
+    const rect = root.getBoundingClientRect();
+    const t = t0 + ((((clientX - rect.left) / rect.width) * W - PAD.l) / (W - PAD.l - PAD.r)) * (t1 - t0);
+    let m = months[0];
+    for (const c of months) if (Math.abs(c.t - t) < Math.abs(m.t - t)) m = c;
+    const px = x(m.t);
+    cross.setAttribute('x1', String(px));
+    cross.setAttribute('x2', String(px));
+    hover.replaceChildren(cross);
+    for (const r of rates) {
+      const v = m[r.k];
+      if (v !== undefined) hover.append(svg('circle', { r: 4, cx: px, cy: y(v), class: 'ws-rate-dot', fill: r.colour }));
+    }
+    hover.style.display = '';
+    tip.textContent = `${Math.floor(m.t)} · ` + rates.filter((r) => m[r.k] !== undefined).map((r) => `${r.name} ${pct(m[r.k]!)}`).join(', ');
+    tip.classList.remove('hidden');
+    tip.style.left = `${Math.min(Math.max((px / W) * rect.width, 120), rect.width - 120)}px`;
+    tip.style.top = `${(PAD.t / H) * rect.height}px`;
+  };
+  const hide = () => {
+    hover.style.display = 'none';
+    tip.classList.add('hidden');
+  };
+  hit.addEventListener('pointermove', (e) => show(e.clientX));
+  hit.addEventListener('pointerdown', (e) => show(e.clientX));
+  hit.addEventListener('pointerleave', hide);
+  const legend = document.createElement('div');
+  legend.className = 'ws-legend';
+  for (const r of rates) {
+    const k = document.createElement('span');
+    k.className = 'ws-key';
+    const sw = document.createElementNS(NS, 'svg');
+    sw.setAttribute('width', '18');
+    sw.setAttribute('height', '6');
+    sw.append(svg('line', { x1: 0, x2: 18, y1: 3, y2: 3, stroke: r.colour, 'stroke-width': 2, ...(r.dash ? { 'stroke-dasharray': r.dash } : {}) }));
+    k.append(sw, r.name);
+    legend.append(k);
+  }
+  wrap.append(root, tip, legend);
   return wrap;
 }

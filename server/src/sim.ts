@@ -245,7 +245,7 @@ import { ShippingPlanner } from './shipping.ts';
 import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, clearFootprint } from './zones.ts';
 import { waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
 import { chance, randInt, log } from './util.ts';
-import type { History } from './history.ts';
+import { cityRates, type History } from './history.ts';
 import { Drawbridges, closeSavedBridges } from './drawbridges.ts';
 import { Disasters } from './disasters.ts';
 import { Elevation } from './elevation.ts';
@@ -882,6 +882,7 @@ export class Sim {
             demand: p.stats.powerDemand,
             sources: p.stats.powerSources ?? [],
             co2: p.stats.co2Sources,
+            rates: cityRates(p.stats),
           });
       this.history.recordMonth(t.year + t.month / 12, rows);
     }

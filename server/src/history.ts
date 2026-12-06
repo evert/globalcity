@@ -3,7 +3,8 @@
 //
 //   city_month  a row per city per game month: population, funds, the month's income (frozen cities: 0), and the power
 //               its plants made and its zones used, what each kind of plant made (MW), and its CO2 a year by source
-//               (megatonnes: coal, industry, car trips) (null in rows from before they were kept)
+//               (megatonnes: coal, industry, car trips), its crime and traffic, and the share of homes with a school and
+//               with a park (null in rows from before they were kept; school and park also before they were judged)
 //   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
 //               each, added as lines are) and the funds at the year's end. The years a save's state.json still
 //               holds (budgetHistory, from before this) are carried over at boot (importBudgets).
@@ -22,6 +23,8 @@ import {
   type PowerSourceKind,
   type PowerMonth,
   type Co2Month,
+  type RatesMonth,
+  type PlayerStats,
 } from '@globalcity/shared';
 import type { PlayerRecord } from './players.ts';
 
@@ -43,11 +46,20 @@ export function fundsAtYearEnds(years: readonly BudgetYear[], fundsNow: number, 
   return out;
 }
 
+/** A city's rates now (history's RATE_COLS), from its stats: school and park once they are judged (facilities). */
+export const cityRates = (s: PlayerStats): Omit<RatesMonth, 't'> => ({
+  crime: s.crime ?? 0,
+  traffic: s.trafficBusy ?? 0,
+  ...(s.facilities ? { school: s.facilities.school, park: s.facilities.park } : {}),
+});
+
 /** A city's month: [game year (fractional), population, funds, the month's income]. */
 export type CityMonth = [number, number, number, number];
 
 /** city_month's CO2 columns, by source (megatonnes a year). */
 const CO2_COLS = ['co2_coal', 'co2_industry', 'co2_traffic'];
+/** city_month's rates (0..1): crime level, roads with traffic, homes with a school, with a park. */
+const RATE_COLS = ['crime', 'traffic', 'school', 'park'];
 
 /** The most points a series is read in, asked for or not (a month each up to there: ~800 game years). */
 const MAX_POINTS = 10_000;
@@ -62,6 +74,7 @@ export class History {
   private readonly select: Bucketed;
   private readonly selectPower: Bucketed;
   private readonly selectCo2: Bucketed;
+  private readonly selectRates: Bucketed;
   private readonly worldCo2Query: Bucketed;
   /** worldCo2's last answer, until a month is recorded */
   private worldCo2Cache: { n: number; rows: Co2Month[] } | null = null;
@@ -86,11 +99,11 @@ export class History {
     `);
     const monthCols = new Set((this.db.prepare('PRAGMA table_info(city_month)').all() as { name: string }[]).map((c) => c.name));
     for (const k of ['supply', 'demand', ...POWER_KINDS]) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} INTEGER`);
-    for (const k of CO2_COLS) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} REAL`);
+    for (const k of [...CO2_COLS, ...RATE_COLS]) if (!monthCols.has(k)) this.db.exec(`ALTER TABLE city_month ADD COLUMN ${k} REAL`);
     // the world's CO2 and who emitted most lately go by month across every city
     this.db.exec('CREATE INDEX IF NOT EXISTS city_month_t ON city_month (t)');
     this.insert = this.db.prepare(
-      `INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income, supply, demand, ${[...POWER_KINDS, ...CO2_COLS].join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ${[...POWER_KINDS, ...CO2_COLS].map(() => '?').join(', ')})`,
+      `INSERT OR REPLACE INTO city_month (mayor, t, population, funds, income, supply, demand, ${[...POWER_KINDS, ...CO2_COLS, ...RATE_COLS].join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ${[...POWER_KINDS, ...CO2_COLS, ...RATE_COLS].map(() => '?').join(', ')})`,
     );
     this.select = this.bucketQuery('mayor = ?', 'AVG(population) AS population, AVG(funds) AS funds, AVG(income) AS income');
     // a stretch's average of the months' world totals
@@ -102,6 +115,7 @@ export class History {
       'SELECT mayor, SUM(co2_coal + co2_industry + co2_traffic) / 12 AS mt FROM city_month WHERE co2_coal IS NOT NULL AND t >= ? GROUP BY mayor ORDER BY mt DESC',
     );
     this.selectCo2 = this.bucketQuery('mayor = ? AND co2_coal IS NOT NULL', CO2_COLS.map((k) => `AVG(${k}) AS ${k}`).join(', '));
+    this.selectRates = this.bucketQuery('mayor = ? AND crime IS NOT NULL', RATE_COLS.map((k) => `AVG(${k}) AS ${k}`).join(', '));
     this.selectPower = this.bucketQuery(`mayor = ? AND ${POWER_KINDS[0]} IS NOT NULL`, ['demand', ...POWER_KINDS].map((k) => `AVG(${k}) AS ${k}`).join(', '));
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS city_year (mayor TEXT NOT NULL, year INTEGER NOT NULL, funds INTEGER NOT NULL, PRIMARY KEY (mayor, year)) WITHOUT ROWID',
@@ -171,6 +185,7 @@ export class History {
       demand: number;
       sources: readonly { kind: PowerSourceKind; mw: number }[];
       co2?: { coal: number; industry: number; traffic: number };
+      rates?: { crime: number; traffic: number; school?: number; park?: number };
     }[],
   ): void {
     this.worldCo2Cache = null;
@@ -179,6 +194,7 @@ export class History {
       for (const r of rows) {
         const made = POWER_KINDS.map((k) => Math.round(r.sources.find((x) => x.kind === k)?.mw ?? 0));
         const co2 = r.co2 ? [r.co2.coal, r.co2.industry, r.co2.traffic] : [null, null, null];
+        const rates = r.rates ? [r.rates.crime, r.rates.traffic, r.rates.school ?? null, r.rates.park ?? null] : [null, null, null, null];
         this.insert.run(
           r.mayor,
           t,
@@ -189,6 +205,7 @@ export class History {
           Math.round(r.demand),
           ...made,
           ...co2,
+          ...rates,
         );
       }
       this.db.exec('COMMIT');
@@ -229,6 +246,16 @@ export class History {
   /** A city's CO2 a year by source over the months it was kept, oldest first, in at most `n` points (megatonnes). */
   co2(mayor: string, n = MAX_POINTS): Co2Month[] {
     return this.selectCo2([mayor], Math.min(n, MAX_POINTS)).map((r) => ({ t: r.t, coal: r.co2_coal, industry: r.co2_industry, traffic: r.co2_traffic }));
+  }
+
+  /** A city's crime, traffic, schools and parks over the months they were kept, oldest first, in at most `n` points. */
+  rates(mayor: string, n = MAX_POINTS): RatesMonth[] {
+    return this.selectRates([mayor], Math.min(n, MAX_POINTS)).map((r) => {
+      const m: RatesMonth = { t: r.t, crime: r.crime, traffic: r.traffic };
+      if (r.school !== null) m.school = r.school;
+      if (r.park !== null) m.park = r.park;
+      return m;
+    });
   }
 
   /** Forget everything (devReset). */

@@ -70,6 +70,29 @@ describe('history.db', () => {
     fs.rmSync(dir, { recursive: true });
   });
 
+  it('keeps crime, traffic, schools and parks a month per city (schools and parks once they are judged)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-history-'));
+    const h = new History(path.join(dir, 'history.db'));
+    const row = (rates?: { crime: number; traffic: number; school?: number; park?: number }) => ({
+      mayor: 'a',
+      population: 1,
+      funds: 1,
+      income: 0,
+      supply: 0,
+      demand: 0,
+      sources: [],
+      rates,
+    });
+    h.recordMonth(1900, [row()]); // (an old row: no rates)
+    h.recordMonth(1900 + 1 / 12, [row({ crime: 0.2, traffic: 0.1 })]);
+    h.recordMonth(1900 + 2 / 12, [row({ crime: 0.4, traffic: 0.3, school: 0.5, park: 0.9 })]);
+    expect(h.rates('a')).toEqual([
+      { t: 1900 + 1 / 12, crime: 0.2, traffic: 0.1 },
+      { t: 1900 + 2 / 12, crime: 0.4, traffic: 0.3, school: 0.5, park: 0.9 },
+    ]);
+    fs.rmSync(dir, { recursive: true });
+  });
+
   it('reads long histories in a bounded number of points, averaged over stretches of time', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-history-'));
     const h = new History(path.join(dir, 'history.db'));
