@@ -54,6 +54,8 @@ import {
   PARKS_FROM,
   SCHOOLS_FROM,
   FACILITY_DRAG,
+  FACILITY_ENOUGH,
+  facilityShortfall,
   FACILITY_GRACE_MONTHS,
   FACILITY_NAG_BELOW,
   FACILITY_NAG_MONTHS,
@@ -1413,6 +1415,10 @@ export class Sim {
     const grace = Math.min(1, (p.facilityMonths ?? 0) / FACILITY_GRACE_MONTHS);
     const parkStrength = facilityStrength(peak, PARKS_FROM) * grace,
       schoolStrength = facilityStrength(peak, SCHOOLS_FROM) * grace;
+    // a city that covered enough of its homes last tick doesn't hold the rest back
+    const covered = p.stats.facilities,
+      schoolsMet = (covered?.school ?? 0) >= FACILITY_ENOUGH,
+      parksMet = (covered?.park ?? 0) >= FACILITY_ENOUGH;
     let homes = 0,
       homesSchool = 0,
       homesPark = 0;
@@ -1566,8 +1572,8 @@ export class Sim {
           {
             const school = judge && this.schoolNear(x, y);
             const park = judge && this.parkNear(x, y);
-            const noSchool = schoolStrength > 0 && !school,
-              noPark = parkStrength > 0 && !park;
+            const noSchool = schoolStrength > 0 && !school && !schoolsMet,
+              noPark = parkStrength > 0 && !park && !parksMet;
             const units = this.stepRes(x, y, v, powered && road, demand.r, wantCivic, noSchool, noPark);
             if (judge) {
               // weighted by residents (+1: a lot zoned for homes counts before anyone lives there)
@@ -1611,7 +1617,7 @@ export class Sim {
     // homes without a school or a park nearby put people off moving in (facilities.ts)
     const schoolShare = homes > 0 ? homesSchool / homes : 1,
       parkShare = homes > 0 ? homesPark / homes : 1;
-    r = clamp(r - FACILITY_DRAG * (schoolStrength * (1 - schoolShare) + parkStrength * (1 - parkShare)), -1, 1);
+    r = clamp(r - FACILITY_DRAG * (schoolStrength * facilityShortfall(schoolShare) + parkStrength * facilityShortfall(parkShare)), -1, 1);
     // An airport only helps once there is somewhere to fly: another mayor's powered airport (last tick's list).
     const connected = c.airport > 0 && this.airports.some((a) => a.ownerId !== p.id);
     // a spaceport's aerospace jobs: industry and commerce

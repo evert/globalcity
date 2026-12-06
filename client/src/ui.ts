@@ -74,7 +74,7 @@ import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
-import { FACILITY_NAG_BELOW, PARK_REACH, UNIVERSITY_SCHOOL_RANGE, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
+import { FACILITY_ENOUGH, FACILITY_NAG_BELOW, PARK_REACH, UNIVERSITY_SCHOOL_RANGE, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -750,7 +750,7 @@ export class UI {
   private refreshFacilities(f: PlayerStats['facilities']): void {
     // each part only while it holds residential demand back (residents expect it, and some homes go without)
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
-    const felt = (share: number, strength: number): boolean => strength > 0 && share < 0.995;
+    const felt = (share: number, strength: number): boolean => strength > 0 && share < FACILITY_ENOUGH;
     const school = !!f && felt(f.school, f.schoolStrength),
       park = !!f && felt(f.park, f.parkStrength);
     this.facilityText.classList.toggle('hidden', !school && !park);
@@ -768,7 +768,7 @@ export class UI {
     this.facilityText.title =
       `Homes with a powered school (elementary within ${SCHOOL_RANGE} tiles, university within ${UNIVERSITY_SCHOOL_RANGE}): ${pct(f.school)} (${state(f.schoolStrength, SCHOOLS_FROM)}). ` +
       `With a park, woods or water within ${PARK_REACH}: ${pct(f.park)} (${state(f.parkStrength, PARKS_FROM)}). ` +
-      'Homes without a school stop at medium height, without a park they get cheaper buildings, and both put people off moving in. Click for the Facilities map view.';
+      `Homes without a school stop at medium height, without a park they get cheaper buildings, and both put people off moving in, until ${pct(FACILITY_ENOUGH)} of homes have one. Click for the Facilities map view.`;
   }
 
   private buildRci(): void {

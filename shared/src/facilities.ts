@@ -5,6 +5,7 @@
 // less land value, so cheaper buildings; and the share of homes without either drags the city's residential demand.
 // It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
 // cliff, and a city that was already big when this came in gets FACILITY_GRACE_MONTHS before it bites in full.
+// Once FACILITY_ENOUGH of its homes have one, the rest don't matter: no drag, and those homes aren't held back.
 import { LOMASK, isTree, isWater } from './tiles.ts';
 import { isParkTile } from './build.ts';
 import { BIG_PARKS } from './tools.ts';
@@ -32,6 +33,12 @@ export const FACILITY_GRACE_MONTHS = 12;
 export const FACILITY_NAG_MONTHS = 24;
 /** ... "many": fewer than this share of homes have it. */
 export const FACILITY_NAG_BELOW = 0.7;
+
+/** A city with this share of its homes covered meets the expectation: the last few homes don't count. */
+export const FACILITY_ENOUGH = 0.9;
+
+/** How far short of FACILITY_ENOUGH a city falls (0..1): 1 with no homes covered, 0 from FACILITY_ENOUGH up. */
+export const facilityShortfall = (share: number): number => Math.max(0, FACILITY_ENOUGH - share) / FACILITY_ENOUGH;
 
 /** How hard an expectation bites (0..1) at peak population `peak` for a threshold `from`. */
 export const facilityStrength = (peak: number, from: number): number => Math.max(0, Math.min(1, (peak - from) / FACILITY_RAMP));
