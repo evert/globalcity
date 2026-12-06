@@ -10,7 +10,7 @@ import {
   MIN_LAND_TILES_TO_CLAIM,
   MAP_CLASS_OF_ID,
   OvClass,
-  DISASTER_COUNT,
+  DISASTER_KINDS,
   parseChunkKey,
   type WorldStats,
   POWERPLANT,
@@ -197,7 +197,7 @@ export class WorldStatsCounter {
         }
       }
     }
-    const disasters = new Array(DISASTER_COUNT).fill(0);
+    const disasters = new Array(DISASTER_KINDS).fill(0);
     for (const e of this.sim.disasters.history(now - 86_400_000)) disasters[e.kind]++;
     const src = this.players.climate.sources ?? { power: 0, industry: 0, traffic: 0, land: 0 };
     return {

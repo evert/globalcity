@@ -33,6 +33,7 @@ import {
   Biome,
   Disaster,
   DISASTERS,
+  MELTDOWN_RADIUS,
   TICK_MS,
   type ActiveDisaster,
   DIRT,
@@ -781,6 +782,18 @@ export class Renderer extends Emitter<RendererEvents> {
         }
         if (!snow) g.stroke();
         g.restore();
+        if (!still) animate = true;
+      } else if (kind === Disaster.Meltdown) {
+        // a sickly green glow over the fallout, pulsing
+        const span = MELTDOWN_RADIUS * tp;
+        if (x < -span || y < -span || x > W + span || y > H + span) continue;
+        const a = 0.22 + (still ? 0 : 0.1 * Math.sin(now / 400));
+        const glow = g.createRadialGradient(x, y, 0, x, y, span);
+        glow.addColorStop(0, `rgba(150,255,60,${a + 0.12})`);
+        glow.addColorStop(0.6, `rgba(120,230,40,${a * 0.6})`);
+        glow.addColorStop(1, 'rgba(120,230,40,0)');
+        g.fillStyle = glow;
+        g.fillRect(x - span, y - span, span * 2, span * 2);
         if (!still) animate = true;
       }
     }

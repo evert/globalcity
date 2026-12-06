@@ -325,6 +325,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     benefits: [
       `${fmtPower(NUCLEAR_POWER)} of clean, steady power: enough for a big city, day and night, whatever the weather`,
       'Needs the world to have researched nuclear fission (🔬 Research)',
+      'Melts down if it catches fire or an earthquake brings it down: radiation for hours all round it (keep a fire station near)',
       `$${TOOLS.nuclear.cost.toLocaleString('en-US')} to build`,
     ],
   },

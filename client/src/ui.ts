@@ -77,7 +77,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
@@ -1572,7 +1572,7 @@ export class UI {
       el('option', { value: 'here' }, 'The city in the middle of the screen'),
       el('option', { value: 'random' }, 'A random city'),
     );
-    const kinds = Array.from({ length: DISASTER_COUNT }, (_, kind) => {
+    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => {
       const d = DISASTERS[kind as Disaster];
       const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
       b.onclick = () => {
@@ -1588,7 +1588,7 @@ export class UI {
       el('h2', { text: '🧪 Start a disaster' }),
       el('p', {
         class: 'muted',
-        text: 'Test server only. It strikes right away, wherever you send it: the usual rules about where each disaster can happen and how often are skipped.',
+        text: 'Test server only. It strikes right away, wherever you send it: the usual rules about where each disaster can happen and how often are skipped. A meltdown sets fire to one of the city’s nuclear plants.',
       }),
       el('label', { class: 'mp-field' }, el('span', { text: 'Where' }), where),
       el('div', { class: 'td-kinds' }, ...kinds),

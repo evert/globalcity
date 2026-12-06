@@ -33,6 +33,14 @@ import {
   parseChunkKey,
   type ActiveDisaster,
   WILDFIRE_SURGE_MS,
+  NUCLEAR,
+  RADTILE,
+  FIRE,
+  LASTFIRE,
+  ZONEBIT,
+  isHouse,
+  MELTDOWN_FALLOUT,
+  MELTDOWN_RADIUS,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -281,6 +289,8 @@ export class Disasters {
         run.until = now + 2 * 60_000;
         break;
       }
+      case Disaster.Meltdown:
+        return false; // not started like the others: a nuclear plant burns (meltdown, meltdownIn)
     }
     run.x ||= at % this.world.W;
     run.y ||= Math.floor(at / this.world.W);
@@ -303,6 +313,63 @@ export class Disasters {
       big: true,
     });
     return true;
+  }
+
+  /**
+   * The nuclear plant centred at (x, y) in city p burned (sim.ts ignite) or fell in an earthquake: it melts down. Fire
+   * breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads, rail, power lines and woods
+   * around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades over the hours
+   * (sim.ts), and empties the homes and workplaces beside it. Everyone playing hears of it.
+   */
+  meltdown(p: PlayerRecord, x: number, y: number, now = Date.now()): void {
+    const w = this.world;
+    // the explosion: fires all round the plant (its 4x4 footprint is x - 1 .. x + 2)
+    for (let dy = -3; dy <= 4; dy++) for (let dx = -3; dx <= 4; dx++) if (this.inCity(p, x + dx, y + dy) && rand() < 0.6) this.hooks.ignite(x + dx, y + dy);
+    // the fallout
+    let n = 0;
+    for (let k = 0; k < MELTDOWN_FALLOUT * 4 && n < MELTDOWN_FALLOUT; k++) {
+      const a = rand() * Math.PI * 2,
+        d = MELTDOWN_RADIUS * Math.sqrt(rand()) ** 1.5;
+      const xx = Math.round(x + 0.5 + Math.cos(a) * d),
+        yy = Math.round(y + 0.5 + Math.sin(a) * d);
+      if (!this.inCity(p, xx, yy)) continue;
+      const v = w.get(xx, yy),
+        id = v & LOMASK;
+      if (v & ZONEBIT || isBuildingTile(v) || isHouse(v) || isWater(v) || isOverWater(v) || isOffshoreTile(v) || id === RADTILE || (id >= FIRE && id <= LASTFIRE)) continue;
+      w.set(xx, yy, RADTILE);
+      n++;
+    }
+    const run: Run = { id: this.nextId++, kind: Disaster.Meltdown, p, x, y, until: now + 2 * 60_000, steps: 0 };
+    this.runs.push(run);
+    this.version++;
+    this.past = this.past.filter((e) => now - e.at < 86_400_000);
+    this.past.push({ kind: Disaster.Meltdown, at: now });
+    const info = DISASTERS[Disaster.Meltdown];
+    const where = { x, y };
+    this.toasts.push({
+      playerId: p.id,
+      kind: 'error',
+      msg: `${info.emoji} ${info.verb} ${p.cityName || 'your city'}! Radiation covers the land around it for hours: nothing can be built there, and the people living and working beside it leave.`,
+      at: where,
+      big: true,
+    });
+    this.toasts.push({ playerId: '*', except: p.id, kind: 'info', msg: `${info.emoji} ${info.verb} ${p.cityName || `${p.name}'s city`}.`, at: where, big: true });
+  }
+
+  /** Test servers: set fire to a nuclear plant of city p, so it melts down. False if the city has none. */
+  meltdownIn(p: PlayerRecord): boolean {
+    const plants = this.nuclearPlants(p);
+    if (!plants.length) return false;
+    const i = plants[randInt(plants.length)];
+    return this.hooks.ignite(i % this.world.W, Math.floor(i / this.world.W));
+  }
+
+  /** The centres (tile indices) of city p's nuclear plants. */
+  nuclearPlants(p: PlayerRecord): number[] {
+    return this.cityTiles(p).filter((i) => {
+      const v = this.world.tiles[i];
+      return (v & ZONEBIT) !== 0 && (v & LOMASK) === NUCLEAR;
+    });
   }
 
   private done(r: Run, now: number): boolean {
@@ -385,12 +452,13 @@ export class Disasters {
         x = i % this.world.W,
         y = (i - x) / this.world.W;
       if (rand() < 0.15) this.hooks.ignite(x, y);
-      else this.smash(p, x, y);
+      else this.smash(p, x, y, true);
     }
   }
 
-  /** Destroy what stands on (x, y) if it belongs to city p: a building's whole footprint, or the tile. */
-  private smash(p: PlayerRecord, x: number, y: number): void {
+  /** Destroy what stands on (x, y) if it belongs to city p: a building's whole footprint, or the tile. In an
+   *  earthquake (`quake`) a nuclear plant brought down melts down. */
+  private smash(p: PlayerRecord, x: number, y: number, quake = false): void {
     if (!this.inCity(p, x, y)) return;
     const w = this.world,
       v = w.get(x, y);
@@ -399,7 +467,9 @@ export class Disasters {
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
       if (z && this.inCity(p, z.cx, z.cy)) {
+        const nuclear = (w.get(z.cx, z.cy) & LOMASK) === NUCLEAR;
         clearFootprint(w, z, () => rubble());
+        if (nuclear && quake) this.meltdown(p, z.cx, z.cy);
         return;
       }
     }

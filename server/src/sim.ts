@@ -237,6 +237,10 @@ import {
   discoveryOf,
   type DiscoveryDef,
   type WorldId,
+  RADTILE,
+  RADIATION_MEAN_MS,
+  TICK_MS,
+  RADIATION_REACH,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster } from '@globalcity/shared';
@@ -646,6 +650,8 @@ export class Sim {
   private readonly gridStamp: Uint8Array; // (a byte per tile of this world, set in the constructor)
   /** when each mayor playing now came online (ms; a server start counts as coming online): disasters wait a while */
   private readonly onlineSince = new Map<string, number>();
+  /** cities with radiation (a meltdown's fallout) on their land at their last step: their zones check for it nearby */
+  private readonly radiated = new Set<string>();
   /** ids of cities frozen this tick (mayor away >= CITY_FREEZE_MS) */
   readonly frozen = new Set<string>();
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
@@ -1419,10 +1425,19 @@ export class Sim {
     // homes (by residents) within reach of a police station, for the crime level (crime.ts)
     let allHomes = 0,
       homesPolice = 0;
+    // radiation tiles on its land (this step), and whether there were any last step (zones check beside them)
+    let radiation = 0;
+    const radiatedBefore = this.radiated.has(p.id);
 
     this.forEachChunkTile(p, (i, x, y) => {
       const v = tiles[i];
       if ((v & ZONEBIT) === 0) {
+        // a meltdown's fallout fades back to bare ground (RADIATION_MEAN_MS on average)
+        if ((v & LOMASK) === RADTILE) {
+          radiation++;
+          if (chance(TICK_MS / RADIATION_MEAN_MS)) this.world.set(x, y, DIRT);
+          return;
+        }
         // yearly upkeep for infrastructure (roads, rail); charged monthly below
         if (isRoad(v)) {
           c.upkeep.roads += isBikeRoad(v) ? UPKEEP_BIKE_LANE : UPKEEP_ROAD;
@@ -1562,6 +1577,8 @@ export class Sim {
       c.rci++;
       // transport: with the route check, a route to jobs or homes (routeAccess); else a road within 2 tiles
       const road = config.routeCheck ? this.routeAccess(i, x, y, kind) : this.hasRoadAccess(x, y);
+      // radiation beside it (a meltdown's fallout): no services, so nobody moves in and the people there leave
+      const served = powered && road && !(radiatedBefore && this.radiationNear(x, y));
       if (powered && road && Math.random() < this.tripChance(x, y, v, kind, this.tripMode(i, x, y, kind))) this.drive(x, y);
       switch (kind) {
         case 'res':
@@ -1571,7 +1588,7 @@ export class Sim {
             const park = judge && this.parkNear(x, y);
             const noSchool = schoolStrength > 0 && !school && !schoolsMet,
               noPark = parkStrength > 0 && !park && !parksMet;
-            const units = this.stepRes(x, y, v, powered && road, demand.r, wantCivic, noSchool, noPark);
+            const units = this.stepRes(x, y, v, served, demand.r, wantCivic, noSchool, noPark);
             if (judge) {
               // weighted by residents (+1: a lot zoned for homes counts before anyone lives there)
               homes += units + 1;
@@ -1585,16 +1602,18 @@ export class Sim {
           }
           break;
         case 'com':
-          c.C += this.stepCom(x, y, v, powered && road, demand.c);
+          c.C += this.stepCom(x, y, v, served, demand.c);
           break;
         case 'ind':
           c.indZones++;
-          c.I += this.stepInd(x, y, v, powered && road, demand.i, cityPop);
+          c.I += this.stepInd(x, y, v, served, demand.i, cityPop);
           this.animateInd(x, y);
           break;
       }
     });
     this.roadCount.set(p.id, c.roads);
+    if (radiation > 0) this.radiated.add(p.id);
+    else this.radiated.delete(p.id);
 
     this.civic.set(p.id, { civic: c.civic, resZones: c.resZones });
     if (c.zones === 0 && c.plants === 0) p.active = false;
@@ -1775,9 +1794,13 @@ export class Sim {
     const v = w.get(x, y);
     if ((v & BURNBIT) === 0 || isFireTile(v)) return false;
     const i = y * this.world.W + x;
+    let meltdown: { cx: number; cy: number } | null = null;
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
-      if (z) clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
+      if (z) {
+        if ((w.get(z.cx, z.cy) & LOMASK) === NUCLEAR) meltdown = z; // a burning nuclear plant melts down (below)
+        clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
+      }
     } else if (isTree(v)) {
       this.fireToBurnt.add(i);
     } else if (isParkTile(v)) {
@@ -1786,7 +1809,19 @@ export class Sim {
     w.set(x, y, fireTile());
     this.freshFires.add(i);
     this.fireChunks.add(this.world.ci(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
+    if (meltdown) {
+      const owner = this.players.ownerOf(Math.floor(meltdown.cx / CHUNK), Math.floor(meltdown.cy / CHUNK));
+      if (owner) this.disasters.meltdown(owner, meltdown.cx, meltdown.cy);
+    }
     return true;
+  }
+
+  /** Radiation (a meltdown's fallout) within RADIATION_REACH of (x, y)? */
+  private radiationNear(x: number, y: number): boolean {
+    const R = RADIATION_REACH;
+    for (let yy = Math.max(0, y - R); yy <= Math.min(this.world.H - 1, y + R); yy++)
+      for (let xx = x - R; xx <= x + R; xx++) if (xx >= 0 && xx < this.world.W && (this.world.tiles[yy * this.world.W + xx] & LOMASK) === RADTILE) return true;
+    return false;
   }
 
   /** Random outbreak in city p: prefer a zone tile or house, else any burnable tile. */

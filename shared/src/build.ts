@@ -540,6 +540,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
   }
   if (isDirt(v)) return fail('Nothing to bulldoze', 'info');
   if (id >= FIRE && id <= LASTFIRE) return fail("Can't bulldoze fire; wait for it to burn out", 'info');
+  if (id === RADTILE) return fail("Can't bulldoze radiation; it fades over the hours", 'info');
   if (isWater(v)) {
     // Shoreline edges are bulldozable: landfill. Open water is not.
     if (id >= FIRSTRIVEDGE && id <= LASTRIVEDGE && v & BULLBIT) {
@@ -557,7 +558,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
     return { ok: true, cost: 1 };
   }
   const clearable =
-    isRoad(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD) || id === RADTILE;
+    isRoad(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
   if (!clearable) return fail("Can't bulldoze that", 'info');
   if (p.funds < 1) return fail('Not enough funds');
   world.set(x, y, DIRT);

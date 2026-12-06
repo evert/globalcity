@@ -37,7 +37,7 @@ import {
   clamp,
   Disaster,
   DISASTERS,
-  DISASTER_COUNT,
+  DISASTER_KINDS,
   hazardBit,
   type ClientMsg,
   type CityEnergy,
@@ -440,7 +440,7 @@ export class Net {
       this.toast(client, 'Disasters can only be started on a test server', 'error');
       return;
     }
-    if (kind < 0 || kind >= DISASTER_COUNT) return;
+    if (kind < 0 || kind >= DISASTER_KINDS) return;
     let target: PlayerRecord | undefined;
     if (cx !== undefined && cy !== undefined) {
       target = this.players.ownerOf(cx, cy);
@@ -451,16 +451,21 @@ export class Net {
     }
     const name = DISASTERS[kind as Disaster].name;
     let ok = false;
-    if (target) ok = this.sim.disasters.start(target, kind as Disaster, Date.now());
+    // a meltdown: a nuclear plant of the city catches fire (in a random city: one with a plant)
+    const strike = (c: PlayerRecord): boolean => (kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now()));
+    if (target) ok = strike(target);
     else {
       // a random city, preferring those where this disaster happens on Earth (any city if none can get it); a
       // flood or wildfire can find nothing to hit in some cities, so try a few
       const cities = [...this.players.players.values()].filter((c) => c.chunks.length > 0 && !c.monument);
-      const prone = cities.filter((c) => this.sim.disasters.hazardsOf(c) & hazardBit(kind as Disaster));
+      const prone =
+        kind === Disaster.Meltdown
+          ? cities.filter((c) => this.sim.disasters.nuclearPlants(c).length > 0)
+          : cities.filter((c) => this.sim.disasters.hazardsOf(c) & hazardBit(kind as Disaster));
       const pool = prone.length ? prone : cities;
       for (let tries = 0; tries < 20 && !ok && pool.length; tries++) {
         target = pool[Math.floor(Math.random() * pool.length)];
-        ok = this.sim.disasters.start(target, kind as Disaster, Date.now());
+        ok = strike(target);
       }
       if (!target) {
         this.toast(client, 'There is no city to strike', 'error');
@@ -470,7 +475,7 @@ export class Net {
     const city = target.cityName || `${target.name}'s city`;
     log(`test disaster by ${p.name}: ${name} in ${city}: ${ok ? 'started' : 'nothing to hit'}`);
     if (!ok) {
-      this.toast(client, `${name}: nothing it can hit in ${city}`, 'error');
+      this.toast(client, kind === Disaster.Meltdown ? `${name}: ${city} has no nuclear plant` : `${name}: nothing it can hit in ${city}`, 'error');
       return;
     }
     this.broadcast({ t: 'disasters', list: this.sim.disasters.active() });
@@ -811,8 +816,8 @@ export class Net {
     if (m.t === 'devDisaster') {
       // start a disaster of kind m.kind in the sender's city now, wherever it is (no hazard check, no hourly limit)
       const p = client.player;
-      if (p && isInt(m.kind) && m.kind >= 0 && m.kind < DISASTER_COUNT) {
-        const ok = this.sim.disasters.start(p, m.kind as Disaster, Date.now());
+      if (p && isInt(m.kind) && m.kind >= 0 && m.kind < DISASTER_KINDS) {
+        const ok = m.kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(p) : this.sim.disasters.start(p, m.kind as Disaster, Date.now());
         if (ok) this.broadcast({ t: 'disasters', list: this.sim.disasters.active() });
         for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
         this.toast(client, `devDisaster ${DISASTERS[m.kind as Disaster].name}: ${ok ? 'started' : 'nothing to hit'}`, 'info');

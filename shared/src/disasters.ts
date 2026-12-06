@@ -11,8 +11,13 @@ export enum Disaster {
   Storm = 3,
   Wildfire = 4,
   Blizzard = 5,
+  /** not a natural disaster: a nuclear plant that burns or falls in an earthquake melts down (MELTDOWN_*) */
+  Meltdown = 6,
 }
+/** the natural disasters (0..DISASTER_COUNT-1): these strike at random, where the hazard map allows */
 export const DISASTER_COUNT = 6;
+/** every kind, the meltdown included */
+export const DISASTER_KINDS = 7;
 /** hazards.bin bits: the disasters possible in a chunk */
 export const hazardBit = (d: Disaster): number => 1 << d;
 
@@ -28,7 +33,20 @@ export const DISASTERS: Record<Disaster, DisasterInfo> = {
   [Disaster.Storm]: { name: 'Tropical storm', emoji: '🌀', verb: 'A tropical storm hit' },
   [Disaster.Wildfire]: { name: 'Wildfire', emoji: '🔥', verb: 'A wildfire is spreading into' },
   [Disaster.Blizzard]: { name: 'Blizzard', emoji: '❄️', verb: 'A blizzard buried' },
+  [Disaster.Meltdown]: { name: 'Nuclear meltdown', emoji: '☢️', verb: 'A nuclear plant melted down in' },
 };
+
+// ---- nuclear meltdown ----
+/** Radioactive fallout: up to this many tiles of radiation (RADTILE)... */
+export const MELTDOWN_FALLOUT = 200;
+/** ... within this many tiles of the plant (thicker near it), on open ground, roads, rail, power lines and woods of
+ *  the stricken city (never on a building, and never in another city). */
+export const MELTDOWN_RADIUS = 20;
+/** A radiation tile fades back to bare ground after this long on average (real time; the city must be running). */
+export const RADIATION_MEAN_MS = 12 * 60 * 60_000;
+/** Homes, shops and industry with radiation this close (tiles, Chebyshev, from the zone's centre) lose their
+ *  services: nobody moves in, and the people there leave. */
+export const RADIATION_REACH = 3;
 
 /** At most one disaster in the whole world in this long. */
 export const DISASTER_MIN_GAP_MS = 10 * 60_000;

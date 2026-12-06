@@ -23,6 +23,7 @@ export function pollutionSource(v: number): { strength: number; radius: number }
   }
   // a coal plant's smog comes out of its chimney: only while it burns (its first chimney smokes, sim.ts animateCoal)
   if (id >= T.COALSMOKE1 && id <= T.COALSMOKE1 + 3) return { strength: 300, radius: 12 }; // smog to ~10 tiles, severe to ~6
+  if (id === T.RADTILE) return { strength: 40, radius: 3 }; // a nuclear meltdown's fallout
   const r = T.plainRoadId(id); // roads with bike lanes too
   if (r >= T.HTRFBASE && r <= T.LASTROAD) return { strength: 14, radius: 2 }; // heavy traffic
   if (r >= T.LTRFBASE && r < T.HTRFBASE) return { strength: 6, radius: 1 }; // light traffic
