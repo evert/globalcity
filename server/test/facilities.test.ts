@@ -63,7 +63,7 @@ describe('facilities', () => {
     await waitFor(() => a.stats?.facilities?.school === 0, 'no school', 15_000);
     // in the school's place, beside the coal plant
     const r = await a.build('university', h.x - 2, h.y - 7);
-    expect(r.ok, r.error).toBe(true);
+    expect(r.ok, JSON.stringify(r.toasts)).toBe(true);
     await waitFor(() => a.stats?.facilities?.school === 1, 'the university counts', 15_000);
   });
 });
