@@ -1361,7 +1361,7 @@ export class UI {
     if (bite > 0)
       this.crimeText.title =
         `Crime is ${crimeWord(crime)} (${Math.round(crime * 100)} of 100): residential demand -${Math.round(CRIME_DRAG * bite * 100)}%, ${Math.round(CRIME_TAX_LOSS * bite * 100)}% of taxes unpaid, ` +
-        `lots outside police cover lose ${crimeLandValueLoss(crime) === 2 ? 'two land value steps' : 'a land value step'}.` +
+        `lots outside police cover lose ${['', 'a land value step', 'two land value steps', 'three land value steps'][crimeLandValueLoss(crime)]}.` +
         (police === 0 ? ' No police station is powered.' : '') +
         ` ${POLICE_HELP}`;
     this.refreshFacilities(s?.facilities);

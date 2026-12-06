@@ -215,9 +215,8 @@ export const SCHOOL_RANGE = 16; // a powered school raises land value within thi
 export const STADIUM_RES_BOOST = 0.15; // residential demand per powered stadium (cap 1 stadium counts)
 export const SEAPORT_IND_BOOST = 0.2; // industrial demand per powered seaport (needs water within 6 tiles)
 export const AIRPORT_COM_BOOST = 0.2; // commercial demand per powered airport
-export const CRIME_LAND_VALUE_THRESHOLD = 0.5; // city crime at/above this costs uncovered lots one land value step
 export const POLICE_RANGE = 14; // Chebyshev tiles covered by a powered police station
-export const CRIME_PER_POP = 1 / 60_000; // city crime level (crime.ts) before a city hall and police: min(1, population * CRIME_PER_POP); reaches CRIME_LAND_VALUE_THRESHOLD (0.5) at 30,000 people, the police milestone
+export const CRIME_PER_POP = 1 / 60_000; // city crime level (crime.ts) before a city hall and police: min(1, population * CRIME_PER_POP); moderate (0.25) at 15,000 people, high (0.5) at 30,000
 
 // Presence
 export const PRESENCE_INTERVAL_MS = 500; // server broadcast cadence
