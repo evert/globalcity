@@ -22,7 +22,7 @@ export const ALLBITS = 0x3f << FLAG_SHIFT;
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1488; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE)
+export const ART_KINDS = 1552; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -256,6 +256,9 @@ export const plainRoadId = (id: number): number => {
 };
 /** Plain road kind `plain` in road set `set`. */
 export const inRoadSet = (plain: number, set: RoadSet): number => plain - ROADBASE + ROAD_SET_BASE[set];
+/** Roundabout art (art/prototype/roads/roundabout.py): no tile is ever of these kinds; the renderer draws a ring of
+ *  roads that makes a roundabout (roundabout.ts) with them. A row of 16 per road set. */
+export const ROUNDABOUT_BASE = 1488;
 /** A road with bike lanes (any colour). */
 export const isBikeRoad = (v: number): boolean => roadSetOf(v & LOMASK) > 0;
 /** A level crossing (road over rail): walking and cycling routes go over it (shared routes.ts). */

@@ -46,6 +46,9 @@ import {
   PARKBASE,
   CUSTOMCENTRE,
   PARK_BUILDINGS,
+  roundaboutTile,
+  roundaboutClass,
+  ROUNDABOUT_REACH,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
@@ -128,6 +131,8 @@ interface ChunkCanvas {
   /** per tile: drawn as snowy ground (real weather), as of weather.snowVersion snowVer; null: no snow here */
   snow: Uint8Array | null;
   snowVer: number;
+  /** per tile: what about it can make or break a roundabout (roundaboutClass), as last drawn */
+  ring: Uint8Array;
 }
 
 /**
@@ -314,7 +319,10 @@ export class Renderer extends Emitter<RendererEvents> {
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;
-    map.on('chunk', () => this.invalidate());
+    map.on('chunk', ({ cx, cy }) => {
+      this.roundaboutsBeside(cx, cy);
+      this.invalidate();
+    });
     this.overlay = new OverlayLayer(map);
     // police reach doubles in a city with a powered university: the overlay asks who owns what
     this.overlay.ownerAt = (x, y) => this.state.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK)))?.ownerId;
@@ -1818,8 +1826,12 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Draw the stored tile at `idx` (first frame) and re-evaluate its animation membership. */
   private drawTileAt(cc: ChunkCanvas, tiles: Uint32Array, idx: number, own: boolean): void {
     const v = tiles[idx];
-    this.drawFrame(cc, v, idx, v & LOMASK, own);
-    if (isAnimatedTile(v)) {
+    cc.ring[idx] = roundaboutClass(v);
+    // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it)
+    const { cx, cy } = parseChunkKey(cc.key);
+    const ra = cc.ring[idx] ? roundaboutTile(this.mapGet, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK)) : null;
+    this.drawFrame(cc, v, idx, ra ?? v & LOMASK, own);
+    if (ra === null && isAnimatedTile(v)) {
       cc.anim.add(idx);
       cc.frame.set(idx, v & LOMASK);
     } else if (cc.anim.size) {
@@ -1833,7 +1845,18 @@ export class Renderer extends Emitter<RendererEvents> {
     canvas.width = canvas.height = CHUNK * res;
     const g = canvas.getContext('2d', { alpha: false })!;
     g.imageSmoothingEnabled = false;
-    const cc: ChunkCanvas = { key, canvas, g, lastUse: this.frame, anim: new Set(), frame: new Map(), res, snow: null, snowVer: this.weather.snowVersion };
+    const cc: ChunkCanvas = {
+      key,
+      canvas,
+      g,
+      lastUse: this.frame,
+      anim: new Set(),
+      frame: new Map(),
+      res,
+      snow: null,
+      snowVer: this.weather.snowVersion,
+      ring: new Uint8Array(CHUNK * CHUNK),
+    };
     if (this.weather.ready) {
       const snow = new Uint8Array(CHUNK * CHUNK);
       let any = false;
@@ -1868,7 +1891,47 @@ export class Renderer extends Emitter<RendererEvents> {
         continue;
       }
       const own = this.state.ownsChunk(cx, cy);
-      for (const idx of idxs) this.drawTileAt(cc, tiles, idx, own);
+      for (const idx of idxs) {
+        const was = cc.ring[idx];
+        this.drawTileAt(cc, tiles, idx, own);
+        // a road came or went (traffic doesn't count): roundabouts round it may have too
+        if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
+      }
+    }
+  }
+
+  /** (for roundabout.ts) */
+  private readonly mapGet = (x: number, y: number): number | undefined => this.map.get(x, y);
+
+  /** Redraw the drawn tiles within rx, ry of (x, y) whose roundabout look may have changed. */
+  private redrawAround(x: number, y: number, rx: number, ry: number): void {
+    for (let ty = y - ry; ty <= y + ry; ty++)
+      for (let tx = x - rx; tx <= x + rx; tx++) {
+        const cx = Math.floor(tx / CHUNK),
+          cy = Math.floor(ty / CHUNK);
+        const cc = this.chunkCanvases.get(chunkKey(cx, cy));
+        const idx = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK);
+        if (!cc || !cc.ring[idx]) continue;
+        const tiles = this.map.getChunk(cx, cy);
+        if (tiles) this.drawTileAt(cc, tiles, idx, this.state.ownsChunk(cx, cy));
+      }
+  }
+
+  /** A plot came in: roundabouts across its edges, in the plots beside it already drawn, may have formed or broken. */
+  private roundaboutsBeside(cx: number, cy: number): void {
+    const R = ROUNDABOUT_REACH,
+      x0 = cx * CHUNK,
+      y0 = cy * CHUNK;
+    // the strips just outside its four edges (corners included)
+    for (let k = 1; k <= R; k++) {
+      for (let tx = x0 - R; tx < x0 + CHUNK + R; tx++) {
+        this.redrawAround(tx, y0 - k, 0, 0);
+        this.redrawAround(tx, y0 + CHUNK - 1 + k, 0, 0);
+      }
+      for (let ty = y0; ty < y0 + CHUNK; ty++) {
+        this.redrawAround(x0 - k, ty, 0, 0);
+        this.redrawAround(x0 + CHUNK - 1 + k, ty, 0, 0);
+      }
     }
   }
 
