@@ -114,7 +114,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   police: { id: 'police', name: 'Police station', cost: 500, size: 3, base: T.POLICESTBASE, hotkey: 'l', icon: T.POLICESTATION },
   coal: { id: 'coal', name: 'Coal power plant', cost: 3000, size: 4, base: T.COALBASE, hotkey: 'c', icon: T.POWERPLANT },
   nuclear: { id: 'nuclear', name: 'Nuclear plant', cost: 50000, size: 4, base: T.NUCLEARBASE, hotkey: 'n', icon: T.NUCLEAR },
-  stadium: { id: 'stadium', name: 'Stadium', cost: 5000, size: 4, base: T.STADIUMBASE, hotkey: 'm', icon: T.STADIUM },
+  stadium: { id: 'stadium', name: 'Stadium', cost: 50_000, size: 4, base: T.STADIUMBASE, hotkey: 'm', icon: T.STADIUM },
   seaport: { id: 'seaport', name: 'Seaport', cost: 3000, size: 4, base: T.PORTBASE, hotkey: 'o', icon: T.PORT },
   airport: { id: 'airport', name: 'Airport', cost: 10000, size: 6, base: T.AIRPORTBASE, hotkey: 'j', icon: T.AIRPORT },
   cityhall: { id: 'cityhall', name: 'City hall', cost: 6000, size: 4, base: T.CITYHALLBASE, hotkey: 'u', icon: T.CITYHALL },
