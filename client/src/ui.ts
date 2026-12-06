@@ -74,7 +74,7 @@ import { DISASTERS, DISASTER_COUNT, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
-import { FACILITY_NAG_BELOW, PARK_REACH, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
+import { FACILITY_NAG_BELOW, PARK_REACH, UNIVERSITY_SCHOOL_RANGE, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
@@ -748,16 +748,25 @@ export class UI {
 
   /** The facilities line: homes with a school and with a park nearby; red while residents feel a gap. */
   private refreshFacilities(f: PlayerStats['facilities']): void {
-    this.facilityText.classList.toggle('hidden', !f);
-    if (!f) return;
+    // each part only while it holds residential demand back (residents expect it, and some homes go without)
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
-    const gap = (share: number, strength: number): boolean => strength > 0 && share < FACILITY_NAG_BELOW;
-    this.facilityText.textContent = `🏫 ${pct(f.school)} · 🌳 ${pct(f.park)} of homes`;
-    this.facilityText.classList.toggle('bad', gap(f.school, f.schoolStrength) || gap(f.park, f.parkStrength));
+    const felt = (share: number, strength: number): boolean => strength > 0 && share < 0.995;
+    const school = !!f && felt(f.school, f.schoolStrength),
+      park = !!f && felt(f.park, f.parkStrength);
+    this.facilityText.classList.toggle('hidden', !school && !park);
+    if (!f || (!school && !park)) return;
+    const part = (icon: string, share: number): HTMLElement =>
+      el('span', { class: share < FACILITY_NAG_BELOW ? 'bad' : 'warn' }, `${icon} ${pct(share)}`);
+    this.facilityText.replaceChildren(
+      ...(school ? [part('🏫', f.school)] : []),
+      ...(school && park ? [' · '] : []),
+      ...(park ? [part('🌳', f.park)] : []),
+      ' of homes',
+    );
     const state = (strength: number, from: number): string =>
       strength <= 0 ? `residents expect one from ${from.toLocaleString('en-US')} people` : strength >= 1 ? 'residents expect one' : `residents start to expect one (${pct(strength)})`;
     this.facilityText.title =
-      `Homes with a powered elementary school within ${SCHOOL_RANGE} tiles: ${pct(f.school)} (${state(f.schoolStrength, SCHOOLS_FROM)}). ` +
+      `Homes with a powered school (elementary within ${SCHOOL_RANGE} tiles, university within ${UNIVERSITY_SCHOOL_RANGE}): ${pct(f.school)} (${state(f.schoolStrength, SCHOOLS_FROM)}). ` +
       `With a park, woods or water within ${PARK_REACH}: ${pct(f.park)} (${state(f.parkStrength, PARKS_FROM)}). ` +
       'Homes without a school stop at medium height, without a park they get cheaper buildings, and both put people off moving in. Click for the Facilities map view.';
   }
@@ -1326,7 +1335,8 @@ export class UI {
     const meter = busy === undefined ? traffic : Math.min(1, busy * 3);
     this.trafficFill.style.width = `${Math.round(meter * 100)}%`;
     this.trafficFill.className = `fill ${word}`;
-    this.trafficText.classList.toggle('hidden', !word);
+    // only while it is a problem (moderate or heavy): light traffic is just a city at work
+    this.trafficText.classList.toggle('hidden', word === '' || word === 'light');
     const share =
       busy === undefined || jammed === undefined ? '' : ` Now ${Math.round(busy * 100)}% of your roads are busy, ${Math.round(jammed * 100)}% jammed.`;
     this.trafficText.title = (snowy ? `${TRAFFIC_HELP} Snow on the roads (real weather) slows every drive, so the traffic is heavier.` : TRAFFIC_HELP) + share;

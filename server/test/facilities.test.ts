@@ -1,5 +1,5 @@
 // Facilities (facilities.ts): a big city's residents expect a park (woods, water) and a powered elementary school near
-// home. The mayor is warned before, told when it starts, and the city's stats say how many homes have each.
+// home (a university counts as a school). The mayor is warned before, told when it starts, and the city's stats say how many homes have each.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, PARK_REACH, PARKS_FROM, isParkLike } from '@globalcity/shared';
 import { TestClient, resetServer, settle, waitFor } from './support/client.ts';
@@ -42,7 +42,7 @@ describe('facilities', () => {
     const n = a.toasts.length;
     a.sendRaw({ t: 'devPeak', pop: 400_000 });
     await a.toastAfter(n, /Your residents now expect a park, woods or water within 6 tiles of home: 0% of homes have one/, 10_000);
-    await a.toastAfter(n, /Your residents now expect a powered elementary school within 8 tiles of home: 0% of homes have one/, 10_000);
+    await a.toastAfter(n, /Your residents now expect a powered school near home \(an elementary school within 16 tiles, or a university within 32\): 0% of homes have one/, 10_000);
     // a month a step on the test servers: the grace (12 game months) is over in a few seconds
     await waitFor(() => a.stats?.facilities?.schoolStrength === 1 && a.stats.facilities.parkStrength === 1, 'in full', 20_000);
   });
@@ -55,5 +55,15 @@ describe('facilities', () => {
     expect((await a.build('school', h.x, h.y - 6)).ok).toBe(true);
     expect((await a.build('coal', h.x + 3, h.y - 6)).ok).toBe(true);
     await waitFor(() => a.stats?.facilities?.school === 1, 'the powered school counts', 15_000);
+  });
+
+  it('counts a powered university as a school', async () => {
+    const h = home();
+    await a.build('bulldozer', h.x, h.y - 6);
+    await waitFor(() => a.stats?.facilities?.school === 0, 'no school', 15_000);
+    // in the school's place, beside the coal plant
+    const r = await a.build('university', h.x - 2, h.y - 7);
+    expect(r.ok, r.error).toBe(true);
+    await waitFor(() => a.stats?.facilities?.school === 1, 'the university counts', 15_000);
   });
 });

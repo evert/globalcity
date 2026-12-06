@@ -10,6 +10,7 @@ import {
   UPKEEP_BIKE_LANE,
   BIKE_TRIP_MAX,
   BIKE_LAND_VALUE_RANGE,
+  SCHOOL_RANGE,
 } from './constants.ts';
 import {
   WIND_PEAK,
@@ -295,7 +296,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.CITYHALL],
     benefits: ['+10% tax income', 'Crime 40% lower across the city', 'One per city', 'Needs power'],
   },
-  school: { name: 'Elementary school', tool: 'school', pop: 50_000, centres: [T.SCHOOL], benefits: ['Lots within 8 tiles gain land value', 'Needs power'] },
+  school: { name: 'Elementary school', tool: 'school', pop: 50_000, centres: [T.SCHOOL], benefits: [`Lots within ${SCHOOL_RANGE} tiles gain land value`, 'Needs power'] },
   bikelane: {
     name: 'Road with bike lanes',
     lower: 'road with bike lanes',

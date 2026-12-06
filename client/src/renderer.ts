@@ -320,10 +320,18 @@ export class Renderer extends Emitter<RendererEvents> {
     this.overlay.ownerAt = (x, y) => this.state.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK)))?.ownerId;
     this.overlay.uniOwners = () => {
       const out = new Set<string>();
+      for (const u of this.overlay.universities()) {
+        const o = this.overlay.ownerAt(u.x, u.y);
+        if (o) out.add(o);
+      }
+      return out;
+    };
+    // (and a powered university counts as a school for the homes around it: the facilities view)
+    this.overlay.universities = () => {
+      const out: { x: number; y: number }[] = [];
       for (const b of this.customs.ofKind('university')) {
         const v = this.map.get(b.x + 1, b.y + 1);
-        const o = this.overlay.ownerAt(b.x + 1, b.y + 1);
-        if (v !== undefined && v & PWRBIT && o) out.add(o);
+        if (v !== undefined && v & PWRBIT) out.push({ x: b.x + 1, y: b.y + 1 });
       }
       return out;
     };

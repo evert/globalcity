@@ -440,9 +440,12 @@ a {
   cursor: pointer;
   color: var(--muted);
 }
-#rci .facilities.bad {
+#rci .facilities .bad {
   color: var(--bad);
   font-weight: 600;
+}
+#rci .facilities .warn {
+  color: var(--warn);
 }
 #rci .crime {
   font-weight: 600;

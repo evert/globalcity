@@ -59,6 +59,7 @@ import {
   isParkLike,
   isCustomTile,
   PARK_REACH,
+  UNIVERSITY_SCHOOL_RANGE,
   PARKS_FROM,
   SCHOOLS_FROM,
 } from '@globalcity/shared';
@@ -110,7 +111,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#ff8a1e', label: 'No school nearby' },
       { color: '#ff4a3d', label: 'Neither' },
     ],
-    note: `From ${PARKS_FROM.toLocaleString('en-US')} people residents expect a park, woods or water within ${PARK_REACH} tiles of home, and from ${SCHOOLS_FROM.toLocaleString('en-US')} a powered elementary school within ${SCHOOL_RANGE}. Homes without a park get cheaper buildings, homes without a school stop at medium height, and both put people off moving in.`,
+    note: `From ${PARKS_FROM.toLocaleString('en-US')} people residents expect a park, woods or water within ${PARK_REACH} tiles of home, and from ${SCHOOLS_FROM.toLocaleString('en-US')} a powered school: an elementary school within ${SCHOOL_RANGE}, or a university within ${UNIVERSITY_SCHOOL_RANGE}. Homes without a park get cheaper buildings, homes without a school stop at medium height, and both put people off moving in.`,
   },
   traffic: {
     name: 'Traffic',
@@ -152,7 +153,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#d4c63a', label: '' },
       { color: '#2ecc71', label: 'High' },
     ],
-    note: `Parks, forest and water nearby raise value, and so do shops within 8 tiles, bike lanes within ${BIKE_LAND_VALUE_RANGE} and a school within 8. Industry within 12 tiles and smog lower it.`,
+    note: `Parks, forest and water nearby raise value, and so do shops within 8 tiles, bike lanes within ${BIKE_LAND_VALUE_RANGE} and a school within ${SCHOOL_RANGE}. Industry within 12 tiles and smog lower it.`,
   },
   density: {
     name: 'Density',
@@ -259,11 +260,15 @@ export class OverlayLayer {
   /** set by the renderer: owner id of the plot under a tile, and the owners whose university is powered */
   ownerAt: (x: number, y: number) => string | undefined = () => undefined;
   uniOwners: () => Set<string> = () => new Set();
+  /** set by the renderer: centres of the powered universities (a school for the homes around: facilities.ts) */
+  universities: () => { x: number; y: number }[] = () => [];
   /** set by the renderer: is the custom building on (x, y) a park (the 2x2 parks: facilities.ts PARK_BUILDINGS) */
   parkBuildingAt: (x: number, y: number) => boolean = () => false;
   /** set by the renderer: centres of the powered Christmas trees */
   xmasTrees: () => { x: number; y: number }[] = () => [];
   private schoolCover = new Set<number>();
+  /** homes a university counts as a school for (facilities view only: its land value reach differs) */
+  private uniSchoolCover = new Set<number>();
   private xmasCover = new Set<number>();
   /** pollution sources in loaded chunks: x, y, strength, radius */
   private sources: number[] = [];
@@ -429,7 +434,9 @@ export class OverlayLayer {
 
   /** True when the powered universities' owners or the lit Christmas trees changed since last asked. */
   private extrasChanged(): boolean {
-    const key = `${[...this.uniOwners()].sort().join(',')}|${this.xmasTrees()
+    const key = `${[...this.uniOwners()].sort().join(',')}|${this.universities()
+      .map((u) => `${u.x},${u.y}`)
+      .join(';')}|${this.xmasTrees()
       .map((t) => `${t.x},${t.y}`)
       .join(';')}`;
     if (key === this.extrasKey) return false;
@@ -493,11 +500,14 @@ export class OverlayLayer {
     this.fireCover.clear();
     this.policeCover.clear();
     this.schoolCover.clear();
+    this.uniSchoolCover.clear();
     this.xmasCover.clear();
     this.sources = [];
     this.extrasChanged(); // (what the coverage is worked out with)
     const R = CHRISTMAS_TREE_RANGE;
     for (const t of this.xmasTrees()) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) this.xmasCover.add((t.y + dy) * 65536 + (t.x + dx));
+    const U = UNIVERSITY_SCHOOL_RANGE;
+    for (const u of this.universities()) for (let dy = -U; dy <= U; dy++) for (let dx = -U; dx <= U; dx++) this.uniSchoolCover.add((u.y + dy) * 65536 + (u.x + dx));
     for (const [key, tiles] of this.map.chunks) {
       let info = this.reach.get(key);
       if (!info) {
@@ -661,7 +671,7 @@ export class OverlayLayer {
       for (let x = bx - 1; x <= bx + CHUNK; x++) {
         const v = this.get(x, y);
         if (!(v & ZONEBIT) || !isResZone(v)) continue;
-        const school = this.schoolCover.has(y * 65536 + x),
+        const school = this.schoolCover.has(y * 65536 + x) || this.uniSchoolCover.has(y * 65536 + x),
           park = parkNear(x, y);
         const step = school ? (park ? 1 : 2) : park ? 3 : 4;
         for (let dy = -1; dy <= 1; dy++)

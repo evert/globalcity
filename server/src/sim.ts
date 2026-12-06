@@ -50,6 +50,7 @@ import {
   inTen,
   PARK_BUILDINGS,
   PARK_REACH,
+  UNIVERSITY_SCHOOL_RANGE,
   PARKS_FROM,
   SCHOOLS_FROM,
   FACILITY_DRAG,
@@ -1563,7 +1564,7 @@ export class Sim {
         case 'res':
           c.resZones++;
           {
-            const school = judge && this.schools.some((sc) => chebyshev(sc, x, y, this.world.W) <= SCHOOL_RANGE);
+            const school = judge && this.schoolNear(x, y);
             const park = judge && this.parkNear(x, y);
             const noSchool = schoolStrength > 0 && !school,
               noPark = parkStrength > 0 && !park;
@@ -2122,6 +2123,12 @@ export class Sim {
     return p;
   }
 
+  /** Is there a school for the home at (x,y): a powered elementary school or university nearby (facilities.ts)? */
+  private schoolNear(x: number, y: number): boolean {
+    const W = this.world.W;
+    return this.schools.some((sc) => chebyshev(sc, x, y, W) <= SCHOOL_RANGE) || this.universities.some((u) => chebyshev(u, x, y, W) <= UNIVERSITY_SCHOOL_RANGE);
+  }
+
   /** A park, standing woods or water within PARK_REACH of (x, y): what residents expect near home (facilities.ts). */
   private parkNear(x: number, y: number): boolean {
     const w = this.world;
@@ -2144,7 +2151,7 @@ export class Sim {
     };
     const pct = (share: number): string => `${Math.round(share * 100)}%`;
     const PARK_TEXT = `a park, woods or water within ${PARK_REACH} tiles`,
-      SCHOOL_TEXT = `a powered elementary school within ${SCHOOL_RANGE} tiles`;
+      SCHOOL_TEXT = `a powered school near home (an elementary school within ${SCHOOL_RANGE} tiles, or a university within ${UNIVERSITY_SCHOOL_RANGE})`;
     if (peak < PARKS_FROM)
       say(
         'facilities:parks-soon',
@@ -2154,9 +2161,9 @@ export class Sim {
     if (peak >= SCHOOLS_FROM - FACILITY_WARN_AHEAD && peak < SCHOOLS_FROM)
       say(
         'facilities:schools-soon',
-        `🏫 From ${SCHOOLS_FROM.toLocaleString('en-US')} people your residents will expect ${SCHOOL_TEXT} of home. Homes without one stop growing past medium height, and fewer people want to move in.`,
+        `🏫 From ${SCHOOLS_FROM.toLocaleString('en-US')} people your residents will expect ${SCHOOL_TEXT}. Homes without one stop growing past medium height, and fewer people want to move in.`,
       );
-    else if (peak >= SCHOOLS_FROM) say('facilities:schools', `🏫 Your residents now expect ${SCHOOL_TEXT} of home: ${pct(school)} of homes have one. See 🏫 Facilities in the map views.`);
+    else if (peak >= SCHOOLS_FROM) say('facilities:schools', `🏫 Your residents now expect ${SCHOOL_TEXT}: ${pct(school)} of homes have one. See 🏫 Facilities in the map views.`);
     if (!newMonth || peak < PARKS_FROM) return;
     p.facilityMonths = (p.facilityMonths ?? 0) + 1;
     if (p.facilityMonths % FACILITY_NAG_MONTHS !== 0) return;

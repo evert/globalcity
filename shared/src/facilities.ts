@@ -1,6 +1,6 @@
 // Facilities: once a city has grown big, its residents expect a park and an elementary school near their homes.
-// Judged per home (each residential lot, weighted by the people living there): a powered school within SCHOOL_RANGE
-// of the lot's centre, and a park within PARK_REACH, where natural woods and water count as parks too (woods only as
+// Judged per home (each residential lot, weighted by the people living there): a powered school (an elementary school
+// within SCHOOL_RANGE of the lot's centre, or a university within UNIVERSITY_SCHOOL_RANGE), and a park within PARK_REACH, where natural woods and water count as parks too (woods only as
 // long as they stand). A home without a school stops growing past medium density; one without a park gets one step
 // less land value, so cheaper buildings; and the share of homes without either drags the city's residential demand.
 // It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
@@ -8,9 +8,12 @@
 import { LOMASK, isTree, isWater } from './tiles.ts';
 import { isParkTile } from './build.ts';
 import { BIG_PARKS } from './tools.ts';
+import { SCHOOL_RANGE } from './constants.ts';
 
 /** A park, woods or water this close (Chebyshev, from a home's lot centre) counts. */
 export const PARK_REACH = 6;
+/** A powered university this close (Chebyshev) counts as a school for the homes around it. */
+export const UNIVERSITY_SCHOOL_RANGE = 2 * SCHOOL_RANGE;
 /** Residents expect a park nearby from this peak population... */
 export const PARKS_FROM = 75_000;
 /** ... and an elementary school (they unlock at 50,000) from this one. */
