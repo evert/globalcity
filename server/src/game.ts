@@ -186,7 +186,7 @@ export class Game {
     const t = performance.now();
     const chunks = this.world.applyIceMonth(seasonMonth());
     this.mapTiles.rebuildAll(this.mapWorldId());
-    this.sim.shipping.refreshWater(this.world);
+    this.sim.shipping.refreshWater();
     this.net.resendChunks(chunks);
     log(`Seasonal ice: month ${seasonMonth() + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
   }
