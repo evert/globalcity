@@ -54,7 +54,9 @@ export class TileSkins {
       sy = Math.floor(kind / this.sheet.cols) * T;
     const px = new Uint8ClampedArray(T * T * 4);
     for (let y = 0; y < T; y++) px.set(this.src.subarray(((sy + y) * this.srcW + sx) * 4, ((sy + y) * this.srcW + sx + T) * 4), y * T * 4);
+    const t0 = perfNow();
     this.tile.data.set(lookPixels(px, T, look, kind));
+    perfEnd('skin.pixels', t0);
     const slot = this.slots.size,
       per = PAGE_TILES * PAGE_TILES;
     if (slot % per === 0) {
@@ -63,7 +65,9 @@ export class TileSkins {
       this.pages.push({ canvas, g: canvas.getContext('2d')! });
     }
     const i = slot % per;
+    const t1 = perfNow();
     this.pages[this.pages.length - 1].g.putImageData(this.tile, (i % PAGE_TILES) * T, Math.floor(i / PAGE_TILES) * T);
+    perfEnd('skin.put', t1);
     this.slots.set(key, slot);
     return slot;
   }
