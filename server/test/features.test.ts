@@ -1,6 +1,19 @@
 // Feature test: power trading across a chunk border, leaderboard, budget, fire (via the devIgnite dev hook).
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, LOMASK, FIRE, LASTFIRE, RUBBLE, LASTRUBBLE, CHUNKS_X, chunkKey, isWater, type LeaderboardEntry, type ServerMsg } from '@globalcity/shared';
+import {
+  CHUNK,
+  COAL_POWER,
+  LOMASK,
+  FIRE,
+  LASTFIRE,
+  RUBBLE,
+  LASTRUBBLE,
+  CHUNKS_X,
+  chunkKey,
+  isWater,
+  type LeaderboardEntry,
+  type ServerMsg,
+} from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, ticks } from './support/client.ts';
 import { site as siteNamed } from './support/fixture.ts';
 
@@ -132,6 +145,12 @@ describe('features', () => {
     expect(as0.powerExported, 'exported = imported').toBe(bs.powerImported);
     expect(as0.powerTradeNet).toBeGreaterThan(0);
     expect(bs.powerTradeNet).toBeLessThan(0);
+    // the query tool tells what a plant makes: the coal plant burns what the grid draws of it
+    const plant = await A.query(AX + 2, Y + 2);
+    expect(plant.power?.max, `the coal plant's query: ${JSON.stringify(plant)}`).toBe(COAL_POWER);
+    expect(plant.power!.now).toBeGreaterThan(0);
+    expect(plant.power!.now).toBeLessThanOrEqual(COAL_POWER);
+    expect((await B.query(BX + 3, Y + 1)).power, 'no power on a home').toBeUndefined();
     await A.waitTicks(2);
     // upkeep (plant + roads) can outweigh a tiny trade, so only the trade itself is asserted
     expect(A.stats!.powerTradeNet, 'A trade income goes on').toBeGreaterThan(0);

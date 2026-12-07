@@ -303,6 +303,7 @@ export class Net {
       routeAt: (x, y) => this.sim.routeStatus(x, y),
       tripModeAt: (x, y) => this.sim.routeMode(x, y),
       trainAt: (x, y) => this.sim.routeByTrain(x, y),
+      plantAt: (x, y) => this.sim.plantPower(x, y),
     };
   }
 

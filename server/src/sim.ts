@@ -2300,6 +2300,34 @@ export class Sim {
     return 0;
   }
 
+  /** The power plant centred at (x, y): what it makes now (coal: what its city's grid draws of it) and at most. Null
+   *  where there is no plant; nothing made on unclaimed land. */
+  plantPower(x: number, y: number): { now: number; max: number } | null {
+    if (!inWorld(x, y, this.world.W, this.world.H)) return null;
+    const i = y * this.world.W + x,
+      v = this.world.tiles[i];
+    if (!this.isPlant(i, v)) return null;
+    const id = v & LOMASK,
+      kind = id === CUSTOMCENTRE ? this.world.buildings.at(x, y)?.kind : undefined;
+    const max =
+      id === POWERPLANT
+        ? COAL_POWER
+        : id === NUCLEAR
+          ? NUCLEAR_POWER
+          : id === WINDFARM
+            ? WIND_PEAK
+            : id === OFFSHORE
+              ? OFFSHORE_PEAK
+              : kind === 'windturbine'
+                ? WIND_TURBINE_PEAK
+                : kind === 'tidal'
+                  ? TIDAL_PEAK
+                  : SOLAR_PEAK;
+    const owner = this.ownerAt(i);
+    if (!owner) return { now: 0, max };
+    return { now: id === POWERPLANT ? Math.round(COAL_POWER * this.coalLoadOf(owner)) : this.plantOutput(i, v), max };
+  }
+
   /** Dev hook (DEV_HOOKS=1): add `amount` traffic density to road tile (x,y). Returns false off-road / unclaimed. */
   devTraffic(x: number, y: number, amount: number): boolean {
     if (!isRoad(this.world.get(x, y))) return false;

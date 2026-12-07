@@ -121,6 +121,8 @@ export interface BuildCtx {
   tripModeAt?: (x: number, y: number) => 'walk' | 'bike' | 'car' | undefined;
   /** does a zone's route ride a train part of the way (optional) */
   trainAt?: (x: number, y: number) => boolean;
+  /** the power plant centred at (x, y): what it makes now and at most (optional) */
+  plantAt?: (x: number, y: number) => QueryInfo['power'] | null;
 }
 
 /** How many custom-layer buildings of `kind` stand in p's plots. */
@@ -219,6 +221,8 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
     };
   }
   if (owner) info.owner = players.publicOf(owner);
+  const power = zone ? ctx.plantAt?.(zone.cx, zone.cy) : null;
+  if (power) info.power = power;
   if (zonePopN !== undefined) {
     info.zonePop = zonePopN;
     if (zoneKindQ) info.zoneKind = zoneKindQ;

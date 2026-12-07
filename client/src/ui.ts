@@ -18,6 +18,8 @@ import {
   LIFELINE_MAX_DEBT,
   LOMASK,
   OFFSHOREBASE,
+  COALBASE,
+  LASTPOWERPLANT,
   LASTOFFSHORE,
   WINDBASE,
   LASTWIND,
@@ -3282,8 +3284,9 @@ export class UI {
             }),
           ]
         : []),
+      ...this.plantRow(info),
       ...this.weatherRow(info.x, info.y),
-      ...this.turbineRow(info.x, info.y, id),
+      ...this.turbineRow(info.x, info.y, id, !!info.power),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -3329,9 +3332,23 @@ export class UI {
     return rows;
   }
 
+  /** A power plant: what it makes now, of what it can. */
+  private plantRow(info: QueryInfo): HTMLElement[] {
+    const p = info.power;
+    if (!p) return [];
+    const coal = (info.tile & LOMASK) >= COALBASE && (info.tile & LOMASK) <= LASTPOWERPLANT;
+    return [
+      el('div', {
+        class: `qrow ${p.now > 0 ? 'good' : 'bad'}`,
+        title: coal ? 'A coal plant burns (and pays for fuel for) only what the grid draws of it' : '',
+        text: `🏭 Making ${fmtPowerPair(p.now, p.max)}${p.max > 0 ? ` (${Math.round((p.now / p.max) * 100)}%)` : ''}`,
+      }),
+    ];
+  }
+
   /** On a wind turbine or wind farm: what the wind lets it make right now (windShare, the wind the server reads there),
-   *  or that it is too calm, and from what wind it turns. */
-  private turbineRow(x: number, y: number, id: number): HTMLElement[] {
+   *  or that it is too calm, and from what wind it turns (`told`: the plant's output is shown already, by plantRow). */
+  private turbineRow(x: number, y: number, id: number, told = false): HTMLElement[] {
     if (ON_MOON || ON_MARS) return [];
     const offshore = id >= OFFSHOREBASE && id <= LASTOFFSHORE,
       farm = id >= WINDBASE && id <= LASTWIND;
@@ -3343,7 +3360,7 @@ export class UI {
       needs = Math.ceil(windCutIn(offshore) * 3.6);
     return [
       share > 0
-        ? el('div', { class: 'qrow good', text: `🌀 Wind ${kmh} km/h: making ${fmtPower(Math.round(peak * share))}` })
+        ? el('div', { class: 'qrow good', text: told ? `🌀 Wind ${kmh} km/h` : `🌀 Wind ${kmh} km/h: making ${fmtPower(Math.round(peak * share))}` })
         : el('div', {
             class: 'qrow bad',
             text: wind > 20 ? `🌀 Storm (${kmh} km/h): shut down to be safe` : `🌀 Too calm (${kmh} km/h): turbines start at ${needs} km/h`,

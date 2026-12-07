@@ -281,6 +281,8 @@ export interface QueryInfo {
   /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
    *  (0 without power) and what the funding costs a game year */
   research?: { funding: number; perHour: number; costPerYear: number };
+  /** a power plant: what it makes now and at most, in power units (fmtPower); absent from old servers */
+  power?: { now: number; max: number };
   /** a zone, while the route check is on (server ROUTE_CHECK): whether its people can get to jobs or customers */
   route?: 'ok' | 'noRoad' | 'noJobs' | 'noHomes';
   /** how that route is made when not by car: on foot (WALK_TRIP_MAX road tiles or less) or by bike (along bike lanes,
