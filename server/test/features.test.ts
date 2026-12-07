@@ -165,6 +165,7 @@ describe('features', () => {
     expect(lb!.me!.population).toBeGreaterThan(0);
     const pops = lb!.entries.map((e: LeaderboardEntry) => e.population);
     expect(pops, 'sorted').toEqual([...pops].sort((x, y) => y - x));
+    expect({ a: ea.online, b: eb.online }, 'both mayors online').toEqual({ a: true, b: true });
   });
 
   it('keeps the budget by year', async () => {
@@ -219,5 +220,15 @@ describe('features', () => {
       }
     expect(fireLeft, 'fire tiles left although stats.fires is 0').toBe(0);
     expect(rubble, 'the 3x3 footprint is rubble').toBeGreaterThanOrEqual(8);
+  });
+
+  it('tells the others when a mayor on the leaderboard goes offline', async () => {
+    const n = B.log.length;
+    await A.close();
+    const lb = await waitFor(
+      () => B.log.slice(n).find((m): m is Leaderboard => m.t === 'leaderboard' && m.entries.some((e) => e.id === A.id && !e.online)),
+      'a leaderboard with A offline',
+    );
+    expect(lb.entries.find((e) => e.id === B.id)?.online, 'B still online').toBe(true);
   });
 });

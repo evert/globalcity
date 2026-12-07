@@ -235,6 +235,8 @@ export interface LeaderboardEntry {
   fires: number;
   /** share of milestones unlocked, 0..100 (the population ladder plus Grand Central); absent from old servers */
   milestones?: number;
+  /** the mayor is connected now; absent from old servers */
+  online?: boolean;
 }
 
 /** A city retired as a monument: frozen forever, listed apart from the leaderboard. */

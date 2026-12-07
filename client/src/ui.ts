@@ -2999,9 +2999,12 @@ export class UI {
     sw.style.background = e.color;
     // city first (bold), mayor beneath (muted); without a city name the mayor takes the bold slot
     const mayor = mine ? `${e.name} (you)` : e.name;
+    // a green dot before the mayor while they are playing
+    const who = (cls: string) =>
+      e.online ? el('span', { class: cls }, el('span', { class: 'online', title: 'Online now' }), mayor) : el('span', { class: cls, text: mayor });
     const name = city
-      ? el('span', { class: 'name' }, el('span', { class: 'city', text: city }), el('span', { class: 'mayor muted', text: mayor }))
-      : el('span', { class: 'name' }, el('span', { class: 'city', text: mayor }));
+      ? el('span', { class: 'name' }, el('span', { class: 'city', text: city }), who('mayor muted'))
+      : el('span', { class: 'name' }, who('city'));
     name.style.color = e.color;
     return el(
       'div',

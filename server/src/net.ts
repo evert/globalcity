@@ -290,7 +290,7 @@ export class Net {
     this.notify = opts.notify ?? null;
     this.history = opts.history ?? null;
     this.weather = opts.weather ?? null;
-    this.leaderboard = new Leaderboard(players);
+    this.leaderboard = new Leaderboard(players, (id) => this.isOnline(id));
     this.worldStats = new WorldStatsCounter(world, players, sim);
     if (this.devHooks) log('DEV_HOOKS enabled: devIgnite/devFunds/devTraffic/devPeak/devIdle/devRailLink/devPlace/devDisaster/devWeather/devScience accepted');
   }
@@ -367,7 +367,7 @@ export class Net {
 
   /** The network layer's state for this game, as at boot (resetGame). */
   private resetState(): void {
-    this.leaderboard = new Leaderboard(this.players);
+    this.leaderboard = new Leaderboard(this.players, (id) => this.isOnline(id));
     this.worldStats = new WorldStatsCounter(this.world, this.players, this.sim);
     if (this.admin) this.admin.announcement = null;
     this.airportsJson = '[]';
@@ -487,6 +487,19 @@ export class Net {
     }
     this.broadcast({ t: 'disasters', list: this.sim.disasters.active() });
     for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
+  }
+
+  /** Is mayor `id` connected now (in any tab)? */
+  isOnline(id: string): boolean {
+    for (const c of this.clients) if (c.player?.id === id) return true;
+    return false;
+  }
+
+  /** Recompute the leaderboard and push it to everyone (with their own rank) if the top list changed. */
+  private pushLeaderboard(): boolean {
+    if (!this.leaderboard.recompute()) return false;
+    for (const c of this.clients) if (c.player) this.send(c, this.leaderboard.messageFor(c.player));
+    return true;
   }
 
   onlineCount(): number {
@@ -678,6 +691,7 @@ export class Net {
         this.players.dirty = true;
       }
       this.clients.delete(client);
+      if (client.player) this.pushLeaderboard(); // its mayor may have gone offline
     });
     ws.on('error', () => {
       /* close follows */
@@ -1133,7 +1147,8 @@ export class Net {
     client.lastStatsJson = JSON.stringify(p.stats);
     this.send(client, this.welcomeMsg(p));
     this.sendDisasters(client);
-    this.send(client, this.leaderboard.messageFor(p));
+    // (its mayor is online now: everyone sees that, the newcomer too)
+    if (!this.pushLeaderboard()) this.send(client, this.leaderboard.messageFor(p));
     this.send(client, this.airportsMsg());
     this.send(client, this.santaMsg());
     this.send(client, this.shippingMsg());
@@ -1535,9 +1550,7 @@ export class Net {
     for (const c of this.clients) this.sendStatsIfChanged(c);
     for (const t of result.toasts) this.deliverToast(t);
     // Leaderboard: recompute every N ticks (or when a city was released); push to everyone (with their own rank) only when the top list changed.
-    if ((result.unclaimed.length > 0 || this.sim.tickCount % LEADERBOARD_PUSH_TICKS === 0) && this.leaderboard.recompute()) {
-      for (const c of this.clients) if (c.player) this.send(c, this.leaderboard.messageFor(c.player));
-    }
+    if (result.unclaimed.length > 0 || this.sim.tickCount % LEADERBOARD_PUSH_TICKS === 0) this.pushLeaderboard();
     this.flushTiles();
   }
 }

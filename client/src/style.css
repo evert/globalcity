@@ -642,6 +642,15 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lb-row .name .online {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  margin-right: 4px;
+  vertical-align: 1px;
+}
 .lb-row .name .mayor {
   font-size: 11px;
   font-weight: 400;

@@ -1,6 +1,7 @@
 // Leaderboard: top cities by population, recomputed every LEADERBOARD_PUSH_TICKS ticks and cached.
 // Rank is among all players with population > 0 (1-based); players with 0 population are not listed.
 // Monuments (retired cities) are left out of the ranking and listed separately, largest first.
+// Each entry says whether its mayor is connected now: recompute() again when someone connects or leaves.
 
 import { unlockedOf } from './players.ts';
 import { LEADERBOARD_SIZE, milestonePercent, parseChunkKey, type LeaderboardEntry, type MonumentEntry, type ServerMsg } from '@globalcity/shared';
@@ -13,7 +14,10 @@ export class Leaderboard {
   json = '[]';
   private ranks = new Map<string, number>();
 
-  constructor(private readonly players: Players) {
+  constructor(
+    private readonly players: Players,
+    private readonly isOnline: (id: string) => boolean = () => false,
+  ) {
     this.recompute();
   }
 
@@ -36,6 +40,7 @@ export class Leaderboard {
         cy: c.cy,
         fires: p.stats.fires,
         milestones: milestonePercent(unlockedOf(p), this.players.science),
+        online: this.isOnline(p.id),
       };
     });
     const monuments = [...this.players.players.values()]
