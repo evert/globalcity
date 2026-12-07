@@ -580,7 +580,8 @@ export class UI {
     }).observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   }
 
-  /** Tell the renderer how much of the left / top edge the fixed UI covers, so chunk labels stay readable. */
+  /** Tell the renderer how much of the left / top edge the fixed UI covers, so chunk labels stay readable; and the
+   *  page how much of the top and bottom (--overlay-top, --overlay-bottom), to keep toasts and bars clear of it. */
   measureOverlay(): void {
     const toolbar = this.root.querySelector<HTMLElement>('#toolbar'),
       topbar = this.root.querySelector<HTMLElement>('#topbar');
@@ -591,6 +592,9 @@ export class UI {
     const top = hb && hb.height > 0 ? hb.bottom : 0;
     this.renderer.overlayInset = { left, top };
     this.root.style.setProperty('--overlay-top', `${top + 8}px`);
+    // phones: the toolbar along the bottom edge
+    const bottom = tb && tb.width > 0 && tb.top > window.innerHeight / 2 ? Math.max(0, window.innerHeight - tb.top) : 0;
+    this.root.style.setProperty('--overlay-bottom', `${bottom}px`);
   }
 
   private buildToolbar(): void {
