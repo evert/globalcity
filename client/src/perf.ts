@@ -189,6 +189,15 @@ export function startPerfOverlay(gauges: PerfGauges): void {
   const tick = (now: number): void => {
     const gap = now - last;
     last = now;
+    // a window covered by another (or a minimised one) gets no frames either, with no visibilitychange in Firefox:
+    // a long gap with next to nothing done in it is a pause, not a stall
+    let work = 0;
+    for (const e of sinceFrame.values()) work += e.ms;
+    if (gap >= 1000 && work < gap / 10) {
+      sinceFrame.clear();
+      requestAnimationFrame(tick);
+      return;
+    }
     frames.n++;
     winFrames++;
     frames.hist[BUCKETS.findIndex((b) => gap < b)]++;

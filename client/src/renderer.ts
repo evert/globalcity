@@ -1101,6 +1101,12 @@ export class Renderer extends Emitter<RendererEvents> {
     const res = chunkRes(this.tilePx() * this.dpr);
     this.pendingBuilds = 0;
     let built = 0;
+    // (perf overlay: each pass timed on its own, r.*)
+    let tp = perfNow();
+    const pass = (name: string): void => {
+      perfEnd(name, tp);
+      tp = perfNow();
+    };
     // 1. chunk blits
     this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
       const key = chunkKey(cx, cy);
@@ -1129,6 +1135,7 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     });
+    pass('r.chunks');
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
     {
@@ -1172,6 +1179,7 @@ export class Renderer extends Emitter<RendererEvents> {
       }
     }
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
+    pass('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
     // falls are drawn over everything, see WeatherOverlay)
     if (this.weather.ready) {
@@ -1179,6 +1187,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.drawWorldImage(g, this.weather.shade, this.weather.shade.width, this.weather.shade.height, 0, 0, W, H);
       g.imageSmoothingEnabled = false;
     }
+    pass('r.rainshade');
     // 1b. night: the real-time shade over the city (dimmed, never dark), then the lit windows of plots in the dark
     this.night.update();
     {
@@ -1222,6 +1231,7 @@ export class Renderer extends Emitter<RendererEvents> {
         g.globalAlpha = 1;
       }
     }
+    pass('r.night');
     // 1c. rockets lifting off from spaceports: the flame, the smoke and the climbing rocket, bright by night too
     {
       const v = this.viewRect(),
@@ -1244,6 +1254,7 @@ export class Renderer extends Emitter<RendererEvents> {
         }, customAnimMs);
       }
     }
+    pass('r.rockets');
     // 1a. map overlay: dim the city, then one pixel per tile from the overlay layer
     if (this.overlay.mode !== 'none') {
       this.overlay.ownCrime = this.state.stats?.crime ?? 0;
@@ -1257,7 +1268,9 @@ export class Renderer extends Emitter<RendererEvents> {
       if (this.overlay.mode === 'wind') this.drawWindArrows(g);
     }
     // 1b. sprites above the tiles, below outlines / labels / cursor
+    pass('r.overlay');
     if (this.overlay.mode === 'none') this.renderSprites(g, now);
+    pass('r.sprites');
     // 2. chunk borders + claims
     g.lineWidth = Math.max(1, Math.round(this.dpr));
     const me = this.state.me;
@@ -1325,8 +1338,10 @@ export class Renderer extends Emitter<RendererEvents> {
     // 3. world edge
     g.strokeStyle = 'rgba(255,255,255,0.25)';
     g.strokeRect(this.dx(0) + 0.5, this.dy(0) + 0.5, this.dx(WORLD_W) - this.dx(0) - 1, this.dy(WORLD_H) - this.dy(0) - 1);
+    pass('r.claims');
     // 4. tool footprint
     this.renderCursor(g);
+    pass('r.cursor');
   }
 
   /** Could this tool be built here (the build rules on the client's map: Predictor.canPlace)? null: can't tell. */

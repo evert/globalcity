@@ -10,6 +10,7 @@
 // that choice is remembered. `?weather=rain|snow|storm|broken|clear` overrides what falls at the camera, to look at the effect.
 import { WORLD_H, WORLD_W } from '@globalcity/shared';
 import { reducedMotion } from './motion.ts';
+import { perfEnd, perfNow } from './perf.ts';
 
 const W = 720,
   H = 360;
@@ -466,8 +467,16 @@ export class WeatherOverlay {
     this.last = now;
     this.drift.x += sky.w.windU * DRIFT_PER_MS * dt;
     this.drift.y -= sky.w.windV * DRIFT_PER_MS * dt; // north is up the screen
-    if (sky.shadows) this.drawShadows(sky.day, dpr, cw, ch);
-    if (sky.w.precip >= 0.15) this.drawPrecipitation(sky.w, dt, dpr, cw, ch);
+    let t0 = perfNow();
+    if (sky.shadows) {
+      this.drawShadows(sky.day, dpr, cw, ch);
+      perfEnd('sky.shadows', t0);
+      t0 = perfNow();
+    }
+    if (sky.w.precip >= 0.15) {
+      this.drawPrecipitation(sky.w, dt, dpr, cw, ch);
+      perfEnd('sky.rain', t0);
+    }
     requestAnimationFrame((t) => this.frame(t));
   }
 
