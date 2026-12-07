@@ -47,6 +47,11 @@ export const RADIATION_MEAN_MS = 12 * 60 * 60_000;
 /** Homes, shops and industry with radiation this close (tiles, Chebyshev, from the zone's centre) lose their
  *  services: nobody moves in, and the people there leave. */
 export const RADIATION_REACH = 3;
+/** A nuclear plant also melts down by itself, now and then (as in Micropolis), though far more rarely than any natural
+ *  disaster strikes: once in this much time its mayor spends online, on average (3 days of play; with an hour or two a
+ *  day, about once a month). Only while the mayor plays, past DISASTER_JOIN_GRACE_MS, and not within DISASTER_CITY_GAP_MS
+ *  of the city's last disaster; it counts as the city's disaster. */
+export const MELTDOWN_RANDOM_MS = 3 * 24 * 60 * 60_000;
 
 /** At most one disaster in the whole world in this long. */
 export const DISASTER_MIN_GAP_MS = 10 * 60_000;

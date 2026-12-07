@@ -2,7 +2,8 @@
 // most one strikes every 10 minutes in the whole world (about one every 15 on average), always in a city whose mayor is online (for
 // 10 minutes or more: DISASTER_JOIN_GRACE_MS, sim.ts) and that hasn't been struck in the last 4 hours (DISASTER_CITY_GAP_MS), and everyone playing is
 // told; a disaster only ever touches the plots of the city it strikes. Damage is Micropolis-style: buildings hit become rubble (or catch fire),
-// floods cover low land next to water and then recede, a tornado tears a path across town.
+// floods cover low land next to water and then recede, a tornado tears a path across town. A nuclear plant melts down
+// (meltdown) when it burns or an earthquake or tornado brings it down, and very rarely by itself (MELTDOWN_RANDOM_MS).
 import {
   CHUNK,
   LOMASK,
@@ -41,6 +42,8 @@ import {
   isHouse,
   MELTDOWN_FALLOUT,
   MELTDOWN_RADIUS,
+  MELTDOWN_RANDOM_MS,
+  TICK_MS,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -205,6 +208,16 @@ export class Disasters {
         this.start(c.p, c.kinds[pickWeighted(c.weights)], now);
       }
     }
+    // now and then a nuclear plant melts down by itself (MELTDOWN_RANDOM_MS: rare), in a city that can be struck
+    if (random)
+      for (const p of online) {
+        const plants = p.stats.powerSources?.find((s) => s.kind === 'nuclear')?.count ?? 0;
+        if (!plants || p.monument || now - (p.lastDisaster ?? 0) < cityGapMs()) continue;
+        if (rand() < (plants * TICK_MS) / MELTDOWN_RANDOM_MS && this.meltdownIn(p)) {
+          p.lastDisaster = now;
+          this.players.dirty = true;
+        }
+      }
     if (moved || this.runs.length !== before) this.version++;
   }
 
