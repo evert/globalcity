@@ -86,7 +86,7 @@ export const FUNDING_LEVELS: readonly number[] = [0, 0.5, 1, 1.5, 2];
 /** Science a powered university makes per simulation step at funding 1 (720 an hour at 5 s a step). */
 export const SCIENCE_PER_STEP = 1;
 /** Research costs this much per 12 steps (a "year" of the money constants) per funding level, on top of upkeep. */
-export const RESEARCH_COST = 400;
+export const RESEARCH_COST = 1600;
 /** Science per step at a funding level: more money helps, with diminishing returns. */
 export const scienceAt = (funding: number): number => (funding > 0 ? SCIENCE_PER_STEP * Math.pow(funding, 0.75) : 0);
 
