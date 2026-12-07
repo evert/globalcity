@@ -12,7 +12,7 @@
 // Bits 22-30 of a tile value once held a look baked in by the server; saves from then may still carry them
 // (withoutLook clears them).
 import * as T from './tiles.ts';
-import { Biome, BASE_BIOME_MASK, BASE_WATER, BASE_FROZEN } from './terrain.ts';
+import { Biome, BASE_BIOME_MASK, BASE_WATER, BASE_FROZEN, BIOME_COUNT } from './terrain.ts';
 import { onWaterId } from './biomeart.ts';
 
 /** Bits 22-30 of a tile value: a look old servers stamped on (always clear now). */
@@ -97,6 +97,28 @@ const kindTable = (list: readonly number[]): Uint8Array => {
   for (const k of list) t[k] = 1;
   return t;
 };
+// ---- a look's picture sheet (the server's /skins/<look>.png) ----
+/** Columns of a look's picture sheet, as in tiles.png. */
+export const LOOK_SHEET_COLS = 16;
+/**
+ * The art kinds a look's picture sheet holds, in order (left to right, top to bottom, LOOK_SHEET_COLS a row): only
+ * those that can be drawn in it. null: a plain biome's sheet, which holds every art kind where tiles.png has it.
+ */
+export function lookSheetKinds(look: number): readonly number[] | null {
+  const d = describeLook(look);
+  if (d.kind === 'ground') return GROUND_TRANSITION_KINDS;
+  if (d.kind === 'ice') return ICE_TRANSITION_KINDS;
+  return d.frozen ? FROZEN_KINDS : null;
+}
+/** Is `look` one lookIn can give (the server makes sheets for those only)? */
+export function validLook(look: number): boolean {
+  if (!Number.isInteger(look) || look < 0 || look >= LOOK_SPAN) return false;
+  const d = describeLook(look);
+  if (d.kind === 'ground') return d.a < BIOME_COUNT && d.b < BIOME_COUNT && d.mask > 0 && groundLook(d.a, d.b, d.mask) === look;
+  if (d.kind === 'ice') return d.biome < BIOME_COUNT && iceLook(d.biome, d.mask) === look;
+  return d.biome < BIOME_COUNT && skinLook(d.biome, d.frozen) === look;
+}
+
 const GROUND_OF = kindTable(GROUND_TRANSITION_KINDS),
   ICE_OF = kindTable(ICE_TRANSITION_KINDS),
   FROZEN_OF = kindTable(FROZEN_KINDS);

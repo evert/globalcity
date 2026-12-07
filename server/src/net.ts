@@ -85,6 +85,7 @@ import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig, canPlay } from './config.ts';
 import { TokenBucket } from './ratelimit.ts';
+import { SkinSheets } from './skins.ts';
 
 const VIEW_RATE_PER_SEC = 10;
 /** a 'view' older than this no longer appears in presence frames */
@@ -248,6 +249,8 @@ export class Net {
   private readonly worldId: WorldId;
   private readonly devReset: NetOptions['devReset'];
   private readonly history: History | null;
+  /** the tiles in their looks (/skins/<look>.png), from the tile sheet the client has */
+  private readonly skins: SkinSheets;
 
   constructor(
     private readonly world: World,
@@ -263,6 +266,10 @@ export class Net {
     this.worldId = opts.worldId ?? 'earth';
     this.worlds = [this.worldId];
     this.devReset = opts.devReset;
+    const tilesFile = ['client/public/assets/micropolis/tiles.png', 'client/dist/assets/micropolis/tiles.png']
+      .map((f) => path.join(repoRoot, f))
+      .find((f) => fs.existsSync(f));
+    this.skins = new SkinSheets(tilesFile ?? '');
     world.buildings.onChange = (op, b) => this.broadcast({ t: 'building', op, b });
     if (opts.front)
       this.admin = new Admin(
@@ -557,6 +564,7 @@ export class Net {
     if (this.admin?.handle(req, res, url.pathname)) return;
     if (this.notify?.handle(req, res, url.pathname)) return;
     if (this.weather?.handle(req, res, url.pathname)) return;
+    if (this.skins.handle(req, res, url.pathname)) return;
     if (url.pathname.startsWith('/map/')) {
       this.serveMap(req, res, url);
       return;

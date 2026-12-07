@@ -131,6 +131,8 @@ interface ChunkCanvas {
   anim: Set<number>;
   frame: Map<number, number>;
   res: number;
+  /** look -> tiles drawn with a stand-in while that look's sheet is on its way (skins.ts): drawn again when it comes */
+  waiting: Map<number, number[]> | null;
   /** per tile: drawn as snowy ground (real weather), as of weather.snowVersion snowVer; null: no snow here */
   snow: Uint8Array | null;
   snowVer: number;
@@ -1693,6 +1695,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const key = `${kind}|${biome}`;
     let c = this.biomeImages.get(key);
     if (!c) {
+      const t0 = perfNow();
       c = document.createElement('canvas');
       c.width = img.naturalWidth;
       c.height = img.naturalHeight;
@@ -1703,6 +1706,7 @@ export class Renderer extends Emitter<RendererEvents> {
       recolourPixels(data.data, biome * 2, CUSTOM_BUILDINGS[kind]?.biomeArt === 'ground' ? CUSTOMCENTRE : PARKBASE);
       g.putImageData(data, 0, 0);
       this.biomeImages.set(key, c);
+      perfEnd('custom.biome', t0);
     }
     return c;
   }
@@ -1851,7 +1855,12 @@ export class Renderer extends Emitter<RendererEvents> {
     if (terrain) {
       let look = lookIn(terrain, RING_W, ringIndex(idx % CHUNK, Math.floor(idx / CHUNK), CHUNK), custom ? DIRT : v & LOMASK);
       if (cc.snow?.[idx]) look = snowyLook(look); // snow lying (real weather): the tile in the snowy biome's art
-      this.skins!.draw(cc.g, look, artKind(kind), tx, ty, r, r);
+      if (!this.skins!.draw(cc.g, look, artKind(kind), tx, ty, r, r)) {
+        const w = (cc.waiting ??= new Map());
+        const list = w.get(look);
+        if (list) list.push(idx);
+        else w.set(look, [idx]);
+      }
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
     if (this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
@@ -1887,6 +1896,7 @@ export class Renderer extends Emitter<RendererEvents> {
       anim: new Set(),
       frame: new Map(),
       res,
+      waiting: null,
       snow: null,
       snowVer: this.weather.snowVersion,
       ring: new Uint8Array(CHUNK * CHUNK),
@@ -2039,6 +2049,27 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   /** Re-render chunk canvases whose ownership changed (power-bolt overlay depends on it). */
+  /** A look's sheet of tile pictures came (skins.ts): draw again the tiles that stood in for it. */
+  skinArrived(look: number): void {
+    let any = false;
+    for (const cc of this.chunkCanvases.values()) {
+      const idxs = cc.waiting?.get(look);
+      if (!idxs) continue;
+      cc.waiting!.delete(look);
+      const tiles = this.map.chunks.get(cc.key);
+      if (!tiles) continue;
+      const { cx, cy } = parseChunkKey(cc.key);
+      const own = this.state.ownsChunk(cx, cy);
+      for (const idx of idxs) {
+        const f = cc.frame.get(idx);
+        if (f !== undefined) this.drawFrame(cc, tiles[idx], idx, f, own);
+        else this.drawTileAt(cc, tiles, idx, own);
+      }
+      any = true;
+    }
+    if (any) this.invalidate();
+  }
+
   rebuildChunk(cx: number, cy: number): void {
     this.chunkCanvases.delete(chunkKey(cx, cy));
     this.invalidate();

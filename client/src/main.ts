@@ -100,6 +100,7 @@ async function boot(): Promise<void> {
   const map = new TileMap();
   const renderer = new Renderer(canvas, sheet, minimap, map, state);
   renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
+  if (renderer.skins) renderer.skins.onSheet = (look) => renderer.skinArrived(look);
   renderer.sprites = new SpriteEngine(map, spriteAssets);
   document.addEventListener('visibilitychange', () => renderer.invalidate()); // sprites pause while hidden, resume on return
   renderer.resizeToWindow();
