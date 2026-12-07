@@ -58,7 +58,7 @@ export class Drawbridges {
             y = sy + dy;
           if (!inWorld(x, y, world.W, world.H)) continue;
           const id = world.get(x, y) & LOMASK;
-          if (id === HBRIDGE || id === VBRIDGE) this.tryOpen(world, x, y, id === HBRIDGE);
+          if (id === HBRIDGE || id === VBRIDGE) this.tryOpen(world, x, y);
         }
     }
     for (const [i, b] of this.open) {
@@ -70,31 +70,15 @@ export class Drawbridges {
     }
   }
 
-  /** Open the bridge that bridge tile (x, y) is part of, if it is long enough and has water beside it. */
-  private tryOpen(world: World, x: number, y: number, horizontal: boolean): void {
-    const deck = horizontal ? HBRIDGE : VBRIDGE;
-    const [ax, ay] = horizontal ? [1, 0] : [0, 1];
-    const isDeck = (k: number): boolean => inWorld(x + ax * k, y + ay * k, world.W, world.H) && (world.get(x + ax * k, y + ay * k) & LOMASK) === deck;
-    let lo = 0,
-      hi = 0;
-    while (isDeck(lo - 1)) lo--;
-    while (isDeck(hi + 1)) hi++;
-    if (hi - lo + 1 < MIN_SPAN) return;
-    const mid = lo + Math.floor((hi - lo) / 2);
-    const cx = x + ax * mid,
-      cy = y + ay * mid;
+  /** Open the bridge that bridge tile (x, y) is part of, if it can open (drawbridgeAt). */
+  private tryOpen(world: World, x: number, y: number): void {
+    const at = drawbridgeAt(world, x, y);
+    if (!at) return;
+    const { cx, cy, horizontal } = at;
     const key = cy * world.W + cx;
     if (this.open.has(key)) return;
     const offs = horizontal ? H_OFFS : V_OFFS,
       tiles = horizontal ? H_OPEN : V_OPEN;
-    // the raised halves stand over water beside the deck
-    for (let k = 0; k < offs.length; k++) {
-      const tx = cx + offs[k][0],
-        ty = cy + offs[k][1];
-      if (!inWorld(tx, ty, world.W, world.H)) return;
-      const v = world.get(tx, ty);
-      if ((v & LOMASK) !== deck && !isWater(v)) return;
-    }
     const b: OpenBridge = { x: cx, y: cy, tiles: [] };
     for (let k = 0; k < offs.length; k++) {
       const tx = cx + offs[k][0],
@@ -105,6 +89,36 @@ export class Drawbridges {
     }
     this.open.set(key, b);
   }
+}
+
+/**
+ * The drawbridge that closed bridge tile (x, y) is part of: its middle tile, when it can open (at least MIN_SPAN deck
+ * tiles, and water beside the deck where the raised halves stand); null otherwise. Ships sail through its middle three
+ * tiles (shipping.ts).
+ */
+export function drawbridgeAt(world: Pick<World, 'get' | 'W' | 'H'>, x: number, y: number): { cx: number; cy: number; horizontal: boolean } | null {
+  const id = world.get(x, y) & LOMASK;
+  if (id !== HBRIDGE && id !== VBRIDGE) return null;
+  const horizontal = id === HBRIDGE;
+  const [ax, ay] = horizontal ? [1, 0] : [0, 1];
+  const isDeck = (k: number): boolean => inWorld(x + ax * k, y + ay * k, world.W, world.H) && (world.get(x + ax * k, y + ay * k) & LOMASK) === id;
+  let lo = 0,
+    hi = 0;
+  while (isDeck(lo - 1)) lo--;
+  while (isDeck(hi + 1)) hi++;
+  if (hi - lo + 1 < MIN_SPAN) return null;
+  const mid = lo + Math.floor((hi - lo) / 2);
+  const cx = x + ax * mid,
+    cy = y + ay * mid;
+  // the raised halves stand over water beside the deck
+  for (const [ox, oy] of horizontal ? H_OFFS : V_OFFS) {
+    const tx = cx + ox,
+      ty = cy + oy;
+    if (!inWorld(tx, ty, world.W, world.H)) return null;
+    const v = world.get(tx, ty);
+    if ((v & LOMASK) !== id && !isWater(v)) return null;
+  }
+  return { cx, cy, horizontal };
 }
 
 /** Boot: close every bridge a save left open, in these plots (its record went with the old server): the deck back

@@ -1,6 +1,6 @@
 // Sea routes (shipping.ts): ships keep to open water, tile by tile, even past land too thin for the coarse grid to see.
 import { describe, it, expect } from 'vitest';
-import { RIVER, isWater, type PortInfo } from '@globalcity/shared';
+import { RIVER, VBRIDGE, BULLBIT, LOMASK, isWater, type PortInfo } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { ShippingPlanner } from '../src/shipping.ts';
 
@@ -18,7 +18,53 @@ function seaWorld(): World {
   return w;
 }
 
+/** The sea of seaWorld with its walls closed (the sea wraps round the date line: no way round them) but for a channel
+ *  through the first at y 120..(120 + width - 1), and a north-south bridge across it down the middle of the wall (x 202). */
+function bridgedWorld(width: number): World {
+  const w = seaWorld();
+  for (let y = 0; y < w.H; y++) for (let x = 449; x <= 451; x++) w.tiles[y * w.W + x] = 0;
+  for (let y = 0; y < w.H; y++)
+    for (let x = 201; x <= 203; x++) {
+      const channel = y >= 120 && y < 120 + width;
+      w.tiles[y * w.W + x] = channel ? (x === 202 ? VBRIDGE | BULLBIT : RIVER) : 0;
+    }
+  return w;
+}
+
+/** Plan the route between the two islands' ports (null: none). */
+function routeAcross(world: World): number[] | null {
+  const planner = new ShippingPlanner(world);
+  planner.setPorts([
+    { x: 100, y: 100, ownerId: 'a' },
+    { x: 300, y: 100, ownerId: 'b' },
+  ]);
+  for (let i = 0; i < 20 && planner.routes.length === 0; i++) planner.step(1e9);
+  return planner.routes[0]?.pts ?? null;
+}
+
 describe('sea routes', () => {
+  it('pass a bridge that opens for ships, through its middle, and not one too short to', () => {
+    const world = bridgedWorld(7); // the deck 120..126: opens at 122..124
+    const p = routeAcross(world);
+    expect(p, 'a route through the drawbridge').not.toBeNull();
+    // where the route crosses the bridge's column: one of the three middle tiles
+    let crossed = -1;
+    for (let i = 2; i < p!.length; i += 2) {
+      const n = Math.ceil(Math.hypot(p![i] - p![i - 2], p![i + 1] - p![i - 1]) * 8);
+      for (let s = 0; s <= n; s++) {
+        const x = Math.round(p![i - 2] + ((p![i] - p![i - 2]) * s) / n),
+          y = Math.round(p![i - 1] + ((p![i + 1] - p![i - 1]) * s) / n);
+        if (x === 202) crossed = y;
+        const t = world.tiles[y * world.W + x] & LOMASK;
+        expect(isWater(world.tiles[y * world.W + x]) || t === VBRIDGE, `${x},${y}`).toBe(true);
+      }
+    }
+    expect(crossed).toBeGreaterThanOrEqual(122);
+    expect(crossed).toBeLessThanOrEqual(124);
+    // a 4-tile bridge never opens: no way through
+    expect(routeAcross(bridgedWorld(4))).toBeNull();
+  });
+
   it('go round land, never over it', () => {
     const world = seaWorld();
     const planner = new ShippingPlanner(world);

@@ -10,7 +10,21 @@
 // every other port; the route itself is a tile-by-tile search inside its corridor, straightened (string pulling with a
 // tile-level line of sight over open water) into a few waypoints. Ports whose water doesn't reach another port (lakes)
 // simply get no routes.
-import { CHUNK, SEAPORT_WATER_RANGE, WATER_HIGH, WATER_LOW, LOMASK, baseIsFrozen, type PortInfo, type SeaRoute } from '@globalcity/shared';
+import {
+  CHUNK,
+  SEAPORT_WATER_RANGE,
+  WATER_HIGH,
+  WATER_LOW,
+  LOMASK,
+  HBRIDGE,
+  VBRIDGE,
+  BRWH,
+  BRWV,
+  baseIsFrozen,
+  type PortInfo,
+  type SeaRoute,
+} from '@globalcity/shared';
+import { drawbridgeAt } from './drawbridges.ts';
 import type { World } from './world.ts';
 import { log } from './util.ts';
 
@@ -171,10 +185,22 @@ export class ShippingPlanner {
     return this.seaAt(y * this.worldW + x);
   }
 
-  /** Tile i is open water (not frozen). */
+  /** Tile i is open water (not frozen), or the gap of a drawbridge (gapAt). */
   private seaAt(i: number): boolean {
     const t = this.world.tiles[i] & LOMASK;
-    return t >= WATER_LOW && t <= WATER_HIGH && !baseIsFrozen(this.world.base[i]);
+    if (t >= WATER_LOW && t <= WATER_HIGH) return !baseIsFrozen(this.world.base[i]);
+    return t >= HBRIDGE && t <= BRWV && this.gapAt(i, t); // (bridge tiles: rare, out of the hot path)
+  }
+
+  /** Bridge tile i (id t) is where ships pass a drawbridge: the middle three tiles of a bridge that opens for them
+   *  (drawbridges.ts), open or not, over water that isn't frozen. */
+  private gapAt(i: number, t: number): boolean {
+    if ((t !== HBRIDGE && t !== VBRIDGE && t !== BRWH && t !== BRWV) || baseIsFrozen(this.world.base[i])) return false;
+    if (t === BRWH || t === BRWV) return true; // (an open drawbridge's middle)
+    const x = i % this.worldW,
+      y = (i - x) / this.worldW;
+    const at = drawbridgeAt(this.world, x, y);
+    return !!at && Math.abs(at.horizontal ? x - at.cx : y - at.cy) <= 1;
   }
 
   /** Cell c's biggest stretch of open water (4-connected within the cell): out[ly * CELL + lx] = 1 on it. Its size. */
