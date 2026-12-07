@@ -3,6 +3,7 @@
 // kept on atlas pages, so only what is on the map is ever made.
 import { TILE_PX, ART_KINDS, lookPixels } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
+import { perfEnd, perfNow } from './perf.ts';
 
 /** Tiles per side of an atlas page (2048 px). */
 const PAGE_TILES = 128;
@@ -36,7 +37,11 @@ export class TileSkins {
     if (kind < 0 || kind >= this.sheet.count) kind = 0;
     const key = look * ART_KINDS + kind;
     let slot = this.slots.get(key);
-    if (slot === undefined) slot = this.make(key, look, kind);
+    if (slot === undefined) {
+      const t0 = perfNow();
+      slot = this.make(key, look, kind);
+      perfEnd('skin.make', t0);
+    }
     const per = PAGE_TILES * PAGE_TILES,
       p = this.pages[Math.floor(slot / per)],
       i = slot % per;

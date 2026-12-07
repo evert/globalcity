@@ -80,6 +80,7 @@ const NIGHT_MAP_LIGHTS = 0.8;
 /** Night level (0..1) at which a plot's lights switch on: halfway through dusk, the sun about 4° below the horizon. */
 const LIGHTS_ON = 0.5;
 import { MapTileLayer } from './maptiles.ts';
+import { perfEnd, perfNow } from './perf.ts';
 import { WORLD_W as FLIGHT_WORLD_W, flightTrail } from '@globalcity/shared';
 
 export interface Camera {
@@ -806,6 +807,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   // ---------- rendering ----------
   render(now = performance.now()): void {
+    const t0 = perfNow();
     this.frame++;
     this.stepFly(now);
     const g = this.ctx;
@@ -830,6 +832,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.evictCanvases();
     if (this.pendingBuilds > 0) this.invalidate();
     if (this.visibleAnim.length && this.animated) this.scheduleAnim();
+    perfEnd('render', t0);
   }
 
   // ---------- tile animation ----------
@@ -853,6 +856,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Advance every animated tile of the on-screen chunks one frame through ANI_TILE, redraw just those tiles, invalidate. */
   stepAnim(): void {
     if (!this.visibleAnim.length) return; // nothing animated on screen: costs nothing
+    const t0 = perfNow();
     this.animStep++;
     for (const cc of this.visibleAnim) {
       if (this.chunkCanvases.get(cc.key) !== cc) continue; // evicted or rebuilt since the last frame
@@ -868,6 +872,7 @@ export class Renderer extends Emitter<RendererEvents> {
         this.drawFrame(cc, tiles[idx], idx, next, own);
       }
     }
+    perfEnd('anim', t0);
     this.invalidate();
   }
 
@@ -1484,6 +1489,14 @@ export class Renderer extends Emitter<RendererEvents> {
 
   /** Draw the zoomed-out map for the screen rectangle (rx0, ry0)-(rx1, ry1), in device pixels. */
   private drawOverview(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
+    const t0 = perfNow();
+    try {
+      this.drawOverviewParts(g, rx0, ry0, rx1, ry1);
+    } finally {
+      perfEnd('overview', t0);
+    }
+  }
+  private drawOverviewParts(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
     const left = this.dx(0),
       top = this.dy(0),
       right = this.dx(WORLD_W),
@@ -1861,6 +1874,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   private buildChunkCanvas(key: string, cx: number, cy: number, tiles: Uint32Array, res = TILE_PX): ChunkCanvas {
+    const t0 = perfNow();
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = CHUNK * res;
     const g = canvas.getContext('2d', { alpha: false })!;
@@ -1878,6 +1892,7 @@ export class Renderer extends Emitter<RendererEvents> {
       ring: new Uint8Array(CHUNK * CHUNK),
     };
     if (this.weather.ready) {
+      const ts = perfNow();
       const snow = new Uint8Array(CHUNK * CHUNK);
       let any = false;
       for (let i = 0; i < CHUNK * CHUNK; i++)
@@ -1886,15 +1901,18 @@ export class Renderer extends Emitter<RendererEvents> {
           any = true;
         }
       if (any) cc.snow = snow;
+      perfEnd('build.snow', ts);
     }
     const own = this.state.ownsChunk(cx, cy);
     for (let i = 0; i < CHUNK * CHUNK; i++) this.drawTileAt(cc, tiles, i, own);
     this.chunkCanvases.set(key, cc);
+    perfEnd(`build${res}`, t0);
     return cc;
   }
 
   private processDirty(): void {
     if (this.map.dirty.size === 0) return;
+    const t0 = perfNow();
     const dirty = this.map.takeDirty();
     for (const [key, idxs] of dirty) {
       this.nightLights?.markDirty(key);
@@ -1918,6 +1936,7 @@ export class Renderer extends Emitter<RendererEvents> {
         if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
       }
     }
+    perfEnd('dirty', t0);
   }
 
   /** The wind view's arrows: one in each weather square on screen (fewer when they would crowd), pointing the way the
@@ -2038,6 +2057,24 @@ export class Renderer extends Emitter<RendererEvents> {
       .sort((a, b) => b.d - a.d);
     const n = this.chunkCanvases.size - MAX_CHUNK_CANVASES;
     for (let i = 0; i < n && i < entries.length; i++) this.chunkCanvases.delete(entries[i].key);
+  }
+
+  /** What the performance overlay (perf.ts) shows of the renderer. */
+  perfGauges(): Record<string, string | number> {
+    let bytes = 0;
+    for (const cc of this.chunkCanvases.values()) bytes += cc.canvas.width * cc.canvas.height * 4;
+    return {
+      zoom: +this.cam.zoom.toFixed(3),
+      view: this.isTileMode() ? `tiles@${chunkRes(this.tilePx() * this.dpr)}` : `map L${MapTileLayer.levelFor(this.tilePx() * this.dpr)}`,
+      canvas: `${this.canvas.width}x${this.canvas.height}`,
+      dpr: +this.dpr.toFixed(2),
+      pending: this.pendingBuilds,
+      chunkCanvases: `${this.chunkCanvases.size} (${Math.round(bytes / 2 ** 20)} MiB)`,
+      chunks: this.map.chunks.size,
+      subscribed: this.subscribed.size,
+      mapImages: this.mapTiles.bitmapCount,
+      skins: this.skins?.size ?? 0,
+    };
   }
 
   get chunkCanvasCount(): number {

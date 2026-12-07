@@ -6,6 +6,7 @@
 import { CHUNK, LOMASK, PWRBIT, isParkKind } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
 import { versioned } from './assets.ts';
+import { perfEnd, perfNow } from './perf.ts';
 
 /** lit plots kept beyond the ones on screen (plots on screen are never evicted, so a big view can't thrash) */
 const CACHE_MAX = 16;
@@ -144,7 +145,9 @@ export class NightLights {
       e.lastFrame = frame;
       return e.im;
     }
+    const t0 = perfNow();
     const im = sig === 0 ? null : this.draw(tiles, e?.im ?? null);
+    if (im) perfEnd('night', t0);
     e = { sig, im, stale: false, lastFrame: frame };
     this.cache.set(key, e);
     this.evict(frame);

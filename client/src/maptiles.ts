@@ -17,6 +17,7 @@ import {
   mapRegionVersion,
   type MapManifest,
 } from '@globalcity/shared';
+import { perfCount, perfEnd, perfNow } from './perf.ts';
 
 /** Where snow lies (the real weather, weather.ts): the day map draws snowy ground there. */
 export interface SnowSource {
@@ -83,6 +84,7 @@ export class MapTileLayer {
     const snow = this.snow;
     if (!snow) return e.img;
     if (e.snowVer !== snow.snowVersion) {
+      const t0 = perfNow();
       e.snowVer = snow.snowVersion;
       e.snowy = null;
       const w = e.img.width,
@@ -112,6 +114,7 @@ export class MapTileLayer {
         g.putImageData(im, 0, 0);
         e.snowy = c;
       }
+      perfEnd('map.snow', t0);
     }
     return e.snowy ?? e.img;
   }
@@ -184,6 +187,7 @@ export class MapTileLayer {
         .then((img) => {
           this.bitmaps.get(key)?.img.close();
           this.bitmaps.set(key, { img, ver, w, lastUse: this.frame });
+          perfCount('map.img');
           if (key === `day/${mapLevels() - 1}/0/0`) this.onWorldImage(img);
           this.evict();
           this.version++;

@@ -3,6 +3,7 @@ import type { ClientMsg, ServerMsg } from '@globalcity/shared';
 import { PAGE_WORLD } from './pageworld.ts';
 import { decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
+import { perfEnd, perfNow } from './perf.ts';
 
 export interface Identity {
   id?: string;
@@ -113,7 +114,9 @@ export class Net extends Emitter<NetEvents> {
     ws.onmessage = (ev) => {
       if (this.ws !== ws) return;
       if (ev.data instanceof ArrayBuffer) {
+        const t0 = perfNow();
         const chunk = decodeChunk(ev.data);
+        perfEnd('chunk.decode', t0);
         if (chunk) this.emit('chunk', chunk);
         else console.warn('[net] unknown binary frame', ev.data.byteLength);
         return;
@@ -121,7 +124,9 @@ export class Net extends Emitter<NetEvents> {
       if (typeof ev.data !== 'string') return;
       let msg: ServerMsg;
       try {
+        const t0 = perfNow();
         msg = JSON.parse(ev.data) as ServerMsg;
+        perfEnd('msg.parse', t0);
       } catch {
         console.warn('[net] bad json');
         return;

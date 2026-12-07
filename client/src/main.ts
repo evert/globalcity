@@ -18,6 +18,7 @@ import { installLongPressTooltips } from './longpress.ts';
 import { loadSprites, SpriteEngine } from './sprites.ts';
 import { WeatherOverlay } from './weather.ts';
 import { GlobeView } from './globe.ts';
+import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 
 /** Shareable view links: #x=4207&y=855&z=1 (tile coords of the view centre + zoom). */
 function applyHashCamera(renderer: Renderer): boolean {
@@ -239,10 +240,19 @@ async function boot(): Promise<void> {
     updateSubscription();
   });
   net.on('close', () => state.setConnected(false));
-  net.on('chunk', ({ cx, cy, tiles, terrain }) => map.setChunk(cx, cy, tiles, terrain));
+  net.on('chunk', ({ cx, cy, tiles, terrain }) => {
+    const t0 = perfNow();
+    map.setChunk(cx, cy, tiles, terrain);
+    perfEnd('chunk.in', t0);
+  });
   const updater = new Updater(__BUILD_VERSION__, (reload) => ui.showUpdateBanner(reload));
   const targets = { state, map, renderer, ui, updater, predictor: actions.predictor };
-  net.on('msg', (msg: ServerMsg) => handleServerMsg(msg, targets));
+  startPerfOverlay(() => renderer.perfGauges());
+  net.on('msg', (msg: ServerMsg) => {
+    const t0 = perfNow();
+    handleServerMsg(msg, targets);
+    if (PERF) perfEnd(`msg.${msg.t}`, t0);
+  });
   // what came before everything was built (the welcome and what followed it), in order
   for (const off of offEarly) off();
   if (net.connected) {
