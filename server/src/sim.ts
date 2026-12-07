@@ -1951,10 +1951,12 @@ export class Sim {
   /** per zone centre (world index): its last route (null: not checked yet), failed checks in a row, and when */
   private readonly routes = new Map<number, { result: RouteResult | null; fails: number; at: number }>();
 
-  /** Forget routes no zone has asked about for two intervals (zones gone, cities frozen), so the cache stays bounded. */
+  /** Forget routes and trip modes no zone has asked about for two intervals (zones gone, cities frozen), so the caches
+   *  stay bounded. */
   private pruneRoutes(): void {
     const every = Math.max(1, Math.round(config.routeCheckEvery));
     if (this.tickCount % every !== 0) return;
+    for (const [k, e] of this.tripModes) if (this.tickCount - e.at > 2 * every) this.tripModes.delete(k);
     if (!config.routeCheck) {
       this.routes.clear();
       return;
@@ -1994,7 +1996,6 @@ export class Sim {
       t.mode = this.findTripMode(x, y, kind);
       t.at = this.tickCount;
     }
-    if (this.tickCount % every === 0) for (const [k, e] of this.tripModes) if (this.tickCount - e.at > 2 * every) this.tripModes.delete(k);
     return t.mode;
   }
 
