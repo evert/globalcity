@@ -319,6 +319,8 @@ const SHADOW_EDGE = 0.08;
 const SHADOW_ALPHA = 0.3;
 /** Cloud shadows drift with the real wind at the camera, sped up so it shows: tiles per second per m/s. */
 const DRIFT_PER_MS = 0.06;
+/** While the view holds still, the shadows (which drift slowly) are worked out again only this often, ms. */
+const SHADOW_STILL_MS = 200;
 
 /** The noise's octaves: random values on ever finer square lattices over the NOISE x NOISE field (tileable). */
 const LATTICES = (() => {
@@ -378,8 +380,15 @@ export interface SkyView {
  * From the weather at the camera.
  */
 export class WeatherOverlay {
+  /** the cloud shadows (redrawn when the view moves, else every SHADOW_STILL_MS) and, over them, what falls (every
+   *  frame) */
   private readonly canvas = document.createElement('canvas');
   private readonly g = this.canvas.getContext('2d')!;
+  private readonly rain = document.createElement('canvas');
+  private readonly rg = this.rain.getContext('2d')!;
+  /** when, and for what view, the shadows were last drawn (null: none on the canvas) */
+  private shadowsAt: { t: number; x: number; y: number; px: number } | null = null;
+  private raining = false;
   private drops: Drop[] = [];
   private running = false;
   private last = 0;
@@ -396,9 +405,11 @@ export class WeatherOverlay {
     private readonly view: SkyView,
     private readonly weather: WeatherLayer,
   ) {
-    Object.assign(this.canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', pointerEvents: 'none' });
-    this.canvas.setAttribute('aria-hidden', 'true');
-    mapCanvas.after(this.canvas);
+    for (const c of [this.canvas, this.rain]) {
+      Object.assign(c.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', pointerEvents: 'none' });
+      c.setAttribute('aria-hidden', 'true');
+    }
+    mapCanvas.after(this.canvas, this.rain);
     // start as soon as there is something to show: when the weather arrives, when the view moves (callers poke()),
     // and once a second for what changes on its own (dusk and dawn)
     weather.subscribe(() => this.check());
@@ -452,12 +463,20 @@ export class WeatherOverlay {
     const dpr = devicePixelRatio || 1,
       cw = Math.round(innerWidth * dpr),
       ch = Math.round(innerHeight * dpr);
-    if (this.canvas.width !== cw || this.canvas.height !== ch) {
-      this.canvas.width = cw;
-      this.canvas.height = ch;
+    for (const c of [this.canvas, this.rain])
+      if (c.width !== cw || c.height !== ch) {
+        c.width = cw; // (which clears it)
+        c.height = ch;
+        this.shadowsAt = null;
+        this.raining = false;
+      }
+    const rain = !!sky && sky.w.precip >= 0.15;
+    if (this.raining && !rain) this.rg.clearRect(0, 0, cw, ch);
+    this.raining = rain;
+    if (!sky?.shadows && this.shadowsAt) {
+      this.g.clearRect(0, 0, cw, ch);
+      this.shadowsAt = null;
     }
-    const g = this.g;
-    g.clearRect(0, 0, cw, ch);
     if (!sky) {
       this.running = false;
       this.drops = [];
@@ -468,12 +487,18 @@ export class WeatherOverlay {
     this.drift.x += sky.w.windU * DRIFT_PER_MS * dt;
     this.drift.y -= sky.w.windV * DRIFT_PER_MS * dt; // north is up the screen
     let t0 = perfNow();
-    if (sky.shadows) {
+    const at = this.shadowsAt,
+      px = this.view.tilePx(),
+      { x, y } = this.view.cam;
+    if (sky.shadows && (!at || at.x !== x || at.y !== y || at.px !== px || now - at.t >= SHADOW_STILL_MS)) {
+      this.g.clearRect(0, 0, cw, ch);
       this.drawShadows(sky.day, dpr, cw, ch);
+      this.shadowsAt = { t: now, x, y, px };
       perfEnd('sky.shadows', t0);
       t0 = perfNow();
     }
-    if (sky.w.precip >= 0.15) {
+    if (rain) {
+      this.rg.clearRect(0, 0, cw, ch);
       this.drawPrecipitation(sky.w, dt, dpr, cw, ch);
       perfEnd('sky.rain', t0);
     }
@@ -535,7 +560,7 @@ export class WeatherOverlay {
   }
 
   private drawPrecipitation(w: WeatherHere, dt: number, dpr: number, cw: number, ch: number): void {
-    const g = this.g;
+    const g = this.rg;
     // rain leans with the wind (a 20 m/s wind: about 30 degrees), snow drifts with it
     const slant = Math.max(-0.6, Math.min(0.6, w.windU / 20));
     // drops per screen: from a drizzle to a downpour, scaled with the screen's area

@@ -115,6 +115,9 @@ const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_P
 const MAX_CHUNK_CANVASES = 120;
 const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
+/** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
+ *  usual screen rate is smooth enough for them, and a busy city on screen is redrawn half as often. */
+const MOVING_FRAME_MS = 33;
 /** Tile animation cadence (Micropolis animates at ~5 fps). */
 export const ANIM_MS = 200;
 const FLASH_MS = 2000;
@@ -249,6 +252,9 @@ export class Renderer extends Emitter<RendererEvents> {
   private chunkCanvases = new Map<string, ChunkCanvas>();
   private frame = 0;
   private scheduled = false;
+  /** when the last frame was drawn, and the timer for the next frame of moving things (invalidateMoving) */
+  private lastRenderAt = 0;
+  private movingTimer: ReturnType<typeof setTimeout> | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
   private checker: CanvasPattern | null = null;
   private fly: { from: Camera; to: Camera; t0: number; ms: number } | null = null;
@@ -665,6 +671,18 @@ export class Renderer extends Emitter<RendererEvents> {
     else this.scheduled = false;
   }
 
+  /** Ask for the next frame of moving things: drawn no sooner than MOVING_FRAME_MS after the last frame. */
+  private invalidateMoving(): void {
+    if (this.scheduled || this.movingTimer || !this.animated) return;
+    const wait = MOVING_FRAME_MS - (performance.now() - this.lastRenderAt);
+    if (wait <= 0) this.invalidate();
+    else
+      this.movingTimer = setTimeout(() => {
+        this.movingTimer = null;
+        this.invalidate();
+      }, wait);
+  }
+
   private stepFly(now: number): void {
     const f = this.fly;
     if (!f) return;
@@ -811,6 +829,12 @@ export class Renderer extends Emitter<RendererEvents> {
   render(now = performance.now()): void {
     const t0 = perfNow();
     this.frame++;
+    this.lastRenderAt = now;
+    // (this frame draws the moving things too; they ask again for their next one)
+    if (this.movingTimer) {
+      clearTimeout(this.movingTimer);
+      this.movingTimer = null;
+    }
     this.stepFly(now);
     const g = this.ctx;
     const shake = this.quakeShake();
@@ -901,7 +925,7 @@ export class Renderer extends Emitter<RendererEvents> {
       r = this.visibleChunkRect(0);
     const more = s.frame(now, { ...v, ...r });
     s.draw(g, (tx, ty) => ({ x: this.dx(tx), y: this.dy(ty) }), this.tilePx() * this.dpr);
-    if (more && this.animated) this.invalidate();
+    if (more) this.invalidateMoving();
   }
 
   private renderFlights(g: CanvasRenderingContext2D): void {
@@ -1003,9 +1027,8 @@ export class Renderer extends Emitter<RendererEvents> {
       if (sleigh) this.drawSleigh(g, sleigh, toPx, Math.round(30 * d));
     }
     if (visible > 0) {
-      if (tile) {
-        if (this.animated) this.invalidate();
-      } else this.scheduleFlights(100);
+      if (tile) this.invalidateMoving();
+      else this.scheduleFlights(100);
     } else this.scheduleFlights(1000);
   }
 
@@ -1848,7 +1871,7 @@ export class Renderer extends Emitter<RendererEvents> {
         this.drawnPresence.push({ id: m.p.id, kind: 'dot', x: cxp, y: cyp, label });
       }
     }
-    if (this.animated && this.presence.animating(now)) this.invalidate();
+    if (this.presence.animating(now)) this.invalidateMoving();
   }
 
   // ---------- chunk canvases ----------
