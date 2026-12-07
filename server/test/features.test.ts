@@ -91,6 +91,12 @@ describe('features', () => {
     A.send({ t: 'claim', cx, cy });
     B.send({ t: 'claim', cx: cx + 1, cy });
     await waitFor(() => A.claims.get(chunkKey(cx, cy))?.ownerId === A.id && B.claims.get(chunkKey(cx + 1, cy))?.ownerId === B.id, 'claims');
+    // each hears of the other's new city, not of their own
+    await waitFor(
+      () => A.hasToast(/^info: 🏙 A new city: .*, founded by Importer-B$/) && B.hasToast(/^info: 🏙 A new city: .*, founded by Exporter-A$/),
+      'news of new cities',
+    );
+    expect(A.hasToast(/founded by Exporter-A/) || B.hasToast(/founded by Importer-B/), 'news of your own city').toBe(false);
     A.send({
       t: 'sub',
       chunks: [

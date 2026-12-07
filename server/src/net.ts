@@ -1348,6 +1348,15 @@ export class Net {
       r.cost > 0 ? `Claimed chunk ${cx},${cy} for $${r.cost}${took}` : `Welcome, Mayor! You founded your city at chunk ${cx},${cy}${took}`,
       'success',
     );
+    // a new city: news for everyone else playing, a click away
+    if (p.chunks.length === 1)
+      this.deliverToast({
+        playerId: '*',
+        except: p.id,
+        kind: 'info',
+        msg: `🏙 A new city: ${p.cityName || `${p.name}'s city`}, founded by ${p.name}`,
+        at: { x: cx * CHUNK + CHUNK / 2, y: cy * CHUNK + CHUNK / 2 },
+      });
     this.sendStatsIfChanged(client);
     log(`${p.name} claimed ${cx},${cy} (cost ${r.cost}${r.inherited ? `, ${r.inherited} zones/buildings inherited` : ''})`);
   }
