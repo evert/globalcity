@@ -109,6 +109,8 @@ export interface DisasterHooks {
   isFrozen(id: string): boolean;
   /** the real weather at a tile (heavy rain makes floods likelier), if the server has it */
   weatherAt?(x: number, y: number): { rate: number } | null;
+  /** where the disasters are kept across restarts (history.db), if anywhere */
+  log?: { recordDisaster(kind: number, at: number): void; disastersSince(since: number): { kind: number; at: number }[] };
 }
 
 /** `playerId` '*': for everyone else playing (the stricken city's mayor gets their own message). */
@@ -138,8 +140,9 @@ export class Disasters {
     private readonly elevation: Elevation,
     private readonly hooks: DisasterHooks,
   ) {
-    // survive restarts: the last strike is the latest one any city remembers
+    // survive restarts: the last strike is the latest one any city remembers, and the last day's from history.db
     for (const p of players.players.values()) this.lastStrike = Math.max(this.lastStrike, p.lastDisaster ?? 0);
+    this.past = (hooks.log?.disastersSince(Date.now() - 86_400_000) ?? []) as { kind: Disaster; at: number }[];
   }
 
   /** Disasters started since `since` (ms epoch), for the world stats; a day of them is kept. */
@@ -147,6 +150,12 @@ export class Disasters {
     return this.past.filter((e) => e.at >= since);
   }
   private past: { kind: Disaster; at: number }[] = [];
+  /** A disaster started: kept for the last day's list, and in history.db. */
+  private remember(kind: Disaster, at: number): void {
+    this.past = this.past.filter((e) => at - e.at < 86_400_000);
+    this.past.push({ kind, at });
+    this.hooks.log?.recordDisaster(kind, at);
+  }
 
   /** Take the announcements made since the last call. */
   takeToasts(): DisasterToast[] {
@@ -309,8 +318,7 @@ export class Disasters {
     run.y ||= Math.floor(at / this.world.W);
     p.lastDisaster = now;
     this.lastStrike = now;
-    this.past = this.past.filter((e) => now - e.at < 86_400_000);
-    this.past.push({ kind, at: now });
+    this.remember(kind, now);
     this.players.dirty = true;
     this.runs.push(run);
     this.version++;
@@ -355,8 +363,7 @@ export class Disasters {
     const run: Run = { id: this.nextId++, kind: Disaster.Meltdown, p, x, y, until: now + 2 * 60_000, steps: 0 };
     this.runs.push(run);
     this.version++;
-    this.past = this.past.filter((e) => now - e.at < 86_400_000);
-    this.past.push({ kind: Disaster.Meltdown, at: now });
+    this.remember(Disaster.Meltdown, now);
     const info = DISASTERS[Disaster.Meltdown];
     const where = { x, y };
     this.toasts.push({

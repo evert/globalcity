@@ -581,6 +581,7 @@ export class Sim {
       wildfire: (id, until) => this.wildfireUntil.set(id, until),
       isFrozen: (id) => this.frozen.has(id),
       weatherAt: (x, y) => this.weather?.at(x, y, this.world.W, this.world.H) ?? null,
+      ...(this.history ? { log: this.history } : {}),
     });
     this.seedFireChunks();
     // Saved chunks may hold traffic tiles from before the restart; density starts at 0, so redraw them plain.

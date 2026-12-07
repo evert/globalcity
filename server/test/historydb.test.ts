@@ -156,4 +156,20 @@ describe('history.db', () => {
     db.close();
     fs.rmSync(dir, { recursive: true });
   });
+
+  it('keeps disasters across a restart, for 30 days', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-history-'));
+    const file = path.join(dir, 'history.db');
+    const day = 86_400_000,
+      now = Date.now();
+    const h = new History(file);
+    h.recordDisaster(2, now - 40 * day);
+    h.recordDisaster(0, now - 2 * day); // drops the one 40 days old
+    h.recordDisaster(6, now - 1000);
+    // the server restarts: a new History on the same file
+    const again = new History(file);
+    expect(again.disastersSince(now - day)).toEqual([{ kind: 6, at: now - 1000 }]);
+    expect(again.disastersSince(now - 50 * day).map((d) => d.kind)).toEqual([0, 6]);
+    fs.rmSync(dir, { recursive: true });
+  });
 });

@@ -8,6 +8,8 @@
 //   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
 //               each, added as lines are) and the funds at the year's end. The years a save's state.json still
 //               holds (budgetHistory, from before this) are carried over at boot (importBudgets).
+//   disaster    a row per disaster as it starts (real time, ms epoch, and its kind), for the world stats' last day;
+//               rows older than DISASTER_KEEP_MS are dropped
 //
 // A city's series and the world's CO2 are read bucketed (bucketQuery): at most n points however long the history, each
 // the average of an equal stretch of time, so an answer stays small as the server runs for months.
@@ -69,6 +71,8 @@ const MAX_POINTS = 10_000;
 type Bucketed = (args: SQLInputValue[], n: number, since?: number) => Record<string, number>[];
 /** (since: every month) */
 const ALWAYS = -1e9;
+/** How long disasters are kept in history.db (real time). */
+const DISASTER_KEEP_MS = 30 * 86_400_000;
 
 export class History {
   private readonly db: DatabaseSync;
@@ -83,6 +87,9 @@ export class History {
   private readonly topStmt: StatementSync;
   private readonly insertYear: StatementSync;
   private readonly selectYears: StatementSync;
+  private readonly insertDisaster: StatementSync;
+  private readonly pruneDisasters: StatementSync;
+  private readonly selectDisasters: StatementSync;
 
   constructor(file: string) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -127,6 +134,21 @@ export class History {
     const names = LINES.map((k) => `"${k}"`).join(', ');
     this.insertYear = this.db.prepare(`INSERT OR IGNORE INTO city_year (mayor, year, funds, ${names}) VALUES (?, ?, ?, ${LINES.map(() => '?').join(', ')})`);
     this.selectYears = this.db.prepare(`SELECT year, funds, ${names} FROM city_year WHERE mayor = ? ORDER BY year`);
+    this.db.exec('CREATE TABLE IF NOT EXISTS disaster (at INTEGER NOT NULL, kind INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS disaster_at ON disaster (at)');
+    this.insertDisaster = this.db.prepare('INSERT INTO disaster (at, kind) VALUES (?, ?)');
+    this.pruneDisasters = this.db.prepare('DELETE FROM disaster WHERE at < ?');
+    this.selectDisasters = this.db.prepare('SELECT at, kind FROM disaster WHERE at >= ? ORDER BY at');
+  }
+
+  /** A disaster started (`at`: ms epoch); disasters older than DISASTER_KEEP_MS go. */
+  recordDisaster(kind: number, at: number): void {
+    this.insertDisaster.run(at, kind);
+    this.pruneDisasters.run(at - DISASTER_KEEP_MS);
+  }
+
+  /** The disasters started since `since` (ms epoch), oldest first. */
+  disastersSince(since: number): { kind: number; at: number }[] {
+    return (this.selectDisasters.all(since) as { at: number; kind: number }[]).map((r) => ({ kind: r.kind, at: r.at }));
   }
 
   /** city_month's rows `where` picks, `select` (aggregates) over at most n equal stretches of time between the first
