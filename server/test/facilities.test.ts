@@ -42,7 +42,11 @@ describe('facilities', () => {
     const n = a.toasts.length;
     a.sendRaw({ t: 'devPeak', pop: 400_000 });
     await a.toastAfter(n, /Your residents now expect a park, woods or water within 6 tiles of home: 0% of homes have one/, 10_000);
-    await a.toastAfter(n, /Your residents now expect a powered school near home \(an elementary school within 16 tiles, or a university within 32\): 0% of homes have one/, 10_000);
+    await a.toastAfter(
+      n,
+      /Your residents now expect a powered school near home \(an elementary school within 16 tiles, or a university within 32\): 0% of homes have one/,
+      10_000,
+    );
     // a month a step on the test servers: the grace (12 game months) is over in a few seconds
     await waitFor(() => a.stats?.facilities?.schoolStrength === 1 && a.stats.facilities.parkStrength === 1, 'in full', 20_000);
   });

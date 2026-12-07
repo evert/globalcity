@@ -70,7 +70,19 @@ import type { TileMap } from './map.ts';
 export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density' | 'wind';
 /** 'routes' only while the server's route check is on (UI.enableRoutesView) */
 /** 'wind' only on the Earth (the real weather) */
-export const OVERLAY_MODES: readonly OverlayMode[] = ['none', 'power', 'fire', 'crime', 'facilities', 'traffic', 'routes', 'pollution', 'value', 'density', 'wind'];
+export const OVERLAY_MODES: readonly OverlayMode[] = [
+  'none',
+  'power',
+  'fire',
+  'crime',
+  'facilities',
+  'traffic',
+  'routes',
+  'pollution',
+  'value',
+  'density',
+  'wind',
+];
 
 type RGBA = [number, number, number, number];
 export interface LegendItem {
@@ -539,7 +551,8 @@ export class OverlayLayer {
     const R = CHRISTMAS_TREE_RANGE;
     for (const t of this.xmasTrees()) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) this.xmasCover.add((t.y + dy) * 65536 + (t.x + dx));
     const U = UNIVERSITY_SCHOOL_RANGE;
-    for (const u of this.universities()) for (let dy = -U; dy <= U; dy++) for (let dx = -U; dx <= U; dx++) this.uniSchoolCover.add((u.y + dy) * 65536 + (u.x + dx));
+    for (const u of this.universities())
+      for (let dy = -U; dy <= U; dy++) for (let dx = -U; dx <= U; dx++) this.uniSchoolCover.add((u.y + dy) * 65536 + (u.x + dx));
     for (const [key, tiles] of this.map.chunks) {
       let info = this.reach.get(key);
       if (!info) {

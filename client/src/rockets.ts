@@ -22,11 +22,7 @@ const CLIMB_PX = 1600,
 /** After the ascent its smoke lingers this long, its puffs popping away one by one. */
 const LINGER_MS = 30_000;
 
-export type RocketPhase =
-  | { kind: 'pad' }
-  | { kind: 'firing'; t: number }
-  | { kind: 'rising'; climb: number; t: number }
-  | { kind: 'gone'; t: number };
+export type RocketPhase = { kind: 'pad' } | { kind: 'firing'; t: number } | { kind: 'rising'; climb: number; t: number } | { kind: 'gone'; t: number };
 
 /** `?launchIn=3` on the page: every pad launches 3 minutes after the page opened (then on schedule from there), to
  *  watch one without waiting up to half an hour. Only this page's own view changes. */
@@ -36,9 +32,7 @@ const LAUNCH_AT = ((): number | null => {
 })();
 /** Pad (bx, by)'s place in the schedule: each its own, so pads don't all launch at once. */
 const padOffset = (bx: number, by: number): number =>
-  LAUNCH_AT !== null
-    ? (LAUNCH_EVERY_MS - (LAUNCH_AT % LAUNCH_EVERY_MS)) % LAUNCH_EVERY_MS
-    : ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
+  LAUNCH_AT !== null ? (LAUNCH_EVERY_MS - (LAUNCH_AT % LAUNCH_EVERY_MS)) % LAUNCH_EVERY_MS : ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
 
 /** Where pad (bx, by) is in its schedule at `now` (`t`: ms since ignition). */
 export function rocketPhase(bx: number, by: number, now: number): RocketPhase {

@@ -261,7 +261,11 @@ export class History {
     n = Math.min(n, MAX_POINTS);
     const c = this.worldCo2Cache;
     if (c?.n !== n || c.since !== since)
-      this.worldCo2Cache = { n, since, rows: this.worldCo2Query([], n, since).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic })) };
+      this.worldCo2Cache = {
+        n,
+        since,
+        rows: this.worldCo2Query([], n, since).map((r) => ({ t: r.t, coal: r.coal, industry: r.industry, traffic: r.traffic })),
+      };
     return this.worldCo2Cache!.rows;
   }
 

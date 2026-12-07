@@ -738,7 +738,10 @@ export async function runSelfTest(): Promise<void> {
   assert(q<HTMLElement>('#traffic .fill')!.style.width === '30%', 'traffic meter width');
   assert(!crimeEl.classList.contains('hidden') && crimeEl.textContent === '⚠ crime' && crimeEl.classList.contains('bad'), 'crime warning shown in red');
   net.emit('msg', { t: 'stats', stats: baseStats({ traffic: 0.1, crime: 0.2, policeStations: 2, specials: { stadium: 1, seaport: 0, airport: 1 } }) });
-  assert(trafficEl.textContent === '🚗 light traffic' && crimeEl.classList.contains('hidden'), 'light traffic, crime below where it bites hides the crime warning');
+  assert(
+    trafficEl.textContent === '🚗 light traffic' && crimeEl.classList.contains('hidden'),
+    'light traffic, crime below where it bites hides the crime warning',
+  );
   assert(!q('#specials') && !q('#rci .chip'), 'no special-building badges');
   net.emit('msg', { t: 'stats', stats: baseStats({ traffic: 0.7 }) });
   assert(trafficEl.textContent === '🚗 heavy traffic', 'heavy traffic');

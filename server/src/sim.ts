@@ -2209,7 +2209,8 @@ export class Sim {
         'facilities:schools-soon',
         `🏫 From ${SCHOOLS_FROM.toLocaleString('en-US')} people your residents will expect ${SCHOOL_TEXT}. Homes without one stop growing past medium height, and fewer people want to move in.`,
       );
-    else if (peak >= SCHOOLS_FROM) say('facilities:schools', `🏫 Your residents now expect ${SCHOOL_TEXT}: ${pct(school)} of homes have one. See 🏫 Facilities in the map views.`);
+    else if (peak >= SCHOOLS_FROM)
+      say('facilities:schools', `🏫 Your residents now expect ${SCHOOL_TEXT}: ${pct(school)} of homes have one. See 🏫 Facilities in the map views.`);
     if (!newMonth || peak < PARKS_FROM) return;
     p.facilityMonths = (p.facilityMonths ?? 0) + 1;
     if (p.facilityMonths % FACILITY_NAG_MONTHS !== 0) return;

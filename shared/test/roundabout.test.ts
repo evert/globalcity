@@ -1,6 +1,20 @@
 // Roundabouts (roundabout.ts): a ring of 8 roads round a non-road tile, with 3 or 4 exits from the middle of its sides.
 import { describe, it, expect } from 'vitest';
-import { roundaboutAt, roundaboutTile, roundaboutClass, ROUNDABOUT_BASE, ROADS, ROADS2, DIRT, HBRIDGE, HROADPOWER, BIKE_GREEN_BASE, ROADBASE, ZONEBIT, RIVER } from '../src/index.ts';
+import {
+  roundaboutAt,
+  roundaboutTile,
+  roundaboutClass,
+  ROUNDABOUT_BASE,
+  ROADS,
+  ROADS2,
+  DIRT,
+  HBRIDGE,
+  HROADPOWER,
+  BIKE_GREEN_BASE,
+  ROADBASE,
+  ZONEBIT,
+  RIVER,
+} from '../src/index.ts';
 
 const green = (id: number): number => id - ROADBASE + BIKE_GREEN_BASE;
 

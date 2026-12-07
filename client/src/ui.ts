@@ -81,7 +81,16 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
-import { FACILITY_ENOUGH, FACILITY_NAG_BELOW, PARK_REACH, UNIVERSITY_SCHOOL_RANGE, PARKS_FROM, SCHOOLS_FROM, SCHOOL_RANGE, type PlayerStats } from '@globalcity/shared';
+import {
+  FACILITY_ENOUGH,
+  FACILITY_NAG_BELOW,
+  PARK_REACH,
+  UNIVERSITY_SCHOOL_RANGE,
+  PARKS_FROM,
+  SCHOOLS_FROM,
+  SCHOOL_RANGE,
+  type PlayerStats,
+} from '@globalcity/shared';
 import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
@@ -93,7 +102,18 @@ import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
-import { populationChart, warmingChart, cityPopulationChart, cityFundsChart, powerChart, co2Chart, ratesChart, fmtMt, CO2_NAMES, type Co2Source } from './chart.ts';
+import {
+  populationChart,
+  warmingChart,
+  cityPopulationChart,
+  cityFundsChart,
+  powerChart,
+  co2Chart,
+  ratesChart,
+  fmtMt,
+  CO2_NAMES,
+  type Co2Source,
+} from './chart.ts';
 import { worldUrl, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
@@ -158,7 +178,8 @@ const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
 const POWER_TRADE_HELP = 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.';
 export const NEIGHBOUR_HELP = 'Cities next to yours, and cities your rail reaches. Rail connecting your zones to theirs boosts commerce.';
-export const POLICE_HELP = 'Police stations cover 14 tiles: homes in range bring crime down, and lots in range keep their land value. A city hall lowers crime too.';
+export const POLICE_HELP =
+  'Police stations cover 14 tiles: homes in range bring crime down, and lots in range keep their land value. A city hall lowers crime too.';
 export const TRAFFIC_HELP = 'Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.';
 
 /** Traffic word for the city's traffic, or '' when there is none: heavy once 5% of its roads are jammed, moderate
@@ -781,8 +802,7 @@ export class UI {
       park = !!f && felt(f.park, f.parkStrength);
     this.facilityText.classList.toggle('hidden', !school && !park);
     if (!f || (!school && !park)) return;
-    const part = (icon: string, share: number): HTMLElement =>
-      el('span', { class: share < FACILITY_NAG_BELOW ? 'bad' : 'warn' }, `${icon} ${pct(share)}`);
+    const part = (icon: string, share: number): HTMLElement => el('span', { class: share < FACILITY_NAG_BELOW ? 'bad' : 'warn' }, `${icon} ${pct(share)}`);
     this.facilityText.replaceChildren(
       ...(school ? [part('🏫', f.school)] : []),
       ...(school && park ? [' · '] : []),
@@ -790,7 +810,11 @@ export class UI {
       ' of homes',
     );
     const state = (strength: number, from: number): string =>
-      strength <= 0 ? `residents expect one from ${from.toLocaleString('en-US')} people` : strength >= 1 ? 'residents expect one' : `residents start to expect one (${pct(strength)})`;
+      strength <= 0
+        ? `residents expect one from ${from.toLocaleString('en-US')} people`
+        : strength >= 1
+          ? 'residents expect one'
+          : `residents start to expect one (${pct(strength)})`;
     this.facilityText.title =
       `Homes with a powered school (elementary within ${SCHOOL_RANGE} tiles, university within ${UNIVERSITY_SCHOOL_RANGE}): ${pct(f.school)} (${state(f.schoolStrength, SCHOOLS_FROM)}). ` +
       `With a park, woods or water within ${PARK_REACH}: ${pct(f.park)} (${state(f.parkStrength, PARKS_FROM)}). ` +
@@ -2204,12 +2228,7 @@ export class UI {
       tabs.append(b);
     }
     select(this.historyTab);
-    this.historyBody.replaceChildren(
-      head,
-      tabs,
-      views.history,
-      views.energy,
-    );
+    this.historyBody.replaceChildren(head, tabs, views.history, views.energy);
   }
   /** the City history dialog's tab (kept as cities are picked) */
   private historyTab: HistoryTab = 'history';

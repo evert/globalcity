@@ -356,7 +356,17 @@ export class Disasters {
       if (!this.inCity(p, xx, yy)) continue;
       const v = w.get(xx, yy),
         id = v & LOMASK;
-      if (v & ZONEBIT || isBuildingTile(v) || isHouse(v) || isWater(v) || isOverWater(v) || isOffshoreTile(v) || id === RADTILE || (id >= FIRE && id <= LASTFIRE)) continue;
+      if (
+        v & ZONEBIT ||
+        isBuildingTile(v) ||
+        isHouse(v) ||
+        isWater(v) ||
+        isOverWater(v) ||
+        isOffshoreTile(v) ||
+        id === RADTILE ||
+        (id >= FIRE && id <= LASTFIRE)
+      )
+        continue;
       w.set(xx, yy, RADTILE);
       n++;
     }
@@ -373,7 +383,14 @@ export class Disasters {
       at: where,
       big: true,
     });
-    this.toasts.push({ playerId: '*', except: p.id, kind: 'info', msg: `${info.emoji} ${info.verb} ${p.cityName || `${p.name}'s city`}.`, at: where, big: true });
+    this.toasts.push({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: `${info.emoji} ${info.verb} ${p.cityName || `${p.name}'s city`}.`,
+      at: where,
+      big: true,
+    });
   }
 
   /** Test servers: set fire to a nuclear plant of city p, so it melts down. False if the city has none. */

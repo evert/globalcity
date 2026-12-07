@@ -459,7 +459,8 @@ export class Net {
     const name = DISASTERS[kind as Disaster].name;
     let ok = false;
     // a meltdown: a nuclear plant of the city catches fire (in a random city: one with a plant)
-    const strike = (c: PlayerRecord): boolean => (kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now()));
+    const strike = (c: PlayerRecord): boolean =>
+      kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now());
     if (target) ok = strike(target);
     else {
       // a random city, preferring those where this disaster happens on Earth (any city if none can get it); a
@@ -1258,7 +1259,12 @@ export class Net {
     const t = this.players.time;
     const now = t.year + t.month / 12;
     const r3 = (v: number): number => Math.round(v * 1000) / 1000;
-    const world = (this.history?.worldCo2(WORLD_CO2_POINTS, range ? now - range : undefined) ?? []).map((m) => ({ t: m.t, coal: r3(m.coal), industry: r3(m.industry), traffic: r3(m.traffic) }));
+    const world = (this.history?.worldCo2(WORLD_CO2_POINTS, range ? now - range : undefined) ?? []).map((m) => ({
+      t: m.t,
+      coal: r3(m.coal),
+      industry: r3(m.industry),
+      traffic: r3(m.traffic),
+    }));
     const emitted = this.history?.emittedSince(now - EMISSIONS_TOP_YEARS) ?? [];
     const total = emitted.reduce((s, e) => s + e.mt, 0);
     const named = emitted.map((e) => ({ e, p: this.players.players.get(e.mayor) })).filter((x) => x.p && x.e.mt > 0);

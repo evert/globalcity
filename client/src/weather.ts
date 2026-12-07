@@ -261,7 +261,7 @@ export class WeatherLayer {
     if (OVERRIDE) return { u: OVERRIDE.windU, v: OVERRIDE.windV };
     const gd = this.ground;
     if (!gd) return null;
-    const o = (Math.min(H - 1, Math.max(0, gy)) * W + ((gx % W) + W) % W) * 4;
+    const o = (Math.min(H - 1, Math.max(0, gy)) * W + (((gx % W) + W) % W)) * 4;
     return { u: gd[o + 1] / 4 - 32, v: gd[o + 2] / 4 - 32 };
   }
 

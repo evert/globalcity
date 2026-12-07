@@ -337,7 +337,8 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
   const last = months[months.length - 1];
   root.setAttribute(
     'aria-label',
-    `${city} from ${Math.floor(t0)} to ${Math.floor(t1)}, now: ` + rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? 'not yet' : value(r.k, last[r.k]!)}`).join(', '),
+    `${city} from ${Math.floor(t0)} to ${Math.floor(t1)}, now: ` +
+      rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? 'not yet' : value(r.k, last[r.k]!)}`).join(', '),
   );
   for (let v = 0; v <= 1 + 1e-9; v += 0.5) {
     root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 0 ? 'ws-axis' : 'ws-grid-line' }));

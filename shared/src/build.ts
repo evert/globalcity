@@ -557,8 +557,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
     fixZone(world, x, y);
     return { ok: true, cost: 1 };
   }
-  const clearable =
-    isRoad(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
+  const clearable = isRoad(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
   if (!clearable) return fail("Can't bulldoze that", 'info');
   if (p.funds < 1) return fail('Not enough funds');
   world.set(x, y, DIRT);

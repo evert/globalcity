@@ -342,7 +342,7 @@ export class ShippingPlanner {
     const goal = (lx: number, ly: number): number => {
       const tx = x0 + lx,
         ty = y0 + ly;
-      const c = Math.floor(ty / CELL) * this.gw + ((Math.floor(tx / CELL) % this.gw) + this.gw) % this.gw;
+      const c = Math.floor(ty / CELL) * this.gw + (((Math.floor(tx / CELL) % this.gw) + this.gw) % this.gw);
       if (!(this.water[c] & SEA)) return 0;
       let mask = masks.get(c);
       if (mask === undefined) {
@@ -357,8 +357,7 @@ export class ShippingPlanner {
     // the water a seaport counts (its 4x4 footprint is p.x - 1 .. p.x + 2), nearest the port first
     const seeds: [number, number][] = [];
     for (let y = p.y - 1 - SEAPORT_WATER_RANGE; y <= p.y + 2 + SEAPORT_WATER_RANGE; y++)
-      for (let x = p.x - 1 - SEAPORT_WATER_RANGE; x <= p.x + 2 + SEAPORT_WATER_RANGE; x++)
-        if (this.sea(x, y)) seeds.push([x - x0, y - y0]);
+      for (let x = p.x - 1 - SEAPORT_WATER_RANGE; x <= p.x + 2 + SEAPORT_WATER_RANGE; x++) if (this.sea(x, y)) seeds.push([x - x0, y - y0]);
     seeds.sort((a, b) => Math.hypot(a[0] + x0 - p.x, a[1] + y0 - p.y) - Math.hypot(b[0] + x0 - p.x, b[1] + y0 - p.y));
     for (const [lx, ly] of seeds) {
       const i = ly * S + lx;
@@ -401,7 +400,7 @@ export class ShippingPlanner {
       }
       const ex = path[0],
         ey = path[1];
-      out = { cell: Math.floor(ey / CELL) * this.gw + ((Math.floor(ex / CELL) % this.gw) + this.gw) % this.gw, path: reverse(path) };
+      out = { cell: Math.floor(ey / CELL) * this.gw + (((Math.floor(ex / CELL) % this.gw) + this.gw) % this.gw), path: reverse(path) };
     }
     this.harbours.set(key, out);
     return out;
