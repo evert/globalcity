@@ -1,6 +1,6 @@
 // Sea routes (shipping.ts): ships keep to open water, tile by tile, even past land too thin for the coarse grid to see.
 import { describe, it, expect } from 'vitest';
-import { RIVER, VBRIDGE, BULLBIT, LOMASK, isWater, type PortInfo } from '@globalcity/shared';
+import { RIVER, VBRIDGE, VRAIL, HPOWER, BULLBIT, LOMASK, isWater, type PortInfo } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { ShippingPlanner } from '../src/shipping.ts';
 
@@ -20,13 +20,16 @@ function seaWorld(): World {
 
 /** The sea of seaWorld with its walls closed (the sea wraps round the date line: no way round them) but for a channel
  *  through the first at y 120..(120 + width - 1), and a north-south bridge across it down the middle of the wall (x 202). */
-function bridgedWorld(width: number): World {
+function bridgedWorld(width: number, under = false): World {
   const w = seaWorld();
   for (let y = 0; y < w.H; y++) for (let x = 449; x <= 451; x++) w.tiles[y * w.W + x] = 0;
   for (let y = 0; y < w.H; y++)
     for (let x = 201; x <= 203; x++) {
       const channel = y >= 120 && y < 120 + width;
-      w.tiles[y * w.W + x] = channel ? (x === 202 ? VBRIDGE | BULLBIT : RIVER) : 0;
+      // (under: a rail tunnel and a power line under the water beside the bridge, as a city lays them: x 201, 202, the
+      // bridge at 203 with open water east of it, where its raised halves go)
+      const deck = under ? 203 : 202;
+      w.tiles[y * w.W + x] = !channel ? 0 : x === deck ? VBRIDGE | BULLBIT : under ? (x === 201 ? VRAIL : HPOWER) | BULLBIT : RIVER;
     }
   return w;
 }
@@ -63,6 +66,10 @@ describe('sea routes', () => {
     expect(crossed).toBeLessThanOrEqual(124);
     // a 4-tile bridge never opens: no way through
     expect(routeAcross(bridgedWorld(4))).toBeNull();
+  });
+
+  it('pass over rail tunnels and power lines under the water (beside a drawbridge here)', () => {
+    expect(routeAcross(bridgedWorld(7, true)), 'through the drawbridge, over the tunnel and the cable').not.toBeNull();
   });
 
   it('go round land, never over it', () => {

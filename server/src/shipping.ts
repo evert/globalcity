@@ -20,6 +20,10 @@ import {
   VBRIDGE,
   BRWH,
   BRWV,
+  HPOWER,
+  VPOWER,
+  HRAIL,
+  VRAIL,
   baseIsFrozen,
   type PortInfo,
   type SeaRoute,
@@ -185,18 +189,21 @@ export class ShippingPlanner {
     return this.seaAt(y * this.worldW + x);
   }
 
-  /** Tile i is open water (not frozen), or the gap of a drawbridge (gapAt). */
+  /** Tile i is open water ships can sail (not frozen): water, what lies under it, or a drawbridge's gap (passAt). */
   private seaAt(i: number): boolean {
     const t = this.world.tiles[i] & LOMASK;
     if (t >= WATER_LOW && t <= WATER_HIGH) return !baseIsFrozen(this.world.base[i]);
-    return t >= HBRIDGE && t <= BRWV && this.gapAt(i, t); // (bridge tiles: rare, out of the hot path)
+    return t >= HBRIDGE && t <= VRAIL && this.passAt(i, t); // (the rest: rare, out of the hot path)
   }
 
-  /** Bridge tile i (id t) is where ships pass a drawbridge: the middle three tiles of a bridge that opens for them
-   *  (drawbridges.ts), open or not, over water that isn't frozen. */
-  private gapAt(i: number, t: number): boolean {
-    if ((t !== HBRIDGE && t !== VBRIDGE && t !== BRWH && t !== BRWV) || baseIsFrozen(this.world.base[i])) return false;
-    if (t === BRWH || t === BRWV) return true; // (an open drawbridge's middle)
+  /** Tile i (id t), not plain water, is still open to ships (over water that isn't frozen): a power line or a rail
+   *  tunnel under the water (the art draws them below it), or where ships pass a drawbridge, the middle three tiles of a
+   *  road bridge that opens for them (drawbridges.ts), open or not. Other bridges stand in their way. */
+  private passAt(i: number, t: number): boolean {
+    const under = t === HPOWER || t === VPOWER || t === HRAIL || t === VRAIL;
+    const bridge = t === HBRIDGE || t === VBRIDGE || t === BRWH || t === BRWV;
+    if ((!under && !bridge) || baseIsFrozen(this.world.base[i])) return false;
+    if (under || t === BRWH || t === BRWV) return true; // (BRWH/BRWV: an open drawbridge's middle)
     const x = i % this.worldW,
       y = (i - x) / this.worldW;
     const at = drawbridgeAt(this.world, x, y);
