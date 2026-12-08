@@ -1,5 +1,5 @@
 """Moon base modules (lunar missions, see the plan artifact): the modules, a solar array and the
-tunnel tiles, on see-through ground so they stand on the Moon's own regolith.
+track tiles, on see-through ground so they stand on the Moon's own regolith.
 
   moon_lander       2x2  the lander that brought the first load; stays where it came down
   moon_habitat      3x3  inflatable dome on a regolith-shielded drum, airlock to the south-west
@@ -11,10 +11,7 @@ tunnel tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_garage       3x2  rover garage: a hangar vault, a rover at its door
   moon_pad          4x4  landing pad: a sintered disc, markings, a blast berm, edge lights
   moon_solar        2x2  solar array: rows of tilted panels, as on the Earth's solar farm
-  moon_tunnel       a strip of 16 tiles 16x16, pressurised tunnel, one per set of N/E/S/W links (bit 1 N, 2 E, 4 S, 8 W)
-
-Every pressurised module has a port in the middle of each side (on a tile's centre line), so a tunnel in the next
-tile meets it: a stub of tube out of the module, a collar at the edge, its hatch shut.
+  moon_track        a strip of 16 tiles 16x16, one per set of N/E/S/W neighbours (bit 1 N, 2 E, 4 S, 8 W)
 
 Drawn by hand with the space helpers (the sprite-ai MCP has 7 tokens left and no oblique view).
 Night: windows and portholes glow steadily, red beacons take turns (two frames).
@@ -31,7 +28,7 @@ def lander():
     scorch(im, 13, 21, 11, 'lander')
     # a gold box (the descent stage) raised LEG px on four splayed legs, a white crew cabin and a dish on its deck
     LEG = 6
-    X, Y, W, D, H = 15, 3, 10, 8, 5               # the deck; the box's walls drop H, then the legs LEG more
+    X, Y, W, D, H = 16, 5, 10, 8, 5               # the deck; the box's walls drop H, then the legs LEG more
     ux, uy = X - H, Y + H                          # the underside's north-west corner (screen)
     corners = {'nw': (ux, uy), 'ne': (ux + W - 1, uy), 'sw': (ux, uy + D - 1), 'se': (ux + W - 1, uy + D - 1)}
     splay = {'nw': (-2, -1), 'ne': (2, -1), 'sw': (-2, 2), 'se': (2, 2)}
@@ -181,46 +178,42 @@ def hydroponics():
 
 def icemine():
     im = canvas(3, 3)
-    # the pit, terraced, in the north-east corner; ice glints at the bottom
-    PX, PY = 37, 10
-    for r, c in [(10, KEY_SHADE), (8, KEY_DEEP), (6, DARK), (4, BLACK)]:
-        for y in range(PY - r, PY + r + 1):
-            for x in range(PX - r - 2, PX + r + 3):
-                if ((x - PX) / (r + 2)) ** 2 + ((y - PY) / r) ** 2 <= 1: px(im, x, y, c)
-    for (x, y) in [(36, 9), (38, 11), (39, 8)]: px(im, x, y, WATER)
-    px(im, 37, 10, WHITE)
-    # the digger on the pit's west rim, its boom into the pit
-    block(im, 26, 4, 5, 3, 3, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
-    rect(im, 22, 9, 27, 10, DARK)
-    line(im, [(30, 5), (34, 3)], YELLOW); line(im, [(34, 3), (36, 7)], YELLOW)
-    rect(im, 35, 7, 37, 8, DARK)
-    # the processing plant in the middle, its hopper fed by a conveyor from the pit
-    X, Y, W, D, H = 22, 14, 18, 13, 7
-    for k in range(0, 9):
-        x, y = 33 - k // 2, 14 + k
-        px(im, x + 2, y - 2, MID); px(im, x + 3, y - 3, DARK if k % 2 else LIGHT)
+    # the pit, terraced, at the north-east; ice glints at the bottom
+    for r, c in [(15, KEY_SHADE), (12, KEY_DEEP), (9, DARK), (6, BLACK)]:
+        for y in range(12 - r, 12 + r + 1):
+            for x in range(31 - r - 3, 31 + r + 4):
+                if ((x - 31) / (r + 3)) ** 2 + ((y - 12) / r) ** 2 <= 1: px(im, x, y, c)
+    for (x, y) in [(29, 11), (32, 13), (34, 10), (30, 14)]: px(im, x, y, WATER)
+    for (x, y) in [(31, 12), (33, 12)]: px(im, x, y, WHITE)
+    # the digger on the pit's rim: an orange cab on tracks with its boom and bucket into the pit
+    block(im, 22, 20, 6, 4, 3, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
+    rect(im, 18, 26, 25, 27, DARK)
+    line(im, [(26, 21), (31, 16)], YELLOW); line(im, [(31, 16), (33, 18)], YELLOW)
+    rect(im, 32, 18, 34, 19, DARK)
+    # the conveyor from the pit to the plant, south-west
+    for k in range(0, 15):
+        x, y = 26 - k, 30 + k // 2
+        px(im, x, y, MID); px(im, x, y - 1, DARK if k % 2 else LIGHT)
+    # the processing plant: a block with a hopper, and its two tanks (water white-and-blue, oxygen white)
+    X, Y, W, D, H = 8, 32, 12, 8, 6
     block(im, X, Y, W, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 2))
     rect(im, X + 8, Y + 1, X + 10, Y + 3, BLACK)
-    wins = [south_px(X, Y, W, D, H, 1, u, 2) for u in range(3, 16, 3)]
+    wins = [south_px(X, Y, W, D, H, 1, u, 2) for u in (3, 6, 9)]
     for p in wins: px(im, *p, BLACK)
-    # the water tank (blue band) and the oxygen tank, south-east, piped to the plant
-    cylinder(im, 36, 42, 3, 5, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, BLUE, BLUE), shadow=3)
-    cylinder(im, 43, 42, 3, 5, top=WHITE, rim=LIGHT, shadow=3)
-    person(im, 6, 40)
+    o1 = cylinder(im, 30, 42, 3, 6, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, BLUE, BLUE), shadow=3)
+    o2 = cylinder(im, 39, 42, 3, 6, top=WHITE, rim=LIGHT, shadow=3)
+    line(im, [(22, 40), (27, 40)], LIGHT); line(im, [(33, 40), (36, 40)], LIGHT)
+    person(im, 4, 44)
     return im, [{p: WIN for p in wins}]
 
 
 def dish():
     im = canvas(3, 3)
-    # the receiver hut in the middle where the tunnels come in, the dish high on its mount behind it
-    X, Y, W, D, H = 21, 16, 18, 12, 6
-    block(im, X, Y, W, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 2))
-    for k in range(3): rect(im, X + 3 + k * 5, Y + 3, X + 5 + k * 5, Y + 5, LIGHT)
-    wins = [south_px(X, Y, W, D, H, 1, u, 2) for u in range(2, 17, 3)]
-    for p in wins: px(im, *p, BLACK)
-    CX, CY, RX, RY, MOUNT = 31, 10, 13, 8, 6
+    CX, CY, RX, RY, MOUNT = 26, 18, 15, 10, 7
     BX, BY = CX - MOUNT, CY + MOUNT
-    shade_poly(im, [(BX + 2, BY + 3), (BX + 16, BY - 2), (BX + 24, BY + 3), (BX + 18, BY + 8), (BX + 5, BY + 8)])
+    shade_poly(im, [(BX + 2, BY + 3), (BX + 18, BY - 2), (BX + 28, BY + 3), (BX + 22, BY + 9), (BX + 5, BY + 9)])
+    rect(im, BX - 4, BY - 1, BX + 4, BY + 3, LIGHT)
+    line(im, [(BX - 4, BY + 3), (BX + 4, BY + 3)], DARK)
     for (a, b) in [((BX - 3, BY + 1), (CX - 3, CY + 2)), ((BX + 3, BY + 1), (CX + 3, CY + 2)), ((BX - 1, BY - 2), (CX - 1, CY - 2))]:
         line(im, [a, b], DARK)
     for y in range(CY - RY, CY + RY + 1):
@@ -236,11 +229,17 @@ def dish():
         for a in range(0, 360, 7):
             t = math.radians(a)
             px(im, CX + round(RX * k * math.cos(t)), CY + round(RY * k * math.sin(t)), MID)
-    F = (CX + 5, CY - 5)
+    F = (CX + 6, CY - 6)
     for (x, y) in [(CX - RX + 3, CY + 2), (CX + RX - 3, CY + 2), (CX, CY + RY - 1)]:
         line(im, [(x, y), F], DARK)
     rect(im, F[0] - 1, F[1] - 1, F[0] + 1, F[1] + 1, BLACK)
     beacon = (F[0] + 1, F[1] - 2); px(im, *beacon, RED)
+    # the receiver hut, south-east, and a cable trench
+    X, Y, W, D, H = 34, 36, 8, 5, 4
+    block(im, X, Y, W, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 2))
+    wins = [south_px(X, Y, W, D, H, 1, u, 1) for u in (2, 5)]
+    for p in wins: px(im, *p, BLACK)
+    bootprints(im, [(BX + 2, BY + 5), (28, 42), (31, 44)], 'dish')
     return im, [{**{p: WIN for p in wins}, beacon: BEAC}, {p: WIN for p in wins}]
 
 
@@ -316,11 +315,36 @@ def solar():
     return im, None
 
 
-def save_tunnels():
-    out = finish(tunnel_tiles())
-    out.save(os.path.join(HERE, 'moon_tunnel.png'))
-    out.resize((out.width * 4, out.height * 4), Image.NEAREST).save(os.path.join(HERE, 'moon_tunnel@4x.png'))
-    out.save(os.path.join(MOON_BUILDINGS, 'moon_tunnel.png'))
+def track_tiles():
+    """16 tiles side by side: flattened regolith with two wheel ruts, joining the neighbours in the mask's bits
+    (1 N, 2 E, 4 S, 8 W). A tile with no neighbours is a short pad of track."""
+    strip = Image.new('RGB', (16 * 16, 16), KEY)
+    for m in range(16):
+        ox = m * 16
+        def band(x0, y0, x1, y1):
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    if rnd(ox + x, y, 'trk') % 5 < 2: strip.putpixel((ox + x, y), KEY_SHADE)
+        def ruts(horizontal, a, b):
+            for k in range(a, b + 1):
+                for off in (5, 10):
+                    p = (ox + k, off) if horizontal else (ox + off, k)
+                    strip.putpixel(p, KEY_DEEP if rnd(p[0], p[1], 'rut') % 4 else KEY_SHADE)
+        band(4, 4, 11, 11)
+        if m & 1: band(4, 0, 11, 3)
+        if m & 4: band(4, 12, 11, 15)
+        if m & 8: band(0, 4, 3, 11)
+        if m & 2: band(12, 4, 15, 11)
+        if m & 1: ruts(False, 0, 10)
+        if m & 4: ruts(False, 5, 15)
+        if m & 8: ruts(True, 0, 10)
+        if m & 2: ruts(True, 5, 15)
+        if m == 0 or m in (1, 4, 5): ruts(False, 4, 11)
+        if m in (2, 8, 10): ruts(True, 4, 11)
+    out = finish(strip)
+    out.save(os.path.join(HERE, 'moon_track.png'))
+    out.resize((out.width * 4, out.height * 4), Image.NEAREST).save(os.path.join(HERE, 'moon_track@4x.png'))
+    out.save(os.path.join(MOON_BUILDINGS, 'moon_track.png'))
     return out
 
 
@@ -336,17 +360,13 @@ SPECS = [
     ('pad', 4, 4, 'Landing pad', 'A sintered disc with a ring and cross, edge lights and a blast berm round the north-east.', pad),
     ('solar', 2, 2, 'Solar array', 'Four rows of tilted panels, like the solar farm on Earth.', solar),
 ]
-# the pressurised modules get a port on every side (the landing pad and the solar arrays are out in the open, and
-# the lander is a spacecraft, not a module)
-PORTED = {'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'dish', 'garage'}
 
 if __name__ == '__main__':
     made = {}
     for slug, w, h, title, idea, fn in SPECS:
         im, night = fn()
-        if slug in PORTED: ports(im, w, h)
         made[slug] = (save_moon(im, slug, w, h, title, idea, night), w, h)
-    track = save_tunnels()
+    track = track_tiles()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
     order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'dish', 'garage', 'pad', 'solar']
@@ -364,4 +384,4 @@ if __name__ == '__main__':
     # the track tiles along the bottom
     for m in range(16): sheet.alpha_composite(track.crop((m * 16, 0, m * 16 + 16, 16)), (8 + m * 18, sheet.height - 24))
     sheet.convert('RGB').resize((sheet.width * 3, sheet.height * 3), Image.NEAREST).save(os.path.join(HERE, 'sheet@3x.png'))
-    print('wrote', len(made), 'modules, moon_tunnel.png and sheet@3x.png')
+    print('wrote', len(made), 'modules, moon_track.png and sheet@3x.png')

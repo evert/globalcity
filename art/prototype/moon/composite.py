@@ -43,39 +43,28 @@ def night_of(name):
     return Image.open(path).convert('RGBA') if os.path.exists(path) else None
 
 
-# the layout, in tiles (top-left of each footprint); tunnels join the modules' ports
-BASE = [('moon_pad', 1, 1), ('moon_dish', 21, 2), ('moon_habitat', 8, 5), ('moon_control', 12, 5), ('moon_lab', 16, 5),
-        ('moon_hydroponics', 7, 10), ('moon_lander', 12, 10), ('moon_garage', 15, 10), ('moon_icemine', 20, 10),
-        ('moon_solar', 2, 8), ('moon_solar', 4, 8), ('moon_solar', 2, 10), ('moon_solar', 4, 10), ('moon_solar', 2, 12),
-        ('moon_solar', 4, 12)]
-TUNNEL = {(11, 6), (15, 6), (9, 8), (9, 9), (8, 9), (11, 10), (14, 10), (12, 9), (11, 9), (11, 11), (11, 12), (12, 12), (13, 12), (14, 12), (14, 11), (18, 10), (19, 10), (19, 11),
-          (19, 6), (20, 6), (20, 5), (20, 4), (7, 6), (13, 9), (13, 8), (8, 12)}
-PORTED = {'moon_habitat', 'moon_control', 'moon_lab', 'moon_hydroponics', 'moon_icemine', 'moon_dish', 'moon_garage'}
-PORTS = {}                                     # (tile) -> the side it faces, for every port tile
-for (n, x, y) in BASE:
-    if n not in PORTED: continue
-    w, hh = load(n).width // T, load(n).height // T
-    cx, cy = x + (w - 1) // 2, y + (hh - 1) // 2
-    PORTS[(cx, y - 1)] = 4; PORTS[(x + w, cy)] = 8; PORTS[(cx, y + hh)] = 1; PORTS[(x - 1, cy)] = 2
-# the bit towards a neighbour if it's a tunnel, or a port facing this way
-def link(a, b, bit):
-    return bit if b in TUNNEL or PORTS.get(a) == bit else 0
+# the layout, in tiles (top-left of each footprint)
+BASE = [('moon_pad', 1, 1), ('moon_dish', 20, 1), ('moon_habitat', 9, 6), ('moon_control', 13, 6), ('moon_lab', 17, 6),
+        ('moon_hydroponics', 8, 11), ('moon_lander', 13, 11), ('moon_garage', 16, 11), ('moon_icemine', 21, 12),
+        ('moon_solar', 3, 8), ('moon_solar', 5, 8), ('moon_solar', 3, 10), ('moon_solar', 5, 10),
+        ('moon_solar', 3, 12), ('moon_solar', 5, 12)]
+TRACK = set()
+for x in range(5, 21): TRACK.add((x, 9))           # the main street, between the modules
+for y in range(5, 14): TRACK.add((7, y))
+for y in range(9, 12): TRACK.add((12, y)); TRACK.add((16, y))
+for x in range(20, 24): TRACK.add((x, 11))
+for y in range(4, 9): TRACK.add((20, y))
+for x in range(5, 8): TRACK.add((x, 5))
+TRACK -= {(x + dx, y + dy) for (n, x, y) in BASE for dx in range(4) for dy in range(4)
+          if dx < load(n).width // T and dy < load(n).height // T}
 
-track = load('moon_tunnel')
+track = load('moon_track')
 scene = regolith()
-tiles = []
-for (x, y) in TUNNEL:
-    m = link((x, y), (x, y - 1), 1) | link((x, y), (x + 1, y), 2) | link((x, y), (x, y + 1), 4) | link((x, y), (x - 1, y), 8)
-    tiles.append((y, -x, ('tunnel', m, x, y)))
-for (n, x, y) in BASE:
-    tiles.append((y, -x, ('b', n, x, y)))
-for _, _, t in sorted(tiles):
-    if t[0] == 'tunnel':
-        _, m, x, y = t
-        scene.alpha_composite(track.crop((m * T, 0, m * T + T, T)), (x * T, y * T))
-    else:
-        _, n, x, y = t
-        scene.alpha_composite(load(n), (x * T, y * T))
+for (x, y) in sorted(TRACK):
+    m = ((x, y - 1) in TRACK) * 1 | ((x + 1, y) in TRACK) * 2 | ((x, y + 1) in TRACK) * 4 | ((x - 1, y) in TRACK) * 8
+    scene.alpha_composite(track.crop((m * T, 0, m * T + T, T)), (x * T, y * T))
+for (n, x, y) in sorted(BASE, key=lambda b: (b[2], -b[1])):
+    scene.alpha_composite(load(n), (x * T, y * T))
 scene.convert('RGB').resize((scene.width * 2, scene.height * 2), Image.NEAREST).save(os.path.join(HERE, 'composite@2x.png'))
 
 # night: everything dimmed to a third, then the lights
