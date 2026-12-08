@@ -22,6 +22,9 @@ import {
   brightestNear,
   describeSpectrum,
   raDecOf,
+  missionFlight,
+  PHASE_NAMES,
+  type MissionInfo,
   type PlanetPlace,
   type PlanetId,
   type WorldId,
@@ -43,7 +46,8 @@ const HANDOVER_RADIUS = 2.2;
  *  screen (zooming out moves it back, so more of the sky shows round the globe). */
 const SKY_FOV = (40 * Math.PI) / 180;
 /** The other world, in radii of this one: how far away, and how big (the Moon from the Earth; the Earth from the Moon). */
-const MOON_FROM_EARTH = { dist: 384_400 / 6371, r: 1737.4 / 6371 };
+const MOON_KM = 384_400;
+const MOON_FROM_EARTH = { dist: MOON_KM / 6371, r: 1737.4 / 6371 };
 const EARTH_FROM_MOON = { dist: 384_400 / 1737.4, r: 6371 / 1737.4 };
 /** The sun's apparent radius (radians): from the Earth or the Moon, or from Mars. */
 const SUN_RADIUS = ((ON_MARS ? 1 / 1.524 : 1) * 0.2666 * Math.PI) / 180; // (from Mars, half again as far: smaller)
@@ -182,6 +186,8 @@ export interface GlobeHost {
   cssSize(): { w: number; h: number };
   /** the worlds the server has (only those can be gone to from the sky) */
   worlds(): readonly WorldId[];
+  /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
+  missions?(): { list: readonly MissionInfo[]; offset: number };
 }
 
 export class GlobeView {
@@ -608,6 +614,24 @@ export class GlobeView {
         y = h / 2 - (f * uy) / -uz;
       return x < -50 || y < -50 || x > w + 50 || y > h + 50 ? null : { x, y, dist };
     };
+    /** For something at view position `p` that is off the screen (or behind the camera): where on the screen's edge it
+     *  lies the way to it, and that way (radians, screen y down); null when it is on the screen (shown, or hidden). */
+    const edge = (p: readonly number[]): { x: number; y: number; angle: number } | null => {
+      const rz = p[2] - cam;
+      let dx = p[0],
+        dy = -p[1];
+      if (rz < 0) {
+        const x = (f * p[0]) / -rz,
+          y = (-f * p[1]) / -rz;
+        if (Math.abs(x) < w / 2 && Math.abs(y) < h / 2) return null;
+        dx = x;
+        dy = y;
+      }
+      if (!dx && !dy) return null;
+      const m = 28,
+        s = Math.min((w / 2 - m) / Math.abs(dx || 1e-9), (h / 2 - m) / Math.abs(dy || 1e-9));
+      return { x: w / 2 + dx * s, y: h / 2 + dy * s, angle: Math.atan2(dy, dx) };
+    };
     // Far away (the stars, the planets, the sun) only the direction counts: from the camera, one pointing away from us
     // (uz < 0) is behind the globe when it is within the globe's angular radius of straight back.
     const hidden2 = 1 - 1 / (cam * cam);
@@ -755,7 +779,88 @@ export class GlobeView {
       g.drawImage(this.bodyCanvas, x, y);
       this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
     }
+    // the landers on their way to the Moon, where they are now on the line between the two worlds
+    if (other) this.drawLanders(g, dpr, place, edge, bodyV, bp);
     this.placeCard(g, dpr, w, h);
+  }
+
+  /**
+   * The landers flying to the Moon (lunar.ts): each a bright dot with its city's name, as far out as it really is (the
+   * flight's distance from the Earth, along the line to the Moon), and a faint line on to the Moon. `place` puts a view
+   * position (this world's radii) on screen, `edge` the screen's edge the way to one off it (a lander out of sight gets
+   * a pointer there); `bodyV` is the other world's direction, `bp` where it shows.
+   */
+  private drawLanders(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    place: (p: readonly number[]) => { x: number; y: number; dist: number } | null,
+    edge: (p: readonly number[]) => { x: number; y: number; angle: number } | null,
+    bodyV: readonly number[],
+    bp: { x: number; y: number } | null,
+  ): void {
+    const ms = this.host.missions?.();
+    if (!ms?.list.length) return;
+    const R = ON_MOON ? 1737.4 : 6371;
+    g.save();
+    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    g.textBaseline = 'middle';
+    for (const m of ms.list) {
+      const fl = missionFlight(m, Date.now() + ms.offset);
+      if (fl.phase === 'landed') continue;
+      const km = ON_MOON ? Math.max(1800, MOON_KM - fl.km) : fl.km;
+      const at = bodyV.map((v) => (v * km) / R);
+      const label = `🚀 ${m.cityName} · ${PHASE_NAMES[fl.phase]}`;
+      const lp = place(at);
+      if (!lp) {
+        // out of sight: an arrow on the screen's edge, pointing the way to it
+        const e = edge(at);
+        if (!e) continue;
+        const ex = e.x * dpr,
+          ey = e.y * dpr;
+        g.fillStyle = '#ffe2a8';
+        g.beginPath();
+        g.moveTo(ex + Math.cos(e.angle) * 9 * dpr, ey + Math.sin(e.angle) * 9 * dpr);
+        g.lineTo(ex + Math.cos(e.angle + 2.5) * 7 * dpr, ey + Math.sin(e.angle + 2.5) * 7 * dpr);
+        g.lineTo(ex + Math.cos(e.angle - 2.5) * 7 * dpr, ey + Math.sin(e.angle - 2.5) * 7 * dpr);
+        g.fill();
+        const tw = g.measureText(label).width;
+        // (the label inside the screen, beside the arrow)
+        const lx = Math.min(Math.max(ex - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
+          ly = Math.min(Math.max(ey - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr);
+        g.fillStyle = 'rgba(3,4,10,0.7)';
+        g.fillRect(lx - 4 * dpr, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
+        g.fillStyle = '#ffe2a8';
+        g.fillText(label, lx, ly);
+        continue;
+      }
+      const x = lp.x * dpr,
+        y = lp.y * dpr;
+      if (bp && fl.phase === 'coast') {
+        g.strokeStyle = 'rgba(255,200,120,0.35)';
+        g.lineWidth = dpr;
+        g.setLineDash([3 * dpr, 4 * dpr]);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(bp.x * dpr, bp.y * dpr);
+        g.stroke();
+        g.setLineDash([]);
+      }
+      const blink = 0.6 + 0.4 * Math.sin(Date.now() / 300);
+      g.fillStyle = `rgba(255,190,90,${(0.35 * blink).toFixed(2)})`;
+      g.beginPath();
+      g.arc(x, y, 6 * dpr, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ffe2a8';
+      g.beginPath();
+      g.arc(x, y, 2.5 * dpr, 0, Math.PI * 2);
+      g.fill();
+      const tw = g.measureText(label).width;
+      g.fillStyle = 'rgba(3,4,10,0.7)';
+      g.fillRect(x + 8 * dpr, y - 8 * dpr, tw + 8 * dpr, 16 * dpr);
+      g.fillStyle = '#ffe2a8';
+      g.fillText(label, x + 12 * dpr, y);
+    }
+    g.restore();
   }
 
   /**

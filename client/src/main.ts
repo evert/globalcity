@@ -1,6 +1,7 @@
 // Bootstrap: load assets, wire net <-> state <-> map <-> renderer <-> ui <-> input.
 import type { ChunkFrame, ServerMsg } from '@globalcity/shared';
-import { chunkKey, configureWorld, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { chunkKey, configureWorld, CHUNK, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { setMissionLaunches } from './rockets.ts';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
@@ -127,6 +128,7 @@ async function boot(): Promise<void> {
       },
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       worlds: () => state.worlds,
+      missions: () => ({ list: state.missions, offset: state.serverOffset }),
     },
     renderer.weather,
   );
@@ -148,6 +150,21 @@ async function boot(): Promise<void> {
       }
     });
   }
+  // the landers on their way to the Moon (lunar.ts): their dots on the globe move (a redraw a second while any fly),
+  // and the rocket on the launching city's spaceport lifts off when the mission does
+  // (looked up as the pad is drawn: the pads and claims may come after the missions)
+  setMissionLaunches((bx, by) => {
+    if (!state.missions.length) return [];
+    const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
+    return state.missions.filter((m) => m.ownerId === owner).map((m) => m.launchAt - state.serverOffset);
+  });
+  state.on('moon', () => {
+    renderer.invalidate();
+    globe.invalidate();
+  });
+  setInterval(() => {
+    if (globe.isShown && state.missions.length) globe.invalidate();
+  }, 1000);
   // a visitor without a city starts on the globe, turning slowly, facing their own part of the world (by their
   // timezone); a link to a place opens the flat map there instead
   let globeDecided = linked || !globe.supported;

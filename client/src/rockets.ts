@@ -34,10 +34,22 @@ const LAUNCH_AT = ((): number | null => {
 const padOffset = (bx: number, by: number): number =>
   LAUNCH_AT !== null ? (LAUNCH_EVERY_MS - (LAUNCH_AT % LAUNCH_EVERY_MS)) % LAUNCH_EVERY_MS : ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
 
-/** Where pad (bx, by) is in its schedule at `now` (`t`: ms since ignition). */
+/** Real launches (lunar.ts: a lander to the Moon) from pad (bx, by): when each lifted off (ms, this page's clock). */
+let missionLaunches: (bx: number, by: number) => readonly number[] = () => [];
+/** Where the real launches come from (main.ts: the missions on their way, by the city that owns the pad). */
+export function setMissionLaunches(of: (bx: number, by: number) => readonly number[]): void {
+  missionLaunches = of;
+}
+/** ms since pad (bx, by)'s real launch at `now`, while it is still lifting off or its pad stands empty; else null. */
+function missionT(bx: number, by: number, now: number): number | null {
+  for (const at of missionLaunches(bx, by)) if (now >= at && now - at < IGNITE_MS + ASCENT_MS + EMPTY_MS) return now - at;
+  return null;
+}
+
+/** Where pad (bx, by) is in its schedule at `now` (`t`: ms since ignition); a real launch goes first. */
 export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
   const offset = padOffset(bx, by);
-  const t = (now + offset) % LAUNCH_EVERY_MS;
+  const t = missionT(bx, by, now) ?? (now + offset) % LAUNCH_EVERY_MS;
   if (t < IGNITE_MS) return { kind: 'firing', t };
   if (t < IGNITE_MS + ASCENT_MS) {
     const f = (t - IGNITE_MS) / ASCENT_MS;
@@ -53,6 +65,7 @@ export function rocketRedrawIn(bx: number, by: number, now: number): number {
   const p = rocketPhase(bx, by, now);
   if (p.kind === 'firing' || p.kind === 'rising') return 40;
   if (p.kind === 'gone' && p.t < IGNITE_MS + ASCENT_MS + LINGER_MS) return 80;
+  if (missionT(bx, by, now) !== null) return IGNITE_MS + ASCENT_MS + EMPTY_MS - missionT(bx, by, now)! + 5;
   const offset = padOffset(bx, by);
   const t = (now + offset) % LAUNCH_EVERY_MS;
   const next = p.kind === 'gone' ? IGNITE_MS + ASCENT_MS + EMPTY_MS : LAUNCH_EVERY_MS;
