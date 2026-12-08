@@ -215,3 +215,108 @@ def small_dish(im, cx, cy, rx, ry, stand=4, face=WHITE, rim=LIGHT):
             if dx * dx + dy * dy > 1: continue
             px(im, x, y, rim if dx * dx + dy * dy > 0.6 else face if dx + dy > -0.3 else LIGHT)
     px(im, cx + 1, cy - 1, DARK)
+
+
+# ---- pressurised tunnels: low white tubes along the tile centre lines, ports where they meet a module
+TUBE_R = 3
+TUBE = (WHITE, LIGHT, MID, DARK)          # lit (facing north-west), top, flank, shade (facing south-east)
+COLLAR = (LIGHT, MID, DARK, BLACK)
+
+
+def tubes(im, parts, only_ground=False, shadow=True):
+    """Draw a set of tube parts as one solid: ('h', x0, x1, y, r, mat) runs east-west along y, ('v', y0, y1, x, r,
+    mat) north-south along x, ('o', cx, cy, r, mat) a round hub. Each is a half-cylinder (a dome for a hub) on the
+    ground; where they meet the higher surface wins, so junctions join smoothly. Drawn as a height field, each
+    ground point a column rising up-right, north to south and east to west so nearer columns cover farther ones.
+    only_ground: paint only over bare ground (a stub that runs in behind a module is hidden by it)."""
+    Hm, Mm = {}, {}
+    def put(x, y, z, mat):
+        if z > Hm.get((x, y), 0): Hm[(x, y)], Mm[(x, y)] = z, mat
+    for p in parts:
+        if p[0] == 'h':
+            _, x0, x1, y, r, mat = p
+            for x in range(min(x0, x1), max(x0, x1) + 1):
+                for dy in range(-r, r + 1): put(x, y + dy, math.sqrt(max(0, r * r + 0.5 - dy * dy)), mat)
+        elif p[0] == 'v':
+            _, y0, y1, x, r, mat = p
+            for y in range(min(y0, y1), max(y0, y1) + 1):
+                for dx in range(-r, r + 1): put(x + dx, y, math.sqrt(max(0, r * r + 0.5 - dx * dx)), mat)
+        else:
+            _, cx, cy, r, mat = p
+            for y in range(cy - r, cy + r + 1):
+                for x in range(cx - r, cx + r + 1):
+                    d2 = (x - cx) ** 2 + (y - cy) ** 2
+                    if d2 <= r * r + 0.5: put(x, y, math.sqrt(r * r + 0.5 - d2), mat)
+    ground = (KEY, KEY_SHADE, KEY_DEEP)
+    inside = lambda x, y: 0 <= x < im.width and 0 <= y < im.height
+    if shadow:
+        for (x, y), z in Hm.items():
+            sx, sy = x + 2, y + 1
+            if inside(sx, sy) and (sx, sy) not in Hm and im.getpixel((sx, sy)) == KEY: im.putpixel((sx, sy), KEY_SHADE)
+    z_at = lambda x, y: Hm.get((x, y), 0)
+    for (x, y) in sorted(Hm, key=lambda p: (p[1], -p[0])):
+        z = Hm[(x, y)]
+        nx, ny = (z_at(x + 1, y) - z_at(x - 1, y)) / 2, (z_at(x, y + 1) - z_at(x, y - 1)) / 2   # uphill
+        v = nx * 0.55 + ny * 0.45                    # uphill to the east / south = the surface faces west / north: lit
+        pal = Mm[(x, y)]
+        c = pal[0] if v > 0.45 else pal[1] if v > -0.25 else pal[2] if v > -0.7 else pal[3]
+        for t in range(0, round(z) + 1):
+            X, Y = x + t, y - t
+            if not inside(X, Y): continue
+            if only_ground and im.getpixel((X, Y)) not in ground: continue
+            im.putpixel((X, Y), c)
+
+
+def ports_of(w, h):
+    """Where a w x h module's ports are: the middle of each side, on a tile's centre line (so a tunnel in the next
+    tile lines up with it), as (side, x, y) at the footprint's edge."""
+    cx, cy = ((w - 1) // 2) * 16 + 8, ((h - 1) // 2) * 16 + 8
+    return [('n', cx, 0), ('e', w * 16 - 1, cy), ('s', cx, h * 16 - 1), ('w', 0, cy)]
+
+
+def ports(im, w, h, reach=None):
+    """Four tube stubs from the module out to its ports, each ending in a collar (a darker, fatter ring) at the
+    edge, its hatch shut. Drawn after the module and only over bare ground, so a stub seems to come out of the
+    module's wall. reach: how far in from the edge each stub runs (default to the footprint's middle)."""
+    W, H = w * 16, h * 16
+    ground = (KEY, KEY_SHADE, KEY_DEEP)
+    def first_hit(side, x, y):
+        # walk in from the edge along the centre line (and a pixel either side) to the module's first pixel
+        dx, dy = {'n': (0, 1), 's': (0, -1), 'w': (1, 0), 'e': (-1, 0)}[side]
+        half = (H if side in 'ns' else W) // 2
+        for k in range(0, half):
+            for o in (-1, 0, 1):
+                X, Y = x + dx * k + (o if dy else 0), y + dy * k + (o if dx else 0)
+                if im.getpixel((X, Y)) not in ground: return min(half, k + 3)
+        return half
+    parts = []
+    for side, x, y in ports_of(w, h):
+        L = (reach or {}).get(side) or first_hit(side, x, y)
+        if side == 'n': parts += [('v', 0, L, x, TUBE_R, TUBE), ('v', 0, 1, x, TUBE_R + 1, COLLAR)]
+        if side == 's': parts += [('v', H - 1 - L, H - 1, x, TUBE_R, TUBE), ('v', H - 2, H - 1, x, TUBE_R + 1, COLLAR)]
+        if side == 'w': parts += [('h', 0, L, y, TUBE_R, TUBE), ('h', 0, 1, y, TUBE_R + 1, COLLAR)]
+        if side == 'e': parts += [('h', W - 1 - L, W - 1, y, TUBE_R, TUBE), ('h', W - 2, W - 1, y, TUBE_R + 1, COLLAR)]
+    tubes(im, parts, only_ground=True)
+    # the hatches in the two end faces we can see (south and west): a dark door with a yellow rim
+    for side, x, y in ports_of(w, h):
+        if side == 's':
+            px(im, x, H - 2, DARK); px(im, x + 1, H - 3, DARK); px(im, x - 1, H - 1, YELLOW)
+        if side == 'w':
+            px(im, 0, y, DARK); px(im, 1, y - 1, DARK); px(im, 0, y + 2, YELLOW)
+
+
+def tunnel_tiles():
+    """16 tiles 16x16 side by side, one per set of connected neighbours (bit 1 N, 2 E, 4 S, 8 W): a tube along
+    each connected arm from the tile's middle to its edge, a round hub where they meet (and alone, a hub)."""
+    strip = Image.new('RGB', (16 * 16, 16), KEY)
+    for m in range(16):
+        tile = Image.new('RGB', (16, 16), KEY)
+        parts = [('o', 8, 8, TUBE_R + (1 if bin(m).count('1') != 2 or m in (0,) else 0), TUBE)]
+        if m in (5, 10): parts = []                               # straight runs need no hub
+        if m & 1: parts.append(('v', 0, 8, 8, TUBE_R, TUBE))
+        if m & 4: parts.append(('v', 8, 15, 8, TUBE_R, TUBE))
+        if m & 8: parts.append(('h', 0, 8, 8, TUBE_R, TUBE))
+        if m & 2: parts.append(('h', 8, 15, 8, TUBE_R, TUBE))
+        tubes(tile, parts)
+        strip.paste(tile, (m * 16, 0))
+    return strip

@@ -62,39 +62,18 @@
     "game": "/assets/buildings/moon_pad.png",
     "idea": "A sintered disc with a ring and cross, edge lights and a blast berm round the north-east."
   },
-  "moon_solar1": {
-    "name": "Solar array",
-    "w": 2,
-    "h": 2,
-    "game": "/assets/buildings/moon_solar1.png",
-    "idea": "Two tracking wings on a mast."
-  },
-  "moon_solar2": {
-    "name": "Solar array",
-    "w": 2,
-    "h": 2,
-    "game": "/assets/buildings/moon_solar2.png",
-    "idea": "Three rows of low panels."
-  },
-  "moon_solar3": {
-    "name": "Solar array",
-    "w": 2,
-    "h": 2,
-    "game": "/assets/buildings/moon_solar3.png",
-    "idea": "A tall tower with a long panel blanket."
-  },
-  "moon_solar4": {
-    "name": "Solar array",
-    "w": 2,
-    "h": 2,
-    "game": "/assets/buildings/moon_solar4.png",
-    "idea": "A round fan on a low stand."
-  },
   "moonrockmuseum": {
     "name": "Moon rock museum",
     "w": 4,
     "h": 4,
     "game": "/assets/buildings/moonrockmuseum.png",
     "idea": "Moon base milestone reward: a white hall with a glass front, the Moon as a cratered globe on a plinth, a replica lander on the plaza."
+  },
+  "moon_solar": {
+    "name": "Solar array",
+    "w": 2,
+    "h": 2,
+    "game": "/assets/buildings/moon_solar.png",
+    "idea": "Four rows of tilted panels, like the solar farm on Earth."
   }
 }
