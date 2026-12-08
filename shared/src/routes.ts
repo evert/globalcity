@@ -1,11 +1,36 @@
 // Routes (the server's route check, ROUTE_CHECK): can a zone's people get where they need to go? A zone needs a road
 // or rail tile touching it (on one of the 12 tiles along its sides), and within ROUTE_BUDGET of road from there (a
 // rail tile costs RAIL_ROUTE_COST of one; road and rail connect where they touch or cross) a zone of the kind it
-// needs, right beside the road or track: homes need jobs (commercial or industrial), shops and industry need homes.
-// The server runs it to decide which zones are served; the client runs it for the Routes map view.
+// needs, right beside the road or track: homes need jobs (commercial or industrial, or a building with jobs in it:
+// JOB_BUILDINGS), shops and industry need homes. The server runs it to decide which zones are served; the client runs it for the Routes map view.
 import { ROUTE_BUDGET, RAIL_ROUTE_COST, WORLD_W, WORLD_H } from './constants.ts';
 import { inWorld } from './geo.ts';
-import { isRoad, isRail, isResZone, isComZone, isIndZone, isZoneCenter, LOMASK, HRAILROAD, VRAILROAD } from './tiles.ts';
+import {
+  isRoad,
+  isRail,
+  isResZone,
+  isComZone,
+  isIndZone,
+  isZoneCenter,
+  isCustomTile,
+  LOMASK,
+  HRAILROAD,
+  VRAILROAD,
+  CITYHALLBASE,
+  LASTCITYHALL,
+} from './tiles.ts';
+
+/** Custom buildings with jobs in them: homes beside the road to one have a route to jobs (as does the city hall). */
+export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['observatory']);
+
+/** Is tile v (at x, y) somewhere homes can go to work: shops, industry, the city hall, or a JOB_BUILDINGS building
+ *  (`buildingAt`: the kind of custom building covering a tile; without it those don't count). */
+export function isJobsTile(v: number, x: number, y: number, buildingAt?: (x: number, y: number) => string | undefined): boolean {
+  if (isComZone(v) || isIndZone(v)) return true;
+  const t = v & LOMASK;
+  if (t >= CITYHALLBASE && t <= LASTCITYHALL) return true;
+  return !!buildingAt && isCustomTile(v) && JOB_BUILDINGS.has(buildingAt(x, y) ?? '');
+}
 
 /** A zone's route: found, no road or rail touching it, or nothing it needs within reach. */
 export type RouteResult = 'ok' | 'noRoad' | 'none';
@@ -20,17 +45,25 @@ export function routeZoneKind(v: number): RouteZone | null {
 /** The route from the `kind` zone centred at (x, y), on the tiles `get` gives. A cheapest-first search over road
  *  and rail, costs in quarter road tiles. `opts`: the tiles it may use instead (`way`; bike trips: roads with bike
  *  lanes), how far it may go (`budget`, in road tiles; default ROUTE_BUDGET), and `out`, told whether the route found
- *  rides a train (`rail`: any track on it, a road's level crossing aside). */
+ *  rides a train (`rail`: any track on it, a road's level crossing aside); `buildingAt`, the kind of custom building
+ *  covering a tile (JOB_BUILDINGS). */
 export function findRoute(
   get: (x: number, y: number) => number,
   x: number,
   y: number,
   kind: RouteZone,
-  opts: { way?: (v: number) => boolean; budget?: number; out?: { rail: boolean }; w?: number; h?: number } = {},
+  opts: {
+    way?: (v: number) => boolean;
+    budget?: number;
+    out?: { rail: boolean };
+    w?: number;
+    h?: number;
+    buildingAt?: (x: number, y: number) => string | undefined;
+  } = {},
 ): RouteResult {
   const W = opts.w ?? WORLD_W,
     H = opts.h ?? WORLD_H; // (the world's size: the configured world's unless given)
-  const wanted = kind === 'res' ? (v: number): boolean => isComZone(v) || isIndZone(v) : (v: number): boolean => isResZone(v);
+  const wanted = kind === 'res' ? (v: number, tx: number, ty: number): boolean => isJobsTile(v, tx, ty, opts.buildingAt) : (v: number): boolean => isResZone(v);
   const way = opts.way ?? ((v: number): boolean => isRoad(v) || isRail(v));
   const max = (opts.budget ?? ROUTE_BUDGET) * 4;
   const best = new Map<number, number>();
@@ -68,7 +101,7 @@ export function findRoute(
         const nx = tx + DX[d],
           ny = ty + DY[d];
         if (!inWorld(nx, ny, W, H)) continue;
-        if (wanted(get(nx, ny))) {
+        if (wanted(get(nx, ny), nx, ny)) {
           if (opts.out) opts.out.rail = byTrain.has(j);
           return 'ok';
         }

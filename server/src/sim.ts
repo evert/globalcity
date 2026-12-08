@@ -1944,8 +1944,8 @@ export class Sim {
   // this answers it with a search instead of a random drive. A zone needs a road or rail tile touching it (on one of
   // the 12 tiles along its sides), and within ROUTE_BUDGET of road from there (a rail tile costs RAIL_ROUTE_COST of
   // one, so rail goes four times as far; road and rail connect where they touch or cross) a zone of the kind it needs,
-  // right beside the road or track: homes need jobs (commercial or industrial), shops and industry need homes.
-  // Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
+  // right beside the road or track: homes need jobs (commercial or industrial, the city hall, the JOB_BUILDINGS such
+  // as the observatory), shops and industry need homes. Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
   // with no road or rail is unserviced at once, one with no route only after ROUTE_FAILS_TO_DECLINE checks in a row.
   // -------------------------------------------------------------------------
   /** per zone centre (world index): its last route (null: not checked yet), failed checks in a row, and when */
@@ -2006,8 +2006,10 @@ export class Sim {
     const get = (tx: number, ty: number): number => this.world.get(tx, ty);
     const onFoot = (v: number): boolean => isRoad(v) || isLevelCrossing(v);
     const onBike = (v: number): boolean => isBikeRoad(v) || isLevelCrossing(v);
-    if (findRoute(get, x, y, kind, { way: onFoot, budget: WALK_TRIP_MAX, w: this.world.W, h: this.world.H }) === 'ok') return 'walk';
-    if (findRoute(get, x, y, kind, { way: onBike, budget: BIKE_TRIP_MAX, w: this.world.W, h: this.world.H }) === 'ok') return 'bike';
+    if (findRoute(get, x, y, kind, { way: onFoot, budget: WALK_TRIP_MAX, w: this.world.W, h: this.world.H, buildingAt: this.buildingKindAt }) === 'ok')
+      return 'walk';
+    if (findRoute(get, x, y, kind, { way: onBike, budget: BIKE_TRIP_MAX, w: this.world.W, h: this.world.H, buildingAt: this.buildingKindAt }) === 'ok')
+      return 'bike';
     return 'car';
   }
 
@@ -2030,9 +2032,12 @@ export class Sim {
     return r.result !== 'noRoad' && r.fails < ROUTE_FAILS_TO_DECLINE;
   }
 
+  /** the kind of custom building covering (x, y), for findRoute (its JOB_BUILDINGS) */
+  private readonly buildingKindAt = (x: number, y: number): string | undefined => this.world.buildings.at(x, y)?.kind;
+
   /** The route from the zone centred at (x, y) (shared findRoute). */
   findRoute(x: number, y: number, kind: RouteZone): RouteResult {
-    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind, { w: this.world.W, h: this.world.H });
+    return findRoute((tx, ty) => this.world.get(tx, ty), x, y, kind, { w: this.world.W, h: this.world.H, buildingAt: this.buildingKindAt });
   }
 
   /** For Query: how the zone at (x, y) is doing for routes, while the route check is on (undefined otherwise). */
@@ -2055,7 +2060,10 @@ export class Sim {
     const kind = zoneKind(this.world.get(z.cx, z.cy));
     if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return false;
     const out = { rail: false };
-    return findRoute((tx, ty) => this.world.get(tx, ty), z.cx, z.cy, kind, { out, w: this.world.W, h: this.world.H }) === 'ok' && out.rail;
+    return (
+      findRoute((tx, ty) => this.world.get(tx, ty), z.cx, z.cy, kind, { out, w: this.world.W, h: this.world.H, buildingAt: this.buildingKindAt }) === 'ok' &&
+      out.rail
+    );
   }
 
   /** For Query: how the trips of the zone at (x, y) are made, now (findTripMode); undefined off a zone. */

@@ -52,6 +52,7 @@ import {
   RAIL_ROUTE_COST,
   findRoute,
   routeZoneKind,
+  isJobsTile,
   type RouteResult,
   isBikeRoad,
   plainRoadId,
@@ -265,10 +266,15 @@ const MODE_FEATURE: Record<Exclude<OverlayMode, 'none'>, { feature: (v: number) 
     },
     ring: 0,
   },
-  // what findRoute reads: road, rail, the zones of each kind, the lot centres
+  // what findRoute reads: road, rail, the zones of each kind, the lot centres, the city hall and custom buildings
   routes: {
     feature: (v) =>
-      (isRail(v) ? 1 : isRoad(v) ? 2 : 0) | (isResZone(v) ? 4 : 0) | (isComZone(v) ? 8 : 0) | (isIndZone(v) ? 16 : 0) | (routeZoneKind(v) ? 32 : 0),
+      (isRail(v) ? 1 : isRoad(v) ? 2 : 0) |
+      (isResZone(v) ? 4 : 0) |
+      (isComZone(v) ? 8 : 0) |
+      (isIndZone(v) ? 16 : 0) |
+      (routeZoneKind(v) ? 32 : 0) |
+      (isJobsTile(v, 0, 0) || isCustomTile(v) ? 64 : 0),
     ring: Math.ceil(ROUTE_REACH / CHUNK),
   },
   pollution: { feature: () => 0, ring: 0 }, // (only the sources matter)
@@ -304,6 +310,8 @@ export class OverlayLayer {
   uniOwners: () => Set<string> = () => new Set();
   /** set by the renderer: centres of the powered universities (a school for the homes around: facilities.ts) */
   universities: () => { x: number; y: number }[] = () => [];
+  /** set by the renderer: the kind of custom building on (x, y) (the Routes view: JOB_BUILDINGS have jobs) */
+  buildingKindAt: (x: number, y: number) => string | undefined = () => undefined;
   /** set by the renderer: is the custom building on (x, y) a park (the 2x2 parks: facilities.ts PARK_BUILDINGS) */
   parkBuildingAt: (x: number, y: number) => boolean = () => false;
   /** set by the renderer: the wind (m/s, 10 m up) at a tile as wind power reads it, null before the weather is in */
@@ -680,7 +688,7 @@ export class OverlayLayer {
         const key = y * WORLD_W + x;
         let r = this.routeCache.get(key);
         if (r === undefined) {
-          r = findRoute(get, x, y, kind);
+          r = findRoute(get, x, y, kind, { buildingAt: this.buildingKindAt });
           this.routeCache.set(key, r);
         }
         const step = ROUTE_RESULTS.indexOf(r) + 1;

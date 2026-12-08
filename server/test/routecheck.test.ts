@@ -1,8 +1,9 @@
 // The route check (ROUTE_CHECK): a zone needs a road or rail tile touching it, and within ROUTE_BUDGET road tiles
-// (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs, jobs need homes.
+// (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs (shops, industry, the city hall,
+// the observatory), jobs need homes.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { ROUTE_BUDGET, CHUNK } from '@globalcity/shared';
-import { TestClient, resetServer, settle } from './support/client.ts';
+import { ROUTE_BUDGET, CHUNK, SCIENCE_MILESTONE } from '@globalcity/shared';
+import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('route check', () => {
@@ -99,4 +100,35 @@ describe('route check across cities', () => {
     expect((await A.query(E - 6, R - 2)).route, "A's homes reach B's shops").toBe('ok');
     expect(shop.route, "B's shops reach A's homes").toBe('ok');
   });
+});
+
+describe('route check: the city hall and the observatory have jobs', () => {
+  let A: TestClient;
+  let X: number, Y: number;
+  const route = async (x: number, y: number) => (await A.query(X + x, Y + y)).route;
+
+  beforeAll(async () => {
+    await resetServer({ routeCheck: true, routeCheckEvery: 1 });
+    A = await TestClient.connect('Civil', { v: 'test' });
+    const s = await settle(A, [at('inland'), at('east')], 16, 14, { x0: 2, x1: 45, y0: 2, y1: 47 });
+    X = s.x;
+    Y = s.y;
+    A.sendRaw({ t: 'devFunds', amount: 100_000 });
+    A.sendRaw({ t: 'devPeak', pop: 80_000 }); // the city hall
+    A.sendRaw({ t: 'devScience', amount: SCIENCE_MILESTONE.need, mine: true }); // the observatory
+    await waitFor(() => ['cityhall', 'science'].every((b) => A.stats!.unlocked.includes(b)), 'the milestones', ticks(3));
+  });
+
+  for (const [tool, y] of [
+    ['cityhall', 0],
+    ['observatory', 8],
+  ] as const)
+    it(`homes on a road beside the ${tool} have a route to jobs`, async () => {
+      for (let x = 0; x <= 14; x++) expect((await A.build('road', X + x, Y + y + 4)).ok).toBe(true);
+      expect((await A.build('residential', X + 2, Y + y + 2)).ok).toBe(true);
+      expect(await route(2, y + 2)).toBe('noJobs');
+      const r = await A.build(tool, X + 9, Y + y + 1); // 4x4 from (8, y), beside the road below it
+      expect(r.toasts.filter((t) => t.kind === 'error')).toEqual([]);
+      expect(await route(2, y + 2)).toBe('ok');
+    });
 });
