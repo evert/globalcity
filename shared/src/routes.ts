@@ -20,8 +20,9 @@ import {
   LASTCITYHALL,
 } from './tiles.ts';
 
-/** Custom buildings with jobs in them: homes beside the road to one have a route to jobs (as does the city hall). */
-export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['observatory']);
+/** Custom buildings with jobs in them, the one-per-city ones: homes beside the road to one have a route to jobs (as
+ *  do homes by the city hall, the other one-per-city building, on the tile layer). */
+export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['university', 'observatory', 'grandcentral', 'spaceport']);
 
 /** Is tile v (at x, y) somewhere homes can go to work: shops, industry, the city hall, or a JOB_BUILDINGS building
  *  (`buildingAt`: the kind of custom building covering a tile; without it those don't count). */

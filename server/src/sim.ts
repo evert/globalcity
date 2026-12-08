@@ -34,6 +34,9 @@ import {
   UPKEEP_COAL,
   UPKEEP_NUCLEAR,
   STEPS_PER_MONTH,
+  CITYHALL_JOBS,
+  OBSERVATORY_JOBS,
+  UNPOWERED_LIST,
   fmtPower,
   POLICESTATION,
   FIRE_SPREAD_P,
@@ -393,8 +396,12 @@ function addSource(c: CityCounters, kind: PowerSourceKind, mw: number, peak: num
 }
 
 interface CityCounters {
-  /** buildings (zones included) that need power and have none */
+  /** buildings (zones included) that need power and have had none for config.unpoweredWarnSteps, and where (the first
+   *  UNPOWERED_LIST of them) */
   unpowered: number;
+  unpoweredAt: { x: number; y: number }[];
+  /** jobs in the powered city hall and observatory (CITYHALL_JOBS), in shop and factory worker units */
+  civicJobs: number;
   R: number;
   C: number;
   I: number;
@@ -740,6 +747,7 @@ export class Sim {
   tick(): TickResult {
     this.tickCount++;
     this.pruneRoutes();
+    this.pruneUnpowered();
     if (this.sciencePoolSeen < 0) this.sciencePoolSeen = this.players.science; // a loaded save's techs are no news
     this.scienceTick = 0;
     this.scienceUnis = 0;
@@ -1382,6 +1390,8 @@ export class Sim {
     p.stats.bikeSet = this.players.bikeSetOf(p);
     const c: CityCounters = {
       unpowered: 0,
+      unpoweredAt: [],
+      civicJobs: 0,
       R: 0,
       C: 0,
       I: 0,
@@ -1508,7 +1518,17 @@ export class Sim {
       }
       c.zones++;
       if (power.grid.has(i)) c.demand++;
-      if (!powered && ((v & LOMASK) !== CUSTOMCENTRE || !CUSTOM_BUILDINGS[this.world.buildings.at(x, y)?.kind ?? '']?.noPower)) c.unpowered++;
+      if (powered) this.unpoweredSince.delete(i);
+      else if ((v & LOMASK) !== CUSTOMCENTRE || !CUSTOM_BUILDINGS[this.world.buildings.at(x, y)?.kind ?? '']?.noPower) {
+        // without power: it counts once it has gone without for a while (a new build waits for its line)
+        let u = this.unpoweredSince.get(i);
+        if (!u) this.unpoweredSince.set(i, (u = { since: this.tickCount, seen: 0 }));
+        u.seen = this.tickCount;
+        if (this.tickCount - u.since >= config.unpoweredWarnSteps) {
+          c.unpowered++;
+          if (c.unpoweredAt.length < UNPOWERED_LIST) c.unpoweredAt.push({ x, y });
+        }
+      }
       if (kind === 'other') {
         const id = v & LOMASK;
         if (id === HOSPITAL || id === CHURCH) c.civic++;
@@ -1540,7 +1560,10 @@ export class Sim {
         if (mb === 'christmastree' && powered) this.nextXmasTrees.push(i);
         if (mb === 'observatory') {
           c.upkeep.services += UPKEEP_OBSERVATORY;
-          if (powered) this.nextObservatories.push(i);
+          if (powered) {
+            this.nextObservatories.push(i);
+            c.civicJobs += OBSERVATORY_JOBS;
+          }
         }
         if (mb === 'spaceport') {
           c.upkeep.services += UPKEEP_SPACEPORT;
@@ -1575,7 +1598,10 @@ export class Sim {
           this.animateAirport(x, y, powered);
         } else if (id === CITYHALL) {
           c.upkeep.services += UPKEEP_CITYHALL;
-          if (powered) c.hall++;
+          if (powered) {
+            c.hall++;
+            c.civicJobs += CITYHALL_JOBS;
+          }
         }
         return;
       }
@@ -1623,8 +1649,9 @@ export class Sim {
     this.civic.set(p.id, { civic: c.civic, resZones: c.resZones });
     if (c.zones === 0 && c.plants === 0) p.active = false;
 
-    // 3. RCI valves (simplified setValves). Zone-unit pops: R ~16-40 per full res zone, C/I 1-5, so jobs = (C+I)*8.
-    const jobs = (c.C + c.I) * 8;
+    // 3. RCI valves (simplified setValves). Zone-unit pops: R ~16-40 per full res zone, C/I 1-5, so jobs = (C+I)*8;
+    //    the city hall and the observatory have jobs too.
+    const jobs = (c.C + c.I + c.civicJobs) * 8;
     let r = clamp((jobs + 16 - c.R) / 64, -1, 1);
     if (c.R < 50) r = Math.max(r, 0.3); // external market: a fresh city always grows
     let cd = clamp((c.R / 8 - c.C * 2) / 16, -1, 1);
@@ -1704,6 +1731,7 @@ export class Sim {
     s.fireStations = c.stations;
     s.policeStations = c.police;
     s.unpowered = c.unpowered;
+    s.unpoweredAt = c.unpoweredAt;
     s.specials = { stadium: c.stadium, seaport: c.seaport, airport: connected ? c.airport : 0 };
     s.crime = round4(crime);
     if (bite > 0) this.crimeNews(p);
@@ -1949,12 +1977,21 @@ export class Sim {
   // this answers it with a search instead of a random drive. A zone needs a road or rail tile touching it (on one of
   // the 12 tiles along its sides), and within ROUTE_BUDGET of road from there (a rail tile costs RAIL_ROUTE_COST of
   // one, so rail goes four times as far; road and rail connect where they touch or cross) a zone of the kind it needs,
-  // right beside the road or track: homes need jobs (commercial or industrial, the city hall, the JOB_BUILDINGS such
-  // as the observatory), shops and industry need homes. Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
+  // right beside the road or track: homes need jobs (commercial or industrial, or the one-per-city buildings: the
+  // city hall and the JOB_BUILDINGS), shops and industry need homes. Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
   // with no road or rail is unserviced at once, one with no route only after ROUTE_FAILS_TO_DECLINE checks in a row.
   // -------------------------------------------------------------------------
   /** per zone centre (world index): its last route (null: not checked yet), failed checks in a row, and when */
   private readonly routes = new Map<number, { result: RouteResult | null; fails: number; at: number }>();
+
+  /** per building centre (world index) without power: since when (tick), and when last seen so */
+  private readonly unpoweredSince = new Map<number, { since: number; seen: number }>();
+
+  /** Forget the buildings without power no city step has seen for a month (gone, or their city frozen). */
+  private pruneUnpowered(): void {
+    if (this.tickCount % STEPS_PER_MONTH !== 0) return;
+    for (const [i, u] of this.unpoweredSince) if (this.tickCount - u.seen > STEPS_PER_MONTH) this.unpoweredSince.delete(i);
+  }
 
   /** Forget routes and trip modes no zone has asked about for two intervals (zones gone, cities frozen), so the caches
    *  stay bounded. */

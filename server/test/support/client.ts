@@ -84,6 +84,7 @@ export interface TestConfig {
   researchSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
+  unpoweredWarnSteps: number;
   newMayorLimit: boolean;
   playWorlds: WorldId[];
 }

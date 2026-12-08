@@ -182,6 +182,14 @@ export const LIFELINE_MAX_DEBT = 30_000;
 export const CITYHALL_TAX_BONUS = 0.1; // +10% taxes with a powered city hall
 export const CITYHALL_CRIME_FACTOR = 0.6; // crime x0.6 with a powered city hall
 export const UPKEEP_CITYHALL = 200; // per year
+/** Jobs in a powered city hall / observatory, in the units of a shop's or factory's workers (sim.ts: jobs, x8 against
+ *  the homes; a full commercial zone has up to 5): they pull residents in and pay taxes like any jobs. */
+export const CITYHALL_JOBS = 5;
+export const OBSERVATORY_JOBS = 3;
+/** A building counts as without power (stats.unpowered, the top bar's ⚡ button) only once it has had none for this
+ *  many steps, so a new build waiting for its power line doesn't raise it (server config unpoweredWarnSteps). */
+export const UNPOWERED_WARN_STEPS = 2 * 30; // two game months (STEPS_PER_MONTH)
+export const UNPOWERED_LIST = 20; // stats.unpoweredAt: the top bar's button visits at most this many
 export const UPKEEP_SCHOOL = 100;
 export const UPKEEP_WIND = 10;
 /** Share of a coal plant's upkeep it costs standing idle; the rest is fuel, paid in proportion to its load. */

@@ -18,6 +18,9 @@ import {
   BIKE_GREEN_BASE,
   ROADBASE,
   HOUSE,
+  CUSTOMFILL,
+  CITYHALLBASE,
+  JOB_BUILDINGS,
 } from '../src/index.ts';
 
 const BIKE_ROAD = BIKE_GREEN_BASE + (ROADS - ROADBASE);
@@ -150,5 +153,29 @@ describe('findRoute', () => {
     for (let y = 0; y < 6; y++) c.set(2, y, ROADS);
     c.set(1, 0, COMCLR | ZONEBIT);
     expect(findRoute(c.get, 4, 4, 'res', c.opts)).toBe('ok');
+  });
+});
+
+describe('the one-per-city buildings have jobs', () => {
+  /** homes at (2, 2) on a road to (10, 4), and at (11, 4) a tile of something else */
+  const road = (v: number) => {
+    const g = line(10, ROADS);
+    g.set(11, 4, v);
+    return g;
+  };
+
+  it('the city hall', () => {
+    const g = road(CITYHALLBASE);
+    expect(findRoute(g.get, 2, 2, 'res', g.opts)).toBe('ok');
+  });
+
+  it(`the custom ones (${[...JOB_BUILDINGS].join(', ')}), and no other custom building`, () => {
+    for (const kind of JOB_BUILDINGS) {
+      const g = road(CUSTOMFILL);
+      expect(findRoute(g.get, 2, 2, 'res', { ...g.opts, buildingAt: () => kind }), kind).toBe('ok');
+    }
+    const g = road(CUSTOMFILL);
+    expect(findRoute(g.get, 2, 2, 'res', { ...g.opts, buildingAt: () => 'park_pond' })).toBe('none');
+    expect(findRoute(g.get, 2, 2, 'res', g.opts), 'unknown without the custom layer').toBe('none');
   });
 });

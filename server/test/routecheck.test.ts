@@ -1,6 +1,6 @@
 // The route check (ROUTE_CHECK): a zone needs a road or rail tile touching it, and within ROUTE_BUDGET road tiles
-// (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs (shops, industry, the city hall,
-// the observatory), jobs need homes.
+// (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs (shops, industry, the one-per-city
+// buildings such as the city hall and the observatory), jobs need homes.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ROUTE_BUDGET, CHUNK, SCIENCE_MILESTONE } from '@globalcity/shared';
 import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';

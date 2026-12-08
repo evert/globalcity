@@ -17,10 +17,6 @@ import {
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
   LOMASK,
-  ZONEBIT,
-  PWRBIT,
-  CUSTOMCENTRE,
-  CUSTOM_BUILDINGS,
   OFFSHOREBASE,
   COALBASE,
   LASTPOWERPLANT,
@@ -3087,31 +3083,11 @@ export class UI {
     return true;
   }
 
-  /** Your buildings without power (their centres, world coords) in your loaded plots, in a stable order: the tiles
-   *  the map draws a lightning bolt on (the parks need none). */
-  unpoweredBuildings(): { x: number; y: number }[] {
-    const out: { x: number; y: number }[] = [];
-    const mine = this.state.myChunks().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
-    for (const c of mine) {
-      const tiles = this.renderer.map.getChunk(c.cx, c.cy);
-      if (!tiles) continue;
-      for (let i = 0; i < tiles.length; i++) {
-        const v = tiles[i];
-        if (!(v & ZONEBIT) || v & PWRBIT) continue;
-        const x = c.cx * CHUNK + (i % CHUNK),
-          y = c.cy * CHUNK + Math.floor(i / CHUNK);
-        if ((v & LOMASK) === CUSTOMCENTRE && CUSTOM_BUILDINGS[this.renderer.customs.at(x, y)?.kind ?? '']?.noPower) continue;
-        out.push({ x, y });
-      }
-    }
-    return out;
-  }
-
-  /** Fly to the next of your buildings without power (cycles). */
+  /** Fly to the next of your buildings without power (the server's list, stats.unpoweredAt; cycles). */
   nextUnpowered(): boolean {
-    const all = this.unpoweredBuildings();
+    const all = this.state.stats?.unpoweredAt ?? [];
     if (!all.length) {
-      if (!this.actions.goToMyCity()) this.toast('No buildings without power in view — fly to your city first.', 'info');
+      if (!this.actions.goToMyCity()) this.toast('No buildings without power — fly to your city first.', 'info');
       return false;
     }
     const b = all[this.powerCycle % all.length];

@@ -12,12 +12,23 @@
 //   ROUTE_CHECK            on unless "0": zones need a route to grow (sim.ts routeAccess): a road or rail touching them, and jobs
 //                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
+//   UNPOWERED_WARN_STEPS   steps a building goes without power before it counts as unpowered (default UNPOWERED_WARN_STEPS)
 //   PLAY_WORLDS            the worlds besides the Earth that are played (comma-separated ids, worlds.ts: "moon,mars"):
 //                          each a game of its own beside the Earth's (its own mayors, simulation and save, DATA_DIR/<id>);
 //                          a dev feature for now. Default none: every other world is only looked at
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
 //                          (players.ts allowNew); the tests turn it off
-import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH, isWorldId, type WorldId } from '@globalcity/shared';
+import {
+  CITY_FREEZE_MS,
+  SMALL_CITY_RELEASE_MS,
+  REGROW_MS,
+  REGROW_P,
+  MONUMENT_MIN_POP,
+  STEPS_PER_MONTH,
+  UNPOWERED_WARN_STEPS,
+  isWorldId,
+  type WorldId,
+} from '@globalcity/shared';
 
 export interface Config {
   /** 1..12, or null for the real month */
@@ -32,6 +43,7 @@ export interface Config {
   researchSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
+  unpoweredWarnSteps: number;
   newMayorLimit: boolean;
   /** the worlds besides the Earth that are played (the others are only looked at) */
   playWorlds: WorldId[];
@@ -62,6 +74,7 @@ export function configFromEnv(): Config {
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
+    unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),
     newMayorLimit: process.env.NEW_MAYOR_LIMIT !== '0',
     playWorlds: envWorlds('PLAY_WORLDS'),
   };
