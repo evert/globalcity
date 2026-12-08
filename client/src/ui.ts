@@ -82,7 +82,20 @@ import {
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { TECHS, FUNDING_LEVELS, SCIENCE_MILESTONE, techFor, isResearched, nextTech, estimateText, type TechDef } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, MAX_LAUNCHES, LAUNCH_COST } from '@globalcity/shared';
+import { fmtDuration } from './moonpanel.ts';
+import {
+  TECHS,
+  FUNDING_LEVELS,
+  SCIENCE_MILESTONE,
+  techFor,
+  techIcon,
+  techUnlocks,
+  isResearched,
+  nextTech,
+  estimateText,
+  type TechDef,
+} from '@globalcity/shared';
 import {
   FACILITY_ENOUGH,
   FACILITY_NAG_BELOW,
@@ -133,7 +146,7 @@ type HistoryTab = (typeof HISTORY_TABS)[number];
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: 'Roads', members: ['road', 'bikelane'], unit: 'roads' },
   { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal'] },
-  { id: 'education', name: 'Education', members: ['school', 'university', 'observatory'] },
+  { id: 'education', name: 'Education', members: ['school', 'university', 'observatory', 'moonrockmuseum'] },
   { id: 'ports', name: 'Ports', members: ['seaport', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {
@@ -1256,6 +1269,7 @@ export class UI {
       this.refreshTools();
       this.refreshResearch();
     });
+    this.state.on('moon', () => this.refreshMoonStatus());
     this.state.on('stats', () => {
       this.refreshGlobeUnlocked();
       // research shows once the city has reached the university (it can only watch before that)
@@ -1458,6 +1472,19 @@ export class UI {
         btn.title = built
           ? 'Observatory: your city already has one (one per city). It can be rebuilt if it is destroyed.'
           : `Observatory — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${SCIENCE_MILESTONE.benefits.join('. ')}.`;
+        continue;
+      }
+      if (id === 'moonrockmuseum') {
+        // unlocked by the Moon base milestone (lunar.ts); hidden until then
+        const unlocked = st?.unlocked?.includes(MOONBASE_MILESTONE.id) ?? false,
+          built = (st?.built?.moonrockmuseum ?? 0) >= 1;
+        btn.classList.toggle('hidden', !unlocked);
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
+        btn.title = built
+          ? 'Moon rock museum: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+          : `Moon rock museum — ${priceLabel(id)}. ${MOONBASE_MILESTONE.benefits.join('. ')}.`;
         continue;
       }
       const found = discoveryFor(id);
@@ -2547,9 +2574,12 @@ export class UI {
       const prev = TECHS[TECHS.indexOf(t) - 1]?.cost ?? 0;
       const pct = done ? 100 : Math.max(0, Math.min(100, ((sci.pool - prev) / (t.cost - prev)) * 100));
       const icon = el('canvas', { class: 'ms-icon' });
-      this.icons.paint(icon, t.tools[0], 72);
+      this.icons.paint(icon, techIcon(t), 72);
       const status = done
-        ? el('div', { class: 'ms-status ready', text: 'Researched: every city can build it once it reaches its milestone' })
+        ? el('div', {
+            class: 'ms-status ready',
+            text: t.tools.length ? 'Researched: every city can build it once it reaches its milestone' : 'Researched: open to every city',
+          })
         : el(
             'div',
             { class: 'ms-progress' },
@@ -2570,7 +2600,7 @@ export class UI {
           { class: 'ms-body' },
           el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip' }, sciAmount(t.need))),
           el('div', { class: 'muted', text: t.first }),
-          el('div', { class: 'ms-meta', text: `Unlocks: ${t.tools.map((id) => TOOLS[id].name).join(', ')}` }),
+          el('div', { class: 'ms-meta', text: `Unlocks: ${techUnlocks(t)}` }),
           status,
         ),
       );
@@ -2671,6 +2701,8 @@ export class UI {
       );
     });
     rows.unshift(this.grandCentralRow());
+    // a base on the Moon: once the city has a spaceport to launch from (or has its base)
+    if ((st?.built?.spaceport ?? 0) > 0 || st?.unlocked?.includes(MOONBASE_MILESTONE.id)) rows.unshift(this.moonBaseRow());
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
     if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
@@ -2738,6 +2770,34 @@ export class UI {
         { class: 'ms-body' },
         el('div', { class: 'ms-head' }, el('strong', { text: d.name }), el('span', { class: 'chip', text: `${d.icon} discovery` })),
         el('ul', { class: 'ms-benefits' }, ...d.benefits.map((x) => el('li', { text: x }))),
+        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
+        el('div', { class: `ms-status ${status.cls}`, text: status.text }),
+      ),
+    );
+  }
+
+  /** The Moon base milestone's row (lunar.ts): won by placing the core of a base on the Moon. */
+  private moonBaseRow(): HTMLDivElement {
+    const st = this.state.stats;
+    const t = TOOLS.moonrockmuseum;
+    const unlocked = st?.unlocked?.includes(MOONBASE_MILESTONE.id) ?? false,
+      built = (st?.built?.moonrockmuseum ?? 0) >= 1;
+    const status = built
+      ? { cls: 'done', text: 'Built (one per city)' }
+      : unlocked
+        ? { cls: 'ready', text: 'Unlocked: build the Moon rock museum from the toolbar' }
+        : { cls: 'locked', text: `${MOONBASE_MILESTONE.unlock}: launch from your spaceport` };
+    const c = el('canvas', { class: 'ms-icon' });
+    this.icons.paint(c, 'moonrockmuseum', 72);
+    return el(
+      'div',
+      { class: `ms-row ${status.cls}` },
+      c,
+      el(
+        'div',
+        { class: 'ms-body' },
+        el('div', { class: 'ms-head' }, el('strong', { text: MOONBASE_MILESTONE.name }), el('span', { class: 'chip', text: '🌙 Moon' })),
+        el('ul', { class: 'ms-benefits' }, ...MOONBASE_MILESTONE.benefits.map((x) => el('li', { text: x }))),
         el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
         el('div', { class: `ms-status ${status.cls}`, text: status.text }),
       ),
@@ -2816,6 +2876,7 @@ export class UI {
   }
 
   private refreshWelcome(): void {
+    if (this.root.classList.contains('visitor')) return; // (another world: a Moon base's plot is no city founded)
     const owned = this.state.ownedChunkCount();
     let welcomed = false;
     try {
@@ -3297,7 +3358,32 @@ export class UI {
       };
       q.append(el('div', { class: 'qrow qactions' }, rename));
     }
+    // my spaceport: the launches to the Moon (lunar.ts), packed and sent from the Moon's page
+    if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
+      const status = el('div', { class: 'qrow', text: this.moonStatus() });
+      const go = el('a', { class: 'btn primary', href: worldUrl('moon') }, '🌙 Moon missions');
+      q.append(status, el('div', { class: 'qrow qactions' }, go));
+      this.actions.askMoonBase();
+      this.queryMoonStatus = status;
+    } else this.queryMoonStatus = null;
     this.placeQuery();
+  }
+
+  /** The spaceport query's Moon line, kept up to date while it shows. */
+  private queryMoonStatus: HTMLElement | null = null;
+  private moonStatus(): string {
+    const b = this.state.myMoonBase,
+      why = this.state.cantLaunch;
+    if (b?.inFlight) {
+      const left = b.inFlight.landAt - (Date.now() + this.state.serverOffset);
+      return `🚀 Lander ${b.inFlight.n} on its way: touchdown in ${fmtDuration(left)}`;
+    }
+    if (b) return `🌙 Your Moon base: ${b.launches} of ${MAX_LAUNCHES} launches${why ? ` · ${why}` : ' · ready to launch'}`;
+    return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
+  }
+  /** The Moon bases changed: the spaceport's query line follows. */
+  refreshMoonStatus(): void {
+    if (this.queryMoonStatus?.isConnected) this.queryMoonStatus.textContent = this.moonStatus();
   }
 
   /** A university: the science it makes, and (for its own mayor) the funding to choose from. */

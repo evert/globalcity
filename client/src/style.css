@@ -1903,3 +1903,104 @@ a.btn {
 .ch-tabs {
   margin-top: 4px;
 }
+
+/* the Moon base panel (moonpanel.ts), on the Moon's page for an Earth mayor */
+#moonPanel {
+  position: fixed;
+  left: 12px;
+  top: 64px;
+  width: min(330px, calc(100vw - 24px));
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  z-index: 20;
+  font-size: 14px;
+}
+#moonPanel.folded .mb-body {
+  display: none;
+}
+#moonPanel .mb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#moonPanel h2 {
+  font-size: 17px;
+  margin: 0;
+}
+#moonPanel h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+#moonPanel p {
+  margin: 6px 0;
+}
+#moonPanel .mb-sub {
+  opacity: 0.85;
+}
+#moonPanel .mb-why {
+  color: #ffb37a;
+}
+#moonPanel .mb-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 6px 0 4px;
+  overflow: hidden;
+}
+#moonPanel .mb-fill {
+  height: 100%;
+  background: #7fb2ff;
+}
+#moonPanel .mb-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #8d8a84;
+  border-radius: 4px;
+}
+#moonPanel .mb-pack {
+  display: grid;
+  grid-template-columns: 32px 1fr auto 30px 22px 30px;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+#moonPanel .mb-pack.sent {
+  opacity: 0.5;
+}
+#moonPanel .mb-n {
+  text-align: center;
+}
+#moonPanel .mb-mod {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 3px 0;
+  text-align: left;
+}
+#moonPanel .mb-mod .chip {
+  margin-left: auto;
+}
+#moonPanel .mb-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+#moonPanel .btn.selected {
+  outline: 2px solid #7fb2ff;
+}
+@media (max-width: 600px) {
+  #moonPanel {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    max-height: 45vh;
+  }
+}

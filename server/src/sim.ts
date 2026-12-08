@@ -221,6 +221,9 @@ import {
   UNIVERSITY_RANGE,
   OBSERVATORY_RANGE,
   UPKEEP_OBSERVATORY,
+  UPKEEP_MUSEUM,
+  MUSEUM_RANGE,
+  MUSEUM_COM_BOOST,
   UNIVERSITY_POLICE_FACTOR,
   UNIVERSITY_IND_BOOST,
   GRAND_CENTRAL_RANGE,
@@ -268,7 +271,7 @@ const NEG_DEMAND_SHRINK_P = 1 / 32;
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
 const zeroBuilt = (): Record<string, number> =>
-  Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport'].map((b) => [b, 0]));
+  Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport', 'moonrockmuseum'].map((b) => [b, 0]));
 /** Zones powered by one plant, by its centre tile id. */
 /** test servers: every mayor counts as online (seen every step), so no city freezes and disasters strike anywhere */
 const ALL_ONLINE = process.env.ALL_ONLINE === '1';
@@ -413,6 +416,7 @@ interface CityCounters {
   seaport: number;
   airport: number;
   spaceport: number;
+  museum: number;
   roads: number;
   /** milestone buildings standing (powered or not), and powered city halls */
   /** milestone buildings standing by id (powered or not), and powered city halls */
@@ -518,6 +522,9 @@ export class Sim {
   /** powered observatories (the science milestone's landmark): land value around them */
   private observatories: number[] = [];
   private nextObservatories: number[] = [];
+  /** powered Moon rock museums (the Moon base milestone's reward): land value around them */
+  private museums: number[] = [];
+  private nextMuseums: number[] = [];
   /** spaceports (their middles), powered or not: launch noise around them */
   private spaceports: number[] = [];
   private nextSpaceports: number[] = [];
@@ -778,6 +785,8 @@ export class Sim {
     this.nextUniversities = [];
     this.observatories = this.nextObservatories;
     this.nextObservatories = [];
+    this.museums = this.nextMuseums;
+    this.nextMuseums = [];
     this.spaceports = this.nextSpaceports;
     this.nextSpaceports = [];
     this.xmasTrees = this.nextXmasTrees;
@@ -1397,6 +1406,7 @@ export class Sim {
       seaport: 0,
       airport: 0,
       spaceport: 0,
+      museum: 0,
       roads: 0,
       built: zeroBuilt(),
       hall: 0,
@@ -1538,6 +1548,13 @@ export class Sim {
           c.upkeep.services += UPKEEP_OBSERVATORY;
           if (powered) this.nextObservatories.push(i);
         }
+        if (mb === 'moonrockmuseum') {
+          c.upkeep.services += UPKEEP_MUSEUM;
+          if (powered) {
+            c.museum++;
+            this.nextMuseums.push(i);
+          }
+        }
         if (mb === 'spaceport') {
           c.upkeep.services += UPKEEP_SPACEPORT;
           const sp = CUSTOM_BUILDINGS.spaceport; // its middle (the centre tile is (1, 1) of the footprint)
@@ -1644,7 +1661,7 @@ export class Sim {
     const connected = c.airport > 0 && this.airports.some((a) => a.ownerId !== p.id);
     // a spaceport's aerospace jobs: industry and commerce
     const space = c.spaceport > 0;
-    cd = clamp(cd + rail + (connected ? AIRPORT_COM_BOOST : 0) + (space ? SPACEPORT_COM_BOOST : 0), -1, 1);
+    cd = clamp(cd + rail + (connected ? AIRPORT_COM_BOOST : 0) + (space ? SPACEPORT_COM_BOOST : 0) + (c.museum > 0 ? MUSEUM_COM_BOOST : 0), -1, 1);
     id = clamp(id + (c.seaport > 0 ? SEAPORT_IND_BOOST : 0) + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0) + (space ? SPACEPORT_IND_BOOST : 0), -1, 1);
     // Smoothed: the bars (and growth, which reads them next tick) drift towards the target instead of jumping.
     // A city with nobody living or working in it yet starts at its target, so a new mayor sees demand at once.
@@ -2141,6 +2158,7 @@ export class Sim {
     if (this.universities.some((u) => chebyshev(u, x, y, this.world.W) <= UNIVERSITY_RANGE)) value++; // a powered university nearby
     if (this.xmasTrees.some((t) => chebyshev(t, x, y, this.world.W) <= CHRISTMAS_TREE_RANGE)) value++; // a lit Christmas tree nearby
     if (this.observatories.some((o) => chebyshev(o, x, y, this.world.W) <= OBSERVATORY_RANGE)) value++; // a powered observatory nearby
+    if (this.museums.some((o) => chebyshev(o, x, y, this.world.W) <= MUSEUM_RANGE)) value++; // a powered Moon rock museum nearby
     if (this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_NOISE_RANGE)) value -= 2; // launch noise
     // High crime (crime.ts) hurts lots outside the reach of a powered police station: one step, two when severe.
     const loss = crimeLandValueLoss(this.curCrime);

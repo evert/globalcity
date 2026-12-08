@@ -82,6 +82,7 @@ export interface TestConfig {
   monumentMinPop: number;
   disasterEveryMs: number;
   researchSpeed: number;
+  missionSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
   newMayorLimit: boolean;

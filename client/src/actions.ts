@@ -1,10 +1,11 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts } from '@globalcity/shared';
+import type { ToolId, BuildOpts, Manifest } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 import { Predictor } from './predict.ts';
+import { ON_MOON } from './pageworld.ts';
 
 export class Actions {
   /** shows builds before the server confirms them */
@@ -15,6 +16,7 @@ export class Actions {
     readonly renderer: Renderer,
   ) {
     this.predictor = new Predictor(renderer.map, renderer.customs, state);
+    this.predictor.moonBase = ON_MOON;
     renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
   }
 
@@ -52,6 +54,16 @@ export class Actions {
     if (!this.net.send({ t: 'build', tool, x, y, seq, ...extra })) return false;
     this.predictor.predict(seq, tool, x, y, opts);
     return true;
+  }
+
+  /** Ask for my Moon base and whether I can launch (answered with 'myMoonBase'). */
+  askMoonBase(): boolean {
+    return this.net.send({ t: 'moonBase' });
+  }
+
+  /** Launch to the Moon with `manifest`; the first launch to plot (cx, cy). */
+  launch(manifest: Manifest, cx?: number, cy?: number): boolean {
+    return this.net.send({ t: 'launch', manifest, ...(cx !== undefined && cy !== undefined ? { cx, cy } : {}) });
   }
 
   query(x: number, y: number): boolean {

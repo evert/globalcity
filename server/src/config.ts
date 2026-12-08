@@ -15,6 +15,7 @@
 //   PLAY_WORLDS            the worlds besides the Earth that are played (comma-separated ids, worlds.ts: "moon,mars"):
 //                          each a game of its own beside the Earth's (its own mayors, simulation and save, DATA_DIR/<id>);
 //                          a dev feature for now. Default none: every other world is only looked at
+//   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default 1: 4 days 6 hours)
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
 //                          (players.ts allowNew); the tests turn it off
 import { CITY_FREEZE_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP, STEPS_PER_MONTH, isWorldId, type WorldId } from '@globalcity/shared';
@@ -30,6 +31,7 @@ export interface Config {
   monumentMinPop: number;
   disasterEveryMs: number;
   researchSpeed: number;
+  missionSpeed: number;
   routeCheck: boolean;
   routeCheckEvery: number;
   newMayorLimit: boolean;
@@ -60,6 +62,7 @@ export function configFromEnv(): Config {
     monumentMinPop: envNum('MONUMENT_MIN_POP', MONUMENT_MIN_POP),
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
     researchSpeed: envNum('RESEARCH_SPEED', 1),
+    missionSpeed: envNum('MISSION_SPEED', 1),
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     newMayorLimit: process.env.NEW_MAYOR_LIMIT !== '0',

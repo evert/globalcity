@@ -29,6 +29,7 @@ import {
   CHUNK,
   MAX_SUBSCRIBED_CHUNKS,
   TOOLS,
+  techUnlocks,
   LEADERBOARD_PUSH_TICKS,
   PRESENCE_INTERVAL_MS,
   PRESENCE_MAX,
@@ -60,6 +61,7 @@ import {
   EMISSIONS_TOP_YEARS,
   EXPENSE_LINES,
   type MoneyLine,
+  type Manifest,
 } from '@globalcity/shared';
 import { cityRates, type History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
@@ -79,6 +81,7 @@ import {
 import { Sim, milestoneNews, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
+import type { MoonBases } from './moonbases.ts';
 import { log, warn } from './util.ts';
 import { Admin, type Announcement, type GrantResult, type ResetCityResult, type Who } from './admin.ts';
 import type { Notify } from './notify.ts';
@@ -148,6 +151,9 @@ interface Client {
   presenceEmpty: boolean;
   /** a socket only looking at this world (one nobody may play, config.playWorlds): it can only watch its chunks */
   visitor: boolean;
+  /** a visitor to the Moon who is an Earth mayor (their hello's earth identity): they can launch and build their
+   *  city's Moon base (moonbases.ts) */
+  earthling?: PlayerRecord;
 }
 
 /** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
@@ -223,8 +229,9 @@ export interface NetOptions {
 
 /** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
 function breakthroughText(tech: TechDef, away: boolean): string {
-  const what = tech.tools.map((id) => TOOLS[id].name).join(', ');
-  return `🔬 ${away ? 'While you were away, the world discovered' : 'The world discovers'} ${tech.name}! ${what} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
+  const head = `🔬 ${away ? 'While you were away, the world discovered' : 'The world discovers'} ${tech.name}!`;
+  if (!tech.tools.length) return `${head} ${techUnlocks(tech)}: now open to every city.`;
+  return `${head} ${techUnlocks(tech)} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
 }
 
 /** test servers: players may start disasters from the client's test dialog (see index.ts) */
@@ -270,7 +277,7 @@ export class Net {
       .map((f) => path.join(repoRoot, f))
       .find((f) => fs.existsSync(f));
     this.skins = new SkinSheets(tilesFile ?? '');
-    world.buildings.onChange = (op, b) => this.broadcast({ t: 'building', op, b });
+    world.buildings.onChange = (op, b) => this.broadcastAll({ t: 'building', op, b });
     if (opts.front)
       this.admin = new Admin(
         clientDist,
@@ -709,6 +716,11 @@ export class Net {
     const s = JSON.stringify(msg);
     for (const c of this.clients) if (c.player && c.ws.readyState === WebSocket.OPEN) c.ws.send(s);
   }
+  /** ... and to the visitors too (what they see of the world: its buildings, the Moon bases). */
+  private broadcastAll(msg: ServerMsg): void {
+    const s = JSON.stringify(msg);
+    for (const c of this.clients) if ((c.player || c.visitor) && c.ws.readyState === WebSocket.OPEN) c.ws.send(s);
+  }
 
   private toast(client: Client, msg: string, kind: 'info' | 'error' | 'success', at?: { x: number; y: number }, big = false): void {
     this.send(client, { t: 'toast', msg, kind, ...(at ? { at } : {}), ...(big ? { big } : {}) });
@@ -903,9 +915,10 @@ export class Net {
       return;
     }
     if (client.visitor) {
-      // a visitor only watches
+      // a visitor only watches; an Earth mayor on the Moon's page also builds their city's base there
       if (msg.t === 'ping') this.send(client, { t: 'pong' });
       else if (msg.t === 'sub') this.onSub(client, msg.chunks);
+      else if (client.earthling && this.moonBases && this.worldId === 'moon') this.onMoonMessage(client, client.earthling, msg);
       return;
     }
     const p = client.player;
@@ -914,6 +927,10 @@ export class Net {
     switch (msg.t) {
       case 'ping':
         this.send(client, { t: 'pong' });
+        break;
+      case 'moonBase':
+      case 'launch':
+        if (this.moonBases) this.onMoonMessage(client, p, msg);
         break;
       case 'leaderboard':
         this.send(client, this.leaderboard.messageFor(p));
@@ -1129,7 +1146,14 @@ export class Net {
     if (!canPlay(this.worldId)) {
       client.visitor = true;
       client.clientVersion = msg.v ?? '';
-      this.send(client, this.visitorWelcome());
+      const earthling = this.worldId === 'moon' && this.moonBases && msg.earth ? this.moonBases.verify(msg.earth.id, msg.earth.token) : null;
+      if (earthling) client.earthling = earthling;
+      this.send(client, this.visitorWelcome(earthling));
+      this.send(client, { t: 'buildings', list: this.world.buildings.list() });
+      if (this.moonBases) {
+        this.send(client, this.moonBasesMsg());
+        if (earthling) this.send(client, this.myMoonBaseMsg(earthling));
+      }
       return;
     }
     let p = this.players.resume(msg.id, msg.token);
@@ -1156,6 +1180,7 @@ export class Net {
     this.send(client, this.shippingMsg());
     this.send(client, { t: 'buildings', list: this.world.buildings.list() });
     this.send(client, this.scienceMsg());
+    if (this.moonBases) this.send(client, this.moonBasesMsg());
     if (this.admin?.version) this.send(client, { t: 'version', version: this.admin.version });
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
@@ -1320,16 +1345,19 @@ export class Net {
     client.subs = next;
   }
 
-  /** The welcome for a visitor: this world's size, its game's time, nobody's claims, no mayor. */
-  private visitorWelcome(): ServerMsg {
+  /** The welcome for a visitor: this world's size, its game's time, no mayor; on the Moon, the bases' plots, and an
+   *  Earth mayor is themselves (their base's plot is theirs). */
+  private visitorWelcome(earthling: PlayerRecord | null = null): ServerMsg {
     return {
       t: 'welcome',
-      player: { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
+      player: earthling
+        ? { id: earthling.id, name: earthling.name, color: earthling.color, cityName: earthling.cityName, token: '' }
+        : { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
       stats: emptyStats(0),
       world: { w: this.world.W, h: this.world.H, chunk: CHUNK, id: this.worldId },
       worlds: this.worlds,
       visitor: true,
-      claims: [],
+      claims: this.worldId === 'moon' && this.moonBases ? this.moonBases.claims() : [],
       online: this.onlineCount(),
       time: { ...this.players.time },
       releaseIdleCities: settings.releaseIdleCities,
@@ -1360,6 +1388,66 @@ export class Net {
       });
     this.sendStatsIfChanged(client);
     log(`${p.name} claimed ${cx},${cy} (cost ${r.cost}${r.inherited ? `, ${r.inherited} zones/buildings inherited` : ''})`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Moon bases (moonbases.ts): the Earth's page asks and launches, the Moon's also builds
+  // ---------------------------------------------------------------------------
+
+  /** The Moon bases, shared by the Earth's Net and the Moon's (index.ts). */
+  moonBases: MoonBases | null = null;
+
+  private moonBasesMsg(): ServerMsg {
+    return { t: 'moonBases', ...this.moonBases!.list(), now: Date.now() };
+  }
+  private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
+    const mb = this.moonBases!;
+    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch: mb.cantLaunch(p), now: Date.now() };
+  }
+  /** The bases changed: everyone on this world hears (and on the Moon, the plots). */
+  moonBasesChanged(): void {
+    if (!this.moonBases) return;
+    this.broadcastAll(this.moonBasesMsg());
+    if (this.worldId === 'moon') this.broadcastAll({ t: 'claims', claims: this.moonBases.claims() });
+  }
+  /** Mayor `id`'s own base changed: their sockets on this world hear. */
+  moonBaseChangedFor(id: string): void {
+    for (const c of this.clients) {
+      const p = c.player ?? c.earthling;
+      if (p?.id === id) this.send(c, this.myMoonBaseMsg(p));
+    }
+  }
+  /** News of the bases for the Earth's mayors, wherever they are. */
+  moonToast(t: SimToast): void {
+    for (const c of this.clients) {
+      const p = c.player ?? c.earthling;
+      if (!p) continue;
+      if (t.playerId === '*' ? p.id !== t.except : p.id === t.playerId) this.toast(c, t.msg, t.kind, undefined, t.big);
+    }
+  }
+
+  private onMoonMessage(client: Client, p: PlayerRecord, msg: ClientMsg): void {
+    const mb = this.moonBases!;
+    if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
+    else if (msg.t === 'launch') {
+      const why = mb.launch(p, msg.manifest, msg.cx, msg.cy);
+      if (why) {
+        this.toast(client, why, 'error');
+        this.send(client, this.myMoonBaseMsg(p));
+      } else {
+        this.toast(client, '🚀 Liftoff! Your lander is on its way to the Moon.', 'success');
+        this.sendStatsIfChanged(client);
+      }
+    } else if (msg.t === 'build' && this.worldId === 'moon') {
+      const r = mb.build(p, msg.tool, msg.x, msg.y);
+      if (!r.ok) {
+        this.toast(client, r.msg, r.kind);
+        if (msg.seq !== undefined) this.refuseBuild(client, msg.seq);
+        return;
+      }
+      if (msg.seq !== undefined) client.acks.push({ seq: msg.seq, ok: true });
+      this.scheduleFlush();
+    }
   }
 
   private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number, opts: BuildOpts = {}): void {
@@ -1526,7 +1614,9 @@ export class Net {
       void this.notify?.sendNotice(
         {
           title: `🔬 The world discovers ${tech.name}!`,
-          body: `The world's universities did it: ${tech.tools.map((id) => TOOLS[id].name).join(', ')} can now be built in every city that has reached its milestone.`,
+          body: tech.tools.length
+            ? `The world's universities did it: ${techUnlocks(tech)} can now be built in every city that has reached its milestone.`
+            : `The world's universities did it: ${techUnlocks(tech)}, now open to every city.`,
           url: '/',
           tag: `research-${tech.id}`,
         },
@@ -1665,6 +1755,15 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'monument' };
     case 'abandon':
       return { t: 'abandon' };
+    case 'moonBase':
+      return { t: 'moonBase' };
+    case 'launch': {
+      // the manifest's counts, checked in full by the Moon bases (lunar.ts checkManifest)
+      if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
+      const manifest: Record<string, number> = {};
+      for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
+      return { t: 'launch', manifest: manifest as Manifest, ...(isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : {}) };
+    }
     case 'testDisaster':
       return isInt(m.kind) ? { t: 'testDisaster', kind: m.kind, ...(isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : {}) } : null;
     case 'ping':

@@ -1900,7 +1900,9 @@ export class Renderer extends Emitter<RendererEvents> {
         else w.set(look, [idx]);
       }
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
-    if (this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
+    // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
+    // see-through art would show this one)
+    if (!custom && this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 
   /** Draw the stored tile at `idx` (first frame) and re-evaluate its animation membership. */

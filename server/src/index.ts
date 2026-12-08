@@ -34,6 +34,8 @@ import path from 'node:path';
 import { TICK_MS, DEFAULT_PORT, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld, WORLD_IDS, type WorldId } from '@globalcity/shared';
 import { OLD_EARTH_SAVE } from './persist.ts';
 import { Game, hasWorld, readWorldInfo } from './game.ts';
+import { MoonBases } from './moonbases.ts';
+import type { Net } from './net.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
 import { log, warn } from './util.ts';
@@ -113,6 +115,21 @@ for (const g of games.slice(1)) {
   earth.net.addGame(g.id, g.net);
   g.net.start();
 }
+/** The Moon bases (moonbases.ts): kept with the Earth's save, built in the Moon's world. */
+let moonBases: MoonBases | null = null;
+function startMoonBases(): void {
+  const moon = games.find((g) => g.id === 'moon');
+  moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null);
+  const nets = (): Net[] => games.filter((g) => g.id === 'earth' || g.id === 'moon').map((g) => g.net);
+  moonBases.hooks = {
+    changed: () => nets().forEach((n) => n.moonBasesChanged()),
+    changedFor: (id) => nets().forEach((n) => n.moonBaseChangedFor(id)),
+    toast: (t) => nets().forEach((n) => n.moonToast(t)),
+  };
+  for (const n of nets()) n.moonBases = moonBases;
+  earth.players.cityEnded = (p, m) => moonBases?.cityEnded(p, m);
+}
+startMoonBases();
 
 /**
  * devReset (DEV_HOOKS only, for the tests): every game back to how this server booted on an empty save (Game.reset),
@@ -123,6 +140,8 @@ function devReset(): string | null {
   const saved = games.filter((g) => g.hadSave).map((g) => g.id);
   if (saved.length) return `this server booted from a save (${saved.join(', ')}); devReset only resets servers that started on an empty one`;
   for (const g of games) log(`devReset: ${g.id}: ${g.reset()} chunk(s) restored`);
+  moonBases?.reset();
+  startMoonBases(); // (the Earth's new players)
   resetConfig();
   weather.override = null;
   notify.resetForTests();
@@ -146,6 +165,7 @@ const tickTimer = setInterval(() => {
   const t = performance.now();
   // each world's tick on its own: a failing one is logged, the others go on, and the next tick tries again
   for (const g of games) g.tick();
+  moonBases?.tick();
   const dt = performance.now() - t;
   if (dt > tickMs / 2) warn(`Slow tick #${earth.sim.tickCount}: ${dt.toFixed(0)} ms`);
   tickSum += dt;
@@ -192,6 +212,7 @@ void (async () => {
       earth.net.addGame(g.id, g.net);
       g.net.start();
       g.start();
+      if (id === 'moon') startMoonBases();
       log(`${id}: generated and added (${g.describe(root)})`);
     } catch (e) {
       warn(`Could not add the generated ${id}:`, e);

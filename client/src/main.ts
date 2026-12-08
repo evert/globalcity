@@ -5,7 +5,8 @@ import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { ON_EARTH } from './pageworld.ts';
+import { ON_EARTH, ON_MOON } from './pageworld.ts';
+import { MoonPanel } from './moonpanel.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -109,6 +110,12 @@ async function boot(): Promise<void> {
   if (!linked) renderer.showWorld();
   const actions = new Actions(state, net, renderer);
   const ui = new UI(state, net, renderer, actions, sheet, minimap);
+  // the Moon's page: an Earth mayor's base and its launches (lunar.ts)
+  if (ON_MOON) {
+    const moon = new MoonPanel(state, actions, renderer);
+    (document.getElementById('ui') ?? document.body).append(moon.root);
+    moon.start();
+  }
   // the globe: opened from the zoomed-out map; zooming in on it (or double-clicking a spot) comes back to the flat map
   const globe: GlobeView = new GlobeView(
     canvas,

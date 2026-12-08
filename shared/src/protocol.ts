@@ -6,6 +6,7 @@ import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
+import type { Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -319,6 +320,11 @@ export type ClientMsg =
   | { t: 'lifeline' } // take the emergency lifeline loan
   | { t: 'monument' } // retire my city (over MONUMENT_MIN_POP) as a monument and start over
   | { t: 'abandon' } // give up my broke city (owes a lifeline, under ABANDON_MAX_FUNDS): plots released as they stand, start over
+  /** my Moon base and whether I can launch (answered with 'myMoonBase'); from the Earth's page or the Moon's */
+  | { t: 'moonBase' }
+  /** launch to the Moon (lunar.ts): `manifest` what the lander carries; `cx, cy` the base's plot on the Moon (the first
+   *  launch; later ones go to the base) */
+  | { t: 'launch'; manifest: Manifest; cx?: number; cy?: number }
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -405,6 +411,10 @@ export type ServerMsg =
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
+  /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
+  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; now: number }
+  /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
+  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; now: number }
   | { t: 'pong' };
 
 // ---------- binary frames (server -> client) ----------

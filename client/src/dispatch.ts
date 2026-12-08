@@ -50,6 +50,12 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
     case 'disasters':
       renderer.setDisasters(msg.list);
       break;
+    case 'moonBases':
+      state.setMoonBases(msg.bases, msg.missions, msg.now);
+      break;
+    case 'myMoonBase':
+      state.setMyMoonBase(msg.base, msg.cantLaunch, msg.now);
+      break;
     case 'worldStats':
       ui.showWorldStats(msg.stats);
       break;

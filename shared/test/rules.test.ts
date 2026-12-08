@@ -37,6 +37,7 @@ import {
   BULLBIT,
   BIG_PARKS,
   DISCOVERIES,
+  MOONBASE_MILESTONE,
   type BuildBuilding,
   type BuildPlayer,
   type BuildWorld,
@@ -66,7 +67,7 @@ describe('milestones', () => {
   it('the Christmas tree is not one: every milestone can be reached in any month', () => {
     expect(MILESTONE_LADDER).not.toContain('christmastree');
     expect(nextMilestone(MILESTONE_BUILDINGS.fire.pop)?.building, 'after the fire station').toBe('police');
-    const all = [...MILESTONE_LADDER, 'grandcentral', 'science', ...DISCOVERIES.map((d) => d.id)];
+    const all = [...MILESTONE_LADDER, 'grandcentral', 'science', ...DISCOVERIES.map((d) => d.id), MOONBASE_MILESTONE.id];
     expect(MILESTONE_TOTAL).toBe(all.length);
     const everything = TECHS.at(-1)!.cost;
     expect(milestonePercent(all, everything)).toBe(100);
@@ -75,12 +76,12 @@ describe('milestones', () => {
   });
 
   it('a step that needs research counts once the world has researched it', () => {
-    const all = [...MILESTONE_LADDER, 'grandcentral', 'science', ...DISCOVERIES.map((d) => d.id)];
+    const all = [...MILESTONE_LADDER, 'grandcentral', 'science', ...DISCOVERIES.map((d) => d.id), MOONBASE_MILESTONE.id];
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore']);
-    expect(milestonePercent(all, 0), 'no research: 12 of 15').toBe(Math.round((100 * 12) / 15));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 13 of 15').toBe(87);
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 14 of 15').toBe(93);
+    expect(milestonePercent(all, 0), 'no research: 13 of 16').toBe(Math.round((100 * 13) / 16));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 14 of 16').toBe(88);
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 15 of 16').toBe(94);
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
   });
 });

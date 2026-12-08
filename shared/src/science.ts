@@ -2,8 +2,8 @@
 // whole world. The pool unlocks technologies in their historical order, each harder than the last; a technology is
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
-// the spaceport (which also needs Mars discovered) come with research.
-import type { ToolId } from './tools.ts';
+// the spaceport (which also needs Mars discovered) come with research, and after it the launches to the Moon (lunar.ts).
+import { TOOLS, type ToolId } from './tools.ts';
 
 export interface TechDef {
   id: string;
@@ -18,7 +18,15 @@ export interface TechDef {
   cost: number;
   /** the buildings it unlocks */
   tools: ToolId[];
+  /** what it unlocks, when that isn't (only) buildings */
+  unlocks?: string;
+  /** the tool whose icon shows it, when it has no tools of its own */
+  icon?: ToolId;
 }
+/** What a technology unlocks, for the news and the research dialog. */
+export const techUnlocks = (t: TechDef): string => t.unlocks ?? t.tools.map((id) => TOOLS[id].name).join(', ');
+/** The tool whose icon shows a technology. */
+export const techIcon = (t: TechDef): ToolId => t.icon ?? t.tools[0];
 
 /** The first technology (bike lanes) takes 40,000 science: ten universities at standard funding about five and a half
  *  hours (10 x 720 an hour)... */
@@ -47,6 +55,15 @@ export const TECHS: readonly TechDef[] = (() => {
       year: 1996,
       first: 'Cape Canaveral, Florida: NASA launches Mars Pathfinder, with the first rover to drive on Mars',
       tools: ['spaceport'],
+    },
+    {
+      id: 'moonmissions',
+      name: 'Moon missions',
+      year: 2019,
+      first: "Von Kármán crater: China's Chang'e 4 makes the first landing on the far side of the Moon",
+      tools: [],
+      unlocks: 'Launches to the Moon from the spaceport',
+      icon: 'spaceport',
     },
   ];
   let need = FIRST_TECH_NEED,
