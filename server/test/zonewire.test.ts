@@ -1,4 +1,5 @@
-// Zones can be placed over overland power lines; power keeps flowing through the zone.
+// Zones can be placed over overland power lines; power keeps flowing through the zone. And the count of buildings
+// without power.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ZONEBIT } from '@globalcity/shared';
 import { TestClient, resetServer, settle } from './support/client.ts';
@@ -54,5 +55,19 @@ describe('zones over power lines', () => {
       powered = (await c.query(X + 26, Y + 1)).powered;
     }
     expect(powered, 'power flows through the zone').toBe(true);
+  });
+
+  it('counts the buildings without power (the top bar asks after them) until they have some', async () => {
+    // footprint X+19..X+21, rows Y+4..Y+6: a row clear of the line's zones
+    await c.build('residential', X + 20, Y + 5);
+    await c.waitTicks(1);
+    expect(c.stats!.unpowered, 'the new zone has no power').toBe(1);
+    for (const y of [Y + 2, Y + 3]) await c.build('wire', X + 20, y); // from the line down to it
+    let n = 1;
+    for (let k = 0; k < 6 && n > 0; k++) {
+      await c.waitTicks(0);
+      n = c.stats!.unpowered ?? -1;
+    }
+    expect(n, 'every building powered').toBe(0);
   });
 });

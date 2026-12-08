@@ -188,6 +188,14 @@ a {
   background: rgba(160, 40, 40, 0.7);
   animation: none;
 }
+#topbar .btn.nopower {
+  border-color: var(--warn);
+  color: #ffe9a8;
+  background: rgba(110, 85, 20, 0.5);
+}
+#topbar .btn.nopower:hover {
+  background: rgba(150, 115, 25, 0.7);
+}
 #offline {
   position: fixed;
   top: 48px;

@@ -393,6 +393,8 @@ function addSource(c: CityCounters, kind: PowerSourceKind, mw: number, peak: num
 }
 
 interface CityCounters {
+  /** buildings (zones included) that need power and have none */
+  unpowered: number;
   R: number;
   C: number;
   I: number;
@@ -1379,6 +1381,7 @@ export class Sim {
     p.stats.bikeShare = round4(this.bikeShare);
     p.stats.bikeSet = this.players.bikeSetOf(p);
     const c: CityCounters = {
+      unpowered: 0,
       R: 0,
       C: 0,
       I: 0,
@@ -1505,6 +1508,7 @@ export class Sim {
       }
       c.zones++;
       if (power.grid.has(i)) c.demand++;
+      if (!powered && ((v & LOMASK) !== CUSTOMCENTRE || !CUSTOM_BUILDINGS[this.world.buildings.at(x, y)?.kind ?? '']?.noPower)) c.unpowered++;
       if (kind === 'other') {
         const id = v & LOMASK;
         if (id === HOSPITAL || id === CHURCH) c.civic++;
@@ -1699,6 +1703,7 @@ export class Sim {
     s.chunks = p.chunks.length;
     s.fireStations = c.stations;
     s.policeStations = c.police;
+    s.unpowered = c.unpowered;
     s.specials = { stadium: c.stadium, seaport: c.seaport, airport: connected ? c.airport : 0 };
     s.crime = round4(crime);
     if (bite > 0) this.crimeNews(p);

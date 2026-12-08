@@ -17,6 +17,10 @@ import {
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
   LOMASK,
+  ZONEBIT,
+  PWRBIT,
+  CUSTOMCENTRE,
+  CUSTOM_BUILDINGS,
   OFFSHOREBASE,
   COALBASE,
   LASTPOWERPLANT,
@@ -352,6 +356,8 @@ export class UI {
   private wsYear: number | null = null;
   private fireBtn!: HTMLButtonElement;
   private fireCycle = 0;
+  private powerBtn!: HTMLButtonElement;
+  private powerCycle = 0;
   private query!: HTMLElement;
   private queryPos = { x: 0, y: 0 };
   private queryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -490,6 +496,12 @@ export class UI {
     this.abandonBtn.onclick = () => this.toggleMayor('abandon');
     this.fireBtn = el('button', { class: 'btn fire hidden', id: 'fireBtn', title: 'Your city is burning! Click to jump to the next fire.' }, '🔥 0 fires');
     this.fireBtn.onclick = () => this.nextFire();
+    this.powerBtn = el(
+      'button',
+      { class: 'btn nopower hidden', id: 'powerBtn', title: 'Some of your buildings have no power. Click to jump to the next one.' },
+      '⚡ 0 unpowered',
+    );
+    this.powerBtn.onclick = () => this.nextUnpowered();
     const discordBtn = discordLink('', 'btn ghost discord-btn');
     discordBtn.append(discordIcon(), el('span', { class: 'discord-label' }, 'Discord'));
     discordBtn.setAttribute('aria-label', 'GlobalCity Discord');
@@ -576,6 +588,7 @@ export class UI {
       this.abandonBtn,
       this.monumentBtn,
       this.fireBtn,
+      this.powerBtn,
       el('div', { class: 'spacer' }),
       this.status,
       this.cityNameBtn,
@@ -1381,6 +1394,10 @@ export class UI {
     const fires = s?.fires ?? 0;
     this.fireBtn.textContent = `🔥 ${fires} ${fires === 1 ? 'fire' : 'fires'}`;
     this.fireBtn.classList.toggle('hidden', fires <= 0);
+    const unpowered = s?.unpowered ?? 0;
+    this.powerBtn.textContent = `⚡ ${unpowered} unpowered`;
+    this.powerBtn.title = `${unpowered} ${unpowered === 1 ? 'building has' : 'buildings have'} no power. Click to jump to the next one.`;
+    this.powerBtn.classList.toggle('hidden', unpowered <= 0);
     // crime warning (old servers omit these: treat as no police, no crime)
     const police = s?.policeStations ?? 0,
       crime = s?.crime ?? 0;
@@ -3067,6 +3084,39 @@ export class UI {
     const f = fires[this.fireCycle % fires.length];
     this.fireCycle++;
     this.goToTile(f.x, f.y);
+    return true;
+  }
+
+  /** Your buildings without power (their centres, world coords) in your loaded plots, in a stable order: the tiles
+   *  the map draws a lightning bolt on (the parks need none). */
+  unpoweredBuildings(): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    const mine = this.state.myChunks().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
+    for (const c of mine) {
+      const tiles = this.renderer.map.getChunk(c.cx, c.cy);
+      if (!tiles) continue;
+      for (let i = 0; i < tiles.length; i++) {
+        const v = tiles[i];
+        if (!(v & ZONEBIT) || v & PWRBIT) continue;
+        const x = c.cx * CHUNK + (i % CHUNK),
+          y = c.cy * CHUNK + Math.floor(i / CHUNK);
+        if ((v & LOMASK) === CUSTOMCENTRE && CUSTOM_BUILDINGS[this.renderer.customs.at(x, y)?.kind ?? '']?.noPower) continue;
+        out.push({ x, y });
+      }
+    }
+    return out;
+  }
+
+  /** Fly to the next of your buildings without power (cycles). */
+  nextUnpowered(): boolean {
+    const all = this.unpoweredBuildings();
+    if (!all.length) {
+      if (!this.actions.goToMyCity()) this.toast('No buildings without power in view — fly to your city first.', 'info');
+      return false;
+    }
+    const b = all[this.powerCycle % all.length];
+    this.powerCycle++;
+    this.goToTile(b.x, b.y);
     return true;
   }
 

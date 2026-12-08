@@ -112,6 +112,8 @@ export interface PlayerStats {
   powerTradeNet: number; // $ net from power trade last month (positive = income)
   /** the city's power plants by kind: how many, and the power they make now (absent from old servers) */
   powerSources?: { kind: PowerSourceKind; count: number; mw: number; max?: number; upkeep?: number }[];
+  /** buildings (zones included) that need power and have none: the map's lightning bolts (absent from old servers) */
+  unpowered?: number;
   // Fire
   fires: number; // burning tiles in this city right now
   fireStations: number; // powered fire stations
