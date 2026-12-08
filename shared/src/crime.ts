@@ -5,8 +5,9 @@
 // high, three when severe).
 import { CITYHALL_CRIME_FACTOR, CRIME_PER_POP } from './constants.ts';
 
-/** With every home (by residents) within reach of a powered police station, crime is this much lower. */
-export const POLICE_CRIME_CUT = 0.7;
+/** Police take this share of their cover off crime: with 90% of homes (by residents) within reach of a powered police
+ *  station crime is at most 10%, and a city hall brings it lower still. */
+export const POLICE_CRIME_CUT = 1;
 /** The levels: moderate from here (it starts to bite)... */
 export const CRIME_MODERATE = 0.25;
 /** ... high from here... */

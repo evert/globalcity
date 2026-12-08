@@ -14,11 +14,11 @@ describe('crime', () => {
   });
 
   it('falls with police near homes and a city hall', () => {
-    expect(crimeLevel(60_000, false, 1)).toBeCloseTo(0.3);
+    expect(crimeLevel(1e6, false, 0.9)).toBeCloseTo(0.1); // 90% cover: crime at most 10%
     expect(crimeLevel(60_000, true, 0)).toBeCloseTo(0.6);
-    expect(crimeLevel(1e6, true, 1)).toBeCloseTo(0.18);
-    expect(crimeBite(crimeLevel(1e6, true, 1))).toBe(0); // police everywhere and a city hall: no harm
-    expect(crimeWord(crimeLevel(1e6, false, 1))).toBe('moderate'); // police alone: some
+    expect(crimeLevel(1e6, true, 0.9)).toBeCloseTo(0.06); // and a city hall takes it lower
+    expect(crimeWord(crimeLevel(1e6, false, 0.7))).toBe('moderate'); // 70% cover alone: some
+    expect(crimeBite(crimeLevel(1e6, true, 0.7))).toBe(0); // with a city hall: no harm
   });
 
   it('costs lots outside police cover a land value step when moderate, two when high, three when severe', () => {
