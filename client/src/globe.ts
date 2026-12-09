@@ -912,7 +912,7 @@ export class GlobeView {
         g.lineTo(ex2 + Math.cos(e.angle + 2.5) * 7 * dpr, ey2 + Math.sin(e.angle + 2.5) * 7 * dpr);
         g.lineTo(ex2 + Math.cos(e.angle - 2.5) * 7 * dpr, ey2 + Math.sin(e.angle - 2.5) * 7 * dpr);
         g.fill();
-        const text = `${label} · ${PHASE_NAMES[missionFlight(m, serverNow).phase]}`;
+        const text = label; // (its phase on its card)
         const tw = g.measureText(text).width;
         // (the label inside the screen, beside the arrow)
         const lx = Math.min(Math.max(ex2 - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
