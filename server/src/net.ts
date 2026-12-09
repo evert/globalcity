@@ -918,7 +918,11 @@ export class Net {
       // a visitor only watches; an Earth mayor on the Moon's page also builds their city's base there
       if (msg.t === 'ping') this.send(client, { t: 'pong' });
       else if (msg.t === 'sub') this.onSub(client, msg.chunks);
-      else if (client.earthling && this.moonBases && this.worldId === 'moon') this.onMoonMessage(client, client.earthling, msg);
+      else if (msg.t === 'query') {
+        // (looking is watching)
+        if (inWorld(msg.x, msg.y, this.world.W, this.world.H))
+          this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, msg.x, msg.y), elev: this.sim.elevation.at(msg.x, msg.y) } });
+      } else if (client.earthling && this.moonBases && this.worldId === 'moon') this.onMoonMessage(client, client.earthling, msg);
       return;
     }
     const p = client.player;

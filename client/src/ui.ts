@@ -3333,8 +3333,9 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: `Tile ${info.x}, ${info.y}  #${info.tile}` }),
-      el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? '⚡ Powered' : '⚡ Unpowered' }),
-      el('div', { class: 'qrow', text: info.owner ? `Owner: ${info.owner.cityName ? `${info.owner.cityName} — ` : ''}${info.owner.name}` : 'Unclaimed land' }),
+      // (the Moon's bases have no power to speak of, and their plots are the Moon bases' own: see the claims)
+      ...(ON_MOON ? [] : [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? '⚡ Powered' : '⚡ Unpowered' })]),
+      el('div', { class: 'qrow', text: this.ownerLine(info) }),
       ...(info.zonePop !== undefined
         ? [
             el('div', {
@@ -3398,6 +3399,15 @@ export class UI {
       this.queryMoonStatus = status;
     } else this.queryMoonStatus = null;
     this.placeQuery();
+  }
+
+  /** Whose land a queried tile is (on the Moon: a base's plot, as the claims show it). */
+  private ownerLine(info: QueryInfo): string {
+    if (ON_MOON) {
+      const c = this.state.claims.get(chunkKey(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK)));
+      return c ? `${c.cityName} — ${c.ownerName}` : 'No base here';
+    }
+    return info.owner ? `Owner: ${info.owner.cityName ? `${info.owner.cityName} — ` : ''}${info.owner.name}` : 'Unclaimed land';
   }
 
   /** The spaceport query's Moon line, kept up to date while it shows. */

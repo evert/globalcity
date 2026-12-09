@@ -130,6 +130,7 @@ describe('a Moon base', () => {
     v.sendRaw({ t: 'build', tool: 'moon_solar', x: T(20, 20)[0], y: T(20, 20)[1], seq: 1 });
     await v.sync();
     expect(v.built).toEqual([]);
+    expect((await v.query(...T(32, 32))).name, 'but can look').toMatch(/lander/i);
   });
 
   it('the Moon rock museum: on the Earth, one per city', async () => {
