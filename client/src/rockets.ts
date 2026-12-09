@@ -63,7 +63,7 @@ export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
  *  the next phase. */
 export function rocketRedrawIn(bx: number, by: number, now: number): number {
   const p = rocketPhase(bx, by, now);
-  if (p.kind === 'firing' || p.kind === 'rising') return 40;
+  if (p.kind === 'firing' || p.kind === 'rising') return 16; // (renderer: as smooth as the frames come)
   if (p.kind === 'gone' && p.t < IGNITE_MS + ASCENT_MS + LINGER_MS) return 80;
   if (missionT(bx, by, now) !== null) return IGNITE_MS + ASCENT_MS + EMPTY_MS - missionT(bx, by, now)! + 5;
   const offset = padOffset(bx, by);

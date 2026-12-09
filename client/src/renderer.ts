@@ -1270,7 +1270,9 @@ export class Renderer extends Emitter<RendererEvents> {
           drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, Date.now(), true, night);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
-      if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
+      // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
+      if (customAnimMs <= MOVING_FRAME_MS) this.invalidateMoving();
+      else if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
         this.customAnimTimer = setTimeout(() => {
           this.customAnimTimer = null;
           this.invalidate();

@@ -155,9 +155,10 @@ async function boot(): Promise<void> {
     renderer.invalidate();
     globe.invalidate();
   });
+  // (a few times a second: a sped-up test flight moves visibly between frames)
   setInterval(() => {
     if (globe.isShown && state.missions.length) globe.invalidate();
-  }, 1000);
+  }, 150);
   // a visitor without a city starts on the globe, turning slowly, facing their own part of the world (by their
   // timezone); a link to a place opens the flat map there instead
   let globeDecided = linked || !globe.supported;
