@@ -76,7 +76,7 @@ export interface TestConfig {
   seasonMonth: number | null;
   abandonDayMs: number;
   cityFreezeMs: number;
-  radiationMs: number;
+  radiationMeanMs: number;
   smallCityReleaseMs: number;
   regrowMs: number;
   regrowP: number;

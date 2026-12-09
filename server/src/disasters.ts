@@ -340,7 +340,7 @@ export class Disasters {
    * The nuclear plant centred at (x, y) in city p burned (sim.ts ignite), or an earthquake or a tornado brought it
    * down: it melts down. Fire breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads,
    * rail, power lines and woods around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades
-   * within RADIATION_MS (sim.ts fadeFallout, timed per plot from players.fallout), and empties the homes and workplaces beside it. Everyone playing hears of it.
+   * over the hours (sim.ts fadeFallout, on the plots in players.fallout), and empties the homes and workplaces beside it. Everyone playing hears of it.
    */
   meltdown(p: PlayerRecord, x: number, y: number, now = Date.now()): void {
     const w = this.world;
@@ -381,7 +381,7 @@ export class Disasters {
     this.toasts.push({
       playerId: p.id,
       kind: 'error',
-      msg: `${info.emoji} ${info.verb} ${p.cityName || 'your city'}! Radiation covers the land around it for a day: nothing can be built there, and the people living and working beside it leave.`,
+      msg: `${info.emoji} ${info.verb} ${p.cityName || 'your city'}! Radiation covers the land around it for hours: nothing can be built there, and the people living and working beside it leave.`,
       at: where,
       big: true,
     });

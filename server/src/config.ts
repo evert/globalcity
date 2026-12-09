@@ -4,7 +4,7 @@
 //   SEASON_MONTH           1..12: pretend it is this month for seasonal buildings; default the real month (UTC)
 //   ABANDON_DAY_MS         length of an abandonment "day" in ms (default 86400000)
 //   CITY_FREEZE_MS         a city freezes once its mayor has been away this long (default CITY_FREEZE_MS)
-//   RADIATION_MS           a meltdown's fallout is all gone this long after it (default RADIATION_MS)
+//   RADIATION_MEAN_MS      a radiation tile fades after this long on average (default RADIATION_MEAN_MS)
 //   SMALL_CITY_RELEASE_MS  a small city is released once its mayor has been away this long (default SMALL_CITY_RELEASE_MS)
 //   REGROW_MS, REGROW_P    how often rubble may turn back into landscape, and the chance per tile (defaults REGROW_MS, REGROW_P)
 //   MONUMENT_MIN_POP       population a city needs to become a monument (default MONUMENT_MIN_POP)
@@ -21,7 +21,7 @@
 //                          (players.ts allowNew); the tests turn it off
 import {
   CITY_FREEZE_MS,
-  RADIATION_MS,
+  RADIATION_MEAN_MS,
   SMALL_CITY_RELEASE_MS,
   REGROW_MS,
   REGROW_P,
@@ -37,8 +37,8 @@ export interface Config {
   seasonMonth: number | null;
   abandonDayMs: number;
   cityFreezeMs: number;
-  /** a meltdown's fallout is all gone this long after it (RADIATION_MS) */
-  radiationMs: number;
+  /** a radiation tile fades after this long on average (RADIATION_MEAN_MS) */
+  radiationMeanMs: number;
   smallCityReleaseMs: number;
   regrowMs: number;
   regrowP: number;
@@ -70,7 +70,7 @@ export function configFromEnv(): Config {
     seasonMonth: envMonth(),
     abandonDayMs: envNum('ABANDON_DAY_MS', 86_400_000),
     cityFreezeMs: envNum('CITY_FREEZE_MS', CITY_FREEZE_MS),
-    radiationMs: envNum('RADIATION_MS', RADIATION_MS),
+    radiationMeanMs: envNum('RADIATION_MEAN_MS', RADIATION_MEAN_MS),
     smallCityReleaseMs: envNum('SMALL_CITY_RELEASE_MS', SMALL_CITY_RELEASE_MS),
     regrowMs: envNum('REGROW_MS', REGROW_MS),
     regrowP: envNum('REGROW_P', REGROW_P),

@@ -660,7 +660,7 @@ export class Sim {
   private readonly onlineSince = new Map<string, number>();
   /** cities with radiation (a meltdown's fallout) on their land at their last step: their zones check for it nearby */
   private readonly radiated = new Set<string>();
-  /** wall-clock time of the last fadeFallout pass; 0 until the first, which also dates fallout older saves left undated */
+  /** wall-clock time of the last fadeFallout pass; 0 until the first, which also lists the fallout an older save didn't */
   private lastFade = 0;
   /** ids of cities frozen this tick (mayor away >= CITY_FREEZE_MS) */
   readonly frozen = new Set<string>();
@@ -1364,9 +1364,8 @@ export class Sim {
 
   /**
    * A meltdown's fallout fades back to bare ground in real time, in frozen cities too and on plots since released:
-   * on each plot it fell on (players.fallout), steadily from the meltdown, the last of it config.radiationMs after.
-   * (Each pass clears a tile with chance elapsed / (time left + elapsed), so the count falls in a straight line.)
-   * The first pass dates any fallout an older save left undated to now: it is gone within radiationMs.
+   * on each plot it fell on (players.fallout), each tile after config.radiationMeanMs on average. The first pass
+   * adds the plots with fallout an older save didn't list.
    */
   private fadeFallout(now: number): void {
     const fallout = this.players.fallout;
@@ -1376,14 +1375,16 @@ export class Sim {
         const key = chunkKey(cx, cy);
         if (!fallout.has(key) && this.world.chunkView(cx, cy).some((v) => (v & LOMASK) === RADTILE)) fallout.set(key, now);
       }
-      if (fallout.size) log(`fallout on ${fallout.size} plot(s); undated fallout fades by ${new Date(now + config.radiationMs).toISOString()}`);
+      if (fallout.size) {
+        log(`fallout on ${fallout.size} plot(s)`);
+        this.players.dirty = true;
+      }
       this.lastFade = now;
     }
     const dt = Math.max(0, now - this.lastFade);
     this.lastFade = now;
-    for (const [key, at] of fallout) {
-      const left = at + config.radiationMs - now;
-      const p = left <= 0 ? 1 : dt / (left + dt);
+    const p = 1 - Math.exp(-dt / config.radiationMeanMs);
+    for (const key of fallout.keys()) {
       const { cx, cy } = parseChunkKey(key);
       let remaining = 0;
       for (let dy = 0; dy < CHUNK; dy++) {
@@ -1391,7 +1392,7 @@ export class Sim {
         for (let dx = 0; dx < CHUNK; dx++) {
           const x = cx * CHUNK + dx;
           if ((this.world.tiles[y * this.world.W + x] & LOMASK) !== RADTILE) continue;
-          if (p >= 1 || chance(p)) this.world.set(x, y, DIRT);
+          if (chance(p)) this.world.set(x, y, DIRT);
           else remaining++;
         }
       }

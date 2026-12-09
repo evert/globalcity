@@ -180,8 +180,8 @@ export interface StateFile {
   /** the world's research pool: all science ever produced (science.ts); absent in older saves */
   science?: number;
   climateHistory?: [number, number][];
-  /** plots with a meltdown's fallout on them, and when it fell (ms epoch): it fades by then + RADIATION_MS (sim.ts
-   *  fadeFallout); absent in older saves */
+  /** plots with a meltdown's fallout on them, and when it fell (ms epoch), until it has faded (sim.ts fadeFallout);
+   *  absent in older saves */
   fallout?: [string, number][];
   /** Older saves: released plots that were still crumbling. Nothing decays any more; ignored on load. */
   ruins?: string[];

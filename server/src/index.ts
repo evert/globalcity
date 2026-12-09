@@ -15,7 +15,7 @@
 //              {t:'devFunds',amount} grants money, {t:'devReset'} wipes the server back to a fresh boot on an empty
 //              save (only when it booted on one), {t:'devConfig',...} changes the settings below (see net.ts), and
 //              random fire outbreaks are disabled so tests are deterministic. Never set in production.
-//   SEASON_MONTH, ABANDON_DAY_MS, CITY_FREEZE_MS, RADIATION_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP,
+//   SEASON_MONTH, ABANDON_DAY_MS, CITY_FREEZE_MS, RADIATION_MEAN_MS, SMALL_CITY_RELEASE_MS, REGROW_MS, REGROW_P, MONUMENT_MIN_POP,
 //   DISASTER_EVERY_MS, RESEARCH_SPEED  settings for testing, see config.ts (the tests change them at runtime with devConfig)
 //   ALL_ONLINE  "1": every mayor counts as online all the time (no frozen cities, disasters anywhere), to see how
 //              a full world simulates. Test saves only: it keeps every city from going idle or being released.
