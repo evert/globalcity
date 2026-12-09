@@ -497,8 +497,8 @@ export interface CustomDef {
 /** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
 export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
-  university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png' },
-  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700 },
+  university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png', biomeArt: true },
+  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
   // 2x2 parks (art/prototype/parks/parks.py), laid by the park tool (the bigpark tool, BIG_PARKS)
   park_formal: { name: 'Formal garden', w: 2, h: 2, image: '/assets/buildings/park_formal.png', noPower: true, biomeArt: true },
   park_pond: { name: 'Pond park', w: 2, h: 2, image: '/assets/buildings/park_pond.png', noPower: true, biomeArt: true },
