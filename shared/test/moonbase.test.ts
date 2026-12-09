@@ -1,6 +1,12 @@
 // The Moon base kit (lunar.ts): its modules, packing a lander, and the flight there.
 import { describe, it, expect } from 'vitest';
 import {
+  flightPoint,
+  transferPath,
+  LUNAR_ORBIT_KM,
+  MOON_DIST_KM,
+  MOON_R_KM,
+  PARKING_ORBIT_KM,
   BASE_PAYLOAD_MAX,
   FLIGHT_H,
   FLIGHT_MS,
@@ -94,5 +100,22 @@ describe('the flight', () => {
   it('a sped-up flight is the same flight, faster', () => {
     const m = { launchAt: 1000, landAt: 1000 + FLIGHT_MS / 1000 };
     expect(missionFlight(m, 1000 + FLIGHT_MS / 2000)).toEqual(flightAt(FLIGHT_MS / 2));
+  });
+
+  it('draws a path that holds together: orbit, transfer, lunar orbit, the surface', () => {
+    const d = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+    const r = (p: { x: number; y: number }): number => Math.hypot(p.x, p.y);
+    expect(r(flightPoint(1))).toBeCloseTo(PARKING_ORBIT_KM, 0);
+    // no jumps where one part hands over to the next (a few hundred km at most, on a 384,000 km trip)
+    expect(d(flightPoint(FLIGHT_H.tli - 1e-6), flightPoint(FLIGHT_H.tli + 1e-6))).toBeLessThan(400);
+    expect(d(flightPoint(FLIGHT_H.loi - 1e-6), flightPoint(FLIGHT_H.loi + 1e-6))).toBeLessThan(400);
+    const moon = { x: MOON_DIST_KM, y: 0 };
+    expect(d(flightPoint(80), moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
+    expect(d(flightPoint(FLIGHT_H.land), moon)).toBeCloseTo(MOON_R_KM, 0);
+    // it goes out and round: the burn on the far side of the Earth from where it meets the Moon
+    const path = transferPath();
+    expect(path[0].x).toBeLessThan(0);
+    expect(d(path[path.length - 1], moon)).toBeLessThan(LUNAR_ORBIT_KM + 300);
+    for (let i = 1; i < path.length; i++) expect(r(path[i])).toBeGreaterThan(r(path[i - 1]));
   });
 });
