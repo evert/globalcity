@@ -62,7 +62,7 @@ describe('a Moon base', () => {
       m.sendRaw({ t: 'launch', ...msg });
       await m.toastAfter(n, re);
     };
-    await refused({ manifest: { habitat: 2 } }, /only gets one habitat/);
+    await refused({ manifest: { control: 2 } }, /only gets one control centre/);
     await refused({ manifest: { solar: 41 } }, /Too heavy/);
     await refused({ manifest: { lander: 1 } }, /can't be packed/);
 
@@ -110,7 +110,7 @@ describe('a Moon base', () => {
     expect((await m.build('moon_control', ...T(8, 3))).ok).toBe(true);
     expect((await m.build('moon_lab', ...T(13, 3))).ok).toBe(true);
     expect((await m.build('moon_hydroponics', ...T(3, 9))).ok).toBe(true);
-    expect((await m.build('moon_habitat', ...T(20, 20))).ok, 'just the one').toBe(false);
+    expect((await m.build('moon_habitat', ...T(20, 20))).ok, 'just the one landed').toBe(false);
     expect(a.stats?.unlocked).not.toContain('moonbase');
     const n = m.toasts.length;
     expect((await m.build('moon_solar', ...T(9, 9))).ok).toBe(true);
@@ -148,9 +148,9 @@ describe('a Moon base', () => {
     const n2 = m.toasts.length;
     a.sendRaw({ t: 'devFunds', amount: 10_000_000 });
     await a.sync();
-    m.send({ t: 'launch', manifest: { dish: 1 } });
-    await m.toastAfter(n2, /only gets one radio dish/);
-    m.send({ t: 'launch', manifest: { pad: 1, icemine: 1 } });
+    m.send({ t: 'launch', manifest: { control: 1 } });
+    await m.toastAfter(n2, /only gets one control centre/);
+    m.send({ t: 'launch', manifest: { dish: 1, pad: 1, icemine: 1 } });
     await m.toastAfter(n2, /Liftoff/);
     await m.toastAfter(n2, /Touchdown/, 15_000);
     expect((await mine(m)).cantLaunch).toMatch(/all of its 3 launches/);

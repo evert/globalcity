@@ -1,7 +1,8 @@
 // Lunar missions: the spaceport's reward. Once the world has researched Moon missions (science.ts), a city with a
-// powered spaceport can launch to the Moon: the first launch picks a free plot there and lands the base's first
-// load, up to two resupply launches follow, one in flight at a time. Each lander carries what its mayor packed, up
-// to PAYLOAD_PER_LAUNCH tonnes; a base gets BASE_PAYLOAD_MAX in all, and each one-off module only once. On the Moon
+// powered spaceport can launch to the Moon: the first lander reaches lunar orbit and lands on the free plot its mayor
+// picks there, up to two resupply launches follow, one in flight at a time. Each lander carries what its mayor packed,
+// up to PAYLOAD_PER_LAUNCH tonnes; a base gets BASE_PAYLOAD_MAX in all, as many of most modules as fit, but one control
+// centre. On the Moon
 // the modules are placed by hand inside the base's plot (the Moon's game in outpost mode: no simulation). Placing
 // the core base wins the city the Moon base milestone, which unlocks the Moon rock museum on the Earth.
 //
@@ -16,8 +17,6 @@ export const PAYLOAD_PER_LAUNCH = 60;
 export const BASE_PAYLOAD_MAX = 180;
 /** Launches a base gets (the first and the resupplies). */
 export const MAX_LAUNCHES = 3;
-/** Apollo 11's landing site, Tranquility Base: where a base goes that no one picked a plot for. */
-export const TRANQUILITY = { lat: 0.6741, lon: 23.473 } as const;
 /** The research that allows launches (science.ts). */
 export const MOON_TECH = 'moonmissions';
 
@@ -30,7 +29,7 @@ export interface ModuleDef {
   h: number;
   /** payload, tonnes */
   tonnes: number;
-  /** one per base (all but the solar arrays) */
+  /** a base gets just one (the control centre: its one link to the Earth) */
   unique: boolean;
   /** can be packed on a lander (the lander itself comes with the first launch) */
   packable: boolean;
@@ -38,14 +37,14 @@ export interface ModuleDef {
 }
 export const MODULES: Record<ModuleId, ModuleDef> = {
   lander: { id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: true, packable: false, blurb: 'The lander that brought the first load' },
-  habitat: { id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: true, packable: true, blurb: 'Where the crew lives' },
+  habitat: { id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, blurb: 'Where the crew lives' },
   control: { id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, blurb: 'The link to Earth' },
-  lab: { id: 'lab', name: 'Research lab', w: 3, h: 3, tonnes: 8, unique: true, packable: true, blurb: 'Samples, a telescope, a robot arm' },
-  hydroponics: { id: 'hydroponics', name: 'Hydroponics bay', w: 4, h: 2, tonnes: 6, unique: true, packable: true, blurb: 'Food, grown without soil' },
-  icemine: { id: 'icemine', name: 'Ice mine', w: 3, h: 3, tonnes: 7, unique: true, packable: true, blurb: 'Water and oxygen from regolith ice' },
-  dish: { id: 'dish', name: 'Radio dish', w: 3, h: 3, tonnes: 5, unique: true, packable: true, blurb: 'Radio astronomy and calls home' },
-  garage: { id: 'garage', name: 'Rover garage', w: 3, h: 2, tonnes: 4, unique: true, packable: true, blurb: 'Where the rovers park' },
-  pad: { id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: true, packable: true, blurb: 'Where resupply ships land' },
+  lab: { id: 'lab', name: 'Research lab', w: 3, h: 3, tonnes: 8, unique: false, packable: true, blurb: 'Samples, a telescope, a robot arm' },
+  hydroponics: { id: 'hydroponics', name: 'Hydroponics bay', w: 4, h: 2, tonnes: 6, unique: false, packable: true, blurb: 'Food, grown without soil' },
+  icemine: { id: 'icemine', name: 'Ice mine', w: 3, h: 3, tonnes: 7, unique: false, packable: true, blurb: 'Water and oxygen from regolith ice' },
+  dish: { id: 'dish', name: 'Radio dish', w: 3, h: 3, tonnes: 5, unique: false, packable: true, blurb: 'Radio astronomy and calls home' },
+  garage: { id: 'garage', name: 'Rover garage', w: 3, h: 2, tonnes: 4, unique: false, packable: true, blurb: 'Where the rovers park' },
+  pad: { id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Where resupply ships land' },
   solar: { id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Power by lunar day' },
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];

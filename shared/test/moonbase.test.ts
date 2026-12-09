@@ -50,8 +50,9 @@ describe('packing a lander', () => {
   it('takes up to 60 t of packable modules, each one-off module once per base', () => {
     expect(checkManifest({ habitat: 1, solar: 4 }, [])).toBeNull();
     expect(checkManifest({}, [])).toMatch(/Pack something/);
-    expect(checkManifest({ habitat: 2 }, [])).toMatch(/only gets one habitat/);
-    expect(checkManifest({ habitat: 1 }, [{ habitat: 1 }])).toMatch(/only gets one habitat/);
+    expect(checkManifest({ control: 2 }, [])).toMatch(/only gets one control centre/);
+    expect(checkManifest({ control: 1 }, [{ control: 1 }])).toMatch(/only gets one control centre/);
+    expect(checkManifest({ habitat: 2, dish: 2 }, [{ habitat: 1 }]), 'most modules: as many as fit').toBeNull();
     expect(checkManifest({ solar: 41 }, [])).toMatch(/Too heavy: 61.5 t/);
     expect(checkManifest({ lander: 1 }, [])).toMatch(/can't be packed/);
     expect(checkManifest({ rocket: 1 }, [])).toMatch(/can't be packed/);
