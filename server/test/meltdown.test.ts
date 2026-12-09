@@ -1,9 +1,9 @@
 // Nuclear meltdown (server/src/disasters.ts meltdown): a nuclear plant brought down by an earthquake or a tornado, or
 // set on fire, melts down (the tornado's path is random, so only the earthquake and the fire are tested here): it is announced, it shows in the 'disasters' list, fire breaks out round it, and radioactive fallout
-// covers the land about it; the fallout can't be bulldozed.
+// covers the land about it; the fallout can't be bulldozed, and it fades by its deadline even while the city is frozen.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, NUCLEAR, RADTILE, ZONEBIT, Disaster, type ActiveDisaster } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor } from './support/client.ts';
+import { TestClient, resetServer, configure, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const seen = (c: TestClient): ActiveDisaster[] => c.log.flatMap((m) => (m.t === 'disasters' ? m.list : []));
@@ -63,5 +63,19 @@ describe('nuclear meltdown', () => {
     A.sendRaw({ t: 'devIgnite', x: s2.cx * CHUNK + 32, y: s2.cy * CHUNK + 32 });
     await A.toastAfter(t0, /☢️ A nuclear plant melted down in/);
     await waitFor(() => radiation(s2.cx, s2.cy) > 50, `fallout (${radiation(s2.cx, s2.cy)} tiles)`);
+  });
+
+  it('fades by its deadline in real time, though the mayor is away and the city frozen', async () => {
+    const B = await TestClient.connect('Watcher', { v: 'test' });
+    await B.subscribe([
+      [s.cx, s.cy],
+      [s2.cx, s2.cy],
+    ]);
+    const rad = (cx: number, cy: number): number => B.chunk(cx, cy).filter((v) => (v & LOMASK) === RADTILE).length;
+    await waitFor(() => rad(s2.cx, s2.cy) > 50, 'the watcher sees the fallout');
+    await configure({ cityFreezeMs: 1, radiationMs: 6000 });
+    await A.close(); // the city freezes: it takes no steps
+    await waitFor(() => rad(s.cx, s.cy) + rad(s2.cx, s2.cy) === 0, `fallout gone (${rad(s.cx, s.cy) + rad(s2.cx, s2.cy)} tiles left)`, 10_000);
+    await configure({ cityFreezeMs: 15 * 60_000 });
   });
 });

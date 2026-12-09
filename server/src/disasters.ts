@@ -339,8 +339,8 @@ export class Disasters {
   /**
    * The nuclear plant centred at (x, y) in city p burned (sim.ts ignite), or an earthquake or a tornado brought it
    * down: it melts down. Fire breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads,
-   * rail, power lines and woods around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades over the hours
-   * (sim.ts), and empties the homes and workplaces beside it. Everyone playing hears of it.
+   * rail, power lines and woods around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades
+   * within RADIATION_MS (sim.ts fadeFallout, timed per plot from players.fallout), and empties the homes and workplaces beside it. Everyone playing hears of it.
    */
   meltdown(p: PlayerRecord, x: number, y: number, now = Date.now()): void {
     const w = this.world;
@@ -368,8 +368,10 @@ export class Disasters {
       )
         continue;
       w.set(xx, yy, RADTILE);
+      this.players.fallout.set(chunkKey(Math.floor(xx / CHUNK), Math.floor(yy / CHUNK)), now);
       n++;
     }
+    this.players.dirty = true;
     const run: Run = { id: this.nextId++, kind: Disaster.Meltdown, p, x, y, until: now + 2 * 60_000, steps: 0 };
     this.runs.push(run);
     this.version++;
@@ -379,7 +381,7 @@ export class Disasters {
     this.toasts.push({
       playerId: p.id,
       kind: 'error',
-      msg: `${info.emoji} ${info.verb} ${p.cityName || 'your city'}! Radiation covers the land around it for hours: nothing can be built there, and the people living and working beside it leave.`,
+      msg: `${info.emoji} ${info.verb} ${p.cityName || 'your city'}! Radiation covers the land around it for a day: nothing can be built there, and the people living and working beside it leave.`,
       at: where,
       big: true,
     });

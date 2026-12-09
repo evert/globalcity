@@ -180,6 +180,9 @@ export interface StateFile {
   /** the world's research pool: all science ever produced (science.ts); absent in older saves */
   science?: number;
   climateHistory?: [number, number][];
+  /** plots with a meltdown's fallout on them, and when it fell (ms epoch): it fades by then + RADIATION_MS (sim.ts
+   *  fadeFallout); absent in older saves */
+  fallout?: [string, number][];
   /** Older saves: released plots that were still crumbling. Nothing decays any more; ignored on load. */
   ruins?: string[];
 }
@@ -361,6 +364,8 @@ export class Players {
   /** the world's research pool: all science ever produced (science.ts) */
   science = 0;
   climateHistory: [number, number][] = [];
+  /** plot (chunk key) -> when a meltdown's fallout last fell on it (ms epoch), until it has all faded (sim.ts fadeFallout) */
+  readonly fallout = new Map<string, number>();
   /** state changed since last save: saved within seconds (persist.ts) */
   dirty = false;
   /** the simulation moved on or a mayor was seen since the last save (time, funds, stats, lastSeen): saved at a slower,
@@ -872,6 +877,7 @@ export class Players {
       climate: this.climate,
       climateHistory: this.climateHistory,
       science: this.science,
+      fallout: [...this.fallout.entries()],
     };
   }
 
@@ -891,6 +897,9 @@ export class Players {
       Array.isArray(h) ? h.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
     this.climateHistory = compactHistory(points(state.climateHistory), HISTORY_MAX_POINTS, 3);
     this.popHistory = compactHistory(points(state.popHistory));
+    this.fallout.clear();
+    if (Array.isArray(state.fallout))
+      for (const e of state.fallout) if (Array.isArray(e) && typeof e[0] === 'string' && Number.isFinite(e[1])) this.fallout.set(e[0], e[1]);
     const now = Date.now();
     const unnamed: PlayerRecord[] = [];
     for (const raw of state.players) {

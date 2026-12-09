@@ -241,8 +241,6 @@ import {
   type DiscoveryDef,
   type WorldId,
   RADTILE,
-  RADIATION_MEAN_MS,
-  TICK_MS,
   RADIATION_REACH,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
@@ -662,6 +660,8 @@ export class Sim {
   private readonly onlineSince = new Map<string, number>();
   /** cities with radiation (a meltdown's fallout) on their land at their last step: their zones check for it nearby */
   private readonly radiated = new Set<string>();
+  /** wall-clock time of the last fadeFallout pass; 0 until the first, which also dates fallout older saves left undated */
+  private lastFade = 0;
   /** ids of cities frozen this tick (mayor away >= CITY_FREEZE_MS) */
   readonly frozen = new Set<string>();
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
@@ -836,6 +836,8 @@ export class Sim {
       }
     }
     this.lap('abandon');
+    this.fadeFallout(now);
+    this.lap('fallout');
     // Cities whose mayor is away are frozen: they skip growth, traffic and the budget entirely
     // (cheap, and an unattended city can't decline or go bankrupt). Their plants still feed the grid.
     this.frozen.clear();
@@ -1360,6 +1362,46 @@ export class Sim {
     return this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
   }
 
+  /**
+   * A meltdown's fallout fades back to bare ground in real time, in frozen cities too and on plots since released:
+   * on each plot it fell on (players.fallout), steadily from the meltdown, the last of it config.radiationMs after.
+   * (Each pass clears a tile with chance elapsed / (time left + elapsed), so the count falls in a straight line.)
+   * The first pass dates any fallout an older save left undated to now: it is gone within radiationMs.
+   */
+  private fadeFallout(now: number): void {
+    const fallout = this.players.fallout;
+    if (this.lastFade === 0) {
+      for (const ci of this.world.pristine.keys()) {
+        const { cx, cy } = this.world.coords(ci);
+        const key = chunkKey(cx, cy);
+        if (!fallout.has(key) && this.world.chunkView(cx, cy).some((v) => (v & LOMASK) === RADTILE)) fallout.set(key, now);
+      }
+      if (fallout.size) log(`fallout on ${fallout.size} plot(s); undated fallout fades by ${new Date(now + config.radiationMs).toISOString()}`);
+      this.lastFade = now;
+    }
+    const dt = Math.max(0, now - this.lastFade);
+    this.lastFade = now;
+    for (const [key, at] of fallout) {
+      const left = at + config.radiationMs - now;
+      const p = left <= 0 ? 1 : dt / (left + dt);
+      const { cx, cy } = parseChunkKey(key);
+      let remaining = 0;
+      for (let dy = 0; dy < CHUNK; dy++) {
+        const y = cy * CHUNK + dy;
+        for (let dx = 0; dx < CHUNK; dx++) {
+          const x = cx * CHUNK + dx;
+          if ((this.world.tiles[y * this.world.W + x] & LOMASK) !== RADTILE) continue;
+          if (p >= 1 || chance(p)) this.world.set(x, y, DIRT);
+          else remaining++;
+        }
+      }
+      if (remaining === 0) {
+        fallout.delete(key);
+        this.players.dirty = true;
+      }
+    }
+  }
+
   private forEachChunkTile(p: PlayerRecord, fn: (i: number, x: number, y: number) => void): void {
     for (const key of p.chunks) {
       const { cx, cy } = parseChunkKey(key);
@@ -1446,10 +1488,9 @@ export class Sim {
     this.forEachChunkTile(p, (i, x, y) => {
       const v = tiles[i];
       if ((v & ZONEBIT) === 0) {
-        // a meltdown's fallout fades back to bare ground (RADIATION_MEAN_MS on average)
+        // a meltdown's fallout (it fades in fadeFallout)
         if ((v & LOMASK) === RADTILE) {
           radiation++;
-          if (chance(TICK_MS / RADIATION_MEAN_MS)) this.world.set(x, y, DIRT);
           return;
         }
         // yearly upkeep for infrastructure (roads, rail); charged monthly below

@@ -540,7 +540,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
   }
   if (isDirt(v)) return fail('Nothing to bulldoze', 'info');
   if (id >= FIRE && id <= LASTFIRE) return fail("Can't bulldoze fire; wait for it to burn out", 'info');
-  if (id === RADTILE) return fail("Can't bulldoze radiation; it fades over the hours", 'info');
+  if (id === RADTILE) return fail("Can't bulldoze radiation; it fades within a day", 'info');
   if (isWater(v)) {
     // Shoreline edges are bulldozable: landfill. Open water is not.
     if (id >= FIRSTRIVEDGE && id <= LASTRIVEDGE && v & BULLBIT) {

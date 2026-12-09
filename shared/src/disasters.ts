@@ -42,8 +42,9 @@ export const MELTDOWN_FALLOUT = 200;
 /** ... within this many tiles of the plant (thicker near it), on open ground, roads, rail, power lines and woods of
  *  the stricken city (never on a building, and never in another city). */
 export const MELTDOWN_RADIUS = 20;
-/** A radiation tile fades back to bare ground after this long on average (real time; the city must be running). */
-export const RADIATION_MEAN_MS = 12 * 60 * 60_000;
+/** A meltdown's fallout fades back to bare ground steadily, in real time (the mayor online or not), and is all gone
+ *  this long after the meltdown (server config radiationMs). */
+export const RADIATION_MS = 24 * 60 * 60_000;
 /** Homes, shops and industry with radiation this close (tiles, Chebyshev, from the zone's centre) lose their
  *  services: nobody moves in, and the people there leave. */
 export const RADIATION_REACH = 3;
