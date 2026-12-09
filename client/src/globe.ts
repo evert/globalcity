@@ -882,7 +882,7 @@ export class GlobeView {
       this.dashed(g, dpr, place, circle(moonC, LUNAR_ORBIT_KM, 64).map(toV), h >= FLIGHT_H.loi ? BRIGHT : FAINT);
       const at = toV(here);
       const lp = place(at);
-      const label = `🚀 ${m.cityName}`;
+      const label = m.cityName;
       if (!lp) {
         // out of sight: an arrow on the screen's edge, pointing the way to it
         const e = edge(at);
