@@ -920,9 +920,11 @@ export class GlobeView {
         y = lp.y * dpr;
       const img = this.landerImg;
       const picked = this.picked?.kind === 'lander' && this.picked.key === key;
+      // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
+      const k = this.follow === key ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt(1.5 / this.followDist)))) : 2;
       if (img.complete && img.naturalWidth) {
         const c = LANDER_CELL,
-          s = c * dpr;
+          s = c * k * dpr;
         g.imageSmoothingEnabled = false;
         g.drawImage(img, col * c, row * c, c, c, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
       } else {
@@ -934,11 +936,12 @@ export class GlobeView {
       if (!picked) {
         const tw = g.measureText(label).width;
         g.fillStyle = 'rgba(3,4,10,0.6)';
-        g.fillRect(x + 14 * dpr, y - 8 * dpr, tw + 8 * dpr, 16 * dpr);
+        const off = LANDER_CELL * 0.42 * k * dpr; // (clear of the sprite, whichever way it points)
+        g.fillRect(x + off, y - 8 * dpr, tw + 8 * dpr, 16 * dpr);
         g.fillStyle = '#ffe2a8';
-        g.fillText(label, x + 18 * dpr, y);
+        g.fillText(label, x + off + 4 * dpr, y);
       }
-      this.landerHits.push({ x: lp.x, y: lp.y, r: 12, key, m, here, moonC });
+      this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, here, moonC });
     }
     g.restore();
     if (this.picked?.kind === 'lander') this.fillCard();
@@ -1581,7 +1584,7 @@ export class GlobeView {
 
   private zoomBy(f: number): void {
     if (this.follow) {
-      this.followDist = Math.max(0.15, Math.min(400, this.followDist / f));
+      this.followDist = Math.max(0.01, Math.min(400, this.followDist / f));
       this.invalidate();
       return;
     }
