@@ -1,12 +1,13 @@
 // Bootstrap: load assets, wire net <-> state <-> map <-> renderer <-> ui <-> input.
 import type { ChunkFrame, ServerMsg } from '@globalcity/shared';
-import { chunkKey, configureWorld, CHUNK, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { arrivesAt, chunkKey, configureWorld, CHUNK, WORLD_W, WORLD_H } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { ON_EARTH } from './pageworld.ts';
+import { ON_EARTH, ON_MOON } from './pageworld.ts';
+import { fmtDuration } from './moonui.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -110,10 +111,30 @@ async function boot(): Promise<void> {
   if (!linked) renderer.showWorld();
   const actions = new Actions(state, net, renderer);
   const ui = new UI(state, net, renderer, actions, sheet, minimap);
+  // The Moon's surface (its flat map) opens to a mayor once their city's lander reaches the Moon: till then its page
+  // is the globe only, with the landers on their way
+  const flatLocked = (): boolean => ON_MOON && !state.moonReached();
+  let lockHintAt = 0;
+  const lockHint = (): void => {
+    if (performance.now() - lockHintAt < 4000) return;
+    lockHintAt = performance.now();
+    const m = state.myMoonBase?.inFlight;
+    ui.toast(
+      m
+        ? `🚀 The Moon’s surface opens when your lander gets here, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`
+        : '🌙 The Moon’s surface opens once your city’s lander gets here: launch one from a spaceport on the Earth',
+      'info',
+    );
+  };
   // the globe: opened from the zoomed-out map; zooming in on it (or double-clicking a spot) comes back to the flat map
   const globe: GlobeView = new GlobeView(
     canvas,
     {
+      flatLocked: () => {
+        if (!flatLocked()) return false;
+        lockHint();
+        return true;
+      },
       showFlat: (tx, ty, zoom) => {
         globe.hide();
         ui.setGlobeShown(false);
@@ -127,6 +148,10 @@ async function boot(): Promise<void> {
   );
   if (globe.supported) {
     ui.onGlobeToggle = () => {
+      if (globe.isShown && flatLocked()) {
+        lockHint();
+        return true;
+      }
       if (globe.isShown) {
         globe.hide();
         return false;
@@ -137,7 +162,7 @@ async function boot(): Promise<void> {
     ui.setGlobeShown(false);
     // anything that flies the flat map into a city (Go to my city, a link) closes the globe
     renderer.on('camera', () => {
-      if (globe.isShown && renderer.isTileMode()) {
+      if (globe.isShown && renderer.isTileMode() && !flatLocked()) {
         globe.hide();
         ui.setGlobeShown(false);
       }
@@ -154,7 +179,14 @@ async function boot(): Promise<void> {
   state.on('moon', () => {
     renderer.invalidate();
     globe.invalidate();
+    ui.setFlatLocked(flatLocked());
   });
+  // on the Moon, locked: the globe from the start (facing the near side), whatever the link said
+  if (globe.supported && flatLocked()) {
+    globe.show(WORLD_W / 2, WORLD_H / 2);
+    ui.setGlobeShown(true);
+    ui.setFlatLocked(true);
+  }
   // (a few times a second: a sped-up test flight moves visibly between frames)
   setInterval(() => {
     if (globe.isShown && state.missions.length) globe.invalidate();
@@ -227,7 +259,7 @@ async function boot(): Promise<void> {
   // to date (writeHashCamera, replaceState) doesn't fire this
   window.addEventListener('hashchange', () => {
     if (!applyHashCamera(renderer)) return;
-    if (globe.isShown) {
+    if (globe.isShown && !flatLocked()) {
       globe.hide();
       ui.setGlobeShown(false);
     }

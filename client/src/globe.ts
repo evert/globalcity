@@ -37,6 +37,8 @@ import {
   MOON_R_KM,
   EARTH_KM,
   PHASE_NAMES,
+  arrivesAt,
+  awaitingSite,
   type MissionInfo,
   type PlanetPlace,
   type PlanetId,
@@ -217,6 +219,8 @@ void main() {
 export interface GlobeHost {
   /** hand over to the flat map with the camera at this tile and zoom */
   showFlat(tx: number, ty: number, zoom: number): void;
+  /** is the flat map closed to us (the Moon's, before our lander gets there)? asked as we'd hand over (it says why) */
+  flatLocked?(): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the worlds the server has (only those can be gone to from the sky) */
@@ -857,6 +861,19 @@ export class GlobeView {
     if (this.follow && !list.some((m) => `${m.ownerId}:${m.launchAt}` === this.follow)) this.follow = null;
     if (!list.length) return;
     const axes = this.landerAxes(now);
+    // the names drawn so far: the next steps up or down out of their way (device px)
+    const taken: { x: number; y: number; w: number; h: number }[] = [];
+    const freeY = (x: number, y: number, w: number, h: number): number => {
+      for (let i = 0; i < 12; i++) {
+        const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
+        if (yy - h / 2 < 0 || yy + h / 2 > g.canvas.height) continue;
+        if (!taken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 && yy + h / 2 > r.y - r.h / 2)) {
+          taken.push({ x, y: yy, w, h });
+          return yy;
+        }
+      }
+      return y;
+    };
     g.save();
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
     g.textBaseline = 'middle';
@@ -899,7 +916,7 @@ export class GlobeView {
         const tw = g.measureText(text).width;
         // (the label inside the screen, beside the arrow)
         const lx = Math.min(Math.max(ex2 - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
-          ly = Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr);
+          ly = freeY(lx - 4 * dpr, Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr), tw + 8 * dpr, 18 * dpr);
         g.fillStyle = 'rgba(3,4,10,0.7)';
         g.fillRect(lx - 4 * dpr, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
         g.fillStyle = '#ffe2a8';
@@ -937,9 +954,10 @@ export class GlobeView {
         const tw = g.measureText(label).width;
         g.fillStyle = 'rgba(3,4,10,0.6)';
         const off = LANDER_CELL * 0.42 * k * dpr; // (clear of the sprite, whichever way it points)
-        g.fillRect(x + off, y - 8 * dpr, tw + 8 * dpr, 16 * dpr);
+        const ly = freeY(x + off, y, tw + 8 * dpr, 18 * dpr);
+        g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
         g.fillStyle = '#ffe2a8';
-        g.fillText(label, x + off + 4 * dpr, y);
+        g.fillText(label, x + off + 4 * dpr, ly);
       }
       this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, here, moonC });
     }
@@ -1311,16 +1329,26 @@ export class GlobeView {
       const m = l.m,
         serverNow = Date.now() + (this.host.missions?.()?.offset ?? 0),
         f = missionFlight(m, serverNow);
-      const pct = Math.max(0, Math.min(100, ((serverNow - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * 100));
+      const end = m.cx === null ? arrivesAt(m) : m.landAt; // (one with no plot yet: to the Moon)
+      const pct = Math.max(0, Math.min(100, ((serverNow - m.launchAt) / Math.max(1, end - m.launchAt)) * 100));
       const km = (n: number): string => `${Math.round(n).toLocaleString('en-US')} km`;
       title(`${m.cityName}’s lander${m.n > 1 ? ` ${m.n}` : ''}`, '#ffe2a8');
       line(`${PHASE_NAMES[f.phase]} · ${pct < 10 ? pct.toFixed(1) : Math.floor(pct)}% of the way`);
       line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
       line(`${km(Math.hypot(l.here.x, l.here.y) - EARTH_KM)} up from the Earth`);
       line(`${km(Math.max(0, Math.hypot(l.here.x - l.moonC.x, l.here.y - l.moonC.y) - MOON_R_KM))} to the Moon`);
-      const left = m.landAt - serverNow;
-      line(`touchdown in ${fmtDuration(left)}`);
-      line(`lands ${new Date(Date.now() + left).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · mayor ${m.mayor}`, true);
+      const when = (t: number): string =>
+        new Date(t - serverNow + Date.now()).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      if (awaitingSite(m, serverNow)) {
+        line('circling the Moon till its mayor picks a plot to land on');
+        line(`mayor ${m.mayor}`, true);
+      } else if (m.cx === null) {
+        line(`at the Moon in ${fmtDuration(arrivesAt(m) - serverNow)}`);
+        line(`arrives ${when(arrivesAt(m))} · mayor ${m.mayor}`, true);
+      } else {
+        line(`touchdown in ${fmtDuration(m.landAt - serverNow)}`);
+        line(`lands ${when(m.landAt)} · mayor ${m.mayor}`, true);
+      }
       return;
     }
     if (p.kind === 'body') {
@@ -1592,6 +1620,11 @@ export class GlobeView {
     const side = Math.min(w, h);
     this.radius = Math.max(side * MIN_RADIUS, this.radius * f);
     if (this.radius > side * HANDOVER_RADIUS) {
+      if (this.host.flatLocked?.()) {
+        this.radius = side * HANDOVER_RADIUS; // (as close as it comes)
+        this.invalidate();
+        return;
+      }
       const c = this.pick(w / 2, h / 2)!;
       this.host.showFlat(c.tx, c.ty, this.flatZoom());
       return;
@@ -1714,7 +1747,7 @@ export class GlobeView {
       // following one: a double-click elsewhere lets go (back round the globe)
       if (this.follow) return this.followLander(null);
       const t = this.pick(e.clientX, e.clientY);
-      if (t) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));
+      if (t && !this.host.flatLocked?.()) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));
     });
   }
 }

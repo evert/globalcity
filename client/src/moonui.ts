@@ -2,6 +2,8 @@
 // the lander). On the Moon's page: a toolbar like the Earth's with what has landed, a "Go to base" button, and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
+  arrivesAt,
+  awaitingSite,
   chunkKey,
   LAUNCH_COST,
   MAX_LAUNCHES,
@@ -119,7 +121,11 @@ export class LaunchPanel {
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
       el('div', {
         class: 'muted',
-        text: `${Math.round(f.km).toLocaleString('en-US')} km from the Earth · ${f.kmS.toFixed(2)} km/s · touchdown in ${fmtDuration(m.landAt - this.now())}`,
+        text: awaitingSite(m, this.now())
+          ? 'In orbit round the Moon: pick a free plot on the Moon’s page for it to land on'
+          : `${Math.round(f.km).toLocaleString('en-US')} km from the Earth · ${f.kmS.toFixed(2)} km/s · ${
+              m.cx === null ? `at the Moon in ${fmtDuration(arrivesAt(m) - this.now())}` : `touchdown in ${fmtDuration(m.landAt - this.now())}`
+            }`,
       }),
     );
   }
@@ -127,10 +133,10 @@ export class LaunchPanel {
   /** Where the lander goes. */
   private site(): HTMLElement {
     const b = this.state.myMoonBase;
-    if (b?.launches)
+    if (b && b.cx !== null)
       return el('p', { class: 'muted', text: `Your Moon base: plot ${b.cx},${b.cy} · launch ${Math.min(b.launches + 1, MAX_LAUNCHES)} of ${MAX_LAUNCHES}` });
-    if (b) return el('p', { class: 'muted', text: `Landing site: your plot ${b.cx},${b.cy} on the Moon` });
-    return el('p', { class: 'muted', text: 'Landing site: near Tranquility Base, where Apollo 11 landed. To choose another, claim a plot on the Moon first.' });
+    if (b) return el('p', { class: 'muted', text: 'Once it reaches the Moon, you pick the plot it lands on.' });
+    return el('p', { class: 'muted', text: 'Landing site: you pick it once the lander reaches the Moon and is circling it.' });
   }
 
   /** The cargo to pack, and the Launch button. */
@@ -194,7 +200,7 @@ export class LaunchPanel {
 export class MoonToolbar {
   readonly root: HTMLElement;
   readonly goBtn: HTMLButtonElement;
-  readonly claimBtn: HTMLButtonElement;
+  readonly landBtn: HTMLButtonElement;
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
 
   constructor(
@@ -206,14 +212,14 @@ export class MoonToolbar {
     this.root = el('div', { id: 'moonToolbar', class: 'hidden' });
     this.goBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Fly to your Moon base (G)' }, 'Go to base');
     this.goBtn.onclick = () => this.goToBase();
-    this.claimBtn = el(
+    this.landBtn = el(
       'button',
-      { class: 'btn primary hidden', type: 'button', title: 'Claim the plot in the middle of the view for your Moon base' },
-      'Claim this plot',
+      { class: 'btn primary hidden', type: 'button', title: 'Land your lander on the plot in the middle of the view: your Moon base' },
+      '🌙 Land here',
     );
-    this.claimBtn.onclick = () => {
+    this.landBtn.onclick = () => {
       const { cx, cy } = this.renderer.centerChunk();
-      this.actions.claimMoonSite(cx, cy);
+      this.actions.landOnMoon(cx, cy);
     };
     for (const id of ['query', 'bulldozer', ...MODULE_IDS.map(moduleTool)] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
@@ -233,7 +239,7 @@ export class MoonToolbar {
     state.on('moon', () => this.refresh());
     state.on('tool', () => this.refresh());
     state.on('claims', () => this.refresh());
-    renderer.on('camera', () => this.refreshClaim());
+    renderer.on('camera', () => this.refreshLand());
     window.addEventListener('keydown', (e) => {
       if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement)) this.goToBase();
     });
@@ -241,7 +247,7 @@ export class MoonToolbar {
 
   goToBase(): void {
     const b = this.state.myMoonBase;
-    if (b) this.actions.flyToChunk(b.cx, b.cy, Math.max(this.renderer.cam.zoom, 2));
+    if (b && b.cx !== null && b.cy !== null) this.actions.flyToChunk(b.cx, b.cy, Math.max(this.renderer.cam.zoom, 2));
   }
 
   refresh(): void {
@@ -252,9 +258,9 @@ export class MoonToolbar {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
-    const landed = !!b && b.launches > 0;
+    const landed = !!b && b.cx !== null;
     this.root.classList.toggle('hidden', !landed);
-    this.goBtn.classList.toggle('hidden', !b);
+    this.goBtn.classList.toggle('hidden', !landed);
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
@@ -263,16 +269,13 @@ export class MoonToolbar {
       btn.classList.toggle('hidden', n <= 0);
       btn.querySelector('.cost')!.textContent = `${n} landed`;
     }
-    this.refreshClaim();
+    this.refreshLand();
   }
 
-  /** "Claim this plot": while the base has had no launch, over a free plot that isn't already the base's. */
-  private refreshClaim(): void {
-    const b = this.state.myMoonBase;
+  /** "Land here": while my first lander waits in lunar orbit, over a free plot. */
+  private refreshLand(): void {
     const { cx, cy } = this.renderer.centerChunk();
     const free = !this.state.claims.get(chunkKey(cx, cy));
-    const show = b !== undefined && this.state.cantClaim === null && !b?.launches && free && this.renderer.isTileMode();
-    this.claimBtn.classList.toggle('hidden', !show);
-    this.claimBtn.textContent = b ? 'Move the base here' : 'Claim this plot';
+    this.landBtn.classList.toggle('hidden', !(this.state.moonLanderWaiting() && free && this.renderer.isTileMode()));
   }
 }

@@ -1,6 +1,6 @@
 // Moon bases (lunar.ts, moonbases.ts): once the world has researched Moon missions, a city with a powered spaceport
-// launches a lander from the Moon's page, to a plot it picks; the lander touches down (here a hundred thousand times
-// faster than Apollo 11) and what it carried is placed on the plot by hand. The core base wins the Moon base
+// launches a lander; it reaches lunar orbit (here a hundred thousand times faster than Apollo 11) and waits there till
+// its mayor picks a plot on the Moon's page, where it touches down, and what it carried is placed on the plot by hand. The core base wins the Moon base
 // milestone, which unlocks the Moon rock museum on the Earth.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LAUNCH_COST, TECHS, MOON_TECH, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
@@ -62,38 +62,40 @@ describe('a Moon base', () => {
       m.sendRaw({ t: 'launch', ...msg });
       await m.toastAfter(n, re);
     };
-    await refused({ manifest: { habitat: 2 }, cx: PX, cy: PY }, /only gets one habitat/);
-    await refused({ manifest: { solar: 41 }, cx: PX, cy: PY }, /Too heavy/);
-    await refused({ manifest: { lander: 1 }, cx: PX, cy: PY }, /can't be packed/);
+    await refused({ manifest: { habitat: 2 } }, /only gets one habitat/);
+    await refused({ manifest: { solar: 41 } }, /Too heavy/);
+    await refused({ manifest: { lander: 1 } }, /can't be packed/);
 
-    // the site: claimed on the Moon's page, and moved while nothing has launched to it
-    expect(lastMine(m)!.cantClaim).toBeNull();
-    let k = m.toasts.length;
-    m.send({ t: 'moonSite', cx: PX + 1, cy: PY });
-    await m.toastAfter(k, /is yours for a Moon base/);
-    expect((await mine(m)).base).toMatchObject({ cx: PX + 1, cy: PY, launches: 0 });
-    k = m.toasts.length;
+    // no plot before there is a lander at the Moon
+    const k = m.toasts.length;
     m.send({ t: 'moonSite', cx: PX, cy: PY });
-    await m.toastAfter(k, /is yours for a Moon base/);
-    expect((await mine(m)).base).toMatchObject({ cx: PX, cy: PY, launches: 0 });
+    await m.toastAfter(k, /no lander on its way/);
 
-    // launched from the Earth's page: to the claimed plot
+    // launched from the Earth's page, with no plot yet
     const funds = a.stats!.funds;
     const na = a.toasts.length;
     a.send({ t: 'launch', manifest: { habitat: 1, control: 1, lab: 1, hydroponics: 1, solar: 2 } });
     await a.toastAfter(na, /Liftoff/);
     await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
-    expect(b).toMatchObject({ cx: PX, cy: PY, launches: 1, cityName: a.stats ? expect.any(String) : '' });
+    expect(b).toMatchObject({ cx: null, cy: null, launches: 1, cityName: a.stats ? expect.any(String) : '' });
     expect(b.inFlight?.landAt).toBeGreaterThan(Date.now());
     expect((await mine(m)).cantLaunch, 'one at a time').toMatch(/already on its way/);
     expect(m.welcome!.claims).toEqual([]);
-    await waitFor(() => m.log.some((x) => x.t === 'claims' && x.claims.some((c) => c.cx === PX && c.cy === PY)), 'its plot shows on the Moon');
   });
 
-  it('touches down: the lander on the plot, the load waiting to be placed', async () => {
+  it('waits in lunar orbit for a plot, then touches down there: the lander on it, the load waiting to be placed', async () => {
+    const k = m.toasts.length;
+    m.send({ t: 'moonSite', cx: PX, cy: PY });
+    await m.toastAfter(k, /isn’t at the Moon yet/);
+    await m.toastAfter(0, /in orbit round the Moon/, 15_000);
+    await new Promise((r) => setTimeout(r, 2000)); // (past its landing time: it waits)
+    expect((await mine(m)).base?.inFlight, 'still in orbit').not.toBeNull();
     await m.subscribe([[PX, PY]]);
+    m.send({ t: 'moonSite', cx: PX, cy: PY });
     await m.toastAfter(0, /Touchdown/, 15_000);
+    await waitFor(() => m.log.some((x) => x.t === 'claims' && x.claims.some((c) => c.cx === PX && c.cy === PY)), 'its plot shows on the Moon');
+    expect((await mine(m)).base).toMatchObject({ cx: PX, cy: PY });
     const b = (await mine(m)).base!;
     expect(b.inFlight).toBeNull();
     expect(b.stock).toEqual({ habitat: 1, control: 1, lab: 1, hydroponics: 1, solar: 2 });

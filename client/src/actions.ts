@@ -61,14 +61,14 @@ export class Actions {
     return this.net.send({ t: 'moonBase' });
   }
 
-  /** Claim plot (cx, cy) on the Moon for my base (the Moon's page). */
-  claimMoonSite(cx: number, cy: number): boolean {
+  /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (the Moon's page). */
+  landOnMoon(cx: number, cy: number): boolean {
     return this.net.send({ t: 'moonSite', cx, cy });
   }
 
-  /** Launch to the Moon with `manifest`; the first launch to plot (cx, cy). */
-  launch(manifest: Manifest, cx?: number, cy?: number): boolean {
-    return this.net.send({ t: 'launch', manifest, ...(cx !== undefined && cy !== undefined ? { cx, cy } : {}) });
+  /** Launch to the Moon with `manifest`. */
+  launch(manifest: Manifest): boolean {
+    return this.net.send({ t: 'launch', manifest });
   }
 
   query(x: number, y: number): boolean {

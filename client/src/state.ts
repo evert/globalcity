@@ -12,7 +12,7 @@ import {
   START_YEAR,
 } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import type { ScienceInfo, MoonBaseInfo, MissionInfo, MyMoonBase } from '@globalcity/shared';
+import { awaitingSite, type ScienceInfo, type MoonBaseInfo, type MissionInfo, type MyMoonBase } from '@globalcity/shared';
 
 export type StateEvents = {
   me: PlayerPublic | null;
@@ -153,19 +153,28 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's own base (null: none yet; undefined: not heard), and why I can't launch now (null: I can) */
   myMoonBase: MyMoonBase | null | undefined = undefined;
   cantLaunch: string | null = null;
-  /** why I can't claim a plot on the Moon for my base (null: I can) */
-  cantClaim: string | null = null;
   serverOffset = 0;
+  /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
+   *  (Till then the Moon's page shows only the globe.) */
+  moonReached(): boolean {
+    const b = this.myMoonBase;
+    if (!b) return false;
+    return b.cx !== null || (!!b.inFlight && awaitingSite(b.inFlight, Date.now() + this.serverOffset));
+  }
+  /** My lander is in lunar orbit, waiting for me to pick its plot. */
+  moonLanderWaiting(): boolean {
+    const m = this.myMoonBase?.inFlight;
+    return !!m && awaitingSite(m, Date.now() + this.serverOffset);
+  }
   setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], now: number): void {
     this.moonBases = bases;
     this.missions = missions;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }
-  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, cantClaim: string | null, now: number): void {
+  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, now: number): void {
     this.myMoonBase = base;
     this.cantLaunch = cantLaunch;
-    this.cantClaim = cantClaim;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }

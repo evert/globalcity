@@ -1402,7 +1402,7 @@ export class Net {
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
-    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch: mb.cantLaunch(p), cantClaim: mb.cantClaim(p), now: Date.now() };
+    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch: mb.cantLaunch(p), now: Date.now() };
   }
   /** The bases changed: everyone on this world hears (and on the Moon, the plots). */
   moonBasesChanged(): void {
@@ -1430,7 +1430,7 @@ export class Net {
     const mb = this.moonBases!;
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
     else if (msg.t === 'launch') {
-      const why = mb.launch(p, msg.manifest, msg.cx, msg.cy);
+      const why = mb.launch(p, msg.manifest);
       if (why) {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
@@ -1439,9 +1439,9 @@ export class Net {
         this.sendStatsIfChanged(client);
       }
     } else if (msg.t === 'moonSite' && this.worldId === 'moon') {
-      const why = mb.claimSite(p, msg.cx, msg.cy);
+      // (the touchdown's own toasts say it landed)
+      const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
-      else this.toast(client, `🌙 Plot ${msg.cx},${msg.cy} is yours for a Moon base: launch from your spaceport on the Earth`, 'success');
     } else if (msg.t === 'build' && this.worldId === 'moon') {
       const r = mb.build(p, msg.tool, msg.x, msg.y);
       if (!r.ok) {
@@ -1766,7 +1766,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};
       for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
-      return { t: 'launch', manifest: manifest as Manifest, ...(isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : {}) };
+      return { t: 'launch', manifest: manifest as Manifest };
     }
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;

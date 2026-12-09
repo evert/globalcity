@@ -4,6 +4,8 @@ import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import { addShortcuts } from './keys.ts';
 import {
+  arrivesAt,
+  awaitingSite,
   budgetTotals,
   MONUMENT_MIN_POP,
   ABANDON_MAX_FUNDS,
@@ -1962,7 +1964,7 @@ export class UI {
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
     this.weatherBtn.classList.toggle('hidden', tile);
-    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked);
+    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked);
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
@@ -1982,6 +1984,14 @@ export class UI {
     this.refreshOverlayMode();
   }
   /** The globe opened or closed (from its button, or by zooming into the flat map). */
+  /** On the Moon before my lander gets there: the globe only, no Flat map button. */
+  private flatLocked = false;
+  setFlatLocked(locked: boolean): void {
+    if (locked === this.flatLocked) return;
+    this.flatLocked = locked;
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+  }
   setGlobeShown(on: boolean): void {
     this.globeBtn.textContent = on ? '🗺 Flat map' : '🌐 Globe';
     this.globeBtn.classList.toggle('active', on);
@@ -2056,7 +2066,7 @@ export class UI {
     } else if (ON_MOON) {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
       this.root.append(bar.root);
-      this.backBtn.after(bar.goBtn, bar.claimBtn);
+      this.backBtn.after(bar.goBtn, bar.landBtn);
       bar.refresh();
     }
   }
@@ -3396,10 +3406,13 @@ export class UI {
     const b = this.state.myMoonBase,
       why = this.state.cantLaunch;
     if (b?.inFlight) {
-      const left = b.inFlight.landAt - (Date.now() + this.state.serverOffset);
-      return `🚀 Lander ${b.inFlight.n} on its way: touchdown in ${fmtDuration(left)}`;
+      const now = Date.now() + this.state.serverOffset,
+        m = b.inFlight;
+      if (awaitingSite(m, now)) return `🌙 Lander ${m.n} in orbit round the Moon: pick its plot on the Moon’s page`;
+      return m.cx === null
+        ? `🚀 Lander ${m.n} on its way: at the Moon in ${fmtDuration(arrivesAt(m) - now)}`
+        : `🚀 Lander ${m.n} on its way: touchdown in ${fmtDuration(m.landAt - now)}`;
     }
-    if (b && !b.launches) return `🌙 Your plot on the Moon: ${b.cx},${b.cy}${why ? ` · ${why}` : ' · ready to launch'}`;
     if (b) return `🌙 Your Moon base: ${b.launches} of ${MAX_LAUNCHES} launches${why ? ` · ${why}` : ' · ready to launch'}`;
     return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
   }

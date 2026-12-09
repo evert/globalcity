@@ -259,11 +259,25 @@ export function engineBurning(h: number): boolean {
   );
 }
 
-/** Flight hours (at the real pace) of a mission at `now`. */
-export const missionHours = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>, now: number): number =>
-  (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * FLIGHT_MS) / H;
+/** A lander with no plot to land on yet (its base's first) stays in lunar orbit from its descent's time on, till its
+ *  mayor picks one: its flight hour `h`, held to the last orbit before the descent (the same place round the Moon). */
+function heldInOrbit(h: number): number {
+  if (h < FLIGHT_H.descent) return h;
+  return h - (Math.floor((h - FLIGHT_H.descent) / LUNAR_ORBIT_H) + 1) * LUNAR_ORBIT_H;
+}
+type Flight = Pick<MissionInfo, 'launchAt' | 'landAt'> & { cx?: number | null };
+/** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit). */
+export const missionHours = (m: Flight, now: number): number => {
+  const h = (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * FLIGHT_MS) / H;
+  return m.cx === null ? heldInOrbit(h) : h;
+};
 /** When (ms epoch, this mission's own clock) it reaches flight hour `h`. */
 export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>, h: number): number => m.launchAt + ((h * H) / FLIGHT_MS) * (m.landAt - m.launchAt);
+
+/** When a mission reaches the Moon (lunar orbit insertion): from then on its mayor can pick the plot it lands on. */
+export const arrivesAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>): number => missionTimeAt(m, FLIGHT_H.loi);
+/** Is this lander waiting in lunar orbit for its mayor to pick a plot? */
+export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null && now >= arrivesAt(m);
 
 /** A launch as everyone sees it (the server's list of missions, ServerMsg 'missions'). */
 export interface MissionInfo {
@@ -276,13 +290,12 @@ export interface MissionInfo {
   /** ms epoch; landAt - launchAt is FLIGHT_MS, or less on a sped-up test server */
   launchAt: number;
   landAt: number;
-  /** the base's plot on the Moon */
-  cx: number;
-  cy: number;
+  /** the base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
+  cx: number | null;
+  cy: number | null;
 }
-/** A mission's flight state at `now`, its time scaled to the real pace. */
-export const missionFlight = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>, now: number): FlightState =>
-  flightAt(((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * FLIGHT_MS);
+/** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
+export const missionFlight = (m: Flight, now: number): FlightState => flightAt(missionHours(m, now) * H);
 
 /** A base as everyone sees it (on the Moon's page: its plot and what has landed). */
 export interface MoonBaseInfo {
@@ -291,8 +304,9 @@ export interface MoonBaseInfo {
   cityName: string;
   mayor: string;
   color: string;
-  cx: number;
-  cy: number;
+  /** its plot; null while its first lander is on its way or waiting in lunar orbit for its mayor to pick one */
+  cx: number | null;
+  cy: number | null;
   /** launches flown (landed or on their way) */
   launches: number;
   /** a milestone reached */
