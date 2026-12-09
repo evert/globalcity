@@ -204,7 +204,7 @@ function writeDirtyChunks(world: World, chunksDir: string): number {
   return n;
 }
 
-function atomicWrite(file: string, data: Buffer | string): void {
+export function atomicWrite(file: string, data: Buffer | string): void {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, data);
   fs.renameSync(tmp, file);

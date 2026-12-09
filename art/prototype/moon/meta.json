@@ -1,0 +1,79 @@
+{
+  "moon_lander": {
+    "name": "Lander",
+    "w": 2,
+    "h": 2,
+    "game": "/assets/buildings/moon_lander.png",
+    "idea": "The lander that brought the first load, standing where it came down: gold foil, four legs, a scorch mark."
+  },
+  "moon_habitat": {
+    "name": "Habitat",
+    "w": 3,
+    "h": 3,
+    "game": "/assets/buildings/moon_habitat.png",
+    "idea": "Inflatable dome on a drum shielded with bagged regolith, portholes, an airlock to the south-west."
+  },
+  "moon_control": {
+    "name": "Control centre",
+    "w": 3,
+    "h": 3,
+    "game": "/assets/buildings/moon_control.png",
+    "idea": "A white block with a blue band, dishes on the roof turned to Earth, radiators and a beacon mast."
+  },
+  "moon_lab": {
+    "name": "Research lab",
+    "w": 3,
+    "h": 3,
+    "game": "/assets/buildings/moon_lab.png",
+    "idea": "Two modules and a tunnel, a little telescope dome, glovebox hatches, a robot arm, sample cases."
+  },
+  "moon_hydroponics": {
+    "name": "Hydroponics bay",
+    "w": 4,
+    "h": 2,
+    "game": "/assets/buildings/moon_hydroponics.png",
+    "idea": "A long glass tunnel with rows of green inside, its service module and water tank at the west end."
+  },
+  "moon_icemine": {
+    "name": "Ice mine",
+    "w": 3,
+    "h": 3,
+    "game": "/assets/buildings/moon_icemine.png",
+    "idea": "A terraced pit with ice at the bottom, an orange digger, a conveyor, the plant and its water and oxygen tanks."
+  },
+  "moon_dish": {
+    "name": "Radio dish",
+    "w": 3,
+    "h": 3,
+    "game": "/assets/buildings/moon_dish.png",
+    "idea": "A big white dish on its mount with a receiver hut."
+  },
+  "moon_garage": {
+    "name": "Rover garage",
+    "w": 3,
+    "h": 2,
+    "game": "/assets/buildings/moon_garage.png",
+    "idea": "A hangar vault with its door in the west end, a rover at its charging post."
+  },
+  "moon_pad": {
+    "name": "Landing pad",
+    "w": 4,
+    "h": 4,
+    "game": "/assets/buildings/moon_pad.png",
+    "idea": "A sintered disc with a ring and cross, edge lights and a blast berm round the north-east."
+  },
+  "moonrockmuseum": {
+    "name": "Moon rock museum",
+    "w": 4,
+    "h": 4,
+    "game": "/assets/buildings/moonrockmuseum.png",
+    "idea": "Moon base milestone reward: a white hall with a glass front, the Moon as a cratered globe on a plinth, a replica lander on the plaza."
+  },
+  "moon_solar": {
+    "name": "Solar array",
+    "w": 2,
+    "h": 2,
+    "game": "/assets/buildings/moon_solar.png",
+    "idea": "Four rows of tilted panels, like the solar farm on Earth."
+  }
+}

@@ -208,8 +208,9 @@ a {
   font-size: 12px;
 }
 
-/* toolbar */
-#toolbar {
+/* toolbar (on the Moon's page: an Earth mayor's base, moonui.ts) */
+#toolbar,
+#moonToolbar {
   position: fixed;
   left: 8px;
   top: 52px;
@@ -973,7 +974,8 @@ a {
   #budgetBtn {
     display: none;
   } /* the cash stat opens the budget on phones */
-  #toolbar {
+  #toolbar,
+  #moonToolbar {
     top: auto;
     bottom: 8px;
     left: 8px;
@@ -1910,4 +1912,57 @@ a.btn {
 }
 .ch-tabs {
   margin-top: 4px;
+}
+
+/* the spaceport's Launch panel (moonui.ts), on the Earth's page */
+#launchPanel {
+  width: min(380px, calc(100vw - 32px));
+}
+#launchPanel h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+#launchPanel p {
+  margin: 6px 0;
+}
+#launchPanel .mb-why {
+  color: #ffb37a;
+}
+#launchPanel .mb-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 6px 0 4px;
+  overflow: hidden;
+}
+#launchPanel .mb-fill {
+  height: 100%;
+  background: #7fb2ff;
+}
+#launchPanel .mb-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #8d8a84;
+  border-radius: 4px;
+}
+#launchPanel .mb-pack {
+  display: grid;
+  grid-template-columns: 32px 1fr auto 30px 22px 30px;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+#launchPanel .mb-pack.sent {
+  opacity: 0.5;
+}
+#launchPanel .mb-n {
+  text-align: center;
+}
+#launchPanel .mb-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
 }

@@ -22,11 +22,30 @@ import {
   brightestNear,
   describeSpectrum,
   raDecOf,
+  missionFlight,
+  missionHours,
+  missionTimeAt,
+  flightPoint,
+  transferPath,
+  engineBurning,
+  FLIGHT_H,
+  FLIGHT_MS,
+  MOON_RAD_PER_MS,
+  LUNAR_ORBIT_KM,
+  PARKING_ORBIT_KM,
+  MOON_DIST_KM,
+  MOON_R_KM,
+  EARTH_KM,
+  PHASE_NAMES,
+  arrivesAt,
+  awaitingSite,
+  type MissionInfo,
   type PlanetPlace,
   type PlanetId,
   type WorldId,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
+import { fmtDuration } from './moonui.ts';
 import { MapTileLayer } from './maptiles.ts';
 import { sunNow } from './night.ts';
 import type { WeatherLayer } from './weather.ts';
@@ -37,13 +56,17 @@ import { ON_MOON, ON_MARS, PAGE_WORLD, mapBase, worldUrl } from './pageworld.ts'
 const MAX_TEX_W = 4096;
 /** Globe radius as a share of the smaller screen side when it opens. */
 const START_RADIUS = 0.42;
+/** Zoomed out as far as this radius (in screen sides): far enough to see the Earth and the Moon together, and a
+ *  lander's whole way between them. */
+const MIN_RADIUS = 0.012;
 /** Zoomed in past this radius (in screen sides), the globe hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
 /** The camera the sky is seen through: this vertical field of view, at whatever distance makes the globe its size on
  *  screen (zooming out moves it back, so more of the sky shows round the globe). */
 const SKY_FOV = (40 * Math.PI) / 180;
 /** The other world, in radii of this one: how far away, and how big (the Moon from the Earth; the Earth from the Moon). */
-const MOON_FROM_EARTH = { dist: 384_400 / 6371, r: 1737.4 / 6371 };
+const MOON_KM = 384_400;
+const MOON_FROM_EARTH = { dist: MOON_KM / 6371, r: 1737.4 / 6371 };
 const EARTH_FROM_MOON = { dist: 384_400 / 1737.4, r: 6371 / 1737.4 };
 /** The sun's apparent radius (radians): from the Earth or the Moon, or from Mars. */
 const SUN_RADIUS = ((ON_MARS ? 1 / 1.524 : 1) * 0.2666 * Math.PI) / 180; // (from Mars, half again as far: smaller)
@@ -56,6 +79,24 @@ const unitOf = (p: { lat: number; lon: number }): [number, number, number] => {
     lo = (p.lon * Math.PI) / 180;
   return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
 };
+/** Vectors (3D): the cross product, scaled to length 1, and `v` turned by `a` radians round the unit axis `k`. */
+const cross = (a: readonly number[], b: readonly number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unitVec = (v: readonly number[]): number[] => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+function turn(v: readonly number[], k: readonly number[], a: number): number[] {
+  const c = Math.cos(a),
+    s = Math.sin(a),
+    kv = cross(k, v),
+    d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c);
+  return [0, 1, 2].map((i) => v[i] * c + kv[i] * s + k[i] * d);
+}
+/** lander-flight.png: cells this size (px), a column per heading, rows by how much of its length shows (then the same
+ *  with its engine lit). */
+const LANDER_CELL = 42,
+  LANDER_HEADINGS = 32,
+  LANDER_LENGTHS = 3;
 /** A star's colour from its B-V colour index: blue-white hot stars to orange-red cool ones. */
 function starRgb(bv: number): [number, number, number] {
   const stops: [number, [number, number, number]][] = [
@@ -93,7 +134,7 @@ const MIN_PARALLAX = 0.02;
 const UNIFORMS = ['uRes', 'uCentre', 'uRadius', 'uRot', 'uSun', 'uDay', 'uLights', 'uClouds', 'uClouds_on', 'uAir'] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 /** What a click in the sky picked. */
-type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId } | { kind: 'sun' } | { kind: 'body' };
+type SkyPick = { kind: 'star'; i: number } | { kind: 'planet'; id: PlanetId } | { kind: 'sun' } | { kind: 'body' } | { kind: 'lander'; key: string };
 /** The star catalogue's details, fetched on the first click (assets/stars-info.json, tools/src/gen-stars.ts): per star
  *  HR, Bayer letter, Flamsteed number, constellation, spectral type, parallax, IAU name. */
 interface StarInfo {
@@ -178,10 +219,14 @@ void main() {
 export interface GlobeHost {
   /** hand over to the flat map with the camera at this tile and zoom */
   showFlat(tx: number, ty: number, zoom: number): void;
+  /** is the flat map closed to us (the Moon's, before our lander gets there)? asked as we'd hand over (it says why) */
+  flatLocked?(): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the worlds the server has (only those can be gone to from the sky) */
   worlds(): readonly WorldId[];
+  /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
+  missions?(): { list: readonly MissionInfo[]; offset: number };
 }
 
 export class GlobeView {
@@ -379,7 +424,7 @@ export class GlobeView {
    */
   private texSize(): { w: number; h: number; level: number } {
     const dpr = Math.min(2, devicePixelRatio || 1);
-    const around = 2 * Math.PI * this.radius * dpr; // the globe's circumference in device pixels
+    const around = 2 * Math.PI * Math.max(this.radius, this.disc.r) * dpr; // the globe's circumference in device pixels
     const finest = Math.ceil(Math.log2(WORLD_W / Math.min(MAX_TEX_W, WORLD_W)));
     const level = Math.min(mapLevels() - 1, Math.max(finest, 0, Math.round(Math.log2(WORLD_W / around))));
     return { w: WORLD_W >> level, h: WORLD_H >> level, level };
@@ -518,11 +563,15 @@ export class GlobeView {
     gl.useProgram(this.prog);
     const u = this.uni!;
     gl.uniform2f(u.uRes, W, H);
-    gl.uniform2f(u.uCentre, W / 2, H / 2);
-    gl.uniform1f(u.uRadius, this.radius * dpr);
     // view -> world, column-major (the same numbers read as rows turn world -> view, viewMatrix)
     const m = this.viewMatrix();
-    gl.uniformMatrix3fv(u.uRot, false, m);
+    this.placeCamera(m, cssW, cssH);
+    const d = this.disc;
+    gl.uniform2f(u.uCentre, d.x * dpr, d.y * dpr);
+    gl.uniform1f(u.uRadius, Math.max(1e-3, d.r * dpr));
+    // the disc's own axes (off the middle of the view, it is seen a little from the side) into the world's
+    const col = (v: readonly number[]): number[] => [0, 1, 2].map((i) => m[i] * v[0] + m[3 + i] * v[1] + m[6 + i] * v[2]);
+    gl.uniformMatrix3fv(u.uRot, false, [...col(d.e1), ...col(d.e2), ...col(d.k)]);
     const sun = unitOf(subsolarPointOn(PAGE_WORLD, sunNow()));
     gl.uniform3f(u.uSun, sun[0], sun[1], sun[2]);
     gl.uniform1f(u.uAir, ON_MOON ? 0 : ON_MARS ? 0.3 : 1);
@@ -583,23 +632,25 @@ export class GlobeView {
     // (the Moon keeps its near side, longitude 0, towards the Earth: from the Moon the Earth stays put in the sky)
     const bodyV = toView(ON_MOON ? unitOf({ lat: 0, lon: 0 }) : unitOf(sublunarPoint(now)));
     const { w, h } = this.host.cssSize();
-    // the camera: on the view axis (z) at the distance where the globe (radius 1) is `radius` px across the field
+    // the camera (placeCamera): looking down the view axis (-z) from `C` (this world's radii from its centre; on the
+    // axis, at the distance where the globe is `radius` px across the field, unless it follows a lander)
     const f = h / 2 / Math.tan(SKY_FOV / 2),
-      cam = Math.sqrt((f / this.radius) ** 2 + 1);
+      C = this.camPos,
+      C2 = C[0] * C[0] + C[1] * C[1] + C[2] * C[2];
     /** Where something at view position `p` (in this world's radii) is on screen, and how far from the camera; null
      *  when the globe hides it or it is behind the camera or off the screen. */
     const place = (p: readonly number[]): { x: number; y: number; dist: number } | null => {
-      const rx = p[0],
-        ry = p[1],
-        rz = p[2] - cam;
+      const rx = p[0] - C[0],
+        ry = p[1] - C[1],
+        rz = p[2] - C[2];
       if (rz >= 0) return null; // behind the camera
       const dist = Math.hypot(rx, ry, rz),
         ux = rx / dist,
         uy = ry / dist,
         uz = rz / dist;
       // the globe in the way: the ray from the camera meets the sphere before it gets there
-      const b = cam * uz,
-        disc = b * b - (cam * cam - 1);
+      const b = C[0] * ux + C[1] * uy + C[2] * uz,
+        disc = b * b - (C2 - 1);
       if (disc > 0) {
         const t = -b - Math.sqrt(disc);
         if (t > 0 && t < dist) return null;
@@ -608,9 +659,31 @@ export class GlobeView {
         y = h / 2 - (f * uy) / -uz;
       return x < -50 || y < -50 || x > w + 50 || y > h + 50 ? null : { x, y, dist };
     };
-    // Far away (the stars, the planets, the sun) only the direction counts: from the camera, one pointing away from us
-    // (uz < 0) is behind the globe when it is within the globe's angular radius of straight back.
-    const hidden2 = 1 - 1 / (cam * cam);
+    /** For something at view position `p` that is off the screen (or behind the camera): where on the screen's edge it
+     *  lies the way to it, and that way (radians, screen y down); null when it is on the screen (shown, or hidden). */
+    const edge = (p: readonly number[]): { x: number; y: number; angle: number } | null => {
+      const rz = p[2] - C[2];
+      let dx = p[0] - C[0],
+        dy = -(p[1] - C[1]);
+      if (rz < 0) {
+        const x = (f * (p[0] - C[0])) / -rz,
+          y = (-f * (p[1] - C[1])) / -rz;
+        if (Math.abs(x) < w / 2 && Math.abs(y) < h / 2) return null;
+        dx = x;
+        dy = y;
+      }
+      if (!dx && !dy) return null;
+      const m = 28,
+        s = Math.min((w / 2 - m) / Math.abs(dx || 1e-9), (h / 2 - m) / Math.abs(dy || 1e-9));
+      return { x: w / 2 + dx * s, y: h / 2 + dy * s, angle: Math.atan2(dy, dx) };
+    };
+    // Far away (the stars, the planets, the sun) only the direction counts: from the camera, one is behind the globe
+    // when it is within the globe's angular radius of the way to the globe's centre (-C).
+    const cosHidden = Math.sqrt(Math.max(0, 1 - 1 / C2)),
+      Cn = Math.sqrt(C2),
+      Gx = -C[0] / Cn,
+      Gy = -C[1] / Cn,
+      Gz = -C[2] / Cn;
     // the sky as it stands over this world now (its sidereal turn and the precession since J2000; the Moon's own frame
     // on the Moon), then the view: one matrix for every star and planet
     const F = skyFrameJ2000(PAGE_WORLD, now);
@@ -627,10 +700,13 @@ export class GlobeView {
     /** Where a J2000 sky direction is on screen (CSS px, into `at`); false when hidden or off the screen. */
     const placeSky = (ex: number, ey: number, ez: number): boolean => {
       const uz = A6 * ex + A7 * ey + A8 * ez;
-      if (uz >= 0 || uz * uz > hidden2) return false;
+      if (uz >= 0) return false;
+      const ux = A0 * ex + A1 * ey + A2 * ez,
+        uy = A3 * ex + A4 * ey + A5 * ez;
+      if (ux * Gx + uy * Gy + uz * Gz > cosHidden) return false;
       const k = f / -uz,
-        x = w / 2 + (A0 * ex + A1 * ey + A2 * ez) * k,
-        y = h / 2 - (A3 * ex + A4 * ey + A5 * ez) * k;
+        x = w / 2 + ux * k,
+        y = h / 2 - uy * k;
       if (x < -50 || y < -50 || x > w + 50 || y > h + 50) return false;
       at.x = x;
       at.y = y;
@@ -755,7 +831,346 @@ export class GlobeView {
       g.drawImage(this.bodyCanvas, x, y);
       this.bodyHit = { x: bp.x, y: bp.y, r: rc + 3, world: other }; // (a little to spare, it is small)
     }
-    this.placeCard(g, dpr, w, h);
+    // the landers on their way to the Moon, where they are now on the line between the two worlds
+    // (over the globe: in front of it as they go round; place() leaves out what it hides)
+    const top = this.marksLayer(W, H, true);
+    if (other) this.drawLanders(top, dpr, place, edge, toView, now);
+    this.placeCard(top, dpr, w, h);
+  }
+
+  /**
+   * The landers on their way to the Moon (lunar.ts), where they really are: the spaceport's rocket (lander-flight.png,
+   * turned to its heading on the screen, shorter as it flies towards or away from us, its engine lit in the burns) on
+   * its dashed path (the parking orbit, the long ellipse out to where the Moon will be, the orbit round the Moon), what
+   * is flown fainter. One out of sight gets an arrow on the screen's edge instead. `place` puts a view position (this
+   * world's radii) on screen, `edge` the screen's edge the way to one off it; `toView` turns a direction into view
+   * space, `now` the sky's time.
+   */
+  private drawLanders(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    place: (p: readonly number[]) => { x: number; y: number; dist: number } | null,
+    edge: (p: readonly number[]) => { x: number; y: number; angle: number } | null,
+    toView: (n: readonly number[]) => [number, number, number],
+    now: number,
+  ): void {
+    this.landerHits = [];
+    const ms = this.host.missions?.();
+    const serverNow = Date.now() + (ms?.offset ?? 0);
+    const list = ms?.list.filter((m) => missionFlight(m, serverNow).phase !== 'landed') ?? [];
+    if (this.follow && !list.some((m) => `${m.ownerId}:${m.launchAt}` === this.follow)) this.follow = null;
+    if (!list.length) return;
+    const axes = this.landerAxes(now);
+    // the names drawn so far: the next steps up or down out of their way (device px)
+    const taken: { x: number; y: number; w: number; h: number }[] = [];
+    const freeY = (x: number, y: number, w: number, h: number): number => {
+      for (let i = 0; i < 12; i++) {
+        const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
+        if (yy - h / 2 < 0 || yy + h / 2 > g.canvas.height) continue;
+        if (!taken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 && yy + h / 2 > r.y - r.h / 2)) {
+          taken.push({ x, y: yy, w, h });
+          return yy;
+        }
+      }
+      return y;
+    };
+    g.save();
+    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    g.textBaseline = 'middle';
+    for (const m of list) {
+      const key = `${m.ownerId}:${m.launchAt}`;
+      const { h, moonAngle, toW, here, moonC } = this.landerFlight(m, axes, serverNow);
+      const toV = (p: { x: number; y: number }): number[] => toView(toW(p));
+      // the path: faint where it has been, brighter ahead
+      const circle = (c: { x: number; y: number }, r: number, n: number): { x: number; y: number }[] =>
+        Array.from({ length: n + 1 }, (_, i) => ({
+          x: c.x + r * Math.cos((i / n) * 2 * Math.PI),
+          y: c.y + r * Math.sin((i / n) * 2 * Math.PI),
+        }));
+      const out = this.transfer ?? (this.transfer = transferPath());
+      const rNow = Math.hypot(here.x, here.y);
+      const flown = h >= FLIGHT_H.loi ? out : h < FLIGHT_H.tli ? [] : out.filter((p) => Math.hypot(p.x, p.y) <= rNow);
+      const ahead = h >= FLIGHT_H.loi ? [] : h < FLIGHT_H.tli ? out : [here, ...out.filter((p) => Math.hypot(p.x, p.y) > rNow)];
+      const FAINT = 'rgba(255,200,120,0.22)',
+        BRIGHT = 'rgba(255,200,120,0.65)';
+      this.dashed(g, dpr, place, circle({ x: 0, y: 0 }, PARKING_ORBIT_KM, 96).map(toV), h < FLIGHT_H.tli ? BRIGHT : FAINT);
+      this.dashed(g, dpr, place, [...flown, ...(flown.length && h < FLIGHT_H.loi ? [here] : [])].map(toV), FAINT);
+      this.dashed(g, dpr, place, ahead.map(toV), BRIGHT);
+      this.dashed(g, dpr, place, circle(moonC, LUNAR_ORBIT_KM, 64).map(toV), h >= FLIGHT_H.loi ? BRIGHT : FAINT);
+      const at = toV(here);
+      const lp = place(at);
+      const label = m.cityName;
+      if (!lp) {
+        // out of sight: an arrow on the screen's edge, pointing the way to it
+        const e = edge(at);
+        if (!e) continue;
+        const ex2 = e.x * dpr,
+          ey2 = e.y * dpr;
+        g.fillStyle = '#ffe2a8';
+        g.beginPath();
+        g.moveTo(ex2 + Math.cos(e.angle) * 9 * dpr, ey2 + Math.sin(e.angle) * 9 * dpr);
+        g.lineTo(ex2 + Math.cos(e.angle + 2.5) * 7 * dpr, ey2 + Math.sin(e.angle + 2.5) * 7 * dpr);
+        g.lineTo(ex2 + Math.cos(e.angle - 2.5) * 7 * dpr, ey2 + Math.sin(e.angle - 2.5) * 7 * dpr);
+        g.fill();
+        const text = label; // (its phase on its card)
+        const tw = g.measureText(text).width;
+        // (the label inside the screen, beside the arrow)
+        const lx = Math.min(Math.max(ex2 - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
+          ly = freeY(lx - 4 * dpr, Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr), tw + 8 * dpr, 18 * dpr);
+        g.fillStyle = 'rgba(3,4,10,0.7)';
+        g.fillRect(lx - 4 * dpr, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
+        g.fillStyle = '#ffe2a8';
+        g.fillText(text, lx, ly);
+        // (the arrow clicks like the lander: its card, and a double-click to follow it)
+        this.landerHits.push({ x: e.x, y: e.y, r: 12, key, m, here, moonC });
+        continue;
+      }
+      // its heading on the screen, and how much of its length shows (less flying towards or away from us)
+      const ahead3 = toV(flightPoint(h + 0.02, moonAngle + MOON_RAD_PER_MS * ((0.02 * 3_600_000 * (m.landAt - m.launchAt)) / FLIGHT_MS)));
+      const v = unitVec(ahead3.map((c, i) => c - at[i]));
+      const np = place(ahead3);
+      const angle = np && Math.hypot(np.x - lp.x, np.y - lp.y) > 0.05 ? Math.atan2(-(np.y - lp.y), np.x - lp.x) : Math.atan2(v[1], v[0]);
+      const side = Math.hypot(v[0], v[1]);
+      const row = (engineBurning(h) ? LANDER_LENGTHS : 0) + (side > 0.85 ? 0 : side > 0.55 ? 1 : 2);
+      const col = ((Math.round((angle / (2 * Math.PI)) * LANDER_HEADINGS) % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
+      const x = lp.x * dpr,
+        y = lp.y * dpr;
+      const img = this.landerImg;
+      const picked = this.picked?.kind === 'lander' && this.picked.key === key;
+      // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
+      const k = this.follow === key ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt(1.5 / this.followDist)))) : 2;
+      if (img.complete && img.naturalWidth) {
+        const c = LANDER_CELL,
+          s = c * k * dpr;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, col * c, row * c, c, c, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+      } else {
+        g.fillStyle = '#ffe2a8';
+        g.beginPath();
+        g.arc(x, y, 3 * dpr, 0, Math.PI * 2);
+        g.fill();
+      }
+      if (!picked) {
+        const tw = g.measureText(label).width;
+        g.fillStyle = 'rgba(3,4,10,0.6)';
+        const off = LANDER_CELL * 0.42 * k * dpr; // (clear of the sprite, whichever way it points)
+        const ly = freeY(x + off, y, tw + 8 * dpr, 18 * dpr);
+        g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
+        g.fillStyle = '#ffe2a8';
+        g.fillText(label, x + off + 4 * dpr, ly);
+      }
+      this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, here, moonC });
+    }
+    g.restore();
+    if (this.picked?.kind === 'lander') this.fillCard();
+  }
+
+  /** the lander the camera follows (double-clicked), by its key, and the camera's distance from it (this world's
+   *  radii): it stays in the middle of the view, a drag swings the view round it, zooming comes closer or backs off */
+  private follow: string | null = null;
+  private followDist = 4;
+  /** where the camera looks at the followed lander from: round from straight out behind it (towards the way it
+   *  flies), and up above its orbit (radians); a drag changes them */
+  private followYaw = -0.2;
+  private followPitch = 0.25;
+
+  /** Follow lander `key` (null: stop), from a distance that shows some of its way. */
+  private followLander(key: string | null): void {
+    this.follow = key;
+    this.spinning = false;
+    this.followYaw = -0.2;
+    this.followPitch = 0.25;
+    if (key) {
+      const m = this.host.missions?.()?.list.find((x) => `${x.ownerId}:${x.launchAt}` === key);
+      if (m) {
+        const fl = this.landerFlight(m, this.landerAxes(sunNow()), Date.now() + (this.host.missions?.()?.offset ?? 0));
+        const r = Math.hypot(fl.here.x, fl.here.y) / (ON_MOON ? MOON_R_KM : EARTH_KM);
+        this.followDist = Math.max(0.6, Math.min(60, 0.35 * r + 1.5));
+      }
+    }
+    this.invalidate();
+  }
+
+  /** The followed lander in this world's own axes (radii), turning the view to look at it from where the follow
+   *  angles say (relative to its way out from the globe and its orbit, so it never slips behind the globe as it goes
+   *  round); null when it has landed or isn't there. */
+  private followTarget(): number[] | null {
+    const ms = this.host.missions?.();
+    const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === this.follow);
+    if (!m || ON_MARS) return null;
+    const serverNow = Date.now() + ms!.offset;
+    if (missionFlight(m, serverNow).phase === 'landed') return null;
+    const axes = this.landerAxes(sunNow());
+    const fl = this.landerFlight(m, axes, serverNow);
+    const wp = fl.toW(fl.here);
+    // out from the world it is nearer, which so shows behind it
+    const near = Math.hypot(fl.here.x, fl.here.y) < Math.hypot(fl.here.x - fl.moonC.x, fl.here.y - fl.moonC.y) ? { x: 0, y: 0 } : fl.moonC,
+      nc = fl.toW(near);
+    const out = unitVec(wp.map((v, i) => v - nc[i])),
+      along = cross(axes.pole, out), // (the way it goes round)
+      cy = Math.cos(this.followYaw),
+      sy = Math.sin(this.followYaw),
+      cp = Math.cos(this.followPitch),
+      sp = Math.sin(this.followPitch);
+    const c = [0, 1, 2].map((i) => cp * (cy * out[i] + sy * along[i]) + sp * axes.pole[i]);
+    // the view's axis (unitOf: x towards longitude 90, y north, z longitude 0)
+    this.lat = Math.asin(Math.max(-1, Math.min(1, c[1])));
+    this.lon = Math.atan2(c[0], c[2]);
+    return wp;
+  }
+
+  /**
+   * Where the camera is this frame, and so where the globe shows (its disc: centre and radius, CSS px, and its axes in
+   * view space: right, up, towards the camera). Normally on the view axis looking at the globe's middle; following a
+   * lander, `followDist` behind it, so the globe is off to one side and seen a little from there.
+   */
+  private placeCamera(m: number[], w: number, h: number): void {
+    const f = h / 2 / Math.tan(SKY_FOV / 2);
+    let C = [0, 0, Math.sqrt((f / this.radius) ** 2 + 1)];
+    const wt = this.follow ? this.followTarget() : null;
+    if (this.follow && !wt) this.follow = null;
+    if (wt) {
+      // (followTarget turned the view)
+      m.splice(0, 9, ...this.viewMatrix());
+      const target = [0, 1, 2].map((i) => m[3 * i] * wt[0] + m[3 * i + 1] * wt[1] + m[3 * i + 2] * wt[2]);
+      C = [target[0], target[1], target[2] + this.followDist];
+      const n = Math.hypot(C[0], C[1], C[2]);
+      if (n < 1.05) C = C.map((v) => (v * 1.05) / n); // (not inside the globe)
+    }
+    this.camPos = C;
+    const n = Math.hypot(C[0], C[1], C[2]);
+    if (C[2] < 1e-3) {
+      // the globe is behind the camera
+      this.disc = {
+        x: -1e6,
+        y: -1e6,
+        r: 0,
+        e1: [1, 0, 0],
+        e2: [0, 1, 0],
+        k: [0, 0, 1],
+      };
+      return;
+    }
+    const k = C.map((v) => v / n),
+      e1 = unitVec(cross([0, 1, 0], k)),
+      e2 = cross(k, e1);
+    this.disc = {
+      x: w / 2 - (f * C[0]) / C[2],
+      y: h / 2 + (f * C[1]) / C[2],
+      r: f / Math.sqrt(n * n - 1) / (C[2] / n),
+      e1,
+      e2,
+      k,
+    };
+  }
+  /** the camera (view space, this world's radii) and the globe's disc on the screen, this frame (placeCamera) */
+  private camPos: number[] = [0, 0, 3];
+  private disc: {
+    x: number;
+    y: number;
+    r: number;
+    e1: number[];
+    e2: number[];
+    k: number[];
+  } = { x: 0, y: 0, r: 1, e1: [1, 0, 0], e2: [0, 1, 0], k: [0, 0, 1] };
+
+  /** The Moon's orbit in this world's own axes at `now`: its pole, the way from the Earth to the Moon, and where the
+   *  Earth is (this world's radii). */
+  private landerAxes(now: number): {
+    pole: number[];
+    u: number[];
+    earth: number[];
+  } {
+    if (ON_MOON) {
+      const b = unitOf({ lat: 0, lon: 0 }); // (the near side faces the Earth; the Moon's equator lies close to its orbit)
+      return {
+        pole: unitOf({ lat: 90, lon: 0 }),
+        u: b.map((v) => -v),
+        earth: b.map((v) => (v * MOON_DIST_KM) / MOON_R_KM),
+      };
+    }
+    // where the Moon is three hours on, among the stars (the Earth turns under it meanwhile)
+    const b = unitOf(sublunarPoint(now)),
+      dt = 3 * 3_600_000,
+      later = sublunarPoint(now + dt),
+      a = unitOf({
+        lat: later.lat,
+        lon: later.lon + 360.98564736629 * (dt / 86_400_000),
+      });
+    return { pole: unitVec(cross(b, a)), u: [...b], earth: [0, 0, 0] };
+  }
+
+  /** A lander's flight now: its hour, the Moon's angle round its orbit, where it is (km, the plane of its flight), the
+   *  Moon's centre there, and the plane into this world's own axes (radii). */
+  private landerFlight(
+    m: MissionInfo,
+    axes: { pole: number[]; u: number[]; earth: number[] },
+    serverNow: number,
+  ): {
+    h: number;
+    moonAngle: number;
+    here: { x: number; y: number };
+    moonC: { x: number; y: number };
+    toW: (p: { x: number; y: number }) => number[];
+  } {
+    const R = ON_MOON ? MOON_R_KM : EARTH_KM;
+    const h = missionHours(m, serverNow);
+    const tLoi = missionTimeAt(m, FLIGHT_H.loi);
+    // +x: where the Moon is at lunar orbit insertion; +y: the way it goes round
+    const ex = turn(axes.u, axes.pole, MOON_RAD_PER_MS * (tLoi - serverNow)),
+      ey = cross(axes.pole, ex);
+    const moonAngle = MOON_RAD_PER_MS * (serverNow - tLoi);
+    return {
+      h,
+      moonAngle,
+      here: flightPoint(h, moonAngle),
+      moonC: {
+        x: MOON_DIST_KM * Math.cos(moonAngle),
+        y: MOON_DIST_KM * Math.sin(moonAngle),
+      },
+      toW: (p) => [0, 1, 2].map((i) => axes.earth[i] + (p.x * ex[i] + p.y * ey[i]) / R),
+    };
+  }
+
+  /** A dashed line through view positions (this world's radii), broken where `place` hides a point. */
+  private dashed(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    place: (p: readonly number[]) => { x: number; y: number } | null,
+    pts: readonly (readonly number[])[],
+    colour: string,
+  ): void {
+    if (pts.length < 2) return;
+    g.strokeStyle = colour;
+    g.lineWidth = dpr;
+    g.setLineDash([4 * dpr, 5 * dpr]);
+    g.beginPath();
+    let pen = false;
+    for (const p of pts) {
+      const q = place(p);
+      if (!q) {
+        pen = false;
+        continue;
+      }
+      if (pen) g.lineTo(q.x * dpr, q.y * dpr);
+      else g.moveTo(q.x * dpr, q.y * dpr);
+      pen = true;
+    }
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  /** The landers as drawn last (CSS px), to click; with where each is (km, the plane of its flight) for its card. */
+  private landerHits: { x: number; y: number; r: number; key: string; m: MissionInfo; here: { x: number; y: number }; moonC: { x: number; y: number } }[] = [];
+  /** the transfer ellipse (lunar.ts), once */
+  private transfer: { x: number; y: number }[] | null = null;
+  /** the rocket on its way, every heading (lander-flight.png, art/prototype/moon/rocket/rocket_sheet.py) */
+  private readonly landerImg = Object.assign(new Image(), { src: versioned('/assets/lander-flight.png') });
+
+  /** The lander drawn near a screen point (CSS px), if any. */
+  private landerAt(x: number, y: number): string | null {
+    for (const l of this.landerHits) if (Math.hypot(x - l.x, y - l.y) <= l.r + 4) return l.key;
+    return null;
   }
 
   /**
@@ -813,6 +1228,7 @@ export class GlobeView {
     const p = this.picked;
     if (p?.kind === 'sun') return this.sunAt;
     if (p?.kind === 'body') return this.bodyHit;
+    if (p?.kind === 'lander') return this.landerHits.find((l) => l.key === p.key) ?? null;
     if (p?.kind === 'star' && this.stars) {
       const x = this.stars.sx[p.i];
       return Number.isNaN(x) ? null : { x, y: this.stars.sy[p.i], r: this.stars.r[p.i] };
@@ -907,6 +1323,34 @@ export class GlobeView {
       Object.assign(dot.style, { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: colour, marginRight: '6px' });
       d.prepend(dot);
     };
+    if (p.kind === 'lander') {
+      const l = this.landerHits.find((x) => x.key === p.key);
+      if (!l) return;
+      const m = l.m,
+        serverNow = Date.now() + (this.host.missions?.()?.offset ?? 0),
+        f = missionFlight(m, serverNow);
+      const end = m.cx === null ? arrivesAt(m) : m.landAt; // (one with no plot yet: to the Moon)
+      const pct = Math.max(0, Math.min(100, ((serverNow - m.launchAt) / Math.max(1, end - m.launchAt)) * 100));
+      const km = (n: number): string => `${Math.round(n).toLocaleString('en-US')} km`;
+      title(`${m.cityName}’s lander${m.n > 1 ? ` ${m.n}` : ''}`, '#ffe2a8');
+      line(`${PHASE_NAMES[f.phase]} · ${pct < 10 ? pct.toFixed(1) : Math.floor(pct)}% of the way`);
+      line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
+      line(`${km(Math.hypot(l.here.x, l.here.y) - EARTH_KM)} up from the Earth`);
+      line(`${km(Math.max(0, Math.hypot(l.here.x - l.moonC.x, l.here.y - l.moonC.y) - MOON_R_KM))} to the Moon`);
+      const when = (t: number): string =>
+        new Date(t - serverNow + Date.now()).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      if (awaitingSite(m, serverNow)) {
+        line('circling the Moon till its mayor picks a plot to land on');
+        line(`mayor ${m.mayor}`, true);
+      } else if (m.cx === null) {
+        line(`at the Moon in ${fmtDuration(arrivesAt(m) - serverNow)}`);
+        line(`arrives ${when(arrivesAt(m))} · mayor ${m.mayor}`, true);
+      } else {
+        line(`touchdown in ${fmtDuration(m.landAt - serverNow)}`);
+        line(`lands ${when(m.landAt)} · mayor ${m.mayor}`, true);
+      }
+      return;
+    }
     if (p.kind === 'body') {
       const b = this.bodyHit;
       if (!b || PAGE_WORLD === 'mars') return;
@@ -1053,26 +1497,31 @@ export class GlobeView {
     return [cl, 0, -sl, sl * sa, ca, cl * sa, sl * ca, -sa, cl * ca];
   }
 
-  /** Other players: a dot where each points (or looks, without a cursor) and their name, on the near side only. */
-  private drawMarks(W: number, H: number, dpr: number): void {
+  /** The layer over the globe (sized, cleared once a frame, by drawSky): the landers, then the other players. */
+  private marksLayer(W: number, H: number, clear = false): CanvasRenderingContext2D {
     const c = this.marks;
     if (c.width !== W || c.height !== H) {
       c.width = W;
       c.height = H;
     }
     const g = c.getContext('2d')!;
-    g.clearRect(0, 0, W, H);
+    if (clear) g.clearRect(0, 0, W, H);
+    return g;
+  }
+
+  /** Other players: a dot where each points (or looks, without a cursor) and their name, on the near side only. */
+  private drawMarks(W: number, H: number, dpr: number): void {
+    const g = this.marksLayer(W, H);
     const now = performance.now();
     const marks = this.presence?.markers(now) ?? [];
     if (!marks.length) return;
-    const { w, h } = this.host.cssSize();
     g.font = `${Math.round(11 * dpr)}px ui-monospace, Menlo, Consolas, monospace`;
     g.textBaseline = 'middle';
     for (const m of marks) {
       const s = this.project(m.hasCursor && m.cx !== undefined ? m.cx + 0.5 : m.x, m.hasCursor && m.cy !== undefined ? m.cy + 0.5 : m.y);
       if (!s) continue;
-      const x = (w / 2 + s.x * this.radius) * dpr,
-        y = (h / 2 - s.y * this.radius) * dpr;
+      const x = (this.disc.x + s.x * this.disc.r) * dpr,
+        y = (this.disc.y - s.y * this.disc.r) * dpr;
       g.globalAlpha = Math.min(1, s.z / 0.15); // fading out towards the edge, round the back
       const r = 3.5 * dpr,
         colour = m.p.color || '#ffffff';
@@ -1118,19 +1567,29 @@ export class GlobeView {
       z1 = nx * sl + nz * cl;
     const vy = ny * ca + z1 * sa,
       vz = -ny * sa + z1 * ca;
-    return vz > 0.02 ? { x: vx, y: vy, z: vz } : null;
+    // onto the disc as drawn (its axes: on the middle of the view, the view's own)
+    const { e1, e2, k } = this.disc;
+    const z = vx * k[0] + vy * k[1] + vz * k[2];
+    return z > 0.02
+      ? {
+          x: vx * e1[0] + vy * e1[1] + vz * e1[2],
+          y: vx * e2[0] + vy * e2[1] + vz * e2[2],
+          z,
+        }
+      : null;
   }
 
   /** The tile under a screen point (CSS px), or null off the globe. */
   private pick(cx: number, cy: number): { tx: number; ty: number } | null {
-    const { w, h } = this.host.cssSize();
-    const qx = (cx - w / 2) / this.radius,
-      qy = (cy - h / 2) / this.radius;
+    const d = this.disc;
+    const qx = (cx - d.x) / d.r,
+      qy = (cy - d.y) / d.r;
     const r2 = qx * qx + qy * qy;
-    if (r2 > 1) return null;
-    const vx = qx,
-      vy = -qy,
-      vz = Math.sqrt(1 - r2);
+    if (r2 > 1 || !(d.r > 0)) return null;
+    const qz = Math.sqrt(1 - r2);
+    const vx = qx * d.e1[0] - qy * d.e2[0] + qz * d.k[0],
+      vy = qx * d.e1[1] - qy * d.e2[1] + qz * d.k[1],
+      vz = qx * d.e1[2] - qy * d.e2[2] + qz * d.k[2];
     // same rotation as the shader
     const cl = Math.cos(this.lon),
       sl = Math.sin(this.lon),
@@ -1152,10 +1611,20 @@ export class GlobeView {
   }
 
   private zoomBy(f: number): void {
+    if (this.follow) {
+      this.followDist = Math.max(0.01, Math.min(400, this.followDist / f));
+      this.invalidate();
+      return;
+    }
     const { w, h } = this.host.cssSize();
     const side = Math.min(w, h);
-    this.radius = Math.max(side * 0.2, this.radius * f);
+    this.radius = Math.max(side * MIN_RADIUS, this.radius * f);
     if (this.radius > side * HANDOVER_RADIUS) {
+      if (this.host.flatLocked?.()) {
+        this.radius = side * HANDOVER_RADIUS; // (as close as it comes)
+        this.invalidate();
+        return;
+      }
       const c = this.pick(w / 2, h / 2)!;
       this.host.showFlat(c.tx, c.ty, this.flatZoom());
       return;
@@ -1197,8 +1666,18 @@ export class GlobeView {
         dy = e.clientY - p.y;
       p.x = e.clientX;
       p.y = e.clientY;
-      this.lon -= dx / this.radius;
-      this.lat = Math.max(-1.45, Math.min(1.45, this.lat + dy / this.radius));
+      const side = Math.min(this.host.cssSize().w, this.host.cssSize().h);
+      if (this.follow) {
+        // following a lander: the view swings round it
+        this.followYaw -= dx / (side * 0.3);
+        this.followPitch = Math.max(-1.4, Math.min(1.4, this.followPitch + dy / (side * 0.3)));
+        this.invalidate();
+        return;
+      }
+      // (zoomed far out, a drag turns it as it does at the old furthest zoom, not wildly faster)
+      const r = Math.max(this.radius, side * 0.2);
+      this.lon -= dx / r;
+      this.lat = Math.max(-1.45, Math.min(1.45, this.lat + dy / r));
       this.invalidate();
     });
     const up = (e: PointerEvent) => {
@@ -1229,19 +1708,22 @@ export class GlobeView {
     const onBody = (x: number, y: number): WorldId | null => {
       const b = this.bodyHit;
       if (!b || Math.hypot(x - b.x, y - b.y) > b.r + 4) return null;
-      const { w, h } = this.host.cssSize();
-      return Math.hypot(x - w / 2, y - h / 2) > this.radius ? b.world : null; // (not where the globe covers it)
+      return Math.hypot(x - this.disc.x, y - this.disc.y) > this.disc.r ? b.world : null; // (not where the globe covers it)
     };
     c.addEventListener('pointerdown', (e) => {
       downAt = { x: e.clientX, y: e.clientY };
       touch = e.pointerType !== 'mouse';
     });
     c.addEventListener('pointermove', (e) => {
-      if (!pointers.size) c.style.cursor = onBody(e.clientX, e.clientY) || this.skyPickAt(e.clientX, e.clientY, false) ? 'pointer' : 'grab';
+      if (!pointers.size)
+        c.style.cursor =
+          this.landerAt(e.clientX, e.clientY) || onBody(e.clientX, e.clientY) || this.skyPickAt(e.clientX, e.clientY, false) ? 'pointer' : 'grab';
     });
     c.addEventListener('click', (e) => {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
       if (moved >= 6) return; // (a drag)
+      const lander = this.landerAt(e.clientX, e.clientY);
+      if (lander) return this.select({ kind: 'lander', key: lander });
       const body = onBody(e.clientX, e.clientY);
       const p: SkyPick | null = body ? { kind: 'body' } : this.skyPickAt(e.clientX, e.clientY, touch);
       const q = this.picked;
@@ -1255,8 +1737,17 @@ export class GlobeView {
       else this.select(p);
     });
     c.addEventListener('dblclick', (e) => {
+      // a lander: the camera follows it
+      const lander = this.landerAt(e.clientX, e.clientY);
+      if (lander) {
+        this.followLander(lander);
+        this.select({ kind: 'lander', key: lander });
+        return;
+      }
+      // following one: a double-click elsewhere lets go (back round the globe)
+      if (this.follow) return this.followLander(null);
       const t = this.pick(e.clientX, e.clientY);
-      if (t) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));
+      if (t && !this.host.flatLocked?.()) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));
     });
   }
 }

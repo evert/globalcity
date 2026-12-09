@@ -87,6 +87,7 @@ import {
 } from './tiles.ts';
 import { CHUNK } from './constants.ts';
 import { discoveryFor } from './discover.ts';
+import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
 import {
@@ -168,6 +169,8 @@ export const mathRandInt: BuildRng = (n) => Math.floor(Math.random() * (n + 1));
  * `variant`: which design (the bigpark tool: an index into BIG_PARKS). */
 export interface BuildOpts {
   ignoreMilestones?: boolean;
+  /** building a Moon base (lunar.ts): only its modules, and the bulldozer on them; what has landed is the caller's to check */
+  moonBase?: boolean;
   fill?: boolean;
   variant?: number;
 }
@@ -431,6 +434,25 @@ export function applyBuildRules(
     }
   }
 
+  // A Moon base: its modules, placed free (from what has landed), and taken back up with the bulldozer.
+  const mod = moduleOfKind(tool.custom ?? '');
+  if (opts.moonBase) {
+    if (mod) return placeCustom(world, p, tool.custom!, 0, x0, y0);
+    if (toolId !== 'bulldozer') return fail('Only the base’s modules can be built on the Moon', 'info');
+    const b = world.buildings.at(x, y);
+    const bm = b ? moduleOfKind(b.kind) : null;
+    if (!b || !bm) return fail('Nothing to take up', 'info');
+    if (bm === 'lander') return fail('The lander stays where it came down', 'info');
+    clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
+    return { ok: true, cost: 0 };
+  }
+  if (mod) return fail('Moon base modules are built on the Moon', 'info');
+  // The Moon rock museum: unlocked by the Moon base milestone (lunar.ts); one per city.
+  if (toolId === 'moonrockmuseum' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail('The Moon rock museum unlocks when your city builds a base on the Moon');
+    if (p.countCustom('moonrockmuseum') >= 1) return fail('Your city already has a Moon rock museum (one per city)');
+  }
+
   // Milestone buildings: unlocked by population (or grandfathered); some have a per-city limit.
   if (isMilestoneTool(toolId) && !opts.ignoreMilestones) {
     const m = MILESTONE_BUILDINGS[toolId];
@@ -501,6 +523,7 @@ export function applyBuildRules(
     case 'grandcentral':
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'christmastree':
+    case 'moonrockmuseum':
     case 'tidal':
     case 'spaceport':
     case 'solar':

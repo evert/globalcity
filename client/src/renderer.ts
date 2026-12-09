@@ -1271,7 +1271,9 @@ export class Renderer extends Emitter<RendererEvents> {
           drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, Date.now(), true, night);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
-      if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
+      // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
+      if (customAnimMs <= MOVING_FRAME_MS) this.invalidateMoving();
+      else if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
         this.customAnimTimer = setTimeout(() => {
           this.customAnimTimer = null;
           this.invalidate();
@@ -1901,7 +1903,9 @@ export class Renderer extends Emitter<RendererEvents> {
         else w.set(look, [idx]);
       }
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
-    if (this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
+    // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
+    // see-through art would show this one)
+    if (!custom && this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 
   /** Draw the stored tile at `idx` (first frame) and re-evaluate its animation membership. */

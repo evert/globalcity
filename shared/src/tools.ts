@@ -1,6 +1,7 @@
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES } from './discover.ts';
+import { MODULES, MOONBASE_MILESTONE, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -53,7 +54,19 @@ export type ToolId =
   | 'bigpark'
   | 'bikelane'
   | 'tidal'
-  | 'spaceport';
+  | 'spaceport'
+  | 'moonrockmuseum'
+  // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
+  | 'moon_lander'
+  | 'moon_habitat'
+  | 'moon_control'
+  | 'moon_lab'
+  | 'moon_hydroponics'
+  | 'moon_icemine'
+  | 'moon_dish'
+  | 'moon_garage'
+  | 'moon_pad'
+  | 'moon_solar';
 
 export interface ToolDef {
   id: ToolId;
@@ -144,7 +157,31 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   // unlocked by the discovery milestones (discover.ts): going to the Moon, going to Mars
   tidal: { id: 'tidal', name: 'Tidal power plant', cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
   spaceport: { id: 'spaceport', name: 'Spaceport', cost: 1_000_000, size: 9, w: 9, h: 9, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
+  // the Moon base milestone's reward (lunar.ts)
+  moonrockmuseum: {
+    id: 'moonrockmuseum',
+    name: 'Moon rock museum',
+    cost: 20_000,
+    size: 4,
+    w: 4,
+    h: 4,
+    custom: 'moonrockmuseum',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+  },
+  ...moduleTools(),
 };
+/** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
+function moduleTools(): Record<`moon_${ModuleId}`, ToolDef> {
+  const out = {} as Record<`moon_${ModuleId}`, ToolDef>;
+  for (const m of Object.values(MODULES)) {
+    const id = `moon_${m.id}` as const;
+    out[id] = { id, name: m.name, cost: 0, size: m.w === 4 && m.h === 4 ? 4 : 3, w: m.w, h: m.h, custom: id, hotkey: '', icon: T.CUSTOMCENTRE };
+  }
+  return out;
+}
+/** The tool of a Moon base module. */
+export const moduleTool = (id: ModuleId): ToolId => `moon_${id}`;
 
 export const TOOL_ORDER: ToolId[] = [
   'query',
@@ -169,6 +206,7 @@ export const TOOL_ORDER: ToolId[] = [
   'school',
   'university',
   'observatory',
+  'moonrockmuseum',
   'stadium',
   'seaport',
   'airport',
@@ -390,9 +428,9 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
 export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS[b].months !== undefined;
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
-/** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), and the hidden
- *  discoveries of the Moon and Mars (discover.ts). */
-export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science', ...DISCOVERIES.map((d) => d.id)];
+/** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
+ *  discoveries of the Moon and Mars (discover.ts), and a base on the Moon (lunar.ts). */
+export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science', ...DISCOVERIES.map((d) => d.id), MOONBASE_MILESTONE.id];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
 /** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). A
@@ -459,8 +497,8 @@ export interface CustomDef {
 /** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
 export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
-  university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png' },
-  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700 },
+  university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png', biomeArt: true },
+  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
   // 2x2 parks (art/prototype/parks/parks.py), laid by the park tool (the bigpark tool, BIG_PARKS)
   park_formal: { name: 'Formal garden', w: 2, h: 2, image: '/assets/buildings/park_formal.png', noPower: true, biomeArt: true },
   park_pond: { name: 'Pond park', w: 2, h: 2, image: '/assets/buildings/park_pond.png', noPower: true, biomeArt: true },
@@ -476,7 +514,26 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
   // the rocket on its pad is a sprite of its own (client/src/rockets.ts)
   spaceport: { name: 'Spaceport', w: 9, h: 9, image: '/assets/buildings/spaceport.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
+  moonrockmuseum: { name: 'Moon rock museum', w: 4, h: 4, image: '/assets/buildings/moonrockmuseum.png', nightFrames: 1, biomeArt: true },
+  ...moduleBuildings(),
 };
+/** The Moon base's modules (art/prototype/moon/moonbase.py): drawn on see-through ground, so they stand on the plot's
+ *  own regolith; no power on the Moon's grid (they make and keep their own). */
+function moduleBuildings(): Record<string, CustomDef> {
+  // night lights: frames in the -night strip (two: a blinking beacon)
+  const night: Partial<Record<ModuleId, number>> = { lander: 2, habitat: 2, control: 2, dish: 2, lab: 1, hydroponics: 1, icemine: 1, garage: 1, pad: 1 };
+  const out: Record<string, CustomDef> = {};
+  for (const m of Object.values(MODULES))
+    out[`moon_${m.id}`] = {
+      name: m.name,
+      w: m.w,
+      h: m.h,
+      image: `/assets/buildings/moon_${m.id}.png`,
+      noPower: true,
+      ...(night[m.id] ? { nightFrames: night[m.id], nightFrameMs: 700 } : {}),
+    };
+  return out;
+}
 
 /**
  * Grand Central: a landmark station on an east-west rail line, one per city. It unlocks the first time the

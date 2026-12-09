@@ -46,6 +46,7 @@ import {
   LIFELINE_EARLY_PEAK_POP,
   LIFELINE_MAX_DEBT,
   SCIENCE_MILESTONE,
+  MOONBASE_MILESTONE,
   bikeSetForCountry,
   type RoadSet,
 } from '@globalcity/shared';
@@ -72,6 +73,8 @@ export interface PlayerRecord {
   railLinked?: boolean;
   /** the discovery milestones reached (discover.ts ids: going to the Moon, to Mars), for good */
   discovered?: string[];
+  /** the city built its base on the Moon (lunar.ts: the Moon base milestone) */
+  moonBase?: boolean;
   /** the colour of the city's bike lanes (a road set), decided once from its first plot (bikeSetOf) and kept for the
    *  whole city (lanes on a plot taken over from another city keep their colour) */
   bikeSet?: RoadSet;
@@ -305,6 +308,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.railLinked ? ['grandcentral'] : []),
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
       ...(p.discovered ?? []),
+      ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
     ]),
   ];
 }
@@ -357,6 +361,8 @@ export class Players {
   readonly players = new Map<string, PlayerRecord>();
   readonly claims = new Map<string, string>();
   time: GameTime = { year: START_YEAR, month: 0, step: 0 };
+  /** a city is gone (released, abandoned) or retired (`monument`, its new record): its Moon base hears (moonbases.ts) */
+  cityEnded: (p: PlayerRecord, monument: PlayerRecord | null) => void = () => {};
   /** world population once a game year: [year, people] (see recordPopulation) */
   popHistory: [number, number][] = [];
   /** the world's climate (shared/src/climate.ts), stepped once a game year, and its warming once a year */
@@ -649,6 +655,7 @@ export class Players {
     p.announced = [];
     delete p.facilityMonths;
     p.railLinked = false;
+    delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.bikeSet; // the next city decides its own
     p.citySci = 0;
     p.active = false;
@@ -681,6 +688,7 @@ export class Players {
     });
     m.token = crypto.randomBytes(16).toString('hex'); // nobody can log in as a monument
     for (const key of m.chunks) this.claims.set(key, m.id);
+    this.cityEnded(p, m);
     this.resetForFreshStart(p);
     this.claimsVersion++;
     this.dirty = true;
@@ -692,6 +700,8 @@ export class Players {
    * an empty city. Tiles are left as they are: the next claimant gets them. Returns the released chunks.
    */
   release(p: PlayerRecord): { cx: number; cy: number }[] {
+    if (p.chunks.length) this.cityEnded(p, null);
+    delete p.moonBase;
     const out: { cx: number; cy: number }[] = [];
     for (const key of p.chunks) {
       if (this.claims.get(key) === p.id) this.claims.delete(key);

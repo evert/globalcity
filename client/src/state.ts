@@ -12,7 +12,7 @@ import {
   START_YEAR,
 } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import type { ScienceInfo } from '@globalcity/shared';
+import { awaitingSite, type ScienceInfo, type MoonBaseInfo, type MissionInfo, type MyMoonBase } from '@globalcity/shared';
 
 export type StateEvents = {
   me: PlayerPublic | null;
@@ -29,6 +29,8 @@ export type StateEvents = {
   presence: void;
   /** the world's shared research changed */
   science: void;
+  /** the Moon bases, the landers on their way, or my own base changed (lunar.ts) */
+  moon: void;
 };
 
 export interface LeaderboardMe {
@@ -144,6 +146,37 @@ export class AppState extends Emitter<StateEvents> {
       this.connected = v;
       this.emit('connection', v);
     }
+  }
+  /** every Moon base and the landers on their way (lunar.ts), with the server's clock offset (server - local, ms) */
+  moonBases: MoonBaseInfo[] = [];
+  missions: MissionInfo[] = [];
+  /** my city's own base (null: none yet; undefined: not heard), and why I can't launch now (null: I can) */
+  myMoonBase: MyMoonBase | null | undefined = undefined;
+  cantLaunch: string | null = null;
+  serverOffset = 0;
+  /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
+   *  (Till then the Moon's page shows only the globe.) */
+  moonReached(): boolean {
+    const b = this.myMoonBase;
+    if (!b) return false;
+    return b.cx !== null || (!!b.inFlight && awaitingSite(b.inFlight, Date.now() + this.serverOffset));
+  }
+  /** My lander is in lunar orbit, waiting for me to pick its plot. */
+  moonLanderWaiting(): boolean {
+    const m = this.myMoonBase?.inFlight;
+    return !!m && awaitingSite(m, Date.now() + this.serverOffset);
+  }
+  setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], now: number): void {
+    this.moonBases = bases;
+    this.missions = missions;
+    this.serverOffset = now - Date.now();
+    this.emit('moon', undefined);
+  }
+  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, now: number): void {
+    this.myMoonBase = base;
+    this.cantLaunch = cantLaunch;
+    this.serverOffset = now - Date.now();
+    this.emit('moon', undefined);
   }
   setTool(t: ToolId): void {
     if (this.tool !== t) {
