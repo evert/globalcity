@@ -16,6 +16,8 @@ export const PAYLOAD_PER_LAUNCH = 60;
 export const BASE_PAYLOAD_MAX = 180;
 /** Launches a base gets (the first and the resupplies). */
 export const MAX_LAUNCHES = 3;
+/** Apollo 11's landing site, Tranquility Base: where a base goes that no one picked a plot for. */
+export const TRANQUILITY = { lat: 0.6741, lon: 23.473 } as const;
 /** The research that allows launches (science.ts). */
 export const MOON_TECH = 'moonmissions';
 

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
+  TRANQUILITY,
   CHUNK,
   PWRBIT,
   LAUNCH_COST,
@@ -145,7 +146,50 @@ export class MoonBases {
     return null;
   }
 
-  /** Launch for p: `manifest` on the lander, to plot (cx, cy) for a new base. Returns why not, or null. */
+  /** Why p can't claim a landing site on the Moon (before its first launch), or null when they can. */
+  cantClaim(p: PlayerRecord): string | null {
+    if (!this.moon) return 'This server has no Moon';
+    if (p.monument) return 'A monument doesn’t launch';
+    const tech = TECHS.find((t) => t.id === MOON_TECH)!;
+    if (this.earth.players.science < tech.cost) return `The world hasn’t researched ${tech.name.toLowerCase()} yet`;
+    if (!this.spaceport(p)) return 'Your city needs a spaceport to launch from';
+    return null;
+  }
+
+  /** p claims plot (cx, cy) on the Moon for its base, or moves the claim there while nothing has launched to it yet.
+   *  Returns why not, or null. */
+  claimSite(p: PlayerRecord, cx: number, cy: number): string | null {
+    const why = this.cantClaim(p);
+    if (why) return why;
+    const b = this.baseOf(p.id);
+    if (b && b.cx === cx && b.cy === cy) return null;
+    if (b?.missions.length) return 'Your base is already on the Moon';
+    if (!this.plotFree(cx, cy)) return 'This plot is taken';
+    if (b) Object.assign(b, { cx, cy });
+    else {
+      const nb: BaseRec = { id: crypto.randomUUID(), ownerId: p.id, cityName: p.cityName, mayor: p.name, color: p.color, cx, cy, missions: [], stock: {} };
+      this.bases.set(nb.id, nb);
+    }
+    this.save();
+    log(`${p.name} (${p.cityName}) claimed Moon plot ${cx},${cy} for a base`);
+    this.hooks.changed();
+    this.hooks.changedFor(p.id);
+    return null;
+  }
+
+  /** A free plot for a base nobody picked a site for: Apollo 11's, Tranquility Base, or the nearest free one. */
+  private autoSite(): { cx: number; cy: number } | null {
+    const w = this.moon!.world;
+    const x0 = Math.floor(((TRANQUILITY.lon + 180) / 360) * w.CX),
+      y0 = Math.floor(((90 - TRANQUILITY.lat) / 180) * w.CY);
+    for (let r = 0; r < Math.max(w.CX, w.CY); r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && this.plotFree(x0 + dx, y0 + dy)) return { cx: x0 + dx, cy: y0 + dy };
+    return null;
+  }
+
+  /** Launch for p: `manifest` on the lander, to plot (cx, cy) for a new base (none: the base's claimed plot, else one
+   *  near Tranquility Base). Returns why not, or null. */
   launch(p: PlayerRecord, manifest: unknown, cx: unknown, cy: unknown, now = Date.now()): string | null {
     const why = this.cantLaunch(p);
     if (why) return why;
@@ -153,6 +197,7 @@ export class MoonBases {
     const bad = checkManifest(manifest, b?.missions.map((m) => m.manifest) ?? []);
     if (bad) return bad;
     if (!b) {
+      if (typeof cx !== 'number' || typeof cy !== 'number') ({ cx, cy } = this.autoSite() ?? {});
       if (typeof cx !== 'number' || typeof cy !== 'number' || !this.plotFree(cx, cy)) return 'Pick a free plot on the Moon for your base';
       b = { id: crypto.randomUUID(), ownerId: p.id, cityName: p.cityName, mayor: p.name, color: p.color, cx, cy, missions: [], stock: {} };
       this.bases.set(b.id, b);
@@ -191,7 +236,7 @@ export class MoonBases {
             playerId: b.ownerId,
             kind: 'success',
             big: true,
-            msg: `🌙 Touchdown! Your lander is on the Moon: place what it brought from the Moon base panel on the Moon’s page.`,
+            msg: `🌙 Touchdown! Your lander is on the Moon: build what it brought from the toolbar on the Moon’s page.`,
           });
           this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌙 ${b.cityName}'s lander touched down on the Moon` });
           this.hooks.changedFor(b.ownerId);
@@ -283,6 +328,13 @@ export class MoonBases {
   cityEnded(p: PlayerRecord, monument: PlayerRecord | null): void {
     const b = this.baseOf(p.id);
     if (!b) return;
+    if (!b.missions.length) {
+      // only a claimed site, nothing sent there: it goes with the city
+      this.bases.delete(b.id);
+      this.save();
+      this.hooks.changed();
+      return;
+    }
     b.ownerId = monument ? monument.id : null;
     if (monument && b.complete) monument.moonBase = true;
     this.save();

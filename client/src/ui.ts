@@ -83,7 +83,7 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, MAX_LAUNCHES, LAUNCH_COST } from '@globalcity/shared';
-import { fmtDuration } from './moonpanel.ts';
+import { fmtDuration, LaunchPanel, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
   FUNDING_LEVELS,
@@ -430,6 +430,7 @@ export class UI {
     this.buildMonument();
     this.buildMayor();
     this.buildBudget();
+    this.buildMoon();
     this.buildDiscordInvite();
     this.buildMinimap();
     this.root.append(this.toasts, this.query, this.touchBar, this.banners);
@@ -2045,6 +2046,21 @@ export class UI {
     this.renderer.invalidate();
   }
 
+  // ---------- Moon bases (moonui.ts) ----------
+  /** the spaceport's Launch panel (the Earth's page) */
+  private launchPanel: LaunchPanel | null = null;
+  private buildMoon(): void {
+    if (ON_EARTH) {
+      this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels);
+      this.root.append(this.launchPanel.root);
+    } else if (ON_MOON) {
+      const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
+      this.root.append(bar.root);
+      this.backBtn.after(bar.goBtn, bar.claimBtn);
+      bar.refresh();
+    }
+  }
+
   // ---------- budget ----------
   private buildBudget(): void {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
@@ -3359,10 +3375,14 @@ export class UI {
       };
       q.append(el('div', { class: 'qrow qactions' }, rename));
     }
-    // my spaceport: the launches to the Moon (lunar.ts), packed and sent from the Moon's page
+    // my spaceport: the launches to the Moon (lunar.ts), packed and sent from its Launch panel
     if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
       const status = el('div', { class: 'qrow', text: this.moonStatus() });
-      const go = el('a', { class: 'btn primary', href: worldUrl('moon') }, '🌙 Moon missions');
+      const go = el('button', { class: 'btn primary', type: 'button' }, '🚀 Launch to the Moon');
+      go.onclick = () => {
+        this.hideQuery();
+        this.launchPanel?.toggle();
+      };
       q.append(status, el('div', { class: 'qrow qactions' }, go));
       this.actions.askMoonBase();
       this.queryMoonStatus = status;
@@ -3379,6 +3399,7 @@ export class UI {
       const left = b.inFlight.landAt - (Date.now() + this.state.serverOffset);
       return `🚀 Lander ${b.inFlight.n} on its way: touchdown in ${fmtDuration(left)}`;
     }
+    if (b && !b.launches) return `🌙 Your plot on the Moon: ${b.cx},${b.cy}${why ? ` · ${why}` : ' · ready to launch'}`;
     if (b) return `🌙 Your Moon base: ${b.launches} of ${MAX_LAUNCHES} launches${why ? ` · ${why}` : ' · ready to launch'}`;
     return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
   }

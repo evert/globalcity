@@ -65,12 +65,23 @@ describe('a Moon base', () => {
     await refused({ manifest: { habitat: 2 }, cx: PX, cy: PY }, /only gets one habitat/);
     await refused({ manifest: { solar: 41 }, cx: PX, cy: PY }, /Too heavy/);
     await refused({ manifest: { lander: 1 }, cx: PX, cy: PY }, /can't be packed/);
-    await refused({ manifest: { habitat: 1 } }, /Pick a free plot/);
 
+    // the site: claimed on the Moon's page, and moved while nothing has launched to it
+    expect(lastMine(m)!.cantClaim).toBeNull();
+    let k = m.toasts.length;
+    m.send({ t: 'moonSite', cx: PX + 1, cy: PY });
+    await m.toastAfter(k, /is yours for a Moon base/);
+    expect((await mine(m)).base).toMatchObject({ cx: PX + 1, cy: PY, launches: 0 });
+    k = m.toasts.length;
+    m.send({ t: 'moonSite', cx: PX, cy: PY });
+    await m.toastAfter(k, /is yours for a Moon base/);
+    expect((await mine(m)).base).toMatchObject({ cx: PX, cy: PY, launches: 0 });
+
+    // launched from the Earth's page: to the claimed plot
     const funds = a.stats!.funds;
-    const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { habitat: 1, control: 1, lab: 1, hydroponics: 1, solar: 2 }, cx: PX, cy: PY });
-    await m.toastAfter(n, /Liftoff/);
+    const na = a.toasts.length;
+    a.send({ t: 'launch', manifest: { habitat: 1, control: 1, lab: 1, hydroponics: 1, solar: 2 } });
+    await a.toastAfter(na, /Liftoff/);
     await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
     expect(b).toMatchObject({ cx: PX, cy: PY, launches: 1, cityName: a.stats ? expect.any(String) : '' });

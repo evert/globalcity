@@ -325,6 +325,8 @@ export type ClientMsg =
   /** launch to the Moon (lunar.ts): `manifest` what the lander carries; `cx, cy` the base's plot on the Moon (the first
    *  launch; later ones go to the base) */
   | { t: 'launch'; manifest: Manifest; cx?: number; cy?: number }
+  /** claim plot (cx, cy) on the Moon for my base, or move the claim there before anything launched to it (Moon page) */
+  | { t: 'moonSite'; cx: number; cy: number }
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -414,7 +416,7 @@ export type ServerMsg =
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; now: number }
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
-  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; now: number }
+  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; cantClaim: string | null; now: number }
   | { t: 'pong' };
 
 // ---------- binary frames (server -> client) ----------

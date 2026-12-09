@@ -153,6 +153,8 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's own base (null: none yet; undefined: not heard), and why I can't launch now (null: I can) */
   myMoonBase: MyMoonBase | null | undefined = undefined;
   cantLaunch: string | null = null;
+  /** why I can't claim a plot on the Moon for my base (null: I can) */
+  cantClaim: string | null = null;
   serverOffset = 0;
   setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], now: number): void {
     this.moonBases = bases;
@@ -160,9 +162,10 @@ export class AppState extends Emitter<StateEvents> {
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }
-  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, now: number): void {
+  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, cantClaim: string | null, now: number): void {
     this.myMoonBase = base;
     this.cantLaunch = cantLaunch;
+    this.cantClaim = cantClaim;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }
