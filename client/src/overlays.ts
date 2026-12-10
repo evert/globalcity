@@ -147,7 +147,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#ff8a1e', label: 'Nothing in reach' },
       { color: '#ff4a3d', label: 'No road' },
     ],
-    note: `Homes need a road or rail line to jobs (shops, industry, or almost any other building: not parks, wind or solar farms), and shops and industry need one to homes, within ${ROUTE_BUDGET} tiles of road; rail goes ${1 / RAIL_ROUTE_COST} times as far. A zone needs the road or track right beside it. Zones with no way there stop growing and empty out.`,
+    note: `Homes need a road or rail line to jobs (shops or industry), and shops and industry need one to homes, within ${ROUTE_BUDGET} tiles of road; rail goes ${1 / RAIL_ROUTE_COST} times as far. A zone needs the road or track right beside it. Zones with no way there stop growing and empty out.`,
   },
   pollution: {
     name: 'Pollution',
