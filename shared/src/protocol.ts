@@ -331,7 +331,7 @@ export type ClientMsg =
   | { t: 'launch'; manifest: Manifest }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
-  /** bodies of the solar system I have clicked in space (solar.ts ids): from then on they are named, with their orbits */
+  /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   | { t: 'ping' };
 
