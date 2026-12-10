@@ -56,15 +56,7 @@ export const TECHS: readonly TechDef[] = (() => {
       year: 1957,
       first: 'Baikonur, USSR: Sputnik 1 goes up, the first satellite in orbit',
       tools: ['spaceport'],
-    },
-    {
-      id: 'moonmissions',
-      name: 'Moon missions',
-      year: 2019,
-      first: "Von Kármán crater: China's Chang'e 4 makes the first landing on the far side of the Moon",
-      tools: [],
-      unlocks: 'Launches to the Moon from the spaceport',
-      icon: 'spaceport',
+      unlocks: 'Spaceport, and launches to the Moon from it', // (MOON_TECH)
     },
   ];
   let need = FIRST_TECH_NEED,
