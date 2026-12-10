@@ -1111,21 +1111,10 @@ export class GlobeView {
     const earth = this.sys.get('earth')?.pos,
       moon = this.sys.get('moon')?.pos;
     if (!fl || !earth || !moon) return null;
-    // (toW bends the path from the flight's round orbit for the Moon onto the real one: near enough for the dots,
-    // but a few hundred km off at the Moon: from inside, round the Moon is placed from the real Moon, as round the
-    // Earth from the Earth, the bend taken over in the burn into lunar orbit)
-    const at = (p: { x: number; y: number }, h: number, moonC: { x: number; y: number }): number[] => {
-      const bent = fl.toW(p);
-      if (h < FLIGHT_H.loi) return bent;
-      const real = add(add(moon, fl.ex, p.x - moonC.x), fl.ey, p.y - moonC.y);
-      const f = Math.min(1, (h - FLIGHT_H.loi) / 0.1);
-      return add(bent, sub(real, bent), f);
-    };
     const dh = 0.01,
-      da = MOON_RAD_PER_MS * ((dh * 3_600_000 * (m.landAt - m.launchAt)) / FLIGHT_MS),
-      moonAhead = { x: MOON_DIST_KM * Math.cos(fl.moonAngle + da), y: MOON_DIST_KM * Math.sin(fl.moonAngle + da) };
-    const ahead = at(flightPoint(fl.h + dh, fl.moonAngle + da), fl.h + dh, moonAhead);
-    return { m, serverNow, pos: at(fl.here, fl.h, fl.moonC), ahead, earth, moon, fl };
+      da = MOON_RAD_PER_MS * ((dh * 3_600_000 * (m.landAt - m.launchAt)) / FLIGHT_MS);
+    const ahead = fl.toW(flightPoint(fl.h + dh, fl.moonAngle + da));
+    return { m, serverNow, pos: fl.toW(fl.here), ahead, earth, moon, fl };
   }
 
   /** The camera inside the lander: at it (kept just off the ground at liftoff and touchdown), looking ahead, at the
