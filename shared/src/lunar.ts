@@ -6,8 +6,9 @@
 // the modules are placed by hand inside the base's plot (the Moon's game in outpost mode: no simulation). Placing
 // the core base wins the city the Moon base milestone, which unlocks the Moon rock museum on the Earth.
 //
-// The flight takes the real time: Apollo 11's timeline, launch to landing in 102 h 45 m, the three-day coast
-// worked out here (flightAt) from the Earth's and the Moon's gravity on a lander leaving parking orbit.
+// The flight follows Apollo 11's timeline, launch to landing in 102 h 45 m, the three-day coast worked out here
+// (flightAt) from the Earth's and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times
+// faster.
 
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
@@ -108,6 +109,8 @@ const H = 3_600_000;
 export const FLIGHT_H = { tli: 2.73, loi: 75.83, descent: 102.53, land: 102.75 } as const;
 /** Launch to touchdown, at the real pace. */
 export const FLIGHT_MS = FLIGHT_H.land * H;
+/** Launches fly this many times faster than Apollo 11 (the server's default; MISSION_SPEED can change it). */
+export const MISSION_SPEED = 10;
 
 export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed';
 export const PHASE_NAMES: Record<FlightPhase, string> = {
@@ -370,7 +373,7 @@ export interface MissionInfo {
   ownerId: string | null;
   /** 1 for the first launch, 2 and 3 resupplies */
   n: number;
-  /** ms epoch; landAt - launchAt is FLIGHT_MS, or less on a sped-up test server */
+  /** ms epoch; landAt - launchAt is FLIGHT_MS / MISSION_SPEED (the server's) */
   launchAt: number;
   landAt: number;
   /** the base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */

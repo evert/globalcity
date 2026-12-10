@@ -5,8 +5,10 @@ import {
   arrivesAt,
   awaitingSite,
   chunkKey,
+  FLIGHT_MS,
   LAUNCH_COST,
   MAX_LAUNCHES,
+  MISSION_SPEED,
   MODULES,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
@@ -179,7 +181,7 @@ export class LaunchPanel {
     const bad = checkManifest(this.pack, sent);
     const go = el('button', { class: 'btn primary', type: 'button' }, `🚀 Launch — ${money(LAUNCH_COST)}`);
     go.disabled = !!why || !!bad;
-    go.title = why ?? bad ?? 'The lander touches down 4 days 6 hours 45 minutes after liftoff, like Apollo 11';
+    go.title = why ?? bad ?? `The lander touches down ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff`;
     go.onclick = () => {
       if (this.actions.launch(this.pack)) this.pack = {};
     };
