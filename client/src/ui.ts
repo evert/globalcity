@@ -1984,7 +1984,7 @@ export class UI {
   }
   /** The globe view is there before your first city, and after that comes with an observatory: a city that has one
    *  standing sees the 🌐 Globe button. */
-  private get globeUnlocked(): boolean {
+  get globeUnlocked(): boolean {
     // (another world's page: always, a Moon base's plot is no city with or without an observatory)
     return !ON_EARTH || this.state.ownedChunkCount() === 0 || (this.state.stats?.built?.observatory ?? 0) > 0;
   }

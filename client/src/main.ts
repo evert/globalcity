@@ -146,6 +146,23 @@ async function boot(): Promise<void> {
     },
     renderer.weather,
   );
+  // the view last chosen: the globe (opened, or zoomed into the flat map from) or the flat map (its button); while
+  // it is the globe, zooming the flat map out past the hand-over point goes back to the globe
+  const VIEW_KEY = 'globalcity.view';
+  const chooseView = (v: 'globe' | 'flat'): void => {
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* (private mode) */
+    }
+  };
+  const lastViewGlobe = (): boolean => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'globe';
+    } catch {
+      return false;
+    }
+  };
   if (globe.supported) {
     ui.onGlobeToggle = () => {
       if (globe.isShown && flatLocked()) {
@@ -154,10 +171,17 @@ async function boot(): Promise<void> {
       }
       if (globe.isShown) {
         globe.hide();
+        chooseView('flat');
         return false;
       }
       globe.show(renderer.cam.x, renderer.cam.y);
+      chooseView('globe');
       return true;
+    };
+    renderer.onUserZoom = (zoom) => {
+      if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
+      globe.show(renderer.cam.x, renderer.cam.y, zoom);
+      ui.setGlobeShown(true);
     };
     ui.setGlobeShown(false);
     // anything that flies the flat map into a city (Go to my city, a link) closes the globe
@@ -204,6 +228,7 @@ async function boot(): Promise<void> {
       globe.show(((lon + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
       globe.spin();
       ui.setGlobeShown(true);
+      chooseView('globe');
     });
   });
   installLongPressTooltips();

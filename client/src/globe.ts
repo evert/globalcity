@@ -373,12 +373,15 @@ export class GlobeView {
   }
 
   /** Open the globe centred on a tile. */
-  show(tx: number, ty: number): void {
+  /** Open facing tile (tx, ty): as big as the flat map at `zoom` (zoomed out from it), or at the opening size. */
+  show(tx: number, ty: number, zoom?: number): void {
     if (!this.gl) return;
     this.lon = (tx / WORLD_W) * 2 * Math.PI - Math.PI;
     this.lat = Math.max(-1.2, Math.min(1.2, (0.5 - ty / WORLD_H) * Math.PI));
     const { w, h } = this.host.cssSize();
-    this.radius = Math.min(w, h) * START_RADIUS;
+    const side = Math.min(w, h);
+    // (a little short of the hand-over, so the next zoom in goes back to the flat map, not this one)
+    this.radius = zoom === undefined ? side * START_RADIUS : Math.min((zoom * WORLD_W * TILE_PX) / (2 * Math.PI), side * HANDOVER_RADIUS * 0.95);
     this.shown = true;
     this.canvas.style.display = 'block';
     this.marks.style.display = 'block';
@@ -1606,6 +1609,11 @@ export class GlobeView {
   }
 
   /** Flat-map zoom with the same scale as the globe's centre (tiles per CSS px at the equator of the view). */
+  /** The flat map's zoom where zooming in on the globe hands over to it (zooming out past it comes back). */
+  handoverZoom(): number {
+    const { w, h } = this.host.cssSize();
+    return (Math.min(w, h) * HANDOVER_RADIUS * 2 * Math.PI) / WORLD_W / TILE_PX;
+  }
   private flatZoom(): number {
     return (this.radius * 2 * Math.PI) / WORLD_W / TILE_PX;
   }
