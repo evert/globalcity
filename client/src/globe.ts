@@ -55,6 +55,8 @@ import { PAGE_WORLD, worldUrl } from './pageworld.ts';
 import { SpaceGL, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
 import { hasSeen, see } from './bodiesseen.ts';
+import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
+import { addShortcuts } from './keys.ts';
 
 /** This page's world as a body of the solar system. */
 const PAGE_BODY: BodyId = PAGE_WORLD;
@@ -285,6 +287,15 @@ export class GlobeView {
   private pitch = 0.25;
   /** flying to a new focus: the camera as it was, and when it set off */
   private fly: { from: Cam; at: number } | null = null;
+  /** following a lander from inside it: the panel over the view, where it looks, and how far the view is turned from
+   *  there (radians: round, and up or down) */
+  private readonly cockpit: Cockpit;
+  private inCockpit = false;
+  private look: CockpitLook = 'ahead';
+  private lookYaw = 0;
+  private lookPitch = 0;
+  /** the button that takes us inside the lander followed */
+  private readonly cockpitBtn = document.createElement('button');
   private shown = false;
   private scheduled = false;
   onClose: () => void = () => {};
@@ -339,6 +350,28 @@ export class GlobeView {
     });
     this.card.setAttribute('role', 'status');
     this.marks.after(this.card);
+    this.cockpit = new Cockpit(this.marks);
+    this.cockpitBtn.className = 'btn';
+    this.cockpitBtn.textContent = '🧑‍🚀 Cockpit';
+    this.cockpitBtn.title = 'See it from inside (C)';
+    Object.assign(this.cockpitBtn.style, {
+      position: 'fixed',
+      left: '50%',
+      bottom: 'calc(18px + env(safe-area-inset-bottom))',
+      transform: 'translateX(-50%)',
+      display: 'none',
+      zIndex: '20',
+    });
+    this.cockpitBtn.addEventListener('click', () => this.enterCockpit());
+    this.card.after(this.cockpitBtn);
+    addShortcuts(
+      {
+        key: 'c',
+        priority: 5,
+        run: () => (this.shown && this.focus.kind === 'lander' ? (this.inCockpit ? this.leaveCockpit() : this.enterCockpit(), true) : false),
+      },
+      { key: 'escape', priority: 5, run: () => (this.shown && this.inCockpit ? (this.leaveCockpit(), true) : false) },
+    );
     this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
     this.space = this.gl ? new SpaceGL(this.gl) : null;
     this.maps = this.space ? new SpaceMaps(this.space, () => this.invalidate(), weather) : null;
@@ -399,6 +432,9 @@ export class GlobeView {
     this.sky.style.display = 'none';
     this.picked = null;
     this.card.style.display = 'none';
+    this.inCockpit = false;
+    this.cockpit.hide();
+    this.cockpitBtn.style.display = 'none';
   }
 
   /** What we look at (this world's point under the middle of the view, or the one facing us when it isn't there) and
@@ -473,6 +509,7 @@ export class GlobeView {
       const k = applyFrame(F, unitOf({ lat: (this.lat * 180) / Math.PI, lon: (this.lon * 180) / Math.PI }), true);
       return { target: b.pos, k, up: applyFrame(F, [0, 1, 0], true), dist: this.dist };
     }
+    if (this.inCockpit) return this.cockpitCam(focus.key);
     const l = this.landerNow(focus.key);
     if (!l) return null;
     // out from the world it is nearer (which so shows behind it), the way it goes round, and its orbit's pole
@@ -492,6 +529,7 @@ export class GlobeView {
     if (!c) {
       // (the lander it followed has landed: back round this world)
       this.focus = { kind: 'body', id: PAGE_BODY };
+      this.inCockpit = false;
       this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_BODY].r);
       c = this.camFor(this.focus, now);
       if (!c) return false;
@@ -651,6 +689,9 @@ export class GlobeView {
     this.drawLanders(top, dpr);
     this.drawMarks(top, dpr);
     this.placeCard(top, dpr, cssW, cssH);
+    if (this.inCockpit && !this.fly) this.drawCockpit(cssW, cssH);
+    else if (this.cockpit.isShown && !this.inCockpit) this.cockpit.hide();
+    this.cockpitBtn.style.display = this.focus.kind === 'lander' && !this.inCockpit && !this.fly ? 'block' : 'none';
     // our view moved: turning by itself, report it once a second at most (a drag or the mouse reports at once)
     const t = performance.now();
     if (!this.spinning || t - this.viewAt > 1000) {
@@ -662,7 +703,7 @@ export class GlobeView {
       this.lon -= (Math.min(100, t - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
       this.spinAt = t;
     }
-    if (this.spinning || this.fly || this.distTo !== null) this.invalidate();
+    if (this.spinning || this.fly || this.distTo !== null || this.inCockpit) this.invalidate();
   }
 
   /** Every body placed for this frame (this.placed) and what the GPU draws of them, back to front. */
@@ -984,6 +1025,9 @@ export class GlobeView {
     moonC: { x: number; y: number };
     toW: (p: { x: number; y: number }) => number[];
     pole: number[];
+    /** the plane's axes (J2000) */
+    ex: number[];
+    ey: number[];
   } | null {
     const earth = this.sys.get('earth')?.pos,
       moon = this.sys.get('moon')?.pos;
@@ -1027,7 +1071,7 @@ export class GlobeView {
         k,
       );
     };
-    return { h, moonAngle, here: flightPoint(h, moonAngle), moonC, toW, pole };
+    return { h, moonAngle, here: flightPoint(h, moonAngle), moonC, toW, pole, ex, ey };
   }
 
   /** The lander with key `key`, now: where it is, the world it is nearer, and its orbit's pole; null once landed. */
@@ -1044,6 +1088,164 @@ export class GlobeView {
       moon = this.sys.get('moon')!.pos;
     const near = len(sub(pos, earth)) < len(sub(pos, moon)) ? earth : moon;
     return { pos, near, pole: fl.pole };
+  }
+
+  // ---------- the cockpit ----------
+  /** The lander with key `key` as seen from inside: its mission, where it is and where it is going, the worlds round
+   *  it, and its path's geometry; null once landed. */
+  private landerInside(key: string): {
+    m: MissionInfo;
+    serverNow: number;
+    pos: number[];
+    ahead: number[];
+    earth: number[];
+    moon: number[];
+    fl: NonNullable<ReturnType<GlobeView['landerGeometry']>>;
+  } | null {
+    const ms = this.host.missions?.();
+    const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === key);
+    if (!m) return null;
+    const serverNow = Date.now() + ms!.offset;
+    if (missionFlight(m, serverNow).phase === 'landed') return null;
+    const fl = this.landerGeometry(m, serverNow);
+    const earth = this.sys.get('earth')?.pos,
+      moon = this.sys.get('moon')?.pos;
+    if (!fl || !earth || !moon) return null;
+    // (toW bends the path from the flight's round orbit for the Moon onto the real one: near enough for the dots,
+    // but a few hundred km off at the Moon: from inside, round the Moon is placed from the real Moon, as round the
+    // Earth from the Earth, the bend taken over in the burn into lunar orbit)
+    const at = (p: { x: number; y: number }, h: number, moonC: { x: number; y: number }): number[] => {
+      const bent = fl.toW(p);
+      if (h < FLIGHT_H.loi) return bent;
+      const real = add(add(moon, fl.ex, p.x - moonC.x), fl.ey, p.y - moonC.y);
+      const f = Math.min(1, (h - FLIGHT_H.loi) / 0.1);
+      return add(bent, sub(real, bent), f);
+    };
+    const dh = 0.01,
+      da = MOON_RAD_PER_MS * ((dh * 3_600_000 * (m.landAt - m.launchAt)) / FLIGHT_MS),
+      moonAhead = { x: MOON_DIST_KM * Math.cos(fl.moonAngle + da), y: MOON_DIST_KM * Math.sin(fl.moonAngle + da) };
+    const ahead = at(flightPoint(fl.h + dh, fl.moonAngle + da), fl.h + dh, moonAhead);
+    return { m, serverNow, pos: at(fl.here, fl.h, fl.moonC), ahead, earth, moon, fl };
+  }
+
+  /** The camera inside the lander: at it (kept just off the ground at liftoff and touchdown), looking ahead, at the
+   *  Moon or back at the Earth, turned as dragged. Ahead, near a world, its horizon is level; out on the long coast,
+   *  with no horizon, up is the orbit's pole. */
+  private cockpitCam(key: string): Cam | null {
+    const l = this.landerInside(key);
+    if (!l) return null;
+    let pos = l.pos;
+    for (const [c, R] of [
+      [l.earth, EARTH_KM],
+      [l.moon, MOON_R_KM],
+    ] as const) {
+      const r = sub(pos, c);
+      if (len(r) < R * 1.002) pos = add(c, unitVec(r), R * 1.002);
+    }
+    const pole = l.fl.pole;
+    let base: number[], up: number[];
+    if (this.look === 'ahead') {
+      base = unitVec(sub(l.ahead, l.pos));
+      const near = len(sub(pos, l.earth)) < len(sub(pos, l.moon)) ? l.earth : l.moon;
+      const radial = unitVec(sub(pos, near));
+      const w = Math.max(0, Math.min(1, (len(cross(base, radial)) - 0.25) / 0.5));
+      up = unitVec(
+        add(
+          pole.map((v) => v * (1 - w)),
+          radial,
+          w,
+        ),
+      );
+      // (near a world, the nose a little down: more of it in the window, the horizon above the panel)
+      const r = unitVec(cross(base, up));
+      base = turn(base, r, -0.22 * w);
+      up = turn(up, r, -0.22 * w);
+    } else {
+      base = unitVec(sub(this.look === 'moon' ? l.moon : l.earth, pos));
+      up = pole;
+    }
+    let right = cross(base, up);
+    if (len(right) < 1e-6) right = cross(base, [0, 0, 1]);
+    right = unitVec(right);
+    const yawed = turn(base, up, this.lookYaw),
+      right2 = turn(right, up, this.lookYaw);
+    const lookDir = turn(yawed, right2, this.lookPitch),
+      up2 = turn(up, right2, this.lookPitch);
+    return { target: add(pos, lookDir, 1), k: lookDir.map((v) => -v), up: up2, dist: 1 };
+  }
+
+  /** Into the lander followed: the camera glides in, the panel comes up. */
+  private enterCockpit(): void {
+    if (this.focus.kind !== 'lander' || this.inCockpit) return;
+    if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
+    this.inCockpit = true;
+    // ahead in orbit, where the horizon shows; out on the long way there, at the Moon
+    const ms = this.host.missions?.();
+    const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === (this.focus as { key: string }).key);
+    this.look = m && missionFlight(m, Date.now() + ms!.offset).phase === 'coast' ? 'moon' : 'ahead';
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+    this.distTo = null;
+    this.picked = null;
+    this.card.style.display = 'none';
+    this.invalidate();
+  }
+  /** Back out, following it from behind. */
+  private leaveCockpit(): void {
+    if (!this.inCockpit) return;
+    if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
+    this.inCockpit = false;
+    this.cockpit.hide();
+    this.invalidate();
+  }
+  /** A button on the panel pressed. */
+  private pressCockpit(b: CockpitButton): void {
+    if (b === 'exit') return this.leaveCockpit();
+    if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
+    this.look = b;
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+    this.invalidate();
+  }
+
+  /** The panel, this frame. */
+  private drawCockpit(w: number, h: number): void {
+    const key = this.focus.kind === 'lander' ? this.focus.key : null;
+    const l = key && this.landerInside(key);
+    if (!l) return this.cockpit.hide();
+    const { m, serverNow, fl } = l;
+    const f = missionFlight(m, serverNow);
+    const holding = awaitingSite(m, serverNow);
+    // the next event: the burn out of Earth orbit, the one into lunar orbit, the descent's start, touchdown
+    const events: [string, number][] = [
+      ['TLI', FLIGHT_H.tli],
+      ['LOI', FLIGHT_H.loi],
+      ['PDI', FLIGHT_H.descent],
+      ['LAND', FLIGHT_H.land],
+    ];
+    const ev = events.find(([, at]) => at > fl.h && (m.cx !== null || at <= FLIGHT_H.loi));
+    if (!this.cockpit.isShown) this.cockpit.show();
+    this.cockpit.draw(
+      {
+        title: `${m.cityName} · lander${m.n > 1 ? ` ${m.n}` : ''}`,
+        phase: f.phase,
+        h: fl.h,
+        burning: engineBurning(fl.h),
+        holding,
+        kmS: f.kmS,
+        earthKm: Math.max(0, len(sub(l.pos, l.earth)) - EARTH_KM),
+        moonKm: Math.max(0, len(sub(l.pos, l.moon)) - MOON_R_KM),
+        sinceMs: serverNow - m.launchAt,
+        next: ev ? { name: ev[0], ms: missionTimeAt(m, ev[1]) - serverNow } : null,
+        here: fl.here,
+        moonC: fl.moonC,
+        path: this.transfer ?? (this.transfer = transferPath()),
+        look: this.look,
+      },
+      w,
+      h,
+      document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0,
+    );
   }
 
   /**
@@ -1082,6 +1284,8 @@ export class GlobeView {
     g.textBaseline = 'middle';
     for (const m of list) {
       const key = `${m.ownerId}:${m.launchAt}`;
+      // (the one we sit in: its path ahead shows, not itself)
+      const inside = this.inCockpit && this.focus.kind === 'lander' && this.focus.key === key;
       const fl = this.landerGeometry(m, serverNow);
       if (!fl) continue;
       const { h, moonAngle, toW, here, moonC } = fl;
@@ -1101,6 +1305,7 @@ export class GlobeView {
       this.dashed(g, dpr, place, [...flown, ...(flown.length && h < FLIGHT_H.loi ? [here] : [])].map(toW), FAINT);
       this.dashed(g, dpr, place, ahead.map(toW), BRIGHT);
       this.dashed(g, dpr, place, circle(moonC, LUNAR_ORBIT_KM, 64).map(toW), h >= FLIGHT_H.loi ? BRIGHT : FAINT);
+      if (inside) continue;
       const at = toW(here);
       const lp = this.place(at);
       const label = m.cityName;
@@ -1347,6 +1552,7 @@ export class GlobeView {
         line(`lands ${when(m.landAt)} · mayor ${m.mayor}`, true);
       }
       if (!(this.focus.kind === 'lander' && this.focus.key === p.key)) line('double-click to follow it', true);
+      else line('double-click again for the cockpit (C)', true);
       return;
     }
     if (p.kind === 'body') {
@@ -1654,6 +1860,7 @@ export class GlobeView {
     let pinch = 0;
     c.addEventListener('pointerdown', (e) => {
       this.spinning = false;
+      if (this.cockpit.onPanel(e.clientX, e.clientY)) return; // (the panel: its buttons click, it doesn't drag)
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       c.style.cursor = 'grabbing';
@@ -1684,6 +1891,13 @@ export class GlobeView {
       p.y = e.clientY;
       const side = Math.min(this.host.cssSize().w, this.host.cssSize().h);
       if (this.fly) return;
+      if (this.inCockpit) {
+        // inside: the view turns as if the sky were dragged
+        this.lookYaw += dx / (side * 0.6);
+        this.lookPitch = Math.max(-1.45, Math.min(1.45, this.lookPitch + dy / (side * 0.6)));
+        this.invalidate();
+        return;
+      }
       if (this.focus.kind === 'lander') {
         // following a lander: the view swings round it
         this.yaw -= dx / (side * 0.3);
@@ -1713,6 +1927,7 @@ export class GlobeView {
       (e) => {
         e.preventDefault();
         this.spinning = false;
+        if (this.inCockpit) return; // (no zooming out of the window)
         this.zoomBy(Math.exp(-e.deltaY * 0.0015));
       },
       { passive: false },
@@ -1733,13 +1948,19 @@ export class GlobeView {
       touch = e.pointerType !== 'mouse';
     });
     c.addEventListener('pointermove', (e) => {
-      if (!pointers.size)
+      if (!pointers.size && this.cockpit.onPanel(e.clientX, e.clientY)) c.style.cursor = this.cockpit.hit(e.clientX, e.clientY) ? 'pointer' : 'default';
+      else if (!pointers.size)
         c.style.cursor =
           this.landerAt(e.clientX, e.clientY) || bodyPick(e.clientX, e.clientY, false) || this.starAt(e.clientX, e.clientY, false) >= 0 ? 'pointer' : 'grab';
     });
     c.addEventListener('click', (e) => {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
       if (moved >= 6) return; // (a drag)
+      if (this.cockpit.onPanel(e.clientX, e.clientY)) {
+        const b = this.cockpit.hit(e.clientX, e.clientY);
+        if (b) this.pressCockpit(b);
+        return;
+      }
       const lander = this.landerAt(e.clientX, e.clientY);
       if (lander) return this.select({ kind: 'lander', key: lander });
       const body = bodyPick(e.clientX, e.clientY, touch);
@@ -1757,8 +1978,10 @@ export class GlobeView {
     });
     c.addEventListener('dblclick', (e) => {
       clearTimeout(goTimer);
-      // a lander: the camera follows it
+      if (this.inCockpit) return; // (inside, only the panel's buttons)
+      // a lander: the camera follows it (the one followed: from inside)
       const lander = this.landerAt(e.clientX, e.clientY);
+      if (lander && this.focus.kind === 'lander' && this.focus.key === lander && !this.fly) return this.enterCockpit();
       if (lander) {
         this.setFocus({ kind: 'lander', key: lander });
         this.select({ kind: 'lander', key: lander });

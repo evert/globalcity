@@ -1,0 +1,755 @@
+// The cockpit (globe.ts): following a lander, the view from inside it. The globe draws what is out of the window (the
+// camera in the lander, looking ahead, at the Moon or back at the Earth); this draws the rest over it, in pixel art
+// of an old spacecraft: the window's frame with its sight in the middle and the mission's name on a strip of label
+// tape, and under it a panel of instruments. Red LEDs count the time since launch and down to the next burn, a dial
+// shows the speed, amber digits the distances to the Earth and the Moon, a green screen the path, and lamps light for
+// the phase of the flight; buttons pick where to look, and one leaves. Its own little canvas, scaled up in whole
+// pixels; it doesn't catch the pointer: the globe asks it what a click hit (`hit`), and lets drags on the window turn
+// the view.
+import { FLIGHT_H, type FlightPhase } from '@globalcity/shared';
+
+export type CockpitLook = 'ahead' | 'moon' | 'earth';
+export type CockpitButton = CockpitLook | 'exit';
+
+/** What the instruments show, worked out by the globe each frame. */
+export interface CockpitData {
+  /** the label on the window: the city and which lander */
+  title: string;
+  phase: FlightPhase;
+  /** flight hours, at the real pace (for the phase lamps) */
+  h: number;
+  burning: boolean;
+  /** waiting in lunar orbit for its mayor to pick a plot */
+  holding: boolean;
+  /** km/s */
+  kmS: number;
+  /** km above each */
+  earthKm: number;
+  moonKm: number;
+  /** ms since launch, and to the next event (its short name), on the clock */
+  sinceMs: number;
+  next: { name: string; ms: number } | null;
+  /** the path for the screen, in the flight's plane (km, lunar.ts): the lander, the Moon, the way out */
+  here: { x: number; y: number };
+  moonC: { x: number; y: number };
+  path: readonly { x: number; y: number }[];
+  look: CockpitLook;
+}
+
+// ---- the colours: an old panel's grey-green, its lamps and screens ----
+const PANEL = '#5a5e51',
+  PANEL_HI = '#737869',
+  PANEL_LO = '#43463c',
+  FRAME = '#3b3e36',
+  FRAME_HI = '#5d6155',
+  FRAME_LO = '#25271f',
+  BEZEL = '#16170f',
+  INK = '#e6dfc3',
+  INK_DIM = '#a39d86',
+  RED = '#ff4b2b',
+  RED_OFF = '#3b130c',
+  AMBER = '#ffb21c',
+  AMBER_OFF = '#3a2809',
+  GREEN = '#63ff7d',
+  GREEN_DIM = '#1f7a33',
+  CRT = '#061309',
+  LAMP_OFF = '#2b2d25',
+  LAMP_ON = '#f5efd2',
+  TAPE = '#121212',
+  BOLT = '#7d8273';
+
+// ---- two bitmap fonts: 5×7 for readings, 3×5 for the panel's labels (rows, high bit on the left) ----
+const F57: Record<string, number[]> = {
+  '0': [14, 17, 19, 21, 25, 17, 14],
+  '1': [4, 12, 4, 4, 4, 4, 14],
+  '2': [14, 17, 1, 2, 4, 8, 31],
+  '3': [31, 2, 4, 2, 1, 17, 14],
+  '4': [2, 6, 10, 18, 31, 2, 2],
+  '5': [31, 16, 30, 1, 1, 17, 14],
+  '6': [6, 8, 16, 30, 17, 17, 14],
+  '7': [31, 1, 2, 4, 8, 8, 8],
+  '8': [14, 17, 17, 14, 17, 17, 14],
+  '9': [14, 17, 17, 15, 1, 2, 12],
+  A: [14, 17, 17, 17, 31, 17, 17],
+  B: [30, 17, 17, 30, 17, 17, 30],
+  C: [14, 17, 16, 16, 16, 17, 14],
+  D: [28, 18, 17, 17, 17, 18, 28],
+  E: [31, 16, 16, 30, 16, 16, 31],
+  F: [31, 16, 16, 30, 16, 16, 16],
+  G: [14, 17, 16, 23, 17, 17, 15],
+  H: [17, 17, 17, 31, 17, 17, 17],
+  I: [14, 4, 4, 4, 4, 4, 14],
+  J: [7, 2, 2, 2, 2, 18, 12],
+  K: [17, 18, 20, 24, 20, 18, 17],
+  L: [16, 16, 16, 16, 16, 16, 31],
+  M: [17, 27, 21, 21, 17, 17, 17],
+  N: [17, 17, 25, 21, 19, 17, 17],
+  O: [14, 17, 17, 17, 17, 17, 14],
+  P: [30, 17, 17, 30, 16, 16, 16],
+  Q: [14, 17, 17, 17, 21, 18, 13],
+  R: [30, 17, 17, 30, 20, 18, 17],
+  S: [15, 16, 16, 14, 1, 1, 30],
+  T: [31, 4, 4, 4, 4, 4, 4],
+  U: [17, 17, 17, 17, 17, 17, 14],
+  V: [17, 17, 17, 17, 17, 10, 4],
+  W: [17, 17, 17, 21, 21, 21, 10],
+  X: [17, 17, 10, 4, 10, 17, 17],
+  Y: [17, 17, 17, 10, 4, 4, 4],
+  Z: [31, 1, 2, 4, 8, 16, 31],
+  ':': [0, 12, 12, 0, 12, 12, 0],
+  '.': [0, 0, 0, 0, 0, 12, 12],
+  '-': [0, 0, 0, 31, 0, 0, 0],
+  '/': [0, 1, 2, 4, 8, 16, 0],
+  ',': [0, 0, 0, 0, 12, 4, 8],
+  "'": [12, 4, 8, 0, 0, 0, 0],
+  '&': [12, 18, 20, 8, 21, 18, 13],
+  '·': [0, 0, 0, 12, 12, 0, 0],
+  '!': [4, 4, 4, 4, 4, 0, 4],
+  '?': [14, 17, 1, 2, 4, 0, 4],
+};
+const F35: Record<string, number[]> = {
+  A: [2, 5, 7, 5, 5],
+  B: [6, 5, 6, 5, 6],
+  C: [3, 4, 4, 4, 3],
+  D: [6, 5, 5, 5, 6],
+  E: [7, 4, 6, 4, 7],
+  F: [7, 4, 6, 4, 4],
+  G: [3, 4, 5, 5, 3],
+  H: [5, 5, 7, 5, 5],
+  I: [7, 2, 2, 2, 7],
+  J: [1, 1, 1, 5, 2],
+  K: [5, 5, 6, 5, 5],
+  L: [4, 4, 4, 4, 7],
+  M: [5, 7, 7, 5, 5],
+  N: [6, 5, 5, 5, 5],
+  O: [2, 5, 5, 5, 2],
+  P: [6, 5, 6, 4, 4],
+  Q: [2, 5, 5, 6, 3],
+  R: [6, 5, 6, 5, 5],
+  S: [3, 4, 2, 1, 6],
+  T: [7, 2, 2, 2, 2],
+  U: [5, 5, 5, 5, 7],
+  V: [5, 5, 5, 5, 2],
+  W: [5, 5, 7, 7, 5],
+  X: [5, 5, 2, 5, 5],
+  Y: [5, 5, 2, 2, 2],
+  Z: [7, 1, 2, 4, 7],
+  '0': [7, 5, 5, 5, 7],
+  '1': [2, 6, 2, 2, 7],
+  '2': [6, 1, 2, 4, 7],
+  '3': [6, 1, 2, 1, 6],
+  '4': [5, 5, 7, 1, 1],
+  '5': [7, 4, 6, 1, 6],
+  '6': [3, 4, 7, 5, 7],
+  '7': [7, 1, 1, 2, 2],
+  '8': [7, 5, 7, 5, 7],
+  '9': [7, 5, 7, 1, 6],
+  '.': [0, 0, 0, 0, 2],
+  ':': [0, 2, 0, 2, 0],
+  '-': [0, 0, 7, 0, 0],
+  '/': [1, 1, 2, 4, 4],
+  '%': [5, 1, 2, 4, 5],
+  '>': [4, 2, 1, 2, 4],
+  '·': [0, 0, 2, 0, 0],
+};
+
+/** Upper case, without accents; what neither font has, a space. */
+const plain = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+
+/** Seven segments (a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle) per digit. */
+const SEGS: Record<string, string> = {
+  '0': 'abcdef',
+  '1': 'bc',
+  '2': 'abdeg',
+  '3': 'abcdg',
+  '4': 'bcfg',
+  '5': 'acdfg',
+  '6': 'acdefg',
+  '7': 'abc',
+  '8': 'abcdefg',
+  '9': 'abcdfg',
+  '-': 'g',
+  ' ': '',
+};
+
+/** One instrument of the panel: its size (art px) and how to draw it there. */
+interface Module {
+  id: string;
+  w: number;
+  h: number;
+  /** kept first when the panel has no room for them all (0 most) */
+  rank: number;
+  draw: (x: number, y: number, d: CockpitData, t: number) => void;
+}
+
+/** A pixel of the art is this many CSS px, at the most and at the least. */
+const MAX_SCALE = 6;
+const MODULE_H = 46;
+
+export class Cockpit {
+  readonly canvas = document.createElement('canvas');
+  private readonly g: CanvasRenderingContext2D;
+  /** CSS px per art pixel, and the art's size */
+  private s = 2;
+  /** where it starts on the screen (CSS px): under the game's bar */
+  private top = 0;
+  private w = 0;
+  private h = 0;
+  /** the panel's top (art px), and the buttons as last drawn (art px) */
+  private panelTop = 0;
+  private buttons: { id: CockpitButton; x: number; y: number; w: number; h: number }[] = [];
+  private shown = false;
+  private readonly modules: Module[];
+  private readonly calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  constructor(after: HTMLElement) {
+    Object.assign(this.canvas.style, {
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      display: 'none',
+      pointerEvents: 'none',
+      imageRendering: 'pixelated',
+      // (no z-index: over the globe, under the game's bar, buttons and dialogs, which come after it)
+    });
+    this.canvas.setAttribute('aria-hidden', 'true');
+    after.after(this.canvas);
+    this.g = this.canvas.getContext('2d')!;
+    // in the order they stand on the panel; `rank` says which stay on a small screen
+    this.modules = [
+      { id: 'met', w: 104, h: MODULE_H, rank: 1, draw: (x, y, d, t) => this.drawClock(x, y, d, t) },
+      { id: 'vel', w: 52, h: MODULE_H, rank: 3, draw: (x, y, d) => this.drawSpeed(x, y, d) },
+      { id: 'scope', w: 92, h: MODULE_H, rank: 5, draw: (x, y, d, t) => this.drawScope(x, y, d, t) },
+      { id: 'range', w: 76, h: MODULE_H, rank: 4, draw: (x, y, d) => this.drawRange(x, y, d) },
+      { id: 'lamps', w: 92, h: MODULE_H, rank: 2, draw: (x, y, d) => this.drawLamps(x, y, d) },
+      { id: 'look', w: 80, h: MODULE_H, rank: 0, draw: (x, y, d, t) => this.drawLook(x, y, d, t) },
+    ];
+  }
+
+  get isShown(): boolean {
+    return this.shown;
+  }
+  show(): void {
+    this.shown = true;
+    this.canvas.style.display = 'block';
+  }
+  hide(): void {
+    this.shown = false;
+    this.canvas.style.display = 'none';
+  }
+
+  /** Is this screen point (CSS px) on the panel or the frame, not the window? */
+  onPanel(x: number, y: number): boolean {
+    return this.shown && x >= 0 && (y - this.top) / this.s >= this.panelTop;
+  }
+  /** The button at this screen point (CSS px), if any. */
+  hit(x: number, y: number): CockpitButton | null {
+    if (!this.shown) return null;
+    const ax = x / this.s,
+      ay = (y - this.top) / this.s;
+    for (const b of this.buttons) if (ax >= b.x - 1 && ax < b.x + b.w + 1 && ay >= b.y - 1 && ay < b.y + b.h + 1) return b.id;
+    return null;
+  }
+
+  /** Draw it all for a screen `cssW` × `cssH`, the game's bar `top` CSS px high over it. */
+  draw(d: CockpitData, cssW: number, cssH: number, top = 0): void {
+    // whole CSS px per art pixel: about 340 art px high, and room across for the instruments
+    const s = Math.max(2, Math.min(MAX_SCALE, Math.round(Math.min(cssH / 340, cssW / 400))));
+    this.top = Math.round(top);
+    const w = Math.ceil(cssW / s),
+      h = Math.ceil((cssH - this.top) / s);
+    if (w !== this.canvas.width || h !== this.canvas.height || s !== this.s) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+      this.canvas.style.width = `${w * s}px`;
+      this.canvas.style.height = `${h * s}px`;
+    }
+    this.canvas.style.top = `${this.top}px`;
+    this.s = s;
+    this.w = w;
+    this.h = h;
+    const t = performance.now();
+    // the engine burning shakes it all a little (not for those who ask for less motion)
+    const shake = d.burning && !this.calm?.matches ? s * Math.round(Math.random() * 2 - 1) : 0;
+    this.canvas.style.transform = shake ? `translate(${shake}px, ${s * Math.round(Math.random() * 2 - 1)}px)` : '';
+    const g = this.g;
+    g.clearRect(0, 0, w, h);
+    this.buttons = [];
+    const rows = this.layout();
+    const PAD = 6,
+      GAP = 5;
+    const panelH = rows.length * MODULE_H + (rows.length - 1) * GAP + PAD * 2 + 3;
+    this.panelTop = h - panelH;
+    this.drawFrame(d);
+    this.drawPanel();
+    let y = this.panelTop + 3 + PAD;
+    for (const row of rows) {
+      const rw = row.reduce((a, m) => a + m.w, 0) + (row.length - 1) * GAP;
+      let x = Math.floor((w - rw) / 2);
+      for (const m of row) {
+        m.draw(x, y, d, t);
+        x += m.w + GAP;
+      }
+      y += MODULE_H + GAP;
+    }
+  }
+
+  /** The instruments in rows across the panel: as many as fit, the panel no more than about a third of the height. */
+  private layout(): Module[][] {
+    const room = this.w - 12,
+      most = Math.max(1, Math.floor((this.h * 0.36 - 15) / (MODULE_H + 5)));
+    const byRank = [...this.modules].sort((a, b) => a.rank - b.rank);
+    for (let n = byRank.length; n > 0; n--) {
+      const keep = new Set(byRank.slice(0, n));
+      const rows: Module[][] = [];
+      let row: Module[] = [],
+        used = 0;
+      for (const m of this.modules) {
+        if (!keep.has(m)) continue;
+        if (row.length && used + 5 + m.w > room) {
+          rows.push(row);
+          row = [];
+          used = 0;
+        }
+        used += (row.length ? 5 : 0) + m.w;
+        row.push(m);
+      }
+      if (row.length) rows.push(row);
+      if (rows.length <= most || n === 1) return rows;
+    }
+    return [];
+  }
+
+  // ---------- drawing helpers (art px) ----------
+  private rect(x: number, y: number, w: number, h: number, c: string): void {
+    this.g.fillStyle = c;
+    this.g.fillRect(x, y, w, h);
+  }
+  /** Text in a bitmap font; returns its width. */
+  private text(s: string, x: number, y: number, c: string, small = false): number {
+    const font = small ? F35 : F57,
+      cw = small ? 3 : 5,
+      ch = small ? 5 : 7;
+    this.g.fillStyle = c;
+    let cx = x;
+    for (const k of plain(s)) {
+      const rows = font[k];
+      if (rows)
+        for (let r = 0; r < ch; r++) {
+          const bits = rows[r];
+          if (!bits) continue;
+          for (let i = 0; i < cw; i++) if (bits & (1 << (cw - 1 - i))) this.g.fillRect(cx + i, y + r, 1, 1);
+        }
+      cx += cw + 1;
+    }
+    return cx - x - 1;
+  }
+  private textWidth(s: string, small = false): number {
+    return plain(s).length * (small ? 4 : 6) - 1;
+  }
+  /** A sunk dark face with a bevel round it (lit from above): a screen, a dial, a row of lamps. */
+  private inset(x: number, y: number, w: number, h: number, face = BEZEL): void {
+    this.rect(x - 1, y - 1, w + 2, 1, PANEL_LO);
+    this.rect(x - 1, y, 1, h, PANEL_LO);
+    this.rect(x, y + h, w + 1, 1, PANEL_HI);
+    this.rect(x + w, y, 1, h, PANEL_HI);
+    this.rect(x, y, w, h, face);
+  }
+  /** A plate for one instrument: a raised edge, a screw in each corner, its name. */
+  private plate(x: number, y: number, w: number, h: number, name: string): void {
+    this.rect(x, y, w, h, PANEL);
+    this.rect(x, y, w, 1, PANEL_HI);
+    this.rect(x, y, 1, h, PANEL_HI);
+    this.rect(x, y + h - 1, w, 1, PANEL_LO);
+    this.rect(x + w - 1, y, 1, h, PANEL_LO);
+    for (const [sx, sy] of [
+      [x + 2, y + 2],
+      [x + w - 4, y + 2],
+      [x + 2, y + h - 4],
+      [x + w - 4, y + h - 4],
+    ]) {
+      this.rect(sx, sy, 2, 2, BOLT);
+      this.rect(sx + 1, sy + 1, 1, 1, PANEL_LO);
+    }
+    this.text(name, x + Math.floor((w - this.textWidth(name, true)) / 2), y + 2, INK, true);
+  }
+  /** A seven-segment digit `w` × `h` with segments `k` thick; the unlit ones faintly there, as on a real one. */
+  private digit(ch: string, x: number, y: number, w: number, h: number, k: number, on: string, off: string): void {
+    const lit = SEGS[ch] ?? '';
+    const mid = Math.floor((h - k) / 2);
+    const seg: Record<string, [number, number, number, number]> = {
+      a: [x + k, y, w - 2 * k, k],
+      b: [x + w - k, y + k, k, mid - k],
+      c: [x + w - k, y + mid + k, k, h - mid - 2 * k],
+      d: [x + k, y + h - k, w - 2 * k, k],
+      e: [x, y + mid + k, k, h - mid - 2 * k],
+      f: [x, y + k, k, mid - k],
+      g: [x + k, y + mid, w - 2 * k, k],
+    };
+    for (const [s, r] of Object.entries(seg)) this.rect(r[0], r[1], r[2], r[3], lit.includes(s) ? on : off);
+  }
+  /** A row of seven-segment digits, ':' and '.' between them narrow; returns its width. */
+  private digits(s: string, x: number, y: number, w: number, h: number, k: number, on: string, off: string): number {
+    let cx = x;
+    for (const ch of s) {
+      if (ch === ':' || ch === '.') {
+        if (ch === ':') {
+          this.rect(cx, y + Math.floor(h * 0.25), k, k, on);
+          this.rect(cx, y + Math.floor(h * 0.7), k, k, on);
+        } else this.rect(cx, y + h - k, k, k, on);
+        cx += k + 1;
+        continue;
+      }
+      this.digit(ch, cx, y, w, h, k, on, off);
+      cx += w + Math.max(1, k);
+    }
+    return cx - x;
+  }
+  /** A pixel circle (outline, or filled). */
+  private circle(cx: number, cy: number, r: number, c: string, fill = false): void {
+    this.g.fillStyle = c;
+    for (let dy = -r; dy <= r; dy++) {
+      const dx = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)));
+      if (fill) this.g.fillRect(cx - dx, cy + dy, dx * 2 + 1, 1);
+      else {
+        this.g.fillRect(cx - dx, cy + dy, 1, 1);
+        this.g.fillRect(cx + dx, cy + dy, 1, 1);
+      }
+    }
+    if (!fill)
+      for (let dx = -r; dx <= r; dx++) {
+        const dy = Math.round(Math.sqrt(Math.max(0, r * r - dx * dx)));
+        this.g.fillRect(cx + dx, cy - dy, 1, 1);
+        this.g.fillRect(cx + dx, cy + dy, 1, 1);
+      }
+  }
+  /** A pixel line. */
+  private line(x0: number, y0: number, x1: number, y1: number, c: string): void {
+    this.g.fillStyle = c;
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= n; i++) this.g.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
+  }
+  /** A lamp with its name on it, lit or not. */
+  private lamp(x: number, y: number, w: number, name: string, on: boolean, colour = LAMP_ON): void {
+    this.rect(x, y, w, 9, BEZEL);
+    this.rect(x + 1, y + 1, w - 2, 7, on ? colour : LAMP_OFF);
+    if (on) this.rect(x + 1, y + 1, w - 2, 1, '#ffffff55');
+    this.text(name, x + Math.ceil((w - this.textWidth(name, true)) / 2), y + 2, on ? '#1a1608' : INK_DIM, true);
+  }
+  /** A push button with its name; `on` lights it. */
+  private button(id: CockpitButton, x: number, y: number, w: number, h: number, name: string, on: boolean, colour = AMBER): void {
+    this.buttons.push({ id, x, y, w, h });
+    this.rect(x, y, w, h, BEZEL);
+    this.rect(x + 1, y + 1, w - 2, h - 2, on ? colour : '#3d3f36');
+    this.rect(x + 1, y + 1, w - 2, 1, on ? '#ffffff66' : '#56594c');
+    this.rect(x + 1, y + h - 2, w - 2, 1, on ? '#00000033' : '#2c2e27');
+    this.text(name, x + Math.ceil((w - this.textWidth(name, true)) / 2), y + Math.floor((h - 5) / 2), on ? '#1a1608' : INK, true);
+  }
+
+  // ---------- the frame round the window ----------
+  private drawFrame(d: CockpitData): void {
+    const { w } = this,
+      top = 13,
+      side = 9,
+      bottom = this.panelTop,
+      cut = Math.min(34, Math.floor(w / 8)),
+      low = 12;
+    const g = this.g;
+    // the frame, then the window cut out of it row by row (an octagon: deep cuts at the top, small at the bottom)
+    this.rect(0, 0, w, bottom, FRAME);
+    this.dither(0, 0, w, bottom, FRAME_LO);
+    const span = (y: number): [number, number] => {
+      let inset = 0;
+      if (y < top + cut) inset = top + cut - y;
+      else if (y > bottom - low) inset = y - (bottom - low);
+      return [side + inset, w - side - inset];
+    };
+    for (let y = top; y < bottom; y++) {
+      const [l, r] = span(y);
+      g.clearRect(l, y, r - l, 1);
+      // the window's edge: in shadow along the top and the sides, the frame's lip lit below
+      this.rect(l - 1, y, 1, 1, BEZEL);
+      this.rect(r, y, 1, 1, BEZEL);
+      this.rect(l - 2, y, 1, 1, FRAME_LO);
+      this.rect(r + 1, y, 1, 1, FRAME_HI);
+    }
+    const [tl, tr] = span(top);
+    this.rect(tl - 1, top - 1, tr - tl + 2, 1, BEZEL);
+    this.rect(tl - 1, top - 2, tr - tl + 2, 1, FRAME_LO);
+    // the glass: two faint streaks of a reflection
+    g.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = top; y < bottom; y++) {
+      const [l, r] = span(y);
+      for (const [x0, wd] of [
+        [Math.floor(w * 0.62), 14],
+        [Math.floor(w * 0.62) + 22, 5],
+      ]) {
+        const x = x0 - (y - top) * 0.55;
+        const a = Math.max(l, Math.round(x)),
+          b = Math.min(r, Math.round(x + wd));
+        if (b > a) g.fillRect(a, y, b - a, 1);
+      }
+    }
+    // bolts round the frame
+    const bolt = (x: number, y: number): void => {
+      this.rect(x, y, 2, 2, BOLT);
+      this.rect(x + 1, y + 1, 1, 1, FRAME_LO);
+    };
+    for (let x = cut + 24; x < w - cut - 24; x += 40) if (Math.abs(x - w / 2) > 60) bolt(x, 4);
+    for (let y = top + cut + 10; y < bottom - 14; y += 36) {
+      bolt(3, y);
+      bolt(w - 5, y);
+    }
+    // the sight in the middle of the window
+    const cx = Math.floor(w / 2),
+      cy = Math.floor((top + bottom) / 2);
+    g.globalAlpha = 0.45;
+    this.circle(cx, cy, 12, GREEN);
+    this.rect(cx - 26, cy, 10, 1, GREEN);
+    this.rect(cx + 17, cy, 10, 1, GREEN);
+    this.rect(cx, cy - 22, 1, 6, GREEN);
+    this.rect(cx, cy + 17, 1, 6, GREEN);
+    this.rect(cx, cy, 1, 1, GREEN);
+    for (const k of [-6, 6]) {
+      this.rect(cx + k, cy - 1, 1, 3, GREEN);
+      this.rect(cx - 1, cy + k, 3, 1, GREEN);
+    }
+    g.globalAlpha = 1;
+    // where it looks, small under the sight
+    const look = d.look === 'ahead' ? 'AHEAD' : d.look === 'moon' ? 'MOON' : 'EARTH';
+    g.globalAlpha = 0.6;
+    this.text(look, cx - Math.floor(this.textWidth(look, true) / 2), cy + 26, GREEN, true);
+    g.globalAlpha = 1;
+    // the mission's name on label tape along the top
+    const name = d.title;
+    const tw = this.textWidth(name);
+    const tx = Math.floor((w - tw) / 2);
+    this.rect(tx - 6, 2, tw + 12, 10, TAPE);
+    this.rect(tx - 6, 2, tw + 12, 1, '#2a2a2a');
+    this.rect(tx - 6, 11, tw + 12, 1, '#000000');
+    this.text(name, tx, 3, '#f2f2ea');
+  }
+
+  /** A sparse ordered dither of a darker colour over a surface: worn metal. */
+  private dither(x: number, y: number, w: number, h: number, c: string): void {
+    this.g.fillStyle = c;
+    for (let j = y; j < y + h; j += 2) for (let i = x + ((j >> 1) % 2) * 2; i < x + w; i += 4) if ((i * 7 + j * 13) % 5 === 0) this.g.fillRect(i, j, 1, 1);
+  }
+
+  private drawPanel(): void {
+    const { w, h } = this,
+      y = this.panelTop;
+    this.rect(0, y, w, h - y, PANEL_LO);
+    this.dither(0, y, w, h - y, '#3a3d34');
+    // the lip where the panel meets the window
+    this.rect(0, y, w, 1, BEZEL);
+    this.rect(0, y + 1, w, 1, PANEL_HI);
+    this.rect(0, y + 2, w, 1, PANEL);
+  }
+
+  // ---------- the instruments ----------
+  /** Red LEDs: the time since launch, and to the next event. */
+  private drawClock(x: number, y: number, d: CockpitData, t: number): void {
+    this.plate(x, y, 104, MODULE_H, 'MISSION ELAPSED TIME');
+    this.inset(x + 5, y + 9, 94, 17);
+    const hms = (ms: number): string => {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const hh = Math.min(99, Math.floor(s / 3600));
+      return `${String(hh).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    };
+    const big = hms(d.sinceMs);
+    // 6 digits 8 wide + 2 colons: centred
+    const bw = 6 * 10 + 2 * 3;
+    this.digits(big, x + 5 + Math.floor((94 - bw) / 2), y + 11, 8, 13, 2, RED, RED_OFF);
+    // the next event: its name in amber, the time to it in small LEDs
+    this.inset(x + 5, y + 30, 94, 11);
+    if (d.holding) {
+      const blink = Math.floor(t / 600) % 2 === 0;
+      this.text('HOLD', x + 8, y + 32, blink ? AMBER : AMBER_OFF);
+      this.text('PICK A SITE', x + 36, y + 33, INK_DIM, true);
+    } else if (d.next) {
+      this.text('NEXT', x + 8, y + 33, INK_DIM, true);
+      this.text(d.next.name, x + 26, y + 32, AMBER);
+      this.digits(hms(d.next.ms), x + 98 - (6 * 6 + 2 * 2), y + 31, 5, 9, 1, RED, '#2a0e09');
+    }
+  }
+
+  /** A dial: the speed, 0 to 12 km/s. */
+  private drawSpeed(x: number, y: number, d: CockpitData): void {
+    this.plate(x, y, 52, MODULE_H, 'VELOCITY');
+    const cx = x + 26,
+      cy = y + 21,
+      r = 12;
+    this.circle(cx, cy, r + 2, PANEL_LO, true);
+    this.circle(cx, cy, r + 1, BEZEL, true);
+    this.circle(cx, cy, r, '#1d1f19', true);
+    // a scale over 270°, from bottom left round the top to bottom right; ticks every km/s, longer every 3
+    const ang = (v: number): number => Math.PI * 0.75 + (Math.min(12, Math.max(0, v)) / 12) * Math.PI * 1.5;
+    for (let v = 0; v <= 12; v++) {
+      const a = ang(v),
+        r0 = v % 3 ? r - 2 : r - 4;
+      this.line(
+        Math.round(cx + Math.cos(a) * r0),
+        Math.round(cy + Math.sin(a) * r0),
+        Math.round(cx + Math.cos(a) * (r - 1)),
+        Math.round(cy + Math.sin(a) * (r - 1)),
+        v >= 11 ? RED : INK,
+      );
+    }
+    const a = ang(d.kmS);
+    this.line(cx, cy, Math.round(cx + Math.cos(a) * (r - 3)), Math.round(cy + Math.sin(a) * (r - 3)), AMBER);
+    this.rect(cx - 1, cy - 1, 2, 2, BOLT);
+    const v = d.kmS.toFixed(2),
+      vw = this.textWidth(v, true) + 4 + this.textWidth('KM/S', true);
+    this.text(v, cx - Math.floor(vw / 2), y + 38, GREEN, true);
+    this.text('KM/S', cx - Math.floor(vw / 2) + this.textWidth(v, true) + 4, y + 38, INK_DIM, true);
+  }
+
+  /** Amber digits: how far to the Earth's ground and the Moon's. */
+  private drawRange(x: number, y: number, d: CockpitData): void {
+    this.plate(x, y, 76, MODULE_H, 'RANGE KM');
+    const row = (yy: number, name: string, km: number): void => {
+      this.text(name, x + 5, yy + 3, INK, true);
+      this.inset(x + 28, yy, 43, 12);
+      const n = Math.min(999999, Math.max(0, Math.round(km)));
+      // no leading zeros: those digits stay dark
+      const s = String(n).padStart(6, ' ');
+      this.digits(s, x + 32, yy + 2, 5, 8, 1, AMBER, AMBER_OFF);
+    };
+    row(y + 11, 'EARTH', d.earthKm);
+    row(y + 28, 'MOON', d.moonKm);
+  }
+
+  /** The green screen: the way out to the Moon, where the lander is on it; round the Moon once there. */
+  private drawScope(x: number, y: number, d: CockpitData, t: number): void {
+    const near = d.phase === 'lunar-orbit' || d.phase === 'descent' || d.phase === 'landed';
+    this.plate(x, y, 92, MODULE_H, near ? 'TRAJECTORY · LUNAR' : 'TRAJECTORY');
+    const sx = x + 5,
+      sy = y + 9,
+      sw = 82,
+      sh = 33;
+    this.inset(sx, sy, sw, sh, CRT);
+    const g = this.g;
+    // a faint grid
+    g.fillStyle = '#0d2614';
+    for (let i = sx + 4; i < sx + sw; i += 8) for (let j = sy + 2; j < sy + sh; j += 2) g.fillRect(i, j, 1, 1);
+    // what it shows, fitted in: the Earth to the Moon's orbit, or the Moon and its orbit
+    let x0: number, x1: number, y0: number, y1: number;
+    if (near) {
+      [x0, x1, y0, y1] = [d.moonC.x - 1, d.moonC.x + 1, d.moonC.y - 1, d.moonC.y + 1];
+    } else {
+      x0 = -60_000;
+      x1 = 0;
+      y0 = 0;
+      y1 = 0;
+      for (const p of [...d.path, d.moonC]) {
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+      x1 += 30_000;
+      y0 -= 40_000;
+      y1 += 40_000;
+    }
+    const k = Math.min((sw - 6) / (x1 - x0), (sh - 6) / (y1 - y0));
+    const ox = sx + sw / 2 - ((x0 + x1) / 2) * k,
+      oy = sy + sh / 2 + ((y0 + y1) / 2) * k;
+    const at = (p: { x: number; y: number }): [number, number] => [Math.round(ox + p.x * k), Math.round(oy - p.y * k)];
+    const inside = (px: number, py: number): boolean => px > sx && px < sx + sw - 1 && py > sy && py < sy + sh - 1;
+    const dotAt = (px: number, py: number, c: string): void => {
+      if (inside(px, py)) this.rect(px, py, 1, 1, c);
+    };
+    let [lx, ly] = at(d.here);
+    if (near) {
+      // the Moon, and its orbit 111 km up drawn well clear of it (too close to tell apart at the screen's size)
+      const [mx, my] = at(d.moonC);
+      const mr = 10,
+        orbit = mr + 4;
+      this.circle(mx, my, mr, GREEN_DIM, true);
+      this.circle(mx, my, mr, GREEN);
+      for (let i = 0; i < 64; i += 2) {
+        const a = (i / 64) * Math.PI * 2;
+        dotAt(Math.round(mx + Math.cos(a) * orbit), Math.round(my + Math.sin(a) * orbit), GREEN_DIM);
+      }
+      const dx = d.here.x - d.moonC.x,
+        dy = d.here.y - d.moonC.y,
+        up = Math.max(0, Math.min(1.5, (Math.hypot(dx, dy) - 1737.4) / 111));
+      const a = Math.atan2(dy, dx);
+      lx = Math.round(mx + Math.cos(a) * (mr + 4 * up));
+      ly = Math.round(my - Math.sin(a) * (mr + 4 * up));
+    } else {
+      // the Moon's orbit, faint; the path out, dotted; the Earth; the Moon where it is now
+      for (let i = 0; i < 360; i += 3) {
+        const a = (i * Math.PI) / 180;
+        const [px, py] = at({ x: 384_400 * Math.cos(a), y: 384_400 * Math.sin(a) });
+        dotAt(px, py, '#0f4a1e');
+      }
+      for (let i = 0; i < d.path.length; i += 2) {
+        const [px, py] = at(d.path[i]);
+        dotAt(px, py, GREEN_DIM);
+      }
+      const [ex, ey] = at({ x: 0, y: 0 });
+      this.circle(ex, ey, 2, GREEN, true);
+      const [mx, my] = at(d.moonC);
+      this.circle(mx, my, 1, GREEN, true);
+    }
+    // the lander: a blinking cross
+    if (Math.floor(t / 400) % 2 === 0 || d.burning) {
+      dotAt(lx, ly, '#d8ffe0');
+      dotAt(lx - 1, ly, GREEN);
+      dotAt(lx + 1, ly, GREEN);
+      dotAt(lx, ly - 1, GREEN);
+      dotAt(lx, ly + 1, GREEN);
+    }
+    // scan lines and a little glow at the edges
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let j = sy + 1; j < sy + sh; j += 2) g.fillRect(sx, j, sw, 1);
+    this.rect(sx, sy, 1, 1, PANEL_LO);
+    this.rect(sx + sw - 1, sy, 1, 1, PANEL_LO);
+    this.rect(sx, sy + sh - 1, 1, 1, PANEL_HI);
+    this.rect(sx + sw - 1, sy + sh - 1, 1, 1, PANEL_HI);
+  }
+
+  /** Lamps for the phase of the flight. */
+  private drawLamps(x: number, y: number, d: CockpitData): void {
+    this.plate(x, y, 92, MODULE_H, 'FLIGHT PHASE');
+    const h = d.h;
+    const ascent = d.phase === 'earth-orbit' && d.burning && h < 1;
+    const lamps: [string, boolean][] = [
+      ['ASCENT', ascent],
+      ['EARTH ORB', d.phase === 'earth-orbit' && !d.burning],
+      ['TLI BURN', d.phase === 'earth-orbit' && d.burning && h >= 1],
+      ['COAST', d.phase === 'coast'],
+      ['LOI BURN', d.phase === 'lunar-orbit' && d.burning && h < FLIGHT_H.descent],
+      ['LUNAR ORB', d.phase === 'lunar-orbit' && !d.burning],
+      ['DESCENT', d.phase === 'descent'],
+      ['CONTACT', d.phase === 'landed'],
+    ];
+    lamps.forEach(([name, on], i) => this.lamp(x + 4 + (i >> 2) * 43, y + 9 + (i % 4) * 9, 41, name, on));
+  }
+
+  /** Where to look, the engine and hold lamps, and the way out. */
+  private drawLook(x: number, y: number, d: CockpitData, t: number): void {
+    this.plate(x, y, 80, MODULE_H, 'VIEW');
+    this.button('ahead', x + 4, y + 9, 23, 10, 'AHEAD', d.look === 'ahead');
+    this.button('moon', x + 28, y + 9, 23, 10, 'MOON', d.look === 'moon');
+    this.button('earth', x + 52, y + 9, 24, 10, 'EARTH', d.look === 'earth');
+    this.lamp(x + 4, y + 21, 35, 'ENGINE', d.burning && Math.floor(t / 90) % 9 !== 0, AMBER);
+    this.lamp(x + 41, y + 21, 35, 'HOLD', d.holding && Math.floor(t / 600) % 2 === 0, RED);
+    // the way out: a red button behind black-and-yellow stripes
+    const bx = x + 4,
+      by = y + 32,
+      bw = 72,
+      bh = 10;
+    for (let i = 0; i < bw + bh; i++) {
+      const c = Math.floor(i / 3) % 2 ? '#e8b923' : '#151510';
+      for (let j = 0; j < bh; j++) {
+        const xx = i - j;
+        if (xx >= 0 && xx < bw && (j === 0 || j === bh - 1 || xx < 2 || xx >= bw - 2)) this.rect(bx + xx, by + j, 1, 1, c);
+      }
+    }
+    this.button('exit', bx + 2, by + 1, bw - 4, bh - 2, 'LEAVE COCKPIT', false);
+    this.rect(bx + 3, by + 2, bw - 6, bh - 4, '#a8231a');
+    this.text('LEAVE COCKPIT', bx + Math.ceil((bw - this.textWidth('LEAVE COCKPIT', true)) / 2), by + 3, INK, true);
+  }
+}
