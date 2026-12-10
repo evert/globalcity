@@ -294,8 +294,6 @@ export class GlobeView {
   /** this frame's bodies, as placed */
   private placed: Placed[] = [];
   private sys: Map<BodyId, BodyState> = new Map();
-  /** the body the last click found (its card says so) */
-  private justFound: BodyId | null = null;
   /** the bodies named last frame */
   private named = new Set<BodyId>();
   /** orbits drawn, worked out now and then (they creep) */
@@ -1285,10 +1283,9 @@ export class GlobeView {
   }
 
   /** Found by flying to it (a double-click), as the worlds are by going to them: from now on it is named, with its
-   *  orbit (bodiesseen.ts), and its card and a message say so. */
+   *  orbit (bodiesseen.ts), and a message says so. */
   private discover(id: BodyId): void {
     if (!see(id)) return;
-    this.justFound = id;
     this.select({ kind: 'body', id });
     this.host.discovered?.(nameIn(id));
   }
@@ -1296,7 +1293,6 @@ export class GlobeView {
   /** Pick a star, body or lander (or nothing) and show its card. */
   private select(p: SkyPick | null): void {
     this.picked = p;
-    if (!(p?.kind === 'body' && p.id === this.justFound)) this.justFound = null;
     this.fillCard();
     if (!p) this.card.style.display = 'none';
     this.invalidate();
@@ -1358,7 +1354,6 @@ export class GlobeView {
       if (!b) return;
       const def = b.def;
       title(def.name, def.colour);
-      if (this.justFound === def.id) line('✦ discovered! named in space from now on', true);
       line(def.kind === 'star' ? 'star, G2V: yellow main-sequence' : def.kind === 'planet' ? 'planet' : `moon of ${nameIn(def.parent!)}`);
       line(`${roughly(def.r * 2)} km across`);
       line(`${distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))} from here`);
