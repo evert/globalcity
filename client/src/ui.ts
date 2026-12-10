@@ -2003,7 +2003,7 @@ export class UI {
     this.refreshOverlayMode();
   }
   /** The globe opened or closed (from its button, or by zooming into the flat map). */
-  /** On the Moon before my lander gets there: the globe only, no Flat map button. */
+  /** On the Moon before my lander gets there: the globe only, no Globe button to leave it by. */
   private flatLocked = false;
   setFlatLocked(locked: boolean): void {
     if (locked === this.flatLocked) return;
@@ -2012,8 +2012,10 @@ export class UI {
     this.refreshOverlayMode();
   }
   setGlobeShown(on: boolean): void {
-    this.globeBtn.textContent = on ? '🗺 Flat map' : '🌐 Globe';
+    this.root.classList.toggle('in-space', on); // (no tools, demand or minimap out there: style.css)
+    // a toggle, like Weather beside it: lit while the globe is open, pressed again for the flat map
     this.globeBtn.classList.toggle('active', on);
+    this.globeBtn.setAttribute('aria-pressed', String(on));
     this.globeBtn.title = on ? 'Back to the flat map' : 'See the world as a globe';
     this.overlayTileMode = null;
     this.refreshOverlayMode();
