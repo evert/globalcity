@@ -1,4 +1,4 @@
-// The bodies of the solar system found in space: one clicked is named, with its orbit, from then on (globe.ts). Kept
+// The bodies of the solar system found in space: one flown to (double-clicked) is named, with its orbit, from then on (globe.ts). Kept
 // in this browser (every world's page shares it) and, on the Earth's page, with the mayor on the server, for their
 // other devices: the welcome brings the server's list, merged in here, and what only this browser knew goes up.
 import type { BodyId } from '@globalcity/shared';

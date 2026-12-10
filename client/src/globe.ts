@@ -147,6 +147,8 @@ const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((i) => pa
 const SPIN_SECONDS = 150;
 /** The picked thing's ring shows while its radius on the screen is under this (CSS px), fading out over the last half. */
 const RING_UNTIL_PX = 40;
+/** A second click on a world's card goes there after this long, unless it turns out to be a double-click (ms). */
+const DOUBLE_CLICK_MS = 350;
 /** A click picks the brightest star within this many CSS px (a finger: more). */
 const PICK_PX = 7;
 const PICK_PX_TOUCH = 16;
@@ -212,6 +214,8 @@ export interface GlobeHost {
   worlds(): readonly WorldId[];
   /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
   missions?(): { list: readonly MissionInfo[]; offset: number };
+  /** a body of the solar system found for the first time (double-clicked: flown to) */
+  discovered?(name: string): void;
 }
 
 /** A body as placed for this frame: where on the screen, how big, how far. */
@@ -1280,11 +1284,19 @@ export class GlobeView {
     return w && w !== PAGE_WORLD ? w : null;
   }
 
+  /** Found by flying to it (a double-click), as the worlds are by going to them: from now on it is named, with its
+   *  orbit (bodiesseen.ts), and its card and a message say so. */
+  private discover(id: BodyId): void {
+    if (!see(id)) return;
+    this.justFound = id;
+    this.select({ kind: 'body', id });
+    this.host.discovered?.(nameIn(id));
+  }
+
   /** Pick a star, body or lander (or nothing) and show its card. */
   private select(p: SkyPick | null): void {
     this.picked = p;
-    // a body clicked is found: named, with its orbit, from now on
-    this.justFound = p?.kind === 'body' && see(p.id) ? p.id : null;
+    if (!(p?.kind === 'body' && p.id === this.justFound)) this.justFound = null;
     this.fillCard();
     if (!p) this.card.style.display = 'none';
     this.invalidate();
@@ -1355,7 +1367,8 @@ export class GlobeView {
       if (def.id === PAGE_BODY) line('this world', true);
       const go = this.worldOf(def.id);
       if (go) line(`click again to go to ${nameIn(def.id)}`, true);
-      if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line('double-click to fly there', true);
+      if (!hasSeen(def.id)) line('double-click to fly there and discover it', true);
+      else if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line('double-click to fly there', true);
       else if (def.id !== 'sun') {
         // seen from here: its direction among the stars from this world (the sky's coordinates)
         const home = this.sys.get(PAGE_BODY);
@@ -1713,7 +1726,8 @@ export class GlobeView {
     // this server has, clicked again while its card shows, is gone to (its page); the pointer shows what can be clicked.
     // (This world itself, big on the screen, is the ground: clicks on it put the card away.)
     let downAt: { x: number; y: number } | null = null,
-      touch = false;
+      touch = false,
+      goTimer: ReturnType<typeof setTimeout> | undefined;
     const bodyPick = (x: number, y: number, t: boolean): BodyId | null => {
       const id = this.bodyAt(x, y, t);
       if (id === PAGE_BODY && this.pageRadius() > 40) return null;
@@ -1737,14 +1751,17 @@ export class GlobeView {
       if (body) {
         const q = this.picked;
         const go = q?.kind === 'body' && q.id === body ? this.worldOf(body) : null;
-        if (go) location.href = worldUrl(go);
-        else this.select({ kind: 'body', id: body });
+        // (gone to once it is plain this click isn't the first of a double-click, which flies there instead)
+        clearTimeout(goTimer);
+        if (go && e.detail <= 1) goTimer = setTimeout(() => (location.href = worldUrl(go)), DOUBLE_CLICK_MS);
+        else if (!go) this.select({ kind: 'body', id: body });
         return;
       }
       const star = this.bodyAt(e.clientX, e.clientY, false) ? -1 : this.starAt(e.clientX, e.clientY, touch);
       this.select(star >= 0 ? { kind: 'star', i: star } : null);
     });
     c.addEventListener('dblclick', (e) => {
+      clearTimeout(goTimer);
       // a lander: the camera follows it
       const lander = this.landerAt(e.clientX, e.clientY);
       if (lander) {
@@ -1755,6 +1772,7 @@ export class GlobeView {
       // a body: fly there (this world, the camera round it: a double-click on its ground opens the flat map there)
       const body = this.bodyAt(e.clientX, e.clientY, touch);
       const onFocus = body && this.focus.kind === 'body' && this.focus.id === body;
+      if (body && body !== PAGE_BODY) this.discover(body);
       if (body && !onFocus) {
         this.setFocus({ kind: 'body', id: body });
         return;
