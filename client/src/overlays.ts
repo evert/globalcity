@@ -194,7 +194,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#1f4fb0', label: '45–72 km/h' },
       { color: '#d23c8c', label: 'Storm: turbines shut down' },
     ],
-    note: 'The real wind 10 m above the ground (NOAA GFS, this hour), in the squares the game reads it in; arrows point the way it blows. Turbines higher up catch more: offshore ones start a little later.',
+    note: 'The real wind 10 m above the ground (NOAA GFS, this hour), in the squares the game reads it in; arrows point the way it blows, longer the stronger it is. Turbines higher up catch more: offshore ones start a little later.',
   },
 };
 /** Wind view colours, by the speeds in its legend (km/h) */
