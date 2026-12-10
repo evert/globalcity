@@ -1,6 +1,7 @@
 // Bootstrap: load assets, wire net <-> state <-> map <-> renderer <-> ui <-> input.
 import type { ChunkFrame, ServerMsg } from '@globalcity/shared';
-import { arrivesAt, chunkKey, configureWorld, CHUNK, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { arrivesAt, chunkKey, configureWorld, CHUNK, FLIGHT_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
+import type { MissionInfo } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
@@ -23,6 +24,22 @@ import { GlobeView } from './globe.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
 import { addShortcuts } from './keys.ts';
+
+/** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
+ *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it). */
+const DEMO_LANDERS: MissionInfo[] =
+  import.meta.env.DEV && new URLSearchParams(location.search).has('demoLanders')
+    ? [
+        ['Cape Demo', 0.15],
+        ['Parkington', 1.6],
+        ['Midway Falls', 24],
+        ['Lunaville', 66],
+        ['Tranquil Bay', 88],
+      ].map(([name, h], i) => {
+        const launchAt = Date.now() - (h as number) * 3_600_000;
+        return { cityName: name as string, mayor: 'Demo', ownerId: `demo-${i}`, n: 1, launchAt, landAt: launchAt + FLIGHT_MS, cx: 10, cy: 10 };
+      })
+    : [];
 
 /** Shareable view links: #x=4207&y=855&z=1 (tile coords of the view centre + zoom). */
 function applyHashCamera(renderer: Renderer): boolean {
@@ -144,7 +161,7 @@ async function boot(): Promise<void> {
       },
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       worlds: () => state.worlds,
-      missions: () => ({ list: state.missions, offset: state.serverOffset }),
+      missions: () => ({ list: DEMO_LANDERS.length ? [...state.missions, ...DEMO_LANDERS] : state.missions, offset: state.serverOffset }),
     },
     renderer.weather,
   );

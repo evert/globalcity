@@ -281,6 +281,8 @@ export class GlobeView {
   /** this frame's bodies, as placed */
   private placed: Placed[] = [];
   private sys: Map<BodyId, BodyState> = new Map();
+  /** the bodies named last frame */
+  private named = new Set<BodyId>();
   /** orbits drawn, worked out now and then (they creep) */
   private orbits = new Map<BodyId, { at: number; pts: number[][] }>();
 
@@ -540,10 +542,11 @@ export class GlobeView {
     if (hide && this.hidden(r, dist)) return null;
     return { x, y, dist };
   }
-  /** Is a point (`r` from the camera, km, `dist` away) behind one of this frame's bodies? */
-  private hidden(r: readonly number[], dist: number): boolean {
+  /** Is a point (`r` from the camera, km, `dist` away) behind one of this frame's bodies (but `except`: a body's own
+   *  centre is never behind itself, though rounding may say so every other frame)? */
+  private hidden(r: readonly number[], dist: number, except?: BodyId): boolean {
     for (const q of this.placed) {
-      if (q.dot || q.dist > dist) continue;
+      if (q.dot || q.dist > dist || q.b.def.id === except) continue;
       const R = q.b.def.r,
         oc = sub(q.b.pos, this.cam.pos);
       const t = dot(oc, r) / dist; // (along the ray to the point, to the body's nearest approach)
@@ -884,14 +887,21 @@ export class GlobeView {
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
     g.textBaseline = 'middle';
     const taken: { x: number; y: number; w: number; h: number }[] = [];
-    for (const p of [...this.placed].reverse()) {
+    // those named last frame first (so two close together don't swap back and forth as the view turns), then the
+    // planets before the moons, the bigger first
+    const was = this.named;
+    const rank = (p: Placed): number => (was.has(p.b.def.id) ? 0 : 2) + (p.b.def.kind === 'moon' ? 1 : 0);
+    const order = [...this.placed].sort((a, b) => rank(a) - rank(b) || b.b.def.r - a.b.def.r);
+    this.named = new Set();
+    for (const p of order) {
       const def = p.b.def;
       if (!Number.isFinite(p.x) || p.r > 60 || (this.picked?.kind === 'body' && this.picked.id === def.id)) continue;
       if (def.parent) {
+        // (named once it stands clear of its planet; and so until it comes a little closer again)
         const q = this.placed.find((x) => x.b.def.id === def.parent);
-        if (q && Number.isFinite(q.x) && Math.hypot(p.x - q.x, p.y - q.y) < 30 + q.r) continue;
+        if (q && Number.isFinite(q.x) && Math.hypot(p.x - q.x, p.y - q.y) < (was.has(def.id) ? 22 : 30) + q.r) continue;
       }
-      if (this.hidden(sub(p.b.pos, this.cam.pos), p.dist)) continue;
+      if (this.hidden(sub(p.b.pos, this.cam.pos), p.dist, def.id)) continue;
       const x = (p.x + Math.max(p.r, 2) + 5) * dpr,
         y = p.y * dpr,
         tw = g.measureText(def.name).width;
@@ -903,6 +913,7 @@ export class GlobeView {
       g.globalAlpha = 0.9;
       g.fillText(def.name, x, y);
       g.globalAlpha = 1;
+      this.named.add(def.id);
     }
     g.restore();
   }
