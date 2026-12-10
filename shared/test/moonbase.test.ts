@@ -104,6 +104,27 @@ describe('the flight', () => {
     expect(missionFlight(m, 1000 + FLIGHT_MS / 2000)).toEqual(flightAt(FLIGHT_MS / 2));
   });
 
+  it('speeds up and slows down in the burns, not between them', () => {
+    // km/s on the path, over 10 seconds from hour h
+    const speed = (h: number): number => {
+      const p = flightPoint(h),
+        q = flightPoint(h + 10 / 3600);
+      return Math.hypot(q.x - p.x, q.y - p.y) / 10;
+    };
+    expect(speed(0)).toBeLessThan(1); // off the pad
+    expect(speed(0.15)).toBeGreaterThan(speed(0.05));
+    expect(speed(1)).toBeCloseTo(speed(2), 1); // coasting round the parking orbit
+    expect(speed(FLIGHT_H.tli - 0.01)).toBeGreaterThan(speed(1) + 2); // trans-lunar injection
+    expect(speed(FLIGHT_H.loi + 0.09)).toBeLessThan(speed(FLIGHT_H.loi - 0.1)); // into lunar orbit
+    expect(speed(FLIGHT_H.land - 0.01)).toBeLessThan(speed(FLIGHT_H.descent - 0.1) / 4); // down to the surface
+    // no jumps anywhere: never more than the fastest burn's speed between two points a minute apart
+    for (let h = 0; h < FLIGHT_H.land; h += 1 / 60) {
+      const p = flightPoint(h),
+        q = flightPoint(h + 1 / 60);
+      expect(Math.hypot(q.x - p.x, q.y - p.y) / 60).toBeLessThan(12.5);
+    }
+  });
+
   it('draws a path that holds together: orbit, transfer, lunar orbit, the surface', () => {
     const d = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
     const r = (p: { x: number; y: number }): number => Math.hypot(p.x, p.y);
