@@ -33,7 +33,8 @@ export interface CockpitData {
   here: { x: number; y: number };
   moonC: { x: number; y: number };
   path: readonly { x: number; y: number }[];
-  look: CockpitLook;
+  /** where it looks; null once the view is dragged off it */
+  look: CockpitLook | null;
 }
 
 // ---- the colours: an old panel's grey-green, its lamps and screens ----
@@ -515,11 +516,13 @@ export class Cockpit {
       this.rect(cx - 1, cy + k, 3, 1, GREEN);
     }
     g.globalAlpha = 1;
-    // where it looks, small under the sight
-    const look = d.look === 'ahead' ? 'AHEAD' : d.look === 'moon' ? 'MOON' : 'EARTH';
-    g.globalAlpha = 0.6;
-    this.text(look, cx - Math.floor(this.textWidth(look, true) / 2), cy + 26, GREEN, true);
-    g.globalAlpha = 1;
+    // where it looks, small under the sight (nothing once dragged off it)
+    if (d.look) {
+      const look = d.look === 'ahead' ? 'AHEAD' : d.look === 'moon' ? 'MOON' : 'EARTH';
+      g.globalAlpha = 0.6;
+      this.text(look, cx - Math.floor(this.textWidth(look, true) / 2), cy + 26, GREEN, true);
+      g.globalAlpha = 1;
+    }
     // the mission's name on label tape along the top
     const name = d.title;
     const tw = this.textWidth(name);

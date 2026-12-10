@@ -1240,7 +1240,8 @@ export class GlobeView {
         here: fl.here,
         moonC: fl.moonC,
         path: this.transfer ?? (this.transfer = transferPath()),
-        look: this.look,
+        // (dragged off where the button points: none lit)
+        look: Math.hypot(this.lookYaw, this.lookPitch) > 0.01 ? null : this.look,
       },
       w,
       h,
@@ -1978,9 +1979,13 @@ export class GlobeView {
     });
     c.addEventListener('dblclick', (e) => {
       clearTimeout(goTimer);
-      if (this.inCockpit) return; // (inside, only the panel's buttons)
-      // a lander: the camera follows it (the one followed: from inside)
+      // a lander: the camera follows it (the one followed: from inside; another seen from inside: out, to follow it)
       const lander = this.landerAt(e.clientX, e.clientY);
+      if (this.inCockpit) {
+        if (!lander || (this.focus.kind === 'lander' && this.focus.key === lander)) return; // (else only the panel's buttons)
+        this.inCockpit = false;
+        this.cockpit.hide();
+      }
       if (lander && this.focus.kind === 'lander' && this.focus.key === lander && !this.fly) return this.enterCockpit();
       if (lander) {
         this.setFocus({ kind: 'lander', key: lander });
