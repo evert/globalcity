@@ -31,3 +31,5 @@ export * from './facilities.ts';
 export * from './crime.ts';
 export * from './lunar.ts';
 export * from './solar.ts';
+export * from './rockets.ts';
+export * from './missions.ts';
