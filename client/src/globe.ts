@@ -1357,7 +1357,7 @@ export class GlobeView {
       line(def.kind === 'star' ? 'star, G2V: yellow main-sequence' : def.kind === 'planet' ? 'planet' : `moon of ${nameIn(def.parent!)}`);
       line(`${roughly(def.r * 2)} km across`);
       line(`${distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))} from here`);
-      if (def.period) line(def.parent ? `round ${nameIn(def.parent)} in ${periodText(def.period)}` : `a year of ${periodText(def.period)}`);
+      if (def.period) line(def.parent ? `orbits ${nameIn(def.parent)} every ${periodText(def.period)}` : `a year of ${periodText(def.period)}`);
       if (def.day && def.kind !== 'moon') line(`a day ${periodText(Math.abs(def.day) / 24)} long${def.day < 0 ? ', turning backwards' : ''}`);
       if (def.id === PAGE_BODY) line('this world', true);
       const go = this.worldOf(def.id);
