@@ -1643,11 +1643,11 @@ export class GlobeView {
     const page = this.focus.id === PAGE_BODY;
     const alt = Math.max(R * MIN_ALT * (page ? 0.01 : 1), (base - R) / f);
     this.distTo = Math.min(MAX_DIST_KM, R + alt);
-    // (space closed to us: no further out than this world filling a good part of the screen)
+    // (space closed to us: no further out than this world filling a good part of the screen; quietly, no hint)
     if (page && f < 1) {
       const { w, h } = this.host.cssSize();
       const most = Math.max(this.dist, this.distForRadius(Math.min(w, h) * LOCKED_RADIUS, R));
-      if (this.distTo > most && this.host.spaceLocked?.(true)) this.distTo = most;
+      if (this.distTo > most && this.host.spaceLocked?.(false)) this.distTo = most;
     }
     if (now) this.dist = this.distTo; // (stepGlide hands over to the flat map, if it comes to that)
     this.invalidate();
