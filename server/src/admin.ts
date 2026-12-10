@@ -30,6 +30,7 @@ export interface Announcement {
 }
 export type GrantResult = { ok: true; id: string; name: string; cityName: string; funds: number } | { ok: false; error: string };
 export type ResetCityResult = { ok: true; id: string; name: string; cityName: string; plots: number; tiles: number } | { ok: false; error: string };
+export type ScienceResult = { ok: true; id: string; name: string; science: number; pool: number } | { ok: false; error: string };
 export type Who = { id?: string; name?: string; city?: string };
 
 export class Admin {
@@ -48,6 +49,7 @@ export class Admin {
     private readonly players: (() => Players) | null = null,
     private readonly onSettings: () => void = () => {},
     private readonly onResetCity: (who: Who) => ResetCityResult = () => ({ ok: false, error: 'resets not available' }),
+    private readonly onScience: (who: Who, amount: number) => ScienceResult = () => ({ ok: false, error: 'science grants not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -285,6 +287,37 @@ export class Admin {
         }
         const r = this.onGrant(who, amount);
         if (r.ok) log(`admin: granted $${amount} to ${r.name} (${r.id.slice(0, 8)}, ${r.cityName || 'no city'}); funds now $${r.funds}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/science') {
+      // science into the world's research pool, credited to one mayor (the contributors list)
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { id?: unknown; name?: unknown; amount?: unknown };
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const amount = j.amount;
+        if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0 || amount > 10_000_000) {
+          reply(400, { error: 'amount must be a whole number from 1 to 10,000,000' });
+          return;
+        }
+        const who = { id: typeof j.id === 'string' ? j.id : undefined, name: typeof j.name === 'string' ? j.name : undefined };
+        if (!who.id && !who.name) {
+          reply(400, { error: 'name or id required' });
+          return;
+        }
+        const r = this.onScience(who, amount);
+        if (r.ok) log(`admin: ${amount} science from ${r.name} (${r.id.slice(0, 8)}); pool now ${r.pool}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;
