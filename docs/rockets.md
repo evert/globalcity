@@ -27,6 +27,7 @@ Decided Dec 10 2026.
 2. **Parts are bought**, not built by the city's industry.
 3. **The numbers are realistic:** rockets of thousands of tonnes are normal, with presets to keep it approachable.
 4. **There are several mission types** (below).
+5. **Satellites don't wear out:** once in place, they work for as long as the city stands.
 
 ## Mission types
 
@@ -34,7 +35,7 @@ Decided Dec 10 2026.
 | ------------------------ | --------------------------------- | -------: | ------------------------------: | -------- | ----------------------------------------------------------------------------------------------- |
 | Weather satellite        | polar orbit, 800 km up            |    9,700 |                             2 t | 15 min   | Storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in the city |
 | Communications satellite | geostationary orbit, 35,786 km up |   13,310 |                             4 t | 5 h 30 m | Commercial demand boost: the city's businesses are connected                                    |
-| Lunar orbiter            | orbit 111 km over the Moon        |   13,400 |                             2 t | 76 h     | Science for the world's research pool while it works, like 10 universities at standard funding  |
+| Lunar orbiter            | orbit 111 km over the Moon        |   13,400 |                             2 t | 76 h     | Science for the world's research pool, like 10 universities at standard funding                 |
 | Moon lander              | the Moon's surface                |   15,300 | the cargo packed (base modules) | 103 h    | Delivers modules to the city's Moon base, as today                                              |
 
 The rewards are first proposals, to tune against the simulation.
@@ -43,11 +44,13 @@ The rewards are first proposals, to tune against the simulation.
 
 - Every mission needs a powered spaceport and the Space missions research, as Moon launches do now.
 - A city has one launch in flight at a time, of any type.
-- A satellite or orbiter works for a while: 30 real days for weather satellites and lunar orbiters, 60 for
-  communications satellites. After that it must be replaced.
-- A city has at most one working satellite of each kind. A new one replaces the old one when it arrives, so the
-  player can renew before the old one runs out.
-- All of this is bounded, which matters for a server that runs for months.
+- A satellite or orbiter never wears out: it works for as long as the city stands. If the mayor starts afresh, the
+  city's satellites go with it.
+- A city has at most one satellite of each kind. Once it has one, that mission is done: its card says so, and the
+  server refuses a second. A failed launch doesn't count, so the player can try again.
+- So there are at most three satellites per city. That bound matters for a server that runs for months.
+- Since the rewards are permanent, tune them as permanent: a working satellite should be worth about what a
+  building of its price would be.
 - A Moon base keeps its three landings (`MAX_LAUNCHES`) and its 90 t of cargo in all (`BASE_PAYLOAD_MAX`).
   Satellite launches don't count towards these.
 
@@ -144,7 +147,7 @@ to save money or carry more.
 The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) becomes:
 
 1. **The mission:** four cards (weather satellite, communications satellite, lunar orbiter, Moon lander). Each says
-   what it does, its Δv and, for a satellite, whether the city already has one working and until when.
+   what it does, its Δv and, for a satellite, whether the city already has one working.
 2. **The payload:** fixed for a satellite or orbiter. For a lander it is the cargo, packed as today.
 3. **The rocket:**
    - one row per stage, from the bottom up, with + and − for each engine and tank, and the landing legs on the top
@@ -212,13 +215,13 @@ Each failure gets a news line, as launches do now. Choosing the landing site alr
 - `launch` gains `kind: MissionKind` (default `'lander'`) and `rocket: RocketDesign`. With no rocket the server flies
   the mission's preset (for a lander, the one that fits the cargo), so a client that has not reloaded keeps working.
 - `MissionInfo` gains `kind` and `failsIn?: Leg`, so that every client draws the outcome.
-- The world's satellites (kind, city, colour, launched, until) go to every client, for the space view.
+- The world's satellites (kind, city, colour, launched) go to every client, for the space view.
 - A new message, `{ t: 'saveRocket'; design: RocketDesign | null; slot: number }`, and the welcome sends the saved
   designs.
 
 **New: `server/src/launches.ts`.** Every launch, of any type, goes through here: it checks the spaceport and the one
 launch in flight, prices the rocket and stores the mission with its outcome (`failsIn`). It owns the working
-satellites (per city, per kind, with when they run out) and saves them like the Moon bases. Landers hand over to
+satellites (per city, per kind) and saves them like the Moon bases. Landers hand over to
 `moonbases.ts` on arrival, as they do now.
 
 **`server/src/moonbases.ts`**
@@ -241,7 +244,7 @@ satellites (per city, per kind, with when they run out) and saves them like the 
 - In `globe.ts`: satellites in orbit, and failed flights' outcomes (a rocket left circling the Earth, one swinging
   past the Moon).
 - A crater mark on the Moon page.
-- The city's working satellites in its stats or info panel, with when each runs out.
+- The city's working satellites in its stats or info panel.
 
 **Tests**
 
@@ -251,9 +254,9 @@ satellites (per city, per kind, with when they run out) and saves them like the 
 - Server:
   - a failed launch charges money, keeps the base's landing slot, and delivers nothing;
   - one launch in flight per city;
-  - a new satellite replaces the old one;
-  - satellites run out;
-  - each effect applies while a satellite works, and stops after.
+  - a second satellite of a kind is refused, but a retry after a failure is not;
+  - a fresh start removes the city's satellites;
+  - each effect applies once its satellite is in place.
 - An old save's missions load and land.
 
 **Art:**
