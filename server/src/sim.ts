@@ -2036,8 +2036,8 @@ export class Sim {
   // this answers it with a search instead of a random drive. A zone needs a road or rail tile touching it (on one of
   // the 12 tiles along its sides), and within ROUTE_BUDGET of road from there (a rail tile costs RAIL_ROUTE_COST of
   // one, so rail goes four times as far; road and rail connect where they touch or cross) a zone of the kind it needs,
-  // right beside the road or track: homes need jobs (commercial or industrial, or the one-per-city buildings: the
-  // city hall and the JOB_BUILDINGS), shops and industry need homes. Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
+  // right beside the road or track: homes need jobs (shops, industry, or almost any other building: routes.ts
+  // isJobsTile), shops and industry need homes. Routes may run through other mayors' cities. Each zone is checked every routeCheckEvery ticks (staggered); one
   // with no road or rail is unserviced at once, one with no route only after ROUTE_FAILS_TO_DECLINE checks in a row.
   // -------------------------------------------------------------------------
   /** per zone centre (world index): its last route (null: not checked yet), failed checks in a row, and when */

@@ -1,8 +1,8 @@
 // Routes (the server's route check, ROUTE_CHECK): can a zone's people get where they need to go? A zone needs a road
 // or rail tile touching it (on one of the 12 tiles along its sides), and within ROUTE_BUDGET of road from there (a
 // rail tile costs RAIL_ROUTE_COST of one; road and rail connect where they touch or cross) a zone of the kind it
-// needs, right beside the road or track: homes need jobs (commercial or industrial, or a building with jobs in it:
-// JOB_BUILDINGS), shops and industry need homes. The server runs it to decide which zones are served; the client runs it for the Routes map view.
+// needs, right beside the road or track: homes need jobs (shops, industry, or almost any other building with
+// people working in it: isJobsTile), shops and industry need homes. The server runs it to decide which zones are served; the client runs it for the Routes map view.
 import { ROUTE_BUDGET, RAIL_ROUTE_COST, WORLD_W, WORLD_H } from './constants.ts';
 import { inWorld } from './geo.ts';
 import {
@@ -18,18 +18,34 @@ import {
   VRAILROAD,
   CITYHALLBASE,
   LASTCITYHALL,
+  HOSPITALBASE,
+  LASTZONE,
+  SCHOOLBASE,
+  LASTSCHOOL,
+  RADAR0,
+  RADAR7,
+  SMOKEBASE,
+  TINYEXP,
+  TINYEXPLAST,
+  VBRDG0,
+  NUKESWIRL1,
+  NUKESWIRL4,
 } from './tiles.ts';
 
-/** Custom buildings with jobs in them, the one-per-city ones: homes beside the road to one have a route to jobs (as
- *  do homes by the city hall, the other one-per-city building, on the tile layer). */
-export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['university', 'observatory', 'grandcentral', 'spaceport']);
+/** Custom buildings with jobs in them: homes beside the road to one have a route to jobs. (Not the parks, the
+ *  Christmas tree, wind turbines or solar farms.) */
+export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['university', 'observatory', 'grandcentral', 'spaceport', 'tidal', 'moonrockmuseum']);
 
-/** Is tile v (at x, y) somewhere homes can go to work: shops, industry, the city hall, or a JOB_BUILDINGS building
- *  (`buildingAt`: the kind of custom building covering a tile; without it those don't count). */
+/** Is tile v (at x, y) somewhere homes can go to work: shops and industry, and almost every other building: the
+ *  hospital, church, seaport, airport, coal and nuclear plants, fire and police stations, stadium, school and city
+ *  hall on the tile layer (with the animated cells their buildings swap in), and the JOB_BUILDINGS on the custom layer
+ *  (`buildingAt`: the kind of custom building covering a tile; without it those don't count). Not the wind farms. */
 export function isJobsTile(v: number, x: number, y: number, buildingAt?: (x: number, y: number) => string | undefined): boolean {
-  if (isComZone(v) || isIndZone(v)) return true;
   const t = v & LOMASK;
-  if (t >= CITYHALLBASE && t <= LASTCITYHALL) return true;
+  if (t >= HOSPITALBASE && t <= LASTZONE) return true; // hospital, church, shops, industry, ... the nuclear plant
+  if ((t >= CITYHALLBASE && t <= LASTCITYHALL) || (t >= SCHOOLBASE && t <= LASTSCHOOL)) return true;
+  // animated cells: airport radar, industrial and coal smoke, the stadium's game, the nuclear swirl
+  if ((t >= RADAR0 && t <= RADAR7) || (t >= SMOKEBASE && t < TINYEXP) || (t > TINYEXPLAST && t < VBRDG0) || (t >= NUKESWIRL1 && t <= NUKESWIRL4)) return true;
   return !!buildingAt && isCustomTile(v) && JOB_BUILDINGS.has(buildingAt(x, y) ?? '');
 }
 

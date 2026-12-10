@@ -17,6 +17,10 @@ import {
   ROADS,
   BIG_PARKS,
   PARK_BUILDINGS,
+  STADIUMBASE,
+  FULLSTADIUM,
+  FOOTBALLGAME1,
+  POLICESTBASE,
 } from '../src/index.ts';
 
 describe('facilities', () => {
@@ -43,6 +47,9 @@ describe('facilities', () => {
     expect(isParkLike(DIRT), 'bulldozed woods are dirt').toBe(false);
     expect(isParkLike(ROADS)).toBe(false);
     for (const k of BIG_PARKS) expect(PARK_BUILDINGS.has(k)).toBe(true);
+    expect(PARK_BUILDINGS.has('christmastree'), 'the Christmas tree').toBe(true);
+    for (const t of [STADIUMBASE, FULLSTADIUM, FOOTBALLGAME1]) expect(isParkLike(t), `stadium ${t}`).toBe(true);
+    expect(isParkLike(POLICESTBASE)).toBe(false);
   });
 
   it('say how many homes go without', () => {
