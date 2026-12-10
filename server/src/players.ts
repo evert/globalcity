@@ -75,6 +75,9 @@ export interface PlayerRecord {
   discovered?: string[];
   /** the city built its base on the Moon (lunar.ts: the Moon base milestone) */
   moonBase?: boolean;
+  /** the bodies of the solar system the mayor has clicked in space (solar.ts ids): named from then on; the mayor's,
+   *  kept through a fresh start */
+  bodiesSeen?: string[];
   /** the colour of the city's bike lanes (a road set), decided once from its first plot (bikeSetOf) and kept for the
    *  whole city (lanes on a plot taken over from another city keep their colour) */
   bikeSet?: RoadSet;

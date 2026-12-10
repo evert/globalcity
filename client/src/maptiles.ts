@@ -3,8 +3,6 @@
 // per visit stay the same however many cities there are. Images are decoded off the main thread
 // (createImageBitmap) and kept in a small LRU; a region that isn't loaded yet is drawn from a coarser level.
 import {
-  WORLD_W,
-  WORLD_H,
   MAP_REGION,
   MAP_PALETTE,
   MAP_TERRAIN_BASE,
@@ -15,7 +13,9 @@ import {
   mapRegionGrid,
   mapRegionSize,
   mapRegionVersion,
+  configuredSize,
   type MapManifest,
+  type WorldSize,
 } from '@globalcity/shared';
 import { perfCount, perfEnd, perfNow } from './perf.ts';
 
@@ -77,7 +77,26 @@ export class MapTileLayer {
   /** where snow lies: the day map shows snowy ground there */
   snow: SnowSource | null = null;
 
-  constructor(private readonly base = '/map') {}
+  /** `base`: the world's map address (mapBase); `foreign`: another world than the page's, whose size comes from its
+   *  manifest (the page's own is configureWorld's). */
+  constructor(
+    private readonly base = '/map',
+    private readonly foreign = false,
+  ) {}
+
+  /** The world's size in tiles: the page's own, or (another world) its manifest's; null before that is known. */
+  size(): WorldSize | null {
+    if (!this.foreign) return configuredSize();
+    const m = this.manifest;
+    if (!m) return null;
+    if (m.size) return { w: m.size[0], h: m.size[1] };
+    // (an older server: every world is twice as wide as it is high, in MAP_REGION squares)
+    const rows = Math.round(Math.sqrt(m.v.length / 2));
+    return { w: rows * 2 * MAP_REGION, h: rows * MAP_REGION };
+  }
+  private get sz(): WorldSize {
+    return this.size() ?? configuredSize();
+  }
 
   /** A day image as it is drawn: with snowy ground where the snow lies (worked out once per region per hour). */
   private withSnow(e: Entry, level: number, rx: number, ry: number): ImageBitmap | HTMLCanvasElement {
@@ -138,7 +157,7 @@ export class MapTileLayer {
           this.version++;
           this.onUpdate();
         }
-        this.want('day', mapLevels() - 1, 0, 0); // the whole world, for the minimap and as the fallback under everything
+        this.want('day', mapLevels(this.sz) - 1, 0, 0); // the whole world, for the minimap and as the fallback under everything
       })
       .catch((e) => console.warn('[map] manifest failed:', (e as Error).message))
       .finally(() => {
@@ -154,7 +173,7 @@ export class MapTileLayer {
 
   private hasLights(level: number, rx: number, ry: number): boolean {
     const n = 1 << level;
-    for (let y = ry * n; y < (ry + 1) * n; y++) for (let x = rx * n; x < (rx + 1) * n; x++) if (this.lit.has(y * mapL0Cols() + x)) return true;
+    for (let y = ry * n; y < (ry + 1) * n; y++) for (let x = rx * n; x < (rx + 1) * n; x++) if (this.lit.has(y * mapL0Cols(this.sz) + x)) return true;
     return false;
   }
 
@@ -166,7 +185,7 @@ export class MapTileLayer {
   private want(kind: MapKind, level: number, rx: number, ry: number): ImageBitmap | null {
     if (!this.manifest) return null;
     const key = `${kind}/${level}/${rx}/${ry}`;
-    const ver = mapRegionVersion(this.manifest.v, level, rx, ry);
+    const ver = mapRegionVersion(this.manifest.v, level, rx, ry, this.sz);
     const e = this.bitmaps.get(key);
     if (e) e.lastUse = this.frame;
     const w = this.manifest.w;
@@ -188,7 +207,7 @@ export class MapTileLayer {
           this.bitmaps.get(key)?.img.close();
           this.bitmaps.set(key, { img, ver, w, lastUse: this.frame });
           perfCount('map.img');
-          if (key === `day/${mapLevels() - 1}/0/0`) this.onWorldImage(img);
+          if (key === `day/${mapLevels(this.sz) - 1}/0/0`) this.onWorldImage(img);
           this.evict();
           this.version++;
           this.onUpdate();
@@ -203,7 +222,7 @@ export class MapTileLayer {
 
   private evict(): void {
     if (this.bitmaps.size <= MAX_BITMAPS) return;
-    const top = `day/${mapLevels() - 1}/0/0`;
+    const top = `day/${mapLevels(this.sz) - 1}/0/0`;
     const old = [...this.bitmaps.entries()].filter(([k]) => k !== top).sort((a, b) => a[1].lastUse - b[1].lastUse);
     for (let i = 0; i < old.length && this.bitmaps.size > MAX_BITMAPS; i++) {
       if (old[i][1].lastUse === this.frame) break; // on screen now
@@ -220,17 +239,18 @@ export class MapTileLayer {
     if (!this.manifest) return 0;
     this.frame++;
     const span = MAP_REGION << level;
-    const { cols, rows } = mapRegionGrid(level);
+    const { cols, rows } = mapRegionGrid(level, this.sz);
+    const { w: W, h: H } = this.sz;
     // visible region range from the screen rectangle
     const tx = (px: number) => {
       const a = view.x(0),
-        b = view.x(WORLD_W);
-      return ((px - a) / (b - a)) * WORLD_W;
+        b = view.x(W);
+      return ((px - a) / (b - a)) * W;
     };
     const ty = (py: number) => {
       const a = view.y(0),
-        b = view.y(WORLD_H);
-      return ((py - a) / (b - a)) * WORLD_H;
+        b = view.y(H);
+      return ((py - a) / (b - a)) * H;
     };
     const c0 = Math.max(0, Math.floor(tx(rx0) / span)),
       c1 = Math.min(cols - 1, Math.floor((tx(rx1) - 1e-6) / span));
@@ -240,7 +260,7 @@ export class MapTileLayer {
     for (let ry = r0; ry <= r1; ry++)
       for (let rx = c0; rx <= c1; rx++) {
         if (kind === 'lights' && !this.hasLights(level, rx, ry)) continue;
-        const { w, h } = mapRegionSize(level, rx, ry);
+        const { w, h } = mapRegionSize(level, rx, ry, this.sz);
         const wx0 = rx * span,
           wy0 = ry * span,
           wx1 = wx0 + (w << level),
@@ -257,7 +277,7 @@ export class MapTileLayer {
         }
         missing++;
         // fall back to a coarser level that is loaded (never fetch for it: the top level is always on its way)
-        for (let L = level + 1; L < mapLevels(); L++) {
+        for (let L = level + 1; L < mapLevels(this.sz); L++) {
           const aspan = MAP_REGION << L,
             ax = Math.floor(wx0 / aspan),
             ay = Math.floor(wy0 / aspan);

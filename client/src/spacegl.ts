@@ -1,0 +1,360 @@
+// The space view's bodies on the GPU (globe.ts): each a ball (an ellipsoid, for the flattened giants) worked out per
+// pixel inside a screen rectangle, so there is no mesh. Far off, where the GPU's 32-bit floats can't follow a ray
+// from the camera, a body is drawn as a disc facing us (seen straight on, as it is from afar); close by, as a ray
+// from the camera meeting it. Each is lit by the sun from where it is. Drawn back to front, so nearer ones cover the
+// ones behind. Modes: a game world (the map's own colours, the night side shaded as on the flat map, city lights and
+// clouds), a world with its own map (lit by the sun), the sun (glowing, darker to its edge), and a dot (too small
+// for its map). Saturn's rings are worked out in the same pass, in front of and behind the planet.
+
+const VERT = `#version 300 es
+in vec2 aPos;
+uniform vec4 uBox; // the rectangle to cover, device px (x0, y0, x1, y1; y down)
+uniform vec2 uRes;
+void main() {
+  vec2 p = mix(uBox.xy, uBox.zw, aPos * 0.5 + 0.5);
+  gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+}`;
+
+const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 uRes;       // device px
+uniform float uF;        // focal length, device px
+uniform int uMode;       // 0 its own map, 1 a game world, 2 the sun, 3 a dot
+uniform int uDisc;       // 1: seen straight on (far), 0: a ray from the camera (near)
+uniform vec2 uCentre;    // disc: the centre on screen, device px (y down)
+uniform float uRadius;   // disc: the radius on screen, device px
+uniform mat3 uDiscAxes;  // disc: its screen axes right, up, towards us (view space)
+uniform vec3 uO;         // ray: the camera from the centre, in radii (view space)
+uniform mat3 uRot;       // view -> the body's own axes
+uniform float uFlat;     // equatorial over polar radius
+uniform vec3 uSun;       // towards the sun, the body's axes
+uniform float uAir;      // the glow at its rim
+uniform vec2 uRings;     // inner and outer ring radius, in radii (0: none)
+uniform vec3 uColour;    // a dot's (and a world's before its map comes)
+uniform float uAlpha;    // all of it, faded in or out
+uniform float uHasTex;
+uniform sampler2D uDay, uLights, uClouds;
+uniform float uCloudsOn;
+out vec4 outColor;
+const float PI = 3.14159265359;
+
+vec2 uvOf(vec3 n) {
+  float lat = asin(clamp(n.y, -1.0, 1.0));
+  float lon = atan(n.x, n.z);
+  return vec2(fract(lon / (2.0 * PI) + 0.5), 0.5 - lat / PI);
+}
+// A map at uv, its detail from how fast uv changes across the pixel: where longitude wraps (1 to 0) that jump isn't a
+// real step, so it goes the short way round (else a line of the smallest mipmap shows along the seam)
+vec4 sampleMap(sampler2D s, vec2 uv) {
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  dx.x -= floor(dx.x + 0.5);
+  dy.x -= floor(dy.x + 0.5);
+  return textureGrad(s, uv, dx, dy);
+}
+
+// Saturn's rings: how opaque, by radius (radii of the planet). Edges from the PDS Ring-Moon Systems Node; opacities
+// a rough look at their optical depths (B the most opaque, the Cassini Division and the C ring thin)
+float ringTau(float r) {
+  float R = r * 60268.0; // km
+  if (R < 74491.0) return 0.02;                                   // D
+  if (R < 91975.0) return 0.1 + 0.1 * smoothstep(85000.0, 91975.0, R); // C
+  if (R < 117570.0) return 0.75 + 0.2 * smoothstep(99000.0, 108000.0, R); // B
+  if (R < 122050.0) return 0.07;                                  // the Cassini Division
+  if (R > 133423.0 && R < 133745.0) return 0.02;                  // the Encke Gap
+  if (R < 136770.0) return 0.5;                                   // A
+  if (R > 140100.0 && R < 140350.0) return 0.25;                  // F
+  return 0.0;
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  if (uMode == 3) {
+    // a dot: a soft round point
+    float d = length(p - uCentre) / max(uRadius, 0.5);
+    float a = clamp(1.5 - d, 0.0, 1.0);
+    outColor = vec4(uColour * a * uAlpha, a * uAlpha);
+    return;
+  }
+  vec3 o, d;
+  if (uDisc == 1) {
+    vec2 q = (p - uCentre) / uRadius;
+    o = uDiscAxes * vec3(q.x, -q.y, 4.0);
+    d = -uDiscAxes[2];
+  } else {
+    d = normalize(vec3((p.x - uRes.x * 0.5) / uF, (uRes.y * 0.5 - p.y) / uF, -1.0));
+    o = uO;
+  }
+  // into the body's axes, squashed to a unit ball
+  vec3 ob = uRot * o, db = uRot * d;
+  vec3 os = vec3(ob.x, ob.y * uFlat, ob.z), ds = vec3(db.x, db.y * uFlat, db.z);
+  float a = dot(ds, ds), b = dot(os, ds), c = dot(os, os) - 1.0;
+  float disc = b * b - a * c;
+  float tS = -1.0;
+  if (disc >= 0.0) {
+    tS = (-b - sqrt(disc)) / a;
+  }
+  // the rings: where the ray crosses its equator's plane
+  vec4 ring = vec4(0.0);
+  float tR = -1.0;
+  if (uRings.y > 0.0 && abs(db.y) > 1e-6) {
+    tR = -ob.y / db.y;
+    vec3 h = ob + tR * db;
+    float r = length(h.xz);
+    float tau = tR > 0.0 ? ringTau(r) : 0.0;
+    if (tau > 0.0 && r > uRings.x && r < uRings.y) {
+      // in the planet's shadow? (a ray from there towards the sun meets the ball)
+      vec3 hs = vec3(h.x, h.y * uFlat, h.z), ss = vec3(uSun.x, uSun.y * uFlat, uSun.z);
+      float sb = dot(hs, ss), sc = dot(hs, hs) - 1.0, sd = sb * sb - dot(ss, ss) * sc;
+      float lit = (sd > 0.0 && sb < 0.0) ? 0.08 : 1.0;
+      vec3 rc = mix(vec3(0.78, 0.70, 0.56), vec3(0.92, 0.86, 0.72), smoothstep(92000.0, 117000.0, r * 60268.0));
+      float sunUp = abs(uSun.y);
+      ring = vec4(rc * lit * (0.35 + 0.65 * sqrt(sunUp)), tau);
+    } else tR = -1.0;
+  }
+  vec4 body = vec4(0.0);
+  if (tS > 0.0) {
+    vec3 hs = os + tS * ds;
+    vec3 n = normalize(vec3(hs.x, hs.y * uFlat, hs.z)); // the ellipsoid's own normal
+    vec3 pt = vec3(hs.x, hs.y / uFlat, hs.z);           // the point on it, unsquashed
+    vec2 uv = uvOf(normalize(pt));
+    float mu = dot(n, normalize(-db));                  // towards us: 1 face on, 0 at the edge
+    vec3 col;
+    if (uMode == 2) {
+      // the sun: white-hot, darker and yellower to its edge
+      col = mix(vec3(1.0, 0.62, 0.28), vec3(1.0, 0.98, 0.92), pow(max(mu, 0.0), 0.45));
+    } else if (uMode == 1) {
+      // a game world, in the flat map's own colours (night.ts, renderer.ts): the night shade towards dark blue at
+      // 60%, city lights at 80% where it's dark, then the clouds, shaded by the night themselves
+      col = uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
+      float elev = degrees(asin(clamp(dot(normalize(pt), uSun), -1.0, 1.0)));
+      float t = clamp((2.0 - elev) / 12.0, 0.0, 1.0);
+      float night = t * t * (3.0 - 2.0 * t);
+      vec3 nightRGB = vec3(6.0, 10.0, 34.0) / 255.0;
+      col = mix(col, nightRGB, night * 0.6);
+      vec4 lights = sampleMap(uLights, uv);
+      col = mix(col, lights.rgb, min(1.0, night * 2.5) * lights.a * 0.8);
+      if (uCloudsOn > 0.5) {
+        vec4 cl = sampleMap(uClouds, uv);
+        col = mix(col, mix(cl.rgb, nightRGB, night * 0.6), cl.a);
+      }
+      col += vec3(0.25, 0.45, 0.9) * pow(1.0 - max(mu, 0.0), 4.0) * 0.3 * (1.0 - night) * uAir;
+    } else {
+      // its own map, lit by the sun (a little light on the night side, so it still shows against space)
+      col = uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
+      float l = dot(n, uSun);
+      float lit = smoothstep(-0.04, 0.12, l) * (0.25 + 0.75 * max(l, 0.0));
+      // the giants darken to their edges (limb darkening)
+      lit *= mix(1.0, 0.55 + 0.45 * max(mu, 0.0), step(0.05, uAir));
+      col = col * (0.025 + lit);
+      col += vec3(0.6, 0.75, 1.0) * pow(1.0 - max(mu, 0.0), 3.0) * 0.25 * uAir * smoothstep(-0.1, 0.3, l);
+    }
+    // the rings' shadow on it
+    if (uRings.y > 0.0 && abs(uSun.y) > 1e-4 && uMode != 2) {
+      float ts = -pt.y / uSun.y;
+      if (ts > 0.0) {
+        float r = length((pt + ts * uSun).xz);
+        if (r > uRings.x && r < uRings.y) col *= 1.0 - 0.8 * ringTau(r);
+      }
+    }
+    body = vec4(col, 1.0);
+  } else if (uAir > 0.0 && uMode != 2) {
+    // space shows through, with a thin glow of its air just outside the edge
+    float tm = -b / a;
+    float m = length(os + tm * ds);
+    float g = exp(-(m - 1.0) * 28.0) * 0.55 * uAir;
+    body = vec4(vec3(0.35, 0.6, 1.0) * g, g);
+  }
+  vec4 outc;
+  if (tR > 0.0 && (tS < 0.0 || tR < tS)) {
+    // the rings in front: over the planet (or space)
+    outc = vec4(ring.rgb * ring.a + body.rgb * (1.0 - ring.a), ring.a + body.a * (1.0 - ring.a));
+  } else outc = body;
+  outColor = outc * uAlpha;
+}`;
+
+const UNIFORMS = [
+  'uBox',
+  'uRes',
+  'uF',
+  'uMode',
+  'uDisc',
+  'uCentre',
+  'uRadius',
+  'uDiscAxes',
+  'uO',
+  'uRot',
+  'uFlat',
+  'uSun',
+  'uAir',
+  'uRings',
+  'uColour',
+  'uAlpha',
+  'uHasTex',
+  'uDay',
+  'uLights',
+  'uClouds',
+  'uCloudsOn',
+] as const;
+type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
+
+export interface BodyTextures {
+  day: WebGLTexture | null;
+  lights?: WebGLTexture | null;
+  clouds?: WebGLTexture | null;
+  cloudsOn?: boolean;
+}
+
+/** One body to draw, as the view has placed it (globe.ts). */
+export interface DrawBody {
+  mode: 0 | 1 | 2 | 3;
+  /** the rectangle it covers, CSS px */
+  box: [number, number, number, number];
+  /** seen straight on: its centre and radius on screen (CSS px) and its screen axes (view space, columns) */
+  disc?: { x: number; y: number; r: number; axes: number[] };
+  /** near: the camera from its centre, in its radii (view space) */
+  o?: number[];
+  /** view -> its own axes, column-major for GLSL (mat3) */
+  rot: number[];
+  flat: number;
+  sun: number[];
+  air: number;
+  rings?: [number, number];
+  colour: [number, number, number];
+  alpha: number;
+  tex?: BodyTextures;
+}
+
+export class SpaceGL {
+  private prog: WebGLProgram | null = null;
+  private uni: Uniforms | null = null;
+  private blank: WebGLTexture | null = null;
+
+  constructor(readonly gl: WebGL2RenderingContext) {}
+
+  /** Forget everything made on the GPU (the context was lost): made again on the next frame. */
+  lost(): void {
+    this.prog = null;
+    this.uni = null;
+    this.blank = null;
+  }
+
+  private init(): boolean {
+    const gl = this.gl;
+    const sh = (type: number, src: string): WebGLShader | null => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.warn('[space] shader:', gl.getShaderInfoLog(s));
+        return null;
+      }
+      return s;
+    };
+    const vs = sh(gl.VERTEX_SHADER, VERT),
+      fs = sh(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return false;
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.warn('[space] link:', gl.getProgramInfoLog(prog));
+      return false;
+    }
+    this.prog = prog;
+    const uni = {} as Uniforms;
+    for (const n of UNIFORMS) uni[n] = gl.getUniformLocation(prog, n);
+    this.uni = uni;
+    gl.useProgram(prog);
+    gl.uniform1i(uni.uDay, 0);
+    gl.uniform1i(uni.uLights, 1);
+    gl.uniform1i(uni.uClouds, 2);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    this.blank = this.texture(gl.NEAREST);
+    return true;
+  }
+
+  /** A texture (1x1 transparent until something is uploaded into it). */
+  texture(filter: number, wrap = true): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.LINEAR_MIPMAP_LINEAR ? gl.LINEAR : filter);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return t;
+  }
+
+  /** Upload RGBA pixels into a texture (by its bytes: a canvas handed straight to WebGL comes out with red and blue
+   *  swapped on some phone GPUs). With mipmaps when its filter wants them. */
+  upload(t: WebGLTexture, w: number, h: number, px: Uint8ClampedArray | Uint8Array, mipmap = false): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  deleteTexture(t: WebGLTexture | null | undefined): void {
+    if (t) this.gl.deleteTexture(t);
+  }
+
+  /** Clear, then draw the bodies in the order given (back to front). `f`: the focal length in CSS px. */
+  draw(list: readonly DrawBody[], W: number, H: number, dpr: number, f: number): boolean {
+    const gl = this.gl;
+    if (!this.prog && !this.init()) return false;
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // (premultiplied)
+    gl.useProgram(this.prog);
+    const u = this.uni!;
+    gl.uniform2f(u.uRes, W, H);
+    gl.uniform1f(u.uF, f * dpr);
+    const bind = (unit: number, t: WebGLTexture | null | undefined): void => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t ?? this.blank);
+    };
+    for (const b of list) {
+      const x0 = Math.max(0, Math.floor(b.box[0] * dpr)),
+        y0 = Math.max(0, Math.floor(b.box[1] * dpr)),
+        x1 = Math.min(W, Math.ceil(b.box[2] * dpr)),
+        y1 = Math.min(H, Math.ceil(b.box[3] * dpr));
+      if (x1 <= x0 || y1 <= y0 || b.alpha <= 0) continue;
+      gl.uniform4f(u.uBox, x0, y0, x1, y1);
+      gl.uniform1i(u.uMode, b.mode);
+      if (b.disc) {
+        gl.uniform1i(u.uDisc, 1);
+        gl.uniform2f(u.uCentre, b.disc.x * dpr, b.disc.y * dpr);
+        gl.uniform1f(u.uRadius, Math.max(0.5, b.disc.r * dpr));
+        gl.uniformMatrix3fv(u.uDiscAxes, false, b.disc.axes);
+      } else {
+        gl.uniform1i(u.uDisc, 0);
+        gl.uniform3f(u.uO, b.o![0], b.o![1], b.o![2]);
+      }
+      gl.uniformMatrix3fv(u.uRot, false, b.rot);
+      gl.uniform1f(u.uFlat, b.flat);
+      gl.uniform3f(u.uSun, b.sun[0], b.sun[1], b.sun[2]);
+      gl.uniform1f(u.uAir, b.air);
+      gl.uniform2f(u.uRings, b.rings?.[0] ?? 0, b.rings?.[1] ?? 0);
+      gl.uniform3f(u.uColour, b.colour[0], b.colour[1], b.colour[2]);
+      gl.uniform1f(u.uAlpha, b.alpha);
+      gl.uniform1f(u.uHasTex, b.tex?.day ? 1 : 0);
+      gl.uniform1f(u.uCloudsOn, b.tex?.cloudsOn ? 1 : 0);
+      bind(0, b.tex?.day);
+      bind(1, b.tex?.lights);
+      bind(2, b.tex?.clouds);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    return true;
+  }
+}

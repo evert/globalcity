@@ -1,0 +1,252 @@
+// The maps wrapped round the bodies in the space view (globe.ts, spacegl.ts), each at the detail its size on the
+// screen needs. A game world's is the server's zoomed-out map (maptiles.ts: its own region images, at the level whose
+// pixels are about one screen pixel round the ball, up to MAX_TEX_W across), with its city lights; the page's own
+// world also with the real snow and clouds. Any other body has its own map in two sizes (assets/space/<id>-512.jpg
+// and -2048.jpg): the small one as soon as it is more than a dot, the large one only while it is big on the screen,
+// let go again a minute after it last was.
+import { mapLevels, type BodyId, type WorldId } from '@globalcity/shared';
+import { versioned } from './assets.ts';
+import { MapTileLayer } from './maptiles.ts';
+import { PAGE_WORLD, mapBase } from './pageworld.ts';
+import type { BodyTextures, SpaceGL } from './spacegl.ts';
+import type { WeatherLayer } from './weather.ts';
+
+/** A game world's map texture is never wider than this (4096 is 128 region images on the Earth). */
+const MAX_TEX_W = 4096;
+/** A body's large map is loaded once it is this big on the screen (radius, device px). */
+const LARGE_FROM_PX = 90;
+/** ... and let go this long after it last was. */
+const LARGE_KEEP_MS = 60_000;
+/** The bodies with their own map (assets/space; ATTRIBUTION.md). */
+export const SPACE_MAPS: ReadonlySet<BodyId> = new Set<BodyId>([
+  'mercury',
+  'jupiter',
+  'saturn',
+  'phobos',
+  'deimos',
+  'io',
+  'europa',
+  'ganymede',
+  'callisto',
+  'enceladus',
+  'tethys',
+  'dione',
+  'rhea',
+  'titan',
+  'iapetus',
+  'titania',
+  'oberon',
+  'triton',
+]);
+
+/** A game world's map: the tiles composed into a day and a lights canvas, uploaded when they change. */
+class WorldMap {
+  readonly tiles: MapTileLayer;
+  private readonly day = document.createElement('canvas');
+  private readonly lights = document.createElement('canvas');
+  private gpu: { day: WebGLTexture; lights: WebGLTexture; clouds: WebGLTexture } | null = null;
+  private level = -1;
+  private composedVersion = -1;
+  private uploadedVersion = -1;
+  private cloudVersion = -1;
+  private composeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** composed afresh since the last upload */
+  private dirty = false;
+
+  constructor(
+    readonly world: WorldId,
+    private readonly gl: SpaceGL,
+    private readonly redraw: () => void,
+    private readonly weather: WeatherLayer | null,
+  ) {
+    this.tiles = new MapTileLayer(mapBase(world), world !== PAGE_WORLD);
+    if (weather) this.tiles.snow = weather;
+    this.tiles.onUpdate = () => this.scheduleCompose();
+  }
+
+  lost(): void {
+    this.gpu = null;
+    this.uploadedVersion = this.cloudVersion = -1;
+  }
+
+  /** The snow moved (a new hour of weather): draw the map again. */
+  snowChanged(): void {
+    this.composedVersion = -1;
+    this.scheduleCompose();
+  }
+
+  private scheduleCompose(): void {
+    if (this.composeTimer) return;
+    this.composeTimer = setTimeout(() => {
+      this.composeTimer = null;
+      this.composedVersion = -1;
+      this.redraw();
+    }, 500);
+  }
+
+  /** The level to draw at for a ball `around` device px round its equator. */
+  private levelFor(around: number): number {
+    const size = this.tiles.size();
+    if (!size) return -1;
+    const levels = mapLevels(size);
+    const finest = Math.ceil(Math.log2(size.w / Math.min(MAX_TEX_W, size.w)));
+    return Math.min(levels - 1, Math.max(finest, 0, Math.round(Math.log2(size.w / Math.max(1, around)))));
+  }
+
+  /** Its textures for a ball `around` device px round, composing and uploading what changed. */
+  textures(around: number): BodyTextures {
+    this.tiles.maybeRefresh();
+    const level = this.levelFor(around);
+    const size = this.tiles.size();
+    if (level >= 0 && size && (level !== this.level || this.composedVersion !== this.tiles.version)) {
+      this.level = level;
+      this.composedVersion = this.tiles.version;
+      const w = Math.max(1, size.w >> level),
+        h = Math.max(1, size.h >> level);
+      for (const c of [this.day, this.lights])
+        if (c.width !== w || c.height !== h) {
+          c.width = w;
+          c.height = h;
+        }
+      const view = { x: (tx: number) => (tx / size.w) * w, y: (ty: number) => (ty / size.h) * h };
+      const dg = this.day.getContext('2d', { willReadFrequently: true })!;
+      dg.imageSmoothingEnabled = false;
+      this.tiles.draw(dg, 'day', level, view, 0, 0, w, h);
+      const lg = this.lights.getContext('2d', { willReadFrequently: true })!;
+      lg.clearRect(0, 0, w, h);
+      lg.imageSmoothingEnabled = false;
+      this.tiles.draw(lg, 'lights', level, view, 0, 0, w, h);
+      this.dirty = true;
+    }
+    const gl = this.gl.gl;
+    this.gpu ??= { day: this.gl.texture(gl.NEAREST), lights: this.gl.texture(gl.NEAREST), clouds: this.gl.texture(gl.LINEAR) };
+    if (this.dirty || this.uploadedVersion < 0) {
+      this.dirty = false;
+      this.uploadedVersion = this.composedVersion;
+      for (const [c, t] of [
+        [this.day, this.gpu.day],
+        [this.lights, this.gpu.lights],
+      ] as const) {
+        if (!c.width) continue;
+        const img = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height);
+        this.gl.upload(t, c.width, c.height, img.data);
+      }
+    }
+    const wx = this.weather;
+    if (wx && wx.ready && this.cloudVersion !== wx.version) {
+      this.cloudVersion = wx.version;
+      const c = wx.clouds;
+      const img = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height);
+      this.gl.upload(this.gpu.clouds, c.width, c.height, img.data);
+    }
+    // (nothing drawn yet: the plain colour, not a blank map)
+    const has = this.composedVersion >= 0 && this.tiles.ready;
+    return { day: has ? this.gpu.day : null, lights: this.gpu.lights, clouds: this.gpu.clouds, cloudsOn: !!wx?.cloudsShown };
+  }
+
+  /** How many tiles wide its map is (null before its manifest says). */
+  width(): number | null {
+    return this.tiles.size()?.w ?? null;
+  }
+}
+
+/** A body's own map, small and large. */
+class BodyMap {
+  private small: WebGLTexture | null = null;
+  private large: WebGLTexture | null = null;
+  private asked = { small: false, large: false };
+  private largeUsed = 0;
+
+  constructor(
+    readonly id: BodyId,
+    private readonly gl: SpaceGL,
+    private readonly redraw: () => void,
+  ) {}
+
+  lost(): void {
+    this.small = this.large = null;
+    this.asked = { small: false, large: false };
+  }
+
+  private load(which: 'small' | 'large'): void {
+    this.asked[which] = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      const gl = this.gl.gl;
+      const t = this.gl.texture(gl.LINEAR_MIPMAP_LINEAR);
+      this.gl.upload(t, c.width, c.height, g.getImageData(0, 0, c.width, c.height).data, true);
+      this[which] = t;
+      this.redraw();
+    };
+    img.onerror = () => {
+      /* no map: its colour */
+    };
+    img.src = versioned(`/assets/space/${this.id}-${which === 'small' ? 512 : 2048}.jpg`);
+  }
+
+  /** Its map for a ball `radius` device px across the screen, asking for what it needs. */
+  texture(radius: number, now: number): WebGLTexture | null {
+    if (!this.asked.small) this.load('small');
+    if (radius >= LARGE_FROM_PX) {
+      this.largeUsed = now;
+      if (!this.asked.large) this.load('large');
+    } else if (this.large && now - this.largeUsed > LARGE_KEEP_MS) {
+      this.gl.deleteTexture(this.large);
+      this.large = null;
+      this.asked.large = false;
+    }
+    return (radius >= LARGE_FROM_PX * 0.7 && this.large) || this.small || this.large;
+  }
+}
+
+/** Every body's map, made as it is first needed. */
+export class SpaceMaps {
+  private readonly worlds = new Map<WorldId, WorldMap>();
+  private readonly bodies = new Map<BodyId, BodyMap>();
+
+  constructor(
+    private readonly gl: SpaceGL,
+    private readonly redraw: () => void,
+    private readonly weather: WeatherLayer,
+  ) {}
+
+  /** The GPU lost everything: start again. */
+  lost(): void {
+    for (const w of this.worlds.values()) w.lost();
+    for (const b of this.bodies.values()) b.lost();
+  }
+
+  snowChanged(): void {
+    this.worlds.get(PAGE_WORLD)?.snowChanged();
+  }
+
+  /** The page's own world's map tiles (the corner minimap and its manifest share them). */
+  pageTiles(): MapTileLayer {
+    return this.world(PAGE_WORLD).tiles;
+  }
+
+  private world(id: WorldId): WorldMap {
+    let w = this.worlds.get(id);
+    if (!w) this.worlds.set(id, (w = new WorldMap(id, this.gl, this.redraw, id === PAGE_WORLD ? this.weather : null)));
+    return w;
+  }
+
+  /** A game world's maps for a ball `radius` device px across. */
+  worldTextures(id: WorldId, radius: number): BodyTextures {
+    return this.world(id).textures(2 * Math.PI * radius);
+  }
+
+  /** A body's own map for a ball `radius` device px across (null: none, or not yet). */
+  bodyTexture(id: BodyId, radius: number, now: number): BodyTextures | undefined {
+    if (!SPACE_MAPS.has(id)) return undefined;
+    let b = this.bodies.get(id);
+    if (!b) this.bodies.set(id, (b = new BodyMap(id, this.gl, this.redraw)));
+    return { day: b.texture(radius, now) };
+  }
+}

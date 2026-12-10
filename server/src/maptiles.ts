@@ -159,7 +159,12 @@ export class MapTiles {
 
   manifest(): { json: string; gz: Buffer } {
     if (!this.manifestCache) {
-      const m: MapManifest = { w: this.worldId, v: Array.from(this.versions), lit: [...this.edited.keys()].sort((a, b) => a - b) };
+      const m: MapManifest = {
+        w: this.worldId,
+        v: Array.from(this.versions),
+        lit: [...this.edited.keys()].sort((a, b) => a - b),
+        size: [this.size.w, this.size.h],
+      };
       const json = JSON.stringify(m);
       this.manifestCache = { json, gz: zlib.gzipSync(json) };
     }
