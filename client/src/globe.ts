@@ -141,6 +141,8 @@ function starRgb(bv: number): [number, number, number] {
 const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 /** Turning by itself (spin): one turn in this many seconds, west to east like the Earth. */
 const SPIN_SECONDS = 150;
+/** The picked thing's ring shows while its radius on the screen is under this (CSS px), fading out over the last half. */
+const RING_UNTIL_PX = 40;
 /** A click picks the brightest star within this many CSS px (a finger: more). */
 const PICK_PX = 7;
 const PICK_PX_TOUCH = 16;
@@ -1194,18 +1196,29 @@ export class GlobeView {
       return;
     }
     if (this.picked?.kind === 'body') this.fillCard(); // (its distance changes as we move)
-    g.strokeStyle = 'rgba(255,255,255,0.7)';
-    g.lineWidth = dpr;
-    g.beginPath();
-    g.arc(at.x * dpr, at.y * dpr, (at.r + 5) * dpr, 0, Math.PI * 2);
-    g.stroke();
+    // the ring marks something small among the dots; a body big on the screen needs none (it fades out as it grows)
+    const ring = Math.min(1, Math.max(0, (RING_UNTIL_PX - at.r) / (RING_UNTIL_PX / 2)));
+    if (ring > 0) {
+      g.strokeStyle = `rgba(255,255,255,${0.7 * ring})`;
+      g.lineWidth = dpr;
+      g.beginPath();
+      g.arc(at.x * dpr, at.y * dpr, (at.r + 5) * dpr, 0, Math.PI * 2);
+      g.stroke();
+    }
     const card = this.card;
     card.style.display = 'block';
     const cw = card.offsetWidth,
       ch = card.offsetHeight;
-    let x = at.x + at.r + 12;
-    if (x + cw > w - 8) x = at.x - at.r - 12 - cw;
-    const y = Math.max(8, Math.min(h - ch - 8, at.y - 14));
+    let x: number, y: number;
+    if (at.r > Math.min(w, h) * 0.25) {
+      // at it (it fills much of the screen): the card in the top left corner, out of its way
+      x = 12;
+      y = 56;
+    } else {
+      x = at.x + at.r + 12;
+      if (x + cw > w - 8) x = at.x - at.r - 12 - cw;
+      y = Math.max(8, Math.min(h - ch - 8, at.y - 14));
+    }
     card.style.transform = `translate(${Math.round(Math.max(8, x))}px, ${Math.round(y)}px)`;
   }
 
