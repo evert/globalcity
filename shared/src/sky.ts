@@ -235,6 +235,18 @@ function observer(world: WorldId, t: number, moon: readonly number[]): number[] 
   return [emb[0] + moon[0] * f, emb[1] + moon[1] * f, emb[2] + moon[2] * f];
 }
 
+/** Where the sun, a planet, the Earth or the Moon is at `ms`, from the sun (AU, skyUnit axes on the J2000 equator;
+ *  geometric, no light time). For the solar system view (solar.ts). */
+export function heliocentric(id: PlanetId | 'moon' | 'sun', ms: number): [number, number, number] {
+  if (id === 'sun') return [0, 0, 0];
+  const t = (daysJ2000(ms) + DELTA_T / 86400) / 36525;
+  if (id === 'earth' || id === 'moon') {
+    const o = observer(id, t, moonFromEarth(ms));
+    return [o[0], o[1], o[2]];
+  }
+  return eclToSky(helioEcliptic(id, t));
+}
+
 /** The sun's radius, km (IAU nominal). */
 export const SUN_RADIUS_KM = 695_700;
 

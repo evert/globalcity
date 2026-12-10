@@ -1,0 +1,20 @@
+# What process.sh reads (save each under the name on the left). WMS: the USGS map server drawing the whole map,
+#   https://planetarymaps.usgs.gov/cgi-bin/mapserv?map=/maps/<map>_simp_cyl.map&LAYERS=<layer>&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&SRS=EPSG:4326&BBOX=-180,-90,180,90&WIDTH=4096&HEIGHT=2048&STYLES=&FORMAT=image/png
+mercury.png    WMS mercury/mercury MESSENGER_Color
+io.png         WMS jupiter/io SSI_VGR_color
+europa.png     WMS jupiter/europa GALILEO_VOYAGER
+callisto.png   WMS jupiter/callisto GALILEO_VOYAGER
+enceladus.png  WMS saturn/enceladus CASSINI
+tethys.png     WMS saturn/tethys CASSINI
+dione.png      WMS saturn/dione CASSINI_VOYAGER
+rhea.png       WMS saturn/rhea CASSINI_VOYAGER
+deimos.png     WMS mars/deimos VIKING
+triton.png     WMS neptune/triton TRITON_VOYAGER2
+ganymede.tif   https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif
+titan.tif      https://planetarymaps.usgs.gov/mosaic/Titan_ISS_P19658_Mosaic_Global_4km.tif
+iapetus.tif    https://planetarymaps.usgs.gov/mosaic/Iapetus_Cassini_Voyager_mosaic_global_783m.tif
+jupiter.tif    https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.tif
+saturn.fits    https://atmos.nmsu.edu/PDS/data/PDS4/co_iss_global-maps/data_derived/Cassini_ISS_RGB_Saturn_global_color_map_original.fits
+phobos.jpg     https://upload.wikimedia.org/wikipedia/commons/a/a9/Phobos_Viking_Mosaic_DLRcontrol_7200.jpg
+titania.jpg    https://upload.wikimedia.org/wikipedia/commons/8/85/Titania_map_JPL_USGS.jpg
+oberon.jpg     https://upload.wikimedia.org/wikipedia/commons/1/1d/Oberon_map_JPL_USGS.jpg

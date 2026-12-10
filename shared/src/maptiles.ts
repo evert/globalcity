@@ -42,6 +42,8 @@ export interface MapManifest {
   v: number[];
   /** level-0 regions (indices) that have anything built: the only ones with night lights */
   lit: number[];
+  /** the world's size in tiles, [w, h] (absent from older servers: every world is 2:1) */
+  size?: [number, number];
 }
 
 /** Version of region (rx, ry) at `level`: the sum of the level-0 versions it covers (u32). */

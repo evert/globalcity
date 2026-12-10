@@ -87,6 +87,23 @@ The stars behind the globe (`tools/src/gen-stars.ts`, `client/public/assets/star
 
 The planets behind the globe (`shared/src/sky.ts`) are placed with the approximate Keplerian elements of E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets", JPL Solar System Dynamics, https://ssd.jpl.nasa.gov/planets/approx_pos.html (Table 1, 1800-2050; a work of the US government, public domain). Their magnitudes, the Moon's distance and the precession of the stars follow the formulas in J. Meeus, Astronomical Algorithms, 2nd ed. (Willmann-Bell, 1998). The positions are tested against the JPL Horizons ephemeris (https://ssd.jpl.nasa.gov/horizons/), whose values for two dates are quoted in `shared/test/sky.test.ts`.
 
+The moons (`shared/src/solar.ts`) go round their planets on the mean orbital elements of the JPL Solar System Dynamics group, "Planetary Satellite Mean Elements", https://ssd.jpl.nasa.gov/sats/elem/ (public domain). The planets, the Sun and the Moon turn on the rotation models of the IAU Working Group on Cartographic Coordinates and Rotational Elements (Archinal, B.A., et al. (2018), Report of the IAU Working Group on Cartographic Coordinates and Rotational Elements: 2015, Celestial Mechanics and Dynamical Astronomy 130:22), as in the NAIF planetary constants kernel pck00011.tpc. Saturn's rings are drawn with the ring edges of the NASA PDS Ring-Moon Systems Node (https://pds-rings.seti.org/saturn/saturn_tables.html).
+
+## Maps of the planets and moons
+
+The maps the planets and moons wear in space (`client/public/assets/space`, made by `tools/space-maps/process.sh` from the files in `tools/space-maps/sources.txt`) are public domain, from NASA, the USGS Astrogeology Science Center and the NASA Planetary Data System:
+
+- Mercury: MESSENGER MDIS Global Color Mosaic 665 m. NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington; mosaic USGS Astrogeology. https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_global_color_mosaic_665m
+- Jupiter: Cassini's best maps of Jupiter, cylindrical map, PIA07782. NASA/JPL/Space Science Institute. https://photojournal.jpl.nasa.gov/catalog/PIA07782
+- Saturn: Cassini ISS RGB Saturn global colour map (August 2011). NASA/JPL/Space Science Institute; Li, L., West, R.A., Jiang, X., Knowles, B. (2023), Cassini ISS Global Maps of Jupiter and Saturn Bundle, NASA PDS, doi:10.17189/rkkb-6y30. Its gaps and the rings' shadow are filled from the bands round them.
+- Io, Europa, Ganymede and Callisto: Galileo SSI and Voyager global mosaics. NASA/JPL; mosaics USGS Astrogeology Science Center. https://astrogeology.usgs.gov/search/map/io_galileo_ssi_voyager_color_merged_global_mosaic_1km, …/europa_voyager_galileo_ssi_global_mosaic_500m, …/ganymede_voyager_galileo_ssi_color_global_mosaic_1_4km, …/callisto_galileo_voyager_global_mosaic_1km
+- Titan, Enceladus, Tethys, Dione, Rhea and Iapetus: Cassini ISS (and Voyager) global mosaics. NASA/JPL-Caltech/Space Science Institute; mosaics USGS Astrogeology Science Center. Titan is the 938 nm surface mosaic (PIA19658), tinted with its haze's orange.
+- Phobos and Deimos: Viking Orbiter mosaics. NASA; maps Philip Stooke, control DLR and P. Thomas (Cornell University); USGS Astrogeology Science Center.
+- Titania and Oberon: Voyager 2. NASA/JPL-Caltech/USGS (https://maps.jpl.nasa.gov). Voyager saw only their southern halves; the rest is left their average colour.
+- Triton: Voyager 2 global colour mosaic 600 m. NASA/JPL-Caltech/Lunar and Planetary Institute (Paul Schenk); USGS Astrogeology Science Center. https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m
+
+Venus (under its clouds), Uranus and Neptune have no public-domain map worth wearing, and are drawn in their own plain colours.
+
 ## Weather
 
 - Clouds, rain and snow come from the NOAA Global Forecast System (GFS, 0.25 degree), National Centers for Environmental Prediction, fetched each hour from the NOAA Open Data Dissemination program on AWS (https://registry.opendata.aws/noaa-gfs-bdp-pds/). US government work, public domain.
