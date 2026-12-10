@@ -144,7 +144,7 @@ export class LaunchPanel {
     const b = this.state.myMoonBase ?? null;
     const sent = b?.sent ?? [];
     const sentT = sent.reduce((t, m) => t + manifestTonnes(m), 0);
-    const room = Math.min(PAYLOAD_PER_LAUNCH, BASE_PAYLOAD_MAX - sentT);
+    const room = Math.max(0, Math.min(PAYLOAD_PER_LAUNCH, BASE_PAYLOAD_MAX - sentT)); // (a base sent more before landers carried less: none)
     const out: HTMLElement[] = [el('h3', { text: 'Cargo' })];
     for (const id of MODULE_IDS) {
       const m = MODULES[id];

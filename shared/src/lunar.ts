@@ -94,7 +94,7 @@ export function checkManifest(m: unknown, sent: readonly Manifest[]): string | n
   const tonnes = manifestTonnes(man);
   if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy: ${tonnes} t, a lander takes ${PAYLOAD_PER_LAUNCH} t`;
   const before = sent.reduce((t, s) => t + manifestTonnes(s), 0);
-  if (before + tonnes > BASE_PAYLOAD_MAX) return `The base can only get ${BASE_PAYLOAD_MAX - before} t more`;
+  if (before + tonnes > BASE_PAYLOAD_MAX) return `The base can only get ${Math.max(0, BASE_PAYLOAD_MAX - before)} t more`;
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
     if (man[id]! > 1 || sent.some((s) => (s[id] ?? 0) > 0)) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
