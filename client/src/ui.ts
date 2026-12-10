@@ -350,6 +350,7 @@ export class UI {
   private researchBtn!: HTMLButtonElement;
   /** the ☰ menu's Research entry (phones) */
   private researchItem!: HTMLButtonElement;
+  private msItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
   /** the World panel: tabs for the world stats, the top cities and the monuments */
@@ -474,7 +475,7 @@ export class UI {
     // a shortcut to the World panel's top cities, shown only while the bar has room for it (fitTopbar)
     const topBtn = el('button', { class: 'btn', id: 'topBtn', title: 'Top cities: the biggest cities in the world' }, '🏆 Top cities');
     topBtn.onclick = () => (this.isWorldOpen() && this.worldTab === 'top' ? this.closeWorld() : this.openWorld('top'));
-    this.msBtn = el('button', { class: 'btn', id: 'msBtn', title: 'Milestones: special buildings your city unlocks as it grows' }, '🏛 Milestones');
+    this.msBtn = el('button', { class: 'btn hidden', id: 'msBtn', title: 'Milestones: special buildings your city unlocks as it grows' }, '🏛 Milestones');
     this.msBtn.onclick = () => this.toggleMilestones();
     this.researchBtn = el(
       'button',
@@ -543,7 +544,7 @@ export class UI {
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
       item('🌍 World', () => this.toggleWorld()),
-      item('🏛 Milestones', () => this.toggleMilestones()),
+      (this.msItem = item('🏛 Milestones', () => this.toggleMilestones())),
       (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
       item('💰 Budget', () => this.toggleBudget()),
     );
@@ -1392,6 +1393,10 @@ export class UI {
     this.budgetText.classList.toggle('hidden', !s);
     this.budgetBtn.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
     if (this.state.ownedChunkCount() === 0 && this.budgetPanel) this.panels.close(this.budgetPanel);
+    // milestones are a city's: none to show before the first plot
+    this.msBtn.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
+    this.msItem.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
+    if (this.state.ownedChunkCount() === 0) this.panels.close(this.milestones);
     this.refreshBudget();
     const neighbours = s?.neighbours ?? 0,
       railLinks = s?.railLinks ?? 0;
