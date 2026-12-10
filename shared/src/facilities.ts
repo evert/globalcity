@@ -1,12 +1,12 @@
 // Facilities: once a city has grown big, its residents expect a park and an elementary school near their homes.
 // Judged per home (each residential lot, weighted by the people living there): a powered school (an elementary school
-// within SCHOOL_RANGE of the lot's centre, or a university within UNIVERSITY_SCHOOL_RANGE), and a park within PARK_REACH, where natural woods and water count as parks too (woods only as
+// within SCHOOL_RANGE of the lot's centre, or a university within UNIVERSITY_SCHOOL_RANGE), and a park within PARK_REACH, where a stadium, a Christmas tree, natural woods and water count as parks too (woods only as
 // long as they stand). A home without a school stops growing past medium density; one without a park gets one step
 // less land value, so cheaper buildings; and the share of homes without either drags the city's residential demand.
 // It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
 // cliff, and a city that was already big when this came in gets FACILITY_GRACE_MONTHS before it bites in full.
 // Once FACILITY_ENOUGH of its homes have one, the rest don't matter: no drag, and those homes aren't held back.
-import { LOMASK, isTree, isWater } from './tiles.ts';
+import { LOMASK, isTree, isWater, STADIUMBASE, FULLSTADIUMBASE, FOOTBALLGAME1, VBRDG0 } from './tiles.ts';
 import { isParkTile } from './build.ts';
 import { BIG_PARKS } from './tools.ts';
 import { SCHOOL_RANGE } from './constants.ts';
@@ -43,12 +43,15 @@ export const facilityShortfall = (share: number): number => Math.max(0, FACILITY
 /** How hard an expectation bites (0..1) at peak population `peak` for a threshold `from`. */
 export const facilityStrength = (peak: number, from: number): number => Math.max(0, Math.min(1, (peak - from) / FACILITY_RAMP));
 
-/** Custom-layer buildings that are parks (the 2x2 parks). */
-export const PARK_BUILDINGS: ReadonlySet<string> = new Set(BIG_PARKS);
+/** Custom-layer buildings that count as parks (the 2x2 parks, the Christmas tree). */
+export const PARK_BUILDINGS: ReadonlySet<string> = new Set([...BIG_PARKS, 'christmastree']);
 
-/** Does this tile count as a park for the homes around it: a park, standing woods (natural or planted) or water.
- *  (A 2x2 park is on the custom layer: see PARK_BUILDINGS.) */
-export const isParkLike = (v: number): boolean => isWater(v) || isTree(v) || isParkTile(v & LOMASK);
+/** A stadium's tile (empty or with a game on, or the game's animated cells). */
+const isStadiumTile = (t: number): boolean => (t >= STADIUMBASE && t < FULLSTADIUMBASE + 16) || (t >= FOOTBALLGAME1 && t < VBRDG0);
+
+/** Does this tile count as a park for the homes around it: a park, a stadium, standing woods (natural or planted) or
+ *  water. (The 2x2 parks and the Christmas tree are on the custom layer: see PARK_BUILDINGS.) */
+export const isParkLike = (v: number): boolean => isWater(v) || isTree(v) || isParkTile(v & LOMASK) || isStadiumTile(v & LOMASK);
 
 /** "4 in 10" for a share of homes without something (rounded to tenths, at least 1 in 10). */
 export const inTen = (share: number): string => `${Math.max(1, Math.round(share * 10))} in 10`;

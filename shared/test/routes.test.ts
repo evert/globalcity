@@ -21,6 +21,20 @@ import {
   CUSTOMFILL,
   CITYHALLBASE,
   JOB_BUILDINGS,
+  SCHOOLBASE,
+  HOSPITALBASE,
+  POLICESTBASE,
+  FIRESTBASE,
+  STADIUMBASE,
+  PORTBASE,
+  AIRPORTBASE,
+  COALBASE,
+  NUCLEARBASE,
+  RADAR0,
+  FOOTBALLGAME1,
+  WINDBASE,
+  OFFSHOREBASE,
+  PARKBASE,
 } from '../src/index.ts';
 
 const BIKE_ROAD = BIKE_GREEN_BASE + (ROADS - ROADBASE);
@@ -156,7 +170,7 @@ describe('findRoute', () => {
   });
 });
 
-describe('the one-per-city buildings have jobs', () => {
+describe('almost every building has jobs', () => {
   /** homes at (2, 2) on a road to (10, 4), and at (11, 4) a tile of something else */
   const road = (v: number) => {
     const g = line(10, ROADS);
@@ -164,9 +178,28 @@ describe('the one-per-city buildings have jobs', () => {
     return g;
   };
 
-  it('the city hall', () => {
-    const g = road(CITYHALLBASE);
-    expect(findRoute(g.get, 2, 2, 'res', g.opts)).toBe('ok');
+  it('the city hall, the school and the Micropolis buildings, but not the wind farms', () => {
+    for (const [name, t] of Object.entries({
+      CITYHALLBASE,
+      SCHOOLBASE,
+      HOSPITALBASE,
+      POLICESTBASE,
+      FIRESTBASE,
+      STADIUMBASE,
+      PORTBASE,
+      AIRPORTBASE,
+      COALBASE,
+      NUCLEARBASE,
+      RADAR0,
+      FOOTBALLGAME1,
+    })) {
+      const g = road(t);
+      expect(findRoute(g.get, 2, 2, 'res', g.opts), name).toBe('ok');
+    }
+    for (const [name, t] of Object.entries({ WINDBASE, OFFSHOREBASE, PARKBASE })) {
+      const g = road(t);
+      expect(findRoute(g.get, 2, 2, 'res', g.opts), name).toBe('none');
+    }
   });
 
   it(`the custom ones (${[...JOB_BUILDINGS].join(', ')}), and no other custom building`, () => {

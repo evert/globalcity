@@ -127,7 +127,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#ff8a1e', label: 'No school nearby' },
       { color: '#ff4a3d', label: 'Neither' },
     ],
-    note: `From ${PARKS_FROM.toLocaleString('en-US')} people residents expect a park, woods or water within ${PARK_REACH} tiles of home, and from ${SCHOOLS_FROM.toLocaleString('en-US')} a powered school: an elementary school within ${SCHOOL_RANGE}, or a university within ${UNIVERSITY_SCHOOL_RANGE}. Homes without a park get cheaper buildings, homes without a school stop at medium height, and both put people off moving in, until ${Math.round(FACILITY_ENOUGH * 100)}% of homes have one.`,
+    note: `From ${PARKS_FROM.toLocaleString('en-US')} people residents expect a park (a stadium or a Christmas tree will do), woods or water within ${PARK_REACH} tiles of home, and from ${SCHOOLS_FROM.toLocaleString('en-US')} a powered school: an elementary school within ${SCHOOL_RANGE}, or a university within ${UNIVERSITY_SCHOOL_RANGE}. Homes without a park get cheaper buildings, homes without a school stop at medium height, and both put people off moving in, until ${Math.round(FACILITY_ENOUGH * 100)}% of homes have one.`,
   },
   traffic: {
     name: 'Traffic',
@@ -147,7 +147,7 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
       { color: '#ff8a1e', label: 'Nothing in reach' },
       { color: '#ff4a3d', label: 'No road' },
     ],
-    note: `Homes need a road or rail line to jobs (shops or industry), and shops and industry need one to homes, within ${ROUTE_BUDGET} tiles of road; rail goes ${1 / RAIL_ROUTE_COST} times as far. A zone needs the road or track right beside it. Zones with no way there stop growing and empty out.`,
+    note: `Homes need a road or rail line to jobs (shops, industry, or almost any other building: not parks, wind or solar farms), and shops and industry need one to homes, within ${ROUTE_BUDGET} tiles of road; rail goes ${1 / RAIL_ROUTE_COST} times as far. A zone needs the road or track right beside it. Zones with no way there stop growing and empty out.`,
   },
   pollution: {
     name: 'Pollution',
