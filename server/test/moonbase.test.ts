@@ -63,7 +63,7 @@ describe('a Moon base', () => {
       await m.toastAfter(n, re);
     };
     await refused({ manifest: { control: 2 } }, /only gets one control centre/);
-    await refused({ manifest: { solar: 41 } }, /Too heavy/);
+    await refused({ manifest: { solar: 21 } }, /Too heavy/);
     await refused({ manifest: { lander: 1 } }, /can't be packed/);
 
     // no plot before there is a lander at the Moon
@@ -74,7 +74,7 @@ describe('a Moon base', () => {
     // launched from the Earth's page, with no plot yet
     const funds = a.stats!.funds;
     const na = a.toasts.length;
-    a.send({ t: 'launch', manifest: { habitat: 1, control: 1, lab: 1, hydroponics: 1, solar: 2 } });
+    a.send({ t: 'launch', manifest: { habitat: 1, control: 1, lab: 1, solar: 2 } }); // 29 t: the core base less its hydroponics
     await a.toastAfter(na, /Liftoff/);
     await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
@@ -98,25 +98,21 @@ describe('a Moon base', () => {
     expect((await mine(m)).base).toMatchObject({ cx: PX, cy: PY });
     const b = (await mine(m)).base!;
     expect(b.inFlight).toBeNull();
-    expect(b.stock).toEqual({ habitat: 1, control: 1, lab: 1, hydroponics: 1, solar: 2 });
+    expect(b.stock).toEqual({ habitat: 1, control: 1, lab: 1, solar: 2 });
     expect(m.log.some((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander')).toBe(true);
   });
 
-  it('places the modules on its plot only, from what landed; the core base is the milestone', async () => {
+  it('places the modules on its plot only, from what landed', async () => {
     expect((await m.build('moon_dish', ...T(20, 4))).toasts.map((t) => t.msg).join(), 'none landed').toMatch(/No radio dish/);
     expect((await m.build('moon_habitat', ...T(-3, 4))).ok, 'outside the plot').toBe(false);
     expect((await m.build('road', ...T(4, 4))).ok, 'a road').toBe(false);
     expect((await m.build('moon_habitat', ...T(3, 3))).ok).toBe(true);
     expect((await m.build('moon_control', ...T(8, 3))).ok).toBe(true);
     expect((await m.build('moon_lab', ...T(13, 3))).ok).toBe(true);
-    expect((await m.build('moon_hydroponics', ...T(3, 9))).ok).toBe(true);
     expect((await m.build('moon_habitat', ...T(20, 20))).ok, 'just the one landed').toBe(false);
-    expect(a.stats?.unlocked).not.toContain('moonbase');
-    const n = m.toasts.length;
     expect((await m.build('moon_solar', ...T(9, 9))).ok).toBe(true);
-    await m.toastAfter(n, /Milestone: Moon base!/);
-    await waitFor(() => a.stats?.unlocked?.includes('moonbase'), 'the city has it');
-    expect((await mine(m)).base).toMatchObject({ complete: true, stock: { solar: 1 } });
+    expect((await mine(m)).base).toMatchObject({ complete: false, stock: { solar: 1 } });
+    expect(a.stats?.unlocked, 'no hydroponics yet: not the core base').not.toContain('moonbase');
   });
 
   it('takes a module back up, but not the lander', async () => {
@@ -133,19 +129,18 @@ describe('a Moon base', () => {
     expect((await v.query(...T(32, 32))).name, 'but can look').toMatch(/lander/i);
   });
 
-  it('the Moon rock museum: on the Earth, one per city', async () => {
-    const x = site.x + 1,
-      y = site.y + 12;
-    expect((await a.build('moonrockmuseum', x, y)).ok).toBe(true);
-    expect((await a.build('moonrockmuseum', x + 5, y)).toasts.map((t) => t.msg).join()).toMatch(/already has a Moon rock museum/);
-  });
-
-  it('a resupply goes to the base; three launches in all', async () => {
+  it('a resupply goes to the base; the core base is the milestone; three launches in all', async () => {
     const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { dish: 1, garage: 1 } });
+    m.send({ t: 'launch', manifest: { hydroponics: 1, dish: 1, garage: 1 } });
     await m.toastAfter(n, /Liftoff/);
     await m.toastAfter(n, /Touchdown/, 15_000);
-    expect((await mine(m)).base).toMatchObject({ launches: 2, stock: { habitat: 1, solar: 1, dish: 1, garage: 1 } });
+    expect((await mine(m)).base).toMatchObject({ launches: 2, stock: { habitat: 1, solar: 1, hydroponics: 1, dish: 1, garage: 1 } });
+    expect((await m.build('moon_habitat', ...T(3, 3))).ok).toBe(true);
+    const nm = m.toasts.length;
+    expect((await m.build('moon_hydroponics', ...T(3, 9))).ok).toBe(true);
+    await m.toastAfter(nm, /Milestone: Moon base!/);
+    await waitFor(() => a.stats?.unlocked?.includes('moonbase'), 'the city has it');
+    expect((await mine(m)).base).toMatchObject({ complete: true });
     const n2 = m.toasts.length;
     a.sendRaw({ t: 'devFunds', amount: 10_000_000 });
     await a.sync();
@@ -155,5 +150,12 @@ describe('a Moon base', () => {
     await m.toastAfter(n2, /Liftoff/);
     await m.toastAfter(n2, /Touchdown/, 15_000);
     expect((await mine(m)).cantLaunch).toMatch(/all of its 3 launches/);
+  });
+
+  it('the Moon rock museum: on the Earth, one per city', async () => {
+    const x = site.x + 1,
+      y = site.y + 12;
+    expect((await a.build('moonrockmuseum', x, y)).ok).toBe(true);
+    expect((await a.build('moonrockmuseum', x + 5, y)).toasts.map((t) => t.msg).join()).toMatch(/already has a Moon rock museum/);
   });
 });

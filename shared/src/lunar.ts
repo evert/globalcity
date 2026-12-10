@@ -12,9 +12,9 @@
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
 /** Tonnes a lander carries... */
-export const PAYLOAD_PER_LAUNCH = 60;
+export const PAYLOAD_PER_LAUNCH = 30;
 /** ... and a base can ever get, over all its launches. */
-export const BASE_PAYLOAD_MAX = 180;
+export const BASE_PAYLOAD_MAX = 90;
 /** Launches a base gets (the first and the resupplies). */
 export const MAX_LAUNCHES = 3;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
