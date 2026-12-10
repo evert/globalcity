@@ -1772,7 +1772,8 @@ export class GlobeView {
       // a body: fly there (this world, the camera round it: a double-click on its ground opens the flat map there)
       const body = this.bodyAt(e.clientX, e.clientY, touch);
       const onFocus = body && this.focus.kind === 'body' && this.focus.id === body;
-      if (body && body !== PAGE_BODY) this.discover(body);
+      // (beyond this world: with an observatory, setFocus says so)
+      if (body && body !== PAGE_BODY && !this.host.spaceLocked?.(false)) this.discover(body);
       if (body && !onFocus) {
         this.setFocus({ kind: 'body', id: body });
         return;
