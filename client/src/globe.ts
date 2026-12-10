@@ -62,6 +62,8 @@ const PAGE_BODY: BodyId = PAGE_WORLD;
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides, as the flat map would draw it), this world hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
+/** Space closed to us (GlobeHost.spaceLocked): zooming out stops at this radius, in screen sides. */
+const LOCKED_RADIUS = 0.3;
 /** A zoom glides to where it is going with this time constant (ms). */
 const GLIDE_MS = 70;
 /** As far out as the camera goes from what it looks at: past Neptune, the whole solar system small in the middle. */
@@ -202,6 +204,8 @@ export interface GlobeHost {
   showFlat(tx: number, ty: number, zoom: number, glideTo?: number): void;
   /** is the flat map closed to us (the Moon's, before our lander gets there)? asked as we'd hand over (it says why) */
   flatLocked?(): boolean;
+  /** is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (it says why) */
+  spaceLocked?(tell: boolean): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the worlds the server has (only those can be gone to from the sky) */
@@ -523,6 +527,8 @@ export class GlobeView {
 
   /** Look at something else: fly there (from wherever the camera is now). */
   private setFocus(f: Focus): void {
+    // (beyond this world, and its rockets on their way out: with an observatory)
+    if (!(f.kind === 'body' && f.id === PAGE_BODY) && this.host.spaceLocked?.(true)) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.distTo = null;
     this.focus = f;
@@ -1624,6 +1630,12 @@ export class GlobeView {
     const page = this.focus.id === PAGE_BODY;
     const alt = Math.max(R * MIN_ALT * (page ? 0.01 : 1), (base - R) / f);
     this.distTo = Math.min(MAX_DIST_KM, R + alt);
+    // (space closed to us: no further out than this world filling a good part of the screen)
+    if (page && f < 1) {
+      const { w, h } = this.host.cssSize();
+      const most = Math.max(this.dist, this.distForRadius(Math.min(w, h) * LOCKED_RADIUS, R));
+      if (this.distTo > most && this.host.spaceLocked?.(true)) this.distTo = most;
+    }
     if (now) this.dist = this.distTo; // (stepGlide hands over to the flat map, if it comes to that)
     this.invalidate();
   }

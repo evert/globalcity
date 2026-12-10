@@ -136,6 +136,7 @@ async function boot(): Promise<void> {
   // is the globe only, with the landers on their way
   const flatLocked = (): boolean => ON_MOON && !state.moonReached();
   let lockHintAt = 0;
+  let spaceHintAt = -Infinity;
   const lockHint = (): void => {
     if (performance.now() - lockHintAt < 4000) return;
     lockHintAt = performance.now();
@@ -162,6 +163,15 @@ async function boot(): Promise<void> {
         renderer.setCamera(tx, ty, zoom);
         // (zooming on in: on to the flat map's next level, as its own zoom steps go)
         if (glideTo) renderer.zoomStep(1);
+      },
+      spaceLocked: (tell) => {
+        // (another world's page: open, its plot is no city with or without an observatory)
+        if (!ON_EARTH || (state.stats?.built?.observatory ?? 0) > 0) return false;
+        if (tell && performance.now() - spaceHintAt > 4000) {
+          spaceHintAt = performance.now();
+          ui.toast('🔭 Build an observatory to see beyond the Earth', 'info');
+        }
+        return true;
       },
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       worlds: () => state.worlds,
