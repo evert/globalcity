@@ -34,7 +34,7 @@ Decided Dec 10 2026.
 | Mission                  | Where it goes                     | Δv (m/s) |                         Payload | Flight   | What it does                                                                                                                          |
 | ------------------------ | --------------------------------- | -------: | ------------------------------: | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Weather satellite        | polar orbit, 800 km up            |    9,700 |                             2 t | 15 min   | The weather on the globe (below), and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in the city |
-| Communications satellite | geostationary orbit, 35,786 km up |   13,310 |                             4 t | 5 h 30 m | Commercial demand boost: the city's businesses are connected                                                                          |
+| Communications satellite | geostationary orbit, 35,786 km up |   13,310 |                             4 t | 5 h 30 m | Productivity: the city's tax income goes up 10% (`COMMS_INCOME_BONUS`)                                                                |
 | Lunar orbiter            | orbit 111 km over the Moon        |   13,400 |                             2 t | 76 h     | Science for the world's research pool, like 10 universities at standard funding                                                       |
 | Moon lander              | the Moon's surface                |   15,300 | the cargo packed (base modules) | 103 h    | Delivers modules to the city's Moon base, as today                                                                                    |
 
@@ -110,8 +110,9 @@ dropped when its tanks run dry.
 - At liftoff, the first stage needs a thrust-to-weight ratio (TWR) of at least 1.2 in Earth's gravity.
 - Any later stage that still burns during the climb needs a TWR of at least 0.7 in Earth's gravity, otherwise it
   falls back before it reaches orbit.
-- A lander: the stage that starts the descent needs landing legs and a TWR of at least 2 in the Moon's gravity
-  (1.62 m/s²).
+- A lander: only the top stage lands. It needs landing legs and a TWR of at least 2 in the Moon's gravity
+  (1.62 m/s²) when the descent starts. A stage below it that reaches lunar orbit with fuel to spare is dropped there,
+  its fuel unused.
 
 ## Parts
 
@@ -256,7 +257,8 @@ satellites (per city, per kind), rolls the space hazards (seeded, testable) and 
 **`server/src/sim.ts`:** the effects.
 
 - Weather satellite: the globe's clouds are a client matter (below); the server halves the damage of floods, tornadoes, tropical storms and blizzards in the city.
-- Communications satellite: the commercial demand boost.
+- Communications satellite: the city's tax income goes up by `COMMS_INCOME_BONUS` (10%). Income rather than demand:
+  a reward that scales with the city, worth a launch this expensive.
 - Lunar orbiter: science into the world's pool every tick, as a university's goes.
 
 **`server/src/players.ts`:** `rockets?: RocketDesign[]`, at most 5, kept through a fresh start like `bodiesSeen`.
