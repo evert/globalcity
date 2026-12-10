@@ -1402,10 +1402,11 @@ export class UI {
       railLinks = s?.railLinks ?? 0;
     this.neighbourText.textContent = `🤝 ${neighbours} ${neighbours === 1 ? 'neighbour' : 'neighbours'} · 🚆 ${railLinks} ${railLinks === 1 ? 'rail link' : 'rail links'}`;
     this.neighbourText.classList.toggle('hidden', neighbours <= 0 && railLinks <= 0);
-    const sup = s?.powerSupply ?? 0,
+    const imp = s?.powerImported ?? 0,
+      sup = (s?.powerSupply ?? 0) + imp, // bought power is one more source
       dem = s?.powerDemand ?? 0;
     this.powerText.textContent = `⚡ ${fmtPowerPair(dem, sup)}`;
-    this.powerText.title = `Power: ${fmtPower(dem)} in use of ${fmtPower(sup)} capacity. Energy (Shift+E)`;
+    this.powerText.title = `Power: ${fmtPower(dem)} in use of ${fmtPower(sup)} capacity${imp > 0 ? `, ${fmtPower(imp)} of it bought` : ''}. Energy (Shift+E)`;
     this.powerText.classList.toggle('bad', dem > sup);
     this.refreshPowerTrade(s?.powerImported ?? 0, s?.powerExported ?? 0, s?.powerTradeNet ?? 0);
     this.refreshEnergy();
@@ -3784,12 +3785,17 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
     tidal: { name: 'Tidal', peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
   };
   const sources = (e.powerSources ?? []).filter((x) => SOURCE[x.kind]);
-  const use = sup > 0 ? Math.min(1, dem / sup) : dem > 0 ? 1 : 0;
-  const short = dem > sup;
+  // power bought from neighbours' grids is one more source: only what it doesn't cover is short
+  const imp = e.powerImported,
+    exp = e.powerExported,
+    net = e.powerTradeNet,
+    all = sup + imp;
+  const use = all > 0 ? Math.min(1, dem / all) : dem > 0 ? 1 : 0;
+  const short = dem > all;
   const meter = el(
     'div',
     { class: 'en-use' },
-    el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), ` of ${fmtPower(sup)} in use`),
+    el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), ` of ${fmtPower(all)} in use`),
     el(
       'div',
       { class: 'meter en-meter', role: 'img', 'aria-label': `${Math.round(use * 100)}% in use` },
@@ -3797,7 +3803,7 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
     ),
     el('p', {
       class: short ? 'bad' : 'muted',
-      text: short ? `⚠ ${fmtPower(dem - sup)} short: some zones have no power` : sup > 0 ? `${fmtPower(sup - dem)} spare` : 'No power plants',
+      text: short ? `⚠ ${fmtPower(dem - all)} short: some zones have no power` : all > 0 ? `${fmtPower(all - dem)} spare` : 'No power plants',
     }),
   );
   const rows = sources.map((x) => {
@@ -3816,12 +3822,25 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
         text: fmtPower(x.mw),
       }),
       el('td', { class: 'num', text: fmtPower(most) }),
-      el('td', { class: 'num', text: sup > 0 ? `${Math.round((x.mw / sup) * 100)}%` : '–' }),
+      el('td', { class: 'num', text: all > 0 ? `${Math.round((x.mw / all) * 100)}%` : '–' }),
       el('td', { class: 'num', text: money(gameYearAmount(x.upkeep ?? d.upkeep * x.count)) }),
     );
   });
+  if (imp > 0)
+    rows.push(
+      el(
+        'tr',
+        {},
+        el('td', {}, 'Bought ', el('span', { class: 'en-tag', text: 'neighbours' })),
+        el('td', { class: 'num', text: '–' }),
+        el('td', { class: 'num', text: fmtPower(imp) }),
+        el('td', { class: 'num', text: '–' }),
+        el('td', { class: 'num', text: `${Math.round((imp / all) * 100)}%` }),
+        el('td', { class: 'num', text: money(gameYearAmount(imp * POWER_PRICE_PER_UNIT * 12)) }),
+      ),
+    );
   const clean = sources.filter((x) => SOURCE[x.kind].clean).reduce((n, x) => n + x.mw, 0);
-  const table = sources.length
+  const table = rows.length
     ? el(
         'table',
         { class: 'budget-table en-table' },
@@ -3829,9 +3848,6 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
         ...rows,
       )
     : null;
-  const imp = e.powerImported,
-    exp = e.powerExported,
-    net = e.powerTradeNet;
   const last = e.lastYear;
   const list: [string, string][] = [];
   if (sup > 0) list.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
