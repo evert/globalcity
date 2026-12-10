@@ -1010,8 +1010,10 @@ export class GlobeView {
       ),
     );
     const shift = sub(moon, modelMoon);
+    // (round the Moon, within 10,000 km, all of it, so that its orbit there stays round and 111 km up)
     const toW = (p: { x: number; y: number }): number[] => {
-      const k = Math.min(1, (Math.hypot(p.x, p.y) / MOON_DIST_KM) ** 2);
+      const nearMoon = 1 - Math.min(1, Math.max(0, (Math.hypot(p.x - moonC.x, p.y - moonC.y) - 10_000) / 30_000));
+      const k = Math.max(nearMoon, Math.min(1, (Math.hypot(p.x, p.y) / MOON_DIST_KM) ** 2));
       return add(
         add(
           earth,
@@ -1056,13 +1058,11 @@ export class GlobeView {
     const serverNow = Date.now() + (ms?.offset ?? 0);
     const list = ms?.list.filter((m) => missionFlight(m, serverNow).phase !== 'landed') ?? [];
     if (!list.length) return;
-    // far out (the Earth and the Moon a few px apart) they are lost in the dots: left out
-    const earth = this.placed.find((p) => p.b.def.id === 'earth'),
-      moon = this.placed.find((p) => p.b.def.id === 'moon');
-    if (this.focus.kind === 'body') {
-      if (!earth || earth.dist > 4e6) return; // (out by another planet: no arrows pointing home)
-      if (moon && Number.isFinite(earth.x) && Number.isFinite(moon.x) && Math.hypot(earth.x - moon.x, earth.y - moon.y) < 40) return;
-    }
+    // far out (the Earth and the Moon a few px apart) they are lost in the dots: left out. By how far out we are, not
+    // by what is on the screen: turning the view (the Earth behind us, or behind the Moon) never hides them; out by
+    // another planet, no arrows pointing home.
+    const earth = this.sys.get('earth');
+    if (this.focus.kind === 'body' && (!earth || (MOON_DIST_KM * this.cam.f) / len(sub(earth.pos, this.cam.pos)) < 40)) return;
     // the names drawn so far: the next steps up or down out of their way (device px)
     const taken: { x: number; y: number; w: number; h: number }[] = [];
     const freeY = (x: number, y: number, w: number, h: number): number => {
