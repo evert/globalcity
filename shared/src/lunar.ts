@@ -9,9 +9,7 @@
 // The flight takes the real time: Apollo 11's timeline, launch to landing in 102 h 45 m, the three-day coast
 // worked out here (flightAt) from the Earth's and the Moon's gravity on a lander leaving parking orbit.
 
-/** What a launch costs. */
-export const LAUNCH_COST = 3_000_000;
-/** Tonnes a lander carries... */
+/** Tonnes the heaviest ready-made lander carries (missions.ts PRESETS: a rocket of one's own can take more)... */
 export const PAYLOAD_PER_LAUNCH = 30;
 /** ... and a base can ever get, over all its launches. */
 export const BASE_PAYLOAD_MAX = 90;
@@ -92,7 +90,6 @@ export function checkManifest(m: unknown, sent: readonly Manifest[]): string | n
   const man = m as Manifest;
   if (manifestCount(man) === 0) return 'Pack something first';
   const tonnes = manifestTonnes(man);
-  if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy: ${tonnes} t, a lander takes ${PAYLOAD_PER_LAUNCH} t`;
   const before = sent.reduce((t, s) => t + manifestTonnes(s), 0);
   if (before + tonnes > BASE_PAYLOAD_MAX) return `The base can only get ${Math.max(0, BASE_PAYLOAD_MAX - before)} t more`;
   for (const id of MODULE_IDS) {

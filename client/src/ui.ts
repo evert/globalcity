@@ -84,7 +84,7 @@ import {
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, MAX_LAUNCHES, LAUNCH_COST } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, MAX_LAUNCHES, designPrice, presetFor } from '@globalcity/shared';
 import { fmtDuration, LaunchPanel, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
@@ -3458,7 +3458,7 @@ export class UI {
         : `🚀 Lander ${m.n} on its way: touchdown in ${fmtDuration(m.landAt - now)}`;
     }
     if (b) return `🌙 Your Moon base: ${b.launches} of ${MAX_LAUNCHES} launches${why ? ` · ${why}` : ' · ready to launch'}`;
-    return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
+    return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: from ${fmtMoney(designPrice(presetFor('lander', 0)!.design))}`;
   }
   /** The Moon bases changed: the spaceport's query line follows. */
   refreshMoonStatus(): void {

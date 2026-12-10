@@ -3,7 +3,7 @@
 // its mayor picks a plot on the Moon's page, where it touches down, and what it carried is placed on the plot by hand. The core base wins the Moon base
 // milestone, which unlocks the Moon rock museum on the Earth.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, LAUNCH_COST, TECHS, MOON_TECH, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import { CHUNK, TECHS, MOON_TECH, designPrice, presetFor, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -63,7 +63,7 @@ describe('a Moon base', () => {
       await m.toastAfter(n, re);
     };
     await refused({ manifest: { control: 2 } }, /only gets one control centre/);
-    await refused({ manifest: { solar: 21 } }, /Too heavy/);
+    await refused({ manifest: { solar: 21 } }, /Too heavy for the ready-made rockets/);
     await refused({ manifest: { lander: 1 } }, /can't be packed/);
 
     // no plot before there is a lander at the Moon
@@ -76,7 +76,7 @@ describe('a Moon base', () => {
     const na = a.toasts.length;
     a.send({ t: 'launch', manifest: { habitat: 1, control: 1, lab: 1, solar: 2 } }); // 29 t: the core base less its hydroponics
     await a.toastAfter(na, /Liftoff/);
-    await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
+    await waitFor(() => a.stats!.funds <= funds - designPrice(presetFor('lander', 29)!.design), 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
     expect(b).toMatchObject({ cx: null, cy: null, launches: 1, cityName: a.stats ? expect.any(String) : '' });
     expect(b.inFlight?.landAt).toBeGreaterThan(Date.now());

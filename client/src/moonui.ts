@@ -5,7 +5,8 @@ import {
   arrivesAt,
   awaitingSite,
   chunkKey,
-  LAUNCH_COST,
+  designPrice,
+  presetFor,
   MAX_LAUNCHES,
   MODULES,
   MODULE_IDS,
@@ -177,7 +178,9 @@ export class LaunchPanel {
     const why = this.state.cantLaunch;
     if (why) out.push(el('p', { class: 'mb-why', text: why }));
     const bad = checkManifest(this.pack, sent);
-    const go = el('button', { class: 'btn primary', type: 'button' }, `🚀 Launch — ${money(LAUNCH_COST)}`);
+    // (the ready-made rocket for the load: rockets.ts, missions.ts)
+    const preset = presetFor('lander', t);
+    const go = el('button', { class: 'btn primary', type: 'button' }, `🚀 Launch — ${money(preset ? designPrice(preset.design) : 0)}`);
     go.disabled = !!why || !!bad;
     go.title = why ?? bad ?? 'The lander touches down 4 days 6 hours 45 minutes after liftoff, like Apollo 11';
     go.onclick = () => {

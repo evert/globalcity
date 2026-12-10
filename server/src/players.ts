@@ -49,6 +49,7 @@ import {
   MOONBASE_MILESTONE,
   bikeSetForCountry,
   type RoadSet,
+  type RocketDesign,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
@@ -78,6 +79,8 @@ export interface PlayerRecord {
   /** the bodies of the solar system the mayor has flown to in space (double-clicked) (solar.ts ids): named from then on; the mayor's,
    *  kept through a fresh start */
   bodiesSeen?: string[];
+  /** the mayor's rocket designs (rockets.ts; MAX_DESIGNS slots, null: empty), kept through a fresh start */
+  rockets?: (RocketDesign | null)[];
   /** the colour of the city's bike lanes (a road set), decided once from its first plot (bikeSetOf) and kept for the
    *  whole city (lanes on a plot taken over from another city keep their colour) */
   bikeSet?: RoadSet;

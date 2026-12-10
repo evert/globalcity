@@ -109,6 +109,45 @@ export function lossChance(kind: MissionKind, days: number): number {
   return 1 - keep;
 }
 
+/** The satellite missions (each stays in place once there). */
+export type SatelliteKind = Exclude<MissionKind, 'lander'>;
+export const SATELLITE_KINDS = MISSION_KINDS.filter((k): k is SatelliteKind => MISSIONS[k].satellite);
+export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
+
+/** A satellite as everyone sees it (on its way, or in place), for the space view and its city. */
+export interface SatelliteInfo {
+  id: string;
+  kind: SatelliteKind;
+  ownerId: string;
+  cityName: string;
+  color: string;
+  /** ms epoch; arriveAt - launchAt is its flight, or less on a sped-up test server */
+  launchAt: number;
+  arriveAt: number;
+  /** in place and working */
+  working: boolean;
+}
+
+/** How far through its flight (0..1, of launch to arrival) a mission that falls short in `leg` is lost: on the
+ *  climb a few minutes up, in a burn when that burn comes, the rest on arrival. */
+export function failFraction(kind: MissionKind, leg: LegId): number {
+  const flight = MISSIONS[kind].flightMs;
+  const at = (ms: number): number => Math.min(1, ms / flight);
+  switch (leg) {
+    case 'climb':
+    case 'climbPolar':
+      return at(8 * MIN);
+    case 'gto':
+      return at(10 * MIN);
+    case 'tli':
+      return at(FLIGHT_H.tli * H);
+    case 'loi':
+      return at(FLIGHT_H.loi * H);
+    default:
+      return 1;
+  }
+}
+
 /** A ready-made rocket for a mission (docs/rockets.md: the lightest or cheapest found that meets the rules). */
 export interface Preset {
   id: string;

@@ -17,6 +17,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
+  isMissionKind,
+  MAX_DESIGN_NAME,
+  MAX_STAGES,
+  MISSIONS,
+  type RocketDesign,
   isWorldId,
   type WorldId,
   SCIENCE_TOP,
@@ -948,6 +953,7 @@ export class Net {
         break;
       case 'moonBase':
       case 'launch':
+      case 'saveRocket':
         if (this.moonBases) this.onMoonMessage(client, p, msg);
         break;
       case 'bodiesSeen': {
@@ -1424,11 +1430,18 @@ export class Net {
   moonBases: MoonBases | null = null;
 
   private moonBasesMsg(): ServerMsg {
-    return { t: 'moonBases', ...this.moonBases!.list(), now: Date.now() };
+    return { t: 'moonBases', ...this.moonBases!.list(), satellites: this.moonBases!.satellites?.list() ?? [], now: Date.now() };
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
-    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch: mb.cantLaunch(p), now: Date.now() };
+    return {
+      t: 'myMoonBase',
+      base: mb.mine(p),
+      cantLaunch: mb.cantLaunch(p),
+      cantLaunchKind: mb.cantLaunchKinds(p),
+      rockets: mb.rockets(p),
+      now: Date.now(),
+    };
   }
   /** The bases changed: everyone on this world hears (and on the Moon, the plots). */
   moonBasesChanged(): void {
@@ -1456,14 +1469,23 @@ export class Net {
     const mb = this.moonBases!;
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
     else if (msg.t === 'launch') {
-      const why = mb.launch(p, msg.manifest);
+      const why = mb.launch(p, { kind: msg.kind, manifest: msg.manifest, rocket: msg.rocket });
       if (why) {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
-        this.toast(client, '🚀 Liftoff! Your lander is on its way to the Moon.', 'success');
+        const kind = msg.kind ?? 'lander';
+        this.toast(
+          client,
+          kind === 'lander' ? '🚀 Liftoff! Your lander is on its way to the Moon.' : `🚀 Liftoff! Your ${MISSIONS[kind].name.toLowerCase()} is on its way.`,
+          'success',
+        );
         this.sendStatsIfChanged(client);
       }
+    } else if (msg.t === 'saveRocket') {
+      const why = mb.saveRocket(p, msg.slot, msg.design);
+      if (why) this.toast(client, why, 'error');
+      this.send(client, this.myMoonBaseMsg(p));
     } else if (msg.t === 'moonSite' && this.worldId === 'moon') {
       // (the touchdown's own toasts say it landed)
       const why = mb.landHere(p, msg.cx, msg.cy);
@@ -1788,11 +1810,27 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'moonBase':
       return { t: 'moonBase' };
     case 'launch': {
-      // the manifest's counts, checked in full by the Moon bases (lunar.ts checkManifest)
-      if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
-      const manifest: Record<string, number> = {};
-      for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
-      return { t: 'launch', manifest: manifest as Manifest };
+      // the mission, the manifest's counts and the rocket, checked in full by the Moon bases (lunar.ts checkManifest,
+      // rockets.ts checkDesign)
+      const kind = m.kind === undefined ? undefined : isMissionKind(m.kind) ? m.kind : null;
+      if (kind === null) return null;
+      let manifest: Manifest | undefined;
+      if (m.manifest !== undefined) {
+        if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
+        const counts: Record<string, number> = {};
+        for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) counts[k] = v;
+        manifest = counts as Manifest;
+      }
+      if (!manifest && (kind ?? 'lander') === 'lander') return null;
+      const rocket = m.rocket === undefined ? undefined : parseRocket(m.rocket);
+      if (rocket === null) return null;
+      return { t: 'launch', kind, manifest, rocket };
+    }
+    case 'saveRocket': {
+      if (!isInt(m.slot)) return null;
+      if (m.design === null) return { t: 'saveRocket', slot: m.slot, design: null };
+      const design = parseRocket(m.design);
+      return design ? { t: 'saveRocket', slot: m.slot, design } : null;
     }
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
@@ -1805,4 +1843,26 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     default:
       return null;
   }
+}
+
+/** A rocket design off the wire: its shape copied, bounded (checked in full by rockets.ts checkDesign); null: none. */
+function parseRocket(v: unknown): RocketDesign | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const { name, stages } = v as { name?: unknown; stages?: unknown };
+  if (!Array.isArray(stages)) return null;
+  const counts = (o: unknown): Record<string, number> => {
+    const out: Record<string, number> = {};
+    if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, n] of Object.entries(o).slice(0, 8)) if (isInt(n)) out[k] = n;
+    return out;
+  };
+  const d: RocketDesign = {
+    stages: stages.slice(0, MAX_STAGES + 1).map((s: unknown) => {
+      const o = (s && typeof s === 'object' ? s : {}) as { engines?: unknown; tanks?: unknown; legs?: unknown };
+      const st: RocketDesign['stages'][number] = { engines: counts(o.engines), tanks: counts(o.tanks) };
+      if (o.legs === true) st.legs = true;
+      return st;
+    }),
+  };
+  if (typeof name === 'string') d.name = name.slice(0, MAX_DESIGN_NAME);
+  return d;
 }

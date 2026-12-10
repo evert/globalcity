@@ -35,6 +35,7 @@ import { TICK_MS, DEFAULT_PORT, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorl
 import { OLD_EARTH_SAVE } from './persist.ts';
 import { Game, hasWorld, readWorldInfo } from './game.ts';
 import { MoonBases } from './moonbases.ts';
+import { Satellites } from './launches.ts';
 import type { Net } from './net.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
@@ -117,6 +118,8 @@ for (const g of games.slice(1)) {
 }
 /** The Moon bases (moonbases.ts): kept with the Earth's save, built in the Moon's world. */
 let moonBases: MoonBases | null = null;
+/** The satellites (launches.ts), launched through the Moon bases. */
+let satellites: Satellites | null = null;
 function startMoonBases(): void {
   const moon = games.find((g) => g.id === 'moon');
   moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null);
@@ -126,8 +129,14 @@ function startMoonBases(): void {
     changedFor: (id) => nets().forEach((n) => n.moonBaseChangedFor(id)),
     toast: (t) => nets().forEach((n) => n.moonToast(t)),
   };
+  satellites = new Satellites(path.join(saveDir, 'satellites.json'), earth.players);
+  satellites.hooks = moonBases.hooks;
+  moonBases.satellites = satellites;
   for (const n of nets()) n.moonBases = moonBases;
-  earth.players.cityEnded = (p, m) => moonBases?.cityEnded(p, m);
+  earth.players.cityEnded = (p, m) => {
+    moonBases?.cityEnded(p, m);
+    satellites?.cityEnded(p);
+  };
 }
 startMoonBases();
 
@@ -141,6 +150,7 @@ function devReset(): string | null {
   if (saved.length) return `this server booted from a save (${saved.join(', ')}); devReset only resets servers that started on an empty one`;
   for (const g of games) log(`devReset: ${g.id}: ${g.reset()} chunk(s) restored`);
   moonBases?.reset();
+  satellites?.reset();
   startMoonBases(); // (the Earth's new players)
   resetConfig();
   weather.override = null;
@@ -166,6 +176,7 @@ const tickTimer = setInterval(() => {
   // each world's tick on its own: a failing one is logged, the others go on, and the next tick tries again
   for (const g of games) g.tick();
   moonBases?.tick();
+  satellites?.tick();
   const dt = performance.now() - t;
   if (dt > tickMs / 2) warn(`Slow tick #${earth.sim.tickCount}: ${dt.toFixed(0)} ms`);
   tickSum += dt;
