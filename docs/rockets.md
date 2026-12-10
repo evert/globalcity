@@ -27,7 +27,7 @@ Decided Dec 10 2026.
 2. **Parts are bought**, not built by the city's industry.
 3. **The numbers are realistic:** rockets of thousands of tonnes are normal, with presets to keep it approachable.
 4. **There are several mission types** (below).
-5. **Satellites don't wear out:** once in place, they work for as long as the city stands.
+5. **Satellites don't wear out,** but space hazards can destroy them by chance (below).
 
 ## Mission types
 
@@ -44,15 +44,31 @@ The rewards are first proposals, to tune against the simulation.
 
 - Every mission needs a powered spaceport and the Space missions research, as Moon launches do now.
 - A city has one launch in flight at a time, of any type.
-- A satellite or orbiter never wears out: it works for as long as the city stands. If the mayor starts afresh, the
-  city's satellites go with it.
+- A satellite or orbiter never wears out: it works until a space hazard destroys it (below), or until the city is
+  gone. If the mayor starts afresh, the city's satellites go with it.
 - A city has at most one satellite of each kind. Once it has one, that mission is done: its card says so, and the
   server refuses a second. A failed launch doesn't count, so the player can try again.
 - So there are at most three satellites per city. That bound matters for a server that runs for months.
-- Since the rewards are permanent, tune them as permanent: a working satellite should be worth about what a
+- Since a satellite lasts a long time, tune its reward for that: a working satellite should be worth about what a
   building of its price would be.
 - A Moon base keeps its three landings (`MAX_LAUNCHES`) and its 90 t of cargo in all (`BASE_PAYLOAD_MAX`).
   Satellite launches don't count towards these.
+
+**Space hazards.** Space is a risk, like the natural disasters on the ground (`disasters.ts`). Two hazards, checked
+in real time, since the game's clock runs far too fast for them:
+
+| Hazard        | How often                                                                        | What it hits                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Debris strike | each satellite in Earth orbit: 1 chance in 1,000 per real day (about 3% a month) | that one satellite                                                                                                 |
+| Solar storm   | a world event, about every 3 real months                                         | every satellite at once, each lost with 1 chance in 10; the geostationary ring, out of the Earth's shelter, 1 in 5 |
+
+- A satellite expects to last about a year and a half: long enough to be worth it, short enough that losing one
+  happens.
+- A loss gets a news line, as disasters do ("☄️ Debris destroyed Toronto's weather satellite"). Its effect stops,
+  and its slot opens for a new launch.
+- A solar storm is told to every player online, with a sunward glow on the space view while it lasts, and its
+  losses are listed in the news.
+- The rates are first guesses, to tune by play.
 
 **In the space view:** working satellites circle the Earth, in polar orbits and on the geostationary ring, as dots
 coloured by city. A lunar orbiter circles the Moon. It's the same drawing as the landers in flight now.
@@ -221,7 +237,7 @@ Each failure gets a news line, as launches do now. Choosing the landing site alr
 
 **New: `server/src/launches.ts`.** Every launch, of any type, goes through here: it checks the spaceport and the one
 launch in flight, prices the rocket and stores the mission with its outcome (`failsIn`). It owns the working
-satellites (per city, per kind) and saves them like the Moon bases. Landers hand over to
+satellites (per city, per kind), rolls the space hazards (seeded, testable) and saves them like the Moon bases. Landers hand over to
 `moonbases.ts` on arrival, as they do now.
 
 **`server/src/moonbases.ts`**
@@ -256,7 +272,8 @@ satellites (per city, per kind) and saves them like the Moon bases. Landers hand
   - one launch in flight per city;
   - a second satellite of a kind is refused, but a retry after a failure is not;
   - a fresh start removes the city's satellites;
-  - each effect applies once its satellite is in place.
+  - each effect applies once its satellite is in place, and stops when a hazard destroys it;
+  - the hazards' rates, with a seeded random source;
 - An old save's missions load and land.
 
 **Art:**
