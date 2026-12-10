@@ -54,6 +54,7 @@ import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { PAGE_WORLD, worldUrl } from './pageworld.ts';
 import { SpaceGL, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
+import { hasSeen, see } from './bodiesseen.ts';
 
 /** This page's world as a body of the solar system. */
 const PAGE_BODY: BodyId = PAGE_WORLD;
@@ -281,6 +282,8 @@ export class GlobeView {
   /** this frame's bodies, as placed */
   private placed: Placed[] = [];
   private sys: Map<BodyId, BodyState> = new Map();
+  /** the body the last click found (its card says so) */
+  private justFound: BodyId | null = null;
   /** the bodies named last frame */
   private named = new Set<BodyId>();
   /** orbits drawn, worked out now and then (they creep) */
@@ -851,7 +854,7 @@ export class GlobeView {
     g.save();
     g.lineWidth = dpr;
     for (const def of BODIES) {
-      if (!def.period) continue;
+      if (!def.period || !hasSeen(def.id)) continue; // (found first: clicked)
       const parent = def.parent ? this.sys.get(def.parent) : this.sys.get('sun');
       if (!parent) continue;
       // how big the orbit is on screen, from the camera's distance to its centre
@@ -895,7 +898,7 @@ export class GlobeView {
     this.named = new Set();
     for (const p of order) {
       const def = p.b.def;
-      if (!Number.isFinite(p.x) || p.r > 60 || (this.picked?.kind === 'body' && this.picked.id === def.id)) continue;
+      if (!Number.isFinite(p.x) || p.r > 60 || !hasSeen(def.id) || (this.picked?.kind === 'body' && this.picked.id === def.id)) continue;
       if (def.parent) {
         // (named once it stands clear of its planet; and so until it comes a little closer again)
         const q = this.placed.find((x) => x.b.def.id === def.parent);
@@ -1221,6 +1224,8 @@ export class GlobeView {
   /** Pick a star, body or lander (or nothing) and show its card. */
   private select(p: SkyPick | null): void {
     this.picked = p;
+    // a body clicked is found: named, with its orbit, from now on
+    this.justFound = p?.kind === 'body' && see(p.id) ? p.id : null;
     this.fillCard();
     if (!p) this.card.style.display = 'none';
     this.invalidate();
@@ -1282,6 +1287,7 @@ export class GlobeView {
       if (!b) return;
       const def = b.def;
       title(def.name, def.colour);
+      if (this.justFound === def.id) line('✦ discovered! named in space from now on', true);
       line(def.kind === 'star' ? 'star, G2V: yellow main-sequence' : def.kind === 'planet' ? 'planet' : `moon of ${nameIn(def.parent!)}`);
       line(`${roughly(def.r * 2)} km across`);
       line(`${distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))} from here`);

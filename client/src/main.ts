@@ -21,6 +21,7 @@ import { installLongPressTooltips } from './longpress.ts';
 import { loadSprites, SpriteEngine } from './sprites.ts';
 import { WeatherOverlay } from './weather.ts';
 import { GlobeView } from './globe.ts';
+import { setSeenSender } from './bodiesseen.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
 import { addShortcuts } from './keys.ts';
@@ -87,6 +88,7 @@ async function boot(): Promise<void> {
   // (the map, the camera, the zoomed-out map) can be built before it is known. What the server sends meanwhile is
   // kept and handled once everything is built. (The demos play offline on the default size.)
   const net = new Net();
+  setSeenSender((ids) => net.send({ t: 'bodiesSeen', ids }));
   const early: ({ msg: ServerMsg } | { chunk: ChunkFrame })[] = [];
   const offEarly = [net.on('msg', (msg) => early.push({ msg })), net.on('chunk', (chunk) => early.push({ chunk }))];
   let sized: Promise<void> = Promise.resolve();

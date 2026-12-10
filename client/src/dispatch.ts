@@ -1,5 +1,6 @@
 // Routes server messages into state / map / renderer / ui. Shared by main.ts and the self test
 // so synthetic messages take exactly the same path as real ones.
+import { syncSeen } from './bodiesseen.ts';
 import { CHUNK, WORLD_W, WORLD_H, type ServerMsg } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
@@ -32,6 +33,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       if (msg.testDisasters) ui.enableTestDisasters();
       ui.enableRoutesView(msg.routeCheck === true);
       if (msg.visitor) ui.enterVisitorMode(); // (another world, only to look at)
+      else syncSeen(msg.bodiesSeen);
       if (msg.world.chunk !== CHUNK) console.warn('[main] the server uses another chunk size', msg.world);
       else if (msg.world.w !== WORLD_W || msg.world.h !== WORLD_H) {
         // the server now plays on another world than the one this page was built for (main.ts configures the size

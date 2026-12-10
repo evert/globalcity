@@ -331,6 +331,8 @@ export type ClientMsg =
   | { t: 'launch'; manifest: Manifest }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
+  /** bodies of the solar system I have clicked in space (solar.ts ids): from then on they are named, with their orbits */
+  | { t: 'bodiesSeen'; ids: string[] }
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -354,6 +356,8 @@ export type ServerMsg =
       releaseIdleCities?: boolean;
       /** the route check is on (server ROUTE_CHECK): zones need a route to jobs or homes; the client offers the Routes map view */
       routeCheck?: boolean;
+      /** the bodies of the solar system this mayor has found in space (solar.ts ids; absent from old servers) */
+      bodiesSeen?: string[];
     }
   | { t: 'settings'; releaseIdleCities: boolean } // an admin changed a setting the client shows (server/src/settings.ts)
   | { t: 'tiles'; u: number[] } // flat triples: x, y, value

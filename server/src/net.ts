@@ -62,6 +62,7 @@ import {
   EXPENSE_LINES,
   type MoneyLine,
   type Manifest,
+  BODY,
 } from '@globalcity/shared';
 import { cityRates, type History } from './history.ts';
 import type { MapTiles } from './maptiles.ts';
@@ -949,6 +950,13 @@ export class Net {
       case 'launch':
         if (this.moonBases) this.onMoonMessage(client, p, msg);
         break;
+      case 'bodiesSeen': {
+        // (only real bodies: the list can't grow past the solar system)
+        const seen = (p.bodiesSeen ??= []);
+        for (const id of msg.ids) if (Object.hasOwn(BODY, id) && !seen.includes(id)) seen.push(id);
+        this.players.dirty = true;
+        break;
+      }
       case 'leaderboard':
         this.send(client, this.leaderboard.messageFor(p));
         break;
@@ -1343,6 +1351,7 @@ export class Net {
       releaseIdleCities: settings.releaseIdleCities,
       ...(DISASTER_TRIGGER ? { testDisasters: true } : {}),
       ...(config.routeCheck ? { routeCheck: true } : {}),
+      bodiesSeen: p.bodiesSeen ?? [],
     };
   }
 
@@ -1787,6 +1796,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
+    case 'bodiesSeen':
+      return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':
       return isInt(m.kind) ? { t: 'testDisaster', kind: m.kind, ...(isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : {}) } : null;
     case 'ping':
