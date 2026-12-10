@@ -1,6 +1,6 @@
 // The route check (ROUTE_CHECK): a zone needs a road or rail tile touching it, and within ROUTE_BUDGET road tiles
-// (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs (shops, industry, the one-per-city
-// buildings such as the city hall and the observatory), jobs need homes.
+// (rail counts a quarter) a zone of the kind it needs beside the road: homes need jobs (shops, industry, almost any
+// other building), jobs need homes.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ROUTE_BUDGET, CHUNK, SCIENCE_MILESTONE } from '@globalcity/shared';
 import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
@@ -59,9 +59,10 @@ describe('route check', () => {
   });
 
   it('homes with a route grow; homes without one stay empty', { timeout: 120_000 }, async () => {
-    // coal plants beside the homes on row 8 (route) and on row 14 (no route)
+    // coal plants beside the homes on row 8 (route) and on row 14 (no route; the plant clear of the road on row 16, as
+    // a power plant has jobs)
     expect((await A.build('coal', X + 5, Y + 7)).ok).toBe(true);
-    expect((await A.build('coal', X + 5, Y + 13)).ok).toBe(true);
+    expect((await A.build('coal', X + 5, Y + 12)).ok).toBe(true);
     const pop = async (y: number) => (await A.query(X + 2, Y + y)).zonePop ?? 0;
     for (let k = 0; k < 60 && (await pop(8)) === 0; k++) await A.waitTicks(0);
     expect(await pop(8), 'homes with a route to jobs grow').toBeGreaterThan(0);
