@@ -35,6 +35,9 @@ uniform float uAlpha;    // all of it, faded in or out
 uniform float uHasTex;
 uniform sampler2D uDay, uLights, uClouds;
 uniform float uCloudsOn;
+// the part on the screen in the flat map's own detail (its region images at its level), and where it is (uv: u0 v0 u1 v1)
+uniform sampler2D uDetail, uDetailLights;
+uniform vec4 uDetailRect;
 out vec4 outColor;
 const float PI = 3.14159265359;
 
@@ -125,13 +128,17 @@ void main() {
     } else if (uMode == 1) {
       // a game world, in the flat map's own colours (night.ts, renderer.ts): the night shade towards dark blue at
       // 60%, city lights at 80% where it's dark, then the clouds, shaded by the night themselves
-      col = uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
+      // (both read, then one picked: their detail worked out the same for every pixel)
+      vec2 du = (uv - uDetailRect.xy) / max(uDetailRect.zw - uDetailRect.xy, vec2(1e-9));
+      bool inDetail = uDetailRect.z > uDetailRect.x && all(greaterThanEqual(du, vec2(0.0))) && all(lessThanEqual(du, vec2(1.0)));
+      vec4 dd = sampleMap(uDetail, du), dl = sampleMap(uDetailLights, du);
+      col = inDetail ? dd.rgb : uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
       float elev = degrees(asin(clamp(dot(normalize(pt), uSun), -1.0, 1.0)));
       float t = clamp((2.0 - elev) / 12.0, 0.0, 1.0);
       float night = t * t * (3.0 - 2.0 * t);
       vec3 nightRGB = vec3(6.0, 10.0, 34.0) / 255.0;
       col = mix(col, nightRGB, night * 0.6);
-      vec4 lights = sampleMap(uLights, uv);
+      vec4 lights = inDetail ? dl : sampleMap(uLights, uv);
       col = mix(col, lights.rgb, min(1.0, night * 2.5) * lights.a * 0.8);
       if (uCloudsOn > 0.5) {
         vec4 cl = sampleMap(uClouds, uv);
@@ -194,6 +201,9 @@ const UNIFORMS = [
   'uLights',
   'uClouds',
   'uCloudsOn',
+  'uDetail',
+  'uDetailLights',
+  'uDetailRect',
 ] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -202,6 +212,8 @@ export interface BodyTextures {
   lights?: WebGLTexture | null;
   clouds?: WebGLTexture | null;
   cloudsOn?: boolean;
+  /** the part on the screen in more detail: its day and lights, and where it is (uv: u0, v0, u1, v1) */
+  detail?: { day: WebGLTexture; lights: WebGLTexture; rect: [number, number, number, number] } | null;
 }
 
 /** One body to draw, as the view has placed it (globe.ts). */
@@ -269,6 +281,8 @@ export class SpaceGL {
     gl.uniform1i(uni.uDay, 0);
     gl.uniform1i(uni.uLights, 1);
     gl.uniform1i(uni.uClouds, 2);
+    gl.uniform1i(uni.uDetail, 3);
+    gl.uniform1i(uni.uDetailLights, 4);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -353,6 +367,10 @@ export class SpaceGL {
       bind(0, b.tex?.day);
       bind(1, b.tex?.lights);
       bind(2, b.tex?.clouds);
+      const det = b.tex?.detail;
+      bind(3, det?.day);
+      bind(4, det?.lights);
+      gl.uniform4f(u.uDetailRect, det?.rect[0] ?? 0, det?.rect[1] ?? 0, det?.rect[2] ?? 0, det?.rect[3] ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     return true;

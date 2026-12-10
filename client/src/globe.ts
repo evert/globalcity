@@ -60,8 +60,12 @@ import { hasSeen, see } from './bodiesseen.ts';
 const PAGE_BODY: BodyId = PAGE_WORLD;
 /** Globe radius as a share of the smaller screen side when it opens (and when one flies to a body). */
 const START_RADIUS = 0.42;
-/** Zoomed in past this radius (in screen sides), this world hands over to the flat map. */
+/** Zoomed in past this radius (in screen sides, as the flat map would draw it), this world hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
+/** Space closed to us (GlobeHost.spaceLocked): zooming out stops at this radius, in screen sides. */
+const LOCKED_RADIUS = 0.3;
+/** A zoom glides to where it is going with this time constant (ms). */
+const GLIDE_MS = 70;
 /** As far out as the camera goes from what it looks at: past Neptune, the whole solar system small in the middle. */
 const MAX_DIST_KM = 150 * AU_KM;
 /** As close as the camera comes to another body's ground (its radius times this, above it). */
@@ -196,10 +200,12 @@ const periodText = (days: number): string =>
 const nameIn = (id: BodyId): string => (id === 'earth' || id === 'moon' || id === 'sun' ? `the ${BODY[id].name}` : BODY[id].name);
 
 export interface GlobeHost {
-  /** hand over to the flat map with the camera at this tile and zoom */
-  showFlat(tx: number, ty: number, zoom: number): void;
+  /** hand over to the flat map with the camera at this tile and zoom (`glideTo`: zooming on in to there) */
+  showFlat(tx: number, ty: number, zoom: number, glideTo?: number): void;
   /** is the flat map closed to us (the Moon's, before our lander gets there)? asked as we'd hand over (it says why) */
   flatLocked?(): boolean;
+  /** is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (it says why) */
+  spaceLocked?(tell: boolean): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the worlds the server has (only those can be gone to from the sky) */
@@ -370,12 +376,12 @@ export class GlobeView {
     this.focus = { kind: 'body', id: PAGE_BODY };
     this.fly = null;
     this.lon = (tx / WORLD_W) * 2 * Math.PI - Math.PI;
-    this.lat = Math.max(-1.2, Math.min(1.2, (0.5 - ty / WORLD_H) * Math.PI));
+    this.lat = Math.max(-1.45, Math.min(1.45, (0.5 - ty / WORLD_H) * Math.PI));
     const { w, h } = this.host.cssSize();
-    const side = Math.min(w, h);
-    // (a little short of the hand-over, so the next zoom in goes back to the flat map, not this one)
-    const radius = zoom === undefined ? side * START_RADIUS : Math.min((zoom * WORLD_W * TILE_PX) / (2 * Math.PI), side * HANDOVER_RADIUS * 0.95);
-    this.dist = this.distForRadius(radius, BODY[PAGE_BODY].r);
+    this.distTo = null;
+    // as the flat map was: its middle there, at its scale (the zoom glides on from there)
+    this.dist =
+      zoom === undefined ? this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_BODY].r) : this.distForZoom(Math.min(zoom, this.handoverZoom()));
     this.shown = true;
     this.canvas.style.display = 'block';
     this.marks.style.display = 'block';
@@ -428,6 +434,27 @@ export class GlobeView {
     const n = dist / R;
     return n <= 1 ? Infinity : this.focal(this.host.cssSize().h) / Math.sqrt(n * n - 1);
   }
+  /** The flat map's zoom with the scale of this world's middle seen from `dist` km from its centre (the middle of the
+   *  view, straight below the camera). Away from the equator the ball is narrower than the flat map, east to west,
+   *  by cos(latitude): the scale between its two, so that neither jumps much at the hand-over. */
+  private zoomAt(dist: number): number {
+    const R = BODY[PAGE_BODY].r;
+    return (this.squeeze() * this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-6, dist - R));
+  }
+  /** ...and the distance for a zoom. */
+  private distForZoom(zoom: number): number {
+    const R = BODY[PAGE_BODY].r;
+    return R + (this.squeeze() * this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-9, zoom));
+  }
+  private squeeze(): number {
+    return Math.sqrt(Math.max(0.2, Math.cos(this.lat)));
+  }
+  /** The middle of the view on this world (the point below the camera), tiles. */
+  private middleTile(): { tx: number; ty: number } {
+    const u = (((this.lon / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
+    return { tx: u * WORLD_W, ty: (0.5 - this.lat / Math.PI) * WORLD_H };
+  }
+
   /** The radius (CSS px) this world shows at now, when the camera turns round it (else as it is drawn, or 0). */
   private pageRadius(): number {
     if (this.focus.kind === 'body' && this.focus.id === PAGE_BODY && !this.fly) return this.radiusAt(this.dist, BODY[PAGE_BODY].r);
@@ -500,7 +527,10 @@ export class GlobeView {
 
   /** Look at something else: fly there (from wherever the camera is now). */
   private setFocus(f: Focus): void {
+    // (beyond this world, and its rockets on their way out: with an observatory)
+    if (!(f.kind === 'body' && f.id === PAGE_BODY) && this.host.spaceLocked?.(true)) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
+    this.distTo = null;
     this.focus = f;
     this.spinning = false;
     const { w, h } = this.host.cssSize();
@@ -608,6 +638,7 @@ export class GlobeView {
     }
     const now = sunNow();
     this.sys = solarSystem(now);
+    if (this.stepGlide(performance.now())) return;
     if (!this.placeCamera(cssW, cssH, now)) return;
     const list = this.placeBodies(cssW, cssH, dpr, now);
     this.space.draw(list, W, H, dpr, this.cam.f);
@@ -629,7 +660,7 @@ export class GlobeView {
       this.lon -= (Math.min(100, t - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
       this.spinAt = t;
     }
-    if (this.spinning || this.fly) this.invalidate();
+    if (this.spinning || this.fly || this.distTo !== null) this.invalidate();
   }
 
   /** Every body placed for this frame (this.placed) and what the GPU draws of them, back to front. */
@@ -719,6 +750,7 @@ export class GlobeView {
         d = { ...common, mode, tex, box: [p.x - R, p.y - R, p.x + R, p.y + R], disc: { x: p.x, y: p.y, r: p.r, axes: [...e1, ...e2, ...kk] } };
       } else {
         d = { ...common, mode, tex, box: this.coneBox(p.v, p.dist, def.r * ext, w, h), o: p.v.map((x) => -x / def.r) };
+        if (def.id === PAGE_BODY) this.nearFlat(d, w, h, dpr);
       }
       p.shown = true;
       out.push({ dist: p.dist, d });
@@ -726,6 +758,20 @@ export class GlobeView {
     out.sort((a, b) => b.dist - a.dist);
     this.placed = placed.filter((p) => p.shown).sort((a, b) => a.dist - b.dist);
     return out.map((o) => o.d);
+  }
+
+  /** This world close by: the screen's part of it in the flat map's detail, where the whole map is too coarse for
+   *  the scale (as the flat map had it, at the hand-over). */
+  private nearFlat(d: DrawBody, w: number, h: number, dpr: number): void {
+    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_BODY) || this.fly) return;
+    if (!this.maps || !d.tex || !PAGE_WORLD) return;
+    const c = this.middleTile();
+    const tpx = TILE_PX * this.zoomAt(this.dist); // CSS px per tile at the middle
+    // what is on the screen (tiles): wider across away from the equator, and more again towards the ball's edge
+    const hw = ((w / 2) * 1.6) / Math.max(0.2, Math.cos(this.lat)) / tpx,
+      hh = ((h / 2) * 1.6) / tpx;
+    const detail = this.maps.worldDetail(PAGE_WORLD, [c.tx - hw, c.ty - hh, c.tx + hw, c.ty + hh], tpx * dpr);
+    if (detail) d.tex = { ...d.tex, detail };
   }
 
   /** The screen rectangle (CSS px) round a ball of radius `R` km whose centre is at view position `v`, `dist` away:
@@ -1523,36 +1569,74 @@ export class GlobeView {
   }
   /** Flat-map zoom with the same scale as this world's middle in the view (tiles per CSS px at the equator). */
   private flatZoom(): number {
+    if (this.focus.kind === 'body' && this.focus.id === PAGE_BODY && !this.fly) return this.zoomAt(this.dist);
     return (this.pageRadius() * 2 * Math.PI) / WORLD_W / TILE_PX;
   }
 
-  private zoomBy(f: number): void {
-    const { w, h } = this.host.cssSize();
-    const side = Math.min(w, h);
+  /** Glide on to the flat map's zoom `zoom` (as a zoom step on the flat map that crossed into the globe was). */
+  glideToZoom(zoom: number): void {
+    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_BODY)) return;
+    this.distTo = this.distForZoom(zoom);
+    this.glideAt = performance.now();
+    this.invalidate();
+  }
+  /** where a zoom is gliding to (km from the focus's centre), and the last step of it */
+  private distTo: number | null = null;
+  private glideAt = 0;
+  /** A frame of the glide; true when it handed over to the flat map (nothing more to draw). */
+  private stepGlide(now: number): boolean {
+    if (this.distTo === null) return false;
+    const R = this.focus.kind === 'body' ? BODY[this.focus.id].r : 0;
+    const dt = Math.min(100, now - this.glideAt);
+    this.glideAt = now;
+    const alt = Math.max(1e-3, this.dist - R),
+      to = Math.max(1e-3, this.distTo - R);
+    const k = 1 - Math.exp(-dt / GLIDE_MS);
+    const next = Math.exp(Math.log(alt) + (Math.log(to) - Math.log(alt)) * k);
+    const heading = this.distTo;
+    if (Math.abs(Math.log(to / next)) < 0.004) {
+      this.dist = this.distTo;
+      this.distTo = null;
+    } else this.dist = R + next;
+    // zoomed into the flat map's scale: over to it, gliding on to where this was going
+    if (this.focus.kind === 'body' && this.focus.id === PAGE_BODY && !this.fly && this.zoomAt(this.dist) >= this.handoverZoom() * 0.999) {
+      if (this.host.flatLocked?.()) {
+        this.dist = this.distForZoom(this.handoverZoom()); // (as close as it comes)
+        this.distTo = null;
+        return false;
+      }
+      const c = this.middleTile();
+      const goal = this.zoomAt(heading);
+      this.distTo = null;
+      this.host.showFlat(c.tx, c.ty, this.handoverZoom(), goal > this.handoverZoom() * 1.01 ? goal : undefined);
+      return true;
+    }
+    return false;
+  }
+
+  /** Zoom by `f` (the wheel: gliding there; `now`: at once, as a pinch follows the fingers). */
+  private zoomBy(f: number, now = false): void {
+    const base = this.distTo ?? this.dist;
+    this.glideAt = performance.now();
     if (this.focus.kind === 'lander') {
-      this.dist = Math.max(5, Math.min(1e9, this.dist / f));
+      this.distTo = Math.max(5, Math.min(1e9, base / f));
+      if (now) this.dist = this.distTo;
       this.invalidate();
       return;
     }
-    // towards the ground or away from it: by the height above it, so that close by it slows down
+    // towards the ground or away from it: by the height above it, so that close by it slows down (gliding there;
+    // past the hand-over, on this world, the flat map takes over: stepGlide)
     const R = BODY[this.focus.id].r;
     const page = this.focus.id === PAGE_BODY;
-    const alt = Math.max(R * MIN_ALT * (page ? 0.01 : 1), (this.dist - R) / f);
-    this.dist = Math.min(MAX_DIST_KM, R + alt);
-    if (page && this.radiusAt(this.dist, R) > side * HANDOVER_RADIUS) {
-      if (this.host.flatLocked?.()) {
-        this.dist = this.distForRadius(side * HANDOVER_RADIUS, R); // (as close as it comes)
-        this.invalidate();
-        return;
-      }
-      this.fly = null;
-      this.placeCamera(w, h, sunNow());
-      const c = this.pick(w / 2, h / 2) ?? this.facingTile();
-      if (c) {
-        this.host.showFlat(c.tx, c.ty, this.flatZoom());
-        return;
-      }
+    const alt = Math.max(R * MIN_ALT * (page ? 0.01 : 1), (base - R) / f);
+    this.distTo = Math.min(MAX_DIST_KM, R + alt);
+    // (space closed to us: no further out than this world filling a good part of the screen)
+    if (page && f < 1) {
+      const { w, h } = this.host.cssSize();
+      const most = Math.max(this.dist, this.distForRadius(Math.min(w, h) * LOCKED_RADIUS, R));
+      if (this.distTo > most && this.host.spaceLocked?.(true)) this.distTo = most;
     }
+    if (now) this.dist = this.distTo; // (stepGlide hands over to the flat map, if it comes to that)
     this.invalidate();
   }
 
@@ -1582,7 +1666,7 @@ export class GlobeView {
         p.y = e.clientY;
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch > 0) this.zoomBy(d / pinch);
+        if (pinch > 0) this.zoomBy(d / pinch, true);
         pinch = d;
         return;
       }

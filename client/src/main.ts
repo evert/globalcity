@@ -136,6 +136,7 @@ async function boot(): Promise<void> {
   // is the globe only, with the landers on their way
   const flatLocked = (): boolean => ON_MOON && !state.moonReached();
   let lockHintAt = 0;
+  let spaceHintAt = -Infinity;
   const lockHint = (): void => {
     if (performance.now() - lockHintAt < 4000) return;
     lockHintAt = performance.now();
@@ -156,10 +157,21 @@ async function boot(): Promise<void> {
         lockHint();
         return true;
       },
-      showFlat: (tx, ty, zoom) => {
+      showFlat: (tx, ty, zoom, glideTo) => {
         globe.hide();
         ui.setGlobeShown(false);
         renderer.setCamera(tx, ty, zoom);
+        // (zooming on in: on to the flat map's next level, as its own zoom steps go)
+        if (glideTo) renderer.zoomStep(1);
+      },
+      spaceLocked: (tell) => {
+        // (another world's page: open, its plot is no city with or without an observatory)
+        if (!ON_EARTH || (state.stats?.built?.observatory ?? 0) > 0) return false;
+        if (tell && performance.now() - spaceHintAt > 4000) {
+          spaceHintAt = performance.now();
+          ui.toast('🔭 Build an observatory to see beyond the Earth', 'info');
+        }
+        return true;
       },
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       worlds: () => state.worlds,
@@ -199,9 +211,12 @@ async function boot(): Promise<void> {
       chooseView('globe');
       return true;
     };
-    renderer.onUserZoom = (zoom) => {
+    renderer.onUserZoom = (zoom, glide) => {
       if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
+      // over to the globe at the flat map's scale (it starts out as the flat map's own picture), gliding on from there
+      renderer.stopZoomGlide();
       globe.show(renderer.cam.x, renderer.cam.y, zoom);
+      if (glide) globe.glideToZoom(glide.to);
       ui.setGlobeShown(true);
     };
     ui.setGlobeShown(false);
