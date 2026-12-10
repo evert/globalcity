@@ -1,5 +1,5 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts, Manifest } from '@globalcity/shared';
+import type { ToolId, BuildOpts, Manifest, MissionKind, RocketDesign } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -66,9 +66,14 @@ export class Actions {
     return this.net.send({ t: 'moonSite', cx, cy });
   }
 
-  /** Launch to the Moon with `manifest`. */
-  launch(manifest: Manifest): boolean {
-    return this.net.send({ t: 'launch', manifest });
+  /** Launch mission `kind` on `rocket` (a lander with `manifest`). */
+  launch(kind: MissionKind, rocket: RocketDesign, manifest?: Manifest): boolean {
+    return this.net.send(kind === 'lander' ? { t: 'launch', kind, rocket, manifest } : { t: 'launch', kind, rocket });
+  }
+
+  /** Keep a rocket design in slot `slot`, or clear it (null). */
+  saveRocket(slot: number, design: RocketDesign | null): boolean {
+    return this.net.send({ t: 'saveRocket', slot, design });
   }
 
   query(x: number, y: number): boolean {

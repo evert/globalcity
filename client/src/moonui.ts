@@ -1,16 +1,22 @@
-// Moon bases (lunar.ts) in the game's own UI. On the Earth's page: the spaceport's Launch panel (pack the cargo, send
-// the lander). On the Moon's page: a toolbar like the Earth's with what has landed, a "Go to base" button, and
+// Moon bases (lunar.ts) and the spaceport's launches (missions.ts) in the game's own UI. On the Earth's page: the
+// spaceport's Launch panel (pick a mission, pack a lander, build or pick its rocket: rocketui.ts, and launch). On the Moon's page: a toolbar like the Earth's with what has landed, a "Go to base" button, and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
   arrivesAt,
   awaitingSite,
   chunkKey,
-  designPrice,
+  checkDesign,
+  flyDesign,
   presetFor,
+  LEGS,
+  MAX_DESIGNS,
+  MAX_DESIGN_NAME,
   MAX_LAUNCHES,
+  MISSIONS,
+  MISSION_KINDS,
   MODULES,
   MODULE_IDS,
-  PAYLOAD_PER_LAUNCH,
+  PRESETS,
   BASE_PAYLOAD_MAX,
   PHASE_NAMES,
   checkManifest,
@@ -20,9 +26,13 @@ import {
   moduleOfKind,
   TOOLS,
   type Manifest,
+  type MissionKind,
   type ModuleId,
+  type RocketDesign,
+  type SatelliteInfo,
   type ToolId,
 } from '@globalcity/shared';
+import { advice, missionBar, stagesEditor } from './rocketui.ts';
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
@@ -57,12 +67,19 @@ const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)}
 /** a module's picture, small */
 const thumb = (id: ModuleId): HTMLImageElement => el('img', { class: 'mb-thumb', src: `/assets/buildings/moon_${id}.png`, alt: '' });
 
-/** The Earth's page: the spaceport's Launch panel. */
+/** The Earth's page: the spaceport's Launch panel. Pick a mission, pack a lander, build (or pick) the rocket, launch. */
 export class LaunchPanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
+  /** the mission picked */
+  private kind: MissionKind = 'lander';
   /** the cargo of the next lander */
   private pack: Manifest = {};
+  /** the rocket as built here, and where it came from (a preset's id, a saved slot, or changed since) */
+  private design: RocketDesign = structuredClone(presetFor('lander', 0)!.design);
+  private from: string = `preset:${presetFor('lander', 0)!.id}`;
+  /** a rocket that falls short: the first click on Launch asks again */
+  private armed = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -73,7 +90,7 @@ export class LaunchPanel {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.panels.close(this.root);
     this.body = el('div', { class: 'mb-body' });
-    this.root = el('div', { id: 'launchPanel', class: 'panel card hidden' }, close, el('h2', { text: '🚀 Launch to the Moon' }), this.body);
+    this.root = el('div', { id: 'launchPanel', class: 'panel card hidden' }, close, el('h2', { text: '🚀 Spaceport' }), this.body);
     this.panels.register(this.root);
     state.on('moon', () => this.render());
   }
@@ -86,13 +103,24 @@ export class LaunchPanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else if (this.state.myMoonBase?.inFlight) this.render();
+        } else if (this.state.myMoonBase?.inFlight || this.mySatellites().some((s) => !s.working)) this.render();
       }, 1000);
     }
   }
 
   private now(): number {
     return Date.now() + this.state.serverOffset;
+  }
+  private me(): string | undefined {
+    return this.state.me?.id;
+  }
+  private mySatellites(): SatelliteInfo[] {
+    const id = this.me();
+    return id ? this.state.satellites.filter((s) => s.ownerId === id) : [];
+  }
+  /** the payload of the mission picked (t) */
+  private payloadT(): number {
+    return MISSIONS[this.kind].payloadT ?? manifestTonnes(this.pack);
   }
 
   private render(): void {
@@ -102,11 +130,11 @@ export class LaunchPanel {
     if (b === undefined) parts.push(el('p', { class: 'muted', text: 'Asking mission control…' }));
     else {
       if (b?.inFlight) parts.push(this.flight());
-      parts.push(this.site());
-      if (!b || b.launches < MAX_LAUNCHES) parts.push(...this.cargo());
-      else parts.push(el('p', { class: 'muted', text: `Your base has had all of its ${MAX_LAUNCHES} launches.` }));
+      parts.push(...this.satellitesNow());
+      parts.push(this.missions());
+      parts.push(...(this.kind === 'lander' ? this.cargo() : [this.satellitePayload()]));
+      parts.push(...this.rocket());
     }
-    parts.push(el('div', { class: 'mb-row' }, el('a', { class: 'btn', href: worldUrl('moon') }, '🌙 See the Moon')));
     this.body.replaceChildren(...parts);
   }
 
@@ -131,6 +159,62 @@ export class LaunchPanel {
     );
   }
 
+  /** My satellites: on their way, or in place. */
+  private satellitesNow(): HTMLElement[] {
+    return this.mySatellites().map((s) => {
+      const m = MISSIONS[s.kind];
+      if (s.working) return el('p', { class: 'mb-sat', text: `${m.emoji} ${m.name}: in place. ${m.does}.` });
+      const pct = Math.max(0, Math.min(100, ((this.now() - s.launchAt) / Math.max(1, s.arriveAt - s.launchAt)) * 100));
+      return el(
+        'div',
+        { class: 'mb-flight' },
+        el('strong', { text: `${m.emoji} ${m.name}: on its way` }),
+        el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+        el('div', { class: 'muted', text: `In place in ${fmtDuration(s.arriveAt - this.now())}` }),
+      );
+    });
+  }
+
+  /** The missions to pick from. */
+  private missions(): HTMLElement {
+    const grid = el('div', { class: 'mb-missions' });
+    for (const k of MISSION_KINDS) {
+      const m = MISSIONS[k];
+      const dv = m.legs.reduce((t, l) => t + LEGS[l].dv, 0);
+      const why = this.state.cantLaunchKind[k];
+      const done = k !== 'lander' && this.mySatellites().some((s) => s.kind === k && s.working);
+      const card = el(
+        'button',
+        { class: `mb-mission${k === this.kind ? ' on' : ''}`, type: 'button', 'aria-pressed': String(k === this.kind), title: `${m.where}. ${m.does}.` },
+        el('strong', { text: `${m.emoji} ${m.name}` }),
+        el('span', { class: 'muted', text: done ? 'In place ✓' : `${m.where} · ${dv.toLocaleString('en-US')} m/s` }),
+      );
+      if (why && !done) card.classList.add('closed');
+      card.onclick = () => this.pick(k);
+      grid.append(card);
+    }
+    const m = MISSIONS[this.kind];
+    return el('div', {}, el('h3', { text: 'Mission' }), grid, el('p', { class: 'muted', text: `${m.does}.` }));
+  }
+  private pick(k: MissionKind): void {
+    if (k === this.kind) return;
+    this.kind = k;
+    this.usePreset();
+    this.render();
+  }
+  /** The mission's ready-made rocket for its payload (the heaviest when none carries it). */
+  private usePreset(): void {
+    const p = presetFor(this.kind, this.payloadT()) ?? [...PRESETS].reverse().find((x) => x.kind === this.kind)!;
+    this.design = structuredClone(p.design);
+    this.from = `preset:${p.id}`;
+    this.armed = false;
+  }
+
+  private satellitePayload(): HTMLElement {
+    const m = MISSIONS[this.kind];
+    return el('div', {}, el('h3', { text: 'Payload' }), el('p', { class: 'muted', text: `The ${m.name.toLowerCase()}: ${tonnes(m.payloadT!)}` }));
+  }
+
   /** Where the lander goes. */
   private site(): HTMLElement {
     const b = this.state.myMoonBase;
@@ -140,13 +224,14 @@ export class LaunchPanel {
     return el('p', { class: 'muted', text: 'Landing site: you pick it once the lander reaches the Moon and is circling it.' });
   }
 
-  /** The cargo to pack, and the Launch button. */
+  /** The lander's cargo to pack. */
   private cargo(): HTMLElement[] {
     const b = this.state.myMoonBase ?? null;
+    if (b && b.launches >= MAX_LAUNCHES) return [el('p', { class: 'muted', text: `Your base has had all of its ${MAX_LAUNCHES} launches.` })];
     const sent = b?.sent ?? [];
     const sentT = sent.reduce((t, m) => t + manifestTonnes(m), 0);
-    const room = Math.max(0, Math.min(PAYLOAD_PER_LAUNCH, BASE_PAYLOAD_MAX - sentT)); // (a base sent more before landers carried less: none)
-    const out: HTMLElement[] = [el('h3', { text: 'Cargo' })];
+    const room = Math.max(0, BASE_PAYLOAD_MAX - sentT);
+    const out: HTMLElement[] = [this.site(), el('h3', { text: 'Cargo' })];
     for (const id of MODULE_IDS) {
       const m = MODULES[id];
       if (!m.packable) continue;
@@ -158,44 +243,129 @@ export class LaunchPanel {
       plus.disabled = already || (m.unique && n >= 1) || manifestTonnes(this.pack) + m.tonnes > room + 1e-9;
       minus.onclick = () => this.setPack(id, n - 1);
       plus.onclick = () => this.setPack(id, n + 1);
-      const row = el(
-        'div',
-        { class: `mb-pack${already ? ' sent' : ''}`, title: `${m.name}: ${m.blurb}. ${m.w}×${m.h} tiles.` },
-        thumb(id),
-        el('span', { class: 'mb-name', text: m.name }),
-        el('span', { class: 'muted', text: already ? 'sent' : tonnes(m.tonnes) }),
-        minus,
-        el('span', { class: 'mb-n', text: String(n) }),
-        plus,
+      out.push(
+        el(
+          'div',
+          { class: `mb-pack${already ? ' sent' : ''}`, title: `${m.name}: ${m.blurb}. ${m.w}×${m.h} tiles.` },
+          thumb(id),
+          el('span', { class: 'mb-name', text: m.name }),
+          el('span', { class: 'muted', text: already ? 'sent' : tonnes(m.tonnes) }),
+          minus,
+          el('span', { class: 'mb-n', text: String(n) }),
+          plus,
+        ),
       );
-      out.push(row);
     }
     const t = manifestTonnes(this.pack);
-    out.push(
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${((t / PAYLOAD_PER_LAUNCH) * 100).toFixed(1)}%` })),
-      el('div', { class: 'muted', text: `${tonnes(t)} of ${tonnes(room)}${room < PAYLOAD_PER_LAUNCH ? ' (the base is nearly full)' : ''}` }),
-    );
-    const why = this.state.cantLaunch;
-    if (why) out.push(el('p', { class: 'mb-why', text: why }));
-    const bad = checkManifest(this.pack, sent);
-    // (the ready-made rocket for the load: rockets.ts, missions.ts)
-    const preset = presetFor('lander', t);
-    const go = el('button', { class: 'btn primary', type: 'button' }, `🚀 Launch — ${money(preset ? designPrice(preset.design) : 0)}`);
-    go.disabled = !!why || !!bad;
-    go.title = why ?? bad ?? 'The lander touches down 4 days 6 hours 45 minutes after liftoff, like Apollo 11';
-    go.onclick = () => {
-      if (this.actions.launch(this.pack)) this.pack = {};
-    };
-    out.push(el('div', { class: 'mb-row' }, go));
+    out.push(el('div', { class: 'muted', text: `${tonnes(t)} packed · the base can get ${tonnes(room)} more` }));
+    out.push(el('div', { class: 'mb-row' }, el('a', { class: 'btn small', href: worldUrl('moon') }, '🌙 See the Moon')));
     return out;
   }
-
   private setPack(id: ModuleId, n: number): void {
     const next = { ...this.pack };
     if (n > 0) next[id] = n;
     else delete next[id];
     this.pack = next;
+    // (a ready-made rocket follows the load: the light lander, or the heavy one)
+    if (this.from.startsWith('preset:')) this.usePreset();
+    this.armed = false;
     this.render();
+  }
+
+  /** The rocket: which one, its stages, how it does, and Launch. */
+  private rocket(): HTMLElement[] {
+    const legs = MISSIONS[this.kind].legs;
+    const r = flyDesign(this.design, this.payloadT(), legs);
+    const out: HTMLElement[] = [el('h3', { text: 'Rocket' })];
+    // ready-made and saved designs
+    const pick = el('select', { 'aria-label': 'Rocket design' });
+    const opt = (value: string, text: string): void => {
+      pick.append(el('option', { value, text, ...(value === this.from ? { selected: '' } : {}) }));
+    };
+    for (const p of PRESETS) if (p.kind === this.kind) opt(`preset:${p.id}`, `${p.name} (ready-made, up to ${tonnes(p.payloadT)})`);
+    this.state.rockets.forEach((d, i) => d && opt(`slot:${i}`, `${d.name || `Design ${i + 1}`} (yours)`));
+    if (this.from === 'custom') opt('custom', 'Your changes');
+    pick.onchange = () => {
+      const v = pick.value;
+      if (v.startsWith('preset:')) this.design = structuredClone(PRESETS.find((p) => `preset:${p.id}` === v)!.design);
+      else if (v.startsWith('slot:')) this.design = structuredClone(this.state.rockets[Number(v.slice(5))]!);
+      this.from = v;
+      this.armed = false;
+      this.render();
+    };
+    out.push(el('div', { class: 'mb-row' }, pick));
+    out.push(
+      stagesEditor(this.design, r, legs.includes('descent'), () => {
+        this.from = 'custom';
+        this.armed = false;
+        this.render();
+      }),
+    );
+    out.push(this.saving());
+    // how it does
+    out.push(missionBar(legs, r));
+    const a = advice(r);
+    out.push(el('p', { class: a.ok ? 'mb-ok' : 'mb-why', text: a.text }));
+    out.push(
+      el('div', {
+        class: 'muted',
+        text: `${Math.round(r.massT).toLocaleString('en-US')} t at liftoff · thrust ${r.stages[0]?.twr.toFixed(2) ?? '0'} times its weight · ${money(r.price)} with the launch fee`,
+      }),
+    );
+    // launch
+    const why = this.state.cantLaunchKind[this.kind] ?? (this.kind === 'lander' ? this.state.cantLaunch : null);
+    const bad = checkDesign(this.design) ?? (this.kind === 'lander' ? checkManifest(this.pack, this.state.myMoonBase?.sent ?? []) : null);
+    if (why) out.push(el('p', { class: 'mb-why', text: why }));
+    const go = el(
+      'button',
+      { class: `btn ${this.armed ? 'danger' : 'primary'}`, type: 'button' },
+      this.armed ? `🚀 Launch anyway — ${money(r.price)}` : `🚀 Launch — ${money(r.price)}`,
+    );
+    go.disabled = !!why || !!bad || (this.state.stats?.funds ?? 0) < r.price;
+    go.title = why ?? bad ?? ((this.state.stats?.funds ?? 0) < r.price ? 'Not enough money' : `${MISSIONS[this.kind].where}`);
+    go.onclick = () => {
+      if (r.failsIn && !this.armed) {
+        // (it will fail: say so, and ask again)
+        this.armed = true;
+        this.render();
+        return;
+      }
+      if (this.actions.launch(this.kind, this.design, this.kind === 'lander' ? this.pack : undefined)) {
+        if (this.kind === 'lander') this.pack = {};
+        this.armed = false;
+      }
+    };
+    if (this.armed) out.push(el('p', { class: 'mb-why', text: `This rocket will fail: ${a.text} It is paid for all the same, and its payload lost.` }));
+    out.push(el('div', { class: 'mb-row' }, go));
+    return out;
+  }
+
+  /** Keep the design in a slot, under a name. */
+  private saving(): HTMLElement {
+    const name = el('input', {
+      type: 'text',
+      maxlength: String(MAX_DESIGN_NAME),
+      placeholder: 'Name',
+      'aria-label': 'Design name',
+      value: this.design.name ?? '',
+    });
+    const slot = el('select', { 'aria-label': 'Slot' });
+    for (let i = 0; i < MAX_DESIGNS; i++) {
+      const d = this.state.rockets[i];
+      slot.append(el('option', { value: String(i), text: d ? `Over ${d.name || `design ${i + 1}`}` : `Slot ${i + 1} (empty)` }));
+    }
+    const firstEmpty = this.state.rockets.findIndex((d) => !d);
+    slot.value = String(this.from.startsWith('slot:') ? this.from.slice(5) : firstEmpty >= 0 ? firstEmpty : 0);
+    const save = el('button', { class: 'btn small', type: 'button' }, '💾 Save design');
+    save.onclick = () => {
+      const n = Number(slot.value);
+      const d: RocketDesign = { ...structuredClone(this.design), name: name.value.trim().slice(0, MAX_DESIGN_NAME) || `Design ${n + 1}` };
+      if (checkDesign(d)) return;
+      this.design = d;
+      this.from = `slot:${n}`;
+      this.actions.saveRocket(n, d);
+    };
+    return el('div', { class: 'mb-row rk-save' }, name, slot, save);
   }
 }
 

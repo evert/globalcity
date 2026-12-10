@@ -12,7 +12,16 @@ import {
   START_YEAR,
 } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import { awaitingSite, type ScienceInfo, type MoonBaseInfo, type MissionInfo, type MyMoonBase } from '@globalcity/shared';
+import {
+  awaitingSite,
+  type ScienceInfo,
+  type MoonBaseInfo,
+  type MissionInfo,
+  type MyMoonBase,
+  type MissionKind,
+  type RocketDesign,
+  type SatelliteInfo,
+} from '@globalcity/shared';
 
 export type StateEvents = {
   me: PlayerPublic | null;
@@ -153,6 +162,12 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's own base (null: none yet; undefined: not heard), and why I can't launch now (null: I can) */
   myMoonBase: MyMoonBase | null | undefined = undefined;
   cantLaunch: string | null = null;
+  /** why I can't launch each mission now (null: I can); empty till heard */
+  cantLaunchKind: Partial<Record<MissionKind, string | null>> = {};
+  /** my rocket designs (MAX_DESIGNS slots, null: empty) */
+  rockets: (RocketDesign | null)[] = [];
+  /** every satellite, on its way or in place (missions.ts) */
+  satellites: SatelliteInfo[] = [];
   serverOffset = 0;
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
    *  (Till then the Moon's page shows only the globe.) */
@@ -166,15 +181,24 @@ export class AppState extends Emitter<StateEvents> {
     const m = this.myMoonBase?.inFlight;
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
-  setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], now: number): void {
+  setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], satellites: SatelliteInfo[], now: number): void {
     this.moonBases = bases;
     this.missions = missions;
+    this.satellites = satellites;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }
-  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, now: number): void {
+  setMyMoonBase(
+    base: MyMoonBase | null,
+    cantLaunch: string | null,
+    cantLaunchKind: Record<MissionKind, string | null>,
+    rockets: (RocketDesign | null)[],
+    now: number,
+  ): void {
     this.myMoonBase = base;
     this.cantLaunch = cantLaunch;
+    this.cantLaunchKind = cantLaunchKind;
+    this.rockets = rockets;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }
