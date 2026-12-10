@@ -177,13 +177,16 @@ export interface FlightState {
 /** Where a lander is `ms` after launch, at the real pace (scale a sped-up flight's time before asking). */
 export function flightAt(ms: number): FlightState {
   const h = Math.max(0, ms) / H;
-  if (h < FLIGHT_H.tli) return { phase: 'earth-orbit', km: 6563, kmS: 7.79, progress: 0 };
+  if (h < FLIGHT_H.tli) {
+    const f = Math.min(1, h / ASCENT_H);
+    return { phase: 'earth-orbit', km: EARTH_KM + (PARK_KM - EARTH_KM) * (1 - (1 - f) * (1 - f)), kmS: burnSpeed(h) ?? V_PARK, progress: 0 };
+  }
   if (h < FLIGHT_H.loi) {
     const [r, v] = coastAt(h);
     return { phase: 'coast', km: r, kmS: Math.abs(v), progress: (r - R0) / (GOAL - R0) };
   }
-  if (h < FLIGHT_H.descent) return { phase: 'lunar-orbit', km: MOON_KM, kmS: 1.63, progress: 1 };
-  if (h < FLIGHT_H.land) return { phase: 'descent', km: MOON_KM, kmS: (1.63 * (FLIGHT_H.land - h)) / (FLIGHT_H.land - FLIGHT_H.descent), progress: 1 };
+  if (h < FLIGHT_H.descent) return { phase: 'lunar-orbit', km: MOON_KM, kmS: burnSpeed(h) ?? V_LUNAR, progress: 1 };
+  if (h < FLIGHT_H.land) return { phase: 'descent', km: MOON_KM, kmS: burnSpeed(h) ?? 0, progress: 1 };
   return { phase: 'landed', km: MOON_KM, kmS: 0, progress: 1 };
 }
 
@@ -195,13 +198,48 @@ export const EARTH_KM = 6371,
   MOON_R_KM = 1737.4,
   MOON_DIST_KM = MOON_KM;
 const PARK_KM = 6563,
-  PARK_H = 88.2 / 60,
   TLI_E = 0.97,
   TLI_P = PARK_KM * (1 + TLI_E),
   /** the ellipse's true anomaly where it reaches the Moon's distance; its perigee (the burn) is that far behind +x */
   NU_END = Math.acos((TLI_P / MOON_KM - 1) / TLI_E),
   LUNAR_ORBIT_H = 2;
 export const LUNAR_ORBIT_KM = MOON_R_KM + 111;
+// The speeds the burns go between (km/s): each burn changes the speed steadily (a constant thrust), so the lander
+// speeds up off the pad and out of the parking orbit, and slows into lunar orbit and down to the surface.
+const ASCENT_H = 0.2,
+  BURN_H = 0.1,
+  V_PARK = Math.sqrt(GM_EARTH / PARK_KM),
+  V_TLI = COAST[0][1],
+  V_LOI = Math.abs(coastAt(FLIGHT_H.loi)[1]),
+  V_LUNAR = (2 * Math.PI * LUNAR_ORBIT_KM) / (LUNAR_ORBIT_H * 3600);
+/** km flown in `h` hours from speed v0 to v1 at a steady change over `of` hours (`h` held to 0..`of`). */
+const ramp = (v0: number, v1: number, h: number, of: number): number => {
+  const t = Math.max(0, Math.min(h, of)) * 3600;
+  return v0 * t + ((v1 - v0) * t * t) / (2 * of * 3600);
+};
+/** km along the way from the pad by hour `h` (up to trans-lunar injection). */
+const earthKm = (h: number): number =>
+  ramp(0, V_PARK, h, ASCENT_H) +
+  V_PARK * Math.max(0, Math.min(h, FLIGHT_H.tli - BURN_H) - ASCENT_H) * 3600 +
+  ramp(V_PARK, V_TLI, h - (FLIGHT_H.tli - BURN_H), BURN_H);
+/** km round the Moon since lunar orbit insertion by hour `h`. */
+const moonKm = (h: number): number => {
+  const t = h - FLIGHT_H.loi;
+  return (
+    ramp(V_LOI, V_LUNAR, t, BURN_H) +
+    V_LUNAR * Math.max(0, Math.min(h, FLIGHT_H.descent) - FLIGHT_H.loi - BURN_H) * 3600 +
+    ramp(V_LUNAR, 0, h - FLIGHT_H.descent, FLIGHT_H.land - FLIGHT_H.descent)
+  );
+};
+/** The lander's speed at hour `h` in the burns (km/s), or null between them. */
+function burnSpeed(h: number): number | null {
+  const lerp = (v0: number, v1: number, f: number): number => v0 + (v1 - v0) * Math.max(0, Math.min(1, f));
+  if (h < ASCENT_H) return lerp(0, V_PARK, h / ASCENT_H);
+  if (h >= FLIGHT_H.tli - BURN_H && h < FLIGHT_H.tli) return lerp(V_PARK, V_TLI, (h - FLIGHT_H.tli + BURN_H) / BURN_H);
+  if (h >= FLIGHT_H.loi && h < FLIGHT_H.loi + BURN_H) return lerp(V_LOI, V_LUNAR, (h - FLIGHT_H.loi) / BURN_H);
+  if (h >= FLIGHT_H.descent && h < FLIGHT_H.land) return lerp(V_LUNAR, 0, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
+  return null;
+}
 /** The Moon's mean motion round the Earth, radians per ms (a sidereal month). */
 export const MOON_RAD_PER_MS = (2 * Math.PI) / (27.321661 * 86_400_000);
 /** A point on the transfer ellipse `r` km from the Earth (on the way out). */
@@ -209,11 +247,55 @@ function onTransfer(r: number): { x: number; y: number } {
   const a = -NU_END + Math.acos(Math.max(-1, Math.min(1, (TLI_P / r - 1) / TLI_E)));
   return { x: r * Math.cos(a), y: r * Math.sin(a) };
 }
-/** The coast table's distance at lunar orbit insertion. */
-const COAST_END_R = coastAt(FLIGHT_H.loi)[0];
 /** Where the coast ends (lunar orbit insertion), and from there the angle round the Moon its orbit starts at. */
 const COAST_END = onTransfer(GOAL),
-  ORBIT_START = Math.atan2(COAST_END.y, COAST_END.x - MOON_KM);
+  ORBIT_START = Math.atan2(COAST_END.y, COAST_END.x - MOON_KM),
+  COAST_END_KM = Math.hypot(COAST_END.y, COAST_END.x - MOON_KM);
+
+/** km flown along the coast by hour `h`: the table's speeds, changing steadily over each step. */
+const COAST_KM: readonly number[] = (() => {
+  const out = [0];
+  for (let i = 1; i < COAST.length; i++) out.push(out[i - 1] + ((Math.abs(COAST[i - 1][1]) + Math.abs(COAST[i][1])) / 2) * 600);
+  return out;
+})();
+function coastKm(h: number): number {
+  const f = Math.max(0, ((h - FLIGHT_H.tli) * 3600) / 600),
+    i = Math.min(COAST.length - 1, Math.floor(f));
+  if (i >= COAST.length - 1) return COAST_KM[i] + Math.abs(COAST[i][1]) * (f - i) * 600; // (the table's last step, to the burn)
+  return COAST_KM[i] + ramp(Math.abs(COAST[i][1]), Math.abs(COAST[i + 1][1]), (f - i) / 6, 1 / 6);
+}
+/** The ellipse from its perigee to the coast's end: [km along it, true anomaly], for going a distance along it. */
+const ARC: readonly (readonly [number, number])[] = (() => {
+  const nuEnd = Math.acos(Math.max(-1, Math.min(1, (TLI_P / GOAL - 1) / TLI_E))),
+    n = 4000,
+    out: [number, number][] = [[0, 0]];
+  const at = (nu: number): [number, number] => {
+    const r = TLI_P / (1 + TLI_E * Math.cos(nu));
+    return [r * Math.cos(nu), r * Math.sin(nu)];
+  };
+  let [px, py] = at(0);
+  for (let i = 1; i <= n; i++) {
+    const nu = (nuEnd * i) / n,
+      [x, y] = at(nu);
+    out.push([out[i - 1][0] + Math.hypot(x - px, y - py), nu]);
+    [px, py] = [x, y];
+  }
+  return out;
+})();
+/** The point `km` along the ellipse from its perigee. */
+function onArc(km: number): { x: number; y: number } {
+  let lo = 0,
+    hi = ARC.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (ARC[mid][0] <= km) lo = mid;
+    else hi = mid;
+  }
+  const t = Math.max(0, Math.min(1, (km - ARC[lo][0]) / Math.max(1e-9, ARC[hi][0] - ARC[lo][0]))),
+    nu = ARC[lo][1] + (ARC[hi][1] - ARC[lo][1]) * t,
+    r = TLI_P / (1 + TLI_E * Math.cos(nu));
+  return { x: r * Math.cos(nu - NU_END), y: r * Math.sin(nu - NU_END) };
+}
 
 /**
  * Where a lander is at flight hour `h` (at the real pace), in the plane of the flight (km). `moonAngle`: where the
@@ -221,20 +303,24 @@ const COAST_END = onTransfer(GOAL),
  */
 export function flightPoint(h: number, moonAngle = 0): { x: number; y: number } {
   if (h < FLIGHT_H.tli) {
-    const a = -NU_END - (2 * Math.PI * (FLIGHT_H.tli - h)) / PARK_H;
-    return { x: PARK_KM * Math.cos(a), y: PARK_KM * Math.sin(a) };
+    // up from the pad (rising quickest at first), round the parking orbit, the burn at its perigee
+    const f = Math.min(1, h / ASCENT_H),
+      r = EARTH_KM + (PARK_KM - EARTH_KM) * (1 - (1 - f) * (1 - f));
+    const a = -NU_END - (earthKm(FLIGHT_H.tli) - earthKm(h)) / PARK_KM;
+    return { x: r * Math.cos(a), y: r * Math.sin(a) };
   }
   if (h < FLIGHT_H.loi) {
-    // the coast's distance, stretched to run from the parking orbit to the coast's end (its table starts a little
-    // higher and stops a little short; near the burn a few km are degrees round the ellipse)
-    const f = (coastAt(h)[0] - R0) / (COAST_END_R - R0);
-    return onTransfer(PARK_KM + (GOAL - PARK_KM) * Math.max(0, Math.min(1, f)));
+    // along the ellipse at the coast's speeds: fast past the perigee, slower and slower, then the Moon's pull
+    return onArc((coastKm(h) / coastKm(FLIGHT_H.loi)) * ARC[ARC.length - 1][0]);
   }
+  // (the insertion burn brings it down from where the coast ends to the orbit's height)
   const r =
-    h < FLIGHT_H.descent
-      ? LUNAR_ORBIT_KM
-      : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
-  const a = ORBIT_START + (2 * Math.PI * (Math.min(h, FLIGHT_H.land) - FLIGHT_H.loi)) / LUNAR_ORBIT_H;
+    h < FLIGHT_H.loi + BURN_H
+      ? COAST_END_KM + (LUNAR_ORBIT_KM - COAST_END_KM) * Math.max(0, (h - FLIGHT_H.loi) / BURN_H)
+      : h < FLIGHT_H.descent
+        ? LUNAR_ORBIT_KM
+        : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
+  const a = ORBIT_START + moonKm(h) / LUNAR_ORBIT_KM;
   return { x: MOON_KM * Math.cos(moonAngle) + r * Math.cos(a), y: MOON_KM * Math.sin(moonAngle) + r * Math.sin(a) };
 }
 
@@ -253,9 +339,7 @@ export const PARKING_ORBIT_KM = PARK_KM;
 /** Is the engine burning at flight hour `h`: the climb to orbit, trans-lunar injection (about 6 minutes), lunar orbit
  *  insertion, the descent. */
 export function engineBurning(h: number): boolean {
-  return (
-    h < 0.2 || (h > FLIGHT_H.tli - 0.1 && h < FLIGHT_H.tli) || (h >= FLIGHT_H.loi && h < FLIGHT_H.loi + 0.1) || (h >= FLIGHT_H.descent && h < FLIGHT_H.land)
-  );
+  return burnSpeed(h) !== null;
 }
 
 /** A lander with no plot to land on yet (its base's first) stays in lunar orbit from its descent's time on, till its
