@@ -506,6 +506,9 @@ export class Renderer extends Emitter<RendererEvents> {
     this.setCamera(this.cam.x - dxCss / tp, this.cam.y - dyCss / tp, this.cam.zoom);
   }
 
+  /** The player zoomed (the wheel, a pinch, the keys; not a fly or a link), to this zoom. */
+  onUserZoom: ((zoom: number) => void) | null = null;
+
   /** Change zoom keeping the world point under (cssX, cssY) fixed. */
   zoomAround(cssX: number, cssY: number, zoom: number): void {
     this.fly = null;
@@ -515,6 +518,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const x = before.x - (cssX - this.cssW / 2) / tp;
     const y = before.y - (cssY - this.cssH / 2) / tp;
     this.setCamera(x, y, zoom);
+    this.onUserZoom?.(zoom);
   }
 
   zoomStep(dir: 1 | -1, cssX = this.cssW / 2, cssY = this.cssH / 2): void {
