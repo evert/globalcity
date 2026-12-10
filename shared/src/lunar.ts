@@ -1,4 +1,4 @@
-// Lunar missions: the spaceport's reward. Once the world has researched Moon missions (science.ts), a city with a
+// Lunar missions: the spaceport's reward. Once the world has researched Space missions (science.ts), a city with a
 // powered spaceport can launch to the Moon: the first lander reaches lunar orbit and lands on the free plot its mayor
 // picks there, up to two resupply launches follow, one in flight at a time. Each lander carries what its mayor packed,
 // up to PAYLOAD_PER_LAUNCH tonnes; a base gets BASE_PAYLOAD_MAX in all, as many of most modules as fit, but one control
@@ -17,8 +17,8 @@ export const PAYLOAD_PER_LAUNCH = 60;
 export const BASE_PAYLOAD_MAX = 180;
 /** Launches a base gets (the first and the resupplies). */
 export const MAX_LAUNCHES = 3;
-/** The research that allows launches (science.ts). */
-export const MOON_TECH = 'moonmissions';
+/** The research that allows launches (science.ts): the one that brings the spaceport. */
+export const MOON_TECH = 'spaceflight';
 
 export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'dish' | 'garage' | 'pad' | 'solar';
 export interface ModuleDef {

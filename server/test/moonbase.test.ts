@@ -1,4 +1,4 @@
-// Moon bases (lunar.ts, moonbases.ts): once the world has researched Moon missions, a city with a powered spaceport
+// Moon bases (lunar.ts, moonbases.ts): once the world has researched Space missions, a city with a powered spaceport
 // launches a lander; it reaches lunar orbit (here a hundred thousand times faster than Apollo 11) and waits there till
 // its mayor picks a plot on the Moon's page, where it touches down, and what it carried is placed on the plot by hand. The core base wins the Moon base
 // milestone, which unlocks the Moon rock museum on the Earth.
@@ -44,7 +44,7 @@ describe('a Moon base', () => {
   });
 
   it('needs the research first', async () => {
-    expect((await mine(a)).cantLaunch).toMatch(/researched moon missions/);
+    expect((await mine(a)).cantLaunch).toMatch(/researched space missions/);
     a.sendRaw({ t: 'devScience', amount: TECHS.find((t) => t.id === MOON_TECH)!.cost });
     await until(async () => (await mine(a)).cantLaunch === null, 'ready to launch');
   });
