@@ -6,6 +6,10 @@ import { versioned } from './assets.ts';
 
 /** The images key of the spaceports' rocket sprite (rockets.ts). */
 export const ROCKET_IMAGE = 'rocket';
+/** The images key of the offshore wind farms' turning rotor: OFFSHORE_ROTOR_FRAMES 64 px frames side by side, drawn
+ *  over the farm's 4x4 tiles (whose art has no blades; art/prototype/utilities/offshore_wind.py). */
+export const OFFSHORE_ROTOR = 'offshore-rotor';
+export const OFFSHORE_ROTOR_FRAMES = 4;
 
 export class CustomLayer {
   readonly images = new Map<string, HTMLImageElement>();
@@ -27,6 +31,10 @@ export class CustomLayer {
     rocket.onload = () => this.onChange();
     rocket.src = versioned('/assets/buildings/rocket.png');
     this.images.set(ROCKET_IMAGE, rocket);
+    const rotor = new Image();
+    rotor.onload = () => this.onChange();
+    rotor.src = versioned('/assets/buildings/offshore-rotor.png');
+    this.images.set(OFFSHORE_ROTOR, rotor);
   }
   set(list: CustomBuilding[]): void {
     this.byKey.clear();
