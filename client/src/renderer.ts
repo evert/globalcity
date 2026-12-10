@@ -13,6 +13,7 @@ import {
   PWRBIT,
   ANIMBIT,
   LIGHTNINGBOLT,
+  OFFSHORE,
   FIRE,
   LASTFIRE,
   TOOLS,
@@ -67,7 +68,7 @@ import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts
 import type { SpriteEngine } from './sprites.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { OverlayLayer } from './overlays.ts';
-import { CustomLayer, ROCKET_IMAGE } from './custom.ts';
+import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE } from './custom.ts';
 import { drawRocket, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
@@ -133,6 +134,8 @@ interface ChunkCanvas {
   lastUse: number;
   anim: Set<number>;
   frame: Map<number, number>;
+  /** tile indices of the offshore wind farms' centre tiles (OFFSHORE) here: their rotors are drawn turning on top */
+  rotors: Set<number>;
   res: number;
   /** look -> tiles drawn with a stand-in while that look's sheet is on its way (skins.ts): drawn again when it comes */
   waiting: Map<number, number[]> | null;
@@ -263,6 +266,8 @@ export class Renderer extends Emitter<RendererEvents> {
   /** tile animation: steps taken so far, chunk canvases with animated tiles blitted in the last frame, pending timer */
   animStep = 0;
   private visibleAnim: ChunkCanvas[] = [];
+  /** the chunks drawn this frame with offshore wind farms in them */
+  private visibleRotors: ChunkCanvas[] = [];
   private animTimer: ReturnType<typeof setTimeout> | null = null;
   /** cosmetic sprites (trains, ship, plane, helicopter) drawn over the tiles in tile mode; null = none */
   sprites: SpriteEngine | null = null;
@@ -850,6 +855,7 @@ export class Renderer extends Emitter<RendererEvents> {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.processDirty();
     this.visibleAnim.length = 0;
+    this.visibleRotors.length = 0;
     this.drawnClaims.clear();
     if (this.isTileMode()) {
       this.ovCache = null;
@@ -1150,6 +1156,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (cc) {
         cc.lastUse = this.frame;
         if (cc.anim.size) this.visibleAnim.push(cc);
+        if (cc.rotors.size) this.visibleRotors.push(cc);
         g.drawImage(cc.canvas, 0, 0, cc.canvas.width, cc.canvas.height, x0, y0, x1 - x0, y1 - y0);
       } else {
         g.fillStyle = this.getChecker(g) ?? '#0c1018';
@@ -1203,6 +1210,26 @@ export class Renderer extends Emitter<RendererEvents> {
         ) {
           const t = this.tilePx() * this.dpr;
           drawTile(g, this.sheet, LIGHTNINGBOLT, this.dx(b.x + 1), this.dy(b.y + 1), t, t);
+        }
+      }
+    }
+    // offshore wind farms' rotors, turning with the wind like the land turbines' (over their tiles, drawn without blades)
+    const rotor = this.visibleRotors.length ? this.customs.ready(OFFSHORE_ROTOR) : null;
+    if (rotor) {
+      const fw = rotor.naturalWidth / OFFSHORE_ROTOR_FRAMES,
+        fastest = CUSTOM_BUILDINGS.windturbine.frameMs!;
+      for (const cc of this.visibleRotors) {
+        const { cx, cy } = parseChunkKey(cc.key);
+        for (const idx of cc.rotors) {
+          const x = cx * CHUNK + (idx % CHUNK) - 1,
+            y = cy * CHUNK + Math.floor(idx / CHUNK) - 1;
+          const ms = this.turbineFrameMs(x + 1, y + 1, fastest, true);
+          const phase = (x * 7 + y * 13) % OFFSHORE_ROTOR_FRAMES;
+          const f = (ms ? Math.floor(Date.now() / ms) + phase : phase) % OFFSHORE_ROTOR_FRAMES;
+          const x0 = this.dx(x),
+            y0 = this.dy(y);
+          g.drawImage(rotor, f * fw, 0, fw, rotor.naturalHeight, x0, y0, this.dx(x + 4) - x0, this.dy(y + 4) - y0);
+          if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         }
       }
     }
@@ -1920,6 +1947,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const { cx, cy } = parseChunkKey(cc.key);
     const ra = cc.ring[idx] ? roundaboutTile(this.mapGet, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK)) : null;
     this.drawFrame(cc, v, idx, ra ?? v & LOMASK, own);
+    if ((v & LOMASK) === OFFSHORE) cc.rotors.add(idx);
+    else cc.rotors.delete(idx);
     if (ra === null && isAnimatedTile(v)) {
       cc.anim.add(idx);
       cc.frame.set(idx, v & LOMASK);
@@ -1942,6 +1971,7 @@ export class Renderer extends Emitter<RendererEvents> {
       lastUse: this.frame,
       anim: new Set(),
       frame: new Map(),
+      rotors: new Set(),
       res,
       waiting: null,
       snow: null,
@@ -2053,10 +2083,10 @@ export class Renderer extends Emitter<RendererEvents> {
   /** How fast a wind turbine at (x, y) turns: ms a frame, faster in more wind (`fastest` at full output), or 0 standing
    *  still when it is too calm to make power (windShare, the wind the server reads there); before the weather is in,
    *  as fast as ever. */
-  private turbineFrameMs(x: number, y: number, fastest: number): number {
+  private turbineFrameMs(x: number, y: number, fastest: number, offshore = false): number {
     const wind = this.weather.windAt(x, y);
     if (wind === null) return fastest;
-    const share = windShare(wind, false);
+    const share = windShare(wind, offshore);
     return share > 0 ? Math.round(Math.min(fastest * 6, (fastest * 0.6) / share)) : 0;
   }
 

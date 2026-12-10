@@ -30,9 +30,10 @@ ART_KINDS = 1552  # shared/src/tiles.ts: the sheet holds this many kinds (Microp
 # 64..206 (art/prototype/roads/bikeroads.py writes them 16 a row, tile k = kind base + k)
 BIKE_SETS = [(1056, 'art/prototype/roads/bike_green.png'), (1200, 'art/prototype/roads/bike_orange.png'),
              (1344, 'art/prototype/roads/bike_blue.png')]
-# OFFSHOREBASE (1001, 4x4) is added when art/prototype/utilities/offshore_wind.png exists.
-if os.path.exists(os.path.join(ROOT, 'art/prototype/utilities/offshore_wind.png')):
-    ADDITIONS.append((1001, 4, 'art/prototype/utilities/offshore_wind.png'))
+# OFFSHOREBASE (1001, 4x4) is added when art/prototype/utilities/offshore_wind_base.png exists (no blades: the game turns them,
+# client/public/assets/buildings/offshore-rotor.png)
+if os.path.exists(os.path.join(ROOT, 'art/prototype/utilities/offshore_wind_base.png')):
+    ADDITIONS.append((1001, 4, 'art/prototype/utilities/offshore_wind_base.png'))
 orig = Image.open(ORIG).convert('RGB')
 count = max([960] + [b + s * s for b, s, _ in ADDITIONS])
 rows = (max(count, ART_KINDS) + COLS - 1) // COLS

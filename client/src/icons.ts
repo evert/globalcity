@@ -4,7 +4,7 @@
 import { CUSTOM_BUILDINGS, DIRT, TOOLS, type ToolId } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
 import { drawTile } from './assets.ts';
-import type { CustomLayer } from './custom.ts';
+import { OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, type CustomLayer } from './custom.ts';
 
 /** Zones show their letter tile; a whole empty zone is mostly bare ground. */
 const LETTER_ICON: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
@@ -38,7 +38,8 @@ export class ToolIcons {
   /** Size `c` to `css` CSS px at the current pixel density and draw tool `id` into it. */
   paint(c: HTMLCanvasElement, id: ToolId, css: number, opts: IconOpts = {}): void {
     const t = TOOLS[id];
-    const img = t.custom ? this.customs.images.get(t.custom) : undefined;
+    // (the offshore farm's blades are an image of their own, see artFor)
+    const img = t.custom ? this.customs.images.get(t.custom) : id === 'offshore' ? this.customs.images.get(OFFSHORE_ROTOR) : undefined;
     if (img && !(img.complete && img.naturalWidth)) img.addEventListener('load', () => this.paint(c, id, css, opts), { once: true });
     const art = this.artFor(id);
     const box = Math.round(css * iconDpr());
@@ -97,6 +98,12 @@ export class ToolIcons {
       const n = t.size;
       c.width = c.height = n * ts;
       for (let k = 0; k < n * n; k++) drawTile(g, this.sheet, t.base + k, (k % n) * ts, Math.floor(k / n) * ts, ts, ts);
+      if (id === 'offshore') {
+        // its blades are drawn apart (they turn on the map): the first frame
+        const rotor = this.customs.ready(OFFSHORE_ROTOR);
+        if (rotor) g.drawImage(rotor, 0, 0, rotor.naturalWidth / OFFSHORE_ROTOR_FRAMES, rotor.naturalHeight, 0, 0, n * ts, n * ts);
+        else final = false; // drawn again once they load (paint)
+      }
     } else {
       c.width = c.height = ts;
       drawTile(g, this.sheet, t.icon, 0, 0, ts, ts);
