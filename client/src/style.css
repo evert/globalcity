@@ -907,6 +907,13 @@ a {
 .visitor #overlays .ov-toggle:not(.globe-btn) {
   display: none !important;
 }
+/* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
+.in-space #toolbar,
+.in-space .tool-flyout,
+.in-space #rci,
+.in-space #miniwrap {
+  display: none !important;
+}
 /* a window too narrow for the whole top bar (fitTopbar): the menu, as on phones */
 #topbar.compact #menuBtn {
   display: inline-block;
