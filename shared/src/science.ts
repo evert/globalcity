@@ -34,8 +34,9 @@ export const FIRST_TECH_NEED = 40_000;
 /** ... and each one after it this much more science than the one before. */
 export const TECH_NEED_GROWTH = 1.75;
 
-/** The technologies in the order they are researched (history decides the order; each takes TECH_NEED_GROWTH times
- *  the science of the one before). */
+/** The technologies in the order they are researched (each takes TECH_NEED_GROWTH times the science of the one
+ *  before). Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
+ *  after Offshore wind before its year was Sputnik's). */
 export const TECHS: readonly TechDef[] = (() => {
   const list: Omit<TechDef, 'need' | 'cost'>[] = [
     {
@@ -52,8 +53,8 @@ export const TECHS: readonly TechDef[] = (() => {
     {
       id: 'spaceflight',
       name: 'Space missions',
-      year: 1996,
-      first: 'Cape Canaveral, Florida: NASA launches Mars Pathfinder, with the first rover to drive on Mars',
+      year: 1957,
+      first: 'Baikonur, USSR: Sputnik 1 goes up, the first satellite in orbit',
       tools: ['spaceport'],
     },
     {
