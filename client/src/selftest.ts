@@ -551,6 +551,21 @@ export async function runSelfTest(): Promise<void> {
   assert(trade.textContent === '⬇ buying 5 MW (−$5/mo)', `trade text, got "${trade.textContent}"`);
   assert(trade.querySelector('.paying') && !trade.querySelector('.income'), 'paying styled amber');
   assert(trade.title.includes('Power flows over wires'), 'trade tooltip');
+  // bought power is a source like any plant: covered demand is no shortage
+  const powerText = q<HTMLElement>('#rci .power')!;
+  assert(!powerText.classList.contains('bad') && powerText.textContent!.includes('15'), `bought power counts as capacity, got "${powerText.textContent}"`);
+  powerText.click();
+  const energy = q<HTMLElement>('#energyPanel')!;
+  assert(!energy.classList.contains('hidden'), 'energy panel opens');
+  assert(
+    !energy.textContent!.includes('short') && energy.textContent!.includes('0 MW spare'),
+    `no shortage when bought power covers it, got "${energy.querySelector('.en-use')?.textContent}"`,
+  );
+  assert(
+    [...energy.querySelectorAll('td')].some((td) => td.textContent!.startsWith('Bought')),
+    'bought power row in the plants table',
+  );
+  powerText.click();
   assert(!q('#rci .stations') && !q('#police') && !q('#specials'), 'no station, police or special-building badges in the status panel');
   const fireBtn = q<HTMLButtonElement>('#fireBtn')!;
   assert(!fireBtn.classList.contains('hidden') && fireBtn.textContent === '🔥 2 fires', `fire badge, got "${fireBtn.textContent}"`);
