@@ -2073,7 +2073,8 @@ export class Renderer extends Emitter<RendererEvents> {
         // screen: east is right, north is up
         const ux = w.u / speed,
           uy = -w.v / speed;
-        const len = cell * (0.18 + 0.27 * Math.min(1, speed / 15));
+        // length in proportion to the speed, most of a cell at storm force (20 m/s, the wind view's last band)
+        const len = Math.max(8 * d, cell * 0.9 * Math.min(1, speed / 20));
         const hx = cx + (ux * len) / 2,
           hy = cy + (uy * len) / 2;
         const tx = cx - (ux * len) / 2,
