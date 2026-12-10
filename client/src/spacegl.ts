@@ -35,6 +35,13 @@ uniform float uAlpha;    // all of it, faded in or out
 uniform float uHasTex;
 uniform sampler2D uDay, uLights, uClouds;
 uniform float uCloudsOn;
+// a game world close to its flat map (globe.ts): between the flat map's own projection (0, where it hands over) and
+// the ball (1); uPlane: the flat map's middle (uv) and uv per device px across and down
+uniform float uMorph;
+uniform vec4 uPlane;
+// the part on the screen in the flat map's own detail (its region images at its level), and where it is (uv: u0 v0 u1 v1)
+uniform sampler2D uDetail, uDetailLights;
+uniform vec4 uDetailRect;
 out vec4 outColor;
 const float PI = 3.14159265359;
 
@@ -112,12 +119,31 @@ void main() {
     } else tR = -1.0;
   }
   vec4 body = vec4(0.0);
-  if (tS > 0.0) {
-    vec3 hs = os + tS * ds;
-    vec3 n = normalize(vec3(hs.x, hs.y * uFlat, hs.z)); // the ellipsoid's own normal
-    vec3 pt = vec3(hs.x, hs.y / uFlat, hs.z);           // the point on it, unsquashed
-    vec2 uv = uvOf(normalize(pt));
-    float mu = dot(n, normalize(-db));                  // towards us: 1 face on, 0 at the edge
+  bool hit = tS > 0.0;
+  bool plane = uMode == 1 && uMorph < 1.0; // (part flat map: it covers the screen)
+  if (hit || plane) {
+    vec3 n = vec3(0.0, 0.0, 1.0), pt = n;
+    vec2 uv = vec2(0.0);
+    float mu = 1.0;
+    if (hit) {
+      vec3 hs = os + tS * ds;
+      n = normalize(vec3(hs.x, hs.y * uFlat, hs.z)); // the ellipsoid's own normal
+      pt = vec3(hs.x, hs.y / uFlat, hs.z);           // the point on it, unsquashed
+      uv = uvOf(normalize(pt));
+      mu = dot(n, normalize(-db));                   // towards us: 1 face on, 0 at the edge
+    }
+    if (plane) {
+      // where the flat map would have this pixel, and the ball's point a share of the way from there
+      vec2 up = uPlane.xy + (p - uRes * 0.5) * uPlane.zw;
+      if (hit) {
+        up.x += floor(uv.x - up.x + 0.5); // (the same way round the seam)
+        uv = mix(up, uv, uMorph);
+      } else uv = up;
+      uv = vec2(fract(uv.x), clamp(uv.y, 0.0, 1.0));
+      float la = (0.5 - uv.y) * PI, lo = (uv.x - 0.5) * 2.0 * PI;
+      pt = vec3(cos(la) * sin(lo), sin(la), cos(la) * cos(lo));
+      if (!hit) n = pt;
+    }
     vec3 col;
     if (uMode == 2) {
       // the sun: white-hot, darker and yellower to its edge
@@ -125,19 +151,23 @@ void main() {
     } else if (uMode == 1) {
       // a game world, in the flat map's own colours (night.ts, renderer.ts): the night shade towards dark blue at
       // 60%, city lights at 80% where it's dark, then the clouds, shaded by the night themselves
-      col = uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
+      // (both read, then one picked: their detail worked out the same for every pixel)
+      vec2 du = (uv - uDetailRect.xy) / max(uDetailRect.zw - uDetailRect.xy, vec2(1e-9));
+      bool inDetail = uDetailRect.z > uDetailRect.x && all(greaterThanEqual(du, vec2(0.0))) && all(lessThanEqual(du, vec2(1.0)));
+      vec4 dd = sampleMap(uDetail, du), dl = sampleMap(uDetailLights, du);
+      col = inDetail ? dd.rgb : uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
       float elev = degrees(asin(clamp(dot(normalize(pt), uSun), -1.0, 1.0)));
       float t = clamp((2.0 - elev) / 12.0, 0.0, 1.0);
       float night = t * t * (3.0 - 2.0 * t);
       vec3 nightRGB = vec3(6.0, 10.0, 34.0) / 255.0;
       col = mix(col, nightRGB, night * 0.6);
-      vec4 lights = sampleMap(uLights, uv);
+      vec4 lights = inDetail ? dl : sampleMap(uLights, uv);
       col = mix(col, lights.rgb, min(1.0, night * 2.5) * lights.a * 0.8);
       if (uCloudsOn > 0.5) {
         vec4 cl = sampleMap(uClouds, uv);
         col = mix(col, mix(cl.rgb, nightRGB, night * 0.6), cl.a);
       }
-      col += vec3(0.25, 0.45, 0.9) * pow(1.0 - max(mu, 0.0), 4.0) * 0.3 * (1.0 - night) * uAir;
+      col += vec3(0.25, 0.45, 0.9) * pow(1.0 - max(mu, 0.0), 4.0) * 0.3 * (1.0 - night) * uAir * uMorph;
     } else {
       // its own map, lit by the sun (a little light on the night side, so it still shows against space)
       col = uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
@@ -156,7 +186,8 @@ void main() {
         if (r > uRings.x && r < uRings.y) col *= 1.0 - 0.8 * ringTau(r);
       }
     }
-    body = vec4(col, 1.0);
+    float cover = hit ? 1.0 : 1.0 - uMorph;
+    body = vec4(col * cover, cover);
   } else if (uAir > 0.0 && uMode != 2) {
     // space shows through, with a thin glow of its air just outside the edge
     float tm = -b / a;
@@ -194,6 +225,11 @@ const UNIFORMS = [
   'uLights',
   'uClouds',
   'uCloudsOn',
+  'uMorph',
+  'uPlane',
+  'uDetail',
+  'uDetailLights',
+  'uDetailRect',
 ] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -202,6 +238,8 @@ export interface BodyTextures {
   lights?: WebGLTexture | null;
   clouds?: WebGLTexture | null;
   cloudsOn?: boolean;
+  /** the part on the screen in more detail: its day and lights, and where it is (uv: u0, v0, u1, v1) */
+  detail?: { day: WebGLTexture; lights: WebGLTexture; rect: [number, number, number, number] } | null;
 }
 
 /** One body to draw, as the view has placed it (globe.ts). */
@@ -222,6 +260,10 @@ export interface DrawBody {
   colour: [number, number, number];
   alpha: number;
   tex?: BodyTextures;
+  /** a game world near its flat map: how far from it to the ball (0..1; absent: the ball), and the flat map's middle
+   *  (uv) and uv per device px across and down */
+  morph?: number;
+  plane?: [number, number, number, number];
 }
 
 export class SpaceGL {
@@ -269,6 +311,8 @@ export class SpaceGL {
     gl.uniform1i(uni.uDay, 0);
     gl.uniform1i(uni.uLights, 1);
     gl.uniform1i(uni.uClouds, 2);
+    gl.uniform1i(uni.uDetail, 3);
+    gl.uniform1i(uni.uDetailLights, 4);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -353,6 +397,13 @@ export class SpaceGL {
       bind(0, b.tex?.day);
       bind(1, b.tex?.lights);
       bind(2, b.tex?.clouds);
+      const det = b.tex?.detail;
+      bind(3, det?.day);
+      bind(4, det?.lights);
+      gl.uniform4f(u.uDetailRect, det?.rect[0] ?? 0, det?.rect[1] ?? 0, det?.rect[2] ?? 0, det?.rect[3] ?? 0);
+      gl.uniform1f(u.uMorph, b.morph ?? 1);
+      const pl = b.plane ?? [0, 0, 0, 0];
+      gl.uniform4f(u.uPlane, pl[0], pl[1], pl[2], pl[3]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     return true;

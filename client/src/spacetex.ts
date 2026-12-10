@@ -4,7 +4,7 @@
 // world also with the real snow and clouds. Any other body has its own map in two sizes (assets/space/<id>-512.jpg
 // and -2048.jpg): the small one as soon as it is more than a dot, the large one only while it is big on the screen,
 // let go again a minute after it last was.
-import { mapLevels, type BodyId, type WorldId } from '@globalcity/shared';
+import { MAP_REGION, mapLevels, type BodyId, type WorldId } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { MapTileLayer } from './maptiles.ts';
 import { PAGE_WORLD, mapBase } from './pageworld.ts';
@@ -13,6 +13,10 @@ import type { WeatherLayer } from './weather.ts';
 
 /** A game world's map texture is never wider than this (4096 is 128 region images on the Earth). */
 const MAX_TEX_W = 4096;
+/** The detail on the screen (WorldMap.detail) is never more than this many px either way... */
+const DETAIL_MAX_PX = 2048;
+/** ...and drawn again no more often than this, as its regions load (ms). */
+const DETAIL_EVERY_MS = 250;
 /** A body's large map is loaded once it is this big on the screen (radius, device px). */
 const LARGE_FROM_PX = 90;
 /** ... and let go this long after it last was. */
@@ -67,6 +71,8 @@ class WorldMap {
   lost(): void {
     this.gpu = null;
     this.uploadedVersion = this.cloudVersion = -1;
+    this.det.gpu = null;
+    this.det.key = '';
   }
 
   /** The snow moved (a new hour of weather): draw the map again. */
@@ -143,6 +149,80 @@ class WorldMap {
     const has = this.composedVersion >= 0 && this.tiles.ready;
     return { day: has ? this.gpu.day : null, lights: this.gpu.lights, clouds: this.gpu.clouds, cloudsOn: !!wx?.cloudsShown };
   }
+
+  /**
+   * The part of it on the screen in the flat map's own detail, for a view of `devicePxPerTile` (close to the flat
+   * map, the whole map would need to be many times wider than a texture can be): the region images the flat map
+   * would draw, over `rect` (tiles: x0, y0, x1, y1), snapped out to whole regions so it is drawn again only as the
+   * view moves into new ones (or more of them load). Null when the whole map is fine enough.
+   */
+  detail(rect: readonly number[], devicePxPerTile: number): BodyTextures['detail'] {
+    const size = this.tiles.size();
+    if (!size || this.level < 0) return null;
+    let level = MapTileLayer.levelFor(devicePxPerTile);
+    const levels = mapLevels(size);
+    const x0 = Math.max(0, rect[0]),
+      y0 = Math.max(0, rect[1]),
+      x1 = Math.min(size.w, rect[2]),
+      y1 = Math.min(size.h, rect[3]);
+    if (x1 <= x0 || y1 <= y0) return null;
+    let box: number[] = [];
+    for (; level < levels; level++) {
+      const span = MAP_REGION << level;
+      box = [
+        Math.floor(x0 / span) * span,
+        Math.floor(y0 / span) * span,
+        Math.min(size.w, Math.ceil(x1 / span) * span),
+        Math.min(size.h, Math.ceil(y1 / span) * span),
+      ];
+      if ((box[2] - box[0]) >> level <= DETAIL_MAX_PX && (box[3] - box[1]) >> level <= DETAIL_MAX_PX) break;
+    }
+    if (level >= this.level) return null; // (no finer than the whole map's)
+    const key = `${level}/${box.join(',')}`;
+    const now = performance.now();
+    const d = this.det;
+    if (d.key !== key || (d.version !== this.tiles.version && now - d.at > DETAIL_EVERY_MS)) {
+      d.key = key;
+      d.version = this.tiles.version;
+      d.at = now;
+      const w = (box[2] - box[0]) >> level,
+        h = (box[3] - box[1]) >> level;
+      const view = { x: (tx: number) => (tx - box[0]) / (1 << level), y: (ty: number) => (ty - box[1]) / (1 << level) };
+      for (const [c, kind] of [
+        [d.day, 'day'],
+        [d.lights, 'lights'],
+      ] as const) {
+        if (c.width !== w || c.height !== h) {
+          c.width = w;
+          c.height = h;
+        }
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.clearRect(0, 0, w, h);
+        g.imageSmoothingEnabled = false;
+        this.tiles.draw(g, kind, level, view, 0, 0, w, h);
+      }
+      const gl = this.gl.gl;
+      d.gpu ??= { day: this.gl.texture(gl.NEAREST, false), lights: this.gl.texture(gl.NEAREST, false) };
+      for (const [c, t] of [
+        [d.day, d.gpu.day],
+        [d.lights, d.gpu.lights],
+      ] as const)
+        this.gl.upload(t, w, h, c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data);
+      d.rect = [box[0] / size.w, box[1] / size.h, box[2] / size.w, box[3] / size.h];
+    }
+    // (more of it still loading: drawn again in a moment)
+    if (d.version !== this.tiles.version) setTimeout(this.redraw, DETAIL_EVERY_MS);
+    return d.gpu ? { day: d.gpu.day, lights: d.gpu.lights, rect: d.rect } : null;
+  }
+  private readonly det: {
+    key: string;
+    version: number;
+    at: number;
+    day: HTMLCanvasElement;
+    lights: HTMLCanvasElement;
+    gpu: { day: WebGLTexture; lights: WebGLTexture } | null;
+    rect: [number, number, number, number];
+  } = { key: '', version: -1, at: 0, day: document.createElement('canvas'), lights: document.createElement('canvas'), gpu: null, rect: [0, 0, 0, 0] };
 
   /** How many tiles wide its map is (null before its manifest says). */
   width(): number | null {
@@ -240,6 +320,11 @@ export class SpaceMaps {
   /** A game world's maps for a ball `radius` device px across. */
   worldTextures(id: WorldId, radius: number): BodyTextures {
     return this.world(id).textures(2 * Math.PI * radius);
+  }
+
+  /** The part of a world on the screen in the flat map's detail (WorldMap.detail). */
+  worldDetail(id: WorldId, rect: readonly number[], devicePxPerTile: number): BodyTextures['detail'] {
+    return this.world(id).detail(rect, devicePxPerTile);
   }
 
   /** A body's own map for a ball `radius` device px across (null: none, or not yet). */

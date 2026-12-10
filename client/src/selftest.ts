@@ -880,7 +880,7 @@ export async function runSelfTest(): Promise<void> {
   assert(!r.drawnClaims.has('40,20'), 'a released plot leaves the cached overview');
 
   // zoom stepping reaches tile mode and back
-  for (let i = 0; i < r.zoomLevels().length; i++) r.zoomStep(1);
+  for (let i = 0; i < r.zoomLevels().length; i++) r.zoomStep(1, undefined, undefined, 0);
   assert(r.cam.zoom >= 0.5, `zoom steps up (${r.cam.zoom})`);
 
   console.log('selftest ok');

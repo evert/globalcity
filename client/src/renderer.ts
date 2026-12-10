@@ -116,6 +116,8 @@ const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_P
 const MAX_CHUNK_CANVASES = 120;
 const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
+/** A zoom step (the wheel, the keys) glides to its level in this long (ms). */
+const ZOOM_GLIDE_MS = 220;
 /** No chunks (forVisibleChunks over nothing). */
 const EMPTY_RECT: ChunkRect = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
 /** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
@@ -527,11 +529,16 @@ export class Renderer extends Emitter<RendererEvents> {
     return ok;
   }
 
-  /** The player zoomed (the wheel, a pinch, the keys; not a fly or a link), to this zoom. */
-  onUserZoom: ((zoom: number) => void) | null = null;
+  /** The player zoomed (the wheel, a pinch, the keys; not a fly or a link), to this zoom; `glide`: on the way to
+   *  another (a zoom step gliding there). */
+  onUserZoom: ((zoom: number, glide?: { to: number }) => void) | null = null;
 
   /** Change zoom keeping the world point under (cssX, cssY) fixed. */
   zoomAround(cssX: number, cssY: number, zoom: number): void {
+    this.zoomGlide = null;
+    this.zoomAt(cssX, cssY, zoom);
+  }
+  private zoomAt(cssX: number, cssY: number, zoom: number, glide?: { to: number }): void {
     this.fly = null;
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
     const before = this.screenToTile(cssX, cssY);
@@ -539,12 +546,38 @@ export class Renderer extends Emitter<RendererEvents> {
     const x = before.x - (cssX - this.cssW / 2) / tp;
     const y = before.y - (cssY - this.cssH / 2) / tp;
     this.setCamera(x, y, zoom);
-    this.onUserZoom?.(zoom);
+    this.onUserZoom?.(zoom, glide);
   }
 
-  zoomStep(dir: 1 | -1, cssX = this.cssW / 2, cssY = this.cssH / 2): void {
+  /** A zoom step gliding to its level round a screen point (ZOOM_GLIDE_MS), the next step going on from where this
+   *  one is headed. */
+  private zoomGlide: { from: number; to: number; t0: number; ms: number; x: number; y: number } | null = null;
+  /** Glide to `zoom` round a screen point (CSS px). */
+  glideZoom(cssX: number, cssY: number, zoom: number, ms = ZOOM_GLIDE_MS): void {
+    zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
+    if (ms <= 0) return this.zoomAround(cssX, cssY, zoom);
+    this.fly = null;
+    this.zoomGlide = { from: this.cam.zoom, to: zoom, t0: performance.now(), ms, x: cssX, y: cssY };
+    this.invalidate();
+  }
+  /** Stop a zoom glide where it is (the globe takes it over). */
+  stopZoomGlide(): void {
+    this.zoomGlide = null;
+  }
+  private stepZoomGlide(now: number): void {
+    const g = this.zoomGlide;
+    if (!g) return;
+    const t = clamp((now - g.t0) / g.ms, 0, 1);
+    const e = 1 - (1 - t) ** 3; // (quick off the mark, easing in)
+    const done = t >= 1;
+    if (done) this.zoomGlide = null;
+    this.zoomAt(g.x, g.y, g.from * (g.to / g.from) ** e, done ? undefined : { to: g.to });
+    if (!done && this.zoomGlide) this.invalidate();
+  }
+
+  zoomStep(dir: 1 | -1, cssX = this.cssW / 2, cssY = this.cssH / 2, ms = ZOOM_GLIDE_MS): void {
     const levels = this.zoomLevels();
-    const z = this.cam.zoom;
+    const z = this.zoomGlide?.to ?? this.cam.zoom;
     let target = z;
     if (dir > 0) {
       const next = levels.find((l) => l > z * 1.001);
@@ -553,7 +586,7 @@ export class Renderer extends Emitter<RendererEvents> {
       const prev = [...levels].reverse().find((l) => l < z / 1.001);
       target = prev ?? levels[0];
     }
-    this.zoomAround(cssX, cssY, target);
+    this.glideZoom(cssX, cssY, target, ms);
   }
 
   flyTo(x: number, y: number, zoom: number, ms = 700): void {
@@ -862,6 +895,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.movingTimer = null;
     }
     this.stepFly(now);
+    this.stepZoomGlide(now);
     const g = this.ctx;
     const shake = this.quakeShake();
     g.setTransform(1, 0, 0, 1, shake.x, shake.y);
