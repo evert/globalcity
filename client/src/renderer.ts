@@ -116,6 +116,8 @@ const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_P
 const MAX_CHUNK_CANVASES = 120;
 const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
+/** No chunks (forVisibleChunks over nothing). */
+const EMPTY_RECT: ChunkRect = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
 /** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
  *  usual screen rate is smooth enough for them, and a busy city on screen is redrawn half as often. */
 const MOVING_FRAME_MS = 33;
@@ -511,6 +513,20 @@ export class Renderer extends Emitter<RendererEvents> {
     this.setCamera(this.cam.x - dxCss / tp, this.cam.y - dyCss / tp, this.cam.zoom);
   }
 
+  /** Scenic mode (scenic.ts): the map alone, no cursors (ours or other players'), no flash. */
+  scenic = false;
+
+  /** Is every chunk on screen drawn: none still to load or to build? (Always, zoomed out.) */
+  viewDrawn(): boolean {
+    if (!this.isTileMode()) return true;
+    if (this.pendingBuilds > 0) return false;
+    let ok = true;
+    this.forVisibleChunks(this.visibleChunkRect(0), (cx, cy) => {
+      if (!this.chunkCanvases.has(chunkKey(cx, cy))) ok = false;
+    });
+    return ok;
+  }
+
   /** The player zoomed (the wheel, a pinch, the keys; not a fly or a link), to this zoom. */
   onUserZoom: ((zoom: number) => void) | null = null;
 
@@ -864,8 +880,10 @@ export class Renderer extends Emitter<RendererEvents> {
     } else this.renderOverview(g);
     this.renderFlights(g);
     this.renderDisasters(g, now);
-    this.renderPresence(g, now);
-    this.renderFlash(g, now);
+    if (!this.scenic) {
+      this.renderPresence(g, now);
+      this.renderFlash(g, now);
+    }
     this.evictCanvases();
     if (this.pendingBuilds > 0) this.invalidate();
     if (this.visibleAnim.length && this.animated) this.scheduleAnim();
@@ -1328,12 +1346,12 @@ export class Renderer extends Emitter<RendererEvents> {
     lap('r.overlay');
     if (this.overlay.mode === 'none') this.renderSprites(g, now);
     lap('r.sprites');
-    // 2. chunk borders + claims
+    // 2. chunk borders + claims (not in scenic mode: the map alone)
     g.lineWidth = Math.max(1, Math.round(this.dpr));
     const me = this.state.me;
     const labelFont = `${Math.round(12 * this.dpr)}px ui-monospace, Menlo, Consolas, monospace`;
     const labelled = new Set<string>();
-    this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+    this.forVisibleChunks(this.scenic ? EMPTY_RECT : r, (cx, cy, x0, y0, x1, y1) => {
       const claim = this.state.claimAt(cx, cy);
       if (claim) {
         const own = !!me && claim.ownerId === me.id;
@@ -1393,11 +1411,11 @@ export class Renderer extends Emitter<RendererEvents> {
       }
     });
     // 3. world edge
-    g.strokeStyle = 'rgba(255,255,255,0.25)';
+    g.strokeStyle = this.scenic ? 'transparent' : 'rgba(255,255,255,0.25)';
     g.strokeRect(this.dx(0) + 0.5, this.dy(0) + 0.5, this.dx(WORLD_W) - this.dx(0) - 1, this.dy(WORLD_H) - this.dy(0) - 1);
     lap('r.claims');
     // 4. tool footprint
-    this.renderCursor(g);
+    if (!this.scenic) this.renderCursor(g);
     lap('r.cursor');
   }
 

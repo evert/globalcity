@@ -21,6 +21,8 @@ import { loadSprites, SpriteEngine } from './sprites.ts';
 import { WeatherOverlay } from './weather.ts';
 import { GlobeView } from './globe.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
+import { Scenic } from './scenic.ts';
+import { addShortcuts } from './keys.ts';
 
 /** Shareable view links: #x=4207&y=855&z=1 (tile coords of the view centre + zoom). */
 function applyHashCamera(renderer: Renderer): boolean {
@@ -192,6 +194,16 @@ async function boot(): Promise<void> {
       }
     });
   }
+  // scenic mode (a hidden shortcut, Shift+Alt+S): no UI, the camera drifting over the cities; on the flat map only
+  const scenic = new Scenic(renderer, state, () => {
+    if (flatLocked()) return false;
+    if (globe.isShown) {
+      globe.hide();
+      ui.setGlobeShown(false);
+    }
+    return true;
+  });
+  addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
   // the landers on their way to the Moon (lunar.ts): their dots on the globe move (a redraw a second while any fly),
   // and the rocket on the launching city's spaceport lifts off when the mission does
   // (looked up as the pad is drawn: the pads and claims may come after the missions)

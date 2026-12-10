@@ -1966,3 +1966,19 @@ a.btn {
   flex-wrap: wrap;
   margin-top: 8px;
 }
+
+/* Scenic mode (scenic.ts): the map alone (and the weather over it), no pointer, and the black it fades through */
+body.scenic > :not(canvas):not(#scenicFade) {
+  display: none !important;
+}
+body.scenic,
+body.scenic canvas {
+  cursor: none !important;
+}
+#scenicFade {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 10000;
+}
