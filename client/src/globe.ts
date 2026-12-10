@@ -62,9 +62,6 @@ const PAGE_BODY: BodyId = PAGE_WORLD;
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides, as the flat map would draw it), this world hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
-/** Over this many halvings of the zoom out from the hand-over, this world turns from the flat map (its own
- *  projection, as the flat map draws it) into a ball: no jump either way. */
-const MORPH_OCTAVES = 1.5;
 /** A zoom glides to where it is going with this time constant (ms). */
 const GLIDE_MS = 70;
 /** As far out as the camera goes from what it looks at: past Neptune, the whole solar system small in the middle. */
@@ -378,7 +375,7 @@ export class GlobeView {
     this.lat = Math.max(-1.45, Math.min(1.45, (0.5 - ty / WORLD_H) * Math.PI));
     const { w, h } = this.host.cssSize();
     this.distTo = null;
-    // as the flat map was (its middle at its scale), the flat map's own picture there: the morph takes it from there
+    // as the flat map was: its middle there, at its scale (the zoom glides on from there)
     this.dist =
       zoom === undefined ? this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_BODY].r) : this.distForZoom(Math.min(zoom, this.handoverZoom()));
     this.shown = true;
@@ -434,23 +431,19 @@ export class GlobeView {
     return n <= 1 ? Infinity : this.focal(this.host.cssSize().h) / Math.sqrt(n * n - 1);
   }
   /** The flat map's zoom with the scale of this world's middle seen from `dist` km from its centre (the middle of the
-   *  view, straight below the camera: its px per tile over TILE_PX). */
+   *  view, straight below the camera). Away from the equator the ball is narrower than the flat map, east to west,
+   *  by cos(latitude): the scale between its two, so that neither jumps much at the hand-over. */
   private zoomAt(dist: number): number {
     const R = BODY[PAGE_BODY].r;
-    return (this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-6, dist - R));
+    return (this.squeeze() * this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-6, dist - R));
   }
   /** ...and the distance for a zoom. */
   private distForZoom(zoom: number): number {
     const R = BODY[PAGE_BODY].r;
-    return R + (this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-9, zoom));
+    return R + (this.squeeze() * this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-9, zoom));
   }
-  /** Round this world, close: how far it has turned from the flat map into a ball (0 the flat map, at the hand-over;
-   *  1 a ball). */
-  private morph(): number {
-    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_BODY) || this.fly) return 1;
-    const m = Math.log2(this.handoverZoom() / this.zoomAt(this.dist)) / MORPH_OCTAVES;
-    const t = Math.max(0, Math.min(1, m));
-    return t * t * (3 - 2 * t);
+  private squeeze(): number {
+    return Math.sqrt(Math.max(0.2, Math.cos(this.lat)));
   }
   /** The middle of the view on this world (the point below the camera), tiles. */
   private middleTile(): { tx: number; ty: number } {
@@ -761,26 +754,16 @@ export class GlobeView {
     return out.map((o) => o.d);
   }
 
-  /**
-   * This world close by: part flat map (the morph: its middle at the flat map's scale, the flat map's own picture at
-   * the hand-over) and, where the whole map is too coarse for the scale, the screen's part in the flat map's detail.
-   */
+  /** This world close by: the screen's part of it in the flat map's detail, where the whole map is too coarse for
+   *  the scale (as the flat map had it, at the hand-over). */
   private nearFlat(d: DrawBody, w: number, h: number, dpr: number): void {
     if (!(this.focus.kind === 'body' && this.focus.id === PAGE_BODY) || this.fly) return;
-    const z = this.zoomAt(this.dist),
-      m = this.morph();
-    const c = this.middleTile();
-    const tpx = TILE_PX * z; // CSS px per tile at the middle
-    if (m < 1) {
-      d.morph = m;
-      d.plane = [c.tx / WORLD_W, c.ty / WORLD_H, 1 / (WORLD_W * tpx * dpr), 1 / (WORLD_H * tpx * dpr)];
-      d.box = [0, 0, w, h];
-    }
     if (!this.maps || !d.tex || !PAGE_WORLD) return;
-    // what is on the screen (tiles), with room for the ball's curve as it turns into one
-    const spread = (1 + 1.5 * m) / Math.max(0.25, Math.cos(this.lat)) ** m;
-    const hw = ((w / 2) * spread) / tpx,
-      hh = ((h / 2) * (1 + 1.5 * m)) / tpx;
+    const c = this.middleTile();
+    const tpx = TILE_PX * this.zoomAt(this.dist); // CSS px per tile at the middle
+    // what is on the screen (tiles): wider across away from the equator, and more again towards the ball's edge
+    const hw = ((w / 2) * 1.6) / Math.max(0.2, Math.cos(this.lat)) / tpx,
+      hh = ((h / 2) * 1.6) / tpx;
     const detail = this.maps.worldDetail(PAGE_WORLD, [c.tx - hw, c.ty - hh, c.tx + hw, c.ty + hh], tpx * dpr);
     if (detail) d.tex = { ...d.tex, detail };
   }
@@ -1526,19 +1509,9 @@ export class GlobeView {
     const p = add(ball.c, n, ball.R);
     const toCam = sub(this.cam.pos, p);
     const facing = dot(n, toCam) / (len(toCam) || 1);
-    const m = this.morph();
-    const s = facing < 0.02 ? null : this.place(p, false);
-    if (m >= 1) return s ? { x: s.x, y: s.y, facing } : null;
-    // close by, part flat map (nearFlat): a share of the way from where the flat map has it
-    const { w, h } = this.host.cssSize();
-    const mid = this.middleTile(),
-      tpx = TILE_PX * this.zoomAt(this.dist);
-    let dx = tx - mid.tx;
-    dx -= Math.round(dx / WORLD_W) * WORLD_W;
-    const fx = w / 2 + dx * tpx,
-      fy = h / 2 + (ty - mid.ty) * tpx;
-    if (!s) return m < 0.5 ? { x: fx, y: fy, facing: 1 } : null;
-    return { x: fx + (s.x - fx) * m, y: fy + (s.y - fy) * m, facing: Math.max(facing, 1 - m) };
+    if (facing < 0.02) return null;
+    const s = this.place(p, false);
+    return s ? { x: s.x, y: s.y, facing } : null;
   }
 
   /** The tile of this world under a screen point (CSS px), or null off it (or behind something nearer). */
@@ -1562,23 +1535,15 @@ export class GlobeView {
     const b = dot(o, d),
       q = dot(o, o) - ball.R * ball.R,
       disc = b * b - q;
-    // close by, part flat map (the morph, nearFlat): where the flat map has this point, a share of the way to the ball's
-    const m = this.morph();
-    const mid = this.middleTile(),
-      tpx = TILE_PX * this.zoomAt(this.dist);
-    const flat = { tx: mid.tx + (cx - w / 2) / tpx, ty: mid.ty + (cy - h / 2) / tpx };
-    const wrap = (p: { tx: number; ty: number }) => ({ tx: ((p.tx % WORLD_W) + WORLD_W) % WORLD_W, ty: Math.max(0, Math.min(WORLD_H - 1e-6, p.ty)) });
-    const t = disc < 0 ? -1 : -b - Math.sqrt(disc);
-    if (t <= 0) return m < 1 ? wrap(flat) : null;
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    if (t <= 0) return null;
     const hit = add(o, d, t);
-    if (m >= 1 && this.hidden(sub(add(ball.c, hit), c.pos), t)) return null;
+    if (this.hidden(sub(add(ball.c, hit), c.pos), t)) return null;
     const n = applyFrame(ball.F, unitVec(hit));
     const lat = Math.asin(Math.max(-1, Math.min(1, n[1]))),
       lon = Math.atan2(n[0], n[2]);
-    const ball2 = { tx: ((lon + Math.PI) / (2 * Math.PI)) * WORLD_W, ty: (0.5 - lat / Math.PI) * WORLD_H };
-    if (m >= 1) return ball2;
-    flat.tx += Math.round((ball2.tx - flat.tx) / WORLD_W) * WORLD_W; // (the same way round the seam)
-    return wrap({ tx: flat.tx + (ball2.tx - flat.tx) * m, ty: flat.ty + (ball2.ty - flat.ty) * m });
+    return { tx: ((lon + Math.PI) / (2 * Math.PI)) * WORLD_W, ty: (0.5 - lat / Math.PI) * WORLD_H };
   }
 
   /** The tile of this world facing the camera (straight below it). */
