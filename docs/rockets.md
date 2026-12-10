@@ -31,12 +31,12 @@ Decided Dec 10 2026.
 
 ## Mission types
 
-| Mission                  | Where it goes                     | Δv (m/s) |                         Payload | Flight   | What it does                                                                                    |
-| ------------------------ | --------------------------------- | -------: | ------------------------------: | -------- | ----------------------------------------------------------------------------------------------- |
-| Weather satellite        | polar orbit, 800 km up            |    9,700 |                             2 t | 15 min   | Storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in the city |
-| Communications satellite | geostationary orbit, 35,786 km up |   13,310 |                             4 t | 5 h 30 m | Commercial demand boost: the city's businesses are connected                                    |
-| Lunar orbiter            | orbit 111 km over the Moon        |   13,400 |                             2 t | 76 h     | Science for the world's research pool, like 10 universities at standard funding                 |
-| Moon lander              | the Moon's surface                |   15,300 | the cargo packed (base modules) | 103 h    | Delivers modules to the city's Moon base, as today                                              |
+| Mission                  | Where it goes                     | Δv (m/s) |                         Payload | Flight   | What it does                                                                                                                          |
+| ------------------------ | --------------------------------- | -------: | ------------------------------: | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Weather satellite        | polar orbit, 800 km up            |    9,700 |                             2 t | 15 min   | The weather on the globe (below), and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in the city |
+| Communications satellite | geostationary orbit, 35,786 km up |   13,310 |                             4 t | 5 h 30 m | Commercial demand boost: the city's businesses are connected                                                                          |
+| Lunar orbiter            | orbit 111 km over the Moon        |   13,400 |                             2 t | 76 h     | Science for the world's research pool, like 10 universities at standard funding                                                       |
+| Moon lander              | the Moon's surface                |   15,300 | the cargo packed (base modules) | 103 h    | Delivers modules to the city's Moon base, as today                                                                                    |
 
 The rewards are first proposals, to tune against the simulation.
 
@@ -53,6 +53,13 @@ The rewards are first proposals, to tune against the simulation.
   building of its price would be.
 - A Moon base keeps its three landings (`MAX_LAUNCHES`) and its 90 t of cargo in all (`BASE_PAYLOAD_MAX`).
   Satellite launches don't count towards these.
+
+**The weather on the globe.** Today the 🌦 Weather button shows the real weather (the hour's clouds, NOAA's
+forecast) on the zoomed-out flat map and on the globe alike. With this step, the globe's clouds become the weather
+satellite's: its city's mayor sees them on the globe, with the Weather button there. Without one, the globe has no
+clouds and no Weather button; its tooltip on the flat map says a weather satellite brings the weather to the globe.
+The flat map's weather stays for everyone, and so does the snow on the ground. Losing the satellite to a hazard takes
+the clouds off the globe until a new one is up.
 
 **Space hazards.** Space is a risk, like the natural disasters on the ground (`disasters.ts`). Two hazards, checked
 in real time, since the game's clock runs far too fast for them:
@@ -248,7 +255,7 @@ satellites (per city, per kind), rolls the space hazards (seeded, testable) and 
 
 **`server/src/sim.ts`:** the effects.
 
-- Weather satellite: halve the damage of floods, tornadoes, tropical storms and blizzards in the city.
+- Weather satellite: the globe's clouds are a client matter (below); the server halves the damage of floods, tornadoes, tropical storms and blizzards in the city.
 - Communications satellite: the commercial demand boost.
 - Lunar orbiter: science into the world's pool every tick, as a university's goes.
 
@@ -257,6 +264,8 @@ satellites (per city, per kind), rolls the space hazards (seeded, testable) and 
 **Client**
 
 - The new Launch panel.
+- The globe's clouds and Weather button only with the city's weather satellite (`spacetex.ts`: `cloudsOn`; `ui.ts`:
+  the Weather button in globe mode).
 - In `globe.ts`: satellites in orbit, and failed flights' outcomes (a rocket left circling the Earth, one swinging
   past the Moon).
 - A crater mark on the Moon page.
@@ -273,6 +282,7 @@ satellites (per city, per kind), rolls the space hazards (seeded, testable) and 
   - a second satellite of a kind is refused, but a retry after a failure is not;
   - a fresh start removes the city's satellites;
   - each effect applies once its satellite is in place, and stops when a hazard destroys it;
+  - the welcome and updates tell the mayor's client its satellites, for the globe's weather;
   - the hazards' rates, with a seeded random source;
 - An old save's missions load and land.
 
