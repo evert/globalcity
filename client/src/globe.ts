@@ -1150,8 +1150,19 @@ export class GlobeView {
     right = unitVec(right);
     const yawed = turn(base, up, this.lookYaw),
       right2 = turn(right, up, this.lookYaw);
-    const lookDir = turn(yawed, right2, this.lookPitch),
+    let lookDir = turn(yawed, right2, this.lookPitch),
       up2 = turn(up, right2, this.lookPitch);
+    // the sight is in the middle of the window, not of the screen (the bar above, the panel below): the view turned so
+    // that what it looks at is under the sight
+    const { w, h } = this.host.cssSize(),
+      f = this.focal(h);
+    const sight = this.cockpit.sightAt(w, h, document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0, ['ahead', ...l.feed.bodies]);
+    const right3 = unitVec(cross(lookDir, up2));
+    const down = Math.atan((h / 2 - sight.y) / f),
+      across = Math.atan((sight.x - w / 2) / f);
+    lookDir = turn(lookDir, right3, -down);
+    up2 = turn(up2, right3, -down);
+    lookDir = turn(lookDir, up2, across);
     return { target: add(pos, lookDir, 1), k: lookDir.map((v) => -v), up: up2, dist: 1 };
   }
 

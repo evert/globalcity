@@ -204,6 +204,10 @@ interface Module {
 /** A pixel of the art is this many CSS px, at the most and at the least. */
 const MAX_SCALE = 6;
 const MODULE_H = 46;
+/** The panel's margin round its instruments and the gap between them; the window frame's top (art px). */
+const PANEL_PAD = 6,
+  PANEL_GAP = 5,
+  FRAME_TOP = 13;
 
 export class Cockpit {
   readonly canvas = document.createElement('canvas');
@@ -245,8 +249,8 @@ export class Cockpit {
     ];
   }
   /** The view's plate: wide enough for a button per look. */
-  private lookWidth(d: CockpitData): number {
-    return Math.max(80, 8 + d.looks.reduce((a, l) => a + this.textWidth(lookName(l), true) + 5, 0));
+  private lookWidth(looks: readonly CockpitLook[]): number {
+    return Math.max(80, 8 + looks.reduce((a, l) => a + this.textWidth(lookName(l), true) + 5, 0));
   }
 
   get isShown(): boolean {
@@ -275,12 +279,27 @@ export class Cockpit {
   }
 
   /** Draw it all for a screen `cssW` × `cssH`, the game's bar `top` CSS px high over it. */
-  draw(d: CockpitData, cssW: number, cssH: number, top = 0): void {
+  /** The art's scale and size on a screen `cssW` × `cssH` under a bar `top` px high, its instruments in rows, and
+   *  where the panel starts (art px). */
+  private fit(cssW: number, cssH: number, top: number, looks: readonly CockpitLook[]): { s: number; w: number; h: number; rows: Module[][]; panelTop: number } {
     // whole CSS px per art pixel: about 340 art px high, and room across for the instruments
     const s = Math.max(2, Math.min(MAX_SCALE, Math.round(Math.min(cssH / 340, cssW / 400))));
-    this.top = Math.round(top);
     const w = Math.ceil(cssW / s),
-      h = Math.ceil((cssH - this.top) / s);
+      h = Math.ceil((cssH - Math.round(top)) / s);
+    this.modules.find((m) => m.id === 'look')!.w = this.lookWidth(looks);
+    const rows = this.layout(w, h);
+    return { s, w, h, rows, panelTop: h - (rows.length * MODULE_H + (rows.length - 1) * PANEL_GAP + PANEL_PAD * 2 + 3) };
+  }
+  /** Where the sight in the middle of the window is on the screen (CSS px), as it will be drawn: for the view to be
+   *  turned to put what it looks at there. */
+  sightAt(cssW: number, cssH: number, top: number, looks: readonly CockpitLook[]): { x: number; y: number } {
+    const f = this.fit(cssW, cssH, top, looks);
+    return { x: f.s * (Math.floor(f.w / 2) + 0.5), y: Math.round(top) + f.s * (Math.floor((FRAME_TOP + f.panelTop) / 2) + 0.5) };
+  }
+
+  draw(d: CockpitData, cssW: number, cssH: number, top = 0): void {
+    const { s, w, h, rows, panelTop } = this.fit(cssW, cssH, top, d.looks);
+    this.top = Math.round(top);
     if (w !== this.canvas.width || h !== this.canvas.height || s !== this.s) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -298,12 +317,9 @@ export class Cockpit {
     const g = this.g;
     g.clearRect(0, 0, w, h);
     this.buttons = [];
-    this.modules.find((m) => m.id === 'look')!.w = this.lookWidth(d);
-    const rows = this.layout();
-    const PAD = 6,
-      GAP = 5;
-    const panelH = rows.length * MODULE_H + (rows.length - 1) * GAP + PAD * 2 + 3;
-    this.panelTop = h - panelH;
+    this.panelTop = panelTop;
+    const PAD = PANEL_PAD,
+      GAP = PANEL_GAP;
     this.drawFrame(d);
     this.drawPanel();
     let y = this.panelTop + 3 + PAD;
@@ -319,9 +335,9 @@ export class Cockpit {
   }
 
   /** The instruments in rows across the panel: as many as fit, the panel no more than about a third of the height. */
-  private layout(): Module[][] {
-    const room = this.w - 12,
-      most = Math.max(1, Math.floor((this.h * 0.36 - 15) / (MODULE_H + 5)));
+  private layout(w: number, h: number): Module[][] {
+    const room = w - 12,
+      most = Math.max(1, Math.floor((h * 0.36 - 15) / (MODULE_H + 5)));
     const byRank = [...this.modules].sort((a, b) => a.rank - b.rank);
     for (let n = byRank.length; n > 0; n--) {
       const keep = new Set(byRank.slice(0, n));
@@ -473,7 +489,7 @@ export class Cockpit {
   // ---------- the frame round the window ----------
   private drawFrame(d: CockpitData): void {
     const { w } = this,
-      top = 13,
+      top = FRAME_TOP,
       side = 9,
       bottom = this.panelTop,
       cut = Math.min(34, Math.floor(w / 8)),
@@ -731,7 +747,7 @@ export class Cockpit {
 
   /** Where to look, the engine and hold lamps, and the way out. */
   private drawLook(x: number, y: number, d: CockpitData, t: number): void {
-    const w = this.lookWidth(d);
+    const w = this.lookWidth(d.looks);
     this.plate(x, y, w, MODULE_H, 'VIEW');
     // a button per look, across the plate
     const names = d.looks.map(lookName),
