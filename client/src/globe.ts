@@ -197,9 +197,14 @@ function distanceText(km: number): string {
   if (km < 0.5 * AU_KM) return `${roughly(km / 1e6)} million km`;
   return `${(km / AU_KM).toFixed(km < 10 * AU_KM ? 2 : 1)} AU (${km < 1e9 ? `${roughly(km / 1e6)} million` : `${roughly(km / 1e9)} billion`} km)`;
 }
-/** A span of time, days or years. */
-const periodText = (days: number): string =>
-  days < 2 ? `${roughly(days * 24)} hours` : days < 800 ? `${roughly(days)} days` : `${(days / 365.25).toFixed(1)} years`;
+/** A span of time in hours, days or years, precise enough to tell: 23.9 hours, 27.3 days, 365 days, 11.9 years. */
+const periodText = (days: number): string => {
+  const one = (v: number): string => String(Math.round(v * 10) / 10); // 27.3, 88 (no ".0")
+  if (days < 2) return `${one(days * 24)} hours`;
+  if (days < 100) return `${one(days)} days`;
+  if (days < 800) return `${Math.round(days)} days`;
+  return `${one(days / 365.25)} years`;
+};
 /** "the Earth", "Mars": a body's name in a sentence. */
 const nameIn = (id: BodyId): string => (id === 'earth' || id === 'moon' || id === 'sun' ? `the ${BODY[id].name}` : BODY[id].name);
 
@@ -1537,8 +1542,8 @@ export class GlobeView {
       line(def.kind === 'star' ? 'star, G2V: yellow main-sequence' : def.kind === 'planet' ? 'planet' : `moon of ${nameIn(def.parent!)}`);
       line(`${roughly(def.r * 2)} km across`);
       line(`${distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))} from here`);
-      if (def.period) line(def.parent ? `orbits ${nameIn(def.parent)} every ${periodText(def.period)}` : `a year of ${periodText(def.period)}`);
-      if (def.day && def.kind !== 'moon') line(`a day ${periodText(Math.abs(def.day) / 24)} long${def.day < 0 ? ', turning backwards' : ''}`);
+      if (def.period) line(`orbits ${def.parent ? nameIn(def.parent) : 'the Sun'} every ${periodText(def.period)}`);
+      if (def.day && def.kind !== 'moon') line(`spins ${def.day < 0 ? 'backwards ' : ''}once every ${periodText(Math.abs(def.day) / 24)}`);
       if (def.id === PAGE_BODY) line('this world', true);
       if (!hasSeen(def.id)) line('double-click to fly there and discover it', true);
       else if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line('double-click to fly there', true);
