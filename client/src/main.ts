@@ -1,13 +1,19 @@
 // Bootstrap: load assets, wire net <-> state <-> map <-> renderer <-> ui <-> input.
-import type { ChunkFrame, ServerMsg } from '@globalcity/shared';
-import { arrivesAt, chunkKey, configureWorld, CHUNK, FLIGHT_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
+// The page shows one world at a time and moves between them in place: what doesn't belong to a world (the sprite
+// sheet, the space view, the real weather) is made once; a world's session (its connection, state, map, renderer,
+// UI, input) is made when the page gets there and let go when it leaves (session.ts). Flying to another world in
+// space is going there (GlobeHost.arrived): the space view stays as it is, round what is now this world, and the
+// address follows (?world=..., pushed: Back goes back).
+import type { BodyId, ChunkFrame, ServerMsg, WorldId } from '@globalcity/shared';
+import { arrivesAt, chunkKey, configureWorld, isWorldId, BODY, CHUNK, FLIGHT_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
 import type { MissionInfo } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
-import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
+import { loadSpriteSheet, proceduralMinimap, type SpriteSheet } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { ON_EARTH, ON_MOON } from './pageworld.ts';
+import { ON_EARTH, ON_MOON, PAGE_WORLD, setPageWorld, setWorldGoer, worldOf } from './pageworld.ts';
+import { endSession, sessionShortcuts } from './session.ts';
 import { fmtDuration } from './moonui.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
@@ -18,13 +24,12 @@ import { Renderer } from './renderer.ts';
 import { AppState } from './state.ts';
 import { UI } from './ui.ts';
 import { installLongPressTooltips } from './longpress.ts';
-import { loadSprites, SpriteEngine } from './sprites.ts';
-import { WeatherOverlay } from './weather.ts';
+import { loadSprites, SpriteEngine, type SpriteAssets } from './sprites.ts';
+import { WeatherLayer, WeatherOverlay } from './weather.ts';
 import { GlobeView } from './globe.ts';
 import { setSeenSender } from './bodiesseen.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
-import { addShortcuts } from './keys.ts';
 
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it). */
@@ -42,26 +47,46 @@ const DEMO_LANDERS: MissionInfo[] =
       })
     : [];
 
-/** Shareable view links: #x=4207&y=855&z=1 (tile coords of the view centre + zoom). */
-function applyHashCamera(renderer: Renderer): boolean {
-  const m = /^#?(.*)$/.exec(location.hash);
-  if (!m) return false;
-  const q = new URLSearchParams(m[1]);
+/** Where the view is, in the address's hash: the flat map's camera (#x=4207&y=855&z=1: tile coords of the view's
+ *  middle and the zoom), or the space view's (#globe&x=..&y=..&z=..: this world's tile below the camera and the flat
+ *  map's zoom of the same scale; #globe=jupiter: turning round another body). */
+type HashView = { kind: 'flat' | 'globe'; x: number; y: number; z: number } | { kind: 'body'; id: BodyId };
+function readHash(): HashView | null {
+  const q = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const body = q.get('globe');
+  if (body && body in BODY) return { kind: 'body', id: body as BodyId };
   const x = Number(q.get('x')),
     y = Number(q.get('y')),
     z = Number(q.get('z'));
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || z <= 0) return false;
-  renderer.setCamera(x, y, z);
-  return true;
+  if (!q.has('x') || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || z <= 0) return null;
+  return { kind: q.has('globe') ? 'globe' : 'flat', x, y, z };
 }
 
-function writeHashCamera(cam: { x: number; y: number; zoom: number }): void {
-  if (cam.zoom < 0.125) {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-    return;
+/** The address's hash for the view now ('' for none: the whole flat map). */
+function hashFor(globe: GlobeView, renderer: Renderer): string | null {
+  if (globe.isShown) {
+    const f = globe.focusBody();
+    if (f === PAGE_WORLD) {
+      const v = globe.viewReport();
+      return `#globe&x=${Math.round(v.x)}&y=${Math.round(v.y)}&z=${+v.zoom.toPrecision(3)}`;
+    }
+    // (following a lander, flying, or at another world the page is about to move to: as it was)
+    if (!f || isWorldId(f)) return null;
+    return `#globe=${f}`;
   }
-  const h = `#x=${Math.round(cam.x)}&y=${Math.round(cam.y)}&z=${+cam.zoom.toFixed(4)}`;
-  if (h !== location.hash) history.replaceState(null, '', h);
+  const cam = renderer.cam;
+  if (cam.zoom < 0.125) return '';
+  return `#x=${Math.round(cam.x)}&y=${Math.round(cam.y)}&z=${+cam.zoom.toFixed(4)}`;
+}
+
+/** The address of world `w`'s page with this hash: its ?world=... (none for the Earth), the rest of the query as it
+ *  was (?perf...). */
+function addressOf(w: WorldId, hash: string): string {
+  const q = new URLSearchParams(location.search);
+  if (w === 'earth') q.delete('world');
+  else q.set('world', w);
+  const search = q.toString();
+  return `${location.pathname}${search ? `?${search.replace(/=(?=&|$)/g, '')}` : ''}${hash}`;
 }
 
 /** A line of text in the middle of the page while the game waits for the server (before any UI exists). */
@@ -74,6 +99,23 @@ function bootNotice(): HTMLElement {
   return d;
 }
 
+/** A world on show: everything made for it, let go when the page moves on (endWorld). */
+interface WorldSession {
+  world: WorldId;
+  net: Net;
+  state: AppState;
+  map: TileMap;
+  renderer: Renderer;
+  actions: Actions;
+  ui: UI;
+  scenic: Scenic;
+  /** The Moon's surface before my lander gets there: the globe only */
+  flatLocked(): boolean;
+  lockHint(): void;
+  /** the globe opened or closed: the UI and the address follow */
+  globeShown(on: boolean): void;
+}
+
 async function boot(): Promise<void> {
   if (location.hash === '#selftest') {
     const { runSelfTest } = await import('./selftest.ts');
@@ -84,318 +126,471 @@ async function boot(): Promise<void> {
   const canvas = document.getElementById('map') as HTMLCanvasElement | null;
   if (!canvas) throw new Error('#map canvas missing');
 
-  // Connect first, while the assets load: the world's size comes with the welcome, and nothing that depends on it
-  // (the map, the camera, the zoomed-out map) can be built before it is known. What the server sends meanwhile is
-  // kept and handled once everything is built. (The demos play offline on the default size.)
-  const net = new Net();
-  setSeenSender((ids) => net.send({ t: 'bodiesSeen', ids }));
-  const early: ({ msg: ServerMsg } | { chunk: ChunkFrame })[] = [];
-  const offEarly = [net.on('msg', (msg) => early.push({ msg })), net.on('chunk', (chunk) => early.push({ chunk }))];
-  let sized: Promise<void> = Promise.resolve();
-  if (!demo) {
-    const waiting = bootNotice();
-    const offStatus = net.on('status', (s) => (waiting.textContent = s));
-    // (a throw inside the listener would be swallowed by the emitter and leave the page on the notice: reject instead,
-    // so it reaches boot().catch)
-    sized = new Promise((resolve, reject) => {
-      const off = net.on('msg', (msg) => {
-        if (msg.t !== 'welcome') return;
-        off();
-        offStatus();
-        try {
-          configureWorld(msg.world.w, msg.world.h);
-        } catch (err) {
-          reject(err instanceof Error ? err : new Error(String(err)));
-          return;
-        }
-        waiting.remove();
-        resolve();
-      });
-    });
-    net.connect();
-  }
+  // ---- what every world shares, made once ----
+  const assets: Promise<[SpriteSheet, SpriteAssets]> = Promise.all([loadSpriteSheet(), loadSprites()]);
+  /** the real weather (the Earth's): the Earth's flat map and, in space, the Earth's clouds and snow */
+  const weather = new WeatherLayer();
+  let cur: WorldSession | null = null;
+  installLongPressTooltips();
+  const updater = new Updater(__BUILD_VERSION__, (reload) => cur?.ui.showUpdateBanner(reload));
+  startPerfOverlay(() => cur?.renderer.perfGauges() ?? {});
 
-  const [[sheet, spriteAssets]] = await Promise.all([Promise.all([loadSpriteSheet(), loadSprites()]), sized]);
-  // the corner minimap starts plain and becomes the server's whole-world map image once that loads
-  const minimap = proceduralMinimap();
-
-  const state = new AppState();
-  const map = new TileMap();
-  const renderer = new Renderer(canvas, sheet, minimap, map, state);
-  renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
-  if (renderer.skins) renderer.skins.onSheet = (look) => renderer.skinArrived(look);
-  renderer.sprites = new SpriteEngine(map, spriteAssets);
-  document.addEventListener('visibilitychange', () => renderer.invalidate()); // sprites pause while hidden, resume on return
-  renderer.resizeToWindow();
-  const sky = new WeatherOverlay(canvas, renderer, renderer.weather);
-  const linked = applyHashCamera(renderer);
-  if (!linked) renderer.showWorld();
-  const actions = new Actions(state, net, renderer);
-  const ui = new UI(state, net, renderer, actions, sheet, minimap);
-  // The Moon's surface (its flat map) opens to a mayor once their city's lander reaches the Moon: till then its page
-  // is the globe only, with the landers on their way
-  const flatLocked = (): boolean => ON_MOON && !state.moonReached();
-  let lockHintAt = 0;
   let spaceHintAt = -Infinity;
-  const lockHint = (): void => {
-    if (performance.now() - lockHintAt < 4000) return;
-    lockHintAt = performance.now();
-    const m = state.myMoonBase?.inFlight;
-    ui.toast(
-      m
-        ? `🚀 The Moon’s surface opens when your lander gets here, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`
-        : '🌙 The Moon’s surface opens once your city’s lander gets here: launch one from a spaceport on the Earth',
-      'info',
-    );
+  /** Is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (say why). */
+  const spaceLocked = (tell: boolean): boolean => {
+    // (another world: open, its plot is no city with or without an observatory)
+    if (!ON_EARTH || (cur?.state.stats?.built?.observatory ?? 0) > 0) return false;
+    if (tell && performance.now() - spaceHintAt > 4000) {
+      spaceHintAt = performance.now();
+      cur?.ui.toast('🔭 Build an observatory to see beyond the Earth', 'info');
+    }
+    return true;
   };
   // the globe: opened from the zoomed-out map; zooming in on it (or double-clicking a spot) comes back to the flat map
   const globe: GlobeView = new GlobeView(
     canvas,
     {
       flatLocked: () => {
-        if (!flatLocked()) return false;
-        lockHint();
+        const s = cur;
+        if (!s || s.world !== PAGE_WORLD) return true; // (on the way to another world: not there yet)
+        if (!s.flatLocked()) return false;
+        s.lockHint();
         return true;
       },
       showFlat: (tx, ty, zoom, glideTo) => {
+        const s = cur;
+        if (!s) return;
         globe.hide();
-        ui.setGlobeShown(false);
-        renderer.setCamera(tx, ty, zoom);
+        s.renderer.setCamera(tx, ty, zoom);
+        s.globeShown(false);
         // (zooming on in: on to the flat map's next level, as its own zoom steps go)
-        if (glideTo) renderer.zoomStep(1);
+        if (glideTo) s.renderer.zoomStep(1);
       },
-      spaceLocked: (tell) => {
-        // (another world's page: open, its plot is no city with or without an observatory)
-        if (!ON_EARTH || (state.stats?.built?.observatory ?? 0) > 0) return false;
-        if (tell && performance.now() - spaceHintAt > 4000) {
-          spaceHintAt = performance.now();
-          ui.toast('🔭 Build an observatory to see beyond the Earth', 'info');
-        }
-        return true;
-      },
+      spaceLocked,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
-      discovered: (name) => ui.toast(`🔭 You discovered ${name}!`, 'success'),
-      missions: () => ({ list: DEMO_LANDERS.length ? [...state.missions, ...DEMO_LANDERS] : state.missions, offset: state.serverOffset }),
+      discovered: (name) => cur?.ui.toast(`🔭 You discovered ${name}!`, 'success'),
+      missions: () => {
+        const list = cur?.state.missions ?? [];
+        return { list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list, offset: cur?.state.serverOffset ?? 0 };
+      },
+      arrived: (id) => {
+        if (!isWorldId(id)) return; // (Jupiter, the sun...: only to look at)
+        if (id === PAGE_WORLD) {
+          cancelPending(); // (back before the page got there)
+          noPushFor = null;
+          return;
+        }
+        if (id !== 'earth' && !cur?.state.worlds.includes(id)) return; // (a world this server doesn't have)
+        const push = noPushFor !== id;
+        noPushFor = null;
+        void openWorld(id, { push });
+      },
     },
-    renderer.weather,
+    weather,
   );
-  // the view last chosen: the globe (opened, or zoomed into the flat map from) or the flat map (its button); while
-  // it is the globe, zooming the flat map out past the hand-over point goes back to the globe
-  const VIEW_KEY = 'globalcity.view';
-  const chooseView = (v: 'globe' | 'flat'): void => {
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      /* (private mode) */
-    }
+
+  // ---- the address: where the view is, kept up to date as it settles ----
+  let hashTimer: ReturnType<typeof setTimeout> | null = null;
+  const writeHash = (): void => {
+    hashTimer = null;
+    const s = cur;
+    if (!s || s.world !== PAGE_WORLD) return;
+    const h = hashFor(globe, s.renderer);
+    if (h === null || pendingNet) return; // (on the way somewhere: once there)
+    // (and the world: the address may still say the one a flight back was going to, before it turned round)
+    const to = addressOf(PAGE_WORLD, h);
+    if (to !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(history.state, '', to);
   };
-  const lastViewGlobe = (): boolean => {
-    try {
-      return localStorage.getItem(VIEW_KEY) === 'globe';
-    } catch {
-      return false;
-    }
+  /** (a moment after the view stops moving: not every frame of a drag or a turn) */
+  const scheduleHash = (): void => {
+    if (hashTimer) clearTimeout(hashTimer);
+    hashTimer = setTimeout(writeHash, 400);
   };
-  if (globe.supported) {
-    ui.onGlobeToggle = () => {
-      if (globe.isShown && flatLocked()) {
-        lockHint();
-        return true;
-      }
-      if (globe.isShown) {
-        globe.hide();
-        chooseView('flat');
-        return false;
-      }
-      globe.show(renderer.cam.x, renderer.cam.y);
-      chooseView('globe');
-      return true;
-    };
-    renderer.onUserZoom = (zoom, glide) => {
-      if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
-      // over to the globe at the flat map's scale (it starts out as the flat map's own picture), gliding on from there
-      renderer.stopZoomGlide();
-      globe.show(renderer.cam.x, renderer.cam.y, zoom);
-      if (glide) globe.glideToZoom(glide.to);
-      ui.setGlobeShown(true);
-    };
-    ui.setGlobeShown(false);
-    // anything that flies the flat map into a city (Go to my city, a link) closes the globe
-    renderer.on('camera', () => {
-      if (globe.isShown && renderer.isTileMode() && !flatLocked()) {
-        globe.hide();
-        ui.setGlobeShown(false);
-      }
-    });
-  }
-  // scenic mode (a hidden shortcut, Shift+Alt+S): no UI, the camera drifting over the cities; on the flat map only
-  const scenic = new Scenic(renderer, state, () => {
-    if (flatLocked()) return false;
-    if (globe.isShown) {
-      globe.hide();
-      ui.setGlobeShown(false);
+
+  // ---- moving between worlds ----
+  /** the session on its way (connected, waiting for its welcome), superseded by the next */
+  let gen = 0;
+  let pendingNet: Net | null = null;
+  /** going back (popstate): the arrival there pushes no new address */
+  let noPushFor: WorldId | null = null;
+  const cancelPending = (): void => {
+    if (!pendingNet) return;
+    gen++;
+    pendingNet.close();
+    pendingNet = null;
+  };
+  /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. */
+  const goTo = (w: WorldId, push: boolean): void => {
+    const s = cur;
+    if (!push) noPushFor = w;
+    if (w === PAGE_WORLD) {
+      cancelPending();
+      if (!globe.isShown || globe.focusBody() === w) return;
     }
-    return true;
+    if (!s || !globe.supported) {
+      void openWorld(w, { push });
+      return;
+    }
+    if (!globe.isShown) {
+      globe.show(s.renderer.cam.x, s.renderer.cam.y, s.renderer.cam.zoom);
+      s.globeShown(true);
+    }
+    globe.flyTo(w);
+  };
+  setWorldGoer((w) => goTo(w, true));
+  window.addEventListener('popstate', () => {
+    const w = worldOf(location.search);
+    if (w !== PAGE_WORLD || pendingNet) goTo(w, false);
   });
-  addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
-  // the landers on their way to the Moon (lunar.ts): their dots on the globe move (a redraw a second while any fly),
-  // and the rocket on the launching city's spaceport lifts off when the mission does
-  // (looked up as the pad is drawn: the pads and claims may come after the missions)
-  setMissionLaunches((bx, by) => {
-    if (!state.missions.length) return [];
-    const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
-    return state.missions.filter((m) => m.ownerId === owner).map((m) => m.launchAt - state.serverOffset);
-  });
-  state.on('moon', () => {
-    renderer.invalidate();
-    globe.invalidate();
-    ui.setFlatLocked(flatLocked());
-  });
-  // on the Moon, locked: the globe from the start (facing the near side), whatever the link said
-  if (globe.supported && flatLocked()) {
-    globe.show(WORLD_W / 2, WORLD_H / 2);
-    ui.setGlobeShown(true);
-    ui.setFlatLocked(true);
-  }
+
+  // ---- the page's own listeners, for whichever world is on show ----
+  document.addEventListener('visibilitychange', () => cur?.renderer.invalidate()); // sprites pause while hidden, resume on return
+  window.addEventListener('resize', () => cur?.renderer.resizeToWindow());
+  window.visualViewport?.addEventListener('resize', () => cur?.renderer.resizeToWindow());
+  // fires after layout, with the size the canvas really has (resize events can come before it settles)
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => cur?.renderer.syncSize()).observe(canvas);
   // (a few times a second: a sped-up test flight moves visibly between frames)
   setInterval(() => {
-    if (globe.isShown && state.missions.length) globe.invalidate();
+    if (globe.isShown && cur?.state.missions.length) globe.invalidate();
   }, 150);
-  // a visitor without a city starts on the globe, turning slowly, facing their own part of the world (by their
-  // timezone); a link to a place opens the flat map there instead
-  let globeDecided = linked || !globe.supported;
-  state.on('me', (me) => {
-    if (globeDecided || !me) return;
-    globeDecided = true;
-    queueMicrotask(() => {
-      if (state.ownedChunkCount() > 0 || renderer.isTileMode()) return; // (the claims come right after 'me')
-      // facing the visitor's part of the Earth (by their timezone); elsewhere longitude 0 (the Moon's near side)
-      const lon = ON_EARTH ? (-new Date().getTimezoneOffset() / 60) * 15 : 0;
-      globe.show(((lon + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
-      globe.spin();
-      ui.setGlobeShown(true);
-      chooseView('globe');
-    });
-  });
-  installLongPressTooltips();
-  const input = new Input(renderer, state, actions, {
-    onQueryClick: (x, y) => ui.queryPendingAt(x, y),
-    onVehicleClick: (v, x, y) => ui.showVehicle(v, x, y),
-    onClearOverlay: () => ui.clearOverlay(),
-    onInteract: () => ui.hideQuery(),
-    onTouchTarget: (t) => ui.setTouchTarget(t),
-    onTouchPlan: (p) => ui.setTouchPlan(p),
-  });
-
-  window.addEventListener('resize', () => renderer.resizeToWindow());
-  renderer.mapTiles.onUpdate = () => renderer.invalidate();
-  renderer.mapTiles.onWorldImage = (img) => {
-    Object.assign(minimap, { image: img, width: img.width, height: img.height, procedural: false });
-    ui.refreshMinimap();
-  };
-  renderer.mapTiles.maybeRefresh();
-  window.visualViewport?.addEventListener('resize', () => renderer.resizeToWindow());
-  // fires after layout, with the size the canvas really has (resize events can come before it settles)
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => renderer.syncSize()).observe(canvas);
-  ui.onTouchBuild = () => input.confirmTouch();
-  ui.onTouchCancel = () => input.clearTouchTarget();
-  state.on('tool', () => {
-    input.clearTouchTarget();
-    // once, on a touch screen: how drawing and moving the map work with a drawing tool
-    const tool = state.tool;
-    if (!(PAINT_TOOLS.has(tool) || ZONE_TOOLS.has(tool)) || !window.matchMedia('(pointer: coarse)').matches) return;
-    try {
-      if (localStorage.getItem('globalcity.drawHint')) return;
-      localStorage.setItem('globalcity.drawHint', '1');
-    } catch {
-      /* no storage: show it anyway */
-    }
-    ui.toast('Draw with one finger · move the map with two', 'info');
-  });
-
-  // ---- subscriptions follow the camera ----
-  let lastSubKey = '';
-  const updateSubscription = (): void => {
-    const chunks = renderer.desiredSubscription();
-    const key = chunks.map(([x, y]) => `${x},${y}`).join(';');
-    if (key === lastSubKey) return;
-    lastSubKey = key;
-    renderer.subscribed = new Set(chunks.map(([x, y]) => chunkKey(x, y)));
-    net.setSubscription(chunks);
-    renderer.invalidate();
-  };
-  renderer.on('settle', updateSubscription);
-  renderer.on('settle', (cam) => writeHashCamera(cam));
-  // a link pasted into a tab that is already open (#x=..&y=..&z=..) flies there too; the camera keeping the address up
-  // to date (writeHashCamera, replaceState) doesn't fire this
+  // a link pasted into a tab that is already open (#x=..&y=..&z=.., #globe...) goes there too; the view keeping the
+  // address up to date (replaceState) doesn't fire this
   window.addEventListener('hashchange', () => {
-    if (!applyHashCamera(renderer)) return;
-    if (globe.isShown && !flatLocked()) {
-      globe.hide();
-      ui.setGlobeShown(false);
+    const s = cur;
+    const v = readHash();
+    if (s && v) showHashView(s, v);
+  });
+  /** Show a view from the address. */
+  const showHashView = (s: WorldSession, v: HashView): void => {
+    if (v.kind === 'flat' && !s.flatLocked()) {
+      s.renderer.setCamera(v.x, v.y, v.z);
+      if (globe.isShown) {
+        globe.hide();
+        s.globeShown(false);
+      }
+      return;
     }
-  });
+    if (!globe.supported) return;
+    if (v.kind === 'body' && v.id !== PAGE_WORLD && !isWorldId(v.id) && !spaceLocked(false)) globe.showBody(v.id);
+    else if (v.kind === 'globe') globe.show(v.x, v.y, v.z);
+    else if (v.kind === 'flat') globe.show(v.x, v.y); // (the Moon's surface not open to us yet)
+    else globe.show(s.renderer.cam.x, s.renderer.cam.y);
+    s.globeShown(true);
+  };
 
-  // ---- presence: tell the server where we look / point (max 4/s) ----
-  const view = new ViewReporter(net, renderer);
-  // the globe: other players on it, and while it is open it is what we report as our view
-  view.globe = globe;
-  globe.presence = renderer.presence;
-  globe.onView = () => view.poke();
-  state.on('presence', () => globe.invalidate());
-  renderer.on('camera', () => view.poke());
-  renderer.on('camera', () => sky.poke());
-  renderer.on('hover', () => view.poke());
-  renderer.on('touchCursor', () => view.poke());
-  state.on('me', (me) => {
-    if (me) {
-      view.reset();
-      view.sendNow();
+  /** Connect to world `w` and, once it has welcomed us, move the page there (first: the page's first world). */
+  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean } = {}): Promise<void> => {
+    cancelPending();
+    const my = ++gen;
+    // Connect first, while the assets load: the world's size comes with the welcome, and nothing that depends on it
+    // (the map, the camera, the zoomed-out map) can be built before it is known. What the server sends meanwhile is
+    // kept and handled once everything is built. (The demos play offline on the default size.)
+    const net = new Net(undefined, w);
+    const early: ({ msg: ServerMsg } | { chunk: ChunkFrame })[] = [];
+    const offEarly = [net.on('msg', (msg) => early.push({ msg })), net.on('chunk', (chunk) => early.push({ chunk }))];
+    let size: Promise<{ w: number; h: number } | null> = Promise.resolve(null);
+    let waiting: HTMLElement | null = null;
+    if (!demo || !opts.first) {
+      // (on the first world, the page has nothing else to show; later, the world we are leaving stays till then)
+      if (opts.first) waiting = bootNotice();
+      size = new Promise((resolve) => {
+        const offStatus = net.on('status', (t) => waiting && (waiting.textContent = t));
+        const off = net.on('msg', (msg) => {
+          if (msg.t !== 'welcome') return;
+          off();
+          offStatus();
+          resolve(msg.world);
+        });
+      });
+      net.connect();
+      pendingNet = net;
     }
-  });
+    const [[sheet, spriteAssets], sized] = await Promise.all([assets, size]);
+    if (my !== gen) {
+      net.close(); // (superseded: another world was asked for meanwhile, or back to this one)
+      return;
+    }
+    pendingNet = null;
+    waiting?.remove();
+    // ---- over to it: the world we were on goes ----
+    if (cur) {
+      cur.scenic.stop();
+      cur.net.close();
+      cur.renderer.dispose();
+      endSession();
+      cur.ui.root.replaceChildren();
+      cur.ui.root.className = '';
+      cur = null;
+    }
+    const arriving = PAGE_WORLD !== w;
+    setPageWorld(w);
+    // (a throw here reaches boot().catch on the first world; later, the console)
+    if (sized) configureWorld(sized.w, sized.h);
+    if (arriving && opts.push !== false) history.pushState(null, '', addressOf(w, ''));
+    globe.pageChanged();
+    for (const off of offEarly) off();
+    cur = startWorld(w, net, sheet, spriteAssets, early, !!opts.first);
+  };
 
-  // ---- network ----
-  // Net re-sends hello + the stored subscription itself on (re)connect; just refresh the desired set.
-  net.on('open', () => {
-    actions.predictor.clear();
-    state.setConnected(true);
-    updateSubscription();
-  });
-  net.on('close', () => state.setConnected(false));
-  net.on('chunk', ({ cx, cy, tiles, terrain }) => {
-    const t0 = perfNow();
-    map.setChunk(cx, cy, tiles, terrain);
-    perfEnd('chunk.in', t0);
-  });
-  const updater = new Updater(__BUILD_VERSION__, (reload) => ui.showUpdateBanner(reload));
-  const targets = { state, map, renderer, ui, updater, predictor: actions.predictor };
-  startPerfOverlay(() => renderer.perfGauges());
-  net.on('msg', (msg: ServerMsg) => {
-    const t0 = perfNow();
-    handleServerMsg(msg, targets);
-    if (PERF) perfEnd(`msg.${msg.t}`, t0);
-  });
-  // what came before everything was built (the welcome and what followed it), in order
-  for (const off of offEarly) off();
-  if (net.connected) {
-    actions.predictor.clear();
-    state.setConnected(true);
-    updateSubscription();
-  }
-  for (const e of early.splice(0)) {
-    if ('msg' in e) handleServerMsg(e.msg, targets);
-    else map.setChunk(e.chunk.cx, e.chunk.cy, e.chunk.tiles, e.chunk.terrain);
-  }
-  if (demo) {
-    // offline demo with synthetic data (for screenshots / eyeballing the leaderboard / social UI)
-    const { demoLeaderboard, demoSocial, demoAmbient } = await import('./selftest.ts');
-    if (location.hash === '#demo-ambient') demoAmbient(targets);
-    else if (location.hash.startsWith('#demo-social')) demoSocial(targets, location.hash.endsWith('-overview'));
-    else demoLeaderboard(targets);
-  }
+  /** Build world `w`'s session on its connection, with what came before (the welcome and what followed it). */
+  const startWorld = (
+    w: WorldId,
+    net: Net,
+    sheet: SpriteSheet,
+    spriteAssets: SpriteAssets,
+    early: ({ msg: ServerMsg } | { chunk: ChunkFrame })[],
+    first: boolean,
+  ): WorldSession => {
+    setSeenSender((ids) => net.send({ t: 'bodiesSeen', ids }));
+    // the corner minimap starts plain and becomes the server's whole-world map image once that loads
+    const minimap = proceduralMinimap();
+    const state = new AppState();
+    const map = new TileMap();
+    // (the real weather is the Earth's: elsewhere one that never starts)
+    const renderer = new Renderer(canvas, sheet, minimap, map, state, { weather: w === 'earth' ? weather : undefined });
+    renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
+    if (renderer.skins) renderer.skins.onSheet = (look) => renderer.skinArrived(look);
+    renderer.sprites = new SpriteEngine(map, spriteAssets);
+    renderer.resizeToWindow();
+    const sky = new WeatherOverlay(canvas, renderer, renderer.weather);
+    const actions = new Actions(state, net, renderer);
+    const ui = new UI(state, net, renderer, actions, sheet, minimap);
+    // The Moon's surface (its flat map) opens to a mayor once their city's lander reaches the Moon: till then its page
+    // is the globe only, with the landers on their way
+    const flatLocked = (): boolean => ON_MOON && !state.moonReached();
+    let lockHintAt = 0;
+    const lockHint = (): void => {
+      if (performance.now() - lockHintAt < 4000) return;
+      lockHintAt = performance.now();
+      const m = state.myMoonBase?.inFlight;
+      ui.toast(
+        m
+          ? `🚀 The Moon’s surface opens when your lander gets here, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`
+          : '🌙 The Moon’s surface opens once your city’s lander gets here: launch one from a spaceport on the Earth',
+        'info',
+      );
+    };
+    const globeShown = (on: boolean): void => {
+      ui.setGlobeShown(on);
+      scheduleHash();
+    };
+    // the view last chosen: the globe (opened, or zoomed into the flat map from) or the flat map (its button); while
+    // it is the globe, zooming the flat map out past the hand-over point goes back to the globe
+    const VIEW_KEY = 'globalcity.view';
+    const chooseView = (v: 'globe' | 'flat'): void => {
+      try {
+        localStorage.setItem(VIEW_KEY, v);
+      } catch {
+        /* (private mode) */
+      }
+    };
+    const lastViewGlobe = (): boolean => {
+      try {
+        return localStorage.getItem(VIEW_KEY) === 'globe';
+      } catch {
+        return false;
+      }
+    };
+    // the view to start on: the address's (a link), else as the page was (another world: the globe, where the
+    // camera arrived), else decided below
+    const linked = first ? readHash() : null;
+    if (linked?.kind === 'flat') renderer.setCamera(linked.x, linked.y, linked.z);
+    else if (globe.isShown) {
+      const v = globe.viewReport(); // (the flat map under it, as zooming in would find it)
+      renderer.setCamera(v.x, v.y, v.zoom);
+    } else renderer.showWorld();
+    if (globe.supported) {
+      ui.onGlobeToggle = () => {
+        if (globe.isShown && flatLocked()) {
+          lockHint();
+          return true;
+        }
+        if (globe.isShown) {
+          globe.hide();
+          chooseView('flat');
+          scheduleHash();
+          return false;
+        }
+        globe.show(renderer.cam.x, renderer.cam.y);
+        chooseView('globe');
+        scheduleHash();
+        return true;
+      };
+      renderer.onUserZoom = (zoom, glide) => {
+        if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
+        // over to the globe at the flat map's scale (it starts out as the flat map's own picture), gliding on from there
+        renderer.stopZoomGlide();
+        globe.show(renderer.cam.x, renderer.cam.y, zoom);
+        if (glide) globe.glideToZoom(glide.to);
+        globeShown(true);
+      };
+      ui.setGlobeShown(globe.isShown);
+      // anything that flies the flat map into a city (Go to my city, a link) closes the globe
+      renderer.on('camera', () => {
+        if (globe.isShown && renderer.isTileMode() && !flatLocked()) {
+          globe.hide();
+          globeShown(false);
+        }
+      });
+    }
+    // scenic mode (a hidden shortcut, Shift+Alt+S): no UI, the camera drifting over the cities; on the flat map only
+    const scenic = new Scenic(renderer, state, () => {
+      if (flatLocked()) return false;
+      if (globe.isShown) {
+        globe.hide();
+        globeShown(false);
+      }
+      return true;
+    });
+    sessionShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
+    const s: WorldSession = { world: w, net, state, map, renderer, actions, ui, scenic, flatLocked, lockHint, globeShown };
+    // the landers on their way to the Moon (lunar.ts): their dots on the globe move (a redraw a second while any fly),
+    // and the rocket on the launching city's spaceport lifts off when the mission does
+    // (looked up as the pad is drawn: the pads and claims may come after the missions)
+    setMissionLaunches((bx, by) => {
+      if (!state.missions.length) return [];
+      const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
+      return state.missions.filter((m) => m.ownerId === owner).map((m) => m.launchAt - state.serverOffset);
+    });
+    state.on('moon', () => {
+      renderer.invalidate();
+      globe.invalidate();
+      ui.setFlatLocked(flatLocked());
+    });
+    // on the Moon, locked: the globe (from the start facing the near side, whatever the link said)
+    if (globe.supported && flatLocked()) {
+      if (!globe.isShown) globe.show(WORLD_W / 2, WORLD_H / 2);
+      ui.setGlobeShown(true);
+      ui.setFlatLocked(true);
+    }
+    // a visitor without a city starts on the globe, turning slowly, facing their own part of the world (by their
+    // timezone); a link to a place opens there instead, and a page that came here from another world stays as it is
+    let globeDecided = !first || !!linked || !globe.supported;
+    state.on('me', (me) => {
+      if (globeDecided || !me) return;
+      globeDecided = true;
+      queueMicrotask(() => {
+        if (state.ownedChunkCount() > 0 || renderer.isTileMode()) return; // (the claims come right after 'me')
+        // facing the visitor's part of the Earth (by their timezone); elsewhere longitude 0 (the Moon's near side)
+        const lon = ON_EARTH ? (-new Date().getTimezoneOffset() / 60) * 15 : 0;
+        globe.show(((lon + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
+        globe.spin();
+        globeShown(true);
+        chooseView('globe');
+      });
+    });
+    const input = new Input(renderer, state, actions, {
+      onQueryClick: (x, y) => ui.queryPendingAt(x, y),
+      onVehicleClick: (v, x, y) => ui.showVehicle(v, x, y),
+      onClearOverlay: () => ui.clearOverlay(),
+      onInteract: () => ui.hideQuery(),
+      onTouchTarget: (t) => ui.setTouchTarget(t),
+      onTouchPlan: (p) => ui.setTouchPlan(p),
+    });
+    renderer.mapTiles.onUpdate = () => renderer.invalidate();
+    renderer.mapTiles.onWorldImage = (img) => {
+      Object.assign(minimap, { image: img, width: img.width, height: img.height, procedural: false });
+      ui.refreshMinimap();
+    };
+    renderer.mapTiles.maybeRefresh();
+    ui.onTouchBuild = () => input.confirmTouch();
+    ui.onTouchCancel = () => input.clearTouchTarget();
+    state.on('tool', () => {
+      input.clearTouchTarget();
+      // once, on a touch screen: how drawing and moving the map work with a drawing tool
+      const tool = state.tool;
+      if (!(PAINT_TOOLS.has(tool) || ZONE_TOOLS.has(tool)) || !window.matchMedia('(pointer: coarse)').matches) return;
+      try {
+        if (localStorage.getItem('globalcity.drawHint')) return;
+        localStorage.setItem('globalcity.drawHint', '1');
+      } catch {
+        /* no storage: show it anyway */
+      }
+      ui.toast('Draw with one finger · move the map with two', 'info');
+    });
 
-  // expose for debugging in the console
-  (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe };
+    // ---- subscriptions follow the camera ----
+    let lastSubKey = '';
+    const updateSubscription = (): void => {
+      const chunks = renderer.desiredSubscription();
+      const key = chunks.map(([x, y]) => `${x},${y}`).join(';');
+      if (key === lastSubKey) return;
+      lastSubKey = key;
+      renderer.subscribed = new Set(chunks.map(([x, y]) => chunkKey(x, y)));
+      net.setSubscription(chunks);
+      renderer.invalidate();
+    };
+    renderer.on('settle', updateSubscription);
+    renderer.on('settle', scheduleHash);
+
+    // ---- presence: tell the server where we look / point (max 4/s) ----
+    const view = new ViewReporter(net, renderer);
+    // the globe: other players on it, and while it is open it is what we report as our view (and what the address says)
+    view.globe = globe;
+    globe.presence = renderer.presence;
+    globe.onView = () => {
+      view.poke();
+      scheduleHash();
+    };
+    state.on('presence', () => globe.invalidate());
+    renderer.on('camera', () => view.poke());
+    renderer.on('camera', () => sky.poke());
+    renderer.on('hover', () => view.poke());
+    renderer.on('touchCursor', () => view.poke());
+    state.on('me', (me) => {
+      if (me) {
+        view.reset();
+        view.sendNow();
+      }
+    });
+
+    // ---- network ----
+    // Net re-sends hello + the stored subscription itself on (re)connect; just refresh the desired set.
+    net.on('open', () => {
+      actions.predictor.clear();
+      state.setConnected(true);
+      updateSubscription();
+    });
+    net.on('close', () => state.setConnected(false));
+    net.on('chunk', ({ cx, cy, tiles, terrain }) => {
+      const t0 = perfNow();
+      map.setChunk(cx, cy, tiles, terrain);
+      perfEnd('chunk.in', t0);
+    });
+    const targets = { state, map, renderer, ui, updater, predictor: actions.predictor };
+    net.on('msg', (msg: ServerMsg) => {
+      const t0 = perfNow();
+      handleServerMsg(msg, targets);
+      if (PERF) perfEnd(`msg.${msg.t}`, t0);
+    });
+    // what came before everything was built (the welcome and what followed it), in order
+    if (net.connected) {
+      actions.predictor.clear();
+      state.setConnected(true);
+      updateSubscription();
+    }
+    for (const e of early.splice(0)) {
+      if ('msg' in e) handleServerMsg(e.msg, targets);
+      else map.setChunk(e.chunk.cx, e.chunk.cy, e.chunk.tiles, e.chunk.terrain);
+    }
+    // a link to the globe (or, on the Moon before my lander gets there, to its surface: the globe there)
+    if (linked && linked.kind !== 'flat') showHashView(s, linked);
+    else if (linked && flatLocked()) showHashView(s, linked);
+    if (demo && first) {
+      // offline demo with synthetic data (for screenshots / eyeballing the leaderboard / social UI)
+      void import('./selftest.ts').then(({ demoLeaderboard, demoSocial, demoAmbient }) => {
+        if (location.hash === '#demo-ambient') demoAmbient(targets);
+        else if (location.hash.startsWith('#demo-social')) demoSocial(targets, location.hash.endsWith('-overview'));
+        else demoLeaderboard(targets);
+      });
+    }
+    // the world on show, for debugging in the console
+    (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe, input, world: w };
+    scheduleHash();
+    return s;
+  };
+
+  await openWorld(PAGE_WORLD, { first: true });
 }
 
 // Offline fallback page (and what makes the game installable as an Android app); not during self-tests.

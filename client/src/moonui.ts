@@ -29,7 +29,8 @@ import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
 import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
-import { worldUrl } from './pageworld.ts';
+import { worldLink } from './pageworld.ts';
+import { sessionInterval, sessionSignal } from './session.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -83,7 +84,7 @@ export class LaunchPanel {
     if (this.panels.toggle(this.root)) {
       this.actions.askMoonBase();
       this.render();
-      this.timer ??= setInterval(() => {
+      this.timer ??= sessionInterval(() => {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
@@ -107,7 +108,7 @@ export class LaunchPanel {
       if (!b || b.launches < MAX_LAUNCHES) parts.push(...this.cargo());
       else parts.push(el('p', { class: 'muted', text: `Your base has had all of its ${MAX_LAUNCHES} launches.` }));
     }
-    parts.push(el('div', { class: 'mb-row' }, el('a', { class: 'btn', href: worldUrl('moon') }, '🌙 See the Moon')));
+    parts.push(el('div', { class: 'mb-row' }, worldLink(el('a', { class: 'btn' }, '🌙 See the Moon'), 'moon')));
     this.body.replaceChildren(...parts);
   }
 
@@ -242,9 +243,13 @@ export class MoonToolbar {
     state.on('tool', () => this.refresh());
     state.on('claims', () => this.refresh());
     renderer.on('camera', () => this.refreshLand());
-    window.addEventListener('keydown', (e) => {
-      if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement)) this.goToBase();
-    });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement)) this.goToBase();
+      },
+      { signal: sessionSignal() },
+    );
   }
 
   goToBase(): void {

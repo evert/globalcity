@@ -58,8 +58,6 @@ import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
 import { lunarFeed, type CockpitFeed } from './cockpitfeed.ts';
 import { addShortcuts } from './keys.ts';
 
-/** This page's world as a body of the solar system. */
-const PAGE_BODY: BodyId = PAGE_WORLD;
 /** Globe radius as a share of the smaller screen side when it opens (and when one flies to a body). */
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides, as the flat map would draw it), this world hands over to the flat map. */
@@ -216,6 +214,8 @@ export interface GlobeHost {
   missions?(): { list: readonly MissionInfo[]; offset: number };
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
+  /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
+  arrived?(id: BodyId): void;
 }
 
 /** A body as placed for this frame: where on the screen, how big, how far. */
@@ -274,12 +274,12 @@ export class GlobeView {
   private readonly maps: SpaceMaps | null;
 
   /** what the camera looks at and turns round */
-  private focus: Focus = { kind: 'body', id: PAGE_BODY };
+  private focus: Focus = { kind: 'body', id: PAGE_WORLD };
   /** a body in focus: the camera's place round it in its own axes (radians: the point under the camera) */
   private lon = 0;
   private lat = 0.35;
   /** the camera's distance from the focus's centre, km */
-  private dist = BODY[PAGE_BODY].r * 3;
+  private dist = BODY[PAGE_WORLD].r * 3;
   /** a lander in focus: where the camera looks at it from, round from straight out behind it and up above its orbit */
   private yaw = -0.2;
   private pitch = 0.25;
@@ -393,7 +393,7 @@ export class GlobeView {
    *  size. */
   show(tx: number, ty: number, zoom?: number): void {
     if (!this.gl) return;
-    this.focus = { kind: 'body', id: PAGE_BODY };
+    this.focus = { kind: 'body', id: PAGE_WORLD };
     this.fly = null;
     this.lon = (tx / WORLD_W) * 2 * Math.PI - Math.PI;
     this.lat = Math.max(-1.45, Math.min(1.45, (0.5 - ty / WORLD_H) * Math.PI));
@@ -401,11 +401,40 @@ export class GlobeView {
     this.distTo = null;
     // as the flat map was: its middle there, at its scale (the zoom glides on from there)
     this.dist =
-      zoom === undefined ? this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_BODY].r) : this.distForZoom(Math.min(zoom, this.handoverZoom()));
+      zoom === undefined ? this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_WORLD].r) : this.distForZoom(Math.min(zoom, this.handoverZoom()));
     this.shown = true;
     this.canvas.style.display = 'block';
     this.marks.style.display = 'block';
     this.sky.style.display = 'block';
+    this.invalidate();
+  }
+
+  /** Fly to a body (a link to another world: the page goes there as the camera gets there, GlobeHost.arrived). */
+  flyTo(id: BodyId): void {
+    if (!this.shown) return;
+    this.inCockpit = false;
+    this.cockpit.hide();
+    this.setFocus({ kind: 'body', id }, true);
+  }
+
+  /** Open turning round a body other than this world, as one flown to (a link to the view of it). */
+  showBody(id: BodyId): void {
+    if (!this.gl) return;
+    this.show(WORLD_W / 2, WORLD_H / 2);
+    if (id === PAGE_WORLD) return;
+    this.camNow = null; // (no flight: there at once)
+    this.sys = solarSystem(sunNow()); // (where it is, to face its lit side)
+    this.setFocus({ kind: 'body', id }, true);
+  }
+
+  /** The body the camera turns round (null: following a lander, or flying). */
+  focusBody(): BodyId | null {
+    return this.focus.kind === 'body' && !this.fly ? this.focus.id : null;
+  }
+
+  /** The page moved to another world (main.ts): the camera stays where it is, round what is now this world. */
+  pageChanged(): void {
+    this.maps?.snowChanged(); // (the snow lies on the Earth's map only while the page is the Earth)
     this.invalidate();
   }
 
@@ -460,12 +489,12 @@ export class GlobeView {
    *  view, straight below the camera). Away from the equator the ball is narrower than the flat map, east to west,
    *  by cos(latitude): the scale between its two, so that neither jumps much at the hand-over. */
   private zoomAt(dist: number): number {
-    const R = BODY[PAGE_BODY].r;
+    const R = BODY[PAGE_WORLD].r;
     return (this.squeeze() * this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-6, dist - R));
   }
   /** ...and the distance for a zoom. */
   private distForZoom(zoom: number): number {
-    const R = BODY[PAGE_BODY].r;
+    const R = BODY[PAGE_WORLD].r;
     return R + (this.squeeze() * this.focal(this.host.cssSize().h) * 2 * Math.PI * R) / (WORLD_W * TILE_PX * Math.max(1e-9, zoom));
   }
   private squeeze(): number {
@@ -479,8 +508,8 @@ export class GlobeView {
 
   /** The radius (CSS px) this world shows at now, when the camera turns round it (else as it is drawn, or 0). */
   private pageRadius(): number {
-    if (this.focus.kind === 'body' && this.focus.id === PAGE_BODY && !this.fly) return this.radiusAt(this.dist, BODY[PAGE_BODY].r);
-    const p = this.placed.find((q) => q.b.def.id === PAGE_BODY);
+    if (this.focus.kind === 'body' && this.focus.id === PAGE_WORLD && !this.fly) return this.radiusAt(this.dist, BODY[PAGE_WORLD].r);
+    const p = this.placed.find((q) => q.b.def.id === PAGE_WORLD);
     return p && !p.dot ? p.r : 0;
   }
 
@@ -512,16 +541,19 @@ export class GlobeView {
     let c = this.camFor(this.focus, now);
     if (!c) {
       // (the lander it followed has landed: back round this world)
-      this.focus = { kind: 'body', id: PAGE_BODY };
+      this.focus = { kind: 'body', id: PAGE_WORLD };
       this.inCockpit = false;
-      this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_BODY].r);
+      this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_WORLD].r);
       c = this.camFor(this.focus, now);
       if (!c) return false;
     }
     if (this.fly) {
       const t = (performance.now() - this.fly.at) / FLY_MS;
-      if (t >= 1) this.fly = null;
-      else {
+      if (t >= 1) {
+        this.fly = null;
+        const f = this.focus;
+        if (f.kind === 'body') queueMicrotask(() => this.host.arrived?.(f.id));
+      } else {
         const e = ease(t),
           a = this.fly.from;
         // out on the way and back in: high enough over the middle to see both ends
@@ -549,10 +581,11 @@ export class GlobeView {
   /** the camera as placed this frame (to fly on from) */
   private camNow: Cam | null = null;
 
-  /** Look at something else: fly there (from wherever the camera is now). */
-  private setFocus(f: Focus): void {
+  /** Look at something else: fly there (from wherever the camera is now). `open`: even with space closed to us (a
+   *  link to another world). */
+  private setFocus(f: Focus, open = false): void {
     // (beyond this world, and its rockets on their way out: with an observatory)
-    if (!(f.kind === 'body' && f.id === PAGE_BODY) && this.host.spaceLocked?.(true)) return;
+    if (!open && !(f.kind === 'body' && f.id === PAGE_WORLD) && this.host.spaceLocked?.(true)) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.distTo = null;
     this.focus = f;
@@ -776,7 +809,7 @@ export class GlobeView {
         d = { ...common, mode, tex, box: [p.x - R, p.y - R, p.x + R, p.y + R], disc: { x: p.x, y: p.y, r: p.r, axes: [...e1, ...e2, ...kk] } };
       } else {
         d = { ...common, mode, tex, box: this.coneBox(p.v, p.dist, def.r * ext, w, h), o: p.v.map((x) => -x / def.r) };
-        if (def.id === PAGE_BODY) this.nearFlat(d, w, h, dpr);
+        if (def.id === PAGE_WORLD) this.nearFlat(d, w, h, dpr);
       }
       p.shown = true;
       out.push({ dist: p.dist, d });
@@ -789,7 +822,7 @@ export class GlobeView {
   /** This world close by: the screen's part of it in the flat map's detail, where the whole map is too coarse for
    *  the scale (as the flat map had it, at the hand-over). */
   private nearFlat(d: DrawBody, w: number, h: number, dpr: number): void {
-    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_BODY) || this.fly) return;
+    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_WORLD) || this.fly) return;
     if (!this.maps || !d.tex || !PAGE_WORLD) return;
     const c = this.middleTile();
     const tpx = TILE_PX * this.zoomAt(this.dist); // CSS px per tile at the middle
@@ -1520,13 +1553,13 @@ export class GlobeView {
       line(`${distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))} from here`);
       if (def.period) line(def.parent ? `orbits ${nameIn(def.parent)} every ${periodText(def.period)}` : `a year of ${periodText(def.period)}`);
       if (def.day && def.kind !== 'moon') line(`a day ${periodText(Math.abs(def.day) / 24)} long${def.day < 0 ? ', turning backwards' : ''}`);
-      if (def.id === PAGE_BODY) line('this world', true);
+      if (def.id === PAGE_WORLD) line('this world', true);
       if (!hasSeen(def.id)) line('double-click to fly there and discover it', true);
       else if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line('double-click to fly there', true);
       else if (def.id !== 'sun') {
         // seen from here: its direction among the stars from this world (the sky's coordinates)
-        const home = this.sys.get(PAGE_BODY);
-        if (home && def.id !== PAGE_BODY) line(raDecText(unitVec(sub(b.pos, home.pos))), true);
+        const home = this.sys.get(PAGE_WORLD);
+        if (home && def.id !== PAGE_WORLD) line(raDecText(unitVec(sub(b.pos, home.pos))), true);
       }
       return;
     }
@@ -1669,8 +1702,8 @@ export class GlobeView {
 
   /** This world's ball now: its centre (km from the sun), radius and axes. */
   private pageBall(): { c: number[]; R: number; F: number[] } | null {
-    const b = this.sys.get(PAGE_BODY);
-    return b ? { c: b.pos, R: b.def.r, F: this.frameOf(PAGE_BODY, sunNow()) } : null;
+    const b = this.sys.get(PAGE_WORLD);
+    return b ? { c: b.pos, R: b.def.r, F: this.frameOf(PAGE_WORLD, sunNow()) } : null;
   }
 
   /** Where tile (tx, ty) of this world is on screen (CSS px), and how squarely it faces us (0 at the edge); null round
@@ -1736,13 +1769,13 @@ export class GlobeView {
   }
   /** Flat-map zoom with the same scale as this world's middle in the view (tiles per CSS px at the equator). */
   private flatZoom(): number {
-    if (this.focus.kind === 'body' && this.focus.id === PAGE_BODY && !this.fly) return this.zoomAt(this.dist);
+    if (this.focus.kind === 'body' && this.focus.id === PAGE_WORLD && !this.fly) return this.zoomAt(this.dist);
     return (this.pageRadius() * 2 * Math.PI) / WORLD_W / TILE_PX;
   }
 
   /** Glide on to the flat map's zoom `zoom` (as a zoom step on the flat map that crossed into the globe was). */
   glideToZoom(zoom: number): void {
-    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_BODY)) return;
+    if (!(this.focus.kind === 'body' && this.focus.id === PAGE_WORLD)) return;
     this.distTo = this.distForZoom(zoom);
     this.glideAt = performance.now();
     this.invalidate();
@@ -1766,7 +1799,7 @@ export class GlobeView {
       this.distTo = null;
     } else this.dist = R + next;
     // zoomed into the flat map's scale: over to it, gliding on to where this was going
-    if (this.focus.kind === 'body' && this.focus.id === PAGE_BODY && !this.fly && this.zoomAt(this.dist) >= this.handoverZoom() * 0.999) {
+    if (this.focus.kind === 'body' && this.focus.id === PAGE_WORLD && !this.fly && this.zoomAt(this.dist) >= this.handoverZoom() * 0.999) {
       if (this.host.flatLocked?.()) {
         this.dist = this.distForZoom(this.handoverZoom()); // (as close as it comes)
         this.distTo = null;
@@ -1809,7 +1842,7 @@ export class GlobeView {
     // towards the ground or away from it: by the height above it, so that close by it slows down (gliding there;
     // past the hand-over, on this world, the flat map takes over: stepGlide)
     const R = BODY[this.focus.id].r;
-    const page = this.focus.id === PAGE_BODY;
+    const page = this.focus.id === PAGE_WORLD;
     const alt = Math.max(R * MIN_ALT * (page ? 0.01 : 1), (base - R) / f);
     this.distTo = Math.min(MAX_DIST_KM, R + alt);
     // (space closed to us: no further out than this world filling a good part of the screen; quietly, no hint)
@@ -1906,7 +1939,7 @@ export class GlobeView {
       touch = false;
     const bodyPick = (x: number, y: number, t: boolean): BodyId | null => {
       const id = this.bodyAt(x, y, t);
-      if (id === PAGE_BODY && this.pageRadius() > 40) return null;
+      if (id === PAGE_WORLD && this.pageRadius() > 40) return null;
       return id;
     };
     c.addEventListener('pointerdown', (e) => {
@@ -1952,18 +1985,18 @@ export class GlobeView {
       const body = this.bodyAt(e.clientX, e.clientY, touch);
       const onFocus = body && this.focus.kind === 'body' && this.focus.id === body;
       // (beyond this world: with an observatory, setFocus says so)
-      if (body && body !== PAGE_BODY && !this.host.spaceLocked?.(false)) this.discover(body);
+      if (body && body !== PAGE_WORLD && !this.host.spaceLocked?.(false)) this.discover(body);
       if (body && !onFocus) {
         this.setFocus({ kind: 'body', id: body });
         return;
       }
-      if (body === PAGE_BODY) {
+      if (body === PAGE_WORLD) {
         const t = this.pick(e.clientX, e.clientY);
         if (t && !this.host.flatLocked?.()) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));
         return;
       }
       // following a lander: a double-click on nothing lets go (back round this world)
-      if (!body && this.focus.kind === 'lander') this.setFocus({ kind: 'body', id: PAGE_BODY });
+      if (!body && this.focus.kind === 'lander') this.setFocus({ kind: 'body', id: PAGE_WORLD });
     });
   }
 }
