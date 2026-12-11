@@ -61,7 +61,7 @@ export interface CockpitFeed {
   bodies: readonly BodyId[];
 }
 
-/** The lunar timeline (lunar.ts, Apollo 11's), flight hours: when each stage starts, two per leg (climb, tli, loi, descent). */
+/** The lunar timeline (lunar.ts), flight hours: when each stage starts, two per leg (climb, tli, loi, descent). */
 const LUNAR_STARTS = [
   0,
   FLIGHT_BURN_H.ascent,
