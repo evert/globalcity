@@ -44,6 +44,7 @@ import {
   MELTDOWN_FALLOUT,
   MELTDOWN_RADIUS,
   MELTDOWN_RANDOM_MS,
+  MELTDOWN_UNIVERSITY_FACTOR,
   TICK_MS,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
@@ -108,6 +109,8 @@ export interface DisasterHooks {
   /** a wildfire broke out in this city: its fires surge (spread faster, past fire stations) until `until` (ms) */
   wildfire?(playerId: string, until: number): void;
   isFrozen(id: string): boolean;
+  /** this city has a powered university (its plants melt down by themselves less often: MELTDOWN_UNIVERSITY_FACTOR) */
+  poweredUniversity?(id: string): boolean;
   /** the real weather at a tile (heavy rain makes floods likelier), if the server has it */
   weatherAt?(x: number, y: number): { rate: number } | null;
   /** where the disasters are kept across restarts (history.db), if anywhere */
@@ -218,12 +221,14 @@ export class Disasters {
         this.start(c.p, c.kinds[pickWeighted(c.weights)], now);
       }
     }
-    // now and then a nuclear plant melts down by itself (MELTDOWN_RANDOM_MS: rare), in a city that can be struck
+    // now and then a nuclear plant melts down by itself (MELTDOWN_RANDOM_MS: rare; half as often with a powered university), in
+    // a city that can be struck
     if (random)
       for (const p of online) {
         const plants = p.stats.powerSources?.find((s) => s.kind === 'nuclear')?.count ?? 0;
         if (!plants || p.monument || now - (p.lastDisaster ?? 0) < cityGapMs()) continue;
-        if (rand() < (plants * TICK_MS) / MELTDOWN_RANDOM_MS && this.meltdownIn(p)) {
+        const odds = ((plants * TICK_MS) / MELTDOWN_RANDOM_MS) * (this.hooks.poweredUniversity?.(p.id) ? MELTDOWN_UNIVERSITY_FACTOR : 1);
+        if (rand() < odds && this.meltdownIn(p)) {
           p.lastDisaster = now;
           this.players.dirty = true;
         }

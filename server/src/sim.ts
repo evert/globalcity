@@ -594,6 +594,7 @@ export class Sim {
       ignite: (x, y) => this.ignite(x, y),
       wildfire: (id, until) => this.wildfireUntil.set(id, until),
       isFrozen: (id) => this.frozen.has(id),
+      poweredUniversity: (id) => this.uniCities.has(id),
       weatherAt: (x, y) => this.weather?.at(x, y, this.world.W, this.world.H) ?? null,
       ...(this.history ? { log: this.history } : {}),
     });
