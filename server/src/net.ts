@@ -481,7 +481,7 @@ export class Net {
     }
     const name = DISASTERS[kind as Disaster].name;
     let ok = false;
-    // a meltdown: a nuclear plant of the city catches fire (in a random city: one with a plant)
+    // a meltdown: a nuclear plant of the city fails (in a random city: one with a plant)
     const strike = (c: PlayerRecord): boolean =>
       kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now());
     if (target) ok = strike(target);

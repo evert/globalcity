@@ -3,7 +3,8 @@
 // 10 minutes or more: DISASTER_JOIN_GRACE_MS, sim.ts) and that hasn't been struck in the last 4 hours (DISASTER_CITY_GAP_MS), and everyone playing is
 // told; a disaster only ever touches the plots of the city it strikes. Damage is Micropolis-style: buildings hit become rubble (or catch fire),
 // floods cover low land next to water and then recede, a tornado tears a path across town. A nuclear plant melts down
-// (meltdown) when it burns or an earthquake or tornado brings it down, and very rarely by itself (MELTDOWN_RANDOM_MS).
+// (meltdown) when an earthquake or tornado brings it down, and very rarely by itself (MELTDOWN_RANDOM_MS); it is
+// fire-proof (sim.ts ignite).
 import {
   CHUNK,
   LOMASK,
@@ -337,8 +338,8 @@ export class Disasters {
   }
 
   /**
-   * The nuclear plant centred at (x, y) in city p burned (sim.ts ignite), or an earthquake or a tornado brought it
-   * down: it melts down. Fire breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads,
+   * The nuclear plant centred at (x, y) in city p was brought down by an earthquake or a tornado, or failed by itself
+   * (meltdownIn): it melts down. Fire breaks out all round it, and radioactive fallout (RADTILE) covers open ground, roads,
    * rail, power lines and woods around it, thicker near the plant, only in city p. The fallout can't be bulldozed or built on, fades
    * over the hours (sim.ts fadeFallout, on the plots in players.fallout), and empties the homes and workplaces beside it. Everyone playing hears of it.
    */
@@ -395,12 +396,18 @@ export class Disasters {
     });
   }
 
-  /** Test servers: set fire to a nuclear plant of city p, so it melts down. False if the city has none. */
+  /** A nuclear plant of city p fails by itself (MELTDOWN_RANDOM_MS; test servers start it at will): it falls to rubble
+   *  and melts down. False if the city has none. */
   meltdownIn(p: PlayerRecord): boolean {
     const plants = this.nuclearPlants(p);
     if (!plants.length) return false;
-    const i = plants[randInt(plants.length)];
-    return this.hooks.ignite(i % this.world.W, Math.floor(i / this.world.W));
+    const i = plants[randInt(plants.length)],
+      x = i % this.world.W,
+      y = (i - x) / this.world.W;
+    const z = findZoneCenter(this.world, x, y);
+    if (z) clearFootprint(this.world, z, () => rubble());
+    this.meltdown(p, x, y);
+    return true;
   }
 
   /** The centres (tile indices) of city p's nuclear plants. */
