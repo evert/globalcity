@@ -1227,14 +1227,19 @@ export class GlobeView {
     // another planet, no arrows pointing home.
     const earth = this.sys.get('earth');
     if (this.focus.kind === 'body' && (!earth || (MOON_DIST_KM * this.cam.f) / len(sub(earth.pos, this.cam.pos)) < 40)) return;
-    // the names drawn so far: the next steps up or down out of their way (device px)
+    // the names drawn so far: the next steps up or down out of their way (device px). Each keeps the step it had last
+    // frame while that is free, or two names close together swap places every frame as they move.
     const taken: { x: number; y: number; w: number; h: number }[] = [];
-    const freeY = (x: number, y: number, w: number, h: number): number => {
-      for (let i = 0; i < 12; i++) {
+    const slots = new Map<string, number>();
+    const freeY = (key: string, x: number, y: number, w: number, h: number): number => {
+      const last = this.labelSlots.get(key);
+      for (const i of [...(last === undefined ? [] : [last]), ...Array.from({ length: 12 }, (_, j) => j)]) {
         const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
         if (yy - h / 2 < 0 || yy + h / 2 > g.canvas.height) continue;
-        if (!taken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 && yy + h / 2 > r.y - r.h / 2)) {
+        // (names stacked one on another just touch: a couple of px to spare, or a hair's wobble reads as overlapping)
+        if (!taken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 - 2 && yy + h / 2 > r.y - r.h / 2 + 2)) {
           taken.push({ x, y: yy, w, h });
+          slots.set(key, i);
           return yy;
         }
       }
@@ -1286,7 +1291,7 @@ export class GlobeView {
         const tw = g.measureText(label).width;
         // (the label inside the screen, beside the arrow)
         const lx = Math.min(Math.max(ex2 - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
-          ly = freeY(lx - 4 * dpr, Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr), tw + 8 * dpr, 18 * dpr);
+          ly = freeY(key, lx - 4 * dpr, Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr), tw + 8 * dpr, 18 * dpr);
         g.fillStyle = 'rgba(3,4,10,0.7)';
         g.fillRect(lx - 4 * dpr, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
         g.fillStyle = '#ffe2a8';
@@ -1327,7 +1332,7 @@ export class GlobeView {
         const tw = g.measureText(label).width;
         g.fillStyle = 'rgba(3,4,10,0.6)';
         const off = LANDER_CELL * 0.42 * k * dpr; // (clear of the sprite, whichever way it points)
-        const ly = freeY(x + off, y, tw + 8 * dpr, 18 * dpr);
+        const ly = freeY(key, x + off, y, tw + 8 * dpr, 18 * dpr);
         g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
         g.fillStyle = '#ffe2a8';
         g.fillText(label, x + off + 4 * dpr, ly);
@@ -1335,6 +1340,7 @@ export class GlobeView {
       this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, at });
     }
     g.restore();
+    this.labelSlots = slots; // (only those drawn this frame: it doesn't grow)
     if (this.picked?.kind === 'lander') this.fillCard();
   }
 
@@ -1366,6 +1372,8 @@ export class GlobeView {
     g.setLineDash([]);
   }
 
+  /** Each lander's name: the step up or down it was drawn at last (drawLanders' freeY), by its key. */
+  private labelSlots = new Map<string, number>();
   /** The landers as drawn last (CSS px), to click; with where each is (km from the sun) for its card. */
   private landerHits: { x: number; y: number; r: number; key: string; m: MissionInfo; at: number[] }[] = [];
   /** the transfer ellipse (lunar.ts), once */
