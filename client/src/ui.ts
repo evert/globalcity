@@ -2,7 +2,6 @@
 import type { BudgetYear, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
-import { addShortcuts } from './keys.ts';
 import {
   arrivesAt,
   awaitingSite,
@@ -131,7 +130,8 @@ import {
   CO2_NAMES,
   type Co2Source,
 } from './chart.ts';
-import { worldUrl, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
+import { worldLink, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
+import { sessionInterval, sessionShortcuts, sessionSignal } from './session.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 
@@ -190,6 +190,8 @@ const WELCOMED_KEY = 'globalcity.welcomed';
 /** how many times this browser has opened the game, and whether it has been invited to the Discord yet */
 const VISITS_KEY = 'globalcity.visits';
 const DISCORD_ASKED_KEY = 'globalcity.discordAsked';
+/** this page has counted its visit (the UI is built again for each world the page moves to) */
+let visitCounted = false;
 /** The Discord invite (main had it off while its world reset countdown linked the Discord instead). */
 const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
@@ -378,14 +380,7 @@ export class UI {
   private welcomeStatus!: HTMLElement;
   private welcomeDismissed = false;
   /** on another world's page: back to the Earth (shown to visitors) */
-  private readonly backBtn = ((): HTMLAnchorElement => {
-    const a = el(
-      'a',
-      { class: 'btn primary hidden', id: 'backBtn', href: worldUrl('earth'), title: 'Back to the Earth' },
-      '🌍 Back to Earth',
-    ) as HTMLAnchorElement;
-    return a;
-  })();
+  private readonly backBtn = worldLink(el('a', { class: 'btn primary hidden', id: 'backBtn', title: 'Back to the Earth' }, '🌍 Back to Earth'), 'earth');
   /** This page shows another world, only to look at (it can't be played here): no tools, claims or city, a way back
    *  to the Earth. */
   enterVisitorMode(): void {
@@ -429,7 +424,7 @@ export class UI {
     this.buildEnergy();
     this.buildEmissions();
     this.buildCityHistory();
-    draggableDialogs(this.root); // move them by their title on a desktop
+    draggableDialogs(this.root, sessionSignal()); // move them by their title on a desktop
     this.buildOverlayBar();
     this.buildLifeline();
     this.buildMonument();
@@ -442,7 +437,7 @@ export class UI {
     this.bind();
     this.refreshAll();
     this.measureOverlay();
-    window.addEventListener('resize', () => this.measureOverlay());
+    window.addEventListener('resize', () => this.measureOverlay(), { signal: sessionSignal() });
   }
 
   // ---------- construction ----------
@@ -560,9 +555,13 @@ export class UI {
       topMenu.classList.toggle('hidden', !open);
       menuBtn.setAttribute('aria-expanded', String(open));
     };
-    document.addEventListener('pointerdown', (e) => {
-      if (!topMenu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) closeMenu();
-    });
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!topMenu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) closeMenu();
+      },
+      { signal: sessionSignal() },
+    );
     const bar = el(
       'div',
       { id: 'topbar' },
@@ -680,11 +679,15 @@ export class UI {
       grp.flyout.append(btn); // layoutToolGroups() moves it into the bar while the group is not needed
     }
     bar.addEventListener('scroll', () => this.closeToolGroup(), { passive: true });
-    document.addEventListener('pointerdown', (e) => {
-      const g = this.openGroup;
-      if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
-    });
-    window.addEventListener('resize', () => this.closeToolGroup());
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        const g = this.openGroup;
+        if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
+      },
+      { signal: sessionSignal() },
+    );
+    window.addEventListener('resize', () => this.closeToolGroup(), { signal: sessionSignal() });
     this.root.append(bar);
     this.layoutToolGroups();
     this.watchIconDpr();
@@ -700,7 +703,7 @@ export class UI {
         this.layoutToolGroups();
         this.watchIconDpr();
       },
-      { once: true },
+      { once: true, signal: sessionSignal() },
     );
   }
 
@@ -1099,7 +1102,7 @@ export class UI {
       this.net.send({ t: 'worldStats', ...rangeField(this.wsRange) });
       // fresh numbers while it's open (the server counts them at most every 30 s)
       if (!this.wsTimer)
-        this.wsTimer = setInterval(() => {
+        this.wsTimer = sessionInterval(() => {
           if (!this.isWorldOpen()) {
             this.closeWorld();
             return;
@@ -1258,7 +1261,7 @@ export class UI {
 
   /** The dialogs' keys (keys.ts: the one table, with the map's keys from input.ts). */
   private addShortcuts(): void {
-    addShortcuts(
+    sessionShortcuts(
       {
         key: 'escape',
         whileTyping: true, // (in the mayor's name field: closes the dialog)
@@ -1307,7 +1310,7 @@ export class UI {
       this.refreshWelcome();
     });
     this.state.on('leaderboard', () => this.refreshLeaderboard());
-    setInterval(() => {
+    sessionInterval(() => {
       this.miniDirty = true;
       this.scheduleMini();
     }, NIGHT_REFRESH_MS); // the corner map's night shade moves with the sun
@@ -1611,6 +1614,9 @@ export class UI {
     );
     this.panels.register(this.discordInvite);
     this.root.append(this.discordInvite);
+    // (once a page: moving to another world in it is no visit)
+    if (visitCounted) return;
+    visitCounted = true;
     let visits = 0,
       asked = false;
     try {

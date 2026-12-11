@@ -1,9 +1,9 @@
 // The maps wrapped round the bodies in the space view (globe.ts, spacegl.ts), each at the detail its size on the
 // screen needs. A game world's is the server's zoomed-out map (maptiles.ts: its own region images, at the level whose
-// pixels are about one screen pixel round the ball, up to MAX_TEX_W across), with its city lights; the page's own
-// world also with the real snow and clouds. Any other body has its own map in two sizes (assets/space/<id>-512.jpg
-// and -2048.jpg): the small one as soon as it is more than a dot, the large one only while it is big on the screen,
-// let go again a minute after it last was.
+// pixels are about one screen pixel round the ball, up to MAX_TEX_W across), with its city lights; the Earth's also
+// with the real clouds, and the real snow while the page shows the Earth (the weather's squares are the Earth's tiles
+// then). Any other body has its own map in two sizes (assets/space/<id>-512.jpg and -2048.jpg): the small one as soon
+// as it is more than a dot, the large one only while it is big on the screen, let go again a minute after it last was.
 import { MAP_REGION, mapLevels, type BodyId, type WorldId } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { MapTileLayer } from './maptiles.ts';
@@ -63,8 +63,14 @@ class WorldMap {
     private readonly redraw: () => void,
     private readonly weather: WeatherLayer | null,
   ) {
-    this.tiles = new MapTileLayer(mapBase(world), world !== PAGE_WORLD);
-    if (weather) this.tiles.snow = weather;
+    this.tiles = new MapTileLayer(mapBase(world), () => world !== PAGE_WORLD);
+    if (weather)
+      this.tiles.snow = {
+        get snowVersion() {
+          return PAGE_WORLD === 'earth' ? weather.snowVersion : -1;
+        },
+        isSnowy: (tx, ty) => PAGE_WORLD === 'earth' && weather.isSnowy(tx, ty),
+      };
     this.tiles.onUpdate = () => this.scheduleCompose();
   }
 
@@ -303,17 +309,13 @@ export class SpaceMaps {
   }
 
   snowChanged(): void {
-    this.worlds.get(PAGE_WORLD)?.snowChanged();
-  }
-
-  /** The page's own world's map tiles (the corner minimap and its manifest share them). */
-  pageTiles(): MapTileLayer {
-    return this.world(PAGE_WORLD).tiles;
+    this.worlds.get('earth')?.snowChanged();
   }
 
   private world(id: WorldId): WorldMap {
     let w = this.worlds.get(id);
-    if (!w) this.worlds.set(id, (w = new WorldMap(id, this.gl, this.redraw, id === PAGE_WORLD ? this.weather : null)));
+    // (the real weather is the Earth's)
+    if (!w) this.worlds.set(id, (w = new WorldMap(id, this.gl, this.redraw, id === 'earth' ? this.weather : null)));
     return w;
   }
 
