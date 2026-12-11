@@ -56,6 +56,7 @@ import { SpaceGL, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
 import { hasSeen, see } from './bodiesseen.ts';
 import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
+import { lunarFeed, type CockpitFeed } from './cockpitfeed.ts';
 import { addShortcuts } from './keys.ts';
 
 /** This page's world as a body of the solar system. */
@@ -1078,66 +1079,75 @@ export class GlobeView {
   }
 
   // ---------- the cockpit ----------
-  /** The lander with key `key` as seen from inside: its mission, where it is and where it is going, the worlds round
-   *  it, and its path's geometry; null once landed. */
-  private landerInside(key: string): {
+  /** The craft with key `key` as seen from inside: its mission, where it is and where it is going, the worlds that
+   *  matter to it (BodyId: where now), and what its instruments show; null once there. (Only flights to the Moon fly
+   *  yet: their places from lunar.ts; another kind of flight brings its own, and its own feed, cockpitfeed.ts.) */
+  private craftInside(key: string): {
     m: MissionInfo;
-    serverNow: number;
     pos: number[];
     ahead: number[];
-    earth: number[];
-    moon: number[];
-    fl: NonNullable<ReturnType<GlobeView['landerGeometry']>>;
+    pole: number[];
+    bodies: Map<BodyId, number[]>;
+    feed: CockpitFeed;
   } | null {
     const ms = this.host.missions?.();
     const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === key);
     if (!m) return null;
     const serverNow = Date.now() + ms!.offset;
-    if (missionFlight(m, serverNow).phase === 'landed') return null;
+    const f = missionFlight(m, serverNow);
+    if (f.phase === 'landed') return null;
     const fl = this.landerGeometry(m, serverNow);
-    const earth = this.sys.get('earth')?.pos,
-      moon = this.sys.get('moon')?.pos;
-    if (!fl || !earth || !moon) return null;
-    const dh = 0.01,
-      da = MOON_RAD_PER_MS * ((dh * 3_600_000 * (m.landAt - m.launchAt)) / FLIGHT_MS);
-    const ahead = fl.toW(flightPoint(fl.h + dh, fl.moonAngle + da));
-    return { m, serverNow, pos: fl.toW(fl.here), ahead, earth, moon, fl };
+    if (!fl) return null;
+    const feed = lunarFeed(m, serverNow, fl.h, f.kmS, fl.here, fl.moonC, this.transfer ?? (this.transfer = transferPath()));
+    const bodies = new Map<BodyId, number[]>();
+    for (const id of feed.bodies) {
+      const b = this.sys.get(id);
+      if (b) bodies.set(id, b.pos);
+    }
+    // ahead: the way it goes a moment on, round the Moon as the Moon (not with the Moon's own way round the Earth, a
+    // good part of its speed there, which would point the nose at the ground)
+    return { m, pos: fl.toW(fl.here), ahead: fl.toW(flightPoint(fl.h + 0.01, fl.moonAngle)), pole: fl.pole, bodies, feed };
   }
 
-  /** The camera inside the lander: at it (kept just off the ground at liftoff and touchdown), looking ahead, at the
-   *  Moon or back at the Earth, turned as dragged. Ahead, near a world, its horizon is level; out on the long coast,
-   *  with no horizon, up is the orbit's pole. */
+  /** The camera inside the craft: at it (kept just off the ground at liftoff and touchdown), looking ahead or at a
+   *  world, turned as dragged. Ahead, near a world, its horizon is level; out on a long coast, with no horizon, up is
+   *  the orbit's pole. */
   private cockpitCam(key: string): Cam | null {
-    const l = this.landerInside(key);
+    const l = this.craftInside(key);
     if (!l) return null;
     let pos = l.pos;
-    for (const [c, R] of [
-      [l.earth, EARTH_KM],
-      [l.moon, MOON_R_KM],
-    ] as const) {
-      const r = sub(pos, c);
+    // (the nearest world that matters, above its ground)
+    let near: number[] | null = null,
+      nearAlt = Infinity;
+    for (const [id, c] of l.bodies) {
+      const R = BODY[id].r,
+        r = sub(pos, c);
       if (len(r) < R * 1.002) pos = add(c, unitVec(r), R * 1.002);
+      if (len(sub(pos, c)) - R < nearAlt) [near, nearAlt] = [c, len(sub(pos, c)) - R];
     }
-    const pole = l.fl.pole;
+    const pole = l.pole;
     let base: number[], up: number[];
-    if (this.look === 'ahead') {
+    const at = this.look === 'ahead' ? null : (l.bodies.get(this.look) ?? this.sys.get(this.look)?.pos);
+    if (!at) {
       base = unitVec(sub(l.ahead, l.pos));
-      const near = len(sub(pos, l.earth)) < len(sub(pos, l.moon)) ? l.earth : l.moon;
-      const radial = unitVec(sub(pos, near));
-      const w = Math.max(0, Math.min(1, (len(cross(base, radial)) - 0.25) / 0.5));
-      up = unitVec(
-        add(
-          pole.map((v) => v * (1 - w)),
-          radial,
-          w,
-        ),
-      );
-      // (near a world, the nose a little down: more of it in the window, the horizon above the panel)
-      const r = unitVec(cross(base, up));
-      base = turn(base, r, -0.22 * w);
-      up = turn(up, r, -0.22 * w);
+      up = pole;
+      if (near) {
+        const radial = unitVec(sub(pos, near));
+        const w = Math.max(0, Math.min(1, (len(cross(base, radial)) - 0.25) / 0.5));
+        up = unitVec(
+          add(
+            pole.map((v) => v * (1 - w)),
+            radial,
+            w,
+          ),
+        );
+        // (near a world, the nose a little down: more of it in the window, the horizon above the panel)
+        const r = unitVec(cross(base, up));
+        base = turn(base, r, -0.22 * w);
+        up = turn(up, r, -0.22 * w);
+      }
     } else {
-      base = unitVec(sub(this.look === 'moon' ? l.moon : l.earth, pos));
+      base = unitVec(sub(at, pos));
       up = pole;
     }
     let right = cross(base, up);
@@ -1150,16 +1160,15 @@ export class GlobeView {
     return { target: add(pos, lookDir, 1), k: lookDir.map((v) => -v), up: up2, dist: 1 };
   }
 
-  /** Into the lander followed: the camera glides in, the panel comes up. */
+  /** Into the craft followed: the camera glides in, the panel comes up. */
   private enterCockpit(): void {
     if (this.focus.kind !== 'lander' || this.inCockpit) return;
+    const l = this.craftInside(this.focus.key);
+    if (!l) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.inCockpit = true;
     this.zoomOut = 0;
-    // ahead in orbit, where the horizon shows; out on the long way there, at the Moon
-    const ms = this.host.missions?.();
-    const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === (this.focus as { key: string }).key);
-    this.look = m && missionFlight(m, Date.now() + ms!.offset).phase === 'coast' ? 'moon' : 'ahead';
+    this.look = l.feed.defaultLook;
     this.lookYaw = 0;
     this.lookPitch = 0;
     this.distTo = null;
@@ -1179,44 +1188,24 @@ export class GlobeView {
   private pressCockpit(b: CockpitButton): void {
     if (b === 'exit') return this.leaveCockpit();
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
-    this.look = b;
+    this.look = b.look;
     this.lookYaw = 0;
     this.lookPitch = 0;
     this.invalidate();
   }
 
-  /** The panel, this frame. */
+  /** The panel, this frame: the mission's feed, and how far above the worlds that matter. */
   private drawCockpit(w: number, h: number): void {
     const key = this.focus.kind === 'lander' ? this.focus.key : null;
-    const l = key && this.landerInside(key);
+    const l = key && this.craftInside(key);
     if (!l) return this.cockpit.hide();
-    const { m, serverNow, fl } = l;
-    const f = missionFlight(m, serverNow);
-    const holding = awaitingSite(m, serverNow);
-    // the next event: the burn out of Earth orbit, the one into lunar orbit, the descent's start, touchdown
-    const events: [string, number][] = [
-      ['TLI', FLIGHT_H.tli],
-      ['LOI', FLIGHT_H.loi],
-      ['PDI', FLIGHT_H.descent],
-      ['LAND', FLIGHT_H.land],
-    ];
-    const ev = events.find(([, at]) => at > fl.h && (m.cx !== null || at <= FLIGHT_H.loi));
+    const { feed } = l;
     if (!this.cockpit.isShown) this.cockpit.show();
     this.cockpit.draw(
       {
-        title: `${m.cityName} · lander${m.n > 1 ? ` ${m.n}` : ''}`,
-        phase: f.phase,
-        h: fl.h,
-        burning: engineBurning(fl.h),
-        holding,
-        kmS: f.kmS,
-        earthKm: Math.max(0, len(sub(l.pos, l.earth)) - EARTH_KM),
-        moonKm: Math.max(0, len(sub(l.pos, l.moon)) - MOON_R_KM),
-        sinceMs: serverNow - m.launchAt,
-        next: ev ? { name: ev[0], ms: missionTimeAt(m, ev[1]) - serverNow } : null,
-        here: fl.here,
-        moonC: fl.moonC,
-        path: this.transfer ?? (this.transfer = transferPath()),
+        ...feed,
+        ranges: [...l.bodies].map(([id, c]) => ({ name: BODY[id].name, km: Math.max(0, len(sub(l.pos, c)) - BODY[id].r) })),
+        looks: ['ahead', ...feed.bodies],
         // (dragged off where the button points: none lit)
         look: Math.hypot(this.lookYaw, this.lookPitch) > 0.01 ? null : this.look,
       },

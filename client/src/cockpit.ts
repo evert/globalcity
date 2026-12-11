@@ -1,41 +1,58 @@
-// The cockpit (globe.ts): following a lander, the view from inside it. The globe draws what is out of the window (the
-// camera in the lander, looking ahead, at the Moon or back at the Earth); this draws the rest over it, in pixel art
-// of an old spacecraft: the window's frame with its sight in the middle and the mission's name on a strip of label
-// tape, and under it a panel of instruments. Red LEDs count the time since launch and down to the next burn, a dial
-// shows the speed, amber digits the distances to the Earth and the Moon, a green screen the path, and lamps light for
-// the phase of the flight; buttons pick where to look, and one leaves. Its own little canvas, scaled up in whole
-// pixels; it doesn't catch the pointer: the globe asks it what a click hit (`hit`), and lets drags on the window turn
-// the view.
-import { FLIGHT_H, type FlightPhase } from '@globalcity/shared';
+// The cockpit (globe.ts): following a craft, the view from inside it. The globe draws what is out of the window (the
+// camera in the craft, looking ahead or at a world); this draws the rest over it, in pixel art of an old spacecraft:
+// the window's frame with its sight in the middle and the mission's name on a strip of label tape, and under it a
+// panel of instruments. Red LEDs count the time since launch and down to the next event, a dial shows the speed, amber
+// digits the distances to the worlds that matter, a green screen the path, and lamps light for the stages of the
+// flight; buttons pick where to look, and one leaves. It knows nothing of any one mission: what it shows comes worked
+// out (CockpitData, from cockpitfeed.ts). Its own little canvas, scaled up in whole pixels; it doesn't catch the
+// pointer: the globe asks it what a click hit (`hit`), and lets drags on the window turn the view.
+import { BODY, type BodyId } from '@globalcity/shared';
 
-export type CockpitLook = 'ahead' | 'moon' | 'earth';
-export type CockpitButton = CockpitLook | 'exit';
+/** Where the view looks: ahead (the way it flies), or at a world. */
+export type CockpitLook = 'ahead' | BodyId;
+export type CockpitButton = { look: CockpitLook } | 'exit';
 
-/** What the instruments show, worked out by the globe each frame. */
-export interface CockpitData {
-  /** the label on the window: the city and which lander */
+/** What the green screen shows, in its own units (fitted in, the same scale both ways; y up). */
+export interface ScopePicture {
+  /** its name on the plate */
   title: string;
-  phase: FlightPhase;
-  /** flight hours, at the real pace (for the phase lamps) */
-  h: number;
+  /** what to fit in */
+  box: { x0: number; y0: number; x1: number; y1: number };
+  /** worlds: filled circles, at least `px` pixels across the radius */
+  bodies: readonly { x: number; y: number; r: number; px?: number }[];
+  /** orbits: dotted circles, faint but for the one it flies on (`on`) */
+  rings: readonly { x: number; y: number; r: number; on?: boolean }[];
+  /** the path: dots */
+  path: readonly { x: number; y: number }[];
+  /** the craft: a blinking cross */
+  craft: { x: number; y: number };
+}
+
+/** What the instruments show, worked out each frame. */
+export interface CockpitData {
+  /** the label on the window: the city and its mission */
+  title: string;
+  /** the flight's stages in order (lamps, 10 letters at most), and the one under way */
+  stages: readonly string[];
+  stage: number;
   burning: boolean;
-  /** waiting in lunar orbit for its mayor to pick a plot */
-  holding: boolean;
+  /** waiting, and for what ('PICK A SITE'): null when not */
+  hold: string | null;
   /** km/s */
   kmS: number;
-  /** km above each */
-  earthKm: number;
-  moonKm: number;
+  /** how far above the worlds that matter (one or two) */
+  ranges: readonly { name: string; km: number }[];
   /** ms since launch, and to the next event (its short name), on the clock */
   sinceMs: number;
   next: { name: string; ms: number } | null;
-  /** the path for the screen, in the flight's plane (km, lunar.ts): the lander, the Moon, the way out */
-  here: { x: number; y: number };
-  moonC: { x: number; y: number };
-  path: readonly { x: number; y: number }[];
-  /** where it looks; null once the view is dragged off it */
+  scope: ScopePicture;
+  /** the buttons for where to look ('ahead' and worlds), and where it looks: null once dragged off it */
+  looks: readonly CockpitLook[];
   look: CockpitLook | null;
 }
+
+/** A look's name on its button, and under the sight. */
+const lookName = (l: CockpitLook): string => (l === 'ahead' ? 'AHEAD' : BODY[l].name.toUpperCase());
 
 // ---- the colours: an old panel's grey-green, its lamps and screens ----
 const PANEL = '#5a5e51',
@@ -56,6 +73,7 @@ const PANEL = '#5a5e51',
   CRT = '#061309',
   LAMP_OFF = '#2b2d25',
   LAMP_ON = '#f5efd2',
+  LAMP_DONE = '#33452d',
   TAPE = '#121212',
   BOLT = '#7d8273';
 
@@ -226,6 +244,10 @@ export class Cockpit {
       { id: 'look', w: 80, h: MODULE_H, rank: 0, draw: (x, y, d, t) => this.drawLook(x, y, d, t) },
     ];
   }
+  /** The view's plate: wide enough for a button per look. */
+  private lookWidth(d: CockpitData): number {
+    return Math.max(80, 8 + d.looks.reduce((a, l) => a + this.textWidth(lookName(l), true) + 5, 0));
+  }
 
   get isShown(): boolean {
     return this.shown;
@@ -276,6 +298,7 @@ export class Cockpit {
     const g = this.g;
     g.clearRect(0, 0, w, h);
     this.buttons = [];
+    this.modules.find((m) => m.id === 'look')!.w = this.lookWidth(d);
     const rows = this.layout();
     const PAD = 6,
       GAP = 5;
@@ -518,7 +541,7 @@ export class Cockpit {
     g.globalAlpha = 1;
     // where it looks, small under the sight (nothing once dragged off it)
     if (d.look) {
-      const look = d.look === 'ahead' ? 'AHEAD' : d.look === 'moon' ? 'MOON' : 'EARTH';
+      const look = lookName(d.look);
       g.globalAlpha = 0.6;
       this.text(look, cx - Math.floor(this.textWidth(look, true) / 2), cy + 26, GREEN, true);
       g.globalAlpha = 1;
@@ -566,10 +589,10 @@ export class Cockpit {
     this.digits(big, x + 5 + Math.floor((94 - bw) / 2), y + 11, 8, 13, 2, RED, RED_OFF);
     // the next event: its name in amber, the time to it in small LEDs
     this.inset(x + 5, y + 30, 94, 11);
-    if (d.holding) {
+    if (d.hold) {
       const blink = Math.floor(t / 600) % 2 === 0;
       this.text('HOLD', x + 8, y + 32, blink ? AMBER : AMBER_OFF);
-      this.text('PICK A SITE', x + 36, y + 33, INK_DIM, true);
+      this.text(d.hold, x + 36, y + 33, INK_DIM, true);
     } else if (d.next) {
       this.text('NEXT', x + 8, y + 33, INK_DIM, true);
       this.text(d.next.name, x + 26, y + 32, AMBER);
@@ -608,25 +631,26 @@ export class Cockpit {
     this.text('KM/S', cx - Math.floor(vw / 2) + this.textWidth(v, true) + 4, y + 38, INK_DIM, true);
   }
 
-  /** Amber digits: how far to the Earth's ground and the Moon's. */
+  /** Amber digits: how far above the worlds that matter (a row each, two at most). */
   private drawRange(x: number, y: number, d: CockpitData): void {
     this.plate(x, y, 76, MODULE_H, 'RANGE KM');
-    const row = (yy: number, name: string, km: number): void => {
-      this.text(name, x + 5, yy + 3, INK, true);
+    const row = (yy: number, name: string, km: number | null): void => {
+      this.text(name.slice(0, 6), x + 4, yy + 3, INK, true);
       this.inset(x + 28, yy, 43, 12);
-      const n = Math.min(999999, Math.max(0, Math.round(km)));
-      // no leading zeros: those digits stay dark
-      const s = String(n).padStart(6, ' ');
+      // no leading zeros: those digits stay dark (and all of them with nothing to show)
+      const s = km === null ? '      ' : String(Math.min(999999, Math.max(0, Math.round(km)))).padStart(6, ' ');
       this.digits(s, x + 32, yy + 2, 5, 8, 1, AMBER, AMBER_OFF);
     };
-    row(y + 11, 'EARTH', d.earthKm);
-    row(y + 28, 'MOON', d.moonKm);
+    for (let i = 0; i < 2; i++) {
+      const r = d.ranges[i];
+      row(y + 11 + i * 17, r?.name ?? '', r?.km ?? null);
+    }
   }
 
-  /** The green screen: the way out to the Moon, where the lander is on it; round the Moon once there. */
+  /** The green screen: the picture the mission gives (worlds, orbits, the path), the craft blinking on it. */
   private drawScope(x: number, y: number, d: CockpitData, t: number): void {
-    const near = d.phase === 'lunar-orbit' || d.phase === 'descent' || d.phase === 'landed';
-    this.plate(x, y, 92, MODULE_H, near ? 'TRAJECTORY · LUNAR' : 'TRAJECTORY');
+    const p = d.scope;
+    this.plate(x, y, 92, MODULE_H, p.title);
     const sx = x + 5,
       sy = y + 9,
       sw = 82,
@@ -636,75 +660,49 @@ export class Cockpit {
     // a faint grid
     g.fillStyle = '#0d2614';
     for (let i = sx + 4; i < sx + sw; i += 8) for (let j = sy + 2; j < sy + sh; j += 2) g.fillRect(i, j, 1, 1);
-    // what it shows, fitted in: the Earth to the Moon's orbit, or the Moon and its orbit
-    let x0: number, x1: number, y0: number, y1: number;
-    if (near) {
-      [x0, x1, y0, y1] = [d.moonC.x - 1, d.moonC.x + 1, d.moonC.y - 1, d.moonC.y + 1];
-    } else {
-      x0 = -60_000;
-      x1 = 0;
-      y0 = 0;
-      y1 = 0;
-      for (const p of [...d.path, d.moonC]) {
-        x1 = Math.max(x1, p.x);
-        y0 = Math.min(y0, p.y);
-        y1 = Math.max(y1, p.y);
-      }
-      x1 += 30_000;
-      y0 -= 40_000;
-      y1 += 40_000;
-    }
-    const k = Math.min((sw - 6) / (x1 - x0), (sh - 6) / (y1 - y0));
+    const { x0, y0, x1, y1 } = p.box;
+    const k = Math.min((sw - 6) / Math.max(1e-9, x1 - x0), (sh - 6) / Math.max(1e-9, y1 - y0));
     const ox = sx + sw / 2 - ((x0 + x1) / 2) * k,
       oy = sy + sh / 2 + ((y0 + y1) / 2) * k;
-    const at = (p: { x: number; y: number }): [number, number] => [Math.round(ox + p.x * k), Math.round(oy - p.y * k)];
+    const at = (q: { x: number; y: number }): [number, number] => [Math.round(ox + q.x * k), Math.round(oy - q.y * k)];
     const inside = (px: number, py: number): boolean => px > sx && px < sx + sw - 1 && py > sy && py < sy + sh - 1;
     const dotAt = (px: number, py: number, c: string): void => {
       if (inside(px, py)) this.rect(px, py, 1, 1, c);
     };
-    let [lx, ly] = at(d.here);
-    if (near) {
-      // the Moon, and its orbit 111 km up drawn well clear of it (too close to tell apart at the screen's size)
-      const [mx, my] = at(d.moonC);
-      const mr = 10,
-        orbit = mr + 4;
-      this.circle(mx, my, mr, GREEN_DIM, true);
-      this.circle(mx, my, mr, GREEN);
-      for (let i = 0; i < 64; i += 2) {
-        const a = (i / 64) * Math.PI * 2;
-        dotAt(Math.round(mx + Math.cos(a) * orbit), Math.round(my + Math.sin(a) * orbit), GREEN_DIM);
+    // orbits, faint; the path, dotted; the worlds
+    for (const r of p.rings) {
+      const [cx, cy] = at(r);
+      const rr = Math.round(r.r * k);
+      const n = Math.max(16, Math.min(160, Math.round(rr * 4)));
+      for (let i = 0; i < n; i += 2) {
+        const a = (i / n) * Math.PI * 2;
+        dotAt(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr), r.on ? GREEN_DIM : '#0f4a1e');
       }
-      const dx = d.here.x - d.moonC.x,
-        dy = d.here.y - d.moonC.y,
-        up = Math.max(0, Math.min(1.5, (Math.hypot(dx, dy) - 1737.4) / 111));
-      const a = Math.atan2(dy, dx);
-      lx = Math.round(mx + Math.cos(a) * (mr + 4 * up));
-      ly = Math.round(my - Math.sin(a) * (mr + 4 * up));
-    } else {
-      // the Moon's orbit, faint; the path out, dotted; the Earth; the Moon where it is now
-      for (let i = 0; i < 360; i += 3) {
-        const a = (i * Math.PI) / 180;
-        const [px, py] = at({ x: 384_400 * Math.cos(a), y: 384_400 * Math.sin(a) });
-        dotAt(px, py, '#0f4a1e');
-      }
-      for (let i = 0; i < d.path.length; i += 2) {
-        const [px, py] = at(d.path[i]);
-        dotAt(px, py, GREEN_DIM);
-      }
-      const [ex, ey] = at({ x: 0, y: 0 });
-      this.circle(ex, ey, 2, GREEN, true);
-      const [mx, my] = at(d.moonC);
-      this.circle(mx, my, 1, GREEN, true);
     }
-    // the lander: a blinking cross
-    if (Math.floor(t / 400) % 2 === 0 || d.burning) {
-      dotAt(lx, ly, '#d8ffe0');
-      dotAt(lx - 1, ly, GREEN);
-      dotAt(lx + 1, ly, GREEN);
-      dotAt(lx, ly - 1, GREEN);
-      dotAt(lx, ly + 1, GREEN);
+    for (let i = 0; i < p.path.length; i += 2) {
+      const [px, py] = at(p.path[i]);
+      dotAt(px, py, GREEN_DIM);
     }
-    // scan lines and a little glow at the edges
+    for (const b of p.bodies) {
+      const [cx, cy] = at(b);
+      const rr = Math.max(b.px ?? 1, Math.round(b.r * k));
+      if (rr >= 4) {
+        this.circle(cx, cy, rr, GREEN_DIM, true);
+        this.circle(cx, cy, rr, GREEN);
+      } else this.circle(cx, cy, rr, GREEN, true);
+    }
+    // the craft: a cross, blinking bright and dim
+    const [lx, ly] = at(p.craft);
+    const bright = Math.floor(t / 400) % 2 === 0 || d.burning;
+    dotAt(lx, ly, bright ? '#d8ffe0' : GREEN);
+    for (const [ddx, ddy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ])
+      dotAt(lx + ddx, ly + ddy, bright ? GREEN : GREEN_DIM);
+    // scan lines, and the corners rounded
     g.fillStyle = 'rgba(0,0,0,0.28)';
     for (let j = sy + 1; j < sy + sh; j += 2) g.fillRect(sx, j, sw, 1);
     this.rect(sx, sy, 1, 1, PANEL_LO);
@@ -713,36 +711,45 @@ export class Cockpit {
     this.rect(sx + sw - 1, sy + sh - 1, 1, 1, PANEL_HI);
   }
 
-  /** Lamps for the phase of the flight. */
+  /** Lamps for the stages of the flight: the one under way lit, those flown dimly green. Eight at a time: with more,
+   *  the eight round the one under way. */
   private drawLamps(x: number, y: number, d: CockpitData): void {
     this.plate(x, y, 92, MODULE_H, 'FLIGHT PHASE');
-    const h = d.h;
-    const ascent = d.phase === 'earth-orbit' && d.burning && h < 1;
-    const lamps: [string, boolean][] = [
-      ['ASCENT', ascent],
-      ['EARTH ORB', d.phase === 'earth-orbit' && !d.burning],
-      ['TLI BURN', d.phase === 'earth-orbit' && d.burning && h >= 1],
-      ['COAST', d.phase === 'coast'],
-      ['LOI BURN', d.phase === 'lunar-orbit' && d.burning && h < FLIGHT_H.descent],
-      ['LUNAR ORB', d.phase === 'lunar-orbit' && !d.burning],
-      ['DESCENT', d.phase === 'descent'],
-      ['CONTACT', d.phase === 'landed'],
-    ];
-    lamps.forEach(([name, on], i) => this.lamp(x + 4 + (i >> 2) * 43, y + 9 + (i % 4) * 9, 41, name, on));
+    const from = Math.max(0, Math.min(d.stages.length - 8, d.stage - 3));
+    for (let i = 0; i < 8; i++) {
+      const n = from + i,
+        name = d.stages[n] ?? '';
+      const lx = x + 4 + (i >> 2) * 43,
+        ly = y + 9 + (i % 4) * 9;
+      if (n < d.stage && name) {
+        this.rect(lx, ly, 41, 9, BEZEL);
+        this.rect(lx + 1, ly + 1, 39, 7, LAMP_DONE);
+        this.text(name, lx + Math.ceil((41 - this.textWidth(name, true)) / 2), ly + 2, '#9fc48f', true);
+      } else this.lamp(lx, ly, 41, name, n === d.stage);
+    }
   }
 
   /** Where to look, the engine and hold lamps, and the way out. */
   private drawLook(x: number, y: number, d: CockpitData, t: number): void {
-    this.plate(x, y, 80, MODULE_H, 'VIEW');
-    this.button('ahead', x + 4, y + 9, 23, 10, 'AHEAD', d.look === 'ahead');
-    this.button('moon', x + 28, y + 9, 23, 10, 'MOON', d.look === 'moon');
-    this.button('earth', x + 52, y + 9, 24, 10, 'EARTH', d.look === 'earth');
-    this.lamp(x + 4, y + 21, 35, 'ENGINE', d.burning && Math.floor(t / 90) % 9 !== 0, AMBER);
-    this.lamp(x + 41, y + 21, 35, 'HOLD', d.holding && Math.floor(t / 600) % 2 === 0, RED);
+    const w = this.lookWidth(d);
+    this.plate(x, y, w, MODULE_H, 'VIEW');
+    // a button per look, across the plate
+    const names = d.looks.map(lookName),
+      room = w - 8 - (names.length - 1),
+      text = names.reduce((a, n) => a + this.textWidth(n, true), 0);
+    let bx0 = x + 4;
+    d.looks.forEach((l, i) => {
+      const bw = i === names.length - 1 ? x + w - 4 - bx0 : this.textWidth(names[i], true) + Math.floor((room - text) / names.length);
+      this.button({ look: l }, bx0, y + 9, bw, 10, names[i], d.look === l);
+      bx0 += bw + 1;
+    });
+    const half = Math.floor((w - 10) / 2);
+    this.lamp(x + 4, y + 21, half, 'ENGINE', d.burning && Math.floor(t / 90) % 9 !== 0, AMBER);
+    this.lamp(x + w - 4 - half, y + 21, half, 'HOLD', !!d.hold && Math.floor(t / 600) % 2 === 0, RED);
     // the way out: a red button behind black-and-yellow stripes
     const bx = x + 4,
       by = y + 32,
-      bw = 72,
+      bw = w - 8,
       bh = 10;
     for (let i = 0; i < bw + bh; i++) {
       const c = Math.floor(i / 3) % 2 ? '#e8b923' : '#151510';
