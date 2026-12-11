@@ -44,14 +44,14 @@ describe('lunarFeed', () => {
     expect(stage(FLIGHT_H.tli - 0.05)).toBe('TLI BURN');
     expect(stage(30)).toBe('COAST');
     expect(stage(FLIGHT_H.loi + 0.05)).toBe('LOI BURN');
-    expect(stage(90)).toBe('LUNAR ORB');
+    expect(stage(78)).toBe('LUNAR ORB');
     expect(stage(FLIGHT_H.descent + 0.1)).toBe('DESCENT');
   });
   it('counts down to the next burn', () => {
     expect(at(m, 1).next?.name).toBe('TLI');
     expect(at(m, 30).next?.name).toBe('LOI');
     expect(at(m, 30).next?.ms).toBeCloseTo((FLIGHT_H.loi - 30) * H, -3);
-    expect(at(m, 90).next?.name).toBe('PDI');
+    expect(at(m, 78).next?.name).toBe('PDI');
     expect(at(m, FLIGHT_H.descent + 0.1).next?.name).toBe('LAND');
   });
   it('holds in lunar orbit, with no countdown, till a site is picked', () => {

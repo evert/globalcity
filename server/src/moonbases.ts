@@ -94,6 +94,14 @@ export class MoonBases {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
+    // landers still in flight keep their launch time and take today's flight time (FLIGHT_MS, missionSpeed may change)
+    const flight = Math.round(FLIGHT_MS / Math.max(1e-6, config.missionSpeed));
+    for (const b of this.bases.values())
+      for (const m of b.missions)
+        if (!m.landed && m.landAt - m.launchAt !== flight) {
+          log(`moon base ${b.cityName}: lander launched ${new Date(m.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
+          m.landAt = m.launchAt + flight;
+        }
   }
 
   private save(): void {

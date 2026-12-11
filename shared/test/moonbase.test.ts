@@ -76,13 +76,13 @@ describe('packing a lander', () => {
 });
 
 describe('the flight', () => {
-  it('follows Apollo 11: 102 h 45 min to touchdown', () => {
-    expect(FLIGHT_MS / H).toBeCloseTo(102.75);
+  it('follows Apollo 11 to lunar orbit, circles the Moon twice and lands: 80 h 3 min to touchdown', () => {
+    expect(FLIGHT_MS / H).toBeCloseTo(80.05);
     expect(flightAt(1 * H).phase).toBe('earth-orbit');
     expect(flightAt(10 * H).phase).toBe('coast');
-    expect(flightAt(80 * H).phase).toBe('lunar-orbit');
-    expect(flightAt(102.6 * H).phase).toBe('descent');
-    expect(flightAt(103 * H).phase).toBe('landed');
+    expect(flightAt(78 * H).phase).toBe('lunar-orbit');
+    expect(flightAt(79.9 * H).phase).toBe('descent');
+    expect(flightAt(81 * H).phase).toBe('landed');
   });
 
   it('slows on the way out and speeds up again near the Moon', () => {
@@ -133,7 +133,7 @@ describe('the flight', () => {
     expect(d(flightPoint(FLIGHT_H.tli - 1e-6), flightPoint(FLIGHT_H.tli + 1e-6))).toBeLessThan(400);
     expect(d(flightPoint(FLIGHT_H.loi - 1e-6), flightPoint(FLIGHT_H.loi + 1e-6))).toBeLessThan(400);
     const moon = { x: MOON_DIST_KM, y: 0 };
-    expect(d(flightPoint(80), moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
+    expect(d(flightPoint(78), moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
     expect(d(flightPoint(FLIGHT_H.land), moon)).toBeCloseTo(MOON_R_KM, 0);
     // it goes out and round: the burn on the far side of the Earth from where it meets the Moon
     const path = transferPath();

@@ -6,9 +6,9 @@
 // the modules are placed by hand inside the base's plot (the Moon's game in outpost mode: no simulation). Placing
 // the core base wins the city the Moon base milestone, which unlocks the Moon rock museum on the Earth.
 //
-// The flight follows Apollo 11's timeline, launch to landing in 102 h 45 m, the three-day coast worked out here
-// (flightAt) from the Earth's and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times
-// faster.
+// The flight follows Apollo 11's timeline as far as lunar orbit, then circles the Moon twice (Apollo 11 waited about
+// 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
+// and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster.
 
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
@@ -105,8 +105,10 @@ export function checkManifest(m: unknown, sent: readonly Manifest[]): string | n
 
 // ---- the flight ----
 const H = 3_600_000;
-/** Apollo 11's timeline, hours after launch: trans-lunar injection, lunar orbit insertion, powered descent, touchdown. */
-export const FLIGHT_H = { tli: 2.73, loi: 75.83, descent: 102.53, land: 102.75 } as const;
+/** The timeline, hours after launch: trans-lunar injection and lunar orbit insertion as Apollo 11's, then two orbits
+ *  of the Moon (LUNAR_ORBIT_H each; Apollo 11 waited 26.7 h) before the powered descent (Apollo 11's 13 minutes) to
+ *  touchdown. */
+export const FLIGHT_H = { tli: 2.73, loi: 75.83, descent: 79.83, land: 80.05 } as const;
 /** Launch to touchdown, at the real pace. */
 export const FLIGHT_MS = FLIGHT_H.land * H;
 /** Launches fly this many times faster than Apollo 11 (the server's default; MISSION_SPEED can change it). */
