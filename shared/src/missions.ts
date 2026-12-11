@@ -40,7 +40,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   weather: {
     kind: 'weather',
     name: 'Weather satellite',
-    emoji: '🛰',
+    emoji: '🛰️',
     where: 'Polar orbit, 800 km up',
     legs: ['climbPolar'],
     payloadT: 2,

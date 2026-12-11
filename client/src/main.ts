@@ -239,13 +239,14 @@ async function boot(): Promise<void> {
     return true;
   });
   addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
-  // the landers on their way to the Moon (lunar.ts): their dots on the globe move (a redraw a second while any fly),
+  // the landers on their way to the Moon (lunar.ts) and the satellites launched (missions.ts): the landers' dots on the globe move (a redraw a second while any fly),
   // and the rocket on the launching city's spaceport lifts off when the mission does
   // (looked up as the pad is drawn: the pads and claims may come after the missions)
   setMissionLaunches((bx, by) => {
-    if (!state.missions.length) return [];
+    if (!state.missions.length && !state.satellites.length) return [];
     const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
-    return state.missions.filter((m) => m.ownerId === owner).map((m) => m.launchAt - state.serverOffset);
+    // (the landers, and the satellites: in place or on their way, each lifted off from its city's pad once)
+    return [...state.missions, ...state.satellites].filter((m) => m.ownerId === owner).map((m) => m.launchAt - state.serverOffset);
   });
   state.on('moon', () => {
     renderer.invalidate();

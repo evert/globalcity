@@ -2003,6 +2003,15 @@ a.btn {
 #launchPanel .mb-mission .muted {
   font-size: 11px;
 }
+#launchPanel .mb-mission .mb-emoji {
+  font-size: 22px;
+  line-height: 1.1;
+}
+#launchPanel .mb-launch {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
 #launchPanel .mb-mission.on {
   border-color: #7fb2ff;
   background: rgba(127, 178, 255, 0.15);

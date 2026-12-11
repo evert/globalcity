@@ -187,6 +187,11 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) becomes:
 
 It all updates as the player changes the mission, the payload or the rocket, since the check is cheap shared code.
 
+**For now (Dec 10): only the mission.** The panel is the four mission cards (each with its price and flight time, or
+"in place"), what the picked mission does, the lander's cargo, and Launch on the mission's ready-made rocket. The
+rocket designer (`client/src/rocketui.ts`, items 3 to 6 above) was too hard to use as built and waits for later; the
+server still takes any design.
+
 ## When a rocket falls short
 
 It launches and fails. A failed launch costs its money and its payload. A lander that fails **does not use up one of
@@ -299,7 +304,7 @@ satellites (per city, per kind), rolls the space hazards (seeded, testable) and 
 
 1. `rockets.ts` and `missions.ts`, with their tests.
 2. The server: `launches.ts`, the protocol, Moon landers moved onto it with presets (no change for players yet).
-3. The Launch panel: missions and the rocket designer.
+3. The Launch panel: missions (the rocket designer later).
 4. Satellites: their effects and drawing.
 5. Failures: their drawing and the crater.
 

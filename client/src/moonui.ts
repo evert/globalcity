@@ -5,34 +5,29 @@ import {
   arrivesAt,
   awaitingSite,
   chunkKey,
-  checkDesign,
+  checkManifest,
   flyDesign,
+  manifestTonnes,
+  missionFlight,
+  moduleOfKind,
+  moduleTool,
   presetFor,
-  LEGS,
-  MAX_DESIGNS,
-  MAX_DESIGN_NAME,
+  BASE_PAYLOAD_MAX,
   MAX_LAUNCHES,
   MISSIONS,
   MISSION_KINDS,
   MODULES,
   MODULE_IDS,
-  PRESETS,
-  BASE_PAYLOAD_MAX,
   PHASE_NAMES,
-  checkManifest,
-  manifestTonnes,
-  missionFlight,
-  moduleTool,
-  moduleOfKind,
+  PRESETS,
   TOOLS,
   type Manifest,
   type MissionKind,
   type ModuleId,
-  type RocketDesign,
+  type Preset,
   type SatelliteInfo,
   type ToolId,
 } from '@globalcity/shared';
-import { advice, missionBar, stagesEditor } from './rocketui.ts';
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
@@ -48,7 +43,7 @@ export function fmtDuration(ms: number): string {
     m = Math.floor((s % 3600) / 60);
   if (d > 0) return `${d} d ${h} h`;
   if (h > 0) return `${h} h ${m} min`;
-  if (m > 0) return `${m} min ${s % 60} s`;
+  if (m > 0) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
   return `${s} s`;
 }
 
@@ -64,10 +59,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
+/** the most cargo a lander takes: the biggest ready-made lander's */
+const LANDER_MAX_T = Math.max(...PRESETS.filter((p) => p.kind === 'lander').map((p) => p.payloadT));
 /** a module's picture, small */
 const thumb = (id: ModuleId): HTMLImageElement => el('img', { class: 'mb-thumb', src: `/assets/buildings/moon_${id}.png`, alt: '' });
 
-/** The Earth's page: the spaceport's Launch panel. Pick a mission, pack a lander, build (or pick) the rocket, launch. */
+/** The Earth's page: the spaceport's Launch panel. Pick a mission (and pack a lander), launch: each mission flies
+ *  its ready-made rocket (missions.ts PRESETS). Building rockets of your own (rocketui.ts) comes later. */
 export class LaunchPanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
@@ -75,11 +73,6 @@ export class LaunchPanel {
   private kind: MissionKind = 'lander';
   /** the cargo of the next lander */
   private pack: Manifest = {};
-  /** the rocket as built here, and where it came from (a preset's id, a saved slot, or changed since) */
-  private design: RocketDesign = structuredClone(presetFor('lander', 0)!.design);
-  private from: string = `preset:${presetFor('lander', 0)!.id}`;
-  /** a rocket that falls short: the first click on Launch asks again */
-  private armed = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -118,9 +111,13 @@ export class LaunchPanel {
     const id = this.me();
     return id ? this.state.satellites.filter((s) => s.ownerId === id) : [];
   }
-  /** the payload of the mission picked (t) */
-  private payloadT(): number {
-    return MISSIONS[this.kind].payloadT ?? manifestTonnes(this.pack);
+  /** mission k's payload (t): a satellite's own, or the lander's cargo */
+  private payloadT(k: MissionKind): number {
+    return MISSIONS[k].payloadT ?? manifestTonnes(this.pack);
+  }
+  /** the rocket mission k flies: its ready-made one for the payload (null: too heavy for any) */
+  private preset(k: MissionKind): Preset | null {
+    return presetFor(k, this.payloadT(k));
   }
 
   private render(): void {
@@ -132,8 +129,7 @@ export class LaunchPanel {
       if (b?.inFlight) parts.push(this.flight());
       parts.push(...this.satellitesNow());
       parts.push(this.missions());
-      parts.push(...(this.kind === 'lander' ? this.cargo() : [this.satellitePayload()]));
-      parts.push(...this.rocket());
+      parts.push(...this.details());
     }
     this.body.replaceChildren(...parts);
   }
@@ -159,20 +155,32 @@ export class LaunchPanel {
     );
   }
 
-  /** My satellites: on their way, or in place. */
+  /** My satellites on their way. */
   private satellitesNow(): HTMLElement[] {
-    return this.mySatellites().map((s) => {
-      const m = MISSIONS[s.kind];
-      if (s.working) return el('p', { class: 'mb-sat', text: `${m.emoji} ${m.name}: in place. ${m.does}.` });
-      const pct = Math.max(0, Math.min(100, ((this.now() - s.launchAt) / Math.max(1, s.arriveAt - s.launchAt)) * 100));
-      return el(
-        'div',
-        { class: 'mb-flight' },
-        el('strong', { text: `${m.emoji} ${m.name}: on its way` }),
-        el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
-        el('div', { class: 'muted', text: `In place in ${fmtDuration(s.arriveAt - this.now())}` }),
-      );
-    });
+    return this.mySatellites()
+      .filter((s) => !s.working)
+      .map((s) => {
+        const m = MISSIONS[s.kind];
+        const pct = Math.max(0, Math.min(100, ((this.now() - s.launchAt) / Math.max(1, s.arriveAt - s.launchAt)) * 100));
+        return el(
+          'div',
+          { class: 'mb-flight' },
+          el('strong', { text: `${m.emoji} ${m.name}: on its way` }),
+          el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+          el('div', { class: 'muted', text: `In place in ${fmtDuration(s.arriveAt - this.now())}` }),
+        );
+      });
+  }
+
+  /** What mission k's card says under its name: in place, on its way, or its price and flight. */
+  private cardLine(k: MissionKind): string {
+    const sat = this.mySatellites().find((s) => s.kind === k);
+    if (sat?.working) return 'In place ✓';
+    if (sat) return 'On its way…';
+    if (k === 'lander' && this.state.myMoonBase?.inFlight) return 'On its way…';
+    const p = this.preset(k) ?? presetFor(k, 0)!;
+    const price = flyDesign(p.design, MISSIONS[k].payloadT ?? 0, MISSIONS[k].legs).price;
+    return `${k === 'lander' ? 'from ' : ''}${money(price)} · ${fmtDuration(MISSIONS[k].flightMs)}`;
   }
 
   /** The missions to pick from. */
@@ -180,39 +188,41 @@ export class LaunchPanel {
     const grid = el('div', { class: 'mb-missions' });
     for (const k of MISSION_KINDS) {
       const m = MISSIONS[k];
-      const dv = m.legs.reduce((t, l) => t + LEGS[l].dv, 0);
       const why = this.state.cantLaunchKind[k];
-      const done = k !== 'lander' && this.mySatellites().some((s) => s.kind === k && s.working);
       const card = el(
         'button',
         { class: `mb-mission${k === this.kind ? ' on' : ''}`, type: 'button', 'aria-pressed': String(k === this.kind), title: `${m.where}. ${m.does}.` },
-        el('strong', { text: `${m.emoji} ${m.name}` }),
-        el('span', { class: 'muted', text: done ? 'In place ✓' : `${m.where} · ${dv.toLocaleString('en-US')} m/s` }),
+        el('span', { class: 'mb-emoji', text: m.emoji }),
+        el('strong', { text: m.name }),
+        el('span', { class: 'muted', text: this.cardLine(k) }),
       );
-      if (why && !done) card.classList.add('closed');
-      card.onclick = () => this.pick(k);
+      if (why && !this.mySatellites().some((s) => s.kind === k)) card.classList.add('closed');
+      card.onclick = () => {
+        this.kind = k;
+        this.render();
+      };
       grid.append(card);
     }
-    const m = MISSIONS[this.kind];
-    return el('div', {}, el('h3', { text: 'Mission' }), grid, el('p', { class: 'muted', text: `${m.does}.` }));
-  }
-  private pick(k: MissionKind): void {
-    if (k === this.kind) return;
-    this.kind = k;
-    this.usePreset();
-    this.render();
-  }
-  /** The mission's ready-made rocket for its payload (the heaviest when none carries it). */
-  private usePreset(): void {
-    const p = presetFor(this.kind, this.payloadT()) ?? [...PRESETS].reverse().find((x) => x.kind === this.kind)!;
-    this.design = structuredClone(p.design);
-    this.from = `preset:${p.id}`;
-    this.armed = false;
+    return grid;
   }
 
-  private satellitePayload(): HTMLElement {
-    const m = MISSIONS[this.kind];
-    return el('div', {}, el('h3', { text: 'Payload' }), el('p', { class: 'muted', text: `The ${m.name.toLowerCase()}: ${tonnes(m.payloadT!)}` }));
+  /** The mission picked: what it does, where it goes, a lander's cargo, and Launch. */
+  private details(): HTMLElement[] {
+    const k = this.kind;
+    const m = MISSIONS[k];
+    const out: HTMLElement[] = [
+      el('h3', { text: `${m.emoji} ${m.name}` }),
+      el('p', { text: `${m.does}.` }),
+      el('p', { class: 'muted', text: `${m.where} · ${fmtDuration(m.flightMs)} to get there${m.payloadT ? ` · ${tonnes(m.payloadT)}` : ''}` }),
+    ];
+    const sat = this.mySatellites().find((s) => s.kind === k);
+    if (sat?.working) {
+      out.push(el('p', { class: 'mb-ok', text: `Yours is in place and at work.` }));
+      return out;
+    }
+    if (k === 'lander') out.push(...this.cargo());
+    out.push(this.launchRow());
+    return out;
   }
 
   /** Where the lander goes. */
@@ -220,8 +230,7 @@ export class LaunchPanel {
     const b = this.state.myMoonBase;
     if (b && b.cx !== null)
       return el('p', { class: 'muted', text: `Your Moon base: plot ${b.cx},${b.cy} · launch ${Math.min(b.launches + 1, MAX_LAUNCHES)} of ${MAX_LAUNCHES}` });
-    if (b) return el('p', { class: 'muted', text: 'Once it reaches the Moon, you pick the plot it lands on.' });
-    return el('p', { class: 'muted', text: 'Landing site: you pick it once the lander reaches the Moon and is circling it.' });
+    return el('p', { class: 'muted', text: 'Once it reaches the Moon, you pick the plot it lands on.' });
   }
 
   /** The lander's cargo to pack. */
@@ -230,7 +239,8 @@ export class LaunchPanel {
     if (b && b.launches >= MAX_LAUNCHES) return [el('p', { class: 'muted', text: `Your base has had all of its ${MAX_LAUNCHES} launches.` })];
     const sent = b?.sent ?? [];
     const sentT = sent.reduce((t, m) => t + manifestTonnes(m), 0);
-    const room = Math.max(0, BASE_PAYLOAD_MAX - sentT);
+    // (as much as the base has room for, and the biggest lander carries)
+    const room = Math.max(0, Math.min(BASE_PAYLOAD_MAX - sentT, LANDER_MAX_T));
     const out: HTMLElement[] = [this.site(), el('h3', { text: 'Cargo' })];
     for (const id of MODULE_IDS) {
       const m = MODULES[id];
@@ -257,7 +267,7 @@ export class LaunchPanel {
       );
     }
     const t = manifestTonnes(this.pack);
-    out.push(el('div', { class: 'muted', text: `${tonnes(t)} packed · the base can get ${tonnes(room)} more` }));
+    out.push(el('div', { class: 'muted', text: `${tonnes(t)} packed, of ${tonnes(room)} it can take` }));
     out.push(el('div', { class: 'mb-row' }, el('a', { class: 'btn small', href: worldUrl('moon') }, '🌙 See the Moon')));
     return out;
   }
@@ -266,106 +276,32 @@ export class LaunchPanel {
     if (n > 0) next[id] = n;
     else delete next[id];
     this.pack = next;
-    // (a ready-made rocket follows the load: the light lander, or the heavy one)
-    if (this.from.startsWith('preset:')) this.usePreset();
-    this.armed = false;
     this.render();
   }
 
-  /** The rocket: which one, its stages, how it does, and Launch. */
-  private rocket(): HTMLElement[] {
-    const legs = MISSIONS[this.kind].legs;
-    const r = flyDesign(this.design, this.payloadT(), legs);
-    const out: HTMLElement[] = [el('h3', { text: 'Rocket' })];
-    // ready-made and saved designs
-    const pick = el('select', { 'aria-label': 'Rocket design' });
-    const opt = (value: string, text: string): void => {
-      pick.append(el('option', { value, text, ...(value === this.from ? { selected: '' } : {}) }));
-    };
-    for (const p of PRESETS) if (p.kind === this.kind) opt(`preset:${p.id}`, `${p.name} (ready-made, up to ${tonnes(p.payloadT)})`);
-    this.state.rockets.forEach((d, i) => d && opt(`slot:${i}`, `${d.name || `Design ${i + 1}`} (yours)`));
-    if (this.from === 'custom') opt('custom', 'Your changes');
-    pick.onchange = () => {
-      const v = pick.value;
-      if (v.startsWith('preset:')) this.design = structuredClone(PRESETS.find((p) => `preset:${p.id}` === v)!.design);
-      else if (v.startsWith('slot:')) this.design = structuredClone(this.state.rockets[Number(v.slice(5))]!);
-      this.from = v;
-      this.armed = false;
-      this.render();
-    };
-    out.push(el('div', { class: 'mb-row' }, pick));
-    out.push(
-      stagesEditor(this.design, r, legs.includes('descent'), () => {
-        this.from = 'custom';
-        this.armed = false;
-        this.render();
-      }),
-    );
-    out.push(this.saving());
-    // how it does
-    out.push(missionBar(legs, r));
-    const a = advice(r);
-    out.push(el('p', { class: a.ok ? 'mb-ok' : 'mb-why', text: a.text }));
-    out.push(
-      el('div', {
-        class: 'muted',
-        text: `${Math.round(r.massT).toLocaleString('en-US')} t at liftoff · thrust ${r.stages[0]?.twr.toFixed(2) ?? '0'} times its weight · ${money(r.price)} with the launch fee`,
-      }),
-    );
-    // launch
-    const why = this.state.cantLaunchKind[this.kind] ?? (this.kind === 'lander' ? this.state.cantLaunch : null);
-    const bad = checkDesign(this.design) ?? (this.kind === 'lander' ? checkManifest(this.pack, this.state.myMoonBase?.sent ?? []) : null);
-    if (why) out.push(el('p', { class: 'mb-why', text: why }));
-    const go = el(
-      'button',
-      { class: `btn ${this.armed ? 'danger' : 'primary'}`, type: 'button' },
-      this.armed ? `🚀 Launch anyway — ${money(r.price)}` : `🚀 Launch — ${money(r.price)}`,
-    );
-    go.disabled = !!why || !!bad || (this.state.stats?.funds ?? 0) < r.price;
-    go.title = why ?? bad ?? ((this.state.stats?.funds ?? 0) < r.price ? 'Not enough money' : `${MISSIONS[this.kind].where}`);
+  /** Launch, on the mission's ready-made rocket. */
+  private launchRow(): HTMLElement {
+    const k = this.kind;
+    const p = this.preset(k);
+    const r = p ? flyDesign(p.design, this.payloadT(k), MISSIONS[k].legs) : null;
+    const why =
+      this.state.cantLaunchKind[k] ??
+      (k === 'lander' ? (this.state.cantLaunch ?? checkManifest(this.pack, this.state.myMoonBase?.sent ?? [])) : null) ??
+      (r ? null : 'Too heavy for any rocket');
+    const funds = this.state.stats?.funds ?? 0;
+    const go = el('button', { class: 'btn primary', type: 'button' }, r ? `🚀 Launch — ${money(r.price)}` : '🚀 Launch');
+    go.disabled = !!why || !r || funds < r.price;
+    go.title = why ?? (r && funds < r.price ? 'Not enough money' : (p?.name ?? ''));
     go.onclick = () => {
-      if (r.failsIn && !this.armed) {
-        // (it will fail: say so, and ask again)
-        this.armed = true;
-        this.render();
-        return;
-      }
-      if (this.actions.launch(this.kind, this.design, this.kind === 'lander' ? this.pack : undefined)) {
-        if (this.kind === 'lander') this.pack = {};
-        this.armed = false;
-      }
+      if (!p) return;
+      if (this.actions.launch(k, p.design, k === 'lander' ? this.pack : undefined) && k === 'lander') this.pack = {};
     };
-    if (this.armed) out.push(el('p', { class: 'mb-why', text: `This rocket will fail: ${a.text} It is paid for all the same, and its payload lost.` }));
-    out.push(el('div', { class: 'mb-row' }, go));
-    return out;
-  }
-
-  /** Keep the design in a slot, under a name. */
-  private saving(): HTMLElement {
-    const name = el('input', {
-      type: 'text',
-      maxlength: String(MAX_DESIGN_NAME),
-      placeholder: 'Name',
-      'aria-label': 'Design name',
-      value: this.design.name ?? '',
-    });
-    const slot = el('select', { 'aria-label': 'Slot' });
-    for (let i = 0; i < MAX_DESIGNS; i++) {
-      const d = this.state.rockets[i];
-      slot.append(el('option', { value: String(i), text: d ? `Over ${d.name || `design ${i + 1}`}` : `Slot ${i + 1} (empty)` }));
-    }
-    const firstEmpty = this.state.rockets.findIndex((d) => !d);
-    slot.value = String(this.from.startsWith('slot:') ? this.from.slice(5) : firstEmpty >= 0 ? firstEmpty : 0);
-    const save = el('button', { class: 'btn small', type: 'button' }, '💾 Save design');
-    save.onclick = () => {
-      const n = Number(slot.value);
-      const d: RocketDesign = { ...structuredClone(this.design), name: name.value.trim().slice(0, MAX_DESIGN_NAME) || `Design ${n + 1}` };
-      if (checkDesign(d)) return;
-      this.design = d;
-      this.from = `slot:${n}`;
-      this.actions.saveRocket(n, d);
-    };
-    return el('div', { class: 'mb-row rk-save' }, name, slot, save);
+    const box = el('div', { class: 'mb-launch' });
+    if (r) box.append(el('div', { class: 'muted', text: `On the ${p!.name.toLowerCase()}: ${Math.round(r.massT).toLocaleString('en-US')} t at liftoff` }));
+    if (why) box.append(el('p', { class: 'mb-why', text: why }));
+    else if (r && funds < r.price) box.append(el('p', { class: 'mb-why', text: `Not enough money: it costs ${money(r.price)}` }));
+    box.append(el('div', { class: 'mb-row' }, go));
+    return box;
   }
 }
 
