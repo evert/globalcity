@@ -174,7 +174,6 @@ async function boot(): Promise<void> {
         return true;
       },
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
-      worlds: () => state.worlds,
       discovered: (name) => ui.toast(`🔭 You discovered ${name}!`, 'success'),
       missions: () => ({ list: DEMO_LANDERS.length ? [...state.missions, ...DEMO_LANDERS] : state.missions, offset: state.serverOffset }),
     },

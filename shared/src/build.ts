@@ -485,7 +485,9 @@ export function applyBuildRules(
   const found = discoveryFor(toolId);
   if (found && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(found.id))
-      return fail(`The ${tool.name.toLowerCase()} unlocks when you go to ${found.world === 'moon' ? 'the Moon' : 'Mars'} from the Earth's sky`);
+      return fail(
+        `The ${tool.name.toLowerCase()} unlocks when you discover ${found.world === 'moon' ? 'the Moon' : 'Mars'}: double-click it in the Earth's sky`,
+      );
     if (found.pop !== undefined && (p.peakPop ?? Infinity) < found.pop)
       return fail(`The ${tool.name.toLowerCase()} also needs ${found.pop.toLocaleString('en-US')} people`);
     if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail('Your city already has a spaceport (one per city)');

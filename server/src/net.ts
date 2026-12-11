@@ -19,6 +19,7 @@ import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   isWorldId,
   type WorldId,
+  WORLD_IDS,
   SCIENCE_TOP,
   researchedTechs,
   isMilestoneTool,
@@ -955,6 +956,8 @@ export class Net {
         const seen = (p.bodiesSeen ??= []);
         for (const id of msg.ids) if (Object.hasOwn(BODY, id) && !seen.includes(id)) seen.push(id);
         this.players.dirty = true;
+        // a world found in the Earth's sky (flown to: a double-click) is discovered, as by going there
+        if (this.worldId === 'earth') this.discovered(client, p, seen);
         break;
       }
       case 'leaderboard':
@@ -1145,6 +1148,22 @@ export class Net {
     }
   }
 
+  /** p found these bodies from the Earth: those that are worlds with a discovery (discover.ts) and new to p are
+   *  discovered, told to client (and the world). */
+  private discovered(client: Client, p: PlayerRecord, ids: readonly string[]): void {
+    for (const id of ids) {
+      const found = (WORLD_IDS as readonly string[]).includes(id) ? this.sim.discover(p, id as WorldId) : null;
+      if (!found) continue;
+      this.toast(
+        client,
+        `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`,
+        'success',
+      );
+      this.deliverToast(milestoneNews(p, found.announce));
+      this.sendStatsIfChanged(client);
+    }
+  }
+
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
     if (client.player || client.visitor) return;
     // a hello to another world: that world's Net takes the socket over from here
@@ -1152,15 +1171,7 @@ export class Net {
     if (game) {
       // the Earth mayor who came from the Earth's sky: a discovery (discover.ts), told on the page they're on now
       const earthling = msg.earth ? this.players.verify(msg.earth.id, msg.earth.token) : null;
-      const found = earthling ? this.sim.discover(earthling, msg.world!) : null;
-      if (found) {
-        this.toast(
-          client,
-          `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`,
-          'success',
-        );
-        this.deliverToast(milestoneNews(earthling!, found.announce));
-      }
+      if (earthling) this.discovered(client, earthling, [msg.world!]);
       this.clients.delete(client);
       client.ws.removeAllListeners('message');
       client.ws.removeAllListeners('close');
@@ -1215,6 +1226,8 @@ export class Net {
       p.techsSeen = techs.length;
       this.players.dirty = true;
     }
+    // the worlds this mayor found in the Earth's sky before that counted as discovering them
+    if (this.worldId === 'earth' && p.bodiesSeen) this.discovered(client, p, p.bodiesSeen);
     if (p.notice) {
       this.toast(client, p.notice, 'info');
       delete p.notice;

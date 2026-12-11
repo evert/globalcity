@@ -44,14 +44,13 @@ import {
   type BodyId,
   type BodyState,
   type MissionInfo,
-  type WorldId,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
 import { sunNow } from './night.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
-import { PAGE_WORLD, worldUrl } from './pageworld.ts';
+import { PAGE_WORLD } from './pageworld.ts';
 import { SpaceGL, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
 import { hasSeen, see } from './bodiesseen.ts';
@@ -152,8 +151,6 @@ const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((i) => pa
 const SPIN_SECONDS = 150;
 /** The picked thing's ring shows while its radius on the screen is under this (CSS px), fading out over the last half. */
 const RING_UNTIL_PX = 40;
-/** A second click on a world's card goes there after this long, unless it turns out to be a double-click (ms). */
-const DOUBLE_CLICK_MS = 350;
 /** A click picks the brightest star within this many CSS px (a finger: more). */
 const PICK_PX = 7;
 const PICK_PX_TOUCH = 16;
@@ -215,8 +212,6 @@ export interface GlobeHost {
   spaceLocked?(tell: boolean): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
-  /** the worlds the server has (only those can be gone to from the sky) */
-  worlds(): readonly WorldId[];
   /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
   missions?(): { list: readonly MissionInfo[]; offset: number };
   /** a body of the solar system found for the first time (double-clicked: flown to) */
@@ -1448,12 +1443,6 @@ export class GlobeView {
     return st ? brightestNear(st.sx, st.sy, st.mag, x, y, touch ? PICK_PX_TOUCH : PICK_PX) : -1;
   }
 
-  /** The game world a body is, when the server has it and this page isn't it (the Moon from the Earth, ...). */
-  private worldOf(id: BodyId): WorldId | null {
-    const w = this.host.worlds().find((x) => x === id);
-    return w && w !== PAGE_WORLD ? w : null;
-  }
-
   /** Found by flying to it (a double-click), as the worlds are by going to them: from now on it is named, with its
    *  orbit (bodiesseen.ts), and a message says so. */
   private discover(id: BodyId): void {
@@ -1532,8 +1521,6 @@ export class GlobeView {
       if (def.period) line(def.parent ? `orbits ${nameIn(def.parent)} every ${periodText(def.period)}` : `a year of ${periodText(def.period)}`);
       if (def.day && def.kind !== 'moon') line(`a day ${periodText(Math.abs(def.day) / 24)} long${def.day < 0 ? ', turning backwards' : ''}`);
       if (def.id === PAGE_BODY) line('this world', true);
-      const go = this.worldOf(def.id);
-      if (go) line(`click again to go to ${nameIn(def.id)}`, true);
       if (!hasSeen(def.id)) line('double-click to fly there and discover it', true);
       else if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line('double-click to fly there', true);
       else if (def.id !== 'sun') {
@@ -1912,12 +1899,11 @@ export class GlobeView {
       },
       { passive: false },
     );
-    // a click (or tap) on a body, a lander or a star shows what it is, a click anywhere else puts that away; a world
-    // this server has, clicked again while its card shows, is gone to (its page); the pointer shows what can be clicked.
+    // a click (or tap) on a body, a lander or a star shows what it is, a click anywhere else puts that away; the pointer
+    // shows what can be clicked.
     // (This world itself, big on the screen, is the ground: clicks on it put the card away.)
     let downAt: { x: number; y: number } | null = null,
-      touch = false,
-      goTimer: ReturnType<typeof setTimeout> | undefined;
+      touch = false;
     const bodyPick = (x: number, y: number, t: boolean): BodyId | null => {
       const id = this.bodyAt(x, y, t);
       if (id === PAGE_BODY && this.pageRadius() > 40) return null;
@@ -1944,20 +1930,11 @@ export class GlobeView {
       const lander = this.landerAt(e.clientX, e.clientY);
       if (lander) return this.select({ kind: 'lander', key: lander });
       const body = bodyPick(e.clientX, e.clientY, touch);
-      if (body) {
-        const q = this.picked;
-        const go = q?.kind === 'body' && q.id === body ? this.worldOf(body) : null;
-        // (gone to once it is plain this click isn't the first of a double-click, which flies there instead)
-        clearTimeout(goTimer);
-        if (go && e.detail <= 1) goTimer = setTimeout(() => (location.href = worldUrl(go)), DOUBLE_CLICK_MS);
-        else if (!go) this.select({ kind: 'body', id: body });
-        return;
-      }
+      if (body) return this.select({ kind: 'body', id: body });
       const star = this.bodyAt(e.clientX, e.clientY, false) ? -1 : this.starAt(e.clientX, e.clientY, touch);
       this.select(star >= 0 ? { kind: 'star', i: star } : null);
     });
     c.addEventListener('dblclick', (e) => {
-      clearTimeout(goTimer);
       // a lander: the camera follows it (the one followed: from inside; another seen from inside: out, to follow it)
       const lander = this.landerAt(e.clientX, e.clientY);
       if (this.inCockpit) {

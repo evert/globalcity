@@ -1,5 +1,5 @@
-// The discoveries (discover.ts): going to the Moon from the Earth's sky. The Moon's page says hello with the Earth
-// mayor's identity; the Earth's server credits the hidden milestone once, tells that page, and tells everyone else.
+// The discoveries (discover.ts): a world found in the Earth's sky, by going to its page or flying to it there. Its page
+// says hello with the Earth mayor's identity; the Earth's server credits the hidden milestone once, tells that page, and tells everyone else.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { milestonePercent, MILESTONE_TOTAL } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
@@ -62,5 +62,39 @@ describe('discovering the Moon', () => {
     await b.sync();
     expect(b.hasToast(/discovered Mars/, nb)).toBe(false);
     expect(a.stats?.unlocked).not.toContain('discover_mars');
+  });
+});
+
+// Flying to a world in the Earth's sky (globe.ts: a double-click names it, bodiesseen.ts) discovers it just the same.
+describe('discovering a world in the Earth’s sky', () => {
+  let a: TestClient, b: TestClient;
+  beforeAll(async () => {
+    await resetServer();
+    a = await TestClient.connect('Stargazer');
+    b = await TestClient.connect('Neighbour');
+  });
+
+  it('a world found there is discovered: the milestone, told to its finder and to everyone else', async () => {
+    const na = a.toasts.length,
+      nb = b.toasts.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['mars', 'io'] });
+    await a.toastAfter(na, /success: 🔴 Milestone: Discovering Mars! It unlocks the spaceport/);
+    await b.toastAfter(nb, /discovered Mars/);
+    await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
+    expect(a.hasToast(/Milestone/, na + 1), 'once, and not for a moon of Jupiter').toBe(false);
+  });
+
+  it('only the first time', async () => {
+    const na = a.toasts.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
+    await a.sync();
+    expect(a.hasToast(/Milestone/, na)).toBe(false);
+  });
+
+  it('comes back with it, and isn’t told again', async () => {
+    const back = await TestClient.connect('Stargazer', { resume: { id: a.welcome!.player.id, token: a.welcome!.player.token } });
+    await back.sync();
+    expect(back.welcome!.stats.unlocked).toContain('discover_mars');
+    expect(back.hasToast(/Milestone/)).toBe(false);
   });
 });
