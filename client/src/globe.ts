@@ -77,6 +77,8 @@ const SKY_FOV = (40 * Math.PI) / 180;
 /** A body is drawn seen straight on (its disc, spacegl.ts) when further than this many of its radii; nearer, by rays
  *  from the camera. */
 const DISC_FROM = 40;
+/** Following a lander, the camera comes no closer than this (km); zooming on in goes inside it (the cockpit). */
+const LANDER_NEAREST_KM = 5;
 /** Flying from one thing to another takes this long. */
 const FLY_MS = 1600;
 const SPACE = '#03040a';
@@ -294,8 +296,8 @@ export class GlobeView {
   private look: CockpitLook = 'ahead';
   private lookYaw = 0;
   private lookPitch = 0;
-  /** the button that takes us inside the lander followed */
-  private readonly cockpitBtn = document.createElement('button');
+  /** inside: how far the wheel or a pinch has zoomed out (log), on the way to leaving */
+  private zoomOut = 0;
   private shown = false;
   private scheduled = false;
   onClose: () => void = () => {};
@@ -351,19 +353,6 @@ export class GlobeView {
     this.card.setAttribute('role', 'status');
     this.marks.after(this.card);
     this.cockpit = new Cockpit(this.marks);
-    this.cockpitBtn.className = 'btn';
-    this.cockpitBtn.textContent = '🧑‍🚀 Cockpit';
-    this.cockpitBtn.title = 'See it from inside (C)';
-    Object.assign(this.cockpitBtn.style, {
-      position: 'fixed',
-      left: '50%',
-      bottom: 'calc(18px + env(safe-area-inset-bottom))',
-      transform: 'translateX(-50%)',
-      display: 'none',
-      zIndex: '20',
-    });
-    this.cockpitBtn.addEventListener('click', () => this.enterCockpit());
-    this.card.after(this.cockpitBtn);
     addShortcuts(
       {
         key: 'c',
@@ -434,7 +423,6 @@ export class GlobeView {
     this.card.style.display = 'none';
     this.inCockpit = false;
     this.cockpit.hide();
-    this.cockpitBtn.style.display = 'none';
   }
 
   /** What we look at (this world's point under the middle of the view, or the one facing us when it isn't there) and
@@ -691,7 +679,6 @@ export class GlobeView {
     this.placeCard(top, dpr, cssW, cssH);
     if (this.inCockpit && !this.fly) this.drawCockpit(cssW, cssH);
     else if (this.cockpit.isShown && !this.inCockpit) this.cockpit.hide();
-    this.cockpitBtn.style.display = this.focus.kind === 'lander' && !this.inCockpit && !this.fly ? 'block' : 'none';
     // our view moved: turning by itself, report it once a second at most (a drag or the mouse reports at once)
     const t = performance.now();
     if (!this.spinning || t - this.viewAt > 1000) {
@@ -1168,6 +1155,7 @@ export class GlobeView {
     if (this.focus.kind !== 'lander' || this.inCockpit) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.inCockpit = true;
+    this.zoomOut = 0;
     // ahead in orbit, where the horizon shows; out on the long way there, at the Moon
     const ms = this.host.missions?.();
     const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === (this.focus as { key: string }).key);
@@ -1542,7 +1530,6 @@ export class GlobeView {
         line(`lands ${when(m.landAt)} · mayor ${m.mayor}`, true);
       }
       if (!(this.focus.kind === 'lander' && this.focus.key === p.key)) line('double-click to follow it', true);
-      else line('double-click again for the cockpit (C)', true);
       return;
     }
     if (p.kind === 'body') {
@@ -1822,8 +1809,23 @@ export class GlobeView {
   private zoomBy(f: number, now = false): void {
     const base = this.distTo ?? this.dist;
     this.glideAt = performance.now();
+    if (this.inCockpit) {
+      // inside: zooming out far enough (a couple of turns of the wheel) leaves, to just behind it
+      this.zoomOut = Math.min(0, this.zoomOut + Math.log(f));
+      if (this.zoomOut < Math.log(0.75)) {
+        this.dist = this.distTo = LANDER_NEAREST_KM;
+        this.leaveCockpit();
+      }
+      return;
+    }
     if (this.focus.kind === 'lander') {
-      this.distTo = Math.max(5, Math.min(1e9, base / f));
+      // zoomed in as far as it goes, and further: inside it
+      if (f > 1 && base <= LANDER_NEAREST_KM * 1.001 && !this.fly) {
+        this.distTo = null;
+        this.enterCockpit();
+        return;
+      }
+      this.distTo = Math.max(LANDER_NEAREST_KM, Math.min(1e9, base / f));
       if (now) this.dist = this.distTo;
       this.invalidate();
       return;
@@ -1917,7 +1919,6 @@ export class GlobeView {
       (e) => {
         e.preventDefault();
         this.spinning = false;
-        if (this.inCockpit) return; // (no zooming out of the window)
         this.zoomBy(Math.exp(-e.deltaY * 0.0015));
       },
       { passive: false },
