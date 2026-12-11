@@ -77,8 +77,6 @@ const SKY_FOV = (40 * Math.PI) / 180;
 const DISC_FROM = 40;
 /** Following a lander, the camera comes no closer than this (km); zooming on in goes inside it (the cockpit). */
 const LANDER_NEAREST_KM = 5;
-/** Inside a craft, turning to look somewhere else takes this long (ms). */
-const LOOK_TURN_MS = 500;
 /** Flying from one thing to another takes this long. */
 const FLY_MS = 1600;
 const SPACE = '#03040a';
@@ -299,8 +297,6 @@ export class GlobeView {
   private look: CockpitLook = 'ahead';
   private lookYaw = 0;
   private lookPitch = 0;
-  /** turning to look somewhere else: the way it looked and its up then, and when it set off (the camera stays put) */
-  private lookTurn: { dir: number[]; up: number[]; at: number } | null = null;
   /** inside: how far the wheel or a pinch has zoomed out (log), on the way to leaving */
   private zoomOut = 0;
   private shown = false;
@@ -1205,14 +1201,6 @@ export class GlobeView {
     lookDir = turn(lookDir, right3, -down);
     up2 = turn(up2, right3, -down);
     lookDir = turn(lookDir, up2, across);
-    if (this.lookTurn) {
-      const t = (performance.now() - this.lookTurn.at) / LOOK_TURN_MS;
-      if (t >= 1) this.lookTurn = null;
-      else {
-        lookDir = slerp(this.lookTurn.dir, lookDir, ease(t));
-        up2 = slerp(this.lookTurn.up, up2, ease(t));
-      }
-    }
     return { target: add(pos, lookDir, 1), k: lookDir.map((v) => -v), up: up2, dist: 1 };
   }
 
@@ -1224,7 +1212,6 @@ export class GlobeView {
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.inCockpit = true;
     this.zoomOut = 0;
-    this.lookTurn = null;
     this.look = 'ahead';
     this.lookYaw = 0;
     this.lookPitch = 0;
@@ -1244,8 +1231,7 @@ export class GlobeView {
   /** A button on the panel pressed. */
   private pressCockpit(b: CockpitButton): void {
     if (b === 'exit') return this.leaveCockpit();
-    // (the head turns, the camera stays in the craft: no flying out and back as between two things)
-    if (!this.fly) this.lookTurn = { dir: this.cam.back.map((v) => -v), up: [...this.cam.up], at: performance.now() };
+    if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.look = b.look;
     this.lookYaw = 0;
     this.lookPitch = 0;
