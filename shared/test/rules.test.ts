@@ -197,14 +197,14 @@ describe('build rules', () => {
 
   it('the discoveries’ buildings: locked until then; the tidal plant on the coast, one spaceport a city', () => {
     const tidalAt = (w: World, unlocked: string[]) => applyBuildRules(w, player(1e6, unlocked), 'tidal', X0 + 10, Y0 + 38, {}, rng); // 4x3 from (9, 37): next to the river at 40
-    expect(tidalAt(new World(), [])).toMatchObject({ ok: false, msg: expect.stringMatching(/unlocks when you go to the Moon/) });
+    expect(tidalAt(new World(), [])).toMatchObject({ ok: false, msg: expect.stringMatching(/unlocks when you discover the Moon/) });
     expect(tidalAt(new World(), ['discover_moon']).ok, 'by the water').toBe(true);
     const inland = applyBuildRules(new World(), player(1e6, ['discover_moon']), 'tidal', X0 + 10, Y0 + 10, {}, rng);
     expect(inland).toMatchObject({ ok: false, msg: expect.stringMatching(/on the coast/) });
     const port = (count: number) => ({ ...player(1e6, ['discover_mars']), countCustom: (k: string) => (k === 'spaceport' ? count : 0) });
     expect(applyBuildRules(new World(), player(1e6), 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
       ok: false,
-      msg: expect.stringMatching(/go to Mars/),
+      msg: expect.stringMatching(/discover Mars/),
     });
     const w = new World();
     expect(applyBuildRules(w, port(0), 'spaceport', X0 + 11, Y0 + 11, {}, rng).ok).toBe(true);
