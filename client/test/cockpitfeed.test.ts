@@ -54,10 +54,6 @@ describe('lunarFeed', () => {
     expect(at(m, 90).next?.name).toBe('PDI');
     expect(at(m, FLIGHT_H.descent + 0.1).next?.name).toBe('LAND');
   });
-  it('looks at the Moon on the way there, ahead in orbit', () => {
-    expect(at(m, 30).defaultLook).toBe('moon');
-    expect(at(m, 1).defaultLook).toBe('ahead');
-  });
   it('holds in lunar orbit, with no countdown, till a site is picked', () => {
     const first = lander(1_000_000, null);
     expect(at(first, 30).next?.name).toBe('LOI');

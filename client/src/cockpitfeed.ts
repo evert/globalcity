@@ -19,7 +19,7 @@ import {
   type MissionInfo,
   type MissionKind,
 } from '@globalcity/shared';
-import type { CockpitLook, ScopePicture } from './cockpit.ts';
+import type { ScopePicture } from './cockpit.ts';
 
 /** Each leg on the lamps: its burn, what the craft is in once it is done (10 letters at most), and the short names of
  *  the burn's start and of the arrival after it, if worth a countdown (4 letters at most). */
@@ -59,8 +59,6 @@ export interface CockpitFeed {
   next: { name: string; ms: number } | null;
   scope: ScopePicture;
   bodies: readonly BodyId[];
-  /** where it looks when we come in */
-  defaultLook: CockpitLook;
 }
 
 /** The lunar timeline (lunar.ts, Apollo 11's), flight hours: when each stage starts, two per leg (climb, tli, loi, descent). */
@@ -151,7 +149,5 @@ export function lunarFeed(
     next: waits && serverNow >= arrivesAt(m) ? null : next,
     scope,
     bodies: bodiesOf(kind),
-    // in orbit, ahead (a horizon to see); on the long way there, at the Moon
-    defaultLook: stages[stage] === 'COAST' ? 'moon' : 'ahead',
   };
 }
