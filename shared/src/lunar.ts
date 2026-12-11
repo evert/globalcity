@@ -248,16 +248,6 @@ function burnSpeed(h: number): number | null {
 }
 /** The Moon's mean motion round the Earth, radians per ms (a sidereal month). */
 export const MOON_RAD_PER_MS = (2 * Math.PI) / (27.321661 * 86_400_000);
-/** A point on the transfer ellipse `r` km from the Earth (on the way out). */
-function onTransfer(r: number): { x: number; y: number } {
-  const a = -NU_END + Math.acos(Math.max(-1, Math.min(1, (TLI_P / r - 1) / TLI_E)));
-  return { x: r * Math.cos(a), y: r * Math.sin(a) };
-}
-/** Where the coast ends (lunar orbit insertion), and from there the angle round the Moon its orbit starts at. */
-const COAST_END = onTransfer(GOAL),
-  ORBIT_START = Math.atan2(COAST_END.y, COAST_END.x - MOON_KM),
-  COAST_END_KM = Math.hypot(COAST_END.y, COAST_END.x - MOON_KM);
-
 /** km flown along the coast by hour `h`: the table's speeds, changing steadily over each step. */
 const COAST_KM: readonly number[] = (() => {
   const out = [0];
@@ -270,25 +260,52 @@ function coastKm(h: number): number {
   if (i >= COAST.length - 1) return COAST_KM[i] + Math.abs(COAST[i][1]) * (f - i) * 600; // (the table's last step, to the burn)
   return COAST_KM[i] + ramp(Math.abs(COAST[i][1]), Math.abs(COAST[i + 1][1]), (f - i) / 6, 1 / 6);
 }
-/** The ellipse from its perigee to the coast's end: [km along it, true anomaly], for going a distance along it. */
-const ARC: readonly (readonly [number, number])[] = (() => {
-  const nuEnd = Math.acos(Math.max(-1, Math.min(1, (TLI_P / GOAL - 1) / TLI_E))),
-    n = 4000,
-    out: [number, number][] = [[0, 0]];
-  const at = (nu: number): [number, number] => {
-    const r = TLI_P / (1 + TLI_E * Math.cos(nu));
-    return [r * Math.cos(nu), r * Math.sin(nu)];
+/** The coast leaves the ellipse this far from the Moon (km), its pull taking over, and swings round it, turning this
+ *  far (radians) to meet lunar orbit side on: so it bends into the orbit rather than meeting it head on. */
+const SWING_KM = 40_000,
+  SWING_TURN = 0.6;
+/** The coast from the perigee to lunar orbit insertion: [km along it, x, y] (the plane of the flight), for going a
+ *  distance along it: the ellipse, then the swing round the Moon (a curve that starts the ellipse's way and ends on
+ *  the orbit, going its way round). Also where round the Moon the orbit starts. */
+const { ARC, ORBIT_START } = (() => {
+  const out: [number, number, number][] = [];
+  const push = (x: number, y: number): void => {
+    const last = out[out.length - 1];
+    out.push([last ? last[0] + Math.hypot(x - last[1], y - last[2]) : 0, x, y]);
   };
-  let [px, py] = at(0);
-  for (let i = 1; i <= n; i++) {
+  const nuEnd = Math.acos(Math.max(-1, Math.min(1, (TLI_P / GOAL - 1) / TLI_E))),
+    n = 4000;
+  for (let i = 0; i <= n; i++) {
     const nu = (nuEnd * i) / n,
-      [x, y] = at(nu);
-    out.push([out[i - 1][0] + Math.hypot(x - px, y - py), nu]);
-    [px, py] = [x, y];
+      r = TLI_P / (1 + TLI_E * Math.cos(nu)),
+      x = r * Math.cos(nu - NU_END),
+      y = r * Math.sin(nu - NU_END);
+    if (out.length > 1 && Math.hypot(x - MOON_KM, y) < SWING_KM) break;
+    push(x, y);
   }
-  return out;
+  // the swing: from where the ellipse is left, going its way, to the orbit, going round it (anticlockwise)
+  const [, x0, y0] = out[out.length - 1],
+    [, xp, yp] = out[out.length - 2];
+  const way = Math.atan2(y0 - yp, x0 - xp),
+    at = way + SWING_TURN - Math.PI / 2;
+  const x1 = MOON_KM + LUNAR_ORBIT_KM * Math.cos(at),
+    y1 = LUNAR_ORBIT_KM * Math.sin(at),
+    L = Math.hypot(x1 - x0, y1 - y0);
+  const t0 = [Math.cos(way), Math.sin(way)],
+    t1 = [-Math.sin(at), Math.cos(at)];
+  const m = 400;
+  for (let i = 1; i <= m; i++) {
+    const s = i / m,
+      a = 2 * s ** 3 - 3 * s ** 2 + 1,
+      b = s ** 3 - 2 * s ** 2 + s,
+      c = -2 * s ** 3 + 3 * s ** 2,
+      d = s ** 3 - s ** 2;
+    push(a * x0 + b * L * t0[0] + c * x1 + d * L * t1[0], a * y0 + b * L * t0[1] + c * y1 + d * L * t1[1]);
+  }
+  return { ARC: out as readonly (readonly [number, number, number])[], ORBIT_START: at };
 })();
-/** The point `km` along the ellipse from its perigee. */
+const ARC_KM = ARC[ARC.length - 1][0];
+/** The point `km` along the coast from the perigee. */
 function onArc(km: number): { x: number; y: number } {
   let lo = 0,
     hi = ARC.length - 1;
@@ -297,10 +314,8 @@ function onArc(km: number): { x: number; y: number } {
     if (ARC[mid][0] <= km) lo = mid;
     else hi = mid;
   }
-  const t = Math.max(0, Math.min(1, (km - ARC[lo][0]) / Math.max(1e-9, ARC[hi][0] - ARC[lo][0]))),
-    nu = ARC[lo][1] + (ARC[hi][1] - ARC[lo][1]) * t,
-    r = TLI_P / (1 + TLI_E * Math.cos(nu));
-  return { x: r * Math.cos(nu - NU_END), y: r * Math.sin(nu - NU_END) };
+  const t = Math.max(0, Math.min(1, (km - ARC[lo][0]) / Math.max(1e-9, ARC[hi][0] - ARC[lo][0])));
+  return { x: ARC[lo][1] + (ARC[hi][1] - ARC[lo][1]) * t, y: ARC[lo][2] + (ARC[hi][2] - ARC[lo][2]) * t };
 }
 
 /**
@@ -317,15 +332,13 @@ export function flightPoint(h: number, moonAngle = 0): { x: number; y: number } 
   }
   if (h < FLIGHT_H.loi) {
     // along the ellipse at the coast's speeds: fast past the perigee, slower and slower, then the Moon's pull
-    return onArc((coastKm(h) / coastKm(FLIGHT_H.loi)) * ARC[ARC.length - 1][0]);
+    return onArc((coastKm(h) / coastKm(FLIGHT_H.loi)) * ARC_KM);
   }
-  // (the insertion burn brings it down from where the coast ends to the orbit's height)
+  // (the coast ends at the orbit's height; the insertion burn slows it there)
   const r =
-    h < FLIGHT_H.loi + BURN_H
-      ? COAST_END_KM + (LUNAR_ORBIT_KM - COAST_END_KM) * Math.max(0, (h - FLIGHT_H.loi) / BURN_H)
-      : h < FLIGHT_H.descent
-        ? LUNAR_ORBIT_KM
-        : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
+    h < FLIGHT_H.descent
+      ? LUNAR_ORBIT_KM
+      : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
   const a = ORBIT_START + moonKm(h) / LUNAR_ORBIT_KM;
   return { x: MOON_KM * Math.cos(moonAngle) + r * Math.cos(a), y: MOON_KM * Math.sin(moonAngle) + r * Math.sin(a) };
 }
@@ -333,11 +346,11 @@ export function flightPoint(h: number, moonAngle = 0): { x: number; y: number } 
 /** The transfer from the parking orbit to the Moon, as `n` + 1 points (km, the plane of the flight), for a dashed line. */
 export function transferPath(n = 96): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
-  for (let i = 0; i <= n; i++) {
-    // closer together near the Earth, where it bends most
-    const t = i / n;
-    out.push(onTransfer(PARK_KM + (GOAL - PARK_KM) * t * t));
-  }
+  // closer together near the Earth and round the Moon, where it bends most
+  const swing = ARC_KM - SWING_KM * 1.1,
+    near = Math.round(n / 3);
+  for (let i = 0; i < n - near; i++) out.push(onArc(swing * (i / (n - near)) ** 2));
+  for (let i = 0; i <= near; i++) out.push(onArc(swing + (ARC_KM - swing) * (1 - (1 - i / near) ** 2)));
   return out;
 }
 export const PARKING_ORBIT_KM = PARK_KM;

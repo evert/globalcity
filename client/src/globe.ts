@@ -1075,10 +1075,13 @@ export class GlobeView {
       ),
     );
     const shift = sub(moon, modelMoon);
-    // (round the Moon, within 10,000 km, all of it, so that its orbit there stays round and 111 km up)
+    // (round the Moon, within 10,000 km, all of it, so that its orbit there stays round and 111 km up; easing in and
+    // the two shares combined smoothly, so the path bends rather than kinks where they change)
     const toW = (p: { x: number; y: number }): number[] => {
-      const nearMoon = 1 - Math.min(1, Math.max(0, (Math.hypot(p.x - moonC.x, p.y - moonC.y) - 10_000) / 30_000));
-      const k = Math.max(nearMoon, Math.min(1, (Math.hypot(p.x, p.y) / MOON_DIST_KM) ** 2));
+      const t = Math.min(1, Math.max(0, (Math.hypot(p.x - moonC.x, p.y - moonC.y) - 10_000) / 50_000));
+      const nearMoon = 1 - t * t * (3 - 2 * t),
+        nearEarth = 1 - Math.min(1, (Math.hypot(p.x, p.y) / MOON_DIST_KM) ** 2);
+      const k = 1 - (1 - nearMoon) * nearEarth;
       return add(
         add(
           earth,
