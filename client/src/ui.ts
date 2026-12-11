@@ -1661,7 +1661,7 @@ export class UI {
       el('h2', { text: '🧪 Start a disaster' }),
       el('p', {
         class: 'muted',
-        text: 'Test server only. It strikes right away, wherever you send it: the usual rules about where each disaster can happen and how often are skipped. A meltdown sets fire to one of the city’s nuclear plants.',
+        text: 'Test server only. It strikes right away, wherever you send it: the usual rules about where each disaster can happen and how often are skipped. A meltdown strikes one of the city’s nuclear plants.',
       }),
       el('label', { class: 'mp-field' }, el('span', { text: 'Where' }), where),
       el('div', { class: 'td-kinds' }, ...kinds),

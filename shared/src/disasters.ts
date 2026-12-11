@@ -11,7 +11,7 @@ export enum Disaster {
   Storm = 3,
   Wildfire = 4,
   Blizzard = 5,
-  /** not a natural disaster: a nuclear plant that burns, or that an earthquake or a tornado brings down, melts down (MELTDOWN_*) */
+  /** not a natural disaster: a nuclear plant that an earthquake or a tornado brings down melts down (MELTDOWN_*); fire can't touch it */
   Meltdown = 6,
 }
 /** the natural disasters (0..DISASTER_COUNT-1): these strike at random, where the hazard map allows */
@@ -51,8 +51,10 @@ export const RADIATION_REACH = 3;
 /** A nuclear plant also melts down by itself, now and then (as in Micropolis), though far more rarely than any natural
  *  disaster strikes: once in this much time its mayor spends online, on average (3 days of play; with an hour or two a
  *  day, about once a month). Only while the mayor plays, past DISASTER_JOIN_GRACE_MS, and not within DISASTER_CITY_GAP_MS
- *  of the city's last disaster; it counts as the city's disaster. */
+ *  of the city's last disaster; it counts as the city's disaster. Half as often with a powered university (MELTDOWN_UNIVERSITY_FACTOR). */
 export const MELTDOWN_RANDOM_MS = 3 * 24 * 60 * 60_000;
+/** A city with a powered university has its plants melt down by themselves this much as often. */
+export const MELTDOWN_UNIVERSITY_FACTOR = 0.5;
 
 /** At most one disaster in the whole world in this long. */
 export const DISASTER_MIN_GAP_MS = 10 * 60_000;

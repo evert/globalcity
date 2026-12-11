@@ -59,6 +59,7 @@ import {
   SMOKEBASE,
   FOOTBALLGAME2,
   NUKESWIRL1,
+  NUCLEARBASE,
   NUKESWIRL4,
   ROAD_TABLE,
   RAIL_TABLE,
@@ -198,6 +199,12 @@ export const isBuildingTile = (v: number): boolean => {
     (t >= SMOKEBASE + 32 && t <= FOOTBALLGAME2 + 7) ||
     (t >= NUKESWIRL1 && t <= NUKESWIRL4)
   );
+};
+
+/** A tile of a nuclear plant (its 4x4 footprint, the swirl included): fire-proof (sim.ts ignite). */
+export const isNuclearTile = (v: number): boolean => {
+  const t = v & LOMASK;
+  return (t >= NUCLEARBASE && t <= NUCLEARBASE + 15) || (t >= NUKESWIRL1 && t <= NUKESWIRL4);
 };
 
 /**

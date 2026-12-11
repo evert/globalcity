@@ -1,6 +1,7 @@
 // Nuclear meltdown (server/src/disasters.ts meltdown): a nuclear plant brought down by an earthquake or a tornado, or
-// set on fire, melts down (the tornado's path is random, so only the earthquake and the fire are tested here): it is announced, it shows in the 'disasters' list, fire breaks out round it, and radioactive fallout
+// failing by itself, melts down (the tornado's path is random, so it isn't tested here): it is announced, it shows in the 'disasters' list, fire breaks out round it, and radioactive fallout
 // covers the land about it; the fallout can't be bulldozed, and it fades in real time even while the city is frozen.
+// The plant itself is fire-proof: a fire can't melt it down.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, LOMASK, NUCLEAR, RADTILE, ZONEBIT, Disaster, type ActiveDisaster } from '@globalcity/shared';
 import { TestClient, resetServer, configure, waitFor } from './support/client.ts';
@@ -57,12 +58,31 @@ describe('nuclear meltdown', () => {
     await A.toastAfter(t0, /Can't bulldoze radiation/);
   });
 
-  it('melts down when the plant catches fire', async () => {
+  it("doesn't catch fire", async () => {
     await plant(s2.cx, s2.cy);
+    const melted = (): number => A.toasts.filter((t) => /melted down/.test(t.msg)).length;
+    const before = melted();
+    for (const [dx, dy] of [
+      [0, 0],
+      [-1, -1],
+      [2, 2],
+      [0, 1], // the swirl
+    ]) {
+      const t0 = A.toasts.length;
+      A.sendRaw({ t: 'devIgnite', x: s2.cx * CHUNK + 32 + dx, y: s2.cy * CHUNK + 32 + dy });
+      await A.toastAfter(t0, /is not burnable/);
+    }
+    await A.waitTicks(2);
+    expect(plants(s2.cx, s2.cy)).toBe(1);
+    expect(melted()).toBe(before);
+  });
+
+  it('melts down by itself', async () => {
     const t0 = A.toasts.length;
-    A.sendRaw({ t: 'devIgnite', x: s2.cx * CHUNK + 32, y: s2.cy * CHUNK + 32 });
+    A.sendRaw({ t: 'devDisaster', kind: Disaster.Meltdown });
     await A.toastAfter(t0, /☢️ A nuclear plant melted down in/);
     await waitFor(() => radiation(s2.cx, s2.cy) > 50, `fallout (${radiation(s2.cx, s2.cy)} tiles)`);
+    expect(plants(s2.cx, s2.cy)).toBe(0);
   });
 
   it('fades in real time, though the mayor is away and the city frozen', async () => {
