@@ -325,11 +325,10 @@ export class UI {
   private lastToast: { msg: string; kind: ToastKind; el: HTMLElement; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private lifelineBtn!: HTMLButtonElement;
   private lifelinePanel!: HTMLElement;
-  private monumentBtn!: HTMLButtonElement;
   private monumentPanel!: HTMLElement;
   private monumentCity!: HTMLElement;
   private abandonBtn!: HTMLButtonElement;
-  /** the mayor dialog (behind the mayor name): rename the mayor and the city, and abandon the city to start over */
+  /** the mayor dialog (behind the mayor name): rename the mayor and the city; abandon the city, or retire a big one as a monument, to start over */
   private mayorPanel!: HTMLElement;
   private mayorName!: HTMLInputElement;
   private mayorCity!: HTMLInputElement;
@@ -337,6 +336,8 @@ export class UI {
   private mayorStart!: HTMLElement;
   private mayorStartText!: HTMLElement;
   private mayorAbandonBtn!: HTMLButtonElement;
+  /** next to "Abandon my city…", once the city is big enough to retire as a monument: opens the monument dialog */
+  private mayorRetireBtn!: HTMLButtonElement;
   /** when this mayor last abandoned their city: the plots it releases are not "released after inactivity" */
   private abandonedAt = 0;
   private mayorConfirm!: HTMLElement;
@@ -486,16 +487,6 @@ export class UI {
       '🛟 Lifeline',
     );
     this.lifelineBtn.onclick = () => this.toggleLifeline();
-    this.monumentBtn = el(
-      'button',
-      {
-        class: 'btn hidden',
-        id: 'monumentBtn',
-        title: `Your city has over ${MONUMENT_MIN_POP.toLocaleString('en-US')} people: you can retire it as a monument and start over`,
-      },
-      '🏛 Monument',
-    );
-    this.monumentBtn.onclick = () => this.toggleMonument();
     this.abandonBtn = el(
       'button',
       { class: 'btn hidden', id: 'abandonBtn', title: 'Your city is broke and already used its lifeline: you can abandon it and start over' },
@@ -598,7 +589,6 @@ export class UI {
       this.budgetBtn,
       this.lifelineBtn,
       this.abandonBtn,
-      this.monumentBtn,
       this.fireBtn,
       this.powerBtn,
       el('div', { class: 'spacer' }),
@@ -1385,9 +1375,7 @@ export class UI {
     const debt = s?.debt ?? 0;
     this.budgetText.textContent = `💰 ${net >= 0 ? '+' : '−'}${fmtMoney(Math.abs(net))} last month${debt > 0 ? ` · 🛟 owes ${fmtMoney(debt)}` : ''}`;
     this.lifelineBtn.classList.toggle('hidden', !s?.lifelineAvailable);
-    const canRetire = (s?.population ?? 0) >= MONUMENT_MIN_POP && this.state.ownedChunkCount() > 0;
-    this.monumentBtn.classList.toggle('hidden', !canRetire);
-    if (!canRetire && this.monumentPanel) this.panels.close(this.monumentPanel);
+    if (!this.canRetire() && this.monumentPanel) this.panels.close(this.monumentPanel);
     const canAbandon = this.state.ownedChunkCount() > 0 && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
     this.abandonBtn.classList.toggle('hidden', !canAbandon);
     if (this.mayorPanel && !this.mayorPanel.classList.contains('hidden')) this.refreshMayorStart();
@@ -1777,6 +1765,8 @@ export class UI {
     this.mayorStartText = el('p');
     this.mayorAbandonBtn = el('button', { class: 'btn danger', type: 'button' }, '🏳 Abandon my city…');
     this.mayorAbandonBtn.onclick = () => this.showAbandonConfirm(true);
+    this.mayorRetireBtn = el('button', { class: 'btn hidden', type: 'button' }, '🏛 Make it a monument…');
+    this.mayorRetireBtn.onclick = () => this.toggleMonument(); // (closes this one)
     this.mayorConfirmList = el('ul', { class: 'ms-benefits' });
     this.mayorConfirmBtn = el('button', { class: 'btn danger', type: 'button' }, 'Yes, abandon it');
     this.mayorConfirmBtn.onclick = () => {
@@ -1802,7 +1792,7 @@ export class UI {
       { class: 'mp-start' },
       el('h3', { text: 'Start over' }),
       this.mayorStartText,
-      el('div', { class: 'row' }, this.mayorAbandonBtn),
+      el('div', { class: 'row' }, this.mayorAbandonBtn, this.mayorRetireBtn),
       this.mayorConfirm,
     );
 
@@ -1853,6 +1843,11 @@ export class UI {
     this.refreshMayorStart();
   }
 
+  /** My city is big enough to retire as a monument (the server checks again). */
+  private canRetire(): boolean {
+    return (this.state.stats?.population ?? 0) >= MONUMENT_MIN_POP && this.state.ownedChunkCount() > 0;
+  }
+
   /** The "Start over" part of the mayor dialog: only with a city, and worded for a broke city or a healthy one. */
   private refreshMayorStart(): void {
     const owned = this.state.ownedChunkCount(),
@@ -1867,8 +1862,11 @@ export class UI {
         ? `${city} has run out of money and still owes ${fmtMoney(debt)} on its lifeline. If it can't recover, you can leave it behind and found a new city.`
         : `Stuck, or want to build somewhere else? You can leave ${city} behind and found a new city anywhere in the world.`;
     this.mayorConfirmBtn.textContent = `Yes, abandon ${this.state.cityName || 'my city'}`;
-    const canRetire = (s?.population ?? 0) >= MONUMENT_MIN_POP;
+    const canRetire = this.canRetire();
+    if (canRetire && !(funds < ABANDON_MAX_FUNDS && debt > 0))
+      this.mayorStartText.textContent += ` Or, now that it has passed ${MONUMENT_MIN_POP.toLocaleString('en-US')} people, keep it on the map for good as a monument.`;
     this.mayorMonumentBtn.classList.toggle('hidden', !canRetire);
+    this.mayorRetireBtn.classList.toggle('hidden', !canRetire || !this.mayorConfirm.classList.contains('hidden'));
     const plots = owned === 1 ? 'Your plot is released: anyone can claim it' : `All ${owned} of your plots are released: anyone can claim them`;
     this.mayorConfirmList.replaceChildren(
       el('li', { text: `${plots}, with everything you built still standing` }),
