@@ -57,6 +57,7 @@ import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { ON_EARTH, mapBase } from './pageworld.ts';
+import { onSessionEnd, sessionInterval } from './session.ts';
 import { drawTile, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -307,8 +308,9 @@ export class Renderer extends Emitter<RendererEvents> {
   private lightsLayer: HTMLCanvasElement | null = null;
   /** real-time day and night (the actual sun over the actual Earth) */
   readonly night = new NightLayer();
-  /** real weather: clouds over the map, overcast and rain or snow zoomed in (weather.ts) */
-  readonly weather = new WeatherLayer();
+  /** real weather: clouds over the map, overcast and rain or snow zoomed in (weather.ts); the Earth's (main.ts keeps
+   *  one for the page, and the globe shares it), elsewhere one that never starts */
+  readonly weather: WeatherLayer;
   /** lit windows for the zoomed-in view at night (derived from the tile art once the sheet loads) */
   private nightLights: NightLights | null = null;
   /** the zoomed-out map drawn ahead of time (see renderOverview); x, y: its offset from the world's top-left */
@@ -332,10 +334,11 @@ export class Renderer extends Emitter<RendererEvents> {
     public minimap: Minimap,
     readonly map: TileMap,
     readonly state: AppState,
-    opts: { animated?: boolean } = {},
+    opts: { animated?: boolean; weather?: WeatherLayer } = {},
   ) {
     super();
     this.animated = opts.animated ?? true;
+    this.weather = opts.weather ?? new WeatherLayer();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;
@@ -383,10 +386,10 @@ export class Renderer extends Emitter<RendererEvents> {
       this.nightLights = null;
     }
     this.customs.onChange = () => this.invalidate();
-    onReducedMotionChange(() => this.invalidate());
+    onSessionEnd(onReducedMotionChange(() => this.invalidate()));
     // day and night move with the real sun: check once a minute and redraw when the shade changed
     if (this.animated)
-      setInterval(() => {
+      sessionInterval(() => {
         if (this.night.update()) this.invalidate();
       }, NIGHT_REFRESH_MS);
     if (this.animated) {
@@ -718,9 +721,16 @@ export class Renderer extends Emitter<RendererEvents> {
     this.invalidate();
   }
 
+  /** the page moved to another world (main.ts): this one draws no more */
+  private disposed = false;
+  dispose(): void {
+    this.disposed = true;
+    this.fly = null;
+  }
+
   // ---------- frame scheduling ----------
   invalidate(): void {
-    if (this.scheduled) return;
+    if (this.scheduled || this.disposed) return;
     this.scheduled = true;
     if (this.animated)
       requestAnimationFrame(() => {
@@ -886,6 +896,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   // ---------- rendering ----------
   render(now = performance.now()): void {
+    if (this.disposed) return;
     const t0 = perfNow();
     this.frame++;
     this.lastRenderAt = now;

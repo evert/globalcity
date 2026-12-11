@@ -1,6 +1,7 @@
 // WebSocket client: identity, hello/welcome, auto-reconnect, typed send, ping, binary chunks.
 import type { ClientMsg, ServerMsg } from '@globalcity/shared';
 import { PAGE_WORLD } from './pageworld.ts';
+import type { WorldId } from '@globalcity/shared';
 import { decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { perfEnd, perfNow } from './perf.ts';
@@ -12,7 +13,7 @@ export interface Identity {
 }
 
 // one mayor per world (worlds.ts): the Earth's under the old key, another world's under its own
-const ID_KEY = PAGE_WORLD === 'earth' ? 'globalcity.identity' : `globalcity.identity.${PAGE_WORLD}`;
+const idKey = (w: WorldId): string => (w === 'earth' ? 'globalcity.identity' : `globalcity.identity.${w}`);
 const PING_MS = 20_000;
 
 /** The Earth mayor of this browser (their identity under the Earth's key), for another world's hello. */
@@ -33,18 +34,18 @@ export type NetEvents = {
   status: string;
 };
 
-export function loadIdentity(): Identity {
+export function loadIdentity(world: WorldId = PAGE_WORLD): Identity {
   // a link that opens the game as a given mayor (#mayor=<id>.<token>): kept like any other identity, and the token
   // taken out of the address bar at once
   const m = location.hash.match(/^#mayor=([\w-]+)\.([\w-]+)$/);
   if (m) {
     const id: Identity = { id: m[1], token: m[2] };
-    saveIdentity(id);
+    saveIdentity(id, world);
     history.replaceState(null, '', location.pathname + location.search);
     return id;
   }
   try {
-    const raw = localStorage.getItem(ID_KEY);
+    const raw = localStorage.getItem(idKey(world));
     if (raw) {
       const v = JSON.parse(raw);
       if (v && typeof v === 'object') return v as Identity;
@@ -55,16 +56,16 @@ export function loadIdentity(): Identity {
   return {};
 }
 
-export function saveIdentity(id: Identity): void {
+export function saveIdentity(id: Identity, world: WorldId = PAGE_WORLD): void {
   try {
-    localStorage.setItem(ID_KEY, JSON.stringify(id));
+    localStorage.setItem(idKey(world), JSON.stringify(id));
   } catch {
     /* ignore */
   }
 }
 
 export class Net extends Emitter<NetEvents> {
-  identity: Identity = loadIdentity();
+  identity: Identity;
   subscription: [number, number][] = [];
   connected = false;
   private ws: WebSocket | null = null;
@@ -74,8 +75,13 @@ export class Net extends Emitter<NetEvents> {
   private closedByUser = false;
   readonly url: string;
 
-  constructor(url?: string) {
+  /** `world`: the world this connection plays or looks at (the page's) */
+  constructor(
+    url?: string,
+    readonly world: WorldId = PAGE_WORLD,
+  ) {
     super();
+    this.identity = loadIdentity(world);
     this.url = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   }
 
@@ -104,7 +110,7 @@ export class Net extends Emitter<NetEvents> {
         name: this.identity.name,
         v: __BUILD_VERSION__,
         // another world: looked at as a visitor, by the Earth mayor who went there (a discovery: discover.ts)
-        ...(PAGE_WORLD !== 'earth' ? { world: PAGE_WORLD, ...earthMayor() } : {}),
+        ...(this.world !== 'earth' ? { world: this.world, ...earthMayor() } : {}),
       });
       if (this.subscription.length) this.sendRaw({ t: 'sub', chunks: this.subscription });
       this.startPing();
@@ -134,7 +140,7 @@ export class Net extends Emitter<NetEvents> {
       if (!msg || typeof msg !== 'object' || typeof (msg as { t?: unknown }).t !== 'string') return;
       if (msg.t === 'welcome') {
         this.identity = { id: msg.player.id, token: msg.player.token, name: msg.player.name };
-        saveIdentity(this.identity);
+        saveIdentity(this.identity, this.world);
       }
       this.emit('msg', msg);
     };
@@ -209,6 +215,6 @@ export class Net extends Emitter<NetEvents> {
 
   setName(name: string): void {
     this.identity.name = name;
-    saveIdentity(this.identity);
+    saveIdentity(this.identity, this.world);
   }
 }

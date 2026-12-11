@@ -11,6 +11,7 @@
 import { WORLD_H, WORLD_W } from '@globalcity/shared';
 import { reducedMotion } from './motion.ts';
 import { perfEnd, perfNow } from './perf.ts';
+import { onSessionEnd, sessionInterval } from './session.ts';
 
 const W = 720,
   H = 360;
@@ -82,9 +83,13 @@ export class WeatherLayer {
   ready = false;
   onChange: () => void = () => {};
   private readonly listeners: (() => void)[] = [];
-  /** Also call `fn` whenever the weather changes (a new hour, or the clouds switched). */
-  subscribe(fn: () => void): void {
+  /** Also call `fn` whenever the weather changes (a new hour, or the clouds switched); returns how to stop. */
+  subscribe(fn: () => void): () => void {
     this.listeners.push(fn);
+    return () => {
+      const i = this.listeners.indexOf(fn);
+      if (i >= 0) this.listeners.splice(i, 1);
+    };
   }
   private changed(): void {
     this.onChange();
@@ -412,14 +417,21 @@ export class WeatherOverlay {
     mapCanvas.after(this.canvas, this.rain);
     // start as soon as there is something to show: when the weather arrives, when the view moves (callers poke()),
     // and once a second for what changes on its own (dusk and dawn)
-    weather.subscribe(() => this.check());
-    setInterval(() => this.check(), 1000);
+    onSessionEnd(weather.subscribe(() => this.check()));
+    sessionInterval(() => this.check(), 1000);
+    // (the page moved to another world: gone, with the map it was over)
+    onSessionEnd(() => {
+      this.gone = true;
+      this.canvas.remove();
+      this.rain.remove();
+    });
     this.check();
   }
+  private gone = false;
 
   /** What to draw now, or null (zoomed out, nothing to show, or reduced motion). `day` is the sunlight at the camera. */
   private sky(): { w: WeatherHere; day: number; shadows: boolean } | null {
-    if (reducedMotion() || document.hidden || !this.view.isTileMode()) return null;
+    if (this.gone || reducedMotion() || document.hidden || !this.view.isTileMode()) return null;
     const { x, y } = this.view.cam;
     const w = this.weather.at(x, y);
     const day = 1 - this.view.night.levelAt(90 - (y / WORLD_H) * 180, (x / WORLD_W) * 360 - 180);

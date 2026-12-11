@@ -78,15 +78,15 @@ export class MapTileLayer {
   snow: SnowSource | null = null;
 
   /** `base`: the world's map address (mapBase); `foreign`: another world than the page's, whose size comes from its
-   *  manifest (the page's own is configureWorld's). */
+   *  manifest (the page's own is configureWorld's); asked each time when a function (the page moves between worlds). */
   constructor(
     private readonly base = '/map',
-    private readonly foreign = false,
+    private readonly foreign: boolean | (() => boolean) = false,
   ) {}
 
   /** The world's size in tiles: the page's own, or (another world) its manifest's; null before that is known. */
   size(): WorldSize | null {
-    if (!this.foreign) return configuredSize();
+    if (!(typeof this.foreign === 'function' ? this.foreign() : this.foreign)) return configuredSize();
     const m = this.manifest;
     if (!m) return null;
     if (m.size) return { w: m.size[0], h: m.size[1] };
