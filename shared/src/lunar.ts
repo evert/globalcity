@@ -215,6 +215,9 @@ const ASCENT_H = 0.2,
   V_TLI = COAST[0][1],
   V_LOI = Math.abs(coastAt(FLIGHT_H.loi)[1]),
   V_LUNAR = (2 * Math.PI * LUNAR_ORBIT_KM) / (LUNAR_ORBIT_H * 3600);
+/** The burns' lengths (flight hours): the climb to orbit, and the others (trans-lunar injection ends at FLIGHT_H.tli,
+ *  lunar orbit insertion starts at FLIGHT_H.loi). */
+export const FLIGHT_BURN_H = { ascent: ASCENT_H, burn: BURN_H } as const;
 /** km flown in `h` hours from speed v0 to v1 at a steady change over `of` hours (`h` held to 0..`of`). */
 const ramp = (v0: number, v1: number, h: number, of: number): number => {
   const t = Math.max(0, Math.min(h, of)) * 3600;
