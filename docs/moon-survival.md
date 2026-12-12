@@ -25,10 +25,10 @@ Decided Dec 11 2026.
 2. **Power is solar plus fuel cells only** (below). No batteries; the reactor comes later, without meltdowns.
 3. **Resupply is limited by cost and landing pads.** No cap on launches or tonnes (`MAX_LAUNCHES`,
    `BASE_PAYLOAD_MAX` go). Each pad holds one lander; a launch reserves a free pad, so a base can have one lander on
-   the way per free pad.
+   the way per free pad. With no free pad, one lander at a time may fly to land bare beside the base (decision 18).
 4. **Landers stay on their pads** and are the base's lifeboats. A parked lander blocks its pad until it flies home.
-5. **The first lander lands bare,** on the plot its mayor picks, with no pad under it. Resupply needs a pad flown in
-   (the first lander should bring one).
+5. **The first lander lands bare,** on the plot its mayor picks, with no pad under it, and safely. It must bring
+   crew (Dec 12: a base with none never starts); a pad is up to its mayor.
 6. **A lander seats 4 crew.** Seats don't take from its 30 t of cargo.
 7. **A habitat houses up to 10 crew.**
 8. **Some modules need staff** to run (below); solar arrays, pads and the like run unattended.
@@ -51,8 +51,8 @@ Decided Dec 11 2026.
 Decided later on Dec 11:
 
 17. **The fuel cell plant is 3×2.**
-18. **A rescue lander may land bare** when the stranded base has no free pad, but 1 in 4 crash: lander and launch money
-    lost, the crew still waiting. Normal resupply always needs a pad.
+18. **Any lander may land bare** when the base has no free pad (Dec 12: resupply too, not only rescues: zero pads
+    works like one, with the risk), but 1 in 4 crash: lander, cargo, crew aboard and launch money lost.
 19. **Moon landers are limited by pads only.** The rockets doc's one launch in flight per city stays for satellites and
     orbiters.
 20. **Crew is free:** no wage, not taken from the city. The launch and the Moon's resources are the only cost.
@@ -130,10 +130,11 @@ The lander module stops being unique: a base can have as many as it has pads, pl
 
 ## Landers and pads
 
-- A launch needs a **free pad** at the base (not counting pads reserved by landers on their way), and the city's
-  money ($3M). It reserves the pad until it lands.
-- The **first lander** is the exception: it lands bare on the chosen plot, as today. It should bring a pad. No other
-  lander can fly until it has landed.
+- A launch takes the city's money ($3M) and reserves a **free pad** at the base (not counting pads reserved by
+  landers on their way) until it lands. With **no free pad** it lands bare beside the base instead, one such lander
+  in flight at a time, and crashes 1 time in 4 (`BARE_CRASH_ODDS`, setting `bareCrashOdds`).
+- The **first lander** lands bare on the chosen plot, safely, as today, and must carry crew. No other lander can fly
+  until it has landed.
 - A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food) by the tonne. Crew
   can only fly if the base's habitats (placed, waiting or on their way) have room for them.
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
@@ -235,7 +236,7 @@ in play.
    comes with the news in step 4)_
 3. Client: the base panel and its forecast; switches and staff. _(done: "🌙 Base" on the Moon page (B); "Land here" says
    whether it's day or night on the plot)_
-4. Rescue by other cities, bare landings, hops; news and the milestone.
+4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2).
 7. The Moon reset (refunds), then deploy.

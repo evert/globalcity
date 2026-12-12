@@ -16,6 +16,7 @@ import {
   tileToLonLat,
   RESOURCE_NAMES,
   LANDER_SEATS,
+  BARE_CRASH_ODDS,
   HABITAT_ROOM,
   CREW_WATER_KG_DAY,
   CREW_O2_KG_DAY,
@@ -28,6 +29,7 @@ import {
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   checkManifest,
+  checkFirstLander,
   manifestTonnes,
   missionFlight,
   moduleTool,
@@ -184,6 +186,11 @@ export class LaunchPanel {
   /** Where the lander goes. */
   private site(): HTMLElement {
     const b = this.state.myMoonBase;
+    if (b && b.cx !== null && !(b.life?.padsFree ?? 0))
+      return el('p', {
+        class: 'mb-why',
+        text: `⚠ No free landing pad at your base: this lander comes down beside it, and ${Math.round(BARE_CRASH_ODDS * 4)} in 4 such landings crash, crew and cargo lost. Pack a pad to land safely next time.`,
+      });
     if (b && b.cx !== null)
       return el('p', {
         class: 'mb-site muted',
@@ -338,7 +345,8 @@ export class LaunchPanel {
       el('div', { class: 'mb-bar big' }, el('div', { class: `mb-fill${full ? ' warn' : ''}`, style: `width:${((t / PAYLOAD_PER_LAUNCH) * 100).toFixed(1)}%` })),
     ];
     const why = this.state.cantLaunch;
-    const bad = checkManifest(this.pack, this.crew, this.hasControl()) ?? this.crewProblem();
+    const bad =
+      checkManifest(this.pack, this.crew, this.hasControl()) ?? (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ?? this.crewProblem();
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(LAUNCH_COST)}`);

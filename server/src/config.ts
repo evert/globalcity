@@ -18,11 +18,13 @@
 //                          each a game of its own beside the Earth's (its own mayors, simulation and save, DATA_DIR/<id>);
 //                          a dev feature for now. Default none: every other world is only looked at
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
+//   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
 //                          (players.ts allowNew); the tests turn it off
 import {
   CITY_FREEZE_MS,
   MISSION_SPEED,
+  BARE_CRASH_ODDS,
   RADIATION_MEAN_MS,
   SMALL_CITY_RELEASE_MS,
   REGROW_MS,
@@ -48,6 +50,7 @@ export interface Config {
   disasterEveryMs: number;
   researchSpeed: number;
   missionSpeed: number;
+  bareCrashOdds: number;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -81,6 +84,7 @@ export function configFromEnv(): Config {
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
+    bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),
@@ -116,6 +120,9 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
     } else if (k === 'playWorlds') {
       if (!Array.isArray(v) || !v.every(isWorldId)) return 'playWorlds must be a list of world ids';
       next.playWorlds = [...new Set(v)];
+    } else if (k === 'bareCrashOdds') {
+      if (typeof v !== 'number' || !(v >= 0 && v <= 1)) return 'bareCrashOdds must be in [0, 1]';
+      next.bareCrashOdds = v;
     } else if (k === 'regrowP') {
       if (typeof v !== 'number' || !(v > 0 && v <= 1)) return 'regrowP must be in (0, 1]';
       next.regrowP = v;

@@ -8,7 +8,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base. Any other time these messages are silently dropped like any
 // unknown message.
 
 import { settings } from './settings.ts';
@@ -794,6 +794,11 @@ export class Net {
       return true;
     }
     if (!client.player) return false; // the others only after 'hello'
+    if (m.t === 'devMoonCargo') {
+      // {t:'devMoonCargo', cargo: {pad: 1}}: put cargo on this player's Moon base, unplaced; answered {t:'devMoonCargo', ok}
+      this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
+      return true;
+    }
     if (m.t === 'devIgnite') {
       if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H)) {
         const lit = this.sim.ignite(m.x, m.y);

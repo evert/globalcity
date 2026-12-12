@@ -32,6 +32,7 @@ import {
   applyBuildRules,
   addManifest,
   checkManifest,
+  checkFirstLander,
   chunkKey,
   clearFootprint,
   countCustomIn,
@@ -84,10 +85,12 @@ interface MissionRec {
   arrived?: boolean;
   /** the pad it will land on (its key, padKey); absent for the first lander, which lands bare */
   pad?: string;
+  /** a later lander with no free pad when it flew: it lands on the bare ground beside the base, and may crash */
+  bare?: boolean;
   /** (old saves) landed: such missions are dropped on load */
   landed?: boolean;
 }
-/** A lander parked at a base: on a pad (its key), or the first lander, on the bare ground where it came down. */
+/** A lander parked at a base: on a pad (its key), or on the bare ground where it came down (pad null). */
 interface LanderRec {
   pad: string | null;
 }
@@ -273,7 +276,8 @@ export class MoonBases {
     if (!sp.powered) return 'Your spaceport needs power';
     const b = this.baseOf(p.id);
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
-    if (b && this.freePads(b).length === 0) return 'Your base has no free landing pad: build one, or send a lander home';
+    if (b && this.freePads(b).length === 0 && b.missions.some((m) => m.bare))
+      return 'A lander is already on its way to land beside your base: with no free pad, one at a time';
     if (p.funds < LAUNCH_COST) return `A launch costs $${LAUNCH_COST.toLocaleString('en-US')}`;
     return null;
   }
@@ -287,6 +291,8 @@ export class MoonBases {
     const bad = checkManifest(manifest, crew, b ? this.hasControl(b) : false);
     if (bad) return bad;
     const man = manifest as Manifest;
+    const first = b ? null : checkFirstLander(man, crew);
+    if (first) return first;
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
       const coming = (b?.crew ?? 0) + (b?.missions.reduce((n, m) => n + (m.crew ?? 0), 0) ?? 0) + crew;
@@ -311,7 +317,8 @@ export class MoonBases {
     const flight = FLIGHT_MS / Math.max(1e-6, config.missionSpeed);
     const n = ++b.launches;
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
-    b.missions.push({ manifest: { ...man }, crew, launchAt: now, landAt: Math.round(now + flight), n, ...(pad ? { pad } : {}) });
+    const bare = b.cx !== null && !pad;
+    b.missions.push({ manifest: { ...man }, crew, launchAt: now, landAt: Math.round(now + flight), n, ...(pad ? { pad } : {}), ...(bare ? { bare } : {}) });
     this.save();
     log(`${p.name} (${p.cityName}) launched to the Moon, mission ${n}, ${crew} crew${b.cx === null ? '' : `, to ${b.cx},${b.cy}`}`);
     this.hooks.toast({
@@ -373,13 +380,15 @@ export class MoonBases {
     }
   }
 
-  /** Lander `m` touches down: the first on the bare plot (the lander itself goes on it), the rest on their pads. Its
-   *  crew and cargo join the base, and it stays, parked, as a lifeboat. */
+  /** Lander `m` touches down: the first on the bare plot (the lander itself goes on it), the rest on their pads, or
+   *  with no pad beside the base, where one in four crash (crash). Its crew and cargo join the base, and it stays,
+   *  parked, as a lifeboat. */
   private touchDown(b: BaseRec, m: MissionRec, now: number): void {
     this.live(b, now);
     b.missions = b.missions.filter((x) => x !== m);
-    const first = m.pad === undefined;
-    if (first) this.placeLander(b);
+    if (m.bare && Math.random() < config.bareCrashOdds) return this.crash(b, m);
+    const first = m.pad === undefined && !m.bare;
+    if (m.pad === undefined) this.placeLander(b);
     b.landers.push({ pad: m.pad ?? null });
     const crew = m.crew ?? 0;
     b.crew += crew;
@@ -398,11 +407,24 @@ export class MoonBases {
         big: true,
         msg: first
           ? `🌙 Touchdown! Your lander is on the Moon: build what it brought from the toolbar on the Moon’s page.`
-          : `🌙 Touchdown! A lander is on your base’s pad${crew ? ` with ${crew} crew` : ''}.`,
+          : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.`,
       });
       this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌙 ${cityOf(b.cityName, b.mayor)}'s lander touched down on the Moon` });
     }
     if (b.emergency) this.relieve(b, now);
+    this.save();
+    if (b.ownerId) this.hooks.changedFor(b.ownerId);
+    this.hooks.changed();
+  }
+
+  /** Lander `m`, coming down with no pad, crashes: it, its cargo and its crew are lost. */
+  private crash(b: BaseRec, m: MissionRec): void {
+    const crew = m.crew ?? 0;
+    b.lost += crew;
+    log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
+    const lost = crew ? `${crew} crew ${crew === 1 ? 'was' : 'were'} lost with it` : 'no one was aboard';
+    this.tell(b, `💥 Your lander crashed coming down beside the Moon base with no pad to land on: ${lost}, and its cargo too.`);
+    this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `💥 ${cityOf(b.cityName, b.mayor)}'s lander crashed on the Moon` });
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
@@ -688,6 +710,7 @@ export class MoonBases {
       ownerId: b.ownerId,
       n: m.n ?? 1,
       crew: m.crew ?? 0,
+      bare: !!m.bare,
       launchAt: m.launchAt,
       landAt: m.landAt,
       cx: b.cx,
@@ -770,6 +793,16 @@ export class MoonBases {
   devSkip(ms: number): void {
     this.skew += ms;
     this.tick();
+  }
+
+  /** devMoonCargo: `cargo` added to p's base's unplaced cargo (tests, and unsticking a test base). */
+  devCargo(p: PlayerRecord, cargo: unknown): boolean {
+    const b = this.baseOf(p.id);
+    if (!b || b.cx === null || checkManifest(cargo, 0, false)) return false;
+    b.stock = addManifest(b.stock, cargo as Manifest);
+    this.save();
+    this.hooks.changedFor(p.id);
+    return true;
   }
 
   /** devMoon fill: every crewed base's stocks up to what it can hold (tests, whatever the time of day on the Moon). */

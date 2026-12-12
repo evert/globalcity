@@ -18,6 +18,9 @@ export const LAUNCH_COST = 3_000_000;
 export const PAYLOAD_PER_LAUNCH = 30;
 /** Crew a lander seats, coming and going (a parked lander is the base's lifeboat). */
 export const LANDER_SEATS = 4;
+/** A lander with no free pad to land on comes down on the bare ground beside its base, and this many of those crash
+ *  (the first lander, which brings the base, lands bare but safely). */
+export const BARE_CRASH_ODDS = 0.25;
 /** Crew a habitat houses. */
 export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
@@ -192,6 +195,12 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
     if (man[id]! > 1 || hasControl) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
   }
   return null;
+}
+
+/** What a base's first lander must carry besides checkManifest's rules: the crew that runs the base. Returns why
+ *  not, or null. */
+export function checkFirstLander(_m: Manifest, crew: number): string | null {
+  return crew < 1 ? 'The first lander needs a crew: a base only runs with people in it' : null;
 }
 
 // ---- the flight ----
@@ -484,6 +493,8 @@ export interface MissionInfo {
   n: number;
   /** crew aboard */
   crew: number;
+  /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
+  bare: boolean;
   /** ms epoch; landAt - launchAt is FLIGHT_MS / MISSION_SPEED (the server's) */
   launchAt: number;
   landAt: number;
