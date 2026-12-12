@@ -23,6 +23,8 @@ import {
   CREW_FOOD_KG_DAY,
   CREW_KIT_DAYS,
   SOLAR_KW,
+  ICE_KG_DAY,
+  HYDRO_FEEDS,
   type SupplyId,
   SUPPLIES,
   SUPPLY_IDS,
@@ -406,8 +408,6 @@ export class BasePanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** crew to send home on the next lander */
-  private homeCrew = 0;
 
   constructor(
     private readonly state: AppState,
@@ -461,90 +461,7 @@ export class BasePanel {
     );
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: `🕯 In memory of the ${b.lost} crew lost here.` }));
 
-    // crew and the ride home
-    parts.push(el('h3', { text: 'Crew' }));
-    const seats = life.landers * LANDER_SEATS;
-    parts.push(
-      el(
-        'div',
-        { class: 'mb-facts' },
-        ...[
-          ['Crew', `${life.crew} of ${life.room} the habitats house`],
-          ['Landers', `${life.landers} parked: ${seats} seat${seats === 1 ? '' : 's'} home${seats < life.crew ? ` ⚠ ${life.crew - seats} short` : ''}`],
-          ['Landing pads', `${life.padsFree} free of ${life.pads}`],
-        ].flatMap(([k, val]) => [el('span', { class: 'muted', text: k }), el('span', { text: val })]),
-      ),
-    );
-    if (life.landers > 0) {
-      const most = Math.min(LANDER_SEATS, life.crew);
-      this.homeCrew = Math.min(this.homeCrew, most);
-      const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One crew member less' }, '−');
-      const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One crew member more' }, '+');
-      minus.disabled = this.homeCrew <= 0;
-      plus.disabled = this.homeCrew >= most;
-      minus.onclick = () => ((this.homeCrew -= 1), this.render());
-      plus.onclick = () => ((this.homeCrew += 1), this.render());
-      const go = el('button', { class: 'btn', type: 'button', title: 'A parked lander flies home and frees its pad: it can’t come back' }, '🚀 Send home');
-      go.onclick = () => {
-        if (this.actions.moonSendHome(this.homeCrew)) this.homeCrew = 0;
-      };
-      parts.push(
-        el(
-          'div',
-          { class: 'mb-row mb-home' },
-          go,
-          el('span', { class: 'muted', text: 'with' }),
-          minus,
-          el('span', { class: 'mb-n', text: String(this.homeCrew) }),
-          plus,
-          el('span', { class: 'muted', text: 'crew' }),
-        ),
-      );
-    }
-
-    // the stocks
-    parts.push(el('h3', { text: 'Supplies' }));
-    const st = life.stocks,
-      cap = life.caps;
-    const bar = (name: string, have: number, max: number, text: string, warn: boolean): HTMLElement =>
-      el(
-        'div',
-        { class: 'mb-stock' },
-        el('span', { class: 'mb-name', text: name }),
-        el(
-          'div',
-          { class: 'mb-bar' },
-          el('div', { class: `mb-fill${warn ? ' warn' : ''}`, style: `width:${max > 0 ? Math.min(100, (have / max) * 100).toFixed(1) : 0}%` }),
-        ),
-        el('span', { class: 'muted', text }),
-      );
-    const out = life.runsOut?.resource;
-    parts.push(
-      bar('Water', st.water, cap.water, `${kg(st.water)} of ${kg(cap.water)}`, out === 'water'),
-      bar('Oxygen', st.oxygen, cap.oxygen, `${kg(st.oxygen)} of ${kg(cap.oxygen)}`, out === 'oxygen'),
-      bar('Food', st.food, cap.food, `${kg(st.food)} of ${kg(cap.food)}`, out === 'food'),
-      bar(
-        'Fuel cells',
-        st.hydrogen,
-        cap.hydrogen,
-        `${Math.round(st.hydrogen * FC_KWH_PER_KG_H2).toLocaleString('en-US')} of ${Math.round(cap.hydrogen * FC_KWH_PER_KG_H2).toLocaleString('en-US')} kWh`,
-        out === 'power',
-      ),
-    );
-
-    // power
-    const p = life.power;
-    parts.push(el('h3', { text: 'Power' }));
-    const flows: [string, string][] = [
-      ['Used', kw(p.load)],
-      ['Solar', life.sunUp ? kw(p.solar) : 'dark'],
-    ];
-    if (p.fuelCell > 0) flows.push(['From fuel cells', kw(p.fuelCell)]);
-    if (p.split > 0) flows.push(['Into fuel cells', kw(p.split)]);
-    if (p.waste > 0.05) flows.push(['Spare', kw(p.waste)]);
-    parts.push(el('div', { class: 'mb-facts' }, ...flows.flatMap(([k, val]) => [el('span', { class: 'muted', text: k }), el('span', { text: val })])));
-
-    // the modules
+    // the modules (their supplies and power: the corner box; a module's controls: click it on the map)
     parts.push(el('h3', { text: 'Modules' }));
     const mods = life.modules.filter((m) => m.id !== 'lander');
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: 'Nothing built yet: place what landed from the toolbar.' }));
@@ -601,6 +518,202 @@ export class BasePanel {
   }
 }
 
+const SUPPLY_ICON: Record<SupplyId | 'hydrogen', string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋' };
+
+/** The Moon's page, for a base's mayor: the base at a glance, always showing. Crew, landers, pads and the sun in the
+ *  top bar; the supplies, power and how it's going in a box in the corner (a click there opens the Base panel). */
+export class MoonHud {
+  readonly stats: HTMLElement[];
+  readonly box: HTMLElement;
+  private readonly crew = stat('🧑‍🚀', 'Crew, of the room in the habitats');
+  private readonly landers = stat('🚀', 'Landers parked: the seats home');
+  private readonly pads = stat('🛬', 'Landing pads free, of those built');
+  private readonly sun = stat('☀', 'The lunar day');
+
+  constructor(
+    private readonly state: AppState,
+    open: () => void,
+  ) {
+    this.stats = [this.crew.root, this.landers.root, this.pads.root, this.sun.root];
+    this.box = el('div', { id: 'moonHud', class: 'panel mb-hud hidden', role: 'button', tabindex: '0', title: 'Your base: open its panel (H)' });
+    this.box.onclick = open;
+    state.on('moon', () => this.render());
+    sessionInterval(() => this.render(), 15_000); // (the countdowns)
+    this.render();
+  }
+
+  render(): void {
+    const b = this.state.myMoonBase;
+    const life = b?.life ?? null;
+    for (const s of this.stats) s.classList.toggle('hidden', !life);
+    this.box.classList.toggle('hidden', !life);
+    if (!b || !life) return;
+    const now = Date.now() + this.state.serverOffset;
+    const seats = life.landers * LANDER_SEATS;
+    this.crew.set(`${life.crew}/${life.room}`, `Crew: ${life.crew}, in habitats with room for ${life.room}`, life.crew === 0 ? 'warn' : '');
+    this.landers.set(
+      String(life.landers),
+      `${life.landers} lander${life.landers === 1 ? '' : 's'} parked: ${seats} seat${seats === 1 ? '' : 's'} home${seats < life.crew ? `, ${life.crew - seats} short` : ''}. Click a lander to fly it home.`,
+      seats < life.crew ? 'bad' : '',
+    );
+    this.pads.set(
+      `${life.padsFree}/${life.pads}`,
+      life.padsFree
+        ? `${life.padsFree} free landing pad${life.padsFree === 1 ? '' : 's'} of ${life.pads}`
+        : `No free landing pad: the next lander comes down beside the base, and 1 in ${Math.round(1 / BARE_CRASH_ODDS)} of those crash`,
+      life.padsFree ? '' : 'warn',
+    );
+    const left = fmtDuration(life.sunChange.at - now);
+    this.sun.ico.textContent = life.sunUp ? '☀' : '🌑';
+    this.sun.set(
+      left,
+      life.sunUp ? `Lunar day: sunset in ${left}` : `Lunar night: sunrise in ${left}. The solar arrays make nothing; the fuel cells carry the base.`,
+      '',
+    );
+
+    const v = baseVerdict(life, b.stranded, now);
+    const st = life.stocks,
+      cap = life.caps,
+      out = life.runsOut?.resource;
+    const row = (k: SupplyId | 'hydrogen', name: string, text: string, warn: boolean): HTMLElement =>
+      el(
+        'div',
+        { class: 'mb-hud-row', title: name },
+        el('span', { class: 'mb-hud-ico', text: SUPPLY_ICON[k] }),
+        el(
+          'div',
+          { class: 'mb-bar' },
+          el('div', { class: `mb-fill${warn ? ' warn' : ''}`, style: `width:${cap[k] > 0 ? Math.min(100, (st[k] / cap[k]) * 100).toFixed(1) : 0}%` }),
+        ),
+        el('span', { class: 'mb-hud-val', text }),
+      );
+    const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
+    const p = life.power;
+    const made = life.sunUp ? `☀ ${kw(p.solar)} made` : p.fuelCell > 0 ? `🔋 ${kw(p.fuelCell)} from fuel cells` : '🌑 no sun';
+    this.box.replaceChildren(
+      el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
+      row('water', `Water: ${kg(st.water)} of ${kg(cap.water)}`, kg(st.water), out === 'water' || low('water')),
+      row('oxygen', `Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`, kg(st.oxygen), out === 'oxygen' || low('oxygen')),
+      row('food', `Food: ${kg(st.food)} of ${kg(cap.food)}`, kg(st.food), out === 'food' || low('food')),
+      row(
+        'hydrogen',
+        `Fuel cells: ${kwh(st.hydrogen)} of ${kwh(cap.hydrogen)} stored for the night`,
+        kwh(st.hydrogen),
+        out === 'power' || (!life.sunUp && low('hydrogen')),
+      ),
+      el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
+    );
+  }
+}
+
+/** A top bar figure: an icon and a value, with a tooltip. */
+function stat(ico: string, title: string): { root: HTMLElement; ico: HTMLElement; set: (v: string, title: string, cls: string) => void } {
+  const i = el('span', { class: 'ico', text: ico });
+  const val = el('span', { class: 'val' });
+  const root = el('div', { class: 'stat mb-stat hidden', title }, i, val);
+  return {
+    root,
+    ico: i,
+    set: (v, t, cls) => {
+      val.textContent = v;
+      root.title = t;
+      root.className = `stat mb-stat${cls ? ` ${cls}` : ''}`;
+    },
+  };
+}
+const kwh = (h2: number): string => `${Math.round(h2 * FC_KWH_PER_KG_H2).toLocaleString('en-US')} kWh`;
+
+/** What a module of mine does, in its query on the Moon's page, kept up to date while it shows: its state and
+ *  switches, and a lander's flight home. (A module of someone else's base: what it is.) */
+export function moduleQuery(state: AppState, actions: Actions, kind: string, x: number, y: number): HTMLElement | null {
+  const id = moduleOfKind(kind);
+  if (!id) return null;
+  const root = el('div', { class: 'mb-q' });
+  let homeCrew = 0;
+  const render = (): void => {
+    const def = MODULES[id];
+    const life = state.myMoonBase?.life;
+    const m = life?.modules.find((q) => q.x === x && q.y === y);
+    const rows: HTMLElement[] = [el('div', { class: 'qrow', text: def.blurb })];
+    if (!life || !m) return root.replaceChildren(...rows);
+    // what it's doing
+    const uses = [def.kw ? `uses ${kw(def.kw)}` : '', def.staff ? `needs ${def.staff} crew` : ''].filter(Boolean).join(' · ');
+    if (id === 'solar')
+      rows.push(el('div', { class: `qrow ${life.sunUp ? 'good' : 'bad'}`, text: life.sunUp ? `☀ Making ${kw(SOLAR_KW)}` : '🌑 Dark: lunar night' }));
+    else if (def.kw || def.staff) {
+      const good = m.state === 'running';
+      rows.push(
+        el('div', {
+          class: `qrow ${good ? 'good' : m.state === 'off' ? '' : 'bad'}`,
+          text: `${good ? '✅' : m.state === 'off' ? '⏸' : '⚠'} ${capital(STATE_TEXT[m.state])}${uses ? ` · ${uses}` : ''}`,
+        }),
+      );
+    }
+    if (id === 'habitat') rows.push(el('div', { class: 'qrow', text: `🧑‍🚀 ${life.crew} crew; the habitats have room for ${life.room}` }));
+    if (id === 'fuelcell') rows.push(el('div', { class: 'qrow', text: `🔋 ${kwh(life.stocks.hydrogen)} of ${kwh(life.caps.hydrogen)} stored for the night` }));
+    if (id === 'icemine' && m.state === 'running') rows.push(el('div', { class: 'qrow', text: `💧 ${ICE_KG_DAY} kg of water a day` }));
+    if (id === 'hydroponics' && m.state === 'running') rows.push(el('div', { class: 'qrow', text: `🥫 Grows food for ${HYDRO_FEEDS} crew` }));
+    if (id === 'pad')
+      rows.push(
+        el('div', {
+          class: 'qrow',
+          text:
+            m.lander === 'parked' ? '🚀 A lander stands on it' : m.lander === 'coming' ? '🚀 A lander is on its way to it' : 'Free: the next lander lands here',
+        }),
+      );
+    // switches
+    if (def.kw > 0 && id !== 'habitat' && id !== 'fuelcell') {
+      const on = el(
+        'button',
+        { class: `btn small${m.on ? ' primary' : ''}`, type: 'button', title: m.on ? 'Switch it off' : 'Switch it on' },
+        m.on ? '⏻ On' : '⏻ Off',
+      );
+      on.onclick = () => actions.moonSwitch(m.x, m.y, { on: !m.on });
+      const night = el('label', { class: 'mb-night', title: 'Keep it running through the lunar night, on the fuel cells' });
+      const box = el('input', { type: 'checkbox' });
+      box.checked = m.night;
+      box.disabled = !m.on;
+      box.onchange = () => actions.moonSwitch(m.x, m.y, { night: box.checked });
+      night.append(box, ' at night');
+      rows.push(el('div', { class: 'qrow qactions mb-q-switch' }, on, night));
+    }
+    // a parked lander: its flight home
+    if (m.lander === 'parked') {
+      const most = Math.min(LANDER_SEATS, life.crew);
+      homeCrew = Math.min(homeCrew, most);
+      const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One crew member less' }, '−');
+      const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One crew member more' }, '+');
+      minus.disabled = homeCrew <= 0;
+      plus.disabled = homeCrew >= most;
+      minus.onclick = () => ((homeCrew -= 1), render());
+      plus.onclick = () => ((homeCrew += 1), render());
+      const go = el(
+        'button',
+        { class: 'btn primary', type: 'button', title: 'It flies back to the Earth and can’t return: its pad is free again' },
+        '🚀 Fly home',
+      );
+      go.onclick = () => actions.moonSendHome(homeCrew, { x: m.x, y: m.y });
+      rows.push(
+        el(
+          'div',
+          { class: 'qrow qactions mb-q-home' },
+          go,
+          el('span', { text: 'with' }),
+          minus,
+          el('span', { class: 'mb-n', text: String(homeCrew) }),
+          plus,
+          el('span', { text: 'crew' }),
+        ),
+      );
+    }
+    root.replaceChildren(...rows);
+  };
+  render();
+  const off = state.on('moon', () => (root.isConnected ? render() : off()));
+  return root;
+}
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's base buttons. */
 export class MoonToolbar {
   readonly root: HTMLElement;
@@ -619,7 +732,7 @@ export class MoonToolbar {
     this.root = el('div', { id: 'moonToolbar', class: 'hidden' });
     this.goBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Fly to your Moon base (G)' }, 'Go to base');
     this.goBtn.onclick = () => this.goToBase();
-    this.baseBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Your base: its crew, supplies and power (B)' }, '🌙 Base');
+    this.baseBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Your base: how it is going, and its modules (H)' }, '🌙 Base');
     this.landBtn = el(
       'button',
       { class: 'btn primary hidden', type: 'button', title: 'Land your lander on the plot in the middle of the view: your Moon base' },
@@ -653,7 +766,7 @@ export class MoonToolbar {
       (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
         if (e.key.toLowerCase() === 'g') this.goToBase();
-        else if (e.key.toLowerCase() === 'b' && !this.baseBtn.classList.contains('hidden')) this.baseBtn.click();
+        else if (e.key.toLowerCase() === 'h' && !this.baseBtn.classList.contains('hidden')) this.baseBtn.click();
       },
       { signal: sessionSignal() },
     );
@@ -678,7 +791,7 @@ export class MoonToolbar {
     this.baseBtn.classList.toggle('hidden', !landed);
     const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset);
     this.baseBtn.className = `btn mb-base ${v.level}${landed ? '' : ' hidden'}`;
-    this.baseBtn.title = `${v.text} (B)`;
+    this.baseBtn.title = `${v.text} (H)`;
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');

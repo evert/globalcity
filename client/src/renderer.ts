@@ -53,10 +53,11 @@ import {
   ROUNDABOUT_REACH,
   windShare,
 } from '@globalcity/shared';
-import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
+import type { ClaimInfo, Flight, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
+import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
-import { ON_EARTH, mapBase } from './pageworld.ts';
+import { ON_EARTH, ON_MOON, mapBase } from './pageworld.ts';
 import { onSessionEnd, sessionInterval } from './session.ts';
 import { drawTile, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
@@ -413,6 +414,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.invalidate();
     });
     state.on('stats', () => this.invalidate());
+    if (ON_MOON) state.on('moon', () => this.invalidate()); // (my base's modules: what they're doing, landers on pads)
     state.on('tool', () => this.invalidate());
     state.on('me', () => {
       this.chunkCanvases.clear();
@@ -1239,6 +1241,7 @@ export class Renderer extends Emitter<RendererEvents> {
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
+      const mods = ON_MOON ? new Map(this.state.myMoonBase?.life?.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const img = this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
@@ -1263,6 +1266,8 @@ export class Renderer extends Emitter<RendererEvents> {
           if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, Date.now(), false);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
+        const mod = mods?.get(`${b.x},${b.y}`);
+        if (mod) this.drawModuleState(g, mod, x0, y0, x1, y1);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1969,6 +1974,43 @@ export class Renderer extends Emitter<RendererEvents> {
       }
     }
     if (this.presence.animating(now)) this.invalidateMoving();
+  }
+
+  /** A module of my Moon base, over its image: a lander parked on a pad; dimmed with a badge when it isn't running
+   *  (⏸ off, the power bolt when shut down for power, an astronaut when no crew is free to run it). */
+  private drawModuleState(g: CanvasRenderingContext2D, m: MoonModuleInfo, x0: number, y0: number, x1: number, y1: number): void {
+    const w = x1 - x0,
+      h = y1 - y0;
+    if (m.id === 'pad' && m.lander) {
+      const img = this.customs.ready('moon_lander');
+      if (img) {
+        g.globalAlpha = m.lander === 'coming' ? 0.35 : 1; // (one on its way: its shadow)
+        g.drawImage(img, x0 + w / 4, y0 + h / 4, w / 2, h / 2);
+        g.globalAlpha = 1;
+      }
+      return;
+    }
+    const def = MODULES[m.id];
+    if (m.state === 'running' || !(def.kw || def.staff)) return;
+    g.fillStyle = 'rgba(8, 10, 16, 0.5)';
+    g.fillRect(x0, y0, w, h);
+    const t = this.tilePx() * this.dpr;
+    const cx = x0 + w / 2,
+      cy = y0 + h / 2;
+    if (m.state === 'shed') {
+      drawTile(g, this.sheet, LIGHTNINGBOLT, cx - t / 2, cy - t / 2, t, t);
+      return;
+    }
+    const r = Math.max(6, t * 0.6);
+    g.fillStyle = 'rgba(14, 18, 28, 0.85)';
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+    g.font = `${Math.round(r * 1.1)}px sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#e6e9f0';
+    g.fillText(m.state === 'unstaffed' ? '🧑‍🚀' : '⏸', cx, cy + r * 0.05);
   }
 
   // ---------- chunk canvases ----------

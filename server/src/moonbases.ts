@@ -506,11 +506,12 @@ export class MoonBases {
       b.crew = Math.max(0, b.crew - LANDER_SEATS);
     }
   }
-  /** Parked lander `l` flies home. */
-  private leave(b: BaseRec, l: LanderRec): void {
+  /** Parked lander `l` flies home (a bare one: the lander module at `at`, else any). */
+  private leave(b: BaseRec, l: LanderRec, where?: { x: number; y: number }): void {
     b.landers = b.landers.filter((x) => x !== l);
     if (l.pad !== null || !this.moon) return;
-    const at = this.placed(b).find((p) => p.id === 'lander');
+    const landers = this.placed(b).filter((p) => p.id === 'lander');
+    const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
     if (at) clearFootprint(this.moon.world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
   }
 
@@ -569,13 +570,23 @@ export class MoonBases {
   }
 
   /** p sends one of their base's parked landers home with `crew` aboard, freeing its pad. Returns why not, or null. */
-  sendHome(p: PlayerRecord, crew: number, now = this.now()): string | null {
+  sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     if (!b || b.landers.length === 0) return 'Your base has no lander parked';
     if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return `A lander seats ${LANDER_SEATS}, of the ${b.crew} crew there`;
+    // the lander clicked: on the pad at `at`, or a lander module there (one standing on the bare ground)
+    const mod = at && this.placed(b).find((m) => m.x === at.x && m.y === at.y);
+    if (at && !mod) return 'No lander of your base there';
+    const l = !mod
+      ? (b.landers.find((x) => x.pad !== null) ?? b.landers[0])
+      : mod.id === 'pad'
+        ? b.landers.find((x) => x.pad === mod.key)
+        : mod.id === 'lander'
+          ? b.landers.find((x) => x.pad === null)
+          : undefined;
+    if (!l) return mod?.id === 'pad' ? 'No lander stands on this pad' : 'That isn’t a lander';
     this.live(b, now);
-    const l = b.landers.find((x) => x.pad !== null) ?? b.landers[0];
-    this.leave(b, l);
+    this.leave(b, l, mod && mod.id === 'lander' ? at : undefined);
     b.crew -= crew;
     log(`Moon base ${b.cityName}: a lander went home with ${crew} crew`);
     this.save();
@@ -752,7 +763,12 @@ export class MoonBases {
       power: { load: f.loadKw, solar: f.solarKw, fuelCell: f.fuelCellKw, split: f.splitKw, waste: f.wasteKw },
       modules: lb.modules.map((m, i) => {
         const [x, y] = lb.keys[i].split(',').map(Number);
-        return { id: m.id, x, y, on: m.on, night: m.night, state: b.crew > 0 ? state(i) : 'off' };
+        const k = lb.keys[i];
+        const lander =
+          m.id === 'lander' || b.landers.some((l) => l.pad === k) ? ('parked' as const) : b.missions.some((mi) => mi.pad === k) ? ('coming' as const) : undefined;
+        const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: b.crew > 0 ? state(i) : 'off' };
+        if (lander) info.lander = lander;
+        return info;
       }),
     };
   }

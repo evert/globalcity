@@ -536,6 +536,8 @@ export interface MoonModuleInfo {
   night: boolean;
   /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power */
   state: 'running' | 'off' | 'unstaffed' | 'shed';
+  /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
+  lander?: 'parked' | 'coming';
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {

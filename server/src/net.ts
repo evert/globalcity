@@ -1498,7 +1498,7 @@ export class Net {
       const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night);
       if (why) this.toast(client, why, 'info');
     } else if (msg.t === 'moonSendHome' && this.worldId === 'moon') {
-      const why = mb.sendHome(p, msg.crew);
+      const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
       this.toast(client, why ?? `🚀 A lander lifted off for the Earth${msg.crew ? ` with ${msg.crew} crew` : ''}.`, why ? 'error' : 'success');
     } else if (msg.t === 'build' && this.worldId === 'moon') {
       const r = mb.build(p, msg.tool, msg.x, msg.y);
@@ -1833,7 +1833,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         ? { t: 'moonSwitch', x: m.x, y: m.y, ...(typeof m.on === 'boolean' ? { on: m.on } : {}), ...(typeof m.night === 'boolean' ? { night: m.night } : {}) }
         : null;
     case 'moonSendHome':
-      return isInt(m.crew) ? { t: 'moonSendHome', crew: m.crew } : null;
+      if (!isInt(m.crew)) return null;
+      return isInt(m.x) && isInt(m.y) ? { t: 'moonSendHome', crew: m.crew, x: m.x, y: m.y } : { t: 'moonSendHome', crew: m.crew };
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

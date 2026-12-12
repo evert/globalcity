@@ -71,9 +71,10 @@ export class Actions {
     return this.net.send({ t: 'moonSwitch', x, y, ...sw });
   }
 
-  /** Send one of my Moon base's parked landers home with `crew` aboard. */
-  moonSendHome(crew: number): boolean {
-    return this.net.send({ t: 'moonSendHome', crew });
+  /** Send one of my Moon base's parked landers home with `crew` aboard: the one at `at` (its pad's, or the lander
+   *  module's, top-left tile), else any. */
+  moonSendHome(crew: number, at?: { x: number; y: number }): boolean {
+    return this.net.send({ t: 'moonSendHome', crew, ...at });
   }
 
   /** Launch to the Moon with `manifest` and `crew` aboard. */

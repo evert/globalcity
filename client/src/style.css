@@ -2169,22 +2169,6 @@ a.btn {
 .mb-panel .mb-verdict.idle {
   border-left: 3px solid #888;
 }
-.mb-panel .mb-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 10px;
-}
-.mb-panel .mb-stock {
-  display: grid;
-  grid-template-columns: 84px 1fr auto;
-  align-items: center;
-  gap: 8px;
-  margin: 2px 0;
-  white-space: nowrap;
-}
-.mb-panel .mb-stock .mb-bar {
-  margin: 0;
-}
 .mb-panel .mb-mod {
   display: grid;
   grid-template-columns: 32px 1fr auto;
@@ -2207,11 +2191,6 @@ a.btn {
 }
 .mb-panel .mb-night {
   font-size: 11px;
-  white-space: nowrap;
-}
-.mb-panel .mb-home {
-  align-items: center;
-  flex-wrap: nowrap;
   white-space: nowrap;
 }
 /* the Moon page's base button: how the base is doing; "Land here" on a plot in the dark */
@@ -2245,4 +2224,99 @@ body.scenic canvas {
   background: #000;
   pointer-events: none;
   z-index: 10000;
+}
+
+/* the Moon base at a glance (moonui.ts MoonHud): top bar figures, and the supplies box in the corner */
+#topbar .mb-stat.warn .val {
+  color: var(--warn);
+}
+#topbar .mb-stat.bad .val {
+  color: var(--bad);
+}
+#moonHud {
+  position: fixed;
+  right: 8px;
+  bottom: 150px;
+  width: 230px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  cursor: pointer;
+}
+#moonHud:hover {
+  border-color: #3d5270;
+}
+#moonHud .mb-hud-verdict {
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 4px 6px;
+  border-radius: 3px;
+  border-left: 3px solid var(--good);
+  background: rgba(125, 220, 92, 0.08);
+}
+#moonHud .mb-hud-verdict.warn {
+  border-left-color: var(--warn);
+  background: rgba(255, 179, 71, 0.1);
+}
+#moonHud .mb-hud-verdict.bad {
+  border-left-color: var(--bad);
+  background: rgba(255, 95, 95, 0.12);
+}
+#moonHud .mb-hud-verdict.idle {
+  border-left-color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+}
+#moonHud .mb-hud-row {
+  display: grid;
+  grid-template-columns: 18px 1fr 62px;
+  align-items: center;
+  gap: 6px;
+}
+#moonHud .mb-hud-ico {
+  font-size: 12px;
+  text-align: center;
+}
+#moonHud .mb-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+#moonHud .mb-fill {
+  height: 100%;
+  background: #7fb2ff;
+}
+#moonHud .mb-fill.warn {
+  background: #ff8a5c;
+}
+#moonHud .mb-hud-val {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted);
+}
+#moonHud .mb-hud-power {
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  #moonHud {
+    bottom: 70px;
+    right: auto;
+    left: 8px;
+    width: 200px;
+  }
+}
+/* a module's query on the Moon's page */
+#query .mb-q-switch,
+#query .mb-q-home {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+}
+#query .mb-q-home .mb-n {
+  min-width: 14px;
+  text-align: center;
 }

@@ -333,8 +333,9 @@ export type ClientMsg =
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
   | { t: 'moonSwitch'; x: number; y: number; on?: boolean; night?: boolean }
-  /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS) */
-  | { t: 'moonSendHome'; crew: number }
+  /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
+   *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any */
+  | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   | { t: 'ping' };

@@ -234,8 +234,12 @@ in play.
 1. `lunarlife.ts`: rates and the step function, with tests. _(done)_
 2. Server: crew, stocks, pads and the event timer; evacuation and loss. _(done; the city's happiness drop on a loss
    comes with the news in step 4)_
-3. Client: the base panel and its forecast; switches and staff. _(done: "🌙 Base" on the Moon page (B); "Land here" says
+3. Client: the base panel and its forecast; switches and staff. _(done: "🌙 Base" on the Moon page (H); "Land here" says
    whether it's day or night on the plot)_
+   Dec 12: the game moved out of the one panel. Always showing on the Moon's page: crew, landers, pads and the sun in
+   the top bar, and the supplies, power and forecast in a box in the corner. A module's state, switches and (a
+   lander's) flight home are in its query, a click on it on the map; the map dims a module that isn't running, with
+   a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2).

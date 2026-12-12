@@ -84,7 +84,7 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST } from '@globalcity/shared';
-import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, MoonToolbar } from './moonui.ts';
+import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, moduleQuery, MoonHud, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
   FUNDING_LEVELS,
@@ -2092,7 +2092,9 @@ export class UI {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
       const base = new BasePanel(this.state, this.actions, this.panels, (x, y) => this.actions.flyToTile(x + 1, y + 1, Math.max(this.renderer.cam.zoom, 2)));
       bar.baseBtn.onclick = () => base.toggle();
-      this.root.append(bar.root, base.root);
+      const hud = new MoonHud(this.state, () => base.toggle());
+      this.dateStat.after(...hud.stats);
+      this.root.append(bar.root, base.root, hud.box);
       this.backBtn.after(bar.goBtn, bar.baseBtn, bar.landBtn);
       bar.refresh();
     }
@@ -3425,6 +3427,12 @@ export class UI {
         this.toggleMayor('city');
       };
       q.append(el('div', { class: 'qrow qactions' }, rename));
+    }
+    // a Moon base's module: what it does; on my base, its state and switches, and a lander's flight home
+    if (ON_MOON) {
+      const b = this.renderer.customs.at(info.x, info.y);
+      const mq = b && moduleQuery(this.state, this.actions, b.kind, b.x, b.y);
+      if (mq) q.append(mq);
     }
     // my spaceport: the launches to the Moon (lunar.ts), packed and sent from its Launch panel
     if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
