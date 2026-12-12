@@ -65,12 +65,12 @@ Decided later on Dec 11:
 
 Four stocks per base, worked out from rates between events (below), so a base costs almost nothing to simulate.
 
-| Resource | Made by                                    | Used by                                     |
-| -------- | ------------------------------------------ | ------------------------------------------- |
-| Power    | solar arrays (day), fuel cell plant (night) | every module that is on                     |
-| Water    | ice mine; fuel cells give it back at night  | crew; the fuel cell plant splits it by day  |
-| Oxygen   | the fuel cell plant's splitting, by day     | crew; the fuel cells at night               |
-| Food     | hydroponics bays; crates from Earth         | crew                                        |
+| Resource | Made by                                     | Used by                                    |
+| -------- | ------------------------------------------- | ------------------------------------------ |
+| Power    | solar arrays (day), fuel cell plant (night) | every module that is on                    |
+| Water    | ice mine; fuel cells give it back at night  | crew; the fuel cell plant splits it by day |
+| Oxygen   | the fuel cell plant's splitting, by day     | crew; the fuel cells at night              |
+| Food     | hydroponics bays; crates from Earth         | crew                                       |
 
 Power isn't stored on its own: what the base makes and uses has to balance each moment, and the fuel cell plant's
 tanks are the only store. A base short of power runs out of power: that counts as running out (life support stops).
@@ -96,29 +96,29 @@ day.** Modules can be switched off for the night (below), and choosing what stay
 Real figures (NASA's life support baseline), per person per day: 0.84 kg of oxygen, about 3.5 kg of water of which a
 recycler gets back most, about 1.8 kg of food. First proposals for the game:
 
-| Per crew member, per day | Amount                     |
-| ------------------------ | -------------------------- |
-| Oxygen                   | 0.84 kg                    |
-| Water (after recycling)  | 0.5 kg                     |
+| Per crew member, per day | Amount                      |
+| ------------------------ | --------------------------- |
+| Oxygen                   | 0.84 kg                     |
+| Water (after recycling)  | 0.5 kg                      |
 | Food                     | 1.8 kg (packed, from Earth) |
 
 ## Modules
 
 The existing modules, with what they do now. Power and output are first proposals, to tune.
 
-| Module          | Footprint | Tonnes | Staff | Power  | What it does                                                            |
-| --------------- | --------- | -----: | ----: | -----: | ----------------------------------------------------------------------- |
-| Lander          | 2×2       |      — |     — |      0 | Lifeboat: 4 seats. On a pad, or bare (the first)                        |
-| Habitat         | 3×3       |     10 |     0 | 5 kW   | Houses up to 10 crew. Heating at night is most of its load              |
-| Control centre  | 3×3       |      8 |     1 | 2 kW   | One per base. Without it staffed, no launches can be guided in to a pad  |
-| Research lab    | 3×3       |      8 |   1–2 | 3 kW   | Science for the world's research pool and its city                      |
-| Hydroponics bay | 4×2       |      6 |     1 | 6 kW   | Food for 4 crew. Grow lights: dark at night unless left on              |
-| Ice mine        | 3×3       |      7 |     1 | 5 kW   | About 100 kg of water a day                                             |
-| Fuel cell plant | 3×2       |      6 |     1 | —      | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
-| Radio dish      | 3×3       |      5 |     0 | 1 kW   | (as today; a later use: calls home lift the crew)                       |
-| Rover garage    | 3×2       |      4 |     0 | 1 kW   | (as today)                                                              |
-| Landing pad     | 4×4       |      3 |     0 |      0 | Holds one lander                                                        |
-| Solar array     | 2×2       |    1.5 |     0 | +10 kW | By day only                                                             |
+| Module          | Footprint | Tonnes | Staff |  Power | What it does                                                              |
+| --------------- | --------- | -----: | ----: | -----: | ------------------------------------------------------------------------- |
+| Lander          | 2×2       |      — |     — |      0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
+| Habitat         | 3×3       |     10 |     0 |   5 kW | Houses up to 10 crew. Heating at night is most of its load                |
+| Control centre  | 3×3       |      8 |     1 |   2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
+| Research lab    | 3×3       |      8 |   1–2 |   3 kW | Science for the world's research pool and its city                        |
+| Hydroponics bay | 4×2       |      6 |     1 |   6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
+| Ice mine        | 3×3       |      7 |     1 |   5 kW | About 100 kg of water a day                                               |
+| Fuel cell plant | 3×2       |      6 |     1 |      — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
+| Radio dish      | 3×3       |      5 |     0 |   1 kW | (as today; a later use: calls home lift the crew)                         |
+| Rover garage    | 3×2       |      4 |     0 |   1 kW | (as today)                                                                |
+| Landing pad     | 4×4       |      3 |     0 |      0 | Holds one lander                                                          |
+| Solar array     | 2×2       |    1.5 |     0 | +10 kW | By day only                                                               |
 
 A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a control centre, with the
 rest switched off. It needs about 1,250 kg of water to fill, about 12 days of one ice mine.
@@ -168,15 +168,32 @@ Most players look in rarely, so the base's panel should answer one question at a
 
 ## Simulation
 
-All rates are piecewise constant: they change only at events (sunrise, sunset, a module switched or placed, a lander
-landing or leaving, crew arriving, a stock reaching zero or full). So the server keeps each base's stocks as of its
-last event and works out the rest from the clock. A base costs nothing between events and stays the same size however
-long the server runs.
+`shared/src/lunarlife.ts` works a base out in fixed steps of 10 minutes, on a grid from the epoch, so a base
+advanced in pieces (a timer, a visit) comes out exactly as one advanced in one go. The server keeps each base's
+stocks and the step they're at; a base stays the same size however long the server runs, and a month of steps is a
+few thousand sums. The forecast runs the same steps ahead, up to a lunar day.
 
-- The server finds each base's next event (a stock running out or filling, sunrise, sunset, the end of an emergency)
-  and checks on a timer, once a minute or so.
-- Sunrise and sunset come from `lunarSurface` at the base's longitude (the same at every latitude, decision 14).
-- Everything is kept in `moonbases.json` with the bases, as today.
+Each step:
+
+- **Sunlight** from the real sun at the base (`lunarSurface`). Sunrise and sunset are found by scanning the sun
+  (`nextSunChange`): `lunarSurface`'s own days-to-sunrise is off by up to a day.
+- **Staff:** the crew goes to the modules that need it in a fixed order: fuel cell plant, control centre, ice mine,
+  hydroponics, lab. Modules left without anyone don't run.
+- **Power:** if the solar arrays and fuel cells can't carry the load, modules shut down in order (garage, dish, lab,
+  ice mine, hydroponics, control centre). If even the habitats can't be powered, the base has run out of power.
+- **Spare solar** splits water, keeping two days of the crew's drinking water back. A full hydrogen tank vents what
+  it can't take; the oxygen keeps coming as long as there's room for it.
+- **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.
+- Then the crew breathes, drinks and eats. The first stock to go below zero has run out, and the step stops there.
+
+**Crew kit:** each crew member brings 7 days of oxygen, water and food of their own, on top of the cargo.
+
+**Storage:** a habitat holds 500 kg of water, 1,000 kg of food and 100 kg of oxygen; a fuel cell plant 1,500 kg of
+water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth.
+
+**A first base fits on one lander:** habitat, fuel cell plant, ice mine, three solar arrays and a pad come to 29.5 t.
+With a crew of 4 it gets through its first night with about a fifth of its hydrogen left (the test in
+`shared/test/lunarlife.test.ts`). It needs food: the crew kit lasts a week.
 
 ## Open questions
 

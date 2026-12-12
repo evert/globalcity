@@ -63,6 +63,7 @@ export type ToolId =
   | 'moon_lab'
   | 'moon_hydroponics'
   | 'moon_icemine'
+  | 'moon_fuelcell'
   | 'moon_dish'
   | 'moon_garage'
   | 'moon_pad'

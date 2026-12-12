@@ -21,7 +21,7 @@ export const MAX_LAUNCHES = 3;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
 export const MOON_TECH = 'spaceflight';
 
-export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'dish' | 'garage' | 'pad' | 'solar';
+export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'fuelcell' | 'dish' | 'garage' | 'pad' | 'solar';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -34,19 +34,94 @@ export interface ModuleDef {
   unique: boolean;
   /** can be packed on a lander (the lander itself comes with the first launch) */
   packable: boolean;
+  /** power it draws while it runs, kW (lunarlife.ts; solar arrays make it instead) */
+  kw: number;
+  /** crew it needs to run */
+  staff: number;
+  /** whether it keeps running at night unless switched (a new module's night setting) */
+  nightOn: boolean;
   blurb: string;
 }
+const mod = (d: Omit<ModuleDef, 'kw' | 'staff' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, staff: 0, nightOn: true, ...d });
 export const MODULES: Record<ModuleId, ModuleDef> = {
-  lander: { id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: true, packable: false, blurb: 'The lander that brought the first load' },
-  habitat: { id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, blurb: 'Where the crew lives' },
-  control: { id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, blurb: 'The link to Earth' },
-  lab: { id: 'lab', name: 'Research lab', w: 3, h: 3, tonnes: 8, unique: false, packable: true, blurb: 'Samples, a telescope, a robot arm' },
-  hydroponics: { id: 'hydroponics', name: 'Hydroponics bay', w: 4, h: 2, tonnes: 6, unique: false, packable: true, blurb: 'Food, grown without soil' },
-  icemine: { id: 'icemine', name: 'Ice mine', w: 3, h: 3, tonnes: 7, unique: false, packable: true, blurb: 'Water and oxygen from regolith ice' },
-  dish: { id: 'dish', name: 'Radio dish', w: 3, h: 3, tonnes: 5, unique: false, packable: true, blurb: 'Radio astronomy and calls home' },
-  garage: { id: 'garage', name: 'Rover garage', w: 3, h: 2, tonnes: 4, unique: false, packable: true, blurb: 'Where the rovers park' },
-  pad: { id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Where resupply ships land' },
-  solar: { id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Power by lunar day' },
+  lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: "A ride home for 4: the base's lifeboat" }),
+  habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Where the crew lives: room for 10' }),
+  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, kw: 2, staff: 1, blurb: 'The link to Earth' }),
+  lab: mod({
+    id: 'lab',
+    name: 'Research lab',
+    w: 3,
+    h: 3,
+    tonnes: 8,
+    unique: false,
+    packable: true,
+    kw: 3,
+    staff: 1,
+    nightOn: false,
+    blurb: 'Samples, a telescope, a robot arm',
+  }),
+  hydroponics: mod({
+    id: 'hydroponics',
+    name: 'Hydroponics bay',
+    w: 4,
+    h: 2,
+    tonnes: 6,
+    unique: false,
+    packable: true,
+    kw: 6,
+    staff: 1,
+    blurb: 'Food for 4, grown without soil',
+  }),
+  icemine: mod({
+    id: 'icemine',
+    name: 'Ice mine',
+    w: 3,
+    h: 3,
+    tonnes: 7,
+    unique: false,
+    packable: true,
+    kw: 5,
+    staff: 1,
+    nightOn: false,
+    blurb: 'Water from regolith ice',
+  }),
+  fuelcell: mod({
+    id: 'fuelcell',
+    name: 'Fuel cell plant',
+    w: 3,
+    h: 2,
+    tonnes: 5,
+    unique: false,
+    packable: true,
+    staff: 1,
+    blurb: 'Splits water by day, makes power from it at night',
+  }),
+  dish: mod({
+    id: 'dish',
+    name: 'Radio dish',
+    w: 3,
+    h: 3,
+    tonnes: 5,
+    unique: false,
+    packable: true,
+    kw: 1,
+    nightOn: false,
+    blurb: 'Radio astronomy and calls home',
+  }),
+  garage: mod({
+    id: 'garage',
+    name: 'Rover garage',
+    w: 3,
+    h: 2,
+    tonnes: 4,
+    unique: false,
+    packable: true,
+    kw: 1,
+    nightOn: false,
+    blurb: 'Where the rovers park',
+  }),
+  pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
+  solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Power by lunar day' }),
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
