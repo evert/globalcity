@@ -84,7 +84,7 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST } from '@globalcity/shared';
-import { fmtDuration, LaunchPanel, MoonToolbar } from './moonui.ts';
+import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
   FUNDING_LEVELS,
@@ -2090,8 +2090,10 @@ export class UI {
       this.root.append(this.launchPanel.root);
     } else if (ON_MOON) {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
-      this.root.append(bar.root);
-      this.backBtn.after(bar.goBtn, bar.landBtn);
+      const base = new BasePanel(this.state, this.actions, this.panels, (x, y) => this.actions.flyToTile(x + 1, y + 1, Math.max(this.renderer.cam.zoom, 2)));
+      bar.baseBtn.onclick = () => base.toggle();
+      this.root.append(bar.root, base.root);
+      this.backBtn.after(bar.goBtn, bar.baseBtn, bar.landBtn);
       bar.refresh();
     }
   }
@@ -3461,7 +3463,11 @@ export class UI {
         ? `🚀 Lander ${m.n} on its way: at the Moon in ${fmtDuration(arrivesAt(m) - now)}`
         : `🚀 Lander ${m.n} on its way: touchdown in ${fmtDuration(m.landAt - now)}`;
     }
-    if (b) return `🌙 Your Moon base: ${b.crew} crew${why ? ` · ${why}` : ' · ready to launch'}`;
+    if (b) {
+      const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
+      const how = v.level === 'bad' || v.level === 'warn' ? v.text : `🌙 Your Moon base: ${b.crew} crew`;
+      return `${how}${why ? ` · ${why}` : ' · ready to launch'}`;
+    }
     return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
   }
   /** The Moon bases changed: the spaceport's query line follows. */

@@ -233,7 +233,8 @@ in play.
 1. `lunarlife.ts`: rates and the step function, with tests. _(done)_
 2. Server: crew, stocks, pads and the event timer; evacuation and loss. _(done; the city's happiness drop on a loss
    comes with the news in step 4)_
-3. Client: the base panel and its forecast; switches and staff.
+3. Client: the base panel and its forecast; switches and staff. _(done: "🌙 Base" on the Moon page (B); "Land here" says
+   whether it's day or night on the plot)_
 4. Rescue by other cities, bare landings, hops; news and the milestone.
 5. Web push warnings.
 6. The fuel cell plant's art (3×2).

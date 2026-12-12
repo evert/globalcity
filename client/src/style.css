@@ -1921,32 +1921,37 @@ a.btn {
   margin-top: 4px;
 }
 
-/* the spaceport's Launch panel (moonui.ts), on the Earth's page */
-#launchPanel {
+/* the spaceport's Launch panel (the Earth's page) and the Moon base's panel (the Moon's), moonui.ts */
+#launchPanel,
+#basePanel {
   width: min(380px, calc(100vw - 32px));
 }
-#launchPanel h3 {
+#basePanel {
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+.mb-panel h3 {
   font-size: 14px;
   margin: 12px 0 6px;
 }
-#launchPanel p {
+.mb-panel p {
   margin: 6px 0;
 }
-#launchPanel .mb-why {
+.mb-panel .mb-why {
   color: #ffb37a;
 }
-#launchPanel .mb-bar {
+.mb-panel .mb-bar {
   height: 6px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.12);
   margin: 6px 0 4px;
   overflow: hidden;
 }
-#launchPanel .mb-fill {
+.mb-panel .mb-fill {
   height: 100%;
   background: #7fb2ff;
 }
-#launchPanel .mb-thumb {
+.mb-panel .mb-thumb {
   width: 32px;
   height: 32px;
   object-fit: contain;
@@ -1954,24 +1959,110 @@ a.btn {
   background: #8d8a84;
   border-radius: 4px;
 }
-#launchPanel .mb-pack {
+.mb-panel .mb-pack {
   display: grid;
   grid-template-columns: 32px 1fr auto 30px 22px 30px;
   align-items: center;
   gap: 6px;
   margin: 3px 0;
 }
-#launchPanel .mb-pack.sent {
+.mb-panel .mb-pack.sent {
   opacity: 0.5;
 }
-#launchPanel .mb-n {
+.mb-panel .mb-n {
   text-align: center;
 }
-#launchPanel .mb-row {
+.mb-panel .mb-row {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
   margin-top: 8px;
+}
+
+.mb-panel .mb-fill.warn {
+  background: #ff8a5c;
+}
+.mb-panel .small {
+  font-size: 11px;
+}
+.mb-panel .mb-verdict {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.mb-panel .mb-verdict.ok {
+  border-left: 3px solid #6fcf7f;
+}
+.mb-panel .mb-verdict.warn {
+  border-left: 3px solid #f2c94c;
+}
+.mb-panel .mb-verdict.bad {
+  border-left: 3px solid #ff6b5c;
+  background: rgba(255, 107, 92, 0.12);
+}
+.mb-panel .mb-verdict.idle {
+  border-left: 3px solid #888;
+}
+.mb-panel .mb-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+}
+.mb-panel .mb-stock {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  white-space: nowrap;
+}
+.mb-panel .mb-stock .mb-bar {
+  margin: 0;
+}
+.mb-panel .mb-mod {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.mb-panel .mb-mod .mb-name {
+  padding: 0;
+  font-weight: 600;
+}
+.mb-panel .mb-mod.unstaffed .muted,
+.mb-panel .mb-mod.shed .muted {
+  color: #ffb37a;
+}
+.mb-panel .mb-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mb-panel .mb-night {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.mb-panel .mb-home {
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+/* the Moon page's base button: how the base is doing; "Land here" on a plot in the dark */
+.btn.mb-dark {
+  background: #4a3b2a;
+}
+.btn.mb-base.warn {
+  box-shadow: inset 0 -2px 0 #f2c94c;
+}
+.btn.mb-base.bad {
+  box-shadow: inset 0 -2px 0 #ff6b5c;
+  animation: mb-pulse 1.6s ease-in-out infinite;
+}
+@keyframes mb-pulse {
+  50% {
+    background: rgba(255, 107, 92, 0.3);
+  }
 }
 
 /* Scenic mode (scenic.ts): the map alone (and the weather over it), no pointer, and the black it fades through */

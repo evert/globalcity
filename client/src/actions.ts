@@ -66,6 +66,16 @@ export class Actions {
     return this.net.send({ t: 'moonSite', cx, cy });
   }
 
+  /** Switch my Moon base's module at (x, y) on or off, or set whether it runs at night. */
+  moonSwitch(x: number, y: number, sw: { on?: boolean; night?: boolean }): boolean {
+    return this.net.send({ t: 'moonSwitch', x, y, ...sw });
+  }
+
+  /** Send one of my Moon base's parked landers home with `crew` aboard. */
+  moonSendHome(crew: number): boolean {
+    return this.net.send({ t: 'moonSendHome', crew });
+  }
+
   /** Launch to the Moon with `manifest` and `crew` aboard. */
   launch(manifest: Manifest, crew = 0): boolean {
     return this.net.send({ t: 'launch', manifest, crew });
