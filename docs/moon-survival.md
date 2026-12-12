@@ -46,7 +46,20 @@ Decided Dec 11 2026.
 15. **The payoff is science:** a staffed research lab adds to the world's research pool, and to its city's science.
     Exports and tourism come later.
 16. **The Moon is reset** when this goes live: all bases and landers are cleared. Earned Moon base milestones and
-    built Moon rock museums stay.
+    built Moon rock museums stay. Landers in flight then are removed and their launch refunded.
+
+Decided later on Dec 11:
+
+17. **The fuel cell plant is 3×2.**
+18. **A rescue lander may land bare** when the stranded base has no free pad, but 1 in 4 crash: lander and launch money
+    lost, the crew still waiting. Normal resupply always needs a pad.
+19. **Moon landers are limited by pads only.** The rockets doc's one launch in flight per city stays for satellites and
+    orbiters.
+20. **Crew is free:** no wage, not taken from the city. The launch and the Moon's resources are the only cost.
+21. **Warnings:** in the game (news, a badge on the Moon button) and by web push (browser, and the Android app).
+22. **The Moon base milestone** is won by keeping a base working for a whole day/night cycle (29.5 days): crewed all
+    the way, with no evacuation and no emergency. The old core-module rule goes.
+23. **Parked landers can hop to any base on the Moon:** to a free pad, or bare for a rescue (with decision 18's risk).
 
 ## Resources
 
@@ -101,7 +114,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Research lab    | 3×3       |      8 |   1–2 | 3 kW   | Science for the world's research pool and its city                      |
 | Hydroponics bay | 4×2       |      6 |     1 | 6 kW   | Food for 4 crew. Grow lights: dark at night unless left on              |
 | Ice mine        | 3×3       |      7 |     1 | 5 kW   | About 100 kg of water a day                                             |
-| Fuel cell plant | (to ask)  |  (6)   |     1 | —      | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
+| Fuel cell plant | 3×2       |      6 |     1 | —      | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
 | Radio dish      | 3×3       |      5 |     0 | 1 kW   | (as today; a later use: calls home lift the crew)                       |
 | Rover garage    | 3×2       |      4 |     0 | 1 kW   | (as today)                                                              |
 | Landing pad     | 4×4       |      3 |     0 |      0 | Holds one lander                                                        |
@@ -123,7 +136,9 @@ The lander module stops being unique: a base can have as many as it has pads, pl
 - A lander carries **up to 4 crew and 30 t of cargo.**
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
-  none (open question below).
+  none: a bare landing crashes 1 time in 4 (lander and money lost).
+- **Hops:** a parked lander can fly to any other base on the Moon, to a free pad (or bare, for a rescue). A hop takes
+  about an hour (to tune). Proposed: the lander then belongs to the base it landed at, as its lifeboat.
 
 ## Failure
 
@@ -140,7 +155,8 @@ Checked every time a stock reaches zero:
 A base in **standby** has no crew: nothing runs, nothing is used, nothing can be lost. Flying in a crew starts it.
 
 **Warnings** come before it gets that far: when a stock is set to run out within 48 h (the base's forecast, below),
-and when it does.
+and when it does, and when an evacuation or emergency starts. In the game as news and a badge on the Moon button, and
+as a web push notification to mayors who allow them (browsers, and the Android app).
 
 ## The base's forecast
 
@@ -164,15 +180,8 @@ long the server runs.
 
 ## Open questions
 
-- **Footprint of the fuel cell plant** (before drawing it).
-- **Rescue with no free pad:** may a rescue lander land bare, beside the base? (Proposed: yes, rescue only.)
-- **The rockets doc's "one launch in flight per city":** does it stay for satellites, with Moon landers limited by
-  pads only?
-- **Landers in flight at the reset:** refund their launch cost? (Proposed: yes.)
-- **What crew costs:** free to fly up, or a wage, or taken from the city's population?
-- **Warnings outside the game:** in-game news only, or an opt-in email (as the world reset sign-ups)?
-- **The milestone:** keep the same core modules, or ask for a crew that has lived through a night?
-- **Moving parked landers between bases** (a neighbour lending a lifeboat).
+None for now: all the questions of Dec 11 are answered above. The numbers in the tables are first proposals, to tune
+in play.
 
 ## Later
 
@@ -189,13 +198,17 @@ long the server runs.
 - `shared/src/lunarlife.ts` (new): the rates and the pure step function (stocks at a time, next event), with tests.
 - `server/src/moonbases.ts`: crew, stocks, switches and staffing on `BaseRec`; pads reserved by missions; the event
   timer; evacuation, emergency, rescue, loss; abandoned cities' crews come home; the reset.
-- `client/src/moonui.ts`: the base panel (stocks, forecast, switches, staff), packing crew and cargo, stranded bases.
+- `client/src/moonui.ts`: the base panel (stocks, forecast, switches, staff), packing crew and cargo, stranded bases,
+  hops.
+- Web push: a service worker subscription and a server sender (new), for the warnings.
+- The milestone check moves from placing modules to a full cycle without trouble (`MOONBASE_MILESTONE`).
 
 ## Order of work
 
 1. `lunarlife.ts`: rates and the step function, with tests.
 2. Server: crew, stocks, pads and the event timer; evacuation and loss.
 3. Client: the base panel and its forecast; switches and staff.
-4. Rescue by other cities; warnings and news.
-5. The fuel cell plant's art.
-6. The Moon reset, then deploy.
+4. Rescue by other cities, bare landings, hops; news and the milestone.
+5. Web push warnings.
+6. The fuel cell plant's art (3×2).
+7. The Moon reset (refunds), then deploy.
