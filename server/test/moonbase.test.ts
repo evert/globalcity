@@ -178,11 +178,16 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: true });
   });
 
-  it('sends a lander home to free its pad', async () => {
+  it('sends a lander home to free its pad: it flies home, and splashes down', async () => {
     const n = m.toasts.length;
     m.send({ t: 'moonSendHome', crew: 0 });
     await m.toastAfter(n, /lifted off for the Earth/);
-    expect((await mine(m)).base!.life).toMatchObject({ landers: 1, padsFree: 1, crew: 4 });
+    const b = (await mine(m)).base!;
+    expect(b.life).toMatchObject({ landers: 1, padsFree: 1, crew: 4 });
+    expect(b.homeward).toMatchObject([{ home: true, crew: 0, n: 2 }]);
+    const pub = await waitFor(() => [...m.log].reverse().find((x) => x.t === 'moonBases' && x.missions.some((y) => y.home)), 'in the public list');
+    expect(pub.t === 'moonBases' && pub.missions.find((y) => y.home)?.landAt).toBeGreaterThan(Date.now());
+    await until(async () => (await mine(m)).base!.homeward.length === 0, 'splashdown');
   });
 
   it('lives on the real clock, and its lab does science', async () => {
@@ -209,7 +214,8 @@ describe('a Moon base', () => {
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ crew: 0, stranded: null, lost: 0 });
     expect(b.life!.landers).toBe(0);
-    await m.toastAfter(n, /ran out of .*: the crew flew home/);
+    await m.toastAfter(n, /ran out of .*: the crew lifted off for home/);
+    await m.toastAfter(n, /Splashdown! All 4 of your crew are home/, 15_000);
     expect(m.log.some((x) => x.t === 'building' && x.op === 'remove' && x.b.kind === 'moon_lander')).toBe(true);
   });
 

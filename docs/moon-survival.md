@@ -26,7 +26,7 @@ Decided Dec 11 2026.
 3. **Resupply is limited by cost and landing pads.** No cap on launches or tonnes (`MAX_LAUNCHES`,
    `BASE_PAYLOAD_MAX` go). Each pad holds one lander; a launch reserves a free pad, so a base can have one lander on
    the way per free pad. With no free pad, one lander at a time may fly to land bare beside the base (decision 18).
-4. **Landers stay on their pads** and are the base's lifeboats. A parked lander blocks its pad until it flies home.
+4. **Landers stay on their pads** and are the base's lifeboats. A parked lander blocks its pad until it flies home. Flying home is a real flight, seen in space like the flight out but backwards: off the Moon, two lunar orbits, the coast home, then straight into the atmosphere to splash down at sea (about 7.8 h at 10×). No risk on the way home; the lander is used up. The crew is safe from liftoff, and the mayor hears when they splash down (Dec 12).
 5. **The first lander lands bare,** on the plot its mayor picks, with no pad under it, and safely. It must bring
    crew (Dec 12: a base with none never starts); a pad is up to its mayor.
 6. **A lander seats 4 crew.** Seats don't take from its 30 t of cargo.

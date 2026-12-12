@@ -3471,6 +3471,11 @@ export class UI {
         ? `🚀 Lander ${m.n} on its way: at the Moon in ${fmtDuration(arrivesAt(m) - now)}`
         : `🚀 Lander ${m.n} on its way: touchdown in ${fmtDuration(m.landAt - now)}`;
     }
+    if (b?.homeward.length) {
+      const h = b.homeward[0],
+        now = Date.now() + this.state.serverOffset;
+      return `🌊 ${h.crew ? `${h.crew} crew` : 'A lander'} on the way home from the Moon: splashdown in ${fmtDuration(h.landAt - now)}${why ? ` · ${why}` : ''}`;
+    }
     if (b) {
       const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
       const how = v.level === 'bad' || v.level === 'warn' ? v.text : `🌙 Your Moon base: ${b.crew} crew`;

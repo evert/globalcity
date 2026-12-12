@@ -38,6 +38,7 @@ import {
   moduleOfKind,
   TOOLS,
   type Manifest,
+  type MissionInfo,
   type CargoId,
   type MoonLife,
   type MoonModuleInfo,
@@ -133,7 +134,7 @@ export class LaunchPanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else if (this.state.myMoonBase?.inFlight.length) this.render();
+        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length) this.render();
       }, 1000);
     }
   }
@@ -151,18 +152,33 @@ export class LaunchPanel {
       this.foot.replaceChildren();
       return;
     }
-    this.body.replaceChildren(...(b?.inFlight[0] ? [this.flight()] : []), this.site(), ...this.cargo());
+    this.body.replaceChildren(...(b ? [...b.inFlight, ...b.homeward].map((m) => this.flight(m)) : []), this.site(), ...this.cargo());
     this.foot.replaceChildren(...this.footer());
     this.body.scrollTop = scroll;
   }
 
-  /** The lander on its way. */
-  private flight(): HTMLElement {
-    const m = this.state.myMoonBase!.inFlight[0];
+  /** A lander on its way, there or home. */
+  private flight(m: MissionInfo): HTMLElement {
     const now = this.now();
     const f = missionFlight(m, now);
     const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * 100));
-    const waiting = awaitingSite(m, now);
+    const waiting = !m.home && awaitingSite(m, now);
+    if (m.home)
+      return el(
+        'div',
+        { class: 'mb-flight home' },
+        el(
+          'div',
+          { class: 'mb-flight-head' },
+          el('strong', { text: `${m.n ? `Lander ${m.n}` : 'Lander'} · ${PHASE_NAMES[f.phase]}` }),
+          el('span', { class: 'muted', text: `splashdown in ${fmtDuration(m.landAt - now)}` }),
+        ),
+        el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+        el('div', {
+          class: 'muted small',
+          text: `${m.crew ? `${m.crew} crew aboard` : 'Empty'} · ${Math.round(f.km).toLocaleString('en-US')} km from the Earth · ${f.kmS.toFixed(2)} km/s`,
+        }),
+      );
     return el(
       'div',
       { class: 'mb-flight' },
@@ -550,7 +566,12 @@ export class MoonHud {
     if (!b || !life) return;
     const now = Date.now() + this.state.serverOffset;
     const seats = life.landers * LANDER_SEATS;
-    this.crew.set(`${life.crew}/${life.room}`, `Crew: ${life.crew}, in habitats with room for ${life.room}`, life.crew === 0 ? 'warn' : '');
+    const homeward = b.homeward.reduce((n, h) => n + h.crew, 0);
+    this.crew.set(
+      `${life.crew}/${life.room}`,
+      `Crew: ${life.crew}, in habitats with room for ${life.room}${homeward ? `; ${homeward} on the way home` : ''}`,
+      life.crew === 0 ? 'warn' : '',
+    );
     this.landers.set(
       String(life.landers),
       `${life.landers} lander${life.landers === 1 ? '' : 's'} parked: ${seats} seat${seats === 1 ? '' : 's'} home${seats < life.crew ? `, ${life.crew - seats} short` : ''}. Click a lander to fly it home.`,
@@ -602,6 +623,13 @@ export class MoonHud {
         out === 'power' || (!life.sunUp && low('hydrogen')),
       ),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
+      ...b.homeward.map((h) =>
+        el('div', {
+          class: 'mb-hud-home',
+          title: `${PHASE_NAMES[missionFlight(h, now).phase]}: splashdown at sea in ${fmtDuration(h.landAt - now)}`,
+          text: `🌊 ${h.crew ? `${h.crew} crew` : 'Empty lander'} home in ${fmtDuration(h.landAt - now)}`,
+        }),
+      ),
     );
   }
 }

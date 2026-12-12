@@ -27,11 +27,13 @@ import {
   missionFlight,
   missionHours,
   missionTimeAt,
+  homeOutHour,
+  homePoint,
+  HOME_H,
   flightPoint,
   transferPath,
   engineBurning,
   FLIGHT_H,
-  FLIGHT_MS,
   MOON_RAD_PER_MS,
   LUNAR_ORBIT_KM,
   PARKING_ORBIT_KM,
@@ -1049,20 +1051,26 @@ export class GlobeView {
     /** the plane's axes (J2000) */
     ex: number[];
     ey: number[];
+    /** where it will be `dh` hours of flight on (the Moon gone on its way too): for its heading */
+    next: (dh: number) => { x: number; y: number };
   } | null {
     const earth = this.sys.get('earth')?.pos,
       moon = this.sys.get('moon')?.pos;
     if (!earth || !moon) return null;
-    const h = missionHours(m, serverNow);
-    const tLoi = missionTimeAt(m, FLIGHT_H.loi);
+    // a flight home is the flight out backwards (lunar.ts homePoint): drawn in the flight out's plane at its hour,
+    // the plane turned over (+y the other way), so the Moon still goes round its own way while the flight runs back
+    const home = m.home;
+    const r = missionHours(m, serverNow);
+    const h = home ? homeOutHour(r) : r;
+    const tLoi = missionTimeAt(m, home ? FLIGHT_H.land - FLIGHT_H.loi : FLIGHT_H.loi);
     // the Moon's orbit: the way to it now and its pole (from where it will be three hours on)
     const u = unitVec(sub(moon, earth));
     const later = solarSystemMoon(sunNow() + 3 * 3_600_000);
     const pole = unitVec(cross(u, later));
-    // +x: where the Moon is at lunar orbit insertion; +y: the way it goes round
+    // +x: where the Moon is at lunar orbit insertion (flying home: at the burn for home); +y: the way it goes round
     const ex = turn(u, pole, MOON_RAD_PER_MS * (tLoi - serverNow)),
-      ey = cross(pole, ex);
-    const moonAngle = MOON_RAD_PER_MS * (serverNow - tLoi);
+      ey = home ? cross(ex, pole) : cross(pole, ex);
+    const moonAngle = (home ? -1 : 1) * MOON_RAD_PER_MS * (serverNow - tLoi);
     const moonC = { x: MOON_DIST_KM * Math.cos(moonAngle), y: MOON_DIST_KM * Math.sin(moonAngle) };
     // the flight's Moon is on a circle; the real one isn't: what is near the Moon is moved with it (round the real
     // one), what is near the Earth stays, and in between, a share of the way
@@ -1095,7 +1103,10 @@ export class GlobeView {
         k,
       );
     };
-    return { h, moonAngle, here: flightPoint(h, moonAngle), moonC, toW, pole, ex, ey };
+    const msPerH = (m.landAt - m.launchAt) / (home ? HOME_H : FLIGHT_H.land);
+    const next = (dh: number): { x: number; y: number } =>
+      home ? homePoint(r + dh, moonAngle - MOON_RAD_PER_MS * dh * msPerH) : flightPoint(h + dh, moonAngle + MOON_RAD_PER_MS * dh * msPerH);
+    return { h, moonAngle, here: home ? homePoint(r, moonAngle) : flightPoint(h, moonAngle), moonC, toW, pole, ex, ey, next };
   }
 
   /** The lander with key `key`, now: where it is, the world it is nearer, and its orbit's pole; null once landed. */
@@ -1128,7 +1139,7 @@ export class GlobeView {
   } | null {
     const ms = this.host.missions?.();
     const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === key);
-    if (!m) return null;
+    if (!m || m.home) return null; // (no cockpit on the way home yet: its instruments know the flight out)
     const serverNow = Date.now() + ms!.offset;
     const f = missionFlight(m, serverNow);
     if (f.phase === 'landed') return null;
@@ -1307,7 +1318,7 @@ export class GlobeView {
       const inside = this.inCockpit && this.focus.kind === 'lander' && this.focus.key === key;
       const fl = this.landerGeometry(m, serverNow);
       if (!fl) continue;
-      const { h, moonAngle, toW, here, moonC } = fl;
+      const { h, toW, here, moonC } = fl;
       // the path: faint where it has been, brighter ahead
       const circle = (c: { x: number; y: number }, r: number, n: number): { x: number; y: number }[] =>
         Array.from({ length: n + 1 }, (_, i) => ({
@@ -1316,25 +1327,36 @@ export class GlobeView {
         }));
       const out = this.transfer ?? (this.transfer = transferPath());
       const rNow = Math.hypot(here.x, here.y);
-      const flown = h >= FLIGHT_H.loi ? out : h < FLIGHT_H.tli ? [] : out.filter((p) => Math.hypot(p.x, p.y) <= rNow);
-      const ahead = h >= FLIGHT_H.loi ? [] : h < FLIGHT_H.tli ? out : [here, ...out.filter((p) => Math.hypot(p.x, p.y) > rNow)];
-      const FAINT = 'rgba(255,200,120,0.22)',
-        BRIGHT = 'rgba(255,200,120,0.65)';
-      this.dashed(g, dpr, place, circle({ x: 0, y: 0 }, PARKING_ORBIT_KM, 96).map(toW), h < FLIGHT_H.tli ? BRIGHT : FAINT);
-      this.dashed(g, dpr, place, [...flown, ...(flown.length && h < FLIGHT_H.loi ? [here] : [])].map(toW), FAINT);
-      this.dashed(g, dpr, place, ahead.map(toW), BRIGHT);
-      this.dashed(g, dpr, place, circle(moonC, LUNAR_ORBIT_KM, 64).map(toW), h >= FLIGHT_H.loi ? BRIGHT : FAINT);
+      const nearer = out.filter((p) => Math.hypot(p.x, p.y) <= rNow),
+        farther = out.filter((p) => Math.hypot(p.x, p.y) > rNow);
+      // out: the parking orbit, the coast out, the orbit round the Moon, in turn; home (in a cooler colour): the
+      // orbit round the Moon, then the coast back to the Earth, straight in (no parking orbit)
+      const FAINT = m.home ? 'rgba(150,200,255,0.22)' : 'rgba(255,200,120,0.22)',
+        BRIGHT = m.home ? 'rgba(150,200,255,0.7)' : 'rgba(255,200,120,0.65)';
+      const orbiting = h >= FLIGHT_H.loi;
+      if (m.home) {
+        this.dashed(g, dpr, place, (orbiting ? [] : [here, ...farther]).map(toW).reverse(), FAINT);
+        this.dashed(g, dpr, place, (orbiting ? out : [...nearer, here]).map(toW), BRIGHT);
+      } else {
+        const flown = orbiting ? out : h < FLIGHT_H.tli ? [] : nearer;
+        const ahead = orbiting ? [] : h < FLIGHT_H.tli ? out : [here, ...farther];
+        this.dashed(g, dpr, place, circle({ x: 0, y: 0 }, PARKING_ORBIT_KM, 96).map(toW), h < FLIGHT_H.tli ? BRIGHT : FAINT);
+        this.dashed(g, dpr, place, [...flown, ...(flown.length && !orbiting ? [here] : [])].map(toW), FAINT);
+        this.dashed(g, dpr, place, ahead.map(toW), BRIGHT);
+      }
+      this.dashed(g, dpr, place, circle(moonC, LUNAR_ORBIT_KM, 64).map(toW), orbiting ? BRIGHT : FAINT);
       if (inside) continue;
       const at = toW(here);
       const lp = this.place(at);
-      const label = m.cityName;
+      const label = m.home ? `${m.cityName} · home` : m.cityName;
+      const tint = m.home ? '#cfe6ff' : '#ffe2a8';
       if (!lp) {
         // out of sight: an arrow on the screen's edge, pointing the way to it
         const e = this.edge(at);
         if (!e) continue;
         const ex2 = e.x * dpr,
           ey2 = e.y * dpr;
-        g.fillStyle = '#ffe2a8';
+        g.fillStyle = tint;
         g.beginPath();
         g.moveTo(ex2 + Math.cos(e.angle) * 9 * dpr, ey2 + Math.sin(e.angle) * 9 * dpr);
         g.lineTo(ex2 + Math.cos(e.angle + 2.5) * 7 * dpr, ey2 + Math.sin(e.angle + 2.5) * 7 * dpr);
@@ -1346,14 +1368,14 @@ export class GlobeView {
           ly = freeY(key, lx - 4 * dpr, Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr), tw + 8 * dpr, 18 * dpr);
         g.fillStyle = 'rgba(3,4,10,0.7)';
         g.fillRect(lx - 4 * dpr, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
-        g.fillStyle = '#ffe2a8';
+        g.fillStyle = tint;
         g.fillText(label, lx, ly);
         // (the arrow clicks like the lander: its card, and a double-click to follow it)
         this.landerHits.push({ x: e.x, y: e.y, r: 12, key, m, at });
         continue;
       }
       // its heading on the screen, and how much of its length shows (less flying towards or away from us)
-      const ahead3 = toW(flightPoint(h + 0.02, moonAngle + MOON_RAD_PER_MS * ((0.02 * 3_600_000 * (m.landAt - m.launchAt)) / FLIGHT_MS)));
+      const ahead3 = toW(fl.next(0.02));
       const c = this.cam;
       const dv = sub(ahead3, at);
       const v = unitVec([dot(dv, c.right), dot(dv, c.up), dot(dv, c.back)]);
@@ -1375,7 +1397,7 @@ export class GlobeView {
         g.imageSmoothingEnabled = false;
         g.drawImage(img, col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
       } else {
-        g.fillStyle = '#ffe2a8';
+        g.fillStyle = tint;
         g.beginPath();
         g.arc(x, y, 3 * dpr, 0, Math.PI * 2);
         g.fill();
@@ -1386,7 +1408,7 @@ export class GlobeView {
         const off = LANDER_CELL * 0.42 * k * dpr; // (clear of the sprite, whichever way it points)
         const ly = freeY(key, x + off, y, tw + 8 * dpr, 18 * dpr);
         g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
-        g.fillStyle = '#ffe2a8';
+        g.fillStyle = tint;
         g.fillText(label, x + off + 4 * dpr, ly);
       }
       this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, at });
@@ -1545,10 +1567,10 @@ export class GlobeView {
       const m = l.m,
         serverNow = Date.now() + (this.host.missions?.()?.offset ?? 0),
         f = missionFlight(m, serverNow);
-      const end = m.cx === null ? arrivesAt(m) : m.landAt; // (one with no plot yet: to the Moon)
+      const end = m.cx === null && !m.home ? arrivesAt(m) : m.landAt; // (one with no plot yet: to the Moon)
       const pct = Math.max(0, Math.min(100, ((serverNow - m.launchAt) / Math.max(1, end - m.launchAt)) * 100));
       const km = (n: number): string => `${Math.round(n).toLocaleString('en-US')} km`;
-      title(`${m.cityName}’s lander${m.n > 1 ? ` ${m.n}` : ''}`, '#ffe2a8');
+      title(`${m.cityName}’s lander${m.n > 1 ? ` ${m.n}` : ''}${m.home ? ', flying home' : ''}`, m.home ? '#cfe6ff' : '#ffe2a8');
       line(`${PHASE_NAMES[f.phase]} · ${pct < 10 ? pct.toFixed(1) : Math.floor(pct)}% of the way`);
       line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
       const earth = this.sys.get('earth')?.pos,
@@ -1557,7 +1579,11 @@ export class GlobeView {
       if (moon) line(`${km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))} to the Moon`);
       const when = (t: number): string =>
         new Date(t - serverNow + Date.now()).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-      if (awaitingSite(m, serverNow)) {
+      if (m.home) {
+        line(m.crew ? `${m.crew} crew aboard` : 'no one aboard');
+        line(`splashdown in ${fmtDuration(m.landAt - serverNow)}`);
+        line(`at sea ${when(m.landAt)} · mayor ${m.mayor}`, true);
+      } else if (awaitingSite(m, serverNow)) {
         line('circling the Moon till its mayor picks a plot to land on');
         line(`mayor ${m.mayor}`, true);
       } else if (m.cx === null) {

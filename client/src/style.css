@@ -2320,3 +2320,16 @@ body.scenic canvas {
   min-width: 14px;
   text-align: center;
 }
+#launchPanel .mb-flight.home {
+  border-color: rgba(150, 200, 255, 0.35);
+  background: rgba(150, 200, 255, 0.07);
+}
+#launchPanel .mb-flight.home .mb-fill {
+  background: #9cc8ff;
+}
+#moonHud .mb-hud-home {
+  color: #cfe6ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

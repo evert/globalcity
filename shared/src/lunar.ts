@@ -214,13 +214,17 @@ export const FLIGHT_MS = FLIGHT_H.land * H;
 /** Launches fly this many times faster than Apollo 11 (the server's default; MISSION_SPEED can change it). */
 export const MISSION_SPEED = 10;
 
-export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed';
+/** Where a flight is: out to the Moon, or (flightHomeAt) home from it; 'landed' ends both. */
+export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry';
 export const PHASE_NAMES: Record<FlightPhase, string> = {
   'earth-orbit': 'In Earth orbit',
   coast: 'Coasting to the Moon',
   'lunar-orbit': 'In lunar orbit',
   descent: 'Descending',
   landed: 'Landed',
+  ascent: 'Lifting off the Moon',
+  'coast-home': 'Coasting home',
+  entry: 'Re-entering the atmosphere',
 };
 
 const GM_EARTH = 398600.4,
@@ -469,14 +473,53 @@ function heldInOrbit(h: number): number {
   if (h < FLIGHT_H.descent) return h;
   return h - (Math.floor((h - FLIGHT_H.descent) / LUNAR_ORBIT_H) + 1) * LUNAR_ORBIT_H;
 }
-type Flight = Pick<MissionInfo, 'launchAt' | 'landAt'> & { cx?: number | null };
-/** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit). */
+type Flight = Pick<MissionInfo, 'launchAt' | 'landAt'> & { cx?: number | null; home?: boolean };
+/** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit; one flying home:
+ *  hours since its liftoff from the Moon). */
 export const missionHours = (m: Flight, now: number): number => {
-  const h = (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * FLIGHT_MS) / H;
-  return m.cx === null ? heldInOrbit(h) : h;
+  const h = (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * (m.home ? HOME_MS : FLIGHT_MS)) / H;
+  return m.cx === null && !m.home ? heldInOrbit(h) : h;
 };
 /** When (ms epoch, this mission's own clock) it reaches flight hour `h`. */
-export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>, h: number): number => m.launchAt + ((h * H) / FLIGHT_MS) * (m.landAt - m.launchAt);
+export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'> & { home?: boolean }, h: number): number =>
+  m.launchAt + ((h * H) / (m.home ? HOME_MS : FLIGHT_MS)) * (m.landAt - m.launchAt);
+
+// ---- the flight home ----
+// A lander leaving its base flies the flight out backwards, as a trajectory can be flown: off the Moon (the descent
+// run back), two orbits, then the long coast home to where the flight out left its parking orbit; there it plunges
+// straight into the atmosphere (Apollo 11's entry took about 15 minutes) and splashes down at sea.
+/** The plunge from the coast's end to the sea, hours. */
+export const ENTRY_H = 0.25;
+/** Liftoff from the Moon to splashdown, hours at the real pace. */
+export const HOME_H = FLIGHT_H.land - FLIGHT_H.tli + ENTRY_H;
+export const HOME_MS = HOME_H * H;
+/** The hour of the flight out that a flight home is at `r` hours after its liftoff (from the coast's end on, held
+ *  there: the entry). */
+export const homeOutHour = (r: number): number => Math.max(FLIGHT_H.tli, FLIGHT_H.land - r);
+/** Where a lander flying home is `ms` after liftoff from the Moon, at the real pace. */
+export function flightHomeAt(ms: number): FlightState {
+  const r = Math.max(0, ms) / H,
+    coastEnd = FLIGHT_H.land - FLIGHT_H.tli;
+  if (r >= HOME_H) return { phase: 'landed', km: EARTH_KM, kmS: 0, progress: 0 };
+  if (r >= coastEnd) {
+    const f = (r - coastEnd) / ENTRY_H;
+    return { phase: 'entry', km: R0 + (EARTH_KM - R0) * f, kmS: V_TLI * (1 - f) * (1 - f), progress: 0 };
+  }
+  const out = flightAt(homeOutHour(r) * H);
+  const phase: FlightPhase =
+    out.phase === 'coast' ? 'coast-home' : out.phase === 'lunar-orbit' ? 'lunar-orbit' : out.phase === 'earth-orbit' ? 'entry' : 'ascent';
+  return { ...out, phase };
+}
+/** Where a lander flying home is `r` hours after liftoff, in the plane of the flight out (flightPoint: the caller
+ *  mirrors it, so the Moon still goes round its way), with the Moon at `moonAngle` in that plane. */
+export function homePoint(r: number, moonAngle = 0): { x: number; y: number } {
+  const coastEnd = FLIGHT_H.land - FLIGHT_H.tli;
+  if (r < coastEnd) return flightPoint(homeOutHour(r), moonAngle);
+  const p = flightPoint(FLIGHT_H.tli, moonAngle),
+    from = Math.hypot(p.x, p.y),
+    k = (from + (EARTH_KM - from) * Math.min(1, (r - coastEnd) / ENTRY_H)) / from;
+  return { x: p.x * k, y: p.y * k };
+}
 
 /** When a mission reaches the Moon (lunar orbit insertion): from then on its mayor can pick the plot it lands on. */
 export const arrivesAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>): number => missionTimeAt(m, FLIGHT_H.loi);
@@ -495,6 +538,8 @@ export interface MissionInfo {
   crew: number;
   /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
   bare: boolean;
+  /** flying home from the base (cx, cy) with `crew` aboard, to splash down at sea at landAt (flightHomeAt) */
+  home: boolean;
   /** ms epoch; landAt - launchAt is FLIGHT_MS / MISSION_SPEED (the server's) */
   launchAt: number;
   landAt: number;
@@ -503,7 +548,7 @@ export interface MissionInfo {
   cy: number | null;
 }
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
-export const missionFlight = (m: Flight, now: number): FlightState => flightAt(missionHours(m, now) * H);
+export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);
 
 /** A base as everyone sees it (on the Moon's page: its plot and what has landed). */
 export interface MoonBaseInfo {
@@ -565,6 +610,8 @@ export interface MyMoonBase extends MoonBaseInfo {
   stock: Manifest;
   /** landers on their way */
   inFlight: MissionInfo[];
+  /** landers flying home from it */
+  homeward: MissionInfo[];
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

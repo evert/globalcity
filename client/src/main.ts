@@ -50,6 +50,7 @@ const DEMO_LANDERS: MissionInfo[] =
           n: 1,
           crew: 0,
           bare: false,
+          home: false,
           launchAt,
           landAt: launchAt + FLIGHT_MS,
           cx: 10,
@@ -461,7 +462,7 @@ async function boot(): Promise<void> {
     setMissionLaunches((bx, by) => {
       if (!state.missions.length) return [];
       const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
-      return state.missions.filter((m) => m.ownerId === owner).map((m) => m.launchAt - state.serverOffset);
+      return state.missions.filter((m) => m.ownerId === owner && !m.home).map((m) => m.launchAt - state.serverOffset);
     });
     state.on('moon', () => {
       renderer.invalidate();
