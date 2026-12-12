@@ -53,7 +53,7 @@ import {
   ROUNDABOUT_REACH,
   windShare,
 } from '@globalcity/shared';
-import type { ClaimInfo, Flight, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
+import type { ClaimInfo, Flight, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
 import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
@@ -240,6 +240,35 @@ export interface DrawnPresence {
 /** Tools whose hover box skips the build rules (canPlace): the drag tools, the query and the bulldozer. (Not
  *  input.ts LINE_TOOLS, the drags that lock to one axis.) */
 const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire']);
+
+/** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
+ *  square, in the game's own palette. */
+const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed', { fill: string; glyph: string; bits: string[] }> = {
+  // switched off: pause bars on slate
+  off: {
+    fill: '#5a6478',
+    glyph: '#eef1f6',
+    bits: ['.........', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '.........'],
+  },
+  // off for the lunar night (its night setting): a crescent on night blue
+  night: {
+    fill: '#2b3d73',
+    glyph: '#dfe7ff',
+    bits: ['...###...', '.####....', '.###.....', '###......', '###......', '###......', '.###.....', '.####....', '...###...'],
+  },
+  // no crew free to run it: a person, head and shoulders, on amber
+  unstaffed: {
+    fill: '#d99a2b',
+    glyph: '#21170a',
+    bits: ['...###...', '..#####..', '..#####..', '...###...', '.........', '.#######.', '#########', '#########', '#########'],
+  },
+  // shut down for power: the bolt, yellow on red
+  shed: {
+    fill: '#b8322c',
+    glyph: '#ffd84a',
+    bits: ['.....###.', '....###..', '...###...', '..######.', '.######..', '...###...', '..###....', '.###.....', '.##......'],
+  },
+};
 
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
@@ -1241,7 +1270,8 @@ export class Renderer extends Emitter<RendererEvents> {
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
-      const mods = ON_MOON ? new Map(this.state.myMoonBase?.life?.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
+      const life = ON_MOON ? (this.state.myMoonBase?.life ?? null) : null;
+      const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const img = this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
@@ -1267,7 +1297,7 @@ export class Renderer extends Emitter<RendererEvents> {
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
         const mod = mods?.get(`${b.x},${b.y}`);
-        if (mod) this.drawModuleState(g, mod, x0, y0, x1, y1);
+        if (mod) this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1976,42 +2006,76 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.presence.animating(now)) this.invalidateMoving();
   }
 
-  /** A module of my Moon base, over its image: a lander parked on a pad; dimmed with a badge when it isn't running
-   *  (⏸ off, the power bolt when shut down for power, an astronaut when no crew is free to run it). */
-  private drawModuleState(g: CanvasRenderingContext2D, m: MoonModuleInfo, x0: number, y0: number, x1: number, y1: number): void {
+  /** A module of my Moon base, over its image: a lander parked on a pad (one on its way: its shadow). One that isn't
+   *  running is drawn greyed and dark, its own pixels only, with a status chip on its middle: pixel art on
+   *  the tiles' own pixel grid, so it scales with the map (MODULE_CHIPS). A base in standby, with no crew, is all
+   *  greyed and has no chips: the corner box says why. */
+  private drawModuleState(
+    g: CanvasRenderingContext2D,
+    m: MoonModuleInfo,
+    img: HTMLImageElement | null,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    life: MoonLife,
+  ): void {
     const w = x1 - x0,
       h = y1 - y0;
     if (m.id === 'pad' && m.lander) {
-      const img = this.customs.ready('moon_lander');
-      if (img) {
-        g.globalAlpha = m.lander === 'coming' ? 0.35 : 1; // (one on its way: its shadow)
-        g.drawImage(img, x0 + w / 4, y0 + h / 4, w / 2, h / 2);
+      const lander = this.customs.ready('moon_lander');
+      if (lander) {
+        g.globalAlpha = m.lander === 'coming' ? 0.4 : 1;
+        g.drawImage(lander, x0 + w / 4, y0 + h / 4, w / 2, h / 2);
         g.globalAlpha = 1;
       }
       return;
     }
     const def = MODULES[m.id];
     if (m.state === 'running' || !(def.kw || def.staff)) return;
-    g.fillStyle = 'rgba(8, 10, 16, 0.5)';
-    g.fillRect(x0, y0, w, h);
-    const t = this.tilePx() * this.dpr;
-    const cx = x0 + w / 2,
-      cy = y0 + h / 2;
-    if (m.state === 'shed') {
-      drawTile(g, this.sheet, LIGHTNINGBOLT, cx - t / 2, cy - t / 2, t, t);
-      return;
-    }
-    const r = Math.max(6, t * 0.6);
-    g.fillStyle = 'rgba(14, 18, 28, 0.85)';
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fill();
-    g.font = `${Math.round(r * 1.1)}px sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = '#e6e9f0';
-    g.fillText(m.state === 'unstaffed' ? '🧑‍🚀' : '⏸', cx, cy + r * 0.05);
+    if (img) g.drawImage(this.dimmedImage(`moon_${m.id}`, img), x0, y0, w, h);
+    if (life.crew === 0) return;
+    const chip = m.state === 'off' ? (m.on && !life.sunUp ? MODULE_CHIPS.night : MODULE_CHIPS.off) : MODULE_CHIPS[m.state];
+    // one chip pixel per art pixel (a tile is 16 of them), never under 1 screen pixel
+    const u = Math.max(1, Math.round((this.tilePx() * this.dpr) / 16));
+    // on the building's middle, where the game puts the unpowered bolt
+    const n = 11,
+      cx = Math.round(x0 + w / 2 - (n * u) / 2),
+      cy = Math.round(y0 + h / 2 - (n * u) / 2);
+    g.fillStyle = '#0b0f17'; // the outline
+    g.fillRect(cx, cy + u, n * u, (n - 2) * u);
+    g.fillRect(cx + u, cy, (n - 2) * u, n * u);
+    g.fillStyle = chip.fill;
+    g.fillRect(cx + u, cy + u, (n - 2) * u, (n - 2) * u);
+    g.fillStyle = chip.glyph;
+    chip.bits.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(cx + (i + 1) * u, cy + (j + 1) * u, u, u);
+    });
   }
+  /** A module's image greyed and darkened, its transparent pixels kept (cached by kind). */
+  private dimmedImage(kind: string, img: HTMLImageElement): CanvasImageSource {
+    let c = this.dimmedImages.get(kind);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const cg = c.getContext('2d', { willReadFrequently: true })!;
+      cg.drawImage(img, 0, 0);
+      const data = cg.getImageData(0, 0, c.width, c.height);
+      const px = data.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+        // mostly grey, a touch of its colour, at half the light, with the night's blue in the shadows
+        px[i] = lum * 0.42 + px[i] * 0.08 + 6;
+        px[i + 1] = lum * 0.42 + px[i + 1] * 0.08 + 8;
+        px[i + 2] = lum * 0.46 + px[i + 2] * 0.08 + 16;
+      }
+      cg.putImageData(data, 0, 0);
+      this.dimmedImages.set(kind, c);
+    }
+    return c;
+  }
+  private readonly dimmedImages = new Map<string, HTMLCanvasElement>();
 
   // ---------- chunk canvases ----------
   private shouldBolt(v: number, own: boolean): boolean {
