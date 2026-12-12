@@ -125,6 +125,10 @@ function startMoonBases(): void {
     changed: () => nets().forEach((n) => n.moonBasesChanged()),
     changedFor: (id) => nets().forEach((n) => n.moonBaseChangedFor(id)),
     toast: (t) => nets().forEach((n) => n.moonToast(t)),
+    science: (id, amount) => {
+      const p = earth.players.players.get(id);
+      if (p) earth.sim.creditScience(p, amount);
+    },
   };
   for (const n of nets()) n.moonBases = moonBases;
   earth.players.cityEnded = (p, m) => moonBases?.cityEnded(p, m);

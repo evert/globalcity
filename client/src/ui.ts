@@ -83,7 +83,7 @@ import {
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, MAX_LAUNCHES, LAUNCH_COST } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, LAUNCH_COST } from '@globalcity/shared';
 import { fmtDuration, LaunchPanel, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
@@ -3453,15 +3453,15 @@ export class UI {
   private moonStatus(): string {
     const b = this.state.myMoonBase,
       why = this.state.cantLaunch;
-    if (b?.inFlight) {
+    if (b?.inFlight[0]) {
       const now = Date.now() + this.state.serverOffset,
-        m = b.inFlight;
+        m = b.inFlight[0];
       if (awaitingSite(m, now)) return `🌙 Lander ${m.n} in orbit round the Moon: pick its plot on the Moon’s page`;
       return m.cx === null
         ? `🚀 Lander ${m.n} on its way: at the Moon in ${fmtDuration(arrivesAt(m) - now)}`
         : `🚀 Lander ${m.n} on its way: touchdown in ${fmtDuration(m.landAt - now)}`;
     }
-    if (b) return `🌙 Your Moon base: ${b.launches} of ${MAX_LAUNCHES} launches${why ? ` · ${why}` : ' · ready to launch'}`;
+    if (b) return `🌙 Your Moon base: ${b.crew} crew${why ? ` · ${why}` : ' · ready to launch'}`;
     return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
   }
   /** The Moon bases changed: the spaceport's query line follows. */

@@ -8,7 +8,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead. Any other time these messages are silently dropped like any
 // unknown message.
 
 import { settings } from './settings.ts';
@@ -785,6 +785,14 @@ export class Net {
       this.sendRaw(client, { t: 'devWeather', ok: true, weather: this.weather.override });
       return true;
     }
+    if (m.t === 'devMoon') {
+      // {t:'devMoon', hours, fill?}: the Moon's clock jumps ahead (Moon base life tests), with fill every base's
+      // stocks filled to what it holds first; answered {t:'devMoon', ok}
+      if (this.moonBases && m.fill === true) this.moonBases.devFill();
+      if (this.moonBases && isNum(m.hours) && m.hours > 0 && m.hours <= 24 * 400) this.moonBases.devSkip(m.hours * 3_600_000);
+      this.sendRaw(client, { t: 'devMoon', ok: !!this.moonBases });
+      return true;
+    }
     if (!client.player) return false; // the others only after 'hello'
     if (m.t === 'devIgnite') {
       if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H)) {
@@ -1469,7 +1477,7 @@ export class Net {
     const mb = this.moonBases!;
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
     else if (msg.t === 'launch') {
-      const why = mb.launch(p, msg.manifest);
+      const why = mb.launch(p, msg.manifest, msg.crew ?? 0);
       if (why) {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
@@ -1481,6 +1489,12 @@ export class Net {
       // (the touchdown's own toasts say it landed)
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
+    } else if (msg.t === 'moonSwitch' && this.worldId === 'moon') {
+      const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night);
+      if (why) this.toast(client, why, 'info');
+    } else if (msg.t === 'moonSendHome' && this.worldId === 'moon') {
+      const why = mb.sendHome(p, msg.crew);
+      this.toast(client, why ?? `🚀 A lander lifted off for the Earth${msg.crew ? ` with ${msg.crew} crew` : ''}.`, why ? 'error' : 'success');
     } else if (msg.t === 'build' && this.worldId === 'moon') {
       const r = mb.build(p, msg.tool, msg.x, msg.y);
       if (!r.ok) {
@@ -1805,10 +1819,16 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};
       for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
-      return { t: 'launch', manifest: manifest as Manifest };
+      return { t: 'launch', manifest: manifest as Manifest, crew: isInt(m.crew) ? m.crew : 0 };
     }
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
+    case 'moonSwitch':
+      return isInt(m.x) && isInt(m.y)
+        ? { t: 'moonSwitch', x: m.x, y: m.y, ...(typeof m.on === 'boolean' ? { on: m.on } : {}), ...(typeof m.night === 'boolean' ? { night: m.night } : {}) }
+        : null;
+    case 'moonSendHome':
+      return isInt(m.crew) ? { t: 'moonSendHome', crew: m.crew } : null;
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

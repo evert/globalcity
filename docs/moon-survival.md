@@ -132,13 +132,21 @@ The lander module stops being unique: a base can have as many as it has pads, pl
 
 - A launch needs a **free pad** at the base (not counting pads reserved by landers on their way), and the city's
   money ($3M). It reserves the pad until it lands.
-- The **first lander** is the exception: it lands bare on the chosen plot, as today. It should bring a pad.
-- A lander carries **up to 4 crew and 30 t of cargo.**
+- The **first lander** is the exception: it lands bare on the chosen plot, as today. It should bring a pad. No other
+  lander can fly until it has landed.
+- A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food) by the tonne. Crew
+  can only fly if the base's habitats (placed, waiting or on their way) have room for them.
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
   none: a bare landing crashes 1 time in 4 (lander and money lost).
 - **Hops:** a parked lander can fly to any other base on the Moon, to a free pad (or bare, for a rescue). A hop takes
   about an hour (to tune). Proposed: the lander then belongs to the base it landed at, as its lifeboat.
+
+**A stranded crew's base is frozen:** nothing runs and nothing is used while they wait. Every step it checks whether
+the base could run again (a lander brought what ran out, the sun rose on a base out of power); if so, it's back to
+normal. A lander that lands while it can't takes up to 4 crew home at once.
+
+**Science:** a running research lab adds two universities' worth to the world's research pool, credited to its city.
 
 ## Failure
 
@@ -222,8 +230,9 @@ in play.
 
 ## Order of work
 
-1. `lunarlife.ts`: rates and the step function, with tests.
-2. Server: crew, stocks, pads and the event timer; evacuation and loss.
+1. `lunarlife.ts`: rates and the step function, with tests. _(done)_
+2. Server: crew, stocks, pads and the event timer; evacuation and loss. _(done; the city's happiness drop on a loss
+   comes with the news in step 4)_
 3. Client: the base panel and its forecast; switches and staff.
 4. Rescue by other cities, bare landings, hops; news and the milestone.
 5. Web push warnings.

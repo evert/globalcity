@@ -7,7 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { MODULES, type ModuleId } from './lunar.ts';
+import { HABITAT_ROOM, MODULES, type ModuleId } from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -20,10 +20,6 @@ export const CREW_WATER_KG_DAY = 0.5;
 export const CREW_FOOD_KG_DAY = 1.8;
 /** Days of oxygen, water and food each crew member brings along, on top of the lander's cargo. */
 export const CREW_KIT_DAYS = 7;
-/** Crew a habitat houses. */
-export const HABITAT_ROOM = 10;
-/** Seats on a lander. */
-export const LANDER_SEATS = 4;
 
 // ---- the modules' output ----
 /** A solar array in sunlight, kW. */

@@ -328,9 +328,13 @@ export type ClientMsg =
   | { t: 'moonBase' }
   /** launch to the Moon (lunar.ts): `manifest` what the lander carries (the first goes into lunar orbit and waits for its
    *  mayor to pick a plot, 'moonSite'; later ones land at the base) */
-  | { t: 'launch'; manifest: Manifest }
+  | { t: 'launch'; manifest: Manifest; crew?: number }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
+  /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
+  | { t: 'moonSwitch'; x: number; y: number; on?: boolean; night?: boolean }
+  /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS) */
+  | { t: 'moonSendHome'; crew: number }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   | { t: 'ping' };

@@ -7,7 +7,6 @@ import {
   MOON_DIST_KM,
   MOON_R_KM,
   PARKING_ORBIT_KM,
-  BASE_PAYLOAD_MAX,
   FLIGHT_H,
   FLIGHT_MS,
   MODULES,
@@ -38,35 +37,30 @@ describe('the kit', () => {
     expect(moduleOfKind('spaceport')).toBeNull();
   });
 
-  it('the core base takes two landers, the whole kit three', () => {
+  it('the core base takes two landers', () => {
     const core = Object.fromEntries(CORE_MODULES.map((m) => [m, 1]));
     expect(manifestTonnes(core)).toBeGreaterThan(PAYLOAD_PER_LAUNCH);
     expect(manifestTonnes(core)).toBeLessThanOrEqual(2 * PAYLOAD_PER_LAUNCH);
-    const kit = Object.fromEntries(MODULE_IDS.filter((m) => MODULES[m].unique && MODULES[m].packable).map((m) => [m, 1]));
-    expect(manifestTonnes(kit)).toBeLessThan(BASE_PAYLOAD_MAX);
   });
 });
 
 describe('packing a lander', () => {
-  it('takes up to 30 t of packable modules, each one-off module once per base', () => {
-    expect(checkManifest({ habitat: 1, solar: 4 }, [])).toBeNull();
-    expect(checkManifest({}, [])).toMatch(/Pack something/);
-    expect(checkManifest({ control: 2 }, [])).toMatch(/only gets one control centre/);
-    expect(checkManifest({ control: 1 }, [{ control: 1 }])).toMatch(/only gets one control centre/);
-    expect(checkManifest({ habitat: 2, dish: 2 }, [{ habitat: 1 }]), 'most modules: as many as fit').toBeNull();
-    expect(checkManifest({ solar: 21 }, [])).toMatch(/Too heavy: 31.5 t/);
-    expect(checkManifest({ lander: 1 }, [])).toMatch(/can't be packed/);
-    expect(checkManifest({ rocket: 1 }, [])).toMatch(/can't be packed/);
-    expect(checkManifest({ solar: 1.5 }, [])).toMatch(/Bad count/);
-    expect(checkManifest({ solar: -1 }, [])).toMatch(/Bad count/);
-    expect(checkManifest(null, [])).toMatch(/Pack something/);
-  });
-
-  it('a base gets 90 t in all', () => {
-    const full = { solar: 20 }; // 30 t
-    expect(checkManifest(full, [full, full])).toBeNull();
-    expect(checkManifest({ solar: 1 }, [full, full, full])).toMatch(/only get 0 t more/);
-    expect(checkManifest({ habitat: 1 }, [full, full, { solar: 14 }])).toMatch(/only get 9 t more/);
+  it('takes up to 30 t of packable modules and supplies, the control centre once per base', () => {
+    expect(checkManifest({ habitat: 1, solar: 4 }, 0, false)).toBeNull();
+    expect(checkManifest({ habitat: 1, food: 2, water: 3, oxygen: 1 }, 4, false)).toBeNull();
+    expect(checkManifest({}, 0, false)).toMatch(/Pack something/);
+    expect(checkManifest({}, 4, false), 'just the crew').toBeNull();
+    expect(checkManifest({}, 5, false)).toMatch(/seats 4/);
+    expect(checkManifest({ control: 2 }, 0, false)).toMatch(/only gets one control centre/);
+    expect(checkManifest({ control: 1 }, 0, true)).toMatch(/only gets one control centre/);
+    expect(checkManifest({ habitat: 2, dish: 2 }, 0, true), 'most modules: as many as fit').toBeNull();
+    expect(checkManifest({ solar: 21 }, 0, false)).toMatch(/Too heavy: 31.5 t/);
+    expect(checkManifest({ food: 31 }, 0, false)).toMatch(/Too heavy: 31 t/);
+    expect(checkManifest({ lander: 1 }, 0, false)).toMatch(/can't be packed/);
+    expect(checkManifest({ rocket: 1 }, 0, false)).toMatch(/can't be packed/);
+    expect(checkManifest({ solar: 1.5 }, 0, false)).toMatch(/Bad count/);
+    expect(checkManifest({ solar: -1 }, 0, false)).toMatch(/Bad count/);
+    expect(checkManifest(null, 0, false)).toMatch(/Pack something/);
   });
 
   it('adds and takes away', () => {

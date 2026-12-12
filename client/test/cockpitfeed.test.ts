@@ -9,6 +9,7 @@ const lander = (launchAt: number, cx: number | null = 10): MissionInfo => ({
   mayor: 'Tester',
   ownerId: 'o',
   n: 1,
+  crew: 0,
   launchAt,
   landAt: launchAt + FLIGHT_MS,
   cx,

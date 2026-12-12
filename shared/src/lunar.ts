@@ -9,15 +9,17 @@
 // The flight follows Apollo 11's timeline as far as lunar orbit, then circles the Moon twice (Apollo 11 waited about
 // 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster.
+import type { LifeStocks, Resource } from './lunarlife.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
-/** Tonnes a lander carries... */
+/** Tonnes a lander carries (its crew, up to LANDER_SEATS, come on top). Launches are limited by their cost and the
+ *  base's free landing pads: each pad holds one lander (docs/moon-survival.md). */
 export const PAYLOAD_PER_LAUNCH = 30;
-/** ... and a base can ever get, over all its launches. */
-export const BASE_PAYLOAD_MAX = 90;
-/** Launches a base gets (the first and the resupplies). */
-export const MAX_LAUNCHES = 3;
+/** Crew a lander seats, coming and going (a parked lander is the base's lifeboat). */
+export const LANDER_SEATS = 4;
+/** Crew a habitat houses. */
+export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
 export const MOON_TECH = 'spaceflight';
 
@@ -124,6 +126,20 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
   solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Power by lunar day' }),
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
+
+/** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
+export type SupplyId = 'water' | 'oxygen' | 'food';
+export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number }> = {
+  water: { id: 'water', name: 'Water', tonnes: 1 },
+  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 1 },
+  food: { id: 'food', name: 'Food', tonnes: 1 },
+};
+export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
+export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
+/** Anything a lander carries: a module or a tonne of supplies. */
+export type CargoId = ModuleId | SupplyId;
+export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS];
+const cargoTonnes = (id: CargoId): number => (isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -143,13 +159,13 @@ export const MOONBASE_MILESTONE = {
   benefits: ['Unlocks the Moon rock museum: lots within 12 tiles gain land value', 'Commercial demand boost (tourism)', 'One per city', 'Needs power'],
 } as const;
 
-/** How many of each module, packed on a lander or waiting on the Moon. */
-export type Manifest = Partial<Record<ModuleId, number>>;
-export const manifestTonnes = (m: Manifest): number => Math.round(MODULE_IDS.reduce((t, id) => t + (m[id] ?? 0) * MODULES[id].tonnes, 0) * 100) / 100;
-export const manifestCount = (m: Manifest): number => MODULE_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
+/** How many of each module (and tonnes of each supply), packed on a lander or waiting on the Moon. */
+export type Manifest = Partial<Record<CargoId, number>>;
+export const manifestTonnes = (m: Manifest): number => Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), 0) * 100) / 100;
+export const manifestCount = (m: Manifest): number => CARGO_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
-  for (const id of MODULE_IDS) {
+  for (const id of CARGO_IDS) {
     const n = (out[id] ?? 0) + sign * (b[id] ?? 0);
     if (n > 0) out[id] = n;
     else delete out[id];
@@ -157,23 +173,23 @@ export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   return out;
 }
 
-/** Why manifest `m` can't fly after the manifests already `sent` to the base, or null when it can. */
-export function checkManifest(m: unknown, sent: readonly Manifest[]): string | null {
+/** Why manifest `m` with `crew` aboard can't fly to a base that has (or has on its way) a control centre already
+ *  (`hasControl`), or null when it can. */
+export function checkManifest(m: unknown, crew: number, hasControl: boolean): string | null {
   if (!m || typeof m !== 'object') return 'Pack something first';
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (!isModuleId(k) || !MODULES[k].packable) return `${k} can't be packed`;
+    if (!isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 99) return 'Bad count';
   }
+  if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
   const man = m as Manifest;
-  if (manifestCount(man) === 0) return 'Pack something first';
+  if (manifestCount(man) === 0 && crew === 0) return 'Pack something first';
   const tonnes = manifestTonnes(man);
   if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy: ${tonnes} t, a lander takes ${PAYLOAD_PER_LAUNCH} t`;
-  const before = sent.reduce((t, s) => t + manifestTonnes(s), 0);
-  if (before + tonnes > BASE_PAYLOAD_MAX) return `The base can only get ${Math.max(0, BASE_PAYLOAD_MAX - before)} t more`;
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
-    if (man[id]! > 1 || sent.some((s) => (s[id] ?? 0) > 0)) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
+    if (man[id]! > 1 || hasControl) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
   }
   return null;
 }
@@ -464,8 +480,10 @@ export interface MissionInfo {
   cityName: string;
   mayor: string;
   ownerId: string | null;
-  /** 1 for the first launch, 2 and 3 resupplies */
+  /** 1 for the first launch, then counting */
   n: number;
+  /** crew aboard */
+  crew: number;
   /** ms epoch; landAt - launchAt is FLIGHT_MS / MISSION_SPEED (the server's) */
   launchAt: number;
   landAt: number;
@@ -490,13 +508,50 @@ export interface MoonBaseInfo {
   launches: number;
   /** a milestone reached */
   complete: boolean;
+  /** crew living there now (0: standby) */
+  crew: number;
+  /** its crew is waiting for rescue: what ran out, and when they're lost (ms epoch) */
+  stranded: { resource: Resource; until: number } | null;
+  /** crew it has lost, all told (a memorial stands there) */
+  lost: number;
+}
+/** A placed module as its base's panel shows it. */
+export interface MoonModuleInfo {
+  id: ModuleId;
+  /** its top-left tile */
+  x: number;
+  y: number;
+  on: boolean;
+  night: boolean;
+  /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power */
+  state: 'running' | 'off' | 'unstaffed' | 'shed';
+}
+/** Life on a mayor's base (lunarlife.ts), for its panel. */
+export interface MoonLife {
+  crew: number;
+  /** crew the habitats house */
+  room: number;
+  /** landers parked there (each a lifeboat of LANDER_SEATS) */
+  landers: number;
+  pads: number;
+  /** pads with no lander on them or on its way */
+  padsFree: number;
+  stocks: LifeStocks;
+  caps: LifeStocks;
+  sunUp: boolean;
+  sunChange: { sunUp: boolean; at: number };
+  /** as it's set up now, the first thing to run out within a lunar day, and when */
+  runsOut: { resource: Resource; at: number } | null;
+  /** kW */
+  power: { load: number; solar: number; fuelCell: number; split: number; waste: number };
+  modules: MoonModuleInfo[];
 }
 /** A mayor's own base, with what's waiting to be placed (sent to its owner). */
 export interface MyMoonBase extends MoonBaseInfo {
   /** landed, not yet placed */
   stock: Manifest;
-  /** everything sent so far, landed or not */
-  sent: Manifest[];
-  /** a ship on its way: when it lands */
-  inFlight: MissionInfo | null;
+  /** landers on their way */
+  inFlight: MissionInfo[];
+  /** life there, once its first lander has landed */
+  life: MoonLife | null;
 }

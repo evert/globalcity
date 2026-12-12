@@ -159,11 +159,11 @@ export class AppState extends Emitter<StateEvents> {
   moonReached(): boolean {
     const b = this.myMoonBase;
     if (!b) return false;
-    return b.cx !== null || (!!b.inFlight && awaitingSite(b.inFlight, Date.now() + this.serverOffset));
+    return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
   }
   /** My lander is in lunar orbit, waiting for me to pick its plot. */
   moonLanderWaiting(): boolean {
-    const m = this.myMoonBase?.inFlight;
+    const m = this.myMoonBase?.inFlight[0];
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
   setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], now: number): void {

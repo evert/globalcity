@@ -118,6 +118,13 @@ async function devCall(msg: object): Promise<{ ok: boolean; error?: string } & R
   }
 }
 
+/** The Moon's clock jumps `hours` ahead (devMoon): Moon base life, and landers' times; with `fill`, every base's
+ *  stocks are filled to what it can hold first. */
+export async function moonSkip(hours: number, fill = false): Promise<void> {
+  const r = await devCall({ t: 'devMoon', hours, fill });
+  if (!r.ok) throw new Error('devMoon: no Moon bases on this server');
+}
+
 /**
  * Start a test file on a server as good as freshly booted on an empty save (devReset), with these settings
  * (devConfig; anything not given is the server's default). Closes every client of the previous file.

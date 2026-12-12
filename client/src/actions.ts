@@ -66,9 +66,9 @@ export class Actions {
     return this.net.send({ t: 'moonSite', cx, cy });
   }
 
-  /** Launch to the Moon with `manifest`. */
-  launch(manifest: Manifest): boolean {
-    return this.net.send({ t: 'launch', manifest });
+  /** Launch to the Moon with `manifest` and `crew` aboard. */
+  launch(manifest: Manifest, crew = 0): boolean {
+    return this.net.send({ t: 'launch', manifest, crew });
   }
 
   query(x: number, y: number): boolean {

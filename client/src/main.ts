@@ -43,7 +43,7 @@ const DEMO_LANDERS: MissionInfo[] =
         ['Tranquil Bay', 88],
       ].map(([name, h], i) => {
         const launchAt = Date.now() - (h as number) * 3_600_000;
-        return { cityName: name as string, mayor: 'Demo', ownerId: `demo-${i}`, n: 1, launchAt, landAt: launchAt + FLIGHT_MS, cx: 10, cy: 10 };
+        return { cityName: name as string, mayor: 'Demo', ownerId: `demo-${i}`, n: 1, crew: 0, launchAt, landAt: launchAt + FLIGHT_MS, cx: 10, cy: 10 };
       })
     : [];
 
@@ -362,7 +362,7 @@ async function boot(): Promise<void> {
     const lockHint = (): void => {
       if (performance.now() - lockHintAt < 4000) return;
       lockHintAt = performance.now();
-      const m = state.myMoonBase?.inFlight;
+      const m = state.myMoonBase?.inFlight[0];
       ui.toast(
         m
           ? `🚀 The Moon’s surface opens when your lander gets here, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`

@@ -7,12 +7,13 @@ import {
   chunkKey,
   FLIGHT_MS,
   LAUNCH_COST,
-  MAX_LAUNCHES,
   MISSION_SPEED,
   MODULES,
   MODULE_IDS,
+  LANDER_SEATS,
+  SUPPLIES,
+  SUPPLY_IDS,
   PAYLOAD_PER_LAUNCH,
-  BASE_PAYLOAD_MAX,
   PHASE_NAMES,
   checkManifest,
   manifestTonnes,
@@ -21,6 +22,7 @@ import {
   moduleOfKind,
   TOOLS,
   type Manifest,
+  type CargoId,
   type ModuleId,
   type ToolId,
 } from '@globalcity/shared';
@@ -65,6 +67,7 @@ export class LaunchPanel {
   private readonly body: HTMLElement;
   /** the cargo of the next lander */
   private pack: Manifest = {};
+  private crew = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -103,10 +106,9 @@ export class LaunchPanel {
     const parts: HTMLElement[] = [];
     if (b === undefined) parts.push(el('p', { class: 'muted', text: 'Asking mission control…' }));
     else {
-      if (b?.inFlight) parts.push(this.flight());
+      if (b?.inFlight[0]) parts.push(this.flight());
       parts.push(this.site());
-      if (!b || b.launches < MAX_LAUNCHES) parts.push(...this.cargo());
-      else parts.push(el('p', { class: 'muted', text: `Your base has had all of its ${MAX_LAUNCHES} launches.` }));
+      parts.push(...this.cargo());
     }
     parts.push(el('div', { class: 'mb-row' }, worldLink(el('a', { class: 'btn' }, '🌙 See the Moon'), 'moon')));
     this.body.replaceChildren(...parts);
@@ -114,7 +116,7 @@ export class LaunchPanel {
 
   /** The lander on its way. */
   private flight(): HTMLElement {
-    const m = this.state.myMoonBase!.inFlight!;
+    const m = this.state.myMoonBase!.inFlight[0];
     const f = missionFlight(m, this.now());
     const pct = Math.max(0, Math.min(100, ((this.now() - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * 100));
     return el(
@@ -137,7 +139,7 @@ export class LaunchPanel {
   private site(): HTMLElement {
     const b = this.state.myMoonBase;
     if (b && b.cx !== null)
-      return el('p', { class: 'muted', text: `Your Moon base: plot ${b.cx},${b.cy} · launch ${Math.min(b.launches + 1, MAX_LAUNCHES)} of ${MAX_LAUNCHES}` });
+      return el('p', { class: 'muted', text: `Your Moon base: plot ${b.cx},${b.cy} · ${b.crew} crew · ${b.life?.padsFree ?? 0} free landing pad(s)` });
     if (b) return el('p', { class: 'muted', text: 'Once it reaches the Moon, you pick the plot it lands on.' });
     return el('p', { class: 'muted', text: 'Landing site: you pick it once the lander reaches the Moon and is circling it.' });
   }
@@ -145,14 +147,54 @@ export class LaunchPanel {
   /** The cargo to pack, and the Launch button. */
   private cargo(): HTMLElement[] {
     const b = this.state.myMoonBase ?? null;
-    const sent = b?.sent ?? [];
-    const sentT = sent.reduce((t, m) => t + manifestTonnes(m), 0);
-    const room = Math.max(0, Math.min(PAYLOAD_PER_LAUNCH, BASE_PAYLOAD_MAX - sentT)); // (a base sent more before landers carried less: none)
-    const out: HTMLElement[] = [el('h3', { text: 'Cargo' })];
+    const room = PAYLOAD_PER_LAUNCH;
+    // (one on its way isn't known here: the server refuses a second)
+    const hasControl = !!b && ((b.stock.control ?? 0) > 0 || !!b.life?.modules.some((x) => x.id === 'control'));
+    const out: HTMLElement[] = [el('h3', { text: 'Crew' })];
+    {
+      const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One crew member less' }, '−');
+      const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One crew member more' }, '+');
+      minus.disabled = this.crew <= 0;
+      plus.disabled = this.crew >= LANDER_SEATS;
+      minus.onclick = () => ((this.crew -= 1), this.render());
+      plus.onclick = () => ((this.crew += 1), this.render());
+      out.push(
+        el(
+          'div',
+          { class: 'mb-pack', title: `A lander seats ${LANDER_SEATS}` },
+          el('span', { class: 'mb-name', text: 'Crew' }),
+          minus,
+          el('span', { class: 'mb-n', text: String(this.crew) }),
+          plus,
+        ),
+      );
+    }
+    out.push(el('h3', { text: 'Cargo' }));
+    for (const id of SUPPLY_IDS) {
+      const sup = SUPPLIES[id];
+      const n = this.pack[id] ?? 0;
+      const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': `A tonne of ${sup.name.toLowerCase()} less` }, '−');
+      const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': `A tonne of ${sup.name.toLowerCase()} more` }, '+');
+      minus.disabled = n <= 0;
+      plus.disabled = manifestTonnes(this.pack) + sup.tonnes > room + 1e-9;
+      minus.onclick = () => this.setPack(id, n - 1);
+      plus.onclick = () => this.setPack(id, n + 1);
+      out.push(
+        el(
+          'div',
+          { class: 'mb-pack' },
+          el('span', { class: 'mb-name', text: sup.name }),
+          el('span', { class: 'muted', text: tonnes(sup.tonnes) }),
+          minus,
+          el('span', { class: 'mb-n', text: String(n) }),
+          plus,
+        ),
+      );
+    }
     for (const id of MODULE_IDS) {
       const m = MODULES[id];
       if (!m.packable) continue;
-      const already = m.unique && sent.some((s) => (s[id] ?? 0) > 0);
+      const already = m.unique && hasControl;
       const n = this.pack[id] ?? 0;
       const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': `One ${m.name.toLowerCase()} less` }, '−');
       const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': `One ${m.name.toLowerCase()} more` }, '+');
@@ -175,22 +217,25 @@ export class LaunchPanel {
     const t = manifestTonnes(this.pack);
     out.push(
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${((t / PAYLOAD_PER_LAUNCH) * 100).toFixed(1)}%` })),
-      el('div', { class: 'muted', text: `${tonnes(t)} of ${tonnes(room)}${room < PAYLOAD_PER_LAUNCH ? ' (the base is nearly full)' : ''}` }),
+      el('div', { class: 'muted', text: `${tonnes(t)} of ${tonnes(room)}` }),
     );
     const why = this.state.cantLaunch;
     if (why) out.push(el('p', { class: 'mb-why', text: why }));
-    const bad = checkManifest(this.pack, sent);
+    const bad = checkManifest(this.pack, this.crew, hasControl);
     const go = el('button', { class: 'btn primary', type: 'button' }, `🚀 Launch — ${money(LAUNCH_COST)}`);
     go.disabled = !!why || !!bad;
     go.title = why ?? bad ?? `The lander touches down ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff`;
     go.onclick = () => {
-      if (this.actions.launch(this.pack)) this.pack = {};
+      if (this.actions.launch(this.pack, this.crew)) {
+        this.pack = {};
+        this.crew = 0;
+      }
     };
     out.push(el('div', { class: 'mb-row' }, go));
     return out;
   }
 
-  private setPack(id: ModuleId, n: number): void {
+  private setPack(id: CargoId, n: number): void {
     const next = { ...this.pack };
     if (n > 0) next[id] = n;
     else delete next[id];
