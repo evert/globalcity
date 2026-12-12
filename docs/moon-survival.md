@@ -1,0 +1,201 @@
+# Moon survival
+
+Status: design, not built.
+
+## Goal
+
+Today a Moon base is a monument you build by hand: modules land, the mayor places them, and nothing happens after
+that (the Moon's world runs in outpost mode, with no simulation). This turns the base into a resource management
+survival game:
+
+- **A crew lives there.** It breathes, drinks and eats, and staffs the modules that keep it alive.
+- **The real lunar night is the threat.** Fourteen and three-quarter days of dark, on the real clock. Solar power stops
+  and the base lives on what it stored during the day.
+- **Earth is the lifeline.** The home city pays for landers that bring crew and cargo; landers parked on the base's
+  pads are its lifeboats.
+- **Failure is real but fair.** When something runs out, the crew evacuates if there are seats. If there aren't, it
+  has 48 hours for a rescue, from anyone. After that the crew is lost.
+
+## Decided
+
+Decided Dec 11 2026.
+
+1. **Real time.** The Moon's day and night follow the real sun (`sun.ts`: `lunarSurface`): about 354 h of light, then
+   354 h of dark, at the base's own longitude. Flights keep their 10x speed (8 h launch to touchdown).
+2. **Power is solar plus fuel cells only** (below). No batteries; the reactor comes later, without meltdowns.
+3. **Resupply is limited by cost and landing pads.** No cap on launches or tonnes (`MAX_LAUNCHES`,
+   `BASE_PAYLOAD_MAX` go). Each pad holds one lander; a launch reserves a free pad, so a base can have one lander on
+   the way per free pad.
+4. **Landers stay on their pads** and are the base's lifeboats. A parked lander blocks its pad until it flies home.
+5. **The first lander lands bare,** on the plot its mayor picks, with no pad under it. Resupply needs a pad flown in
+   (the first lander should bring one).
+6. **A lander seats 4 crew.** Seats don't take from its 30 t of cargo.
+7. **A habitat houses up to 10 crew.**
+8. **Some modules need staff** to run (below); solar arrays, pads and the like run unattended.
+9. **When a resource runs out, the crew evacuates** on the parked landers. If there are fewer seats than crew, the
+   landers leave full and the rest wait.
+10. **The ones left wait 48 hours** on emergency reserves. A rescue lander landing in time saves them; if none does,
+    they're lost.
+11. **Anyone can rescue:** any city with a spaceport can launch a lander to another city's base.
+12. **A lost crew leaves the base in standby.** A memorial plaque goes up and the city takes a hit (news, a short
+    happiness drop), but the modules stay and a new crew can be flown in.
+13. **An abandoned city's crew comes home** automatically, with no lander needed, and the base becomes a monument as
+    today. No one is lost because a player quit.
+14. **Ice everywhere, nights everywhere.** Every plot has ice to mine and the same day/night cycle (by longitude):
+    the landing site doesn't change the rules.
+15. **The payoff is science:** a staffed research lab adds to the world's research pool, and to its city's science.
+    Exports and tourism come later.
+16. **The Moon is reset** when this goes live: all bases and landers are cleared. Earned Moon base milestones and
+    built Moon rock museums stay.
+
+## Resources
+
+Four stocks per base, worked out from rates between events (below), so a base costs almost nothing to simulate.
+
+| Resource | Made by                                    | Used by                                     |
+| -------- | ------------------------------------------ | ------------------------------------------- |
+| Power    | solar arrays (day), fuel cell plant (night) | every module that is on                     |
+| Water    | ice mine; fuel cells give it back at night  | crew; the fuel cell plant splits it by day  |
+| Oxygen   | the fuel cell plant's splitting, by day     | crew; the fuel cells at night               |
+| Food     | hydroponics bays; crates from Earth         | crew                                        |
+
+Power isn't stored on its own: what the base makes and uses has to balance each moment, and the fuel cell plant's
+tanks are the only store. A base short of power runs out of power: that counts as running out (life support stops).
+
+**Water, oxygen and food can also be flown in** as cargo, by the tonne. Food is light (a tonne feeds a crew of 10 for
+about 55 days); water is heavy for what it does, so a base that mines its own is far better off.
+
+### Night: the fuel cell plant
+
+- **By day,** spare solar power splits water into hydrogen and oxygen, which go into the plant's tanks.
+- **At night,** the fuel cells combine them back into power and water.
+- Each round trip loses some water; the ice mine makes it up.
+- **The crew breathes from the same tanks.** Every kilogram of oxygen breathed is power the night won't get. Over a
+  night a crew of 10 breathes about a tenth of the tanks' oxygen: noticeable, not crushing.
+
+Physics, for the numbers: a kilogram of water split and recombined gives back about 2 kWh, and takes about 5.5 kWh of
+solar power to split. So the round trip keeps about 37%, and every kilowatt the base draws at night needs about
+2.7 kW of extra solar by day. That is the game's main tension: **the night's load decides how big the base must be by
+day.** Modules can be switched off for the night (below), and choosing what stays on is most of the play.
+
+### Crew
+
+Real figures (NASA's life support baseline), per person per day: 0.84 kg of oxygen, about 3.5 kg of water of which a
+recycler gets back most, about 1.8 kg of food. First proposals for the game:
+
+| Per crew member, per day | Amount                     |
+| ------------------------ | -------------------------- |
+| Oxygen                   | 0.84 kg                    |
+| Water (after recycling)  | 0.5 kg                     |
+| Food                     | 1.8 kg (packed, from Earth) |
+
+## Modules
+
+The existing modules, with what they do now. Power and output are first proposals, to tune.
+
+| Module          | Footprint | Tonnes | Staff | Power  | What it does                                                            |
+| --------------- | --------- | -----: | ----: | -----: | ----------------------------------------------------------------------- |
+| Lander          | 2×2       |      — |     — |      0 | Lifeboat: 4 seats. On a pad, or bare (the first)                        |
+| Habitat         | 3×3       |     10 |     0 | 5 kW   | Houses up to 10 crew. Heating at night is most of its load              |
+| Control centre  | 3×3       |      8 |     1 | 2 kW   | One per base. Without it staffed, no launches can be guided in to a pad  |
+| Research lab    | 3×3       |      8 |   1–2 | 3 kW   | Science for the world's research pool and its city                      |
+| Hydroponics bay | 4×2       |      6 |     1 | 6 kW   | Food for 4 crew. Grow lights: dark at night unless left on              |
+| Ice mine        | 3×3       |      7 |     1 | 5 kW   | About 100 kg of water a day                                             |
+| Fuel cell plant | (to ask)  |  (6)   |     1 | —      | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
+| Radio dish      | 3×3       |      5 |     0 | 1 kW   | (as today; a later use: calls home lift the crew)                       |
+| Rover garage    | 3×2       |      4 |     0 | 1 kW   | (as today)                                                              |
+| Landing pad     | 4×4       |      3 |     0 |      0 | Holds one lander                                                        |
+| Solar array     | 2×2       |    1.5 |     0 | +10 kW | By day only                                                             |
+
+A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a control centre, with the
+rest switched off. It needs about 1,250 kg of water to fill, about 12 days of one ice mine.
+
+Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
+mine by day and shut them down at dusk.
+
+The lander module stops being unique: a base can have as many as it has pads, plus the first.
+
+## Landers and pads
+
+- A launch needs a **free pad** at the base (not counting pads reserved by landers on their way), and the city's
+  money ($3M). It reserves the pad until it lands.
+- The **first lander** is the exception: it lands bare on the chosen plot, as today. It should bring a pad.
+- A lander carries **up to 4 crew and 30 t of cargo.**
+- A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
+- **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
+  none (open question below).
+
+## Failure
+
+Checked every time a stock reaches zero:
+
+1. **Evacuate.** Every parked lander takes off with up to 4 crew. The flight home takes 8 h; the crew is safe.
+2. If crew remain, the base goes into **emergency.** Life support runs on reserves for 48 hours. The base's mayor is
+   warned, and the base shows as stranded to every player (on the Moon page and in the news), so others can help.
+3. A lander that lands in those 48 h takes up to 4 crew home at once. If it brings what ran out, the base goes back to
+   normal instead.
+4. When the 48 hours are up, the crew left is **lost.** Memorial plaque, news, a short happiness drop in the home city.
+   The base goes into standby.
+
+A base in **standby** has no crew: nothing runs, nothing is used, nothing can be lost. Flying in a crew starts it.
+
+**Warnings** come before it gets that far: when a stock is set to run out within 48 h (the base's forecast, below),
+and when it does.
+
+## The base's forecast
+
+Most players look in rarely, so the base's panel should answer one question at a glance: **will it make it?**
+
+- Each stock, with its rate and how long it lasts.
+- When night falls (or day breaks), and whether the fuel cell tanks will hold out until sunrise at tonight's load.
+- Crew and seats: crew / habitat room, parked landers × 4 seats, landers on their way.
+
+## Simulation
+
+All rates are piecewise constant: they change only at events (sunrise, sunset, a module switched or placed, a lander
+landing or leaving, crew arriving, a stock reaching zero or full). So the server keeps each base's stocks as of its
+last event and works out the rest from the clock. A base costs nothing between events and stays the same size however
+long the server runs.
+
+- The server finds each base's next event (a stock running out or filling, sunrise, sunset, the end of an emergency)
+  and checks on a timer, once a minute or so.
+- Sunrise and sunset come from `lunarSurface` at the base's longitude (the same at every latitude, decision 14).
+- Everything is kept in `moonbases.json` with the bases, as today.
+
+## Open questions
+
+- **Footprint of the fuel cell plant** (before drawing it).
+- **Rescue with no free pad:** may a rescue lander land bare, beside the base? (Proposed: yes, rescue only.)
+- **The rockets doc's "one launch in flight per city":** does it stay for satellites, with Moon landers limited by
+  pads only?
+- **Landers in flight at the reset:** refund their launch cost? (Proposed: yes.)
+- **What crew costs:** free to fly up, or a wage, or taken from the city's population?
+- **Warnings outside the game:** in-game news only, or an opt-in email (as the world reset sign-ups)?
+- **The milestone:** keep the same core modules, or ask for a crew that has lived through a night?
+- **Moving parked landers between bases** (a neighbour lending a lifeboat).
+
+## Later
+
+- A small reactor (NASA's Fission Surface Power is about 40 kW for about 6 t): steady power day and night, heavy, and
+  behind research. No meltdowns.
+- Regolith building: modules built on the Moon instead of flown.
+- Exports (samples, helium-3) and tourism.
+- Landing sites that matter (polar ice, sunlit rims), if ice everywhere turns out too easy.
+
+## The code
+
+- `shared/src/lunar.ts`: module table gets staff, power, night setting; the fuel cell plant; lander no longer unique;
+  launch caps go; crew and seat constants.
+- `shared/src/lunarlife.ts` (new): the rates and the pure step function (stocks at a time, next event), with tests.
+- `server/src/moonbases.ts`: crew, stocks, switches and staffing on `BaseRec`; pads reserved by missions; the event
+  timer; evacuation, emergency, rescue, loss; abandoned cities' crews come home; the reset.
+- `client/src/moonui.ts`: the base panel (stocks, forecast, switches, staff), packing crew and cargo, stranded bases.
+
+## Order of work
+
+1. `lunarlife.ts`: rates and the step function, with tests.
+2. Server: crew, stocks, pads and the event timer; evacuation and loss.
+3. Client: the base panel and its forecast; switches and staff.
+4. Rescue by other cities; warnings and news.
+5. The fuel cell plant's art.
+6. The Moon reset, then deploy.
