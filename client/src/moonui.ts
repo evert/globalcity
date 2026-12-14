@@ -1133,7 +1133,7 @@ export class ModulePanel {
       return [
         sect('Tanks', 'the whole base’s'),
         ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`),
-        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}, breathed by the crew too`),
+        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`),
         ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`),
       ];
     }
