@@ -2928,3 +2928,12 @@ body.scenic canvas {
     height: 32px;
   }
 }
+/* a fuel cell plant's mode: three ways, one picked */
+#modulePanel .mb-modes {
+  margin-top: 8px;
+}
+#modulePanel .mb-modes .mb-toggle {
+  min-width: 0;
+  padding: 8px 6px;
+  white-space: nowrap;
+}

@@ -54,6 +54,7 @@ import {
   type CargoId,
   type MoonLife,
   type MoonModuleInfo,
+  type FuelCellMode,
   type Resource,
   type ModuleId,
   type ToolId,
@@ -697,8 +698,8 @@ export class BasePanel {
     // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
     const dark = life.modules.filter((m) => m.state === 'dark');
     if (dark.length) {
-      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the first of them' }, 'Go there ›');
-      go.onclick = () => this.goTo(dark[0].x, dark[0].y);
+      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the first of them and open it' }, 'Go there ›');
+      go.onclick = () => this.openModule(dark[0]);
       parts.push(
         el(
           'div',
@@ -976,14 +977,43 @@ export class ModulePanel {
       this.body.replaceChildren(...this.notMine(at.id, at.whose));
       return;
     }
+    if (m.id === 'fuelcell') this.fillMode(m);
     this.body.replaceChildren(
       ...this.status(m, life),
-      // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, goes in this slot, under its state)
+      // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, under its state)
       ...(m.id === 'fuelcell' ? [this.modeSlot] : []),
       ...this.workers(m, life),
       ...this.power(m, life),
       ...this.stores(m, life),
       ...this.flyHome(m, life),
+    );
+  }
+
+  /** A fuel cell plant's mode picker: Auto follows the day and night, or one way only. */
+  private fillMode(m: MoonModuleInfo): void {
+    const mode = m.mode ?? 'auto';
+    const btn = (v: FuelCellMode, label: string, title: string): HTMLElement => {
+      const b = el('button', { class: `btn mb-toggle${v === mode ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(v === mode), title }, label);
+      b.onclick = () => v !== mode && this.actions.moonSwitch(m.x, m.y, { mode: v });
+      return b;
+    };
+    this.modeSlot.replaceChildren(
+      el(
+        'div',
+        { class: 'mb-switches mb-modes', role: 'group', 'aria-label': 'Mode' },
+        btn('auto', '◐ Auto', 'Stores spare sun as hydrogen, and makes power when the base runs short: by day and by night'),
+        btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
+        btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
+      ),
+      el('p', {
+        class: 'muted small',
+        text:
+          mode === 'auto'
+            ? 'Follows the day and night: stores spare sunlight, gives power when the base runs short'
+            : mode === 'hydrogen'
+              ? 'Only fills the tanks: it gives no power, even at night'
+              : 'Only gives power from the tanks: spare sunlight goes to waste',
+      }),
     );
   }
 
