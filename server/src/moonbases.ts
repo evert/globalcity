@@ -374,7 +374,7 @@ export class MoonBases {
     const why = this.cantFly(p);
     if (why) return why;
     const b = this.baseOf(p.id);
-    if (!b && this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
+    if (this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
     if (b && this.freePads(b).length === 0 && b.missions.some((m) => m.bare)) return 'With no free pad, only one lander at a time can land beside your base';
     if (p.funds < LAUNCH_COST) return `A launch costs $${LAUNCH_COST.toLocaleString('en-US')}`;

@@ -178,9 +178,9 @@ export class LaunchPanel {
     const id = this.state.me?.id;
     return id ? this.state.flights.filter((f) => f.ownerId === id) : [];
   }
-  /** My city can send landers to the Moon: its Moon landing is done (or it has a base from before the missions). */
+  /** My city can send landers to the Moon: its Moon landing is done. */
   private landerOpen(): boolean {
-    return this.done('landing') || !!this.state.myMoonBase;
+    return this.done('landing');
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);

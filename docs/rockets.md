@@ -97,7 +97,7 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, steps each flight
   through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
   `launches.json`.
-- `server/src/moonbases.ts`: a city without a base needs its Moon landing done to launch a lander.
+- `server/src/moonbases.ts`: a city needs its Moon landing done to launch a lander (bases from before the missions go with the Moon reset).
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).
