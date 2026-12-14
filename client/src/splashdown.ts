@@ -1,7 +1,7 @@
 // Capsules at sea on the flat map (shared/src/splash.ts): after a splashdown the capsule floats where it came down,
-// bobbing on the waves, its parachutes spread on the water beside it and the green dye marker spreading round it,
-// while a recovery ship comes over to pick it up. Pixel art in the game's oblique view (an upright thing leans up and
-// to the right), drawn in whole art pixels at the map's scale.
+// upright as a real one floats (its heat shield down in the water, its cone up), bobbing in a ring of foam with
+// ripples spreading round it and its recovery light blinking on top, while a recovery ship comes over to pick it up.
+// Seen from a little above, as the ships and planes on the map are, in whole art pixels at the map's scale.
 import { FLOAT_MS, floating, type SplashInfo } from '@globalcity/shared';
 
 /** The ship sets out from this far (tiles) and is beside the capsule by this share of its time afloat. */
@@ -26,59 +26,36 @@ export class SplashLayer {
   }
 }
 
-/** A cheap hash of two integers, 0..1 (the dye's ragged edge). */
-const noise = (a: number, b: number): number => {
-  let h = (a * 374761393 + b * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
 const OUT = '#1f1f1f',
   WHITE = '#ececec',
   GREY = '#a8a8a8',
   DARK = '#6b6b6b',
-  WINDOW = '#4f8bd6',
-  SHIELD = '#7b4b23',
-  ORANGE = '#ff7f00',
-  FOAM = '#d8ecff';
+  WINDOW = '#2f4fa8',
+  FOAM = '#d8ecff',
+  BEACON = '#ffffff',
+  RIPPLE = '#9ad0ff';
 
-/** The three parachutes spread on the water, fanned out from their lines: orange and white panels, flat on the sea
- *  (top-down, as the ground is). */
-const CHUTE = [
-  '...kkkk.......',
-  '..kowowk......',
-  '.kowowowk.....',
-  '.kwowowowkkk..',
-  '..kowowokowok.',
-  '.kkkkkkkowowok',
-  'kowowokkwowowk',
-  'kwowowowkowok.',
-  '.kowowowkkkk..',
-  '..kowowok.....',
-  '...kkkkk......',
-];
-
-/** The capsule standing in the water, as everything upright leans in the oblique view (its top up and to the right),
- *  lit from the left: its heat shield's rim at the waterline, a window, and on its top the three balloons that keep
- *  it upright. Its waterline's middle is at CAPSULE_AT. */
+/** The capsule floating upright, lit from the left: the docking ring round its blunt top, a window, its cone widening
+ *  down to the waterline, where the round of its base curves towards us. Its waterline's middle is at CAPSULE_AT. */
 const CAPSULE = [
-  '.........kk.k.',
-  '........kwwkwk',
-  '.......kkkkkk.',
-  '......kwwwgk..',
-  '.....kwwwwggk.',
-  '....kwwwwwggk.',
-  '...kwwwwwwggk.',
-  '..kwwbwwwwggk.',
-  '.kwwwwwwwgggk.',
-  'kwwwwwwwwggdk.',
-  'kwwwwwwwggddk.',
-  '.kwwwwgggddk..',
-  '.khhhhhhhhhk..',
-  '..kkkkkkkkk...',
+  '......kkkkk......',
+  '.....kwwwwgk.....',
+  '.....kdddddk.....',
+  '....kwwwwwggk....',
+  '....kwkbwwggk....',
+  '...kwwwwwwwggk...',
+  '...kwwwwwwwggk...',
+  '..kwwwwwwwwwgdk..',
+  '..kwwwwwwwwggdk..',
+  '.kwwwwwwwwwwggdk.',
+  '.kkwwwwwwwwwgdkk.',
+  '...kkwwwwwgdkk...',
+  '.....kkkkkkk.....',
 ];
-const CAPSULE_AT = { x: 6, y: 12 };
-const CAPSULE_COLOURS: Record<string, string> = { k: OUT, w: WHITE, g: GREY, d: DARK, b: WINDOW, h: SHIELD };
+/** The foam where the water laps round its base, over the capsule's foot as it bobs down. */
+const SPLASH = ['.ff...........ff.', 'lffff.......ffffl', '.llfffffffffffll.'];
+const CAPSULE_AT = { x: 8, y: 11 };
+const COLOURS: Record<string, string> = { k: OUT, w: WHITE, g: GREY, d: DARK, b: WINDOW, f: FOAM, l: RIPPLE };
 
 /**
  * Capsule `s` floating at (x, y) (device px: the middle of its tile), `art` device px to an art pixel (a tile is 16),
@@ -98,28 +75,25 @@ export function drawSplashdown(
     g.fillRect(Math.round(x + ax * px), Math.round(y + ay * px), px, px);
   };
   const k = age / FLOAT_MS;
-  // the dye marker: fluorescent green, spreading over the first minutes, fading at the end
-  const r = 5 + 11 * Math.min(1, k * 3);
-  g.globalAlpha = 0.45 * Math.min(1, (1 - k) * 6);
-  for (let ay = -Math.ceil(r); ay <= Math.ceil(r); ay++)
-    for (let ax = -Math.ceil(r); ax <= Math.ceil(r); ax++) {
-      const d = Math.hypot(ax + 2, ay - 1) / r;
-      if (d < 0.75 + 0.3 * noise(ax, ay)) dot(ax + 2, ay - 1, '#4fe04f');
+  // ripples spreading from it over the swell, dotted, as a ship's wake
+  for (let n = 0; n < 2; n++) {
+    const p = ((age / 2400 + n / 2) % 1) * 6;
+    const rx = 10 + p,
+      ry = rx * 0.45;
+    for (let a = 0; a < 28; a++) {
+      if ((a + n) % 3 === 0 || (p > 4 && a % 2 === 0)) continue; // (breaking up as they spread)
+      const t = (a / 28) * 2 * Math.PI;
+      dot(Math.round(Math.cos(t) * rx), Math.round(Math.sin(t) * ry), RIPPLE);
     }
-  g.globalAlpha = 1;
-  // the parachutes on the water, down to the left, their lines to the capsule
-  const cx = -20,
-    cy = 0;
-  CHUTE.forEach((row, j) => [...row].forEach((ch, i) => ch !== '.' && dot(cx + i, cy + j, ch === 'k' ? OUT : ch === 'o' ? ORANGE : WHITE)));
-  for (let i = 1; i < 6; i++) dot(cx + 13 + i, cy + 5 - Math.round(i * 0.5), OUT);
-  // the foam ring at the waterline, the capsule bobbing in it
-  const bob = Math.round(Math.sin(age / 700) * 0.6);
-  for (let a = 0; a < 16; a++) {
-    if ((a + Math.floor(age / 500)) % 3 === 0) continue;
-    const t = (a / 16) * 2 * Math.PI;
-    dot(Math.round(Math.cos(t) * 5.5), Math.round(Math.sin(t) * 5.5), FOAM);
   }
-  CAPSULE.forEach((row, j) => [...row].forEach((ch, i) => ch !== '.' && dot(i - CAPSULE_AT.x, j - CAPSULE_AT.y + bob, CAPSULE_COLOURS[ch])));
+  // the capsule, bobbing down a pixel now and then, the foam lapping over its foot
+  const bob = Math.sin(age / 700) > 0.6 ? 1 : 0;
+  const pic = (rows: readonly string[], dy: number): void =>
+    rows.forEach((row, j) => [...row].forEach((ch, i) => ch !== '.' && dot(i - CAPSULE_AT.x, j + dy, COLOURS[ch])));
+  pic(CAPSULE, bob - CAPSULE_AT.y);
+  pic(SPLASH, 0);
+  // the recovery light on its top, flashing
+  if (age % 1500 < 250) dot(0, bob - CAPSULE_AT.y - 1, BEACON);
   // the recovery ship, steaming over from the open sea and stopping alongside
   const s = Math.min(1, k / SHIP_THERE),
     e = 1 - (1 - s) * (1 - s);

@@ -46,10 +46,11 @@ export const CHUTES: Pixels = {
   palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, h: SHIELD, b: WINDOW },
 };
 
-/** The capsule at sea: upright in the water, its parachutes spread on the waves, the green dye round it. */
+/** The capsule at sea: upright in the water as it floats (its heat shield down, its cone up), lit from the left, with
+ *  its docking ring and a window, in a ring of foam. */
 export const AT_SEA: Pixels = {
-  rows: ['...ddd.....', '.ddkkkdd...', 'ddkwwwkdoo.', 'dkbwwggkoow', '~~~~~~~~ow~', '.~~ddd~~...'],
-  palette: { k: OUT, w: WHITE, g: GREY, b: WINDOW, o: ORANGE, d: '#5ce05c', '~': '#9ad0ff' },
+  rows: ['...kkk...', '..kwwgk..', '..kdddk..', '.kwbwggk.', '.kwwwgdk.', 'kwwwwwgdk', '~kkkkkkk~', '.~~~~~~~.'],
+  palette: { k: OUT, w: WHITE, g: GREY, d: DARK, b: PANEL, '~': '#9ad0ff' },
 };
 
 /** The probe: a ball with four aerials, as Sputnik. */
