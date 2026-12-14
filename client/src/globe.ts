@@ -1503,6 +1503,8 @@ export class GlobeView {
     const flights = ms.flights ?? [];
     const serverNow = Date.now() + ms.offset;
     this.orbiterHits = [];
+    // (what is in orbit, like the rest of space: seen through an observatory, not before)
+    if (this.host.spaceLocked?.(false)) return;
     const toEarth = len(sub(earth.pos, this.cam.pos));
     if ((EARTH_KM * this.cam.f) / toEarth < 25) return; // (the Earth a few px across: they'd sit on it)
     const P = this.earthPole();
