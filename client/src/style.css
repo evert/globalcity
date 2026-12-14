@@ -301,6 +301,10 @@ a {
   font-size: 10px;
   color: var(--muted);
 }
+/* the Moon toolbar's cargo counts on a phone (on a desktop the label says it) */
+.tool .mb-count {
+  display: none;
+}
 /* room for the caret */
 .tool.group-head {
   padding-right: 14px;
@@ -1243,6 +1247,21 @@ a {
   .tool .cost {
     display: none;
   }
+  .tool .mb-count {
+    display: block;
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    min-width: 16px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: #1a2233;
+    border: 1px solid var(--accent);
+    font-size: 10px;
+    line-height: 14px;
+    text-align: center;
+    color: var(--fg);
+  }
   .tool-flyout .tool {
     grid-template-columns: 32px 1fr;
     grid-template-rows: auto auto;
@@ -2154,8 +2173,9 @@ a.btn {
 
 /* the spaceport's Launch panel (the Earth's page) and the Moon base's panel (the Moon's), moonui.ts */
 #launchPanel,
-#basePanel {
-  width: min(380px, calc(100vw - 32px));
+#basePanel,
+#modulePanel {
+  width: min(440px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
@@ -2169,7 +2189,7 @@ a.btn {
 #launchPanel h2 {
   margin-bottom: 2px;
 }
-#launchPanel .mb-sub {
+.mb-panel .mb-sub {
   margin: 0 0 8px;
   font-size: 12px;
   line-height: 1.4;
@@ -2194,7 +2214,7 @@ a.btn {
 }
 #launchPanel .mb-flight-head,
 #launchPanel .mb-load,
-#launchPanel .mb-sect {
+.mb-panel .mb-sect {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -2210,33 +2230,40 @@ a.btn {
   gap: 6px;
   margin: 4px 0 2px;
 }
-#launchPanel .mb-sect {
+.mb-panel .mb-sect {
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 0;
   margin-top: 14px;
   padding-bottom: 4px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   margin-bottom: 4px;
 }
-#launchPanel .mb-sect h3 {
+.mb-panel .mb-sect > .muted {
+  margin-left: auto;
+  text-align: right;
+}
+.mb-panel .mb-sect h3 {
   margin: 0;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
 }
-#launchPanel .mb-crew {
+.mb-panel .mb-crew {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 6px 0 2px;
 }
-#launchPanel .mb-crew .mb-step {
+.mb-panel .mb-crew .mb-step {
   margin-left: auto;
 }
-#launchPanel .mb-seats {
+.mb-panel .mb-seats {
   display: flex;
   gap: 4px;
 }
-#launchPanel .mb-seat {
+.mb-panel .mb-seat {
   width: 32px;
   height: 32px;
   padding: 0;
@@ -2249,7 +2276,7 @@ a.btn {
   filter: grayscale(1);
   opacity: 0.35;
 }
-#launchPanel .mb-seat.on {
+.mb-panel .mb-seat.on {
   border-style: solid;
   border-color: #3d6f99;
   background: rgba(88, 196, 255, 0.12);
@@ -2275,7 +2302,7 @@ a.btn {
   background: rgba(255, 255, 255, 0.06);
   border-radius: 4px;
 }
-#launchPanel .mb-what {
+.mb-panel .mb-what {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2290,7 +2317,7 @@ a.btn {
   text-align: right;
   white-space: nowrap;
 }
-#launchPanel .mb-step {
+.mb-panel .mb-step {
   display: inline-grid;
   grid-template-columns: 26px 24px 26px;
   align-items: center;
@@ -2298,15 +2325,15 @@ a.btn {
   min-width: 76px;
   font-size: 12px;
 }
-#launchPanel .mb-step .btn {
+.mb-panel .mb-step .btn {
   width: 26px;
   height: 24px;
   padding: 0;
 }
-#launchPanel .mb-n {
+.mb-panel .mb-n {
   color: var(--muted);
 }
-#launchPanel .mb-n.on {
+.mb-panel .mb-n.on {
   color: var(--fg);
   font-weight: bold;
 }
@@ -2329,7 +2356,7 @@ a.btn {
   border-radius: 4px;
   padding: 5px 8px;
 }
-#launchPanel .mb-go {
+.mb-panel .mb-go {
   flex: 1;
   padding: 7px 10px;
   font-weight: bold;
@@ -2473,31 +2500,233 @@ a.btn {
 .mb-panel .mb-verdict.idle {
   border-left: 3px solid #888;
 }
+.mb-panel .mb-mods {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 10px;
+}
 .mb-panel .mb-mod {
-  display: grid;
-  grid-template-columns: 32px 1fr auto;
+  display: flex;
   align-items: center;
   gap: 8px;
-  margin: 4px 0;
+  padding: 2px 6px 2px 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
 }
-.mb-panel .mb-mod .mb-name {
-  padding: 0;
+.mb-panel .mb-mod.unstaffed,
+.mb-panel .mb-mod.shed,
+.mb-panel .mb-mod.dark {
+  background: rgba(255, 179, 71, 0.08);
+}
+.mb-panel .mb-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mb-panel .mb-open:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.mb-panel .mb-open .mb-name {
   font-weight: 600;
 }
-/* (its state line, not the "always on" beside it) */
-.mb-panel .mb-mod.unstaffed > div > .muted,
-.mb-panel .mb-mod.shed > div > .muted,
-.mb-panel .mb-mod.dark > div > .muted {
-  color: #ffb37a;
+.mb-panel .mb-state {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.mb-panel .mb-state.mb-out {
+  color: var(--muted);
+}
+/* (on a phone the row keeps to its state: what it makes is in its dialog) */
+@media (max-width: 480px) {
+  .mb-panel .mb-state.mb-out {
+    display: none;
+  }
+}
+.mb-panel .mb-state.ok {
+  color: #9be28f;
+}
+.mb-panel .mb-state.warn {
+  color: var(--warn);
+}
+.mb-panel .mb-state.bad {
+  color: #ff8a7a;
 }
 .mb-panel .mb-switch {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
-.mb-panel .mb-night {
-  font-size: 11px;
+.mb-panel .mb-switch .btn {
+  min-width: 36px;
+  height: 30px;
+}
+.mb-panel .mb-work {
+  font-size: 12px;
   white-space: nowrap;
+  margin-right: 2px;
+}
+.mb-panel .mb-work.none {
+  color: var(--warn);
+}
+.mb-panel .mb-nightbtn {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.mb-panel .mb-nightbtn.active {
+  filter: none;
+  opacity: 1;
+  background: #2e5b8a;
+  border-color: #6fa8e0;
+}
+.mb-panel .mb-nightbtn:disabled {
+  opacity: 0.25;
+}
+
+/* a Moon module's dialog (moonui.ts ModulePanel), opened by clicking it on the map */
+#modulePanel {
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+#modulePanel .mb-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+  padding-right: 28px;
+  font-size: 18px;
+}
+.mb-panel .mb-thumb.big {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+#modulePanel .mb-sub {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#modulePanel .mb-verdict {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+#modulePanel .mb-line {
+  margin: 6px 0;
+}
+#modulePanel .mb-crew {
+  margin: 10px 0 6px;
+}
+#modulePanel .mb-seat {
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+}
+#modulePanel .mb-seat:disabled {
+  cursor: not-allowed;
+}
+#modulePanel .mb-step.big {
+  grid-template-columns: 40px 36px 40px;
+  min-width: 116px;
+  font-size: 18px;
+}
+#modulePanel .mb-step.big .btn {
+  width: 40px;
+  height: 38px;
+  font-size: 20px;
+}
+#modulePanel .mb-made {
+  margin: 10px 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #9be28f;
+}
+#modulePanel .mb-made.idle {
+  color: var(--muted);
+}
+#modulePanel .mb-made.none {
+  color: var(--warn);
+}
+#modulePanel .mb-free {
+  margin: 10px 0 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+}
+#modulePanel .mb-free.none {
+  color: var(--warn);
+  background: rgba(255, 179, 71, 0.1);
+}
+#modulePanel .mb-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+#modulePanel .mb-toggle {
+  flex: 1;
+  min-width: 9em;
+  padding: 8px 12px;
+}
+#modulePanel .mb-toggle.active {
+  background: #2e5b8a;
+  border-color: #6fa8e0;
+}
+/* a fuel cell plant's two ways */
+#modulePanel .mb-ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+#modulePanel .mb-way {
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+#modulePanel .mb-way.on {
+  border-color: #3d6f99;
+  background: rgba(88, 196, 255, 0.08);
+}
+#modulePanel .mb-way h4 {
+  margin: 0 0 2px;
+  font-size: 13px;
+}
+#modulePanel .mb-way p {
+  margin: 4px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#modulePanel .mb-way .mb-now {
+  margin-top: 6px;
+  color: var(--muted);
+}
+#modulePanel .mb-way .mb-now.on {
+  color: #9be28f;
+}
+@media (max-width: 480px) {
+  #modulePanel .mb-ways {
+    grid-template-columns: 1fr;
+  }
+}
+#modulePanel .mb-bar {
+  height: 8px;
+  border-radius: 4px;
+}
+#modulePanel .mb-go {
+  padding: 9px 12px;
 }
 /* the Moon page's base button: how the base is doing; "Land here" on a plot in the dark */
 .btn.mb-dark {
@@ -2686,4 +2915,16 @@ body.scenic canvas {
   min-width: 1.4em;
   text-align: center;
   font-weight: 700;
+}
+
+/* the Moon dialogs' − n + on a touch screen: room for a finger */
+@media (pointer: coarse) {
+  .mb-panel .mb-step {
+    grid-template-columns: 34px 26px 34px;
+    min-width: 94px;
+  }
+  .mb-panel .mb-step .btn {
+    width: 34px;
+    height: 32px;
+  }
 }

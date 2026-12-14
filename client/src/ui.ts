@@ -21,6 +21,8 @@ import {
   OFFSHOREBASE,
   COALBASE,
   LASTPOWERPLANT,
+  LASTPOWER,
+  POWERBASE,
   LASTOFFSHORE,
   WINDBASE,
   LASTWIND,
@@ -85,7 +87,7 @@ import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, t
 import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HE3_PRICE, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
-import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, moduleQuery, MoonHud, MoonToolbar } from './moonui.ts';
+import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
   FUNDING_LEVELS,
@@ -2247,18 +2249,24 @@ export class UI {
   // ---------- Moon bases (moonui.ts) ----------
   /** the spaceport's Launch panel (the Earth's page) */
   private launchPanel: LaunchPanel | null = null;
+  /** a Moon module's dialog (the Moon's page) */
+  private modulePanel: ModulePanel | null = null;
   private buildMoon(): void {
     if (ON_EARTH) {
       this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels);
       this.root.append(this.launchPanel.root);
     } else if (ON_MOON) {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
-      const base = new BasePanel(this.state, this.actions, this.panels, (x, y) => this.actions.flyToTile(x + 1, y + 1, Math.max(this.renderer.cam.zoom, 2)));
+      const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels));
+      const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
+        this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
+        mods.open(`moon_${m.id}`, m.x, m.y);
+      });
       bar.baseBtn.onclick = () => base.toggle();
       this.moonBaseToggle = () => base.toggle();
       const hud = new MoonHud(this.state, () => base.toggle());
       this.dateStat.after(...hud.stats);
-      this.root.append(bar.root, base.root, hud.box);
+      this.root.append(bar.root, base.root, mods.root, hud.box);
       this.backBtn.after(bar.goBtn, bar.baseBtn, bar.landBtn);
       bar.refresh();
     }
@@ -3539,6 +3547,12 @@ export class UI {
       else this.refreshResearch();
       return;
     }
+    // a Moon base's module opens its dialog: what it does; on my base, its workers, switches and a lander's flight home
+    const mod = ON_MOON ? this.renderer.customs.at(info.x, info.y) : undefined;
+    if (mod && this.modulePanel?.open(mod.kind, mod.x, mod.y, this.ownerLine(info))) {
+      this.hideQuery();
+      return;
+    }
     // Clicking a fire or police station shows its coverage map; clicking elsewhere drops a map view opened that way.
     const id = info.tile & LOMASK;
     const auto: OverlayMode | null = id >= FIRESTBASE && id < FIRESTBASE + 9 ? 'fire' : id >= POLICESTBASE && id < POLICESTBASE + 9 ? 'crime' : null;
@@ -3608,12 +3622,9 @@ export class UI {
       };
       q.append(el('div', { class: 'qrow qactions' }, rename));
     }
-    // a Moon base's module: what it does; on my base, its state and switches, and a lander's flight home
-    if (ON_MOON) {
-      const b = this.renderer.customs.at(info.x, info.y);
-      const mq = b && moduleQuery(this.state, this.actions, b.kind, b.x, b.y);
-      if (mq) q.append(mq);
-    }
+    // a power line on the Moon: what it's for
+    if (ON_MOON && id >= POWERBASE && id <= LASTPOWER)
+      q.append(el('div', { class: 'qrow', text: '⚡ Carries power between modules that don’t touch. The bulldozer puts it back in the cargo' }));
     // my spaceport: the launches to the Moon (lunar.ts), packed and sent from its Launch panel
     if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
       const status = el('div', { class: 'qrow', text: this.moonStatus() });
