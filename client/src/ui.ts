@@ -83,7 +83,7 @@ import {
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
 import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, moduleQuery, MoonHud, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
@@ -3644,14 +3644,14 @@ export class UI {
       me = this.state.me?.id,
       now = Date.now() + this.state.serverOffset;
     const f = this.state.flights.find((x) => x.ownerId === me && (flightStage(x, now) === 'up' || MISSIONS[x.kind].crew > 0));
-    if (f) return `${MISSIONS[f.kind].emoji} Your ${MISSIONS[f.kind].name.toLowerCase()} is under way`;
+    if (f) return `${MISSIONS[f.kind].emoji} Your ${missionLower(f.kind)} is under way`;
     if (sp?.done.includes('landing')) return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
     const next = MISSION_KINDS.find((k) => k !== 'lander' && !MISSIONS[k].satellite && !sp?.done.includes(k));
     if (!next) return '';
     const cant = sp?.cant[next];
     return cant
-      ? `${MISSIONS[next].emoji} Next mission: ${MISSIONS[next].name.toLowerCase()} · ${cant}`
-      : `${MISSIONS[next].emoji} Next mission: ${MISSIONS[next].name.toLowerCase()} (${fmtMoney(MISSIONS[next].price)})`;
+      ? `${MISSIONS[next].emoji} Next mission: ${missionLower(next)} · ${cant}`
+      : `${MISSIONS[next].emoji} Next mission: ${missionLower(next)} (${fmtMoney(MISSIONS[next].price)})`;
   }
   /** The Moon bases changed: the spaceport's query line follows. */
   refreshMoonStatus(): void {

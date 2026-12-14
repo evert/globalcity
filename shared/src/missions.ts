@@ -2,19 +2,21 @@
 //
 //   probe ─┬─ weather satellite
 //          ├─ communications satellite
+//          ├─ Mars probe
 //          └─ crewed orbit ── Moon landing ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
 // city gets the hang of it (failChance). The probe circles a few days and re-enters; the satellites stay and work
 // until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
-// home and splash down at sea. A city has at most one satellite of each kind.
+// home and splash down at sea. A city has at most one satellite of each kind. The Mars probe counts as one: it stays
+// at Mars and works there, out of the hazards' reach, and discovers Mars for its city when it gets there.
 import { ENTRY_H, FLIGHT_MS, HOME_H, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById } from './science.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'crewed' | 'landing' | 'lander';
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'crewed' | 'landing' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -122,6 +124,28 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 35_786,
     stormLoss: STORM_LOSS_GEO,
   },
+  mars: {
+    kind: 'mars',
+    name: 'Mars probe',
+    emoji: '🔴',
+    where: 'Mars orbit',
+    does: 'A probe flies to Mars and stays there, sending back pictures. It discovers Mars for your city',
+    needs: 'probe',
+    tech: 'spaceprobes',
+    science: 20_000,
+    price: 2_500_000,
+    legs: ['climb'],
+    // A real transfer to Mars takes about 7 months (Mariner 4: 228 days). A month here: at the server's pace (10x)
+    // that's 3 real days, a long voyage that a player still sees through.
+    flightMs: 30 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   crewed: {
     kind: 'crewed',
     name: 'Crewed orbit',
@@ -193,8 +217,12 @@ export function missionWaitsFor(k: MissionKind, pool: number): string | null {
 }
 /** Why a launch waits for research: "Needs Weather satellites research". */
 export const needsResearch = (name: string): string => `Needs ${name} research`;
-/** A mission's name mid-sentence: "crewed orbit", "Moon landing". */
-export const missionLower = (k: MissionKind): string => MISSIONS[k].name.toLowerCase().replace(/\bmoon\b/, 'Moon');
+/** A mission's name mid-sentence: "crewed orbit", "Moon landing", "Mars probe". */
+export const missionLower = (k: MissionKind): string =>
+  MISSIONS[k].name
+    .toLowerCase()
+    .replace(/\bmoon\b/, 'Moon')
+    .replace(/\bmars\b/, 'Mars');
 /** What mission k's row in the Launch panel says while it's locked: the mission to fly first ("🔒 Probe"), or that
  *  it waits for research ("🔒 Research", with what it needs, "Needs Weather satellites research"); null when it isn't
  *  locked. */
@@ -211,8 +239,8 @@ export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')}
 export type FlightKind = Exclude<MissionKind, 'lander'>;
 export const FLIGHT_KINDS = MISSION_KINDS.filter((k): k is FlightKind => k !== 'lander');
 export const isFlightKind = (v: unknown): v is FlightKind => isMissionKind(v) && v !== 'lander';
-/** The satellites (each stays in place once there). */
-export type SatelliteKind = 'weather' | 'comms';
+/** The satellites (each stays in place once there): the Mars probe is one too. */
+export type SatelliteKind = 'weather' | 'comms' | 'mars';
 export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
 
 /** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,

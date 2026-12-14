@@ -3,7 +3,7 @@
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
-// missions rather than buildings (missions.ts `tech`): the satellites and the Moon base's landers.
+// missions rather than buildings (missions.ts `tech`): the satellites, the Moon base's landers and the Mars probe.
 import { TOOLS, type ToolId } from './tools.ts';
 
 export interface TechDef {
@@ -65,7 +65,7 @@ export const TECHS: readonly TechDef[] = (() => {
       unlocks: 'Spaceport, and launches to the Moon from it', // (MOON_TECH)
     },
     // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
-    // spaceflight is in. Append new ones here (Space probes, Helium 3 mining and Fusion power are to come).
+    // spaceflight is in. Append new ones here.
     {
       id: 'weathersat',
       name: 'Weather satellites',
@@ -97,6 +97,17 @@ export const TECHS: readonly TechDef[] = (() => {
       icon: 'spaceport',
       unlocks: 'Landers that build a base on the Moon',
       news: 'Cities that have landed on the Moon can now send landers to build a base there.',
+      hiddenUntil: 'spaceflight',
+    },
+    {
+      id: 'spaceprobes',
+      name: 'Space probes',
+      year: 1965,
+      first: 'Mariner 4 flies past Mars and sends back the first close pictures of another planet',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'A probe to Mars, launched from a spaceport',
+      news: 'Spaceports can now send a probe to Mars.',
       hiddenUntil: 'spaceflight',
     },
   ];

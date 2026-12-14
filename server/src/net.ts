@@ -70,6 +70,7 @@ import {
   MISSIONS,
   isResearched,
   isSpaceTech,
+  type DiscoveryDef,
   isMissionKind,
   BODY,
 } from '@globalcity/shared';
@@ -1197,15 +1198,34 @@ export class Net {
     for (const id of ids) {
       const found = (WORLD_IDS as readonly string[]).includes(id) ? this.sim.discover(p, id as WorldId) : null;
       if (!found) continue;
-      // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
-      const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
-      const what = tools.map((t) => `the ${TOOLS[t].name.toLowerCase()}`).join(' and ');
-      const msg = `${found.icon} Milestone: ${found.name}!${what ? ` It unlocks ${what} for your city on the Earth.` : ''} See 🏛 Milestones.`;
-      this.keep(p, { msg, kind: 'success' });
+      const msg = this.discoveryNews(p, found);
       this.toast(client, msg, 'success');
-      this.deliverToast(milestoneNews(p, found.announce));
       this.sendStatsIfChanged(client);
     }
+  }
+  /** p's city discovered a world: its news kept in p's inbox (returned, for p's toast) and told to everyone else. */
+  private discoveryNews(p: PlayerRecord, found: DiscoveryDef): string {
+    // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
+    const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
+    const what = tools.map((t) => `the ${TOOLS[t].name.toLowerCase()}`).join(' and ');
+    const msg = `${found.icon} Milestone: ${found.name}!${what ? ` It unlocks ${what} for your city on the Earth.` : ''} See 🏛 Milestones.`;
+    this.keep(p, { msg, kind: 'success' });
+    this.deliverToast(milestoneNews(p, found.announce));
+    return msg;
+  }
+  /** Mayor `id`'s mission found a world (the Mars probe got there): its discovery milestone, told as finding it in the
+   *  sky is, unless their city has it. True when it's new. (The Earth's Net.) */
+  discoverByMission(id: string, world: WorldId): boolean {
+    const p = this.players.players.get(id);
+    const found = p ? this.sim.discover(p, world) : null;
+    if (!p || !found) return false;
+    const msg = this.discoveryNews(p, found);
+    for (const c of this.clients)
+      if (c.player?.id === p.id) {
+        this.toast(c, msg, 'success');
+        this.sendStatsIfChanged(c);
+      }
+    return true;
   }
 
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
@@ -1958,4 +1978,5 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   comms: 'Your communications satellite is on its way to its orbit.',
   crewed: 'Your astronauts are on their way to orbit.',
   landing: 'Your astronauts are on their way to the Moon.',
+  mars: 'Your probe is on its way to Mars.',
 };

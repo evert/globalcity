@@ -38,6 +38,7 @@ import {
   MISSIONS,
   MISSION_KINDS,
   missionLock,
+  missionLower,
   LAB_SCIENCE_PER_RESEARCHER,
   LAB_RESEARCHERS_MAX,
   flightStage,
@@ -282,14 +283,19 @@ export class LaunchPanel {
     const now = this.now();
     const m = MISSIONS[f.kind];
     const stage = flightStage(f, now);
-    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${m.name.toLowerCase()} is at work` });
+    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${missionLower(f.kind)} is at work` });
     let from = f.launchAt,
       to = f.arriveAt,
       head: string,
       line: string;
     if (stage === 'up') {
-      head = f.kind === 'landing' ? 'on the way to the Moon' : 'climbing to orbit';
-      line = f.kind === 'landing' ? `lands in ${fmtDuration(f.arriveAt - now)}` : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
+      head = f.kind === 'landing' ? 'on the way to the Moon' : f.kind === 'mars' ? 'on the way to Mars' : 'climbing to orbit';
+      line =
+        f.kind === 'landing'
+          ? `lands in ${fmtDuration(f.arriveAt - now)}`
+          : f.kind === 'mars'
+            ? `reaches Mars in ${fmtDuration(f.arriveAt - now)}`
+            : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;

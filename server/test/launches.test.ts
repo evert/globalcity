@@ -31,10 +31,18 @@ function setup(file?: string) {
   const l = new Launches(file, players, () => dice.v);
   const toasts: string[] = [];
   const science: { id: string; n: number }[] = [];
-  l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: (id, n) => void science.push({ id, n }) };
+  const found: string[] = [];
+  l.hooks = {
+    changed: () => {},
+    changedFor: () => {},
+    toast: (t) => void toasts.push(t.msg),
+    science: (id, n) => void science.push({ id, n }),
+    // (the city discovers a world, the first time: as net.ts's discoverByMission)
+    discover: (id, world) => !found.includes(`${id}:${world}`) && !!found.push(`${id}:${world}`),
+  };
   const site = { why: null as string | null, cantFly: () => site.why, now: () => T0 };
   l.site = site;
-  return { l, toasts, dice, file, p, site, players, science };
+  return { l, toasts, dice, file, p, site, players, science, found };
 }
 const pace = (ms: number): number => Math.round(ms / config.missionSpeed);
 /** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
@@ -201,6 +209,43 @@ describe('launches', () => {
     expect(l.cantLaunch(p, 'comms')).toBe('Needs Communications satellites research');
     players.science = techById('commsat')!.cost;
     expect(l.cantLaunch(p, 'comms')).toBeNull();
+  });
+
+  it('flies a probe to Mars: after the probe and the Space probes research; it stays, discovers Mars, adds science', () => {
+    const { l, p, players, toasts, science, found } = setup();
+    players.science = techById('moonbase')!.cost;
+    expect(l.cantLaunch(p, 'mars'), 'the probe first').toBe('First fly the probe');
+    fly(l, p, 'probe', T0);
+    expect(l.cantLaunch(p, 'mars')).toBe('Needs Space probes research');
+    players.science = techById('spaceprobes')!.cost;
+    expect(l.cantLaunch(p, 'mars')).toBeNull();
+    const funds = p.funds;
+    expect(l.launch(p, 'mars', T0 + DAY)).toBeNull();
+    expect(p.funds).toBe(funds - MISSIONS.mars.price);
+    expect(MISSIONS.mars.price, 'dearer than the Moon landing').toBeGreaterThan(MISSIONS.landing.price);
+    const f = l.list().find((x) => x.kind === 'mars')!;
+    expect(f.arriveAt - f.launchAt).toBe(pace(MISSIONS.mars.flightMs));
+    expect(f.leaveAt, 'one way').toBeNull();
+    expect(l.cantLaunch(p, 'crewed'), 'a flight under way').toMatch(/already has a flight/);
+    const before = science.length;
+    l.tick(f.arriveAt - 1);
+    expect(found).toEqual([]);
+    l.tick(f.arriveAt);
+    expect(found, 'Mars discovered').toEqual([`${p.id}:mars`]);
+    expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.mars.science }]);
+    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+20,000 science/);
+    expect(l.hasDone(p.id, 'mars')).toBe(true);
+    expect(l.working(p.id, 'mars')).toBe(true);
+    expect(l.cantLaunch(p, 'mars'), 'once a city').toBe('Your city already has a Mars probe');
+    expect(l.cantLaunch(p, 'crewed'), 'at work, not under way').toBeNull();
+    // out of the hazards' way: a year of debris rolls and storms, with dice that always hit
+    const s = setup();
+    s.players.science = techById('spaceprobes')!.cost;
+    fly(s.l, s.p, 'probe', T0);
+    fly(s.l, s.p, 'mars', T0 + DAY);
+    s.dice.v = 0;
+    for (let d = 2; d < 400; d += 10) s.l.tick(T0 + d * DAY);
+    expect(s.l.working(s.p.id, 'mars')).toBe(true);
   });
 
   it('forgets a city that ended, and keeps the rest through a restart', () => {

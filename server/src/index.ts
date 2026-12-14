@@ -134,7 +134,7 @@ function startMoonBases(): void {
     },
   };
   launches = new Launches(path.join(saveDir, 'launches.json'), earth.players);
-  launches.hooks = moonBases.hooks;
+  launches.hooks = { ...moonBases.hooks, discover: (id, world) => earth.net.discoverByMission(id, world) };
   launches.site = moonBases;
   moonBases.launches = launches;
   const l = launches;
