@@ -57,6 +57,8 @@ const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 
 const clamp01 = (t: number): number => Math.max(0, Math.min(1, t));
 /** The angle `a` brought into [0, 2π). */
 const wrap2pi = (a: number): number => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+/** The angle `a` brought into [-π, π). */
+const wrapPi = (a: number): number => wrap2pi(a + Math.PI) - Math.PI;
 
 /** A circular orbit's period (ms) at `r` km from the Earth's centre. */
 export const periodMs = (r: number): number => 2 * Math.PI * Math.sqrt(r ** 3 / EARTH_MU) * 1000;
@@ -72,6 +74,9 @@ export interface OrbitPlan {
   uPad: number;
   /** where it is round its orbit at arrival, and how fast it goes round (rad/ms) */
   uArrive: number;
+  /** the communications satellite's catch-up on its transfer (radians): from where half an ellipse would take it to
+   *  over its city's longitude (0 for the rest) */
+  phase: number;
   rate: number;
   /** its orbit's radius (km from the Earth's centre) */
   r: number;
@@ -105,13 +110,16 @@ const seedOf = (id: string): number => [...id].reduce((h, c) => (h * 31 + c.char
  * Flight `f`'s orbit. `P`: the Earth's pole; `pad`: the city's spaceport at liftoff (unit), or null when unknown
  * (then a plane from the flight's id, the climb starting under its start); `splash`: where crew come down (unit, at
  * splashdown), null for none. A crewed orbit goes round in the plane through its spaceport and its splashdown spot,
- * as many times as its stay lasts, so that the way down ends there.
+ * as many times as its stay lasts, so that the way down ends there. `over`: for the communications satellite, its city
+ * where it will be at arrival and an hour later (unit): its place in the geostationary ring is over the city's
+ * longitude, going round as the Earth turns, there to stay.
  */
 export function orbitPlan(
   f: Pick<FlightInfo, 'id' | 'kind' | 'launchAt' | 'arriveAt' | 'leaveAt'>,
   P: Vec3,
   pad: Vec3 | null,
   splash: Vec3 | null = null,
+  over: { at: Vec3; hourLater: Vec3 } | null = null,
 ): OrbitPlan {
   const def = MISSIONS[f.kind];
   const seed = seedOf(f.id);
@@ -155,8 +163,19 @@ export function orbitPlan(
     const turns = Math.max(0, Math.round((rate * stay - D) / (2 * Math.PI)));
     rate = (D + 2 * Math.PI * turns) / stay;
   }
-  if (f.kind === 'comms') uArrive = wrap2pi(uArrive);
-  return { N: plane.N, E: plane.E, P: [...P], inc: plane.inc, uPad: plane.uPad, uArrive, rate, r, splash: target };
+  let phase = 0;
+  if (f.kind === 'comms') {
+    // over the city: on the equator at its longitude (the transfer catching up or holding back on the way)
+    if (over) {
+      const u = Math.atan2(dot(over.at, plane.E), dot(over.at, plane.N));
+      phase = wrapPi(u - uArrive);
+      uArrive = u;
+      // and going round exactly as the Earth turns, to stay there for good (not near enough its period: a drift)
+      rate = wrapPi(Math.atan2(dot(over.hourLater, plane.E), dot(over.hourLater, plane.N)) - u) / 3_600_000;
+    }
+    uArrive = wrap2pi(uArrive);
+  }
+  return { N: plane.N, E: plane.E, P: [...P], inc: plane.inc, uPad: plane.uPad, uArrive, phase, rate, r, splash: target };
 }
 
 /** What a flight in Earth orbit is doing: climbing, on the transfer up (the communications satellite), round its
@@ -231,7 +250,13 @@ export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | '
     const kt = (k - COMMS_CLIMB) / (1 - COMMS_CLIMB);
     const { r, nu } = transferAt(EARTH_KM + PARK_ALT_KM, plan.r, kt);
     const inc = plan.inc * (1 - smooth(nu / Math.PI));
-    return { pos: onPlane(plan, inc, plan.uPad + CLIMB_RAD + nu, r), step: 'transfer', burning: kt < 0.03 || kt > 0.97, fire: 0, chutes: 0 };
+    return {
+      pos: onPlane(plan, inc, plan.uPad + CLIMB_RAD + nu + plan.phase * smooth(kt), r),
+      step: 'transfer',
+      burning: kt < 0.03 || kt > 0.97,
+      fire: 0,
+      chutes: 0,
+    };
   }
   const inc = f.kind === 'comms' ? 0 : plan.inc;
   const round = (at: number): number[] => onPlane(plan, inc, plan.uArrive + plan.rate * (at - f.arriveAt), plan.r);

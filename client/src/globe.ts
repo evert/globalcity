@@ -1502,6 +1502,7 @@ export class GlobeView {
     if (!ms || !earth) return;
     const flights = ms.flights ?? [];
     const serverNow = Date.now() + ms.offset;
+    this.orbiterHits = [];
     const toEarth = len(sub(earth.pos, this.cam.pos));
     if ((EARTH_KM * this.cam.f) / toEarth < 25) return; // (the Earth a few px across: they'd sit on it)
     const P = this.earthPole();
@@ -1568,7 +1569,9 @@ export class GlobeView {
         g.arc(x, y, 2.2 * dpr, 0, Math.PI * 2);
         g.fill();
       }
-      this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color);
+      // its name (and city colour) only while the mouse is on it: the sky stays quiet
+      this.orbiterHits.push({ key, x: lp.x, y: lp.y });
+      if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color);
     }
     // the capsules floating at sea, close up
     for (const s of ms.splashdowns ?? []) {
@@ -1614,7 +1617,12 @@ export class GlobeView {
   private orbitPlanOf(f: FlightInfo, offset: number, P: readonly number[]): OrbitPlan {
     const pad = f.pad ? this.earthTileAt(f.pad, f.launchAt, offset) : null;
     const splash = f.splash && f.endAt !== null ? this.earthTileAt(f.splash, f.endAt, offset) : null;
-    return orbitPlan(f, P, pad, splash);
+    // (the communications satellite parks over its city: the city where it will be when it gets there)
+    const over =
+      f.kind === 'comms' && f.pad
+        ? { at: this.earthTileAt(f.pad, f.arriveAt, offset), hourLater: this.earthTileAt(f.pad, f.arriveAt + 3_600_000, offset) }
+        : null;
+    return orbitPlan(f, P, pad, splash, over);
   }
   /** Which way on the screen (radians, anticlockwise from right) something at `at` going to `ahead` goes. */
   private screenAngle(at: readonly number[], ahead: readonly number[]): number {
@@ -1707,6 +1715,25 @@ export class GlobeView {
   private labelSlotsNow = new Map<string, number>();
   /** The landers as drawn last (CSS px), to click; with where each is (km from the sun) for its card. */
   private landerHits: { x: number; y: number; r: number; key: string; m: MissionInfo; at: number[] }[] = [];
+  /** what is in orbit round the Earth, where it was last drawn (CSS px), and the one the mouse is on (its name shows) */
+  private orbiterHits: { key: string; x: number; y: number }[] = [];
+  private hoverOrbiter: string | null = null;
+  /** The mouse at (x, y) (CSS px, or null: gone): which orbiter it is on, if any; redrawn when that changes. */
+  private hoverOrbiterAt(x: number | null, y: number | null): void {
+    let best: string | null = null,
+      d = 12; // (the sprites are small: a generous reach)
+    if (x !== null && y !== null)
+      for (const o of this.orbiterHits) {
+        const e = Math.hypot(x - o.x, y - o.y);
+        if (e <= d) {
+          d = e;
+          best = o.key;
+        }
+      }
+    if (best === this.hoverOrbiter) return;
+    this.hoverOrbiter = best;
+    this.invalidate();
+  }
   /** the transfer ellipse (lunar.ts), once */
   private transfer: { x: number; y: number }[] | null = null;
   /** the rocket on its way, every heading (lander-flight.png, art/prototype/moon/rocket/rocket_sheet.py) */
@@ -2183,6 +2210,7 @@ export class GlobeView {
     c.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'mouse') {
         this.hover = { x: e.clientX, y: e.clientY };
+        this.hoverOrbiterAt(e.clientX, e.clientY);
         this.onView?.();
       }
       const p = pointers.get(e.pointerId);
@@ -2229,6 +2257,7 @@ export class GlobeView {
     };
     c.addEventListener('pointerleave', () => {
       this.hover = null;
+      this.hoverOrbiterAt(null, null);
       this.onView?.();
     });
     c.addEventListener('pointerup', up);
