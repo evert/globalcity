@@ -19,6 +19,8 @@ import {
   missionLower,
   missionWaitsFor,
   needsResearch,
+  discoveryOf,
+  FIND_MARS_FIRST,
   scienceNews,
   type FlightInfo,
   type FlightKind,
@@ -164,6 +166,7 @@ export class Launches {
     if (m.needs && !this.hasDone(p.id, m.needs)) return `First fly the ${missionLower(m.needs)}`;
     const tech = this.waitsFor(kind);
     if (tech) return needsResearch(tech);
+    if (kind === 'mars' && !p.discovered?.includes(discoveryOf('mars')!.id)) return FIND_MARS_FIRST;
     if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return `Your city already has a ${missionLower(kind)}`;
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return 'Your city has done this one';
@@ -232,7 +235,7 @@ export class Launches {
         changed = true;
         this.madeIt.set(f.ownerId, (this.madeIt.get(f.ownerId) ?? 0) + 1);
         if (f.kind === 'mars') {
-          // at work in Mars orbit, and Mars discovered for its city (its milestone, told as finding it in the sky)
+          // at work in Mars orbit (its city found Mars before it could fly; a probe from before that rule finds it now)
           const sci = this.succeeded(f.ownerId, 'mars');
           own(`${m.emoji} Your probe reached Mars and is at work in orbit, sending back pictures.${sci}`);
           if (!this.hooks.discover?.(f.ownerId, 'mars')) all(`${m.emoji} ${this.cityOf(f.ownerId)}'s probe reached Mars`);

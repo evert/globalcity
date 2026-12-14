@@ -7,7 +7,20 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, FLOAT_MS, MISSIONS, TECHS, failChance, flightStage, techById, type FlightKind } from '@globalcity/shared';
+import {
+  FIND_MARS_FIRST,
+  discoveryOf,
+  FAIL_AFTER_MS,
+  FAIL_FIRST,
+  FAIL_MIN,
+  FLOAT_MS,
+  MISSIONS,
+  TECHS,
+  failChance,
+  flightStage,
+  techById,
+  type FlightKind,
+} from '@globalcity/shared';
 import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
@@ -229,13 +242,15 @@ describe('launches', () => {
     expect(l.cantLaunch(p, 'comms')).toBeNull();
   });
 
-  it('flies a probe to Mars: after the probe and the Space probes research; it stays, discovers Mars, adds science', () => {
+  it('flies a probe to Mars: after the probe, the Space probes research and finding Mars; it stays, adds science', () => {
     const { l, p, players, toasts, science, found } = setup();
     players.science = techById('moonbase')!.cost;
     expect(l.cantLaunch(p, 'mars'), 'the probe first').toBe('First fly the probe');
     fly(l, p, 'probe', T0);
     expect(l.cantLaunch(p, 'mars')).toBe('Needs Space probes research');
     players.science = techById('spaceprobes')!.cost;
+    expect(l.cantLaunch(p, 'mars'), 'Mars not found in the sky yet').toBe(FIND_MARS_FIRST);
+    p.discovered = [discoveryOf('mars')!.id];
     expect(l.cantLaunch(p, 'mars')).toBeNull();
     const funds = p.funds;
     expect(l.launch(p, 'mars', T0 + DAY)).toBeNull();
@@ -259,6 +274,7 @@ describe('launches', () => {
     // out of the hazards' way: a year of debris rolls and storms, with dice that always hit
     const s = setup();
     s.players.science = techById('spaceprobes')!.cost;
+    s.p.discovered = [discoveryOf('mars')!.id];
     fly(s.l, s.p, 'probe', T0);
     fly(s.l, s.p, 'mars', T0 + DAY);
     s.dice.v = 0;

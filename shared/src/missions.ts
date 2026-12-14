@@ -132,7 +132,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     name: 'Mars probe',
     emoji: '🔴',
     where: 'Mars orbit',
-    does: 'A probe flies to Mars and stays there, sending back pictures. It discovers Mars for your city',
+    does: 'A probe flies to Mars, the planet your observatory found, and stays there in orbit, sending back pictures',
     needs: 'probe',
     tech: 'spaceprobes',
     science: 20_000,
@@ -217,8 +217,12 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
   const m = MISSIONS[k];
   if (m.needs && !space?.done.includes(m.needs)) return { text: `🔒 ${MISSIONS[m.needs].name}`, why: `First fly the ${missionLower(m.needs)}` };
   const research = space?.research?.[k];
-  return research ? { text: '🔒 Research', why: needsResearch(research) } : null;
+  if (research) return { text: '🔒 Research', why: needsResearch(research) };
+  // (the Mars probe: Mars found in the sky first)
+  return k === 'mars' && space?.cant[k] === FIND_MARS_FIRST ? { text: '🔒 Find Mars', why: FIND_MARS_FIRST } : null;
 }
+/** Why the Mars probe can't fly yet: its city hasn't found Mars through its observatory. */
+export const FIND_MARS_FIRST = 'First find Mars in the sky with your observatory';
 /** "+6,000 science for the world's research", for a mission's news. */
 export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')} science for the world's research`;
 

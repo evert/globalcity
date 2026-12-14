@@ -3,7 +3,7 @@
 // warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
 // and fly a hundred thousand times faster than real.)
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, techById, type ServerMsg } from '@globalcity/shared';
+import { FIND_MARS_FIRST, Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, configure, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -105,19 +105,25 @@ describe('missions', () => {
     expect(a.toastText(t)).toMatch(/weather satellite gave warning, so it does half the damage/);
   });
 
-  it('sends a probe to Mars with the Space probes research: it discovers Mars for the city, once', async () => {
+  it('sends a probe to Mars with the Space probes research, once its city has found Mars', async () => {
     const b = await TestClient.connect('Stargazer');
     expect((await mine(a)).space!.cant.mars).toBe('Needs Space probes research');
     a.sendRaw({ t: 'devScience', amount: techById('spaceprobes')!.cost - techById('commsat')!.cost });
-    await until(async () => (await mine(a)).space!.cant.mars === null, 'researched');
+    await until(async () => (await mine(a)).space!.cant.mars === FIND_MARS_FIRST, 'researched; Mars still to find');
+    expect(missionLock('mars', (await mine(a)).space!)).toEqual({ text: '🔒 Find Mars', why: FIND_MARS_FIRST });
+    const d = a.toasts.length,
+      db = b.toasts.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
+    await a.toastAfter(d, /success: 🔴 You discovered Mars!$/);
+    await b.toastAfter(db, /discovered Mars/);
+    await until(async () => (await mine(a)).space!.cant.mars === null, 'Mars found');
     await configure({ missionSpeed: 2_000_000 }); // (a month's voyage in a second and a bit)
     const n = a.toasts.length,
       nb = b.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'mars' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Mars/);
     await a.toastAfter(n, /Your probe reached Mars and is at work in orbit, sending back pictures\. \+20,000 science/, 15_000);
-    await a.toastAfter(n, /success: 🔴 You discovered Mars!$/);
-    await b.toastAfter(nb, /discovered Mars/);
+    await b.toastAfter(nb, /probe reached Mars/);
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     const m = await mine(a);
     expect(m.space!.done).toContain('mars');
