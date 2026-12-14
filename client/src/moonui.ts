@@ -628,7 +628,9 @@ export function baseVerdict(
   const left = r.at - now;
   const seats = life.landers * LANDER_SEATS;
   const after = seats >= life.crew ? 'the crew will fly home' : `${life.crew - seats} crew won’t have a seat home`;
-  return { text: `⚠ ${RESOURCE_NAMES[r.resource]} runs out in ${fmtDuration(left)}, and ${after}`, level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
+  // (power running out with a fuel cell plant at the base: it's the fuel cells' store running dry)
+  const what = r.resource === 'power' && life.modules.some((m) => m.id === 'fuelcell') ? 'Fuel cells run' : `${RESOURCE_NAMES[r.resource]} runs`;
+  return { text: `⚠ ${what} out in ${fmtDuration(left)}, and ${after}`, level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
 }
 
 /** The Moon's page: my base's panel (its life: stocks, power, crew, the modules' switches). */
