@@ -14,8 +14,9 @@ const ART = 16,
 
 const dpr = (): number => window.devicePixelRatio || 1;
 
-/** Device px per art px for about `scale` CSS px per art px: rounded, ties down, at least one. */
-export const devicePxPerArtPx = (scale: number, density: number): number => Math.max(1, Math.ceil(scale * density - 0.5));
+/** Device px per art px for about `scale` CSS px per art px: the nearest whole number (ties up, so the dock's 1.5 is 2
+ *  at density 1, as 1 is too small to read), at least one. */
+export const devicePxPerArtPx = (scale: number, density: number): number => Math.max(1, Math.round(scale * density));
 
 let sheet: HTMLImageElement | null = null;
 const sheetImage = (): HTMLImageElement => (sheet ??= Object.assign(new Image(), { src: versioned('/assets/ui/icons.png') }));

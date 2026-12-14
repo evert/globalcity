@@ -118,12 +118,12 @@ ICONS = {
         '.LLLLLLLLLLLLLM.',
         '................',
     ],
-    # World stats: the globe turned to Africa (Europe at the top, Madagascar to the right), flat colours so it
+    # World stats: the globe turned to Africa (Arabia and Madagascar to the right), flat colours so it
     # reads round; its outline is 4-way (OUTLINE_4), a clean 16px circle
     'world': [
         '................',
-        '.....wggggw.....',
-        '...wwggggggww...',
+        '.....wwwwww.....',
+        '...wwwwwwwwww...',
         '..wwwwwwwwwwww..',
         '..wwgggggggwgw..',
         '.wwggggggggwgww.',
