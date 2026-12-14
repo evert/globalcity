@@ -26,7 +26,9 @@ import {
   ICE_KG_DAY,
   HYDRO_FEEDS,
   type SupplyId,
+  type LifeStocks,
   SUPPLIES,
+  CHARGE_KWH_PER_TONNE,
   CABLE,
   SUPPLY_IDS,
   PAYLOAD_PER_LAUNCH,
@@ -87,6 +89,7 @@ const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
   water: { icon: '💧', perDay: CREW_WATER_KG_DAY },
   oxygen: { icon: '🫧', perDay: CREW_O2_KG_DAY },
   food: { icon: '🥫', perDay: CREW_FOOD_KG_DAY },
+  charge: { icon: '🔋', perDay: 0 }, // (for the fuel cells, not the crew)
 };
 /** The first lander's load (docs/moon-survival.md): a base that gets through its first lunar night with 4 crew. */
 const STARTER: Manifest = { habitat: 1, fuelcell: 1, icemine: 1, solar: 3, pad: 1, cable: 10 };
@@ -313,7 +316,9 @@ export class LaunchPanel {
         this.row(
           el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
           sup.name,
-          `${crewFor} crew for ${Math.round(days)} days`,
+          id === 'charge'
+            ? `${Math.round(CHARGE_KWH_PER_TONNE).toLocaleString('en-US')} kWh in the fuel cell plant: night power from the start`
+            : `${crewFor} crew for ${Math.round(days)} days`,
           tonnes(sup.tonnes),
           this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) }, (k) => this.setPack(id, k)),
         ),
@@ -325,9 +330,9 @@ export class LaunchPanel {
     out.push(
       this.row(
         el('span', { class: 'mb-icon', text: '🔌' }),
-        `${CABLE.name}${cable ? ` · ${cable} tiles` : ''}`,
-        'links modules that don’t touch the base (touching ones share power)',
-        `${tonnes(CABLE.tonnesPerTile * CABLE_STEP)} / ${CABLE_STEP}`,
+        CABLE.name,
+        `tiles, in tens: links modules that don’t touch (touching ones share power)`,
+        `${Math.round(CABLE.tonnesPerTile * 1000)} kg`,
         this.stepper(
           cable,
           CABLE.name,
@@ -556,7 +561,7 @@ export class BasePanel {
   }
 }
 
-const SUPPLY_ICON: Record<SupplyId | 'hydrogen', string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋' };
+const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋' };
 
 /** The Moon's page, for a base's mayor: the base at a glance, always showing. Crew, landers, pads and the sun in the
  *  top bar; the supplies, power and how it's going in a box in the corner (a click there opens the Base panel). */
@@ -618,7 +623,7 @@ export class MoonHud {
     const st = life.stocks,
       cap = life.caps,
       out = life.runsOut?.resource;
-    const row = (k: SupplyId | 'hydrogen', name: string, text: string, warn: boolean): HTMLElement =>
+    const row = (k: keyof LifeStocks, name: string, text: string, warn: boolean): HTMLElement =>
       el(
         'div',
         { class: 'mb-hud-row', title: name },

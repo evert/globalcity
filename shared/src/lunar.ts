@@ -131,11 +131,13 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 
 /** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
-export type SupplyId = 'water' | 'oxygen' | 'food';
+export type SupplyId = 'water' | 'oxygen' | 'food' | 'charge';
 export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number }> = {
   water: { id: 'water', name: 'Water', tonnes: 1 },
   oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 1 },
   food: { id: 'food', name: 'Food', tonnes: 1 },
+  // the fuel cell plant's reactants, made on the Earth: hydrogen and the oxygen to burn it (lunarlife.ts supplyKg)
+  charge: { id: 'charge', name: 'Fuel cell charge', tonnes: 1 },
 };
 export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;

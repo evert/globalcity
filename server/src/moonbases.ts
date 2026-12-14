@@ -42,6 +42,7 @@ import {
   clearFootprint,
   countCustomIn,
   crewKit,
+  supplyKg,
   crewRoom,
   forecastLife,
   lifeCaps,
@@ -459,7 +460,8 @@ export class MoonBases {
     b.crew += crew;
     const kit = crewKit(crew);
     for (const k of Object.keys(kit) as (keyof LifeStocks)[]) b.stocks[k] += kit[k];
-    for (const s of SUPPLY_IDS) b.stocks[s] += (m.manifest[s] ?? 0) * 1000;
+    for (const s of SUPPLY_IDS)
+      for (const [k, kg] of Object.entries(supplyKg(s, m.manifest[s] ?? 0))) b.stocks[k as keyof LifeStocks] += kg;
     const modules = { ...m.manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
     b.stock = addManifest(b.stock, modules);

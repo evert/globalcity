@@ -80,6 +80,10 @@ power is the power running out, as before, so the game refuses a habitat placed 
 cable or a module that would leave one in the dark. Cable is cargo: 50 kg a tile, packed in tens (the starter base
 brings 10); taken up, it goes back to the cargo.
 
+**Fuel cell charge (Dec 13).** A supply sent from the Earth by the tonne: hydrogen and the oxygen to burn it (1 to 8),
+straight into the plant's tanks, about 2,000 kWh a tonne. It gives a base night power from its first landing (a
+lander that lands at night with empty fuel cells otherwise has none). It needs a fuel cell plant to use it.
+
 Power isn't stored on its own: what the base makes and uses has to balance each moment, and the fuel cell plant's
 tanks are the only store. A base short of power runs out of power: that counts as running out (life support stops).
 

@@ -6,6 +6,8 @@ import {
   forecastLife,
   lifeCaps,
   lifeFlows,
+  supplyKg,
+  CHARGE_KWH_PER_TONNE,
   lunarSurface,
   nextSunChange,
   newLifeModule,
@@ -176,5 +178,15 @@ describe('power grids', () => {
     expect(lifeFlows(b, lifeCaps(b.modules), true).powerOut).toBe(true);
     const one = { ...b, modules: b.modules.map((m) => ({ ...m, grid: 1 })) };
     expect(lifeFlows(one, lifeCaps(one.modules), true).powerOut).toBe(false);
+  });
+});
+
+describe('fuel cell charge', () => {
+  it('is hydrogen and the oxygen to burn it: 2,000 kWh a tonne', () => {
+    const kg = supplyKg('charge', 1);
+    expect(kg.hydrogen! + kg.oxygen!).toBeCloseTo(1000, 6);
+    expect(kg.oxygen! / kg.hydrogen!).toBeCloseTo(8, 6);
+    expect(CHARGE_KWH_PER_TONNE).toBeCloseTo(2000, 6);
+    expect(supplyKg('water', 2)).toEqual({ water: 2000 });
   });
 });

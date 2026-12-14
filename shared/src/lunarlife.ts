@@ -7,7 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { HABITAT_ROOM, MODULES, type ModuleId } from './lunar.ts';
+import { HABITAT_ROOM, MODULES, type ModuleId, type SupplyId } from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -85,6 +85,15 @@ export interface LifeBase {
 export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab'];
 /** When power falls short, modules are shut down in this order (the habitat never is: that's running out). */
 export const SHED_ORDER: readonly ModuleId[] = ['garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
+
+/** What `tonnes` of supply `id` adds to a base's stocks, kg: fuel cell charge is hydrogen and the oxygen to burn it
+ *  (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
+export function supplyKg(id: SupplyId, tonnes: number): Partial<LifeStocks> {
+  const kg = tonnes * 1000;
+  return id === 'charge' ? { hydrogen: kg / 9, oxygen: (kg * 8) / 9 } : { [id]: kg };
+}
+/** Power a tonne of fuel cell charge gives in the plant, kWh. */
+export const CHARGE_KWH_PER_TONNE = (1000 / 9) * FC_KWH_PER_KG_H2;
 
 /** What a base can hold. */
 export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
