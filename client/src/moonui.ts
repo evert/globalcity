@@ -27,6 +27,7 @@ import {
   HYDRO_FEEDS,
   type SupplyId,
   SUPPLIES,
+  CABLE,
   SUPPLY_IDS,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
@@ -88,7 +89,9 @@ const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
   food: { icon: '🥫', perDay: CREW_FOOD_KG_DAY },
 };
 /** The first lander's load (docs/moon-survival.md): a base that gets through its first lunar night with 4 crew. */
-const STARTER: Manifest = { habitat: 1, fuelcell: 1, icemine: 1, solar: 3, pad: 1 };
+const STARTER: Manifest = { habitat: 1, fuelcell: 1, icemine: 1, solar: 3, pad: 1, cable: 10 };
+/** Power cable packs this many tiles at a time. */
+const CABLE_STEP = 10;
 
 /** The Earth's page: the spaceport's Launch panel. */
 export class LaunchPanel {
@@ -226,13 +229,13 @@ export class LaunchPanel {
   }
 
   /** a − n + control */
-  private stepper(n: number, what: string, can: { less: boolean; more: boolean }, set: (n: number) => void): HTMLElement {
-    const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': `${what}: one less` }, '−');
-    const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': `${what}: one more` }, '+');
+  private stepper(n: number, what: string, can: { less: boolean; more: boolean }, set: (n: number) => void, step = 1): HTMLElement {
+    const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': `${what}: ${step} less` }, '−');
+    const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': `${what}: ${step} more` }, '+');
     minus.disabled = !can.less;
     plus.disabled = !can.more;
-    minus.onclick = () => set(n - 1);
-    plus.onclick = () => set(n + 1);
+    minus.onclick = () => set(Math.max(0, n - step));
+    plus.onclick = () => set(n + step);
     return el('span', { class: 'mb-step' }, minus, el('span', { class: `mb-n${n ? ' on' : ''}`, text: String(n) }), plus);
   }
 
@@ -317,6 +320,24 @@ export class LaunchPanel {
       );
     }
 
+    // power cable
+    const cable = this.pack.cable ?? 0;
+    out.push(
+      this.row(
+        el('span', { class: 'mb-icon', text: '🔌' }),
+        `${CABLE.name}${cable ? ` · ${cable} tiles` : ''}`,
+        'links modules that don’t touch the base (touching ones share power)',
+        `${tonnes(CABLE.tonnesPerTile * CABLE_STEP)} / ${CABLE_STEP}`,
+        this.stepper(
+          cable,
+          CABLE.name,
+          { less: cable > 0, more: cable + CABLE_STEP <= CABLE.maxTiles && fits(CABLE.tonnesPerTile * CABLE_STEP) },
+          (k) => this.setPack('cable', k),
+          CABLE_STEP,
+        ),
+      ),
+    );
+
     // modules
     out.push(
       el('div', { class: 'mb-sect' }, el('h3', { text: 'Modules' }), el('span', { class: 'muted small', text: 'placed on the Moon’s page once landed' })),
@@ -396,6 +417,7 @@ const STATE_TEXT: Record<MoonModuleInfo['state'], string> = {
   off: 'off',
   unstaffed: 'no crew to run it',
   shed: 'shut down: not enough power',
+  dark: 'no power: lay power cable to it from the base',
 };
 
 /** How the base is doing, in a line: the panel's headline and the top bar button's badge. */
@@ -770,15 +792,20 @@ export class MoonToolbar {
       const { cx, cy } = this.renderer.centerChunk();
       this.actions.landOnMoon(cx, cy);
     };
-    for (const id of ['query', 'bulldozer', ...MODULE_IDS.map(moduleTool)] as ToolId[]) {
+    for (const id of ['query', 'bulldozer', 'wire', ...MODULE_IDS.map(moduleTool)] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
       this.icons.paint(icon, id, 32, { maxAspect: 1 });
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
+      const title = mod
+        ? `${MODULES[mod].name}: ${MODULES[mod].blurb}`
+        : id === 'wire'
+          ? `${CABLE.name} (${TOOLS.wire.hotkey.toUpperCase()}): carries power to modules that don’t touch the base. Drag to lay a run`
+          : TOOLS[id].name;
       const btn = el(
         'button',
-        { class: 'tool', 'data-tool': id, 'aria-label': TOOLS[id].name, title: mod ? `${MODULES[mod].name}: ${MODULES[mod].blurb}` : TOOLS[id].name },
+        { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : TOOLS[id].name, title },
         icon,
-        el('span', { class: 'label', text: mod ? MODULES[mod].name : TOOLS[id].name }),
+        el('span', { class: 'label', text: mod ? MODULES[mod].name : id === 'wire' ? CABLE.name : TOOLS[id].name }),
         el('span', { class: 'cost', text: id === 'bulldozer' ? 'back to the cargo' : '' }),
       );
       btn.onclick = () => this.state.setTool(id);
@@ -809,7 +836,7 @@ export class MoonToolbar {
     const b = this.state.myMoonBase;
     // the last of a module placed: back to looking (its tool would only show where it can't go)
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
-    if (sel && !(b?.stock[sel] ?? 0)) {
+    if ((sel && !(b?.stock[sel] ?? 0)) || (this.state.tool === 'wire' && !(b?.stock.cable ?? 0))) {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
@@ -823,10 +850,10 @@ export class MoonToolbar {
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
-      if (!mod) continue;
-      const n = b?.stock[mod] ?? 0;
+      if (!mod && id !== 'wire') continue;
+      const n = (mod ? b?.stock[mod] : b?.stock.cable) ?? 0;
       btn.classList.toggle('hidden', n <= 0);
-      btn.querySelector('.cost')!.textContent = `${n} landed`;
+      btn.querySelector('.cost')!.textContent = mod ? `${n} landed` : `${n} tiles left`;
     }
     this.refreshLand();
   }

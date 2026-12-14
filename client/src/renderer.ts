@@ -2034,6 +2034,12 @@ export class Renderer extends Emitter<RendererEvents> {
     const def = MODULES[m.id];
     if (m.state === 'running' || !(def.kw || def.staff)) return;
     if (img) g.drawImage(this.dimmedImage(`moon_${m.id}`, img), x0, y0, w, h);
+    if (m.state === 'dark') {
+      // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile
+      const t = this.tilePx() * this.dpr;
+      drawTile(g, this.sheet, LIGHTNINGBOLT, Math.round((x0 + x1 - t) / 2), Math.round((y0 + y1 - t) / 2), t, t);
+      return;
+    }
     if (life.crew === 0) return;
     const chip = m.state === 'off' ? (m.on && !life.sunUp ? MODULE_CHIPS.night : MODULE_CHIPS.off) : MODULE_CHIPS[m.state];
     // one chip pixel per art pixel (a tile is 16 of them), never under 1 screen pixel

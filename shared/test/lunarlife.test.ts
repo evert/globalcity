@@ -160,3 +160,21 @@ describe('the forecast', () => {
     expect(r.labHours).toBeCloseTo(24, 5);
   });
 });
+
+describe('power grids', () => {
+  const on = (id: Parameters<typeof newLifeModule>[0], grid: number) => ({ ...newLifeModule(id), grid });
+  it('each grid powers only its own modules', () => {
+    const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 1), on('lab', 2), on('icemine', 2)] };
+    const f = lifeFlows(b, lifeCaps(b.modules), true);
+    expect(f.running).toEqual([0, 1]);
+    expect(f.dark.sort()).toEqual([2, 3]);
+    expect(f.powerOut).toBe(false);
+    expect(f.wasteKw, 'the 5 spare kW stay on grid 1').toBeCloseTo(5, 6);
+  });
+  it('a habitat with nothing powering its grid is the power running out', () => {
+    const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 2), on('solar', 2)] };
+    expect(lifeFlows(b, lifeCaps(b.modules), true).powerOut).toBe(true);
+    const one = { ...b, modules: b.modules.map((m) => ({ ...m, grid: 1 })) };
+    expect(lifeFlows(one, lifeCaps(one.modules), true).powerOut).toBe(false);
+  });
+});

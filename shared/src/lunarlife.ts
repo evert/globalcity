@@ -67,6 +67,8 @@ export interface LifeModule {
   id: ModuleId;
   on: boolean;
   night: boolean;
+  /** its power grid: modules on the same one share power (touching, or linked by cable); absent: one grid for all */
+  grid?: number;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn });
@@ -105,6 +107,8 @@ export interface LifeFlows {
   unstaffed: number[];
   /** switched on but shut down: not enough power */
   shed: number[];
+  /** switched on but on a grid with nothing that makes power (no solar array, no fuel cell plant) */
+  dark: number[];
   /** kW: the modules' draw, the solar arrays' output, the fuel cells' output, the splitting's draw */
   loadKw: number;
   solarKw: number;
@@ -116,52 +120,73 @@ export interface LifeFlows {
   powerOut: boolean;
 }
 
-/** How the base runs with `stocks` at a moment when the sun is up or not. */
+/** How the base runs with `stocks` at a moment when the sun is up or not. Each power grid (LifeModule.grid) balances
+ *  its own power: its solar arrays and fuel cell plants feed only the modules on it. The stores (water, oxygen,
+ *  hydrogen, food) are the whole base's, shared in grid order. */
 export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): LifeFlows {
-  const f: LifeFlows = { sunUp, running: [], unstaffed: [], shed: [], loadKw: 0, solarKw: 0, fuelCellKw: 0, splitKw: 0, wasteKw: 0, powerOut: false };
+  const f: LifeFlows = { sunUp, running: [], unstaffed: [], shed: [], dark: [], loadKw: 0, solarKw: 0, fuelCellKw: 0, splitKw: 0, wasteKw: 0, powerOut: false };
   if (base.crew <= 0) return f; // standby: nothing runs
-  const wants = base.modules.map((m) => m.id === 'habitat' || m.id === 'fuelcell' || (m.on && (sunUp || m.night)));
-  // staff, in STAFF_ORDER
-  const staffed = base.modules.map((m) => MODULES[m.id].staff === 0);
+  const mods = base.modules;
+  const wants = mods.map((m) => m.id === 'habitat' || m.id === 'fuelcell' || (m.on && (sunUp || m.night)));
+  // staff, in STAFF_ORDER (the crew walks to any grid)
+  const staffed = mods.map((m) => MODULES[m.id].staff === 0);
   let crew = base.crew;
   for (const id of STAFF_ORDER)
-    base.modules.forEach((m, i) => {
+    mods.forEach((m, i) => {
       if (m.id !== id || !wants[i] || crew < MODULES[id].staff) return;
       crew -= MODULES[id].staff;
       staffed[i] = true;
     });
-  const run = base.modules.map((_, i) => wants[i] && staffed[i]);
-  base.modules.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
-  const plants = base.modules.filter((m, i) => m.id === 'fuelcell' && run[i]).length;
-  f.solarKw = sunUp ? base.modules.filter((m) => m.id === 'solar').length * SOLAR_KW : 0;
-  // what the fuel cells could give this step: their power, the hydrogen, and the oxygen left after breathing
+  const run = mods.map((_, i) => wants[i] && staffed[i]);
+  mods.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
+  // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
+  // and what splitting could take (the water above the reserve, the room in the oxygen tanks)
+  const cap = lifeCaps(mods);
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
-  const fcMax = Math.min(plants * FC_OUT_KW, (stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
-  const load = () => base.modules.reduce((t, m, i) => t + (run[i] ? MODULES[m.id].kw : 0), 0);
-  let deficit = load() - f.solarKw;
-  for (const id of SHED_ORDER) {
-    for (let i = base.modules.length - 1; i >= 0 && deficit > fcMax + 1e-9; i--) {
-      if (base.modules[i].id !== id || !run[i]) continue;
-      run[i] = false;
-      f.shed.push(i);
-      deficit -= MODULES[id].kw;
+  let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
+  const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
+  const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
+  let splitLeft = Math.min((water * SPLIT_KWH_PER_KG) / STEP_H, ((o2Room * 9) / 8) * (SPLIT_KWH_PER_KG / STEP_H));
+  const grids = new Map<number, number[]>();
+  mods.forEach((m, i) => {
+    const g = m.grid ?? 0;
+    grids.set(g, [...(grids.get(g) ?? []), i]);
+  });
+  for (const on of grids.values()) {
+    const solar = sunUp ? on.filter((i) => mods[i].id === 'solar').length * SOLAR_KW : 0;
+    const plants = on.filter((i) => mods[i].id === 'fuelcell' && run[i]).length;
+    const sources = on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell');
+    const fcMax = Math.min(plants * FC_OUT_KW, fcLeft);
+    const load = () => on.reduce((t, i) => t + (run[i] ? MODULES[mods[i].id].kw : 0), 0);
+    let deficit = load() - solar;
+    for (const id of SHED_ORDER) {
+      for (let k = on.length - 1; k >= 0 && deficit > fcMax + 1e-9; k--) {
+        const i = on[k];
+        if (mods[i].id !== id || !run[i]) continue;
+        run[i] = false;
+        (sources ? f.shed : f.dark).push(i);
+        deficit -= MODULES[id].kw;
+      }
+    }
+    f.solarKw += solar;
+    f.loadKw += load();
+    if (deficit > fcMax + 1e-9) {
+      // (only a habitat is left drawing: it can't be shut down)
+      f.powerOut = true;
+      f.fuelCellKw += fcMax;
+      fcLeft -= fcMax;
+    } else if (deficit > 0) {
+      f.fuelCellKw += deficit;
+      fcLeft -= deficit;
+    } else {
+      // spare solar: split water, as far as the plants and the shared stores allow
+      const split = Math.min(-deficit, plants * FC_IN_KW, splitLeft);
+      f.splitKw += split;
+      splitLeft -= split;
+      f.wasteKw += -deficit - split;
     }
   }
-  f.loadKw = load();
-  if (deficit > fcMax + 1e-9) {
-    f.powerOut = true;
-    f.fuelCellKw = fcMax;
-  } else if (deficit > 0) f.fuelCellKw = deficit;
-  else {
-    // spare solar: split water, as far as the plants, the water above the reserve and the oxygen tanks allow
-    const spare = -deficit,
-      cap = lifeCaps(base.modules);
-    const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
-    const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
-    f.splitKw = Math.min(spare, plants * FC_IN_KW, (water * SPLIT_KWH_PER_KG) / STEP_H, ((o2Room * 9) / 8) * (SPLIT_KWH_PER_KG / STEP_H));
-    f.wasteKw = spare - f.splitKw;
-  }
-  base.modules.forEach((_, i) => run[i] && f.running.push(i));
+  mods.forEach((_, i) => run[i] && f.running.push(i));
   return f;
 }
 

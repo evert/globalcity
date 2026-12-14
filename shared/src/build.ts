@@ -445,7 +445,21 @@ export function applyBuildRules(
   const mod = moduleOfKind(tool.custom ?? '');
   if (opts.moonBase) {
     if (mod) return placeCustom(world, p, tool.custom!, 0, x0, y0);
-    if (toolId !== 'bulldozer') return fail('Only the base’s modules can be built on the Moon', 'info');
+    const v = world.get(x, y);
+    if (toolId === 'wire') {
+      // power cable: modules it touches share power (the base's grids: moonbases.ts)
+      if (wireLike(v)) return fail('Already a power cable', 'info');
+      if (world.buildings.at(x, y) || !isDirt(v)) return fail('Lay power cable on open ground', 'info');
+      world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
+      fixZone(world, x, y);
+      return { ok: true, cost: 0 };
+    }
+    if (toolId !== 'bulldozer') return fail('Only the base’s modules and power cable can be built on the Moon', 'info');
+    if (wireLike(v) && !world.buildings.at(x, y)) {
+      world.set(x, y, DIRT);
+      fixZone(world, x, y);
+      return { ok: true, cost: 0 };
+    }
     const b = world.buildings.at(x, y);
     const bm = b ? moduleOfKind(b.kind) : null;
     if (!b || !bm) return fail('Nothing to take up', 'info');

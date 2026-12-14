@@ -72,6 +72,14 @@ Four stocks per base, worked out from rates between events (below), so a base co
 | Oxygen   | the fuel cell plant's splitting, by day     | crew; the fuel cells at night              |
 | Food     | hydroponics bays; crates from Earth         | crew                                       |
 
+**Power grids (Dec 13).** Power is explicit, as on the Earth: modules that touch share power, and power cable (the
+Earth's power line, laid on the Moon with the same tool) links modules that don't. Each grid balances its own power:
+its solar arrays and fuel cell plants feed only the modules on it; the stores (water, oxygen, hydrogen, food) stay the
+whole base's. A module on a grid with nothing that makes power shows the Earth's no-power bolt. A habitat with no
+power is the power running out, as before, so the game refuses a habitat placed where nothing powers it, and taking up
+cable or a module that would leave one in the dark. Cable is cargo: 50 kg a tile, packed in tens (the starter base
+brings 10); taken up, it goes back to the cargo.
+
 Power isn't stored on its own: what the base makes and uses has to balance each moment, and the fuel cell plant's
 tanks are the only store. A base short of power runs out of power: that counts as running out (life support stops).
 

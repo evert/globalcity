@@ -139,10 +139,12 @@ export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: nu
 };
 export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
-/** Anything a lander carries: a module or a tonne of supplies. */
-export type CargoId = ModuleId | SupplyId;
-export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS];
-const cargoTonnes = (id: CargoId): number => (isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
+/** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
+export const CABLE = { id: 'cable', name: 'Power cable', tonnesPerTile: 0.05, maxTiles: 600 } as const;
+/** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable. */
+export type CargoId = ModuleId | SupplyId | 'cable';
+export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
+const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTile : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -182,8 +184,8 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
   if (!m || typeof m !== 'object') return 'Pack something first';
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (!isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
-    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 99) return 'Bad count';
+    if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return 'Bad count';
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
   const man = m as Manifest;
@@ -579,8 +581,9 @@ export interface MoonModuleInfo {
   y: number;
   on: boolean;
   night: boolean;
-  /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power */
-  state: 'running' | 'off' | 'unstaffed' | 'shed';
+  /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
+   *  no power at all where it stands (nothing that makes power is linked to it: lay a cable) */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
 }

@@ -11,6 +11,10 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
   CHUNK,
+  CONDBIT,
+  LOMASK,
+  CUSTOMFILL,
+  CUSTOMCENTRE,
   DIRT,
   PWRBIT,
   HABITAT_ROOM,
@@ -245,8 +249,55 @@ export class MoonBases {
     const w = this.moon?.world;
     const mid = (v: number | null) => (v ?? 0) * CHUNK + CHUNK / 2;
     const { lat, lon } = w ? tileToLonLat(mid(b.cx), mid(b.cy), w.W, w.H) : { lat: 0, lon: 0 };
-    const modules: LifeModule[] = placed.map((p) => ({ ...newLifeModule(p.id), ...b.switches[p.key] }));
+    const grid = this.grids(b, placed);
+    const modules: LifeModule[] = placed.map((p, i) => ({ ...newLifeModule(p.id), ...b.switches[p.key], grid: grid[i] }));
     return { lat, lon, crew: b.crew, modules, keys: placed.map((p) => p.key) };
+  }
+  /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
+   *  cable links them (side by side, not corner to corner, as on the Earth). */
+  private grids(b: BaseRec, placed: readonly { x: number; y: number; w: number; h: number }[]): number[] {
+    const w = this.moon?.world;
+    if (!w || b.cx === null || b.cy === null) return placed.map(() => 0);
+    const x0 = b.cx * CHUNK,
+      y0 = b.cy * CHUNK;
+    // the plot's tiles: -1 nothing, else a union-find parent (cable and module tiles conduct)
+    const up = new Int32Array(CHUNK * CHUNK).fill(-1);
+    for (let dy = 0; dy < CHUNK; dy++)
+      for (let dx = 0; dx < CHUNK; dx++) {
+        const v = w.get(x0 + dx, y0 + dy),
+          id = v & LOMASK;
+        // (a module's own tiles conduct too, but only those of the modules asked about: see below)
+        if (v & CONDBIT && id !== CUSTOMFILL && id !== CUSTOMCENTRE) up[dy * CHUNK + dx] = dy * CHUNK + dx;
+      }
+    for (const p of placed)
+      for (let dy = 0; dy < p.h; dy++)
+        for (let dx = 0; dx < p.w; dx++) {
+          const tx = p.x + dx - x0,
+            ty = p.y + dy - y0;
+          if (tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK) up[ty * CHUNK + tx] = ty * CHUNK + tx;
+        }
+    const root = (i: number): number => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    };
+    for (let i = 0; i < up.length; i++) {
+      if (up[i] < 0) continue;
+      if (i % CHUNK < CHUNK - 1 && up[i + 1] >= 0) up[root(i + 1)] = root(i);
+      if (i + CHUNK < up.length && up[i + CHUNK] >= 0) up[root(i + CHUNK)] = root(i);
+    }
+    return placed.map((p) => {
+      const tx = p.x - x0,
+        ty = p.y - y0;
+      return tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? root(ty * CHUNK + tx) : -1 - placed.indexOf(p);
+    });
+  }
+  /** Habitats on a grid with nothing that makes power (with a crew there: the power has run out); `without`: as if
+   *  the module at that key were taken up. */
+  private darkHabitats(b: BaseRec, without?: string): number {
+    const placed = this.placed(b).filter((p) => p.key !== without);
+    const grid = this.grids(b, placed);
+    const lit = new Set(placed.flatMap((p, i) => (p.id === 'solar' || p.id === 'fuelcell' ? [grid[i]] : [])));
+    return placed.filter((p, i) => p.id === 'habitat' && !lit.has(grid[i])).length;
   }
   /** Pads on the plot that no lander stands on or is on its way to. */
   private freePads(b: BaseRec): string[] {
@@ -657,20 +708,51 @@ export class MoonBases {
       const mod = at ? moduleOfKind(at.kind) : null;
       if (at && mod === 'pad' && [...b.landers.map((l) => l.pad), ...b.missions.map((m) => m.pad)].includes(key(at.x, at.y)))
         return { ok: false, msg: 'A lander stands on this pad, or is on its way to it', kind: 'info' };
+      const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
+      const dark = this.darkHabitats(b);
+      if (at && mod && mod !== 'habitat' && b.crew > 0 && this.darkHabitats(b, key(at.x, at.y)) > dark)
+        return {
+          ok: false,
+          msg: `The habitat gets its power through this ${MODULES[mod].name.toLowerCase()}: the crew would be left in the dark`,
+          kind: 'info',
+        };
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, { moonBase: true });
-      if (r.ok && mod && at) {
-        b.stock = addManifest(b.stock, { [mod]: 1 });
-        delete b.switches[key(at.x, at.y)];
+      if (r.ok && cable && b.crew > 0 && this.darkHabitats(b) > dark) {
+        applyBuildRules(world, this.builder(b), 'wire', x, y, { moonBase: true }); // (put back)
+        return { ok: false, msg: 'This cable carries the habitat’s power: the crew would be left in the dark', kind: 'info' };
+      }
+      if (r.ok && (mod || cable)) {
+        if (cable) b.stock = addManifest(b.stock, { cable: 1 });
+        if (mod && at) {
+          b.stock = addManifest(b.stock, { [mod]: 1 });
+          delete b.switches[key(at.x, at.y)];
+        }
         this.save();
         this.hooks.changedFor(p.id);
       }
       return r;
     }
+    if (tool === 'wire') {
+      if (!(b.stock.cable ?? 0)) return { ok: false, msg: 'No power cable left on the Moon: send some on a launch', kind: 'info' };
+      const r = applyBuildRules(world, this.builder(b), 'wire', x, y, { moonBase: true });
+      if (!r.ok) return r;
+      b.stock = addManifest(b.stock, { cable: 1 }, -1);
+      this.save();
+      this.hooks.changedFor(p.id);
+      return r;
+    }
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
     if (!mod || mod === 'lander') return { ok: false, msg: 'Only the base’s modules can be built on the Moon', kind: 'info' };
     if (!(b.stock[mod] ?? 0)) return { ok: false, msg: `No ${MODULES[mod].name.toLowerCase()} waiting on the Moon: send one on a launch`, kind: 'info' };
+    const dark = this.darkHabitats(b);
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
+    if (mod === 'habitat' && b.crew > 0 && this.darkHabitats(b) > dark) {
+      // (a habitat with no power is the power running out: placed where nothing powers it, it stays in the cargo)
+      const at = world.buildings.at(x, y);
+      if (at) clearFootprint(world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
+      return { ok: false, msg: 'A habitat needs power: place it touching the base, or lay power cable to where it goes first', kind: 'info' };
+    }
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
     this.checkMilestone(b, p);
     this.save();
@@ -799,8 +881,21 @@ export class MoonBases {
     const lb = this.lifeBase(b);
     const fc = forecastLife(lb, b.stocks, Math.max(now, b.lifeAt));
     const f = fc.now;
+    const lit = new Set(lb.modules.filter((m) => m.id === 'solar' || m.id === 'fuelcell').map((m) => m.grid));
+    // (dark by day or night, and in standby too: the layout is wrong, whatever the time)
+    const dark = (m: LifeModule): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
     const state = (i: number): MoonModuleInfo['state'] =>
-      f.running.includes(i) ? 'running' : f.shed.includes(i) ? 'shed' : f.unstaffed.includes(i) ? 'unstaffed' : 'off';
+      dark(lb.modules[i])
+        ? 'dark'
+        : b.crew <= 0
+          ? 'off'
+          : f.running.includes(i)
+            ? 'running'
+            : f.shed.includes(i)
+              ? 'shed'
+              : f.unstaffed.includes(i)
+                ? 'unstaffed'
+                : 'off';
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     return {
       crew: b.crew,
@@ -823,7 +918,7 @@ export class MoonBases {
             : b.missions.some((mi) => mi.pad === k)
               ? ('coming' as const)
               : undefined;
-        const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: b.crew > 0 ? state(i) : 'off' };
+        const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i) };
         if (lander) info.lander = lander;
         return info;
       }),
