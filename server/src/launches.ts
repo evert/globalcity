@@ -180,7 +180,8 @@ export class Launches {
     spend(p, 'construction', m.price);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
-    const arriveAt = now + pace(m.flightMs);
+    // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
+    const arriveAt = now + Math.max(pace(m.flightMs), config.liftoffMs);
     const leaveAt = m.stayMs === null ? null : arriveAt + pace(m.stayMs);
     const f: FlightRec = {
       id: crypto.randomUUID(),

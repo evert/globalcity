@@ -72,6 +72,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
   // the tests' towns predate the route check (their roads are near their zones, not touching): off unless a test
   // turns it on (routecheck.test.ts)
   env.ROUTE_CHECK = '0';
+  // missions in the tests fly a hundred thousand times faster than real: no wait for the pad's liftoff
+  env.LIFTOFF_MS = '0';
   // every test connects mayor after mayor from one address: no new mayor limit unless a test turns it on
   env.NEW_MAYOR_LIMIT = '0';
   const procs: ChildProcess[] = [];
