@@ -43,12 +43,12 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 
 | Mission                  | Needs                                     |    Price | Science | Flight                                   | What it brings                                                                           |
 | ------------------------ | ----------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Probe                    | —                                         | $300,000 |   6,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
-| Weather satellite        | probe, Weather satellites research        | $500,000 |   9,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
-| Communications satellite | probe, Communications satellites research | $800,000 |  12,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
-| Crewed orbit             | probe                                     |    $1.0M |  15,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
-| Moon base lander         | crewed orbit, Moon base research          |    $3.0M |  18,000 | as moon-survival.md                      | The base's cargo and crew; the city's first adds 18,000 more                             |
-| Mars probe               | probe, Space probes research              |    $2.5M |  20,000 | 30 days to Mars orbit, stays             | Discovers Mars for its city (the hidden milestone); sends pictures back                  |
+| Probe                    | —                                         | $300,000 | 120,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
+| Weather satellite        | probe, Weather satellites research        | $500,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
+| Communications satellite | probe, Communications satellites research | $800,000 | 240,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
+| Crewed orbit             | probe                                     |    $1.0M | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
+| Moon base lander         | crewed orbit, Moon base research          |    $3.0M | 360,000 | as moon-survival.md                      | The base's cargo and crew; the city's first adds 360,000 more                            |
+| Mars probe               | probe, Space probes research              |    $2.5M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
 
 **Rules**
 
@@ -78,16 +78,23 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
 - When: the probe and the satellites once in orbit, crewed orbit at splashdown, a Moon base lander at each touchdown
   (not one that crashes). A failed launch adds nothing.
 - Once a city: a satellite that replaces one lost to a hazard adds nothing. The landers and crewed orbit repeat: crewed
-  orbit can be flown again (Dec 14), one at a time, its 15,000 science every splashdown.
-- `MissionDef.science`, growing up the chain: 6,000, 9,000, 12,000, 15,000, and 18,000 for each lander. The
-  toast of a mission that made it says how much ("+6,000 science for the world's research"), and so does the
+  orbit can be flown again (Dec 14), one at a time, its 300,000 science every splashdown.
+- `MissionDef.science`, growing up the chain: 120,000, 180,000, 240,000, 300,000, 360,000 for each lander and
+  400,000 for the Mars probe. The toast of a mission that made it says how much ("+120,000 science for the world's
+  research"), and so does the
   mission's facts line in the panel.
 - **The first Moon landing (Dec 14).** A city's first lander to touch down adds `FIRST_LANDING_SCIENCE` (18,000)
   more, 36,000 in all: the Moon landing mission's science, which it took over when that mission went. The one-go
   part of the chain stays at 60,000, so the research isn't left short. `Launches.landed` keeps it once a city (the
   city's done missions get `lander`).
 
-How the amounts were sized:
+**Scaled 20× (Dec 14).** Next to the research costs (Space missions 1.5M, Helium 3 25M) the amounts below made
+missions a rounding error, so every mission's science and the first landing's extra went up 20×. The reasoning below
+is the old sizing, kept for the record: missions now buy research far cheaper than universities (a lander $8 a
+science, crewed orbit $3), on purpose, as the way a city with a spaceport pushes the world's research. The one-go
+chain is now 1,200,000 science per city before the landers (its test in shared/test/science.test.ts).
+
+How the amounts were first sized:
 
 - **The cap is the landers**, the only mission a city can fly again and again. A university's science costs at least
   about $154 (its research budget and upkeep, at its cheapest funding, 50%), so a lander's must cost more: $3M for
