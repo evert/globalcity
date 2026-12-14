@@ -1,108 +1,161 @@
-// Launches of every kind (missions.ts, rockets.ts, moonbases.ts, launches.ts): a satellite on its ready-made rocket gets
-// there and works from then on, one per city; one launch in flight at a time; a rocket that falls short flies, is paid
-// for and fails, its slot free again; a design that is no rocket is refused unpaid; and a mayor keeps designs.
-// (Flights here are a hundred thousand times faster than real.)
-import { describe, it, expect, beforeAll } from 'vitest';
-import { PRESETS, TECHS, MOON_TECH, designPrice, type RocketDesign, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
-import { at } from './support/fixture.ts';
+// The missions but the Moon base landers (launches.ts), on their own with loaded dice: the chain each city flies
+// (probe, then the satellites and crewed orbit, then the Moon landing, then its base), one flight at a time, launches
+// that fail on the climb (crew safe, money gone, the mission still to do) and fail less once the city has flown,
+// satellites that stay and meet debris and solar storms, a city's missions going with it, and saving.
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, MISSIONS, failChance, flightStage, type FlightKind } from '@globalcity/shared';
+import { Launches } from '../src/launches.ts';
+import { config } from '../src/config.ts';
+import type { Players, PlayerRecord } from '../src/players.ts';
 
-type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
-type Bases = Extract<ServerMsg, { t: 'moonBases' }>;
-const design = (id: string): RocketDesign => structuredClone(PRESETS.find((p) => p.id === id)!.design);
-async function until(check: () => Promise<boolean>, label: string, ms = 15_000): Promise<void> {
-  const t0 = Date.now();
-  while (!(await check())) {
-    if (Date.now() - t0 > ms) throw new Error(`timed out after ${ms} ms waiting for ${label}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
+const DAY = 86_400_000;
+const T0 = Date.UTC(2026, 11, 13);
+
+function setup(file?: string) {
+  file ??= path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'launches-')), 'launches.json');
+  const p = {
+    id: 'p1',
+    name: 'Mayor',
+    cityName: 'Testville',
+    color: '#ff0000',
+    funds: 50_000_000,
+    stats: { funds: 50_000_000 },
+    chunks: [],
+  } as unknown as PlayerRecord;
+  const players = { players: new Map([[p.id, p]]), dirty: false } as unknown as Players;
+  const dice = { v: 0.999 };
+  const l = new Launches(file, players, () => dice.v);
+  const toasts: string[] = [];
+  l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: () => {} };
+  const site = { why: null as string | null, cantFly: () => site.why, now: () => T0 };
+  l.site = site;
+  return { l, toasts, dice, file, p, site };
 }
-async function mine(c: TestClient): Promise<Mine> {
-  const n = c.log.length;
-  c.send({ t: 'moonBase' });
-  return waitFor(() => c.log.slice(n).find((m): m is Mine => m.t === 'myMoonBase'), 'myMoonBase');
+const pace = (ms: number): number => Math.round(ms / config.missionSpeed);
+/** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
+function fly(l: Launches, p: PlayerRecord, k: FlightKind, at: number): number {
+  expect(l.launch(p, k, at)).toBeNull();
+  const f = l.list().find((x) => x.kind === k)!;
+  for (const t of [f.arriveAt, f.leaveAt, f.endAt]) if (t !== null) l.tick(t);
+  return f.endAt ?? f.arriveAt;
 }
-const lastBases = (c: TestClient): Bases | undefined => [...c.log].reverse().find((m): m is Bases => m.t === 'moonBases');
 
 describe('launches', () => {
-  let a: TestClient;
-  const funds = (): number => a.stats!.funds;
-  /** launch, and wait for the answer's toast */
-  async function launch(msg: object, re: RegExp): Promise<void> {
-    const n = a.toasts.length;
-    a.sendRaw({ t: 'launch', ...msg });
-    await a.toastAfter(n, re);
-  }
+  it('fly the chain: a probe first, then crewed orbit, then the Moon landing', () => {
+    const { l, toasts, p } = setup();
+    expect(l.cantLaunch(p, 'crewed')).toMatch(/First fly the probe/);
+    expect(l.cantLaunch(p, 'weather')).toMatch(/First fly the probe/);
+    expect(l.cantLaunch(p, 'landing')).toMatch(/First fly the crewed orbit/);
+    const funds = p.funds;
+    expect(l.launch(p, 'probe', T0)).toBeNull();
+    expect(p.funds).toBe(funds - MISSIONS.probe.price);
+    expect(l.cantLaunch(p, 'probe'), 'one flight at a time').toMatch(/already has a flight/);
+    const f = l.list()[0];
+    expect(flightStage(f, T0)).toBe('up');
+    l.tick(f.arriveAt);
+    expect(l.hasDone(p.id, 'probe')).toBe(true);
+    expect(toasts.join()).toMatch(/probe is in orbit and beeping/);
+    expect(flightStage(l.list()[0], f.arriveAt)).toBe('there');
+    expect(l.cantLaunch(p, 'crewed'), 'beeping in orbit: no flight under way').toBeNull();
+    l.tick(f.leaveAt!);
+    expect(l.list(), 'burned up').toHaveLength(0);
+    expect(l.cantLaunch(p, 'probe')).toMatch(/done this one/);
+    for (const k of ['crewed', 'weather', 'comms'] as const) expect(l.cantLaunch(p, k)).toBeNull();
 
-  beforeAll(async () => {
-    await resetServer({ missionSpeed: 100_000 });
-    a = await TestClient.connect('Rocketeer');
-    const site = await settle(a, [at('inland')], 13, 9);
-    a.sendRaw({ t: 'devFunds', amount: 30_000_000 });
-    a.sendRaw({ t: 'devPlace', tool: 'spaceport', x: site.x + 1, y: site.y + 1 });
-    await a.sync();
-    expect((await a.build('coal', site.x + 10, site.y + 1)).ok, 'a coal plant beside it').toBe(true);
-    await until(async () => (await a.query(site.x + 1, site.y + 1)).powered, 'the spaceport has power');
-    a.sendRaw({ t: 'devScience', amount: TECHS.find((t) => t.id === MOON_TECH)!.cost });
-    await until(async () => (await mine(a)).cantLaunchKind.weather === null, 'ready to launch');
+    const back = fly(l, p, 'crewed', f.leaveAt!);
+    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home/);
+    expect(l.hasDone(p.id, 'crewed')).toBe(true);
+    expect(l.cantLaunch(p, 'landing')).toBeNull();
+
+    // the Moon landing flies as a lander does there, and home again (the space view's list)
+    expect(l.launch(p, 'landing', back)).toBeNull();
+    const m = l.list()[0];
+    expect(l.moonFlights(back)).toMatchObject([{ kind: 'landing', home: false, launchAt: back, landAt: m.arriveAt, crew: 2 }]);
+    l.tick(m.arriveAt);
+    expect(toasts.join()).toMatch(/walking on the Moon/);
+    expect(l.moonFlights(m.arriveAt), 'on the Moon').toHaveLength(0);
+    l.tick(m.leaveAt!);
+    expect(l.moonFlights(m.leaveAt!)).toMatchObject([{ home: true, launchAt: m.leaveAt, landAt: m.endAt }]);
+    expect(m.endAt! - m.leaveAt!).toBe(pace(MISSIONS.landing.homeMs));
+    l.tick(m.endAt!);
+    expect(l.hasDone(p.id, 'landing')).toBe(true);
+    expect(toasts.join()).toMatch(/launch landers to build a Moon base/);
   });
 
-  it('every mission is open, and no designs kept yet', async () => {
-    const m = await mine(a);
-    expect(m.cantLaunchKind).toEqual({ weather: null, comms: null, orbiter: null, lander: null });
-    expect(m.rockets).toEqual([null, null, null, null, null]);
+  it('shares the spaceport’s checks, and wants the money', () => {
+    const { l, p, site } = setup();
+    site.why = 'Your spaceport needs power';
+    expect(l.cantLaunch(p, 'probe')).toBe('Your spaceport needs power');
+    site.why = null;
+    p.funds = 1000;
+    expect(l.launch(p, 'probe', T0)).toMatch(/costs \$300,000/);
+    expect(l.list()).toHaveLength(0);
   });
 
-  it('puts a weather satellite in place on its ready-made rocket, one per city', async () => {
-    const before = funds();
-    await launch({ kind: 'weather' }, /Liftoff! Your weather satellite/);
-    await waitFor(() => funds() <= before - designPrice(design('weather')), 'paid for');
-    await a.toastAfter(0, /weather satellite is in place/, 15_000);
-    await waitFor(() => lastBases(a)?.satellites.some((s) => s.kind === 'weather' && s.working), 'in the list, working');
-    expect((await mine(a)).cantLaunchKind.weather).toMatch(/already has a weather satellite/);
-    await launch({ kind: 'weather' }, /already has a weather satellite/);
+  it('fails now and then on the climb: paid for, crew safe, still to do; less often once flown', () => {
+    const { l, toasts, dice, p } = setup();
+    expect(l.failChance(p.id)).toBe(FAIL_FIRST);
+    dice.v = FAIL_FIRST - 0.01; // (fails at the first chance, not once the city has flown)
+    const funds = p.funds;
+    expect(l.launch(p, 'probe', T0)).toBeNull();
+    l.tick(T0 + pace(FAIL_AFTER_MS) - 1);
+    expect(l.list()).toHaveLength(1);
+    l.tick(T0 + pace(FAIL_AFTER_MS));
+    expect(l.list()).toHaveLength(0);
+    expect(p.funds).toBe(funds - MISSIONS.probe.price);
+    expect(l.hasDone(p.id, 'probe')).toBe(false);
+    expect(toasts.join()).toMatch(/probe's rocket failed on the way up/);
+
+    dice.v = 0.999;
+    fly(l, p, 'probe', T0 + DAY);
+    expect(l.failChance(p.id), 'one made it').toBe(failChance(1));
+    dice.v = 0;
+    expect(l.launch(p, 'crewed', T0 + 10 * DAY)).toBeNull();
+    l.tick(T0 + 10 * DAY + pace(FAIL_AFTER_MS));
+    expect(toasts.join()).toMatch(/escape tower pulled the crew clear/);
+    expect(l.hasDone(p.id, 'crewed')).toBe(false);
+    expect(failChance(100)).toBe(FAIL_MIN);
   });
 
-  it('flies one launch at a time', async () => {
-    await launch({ kind: 'orbiter' }, /Liftoff! Your lunar orbiter/);
-    await launch({ kind: 'comms' }, /already on its way/);
-    await launch({ manifest: { solar: 1 } }, /already on its way/);
-    await a.toastAfter(0, /lunar orbiter is in place/, 15_000);
+  it('keeps satellites at work, one of each, till debris or a storm takes one', () => {
+    const { l, toasts, dice, p } = setup();
+    l.devDone(p, ['probe']);
+    const w = fly(l, p, 'weather', T0);
+    expect(l.working(p.id, 'weather')).toBe(true);
+    expect(l.cantLaunch(p, 'weather')).toMatch(/already has a weather satellite/);
+    expect(l.cantLaunch(p, 'comms'), 'a satellite at work is no flight under way').toBeNull();
+    const c = fly(l, p, 'comms', w);
+    expect(l.working(p.id, 'comms')).toBe(true);
+    expect(l.list().every((f) => flightStage(f, c + 100 * DAY) === 'there')).toBe(true);
+    dice.v = 0; // every roll comes up
+    l.tick(c + DAY);
+    expect(l.list(), 'debris took both').toHaveLength(0);
+    expect(toasts.join()).toMatch(/Debris destroyed your weather satellite/);
+    expect(l.cantLaunch(p, 'weather'), 'its slot free again').toBeNull();
+    expect(l.hasDone(p.id, 'weather'), 'flown, once').toBe(true);
+
+    // a storm: each at risk once (the dice say lost, under the storm's odds)
+    const s = setup();
+    s.l.devDone(s.p, ['probe']);
+    s.dice.v = 0.999;
+    const at = fly(s.l, s.p, 'comms', T0);
+    s.dice.v = MISSIONS.comms.stormLoss - 0.01;
+    s.l.tick(at + 700 * DAY); // (past the first storm: the dice put it 628 days on)
+    expect(s.toasts.join()).toMatch(/solar storm destroyed your communications satellite/);
   });
 
-  it('flies a rocket that falls short, and fails: paid for, its slot free again', async () => {
-    // the weather satellite's rocket can't reach geostationary orbit
-    const before = funds();
-    await launch({ kind: 'comms', rocket: design('weather') }, /Liftoff! Your communications satellite/);
-    await waitFor(() => funds() <= before - designPrice(design('weather')), 'paid for');
-    await a.toastAfter(0, /communications satellite's rocket ran out of fuel/, 15_000);
-    await until(async () => (await mine(a)).cantLaunchKind.comms === null, 'free to try again');
-    expect(lastBases(a)?.satellites.some((s) => s.kind === 'comms')).toBe(false);
-  });
-
-  it('loses a lander that falls short, with its cargo, and the base it would have started', async () => {
-    await launch({ manifest: { solar: 2 }, rocket: design('weather') }, /Liftoff! Your lander/);
-    await a.toastAfter(0, /lander's rocket ran out of fuel/, 15_000);
-    await until(async () => (await mine(a)).base === null, 'no base');
-    expect((await mine(a)).cantLaunch).toBeNull();
-  });
-
-  it('refuses what is no rocket, unpaid', async () => {
-    const before = funds();
-    await launch({ kind: 'comms', rocket: { stages: [{ engines: { booster: 1 }, tanks: { hydroloxS: 1 } }] } }, /same fuel/);
-    await launch({ kind: 'comms', rocket: { stages: [] } }, /needs a stage/);
-    expect(funds()).toBeGreaterThanOrEqual(before - 1); // (no launch paid; the city's own income may come in)
-  });
-
-  it('keeps a mayor’s designs', async () => {
-    const d = { ...design('heavyLander'), name: 'Big one' };
-    a.sendRaw({ t: 'saveRocket', slot: 1, design: d });
-    await until(async () => (await mine(a)).rockets[1]?.name === 'Big one', 'saved');
-    expect((await mine(a)).rockets[1]).toEqual(d);
-    const n = a.toasts.length;
-    a.sendRaw({ t: 'saveRocket', slot: 7, design: d });
-    await a.toastAfter(n, /No such slot/);
-    a.sendRaw({ t: 'saveRocket', slot: 1, design: null });
-    await until(async () => (await mine(a)).rockets[1] === null, 'cleared');
+  it('forgets a city that ended, and keeps the rest through a restart', () => {
+    const { l, p, file } = setup();
+    fly(l, p, 'probe', T0);
+    expect(l.launch(p, 'weather', T0 + 10 * DAY)).toBeNull();
+    const again = setup(file);
+    expect(again.l.hasDone(p.id, 'probe')).toBe(true);
+    expect(again.l.list()).toMatchObject([{ kind: 'weather', ownerId: p.id }]);
+    again.l.cityEnded(again.p);
+    expect(again.l.list()).toHaveLength(0);
+    expect(again.l.hasDone(p.id, 'probe')).toBe(false);
   });
 });

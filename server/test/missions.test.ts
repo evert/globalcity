@@ -1,0 +1,79 @@
+// The missions through the server (launches.ts, net.ts): a city with a powered spaceport flies the probe, which
+// unlocks the satellites and crewed flight; a Moon base lander waits for the Moon landing; a weather satellite at work
+// warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
+// and fly a hundred thousand times faster than real.)
+import { describe, it, expect, beforeAll } from 'vitest';
+import { Disaster, MISSIONS, MOON_TECH, TECHS, type ServerMsg } from '@globalcity/shared';
+import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
+import { at } from './support/fixture.ts';
+
+type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
+type Bases = Extract<ServerMsg, { t: 'moonBases' }>;
+async function until(check: () => Promise<boolean>, label: string, ms = 15_000): Promise<void> {
+  const t0 = Date.now();
+  while (!(await check())) {
+    if (Date.now() - t0 > ms) throw new Error(`timed out after ${ms} ms waiting for ${label}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+async function mine(c: TestClient): Promise<Mine> {
+  const n = c.log.length;
+  c.send({ t: 'moonBase' });
+  return waitFor(() => c.log.slice(n).find((m): m is Mine => m.t === 'myMoonBase'), 'myMoonBase');
+}
+const lastBases = (c: TestClient): Bases | undefined => [...c.log].reverse().find((m): m is Bases => m.t === 'moonBases');
+
+describe('missions', () => {
+  let a: TestClient;
+
+  beforeAll(async () => {
+    await resetServer({ missionSpeed: 100_000, launchFails: false });
+    a = await TestClient.connect('Rocketeer');
+    const site = await settle(a, [at('inland')], 13, 9);
+    a.sendRaw({ t: 'devFunds', amount: 30_000_000 });
+    a.sendRaw({ t: 'devPlace', tool: 'spaceport', x: site.x + 1, y: site.y + 1 });
+    await a.sync();
+    expect((await a.build('coal', site.x + 10, site.y + 1)).ok, 'a coal plant beside it').toBe(true);
+    await until(async () => (await a.query(site.x + 1, site.y + 1)).powered, 'the spaceport has power');
+    a.sendRaw({ t: 'devScience', amount: TECHS.find((t) => t.id === MOON_TECH)!.cost });
+    await until(async () => (await mine(a)).space?.cant.probe === null, 'ready to launch');
+  });
+
+  it('opens with the probe only', async () => {
+    const m = await mine(a);
+    expect(m.space!.done).toEqual([]);
+    expect(m.space!.cant.crewed).toMatch(/First fly the probe/);
+    expect(m.space!.cant.lander).toMatch(/First fly the Moon landing/);
+    expect(m.cantLaunch).toMatch(/First fly the Moon landing/);
+  });
+
+  it('flies the probe, which unlocks the satellites and crewed flight', async () => {
+    const funds = a.stats!.funds;
+    const n = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'probe' });
+    await a.toastAfter(n, /Liftoff! Your probe/);
+    await waitFor(() => a.stats!.funds <= funds - MISSIONS.probe.price, 'paid for');
+    await a.toastAfter(n, /probe is in orbit and beeping/, 15_000);
+    const m = await mine(a);
+    expect(m.space!.done).toEqual(['probe']);
+    for (const k of ['weather', 'comms', 'crewed'] as const) expect(m.space!.cant[k], k).toBeNull();
+  });
+
+  it('refuses a lander without the Moon landing', async () => {
+    const n = a.toasts.length;
+    a.sendRaw({ t: 'launch', manifest: { habitat: 1 }, crew: 1 });
+    await a.toastAfter(n, /First fly the Moon landing/);
+  });
+
+  it('puts a weather satellite to work, which everyone sees, and which warns of storms', async () => {
+    const n = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'weather' });
+    await a.toastAfter(n, /weather satellite is in place/, 15_000);
+    await waitFor(() => lastBases(a)?.flights.some((f) => f.kind === 'weather' && f.ownerId === a.id), 'in the flights');
+    expect((await mine(a)).space!.cant.weather).toMatch(/already has a weather satellite/);
+    const t = a.toasts.length;
+    a.sendRaw({ t: 'devDisaster', kind: Disaster.Tornado });
+    await a.toastAfter(t, /devDisaster/);
+    expect(a.toastText(t)).toMatch(/weather satellite gave warning, so it does half the damage/);
+  });
+});

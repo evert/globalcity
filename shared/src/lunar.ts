@@ -9,6 +9,7 @@
 // The flight follows Apollo 11's timeline as far as lunar orbit, then circles the Moon twice (Apollo 11 waited about
 // 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster.
+import type { MissionKind } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 
 /** What a launch costs. */
@@ -535,6 +536,8 @@ export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null &
 
 /** A launch as everyone sees it (the server's list of missions, ServerMsg 'missions'). */
 export interface MissionInfo {
+  /** a Moon base lander unless said (missions.ts: a Moon landing flies there and home the same way) */
+  kind?: MissionKind;
   /** the base's city and mayor */
   cityName: string;
   mayor: string;

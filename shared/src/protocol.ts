@@ -7,6 +7,7 @@ import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
 import type { Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
+import type { FlightInfo, MissionKind, SpaceProgram } from './missions.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -338,9 +339,10 @@ export type ClientMsg =
   | { t: 'abandon' } // give up my broke city (owes a lifeline, under ABANDON_MAX_FUNDS): plots released as they stand, start over
   /** my Moon base and whether I can launch (answered with 'myMoonBase'); from the Earth's page or the Moon's */
   | { t: 'moonBase' }
-  /** launch to the Moon (lunar.ts): `manifest` what the lander carries (the first goes into lunar orbit and waits for its
-   *  mayor to pick a plot, 'moonSite'; later ones land at the base) */
-  | { t: 'launch'; manifest: Manifest; crew?: number }
+  /** launch mission `kind` (missions.ts; a Moon base lander unless said): a lander carries `manifest` and `crew`
+   *  (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a plot, 'moonSite'; later ones land at
+   *  the base) */
+  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
@@ -441,9 +443,9 @@ export type ServerMsg =
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
-  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; now: number }
+  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; flights: FlightInfo[]; now: number }
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
-  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; now: number }
+  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */
   | { t: 'inbox'; items: InboxItem[]; seen: number; now: number }
   | { t: 'inboxItem'; item: InboxItem } // a new item for my inbox (its toast comes too)

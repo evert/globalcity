@@ -478,6 +478,9 @@ const zoneLike = (v: number): boolean => isBuildingTile(v) || isHouse(v);
 const fireTile = (): number => (FIRE + randInt(LASTFIRE - FIRE)) | ANIMBIT; // no BULLBIT/BURNBIT/CONDBIT: fire can't be dozed and breaks wires
 
 export class Sim {
+  /** the city's satellites (launches.ts, set by index.ts): a communications satellite's tax bonus, a weather
+   *  satellite's storm warnings */
+  space: { taxBonus(id: string): number; warned(id: string): boolean } | null = null;
   tickCount = 0;
   private readonly randomFires: boolean;
   private readonly queue = new Int32Array(POWER_FILL_CAP + 4);
@@ -599,6 +602,7 @@ export class Sim {
       isFrozen: (id) => this.frozen.has(id),
       poweredUniversity: (id) => this.uniCities.has(id),
       weatherAt: (x, y) => this.weather?.at(x, y, this.world.W, this.world.H) ?? null,
+      warned: (id) => this.space?.warned(id) ?? false,
       ...(this.history ? { log: this.history } : {}),
     });
     this.seedFireChunks();
@@ -1753,7 +1757,8 @@ export class Sim {
     // 4. Budget: this step's share (1/12) of the per-12-steps taxes and upkeep, and the power scan's trade, through the
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
-    const yearlyTaxes = (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) * (1 - CRIME_TAX_LOSS * bite);
+    const yearlyTaxes =
+      (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) * (1 - CRIME_TAX_LOSS * bite) * (1 + (this.space?.taxBonus(p.id) ?? 0));
     const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);

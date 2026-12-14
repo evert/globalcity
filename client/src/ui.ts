@@ -83,7 +83,7 @@ import {
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, LAUNCH_COST } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage } from '@globalcity/shared';
 import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, moduleQuery, MoonHud, MoonToolbar } from './moonui.ts';
 import {
   TECHS,
@@ -1993,7 +1993,8 @@ export class UI {
       {
         class: 'btn ov-toggle hidden',
         type: 'button',
-        title: "Clouds on the world map: this hour's real weather (NOAA forecast). Zoomed in, rain and snow always show.",
+        title:
+          "Clouds on the world map: this hour's real weather (NOAA forecast). Zoomed in, rain and snow always show. On the globe, clouds need a weather satellite of your own.",
       },
       '🌦 Weather',
     );
@@ -3485,7 +3486,7 @@ export class UI {
     // my spaceport: the launches to the Moon (lunar.ts), packed and sent from its Launch panel
     if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
       const status = el('div', { class: 'qrow', text: this.moonStatus() });
-      const go = el('button', { class: 'btn primary', type: 'button' }, '🚀 Launch to the Moon');
+      const go = el('button', { class: 'btn primary', type: 'button' }, '🚀 Missions');
       go.onclick = () => {
         this.hideQuery();
         this.launchPanel?.toggle();
@@ -3529,7 +3530,18 @@ export class UI {
       const how = v.level === 'bad' || v.level === 'warn' ? v.text : `🌙 Your Moon base has ${b.crew} crew`;
       return `${how}${why ? ` · ${why}` : ' · ready to launch'}`;
     }
-    return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
+    const sp = this.state.space,
+      me = this.state.me?.id,
+      now = Date.now() + this.state.serverOffset;
+    const f = this.state.flights.find((x) => x.ownerId === me && (flightStage(x, now) === 'up' || MISSIONS[x.kind].crew > 0));
+    if (f) return `${MISSIONS[f.kind].emoji} Your ${MISSIONS[f.kind].name.toLowerCase()} is under way`;
+    if (sp?.done.includes('landing')) return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
+    const next = MISSION_KINDS.find((k) => k !== 'lander' && !MISSIONS[k].satellite && !sp?.done.includes(k));
+    if (!next) return '';
+    const cant = sp?.cant[next];
+    return cant
+      ? `${MISSIONS[next].emoji} Next mission: ${MISSIONS[next].name.toLowerCase()} · ${cant}`
+      : `${MISSIONS[next].emoji} Next mission: ${MISSIONS[next].name.toLowerCase()} (${fmtMoney(MISSIONS[next].price)})`;
   }
   /** The Moon bases changed: the spaceport's query line follows. */
   refreshMoonStatus(): void {

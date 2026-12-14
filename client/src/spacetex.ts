@@ -153,7 +153,7 @@ class WorldMap {
     }
     // (nothing drawn yet: the plain colour, not a blank map)
     const has = this.composedVersion >= 0 && this.tiles.ready;
-    return { day: has ? this.gpu.day : null, lights: this.gpu.lights, clouds: this.gpu.clouds, cloudsOn: !!wx?.cloudsShown };
+    return { day: has ? this.gpu.day : null, lights: this.gpu.lights, clouds: this.gpu.clouds, cloudsOn: !!wx?.cloudsShown && globeClouds() };
   }
 
   /**
@@ -292,6 +292,13 @@ class BodyMap {
 }
 
 /** Every body's map, made as it is first needed. */
+/** Does this player see the clouds on the globe? Only with a weather satellite at work (missions.ts; main.ts sets
+ *  it from the flights). The flat map's weather is everyone's. */
+let globeClouds = (): boolean => true;
+export function setGlobeClouds(f: () => boolean): void {
+  globeClouds = f;
+}
+
 export class SpaceMaps {
   private readonly worlds = new Map<WorldId, WorldMap>();
   private readonly bodies = new Map<BodyId, BodyMap>();

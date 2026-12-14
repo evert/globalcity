@@ -70,6 +70,7 @@ import {
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { spend, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
+import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
@@ -164,6 +165,8 @@ const cityOf = (cityName: string, mayor: string): string => cityName || `${mayor
 
 export class MoonBases {
   private readonly bases = new Map<string, BaseRec>();
+  /** the other missions (launches.ts): a city's Moon landing opens its base */
+  launches: Launches | null = null;
   hooks: MoonBaseHooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   /** the Moon's clock runs this far ahead of the real one (devMoon: tests skip hours of life) */
   private skew = 0;
@@ -354,15 +357,24 @@ export class MoonBases {
   }
 
   /** Why p can't launch now, or null when they can. */
-  cantLaunch(p: PlayerRecord): string | null {
-    if (!this.moon) return 'This server has no Moon';
+  /** Why p can't launch anything now (launches.ts asks too), or null when they can. */
+  cantFly(p: PlayerRecord): string | null {
     if (p.monument) return 'A monument doesn’t launch';
     const tech = TECHS.find((t) => t.id === MOON_TECH)!;
     if (this.earth.players.science < tech.cost) return `The world hasn’t researched ${tech.name.toLowerCase()} yet (see 🔬 Research)`;
     const sp = this.spaceport(p);
     if (!sp) return 'Your city needs a spaceport to launch from';
     if (!sp.powered) return 'Your spaceport needs power';
+    return null;
+  }
+
+  /** Why p can't launch a lander now, or null when they can. */
+  cantLaunch(p: PlayerRecord): string | null {
+    if (!this.moon) return 'This server has no Moon';
+    const why = this.cantFly(p);
+    if (why) return why;
     const b = this.baseOf(p.id);
+    if (!b && this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
     if (b && this.freePads(b).length === 0 && b.missions.some((m) => m.bare)) return 'With no free pad, only one lander at a time can land beside your base';
     if (p.funds < LAUNCH_COST) return `A launch costs $${LAUNCH_COST.toLocaleString('en-US')}`;

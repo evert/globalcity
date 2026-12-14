@@ -5,9 +5,10 @@
 // space is going there (GlobeHost.arrived): the space view stays as it is, round what is now this world, and the
 // address follows (?world=..., pushed: Back goes back).
 import type { BodyId, ChunkFrame, ServerMsg, WorldId } from '@globalcity/shared';
-import { arrivesAt, chunkKey, configureWorld, isWorldId, BODY, CHUNK, FLIGHT_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, BODY, CHUNK, FLIGHT_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
 import type { MissionInfo } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
+import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap, type SpriteSheet } from './assets.ts';
@@ -183,7 +184,7 @@ async function boot(): Promise<void> {
       discovered: (name) => cur?.ui.toast(`🔭 You discovered ${name}!`, 'success'),
       missions: () => {
         const list = cur?.state.missions ?? [];
-        return { list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list, offset: cur?.state.serverOffset ?? 0 };
+        return { list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list, offset: cur?.state.serverOffset ?? 0, flights: cur?.state.flights ?? [] };
       },
       arrived: (id) => {
         if (!isWorldId(id)) return; // (Jupiter, the sun...: only to look at)
@@ -269,7 +270,7 @@ async function boot(): Promise<void> {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => cur?.renderer.syncSize()).observe(canvas);
   // (a few times a second: a sped-up test flight moves visibly between frames)
   setInterval(() => {
-    if (globe.isShown && cur?.state.missions.length) globe.invalidate();
+    if (globe.isShown && (cur?.state.missions.length || cur?.state.flights.length)) globe.invalidate();
   }, 150);
   // a link pasted into a tab that is already open (#x=..&y=..&z=.., #globe...) goes there too; the view keeping the
   // address up to date (replaceState) doesn't fire this
@@ -487,10 +488,18 @@ async function boot(): Promise<void> {
     // the landers on their way to the Moon (lunar.ts): their dots on the globe move (a redraw a second while any fly),
     // and the rocket on the launching city's spaceport lifts off when the mission does
     // (looked up as the pad is drawn: the pads and claims may come after the missions)
+    // the clouds on the globe come with a weather satellite at work (the flat map's weather is everyone's)
+    setGlobeClouds(() => {
+      const me = state.me?.id,
+        now = Date.now() + state.serverOffset;
+      return state.flights.some((f) => f.ownerId === me && f.kind === 'weather' && flightStage(f, now) === 'there');
+    });
     setMissionLaunches((bx, by) => {
-      if (!state.missions.length) return [];
+      if (!state.missions.length && !state.flights.length) return [];
       const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
-      return state.missions.filter((m) => m.ownerId === owner && !m.home).map((m) => m.launchAt - state.serverOffset);
+      // (the landers, and the other missions: each lifted off from its city's pad once)
+      const at = new Set([...state.missions.filter((m) => !m.home), ...state.flights].filter((m) => m.ownerId === owner).map((m) => m.launchAt));
+      return [...at].map((t) => t - state.serverOffset);
     });
     state.on('moon', () => {
       renderer.invalidate();

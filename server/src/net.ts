@@ -8,7 +8,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown. Any other time these messages are silently dropped like any
 // unknown message.
 
 import { settings } from './settings.ts';
@@ -64,6 +64,10 @@ import {
   EXPENSE_LINES,
   type MoneyLine,
   type Manifest,
+  type MissionKind,
+  type SpaceProgram,
+  MISSION_KINDS,
+  isMissionKind,
   BODY,
 } from '@globalcity/shared';
 import { cityRates, type History } from './history.ts';
@@ -800,6 +804,13 @@ export class Net {
       return true;
     }
     if (!client.player) return false; // the others only after 'hello'
+    if (m.t === 'devSpace') {
+      // {t:'devSpace', done: ['probe', ...]}: this player has flown these missions (launches.ts); answered {t:'devSpace', ok}
+      const ok = !!this.moonBases?.launches && Array.isArray(m.done) && m.done.every(isMissionKind);
+      if (ok) this.moonBases!.launches!.devDone(client.player, m.done as MissionKind[]);
+      this.sendRaw(client, { t: 'devSpace', ok });
+      return true;
+    }
     if (m.t === 'devMoonCargo') {
       // {t:'devMoonCargo', cargo: {pad: 1}}: put cargo on this player's Moon base, unplaced; answered {t:'devMoonCargo', ok}
       this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
@@ -1481,11 +1492,23 @@ export class Net {
   moonBases: MoonBases | null = null;
 
   private moonBasesMsg(): ServerMsg {
-    return { t: 'moonBases', ...this.moonBases!.list(), now: Date.now() };
+    const { bases, missions } = this.moonBases!.list();
+    const l = this.moonBases!.launches;
+    // (the Moon landings fly as the landers do, in the space view)
+    return { t: 'moonBases', bases, missions: [...missions, ...(l?.moonFlights() ?? [])], flights: l?.list() ?? [], now: Date.now() };
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
-    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch: mb.cantLaunch(p), now: Date.now() };
+    const l = mb.launches;
+    const cantLaunch = mb.cantLaunch(p);
+    const space: SpaceProgram | null = l
+      ? {
+          done: l.doneBy(p.id),
+          cant: Object.fromEntries(MISSION_KINDS.map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)])) as SpaceProgram['cant'],
+          failChance: l.failChance(p.id),
+        }
+      : null;
+    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch, space, now: Date.now() };
   }
   /** The bases changed: everyone on this world hears (and on the Moon, the plots). */
   moonBasesChanged(): void {
@@ -1515,12 +1538,13 @@ export class Net {
     const mb = this.moonBases!;
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
     else if (msg.t === 'launch') {
-      const why = mb.launch(p, msg.manifest, msg.crew ?? 0);
+      const kind = msg.kind ?? 'lander';
+      const why = kind === 'lander' ? mb.launch(p, msg.manifest, msg.crew ?? 0) : mb.launches ? mb.launches.launch(p, kind) : 'No launches on this server';
       if (why) {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
-        this.toast(client, '🚀 Liftoff! Your lander is on its way to the Moon.', 'success');
+        this.toast(client, kind === 'lander' ? '🚀 Liftoff! Your lander is on its way to the Moon.' : `🚀 Liftoff! ${launchNews[kind]}`, 'success');
         this.sendStatsIfChanged(client);
       }
     } else if (msg.t === 'moonSite' && this.worldId === 'moon') {
@@ -1857,11 +1881,14 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'moonBase':
       return { t: 'moonBase' };
     case 'launch': {
-      // the manifest's counts, checked in full by the Moon bases (lunar.ts checkManifest)
+      // the mission, and a lander's manifest counts, checked in full by the Moon bases (lunar.ts checkManifest)
+      const kind = m.kind === undefined ? 'lander' : isMissionKind(m.kind) ? m.kind : null;
+      if (kind === null) return null;
+      if (kind !== 'lander') return { t: 'launch', kind };
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};
       for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
-      return { t: 'launch', manifest: manifest as Manifest, crew: isInt(m.crew) ? m.crew : 0 };
+      return { t: 'launch', kind, manifest: manifest as Manifest, crew: isInt(m.crew) ? m.crew : 0 };
     }
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
@@ -1891,3 +1918,12 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return null;
   }
 }
+
+/** The liftoff line for each mission but the landers. */
+const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
+  probe: 'Your probe is on its way to orbit.',
+  weather: 'Your weather satellite is on its way to polar orbit.',
+  comms: 'Your communications satellite is on its way to its orbit.',
+  crewed: 'Your astronauts are on their way to orbit.',
+  landing: 'Your astronauts are on their way to the Moon.',
+};

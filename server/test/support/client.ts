@@ -85,6 +85,7 @@ export interface TestConfig {
   researchSpeed: number;
   missionSpeed: number;
   bareCrashOdds: number;
+  launchFails: boolean;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;

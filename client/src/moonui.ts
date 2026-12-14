@@ -35,6 +35,11 @@ import {
   SUPPLY_IDS,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
+  MISSIONS,
+  MISSION_KINDS,
+  flightStage,
+  type FlightInfo,
+  type MissionKind,
   checkManifest,
   checkFirstLander,
   manifestTonnes,
@@ -104,6 +109,8 @@ export class LaunchPanel {
   /** the cargo of the next lander */
   private pack: Manifest = {};
   private crew = 0;
+  /** the mission picked (null: the next one to do) */
+  private kind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -115,19 +122,7 @@ export class LaunchPanel {
     close.onclick = () => this.panels.close(this.root);
     this.body = el('div', { class: 'mb-body' });
     this.foot = el('div', { class: 'mb-foot' });
-    const sub = el('p', {
-      class: 'mb-sub muted',
-      text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff.`,
-    });
-    this.root = el(
-      'div',
-      { id: 'launchPanel', class: 'panel card mb-panel hidden' },
-      close,
-      el('h2', { text: '🚀 Launch to the Moon' }),
-      sub,
-      this.body,
-      this.foot,
-    );
+    this.root = el('div', { id: 'launchPanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: '🚀 Spaceport' }), this.body, this.foot);
     this.panels.register(this.root);
     state.on('moon', () => this.render());
   }
@@ -140,7 +135,7 @@ export class LaunchPanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length) this.render();
+        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length || this.myFlights().length) this.render();
       }, 1000);
     }
   }
@@ -158,9 +153,154 @@ export class LaunchPanel {
       this.foot.replaceChildren();
       return;
     }
-    this.body.replaceChildren(...(b ? [...b.inFlight, ...b.homeward].map((m) => this.flight(m)) : []), this.site(), ...this.cargo());
-    this.foot.replaceChildren(...this.footer());
+    const k = this.picked();
+    this.body.replaceChildren(
+      ...this.myFlights().map((f) => this.flightCard(f)),
+      ...(b ? [...b.inFlight, ...b.homeward].map((m) => this.flight(m)) : []),
+      this.missionList(k),
+      ...(k !== 'lander' || !this.landerOpen()
+        ? this.missionAbout(k)
+        : [
+            el('p', {
+              class: 'mb-sub muted',
+              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff.`,
+            }),
+            this.site(),
+            ...this.cargo(),
+          ]),
+    );
+    this.foot.replaceChildren(...(k === 'lander' && this.landerOpen() ? this.footer() : this.missionFooter(k)));
     this.body.scrollTop = scroll;
+  }
+
+  /** My flights under way, and my satellites at work. */
+  private myFlights(): FlightInfo[] {
+    const id = this.state.me?.id;
+    return id ? this.state.flights.filter((f) => f.ownerId === id) : [];
+  }
+  /** My city can send landers to the Moon: its Moon landing is done (or it has a base from before the missions). */
+  private landerOpen(): boolean {
+    return this.done('landing') || !!this.state.myMoonBase;
+  }
+  private done(k: MissionKind): boolean {
+    return !!this.state.space?.done.includes(k);
+  }
+  /** The mission picked, or the next one to do: the first open one not done yet, else the landers. */
+  private picked(): MissionKind {
+    if (this.kind) return this.kind;
+    const cant = this.state.space?.cant;
+    return MISSION_KINDS.find((k) => k !== 'lander' && !this.done(k) && !MISSIONS[k].satellite && !(cant?.[k] ?? '').startsWith('First')) ?? 'lander';
+  }
+
+  /** What mission k's row says on its right: done, at work, under way, locked, or its price. */
+  private status(k: MissionKind): { text: string; cls: string } {
+    const m = MISSIONS[k];
+    const mine = this.myFlights().find((f) => f.kind === k);
+    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: m.satellite ? 'At work' : 'In orbit', cls: 'ok' };
+    if (mine) return { text: 'Under way', cls: 'go' };
+    if (k === 'lander') {
+      const b = this.state.myMoonBase;
+      if (b?.inFlight.length) return { text: 'Under way', cls: 'go' };
+    } else if (this.done(k) && !m.satellite) return { text: '✓ Done', cls: 'ok' };
+    if (m.needs && !(this.done(m.needs) || (k === 'lander' && this.landerOpen()))) return { text: `🔒 ${MISSIONS[m.needs].name}`, cls: 'locked' };
+    return { text: money(m.price), cls: '' };
+  }
+
+  /** The missions, in the order they unlock. */
+  private missionList(picked: MissionKind): HTMLElement {
+    const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': 'Missions' });
+    for (const k of MISSION_KINDS) {
+      const m = MISSIONS[k];
+      const st = this.status(k);
+      const row = el(
+        'button',
+        {
+          class: `mb-mission ${st.cls}${k === picked ? ' on' : ''}${m.needs && m.needs !== 'probe' ? ' later' : m.needs ? ' after' : ''}`,
+          type: 'button',
+          role: 'option',
+          'aria-selected': String(k === picked),
+        },
+        el('span', { class: 'mb-emoji', text: m.emoji }),
+        el('span', { class: 'mb-mname', text: m.name }),
+        el('span', { class: 'mb-mstate', text: st.text }),
+      );
+      row.onclick = () => {
+        this.kind = k;
+        this.render();
+      };
+      list.append(row);
+    }
+    return list;
+  }
+
+  /** What mission k is: what it brings, where it goes, how long it takes, and the odds. */
+  private missionAbout(k: MissionKind): HTMLElement[] {
+    const m = MISSIONS[k];
+    const fail = this.state.space?.failChance ?? 0;
+    const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
+    if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
+    return [
+      el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
+      el('p', { text: `${m.does}.` }),
+      el('p', { class: 'muted small', text: facts.join(' · ') }),
+      ...(k === 'lander'
+        ? []
+        : [
+            el('p', {
+              class: 'muted small',
+              text: `About ${Math.round(fail * 100)}% of launches fail on the way up${m.crew ? ' (the crew gets away safely)' : ''}. Your crews get better with each launch that makes it.`,
+            }),
+          ]),
+    ];
+  }
+
+  /** What stops mission k, and its Launch button. */
+  private missionFooter(k: MissionKind): HTMLElement[] {
+    const m = MISSIONS[k];
+    const why = this.state.space ? this.state.space.cant[k] : 'Asking mission control…';
+    const out: HTMLElement[] = [];
+    const mine = this.myFlights().find((f) => f.kind === k);
+    if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
+    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(m.price)}`);
+    go.disabled = !!why;
+    go.title = why ?? `${m.name}: ${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`;
+    go.onclick = () => k !== 'lander' && this.actions.launchMission(k);
+    out.push(el('div', { class: 'mb-row' }, go));
+    return out;
+  }
+
+  /** One of my flights under way (or a satellite at work, in a line). */
+  private flightCard(f: FlightInfo): HTMLElement {
+    const now = this.now();
+    const m = MISSIONS[f.kind];
+    const stage = flightStage(f, now);
+    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${m.name.toLowerCase()} is at work` });
+    let from = f.launchAt,
+      to = f.arriveAt,
+      head: string,
+      line: string;
+    if (stage === 'up') {
+      head = f.kind === 'landing' ? 'on the way to the Moon' : 'climbing to orbit';
+      line = f.kind === 'landing' ? `lands in ${fmtDuration(f.arriveAt - now)}` : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
+    } else if (stage === 'there') {
+      from = f.arriveAt;
+      to = f.leaveAt ?? f.arriveAt;
+      head = f.kind === 'probe' ? 'in orbit, beeping' : f.kind === 'landing' ? 'walking on the Moon' : 'in orbit';
+      line = f.kind === 'probe' ? `burns up in ${fmtDuration(to - now)}` : `leaves for home in ${fmtDuration(to - now)}`;
+    } else {
+      from = f.leaveAt ?? f.arriveAt;
+      to = f.endAt ?? from;
+      head = 'coming home';
+      line = `splashdown in ${fmtDuration(to - now)}`;
+    }
+    const pct = Math.max(0, Math.min(100, ((now - from) / Math.max(1, to - from)) * 100));
+    return el(
+      'div',
+      { class: `mb-flight${stage === 'home' ? ' home' : ''}` },
+      el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name} · ${head}` }), el('span', { class: 'muted', text: line })),
+      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...(m.crew ? [el('div', { class: 'muted small', text: `${m.crew} crew aboard` })] : []),
+    );
   }
 
   /** A lander on its way, there or home. */

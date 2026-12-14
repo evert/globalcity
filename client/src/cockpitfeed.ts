@@ -38,8 +38,8 @@ export const stagesOf = (legs: readonly LegId[]): string[] => legs.flatMap((l) =
 /** The countdowns' names per stage (a burn's start, an arrival), in the same order; '' for none. */
 const eventsOf = (legs: readonly LegId[]): string[] => legs.flatMap((l) => [LEG_STAGES[l].event ?? '', LEG_STAGES[l].arrive ?? '']);
 
-/** A mission's kind. (The launches have no kind yet: all of them are Moon landers till the rockets' server step.) */
-export const missionKind = (m: MissionInfo): MissionKind => (m as MissionInfo & { kind?: MissionKind }).kind ?? 'lander';
+/** A mission's kind (a Moon base lander unless said). */
+export const missionKind = (m: MissionInfo): MissionKind => m.kind ?? 'lander';
 
 /** The worlds that matter to a mission: a range row and a view button each (the destination first). */
 export function bodiesOf(kind: MissionKind): BodyId[] {

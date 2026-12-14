@@ -47,6 +47,8 @@ describe('a Moon base', () => {
   it('needs the research first', async () => {
     expect((await mine(a)).cantLaunch).toMatch(/researched space missions/);
     a.sendRaw({ t: 'devScience', amount: TECHS.find((t) => t.id === MOON_TECH)!.cost });
+    await until(async () => /First fly the Moon landing/.test((await mine(a)).cantLaunch ?? ''), 'the Moon landing first');
+    a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed', 'landing'] });
     await until(async () => (await mine(a)).cantLaunch === null, 'ready to launch');
   });
 

@@ -1,33 +1,51 @@
-// What a spaceport launches (docs/rockets.md): a weather satellite, a communications satellite, a lunar orbiter or a
-// Moon lander. Each is a list of legs for its rocket (rockets.ts), a payload, a flight at the real pace and what it
-// does for its city once there. Satellites don't wear out, but space hazards can destroy them: debris in Earth orbit,
-// and solar storms now and then for all of them at once. A city has at most one of each kind.
-import { FLIGHT_H, FLIGHT_MS } from './lunar.ts';
-import type { LegId, RocketDesign } from './rockets.ts';
+// What a spaceport launches (docs/rockets.md), one mission unlocking the next for its city:
+//
+//   probe ─┬─ weather satellite
+//          ├─ communications satellite
+//          └─ crewed orbit ── Moon landing ── Moon base landers (lunar.ts, moonbases.ts)
+//
+// Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
+// city gets the hang of it (failChance). The probe circles a few days and re-enters; the satellites stay and work
+// until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
+// home and splash down at sea. A city has at most one satellite of each kind.
+import { ENTRY_H, FLIGHT_MS, HOME_H, LAUNCH_COST } from './lunar.ts';
 
-export type MissionKind = 'weather' | 'comms' | 'orbiter' | 'lander';
+/** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
+export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
+
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'crewed' | 'landing' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
   emoji: string;
   /** where it goes, for its card */
   where: string;
-  legs: readonly LegId[];
-  /** its payload (t); null: the cargo packed (a lander) */
-  payloadT: number | null;
-  /** launch to arrival, at the real pace (ms) */
-  flightMs: number;
-  /** what it does for its city */
+  /** what it brings its city */
   does: string;
-  /** stays in place once there (a satellite, the orbiter): one per city */
+  /** the mission its city must have done first (null: the first) */
+  needs: MissionKind | null;
+  /** what a launch costs ($) */
+  price: number;
+  legs: readonly LegId[];
+  /** launch to arrival (orbit, or the Moon's surface), at the real pace (ms) */
+  flightMs: number;
+  /** how long it stays there before it's over (re-entry, or the flight home), at the real pace (ms); null: it stays */
+  stayMs: number | null;
+  /** home again after its stay: the flight back down to a splashdown (ms) */
+  homeMs: number;
+  /** crew aboard (0: none) */
+  crew: number;
+  /** stays in place once there and works (one per city) */
   satellite: boolean;
-  /** in Earth orbit (debris can hit it), and how exposed it is to solar storms */
+  /** in Earth orbit (debris can hit a satellite there), how high (km), and how exposed it is to solar storms */
   earthOrbit: boolean;
+  altKm: number;
   stormLoss: number;
 }
 
 const MIN = 60_000,
-  H = 3_600_000;
+  H = 3_600_000,
+  DAY = 24 * H;
 
 /** A communications satellite's productivity: the city's tax income goes up by this share. */
 export const COMMS_INCOME_BONUS = 0.1;
@@ -37,17 +55,40 @@ export const STORM_LOSS = 0.1;
 export const STORM_LOSS_GEO = 0.2;
 
 export const MISSIONS: Record<MissionKind, MissionDef> = {
+  probe: {
+    kind: 'probe',
+    name: 'Probe',
+    emoji: '📻',
+    where: 'Low Earth orbit',
+    does: 'Your first satellite. It beeps for a few days, then burns up. Unlocks crewed flight and the other satellites',
+    needs: null,
+    price: 300_000,
+    legs: ['climb'],
+    flightMs: 10 * MIN,
+    stayMs: 3 * DAY,
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    earthOrbit: true,
+    altKm: 600,
+    stormLoss: 0,
+  },
   weather: {
     kind: 'weather',
     name: 'Weather satellite',
     emoji: '🛰️',
     where: 'Polar orbit, 800 km up',
+    does: 'Clouds on your globe, and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in your city',
+    needs: 'probe',
+    price: 500_000,
     legs: ['climbPolar'],
-    payloadT: 2,
     flightMs: 15 * MIN,
-    does: 'Brings the weather to your globe, and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in your city',
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
     satellite: true,
     earthOrbit: true,
+    altKm: 800,
     stormLoss: STORM_LOSS,
   },
   comms: {
@@ -55,45 +96,94 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     name: 'Communications satellite',
     emoji: '📡',
     where: 'Geostationary orbit, 35,786 km up',
+    does: 'Your city is better connected: 10% more tax income',
+    needs: 'probe',
+    price: 800_000,
     legs: ['climb', 'gto', 'geo'],
-    payloadT: 4,
     // the climb, then half the transfer orbit (10.6 h round) to its top
     flightMs: 10 * MIN + 5.3 * H,
-    does: 'Your city is connected, and more productive: 10% more tax income',
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
     satellite: true,
     earthOrbit: true,
+    altKm: 35_786,
     stormLoss: STORM_LOSS_GEO,
   },
-  orbiter: {
-    kind: 'orbiter',
-    name: 'Lunar orbiter',
-    emoji: '🔭',
-    where: 'Orbit 111 km over the Moon',
-    legs: ['climb', 'tli', 'loi'],
-    payloadT: 2,
-    // as the landers fly, as far as lunar orbit
-    flightMs: FLIGHT_H.loi * H,
-    does: 'Science for the world’s research, like 10 universities',
-    satellite: true,
+  crewed: {
+    kind: 'crewed',
+    name: 'Crewed orbit',
+    emoji: '👩‍🚀',
+    where: 'Low Earth orbit, a day of orbits',
+    does: 'Your first astronauts circle the Earth and splash down at sea. Unlocks the Moon landing',
+    needs: 'probe',
+    price: 1_000_000,
+    legs: ['climb'],
+    flightMs: 10 * MIN,
+    stayMs: DAY,
+    homeMs: ENTRY_H * H,
+    crew: 2,
+    satellite: false,
+    earthOrbit: true,
+    altKm: 300,
+    stormLoss: 0,
+  },
+  landing: {
+    kind: 'landing',
+    name: 'Moon landing',
+    emoji: '👣',
+    where: 'The Moon’s surface, and home',
+    does: 'Two astronauts walk on the Moon for a day, then fly home. Unlocks your Moon base',
+    needs: 'crewed',
+    price: 2_000_000,
+    legs: ['climb', 'tli', 'loi', 'descent'],
+    flightMs: FLIGHT_MS,
+    stayMs: DAY,
+    homeMs: HOME_H * H,
+    crew: 2,
+    satellite: false,
     earthOrbit: false,
-    stormLoss: STORM_LOSS,
+    altKm: 0,
+    stormLoss: 0,
   },
   lander: {
     kind: 'lander',
-    name: 'Moon lander',
+    name: 'Moon base lander',
     emoji: '🚀',
-    where: 'The Moon’s surface',
+    where: 'Your Moon base',
+    does: 'Carries modules, supplies and crew to your Moon base',
+    needs: 'landing',
+    price: LAUNCH_COST,
     legs: ['climb', 'tli', 'loi', 'descent'],
-    payloadT: null,
     flightMs: FLIGHT_MS,
-    does: 'Delivers modules to your Moon base',
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
     satellite: false,
     earthOrbit: false,
+    altKm: 0,
     stormLoss: 0,
   },
 };
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
+
+/** The missions launches.ts flies (the Moon base landers are moonbases.ts's). */
+export type FlightKind = Exclude<MissionKind, 'lander'>;
+export const FLIGHT_KINDS = MISSION_KINDS.filter((k): k is FlightKind => k !== 'lander');
+export const isFlightKind = (v: unknown): v is FlightKind => isMissionKind(v) && v !== 'lander';
+/** The satellites (each stays in place once there). */
+export type SatelliteKind = 'weather' | 'comms';
+export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
+
+/** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,
+ *  down to FAIL_MIN. (The Moon base landers have their own risk: landing with no pad.) */
+export const FAIL_FIRST = 0.2;
+export const FAIL_STEP = 0.05;
+export const FAIL_MIN = 0.05;
+export const failChance = (madeIt: number): number => Math.max(FAIL_MIN, FAIL_FIRST - FAIL_STEP * madeIt);
+/** A launch that fails does so this long after liftoff, on the climb (at the real pace, ms). */
+export const FAIL_AFTER_MS = 2 * MIN;
 
 /** Debris strikes each satellite in Earth orbit with this chance per real day (about 3% a month)... */
 export const DEBRIS_PER_DAY = 1 / 1000;
@@ -109,124 +199,38 @@ export function lossChance(kind: MissionKind, days: number): number {
   return 1 - keep;
 }
 
-/** The satellite missions (each stays in place once there). */
-export type SatelliteKind = Exclude<MissionKind, 'lander'>;
-export const SATELLITE_KINDS = MISSION_KINDS.filter((k): k is SatelliteKind => MISSIONS[k].satellite);
-export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
-
-/** A satellite as everyone sees it (on its way, or in place), for the space view and its city. */
-export interface SatelliteInfo {
+/** A flight launches.ts flies, as everyone sees it (the space view; its city's Launch panel). Times are ms epoch,
+ *  each step already scaled to the server's pace. */
+export interface FlightInfo {
   id: string;
-  kind: SatelliteKind;
+  kind: FlightKind;
   ownerId: string;
   cityName: string;
   color: string;
-  /** ms epoch; arriveAt - launchAt is its flight, or less on a sped-up test server */
   launchAt: number;
+  /** in orbit, or on the Moon */
   arriveAt: number;
-  /** in place and working */
-  working: boolean;
+  /** its stay over: it re-enters (the probe) or leaves for home (crew); null: it stays (a satellite) */
+  leaveAt: number | null;
+  /** splashdown (crew), or leaveAt */
+  endAt: number | null;
 }
 
-/** How far through its flight (0..1, of launch to arrival) a mission that falls short in `leg` is lost: on the
- *  climb a few minutes up, in a burn when that burn comes, the rest on arrival. */
-export function failFraction(kind: MissionKind, leg: LegId): number {
-  const flight = MISSIONS[kind].flightMs;
-  const at = (ms: number): number => Math.min(1, ms / flight);
-  switch (leg) {
-    case 'climb':
-    case 'climbPolar':
-      return at(8 * MIN);
-    case 'gto':
-      return at(10 * MIN);
-    case 'tli':
-      return at(FLIGHT_H.tli * H);
-    case 'loi':
-      return at(FLIGHT_H.loi * H);
-    default:
-      return 1;
-  }
+/** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit or on the
+ *  Moon), on the way home, or over. */
+export type FlightStage = 'up' | 'there' | 'home' | 'over';
+export function flightStage(f: FlightInfo, now: number): FlightStage {
+  if (now < f.arriveAt) return 'up';
+  if (f.leaveAt === null || now < f.leaveAt) return 'there';
+  if (f.endAt !== null && now < f.endAt) return 'home';
+  return 'over';
 }
 
-/** A ready-made rocket for a mission (docs/rockets.md: the lightest or cheapest found that meets the rules). */
-export interface Preset {
-  id: string;
-  name: string;
-  kind: MissionKind;
-  /** the most it carries there (t) */
-  payloadT: number;
-  design: RocketDesign;
-}
-export const PRESETS: readonly Preset[] = [
-  {
-    id: 'weather',
-    name: 'Weather satellite launcher',
-    kind: 'weather',
-    payloadT: 2,
-    design: {
-      stages: [
-        { engines: { booster: 1 }, tanks: { keroloxS: 2 } },
-        { engines: { upper: 1 }, tanks: { hydroloxS: 1 } },
-      ],
-    },
-  },
-  {
-    id: 'comms',
-    name: 'Geostationary launcher',
-    kind: 'comms',
-    payloadT: 4,
-    design: {
-      stages: [
-        { engines: { booster: 1 }, tanks: { keroloxL: 1 } },
-        { engines: { upper: 1 }, tanks: { hydroloxS: 3 } },
-        { engines: { upper: 1 }, tanks: { hydroloxS: 1 } },
-      ],
-    },
-  },
-  {
-    id: 'orbiter',
-    name: 'Lunar orbiter launcher',
-    kind: 'orbiter',
-    payloadT: 2,
-    design: {
-      stages: [
-        { engines: { booster: 1 }, tanks: { keroloxL: 1 } },
-        { engines: { upper: 1 }, tanks: { hydroloxS: 2 } },
-        { engines: { upper: 1 }, tanks: { hydroloxS: 1 } },
-      ],
-    },
-  },
-  {
-    id: 'lightLander',
-    name: 'Light lander',
-    kind: 'lander',
-    payloadT: 8,
-    design: {
-      stages: [
-        { engines: { booster: 4 }, tanks: { keroloxL: 3 } },
-        { engines: { upper: 5 }, tanks: { hydroloxL: 4 } },
-        { engines: { upper: 1 }, tanks: { hydroloxS: 3 } },
-        { engines: { lander: 1 }, tanks: { hypergolic: 2 }, legs: true },
-      ],
-    },
-  },
-  {
-    id: 'heavyLander',
-    name: 'Heavy lander',
-    kind: 'lander',
-    payloadT: 30,
-    design: {
-      stages: [
-        { engines: { booster: 10 }, tanks: { keroloxL: 9 } },
-        { engines: { upper: 14 }, tanks: { hydroloxL: 12 } },
-        { engines: { upper: 1 }, tanks: { hydroloxL: 1 } },
-        { engines: { lander: 4 }, tanks: { hypergolic: 4 }, legs: true },
-      ],
-    },
-  },
-];
-
-/** The preset a mission flies when none is given: the lightest that carries `payloadT` (null: none can). */
-export function presetFor(kind: MissionKind, payloadT: number): Preset | null {
-  return PRESETS.filter((p) => p.kind === kind && p.payloadT >= payloadT).sort((a, b) => a.payloadT - b.payloadT)[0] ?? null;
+/** A city's missions: what it has done, what each launch would be refused for, and its satellites at work. */
+export interface SpaceProgram {
+  done: MissionKind[];
+  /** why each mission can't launch now (null: it can) */
+  cant: Record<MissionKind, string | null>;
+  /** the chance its next launch fails (0..1) */
+  failChance: number;
 }

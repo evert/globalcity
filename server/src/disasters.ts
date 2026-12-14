@@ -61,6 +61,9 @@ const cityGapMs = (): number => (config.disasterEveryMs ? 0 : DISASTER_CITY_GAP_
 
 /** Land no higher than this (metres) next to water floods. */
 const FLOOD_MAX_ELEV = 10;
+/** The weather's disasters, which a weather satellite warns of (missions.ts): they do this share of the damage. */
+const WEATHER_KINDS = new Set([Disaster.Flood, Disaster.Storm, Disaster.Tornado, Disaster.Blizzard]);
+const WARNED_SHARE = 0.5;
 const FLOOD_RISE_STEPS = 8,
   FLOOD_SPREAD_P = 0.35,
   FLOOD_RECEDE_P = 0.12,
@@ -102,6 +105,8 @@ interface Run {
   rise?: number;
   /** blizzard / storm: hits left to make */
   hits?: number;
+  /** its city's weather satellite gave warning: half the damage (WARNED_SHARE) */
+  warned?: boolean;
 }
 
 export interface DisasterHooks {
@@ -113,6 +118,8 @@ export interface DisasterHooks {
   poweredUniversity?(id: string): boolean;
   /** the real weather at a tile (heavy rain makes floods likelier), if the server has it */
   weatherAt?(x: number, y: number): { rate: number } | null;
+  /** this city has a weather satellite at work: storms come with a warning, and do half the damage */
+  warned?(id: string): boolean;
   /** where the disasters are kept across restarts (history.db), if anywhere */
   log?: { recordDisaster(kind: number, at: number): void; disastersSince(since: number): { kind: number; at: number }[] };
 }
@@ -243,6 +250,8 @@ export class Disasters {
     const info = DISASTERS[kind];
     const city = p.cityName || 'your city';
     const run: Run = { id: this.nextId++, kind, p, x: 0, y: 0, until: now + 60_000, steps: 0 };
+    if (WEATHER_KINDS.has(kind) && this.hooks.warned?.(p.id)) run.warned = true;
+    const share = (n: number): number => (run.warned ? Math.ceil(n * WARNED_SHARE) : n);
     const pick = (pred: (v: number, i: number) => boolean): number | null => {
       const pool = tiles.filter((i) => pred(this.world.tiles[i], i));
       return pool.length ? pool[randInt(pool.length)] : null;
@@ -268,9 +277,9 @@ export class Disasters {
           ey = Math.floor(e0 / this.world.W);
         const edge = shore.filter((i) => Math.max(Math.abs((i % this.world.W) - ex), Math.abs(Math.floor(i / this.world.W) - ey)) <= FLOOD_STRETCH);
         run.flooded = new Set();
-        run.rise = kind === Disaster.Flood ? FLOOD_RISE_STEPS : 5;
+        run.rise = share(kind === Disaster.Flood ? FLOOD_RISE_STEPS : 5);
         for (const i of edge) run.flooded.add(i); // spreads from here (water tiles are never changed)
-        if (kind === Disaster.Storm) run.hits = 12 + Math.min(60, Math.floor(tiles.length / 400));
+        if (kind === Disaster.Storm) run.hits = share(12 + Math.min(60, Math.floor(tiles.length / 400)));
         at = edge.length ? e0 : pick(built);
         if (at === null) return false;
         run.until = now + 10 * 60_000;
@@ -313,7 +322,7 @@ export class Disasters {
         // snow and ice bring power lines down over the next minute
         at = pick(built);
         if (at === null) return false;
-        run.hits = 15 + Math.min(45, Math.floor(tiles.length / 600));
+        run.hits = share(15 + Math.min(45, Math.floor(tiles.length / 600)));
         run.until = now + 2 * 60_000;
         break;
       }
@@ -329,7 +338,8 @@ export class Disasters {
     this.runs.push(run);
     this.version++;
     const where = { x: run.x, y: run.y };
-    this.toasts.push({ playerId: p.id, kind: 'error', msg: `${info.emoji} ${info.verb} ${city}!`, at: where, big: true });
+    const warning = run.warned ? ' Your weather satellite gave warning, so it does half the damage.' : '';
+    this.toasts.push({ playerId: p.id, kind: 'error', msg: `${info.emoji} ${info.verb} ${city}!${warning}`, at: where, big: true });
     // the news for everyone else playing (click to fly there and watch)
     this.toasts.push({
       playerId: '*',
@@ -449,7 +459,8 @@ export class Disasters {
       r.y += r.dy!;
       const x = Math.round(r.x),
         y = Math.round(r.y);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (rand() < TORNADO_HIT_P) this.smash(r.p, x + dx, y + dy, true);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) if (rand() < TORNADO_HIT_P * (r.warned ? WARNED_SHARE : 1)) this.smash(r.p, x + dx, y + dy, true);
       return;
     }
     if (r.kind === Disaster.Flood || r.kind === Disaster.Storm) {

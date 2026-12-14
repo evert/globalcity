@@ -51,6 +51,8 @@ export interface Config {
   researchSpeed: number;
   missionSpeed: number;
   bareCrashOdds: number;
+  /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
+  launchFails: boolean;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -85,6 +87,7 @@ export function configFromEnv(): Config {
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
+    launchFails: process.env.LAUNCH_FAILS !== '0',
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),
@@ -114,7 +117,7 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
     if (k === 'seasonMonth') {
       if (v !== null && !(Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 12)) return 'seasonMonth must be 1..12 or null';
       next.seasonMonth = v as number | null;
-    } else if (k === 'routeCheck' || k === 'newMayorLimit') {
+    } else if (k === 'routeCheck' || k === 'newMayorLimit' || k === 'launchFails') {
       if (typeof v !== 'boolean') return `${k} must be true or false`;
       next[k] = v;
     } else if (k === 'playWorlds') {

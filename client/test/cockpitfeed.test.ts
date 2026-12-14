@@ -23,7 +23,8 @@ describe('stagesOf', () => {
   it('gives each mission its own stages, from its legs', () => {
     expect(stagesOf(MISSIONS.weather.legs)).toEqual(['ASCENT', 'POLAR ORB']);
     expect(stagesOf(MISSIONS.comms.legs)).toEqual(['ASCENT', 'EARTH ORB', 'GTO BURN', 'TRANSFER', 'GEO BURN', 'GEO ORBIT']);
-    expect(stagesOf(MISSIONS.orbiter.legs)).toEqual(['ASCENT', 'EARTH ORB', 'TLI BURN', 'COAST', 'LOI BURN', 'LUNAR ORB']);
+    expect(stagesOf(MISSIONS.probe.legs)).toEqual(['ASCENT', 'EARTH ORB']);
+    expect(stagesOf(MISSIONS.landing.legs)).toEqual(stagesOf(MISSIONS.lander.legs));
     expect(stagesOf(MISSIONS.lander.legs)).toHaveLength(8);
   });
   it('fits every name on a lamp', () => {

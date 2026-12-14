@@ -46,6 +46,9 @@ import {
   type BodyId,
   type BodyState,
   type MissionInfo,
+  MISSIONS,
+  flightStage,
+  type FlightInfo,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
@@ -208,6 +211,12 @@ const periodText = (days: number): string => {
 /** "the Earth", "Mars": a body's name in a sentence. */
 const nameIn = (id: BodyId): string => (id === 'earth' || id === 'moon' || id === 'sun' ? `the ${BODY[id].name}` : BODY[id].name);
 
+/** The Earth's gravity (km³/s²), for the orbiters' periods. */
+const EARTH_MU = 398_600;
+/** Each orbiter's inclination (degrees): the probe as Sputnik's, the weather satellite polar, crewed flights as the
+ *  space station's, the communications satellite on the equator. */
+const ORBIT_INC: Record<string, number> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0 };
+
 export interface GlobeHost {
   /** hand over to the flat map with the camera at this tile and zoom (`glideTo`: zooming on in to there) */
   showFlat(tx: number, ty: number, zoom: number, glideTo?: number): void;
@@ -218,7 +227,7 @@ export interface GlobeHost {
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
-  missions?(): { list: readonly MissionInfo[]; offset: number };
+  missions?(): { list: readonly MissionInfo[]; offset: number; flights?: readonly FlightInfo[] };
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
   /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
@@ -711,6 +720,7 @@ export class GlobeView {
     this.drawOrbits(top, dpr, now);
     this.drawNames(top, dpr);
     this.drawLanders(top, dpr);
+    this.drawOrbiters(top, dpr);
     this.drawMarks(top, dpr);
     this.placeCard(top, dpr, cssW, cssH);
     if (this.inCockpit && !this.fly) this.drawCockpit(cssW, cssH);
@@ -1416,6 +1426,64 @@ export class GlobeView {
     g.restore();
     this.labelSlots = slots; // (only those drawn this frame: it doesn't grow)
     if (this.picked?.kind === 'lander') this.fillCard();
+  }
+
+  /** The probes, satellites and crewed capsules in Earth orbit (missions.ts): a dot in their city's colour on a
+   *  circular orbit, its plane and starting point fixed by its id, at its real period; named beside it. Only while
+   *  the Earth is near enough to tell them from it. */
+  private drawOrbiters(g: CanvasRenderingContext2D, dpr: number): void {
+    const ms = this.host.missions?.();
+    const flights = ms?.flights;
+    const earth = this.sys.get('earth');
+    if (!flights?.length || !earth) return;
+    const serverNow = Date.now() + ms!.offset;
+    const toEarth = len(sub(earth.pos, this.cam.pos));
+    if ((EARTH_KM * this.cam.f) / toEarth < 25) return; // (the Earth a few px across: they'd sit on it)
+    g.save();
+    g.font = `${Math.round(10 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    g.textBaseline = 'middle';
+    for (const f of flights) {
+      const def = MISSIONS[f.kind];
+      if (!def.earthOrbit || flightStage(f, serverNow) !== 'there') continue;
+      const seed = [...f.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+      const node = ((seed % 3600) / 3600) * 2 * Math.PI,
+        phase = (((seed >>> 12) % 3600) / 3600) * 2 * Math.PI;
+      const r = EARTH_KM + def.altKm;
+      const period = 2 * Math.PI * Math.sqrt(r ** 3 / EARTH_MU) * 1000; // ms
+      const th = phase + (2 * Math.PI * (serverNow - f.arriveAt)) / period;
+      // (J2000: y the Earth's pole, the equator in x and z)
+      const inc = (ORBIT_INC[f.kind] * Math.PI) / 180;
+      const n = [Math.sin(node), 0, Math.cos(node)],
+        m = [Math.cos(node), 0, -Math.sin(node)];
+      const e2 = add(
+        m.map((v) => v * Math.cos(inc)),
+        [0, 1, 0],
+        Math.sin(inc),
+      );
+      const pos = add(
+        add(
+          earth.pos,
+          n.map((v) => v * r * Math.cos(th)),
+        ),
+        e2.map((v) => v * r * Math.sin(th)),
+      );
+      const at = this.place(pos);
+      if (!at) continue;
+      const x = at.x * dpr,
+        y = at.y * dpr;
+      g.fillStyle = 'rgba(3,4,10,0.8)';
+      g.beginPath();
+      g.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = f.color;
+      g.beginPath();
+      g.arc(x, y, 2.2 * dpr, 0, Math.PI * 2);
+      g.fill();
+      const label = `${f.cityName}’s ${def.name.toLowerCase()}`;
+      g.fillStyle = 'rgba(200,215,235,0.75)';
+      g.fillText(label, x + 6 * dpr, y);
+    }
+    g.restore();
   }
 
   /** A dashed line through points (km from the sun), broken where `place` hides a point. */
