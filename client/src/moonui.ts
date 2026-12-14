@@ -54,6 +54,7 @@ import {
   type CargoId,
   type MoonLife,
   type MoonModuleInfo,
+  type FuelCellMode,
   type Resource,
   type ModuleId,
   type ToolId,
@@ -611,6 +612,9 @@ export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | nul
 const kg = (n: number): string => (n >= 10_000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n).toLocaleString('en-US')} kg`);
 const kw = (n: number): string => `${Number.isInteger(n) ? n : n.toFixed(1)} kW`;
 
+/** "2 modules without power" */
+const unpowered = (n: number): string => `${n} module${n === 1 ? '' : 's'} without power`;
+
 /** How the base is doing, in a line: the panel's headline and the top bar button's badge. */
 export function baseVerdict(
   life: MoonLife | null,
@@ -628,10 +632,11 @@ export function baseVerdict(
   if (!r) return { text: '✅ Nothing runs out in the next lunar day', level: 'ok' };
   const left = r.at - now;
   const seats = life.landers * LANDER_SEATS;
-  const after = seats >= life.crew ? 'the crew will fly home' : `${life.crew - seats} crew won’t have a seat home`;
+  // (only the bad news: crew that won't have a seat home)
+  const after = seats >= life.crew ? '' : `, and ${life.crew - seats} crew won’t have a seat home`;
   // (power running out with a fuel cell plant at the base: it's the fuel cells' store running dry)
   const what = r.resource === 'power' && life.modules.some((m) => m.id === 'fuelcell') ? 'Fuel cells run' : `${RESOURCE_NAMES[r.resource]} runs`;
-  return { text: `⚠ ${what} out in ${fmtDuration(left)}, and ${after}`, level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
+  return { text: `⚠ ${what} out in ${fmtDuration(left)}${after}`, level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
 }
 
 /** The Moon's page: my base's panel (its life: stocks, power, crew, the modules' switches). */
@@ -692,6 +697,23 @@ export class BasePanel {
       }),
     );
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: `🕯 In memory of the ${b.lost} crew lost here.` }));
+    // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
+    const dark = life.modules.filter((m) => m.state === 'dark');
+    if (dark.length) {
+      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the first of them and open it' }, 'Go there ›');
+      go.onclick = () => this.openModule(dark[0]);
+      parts.push(
+        el(
+          'div',
+          { class: 'mb-dark' },
+          el('p', {
+            class: 'mb-why',
+            text: `⚡ ${unpowered(dark.length)}. ${dark.length === 1 ? 'It doesn’t' : 'They don’t'} work until a power line links ${dark.length === 1 ? 'it' : 'them'} to a solar array or fuel cell plant.`,
+          }),
+          go,
+        ),
+      );
+    }
 
     // the modules (their supplies and power: the corner box; all of a module's controls: its dialog)
     parts.push(sect('Modules', 'click one to manage it'));
@@ -701,7 +723,7 @@ export class BasePanel {
     parts.push(
       el('p', {
         class: 'muted small',
-        text: 'When power runs short, modules shut down in this order: garage, dish, labs, ice mines, hydroponics, control centre.',
+        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, control centre, and the habitats last. A habitat without power houses no one.',
       }),
     );
     this.body.replaceChildren(...parts);
@@ -803,10 +825,11 @@ export class MoonHud {
     const now = Date.now() + this.state.serverOffset;
     const seats = life.landers * LANDER_SEATS;
     const homeward = b.homeward.reduce((n, h) => n + h.crew, 0);
+    const dark = life.modules.filter((m) => m.state === 'dark').length;
     this.crew.set(
       `${life.crew}/${life.room}${life.idle ? ` · ${life.idle} idle` : ''}`,
-      `${life.crew} crew, room for ${life.room}${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
-      life.crew === 0 || life.idle > 0 ? 'warn' : '',
+      `${life.crew} crew, room for ${life.room} in the habitats with power${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      life.crew === 0 || life.idle > 0 || life.crew > life.room ? 'warn' : '',
     );
     this.landers.set(
       String(life.landers),
@@ -855,6 +878,7 @@ export class MoonHud {
         : []),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
       ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew idle` })] : []),
+      ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
         el('div', {
           class: 'mb-hud-home',
@@ -955,14 +979,43 @@ export class ModulePanel {
       this.body.replaceChildren(...this.notMine(at.id, at.whose));
       return;
     }
+    if (m.id === 'fuelcell') this.fillMode(m);
     this.body.replaceChildren(
       ...this.status(m, life),
-      // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, goes in this slot, under its state)
+      // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, under its state)
       ...(m.id === 'fuelcell' ? [this.modeSlot] : []),
       ...this.workers(m, life),
       ...this.power(m, life),
       ...this.stores(m, life),
       ...this.flyHome(m, life),
+    );
+  }
+
+  /** A fuel cell plant's mode picker: Auto follows the day and night, or one way only. */
+  private fillMode(m: MoonModuleInfo): void {
+    const mode = m.mode ?? 'auto';
+    const btn = (v: FuelCellMode, label: string, title: string): HTMLElement => {
+      const b = el('button', { class: `btn mb-toggle${v === mode ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(v === mode), title }, label);
+      b.onclick = () => v !== mode && this.actions.moonSwitch(m.x, m.y, { mode: v });
+      return b;
+    };
+    this.modeSlot.replaceChildren(
+      el(
+        'div',
+        { class: 'mb-switches mb-modes', role: 'group', 'aria-label': 'Mode' },
+        btn('auto', '◐ Auto', 'Stores spare sun as hydrogen, and makes power when the base runs short: by day and by night'),
+        btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
+        btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
+      ),
+      el('p', {
+        class: 'muted small',
+        text:
+          mode === 'auto'
+            ? 'Follows the day and night: stores spare sunlight, gives power when the base runs short'
+            : mode === 'hydrogen'
+              ? 'Only fills the tanks: it gives no power, even at night'
+              : 'Only gives power from the tanks: spare sunlight goes to waste',
+      }),
     );
   }
 
@@ -1081,7 +1134,7 @@ export class ModulePanel {
       return [
         sect('Tanks', 'the whole base’s'),
         ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`),
-        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}, breathed by the crew too`),
+        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`),
         ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`),
       ];
     }

@@ -6,7 +6,7 @@ import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
-import type { Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
+import type { FuelCellMode, Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram } from './missions.ts';
 import type { SplashInfo } from './splash.ts';
 import type { He3Stats } from './helium3.ts';
@@ -351,7 +351,7 @@ export type ClientMsg =
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
-  | { t: 'moonSwitch'; x: number; y: number; on?: boolean; night?: boolean; workers?: number }
+  | { t: 'moonSwitch'; x: number; y: number; on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode }
   /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
    *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any */
   | { t: 'moonSendHome'; crew: number; x?: number; y?: number }

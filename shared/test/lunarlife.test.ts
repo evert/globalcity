@@ -224,11 +224,84 @@ describe('power grids', () => {
     expect(f.powerOut).toBe(false);
     expect(f.wasteKw, 'the 5 spare kW stay on grid 1').toBeCloseTo(5, 6);
   });
-  it('a habitat with nothing powering its grid is the power running out', () => {
+  it('a habitat with nothing powering its grid just doesn’t work: the power hasn’t run out', () => {
     const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 2), on('solar', 2)] };
-    expect(lifeFlows(b, lifeCaps(b.modules), true).powerOut).toBe(true);
+    const f = lifeFlows(b, lifeCaps(b.modules), true);
+    expect(f.dark).toEqual([0]);
+    expect(f.running).toEqual([1, 2]);
+    expect(f.powerOut).toBe(false);
+    // (as with no habitat placed yet: the crew stays in the lander, and lives on its stocks)
+    const r = advanceLife(b, plus(crewKit(4), { food: 100 }), SUNRISE, SUNRISE + 3 * DAY);
+    expect(r.ranOut).toBeNull();
     const one = { ...b, modules: b.modules.map((m) => ({ ...m, grid: 1 })) };
-    expect(lifeFlows(one, lifeCaps(one.modules), true).powerOut).toBe(false);
+    expect(lifeFlows(one, lifeCaps(one.modules), true).running).toEqual([0, 1, 2]);
+  });
+  it('a habitat shut down for power: the crew moves to those still running, and runs out only when they don’t fit', () => {
+    // grid 1: a habitat on a fuel cell plant; grid 2: a habitat on solar alone, dark at night
+    const ms = [{ ...on('habitat', 1) }, { ...on('fuelcell', 1), workers: 1 }, on('solar', 1), on('habitat', 2), on('solar', 2)];
+    const b = { lat: 0, lon: 0, crew: 4, modules: ms };
+    const night = lifeFlows(b, lifeCaps(ms), false);
+    expect(night.shed).toEqual([3]);
+    expect(night.running.filter((i) => ms[i].id === 'habitat')).toEqual([0]);
+    expect(night.powerOut, '4 crew fit in one habitat').toBe(false);
+    expect(lifeFlows({ ...b, crew: 12 }, lifeCaps(ms), false).powerOut, '12 don’t').toBe(true);
+    expect(lifeFlows({ ...b, crew: 12 }, lifeCaps(ms), true).powerOut, 'by day both run').toBe(false);
+    // the plant's tanks run dry: no habitat has power, and it has run out for any crew
+    const dry = lifeFlows(b, NO_STOCKS, false);
+    expect(dry.shed.sort()).toEqual([0, 3]);
+    expect(dry.powerOut).toBe(true);
+  });
+  it('sheds the habitats last, after every other module', () => {
+    const b = base(4, 'habitat', 'habitat', 'fuelcell', 'control', 'icemine');
+    b.modules.forEach((m) => (m.night = true));
+    // 5 + 5 + 2 + 5 = 17 kW at night, the plant gives 15: the ice mine goes, not a habitat
+    const f = lifeFlows(b, lifeCaps(b.modules), false);
+    expect(f.shed.map((i) => b.modules[i].id)).toEqual(['icemine']);
+    expect(f.powerOut).toBe(false);
+  });
+});
+
+describe('fuel cell plant modes', () => {
+  /** a habitat and a staffed plant in `mode`, with `solar` arrays */
+  const plant = (mode: 'auto' | 'hydrogen' | 'power' | undefined, solar: number): LifeBase => {
+    const b = base(4, 'habitat', 'fuelcell', ...Array<ModuleId>(solar).fill('solar'));
+    b.modules[1].mode = mode;
+    return b;
+  };
+  const stocks = { ...NO_STOCKS, water: 1000, oxygen: 50, hydrogen: 20, food: 100 };
+  it('auto (as an old save has it): splits spare sun by day, makes power at night', () => {
+    for (const mode of [undefined, 'auto'] as const) {
+      expect(lifeFlows(plant(mode, 2), stocks, true)).toMatchObject({ splitKw: 15, fuelCellKw: 0, powerOut: false });
+      expect(lifeFlows(plant(mode, 2), stocks, false)).toMatchObject({ splitKw: 0, fuelCellKw: 5, powerOut: false });
+    }
+  });
+  it('make hydrogen: splits by day, and never burns, not even for the habitat at night', () => {
+    expect(lifeFlows(plant('hydrogen', 2), stocks, true)).toMatchObject({ splitKw: 15, fuelCellKw: 0, wasteKw: 0 });
+    const night = lifeFlows(plant('hydrogen', 2), stocks, false);
+    expect(night).toMatchObject({ fuelCellKw: 0, shed: [0], powerOut: true });
+    // (by day, short of sun, it doesn't make up the difference either)
+    expect(lifeFlows(plant('hydrogen', 0), stocks, true)).toMatchObject({ fuelCellKw: 0, powerOut: true });
+  });
+  it('make power: burns when short, and never splits: the spare sun goes to waste, the water stays', () => {
+    expect(lifeFlows(plant('power', 2), stocks, true)).toMatchObject({ splitKw: 0, wasteKw: 15 });
+    expect(lifeFlows(plant('power', 2), stocks, false)).toMatchObject({ fuelCellKw: 5, powerOut: false });
+    expect(lifeFlows(plant('power', 0), stocks, true), 'by day, short of sun').toMatchObject({ fuelCellKw: 5, powerOut: false });
+    const day = advanceLife(plant('power', 2), stocks, SUNRISE, SUNRISE + DAY);
+    expect(day.ranOut).toBeNull();
+    expect(day.stocks.water, 'only the crew drank').toBeCloseTo(1000 - 4 * 0.5, 6);
+    expect(day.stocks.hydrogen).toBe(20);
+  });
+  it('counts each plant on a grid by what its mode lets it do', () => {
+    const b = base(4, 'habitat', 'fuelcell', 'fuelcell', 'lab', 'control', 'solar', 'solar', 'solar', 'solar', 'solar');
+    b.modules[1].mode = 'hydrogen';
+    b.modules[2].mode = 'power';
+    b.modules.forEach((m) => (m.night = true));
+    // by day 50 kW of sun, 10 drawn: one plant splits, up to its 30 kW
+    expect(lifeFlows(b, stocks, true)).toMatchObject({ splitKw: 30, wasteKw: 10 });
+    // at night 10 kW drawn: one plant burns, up to its 15 kW
+    expect(lifeFlows(b, stocks, false)).toMatchObject({ fuelCellKw: 10, shed: [] });
+    b.modules[2].mode = 'hydrogen';
+    expect(lifeFlows(b, stocks, false).powerOut, 'neither burns').toBe(true);
   });
 });
 

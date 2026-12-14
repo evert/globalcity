@@ -7,7 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { HABITAT_ROOM, LAB_RESEARCHERS_MAX, MODULES, moduleKw, type ModuleId, type SupplyId } from './lunar.ts';
+import { HABITAT_ROOM, LAB_RESEARCHERS_MAX, MODULES, moduleKw, type FuelCellMode, type ModuleId, type SupplyId } from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -77,6 +77,8 @@ export interface LifeModule {
   workers: number;
   /** its power grid: modules on the same one share power (touching, or linked by cable); absent: one grid for all */
   grid?: number;
+  /** a fuel cell plant's mode; absent: auto */
+  mode?: FuelCellMode;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -98,7 +100,7 @@ export function workersAt(base: LifeBase): number[] {
     return n;
   });
 }
-/** When power falls short, modules are shut down in this order (the habitat never is: that's running out). */
+/** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
 /** What `tonnes` of supply `id` adds to a base's stocks, kg: fuel cell charge is hydrogen and the oxygen to burn it
@@ -125,9 +127,6 @@ export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
   };
 }
 
-/** Crew the base can house. */
-export const crewRoom = (modules: readonly LifeModule[]): number => modules.filter((m) => m.id === 'habitat').length * HABITAT_ROOM;
-
 /** How a base runs for a moment: which modules work, the power, the fuel cells. */
 export interface LifeFlows {
   sunUp: boolean;
@@ -146,7 +145,9 @@ export interface LifeFlows {
   splitKw: number;
   /** spare solar that went nowhere (tanks full, no plant, no water), kW */
   wasteKw: number;
-  /** the habitats can't be powered */
+  /** the power ran out for the crew: a habitat linked to power was shut down for want of it, and the crew doesn't fit
+   *  in the habitats still running (a habitat linked to nothing that makes power just doesn't work, as one not yet
+   *  placed: the crew stays in the lander, as when it lands) */
   powerOut: boolean;
 }
 
@@ -178,12 +179,14 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
   });
   for (const on of grids.values()) {
     const solar = sunUp ? on.filter((i) => mods[i].id === 'solar').length * SOLAR_KW : 0;
-    const plants = on.filter((i) => mods[i].id === 'fuelcell' && run[i]).length;
+    // (the plants at work, each as its mode lets it: burning for power, splitting water, or both)
+    const plants = (no: FuelCellMode) => on.filter((i) => mods[i].id === 'fuelcell' && run[i] && mods[i].mode !== no).length;
     const sources = on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell');
-    const fcMax = Math.min(plants * FC_OUT_KW, fcLeft);
+    const fcMax = Math.min(plants('hydrogen') * FC_OUT_KW, fcLeft);
     const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i]) : 0), 0);
     let deficit = load() - solar;
-    for (const id of SHED_ORDER) {
+    // (the habitats last: life support. A grid with no power at all has every module dark, habitats too)
+    for (const id of [...SHED_ORDER, 'habitat' as const]) {
       for (let k = on.length - 1; k >= 0 && deficit > fcMax + 1e-9; k--) {
         const i = on[k];
         if (mods[i].id !== id || !run[i]) continue;
@@ -194,23 +197,20 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
     }
     f.solarKw += solar;
     f.loadKw += load();
-    if (deficit > fcMax + 1e-9) {
-      // (only a habitat is left drawing: it can't be shut down)
-      f.powerOut = true;
-      f.fuelCellKw += fcMax;
-      fcLeft -= fcMax;
-    } else if (deficit > 0) {
+    if (deficit > 0) {
       f.fuelCellKw += deficit;
       fcLeft -= deficit;
     } else {
       // spare solar: split water, as far as the plants and the shared stores allow
-      const split = Math.min(-deficit, plants * FC_IN_KW, splitLeft);
+      const split = Math.min(-deficit, plants('power') * FC_IN_KW, splitLeft);
       f.splitKw += split;
       splitLeft -= split;
       f.wasteKw += -deficit - split;
     }
   }
   mods.forEach((_, i) => run[i] && f.running.push(i));
+  const housed = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
+  f.powerOut = f.shed.some((i) => mods[i].id === 'habitat') && base.crew > housed;
   return f;
 }
 

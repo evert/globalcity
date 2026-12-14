@@ -2376,6 +2376,15 @@ a.btn {
 .mb-panel .mb-why {
   color: #ffb37a;
 }
+.mb-panel .mb-dark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mb-panel .mb-dark .mb-why {
+  flex: 1;
+  margin: 4px 0;
+}
 .mb-panel .mb-bar {
   height: 6px;
   border-radius: 3px;
@@ -2918,5 +2927,20 @@ body.scenic canvas {
   .mb-panel .mb-step .btn {
     width: 34px;
     height: 32px;
+  }
+}
+/* a fuel cell plant's mode: three ways, one picked */
+#modulePanel .mb-modes {
+  margin-top: 8px;
+}
+#modulePanel .mb-modes .mb-toggle {
+  min-width: 0;
+  padding: 8px 6px;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  #modulePanel .mb-modes .mb-toggle {
+    white-space: normal;
+    line-height: 1.25;
   }
 }

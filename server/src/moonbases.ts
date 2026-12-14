@@ -55,9 +55,9 @@ import {
   crewKit,
   workersAt,
   supplyKg,
-  crewRoom,
   forecastLife,
   lifeCaps,
+  isFuelCellMode,
   moduleKind,
   moduleOfKind,
   moduleTool,
@@ -66,6 +66,7 @@ import {
   type BuildPlayer,
   type BuildResult,
   type ClaimInfo,
+  type FuelCellMode,
   type LifeBase,
   type LifeModule,
   type LifeStocks,
@@ -155,7 +156,7 @@ interface BaseRec {
   /** landers flying home from it */
   homeward: HomeRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting */
-  switches: Record<string, { on: boolean; night: boolean; workers?: number }>;
+  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode }>;
   /** its crew is waiting for rescue: what ran out, since when, and when they are lost */
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
@@ -177,6 +178,11 @@ export interface MoonBaseHooks {
 const key = (x: number, y: number): string => `${x},${y}`;
 const gridFloor = (ms: number): number => Math.floor(ms / LIFE_STEP_MS) * LIFE_STEP_MS;
 const cityOf = (cityName: string, mayor: string): string => cityName || `${mayor}'s city`;
+/** A module that needs power, switched on, on a grid with nothing that makes power (`lit`: the grids that have):
+ *  dark by day or night, and in standby too (the layout is wrong, whatever the time). */
+const isDark = (m: LifeModule, lit: ReadonlySet<number | undefined>): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
+/** What to do about modules with no power (the build toasts). */
+const LINK_IT = (n: number): string => `Link ${n === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line`;
 
 export class MoonBases {
   private readonly bases = new Map<string, BaseRec>();
@@ -313,13 +319,12 @@ export class MoonBases {
       return tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? root(ty * CHUNK + tx) : -1 - placed.indexOf(p);
     });
   }
-  /** Habitats on a grid with nothing that makes power (with a crew there: the power has run out); `without`: as if
-   *  the module at that key were taken up. */
-  private darkHabitats(b: BaseRec, without?: string): number {
-    const placed = this.placed(b).filter((p) => p.key !== without);
-    const grid = this.grids(b, placed);
-    const lit = new Set(placed.flatMap((p, i) => (p.id === 'solar' || p.id === 'fuelcell' ? [grid[i]] : [])));
-    return placed.filter((p, i) => p.id === 'habitat' && !lit.has(grid[i])).length;
+  /** The placed modules that need power but are on a grid with nothing that makes power (switched off ones aside):
+   *  their keys. */
+  private darkModules(b: BaseRec): Set<string> {
+    const lb = this.lifeBase(b);
+    const lit = new Set(lb.modules.filter((m) => m.id === 'solar' || m.id === 'fuelcell').map((m) => m.grid));
+    return new Set(lb.keys.filter((_, i) => isDark(lb.modules[i], lit)));
   }
   /** The crew there and on their way. */
   private crewToCome(b: BaseRec): number {
@@ -766,8 +771,9 @@ export class MoonBases {
     if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: msg.startsWith('✅') ? 'success' : 'error', big: true, msg });
   }
 
-  /** p switches their base's module at (x, y) on or off, or sets whether it runs at night. Returns why not, or null. */
-  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, now = this.now()): string | null {
+  /** p switches their base's module at (x, y) on or off, sets whether it runs at night, its workers, or (a fuel cell
+   *  plant) its mode. Returns why not, or null. */
+  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, mode?: FuelCellMode, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
     if (!b || !mod) return 'No module of your base there';
@@ -777,9 +783,13 @@ export class MoonBases {
       if (mod.id === 'habitat' || mod.id === 'fuelcell') return `The ${name} can’t be switched off`;
       if (!def.kw) return `The ${name} doesn’t use power`;
     }
+    if (mode !== undefined) {
+      if (mod.id !== 'fuelcell') return `The ${name} has no modes`;
+      if (!isFuelCellMode(mode)) return 'A fuel cell plant’s mode is auto, make hydrogen or make power';
+    }
     this.live(b, now);
     const sw = b.switches[mod.key];
-    const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0 };
+    const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0, mode: mode ?? sw?.mode ?? 'auto' };
     if (workers !== undefined) {
       if (!def.workers) return `No one works in the ${name}`;
       if (!Number.isInteger(workers) || workers < 0 || workers > def.workers)
@@ -789,7 +799,12 @@ export class MoonBases {
       if (this.assigned(b) - (cur.workers ?? 0) + workers > crew) return crew ? `All ${crew} crew already have work` : 'There’s no crew at the base';
       cur.workers = workers;
     }
-    b.switches[mod.key] = { on: on ?? cur.on, night: night ?? cur.night, ...(cur.workers ? { workers: cur.workers } : {}) };
+    b.switches[mod.key] = {
+      on: on ?? cur.on,
+      night: night ?? cur.night,
+      ...(cur.workers ? { workers: cur.workers } : {}),
+      ...(cur.mode !== 'auto' ? { mode: cur.mode } : {}),
+    };
     this.save();
     this.hooks.changedFor(p.id);
     return null;
@@ -850,18 +865,9 @@ export class MoonBases {
       if (at && mod === 'pad' && [...b.landers.map((l) => l.pad), ...b.missions.map((m) => m.pad)].includes(key(at.x, at.y)))
         return { ok: false, msg: 'A lander stands on this pad, or is on its way to it', kind: 'info' };
       const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
-      const dark = this.darkHabitats(b);
-      if (at && mod && mod !== 'habitat' && b.crew > 0 && this.darkHabitats(b, key(at.x, at.y)) > dark)
-        return {
-          ok: false,
-          msg: `The habitat’s power runs through this ${MODULES[mod].name.toLowerCase()}. Taking it up would cut the crew’s power`,
-          kind: 'info',
-        };
+      // (as on the Earth, anything can be taken up: what it cuts off just has no power, and the mayor is told)
+      const dark = this.darkModules(b);
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, { moonBase: true });
-      if (r.ok && cable && b.crew > 0 && this.darkHabitats(b) > dark) {
-        applyBuildRules(world, this.builder(b), 'wire', x, y, { moonBase: true }); // (put back)
-        return { ok: false, msg: 'This power line feeds the habitat. Taking it up would cut the crew’s power', kind: 'info' };
-      }
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
         if (mod && at) {
@@ -870,6 +876,8 @@ export class MoonBases {
         }
         this.save();
         this.hooks.changedFor(p.id);
+        const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
+        if (cut) return { ...r, msg: `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${LINK_IT(cut)}` };
       }
       return r;
     }
@@ -885,19 +893,15 @@ export class MoonBases {
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
     if (!mod || mod === 'lander') return { ok: false, msg: 'Only the base’s modules can be built on the Moon', kind: 'info' };
     if (!(b.stock[mod] ?? 0)) return { ok: false, msg: `No ${MODULES[mod].name.toLowerCase()} at the base. Send one on a launch`, kind: 'info' };
-    const dark = this.darkHabitats(b);
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
-    if (mod === 'habitat' && b.crew > 0 && this.darkHabitats(b) > dark) {
-      // (a habitat with no power is the power running out: placed where nothing powers it, it stays in the cargo)
-      const at = world.buildings.at(x, y);
-      if (at) clearFootprint(world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
-      return { ok: false, msg: 'A habitat needs power. Place it touching the base, or run a power line to the spot first', kind: 'info' };
-    }
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
     this.checkMilestone(b, p);
     this.save();
     this.hooks.changedFor(p.id);
+    // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
+    const at = world.buildings.at(x, y);
+    if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: `Not powered yet. ${LINK_IT(1)}` };
     return r;
   }
 
@@ -1028,10 +1032,8 @@ export class MoonBases {
     const fc = forecastLife(lb, b.stocks, Math.max(now, b.lifeAt));
     const f = fc.now;
     const lit = new Set(lb.modules.filter((m) => m.id === 'solar' || m.id === 'fuelcell').map((m) => m.grid));
-    // (dark by day or night, and in standby too: the layout is wrong, whatever the time)
-    const dark = (m: LifeModule): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
     const state = (i: number): MoonModuleInfo['state'] =>
-      dark(lb.modules[i])
+      isDark(lb.modules[i], lit)
         ? 'dark'
         : b.crew <= 0
           ? 'off'
@@ -1047,7 +1049,8 @@ export class MoonBases {
       crew: b.crew,
       idle: Math.max(0, b.crew - workersAt(lb).reduce((n, w) => n + w, 0)),
       free: Math.max(0, this.crewToCome(b) - lb.modules.reduce((n, m) => n + m.workers, 0)),
-      room: crewRoom(lb.modules),
+      // (the habitats that work: one with no power houses no one)
+      room: lb.modules.filter((m, i) => m.id === 'habitat' && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM,
       landers: b.landers.length,
       pads,
       padsFree: this.freePads(b).length,
@@ -1067,6 +1070,7 @@ export class MoonBases {
               ? ('coming' as const)
               : undefined;
         const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i), workers: m.workers };
+        if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (lander) info.lander = lander;
         return info;
       }),
