@@ -958,6 +958,9 @@ a {
   display: none;
 }
 #topMenu .btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
 }
 #topMenu .menu-brand {
@@ -1131,9 +1134,11 @@ a {
 }
 #dock {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto; /* centred without a transform, which can leave it, and its icons, between device px */
   bottom: 8px;
-  transform: translateX(-50%);
   z-index: 20;
   display: flex;
   gap: 2px;
@@ -1167,9 +1172,11 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.dock-ico {
-  font-size: 18px;
-  line-height: 1.2;
+/* the dock's and the ☰ menu's pixel-art icons (uiicons.ts): canvases sized in script to whole device px per art px */
+.pix-ico {
+  display: inline-block;
+  flex: none;
+  image-rendering: pixelated;
 }
 .dock-label {
   font-size: 11px;
@@ -1178,13 +1185,15 @@ a {
 /* toasts stand above the dock */
 @media (min-width: 761px) {
   #ui:has(#dock:not(.hidden)) #toasts {
-    bottom: 76px;
+    bottom: 84px;
   }
 }
 
 @media (max-width: 760px) {
   #menuBtn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px;
   }
   #dock {
     display: none;

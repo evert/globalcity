@@ -1,0 +1,214 @@
+"""The dock's and the phone menu's icons (client/src/uiicons.ts): 16x16 pixel art in the Micropolis palette.
+
+Run from the repo root: python3 art/icons/ui_icons.py [preview.png]
+Writes client/public/assets/ui/icons.png, one row of 18x18 cells (each icon at (1, 1) with a clear 1px margin, so a
+neighbour can't bleed in when the browser scales the sheet), in the order of NAMES (uiicons.ts has the same list).
+An optional argument also writes an 8x preview on the UI's panel colour.
+
+Each icon is a char grid in the game's palette, lit from the top left and shaded to the bottom right like the tiles;
+a black outline is added around every shape afterwards so the icons stay crisp on the dark UI.
+"""
+import os
+import sys
+
+from PIL import Image
+
+sys.dont_write_bytecode = True  # (no __pycache__ in art/prototype)
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'prototype'))
+from pixlib import (BLACK, BLUE, DARK, DIRT, FOREST, GRASS, LIGHT, MID, ORANGE, RED, SAND,  # noqa: E402
+                    WATER, WHITE, YELLOW)
+
+C = {'K': BLACK, 'D': DARK, 'M': MID, 'L': LIGHT, 'W': WHITE, 'd': DIRT, 's': SAND, 'g': GRASS, 'f': FOREST,
+     'w': WATER, 'b': BLUE, 'r': RED, 'y': YELLOW, 'o': ORANGE}
+
+# '.' is clear; the outline pass turns clear pixels next to a shape black
+ICONS = {
+    # My city: three towers in the game's oblique view (roof up and to the right)
+    'city': [
+        '................',
+        '.......WWWW.....',
+        '......LLLLMD....',
+        '......LKLKMD....',
+        '......LLLLMD....',
+        '......LKLKMD....',
+        '..WWWWLLLLMD....',
+        '.dddddsKLKMD....',
+        '.dKdKdsLLLMWWW..',
+        '.dddddsKLKLLLMD.',
+        '.dKdKdsLLLLKLMD.',
+        '.dddddsKLKLLLMD.',
+        '.dKdKdsLLLLKLMD.',
+        '.dddddsLLLLLLMD.',
+        '.dKKddsLLLLLLM..',
+        '................',
+    ],
+    # Milestones: a columned hall
+    'milestones': [
+        '................',
+        '.......WW.......',
+        '.....WWLLLL.....',
+        '...WWLLyyLLLM...',
+        '.WWLLLLLLLLLLMM.',
+        '.LLLLLLLLLLLLLM.',
+        '..WLDWLDWLDWLD..',
+        '..WLDWLDWLDWLD..',
+        '..WLDWLDWLDWLD..',
+        '..WLDWLDWLDWLD..',
+        '..WLDWLDWLDWLD..',
+        '.WWWWWWWWWWWWWL.',
+        '.LLLLLLLLLLLLLM.',
+        'LLLLLLLLLLLLLLLM',
+        'MMMMMMMMMMMMMMMD',
+        '................',
+    ],
+    # Research: a flask bubbling green (symmetric about the cell's middle)
+    'research': [
+        '................',
+        '.....WLLLLM.....',
+        '......WDDL......',
+        '......WDDL......',
+        '......WDDL......',
+        '......WDDL......',
+        '.....WDDDDL.....',
+        '....WDDgDDDL....',
+        '....WggggggL....',
+        '...WggWgggggL...',
+        '...WgggggggfL...',
+        '..WggggggWggfL..',
+        '..WgggggggggfL..',
+        '..WffffffffffL..',
+        '..LLLLLLLLLLLM..',
+        '................',
+    ],
+    # Budget: stacks of coins
+    'budget': [
+        '................',
+        '................',
+        '.........yyyyy..',
+        '........yWyyyyy.',
+        '........oyyyyyo.',
+        '....yyyyKoooooo.',
+        '..yWyoyyyyKyyyy.',
+        '..yyoooyyyKoooo.',
+        '.yyyoyyyyyoKyyy.',
+        '.yyyoooyyyoKooo.',
+        '.yyyyyoyyyoKyyy.',
+        '.yyyoooyyooKooo.',
+        '..yyyoyyooKsss..',
+        '..oyyyyooo......',
+        '....oooo........',
+        '................',
+    ],
+    # Missions: a rocket on its pad, by the spaceport's red tower
+    'missions': [
+        '................',
+        '......W.........',
+        '.....WLM....rrr.',
+        '.....rrr....r.r.',
+        '....WLLLM...rrr.',
+        '....WbbLMrrrr.r.',
+        '....WbbLM...rrr.',
+        '....WLLLM...r.r.',
+        '....DDDDD...rrr.',
+        '....WLLLM...r.r.',
+        '...rWLLLMr..rrr.',
+        '..rrWLLLMrr.r.r.',
+        '..rr.DMD.rr.rrr.',
+        '......o.....r.r.',
+        '.LLLLLLLLLLLLLM.',
+        '................',
+    ],
+    # World stats: the globe turned to Africa (Europe at the top, Madagascar to the right), flat colours so it
+    # reads round; its outline is 4-way (OUTLINE_4), a clean 16px circle
+    'world': [
+        '................',
+        '.....wggggw.....',
+        '...wwggggggww...',
+        '..wwwwwwwwwwww..',
+        '..wwgggggggwgw..',
+        '.wwggggggggwgww.',
+        '.wwggggggggggww.',
+        '.wwwwggggggggww.',
+        '.wwwwwggggggwww.',
+        '.wwwwwggggggwww.',
+        '.wwwwwgggggwgww.',
+        '..wwwwggggwgww..',
+        '..wwwwwggwwwww..',
+        '...wwwwwwwwww...',
+        '.....wwwwww.....',
+        '................',
+    ],
+    # the menu button (phones)
+    'menu': [
+        '................',
+        '................',
+        '..WWWWWWWWWWW...',
+        '..LLLLLLLLLLL...',
+        '................',
+        '................',
+        '................',
+        '..WWWWWWWWWWW...',
+        '..LLLLLLLLLLL...',
+        '................',
+        '................',
+        '................',
+        '..WWWWWWWWWWW...',
+        '..LLLLLLLLLLL...',
+        '................',
+        '................',
+    ],
+}
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu']
+CELL = 18
+PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
+
+
+# icons drawn with only a drop shadow (down and right) instead of a whole outline
+SHADOW_ONLY = {'menu'}
+# icons outlined only where a clear pixel touches a shape side-on (not diagonally): a thinner, rounder outline
+OUTLINE_4 = {'world'}
+
+
+def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False) -> Image.Image:
+    assert len(rows) == 16 and all(len(r) == 16 for r in rows), rows
+    im = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+    p = im.load()
+    for y, r in enumerate(rows):
+        for x, ch in enumerate(r):
+            if ch != '.':
+                p[x, y] = C[ch] + (255,)
+    # outline: every clear pixel touching a shape (8 ways, or 4 with outline_4) turns black; with shadow_only, only
+    # those below / right of one
+    if shadow_only:
+        near = [(-1, -1), (-1, 0), (0, -1)]
+    elif outline_4:
+        near = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+    else:
+        near = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    out = im.copy()
+    q = out.load()
+    for y in range(16):
+        for x in range(16):
+            if p[x, y][3]:
+                continue
+            if any(0 <= x + dx < 16 and 0 <= y + dy < 16 and p[x + dx, y + dy][3] for dx, dy in near):
+                q[x, y] = BLACK + (255,)
+    return out
+
+
+def main() -> None:
+    root = os.path.join(os.path.dirname(__file__), '..', '..')
+    sheet = Image.new('RGBA', (CELL * len(NAMES), CELL), (0, 0, 0, 0))
+    for i, n in enumerate(NAMES):
+        sheet.paste(draw(ICONS[n], n in SHADOW_ONLY, n in OUTLINE_4), (i * CELL + 1, 1))
+    dest = os.path.join(root, 'client', 'public', 'assets', 'ui', 'icons.png')
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    sheet.save(dest, optimize=True)
+    if len(sys.argv) > 1:
+        bg = Image.new('RGBA', sheet.size, PANEL + (255,))
+        bg.alpha_composite(sheet)
+        bg.resize((sheet.width * 8, sheet.height * 8), Image.NEAREST).save(sys.argv[1])
+
+
+if __name__ == '__main__':
+    main()
