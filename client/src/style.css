@@ -2933,6 +2933,13 @@ body.scenic canvas {
 #modulePanel .mb-modes {
   margin-top: 8px;
 }
+#modulePanel .mb-mode-now {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+#modulePanel .mb-mode-now.on {
+  color: #9be28f;
+}
 #modulePanel .mb-modes .mb-toggle {
   min-width: 0;
   padding: 8px 6px;

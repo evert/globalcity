@@ -52,7 +52,7 @@ const HAB_WATER_KG = 500,
   HAB_FOOD_KG = 1000,
   HAB_O2_KG = 100;
 /** Water kept back from splitting: this many days of the crew's drinking. */
-const WATER_RESERVE_DAYS = 2;
+export const WATER_RESERVE_DAYS = 2;
 
 export type Resource = 'oxygen' | 'water' | 'food' | 'power';
 export const RESOURCE_NAMES: Record<Resource, string> = { oxygen: 'Oxygen', water: 'Water', food: 'Food', power: 'Power' };

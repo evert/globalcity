@@ -1,6 +1,8 @@
 // A Moon module's workers and state, in words, for its dialog (moonui.ts ModulePanel): pure, no page, so the tests
 // can read it.
 import {
+  CREW_O2_KG_DAY,
+  CREW_WATER_KG_DAY,
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
@@ -12,6 +14,9 @@ import {
   ICE_KG_DAY,
   LAB_RESEARCHERS_MAX,
   LAB_SCIENCE_PER_RESEARCHER,
+  LIFE_STEP_MS,
+  WATER_RESERVE_DAYS,
+  type FuelCellMode,
   type ModuleId,
   type MoonLife,
   type MoonModuleInfo,
@@ -105,6 +110,69 @@ export function fuelCellRates(): {
     split: { kw: FC_IN_KW, water, hydrogen: water / 9, oxygen: (water * 8) / 9 },
     burn: { kw: FC_OUT_KW, hydrogen: h2, oxygen: h2 * 8, water: h2 * 9 * FC_WATER_RETURN, waterBack: FC_WATER_RETURN },
   };
+}
+
+const FC_MODE_NAMES: Record<FuelCellMode, string> = { auto: 'Auto', hydrogen: 'Make hydrogen', power: 'Make power' };
+const kw = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)} kW`;
+
+/** What a fuel cell plant is doing right now, in a line under its mode picker, and whether it's at work (`on`).
+ *  The power figures are the whole base's, so with more than one plant at it, it says "the plants". The reasons it
+ *  is idle are lifeFlows' own: no spare sunlight, no water above the drinking reserve, full tanks, nothing short,
+ *  empty tanks; when none of them fits (say the spare sunlight is on another grid), it just says idle. */
+export function fuelCellNow(
+  m: Pick<MoonModuleInfo, 'state' | 'mode'>,
+  life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'modules'>,
+): { text: string; on: boolean } {
+  const mode = m.mode ?? 'auto',
+    name = FC_MODE_NAMES[mode];
+  const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
+  if (life.crew <= 0) return idle('Nobody is at the base');
+  if (m.state === 'unstaffed') return idle('It has no workers');
+  if (m.state !== 'running') return idle();
+  const { power: p, stocks: st, caps } = life;
+  const tiny = 1e-6;
+  const splits = mode !== 'power',
+    burns = mode !== 'hydrogen';
+  // (the plants at work that can do it: with more than one, the base's figure is theirs together)
+  const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
+  const who = (no: FuelCellMode): string => (plants(no) > 1 ? 'the plants are ' : '');
+  const storing = splits && p.split > tiny,
+    giving = burns && p.fuelCell > tiny;
+  // (as lifeFlows: a step's breathing comes off first, and the water reserve is kept back from splitting)
+  const stepDays = LIFE_STEP_MS / 86_400_000;
+  const breath = life.crew * CREW_O2_KG_DAY * stepDays;
+  const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
+  const h2Full = st.hydrogen >= caps.hydrogen - tiny;
+  // (full oxygen tanks still take what the crew breathes: splitting tops that up)
+  const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
+  const sunDown = !life.sunUp;
+  const why = sunDown ? 'the sun is down' : 'the solar arrays fall short';
+  if (storing && giving) return { text: `${name}: the plants are giving ${kw(p.fuelCell)} on one grid and storing ${kw(p.split)} on another`, on: true };
+  if (giving) return { text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}`, on: true };
+  if (storing) {
+    const text = !h2Full
+      ? `${who('power')}storing ${kw(p.split)} of spare sunlight as hydrogen`
+      : o2Full
+        ? `the tanks are full; ${kw(p.split)} of spare sunlight tops up the oxygen the crew breathes`
+        : `${who('power')}storing ${kw(p.split)} of spare sunlight as oxygen; the hydrogen tanks are full`;
+    return { text: `${name}: ${text}`, on: true };
+  }
+  const short = p.load > p.solar + tiny || life.modules.some((q) => q.state === 'shed');
+  const spare = p.waste > tiny;
+  const empty = st.hydrogen <= tiny ? 'The tanks are empty' : st.oxygen <= breath + tiny ? 'No oxygen left to burn' : '';
+  if (burns && short) return idle(empty);
+  if (splits && sunDown) return idle(mode === 'auto' ? 'Nothing is short, and no sunlight to store at night' : 'No spare sunlight at night');
+  if (splits && spare) {
+    if (noWater) return idle('No water to split');
+    // (no room for the oxygen, after this step's breathing: say from cargo over the tanks' size)
+    if (st.oxygen >= caps.oxygen + breath - tiny)
+      return idle(
+        !h2Full ? 'The oxygen tanks are full, so no water is split' : mode === 'auto' ? 'The tanks are full and nothing is short' : 'The tanks are full',
+      );
+    return idle();
+  }
+  if (splits) return idle(short ? 'No spare sunlight: the solar arrays fall short' : 'No spare sunlight: the base uses it all');
+  return idle(spare ? 'Nothing is short, so the spare sunlight goes to waste' : 'Nothing is short');
 }
 
 /** A small amount, readably: 0.83, 5.5, 12. */
