@@ -41,7 +41,6 @@ import {
   MISSION_KINDS,
   missionLock,
   hasTech,
-  missionLower,
   LAB_SCIENCE_PER_RESEARCHER,
   LAB_RESEARCHERS_MAX,
   flightStage,
@@ -162,7 +161,10 @@ export class LaunchPanel {
     }
     const k = this.picked();
     this.body.replaceChildren(
-      ...this.myFlights().map((f) => this.flightCard(f)),
+      // (a satellite in orbit: its row below says so already)
+      ...this.myFlights()
+        .filter((f) => !(MISSIONS[f.kind].satellite && flightStage(f, this.now()) === 'there'))
+        .map((f) => this.flightCard(f)),
       ...(b ? [...b.inFlight, ...b.homeward].map((m) => this.flight(m)) : []),
       this.missionList(k),
       ...(k !== 'lander' || !this.landerOpen()
@@ -281,12 +283,11 @@ export class LaunchPanel {
     return out;
   }
 
-  /** One of my flights under way (or a satellite at work, in a line). */
+  /** One of my flights under way. */
   private flightCard(f: FlightInfo): HTMLElement {
     const now = this.now();
     const m = MISSIONS[f.kind];
     const stage = flightStage(f, now);
-    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${missionLower(f.kind)} is in orbit` });
     let from = f.launchAt,
       to = f.arriveAt,
       head: string,
