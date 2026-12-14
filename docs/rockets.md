@@ -137,7 +137,7 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
 
 1. The flights under way, each with a progress bar, and the satellites at work.
 2. The missions, in the order they unlock, indented as the chain goes, each with its state on the right: its price,
-   🔒 and what it needs, Under way, In orbit, At work, or ✓ Done. The next mission to do is picked to start with.
+   🔒 and what it needs, Under way, In orbit, or ✓ Done. The next mission to do is picked to start with.
 3. The mission picked: what it brings, where it goes, how long it takes, and the chance it fails. For the Moon base
    lander, the cargo as before.
 4. Launch, with its price, or why not.

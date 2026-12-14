@@ -196,11 +196,11 @@ export class LaunchPanel {
     return MISSION_KINDS.find((k) => k !== 'lander' && !this.done(k) && !MISSIONS[k].satellite && !(cant?.[k] ?? '').startsWith('First')) ?? 'lander';
   }
 
-  /** What mission k's row says on its right: done, at work, under way, locked, or its price. */
+  /** What mission k's row says on its right: done, in orbit, under way, locked, or its price. */
   private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
     const mine = this.myFlights().find((f) => f.kind === k);
-    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: m.satellite ? 'At work' : 'In orbit', cls: 'ok' };
+    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: 'In orbit', cls: 'ok' };
     if (mine) return { text: 'Under way', cls: 'go' };
     if (k === 'lander') {
       const b = this.state.myMoonBase;
@@ -282,7 +282,7 @@ export class LaunchPanel {
     const now = this.now();
     const m = MISSIONS[f.kind];
     const stage = flightStage(f, now);
-    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${m.name.toLowerCase()} is at work` });
+    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${m.name.toLowerCase()} is in orbit` });
     let from = f.launchAt,
       to = f.arriveAt,
       head: string,
