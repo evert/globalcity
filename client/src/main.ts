@@ -184,7 +184,12 @@ async function boot(): Promise<void> {
       discovered: (name) => cur?.ui.toast(`🔭 You discovered ${name}!`, 'success'),
       missions: () => {
         const list = cur?.state.missions ?? [];
-        return { list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list, offset: cur?.state.serverOffset ?? 0, flights: cur?.state.flights ?? [] };
+        return {
+          list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list,
+          offset: cur?.state.serverOffset ?? 0,
+          flights: cur?.state.flights ?? [],
+          splashdowns: cur?.state.splashdowns ?? [],
+        };
       },
       arrived: (id) => {
         if (!isWorldId(id)) return; // (Jupiter, the sun...: only to look at)
@@ -502,6 +507,8 @@ async function boot(): Promise<void> {
       return [...at].map((t) => t - state.serverOffset);
     });
     state.on('moon', () => {
+      // (the capsules at sea are on the Earth's map)
+      if (ON_EARTH) renderer.splashLayer.set(state.splashdowns, state.serverOffset);
       renderer.invalidate();
       globe.invalidate();
       ui.setFlatLocked(flatLocked());

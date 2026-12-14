@@ -21,7 +21,9 @@ const DAY_MINUTES = (() => {
 })();
 const SPEED = DAY_MINUTES ? 1440 / DAY_MINUTES : 1;
 const T0 = Date.now();
-export const sunNow = (): number => T0 + (Date.now() - T0) * SPEED;
+/** The sun's clock at `ms` on this page's own clock. */
+export const sunAt = (ms: number): number => T0 + (ms - T0) * SPEED;
+export const sunNow = (): number => sunAt(Date.now());
 /** How often the night moves enough to redraw: a minute of sun time, but no more than twice a second. */
 export const NIGHT_REFRESH_MS = Math.max(500, 60_000 / SPEED);
 /** Darkest the map gets at night (alpha of the night colour), so everything stays readable. */
