@@ -72,7 +72,7 @@ export function fmtDuration(ms: number): string {
     m = Math.floor((s % 3600) / 60);
   if (d > 0) return h ? `${d} d ${h} h` : `${d} d`;
   if (h > 0) return m ? `${h} h ${m} min` : `${h} h`;
-  if (m > 0) return `${m} min ${s % 60} s`;
+  if (m > 0) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
   return `${s} s`;
 }
 
@@ -297,9 +297,9 @@ export class LaunchPanel {
     return el(
       'div',
       { class: `mb-flight${stage === 'home' ? ' home' : ''}` },
-      el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name} · ${head}` }), el('span', { class: 'muted', text: line })),
+      el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name}` }), el('span', { class: 'muted', text: line })),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
-      ...(m.crew ? [el('div', { class: 'muted small', text: `${m.crew} crew aboard` })] : []),
+      el('div', { class: 'muted small', text: `${head[0].toUpperCase()}${head.slice(1)}${m.crew ? ` · ${m.crew} crew aboard` : ''}` }),
     );
   }
 
