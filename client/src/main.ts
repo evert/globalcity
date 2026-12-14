@@ -13,7 +13,7 @@ import { Actions } from './actions.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap, type SpriteSheet } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { ON_EARTH, ON_MOON, PAGE_WORLD, setPageWorld, setWorldGoer, worldOf } from './pageworld.ts';
+import { ON_EARTH, ON_MOON, PAGE_WORLD, setPageWorld, setWorldGoer, worldOf, type WorldSpot } from './pageworld.ts';
 import { endSession, sessionShortcuts } from './session.ts';
 import { baseCentre, fmtDuration } from './moonui.ts';
 import { Updater } from './updater.ts';
@@ -238,13 +238,20 @@ async function boot(): Promise<void> {
     pendingNet = null;
   };
   /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. */
-  const goTo = (w: WorldId, push: boolean, home = false): void => {
+  const goTo = (w: WorldId, push: boolean, home = false, at?: WorldSpot): void => {
     const s = cur;
     if (!push) noPushFor = w;
-    if (home && w !== PAGE_WORLD) {
-      // the world switch: straight there, to my own place on it (startWorld: arriveHome)
+    if ((home || at) && w !== PAGE_WORLD) {
+      // the world switch: straight there, to my own place on it (startWorld: arriveHome), or to the place asked for
       if (globe.isShown) globe.hide();
-      void openWorld(w, { push, home: true });
+      void openWorld(w, { push, home: !at, at });
+      return;
+    }
+    if (at && s) {
+      // (already there: the flat map, at that place)
+      if (globe.isShown) globe.hide();
+      s.globeShown(false);
+      s.renderer.flyTo(at.x, at.y, at.zoom, 700);
       return;
     }
     if (w === PAGE_WORLD) {
@@ -261,7 +268,7 @@ async function boot(): Promise<void> {
     }
     globe.flyTo(w);
   };
-  setWorldGoer((w, home) => goTo(w, true, home));
+  setWorldGoer((w, home, at) => goTo(w, true, home, at));
   window.addEventListener('popstate', () => {
     const w = worldOf(location.search);
     if (w !== PAGE_WORLD || pendingNet) goTo(w, false);
@@ -303,7 +310,7 @@ async function boot(): Promise<void> {
   };
 
   /** Connect to world `w` and, once it has welcomed us, move the page there (first: the page's first world). */
-  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean; home?: boolean } = {}): Promise<void> => {
+  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean; home?: boolean; at?: WorldSpot } = {}): Promise<void> => {
     cancelPending();
     const my = ++gen;
     // Connect first, while the assets load: the world's size comes with the welcome, and nothing that depends on it
@@ -354,7 +361,15 @@ async function boot(): Promise<void> {
     globe.pageChanged();
     for (const off of offEarly) off();
     cur = startWorld(w, net, sheet, spriteAssets, early, !!opts.first);
-    if (opts.home) arriveHome(cur);
+    if (opts.at) arriveAt(cur, opts.at);
+    else if (opts.home) arriveHome(cur);
+  };
+
+  /** Just switched to this world at a place (from another world's page): the flat map there. */
+  const arriveAt = (s: WorldSession, at: WorldSpot): void => {
+    s.renderer.setCamera(at.x, at.y, at.zoom);
+    if (globe.isShown) globe.hide();
+    s.globeShown(false);
   };
 
   /** Just switched to this world (the world switch): the flat map, at my base on the Moon or my city on the Earth, as

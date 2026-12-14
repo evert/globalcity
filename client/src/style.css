@@ -910,27 +910,25 @@ a {
 #menuBtn {
   display: none;
 }
-/* another world's page, only to look at (UI.enterVisitorMode): no tools, claims, city or player panels */
+/* another world's page (UI.enterVisitorMode): none of the Earth's building, claiming, founding or running a city (its
+   tools, demand, plots, overlays, the mayor's dialog); this world's plots are no city's (the world population) */
 .visitor #toolbar,
 .visitor #rci,
 .visitor #claimBtn,
 .visitor #findBtn,
 .visitor #cityBtn,
 .visitor #plots,
-.visitor #fundsStat,
-.visitor #worldBtn,
-.visitor #msBtn,
-.visitor #researchBtn,
-.visitor #budgetBtn,
-.visitor #dock,
-.visitor #menuBtn,
 .visitor #nameBtn,
 .visitor #cityNameBtn,
 .visitor .world-pop,
-.visitor #popStat,
 .visitor #welcome,
 .visitor #discordInvite,
-.visitor #overlays .ov-toggle:not(.globe-btn) {
+.visitor #overlays .ov-toggle:not(.globe-btn),
+/* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
+.visitor:not(.has-city) #fundsStat,
+.visitor:not(.has-city) #popStat,
+.visitor:not(.has-city) #dock,
+.visitor:not(.has-city) #menuBtn {
   display: none !important;
 }
 /* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
@@ -940,9 +938,12 @@ a {
 .in-space #miniwrap {
   display: none !important;
 }
-/* a window too narrow for the whole top bar (fitTopbar) */
+/* a window too narrow for the whole top bar (fitTopbar); another world's page has its own numbers there too (the Moon
+   base's): my city's population, and then its funds, can wait for the Earth's (or the Budget) */
 #topbar.compact .brand,
 #topbar.compact .world-pop,
+.visitor #topbar.compact #popStat,
+.visitor #topbar.tight #fundsStat,
 #topbar.tight .discord-label,
 #topbar.tight .btn.city {
   display: none;

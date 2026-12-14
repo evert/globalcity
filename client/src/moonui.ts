@@ -63,7 +63,7 @@ import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
 import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
-import { worldLink } from './pageworld.ts';
+import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
 import { fmtAmount, freeCrewLine, fuelCellRates, moduleStatus, workLine, workOutput } from './moonwork.ts';
 
@@ -104,7 +104,7 @@ const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
 
-/** The Earth's page: the spaceport's Launch panel. */
+/** The spaceport's Launch panel (the dock's Missions, on every world's page). */
 export class LaunchPanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
@@ -576,7 +576,8 @@ export class LaunchPanel {
         this.panels.close(this.root);
       }
     };
-    out.push(el('div', { class: 'mb-row' }, go, worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')));
+    // (to the Moon's page, but from it)
+    out.push(el('div', { class: 'mb-row' }, go, ...(ON_MOON ? [] : [worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')])));
     return out;
   }
 
