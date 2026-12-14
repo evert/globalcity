@@ -2380,9 +2380,6 @@ a.btn {
 #launchPanel .mb-ok {
   color: #9be28f;
 }
-#launchPanel .mb-sat {
-  color: #cfe3ff;
-}
 /* the missions to pick from, in the order they unlock (missions.ts) */
 #launchPanel .mb-missions {
   display: flex;
