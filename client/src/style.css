@@ -2333,3 +2333,43 @@ body.scenic canvas {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* the world switch (ui.ts): Earth | Moon, once a base stands on the Moon */
+#topbar .world-switch {
+  display: inline-flex;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #121a28;
+}
+#topbar .world-switch.hidden {
+  display: none;
+}
+#topbar .ws-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  color: var(--muted);
+  text-decoration: none;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+#topbar .ws-opt + .ws-opt {
+  border-left: 1px solid var(--panel-border);
+}
+#topbar .ws-opt:hover {
+  background: #243048;
+  color: var(--fg);
+}
+#topbar .ws-opt.on {
+  background: #26344f;
+  color: var(--fg);
+  font-weight: 700;
+  cursor: default;
+  box-shadow: inset 0 -2px 0 var(--accent, #5bb4ff);
+}
+@media (max-width: 760px) {
+  #topbar .ws-name {
+    display: none;
+  }
+}

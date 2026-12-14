@@ -31,13 +31,14 @@ export const worldUrl = (w: WorldId): string => (w === 'earth' ? '/' : `/?world=
 /** Where a world's map images are (the Earth's at /map, another's at /map/<world>). */
 export const mapBase = (w: WorldId = PAGE_WORLD): string => (w === 'earth' ? '/map' : `/map/${w}`);
 
-/** Go to another world in this page (main.ts sets how: flying there in space); a plain click on a world's link. */
-let goer: ((w: WorldId) => void) | null = null;
-export function setWorldGoer(f: (w: WorldId) => void): void {
+/** Go to another world in this page (main.ts sets how: flying there in space); a plain click on a world's link.
+ *  `home`: straight there, no flight, to my own place on it (my base on the Moon, my city on the Earth). */
+let goer: ((w: WorldId, home: boolean) => void) | null = null;
+export function setWorldGoer(f: (w: WorldId, home: boolean) => void): void {
   goer = f;
 }
-export function goToWorld(w: WorldId): void {
-  if (goer) goer(w);
+export function goToWorld(w: WorldId, home = false): void {
+  if (goer) goer(w, home);
   else location.href = worldUrl(w);
 }
 /** A link to a world's page that goes there in this page (a middle click or a new tab still opens its address). */

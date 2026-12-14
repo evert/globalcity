@@ -14,7 +14,7 @@ import { loadSpriteSheet, proceduralMinimap, type SpriteSheet } from './assets.t
 import { TileSkins } from './skins.ts';
 import { ON_EARTH, ON_MOON, PAGE_WORLD, setPageWorld, setWorldGoer, worldOf } from './pageworld.ts';
 import { endSession, sessionShortcuts } from './session.ts';
-import { fmtDuration } from './moonui.ts';
+import { baseCentre, fmtDuration } from './moonui.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -232,9 +232,15 @@ async function boot(): Promise<void> {
     pendingNet = null;
   };
   /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. */
-  const goTo = (w: WorldId, push: boolean): void => {
+  const goTo = (w: WorldId, push: boolean, home = false): void => {
     const s = cur;
     if (!push) noPushFor = w;
+    if (home && w !== PAGE_WORLD) {
+      // the world switch: straight there, to my own place on it (startWorld: arriveHome)
+      if (globe.isShown) globe.hide();
+      void openWorld(w, { push, home: true });
+      return;
+    }
     if (w === PAGE_WORLD) {
       cancelPending();
       if (!globe.isShown || globe.focusBody() === w) return;
@@ -249,7 +255,7 @@ async function boot(): Promise<void> {
     }
     globe.flyTo(w);
   };
-  setWorldGoer((w) => goTo(w, true));
+  setWorldGoer((w, home) => goTo(w, true, home));
   window.addEventListener('popstate', () => {
     const w = worldOf(location.search);
     if (w !== PAGE_WORLD || pendingNet) goTo(w, false);
@@ -291,7 +297,7 @@ async function boot(): Promise<void> {
   };
 
   /** Connect to world `w` and, once it has welcomed us, move the page there (first: the page's first world). */
-  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean } = {}): Promise<void> => {
+  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean; home?: boolean } = {}): Promise<void> => {
     cancelPending();
     const my = ++gen;
     // Connect first, while the assets load: the world's size comes with the welcome, and nothing that depends on it
@@ -342,6 +348,28 @@ async function boot(): Promise<void> {
     globe.pageChanged();
     for (const off of offEarly) off();
     cur = startWorld(w, net, sheet, spriteAssets, early, !!opts.first);
+    if (opts.home) arriveHome(cur);
+  };
+
+  /** Just switched to this world (the world switch): the flat map, at my base on the Moon or my city on the Earth, as
+   *  soon as the server has said where that is. */
+  const arriveHome = (s: WorldSession): void => {
+    const there = (): boolean => {
+      if (ON_MOON) {
+        const at = baseCentre(s.state.myMoonBase ?? null);
+        if (!at) return false;
+        s.renderer.setCamera(at.x, at.y, 2);
+      } else {
+        const c = s.state.myCentroid();
+        if (!c) return false;
+        s.renderer.setCamera(c.cx * CHUNK, c.cy * CHUNK, 1);
+      }
+      if (globe.isShown) globe.hide();
+      s.globeShown(false);
+      return true;
+    };
+    if (there()) return;
+    const offs = [s.state.on('moon', () => there() && offs.forEach((f) => f())), s.state.on('claims', () => there() && offs.forEach((f) => f()))];
   };
 
   /** Build world `w`'s session on its connection, with what came before (the welcome and what followed it). */

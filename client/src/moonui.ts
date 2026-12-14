@@ -26,6 +26,7 @@ import {
   ICE_KG_DAY,
   HYDRO_FEEDS,
   type SupplyId,
+  type MyMoonBase,
   type LifeStocks,
   SUPPLIES,
   CHARGE_KWH_PER_TONNE,
@@ -413,6 +414,24 @@ export class LaunchPanel {
     this.pack = next;
     this.render();
   }
+}
+
+/** The middle of my base: of its modules, or of its plot while it has none. */
+export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | null {
+  if (!b || b.cx === null || b.cy === null) return null;
+  const mods = b.life?.modules ?? [];
+  if (!mods.length) return { x: (b.cx + 0.5) * CHUNK, y: (b.cy + 0.5) * CHUNK };
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const m of mods) {
+    x0 = Math.min(x0, m.x);
+    y0 = Math.min(y0, m.y);
+    x1 = Math.max(x1, m.x + MODULES[m.id].w);
+    y1 = Math.max(y1, m.y + MODULES[m.id].h);
+  }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
 
 const kg = (n: number): string => (n >= 10_000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n).toLocaleString('en-US')} kg`);
@@ -833,8 +852,8 @@ export class MoonToolbar {
   }
 
   goToBase(): void {
-    const b = this.state.myMoonBase;
-    if (b && b.cx !== null && b.cy !== null) this.actions.flyToChunk(b.cx, b.cy, Math.max(this.renderer.cam.zoom, 2));
+    const at = baseCentre(this.state.myMoonBase ?? null);
+    if (at) this.actions.flyToTile(at.x, at.y, Math.max(this.renderer.cam.zoom, 2));
   }
 
   refresh(): void {

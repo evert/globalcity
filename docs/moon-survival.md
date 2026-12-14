@@ -80,6 +80,9 @@ power is the power running out, as before, so the game refuses a habitat placed 
 cable or a module that would leave one in the dark. Cable is cargo: 50 kg a tile, packed in tens (the starter base
 brings 10); taken up, it goes back to the cargo.
 
+**World switch (Dec 13).** Once a city's base stands on the Moon, its mayor gets Earth | Moon in the top bar of both
+pages: one click opens the other world at once (no flight through space), at the base or at the city.
+
 **Fuel cell charge (Dec 13).** A supply sent from the Earth by the tonne: hydrogen and the oxygen to burn it (1 to 8),
 straight into the plant's tanks, about 2,000 kWh a tonne. It gives a base night power from its first landing (a
 lander that lands at night with empty fuel cells otherwise has none). It needs a fuel cell plant to use it.

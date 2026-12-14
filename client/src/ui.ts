@@ -1,5 +1,5 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
-import type { BudgetYear, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId } from '@globalcity/shared';
+import type { BudgetYear, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId, WorldId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import {
@@ -130,7 +130,7 @@ import {
   CO2_NAMES,
   type Co2Source,
 } from './chart.ts';
-import { worldLink, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
+import { worldLink, worldUrl, goToWorld, PAGE_WORLD, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
 import { sessionInterval, sessionShortcuts, sessionSignal } from './session.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
@@ -382,6 +382,42 @@ export class UI {
   private welcomeDismissed = false;
   /** on another world's page: back to the Earth (shown to visitors) */
   private readonly backBtn = worldLink(el('a', { class: 'btn primary hidden', id: 'backBtn', title: 'Back to the Earth' }, '🌍 Back to Earth'), 'earth');
+  /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
+  private readonly worldSwitch = this.makeWorldSwitch();
+  private makeWorldSwitch(): HTMLElement {
+    const opt = (w: WorldId, icon: string, name: string, title: string): HTMLAnchorElement => {
+      const a = el(
+        'a',
+        { class: 'ws-opt', href: worldUrl(w), title, 'data-world': w },
+        el('span', { class: 'ws-ico', text: icon }),
+        el('span', { class: 'ws-name', text: name }),
+      );
+      a.addEventListener('click', (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (w !== PAGE_WORLD) goToWorld(w, true);
+      });
+      return a;
+    };
+    return el(
+      'nav',
+      { class: 'world-switch hidden', 'aria-label': 'Worlds' },
+      opt('earth', '🌍', 'Earth', 'Your city on the Earth'),
+      opt('moon', '🌙', 'Moon', 'Your base on the Moon'),
+    );
+  }
+  private refreshWorldSwitch(): void {
+    const on = this.state.hasMoonBase();
+    this.worldSwitch.classList.toggle('hidden', !on);
+    for (const a of this.worldSwitch.querySelectorAll<HTMLElement>('.ws-opt')) {
+      const here = a.dataset.world === PAGE_WORLD;
+      a.classList.toggle('on', here);
+      if (here) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
+    // (on the Moon, the switch is the way back)
+    if (!ON_EARTH) this.backBtn.style.display = on ? 'none' : '';
+  }
   /** This page shows another world, only to look at (it can't be played here): no tools, claims or city, a way back
    *  to the Earth. */
   enterVisitorMode(): void {
@@ -595,6 +631,7 @@ export class UI {
       this.status,
       this.cityNameBtn,
       this.nameBtn,
+      this.worldSwitch,
       this.backBtn,
       discordBtn,
       aboutBtn,
@@ -1288,6 +1325,8 @@ export class UI {
       this.refreshWelcome();
       this.refreshMilestones();
     });
+    this.state.on('moon', () => this.refreshWorldSwitch());
+    this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('me', () => {
       this.refreshName();
       this.refreshClaimButtons();
