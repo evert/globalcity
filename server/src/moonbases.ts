@@ -24,6 +24,8 @@ import {
   MOON_TECH,
   LAB_SCIENCE_PER_RESEARCHER,
   MISSIONS,
+  FIRST_LANDING_SCIENCE,
+  missionLower,
   missionWaitsFor,
   needsResearch,
   scienceNews,
@@ -176,7 +178,7 @@ const cityOf = (cityName: string, mayor: string): string => cityName || `${mayor
 
 export class MoonBases {
   private readonly bases = new Map<string, BaseRec>();
-  /** the other missions (launches.ts): a city's Moon landing opens its base */
+  /** the other missions (launches.ts): a city's crewed orbit opens its base */
   launches: Launches | null = null;
   hooks: MoonBaseHooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   /** capsules down at sea (crews home from orbit and from the Moon) */
@@ -396,7 +398,8 @@ export class MoonBases {
     const why = this.cantFly(p);
     if (why) return why;
     const b = this.baseOf(p.id);
-    if (this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
+    const needs = MISSIONS.lander.needs;
+    if (this.launches && needs && !this.launches.hasDone(p.id, needs)) return `First fly the ${missionLower(needs)}`;
     // the Moon base research, base or not (bases from before it go with the Moon reset)
     const tech = missionWaitsFor('lander', this.earth.players.science);
     if (tech) return needsResearch(tech);
@@ -529,8 +532,8 @@ export class MoonBases {
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     if (b.ownerId) {
-      // every lander that lands adds its science (missions.ts), credited to its mayor
-      const sci = MISSIONS.lander.science;
+      // every lander that lands adds its science (missions.ts), credited to its mayor; their city's first, more
+      const sci = MISSIONS.lander.science + (this.launches?.landed(b.ownerId) ? FIRST_LANDING_SCIENCE : 0);
       if (sci > 0) this.hooks.science(b.ownerId, sci);
       const news = sci > 0 ? ` ${scienceNews(sci)}.` : '';
       this.hooks.toast({

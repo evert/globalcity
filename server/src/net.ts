@@ -1545,9 +1545,8 @@ export class Net {
   private moonBasesMsg(): ServerMsg {
     const { bases, missions } = this.moonBases!.list();
     const l = this.moonBases!.launches;
-    // (the Moon landings fly as the landers do, in the space view)
     const splashdowns = this.moonBases!.splashes.current(this.moonBases!.now());
-    return { t: 'moonBases', bases, missions: [...missions, ...(l?.moonFlights() ?? [])], flights: l?.list() ?? [], splashdowns, now: Date.now() };
+    return { t: 'moonBases', bases, missions, flights: l?.list() ?? [], splashdowns, now: Date.now() };
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
@@ -1999,6 +1998,5 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   weather: 'Your weather satellite is on its way to polar orbit.',
   comms: 'Your communications satellite is on its way to its orbit.',
   crewed: 'Your astronauts are on their way to orbit.',
-  landing: 'Your astronauts are on their way to the Moon.',
   mars: 'Your probe is on its way to Mars.',
 };

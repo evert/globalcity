@@ -1,4 +1,4 @@
-// Moon base landers need the Moon landing and the Moon base research, base or not: a city with a base from before
+// Moon base landers need crewed orbit and the Moon base research, base or not: a city with a base from before
 // the research gets no landers (no grandfathering; those bases go with the Moon reset).
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -29,20 +29,20 @@ function setup(science: number, withBase: boolean) {
 
 describe('Moon base landers', () => {
   const before = techById('moonbase')!.cost - 1;
-  it('need the Moon landing, base or not', () => {
+  it('need crewed orbit, base or not', () => {
     for (const base of [false, true]) {
       const { mb, p } = setup(techById('moonbase')!.cost, base);
-      expect(mb.cantLaunch(p)).toBe('First fly the Moon landing');
+      expect(mb.cantLaunch(p)).toBe('First fly the crewed orbit');
     }
   });
   it('need the Moon base research, base or not', () => {
     for (const base of [false, true]) {
       const { mb, p, done } = setup(before, base);
-      done.add('landing');
+      done.add('crewed');
       expect(mb.cantLaunch(p), base ? 'a base from before the research' : 'no base').toBe('Needs Moon base research');
     }
     const { mb, p, done } = setup(techById('moonbase')!.cost, true);
-    done.add('landing');
+    done.add('crewed');
     expect(mb.cantLaunch(p)).toBeNull();
   });
 });

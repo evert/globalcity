@@ -3,20 +3,20 @@
 //   probe ─┬─ weather satellite
 //          ├─ communications satellite
 //          ├─ Mars probe
-//          └─ crewed orbit ── Moon landing ── Moon base landers (lunar.ts, moonbases.ts)
+//          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
 // city gets the hang of it (failChance). The probe circles a few days and re-enters; the satellites stay and work
 // until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
 // home and splash down at sea. A city has at most one satellite of each kind. The Mars probe counts as one: it stays
 // at Mars and works there, out of the hazards' reach, and discovers Mars for its city when it gets there.
-import { ENTRY_H, FLIGHT_MS, HOME_H, LAUNCH_COST } from './lunar.ts';
+import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById } from './science.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'crewed' | 'landing' | 'lander';
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'crewed' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -30,7 +30,8 @@ export interface MissionDef {
   /** the world's research it needs besides spaceflight (science.ts TECHS id; null: none) */
   tech: string | null;
   /** science it adds to the world's research when it succeeds (in orbit for the probe and satellites, splashdown for
-   *  crew, touchdown for each Moon base lander), credited to its mayor: docs/rockets.md has the sums */
+   *  crew, touchdown for each Moon base lander, the first with FIRST_LANDING_SCIENCE more), credited to its mayor:
+   *  docs/rockets.md has the sums */
   science: number;
   /** what a launch costs ($) */
   price: number;
@@ -151,7 +152,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     name: 'Crewed orbit',
     emoji: '👩‍🚀',
     where: 'Low Earth orbit, a day of orbits',
-    does: 'Your first astronauts circle the Earth and splash down at sea. Unlocks the Moon landing',
+    does: 'Your first astronauts circle the Earth and splash down at sea. Unlocks your Moon base',
     needs: 'probe',
     tech: null,
     science: 15_000,
@@ -166,33 +167,13 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 300,
     stormLoss: 0,
   },
-  landing: {
-    kind: 'landing',
-    name: 'Moon landing',
-    emoji: '👣',
-    where: 'The Moon’s surface, and home',
-    does: 'Two astronauts walk on the Moon for a day, then fly home. Unlocks your Moon base',
-    needs: 'crewed',
-    tech: null,
-    science: 18_000,
-    price: 2_000_000,
-    legs: ['climb', 'tli', 'loi', 'descent'],
-    flightMs: FLIGHT_MS,
-    stayMs: DAY,
-    homeMs: HOME_H * H,
-    crew: 2,
-    satellite: false,
-    earthOrbit: false,
-    altKm: 0,
-    stormLoss: 0,
-  },
   lander: {
     kind: 'lander',
     name: 'Moon base lander',
     emoji: '🚀',
     where: 'Your Moon base',
     does: 'Carries modules, supplies and crew to your Moon base',
-    needs: 'landing',
+    needs: 'crewed',
     tech: 'moonbase',
     science: 18_000,
     price: LAUNCH_COST,
@@ -208,6 +189,9 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   },
 };
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
+/** The first Moon base lander a city lands adds this much science on top of its own: its city's first Moon landing.
+ *  (A Moon landing mission came before the landers and added it, till Dec 14.) */
+export const FIRST_LANDING_SCIENCE = 18_000;
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
@@ -217,7 +201,7 @@ export function missionWaitsFor(k: MissionKind, pool: number): string | null {
 }
 /** Why a launch waits for research: "Needs Weather satellites research". */
 export const needsResearch = (name: string): string => `Needs ${name} research`;
-/** A mission's name mid-sentence: "crewed orbit", "Moon landing", "Mars probe". */
+/** A mission's name mid-sentence: "crewed orbit", "Moon base lander", "Mars probe". */
 export const missionLower = (k: MissionKind): string =>
   MISSIONS[k].name
     .toLowerCase()
@@ -275,7 +259,7 @@ export interface FlightInfo {
   cityName: string;
   color: string;
   launchAt: number;
-  /** in orbit, or on the Moon */
+  /** in orbit, or at Mars */
   arriveAt: number;
   /** its stay over: it re-enters (the probe) or leaves for home (crew); null: it stays (a satellite) */
   leaveAt: number | null;
@@ -286,8 +270,7 @@ export interface FlightInfo {
   splash?: { x: number; y: number };
 }
 
-/** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit or on the
- *  Moon), on the way home, or over. */
+/** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit), on the way home, or over. */
 export type FlightStage = 'up' | 'there' | 'home' | 'over';
 export function flightStage(f: FlightInfo, now: number): FlightStage {
   if (now < f.arriveAt) return 'up';
