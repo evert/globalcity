@@ -2032,7 +2032,7 @@ export class Renderer extends Emitter<RendererEvents> {
       return;
     }
     const def = MODULES[m.id];
-    if (m.state === 'running' || !(def.kw || def.staff)) return;
+    if (m.state === 'running' || !(def.kw || def.workers)) return;
     if (img) g.drawImage(this.dimmedImage(`moon_${m.id}`, img), x0, y0, w, h);
     if (m.state === 'dark') {
       // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile

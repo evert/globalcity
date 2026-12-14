@@ -39,19 +39,22 @@ export interface ModuleDef {
   unique: boolean;
   /** can be packed on a lander (the lander itself comes with the first launch) */
   packable: boolean;
-  /** power it draws while it runs, kW (lunarlife.ts; solar arrays make it instead) */
+  /** power it draws while it runs, kW (lunarlife.ts; solar arrays make it instead); for one that takes more than one
+   *  worker, per worker */
   kw: number;
-  /** crew it needs to run */
-  staff: number;
+  /** the most crew that can work there (0: it runs without; 1: it needs one; more: each one adds output) */
+  workers: number;
   /** whether it keeps running at night unless switched (a new module's night setting) */
   nightOn: boolean;
   blurb: string;
 }
-const mod = (d: Omit<ModuleDef, 'kw' | 'staff' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, staff: 0, nightOn: true, ...d });
+const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
+/** A module's draw with `workers` at work there, kW. */
+export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
 export const MODULES: Record<ModuleId, ModuleDef> = {
   lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: "A ride home for 4: the base's lifeboat" }),
   habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Where the crew lives: room for 10' }),
-  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, kw: 2, staff: 1, blurb: 'The link to Earth' }),
+  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, kw: 2, workers: 1, blurb: 'The link to Earth' }),
   lab: mod({
     id: 'lab',
     name: 'Research lab',
@@ -61,7 +64,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     unique: false,
     packable: true,
     kw: 3,
-    staff: 1,
+    workers: 3,
     nightOn: false,
     blurb: 'Samples, a telescope, a robot arm',
   }),
@@ -74,7 +77,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     unique: false,
     packable: true,
     kw: 6,
-    staff: 1,
+    workers: 3,
     blurb: 'Food for 4, grown without soil',
   }),
   icemine: mod({
@@ -86,7 +89,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     unique: false,
     packable: true,
     kw: 5,
-    staff: 1,
+    workers: 3,
     nightOn: false,
     blurb: 'Water from regolith ice',
   }),
@@ -98,7 +101,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     tonnes: 5,
     unique: false,
     packable: true,
-    staff: 1,
+    workers: 1,
     blurb: 'Splits water by day, makes power from it at night',
   }),
   dish: mod({
@@ -142,7 +145,7 @@ export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: nu
 export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
-export const CABLE = { id: 'cable', name: 'Power cable', tonnesPerTile: 0.05, maxTiles: 600 } as const;
+export const CABLE = { id: 'cable', name: 'Power line', tonnesPerTile: 0.05, maxTiles: 600 } as const;
 /** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable. */
 export type CargoId = ModuleId | SupplyId | 'cable';
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
@@ -588,10 +591,16 @@ export interface MoonModuleInfo {
   state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
+  /** crew working there */
+  workers: number;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {
   crew: number;
+  /** crew there with no work */
+  idle: number;
+  /** crew, there or on their way, not yet given work (work can be given ahead) */
+  free: number;
   /** crew the habitats house */
   room: number;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */

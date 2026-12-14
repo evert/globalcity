@@ -20,7 +20,19 @@ import {
 
 const DAY = 86_400_000;
 const mods = (...ids: ModuleId[]) => ids.map(newLifeModule);
-const base = (crew: number, ...ids: ModuleId[]): LifeBase => ({ lat: 0, lon: 0, crew, modules: mods(...ids) });
+/** A base with its crew put to work one to a module, as far as they go: the fuel cell plants first, then the control
+ *  centre, the ice mines, hydroponics and labs (the mayor's choice in the game). */
+const base = (crew: number, ...ids: ModuleId[]): LifeBase => {
+  const modules = mods(...ids);
+  let left = crew;
+  for (const id of ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab'] as ModuleId[])
+    for (const m of modules)
+      if (m.id === id && left > 0) {
+        m.workers = 1;
+        left--;
+      }
+  return { lat: 0, lon: 0, crew, modules };
+};
 const plus = (a: LifeStocks, b: Partial<LifeStocks>): LifeStocks => ({
   ...a,
   ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, a[k as keyof LifeStocks] + v!])),
@@ -111,11 +123,25 @@ describe('a base', () => {
 });
 
 describe('flows', () => {
-  it('staffs the fuel cell plant first, and runs short-handed', () => {
-    const f = lifeFlows(base(1, 'habitat', 'fuelcell', 'icemine', 'solar'), NO_STOCKS, true);
+  it('runs only the modules the crew was put to work in', () => {
     const b = base(1, 'habitat', 'fuelcell', 'icemine', 'solar');
+    const f = lifeFlows(b, NO_STOCKS, true);
     expect(f.running.map((i) => b.modules[i].id).sort()).toEqual(['fuelcell', 'habitat', 'solar']);
     expect(f.unstaffed.map((i) => b.modules[i].id)).toEqual(['icemine']);
+  });
+
+  it('more workers make more, and draw more power; never more workers than crew', () => {
+    const b = base(0, 'habitat', 'icemine', 'solar', 'solar', 'solar');
+    b.crew = 3;
+    b.modules[1].workers = 3;
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw).toBe(5 + 15);
+    const day = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
+    b.modules[1].workers = 1;
+    const one = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
+    expect(day.stocks.water - one.stocks.water).toBeCloseTo(200, 0);
+    b.crew = 2;
+    b.modules[1].workers = 3;
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw, 'only 2 there').toBe(5 + 10);
   });
 
   it('switches modules off for the night by their setting', () => {
@@ -164,7 +190,7 @@ describe('the forecast', () => {
 });
 
 describe('power grids', () => {
-  const on = (id: Parameters<typeof newLifeModule>[0], grid: number) => ({ ...newLifeModule(id), grid });
+  const on = (id: Parameters<typeof newLifeModule>[0], grid: number) => ({ ...newLifeModule(id), grid, workers: id === 'lab' || id === 'icemine' ? 1 : 0 });
   it('each grid powers only its own modules', () => {
     const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 1), on('lab', 2), on('icemine', 2)] };
     const f = lifeFlows(b, lifeCaps(b.modules), true);

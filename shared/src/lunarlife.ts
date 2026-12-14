@@ -7,7 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { HABITAT_ROOM, MODULES, type ModuleId, type SupplyId } from './lunar.ts';
+import { HABITAT_ROOM, MODULES, moduleKw, type ModuleId, type SupplyId } from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -24,9 +24,9 @@ export const CREW_KIT_DAYS = 7;
 // ---- the modules' output ----
 /** A solar array in sunlight, kW. */
 export const SOLAR_KW = 10;
-/** An ice mine at work, kg of water a day. */
+/** An ice mine, kg of water a day for each worker there. */
 export const ICE_KG_DAY = 100;
-/** Crew a hydroponics bay feeds. */
+/** Crew a hydroponics bay feeds, for each worker there. */
 export const HYDRO_FEEDS = 4;
 
 // ---- the fuel cell plant ----
@@ -67,11 +67,13 @@ export interface LifeModule {
   id: ModuleId;
   on: boolean;
   night: boolean;
+  /** crew the mayor put to work there (up to its kind's workers) */
+  workers: number;
   /** its power grid: modules on the same one share power (touching, or linked by cable); absent: one grid for all */
   grid?: number;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
-export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn });
+export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
 
 export interface LifeBase {
   /** where it is (selenographic degrees): when the sun rises and sets there */
@@ -81,8 +83,15 @@ export interface LifeBase {
   modules: readonly LifeModule[];
 }
 
-/** Crew go to the modules that need them in this order (one crew member each, as far as they go). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab'];
+/** The crew at work on each module: as the mayor put them, as far as the crew goes (in the modules' order). */
+export function workersAt(base: LifeBase): number[] {
+  let left = base.crew;
+  return base.modules.map((m) => {
+    const n = Math.max(0, Math.min(m.workers, MODULES[m.id].workers, left));
+    left -= n;
+    return n;
+  });
+}
 /** When power falls short, modules are shut down in this order (the habitat never is: that's running out). */
 export const SHED_ORDER: readonly ModuleId[] = ['garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
@@ -112,7 +121,7 @@ export interface LifeFlows {
   sunUp: boolean;
   /** modules that run (indexes into the base's modules) */
   running: number[];
-  /** switched on (for this time of day) but not running: no one to staff them */
+  /** switched on (for this time of day) but not running: no one works there */
   unstaffed: number[];
   /** switched on but shut down: not enough power */
   shed: number[];
@@ -137,15 +146,9 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
   if (base.crew <= 0) return f; // standby: nothing runs
   const mods = base.modules;
   const wants = mods.map((m) => m.id === 'habitat' || m.id === 'fuelcell' || (m.on && (sunUp || m.night)));
-  // staff, in STAFF_ORDER (the crew walks to any grid)
-  const staffed = mods.map((m) => MODULES[m.id].staff === 0);
-  let crew = base.crew;
-  for (const id of STAFF_ORDER)
-    mods.forEach((m, i) => {
-      if (m.id !== id || !wants[i] || crew < MODULES[id].staff) return;
-      crew -= MODULES[id].staff;
-      staffed[i] = true;
-    });
+  // (the crew walks to any grid)
+  const workers = workersAt(base);
+  const staffed = mods.map((m, i) => MODULES[m.id].workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);
   mods.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
@@ -166,7 +169,7 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
     const plants = on.filter((i) => mods[i].id === 'fuelcell' && run[i]).length;
     const sources = on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell');
     const fcMax = Math.min(plants * FC_OUT_KW, fcLeft);
-    const load = () => on.reduce((t, i) => t + (run[i] ? MODULES[mods[i].id].kw : 0), 0);
+    const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i]) : 0), 0);
     let deficit = load() - solar;
     for (const id of SHED_ORDER) {
       for (let k = on.length - 1; k >= 0 && deficit > fcMax + 1e-9; k--) {
@@ -174,7 +177,7 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
         if (mods[i].id !== id || !run[i]) continue;
         run[i] = false;
         (sources ? f.shed : f.dark).push(i);
-        deficit -= MODULES[id].kw;
+        deficit -= moduleKw(id, workers[i]);
       }
     }
     f.solarKw += solar;
@@ -232,8 +235,9 @@ export function nextSunChange(lat: number, lon: number, ms: number): { sunUp: bo
 /** One step from `ms` (a grid time) with `stocks`: what they are after it, and what ran out. */
 function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: LifeStocks; ranOut: Resource | null; labs: number } {
   const f = lifeFlows(base, s, sunAt(base, ms));
-  const ran = f.running.map((i) => base.modules[i].id);
-  const count = (id: ModuleId) => ran.filter((r) => r === id).length;
+  const workers = workersAt(base);
+  // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
+  const count = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] : 0), 0);
   const n = { ...s };
   // made
   // (what a full store can't take is lost: water left in the mine, hydrogen vented; a store already over its cap,

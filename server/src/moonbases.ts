@@ -42,6 +42,7 @@ import {
   clearFootprint,
   countCustomIn,
   crewKit,
+  workersAt,
   supplyKg,
   crewRoom,
   forecastLife,
@@ -138,7 +139,7 @@ interface BaseRec {
   /** landers flying home from it */
   homeward: HomeRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting */
-  switches: Record<string, { on: boolean; night: boolean }>;
+  switches: Record<string, { on: boolean; night: boolean; workers?: number }>;
   /** its crew is waiting for rescue: what ran out, since when, and when they are lost */
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
@@ -300,6 +301,28 @@ export class MoonBases {
     const lit = new Set(placed.flatMap((p, i) => (p.id === 'solar' || p.id === 'fuelcell' ? [grid[i]] : [])));
     return placed.filter((p, i) => p.id === 'habitat' && !lit.has(grid[i])).length;
   }
+  /** The crew there and on their way. */
+  private crewToCome(b: BaseRec): number {
+    return b.crew + b.missions.reduce((n, m) => n + (m.crew ?? 0), 0);
+  }
+  /** Crew put to work on the base's modules (some may still be on their way). */
+  private assigned(b: BaseRec): number {
+    return this.placed(b).reduce((n, p) => n + (b.switches[p.key]?.workers ?? 0), 0);
+  }
+  /** Fewer crew than jobs (some flew home or were lost): the rest leave their work, the least needed first. */
+  private fitWorkers(b: BaseRec): void {
+    let over = this.assigned(b) - this.crewToCome(b);
+    for (const id of ['garage', 'dish', 'lab', 'hydroponics', 'icemine', 'control', 'fuelcell'] as ModuleId[])
+      for (const p of this.placed(b)) {
+        const sw = b.switches[p.key];
+        if (over <= 0 || p.id !== id || !sw?.workers) continue;
+        const n = Math.min(over, sw.workers);
+        sw.workers -= n;
+        if (!sw.workers) delete sw.workers;
+        over -= n;
+      }
+  }
+
   /** Pads on the plot that no lander stands on or is on its way to. */
   private freePads(b: BaseRec): string[] {
     const taken = new Set([...b.landers.map((l) => l.pad), ...b.missions.map((m) => m.pad)]);
@@ -460,8 +483,7 @@ export class MoonBases {
     b.crew += crew;
     const kit = crewKit(crew);
     for (const k of Object.keys(kit) as (keyof LifeStocks)[]) b.stocks[k] += kit[k];
-    for (const s of SUPPLY_IDS)
-      for (const [k, kg] of Object.entries(supplyKg(s, m.manifest[s] ?? 0))) b.stocks[k as keyof LifeStocks] += kg;
+    for (const s of SUPPLY_IDS) for (const [k, kg] of Object.entries(supplyKg(s, m.manifest[s] ?? 0))) b.stocks[k as keyof LifeStocks] += kg;
     const modules = { ...m.manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
     b.stock = addManifest(b.stock, modules);
@@ -506,6 +528,7 @@ export class MoonBases {
   private crash(b: BaseRec, m: MissionRec): void {
     const crew = m.crew ?? 0;
     b.lost += crew;
+    this.fitWorkers(b); // (the work given ahead to its crew)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
     const lost = crew ? `${crew} crew ${crew === 1 ? 'was' : 'were'} lost with it` : 'no one was aboard';
     this.tell(b, `💥 Your lander crashed coming down beside the Moon base with no pad to land on: ${lost}, and its cargo too.`);
@@ -591,6 +614,7 @@ export class MoonBases {
       this.leave(b, b.landers[0], crew, now);
       b.crew -= crew;
     }
+    this.fitWorkers(b);
   }
   /** Parked lander `l` lifts off for the Earth with `crew` aboard, and flies home (a bare one: the lander module at
    *  `where`, else any, leaves the plot). */
@@ -629,6 +653,7 @@ export class MoonBases {
     const n = b.crew;
     b.lost += n;
     b.crew = 0;
+    this.fitWorkers(b);
     b.emergency = null;
     log(`Moon base ${b.cityName}: ${n} crew lost`);
     this.tell(b, `🕯 Your Moon base's crew of ${n} was lost. A memorial stands at the base; it is in standby till a new crew comes.`);
@@ -643,15 +668,29 @@ export class MoonBases {
   }
 
   /** p switches their base's module at (x, y) on or off, or sets whether it runs at night. Returns why not, or null. */
-  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, now = this.now()): string | null {
+  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
     if (!b || !mod) return 'No module of your base there';
-    if (mod.id === 'habitat' || mod.id === 'fuelcell') return `The ${MODULES[mod.id].name.toLowerCase()} always runs`;
-    if (!MODULES[mod.id].kw) return `The ${MODULES[mod.id].name.toLowerCase()} needs no power`;
+    const def = MODULES[mod.id],
+      name = def.name.toLowerCase();
+    if (on !== undefined || night !== undefined) {
+      if (mod.id === 'habitat' || mod.id === 'fuelcell') return `The ${name} can’t be switched off`;
+      if (!def.kw) return `The ${name} doesn’t use power`;
+    }
     this.live(b, now);
-    const cur = b.switches[mod.key] ?? { on: true, night: MODULES[mod.id].nightOn };
-    b.switches[mod.key] = { on: on ?? cur.on, night: night ?? cur.night };
+    const sw = b.switches[mod.key];
+    const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0 };
+    if (workers !== undefined) {
+      if (!def.workers) return `Nobody works in the ${name}`;
+      if (!Number.isInteger(workers) || workers < 0 || workers > def.workers)
+        return `The ${name} takes ${def.workers === 1 ? 'one worker' : `up to ${def.workers} workers`}`;
+      // (crew on their way can be given work ahead: they start when they land)
+      const crew = this.crewToCome(b);
+      if (this.assigned(b) - (cur.workers ?? 0) + workers > crew) return crew ? `All ${crew} crew already have work` : 'There’s no crew at the base';
+      cur.workers = workers;
+    }
+    b.switches[mod.key] = { on: on ?? cur.on, night: night ?? cur.night, ...(cur.workers ? { workers: cur.workers } : {}) };
     this.save();
     this.hooks.changedFor(p.id);
     return null;
@@ -676,6 +715,7 @@ export class MoonBases {
     this.live(b, now);
     this.leave(b, l, crew, now, mod && mod.id === 'lander' ? at : undefined);
     b.crew -= crew;
+    this.fitWorkers(b);
     log(`Moon base ${b.cityName}: a lander went home with ${crew} crew`);
     this.save();
     this.hooks.changedFor(p.id);
@@ -799,8 +839,10 @@ export class MoonBases {
     }
     if (b.crew > 0) log(`Moon base ${b.cityName}: its city is gone; ${b.crew} crew flown home`);
     b.crew = 0;
+    this.fitWorkers(b);
     b.emergency = null;
     b.missions = [];
+    this.fitWorkers(b);
     b.ownerId = monument ? monument.id : null;
     if (monument && b.complete) monument.moonBase = true;
     this.save();
@@ -901,6 +943,8 @@ export class MoonBases {
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     return {
       crew: b.crew,
+      idle: Math.max(0, b.crew - workersAt(lb).reduce((n, w) => n + w, 0)),
+      free: Math.max(0, this.crewToCome(b) - lb.modules.reduce((n, m) => n + m.workers, 0)),
       room: crewRoom(lb.modules),
       landers: b.landers.length,
       pads,
@@ -920,7 +964,7 @@ export class MoonBases {
             : b.missions.some((mi) => mi.pad === k)
               ? ('coming' as const)
               : undefined;
-        const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i) };
+        const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i), workers: m.workers };
         if (lander) info.lander = lander;
         return info;
       }),

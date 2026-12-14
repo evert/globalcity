@@ -208,8 +208,27 @@ describe('a Moon base', () => {
     const hab = (await mine(m)).base!.life!.modules.find((x) => x.id === 'habitat')!;
     const n = m.toasts.length;
     m.send({ t: 'moonSwitch', x: hab.x, y: hab.y, on: false });
-    await m.toastAfter(n, /habitat always runs/);
+    await m.toastAfter(n, /habitat can’t be switched off/);
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: true });
+  });
+
+  it('puts the crew to work where the mayor says, no more than there are', async () => {
+    const mods = (await mine(m)).base!.life!.modules;
+    const at = (id: string) => mods.find((x) => x.id === id)!;
+    expect((await mine(m)).base!.life).toMatchObject({ crew: 4, idle: 4 });
+    expect(at('lab').state, 'nobody works there yet').toBe('unstaffed');
+    const n = m.toasts.length;
+    m.send({ t: 'moonSwitch', x: at('control').x, y: at('control').y, workers: 2 });
+    await m.toastAfter(n, /takes one worker/);
+    m.send({ t: 'moonSwitch', x: at('icemine').x, y: at('icemine').y, workers: 3 });
+    for (const id of ['fuelcell', 'control']) m.send({ t: 'moonSwitch', x: at(id).x, y: at(id).y, workers: 1 });
+    m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 1 });
+    await m.toastAfter(n, /All 4 crew already have work/);
+    m.send({ t: 'moonSwitch', x: at('icemine').x, y: at('icemine').y, workers: 1 });
+    m.send({ t: 'moonSwitch', x: at('control').x, y: at('control').y, workers: 1 }); // (refused above: 3 + 1 at work then)
+    m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 1 });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.workers === 1 || null, 'the lab has its worker');
+    expect((await mine(m)).base!.life!.idle).toBe(0);
   });
 
   it('sends a lander home to free its pad: it flies home, and splashes down', async () => {
@@ -227,7 +246,8 @@ describe('a Moon base', () => {
   it('lives on the real clock, and its lab does science', async () => {
     // (whatever the time of day there: full tanks carry it through a night)
     await moonSkip(0, true);
-    // four crew: the fuel cell plant, the control centre, the ice mine and the lab, with the hydroponics off
+    // four crew (put to work above): the fuel cell plant, the control centre, the ice mine and the lab; the
+    // hydroponics off
     const hydro = (await mine(m)).base!.life!.modules.find((x) => x.id === 'hydroponics')!;
     m.send({ t: 'moonSwitch', x: hydro.x, y: hydro.y, on: false });
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.state === 'running' || null, 'the lab is staffed');

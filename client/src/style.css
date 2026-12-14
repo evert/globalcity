@@ -2373,3 +2373,11 @@ body.scenic canvas {
     display: none;
   }
 }
+#moonHud .mb-hud-idle {
+  color: #ffd27a;
+}
+#query .mb-q-work .mb-n {
+  min-width: 1.4em;
+  text-align: center;
+  font-weight: 700;
+}

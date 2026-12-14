@@ -9,6 +9,7 @@ import {
   LAUNCH_COST,
   MISSION_SPEED,
   MODULES,
+  moduleKw,
   MODULE_IDS,
   FC_KWH_PER_KG_H2,
   CHUNK,
@@ -92,8 +93,6 @@ const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
   food: { icon: '🥫', perDay: CREW_FOOD_KG_DAY },
   charge: { icon: '🔋', perDay: 0 }, // (for the fuel cells, not the crew)
 };
-/** The first lander's load (docs/moon-survival.md): a base that gets through its first lunar night with 4 crew. */
-const STARTER: Manifest = { habitat: 1, fuelcell: 1, icemine: 1, solar: 3, pad: 1, cable: 10 };
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
 
@@ -257,23 +256,13 @@ export class LaunchPanel {
 
   /** The crew, supplies and modules to pack. */
   private cargo(): HTMLElement[] {
-    const b = this.state.myMoonBase ?? null;
     const hasControl = this.hasControl();
     const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.pack);
     const fits = (t: number): boolean => t <= left + 1e-9;
     const out: HTMLElement[] = [];
 
-    // ready-made loads
+    // (no ready-made loads: working out what a base needs is the game)
     const presets = el('div', { class: 'mb-presets' });
-    if (!b?.crew && !b?.inFlight.length) {
-      const starter = el(
-        'button',
-        { class: 'btn', type: 'button', title: 'Habitat, fuel cell plant, ice mine, 3 solar arrays, a landing pad and 4 crew' },
-        '📦 Starter base',
-      );
-      starter.onclick = () => ((this.pack = { ...STARTER }), (this.crew = LANDER_SEATS), this.render());
-      presets.append(starter);
-    }
     if (this.crew || manifestTonnes(this.pack)) {
       const clear = el('button', { class: 'btn ghost', type: 'button' }, 'Clear');
       clear.onclick = () => ((this.pack = {}), (this.crew = 0), this.render());
@@ -318,7 +307,7 @@ export class LaunchPanel {
           el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
           sup.name,
           id === 'charge'
-            ? `${Math.round(CHARGE_KWH_PER_TONNE).toLocaleString('en-US')} kWh in the fuel cell plant: night power from the start`
+            ? `${Math.round(CHARGE_KWH_PER_TONNE).toLocaleString('en-US')} kWh for the fuel cell plant`
             : `${crewFor} crew for ${Math.round(days)} days`,
           tonnes(sup.tonnes),
           this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) }, (k) => this.setPack(id, k)),
@@ -330,7 +319,11 @@ export class LaunchPanel {
     const cable = this.pack.cable ?? 0;
     out.push(
       this.row(
-        el('span', { class: 'mb-icon', text: '🔌' }),
+        (() => {
+          const c = el('canvas', { class: 'mb-thumb mb-pl' });
+          paintPowerLine(c, 32);
+          return c;
+        })(),
         CABLE.name,
         `tiles, in tens: links modules that don’t touch (touching ones share power)`,
         `${Math.round(CABLE.tonnesPerTile * 1000)} kg`,
@@ -352,7 +345,7 @@ export class LaunchPanel {
       const m = MODULES[id];
       if (!m.packable) continue;
       const n = this.pack[id] ?? 0;
-      const about = [m.blurb, id === 'solar' ? `makes ${SOLAR_KW} kW by day` : m.kw ? `uses ${m.kw} kW` : '', m.staff ? `${m.staff} crew to run` : '']
+      const about = [m.blurb, id === 'solar' ? `${SOLAR_KW} kW by day` : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '', workersText(m.workers)]
         .filter(Boolean)
         .join(' · ');
       const ctl =
@@ -542,14 +535,14 @@ export class BasePanel {
     const name = el('button', { class: 'btn ghost mb-name', type: 'button', title: `${def.name}: ${def.blurb}. Click to go there.` }, def.name);
     name.onclick = () => this.goTo(m.x, m.y);
     const life = this.state.myMoonBase?.life;
-    const draw = def.kw ? `${def.kw} kW` : '';
+    const draw = def.kw ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (solar arrays and pads need no power or crew: what they do instead)
     const what =
       m.id === 'solar'
         ? life?.sunUp
           ? 'making 10 kW'
           : 'dark: lunar night'
-        : def.kw || def.staff
+        : def.kw || def.workers
           ? STATE_TEXT[m.state]
           : m.id === 'pad'
             ? 'holds one lander'
@@ -559,7 +552,12 @@ export class BasePanel {
       'div',
       { class: `mb-mod ${m.state}` },
       thumb(m.id),
-      el('div', {}, name, el('div', { class: 'muted small', text: [what, draw, def.staff ? `${def.staff} crew` : ''].filter(Boolean).join(' · ') })),
+      el(
+        'div',
+        {},
+        name,
+        el('div', { class: 'muted small', text: [what, draw, def.workers ? `${m.workers}/${def.workers} working` : ''].filter(Boolean).join(' · ') }),
+      ),
     );
     if (switchable) {
       const on = el(
@@ -614,9 +612,9 @@ export class MoonHud {
     const seats = life.landers * LANDER_SEATS;
     const homeward = b.homeward.reduce((n, h) => n + h.crew, 0);
     this.crew.set(
-      `${life.crew}/${life.room}`,
-      `Crew: ${life.crew}, in habitats with room for ${life.room}${homeward ? `; ${homeward} on the way home` : ''}`,
-      life.crew === 0 ? 'warn' : '',
+      `${life.crew}/${life.room}${life.idle ? ` · ${life.idle} idle` : ''}`,
+      `${life.crew} crew, room for ${life.room}${life.idle ? `. ${life.idle} with no work: click a module to give them some` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      life.crew === 0 || life.idle > 0 ? 'warn' : '',
     );
     this.landers.set(
       String(life.landers),
@@ -669,6 +667,7 @@ export class MoonHud {
         out === 'power' || (!life.sunUp && low('hydrogen')),
       ),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
+      ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew with no work` })] : []),
       ...b.homeward.map((h) =>
         el('div', {
           class: 'mb-hud-home',
@@ -711,10 +710,10 @@ export function moduleQuery(state: AppState, actions: Actions, kind: string, x: 
     const rows: HTMLElement[] = [el('div', { class: 'qrow', text: def.blurb })];
     if (!life || !m) return root.replaceChildren(...rows);
     // what it's doing
-    const uses = [def.kw ? `uses ${kw(def.kw)}` : '', def.staff ? `needs ${def.staff} crew` : ''].filter(Boolean).join(' · ');
+    const uses = def.kw ? kw(moduleKw(id, Math.max(1, m.workers))) : '';
     if (id === 'solar')
       rows.push(el('div', { class: `qrow ${life.sunUp ? 'good' : 'bad'}`, text: life.sunUp ? `☀ Making ${kw(SOLAR_KW)}` : '🌑 Dark: lunar night' }));
-    else if (def.kw || def.staff) {
+    else if (def.kw || def.workers) {
       const good = m.state === 'running';
       rows.push(
         el('div', {
@@ -725,8 +724,36 @@ export function moduleQuery(state: AppState, actions: Actions, kind: string, x: 
     }
     if (id === 'habitat') rows.push(el('div', { class: 'qrow', text: `🧑‍🚀 ${life.crew} crew; the habitats have room for ${life.room}` }));
     if (id === 'fuelcell') rows.push(el('div', { class: 'qrow', text: `🔋 ${kwh(life.stocks.hydrogen)} of ${kwh(life.caps.hydrogen)} stored for the night` }));
-    if (id === 'icemine' && m.state === 'running') rows.push(el('div', { class: 'qrow', text: `💧 ${ICE_KG_DAY} kg of water a day` }));
-    if (id === 'hydroponics' && m.state === 'running') rows.push(el('div', { class: 'qrow', text: `🥫 Grows food for ${HYDRO_FEEDS} crew` }));
+    // its workers: what they make, and a stepper (the crew with nothing to do can be put here)
+    if (def.workers) {
+      const w = m.workers;
+      const make =
+        id === 'icemine'
+          ? `${ICE_KG_DAY * w} kg of water a day`
+          : id === 'hydroponics'
+            ? `food for ${HYDRO_FEEDS * w}`
+            : id === 'lab'
+              ? `${w} at research`
+              : '';
+      const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One worker fewer' }, '−');
+      const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One worker more' }, '+');
+      minus.disabled = w <= 0;
+      plus.disabled = w >= def.workers || life.free <= 0;
+      plus.title = life.free <= 0 ? 'Everyone already has work' : '';
+      minus.onclick = () => actions.moonSwitch(m.x, m.y, { workers: w - 1 });
+      plus.onclick = () => actions.moonSwitch(m.x, m.y, { workers: w + 1 });
+      rows.push(
+        el(
+          'div',
+          { class: 'qrow qactions mb-q-work' },
+          el('span', { text: '👷' }),
+          minus,
+          el('span', { class: 'mb-n', text: String(w) }),
+          plus,
+          el('span', { class: 'muted', text: `of ${def.workers}${make && w ? ` · ${make}` : ''} · ${life.free} free` }),
+        ),
+      );
+    }
     if (id === 'pad')
       rows.push(
         el('div', {
@@ -786,6 +813,52 @@ export function moduleQuery(state: AppState, actions: Actions, kind: string, x: 
   const off = state.on('moon', () => (root.isConnected ? render() : off()));
   return root;
 }
+/** The power line's icon (the Moon's toolbar, the launch panel): a pole with its crossarm, insulators and the wires
+ *  sagging away either side, on the Moon's grey ground; 16 art pixels, drawn crisp at any size. */
+const POWER_LINE_ART = [
+  '................',
+  '................',
+  '..i....ii....i..',
+  '.aaaaaaaaaaaaaa.',
+  'w.....pPPp.....w',
+  '.w....pPPp....w.',
+  '..w...pPPp...w..',
+  '...ww.pPPp.ww...',
+  '.....wpPPpw.....',
+  '......pPPp......',
+  '......pPPp......',
+  '......pPPp......',
+  '......pPPp......',
+  '......pPPp......',
+  '.....ssssss.....',
+  '................',
+];
+const POWER_LINE_INK: Record<string, string> = {
+  i: '#e8ecf2', // insulators
+  a: '#6b5236', // crossarm
+  p: '#9a7a50', // pole, lit side
+  P: '#5e4529', // pole, shade
+  w: '#1d222c', // wires
+  s: '#6f6f6f', // its shadow on the ground
+};
+export function paintPowerLine(c: HTMLCanvasElement, css: number): void {
+  const px = Math.max(1, Math.floor((css * Math.min(4, Math.max(1, window.devicePixelRatio || 1))) / 16));
+  c.width = c.height = 16 * px;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#8c8c8c'; // regolith
+  g.fillRect(0, 0, c.width, c.height);
+  POWER_LINE_ART.forEach((row, y) => {
+    for (let x = 0; x < 16; x++) {
+      const ink = POWER_LINE_INK[row[x]];
+      if (!ink) continue;
+      g.fillStyle = ink;
+      g.fillRect(x * px, y * px, px, px);
+    }
+  });
+}
+
+/** How many can work in a module of a kind. */
+const workersText = (n: number): string => (n === 0 ? '' : n === 1 ? '1 worker' : `1 to ${n} workers`);
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's base buttons. */
@@ -818,7 +891,8 @@ export class MoonToolbar {
     };
     for (const id of ['query', 'bulldozer', 'wire', ...MODULE_IDS.map(moduleTool)] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
-      this.icons.paint(icon, id, 32, { maxAspect: 1 });
+      if (id === 'wire') paintPowerLine(icon, 32);
+      else this.icons.paint(icon, id, 32, { maxAspect: 1 });
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
       const title = mod
         ? `${MODULES[mod].name}: ${MODULES[mod].blurb}`

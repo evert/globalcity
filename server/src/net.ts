@@ -1495,7 +1495,7 @@ export class Net {
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
     } else if (msg.t === 'moonSwitch' && this.worldId === 'moon') {
-      const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night);
+      const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers);
       if (why) this.toast(client, why, 'info');
     } else if (msg.t === 'moonSendHome' && this.worldId === 'moon') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
@@ -1830,7 +1830,14 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
     case 'moonSwitch':
       return isInt(m.x) && isInt(m.y)
-        ? { t: 'moonSwitch', x: m.x, y: m.y, ...(typeof m.on === 'boolean' ? { on: m.on } : {}), ...(typeof m.night === 'boolean' ? { night: m.night } : {}) }
+        ? {
+            t: 'moonSwitch',
+            x: m.x,
+            y: m.y,
+            ...(typeof m.on === 'boolean' ? { on: m.on } : {}),
+            ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
+            ...(isInt(m.workers) ? { workers: m.workers } : {}),
+          }
         : null;
     case 'moonSendHome':
       if (!isInt(m.crew)) return null;
