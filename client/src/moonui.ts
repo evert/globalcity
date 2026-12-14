@@ -306,7 +306,10 @@ export class LaunchPanel {
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(m.price)}`);
     go.disabled = !!why;
     go.title = why ?? `${m.name}: ${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`;
-    go.onclick = () => k !== 'lander' && this.actions.launchMission(k);
+    // (launched: the panel gets out of the way, to watch it go)
+    go.onclick = () => {
+      if (k !== 'lander' && this.actions.launchMission(k)) this.panels.close(this.root);
+    };
     out.push(el('div', { class: 'mb-row' }, go));
     return out;
   }
@@ -574,6 +577,7 @@ export class LaunchPanel {
       if (this.actions.launch(this.pack, this.crew)) {
         this.pack = {};
         this.crew = 0;
+        this.panels.close(this.root);
       }
     };
     out.push(el('div', { class: 'mb-row' }, go, worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')));
