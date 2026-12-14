@@ -37,22 +37,75 @@ Decided Dec 10 2026, and changed Dec 13:
 
 Times are at the real pace; the server flies them `MISSION_SPEED` (10) times faster, as it does the landers.
 
-| Mission                  | Needs        |    Price | Flight                                   | What it brings                                                                           |
-| ------------------------ | ------------ | -------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Probe                    | —            | $300,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
-| Weather satellite        | probe        | $500,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
-| Communications satellite | probe        | $800,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
-| Crewed orbit             | probe        |    $1.0M | 10 min up, a day of orbits, splashdown   | Unlocks the Moon landing                                                                 |
-| Moon landing             | crewed orbit |    $2.0M | 80 h out, a day on the Moon, 78 h home   | Unlocks the Moon base                                                                    |
-| Moon base lander         | Moon landing |    $3.0M | as moon-survival.md                      | The base's cargo and crew                                                                |
+| Mission                  | Needs                                     |    Price | Science | Flight                                   | What it brings                                                                           |
+| ------------------------ | ----------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Probe                    | —                                         | $300,000 |   6,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
+| Weather satellite        | probe, Weather satellites research        | $500,000 |   9,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
+| Communications satellite | probe, Communications satellites research | $800,000 |  12,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
+| Crewed orbit             | probe                                     |    $1.0M |  15,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon landing                                                                 |
+| Moon landing             | crewed orbit                              |    $2.0M |  18,000 | 80 h out, a day on the Moon, 78 h home   | Unlocks the Moon base                                                                    |
+| Moon base lander         | Moon landing, Moon base research          |    $3.0M |  18,000 | as moon-survival.md                      | The base's cargo and crew                                                                |
 
 **Rules**
 
-- Every mission needs a powered spaceport and the Space missions research, as the landers do.
+- Every mission needs a powered spaceport and the Space missions research, as the landers do; the satellites and the
+  landers each need their own research too.
 - One flight under way at a time: one on its way up, or with crew aboard. A probe beeping in orbit, a satellite at
   work and the Moon base's landers don't count.
 - The Moon landing flies the landers' path (lunar.ts), out and home, so the space view draws it like a lander, with
   its cockpit.
+
+**Research (Dec 13).** Every mission adds science to the world's research pool when it makes it, credited to its
+mayor as the Moon base lab's is (it shows in the Research panel's contributors and the city's science):
+
+- When: the probe and the satellites once in orbit, crewed orbit and the Moon landing at splashdown, a Moon base
+  lander at each touchdown (not one that crashes). A failed launch adds nothing.
+- Once a city: a satellite that replaces one lost to a hazard adds nothing. Only the landers repeat.
+- `MissionDef.science`, growing up the chain: 6,000, 9,000, 12,000, 15,000, 18,000, and 18,000 for each lander. The
+  toast of a mission that made it says how much ("+6,000 science for the world's research"), and so does the
+  mission's facts line in the panel.
+
+How the amounts were sized:
+
+- **The cap is the landers**, the only mission a city can fly again and again. A university's science costs at least
+  about $154 (its research budget and upkeep, at its cheapest funding, 50%), so a lander's must cost more: $3M for
+  18,000 is $167 each. Spending money on landers never buys research faster than spending it on universities.
+- **The chain is one go per city**: 60,000 science in all for $4.6M (about $77 each, cheaper than universities, but
+  it can't be repeated). That's about 4 hours of research for a world with 20 funded universities (14,400 an hour),
+  1.7% of the Moon base research or 5% of the weather satellite research; a dozen cities flying it give
+  more than half of that. For one city it's about 28 hours of three universities' work.
+- The amounts grow with the price, so a city sees more for the bigger missions; the lander stays level with the
+  Moon landing because of the cap.
+
+**Research for the missions (Dec 13).** Three technologies come after Space missions in `TECHS`, each 1.75 times the
+one before as always. The probe, crewed orbit and the Moon landing need only the spaceport (Space missions).
+
+| Technology                |   Science | Gates                        | History                                                                                     |
+| ------------------------- | --------: | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| Weather satellites        | 1,148,916 | the weather satellite        | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
+| Communications satellites | 2,010,603 | the communications satellite | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
+| Moon base                 | 3,518,555 | the Moon base landers        | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
+
+- Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
+  was the first there. Telstar was in a low, elliptical orbit.
+- From when Space missions is researched: with 20 funded universities, Weather satellites take 3.3 days, then
+  Communications satellites 5.8 more (9.1 in all), then the Moon base 10.2 more (19.3 in all). With 50: 1.3, 3.7 and
+  7.7 days in all.
+- `TechDef.year` can be null (nothing built yet); `first` then says what came closest. `hiddenUntil: 'spaceflight'`
+  keeps them out of the Research panel (which shows the research under way and the one after it) until Space
+  missions is in. `news` is their breakthrough text ("Spaceports can now launch weather satellites."), and the
+  spaceport is their icon.
+- Next to come, after these: Space probes (a probe to Mars, which discovers it), Helium 3 mining, Fusion power.
+- A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
+  before it is done; the server refuses it with "Needs Weather satellites research" (`SpaceProgram.research` has
+  the names). A city with a Moon base from before the research keeps its landers coming: its crew may need them.
+
+**The spaceport comes with the Moon (Dec 13).** Discovering the Moon unlocks the tidal plant and the spaceport
+(`DiscoveryDef.unlocks`); the spaceport still needs Space missions and 600,000 people. Discovering Mars is a hidden
+milestone that unlocks nothing for now. A spaceport built before (when Mars brought it) stays: a building standing
+without its unlock is grandfathered (sim.ts puts its tool in the city's unlocked list), and build.ts and the toolbar
+accept that as the unlock, so it can be rebuilt too. The Milestones panel and the discovery's toast leave the
+spaceport out until the world has researched Space missions.
 
 **The weather on the globe.** The 🌦 Weather button shows the real weather (the hour's clouds, NOAA's forecast) on
 the zoomed-out flat map for everyone. On the globe, the clouds are the weather satellite's: only its city's mayor sees
@@ -97,7 +150,8 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, steps each flight
   through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
   `launches.json`.
-- `server/src/moonbases.ts`: a city needs its Moon landing done to launch a lander (bases from before the missions go with the Moon reset).
+- `server/src/moonbases.ts`: a city needs its Moon landing done and the Moon base research to launch a lander (bases
+  from before the missions go with the Moon reset), and each lander that lands adds its science.
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).

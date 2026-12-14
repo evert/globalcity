@@ -37,6 +37,9 @@ import {
   PHASE_NAMES,
   MISSIONS,
   MISSION_KINDS,
+  missionLock,
+  LAB_SCIENCE_PER_RESEARCHER,
+  LAB_RESEARCHERS_MAX,
   flightStage,
   type FlightInfo,
   type MissionKind,
@@ -163,7 +166,7 @@ export class LaunchPanel {
         : [
             el('p', {
               class: 'mb-sub muted',
-              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff.`,
+              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff. Each landing adds ${MISSIONS.lander.science.toLocaleString('en-US')} science to the world’s research.`,
             }),
             this.site(),
             ...this.cargo(),
@@ -178,9 +181,10 @@ export class LaunchPanel {
     const id = this.state.me?.id;
     return id ? this.state.flights.filter((f) => f.ownerId === id) : [];
   }
-  /** My city can send landers to the Moon: its Moon landing is done. */
+  /** My city can send landers to the Moon: its Moon landing is done, and the world has the Moon base research (or
+   *  my base is from before it). */
   private landerOpen(): boolean {
-    return this.done('landing');
+    return this.done('landing') && !this.state.space?.research?.lander;
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -193,7 +197,7 @@ export class LaunchPanel {
   }
 
   /** What mission k's row says on its right: done, at work, under way, locked, or its price. */
-  private status(k: MissionKind): { text: string; cls: string } {
+  private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
     const mine = this.myFlights().find((f) => f.kind === k);
     if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: m.satellite ? 'At work' : 'In orbit', cls: 'ok' };
@@ -202,7 +206,8 @@ export class LaunchPanel {
       const b = this.state.myMoonBase;
       if (b?.inFlight.length) return { text: 'Under way', cls: 'go' };
     } else if (this.done(k) && !m.satellite) return { text: '✓ Done', cls: 'ok' };
-    if (m.needs && !(this.done(m.needs) || (k === 'lander' && this.landerOpen()))) return { text: `🔒 ${MISSIONS[m.needs].name}`, cls: 'locked' };
+    const lock = missionLock(k, this.state.space ?? null);
+    if (lock) return { text: lock.text, cls: 'locked', why: lock.why };
     return { text: money(m.price), cls: '' };
   }
 
@@ -224,6 +229,7 @@ export class LaunchPanel {
         el('span', { class: 'mb-mname', text: m.name }),
         el('span', { class: 'mb-mstate', text: st.text }),
       );
+      if (st.why) row.title = st.why;
       row.onclick = () => {
         this.kind = k;
         this.render();
@@ -239,6 +245,8 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
+    // its science, the first time it makes it (a lander's, every time it lands)
+    if (m.science > 0 && (k === 'lander' || !this.done(k))) facts.push(`+${m.science.toLocaleString('en-US')} science${k === 'lander' ? ' each landing' : ''}`);
     return [
       el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
       el('p', { text: `${m.does}.` }),
@@ -694,7 +702,17 @@ export class BasePanel {
         'div',
         {},
         name,
-        el('div', { class: 'muted small', text: [what, draw, def.workers ? `${m.workers}/${def.workers} working` : ''].filter(Boolean).join(' · ') }),
+        el('div', {
+          class: 'muted small',
+          text: [
+            what,
+            draw,
+            def.workers ? `${m.workers}/${def.workers} working` : '',
+            m.id === 'lab' && m.workers && life ? labScience(m.workers, life.modules) : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }),
       ),
     );
     if (switchable) {
@@ -714,6 +732,14 @@ export class BasePanel {
     } else row.append(el('div', { class: 'muted small', text: m.id === 'habitat' || m.id === 'fuelcell' ? 'always on' : '' }));
     return row;
   }
+}
+
+/** A lab's science with `w` researchers: "1,440 science an hour", and a word when the base's labs have more
+ *  researchers than count (LAB_RESEARCHERS_MAX). */
+function labScience(w: number, modules: readonly MoonModuleInfo[]): string {
+  const all = modules.reduce((n, q) => n + (q.id === 'lab' ? q.workers : 0), 0);
+  const text = `${(w * LAB_SCIENCE_PER_RESEARCHER).toLocaleString('en-US')} science an hour`;
+  return all > LAB_RESEARCHERS_MAX ? `${text}, but only ${LAB_RESEARCHERS_MAX} researchers count at a base` : text;
 }
 
 const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋' };
@@ -862,7 +888,7 @@ export function moduleQuery(state: AppState, actions: Actions, kind: string, x: 
           : id === 'hydroponics'
             ? `food for ${HYDRO_FEEDS * w}`
             : id === 'lab'
-              ? `${w} at research`
+              ? labScience(w, life.modules)
               : '';
       const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One worker fewer' }, '−');
       const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One worker more' }, '+');

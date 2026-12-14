@@ -7,7 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { HABITAT_ROOM, MODULES, moduleKw, type ModuleId, type SupplyId } from './lunar.ts';
+import { HABITAT_ROOM, LAB_RESEARCHERS_MAX, MODULES, moduleKw, type ModuleId, type SupplyId } from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -207,7 +207,8 @@ export interface LifeResult {
   /** the step time it got to: `to` rounded down to the grid, or the step something ran out */
   at: number;
   ranOut: Resource | null;
-  /** hours of research lab work done */
+  /** hours of research done at the labs: each researcher's (the crew working in a running lab, up to
+   *  LAB_RESEARCHERS_MAX at the base) */
   labHours: number;
 }
 
@@ -263,7 +264,7 @@ function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: 
     if (n[r] < -1e-9) ranOut ??= r;
   }
   for (const k of Object.keys(n) as LifeStock[]) n[k] = Math.max(0, n[k]);
-  return { s: n, ranOut, labs: count('lab') };
+  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')) };
 }
 
 /** The base from `from` to `to` (the stocks are as of `from`, a grid time): its stocks then, or when something ran

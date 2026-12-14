@@ -133,7 +133,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Lander          | 2×2       |      — |     — |      0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
 | Habitat         | 3×3       |     10 |     0 |   5 kW | Houses up to 10 crew. Heating at night is most of its load                |
 | Control centre  | 3×3       |      8 |     1 |   2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
-| Research lab    | 3×3       |      8 |   1–2 |   3 kW | Science for the world's research pool and its city                        |
+| Research lab    | 3×3       |      8 |   1–3 |   3 kW | 720 science an hour per researcher, for the world's pool and its city     |
 | Hydroponics bay | 4×2       |      6 |     1 |   6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
 | Ice mine        | 3×3       |      7 |     1 |   5 kW | About 100 kg of water a day                                               |
 | Fuel cell plant | 3×2       |      6 |     1 |      — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
@@ -169,7 +169,12 @@ The lander module stops being unique: a base can have as many as it has pads, pl
 the base could run again (a lander brought what ran out, the sun rose on a base out of power); if so, it's back to
 normal. A lander that lands while it can't takes up to 4 crew home at once.
 
-**Science:** a running research lab adds two universities' worth to the world's research pool, credited to its city.
+**Science (Dec 13):** a running research lab's science grows with the crew working in it: each researcher adds 720
+science an hour (`LAB_SCIENCE_PER_RESEARCHER`, a university's at standard funding) to the world's research pool,
+credited to its city. A lab takes up to 3, and a base's labs count 12 researchers at most (`LAB_RESEARCHERS_MAX`, four
+full labs: 8,640 an hour, about twelve universities), so a big base can't outrun the world's universities. The Base
+panel and a lab's query show each lab's science an hour. (Before, a lab with anyone in it made two universities'
+worth for each worker, with no cap.)
 
 ## Failure
 

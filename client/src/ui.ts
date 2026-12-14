@@ -81,7 +81,7 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
-import { DISCOVERIES, discoveryFor, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
+import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage } from '@globalcity/shared';
 import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, moduleQuery, MoonHud, MoonToolbar } from './moonui.ts';
@@ -91,6 +91,8 @@ import {
   SCIENCE_MILESTONE,
   techFor,
   techIcon,
+  techShown,
+  techTitle,
   techUnlocks,
   isResearched,
   nextTech,
@@ -1551,23 +1553,25 @@ export class UI {
       const found = discoveryFor(id);
       if (found) {
         // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself. One that also needs
-        // research and a population (the spaceport) shows once researched and its population is the next step
-        const unlocked = st?.unlocked?.includes(found.id) ?? false,
+        // research and a population (the spaceport) shows once researched and its population is the next step. (One
+        // built before its discovery brought it is grandfathered: its tool is in the unlocked list.)
+        const u = discoveryUnlock(id)!;
+        const unlocked = (st?.unlocked?.includes(found.id) || st?.unlocked?.includes(id)) ?? false,
           built = id === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
         const peak = st?.peakPop ?? 0,
-          reached = found.pop === undefined || peak >= found.pop,
+          reached = u.pop === undefined || peak >= u.pop,
           next = nextMilestone(peak);
-        const isNext = !reached && (!next || next.pop > found.pop!);
+        const isNext = !reached && (!next || next.pop > u.pop!);
         btn.classList.toggle('hidden', !unlocked || !this.researched(id) || !(reached || isNext));
         btn.classList.toggle('locked', !reached);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = !reached ? `🔒 ${fmtCompact(found.pop!)} pop` : built ? 'Built' : priceLabel(id);
+        if (cost) cost.textContent = !reached ? `🔒 ${fmtCompact(u.pop!)} pop` : built ? 'Built' : priceLabel(id);
         btn.title = !reached
-          ? `${TOOLS[id].name}: unlocks at ${found.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? found.benefits.slice(1).join('. ') + '.'}`
+          ? `${TOOLS[id].name}: unlocks at ${u.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`
           : built
             ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-            : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? found.benefits.slice(1).join('. ') + '.'}`;
+            : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
         continue;
       }
       if (id === 'grandcentral') {
@@ -2703,7 +2707,7 @@ export class UI {
         el(
           'div',
           { class: 'ms-body' },
-          el('div', { class: 'ms-head' }, el('strong', { text: `${t.name} (${t.year})` }), el('span', { class: 'chip' }, sciAmount(t.need))),
+          el('div', { class: 'ms-head' }, el('strong', { text: techTitle(t) }), el('span', { class: 'chip' }, sciAmount(t.need))),
           el('div', { class: 'muted', text: t.first }),
           el('div', { class: 'ms-meta', text: `Unlocks: ${techUnlocks(t)}` }),
           status,
@@ -2726,9 +2730,12 @@ export class UI {
         )
       : el('p', { class: 'muted', text: 'Nobody yet: a university comes at 200,000 people.' });
     const uni = this.researchUni ? [this.researchUniRow(this.researchUni)] : [];
-    // the research under way and the one after it (what is done needs no row; what is further off can wait)
+    // the research under way and the one after it (what is done needs no row; what is further off can wait; a secret
+    // one, the space techs after spaceflight, not before what it waits for is researched)
     const at = next ? TECHS.indexOf(next) : TECHS.length;
-    const techRows = TECHS.slice(at, at + 2).map(row);
+    const techRows = TECHS.slice(at, at + 2)
+      .filter((t) => techShown(t, sci.pool))
+      .map(row);
     if (!techRows.length) techRows.push(el('p', { class: 'muted', text: 'Every technology has been researched.' }));
     this.researchBody.replaceChildren(...uni, summary, ...techRows, el('h3', { text: 'Top contributors' }), top);
   }
@@ -2851,32 +2858,44 @@ export class UI {
     );
   }
 
-  /** A discovery's row (discover.ts), once reached: what it unlocked. */
+  /** A discovery's row (discover.ts), once reached: what it unlocked (a building waiting on research, the spaceport,
+   *  only once researched: space stays a secret till then), or what it is. */
   private discoveryRow(d: DiscoveryDef): HTMLDivElement {
     const st = this.state.stats;
-    const t = TOOLS[d.tool];
-    const built = d.tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
-    const tech = techFor(d.tool);
-    const status = built
-      ? { cls: 'done', text: 'Built (one per city)' }
-      : tech && !this.researched(d.tool)
-        ? { cls: 'locked', text: `Waiting for ${tech.name.toLowerCase()} research` }
-        : d.pop !== undefined && (st?.peakPop ?? 0) < d.pop
-          ? { cls: 'locked', text: `The ${t.name.toLowerCase()} unlocks at ${d.pop.toLocaleString('en-US')} people` }
+    const shown = d.unlocks.filter((u) => this.researched(u.tool));
+    const parts: HTMLElement[] = [];
+    let done = shown.length > 0;
+    for (const u of shown) {
+      const t = TOOLS[u.tool];
+      const built = u.tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
+      done &&= built;
+      const status = built
+        ? { cls: 'done', text: 'Built (one per city)' }
+        : u.pop !== undefined && (st?.peakPop ?? 0) < u.pop
+          ? { cls: 'locked', text: `The ${t.name.toLowerCase()} unlocks at ${u.pop.toLocaleString('en-US')} people` }
           : { cls: 'ready', text: `Unlocked: build the ${t.name.toLowerCase()} from the toolbar` };
+      parts.push(
+        el('ul', { class: 'ms-benefits', ...(parts.length ? { style: 'margin-top:10px' } : {}) }, ...u.benefits.map((x) => el('li', { text: x }))),
+        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
+        el('div', { class: `ms-status ${status.cls}`, text: status.text }),
+      );
+    }
+    if (!shown.length)
+      parts.push(
+        el('ul', { class: 'ms-benefits' }, ...d.benefits.map((x) => el('li', { text: x }))),
+        el('div', { class: 'ms-status done', text: 'Discovered' }),
+      );
     const c = el('canvas', { class: 'ms-icon' });
-    this.icons.paint(c, d.tool, 72);
+    this.icons.paint(c, shown[0]?.tool ?? 'observatory', 72); // (found with the observatory's globe)
     return el(
       'div',
-      { class: `ms-row ${built ? 'done' : 'ready'}` },
+      { class: `ms-row ${done || !shown.length ? 'done' : 'ready'}` },
       c,
       el(
         'div',
         { class: 'ms-body' },
         el('div', { class: 'ms-head' }, el('strong', { text: d.name }), el('span', { class: 'chip', text: `${d.icon} discovery` })),
-        el('ul', { class: 'ms-benefits' }, ...d.benefits.map((x) => el('li', { text: x }))),
-        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
-        el('div', { class: `ms-status ${status.cls}`, text: status.text }),
+        ...parts,
       ),
     );
   }

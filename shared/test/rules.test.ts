@@ -201,11 +201,20 @@ describe('build rules', () => {
     expect(tidalAt(new World(), ['discover_moon']).ok, 'by the water').toBe(true);
     const inland = applyBuildRules(new World(), player(1e6, ['discover_moon']), 'tidal', X0 + 10, Y0 + 10, {}, rng);
     expect(inland).toMatchObject({ ok: false, msg: expect.stringMatching(/on the coast/) });
-    const port = (count: number) => ({ ...player(1e6, ['discover_mars']), countCustom: (k: string) => (k === 'spaceport' ? count : 0) });
+    // the spaceport comes with the Moon too (Mars brought it until Dec 13 2026, and now brings nothing)
+    const port = (count: number, unlocked = ['discover_moon']) => ({ ...player(1e6, unlocked), countCustom: (k: string) => (k === 'spaceport' ? count : 0) });
     expect(applyBuildRules(new World(), player(1e6), 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
       ok: false,
-      msg: expect.stringMatching(/discover Mars/),
+      msg: expect.stringMatching(/discover the Moon/),
     });
+    expect(applyBuildRules(new World(), port(0, ['discover_mars']), 'spaceport', X0 + 11, Y0 + 11, {}, rng)).toMatchObject({
+      ok: false,
+      msg: expect.stringMatching(/discover the Moon/),
+    });
+    expect(
+      applyBuildRules(new World(), port(0, ['discover_mars', 'spaceport']), 'spaceport', X0 + 11, Y0 + 11, {}, rng).ok,
+      'one built before: grandfathered',
+    ).toBe(true);
     const w = new World();
     expect(applyBuildRules(w, port(0), 'spaceport', X0 + 11, Y0 + 11, {}, rng).ok).toBe(true);
     expect([...w.reg.values()][0]).toMatchObject({ kind: 'spaceport', w: 9, h: 9 });

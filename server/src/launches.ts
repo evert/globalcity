@@ -17,6 +17,10 @@ import {
   failChance,
   isFlightKind,
   lonLatToTile,
+  missionLower,
+  missionWaitsFor,
+  needsResearch,
+  scienceNews,
   type FlightInfo,
   type FlightKind,
   type MissionInfo,
@@ -135,12 +139,19 @@ export class Launches {
     return this.flights.find((f) => f.ownerId === id && (!f.arrived || MISSIONS[f.kind].crew > 0));
   }
 
+  /** The research mission `kind` still waits for (its name), or null. */
+  waitsFor(kind: MissionKind): string | null {
+    return missionWaitsFor(kind, this.players.science ?? 0);
+  }
+
   /** Why p can't launch mission `kind` now, or null when they can. */
   cantLaunch(p: PlayerRecord, kind: FlightKind): string | null {
     const common = this.site?.cantFly(p);
     if (common) return common;
     const m = MISSIONS[kind];
     if (m.needs && !this.hasDone(p.id, m.needs)) return `First fly the ${MISSIONS[m.needs].name.toLowerCase()}`;
+    const tech = this.waitsFor(kind);
+    if (tech) return needsResearch(tech);
     if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return `Your city already has a ${m.name.toLowerCase()}`;
     } else if (this.hasDone(p.id, kind)) return 'Your city has done this one';
@@ -204,12 +215,12 @@ export class Launches {
         changed = true;
         this.madeIt.set(f.ownerId, (this.madeIt.get(f.ownerId) ?? 0) + 1);
         if (f.kind === 'probe') {
-          this.markDone(f.ownerId, 'probe');
-          own(`📻 Your probe is in orbit and beeping! Crewed flight and the satellites are unlocked at your spaceport.`);
+          const sci = this.succeeded(f.ownerId, 'probe');
+          own(`📻 Your probe is in orbit and beeping! ${this.afterProbe()}${sci}`);
           all(`📻 ${this.cityOf(f.ownerId)}'s probe is in orbit`);
         } else if (m.satellite) {
-          this.markDone(f.ownerId, f.kind);
-          own(`${m.emoji} Your ${m.name.toLowerCase()} is in place. ${m.does}.`);
+          const sci = this.succeeded(f.ownerId, f.kind);
+          own(`${m.emoji} Your ${m.name.toLowerCase()} is in place. ${m.does}.${sci}`);
           all(`${m.emoji} ${this.cityOf(f.ownerId)}'s ${m.name.toLowerCase()} is in place`);
         } else if (f.kind === 'crewed') {
           own(`👩‍🚀 Your astronauts are in orbit!`, 'success', false);
@@ -232,12 +243,12 @@ export class Launches {
       if (f.left && f.endAt !== null && now >= f.endAt) {
         this.drop(f);
         changed = true;
-        this.markDone(f.ownerId, f.kind);
+        const sci = this.succeeded(f.ownerId, f.kind);
         if (f.kind === 'crewed') {
-          own('🌊 Splashdown! Your astronauts are home. The Moon landing is unlocked at your spaceport.');
+          own(`🌊 Splashdown! Your astronauts are home. The Moon landing is unlocked at your spaceport.${sci}`);
           all(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`);
         } else {
-          own('🌊 Splashdown! Your Moon walkers are home. You can now launch landers to build a Moon base.');
+          own(`🌊 Splashdown! Your Moon walkers are home. You can now launch landers to build a Moon base.${sci}`);
           all(`🌊 ${this.cityOf(f.ownerId)}'s Moon walkers are home`);
         }
         this.hooks.changedFor(f.ownerId);
@@ -250,6 +261,26 @@ export class Launches {
     }
   }
 
+  /** What the probe opens, for its news: crewed flight, and the satellites the world has the research for. */
+  private afterProbe(): string {
+    const sats = (['weather', 'comms'] as const).filter((k) => !this.waitsFor(k));
+    const waiting = (['weather', 'comms'] as const).filter((k) => this.waitsFor(k));
+    if (!waiting.length) return 'Crewed flight and the satellites are unlocked at your spaceport.';
+    const open = ['Crewed flight', ...sats.map((k) => `the ${missionLower(k)}`)];
+    const wait = waiting.map((k) => `the ${missionLower(k)}`);
+    return `${open.join(' and ')} ${open.length > 1 ? 'are' : 'is'} unlocked at your spaceport. ${cap(wait.join(' and '))} ${wait.length > 1 ? 'wait' : 'waits'} for research.`;
+  }
+
+  /** Mayor `id`'s mission `kind` made it: done, and the first time, its science into the world's research, credited
+   *  to them (a satellite that replaces one lost adds none). Returns the news of it for their toast (" +6,000 ..."). */
+  private succeeded(id: string, kind: MissionKind): string {
+    const first = !this.hasDone(id, kind);
+    this.markDone(id, kind);
+    const n = MISSIONS[kind].science;
+    if (!first || n <= 0) return '';
+    this.hooks.science(id, n);
+    return ` ${scienceNews(n)}.`;
+  }
   private markDone(id: string, kind: MissionKind): void {
     let s = this.done.get(id);
     if (!s) this.done.set(id, (s = new Set()));
@@ -367,5 +398,6 @@ export class Launches {
   }
 }
 
+const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 /** "a probe", "an ..." */
 const a = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`;

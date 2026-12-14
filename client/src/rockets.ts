@@ -1,4 +1,4 @@
-// Rockets at spaceports (discover.ts: Mars): one stands on each pad and now and then lifts off, flies out of sight
+// Rockets at spaceports (discover.ts: the Moon): one stands on each pad and now and then lifts off, flies out of sight
 // and, a while later, a new one stands there again. The schedule is the wall clock's (each pad its own offset), so
 // every player sees the same launch at the same moment; nothing about it is in the simulation.
 import type { CustomBuilding } from '@globalcity/shared';

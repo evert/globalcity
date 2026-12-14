@@ -1,7 +1,7 @@
 // The discoveries (discover.ts): a world found in the Earth's sky, by going to its page or flying to it there. Its page
 // says hello with the Earth mayor's identity; the Earth's server credits the hidden milestone once, tells that page, and tells everyone else.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { milestonePercent, MILESTONE_TOTAL } from '@globalcity/shared';
+import { milestonePercent, MILESTONE_TOTAL, techById } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -78,7 +78,7 @@ describe('discovering a world in the Earth’s sky', () => {
     const na = a.toasts.length,
       nb = b.toasts.length;
     a.sendRaw({ t: 'bodiesSeen', ids: ['mars', 'io'] });
-    await a.toastAfter(na, /success: 🔴 Milestone: Discovering Mars! It unlocks the spaceport/);
+    await a.toastAfter(na, /success: 🔴 Milestone: Discovering Mars! See 🏛 Milestones/);
     await b.toastAfter(nb, /discovered Mars/);
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     expect(a.hasToast(/Milestone/, na + 1), 'once, and not for a moon of Jupiter').toBe(false);
@@ -96,5 +96,51 @@ describe('discovering a world in the Earth’s sky', () => {
     await back.sync();
     expect(back.welcome!.stats.unlocked).toContain('discover_mars');
     expect(back.hasToast(/Milestone/)).toBe(false);
+  });
+});
+
+// The spaceport comes with the Moon (since Dec 13 2026), still with its research and its 600,000 people; Mars brings
+// nothing for now. The discovery's news leaves the spaceport out until the world has researched space missions.
+describe('the spaceport comes with the Moon, not Mars', () => {
+  let a: TestClient, b: TestClient;
+  const ready = async (c: TestClient) => {
+    const site = await settle(c, [at('inland')], 9, 9);
+    c.sendRaw({ t: 'devFunds', amount: 5_000_000 });
+    c.sendRaw({ t: 'devPeak', pop: 600_000 });
+    await c.sync();
+    return site;
+  };
+  beforeAll(async () => {
+    await resetServer();
+    a = await TestClient.connect('Moonwatcher');
+    b = await TestClient.connect('Marswatcher');
+  });
+
+  it('before space missions, the Moon’s news names the tidal plant only', async () => {
+    const n = a.toasts.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['moon'] });
+    await a.toastAfter(n, /Milestone: Discovering the Moon! It unlocks the tidal power plant for your city/);
+    expect(a.toastText(n)).not.toMatch(/spaceport/);
+  });
+
+  it('Mars unlocks no building', async () => {
+    a.sendRaw({ t: 'devScience', amount: techById('spaceflight')!.cost });
+    await waitFor(() => [...b.log].reverse().find((x) => x.t === 'science' && x.pool >= techById('spaceflight')!.cost), 'researched', 20_000);
+    const n = b.toasts.length;
+    b.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
+    await b.toastAfter(n, /Milestone: Discovering Mars! See 🏛 Milestones/);
+    expect(b.toastText(n)).not.toMatch(/unlocks/);
+    const site = await ready(b);
+    const r = await b.build('spaceport', site.x + 1, site.y + 1);
+    expect(r.ok).toBe(false);
+    expect(r.toasts.map((t) => t.msg).join()).toMatch(/spaceport unlocks when you discover the Moon/);
+  });
+
+  it('the Moon does: the spaceport, with its research and population', async () => {
+    const site = await ready(a);
+    expect((await a.build('spaceport', site.x + 1, site.y + 1)).ok).toBe(true);
+    const n = b.toasts.length;
+    b.sendRaw({ t: 'bodiesSeen', ids: ['moon'] });
+    await b.toastAfter(n, /It unlocks the tidal power plant and the spaceport for your city/);
   });
 });

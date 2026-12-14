@@ -26,6 +26,11 @@ export const BARE_CRASH_ODDS = 0.25;
 export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
 export const MOON_TECH = 'spaceflight';
+/** Science a research lab adds to the world's pool in an hour for each researcher working in it (as many as the lab
+ *  takes, MODULES.lab.workers): a university's at standard funding (SCIENCE_PER_STEP, 720 steps an hour)... */
+export const LAB_SCIENCE_PER_RESEARCHER = 720;
+/** ... and the researchers a base's labs count, all told (four full labs): more crew at research add nothing. */
+export const LAB_RESEARCHERS_MAX = 12;
 
 export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'fuelcell' | 'dish' | 'garage' | 'pad' | 'solar';
 export interface ModuleDef {
@@ -67,7 +72,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 3,
     workers: 3,
     nightOn: false,
-    blurb: 'Does research for the whole world',
+    blurb: `Research for the whole world: ${LAB_SCIENCE_PER_RESEARCHER} science an hour for each researcher`,
   }),
   hydroponics: mod({
     id: 'hydroponics',

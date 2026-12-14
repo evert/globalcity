@@ -22,6 +22,11 @@ import {
   LAUNCH_COST,
   LIFE_STEP_MS,
   MOON_TECH,
+  LAB_SCIENCE_PER_RESEARCHER,
+  MISSIONS,
+  missionWaitsFor,
+  needsResearch,
+  scienceNews,
   FLIGHT_MS,
   HOME_MS,
   NO_STOCKS,
@@ -77,9 +82,6 @@ import { log, warn } from './util.ts';
 
 /** How long a crew left without a ride home can wait for rescue. */
 export const RESCUE_MS = 48 * 3_600_000;
-/** Science a staffed research lab adds to the world's pool in an hour: two universities' worth (a university makes
- *  SCIENCE_PER_STEP a sim step, 720 steps an hour). */
-export const LAB_SCIENCE_PER_HOUR = 2 * 720;
 
 interface MissionRec {
   manifest: Manifest;
@@ -155,7 +157,7 @@ export interface MoonBaseHooks {
   changedFor(ownerId: string): void;
   /** news for everyone (except `except`), or for one mayor */
   toast(t: { playerId: string; except?: string; msg: string; kind: 'info' | 'success' | 'error'; big?: boolean }): void;
-  /** science for the world's pool, credited to mayor `ownerId` (a research lab's work) */
+  /** science for the world's pool, credited to mayor `ownerId` (a research lab's work, a mission that made it) */
   science(ownerId: string, amount: number): void;
 }
 
@@ -375,6 +377,9 @@ export class MoonBases {
     if (why) return why;
     const b = this.baseOf(p.id);
     if (this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
+    // the Moon base research; a base from before it keeps its landers coming (its crew may need them)
+    const tech = b ? null : missionWaitsFor('lander', this.earth.players.science);
+    if (tech) return needsResearch(tech);
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
     if (b && this.freePads(b).length === 0 && b.missions.some((m) => m.bare)) return 'With no free pad, only one lander at a time can land beside your base';
     if (p.funds < LAUNCH_COST) return `A launch costs $${LAUNCH_COST.toLocaleString('en-US')}`;
@@ -501,13 +506,17 @@ export class MoonBases {
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     if (b.ownerId) {
+      // every lander that lands adds its science (missions.ts), credited to its mayor
+      const sci = MISSIONS.lander.science;
+      if (sci > 0) this.hooks.science(b.ownerId, sci);
+      const news = sci > 0 ? ` ${scienceNews(sci)}.` : '';
       this.hooks.toast({
         playerId: b.ownerId,
         kind: 'success',
         big: true,
         msg: first
-          ? `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.`
-          : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.`,
+          ? `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.${news}`
+          : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
       });
       this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌙 ${cityOf(b.cityName, b.mayor)}'s lander touched down on the Moon` });
     }
@@ -588,7 +597,8 @@ export class MoonBases {
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
-    if (r.labHours > 0 && b.ownerId) this.hooks.science(b.ownerId, r.labHours * LAB_SCIENCE_PER_HOUR * config.researchSpeed);
+    // (each researcher's hours: the lab's science grows with the crew working there)
+    if (r.labHours > 0 && b.ownerId) this.hooks.science(b.ownerId, r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);

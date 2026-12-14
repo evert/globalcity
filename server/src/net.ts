@@ -67,6 +67,8 @@ import {
   type MissionKind,
   type SpaceProgram,
   MISSION_KINDS,
+  MISSIONS,
+  isResearched,
   isMissionKind,
   BODY,
 } from '@globalcity/shared';
@@ -238,6 +240,7 @@ export interface NetOptions {
 /** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
 function breakthroughText(tech: TechDef, away: boolean): string {
   const head = `🔬 ${away ? 'While you were away, the world discovered' : 'The world discovers'} ${tech.name}!`;
+  if (tech.news) return `${head} ${tech.news}`;
   if (!tech.tools.length) return `${head} ${techUnlocks(tech)}: now open to every city.`;
   return `${head} ${techUnlocks(tech)} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
 }
@@ -1193,7 +1196,10 @@ export class Net {
     for (const id of ids) {
       const found = (WORLD_IDS as readonly string[]).includes(id) ? this.sim.discover(p, id as WorldId) : null;
       if (!found) continue;
-      const msg = `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`;
+      // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
+      const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
+      const what = tools.map((t) => `the ${TOOLS[t].name.toLowerCase()}`).join(' and ');
+      const msg = `${found.icon} Milestone: ${found.name}!${what ? ` It unlocks ${what} for your city on the Earth.` : ''} See 🏛 Milestones.`;
       this.keep(p, { msg, kind: 'success' });
       this.toast(client, msg, 'success');
       this.deliverToast(milestoneNews(p, found.announce));
@@ -1501,14 +1507,23 @@ export class Net {
     const mb = this.moonBases!;
     const l = mb.launches;
     const cantLaunch = mb.cantLaunch(p);
+    const base = mb.mine(p);
     const space: SpaceProgram | null = l
       ? {
           done: l.doneBy(p.id),
           cant: Object.fromEntries(MISSION_KINDS.map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)])) as SpaceProgram['cant'],
+          // (once the mission before it is done; a Moon base from before its research needs none)
+          research: Object.fromEntries(
+            MISSION_KINDS.flatMap((k) => {
+              const m = MISSIONS[k];
+              const tech = (!m.needs || l.hasDone(p.id, m.needs)) && !(k === 'lander' && base) ? l.waitsFor(k) : null;
+              return tech ? [[k, tech]] : [];
+            }),
+          ),
           failChance: l.failChance(p.id),
         }
       : null;
-    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch, space, now: Date.now() };
+    return { t: 'myMoonBase', base, cantLaunch, space, now: Date.now() };
   }
   /** The bases changed: everyone on this world hears (and on the Moon, the plots). */
   moonBasesChanged(): void {
@@ -1733,9 +1748,11 @@ export class Net {
       void this.notify?.sendNotice(
         {
           title: `🔬 The world discovers ${tech.name}!`,
-          body: tech.tools.length
-            ? `The world's universities did it: ${techUnlocks(tech)} can now be built in every city that has reached its milestone.`
-            : `The world's universities did it: ${techUnlocks(tech)}, now open to every city.`,
+          body: tech.news
+            ? `The world's universities did it. ${tech.news}`
+            : tech.tools.length
+              ? `The world's universities did it: ${techUnlocks(tech)} can now be built in every city that has reached its milestone.`
+              : `The world's universities did it: ${techUnlocks(tech)}, now open to every city.`,
           url: '/',
           tag: `research-${tech.id}`,
         },

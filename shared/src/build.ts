@@ -2,7 +2,7 @@
 // Pure tile logic behind small interfaces, so the server applies it to the world and the client can run the
 // same rules on its copy of the map to show a build straight away (a prediction the server then confirms).
 
-import { isResearched, techFor, SCIENCE_MILESTONE } from './science.ts';
+import { isResearched, techFor, techTitle, SCIENCE_MILESTONE } from './science.ts';
 import {
   LOMASK,
   ZONEBIT,
@@ -87,7 +87,7 @@ import {
   type RoadSet,
 } from './tiles.ts';
 import { CHUNK } from './constants.ts';
-import { discoveryFor } from './discover.ts';
+import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
@@ -485,7 +485,10 @@ export function applyBuildRules(
   // Research: some buildings need a technology the whole world researches first (science.ts).
   if (!opts.ignoreMilestones && !isResearched(toolId, p.sciencePool)) {
     const t = techFor(toolId)!;
-    return fail(`${toolPlural(toolId)} need ${t.name.toLowerCase()} (${t.year}), which the world hasn't researched yet: see Research`, 'info');
+    return fail(
+      `${toolPlural(toolId)} need ${techTitle(t).replace(t.name, t.name.toLowerCase())}, which the world hasn't researched yet: see Research`,
+      'info',
+    );
   }
 
   // The observatory: unlocked by the science milestone (science.ts); one per city.
@@ -502,15 +505,17 @@ export function applyBuildRules(
     if (!p.railLinked) return fail(`Grand Central unlocks when you ${GRAND_CENTRAL.unlock.toLowerCase()}`);
     if (p.countCustom('grandcentral') >= 1) return fail('Your city already has a Grand Central (one per city)');
   }
-  // The discoveries' buildings (discover.ts): the tidal plant on the coast, the spaceport one per city.
+  // The discoveries' buildings (discover.ts): the tidal plant on the coast, the spaceport one per city. A city that
+  // built one before its discovery brought it (a spaceport from Mars's time) has it grandfathered, in its unlocked list.
   const found = discoveryFor(toolId);
   if (found && !opts.ignoreMilestones) {
-    if (!p.unlocked().includes(found.id))
+    const u = discoveryUnlock(toolId)!;
+    if (!p.unlocked().includes(found.id) && !p.unlocked().includes(toolId))
       return fail(
         `The ${tool.name.toLowerCase()} unlocks when you discover ${found.world === 'moon' ? 'the Moon' : 'Mars'}: double-click it in the Earth's sky`,
       );
-    if (found.pop !== undefined && (p.peakPop ?? Infinity) < found.pop)
-      return fail(`The ${tool.name.toLowerCase()} also needs ${found.pop.toLocaleString('en-US')} people`);
+    if (u.pop !== undefined && (p.peakPop ?? Infinity) < u.pop)
+      return fail(`The ${tool.name.toLowerCase()} also needs ${u.pop.toLocaleString('en-US')} people`);
     if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail('Your city already has a spaceport (one per city)');
   }
   if (toolId === 'tidal' && !waterNearRect(world, x0, y0, toolW(tool), toolH(tool), 1, true))

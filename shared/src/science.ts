@@ -2,14 +2,16 @@
 // whole world. The pool unlocks technologies in their historical order, each harder than the last; a technology is
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
-// the spaceport (which also needs Mars discovered) come with research, and after it the launches to the Moon (lunar.ts).
+// the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
+// missions rather than buildings (missions.ts `tech`): the satellites and the Moon base's landers.
 import { TOOLS, type ToolId } from './tools.ts';
 
 export interface TechDef {
   id: string;
   name: string;
-  /** the year it was first used (a power plant: first produced power for a grid) */
-  year: number;
+  /** the year it was first used (a power plant: first produced power for a grid); null: not yet, anywhere (`first`
+   *  says what came closest) */
+  year: number | null;
   /** where that was */
   first: string;
   /** science this technology takes, after the one before it */
@@ -22,11 +24,15 @@ export interface TechDef {
   unlocks?: string;
   /** the tool whose icon shows it, when it has no tools of its own */
   icon?: ToolId;
+  /** the news when it's researched, when it unlocks no buildings ("Spaceports can now launch ...") */
+  news?: string;
+  /** kept secret until this technology is researched: the Research panel doesn't list it before then */
+  hiddenUntil?: string;
 }
 /** What a technology unlocks, for the news and the research dialog. */
 export const techUnlocks = (t: TechDef): string => t.unlocks ?? t.tools.map((id) => TOOLS[id].name).join(', ');
 /** The tool whose icon shows a technology. */
-export const techIcon = (t: TechDef): ToolId => t.icon ?? t.tools[0];
+export const techIcon = (t: TechDef): ToolId => t.icon ?? t.tools[0] ?? 'university';
 
 /** The first technology (bike lanes) takes 40,000 science: ten universities at standard funding about five and a half
  *  hours (10 x 720 an hour)... */
@@ -58,6 +64,41 @@ export const TECHS: readonly TechDef[] = (() => {
       tools: ['spaceport'],
       unlocks: 'Spaceport, and launches to the Moon from it', // (MOON_TECH)
     },
+    // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
+    // spaceflight is in. Append new ones here (Space probes, Helium 3 mining and Fusion power are to come).
+    {
+      id: 'weathersat',
+      name: 'Weather satellites',
+      year: 1960,
+      first: 'Cape Canaveral, Florida: TIROS-1 sends back the first pictures of clouds from orbit',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'Weather satellites, launched from a spaceport',
+      news: 'Spaceports can now launch weather satellites.',
+      hiddenUntil: 'spaceflight',
+    },
+    {
+      id: 'commsat',
+      name: 'Communications satellites',
+      year: 1964,
+      first: 'Cape Canaveral, Florida: Syncom 3, the first satellite in geostationary orbit, relays the Tokyo Olympics',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'Communications satellites, launched from a spaceport',
+      news: 'Spaceports can now launch communications satellites.',
+      hiddenUntil: 'spaceflight',
+    },
+    {
+      id: 'moonbase',
+      name: 'Moon base',
+      year: null,
+      first: 'Not built yet. The US Army’s Project Horizon planned one for 12 people in 1959; it stayed on paper',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'Landers that build a base on the Moon',
+      news: 'Cities that have landed on the Moon can now send landers to build a base there.',
+      hiddenUntil: 'spaceflight',
+    },
   ];
   let need = FIRST_TECH_NEED,
     cost = 0;
@@ -68,6 +109,15 @@ export const TECHS: readonly TechDef[] = (() => {
     return def;
   });
 })();
+
+/** A technology by its id. */
+export const techById = (id: string): TechDef | undefined => TECHS.find((t) => t.id === id);
+/** Has the world researched technology `id` with this much science in the pool? */
+export const hasTech = (id: string, pool: number): boolean => pool >= (techById(id)?.cost ?? Infinity);
+/** Is technology t listed in the Research panel yet (a secret one only once what it waits for is researched)? */
+export const techShown = (t: TechDef, pool: number): boolean => !t.hiddenUntil || hasTech(t.hiddenUntil, pool);
+/** A technology's name with its year: "Nuclear fission (1954)", "Moon base". */
+export const techTitle = (t: TechDef): string => (t.year === null ? t.name : `${t.name} (${t.year})`);
 
 /** The technology a tool needs, if any. */
 export const techFor = (tool: ToolId): TechDef | undefined => TECHS.find((t) => t.tools.includes(tool));

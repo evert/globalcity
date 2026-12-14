@@ -9,6 +9,7 @@
 // until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
 // home and splash down at sea. A city has at most one satellite of each kind.
 import { ENTRY_H, FLIGHT_MS, HOME_H, LAUNCH_COST } from './lunar.ts';
+import { hasTech, techById } from './science.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
@@ -24,6 +25,11 @@ export interface MissionDef {
   does: string;
   /** the mission its city must have done first (null: the first) */
   needs: MissionKind | null;
+  /** the world's research it needs besides spaceflight (science.ts TECHS id; null: none) */
+  tech: string | null;
+  /** science it adds to the world's research when it succeeds (in orbit for the probe and satellites, splashdown for
+   *  crew, touchdown for each Moon base lander), credited to its mayor: docs/rockets.md has the sums */
+  science: number;
   /** what a launch costs ($) */
   price: number;
   legs: readonly LegId[];
@@ -62,6 +68,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Low Earth orbit',
     does: 'Your first satellite. It beeps for a few days, then burns up. Unlocks crewed flight and the other satellites',
     needs: null,
+    tech: null,
+    science: 6_000,
     price: 300_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
@@ -80,6 +88,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Polar orbit, 800 km up',
     does: 'Clouds on your globe, and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in your city',
     needs: 'probe',
+    tech: 'weathersat',
+    science: 9_000,
     price: 500_000,
     legs: ['climbPolar'],
     flightMs: 15 * MIN,
@@ -98,6 +108,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Geostationary orbit, 35,786 km up',
     does: 'Your city is better connected: 10% more tax income',
     needs: 'probe',
+    tech: 'commsat',
+    science: 12_000,
     price: 800_000,
     legs: ['climb', 'gto', 'geo'],
     // the climb, then half the transfer orbit (10.6 h round) to its top
@@ -117,6 +129,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Low Earth orbit, a day of orbits',
     does: 'Your first astronauts circle the Earth and splash down at sea. Unlocks the Moon landing',
     needs: 'probe',
+    tech: null,
+    science: 15_000,
     price: 1_000_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
@@ -135,6 +149,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'The Moon’s surface, and home',
     does: 'Two astronauts walk on the Moon for a day, then fly home. Unlocks your Moon base',
     needs: 'crewed',
+    tech: null,
+    science: 18_000,
     price: 2_000_000,
     legs: ['climb', 'tli', 'loi', 'descent'],
     flightMs: FLIGHT_MS,
@@ -153,6 +169,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Your Moon base',
     does: 'Carries modules, supplies and crew to your Moon base',
     needs: 'landing',
+    tech: 'moonbase',
+    science: 18_000,
     price: LAUNCH_COST,
     legs: ['climb', 'tli', 'loi', 'descent'],
     flightMs: FLIGHT_MS,
@@ -167,6 +185,27 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
 };
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
+
+/** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
+export function missionWaitsFor(k: MissionKind, pool: number): string | null {
+  const t = MISSIONS[k].tech;
+  return t && !hasTech(t, pool) ? (techById(t)?.name ?? t) : null;
+}
+/** Why a launch waits for research: "Needs Weather satellites research". */
+export const needsResearch = (name: string): string => `Needs ${name} research`;
+/** A mission's name mid-sentence: "crewed orbit", "Moon landing". */
+export const missionLower = (k: MissionKind): string => MISSIONS[k].name.toLowerCase().replace(/\bmoon\b/, 'Moon');
+/** What mission k's row in the Launch panel says while it's locked: the mission to fly first ("🔒 Probe"), or that
+ *  it waits for research ("🔒 Research", with what it needs, "Needs Weather satellites research"); null when it isn't
+ *  locked. */
+export function missionLock(k: MissionKind, space: SpaceProgram | null): { text: string; why: string } | null {
+  const m = MISSIONS[k];
+  if (m.needs && !space?.done.includes(m.needs)) return { text: `🔒 ${MISSIONS[m.needs].name}`, why: `First fly the ${missionLower(m.needs)}` };
+  const research = space?.research?.[k];
+  return research ? { text: '🔒 Research', why: needsResearch(research) } : null;
+}
+/** "+6,000 science for the world's research", for a mission's news. */
+export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')} science for the world's research`;
 
 /** The missions launches.ts flies (the Moon base landers are moonbases.ts's). */
 export type FlightKind = Exclude<MissionKind, 'lander'>;
@@ -231,6 +270,8 @@ export interface SpaceProgram {
   done: MissionKind[];
   /** why each mission can't launch now (null: it can) */
   cant: Record<MissionKind, string | null>;
+  /** the research each mission still waits for (its name), once the mission before it is done */
+  research: Partial<Record<MissionKind, string>>;
   /** the chance its next launch fails (0..1) */
   failChance: number;
 }

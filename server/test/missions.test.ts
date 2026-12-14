@@ -3,7 +3,7 @@
 // warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
 // and fly a hundred thousand times faster than real.)
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Disaster, MISSIONS, MOON_TECH, TECHS, type ServerMsg } from '@globalcity/shared';
+import { Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -47,16 +47,44 @@ describe('missions', () => {
     expect(m.cantLaunch).toMatch(/First fly the Moon landing/);
   });
 
-  it('flies the probe, which unlocks the satellites and crewed flight', async () => {
+  it('flies the probe, which unlocks crewed flight, and the satellites with their research', async () => {
     const funds = a.stats!.funds;
+    const sci = a.stats!.science ?? 0;
     const n = a.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'probe' });
     await a.toastAfter(n, /Liftoff! Your probe/);
     await waitFor(() => a.stats!.funds <= funds - MISSIONS.probe.price, 'paid for');
-    await a.toastAfter(n, /probe is in orbit and beeping/, 15_000);
-    const m = await mine(a);
+    await a.toastAfter(
+      n,
+      /probe is in orbit and beeping! Crewed flight is unlocked at your spaceport\. The weather satellite and the communications satellite wait for research\. \+6,000 science for the world's research\./,
+      15_000,
+    );
+    let m = await mine(a);
     expect(m.space!.done).toEqual(['probe']);
+    expect(m.space!.cant.crewed).toBeNull();
+    // the satellites wait for their research: the server refuses them, and the panel shows them locked
+    expect(m.space!.cant.weather).toBe('Needs Weather satellites research');
+    expect(m.space!.cant.comms).toBe('Needs Communications satellites research');
+    expect(m.space!.research).toMatchObject({ weather: 'Weather satellites', comms: 'Communications satellites' });
+    expect(missionLock('weather', m.space!)).toEqual({ text: '🔒 Research', why: 'Needs Weather satellites research' });
+    const t = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'weather' });
+    await a.toastAfter(t, /Needs Weather satellites research/);
+
+    // the probe's science: in the world's pool, credited to its mayor (the contributors list) and city
+    await waitFor(() => (a.stats!.science ?? 0) >= sci + MISSIONS.probe.science, 'the city’s science');
+    const k = a.log.length;
+    await waitFor(
+      () => a.log.slice(k).find((x) => x.t === 'science' && x.top.some((c) => c.id === a.id && c.science >= MISSIONS.probe.science)),
+      'among the top contributors',
+      20_000,
+    );
+
+    a.sendRaw({ t: 'devScience', amount: techById('commsat')!.cost - techById(MOON_TECH)!.cost });
+    await until(async () => (await mine(a)).space!.cant.comms === null, 'researched');
+    m = await mine(a);
     for (const k of ['weather', 'comms', 'crewed'] as const) expect(m.space!.cant[k], k).toBeNull();
+    expect(m.space!.research).toEqual({});
   });
 
   it('refuses a lander without the Moon landing', async () => {

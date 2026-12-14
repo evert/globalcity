@@ -1,7 +1,23 @@
 // Research costs (science.ts): the first technology (bike lanes) takes 40,000 science, about five and a half hours for
 // ten universities at standard funding, and each after it takes 1.75 times the science of the one before.
 import { describe, it, expect } from 'vitest';
-import { TECHS, scienceAt, SCIENCE_PER_STEP, TICK_MS, estimateText } from '../src/index.ts';
+import {
+  TECHS,
+  scienceAt,
+  SCIENCE_PER_STEP,
+  TICK_MS,
+  estimateText,
+  techById,
+  techIcon,
+  techShown,
+  techTitle,
+  missionWaitsFor,
+  needsResearch,
+  MISSIONS,
+  FUNDING_LEVELS,
+  RESEARCH_COST,
+  UPKEEP_UNIVERSITY,
+} from '../src/index.ts';
 
 describe('research costs', () => {
   it('bike lanes first, at 40,000: ten universities at 100% take about five and a half hours', () => {
@@ -19,8 +35,45 @@ describe('research costs', () => {
       expect(TECHS[i].cost).toBe(TECHS[i - 1].cost + TECHS[i].need);
     }
     // in history's order, but for Space missions (Sputnik, 1957): it keeps its place after Offshore wind, as a world's
-    // progress is a place in the list
-    const years = TECHS.filter((t) => t.id !== 'spaceflight').map((t) => t.year);
+    // progress is a place in the list. The space techs after it keep their own order (a Moon base has no year yet)
+    const years = TECHS.filter((t) => t.id !== 'spaceflight' && t.year !== null && !t.hiddenUntil).map((t) => t.year!);
+    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null).map((t) => t.year!);
     expect(years).toEqual([...years].sort((a, b) => a - b));
+    expect(space).toEqual([...space].sort((a, b) => a - b));
+  });
+
+  it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
+    const at = TECHS.findIndex((t) => t.id === 'spaceflight');
+    expect(TECHS.slice(at + 1, at + 4).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'moonbase']);
+    const flight = techById('spaceflight')!;
+    for (const t of TECHS.slice(at + 1)) {
+      expect(t.tools, t.id).toEqual([]);
+      expect(techIcon(t), 'an icon all the same').toBe('spaceport');
+      expect(techShown(t, flight.cost - 1), 'secret before spaceflight').toBe(false);
+      expect(techShown(t, flight.cost)).toBe(true);
+    }
+    expect(techTitle(techById('weathersat')!)).toBe('Weather satellites (1960)');
+    expect(techTitle(techById('moonbase')!), 'none built yet: no year').toBe('Moon base');
+  });
+
+  it('gates the satellites and the landers, not the rest of the chain', () => {
+    const cost = (id: string) => techById(id)!.cost;
+    const open = cost('spaceflight');
+    for (const k of ['probe', 'crewed', 'landing'] as const) expect(missionWaitsFor(k, open), k).toBeNull();
+    expect(missionWaitsFor('weather', open)).toBe('Weather satellites');
+    expect(needsResearch(missionWaitsFor('weather', open)!)).toBe('Needs Weather satellites research');
+    expect(missionWaitsFor('weather', cost('weathersat'))).toBeNull();
+    expect(missionWaitsFor('comms', cost('weathersat'))).toBe('Communications satellites');
+    expect(missionWaitsFor('lander', cost('commsat'))).toBe('Moon base');
+    expect(missionWaitsFor('lander', cost('moonbase'))).toBeNull();
+  });
+
+  it('missions add science, more up the chain; a lander buys it no cheaper than a university', () => {
+    const chain = ['probe', 'weather', 'comms', 'crewed', 'landing', 'lander'] as const;
+    const sci = chain.map((k) => MISSIONS[k].science);
+    expect(sci).toEqual([...sci].sort((a, b) => a - b));
+    // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
+    const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
+    expect(MISSIONS.lander.price / MISSIONS.lander.science, 'the landers repeat').toBeGreaterThan(perSci);
   });
 });

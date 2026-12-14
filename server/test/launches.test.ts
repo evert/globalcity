@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, MISSIONS, failChance, flightStage, type FlightKind } from '@globalcity/shared';
+import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, MISSIONS, TECHS, failChance, flightStage, techById, type FlightKind } from '@globalcity/shared';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
@@ -25,14 +25,16 @@ function setup(file?: string) {
     stats: { funds: 50_000_000 },
     chunks: [],
   } as unknown as PlayerRecord;
-  const players = { players: new Map([[p.id, p]]), dirty: false } as unknown as Players;
+  // (the world's research: all of it, unless a test says otherwise)
+  const players = { players: new Map([[p.id, p]]), dirty: false, science: TECHS.at(-1)!.cost } as unknown as Players;
   const dice = { v: 0.999 };
   const l = new Launches(file, players, () => dice.v);
   const toasts: string[] = [];
-  l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: () => {} };
+  const science: { id: string; n: number }[] = [];
+  l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: (id, n) => void science.push({ id, n }) };
   const site = { why: null as string | null, cantFly: () => site.why, now: () => T0 };
   l.site = site;
-  return { l, toasts, dice, file, p, site };
+  return { l, toasts, dice, file, p, site, players, science };
 }
 const pace = (ms: number): number => Math.round(ms / config.missionSpeed);
 /** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
@@ -145,6 +147,60 @@ describe('launches', () => {
     s.dice.v = MISSIONS.comms.stormLoss - 0.01;
     s.l.tick(at + 700 * DAY); // (past the first storm: the dice put it 628 days on)
     expect(s.toasts.join()).toMatch(/solar storm destroyed your communications satellite/);
+  });
+
+  it('adds each mission’s science to the world’s research when it makes it, once, credited to its mayor', () => {
+    const { l, toasts, dice, p, science } = setup();
+    const credited = (): number => science.filter((x) => x.id === p.id).reduce((n, x) => n + x.n, 0);
+    expect(l.launch(p, 'probe', T0)).toBeNull();
+    const f = l.list()[0];
+    l.tick(f.arriveAt - 1);
+    expect(science, 'not before it is in orbit').toEqual([]);
+    l.tick(f.arriveAt);
+    expect(science).toEqual([{ id: p.id, n: MISSIONS.probe.science }]);
+    expect(toasts.join()).toMatch(/\+6,000 science for the world's research/);
+
+    // crew: at splashdown, not in orbit
+    expect(l.launch(p, 'crewed', f.leaveAt!)).toBeNull();
+    const c = l.list().find((x) => x.kind === 'crewed')!;
+    l.tick(c.arriveAt);
+    l.tick(c.leaveAt!);
+    expect(credited()).toBe(MISSIONS.probe.science);
+    l.tick(c.endAt!);
+    expect(credited()).toBe(MISSIONS.probe.science + MISSIONS.crewed.science);
+
+    // a satellite lost and replaced: the first one's science only
+    const w = fly(l, p, 'weather', c.endAt!);
+    expect(credited()).toBe(MISSIONS.probe.science + MISSIONS.crewed.science + MISSIONS.weather.science);
+    dice.v = 0;
+    l.tick(w + DAY);
+    expect(l.working(p.id, 'weather'), 'debris took it').toBe(false);
+    dice.v = 0.999;
+    fly(l, p, 'weather', w + 2 * DAY);
+    expect(credited(), 'nothing new learnt').toBe(MISSIONS.probe.science + MISSIONS.crewed.science + MISSIONS.weather.science);
+
+    // a launch that fails adds nothing
+    const s = setup();
+    s.dice.v = 0;
+    expect(s.l.launch(s.p, 'probe', T0)).toBeNull();
+    s.l.tick(T0 + DAY);
+    expect(s.science).toEqual([]);
+  });
+
+  it('waits for the world’s research for the satellites, not for the rest', () => {
+    const { l, p, players } = setup();
+    players.science = techById('spaceflight')!.cost;
+    expect(l.cantLaunch(p, 'weather'), 'the probe first').toMatch(/First fly the probe/);
+    fly(l, p, 'probe', T0);
+    expect(l.cantLaunch(p, 'weather')).toBe('Needs Weather satellites research');
+    expect(l.cantLaunch(p, 'comms')).toBe('Needs Communications satellites research');
+    expect(l.cantLaunch(p, 'crewed')).toBeNull();
+    expect(l.launch(p, 'weather', T0 + DAY)).toBe('Needs Weather satellites research');
+    players.science = techById('weathersat')!.cost;
+    expect(l.cantLaunch(p, 'weather')).toBeNull();
+    expect(l.cantLaunch(p, 'comms')).toBe('Needs Communications satellites research');
+    players.science = techById('commsat')!.cost;
+    expect(l.cantLaunch(p, 'comms')).toBeNull();
   });
 
   it('forgets a city that ended, and keeps the rest through a restart', () => {

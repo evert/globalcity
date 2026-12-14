@@ -12,6 +12,7 @@ import {
   nextSunChange,
   newLifeModule,
   LIFE_STEP_MS,
+  LAB_RESEARCHERS_MAX,
   NO_STOCKS,
   type LifeBase,
   type LifeStocks,
@@ -186,6 +187,26 @@ describe('the forecast', () => {
   it("counts the lab's hours", () => {
     const r = advanceLife(base(2, 'habitat', 'fuelcell', 'lab', 'solar', 'solar'), plus(crewKit(2), { food: 100 }), SUNRISE, SUNRISE + DAY);
     expect(r.labHours).toBeCloseTo(24, 5);
+  });
+
+  it("counts each researcher's hours, up to LAB_RESEARCHERS_MAX at a base", () => {
+    /** two hours of a sunlit base with labs staffed so */
+    const hours = (...staff: number[]): number => {
+      const crew = staff.reduce((a, b) => a + b, 0);
+      const b: LifeBase = {
+        lat: 0,
+        lon: 0,
+        crew,
+        modules: mods('habitat', 'habitat', ...staff.map(() => 'lab' as const), ...Array<ModuleId>(8).fill('solar')),
+      };
+      b.modules.filter((m) => m.id === 'lab').forEach((m, i) => (m.workers = staff[i]));
+      return advanceLife(b, plus(crewKit(crew), { food: 100 }), SUNRISE, SUNRISE + 2 * 3_600_000).labHours;
+    };
+    expect(hours(1)).toBeCloseTo(2, 5);
+    expect(hours(3), 'three researchers do three times the work').toBeCloseTo(6, 5);
+    expect(hours(5), 'a lab takes three').toBeCloseTo(6, 5);
+    expect(hours(3, 3, 3, 3)).toBeCloseTo(2 * LAB_RESEARCHERS_MAX, 5);
+    expect(hours(3, 3, 3, 3, 3), 'no more than twelve count').toBeCloseTo(2 * LAB_RESEARCHERS_MAX, 5);
   });
 });
 
