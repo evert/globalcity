@@ -567,17 +567,28 @@ export async function runSelfTest(): Promise<void> {
   );
   powerText.click();
   assert(!q('#rci .stations') && !q('#police') && !q('#specials'), 'no station, police or special-building badges in the status panel');
-  const fireBtn = q<HTMLButtonElement>('#fireBtn')!;
-  assert(!fireBtn.classList.contains('hidden') && fireBtn.textContent === '🔥 2 fires', `fire badge, got "${fireBtn.textContent}"`);
+  const alertBtn = q<HTMLButtonElement>('#alertBtn')!;
+  assert(
+    !alertBtn.classList.contains('hidden') && alertBtn.classList.contains('alarm') && alertBtn.textContent!.startsWith('🔥2'),
+    `fire mark on the alert pill, got "${alertBtn.textContent}"`,
+  );
+  alertBtn.click();
+  const alertList = q<HTMLElement>('#alerts')!;
+  assert(
+    !alertList.classList.contains('hidden') && alertList.textContent!.includes('2 fires burning'),
+    `alert list lists the fires, got "${alertList.textContent}"`,
+  );
+  alertBtn.click();
+  assert(alertList.classList.contains('hidden'), 'alert pill closes its list');
   net.emit('msg', { t: 'stats', stats: baseStats({ powerExported: 7, powerTradeNet: 7, powerImported: 2 }) });
   assert(
     trade.textContent!.includes('⬆ selling 7 MW (+$7/mo)') && trade.textContent!.includes('⬇ buying 2 MW (−$2/mo)'),
     `both flows, got "${trade.textContent}"`,
   );
   net.emit('msg', { t: 'stats', stats: baseStats() });
-  assert(trade.classList.contains('hidden') && fireBtn.classList.contains('hidden'), 'trade line and fire badge hidden when zero');
+  assert(trade.classList.contains('hidden') && alertBtn.classList.contains('hidden'), 'trade line and alert pill hidden when nothing is wrong');
 
-  // fire badge cycles through burning tiles in own chunks
+  // the fires' "Go there" cycles through burning tiles in own chunks
   map.applyTiles([25, 25, FIRE | BURNBIT, 40, 40, (FIRE + 2) | BURNBIT, 70, 70, FIRE | BURNBIT]); // 70,70 is in chunk 1,1 (not mine)
   const burning = ui.burningTiles();
   assert(burning.length === 2 && burning[0].x === 25 && burning[1].x === 40, `burning tiles in own chunks, got ${JSON.stringify(burning)}`);

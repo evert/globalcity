@@ -137,6 +137,7 @@ import { sessionInterval, sessionShortcuts, sessionSignal } from './session.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
+import { AlertTray, type Alert } from './alerts.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
 const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).toFixed(1)} Gt` : `${Math.round(mt)} Mt`).replace(/^-/, '−');
@@ -307,7 +308,12 @@ export class UI {
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
   private cityBtn!: HTMLButtonElement;
+  /** the dock (bottom centre, desktop): World, Milestones, Research, Budget, Missions */
+  private dock!: HTMLElement;
   private worldBtn!: HTMLButtonElement;
+  private missionsBtn!: HTMLButtonElement;
+  /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
+  private alerts!: AlertTray;
   private toolButtons = new Map<ToolId, HTMLButtonElement>();
   private toolGroups: ToolGroupUi[] = [];
   private openGroup: ToolGroupUi | null = null;
@@ -328,11 +334,9 @@ export class UI {
   private trafficFill!: HTMLElement;
   private toasts!: HTMLElement;
   private lastToast: { msg: string; kind: ToastKind; el: HTMLElement; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
-  private lifelineBtn!: HTMLButtonElement;
   private lifelinePanel!: HTMLElement;
   private monumentPanel!: HTMLElement;
   private monumentCity!: HTMLElement;
-  private abandonBtn!: HTMLButtonElement;
   /** the mayor dialog (behind the mayor name): rename the mayor and the city; abandon the city, or retire a big one as a monument, to start over */
   private mayorPanel!: HTMLElement;
   private mayorName!: HTMLInputElement;
@@ -356,9 +360,11 @@ export class UI {
   private msRows!: HTMLElement;
   private msBtn!: HTMLButtonElement;
   private researchBtn!: HTMLButtonElement;
-  /** the ☰ menu's Research entry (phones) */
+  /** the ☰ menu's entries (phones) */
   private researchItem!: HTMLButtonElement;
   private msItem!: HTMLButtonElement;
+  private budgetItem!: HTMLButtonElement;
+  private missionsItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
   /** the World panel: tabs for the world stats, the top cities and the monuments */
@@ -374,9 +380,7 @@ export class UI {
   private worldTabBtns = new Map<WorldTab, HTMLButtonElement>();
   private wsView!: HTMLElement;
   private wsYear: number | null = null;
-  private fireBtn!: HTMLButtonElement;
   private fireCycle = 0;
-  private powerBtn!: HTMLButtonElement;
   private powerCycle = 0;
   private query!: HTMLElement;
   private queryPos = { x: 0, y: 0 };
@@ -476,6 +480,7 @@ export class UI {
     this.buildDiscordInvite();
     this.buildMinimap();
     this.root.append(this.toasts, this.query, this.touchBar, this.banners);
+    this.watchDock();
     this.bind();
     this.refreshAll();
     this.measureOverlay();
@@ -507,41 +512,27 @@ export class UI {
     this.findBtn.onclick = () => this.findRandom();
     this.cityBtn = el('button', { class: 'btn hidden', id: 'cityBtn', title: 'Fly to your city (G)' }, 'Go to my city');
     this.cityBtn.onclick = () => this.actions.goToMyCity();
-    this.worldBtn = el('button', { class: 'btn', id: 'worldBtn', title: 'World: stats, top cities and monuments' }, '🌍 World');
-    this.worldBtn.onclick = () => this.toggleWorld();
-    // a shortcut to the World panel's top cities, shown only while the bar has room for it (fitTopbar)
-    const topBtn = el('button', { class: 'btn', id: 'topBtn', title: 'Top cities: the biggest cities in the world' }, '🏆 Top cities');
-    topBtn.onclick = () => (this.isWorldOpen() && this.worldTab === 'top' ? this.closeWorld() : this.openWorld('top'));
-    this.msBtn = el('button', { class: 'btn hidden', id: 'msBtn', title: 'Milestones: special buildings your city unlocks as it grows' }, '🏛 Milestones');
-    this.msBtn.onclick = () => this.toggleMilestones();
-    this.researchBtn = el(
-      'button',
-      { class: 'btn hidden', id: 'researchBtn', title: "Research: the world's universities unlock bike lanes and new power plants together" },
-      '🔬 Research',
+    // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
+    const dockBtn = (id: string, ico: string, label: string, title: string, run: () => void): HTMLButtonElement => {
+      const b = el(
+        'button',
+        { class: 'dock-btn hidden', id, type: 'button', title },
+        el('span', { class: 'dock-ico', 'aria-hidden': 'true' }, ico),
+        el('span', { class: 'dock-label' }, label),
+      );
+      b.onclick = run;
+      return b;
+    };
+    this.worldBtn = dockBtn('worldBtn', '🌍', 'World', 'World: stats, top cities and monuments', () => this.toggleWorld());
+    this.worldBtn.classList.remove('hidden');
+    this.msBtn = dockBtn('msBtn', '🏛', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
+    this.researchBtn = dockBtn('researchBtn', '🔬', 'Research', "Research: the world's universities unlock bike lanes and new power plants together", () =>
+      this.toggleResearch(),
     );
-    this.researchBtn.onclick = () => this.toggleResearch();
-    this.budgetBtn = el('button', { class: 'btn hidden', id: 'budgetBtn', title: 'Budget: what your city earns and pays' }, '💰 Budget');
-    this.budgetBtn.onclick = () => this.toggleBudget();
-    this.lifelineBtn = el(
-      'button',
-      { class: 'btn lifeline hidden', id: 'lifelineBtn', title: 'Your city is nearly broke: an emergency loan is available' },
-      '🛟 Lifeline',
-    );
-    this.lifelineBtn.onclick = () => this.toggleLifeline();
-    this.abandonBtn = el(
-      'button',
-      { class: 'btn hidden', id: 'abandonBtn', title: 'Your city is broke and already used its lifeline: you can abandon it and start over' },
-      '🏳 Abandon city',
-    );
-    this.abandonBtn.onclick = () => this.toggleMayor('abandon');
-    this.fireBtn = el('button', { class: 'btn fire hidden', id: 'fireBtn', title: 'Your city is burning! Click to jump to the next fire.' }, '🔥 0 fires');
-    this.fireBtn.onclick = () => this.nextFire();
-    this.powerBtn = el(
-      'button',
-      { class: 'btn nopower hidden', id: 'powerBtn', title: 'Some of your buildings have no power. Click to jump to the next one.' },
-      '⚡ 0 unpowered',
-    );
-    this.powerBtn.onclick = () => this.nextUnpowered();
+    this.budgetBtn = dockBtn('budgetBtn', '💰', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
+    this.missionsBtn = dockBtn('missionsBtn', '🚀', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel?.toggle());
+    this.dock = el('nav', { id: 'dock', class: 'panel', 'aria-label': 'City' }, this.worldBtn, this.msBtn, this.researchBtn, this.budgetBtn, this.missionsBtn);
+    this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
     discordBtn.append(discordIcon(), el('span', { class: 'discord-label' }, 'Discord'));
     discordBtn.setAttribute('aria-label', 'GlobalCity Discord');
@@ -560,8 +551,7 @@ export class UI {
       this.funds,
     );
     fundsStat.onclick = () => this.toggleBudget();
-    // phones, and any window too narrow for the whole bar (fitTopbar): World, Milestones, Research and Budget fold
-    // into one menu, so the top bar stays on screen
+    // phones: the dock's World, Milestones, Research, Budget and Missions are under one menu instead
     const menuBtn = el('button', { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' }, '☰');
     const item = (label: string, open: () => void): HTMLButtonElement => {
       const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, label);
@@ -578,8 +568,13 @@ export class UI {
       item('🌍 World', () => this.toggleWorld()),
       (this.msItem = item('🏛 Milestones', () => this.toggleMilestones())),
       (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
-      item('💰 Budget', () => this.toggleBudget()),
+      (this.budgetItem = item('💰 Budget', () => this.toggleBudget())),
+      (this.missionsItem = item('🚀 Missions', () => this.launchPanel?.toggle())),
     );
+    this.msItem.classList.add('hidden');
+    this.researchItem.classList.add('hidden');
+    this.budgetItem.classList.add('hidden');
+    this.missionsItem.classList.add('hidden');
     const closeMenu = (): boolean => {
       if (topMenu.classList.contains('hidden')) return false;
       topMenu.classList.add('hidden');
@@ -602,7 +597,7 @@ export class UI {
     const bar = el(
       'div',
       { id: 'topbar' },
-      menuBtn, // folded only (phones, narrow windows), first
+      menuBtn, // phones only, first
       el('div', { class: 'brand' }, 'GlobalCity'),
       fundsStat,
       el('div', { class: 'stat', id: 'popStat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
@@ -628,36 +623,33 @@ export class UI {
       this.claimBtn,
       this.findBtn,
       this.cityBtn,
-      this.worldBtn,
-      topBtn,
-      this.msBtn,
-      this.researchBtn,
-      this.budgetBtn,
-      this.lifelineBtn,
-      this.abandonBtn,
-      this.fireBtn,
-      this.powerBtn,
       el('div', { class: 'spacer' }),
       this.status,
       this.cityNameBtn,
       this.nameBtn,
       this.worldSwitch,
       this.backBtn,
-      this.inbox.button,
+      el('div', { class: 'bar-group' }, this.alerts.button, this.inbox.button), // (they wrap together on phones)
       discordBtn,
       aboutBtn,
     );
     this.offline = el('div', { id: 'offline', class: 'hidden' }, 'Connecting to server…');
-    this.root.append(bar, topMenu, this.inbox.panel, this.offline);
-    // what the bar holds changes (the city's name, Claim, Lifeline, fires, the funds): fit it again whenever it
+    this.root.append(bar, topMenu, this.alerts.panel, this.inbox.panel, this.dock, this.offline);
+    // what the bar holds changes (the city's name, Claim, the alerts, the funds): fit it again whenever it
     // does, or the window changes size
-    let queued = false;
+    let queued = false,
+      barH = 0;
     const refit = (): void => {
       if (queued) return;
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
         fitTopbar(bar);
+        // on a phone it may wrap to another row now (the alert pill): what sits under it moves down
+        if (bar.offsetHeight !== barH) {
+          barH = bar.offsetHeight;
+          this.measureOverlay();
+        }
       });
     };
     new ResizeObserver(refit).observe(bar);
@@ -1323,13 +1315,17 @@ export class UI {
       this.refreshTools();
       this.refreshResearch();
     });
-    this.state.on('moon', () => this.refreshMoonStatus());
+    this.state.on('moon', () => {
+      this.refreshMoonStatus();
+      this.refreshDock();
+      this.refreshAlerts();
+    });
+    // a Moon base's supplies run down by the clock, not by messages
+    sessionInterval(() => {
+      if (this.state.myMoonBase) this.refreshAlerts();
+    }, 15_000);
     this.state.on('stats', () => {
       this.refreshGlobeUnlocked();
-      // research shows once the city has reached the university (it can only watch before that)
-      const uni = this.state.stats?.unlocked?.includes('university') ?? false;
-      this.researchBtn.classList.toggle('hidden', !uni);
-      this.researchItem.classList.toggle('hidden', !uni);
       this.refreshStats();
       this.refreshTools();
       this.refreshClaimButtons();
@@ -1400,6 +1396,111 @@ export class UI {
     this.drawMini();
   }
 
+  /** The dock's buttons (and the ☰ menu's on phones), each once it means something for this city; the dock hides
+   *  while none shows. */
+  private refreshDock(): void {
+    const s = this.state.stats,
+      city = this.state.ownedChunkCount() > 0;
+    // research shows once the city has reached the university (it can only watch before that)
+    const uni = s?.unlocked?.includes('university') ?? false;
+    // space stays a secret until the city builds a spaceport (or has flown, or has a base on the Moon)
+    const space = ON_EARTH && ((s?.built?.spaceport ?? 0) > 0 || !!this.state.myMoonBase || this.state.hasMoonBase() || !!this.state.space?.done.length);
+    for (const [on, ...els] of [
+      [city, this.msBtn, this.msItem],
+      [uni, this.researchBtn, this.researchItem],
+      [city, this.budgetBtn, this.budgetItem],
+      [space, this.missionsBtn, this.missionsItem],
+    ] as const)
+      for (const e of els) e.classList.toggle('hidden', !on);
+    this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
+    // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
+    if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
+  }
+  private askedMoonBase = false;
+  /** Mark the dock button whose dialog is open. */
+  private watchDock(): void {
+    const pairs: [HTMLButtonElement, HTMLElement | undefined][] = [
+      [this.worldBtn, this.leaderboard],
+      [this.msBtn, this.milestones],
+      [this.researchBtn, this.research],
+      [this.budgetBtn, this.budgetPanel],
+      [this.missionsBtn, this.launchPanel?.root],
+    ];
+    for (const [btn, panel] of pairs) {
+      if (!panel) continue;
+      const sync = (): void => {
+        const open = this.panels.isOpen(panel);
+        btn.classList.toggle('on', open);
+        btn.setAttribute('aria-pressed', String(open));
+      };
+      sync();
+      new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+  /** What needs the mayor now (the alert pill beside the 🔔): fires, buildings without power, the lifeline or
+   *  abandoning a broke city, my Moon base in trouble. */
+  private refreshAlerts(): void {
+    const s = this.state.stats,
+      out: Alert[] = [];
+    const n = (k: number, one: string, many: string): string => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`;
+    const fires = s?.fires ?? 0;
+    if (fires > 0)
+      out.push({
+        id: 'fire',
+        icon: '🔥',
+        short: String(fires),
+        text: `${n(fires, 'fire', 'fires')} burning in your city`,
+        level: 'bad',
+        act: { label: 'Go there ›', run: () => this.nextFire() },
+      });
+    const unpowered = s?.unpowered ?? 0;
+    if (unpowered > 0)
+      out.push({
+        id: 'power',
+        icon: '⚡',
+        short: String(unpowered),
+        text: `${n(unpowered, 'building has', 'buildings have')} no power`,
+        level: 'warn',
+        act: { label: 'Go there ›', run: () => this.nextUnpowered() },
+      });
+    if (s?.lifelineAvailable)
+      out.push({
+        id: 'lifeline',
+        icon: '🛟',
+        text: 'Your city is nearly broke: an emergency loan is available',
+        level: 'warn',
+        act: { label: 'Lifeline ›', run: () => this.toggleLifeline() },
+      });
+    const canAbandon = this.state.ownedChunkCount() > 0 && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
+    if (canAbandon)
+      out.push({
+        id: 'abandon',
+        icon: '🏳',
+        text: 'Your city is broke and already used its lifeline: you can abandon it and start over',
+        level: 'bad',
+        act: { label: 'Abandon…', run: () => this.toggleMayor('abandon') },
+      });
+    const b = this.state.myMoonBase;
+    if (b && (ON_EARTH || ON_MOON)) {
+      const toMoon = ON_EARTH
+        ? { label: 'Moon ›', run: () => goToWorld('moon', true) }
+        : this.moonBaseToggle
+          ? { label: 'Base ›', run: this.moonBaseToggle }
+          : undefined;
+      const m = b.inFlight[0];
+      // (the Moon's page asks for the plot itself)
+      if (ON_EARTH && m && this.state.moonLanderWaiting())
+        out.push({ id: 'moon-site', icon: '🌙', text: `Lander ${m.n} is orbiting the Moon: pick its plot`, level: 'warn', act: toMoon });
+      const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
+      if (v.level === 'bad' || v.level === 'warn')
+        out.push({ id: 'moon-base', icon: '🌙', text: `Moon base: ${v.text.replace(/^\P{L}+/u, '')}`, level: v.level, act: toMoon });
+    }
+    this.alerts.set(out);
+  }
+  /** the Moon's page: opens my base's panel */
+  private moonBaseToggle: (() => void) | null = null;
+
   private refreshStats(): void {
     const s = this.state.stats;
     this.funds.textContent = fmtMoney(this.state.funds);
@@ -1424,20 +1525,15 @@ export class UI {
     const net = s?.lastIncome ?? 0;
     const debt = s?.debt ?? 0;
     this.budgetText.textContent = `💰 ${net >= 0 ? '+' : '−'}${fmtMoney(Math.abs(net))} last month${debt > 0 ? ` · 🛟 owes ${fmtMoney(debt)}` : ''}`;
-    this.lifelineBtn.classList.toggle('hidden', !s?.lifelineAvailable);
     if (!this.canRetire() && this.monumentPanel) this.panels.close(this.monumentPanel);
-    const canAbandon = this.state.ownedChunkCount() > 0 && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
-    this.abandonBtn.classList.toggle('hidden', !canAbandon);
     if (this.mayorPanel && !this.mayorPanel.classList.contains('hidden')) this.refreshMayorStart();
     if (!s?.lifelineAvailable && this.lifelinePanel) this.panels.close(this.lifelinePanel);
     this.budgetText.classList.toggle('bad', net < 0);
     this.budgetText.classList.toggle('hidden', !s);
-    this.budgetBtn.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
     if (this.state.ownedChunkCount() === 0 && this.budgetPanel) this.panels.close(this.budgetPanel);
     // milestones are a city's: none to show before the first plot
-    this.msBtn.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
-    this.msItem.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
     if (this.state.ownedChunkCount() === 0) this.panels.close(this.milestones);
+    this.refreshDock();
     this.refreshBudget();
     const neighbours = s?.neighbours ?? 0,
       railLinks = s?.railLinks ?? 0;
@@ -1451,13 +1547,7 @@ export class UI {
     this.powerText.classList.toggle('bad', dem > sup);
     this.refreshPowerTrade(s?.powerImported ?? 0, s?.powerExported ?? 0, s?.powerTradeNet ?? 0);
     this.refreshEnergy();
-    const fires = s?.fires ?? 0;
-    this.fireBtn.textContent = `🔥 ${fires} ${fires === 1 ? 'fire' : 'fires'}`;
-    this.fireBtn.classList.toggle('hidden', fires <= 0);
-    const unpowered = s?.unpowered ?? 0;
-    this.powerBtn.textContent = `⚡ ${unpowered} unpowered`;
-    this.powerBtn.title = `${unpowered} ${unpowered === 1 ? 'building has' : 'buildings have'} no power. Click to jump to the next one.`;
-    this.powerBtn.classList.toggle('hidden', unpowered <= 0);
+    this.refreshAlerts();
     // crime warning (old servers omit these: treat as no police, no crime)
     const police = s?.policeStations ?? 0,
       crime = s?.crime ?? 0;
@@ -2145,6 +2235,7 @@ export class UI {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
       const base = new BasePanel(this.state, this.actions, this.panels, (x, y) => this.actions.flyToTile(x + 1, y + 1, Math.max(this.renderer.cam.zoom, 2)));
       bar.baseBtn.onclick = () => base.toggle();
+      this.moonBaseToggle = () => base.toggle();
       const hud = new MoonHud(this.state, () => base.toggle());
       this.dateStat.after(...hud.stats);
       this.root.append(bar.root, base.root, hud.box);
@@ -3862,13 +3953,10 @@ export class UI {
   }
 }
 
-/** Fold the top bar until it fits its window: first drop the Top cities shortcut, then fold World, Milestones,
- *  Research and Budget into the ☰ menu (with the game's name and the world population), then the Discord label and
- *  the city's name too. */
+/** Fold the top bar until it fits its window: first drop the game's name and the world population, then the Discord
+ *  label and the city's name too. */
 export function fitTopbar(bar: HTMLElement): void {
-  bar.classList.remove('notop', 'compact', 'tight');
-  if (bar.scrollWidth <= bar.clientWidth) return;
-  bar.classList.add('notop'); // the Top cities shortcut goes first: it is also under World
+  bar.classList.remove('compact', 'tight');
   if (bar.scrollWidth <= bar.clientWidth) return;
   bar.classList.add('compact');
   if (bar.scrollWidth > bar.clientWidth) bar.classList.add('tight');
