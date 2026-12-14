@@ -121,10 +121,10 @@ describe('science', () => {
     expect(toasts(r).includes('error'), toasts(r)).toBe(false);
     expect(lastScience(A)!.pool).toBeGreaterThanOrEqual(techFor('nuclear')!.cost);
     const back = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
-    await back.toastAfter(0, /New research while you were away: Nuclear fission\./, TICK * 4);
+    await back.toastAfter(0, /New research: Nuclear fission! Cities of 150,000 people or more can now build a nuclear plant\./, TICK * 4); // the same news as everyone's
     const again = await TestClient.connect('Mayor-Away', { v: 'test', resume: away });
     await again.sync(); // (the news would come with the welcome)
-    expect(again.hasToast(/While you were away/), 'told only once').toBe(false);
+    expect(again.hasToast(/New research: Nuclear fission/), 'told only once').toBe(false);
   });
 
   it('universities keep making science (and earning the milestone) when everything is researched', async () => {

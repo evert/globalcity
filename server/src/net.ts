@@ -238,10 +238,12 @@ export interface NetOptions {
   history?: History;
 }
 
-/** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
-function breakthroughText(tech: TechDef, away: boolean): string {
-  return `🔬 ${away ? `New research while you were away: ${tech.name}.` : `New research: ${tech.name}!`} ${breakthroughNews(tech)}`;
+/** The news of a research breakthrough: one text everywhere (the toast, a mayor who was away, the inbox), and the
+ *  push notification is the same in two parts (breakthroughTitle, breakthroughNews). */
+function breakthroughText(tech: TechDef): string {
+  return `${breakthroughTitle(tech)}! ${breakthroughNews(tech)}`;
 }
+const breakthroughTitle = (tech: TechDef): string => `🔬 New research: ${tech.name}`;
 /** What a breakthrough opens, in a sentence: "Every city can now build a wind turbine." */
 function breakthroughNews(tech: TechDef): string {
   if (tech.news) return tech.news;
@@ -1275,7 +1277,7 @@ export class Net {
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
     for (const tech of techs.slice(p.techsSeen ?? techs.length))
-      this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, true) });
+      this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech) });
     if (p.techsSeen !== techs.length) {
       p.techsSeen = techs.length;
       this.players.dirty = true;
@@ -1759,7 +1761,7 @@ export class Net {
     for (const tech of result.breakthroughs)
       void this.notify?.sendNotice(
         {
-          title: `🔬 New research: ${tech.name}`,
+          title: breakthroughTitle(tech),
           body: breakthroughNews(tech),
           url: '/',
           tag: `research-${tech.id}`,
@@ -1770,11 +1772,11 @@ export class Net {
       // news for every city (it unlocks buildings there): in each mayor's inbox, away or not
       for (const p of this.players.players.values())
         if (p.chunks.length > 0 && !p.monument)
-          for (const tech of result.breakthroughs) this.keep(p, { msg: breakthroughText(tech, false), kind: 'success', big: true });
+          for (const tech of result.breakthroughs) this.keep(p, { msg: breakthroughText(tech), kind: 'success', big: true });
       const seen = researchedTechs(this.players.science).length;
       for (const c of this.clients) {
         if (!c.player) continue;
-        for (const tech of result.breakthroughs) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, false) });
+        for (const tech of result.breakthroughs) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech) });
         c.player.techsSeen = seen;
       }
       this.players.dirty = true;
