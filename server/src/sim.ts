@@ -261,6 +261,7 @@ import { Disasters } from './disasters.ts';
 import { Elevation } from './elevation.ts';
 import { config } from './config.ts';
 import { ClimateSurvey } from './climate.ts';
+import { addToInbox } from './inbox.ts';
 import { builtEmissions } from '@globalcity/shared';
 
 /** Tax multiplier: tuned so a town of ~20 full R, 8 C, 8 I zones earns ~$2600 per game year. */
@@ -318,7 +319,8 @@ const chebyshev = (i: number, x: number, y: number, w: number): number => {
   return Math.max(Math.abs(sx - x), Math.abs(sy - y));
 };
 
-/** `playerId` '*': for everyone playing, except `except`. */
+/** `playerId` '*': for everyone playing, except `except`. News for one mayor is also kept in their inbox (inbox.ts),
+ *  unless `passing` (a status of the moment: power trade starting, a fire going out). */
 export interface SimToast {
   playerId: string;
   msg: string;
@@ -326,6 +328,7 @@ export interface SimToast {
   at?: { x: number; y: number };
   except?: string;
   big?: boolean;
+  passing?: boolean;
 }
 
 export interface TickResult {
@@ -832,6 +835,7 @@ export class Sim {
         p.notice = small
           ? `Your plot was released because fewer than ${SMALL_CITY_MAX_ITEMS} things were built there and you were away for over an hour. Claim a new plot anywhere to start again (your old one too, if nobody has taken it).`
           : `Your city was released after ${idle} days without a visit: whoever claims its plots gets everything built there. Claim a plot anywhere to start again (your old ones too, if nobody has taken them).`;
+        addToInbox(p, { msg: p.notice, kind: 'info' }); // (and kept, after it is shown)
         log(
           small
             ? `${p.name}'s city ${p.cityName || '(unnamed)'} had under ${SMALL_CITY_MAX_ITEMS} things built and its mayor was away ${Math.round((now - p.lastSeen) / 60_000)} min: released ${released.length} chunk(s)`
@@ -1255,6 +1259,7 @@ export class Sim {
           this.toasts.push({
             playerId: p.id,
             kind: 'info',
+            passing: true,
             msg: `Buying ${fmtPower(p.stats.powerImported)} of power from ${this.names(book.buyFrom.get(p.id)!)}`,
           });
       }
@@ -1264,6 +1269,7 @@ export class Sim {
           this.toasts.push({
             playerId: p.id,
             kind: 'info',
+            passing: true,
             msg: `Selling ${fmtPower(p.stats.powerExported)} of power to ${this.names(book.sellTo.get(p.id)!)}`,
           });
       }
@@ -2021,7 +2027,7 @@ export class Sim {
       const p = this.players.players.get(id);
       if (!p) continue;
       p.stats.fires = 0;
-      this.toasts.push({ playerId: id, kind: 'success', msg: 'The fire is out.' });
+      this.toasts.push({ playerId: id, kind: 'success', msg: 'The fire is out.', passing: true });
     }
   }
 

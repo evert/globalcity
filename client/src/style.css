@@ -952,6 +952,110 @@ a {
   letter-spacing: 1px;
   padding: 2px 4px 4px;
 }
+/* the inbox (inbox.ts): the 🔔 in the top bar, with a count of what's new, and its drop-down list */
+#inboxBtn {
+  position: relative;
+  font-size: 14px;
+}
+.inbox-badge {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--bad);
+  border: 1px solid #0b0f17;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+#inbox {
+  position: fixed;
+  top: var(--overlay-top, 48px);
+  right: 8px;
+  z-index: 40;
+  width: min(380px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+#inbox:focus {
+  outline: none;
+}
+.inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.inbox-head h2 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--accent);
+}
+.inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.inbox-item {
+  padding: 8px 12px 8px 10px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid rgba(42, 52, 72, 0.6);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.inbox-item:last-child {
+  border-bottom: none;
+}
+.inbox-item.success {
+  border-left-color: var(--good);
+}
+.inbox-item.error {
+  border-left-color: var(--bad);
+}
+.inbox-item.new {
+  background: rgba(88, 196, 255, 0.07);
+}
+.inbox-item.clickable {
+  cursor: pointer;
+}
+.inbox-item.clickable:hover,
+.inbox-item.clickable:focus-visible {
+  background: #1a2233;
+  outline: none;
+}
+.inbox-time {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.inbox-item.new .inbox-time > :first-child::before {
+  content: '● ';
+  color: var(--accent);
+}
+.inbox-go {
+  color: var(--accent);
+}
+.inbox-empty {
+  padding: 16px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 @media (max-width: 760px) {
   #menuBtn {
     display: inline-block;

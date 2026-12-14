@@ -297,6 +297,18 @@ export interface QueryInfo {
   routeByTrain?: boolean;
 }
 
+/** A piece of a mayor's own news kept in their inbox (server inbox.ts): what its toast said, and when (`time`: server
+ *  clock ms). `at`: a tile to fly to; `big`: news to notice (a disaster, a breakthrough). */
+export interface InboxItem {
+  time: number;
+  msg: string;
+  kind: 'info' | 'error' | 'success';
+  at?: { x: number; y: number };
+  big?: boolean;
+}
+/** the same news again this soon after (a second fire) moves its inbox item up to now instead of adding another */
+export const INBOX_REPEAT_MS = 10 * 60_000;
+
 // ---------- client -> server (JSON) ----------
 export type ClientMsg =
   | { t: 'hello'; id?: string; token?: string; name?: string; v?: string; world?: WorldId; earth?: { id: string; token: string } } // v: client build version (absent on old clients); world: the world this page shows (absent: the Earth); earth: on another world's page, the Earth mayor who went there (discover.ts)
@@ -338,6 +350,8 @@ export type ClientMsg =
   | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
+  /** I opened the inbox: everything up to `time` (the newest item's) is read */
+  | { t: 'inboxSeen'; time: number }
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -430,6 +444,10 @@ export type ServerMsg =
   | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; now: number }
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
   | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; now: number }
+  /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */
+  | { t: 'inbox'; items: InboxItem[]; seen: number; now: number }
+  | { t: 'inboxItem'; item: InboxItem } // a new item for my inbox (its toast comes too)
+  | { t: 'inboxSeen'; seen: number } // I read my inbox up to `seen` (on another of my sockets, too)
   | { t: 'pong' };
 
 // ---------- binary frames (server -> client) ----------

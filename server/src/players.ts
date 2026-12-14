@@ -50,11 +50,13 @@ import {
   bikeSetForCountry,
   type RoadSet,
   type RocketDesign,
+  type InboxItem,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
 import { config } from './config.ts';
 import { TokenBucket } from './ratelimit.ts';
+import { loadInbox, trimInbox } from './inbox.ts';
 
 export interface PlayerRecord {
   id: string;
@@ -97,6 +99,10 @@ export interface PlayerRecord {
   userAgent?: string;
   /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
   techsSeen?: number;
+  /** the mayor's own news, oldest first (inbox.ts) */
+  inbox?: InboxItem[];
+  /** the inbox is read up to this time (ms epoch; absent: none of it) */
+  inboxSeen?: number;
   /** game months the city has spent past the first facility threshold (facilities.ts: the grace, the complaints) */
   facilityMonths?: number;
   token: string; // secret, never sent except in 'welcome' to its owner
@@ -439,12 +445,13 @@ export class Players {
   /**
    * Forget mayors away too long with nothing to keep (PRUNE_VISITOR_DAYS, PRUNE_MAYOR_DAYS): every hello without a
    * key makes a mayor, so the save would only grow. Mayors playing now are never away that long (the client pings
-   * every 20 s and every message counts). Returns how many were forgotten.
+   * every 20 s and every message counts). Returns how many were forgotten. Inbox news too old to keep goes too.
    */
   prune(now = Date.now()): number {
     const founders = new Set<string>();
     for (const p of this.players.values()) if (p.monument) founders.add(p.monument.founderId);
     let n = 0;
+    for (const p of this.players.values()) if (trimInbox(p, now)) this.dirty = true; // (news too old to keep)
     for (const p of this.players.values()) {
       if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked) continue;
       const visitor = !p.cityName && !p.leftPlots && !p.notice;
@@ -938,6 +945,7 @@ export class Players {
       if ((p.yearBook && typeof p.yearBook.taxes !== 'number') || (p.yearBook as unknown as { upkeep?: unknown })?.upkeep !== undefined) delete p.yearBook; // older book shapes
       if (!Array.isArray(p.budgetHistory)) delete p.budgetHistory;
       delete (p as { popHistory?: unknown }).popHistory; // briefly kept here before history.db
+      loadInbox(p, now);
       this.players.set(p.id, p);
       if (!p.cityName && p.chunks.length > 0) unnamed.push(p);
     }
