@@ -108,7 +108,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     name: 'Helium 3 mine',
     w: 3,
     h: 3,
-    tonnes: 8,
+    tonnes: 20,
     unique: false,
     packable: true,
     kw: 8,

@@ -137,7 +137,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
 | Ice mine        | 3×3       |      7 |     1 |          5 kW | About 100 kg of water a day                                               |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
-| Helium 3 mine   | 3×3       |      8 |   1–3 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 50 kg      |
+| Helium 3 mine   | 3×3       |     20 |   1–3 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 50 kg      |
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
 | Rover garage    | 3×2       |      4 |     0 |          1 kW | (as today)                                                                |
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
@@ -183,7 +183,7 @@ The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth b
 buy it on a world market from cities that have more than they need (docs/rockets.md, "Helium 3 and fusion
 power").
 
-- **The helium 3 mine** (3×3, 8 t) comes with the Helium 3 mining research: until then a lander can't pack it
+- **The helium 3 mine** (3×3, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
   in a kiln to free the gas.
 - **Workers and power,** like the ice mine: 1 to 3 workers, 8 kW each (heating the dust takes a lot), off at night
