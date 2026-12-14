@@ -58,6 +58,21 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 - The Moon landing flies the landers' path (lunar.ts), out and home, so the space view draws it like a lander, with
   its cockpit.
 
+**Flight paths (Dec 14).** The space view's paths to the Moon and to Mars are planned once a flight, in flightplan.ts
+(the Moon) and marsflight.ts (Mars), and drawn from that plan; where the craft is comes from the same plan, so it is
+always on its path. Each path is a smooth arc from where it really starts to where it really ends:
+
+- Out to the Moon: from the city's spaceport (`MissionInfo.pad`), round the parking orbit, then the coast, in the plane
+  through the pad and the Moon where it will be, swinging into lunar orbit.
+- Home: off the Moon where it is then, the long way round, to come down into the sea at the splash spot where that is
+  as it lands, the entry following on from the coast in the same plane, never turning back.
+- To Mars: from the parking orbit to Mars where it will be, the short way round the sun, swinging into its polar
+  orbit there.
+
+Near the Moon (or the Earth and Mars) the path moves with it, so it always leaves from and arrives at the world, at
+any mission speed. The tests (flightplan.test.ts, marsflight.test.ts) check the ends, that there are no jumps, loops
+or sharp turns, and that the craft stays on its drawn path, over many times, places and speeds.
+
 **Research (Dec 13).** Every mission adds science to the world's research pool when it makes it, credited to its
 mayor as the Moon base lab's is (it shows in the Research panel's contributors and the city's science):
 
@@ -93,8 +108,7 @@ How the amounts were sized:
 - **$2.5M, 20,000 science:** dearer than the Moon landing ($2M), and the most science of the one-go missions. That's
   $125 a science: more than the rest of the chain, less than a university's $154, and it flies once. The whole chain
   is now 80,000 science for $7.1M (about $89 each).
-- The space view doesn't draw it yet (the flights' drawing is being reworked): it is in the flights list
-  (`FlightInfo`, kind `mars`), with its launch and arrival times.
+- The space view draws it on its way and in its orbit round Mars (see Flight paths above).
 
 **Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
 one before as always. The probe, crewed orbit and the Moon landing need only the spaceport (Space missions).
