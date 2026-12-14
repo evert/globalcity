@@ -308,7 +308,7 @@ export class UI {
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
   private cityBtn!: HTMLButtonElement;
-  /** the dock (bottom centre, desktop): My city, World, Milestones, Research, Budget, Missions */
+  /** the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats */
   private dock!: HTMLElement;
   /** the dock's first button: fly to my city (the top bar's Go to my city does it on phones, which have no dock) */
   private homeBtn!: HTMLButtonElement;
@@ -526,7 +526,7 @@ export class UI {
       return b;
     };
     this.homeBtn = dockBtn('homeBtn', '🏙', 'My city', 'Fly to your city (G)', () => this.actions.goToMyCity());
-    this.worldBtn = dockBtn('worldBtn', '🌍', 'World', 'World: stats, top cities and monuments', () => this.toggleWorld());
+    this.worldBtn = dockBtn('worldBtn', '🌍', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
     this.worldBtn.classList.remove('hidden');
     this.msBtn = dockBtn('msBtn', '🏛', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
     this.researchBtn = dockBtn('researchBtn', '🔬', 'Research', "Research: the world's universities unlock bike lanes and new power plants together", () =>
@@ -538,11 +538,11 @@ export class UI {
       'nav',
       { id: 'dock', class: 'panel', 'aria-label': 'City' },
       this.homeBtn,
-      this.worldBtn,
       this.msBtn,
       this.researchBtn,
       this.budgetBtn,
       this.missionsBtn,
+      this.worldBtn, // (last: the world's, not the city's)
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
@@ -577,11 +577,11 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
-      item('🌍 World', () => this.toggleWorld()),
       (this.msItem = item('🏛 Milestones', () => this.toggleMilestones())),
       (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
       (this.budgetItem = item('💰 Budget', () => this.toggleBudget())),
       (this.missionsItem = item('🚀 Missions', () => this.launchPanel?.toggle())),
+      item('🌍 World stats', () => this.toggleWorld()),
     );
     this.msItem.classList.add('hidden');
     this.researchItem.classList.add('hidden');

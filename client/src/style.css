@@ -1122,7 +1122,7 @@ a {
   font-size: 12px;
 }
 
-/* the dock (bottom centre, desktop): My city, World, Milestones, Research, Budget, Missions, each once it means
+/* the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats, each once it means
    something. Its My city stands in for the top bar's Go to my city, which stays for phones (no dock there). */
 @media (min-width: 761px) {
   #cityBtn {
