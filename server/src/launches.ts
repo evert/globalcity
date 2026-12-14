@@ -21,6 +21,7 @@ import {
   needsResearch,
   discoveryOf,
   FIND_MARS_FIRST,
+  geoSlot,
   scienceNews,
   type FlightInfo,
   type FlightKind,
@@ -51,6 +52,8 @@ interface FlightRec {
   /** its city's spaceport (tile), and where crew splash down (splash.ts) */
   pad?: { x: number; y: number };
   splash?: { x: number; y: number };
+  /** a communications satellite's place in the geostationary ring (longitude, degrees: geoSlot) */
+  slot?: number;
   /** what has happened to it so far, so each step's news goes out once */
   arrived?: boolean;
   left?: boolean;
@@ -75,6 +78,8 @@ export interface LaunchSite {
   padOf?(p: PlayerRecord): { x: number; y: number } | null;
   splashFor?(pad: { x: number; y: number }, seed: string): { x: number; y: number } | null;
   splashes?: Splashdowns;
+  /** the Earth's width (tiles), for a spaceport's longitude */
+  earthWidth?(): number;
 }
 
 const lossNews: Record<'debris' | 'storm', string> = { debris: '☄️ Debris destroyed', storm: '☀️ The solar storm destroyed' };
@@ -198,6 +203,7 @@ export class Launches {
     if (config.launchFails && this.rand() < this.failChance(p.id)) f.fails = true;
     const pad = this.site?.padOf?.(p);
     if (pad) f.pad = pad;
+    if (kind === 'comms') this.placeInRing(f);
     const splash = pad && m.crew > 0 ? this.site?.splashFor?.(pad, f.id) : null;
     if (splash) f.splash = splash;
     this.flights.push(f);
@@ -334,6 +340,27 @@ export class Launches {
     s.add(kind);
     this.hooks.changedFor(id);
   }
+  /** Communications satellite `f`'s place in the geostationary ring: over its spaceport's longitude, unless another
+   *  is too near there (geoSlot). Needs its pad and the Earth's width; without them it is drawn over its pad. */
+  private placeInRing(f: FlightRec): void {
+    const w = this.site?.earthWidth?.();
+    if (!f.pad || !w) return;
+    const taken = this.flights.filter((x) => x !== f && x.kind === 'comms' && x.slot !== undefined).map((x) => x.slot!);
+    f.slot = geoSlot(((f.pad.x + 0.5) / w) * 360 - 180, taken);
+  }
+  /** Communications satellites from before their places were picked (Dec 14), in the order they went up. */
+  placeOldInRing(): void {
+    let any = false;
+    for (const f of [...this.flights].sort((a, b) => a.launchAt - b.launchAt))
+      if (f.kind === 'comms' && f.slot === undefined) {
+        this.placeInRing(f);
+        any ||= f.slot !== undefined;
+      }
+    if (any) {
+      this.save();
+      this.hooks.changed();
+    }
+  }
   private drop(f: FlightRec): void {
     this.flights = this.flights.filter((x) => x !== f);
     this.hooks.changedFor(f.ownerId);
@@ -412,6 +439,7 @@ export class Launches {
         endAt: f.endAt,
         ...(f.pad ? { pad: f.pad } : {}),
         ...(f.splash ? { splash: f.splash } : {}),
+        ...(f.slot !== undefined ? { slot: f.slot } : {}),
       };
     });
   }

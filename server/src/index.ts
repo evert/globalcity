@@ -136,6 +136,7 @@ function startMoonBases(): void {
   launches = new Launches(path.join(saveDir, 'launches.json'), earth.players);
   launches.hooks = { ...moonBases.hooks, discover: (id, world) => earth.net.discoverByMission(id, world) };
   launches.site = moonBases;
+  launches.placeOldInRing(); // (satellites from before their places were picked)
   moonBases.launches = launches;
   const l = launches;
   earth.sim.space = { taxBonus: (id) => (l.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => l.working(id, 'weather') };

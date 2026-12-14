@@ -1811,10 +1811,11 @@ export class GlobeView {
     const pad = f.pad ? this.earthTileAt(f.pad, f.launchAt, offset) : null;
     const splash = f.splash && f.endAt !== null ? this.earthTileAt(f.splash, f.endAt, offset) : null;
     // (the communications satellite parks over its city: the city where it will be when it gets there)
+    // (its place in the ring, picked at launch (geoSlot), on the equator; one from before that: over its spaceport)
+    const { w, h } = this.earthSize();
+    const spot = f.slot !== undefined ? { x: ((f.slot + 180) / 360) * w - 0.5, y: h / 2 - 0.5 } : f.pad;
     const over =
-      f.kind === 'comms' && f.pad
-        ? { at: this.earthTileAt(f.pad, f.arriveAt, offset), hourLater: this.earthTileAt(f.pad, f.arriveAt + 3_600_000, offset) }
-        : null;
+      f.kind === 'comms' && spot ? { at: this.earthTileAt(spot, f.arriveAt, offset), hourLater: this.earthTileAt(spot, f.arriveAt + 3_600_000, offset) } : null;
     return orbitPlan(f, P, pad, splash, over);
   }
   /**

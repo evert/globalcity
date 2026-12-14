@@ -19,6 +19,7 @@ import {
   failChance,
   flightStage,
   techById,
+  GEO_SLOT_SEP,
   type FlightKind,
 } from '@globalcity/shared';
 import { Splashdowns } from '../src/splash.ts';
@@ -69,6 +70,21 @@ function fly(l: Launches, p: PlayerRecord, k: FlightKind, at: number): number {
 }
 
 describe('launches', () => {
+  it('places communications satellites from nearby cities apart in the ring, and old ones too', () => {
+    const { l, p, players, site } = setup();
+    const q = { ...p, id: 'p2', cityName: 'Nextdoor' } as unknown as PlayerRecord;
+    (players.players as Map<string, PlayerRecord>).set(q.id, q);
+    // two spaceports a few tiles apart, on an Earth 3,600 tiles round (a tenth of a degree a tile)
+    const pads: Record<string, { x: number; y: number }> = { p1: { x: 1800, y: 900 }, p2: { x: 1810, y: 905 } };
+    Object.assign(site, { padOf: (o: PlayerRecord) => pads[o.id], earthWidth: () => 3600 });
+    for (const o of [p, q]) fly(l, o, 'probe', T0);
+    expect(l.launch(p, 'comms', T0 + DAY)).toBeNull();
+    expect(l.launch(q, 'comms', T0 + DAY)).toBeNull();
+    const [a, b] = ['p1', 'p2'].map((id) => l.list().find((f) => f.kind === 'comms' && f.ownerId === id)!.slot!);
+    expect(a, 'over its city').toBeCloseTo(0.05, 5);
+    expect(Math.abs(a - b), 'the other stepped aside').toBeGreaterThanOrEqual(GEO_SLOT_SEP);
+  });
+
   it('fly the chain: a probe first, then crewed orbit, which opens the Moon base', () => {
     const { l, toasts, p, science } = setup();
     expect(l.cantLaunch(p, 'crewed')).toMatch(/First fly the probe/);

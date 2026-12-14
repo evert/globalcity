@@ -379,6 +379,9 @@ export class MoonBases {
     return sp && { x: sp.x, y: sp.y };
   }
   /** Where a flight from spaceport `pad` splashes down (the open sea nearest it), picked by `seed`. */
+  earthWidth(): number {
+    return this.earth.world.W;
+  }
   splashFor(pad: { x: number; y: number }, seed: string): { x: number; y: number } | null {
     return this.splashes.spot(this.earth.world, pad, seed);
   }

@@ -281,6 +281,23 @@ export interface FlightInfo {
   /** its city's spaceport (tile), and for crew where they splash down (splash.ts); absent when not known */
   pad?: { x: number; y: number };
   splash?: { x: number; y: number };
+  /** the communications satellite's place in the geostationary ring (longitude, degrees; geoSlot), picked at launch */
+  slot?: number;
+}
+
+/** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 4,400 km,
+ *  so two from nearby cities don't sit on top of each other. */
+export const GEO_SLOT_SEP = 6;
+/** A communications satellite's place in the ring: over its city's longitude `lon` (degrees), or the nearest place,
+ *  stepping east and west in turn, at least GEO_SLOT_SEP from every one `taken`. */
+export function geoSlot(lon: number, taken: readonly number[]): number {
+  const apart = (a: number, b: number): number => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+  const wrap = (a: number): number => ((((a + 180) % 360) + 360) % 360) - 180;
+  for (let i = 0; i < 360 / GEO_SLOT_SEP; i++) {
+    const c = wrap(lon + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * GEO_SLOT_SEP);
+    if (taken.every((t) => apart(c, t) >= GEO_SLOT_SEP - 1e-9)) return c;
+  }
+  return wrap(lon); // (the ring full: over its city after all)
 }
 
 /** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit), on the way home, or over. */
