@@ -1584,7 +1584,7 @@ export class GlobeView {
         line(`splashdown in ${fmtDuration(m.landAt - serverNow)}`);
         line(`at sea ${when(m.landAt)} · mayor ${m.mayor}`, true);
       } else if (awaitingSite(m, serverNow)) {
-        line('circling the Moon till its mayor picks a plot to land on');
+        line('orbiting until its mayor picks a plot');
         line(`mayor ${m.mayor}`, true);
       } else if (m.cx === null) {
         line(`at the Moon in ${fmtDuration(arrivesAt(m) - serverNow)}`);

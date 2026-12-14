@@ -93,7 +93,7 @@ describe('a Moon base', () => {
     const k = m.toasts.length;
     m.send({ t: 'moonSite', cx: PX, cy: PY });
     await m.toastAfter(k, /isn’t at the Moon yet/);
-    await m.toastAfter(0, /in orbit round the Moon/, 15_000);
+    await m.toastAfter(0, /orbiting the Moon/, 15_000);
     await new Promise((r) => setTimeout(r, 2000)); // (past its landing time: it waits)
     expect((await mine(m)).base?.inFlight, 'still in orbit').toHaveLength(1);
     await m.subscribe([[PX, PY]]);
@@ -132,7 +132,7 @@ describe('a Moon base', () => {
     expect((await m.build('bulldozer', ...T(7, 6))).ok).toBe(true);
     expect((await mine(m)).base!.stock).toEqual({ solar: 1 });
     expect((await m.build('moon_solar', ...T(7, 6))).ok).toBe(true);
-    expect((await m.build('bulldozer', ...T(32, 32))).toasts.map((t) => t.msg).join()).toMatch(/lander stays/);
+    expect((await m.build('bulldozer', ...T(32, 32))).toasts.map((t) => t.msg).join()).toMatch(/lander can’t be moved/);
   });
 
   it('a stranger on the Moon can’t build there', async () => {
@@ -187,7 +187,7 @@ describe('a Moon base', () => {
     for (const t of run) expect((await m.build('wire', ...T(...t))).ok).toBe(true);
     expect((await dish()).state, 'not there yet').toBe('dark');
     expect((await m.build('wire', ...T(16, 6))).ok).toBe(true);
-    expect((await m.build('wire', ...T(16, 7))).toasts.map((t) => t.msg).join(), 'all 8 laid').toMatch(/No power cable left/);
+    expect((await m.build('wire', ...T(16, 7))).toasts.map((t) => t.msg).join(), 'all 8 laid').toMatch(/No power line left/);
     // 16,6 to 16,11 is still apart: lift the last piece and lay it where it closes the gap? no: bring the dish up
     expect((await m.build('bulldozer', ...T(16, 13))).ok).toBe(true);
     expect((await m.build('moon_dish', ...T(16, 8))).ok, 'right below the cable').toBe(true);
@@ -268,8 +268,8 @@ describe('a Moon base', () => {
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ crew: 0, stranded: null, lost: 0 });
     expect(b.life!.landers).toBe(0);
-    await m.toastAfter(n, /ran out of .*: the crew lifted off for home/);
-    await m.toastAfter(n, /Splashdown! All 4 of your crew are home/, 15_000);
+    await m.toastAfter(n, /ran out of .*\. The crew left on the landers/);
+    await m.toastAfter(n, /Splashdown! Your 4 crew are back/, 15_000);
     expect(m.log.some((x) => x.t === 'building' && x.op === 'remove' && x.b.kind === 'moon_lander')).toBe(true);
   });
 
@@ -322,7 +322,7 @@ describe('a Moon base', () => {
     m.send({ t: 'launch', manifest: { water: 1 } });
     await m.toastAfter(n, /Liftoff/);
     expect((await mine(m)).base!.inFlight[0]).toMatchObject({ bare: true });
-    expect((await mine(m)).cantLaunch, 'one at a time').toMatch(/already on its way to land beside/);
+    expect((await mine(m)).cantLaunch, 'one at a time').toMatch(/only one lander at a time/);
     await m.toastAfter(n, /down beside your base/, 15_000);
     expect((await mine(m)).base!.life!.landers).toBe(landers + 1);
     expect(m.log.filter((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander').length, 'it stands on the plot').toBeGreaterThan(1);

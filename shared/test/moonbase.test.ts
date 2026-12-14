@@ -58,8 +58,8 @@ describe('packing a lander', () => {
     expect(checkManifest({ control: 2 }, 0, false)).toMatch(/only gets one control centre/);
     expect(checkManifest({ control: 1 }, 0, true)).toMatch(/only gets one control centre/);
     expect(checkManifest({ habitat: 2, dish: 2 }, 0, true), 'most modules: as many as fit').toBeNull();
-    expect(checkManifest({ solar: 21 }, 0, false)).toMatch(/Too heavy: 31.5 t/);
-    expect(checkManifest({ food: 31 }, 0, false)).toMatch(/Too heavy: 31 t/);
+    expect(checkManifest({ solar: 21 }, 0, false)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
+    expect(checkManifest({ food: 31 }, 0, false)).toMatch(/this is 31 t/);
     expect(checkManifest({ lander: 1 }, 0, false)).toMatch(/can't be packed/);
     expect(checkManifest({ rocket: 1 }, 0, false)).toMatch(/can't be packed/);
     expect(checkManifest({ solar: 1.5 }, 0, false)).toMatch(/Bad count/);

@@ -448,13 +448,13 @@ export function applyBuildRules(
     const v = world.get(x, y);
     if (toolId === 'wire') {
       // power cable: modules it touches share power (the base's grids: moonbases.ts)
-      if (wireLike(v)) return fail('Already a power cable', 'info');
-      if (world.buildings.at(x, y) || !isDirt(v)) return fail('Lay power cable on open ground', 'info');
+      if (wireLike(v)) return fail('There’s already a power line here', 'info');
+      if (world.buildings.at(x, y) || !isDirt(v)) return fail('Power lines go on open ground', 'info');
       world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
       fixZone(world, x, y);
       return { ok: true, cost: 0 };
     }
-    if (toolId !== 'bulldozer') return fail('Only the base’s modules and power cable can be built on the Moon', 'info');
+    if (toolId !== 'bulldozer') return fail('Only base modules and power lines can be built on the Moon', 'info');
     if (wireLike(v) && !world.buildings.at(x, y)) {
       world.set(x, y, DIRT);
       fixZone(world, x, y);
@@ -462,8 +462,8 @@ export function applyBuildRules(
     }
     const b = world.buildings.at(x, y);
     const bm = b ? moduleOfKind(b.kind) : null;
-    if (!b || !bm) return fail('Nothing to take up', 'info');
-    if (bm === 'lander') return fail('The lander stays where it came down', 'info');
+    if (!b || !bm) return fail('Nothing to remove here', 'info');
+    if (bm === 'lander') return fail('The lander can’t be moved', 'info');
     clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
     return { ok: true, cost: 0 };
   }

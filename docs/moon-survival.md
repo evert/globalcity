@@ -80,6 +80,13 @@ power is the power running out, as before, so the game refuses a habitat placed 
 cable or a module that would leave one in the dark. Cable is cargo: 50 kg a tile, packed in tens (the starter base
 brings 10); taken up, it goes back to the cargo.
 
+**Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
+crew arrive with no work (crew still on their way can be given work ahead). The ice mine, hydroponics bay and lab take
+1 to 3 workers, and their output and power both scale with them; the control centre and fuel cell plant take one. No
+ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
+30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
+launches with 6 crew can (one fuel cell plant per worker, one ice miner, three farmers, hydroponics off at night).
+
 **World switch (Dec 13).** Once a city's base stands on the Moon, its mayor gets Earth | Moon in the top bar of both
 pages: one click opens the other world at once (no flight through space), at the base or at the city.
 

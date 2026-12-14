@@ -52,8 +52,8 @@ const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDe
 /** A module's draw with `workers` at work there, kW. */
 export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
 export const MODULES: Record<ModuleId, ModuleDef> = {
-  lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: "A ride home for 4: the base's lifeboat" }),
-  habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Where the crew lives: room for 10' }),
+  lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: 'Seats 4 crew for the trip home' }),
+  habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Houses 10 crew' }),
   control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, kw: 2, workers: 1, blurb: 'The link to Earth' }),
   lab: mod({
     id: 'lab',
@@ -66,7 +66,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 3,
     workers: 3,
     nightOn: false,
-    blurb: 'Samples, a telescope, a robot arm',
+    blurb: 'Does research for the whole world',
   }),
   hydroponics: mod({
     id: 'hydroponics',
@@ -78,7 +78,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 6,
     workers: 3,
-    blurb: 'Food for 4, grown without soil',
+    blurb: 'Grows food. Each worker feeds 4 crew',
   }),
   icemine: mod({
     id: 'icemine',
@@ -91,7 +91,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 5,
     workers: 3,
     nightOn: false,
-    blurb: 'Water from regolith ice',
+    blurb: 'Digs ice out of the ground for water',
   }),
   fuelcell: mod({
     id: 'fuelcell',
@@ -102,7 +102,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     unique: false,
     packable: true,
     workers: 1,
-    blurb: 'Splits water by day, makes power from it at night',
+    blurb: 'Stores spare daytime power as hydrogen, for the night',
   }),
   dish: mod({
     id: 'dish',
@@ -114,7 +114,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 1,
     nightOn: false,
-    blurb: 'Radio astronomy and calls home',
+    blurb: 'A radio telescope',
   }),
   garage: mod({
     id: 'garage',
@@ -129,7 +129,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     blurb: 'Where the rovers park',
   }),
   pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
-  solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Power by lunar day' }),
+  solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 
@@ -196,7 +196,7 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
   const man = m as Manifest;
   if (manifestCount(man) === 0 && crew === 0) return 'Pack something first';
   const tonnes = manifestTonnes(man);
-  if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy: ${tonnes} t, a lander takes ${PAYLOAD_PER_LAUNCH} t`;
+  if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy. A lander carries ${PAYLOAD_PER_LAUNCH} t, this is ${tonnes} t`;
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
     if (man[id]! > 1 || hasControl) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
@@ -207,7 +207,7 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
 /** What a base's first lander must carry besides checkManifest's rules: the crew that runs the base. Returns why
  *  not, or null. */
 export function checkFirstLander(_m: Manifest, crew: number): string | null {
-  return crew < 1 ? 'The first lander needs a crew: a base only runs with people in it' : null;
+  return crew < 1 ? 'The first lander needs a crew' : null;
 }
 
 // ---- the flight ----

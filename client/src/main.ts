@@ -405,8 +405,8 @@ async function boot(): Promise<void> {
       const m = state.myMoonBase?.inFlight[0];
       ui.toast(
         m
-          ? `🚀 The Moon’s surface opens when your lander gets here, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`
-          : '🌙 The Moon’s surface opens once your city’s lander gets here: launch one from a spaceport on the Earth',
+          ? `🚀 You can see the Moon’s surface once your lander arrives, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`
+          : '🌙 You can see the Moon’s surface once your city’s lander arrives. Launch one from a spaceport on Earth.',
         'info',
       );
     };

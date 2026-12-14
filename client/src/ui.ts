@@ -3505,22 +3505,22 @@ export class UI {
     if (b?.inFlight[0]) {
       const now = Date.now() + this.state.serverOffset,
         m = b.inFlight[0];
-      if (awaitingSite(m, now)) return `🌙 Lander ${m.n} in orbit round the Moon: pick its plot on the Moon’s page`;
+      if (awaitingSite(m, now)) return `🌙 Lander ${m.n} is orbiting the Moon. Pick its plot on the Moon’s page`;
       return m.cx === null
-        ? `🚀 Lander ${m.n} on its way: at the Moon in ${fmtDuration(arrivesAt(m) - now)}`
-        : `🚀 Lander ${m.n} on its way: touchdown in ${fmtDuration(m.landAt - now)}`;
+        ? `🚀 Lander ${m.n} reaches the Moon in ${fmtDuration(arrivesAt(m) - now)}`
+        : `🚀 Lander ${m.n} lands in ${fmtDuration(m.landAt - now)}`;
     }
     if (b?.homeward.length) {
       const h = b.homeward[0],
         now = Date.now() + this.state.serverOffset;
-      return `🌊 ${h.crew ? `${h.crew} crew` : 'A lander'} on the way home from the Moon: splashdown in ${fmtDuration(h.landAt - now)}${why ? ` · ${why}` : ''}`;
+      return `🌊 ${h.crew ? `${h.crew} crew` : 'A lander'} coming home from the Moon, splashdown in ${fmtDuration(h.landAt - now)}${why ? ` · ${why}` : ''}`;
     }
     if (b) {
       const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
-      const how = v.level === 'bad' || v.level === 'warn' ? v.text : `🌙 Your Moon base: ${b.crew} crew`;
+      const how = v.level === 'bad' || v.level === 'warn' ? v.text : `🌙 Your Moon base has ${b.crew} crew`;
       return `${how}${why ? ` · ${why}` : ' · ready to launch'}`;
     }
-    return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon: ${fmtMoney(LAUNCH_COST)}`;
+    return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
   }
   /** The Moon bases changed: the spaceport's query line follows. */
   refreshMoonStatus(): void {
