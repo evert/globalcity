@@ -377,8 +377,8 @@ export class MoonBases {
     if (why) return why;
     const b = this.baseOf(p.id);
     if (this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
-    // the Moon base research; a base from before it keeps its landers coming (its crew may need them)
-    const tech = b ? null : missionWaitsFor('lander', this.earth.players.science);
+    // the Moon base research, base or not (bases from before it go with the Moon reset)
+    const tech = missionWaitsFor('lander', this.earth.players.science);
     if (tech) return needsResearch(tech);
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
     if (b && this.freePads(b).length === 0 && b.missions.some((m) => m.bare)) return 'With no free pad, only one lander at a time can land beside your base';

@@ -30,7 +30,8 @@ Decided Dec 10 2026, and changed Dec 13:
 4. **Two satellites**, as planned on Dec 10: weather and communications. They don't wear out, but space hazards can
    destroy them. A city has at most one of each. The lunar orbiter is dropped.
 5. **The Moon landing opens the base.** Two astronauts land, walk for a day and fly home; after the splashdown the
-   city can launch Moon base landers. A city with a base from before the missions keeps it.
+   city can launch Moon base landers, once the world has the Moon base research. No grandfathering (Dec 13): a city
+   with a base from before the missions needs both too, and those bases go with the Moon reset.
 6. **Moon base landers don't fail on launch.** Their risk is landing without a pad (moon-survival.md).
 
 ## The missions
@@ -95,10 +96,14 @@ one before as always. The probe, crewed orbit and the Moon landing need only the
   keeps them out of the Research panel (which shows the research under way and the one after it) until Space
   missions is in. `news` is their breakthrough text ("Spaceports can now launch weather satellites."), and the
   spaceport is their icon.
+- **Space is a secret (Dec 13).** The breakthrough news of Space missions and every tech after it (`isSpaceTech`) goes
+  only to mayors whose city has discovered the Moon (which unlocks the spaceport) or has a spaceport: the toast, the
+  inbox, the news of a mayor who was away, and the push notification (only sign-ups linked to such a mayor). Others
+  hear nothing of it. Space missions itself still shows in the Research panel as the research under way.
 - Next to come, after these: Space probes (a probe to Mars, which discovers it), Helium 3 mining, Fusion power.
 - A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
   before it is done; the server refuses it with "Needs Weather satellites research" (`SpaceProgram.research` has
-  the names). A city with a Moon base from before the research keeps its landers coming: its crew may need them.
+  the names). Landers need the Moon base research even for a city with a base already (no grandfathering).
 
 **The spaceport comes with the Moon (Dec 13).** Discovering the Moon unlocks the tidal plant and the spaceport
 (`DiscoveryDef.unlocks`); the spaceport still needs Space missions and 600,000 people. Discovering Mars is a hidden
@@ -150,8 +155,8 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, steps each flight
   through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
   `launches.json`.
-- `server/src/moonbases.ts`: a city needs its Moon landing done and the Moon base research to launch a lander (bases
-  from before the missions go with the Moon reset), and each lander that lands adds its science.
+- `server/src/moonbases.ts`: a city needs its Moon landing done and the Moon base research to launch a lander, base or
+  not (bases from before the missions go with the Moon reset), and each lander that lands adds its science.
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).

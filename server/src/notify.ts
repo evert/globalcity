@@ -294,9 +294,10 @@ export class Notify {
   /**
    * Tell everyone signed up some news (a research breakthrough), whatever they signed up for: the text goes with the
    * push, encrypted for each subscription. Sign-ups from before the keys were kept are skipped (they could only show
-   * the world reset text). The world reset's "sent" marks are left alone.
+   * the world reset text). The world reset's "sent" marks are left alone. `to`: only the sign-ups of these mayors (a
+   * sign-up with no mayor gets none of it).
    */
-  async sendNotice(notice: PushNotice, topic = 'news'): Promise<SendResult> {
+  async sendNotice(notice: PushNotice, topic = 'news', to?: (playerId: string | null) => boolean): Promise<SendResult> {
     const result: SendResult = { sent: 0, failed: 0, removed: 0, skipped: 0 };
     if (this.sendingNotice) {
       result.skipped = -1;
@@ -304,11 +305,14 @@ export class Notify {
     }
     this.sendingNotice = true;
     try {
-      const rows = this.db.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions').all() as {
-        endpoint: string;
-        p256dh: string | null;
-        auth: string | null;
-      }[];
+      const rows = (
+        this.db.prepare('SELECT endpoint, p256dh, auth, player_id AS playerId FROM push_subscriptions').all() as {
+          endpoint: string;
+          p256dh: string | null;
+          auth: string | null;
+          playerId: string | null;
+        }[]
+      ).filter((r) => !to || to(r.playerId));
       const payload = Buffer.from(JSON.stringify(notice));
       const markFailed = this.db.prepare('UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?');
       let next = 0;

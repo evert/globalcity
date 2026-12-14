@@ -110,6 +110,9 @@ export const TECHS: readonly TechDef[] = (() => {
   });
 })();
 
+/** Space missions and every technology after it: space stays a secret, so their news goes only to the mayors of
+ *  cities that have discovered the Moon or have a spaceport (server/src/net.ts). */
+export const isSpaceTech = (t: TechDef): boolean => TECHS.indexOf(t) >= TECHS.findIndex((x) => x.id === 'spaceflight');
 /** A technology by its id. */
 export const techById = (id: string): TechDef | undefined => TECHS.find((t) => t.id === id);
 /** Has the world researched technology `id` with this much science in the pool? */

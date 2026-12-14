@@ -69,6 +69,7 @@ import {
   MISSION_KINDS,
   MISSIONS,
   isResearched,
+  isSpaceTech,
   isMissionKind,
   BODY,
 } from '@globalcity/shared';
@@ -1265,7 +1266,7 @@ export class Net {
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
     for (const tech of techs.slice(p.techsSeen ?? techs.length))
-      this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, true) });
+      if (this.toldOf(p, tech)) this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, true) });
     if (p.techsSeen !== techs.length) {
       p.techsSeen = techs.length;
       this.players.dirty = true;
@@ -1512,11 +1513,11 @@ export class Net {
       ? {
           done: l.doneBy(p.id),
           cant: Object.fromEntries(MISSION_KINDS.map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)])) as SpaceProgram['cant'],
-          // (once the mission before it is done; a Moon base from before its research needs none)
+          // (once the mission before it is done)
           research: Object.fromEntries(
             MISSION_KINDS.flatMap((k) => {
               const m = MISSIONS[k];
-              const tech = (!m.needs || l.hasDone(p.id, m.needs)) && !(k === 'lander' && base) ? l.waitsFor(k) : null;
+              const tech = !m.needs || l.hasDone(p.id, m.needs) ? l.waitsFor(k) : null;
               return tech ? [[k, tech]] : [];
             }),
           ),
@@ -1740,10 +1741,17 @@ export class Net {
     this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, x, y), elev: this.sim.elevation.at(x, y) } });
   }
 
+  /** Is mayor p told of technology `tech`'s breakthrough? Space stays a secret: Space missions and the techs after it
+   *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport. */
+  private toldOf(p: PlayerRecord, tech: TechDef): boolean {
+    return !isSpaceTech(tech) || !!p.discovered?.includes('discover_moon') || (p.stats.built?.spaceport ?? 0) > 0;
+  }
+
   afterTick(result: TickResult): void {
     this.broadcast({ t: 'time', time: result.time, online: this.onlineCount() });
     // research: every half minute (6 ticks), and at once with the news of a breakthrough
     // ... and a push notification to everyone signed up for them, playing or not
+    // (space techs only to the mayors in on space: toldOf)
     for (const tech of result.breakthroughs)
       void this.notify?.sendNotice(
         {
@@ -1757,16 +1765,23 @@ export class Net {
           tag: `research-${tech.id}`,
         },
         'research',
+        isSpaceTech(tech)
+          ? (id) => {
+              const p = id ? this.players.players.get(id) : undefined;
+              return !!p && this.toldOf(p, tech);
+            }
+          : undefined,
       );
     if (result.breakthroughs.length) {
       // news for every city (it unlocks buildings there): in each mayor's inbox, away or not
       for (const p of this.players.players.values())
         if (p.chunks.length > 0 && !p.monument)
-          for (const tech of result.breakthroughs) this.keep(p, { msg: breakthroughText(tech, false), kind: 'success', big: true });
+          for (const tech of result.breakthroughs) if (this.toldOf(p, tech)) this.keep(p, { msg: breakthroughText(tech, false), kind: 'success', big: true });
       const seen = researchedTechs(this.players.science).length;
       for (const c of this.clients) {
         if (!c.player) continue;
-        for (const tech of result.breakthroughs) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, false) });
+        for (const tech of result.breakthroughs)
+          if (this.toldOf(c.player, tech)) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, false) });
         c.player.techsSeen = seen;
       }
       this.players.dirty = true;
