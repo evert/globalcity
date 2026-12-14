@@ -6,7 +6,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, MISSIONS, TECHS, failChance, flightStage, techById, type FlightKind } from '@globalcity/shared';
+import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, FLOAT_MS, MISSIONS, TECHS, failChance, flightStage, techById, type FlightKind } from '@globalcity/shared';
+import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
@@ -31,10 +32,18 @@ function setup(file?: string) {
   const l = new Launches(file, players, () => dice.v);
   const toasts: string[] = [];
   const science: { id: string; n: number }[] = [];
-  l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: (id, n) => void science.push({ id, n }) };
+  const found: string[] = [];
+  l.hooks = {
+    changed: () => {},
+    changedFor: () => {},
+    toast: (t) => void toasts.push(t.msg),
+    science: (id, n) => void science.push({ id, n }),
+    // (the city discovers a world, the first time: as net.ts's discoverByMission)
+    discover: (id, world) => !found.includes(`${id}:${world}`) && !!found.push(`${id}:${world}`),
+  };
   const site = { why: null as string | null, cantFly: () => site.why, now: () => T0 };
   l.site = site;
-  return { l, toasts, dice, file, p, site, players, science };
+  return { l, toasts, dice, file, p, site, players, science, found };
 }
 const pace = (ms: number): number => Math.round(ms / config.missionSpeed);
 /** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
@@ -203,6 +212,43 @@ describe('launches', () => {
     expect(l.cantLaunch(p, 'comms')).toBeNull();
   });
 
+  it('flies a probe to Mars: after the probe and the Space probes research; it stays, discovers Mars, adds science', () => {
+    const { l, p, players, toasts, science, found } = setup();
+    players.science = techById('moonbase')!.cost;
+    expect(l.cantLaunch(p, 'mars'), 'the probe first').toBe('First fly the probe');
+    fly(l, p, 'probe', T0);
+    expect(l.cantLaunch(p, 'mars')).toBe('Needs Space probes research');
+    players.science = techById('spaceprobes')!.cost;
+    expect(l.cantLaunch(p, 'mars')).toBeNull();
+    const funds = p.funds;
+    expect(l.launch(p, 'mars', T0 + DAY)).toBeNull();
+    expect(p.funds).toBe(funds - MISSIONS.mars.price);
+    expect(MISSIONS.mars.price, 'dearer than the Moon landing').toBeGreaterThan(MISSIONS.landing.price);
+    const f = l.list().find((x) => x.kind === 'mars')!;
+    expect(f.arriveAt - f.launchAt).toBe(pace(MISSIONS.mars.flightMs));
+    expect(f.leaveAt, 'one way').toBeNull();
+    expect(l.cantLaunch(p, 'crewed'), 'a flight under way').toMatch(/already has a flight/);
+    const before = science.length;
+    l.tick(f.arriveAt - 1);
+    expect(found).toEqual([]);
+    l.tick(f.arriveAt);
+    expect(found, 'Mars discovered').toEqual([`${p.id}:mars`]);
+    expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.mars.science }]);
+    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+20,000 science/);
+    expect(l.hasDone(p.id, 'mars')).toBe(true);
+    expect(l.working(p.id, 'mars')).toBe(true);
+    expect(l.cantLaunch(p, 'mars'), 'once a city').toBe('Your city already has a Mars probe');
+    expect(l.cantLaunch(p, 'crewed'), 'at work, not under way').toBeNull();
+    // out of the hazards' way: a year of debris rolls and storms, with dice that always hit
+    const s = setup();
+    s.players.science = techById('spaceprobes')!.cost;
+    fly(s.l, s.p, 'probe', T0);
+    fly(s.l, s.p, 'mars', T0 + DAY);
+    s.dice.v = 0;
+    for (let d = 2; d < 400; d += 10) s.l.tick(T0 + d * DAY);
+    expect(s.l.working(s.p.id, 'mars')).toBe(true);
+  });
+
   it('forgets a city that ended, and keeps the rest through a restart', () => {
     const { l, p, file } = setup();
     fly(l, p, 'probe', T0);
@@ -213,5 +259,21 @@ describe('launches', () => {
     again.l.cityEnded(again.p);
     expect(again.l.list()).toHaveLength(0);
     expect(again.l.hasDone(p.id, 'probe')).toBe(false);
+  });
+
+  it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {
+    const { l, p, site } = setup();
+    const splashes = new Splashdowns();
+    const toasts: { msg: string; at?: { x: number; y: number } }[] = [];
+    l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t), science: () => {} };
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }), splashFor: () => ({ x: 130, y: 60 }), splashes });
+    l.devDone(p, ['probe']);
+    expect(l.launch(p, 'crewed', T0)).toBeNull();
+    const f = l.list()[0];
+    expect(f).toMatchObject({ pad: { x: 100, y: 50 }, splash: { x: 130, y: 60 } });
+    for (const t of [f.arriveAt, f.leaveAt!, f.endAt!]) l.tick(t);
+    expect(toasts.find((t) => /Splashdown/.test(t.msg))?.at).toEqual({ x: 130, y: 60 });
+    expect(splashes.current(f.endAt! + 1000)).toMatchObject([{ id: f.id, x: 130, y: 60, at: f.endAt, cityName: 'Testville' }]);
+    expect(splashes.current(f.endAt! + FLOAT_MS), 'picked up').toHaveLength(0);
   });
 });

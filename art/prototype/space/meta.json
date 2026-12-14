@@ -12,5 +12,12 @@
     "h": 9,
     "game": "/assets/buildings/spaceport.png",
     "idea": "Discovering Mars milestone landmark: a launch complex; its rocket (rocket.png) stands on the pad and launches now and then."
+  },
+  "fusion": {
+    "name": "Fusion power plant",
+    "w": 6,
+    "h": 6,
+    "game": "/assets/buildings/fusion.png",
+    "idea": "Fusion power research: 3 GW of clean power, as long as it has helium 3 from the Moon."
   }
 }

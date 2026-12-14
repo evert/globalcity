@@ -69,6 +69,8 @@ import { onReducedMotionChange, reducedMotion } from './motion.ts';
 import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts';
 import type { SpriteEngine } from './sprites.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
+import { SplashLayer, drawSplashdown } from './splashdown.ts';
+import { AT_SEA, drawPixels } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
 import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE } from './custom.ts';
 import { drawRocket, rocketRedrawIn } from './rockets.ts';
@@ -312,6 +314,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly shipLayer = new ShipLayer();
   /** Santa's sleigh in December (see shared/santa.ts) and its sprite */
   readonly santaLayer = new SantaLayer();
+  /** capsules floating at sea after their splashdown (the Earth's map) */
+  readonly splashLayer = new SplashLayer();
   private readonly sleighImg: HTMLImageElement = (() => {
     const i = new Image();
     i.onload = () => this.invalidate();
@@ -1037,8 +1041,9 @@ export class Renderer extends Emitter<RendererEvents> {
     const flights = this.flightLayer.interCity ? this.flightLayer.flights() : [];
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
-    if (!flights.length && !ships.length && !sleigh) {
-      if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active) this.scheduleFlights(2000);
+    const capsules = this.splashLayer.afloat();
+    if (!flights.length && !ships.length && !sleigh && !capsules.length) {
+      if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
     const W = this.canvas.width,
@@ -1058,6 +1063,15 @@ export class Renderer extends Emitter<RendererEvents> {
     for (const f of flights) if (toPx(f.x, f.y)) visible++;
     for (const v of ships) if (toPx(v.x, v.y)) visible++;
     if (sleigh && toPx(sleigh.x, sleigh.y)) visible++;
+    for (const c of capsules) {
+      const at = toPx(c.s.x + 0.5, c.s.y + 0.5);
+      if (!at) continue;
+      visible++;
+      if (tile) {
+        const art = (this.tilePx() * d) / TILE_PX;
+        drawSplashdown(g, at.x, at.y, art, c.age, (sx, sy, vx, vy) => this.sprites?.drawShipAt(g, sx, sy, vx, vy, this.tilePx() * d * 3));
+      } else drawPixels(g, AT_SEA, at.x, at.y, Math.max(1, Math.round(2 * d)));
+    }
     if (tile) {
       // zoomed in: the Micropolis sprites at true scale (48px sprite = 3 tiles)
       if (this.sprites) {

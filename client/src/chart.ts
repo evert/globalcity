@@ -75,8 +75,17 @@ export const POWER_COLOURS: Record<PowerSourceKind, string> = {
   offshore: '#5068e0',
   solar: '#d46f25',
   tidal: '#8a6fd0',
+  fusion: '#3f9e6b',
 };
-const POWER_NAMES: Record<PowerSourceKind, string> = { coal: 'Coal', nuclear: 'Nuclear', wind: 'Wind', offshore: 'Offshore', solar: 'Solar', tidal: 'Tidal' };
+const POWER_NAMES: Record<PowerSourceKind, string> = {
+  coal: 'Coal',
+  nuclear: 'Nuclear',
+  wind: 'Wind',
+  offshore: 'Offshore',
+  solar: 'Solar',
+  tidal: 'Tidal',
+  fusion: 'Fusion',
+};
 
 /** A city's power over the years: what each kind of plant made, stacked, and what its zones used as a line on top. */
 export const powerChart = (months: readonly PowerMonth[], fmt: (mw: number) => string): HTMLElement =>

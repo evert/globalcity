@@ -28,6 +28,10 @@ export const SOLAR_KW = 10;
 export const ICE_KG_DAY = 100;
 /** Crew a hydroponics bay feeds, for each worker there. */
 export const HYDRO_FEEDS = 4;
+/** A helium 3 mine, kg of helium 3 a day for each worker there (fusion.ts: a fusion plant burns FUSION_BURN_KG_DAY)... */
+export const HE3_KG_DAY = 0.5;
+/** ... and what each mine's tanks hold, kg: the base's helium 3 waits there for a lander home (moonbases.ts). */
+export const HE3_MINE_STORE_KG = 50;
 
 // ---- the fuel cell plant ----
 // Splitting a kilogram of water takes about 5.5 kWh and gives 1/9 kg of hydrogen and 8/9 kg of oxygen; a fuel cell
@@ -58,9 +62,11 @@ export interface LifeStocks {
   oxygen: number;
   hydrogen: number;
   food: number;
+  /** helium 3 mined, waiting for a lander home (nothing at the base uses it) */
+  he3: number;
 }
 export type LifeStock = keyof LifeStocks;
-export const NO_STOCKS: LifeStocks = { water: 0, oxygen: 0, hydrogen: 0, food: 0 };
+export const NO_STOCKS: LifeStocks = { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: 0 };
 
 /** A placed module and its switches: off, and (when on) whether it keeps running at night. */
 export interface LifeModule {
@@ -93,7 +99,7 @@ export function workersAt(base: LifeBase): number[] {
   });
 }
 /** When power falls short, modules are shut down in this order (the habitat never is: that's running out). */
-export const SHED_ORDER: readonly ModuleId[] = ['garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
+export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
 /** What `tonnes` of supply `id` adds to a base's stocks, kg: fuel cell charge is hydrogen and the oxygen to burn it
  *  (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
@@ -110,7 +116,13 @@ export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
   const hab = n('habitat'),
     fc = n('fuelcell');
   const h2 = (fc * FC_STORE_KWH) / FC_KWH_PER_KG_H2;
-  return { water: hab * HAB_WATER_KG + fc * FC_WATER_KG, oxygen: hab * HAB_O2_KG + h2 * 8 * 1.1, hydrogen: h2, food: hab * HAB_FOOD_KG };
+  return {
+    water: hab * HAB_WATER_KG + fc * FC_WATER_KG,
+    oxygen: hab * HAB_O2_KG + h2 * 8 * 1.1,
+    hydrogen: h2,
+    food: hab * HAB_FOOD_KG,
+    he3: n('he3mine') * HE3_MINE_STORE_KG,
+  };
 }
 
 /** Crew the base can house. */
@@ -246,6 +258,7 @@ function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: 
   const add = (k: LifeStock, kg: number) => (n[k] = Math.max(n[k], Math.min(cap[k], n[k] + kg)));
   add('water', (count('icemine') * ICE_KG_DAY * STEP_H) / 24);
   add('food', (count('hydroponics') * HYDRO_FEEDS * CREW_FOOD_KG_DAY * STEP_H) / 24);
+  add('he3', (count('he3mine') * HE3_KG_DAY * STEP_H) / 24);
   const split = (f.splitKw * STEP_H) / SPLIT_KWH_PER_KG; // kg of water
   n.water -= split;
   add('hydrogen', split / 9);
@@ -308,5 +321,5 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
 /** What `crew` people bring along: CREW_KIT_DAYS of oxygen, water and food. */
 export function crewKit(crew: number): LifeStocks {
   const d = crew * CREW_KIT_DAYS;
-  return { water: d * CREW_WATER_KG_DAY, oxygen: d * CREW_O2_KG_DAY, hydrogen: 0, food: d * CREW_FOOD_KG_DAY };
+  return { water: d * CREW_WATER_KG_DAY, oxygen: d * CREW_O2_KG_DAY, hydrogen: 0, food: d * CREW_FOOD_KG_DAY, he3: 0 };
 }

@@ -51,13 +51,18 @@ describe('a Moon base', () => {
     a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed', 'landing'] });
     // ... and the Moon base research, on the server and in the panel's lock
     await until(async () => (await mine(a)).cantLaunch === 'Needs Moon base research', 'the Moon base research');
-    expect((await mine(a)).space?.research).toEqual({ weather: 'Weather satellites', comms: 'Communications satellites', lander: 'Moon base' });
+    expect((await mine(a)).space?.research).toEqual({
+      weather: 'Weather satellites',
+      comms: 'Communications satellites',
+      mars: 'Space probes',
+      lander: 'Moon base',
+    });
     const n = a.toasts.length;
     a.sendRaw({ t: 'launch', manifest: { habitat: 1 }, crew: 1 });
     await a.toastAfter(n, /Needs Moon base research/);
     a.sendRaw({ t: 'devScience', amount: techById('moonbase')!.cost - techById(MOON_TECH)!.cost });
     await until(async () => (await mine(a)).cantLaunch === null, 'ready to launch');
-    expect((await mine(a)).space?.research).toEqual({});
+    expect((await mine(a)).space?.research).toEqual({ mars: 'Space probes' });
   });
 
   it('the Moon’s page knows the Earth mayor, who launches from it', async () => {
@@ -176,7 +181,7 @@ describe('a Moon base', () => {
     expect((await m.build('moon_control', ...T(6, 8))).ok).toBe(true);
     const nm = m.toasts.length;
     expect((await m.build('moon_hydroponics', ...T(9, 8))).ok).toBe(true);
-    await m.toastAfter(nm, /Milestone: Moon base!/);
+    await m.toastAfter(nm, /Your Moon base is complete!/);
     await waitFor(() => a.stats?.unlocked?.includes('moonbase'), 'the city has it');
   });
 

@@ -8,7 +8,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3. Any other time these messages are silently dropped like any
 // unknown message.
 
 import { settings } from './settings.ts';
@@ -23,6 +23,7 @@ import {
   SCIENCE_TOP,
   researchedTechs,
   isMilestoneTool,
+  MILESTONE_BUILDINGS,
   type TechDef,
   FUNDING_LEVELS,
   chunkOf,
@@ -69,6 +70,9 @@ import {
   MISSION_KINDS,
   MISSIONS,
   isResearched,
+  isSpaceTech,
+  HE3_CITY_MAX_KG,
+  type DiscoveryDef,
   isMissionKind,
   BODY,
 } from '@globalcity/shared';
@@ -237,13 +241,24 @@ export interface NetOptions {
   history?: History;
 }
 
-/** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
-function breakthroughText(tech: TechDef, away: boolean): string {
-  const head = `🔬 ${away ? 'While you were away, the world discovered' : 'The world discovers'} ${tech.name}!`;
-  if (tech.news) return `${head} ${tech.news}`;
-  if (!tech.tools.length) return `${head} ${techUnlocks(tech)}: now open to every city.`;
-  return `${head} ${techUnlocks(tech)} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
+/** The news of a research breakthrough: one text everywhere (the toast, a mayor who was away, the inbox), and the
+ *  push notification is the same in two parts (breakthroughTitle, breakthroughNews). */
+function breakthroughText(tech: TechDef): string {
+  return `${breakthroughTitle(tech)}! ${breakthroughNews(tech)}`;
 }
+const breakthroughTitle = (tech: TechDef): string => `🔬 New research: ${tech.name}`;
+/** What a breakthrough opens, in a sentence: "Every city can now build a wind turbine." */
+function breakthroughNews(tech: TechDef): string {
+  if (tech.news) return tech.news;
+  if (!tech.tools.length) return `${techUnlocks(tech)}: now open to every city.`;
+  const tool = tech.tools[0];
+  const thing = withArticle(TOOLS[tool].name.toLowerCase());
+  return isMilestoneTool(tool)
+    ? `Cities of ${MILESTONE_BUILDINGS[tool].pop.toLocaleString('en-US')} people or more can now build ${thing}.`
+    : `Every city can now build ${thing}.`;
+}
+/** "a wind turbine", "an offshore wind farm" */
+const withArticle = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 
 /** test servers: players may start disasters from the client's test dialog (see index.ts) */
 const DISASTER_TRIGGER = process.env.DISASTER_TRIGGER === '1';
@@ -819,6 +834,16 @@ export class Net {
       this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
       return true;
     }
+    if (m.t === 'devHe3') {
+      // {t:'devHe3', kg: 20}: set this player's city's helium 3 stock (helium3.ts); answered {t:'devHe3', ok}
+      const ok = isNum(m.kg) && m.kg >= 0 && m.kg <= HE3_CITY_MAX_KG;
+      if (ok) {
+        client.player.he3 = m.kg as number;
+        this.players.dirty = true;
+      }
+      this.sendRaw(client, { t: 'devHe3', ok });
+      return true;
+    }
     if (m.t === 'devIgnite') {
       if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H)) {
         const lit = this.sim.ignite(m.x, m.y);
@@ -1196,15 +1221,34 @@ export class Net {
     for (const id of ids) {
       const found = (WORLD_IDS as readonly string[]).includes(id) ? this.sim.discover(p, id as WorldId) : null;
       if (!found) continue;
-      // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
-      const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
-      const what = tools.map((t) => `the ${TOOLS[t].name.toLowerCase()}`).join(' and ');
-      const msg = `${found.icon} Milestone: ${found.name}!${what ? ` It unlocks ${what} for your city on the Earth.` : ''} See 🏛 Milestones.`;
-      this.keep(p, { msg, kind: 'success' });
+      const msg = this.discoveryNews(p, found);
       this.toast(client, msg, 'success');
-      this.deliverToast(milestoneNews(p, found.announce));
       this.sendStatsIfChanged(client);
     }
+  }
+  /** p's city discovered a world: its news kept in p's inbox (returned, for p's toast) and told to everyone else. */
+  private discoveryNews(p: PlayerRecord, found: DiscoveryDef): string {
+    // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
+    const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
+    const what = tools.map((t) => withArticle(TOOLS[t].name.toLowerCase())).join(' and ');
+    const msg = `${found.icon} You ${found.announce}!${what ? ` You can build ${what} now.` : ''}`;
+    this.keep(p, { msg, kind: 'success' });
+    this.deliverToast(milestoneNews(p, found.announce));
+    return msg;
+  }
+  /** Mayor `id`'s mission found a world (the Mars probe got there): its discovery milestone, told as finding it in the
+   *  sky is, unless their city has it. True when it's new. (The Earth's Net.) */
+  discoverByMission(id: string, world: WorldId): boolean {
+    const p = this.players.players.get(id);
+    const found = p ? this.sim.discover(p, world) : null;
+    if (!p || !found) return false;
+    const msg = this.discoveryNews(p, found);
+    for (const c of this.clients)
+      if (c.player?.id === p.id) {
+        this.toast(c, msg, 'success');
+        this.sendStatsIfChanged(c);
+      }
+    return true;
   }
 
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
@@ -1265,7 +1309,7 @@ export class Net {
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
     for (const tech of techs.slice(p.techsSeen ?? techs.length))
-      this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, true) });
+      if (this.toldOf(p, tech)) this.send(client, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech) });
     if (p.techsSeen !== techs.length) {
       p.techsSeen = techs.length;
       this.players.dirty = true;
@@ -1366,6 +1410,7 @@ export class Net {
         powerExported: s.powerExported,
         powerTradeNet: s.powerTradeNet,
         ...(s.powerSources ? { powerSources: s.powerSources } : {}),
+        ...(s.he3 ? { he3: s.he3 } : {}),
         ...(s.co2Sources ? { coalCo2: s.co2Sources.coal } : {}),
         ...(y ? { lastYear: { year: y.year, power: y.power, powerSold: y.powerSold, powerBought: y.powerBought } } : {}),
       };
@@ -1501,7 +1546,8 @@ export class Net {
     const { bases, missions } = this.moonBases!.list();
     const l = this.moonBases!.launches;
     // (the Moon landings fly as the landers do, in the space view)
-    return { t: 'moonBases', bases, missions: [...missions, ...(l?.moonFlights() ?? [])], flights: l?.list() ?? [], now: Date.now() };
+    const splashdowns = this.moonBases!.splashes.current(this.moonBases!.now());
+    return { t: 'moonBases', bases, missions: [...missions, ...(l?.moonFlights() ?? [])], flights: l?.list() ?? [], splashdowns, now: Date.now() };
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
@@ -1512,11 +1558,11 @@ export class Net {
       ? {
           done: l.doneBy(p.id),
           cant: Object.fromEntries(MISSION_KINDS.map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)])) as SpaceProgram['cant'],
-          // (once the mission before it is done; a Moon base from before its research needs none)
+          // (once the mission before it is done)
           research: Object.fromEntries(
             MISSION_KINDS.flatMap((k) => {
               const m = MISSIONS[k];
-              const tech = (!m.needs || l.hasDone(p.id, m.needs)) && !(k === 'lander' && base) ? l.waitsFor(k) : null;
+              const tech = !m.needs || l.hasDone(p.id, m.needs) ? l.waitsFor(k) : null;
               return tech ? [[k, tech]] : [];
             }),
           ),
@@ -1545,7 +1591,8 @@ export class Net {
     for (const c of this.clients) {
       const p = c.player ?? c.earthling;
       if (!p) continue;
-      if (t.playerId === '*' ? p.id !== t.except : p.id === t.playerId) this.toast(c, t.msg, t.kind, undefined, t.big);
+      // (`at`: a tile on the Earth, to fly to from its page)
+      if (t.playerId === '*' ? p.id !== t.except : p.id === t.playerId) this.toast(c, t.msg, t.kind, this.worldId === 'earth' ? t.at : undefined, t.big);
     }
   }
 
@@ -1740,33 +1787,43 @@ export class Net {
     this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, x, y), elev: this.sim.elevation.at(x, y) } });
   }
 
+  /** Is mayor p told of technology `tech`'s breakthrough? Space stays a secret: Space missions and the techs after it
+   *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport. */
+  private toldOf(p: PlayerRecord, tech: TechDef): boolean {
+    return !isSpaceTech(tech) || !!p.discovered?.includes('discover_moon') || (p.stats.built?.spaceport ?? 0) > 0;
+  }
+
   afterTick(result: TickResult): void {
     this.broadcast({ t: 'time', time: result.time, online: this.onlineCount() });
     // research: every half minute (6 ticks), and at once with the news of a breakthrough
     // ... and a push notification to everyone signed up for them, playing or not
+    // (space techs only to the mayors in on space: toldOf)
     for (const tech of result.breakthroughs)
       void this.notify?.sendNotice(
         {
-          title: `🔬 The world discovers ${tech.name}!`,
-          body: tech.news
-            ? `The world's universities did it. ${tech.news}`
-            : tech.tools.length
-              ? `The world's universities did it: ${techUnlocks(tech)} can now be built in every city that has reached its milestone.`
-              : `The world's universities did it: ${techUnlocks(tech)}, now open to every city.`,
+          title: breakthroughTitle(tech),
+          body: breakthroughNews(tech),
           url: '/',
           tag: `research-${tech.id}`,
         },
         'research',
+        isSpaceTech(tech)
+          ? (id) => {
+              const p = id ? this.players.players.get(id) : undefined;
+              return !!p && this.toldOf(p, tech);
+            }
+          : undefined,
       );
     if (result.breakthroughs.length) {
       // news for every city (it unlocks buildings there): in each mayor's inbox, away or not
       for (const p of this.players.players.values())
         if (p.chunks.length > 0 && !p.monument)
-          for (const tech of result.breakthroughs) this.keep(p, { msg: breakthroughText(tech, false), kind: 'success', big: true });
+          for (const tech of result.breakthroughs) if (this.toldOf(p, tech)) this.keep(p, { msg: breakthroughText(tech), kind: 'success', big: true });
       const seen = researchedTechs(this.players.science).length;
       for (const c of this.clients) {
         if (!c.player) continue;
-        for (const tech of result.breakthroughs) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech, false) });
+        for (const tech of result.breakthroughs)
+          if (this.toldOf(c.player, tech)) this.send(c, { t: 'toast', kind: 'success', big: true, msg: breakthroughText(tech) });
         c.player.techsSeen = seen;
       }
       this.players.dirty = true;
@@ -1943,4 +2000,5 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   comms: 'Your communications satellite is on its way to its orbit.',
   crewed: 'Your astronauts are on their way to orbit.',
   landing: 'Your astronauts are on their way to the Moon.',
+  mars: 'Your probe is on its way to Mars.',
 };

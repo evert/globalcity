@@ -4,7 +4,7 @@
 // and fly a hundred thousand times faster than real.)
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, techById, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
+import { TestClient, resetServer, configure, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
@@ -84,7 +84,7 @@ describe('missions', () => {
     await until(async () => (await mine(a)).space!.cant.comms === null, 'researched');
     m = await mine(a);
     for (const k of ['weather', 'comms', 'crewed'] as const) expect(m.space!.cant[k], k).toBeNull();
-    expect(m.space!.research).toEqual({});
+    expect(m.space!.research).toEqual({ mars: 'Space probes' });
   });
 
   it('refuses a lander without the Moon landing', async () => {
@@ -103,5 +103,33 @@ describe('missions', () => {
     a.sendRaw({ t: 'devDisaster', kind: Disaster.Tornado });
     await a.toastAfter(t, /devDisaster/);
     expect(a.toastText(t)).toMatch(/weather satellite gave warning, so it does half the damage/);
+  });
+
+  it('sends a probe to Mars with the Space probes research: it discovers Mars for the city, once', async () => {
+    const b = await TestClient.connect('Stargazer');
+    expect((await mine(a)).space!.cant.mars).toBe('Needs Space probes research');
+    a.sendRaw({ t: 'devScience', amount: techById('spaceprobes')!.cost - techById('commsat')!.cost });
+    await until(async () => (await mine(a)).space!.cant.mars === null, 'researched');
+    await configure({ missionSpeed: 2_000_000 }); // (a month's voyage in a second and a bit)
+    const n = a.toasts.length,
+      nb = b.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'mars' });
+    await a.toastAfter(n, /Liftoff! Your probe is on its way to Mars/);
+    await a.toastAfter(n, /Your probe reached Mars and is at work in orbit, sending back pictures\. \+20,000 science/, 15_000);
+    await a.toastAfter(n, /success: 🔴 You discovered Mars!$/);
+    await b.toastAfter(nb, /discovered Mars/);
+    await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
+    const m = await mine(a);
+    expect(m.space!.done).toContain('mars');
+    expect(m.space!.cant.mars).toBe('Your city already has a Mars probe');
+    expect(
+      lastBases(a)?.flights.some((f) => f.kind === 'mars' && f.ownerId === a.id),
+      'at work, in the flights',
+    ).toBe(true);
+    // finding it in the sky afterwards is no news
+    const k = a.toasts.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
+    await a.sync();
+    expect(a.hasToast(/Milestone/, k)).toBe(false);
   });
 });

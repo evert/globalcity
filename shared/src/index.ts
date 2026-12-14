@@ -33,3 +33,6 @@ export * from './lunar.ts';
 export * from './lunarlife.ts';
 export * from './solar.ts';
 export * from './missions.ts';
+export * from './splash.ts';
+export * from './orbits.ts';
+export * from './helium3.ts';

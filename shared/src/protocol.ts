@@ -8,6 +8,8 @@ import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
 import type { Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram } from './missions.ts';
+import type { SplashInfo } from './splash.ts';
+import type { He3Stats } from './helium3.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -114,6 +116,8 @@ export interface PlayerStats {
   powerTradeNet: number; // $ net from power trade last month (positive = income)
   /** the city's power plants by kind: how many, and the power they make now (absent from old servers) */
   powerSources?: { kind: PowerSourceKind; count: number; mw: number; max?: number; upkeep?: number }[];
+  /** its helium 3 (helium3.ts): absent until it has some or has a fusion plant */
+  he3?: He3Stats;
   /** buildings (zones included) that need power and have had none for a while (UNPOWERED_WARN_STEPS; absent from old
    *  servers), and the centres of the first UNPOWERED_LIST of them */
   unpowered?: number;
@@ -167,8 +171,8 @@ export interface PlayerStats {
  * `earn` / `spend`), so a year's lines always add up to its funds change.
  */
 /** The kinds of power plant (stats.powerSources). */
-export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar' | 'tidal';
-export const POWER_KINDS: readonly PowerSourceKind[] = ['coal', 'nuclear', 'wind', 'offshore', 'solar', 'tidal'];
+export type PowerSourceKind = 'coal' | 'nuclear' | 'wind' | 'offshore' | 'solar' | 'tidal' | 'fusion';
+export const POWER_KINDS: readonly PowerSourceKind[] = ['coal', 'nuclear', 'wind', 'offshore', 'solar', 'tidal', 'fusion'];
 /** A city's CO2 a year in one game month (history), megatonnes, by source. */
 export interface Co2Month {
   t: number;
@@ -194,7 +198,7 @@ export interface PowerMonth {
 
 /** A city's power right now, as the Energy panel shows it: its stats' power figures, its coal's CO2 a year (Mt) and
  *  the power lines of its last completed budget year (cityHistory, for any city). */
-export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powerImported' | 'powerExported' | 'powerTradeNet' | 'powerSources'> & {
+export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powerImported' | 'powerExported' | 'powerTradeNet' | 'powerSources' | 'he3'> & {
   coalCo2?: number;
   lastYear?: Pick<BudgetYear, 'year' | 'power' | 'powerSold' | 'powerBought'>;
 };
@@ -287,8 +291,9 @@ export interface QueryInfo {
   /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
    *  (0 without power) and what the funding costs a game year */
   research?: { funding: number; perHour: number; costPerYear: number };
-  /** a power plant: what it makes now and at most, in power units (fmtPower); absent from old servers */
-  power?: { now: number; max: number };
+  /** a power plant: what it makes now and at most, in power units (fmtPower); absent from old servers. A fusion plant:
+   *  its city's helium 3 too */
+  power?: { now: number; max: number; he3?: He3Stats };
   /** a zone, while the route check is on (server ROUTE_CHECK): whether its people can get to jobs or customers */
   route?: 'ok' | 'noRoad' | 'noJobs' | 'noHomes';
   /** how that route is made when not by car: on foot (WALK_TRIP_MAX road tiles or less) or by bike (along bike lanes,
@@ -443,7 +448,7 @@ export type ServerMsg =
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
-  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; flights: FlightInfo[]; now: number }
+  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; now: number } // `splashdowns`: capsules floating at sea (splash.ts)
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
   | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */

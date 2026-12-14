@@ -36,7 +36,11 @@ import {
   advanceLife,
   CORE_MODULES,
   MODULES,
-  MOONBASE_MILESTONE,
+  MODULE_IDS,
+  HE3_CITY_MAX_KG,
+  fmtHe3,
+  hasTech,
+  techById,
   TECHS,
   TOOLS,
   applyBuildRules,
@@ -78,6 +82,7 @@ import { spend, refreshMilestoneStats, type Players, type PlayerRecord } from '.
 import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
+import { Splashdowns } from './splash.ts';
 import { log, warn } from './util.ts';
 
 /** How long a crew left without a ride home can wait for rescue. */
@@ -109,9 +114,13 @@ interface LanderRec {
 /** A lander flying home from a base (lunar.ts flightHomeAt), to splash down at sea at landAt. */
 interface HomeRec {
   crew: number;
+  /** helium 3 aboard, kg: all the base had when it left */
+  he3?: number;
   launchAt: number;
   landAt: number;
   n: number;
+  /** where it splashes down (splash.ts), when its city's spaceport was known */
+  splash?: { x: number; y: number };
 }
 interface BaseRec {
   id: string;
@@ -156,7 +165,7 @@ export interface MoonBaseHooks {
   /** this mayor's own base changed (send them 'myMoonBase') */
   changedFor(ownerId: string): void;
   /** news for everyone (except `except`), or for one mayor */
-  toast(t: { playerId: string; except?: string; msg: string; kind: 'info' | 'success' | 'error'; big?: boolean }): void;
+  toast(t: { playerId: string; except?: string; msg: string; kind: 'info' | 'success' | 'error'; big?: boolean; at?: { x: number; y: number } }): void;
   /** science for the world's pool, credited to mayor `ownerId` (a research lab's work, a mission that made it) */
   science(ownerId: string, amount: number): void;
 }
@@ -170,6 +179,8 @@ export class MoonBases {
   /** the other missions (launches.ts): a city's Moon landing opens its base */
   launches: Launches | null = null;
   hooks: MoonBaseHooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
+  /** capsules down at sea (crews home from orbit and from the Moon) */
+  readonly splashes = new Splashdowns();
   /** the Moon's clock runs this far ahead of the real one (devMoon: tests skip hours of life) */
   private skew = 0;
   now(): number {
@@ -207,7 +218,7 @@ export class MoonBases {
     b.missions = b.missions.filter((m) => !m.landed);
     b.missions.forEach((m, i) => (m.n ??= landed + i + 1));
     b.crew ??= 0;
-    b.stocks ??= { ...NO_STOCKS };
+    b.stocks = { ...NO_STOCKS, ...b.stocks };
     b.lifeAt ??= gridFloor(Date.now());
     b.landers ??= b.cx !== null ? [{ pad: null }] : [];
     b.homeward ??= [];
@@ -345,20 +356,29 @@ export class MoonBases {
 
   // ---- launches ----
 
-  /** p's city's spaceport, and whether it has power. */
-  private spaceport(p: PlayerRecord): { powered: boolean } | null {
+  /** p's city's spaceport (its middle tile), and whether it has power. */
+  private spaceport(p: PlayerRecord): { powered: boolean; x: number; y: number } | null {
     const mine = new Set(p.chunks);
     const w = this.earth.world;
-    let found: { powered: boolean } | null = null;
+    let found: { powered: boolean; x: number; y: number } | null = null;
     for (const b of w.buildings.list()) {
       if (b.kind !== 'spaceport' || !mine.has(chunkKey(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK)))) continue;
-      found = { powered: (w.get(b.x + 1, b.y + 1) & PWRBIT) !== 0 };
+      found = { powered: (w.get(b.x + 1, b.y + 1) & PWRBIT) !== 0, x: b.x + 4, y: b.y + 4 };
       if (found.powered) break;
     }
     return found;
   }
 
-  /** Why p can't launch now, or null when they can. */
+  /** p's city's spaceport (tile), for a flight's climb and its crew's splashdown. */
+  padOf(p: PlayerRecord): { x: number; y: number } | null {
+    const sp = this.spaceport(p);
+    return sp && { x: sp.x, y: sp.y };
+  }
+  /** Where a flight from spaceport `pad` splashes down (the open sea nearest it), picked by `seed`. */
+  splashFor(pad: { x: number; y: number }, seed: string): { x: number; y: number } | null {
+    return this.splashes.spot(this.earth.world, pad, seed);
+  }
+
   /** Why p can't launch anything now (launches.ts asks too), or null when they can. */
   cantFly(p: PlayerRecord): string | null {
     if (p.monument) return 'A monument doesn’t launch';
@@ -377,8 +397,8 @@ export class MoonBases {
     if (why) return why;
     const b = this.baseOf(p.id);
     if (this.launches && !this.launches.hasDone(p.id, 'landing')) return 'First fly the Moon landing';
-    // the Moon base research; a base from before it keeps its landers coming (its crew may need them)
-    const tech = b ? null : missionWaitsFor('lander', this.earth.players.science);
+    // the Moon base research, base or not (bases from before it go with the Moon reset)
+    const tech = missionWaitsFor('lander', this.earth.players.science);
     if (tech) return needsResearch(tech);
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
     if (b && this.freePads(b).length === 0 && b.missions.some((m) => m.bare)) return 'With no free pad, only one lander at a time can land beside your base';
@@ -395,6 +415,9 @@ export class MoonBases {
     const bad = checkManifest(manifest, crew, b ? this.hasControl(b) : false);
     if (bad) return bad;
     const man = manifest as Manifest;
+    // a module that waits on research (the helium 3 mine) can't be packed yet
+    const locked = MODULE_IDS.map((id) => (man[id] ? MODULES[id].tech : undefined)).find((t) => t && !hasTech(t, this.earth.players.science));
+    if (locked) return needsResearch(techById(locked)?.name ?? locked);
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
     if (crew > 0) {
@@ -529,15 +552,39 @@ export class MoonBases {
   /** Lander `h`, flying home, splashes down at sea: its crew is home. */
   private splashDown(b: BaseRec, h: HomeRec): void {
     b.homeward = b.homeward.filter((x) => x !== h);
-    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${h.crew} crew`);
-    if (h.crew > 0 && b.ownerId) {
+    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${h.crew} crew${h.he3 ? ` and ${fmtHe3(h.he3)} of helium 3` : ''}`);
+    // its helium 3 into the city's stock on the Earth, as far as there's room
+    const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
+    let he3News = '';
+    if (h.he3 && owner) {
+      const had = owner.he3 ?? 0;
+      const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
+      owner.he3 = had + kept;
+      this.earth.players.dirty = true;
+      he3News =
+        kept >= h.he3 - 1e-9
+          ? ` It brought ${fmtHe3(h.he3)} of helium 3 home.`
+          : ` It brought ${fmtHe3(h.he3)} of helium 3 home, but your city's tanks hold ${fmtHe3(HE3_CITY_MAX_KG)}: ${fmtHe3(h.he3 - kept)} was lost.`;
+    }
+    const at = h.splash;
+    if (at) this.splashes.add({ id: `${b.id}:${h.launchAt}`, ownerId: b.ownerId, cityName: b.cityName, color: b.color, x: at.x, y: at.y, at: h.landAt });
+    if ((h.crew > 0 || he3News) && b.ownerId) {
       this.hooks.toast({
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: `🌊 Splashdown! ${h.crew === 1 ? 'Your astronaut is' : `Your ${h.crew} crew are`} back from the Moon.`,
+        msg: `🌊 Splashdown! ${h.crew === 0 ? 'Your lander is' : h.crew === 1 ? 'Your astronaut is' : `Your ${h.crew} crew are`} back from the Moon.${he3News}`,
+        ...(at ? { at } : {}),
       });
-      this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌊 ${cityOf(b.cityName, b.mayor)}'s Moon crew splashed down safely` });
+    }
+    if (h.crew > 0 && b.ownerId) {
+      this.hooks.toast({
+        playerId: '*',
+        except: b.ownerId,
+        kind: 'info',
+        msg: `🌊 ${cityOf(b.cityName, b.mayor)}'s Moon crew splashed down safely`,
+        ...(at ? { at } : {}),
+      });
     }
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -641,7 +688,20 @@ export class MoonBases {
    *  `where`, else any, leaves the plot). */
   private leave(b: BaseRec, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }): void {
     b.landers = b.landers.filter((x) => x !== l);
-    b.homeward.push({ crew, launchAt: now, landAt: Math.round(now + HOME_MS / Math.max(1e-6, config.missionSpeed)), n: l.n ?? 0 });
+    const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
+    const pad = owner && this.padOf(owner);
+    const splash = (pad && this.splashFor(pad, `${b.id}:${now}`)) ?? undefined;
+    // it takes all the base's helium 3 home (light: it fits beside any crew)
+    const he3 = b.stocks.he3;
+    b.stocks.he3 = 0;
+    b.homeward.push({
+      crew,
+      ...(he3 > 0 ? { he3 } : {}),
+      launchAt: now,
+      landAt: Math.round(now + HOME_MS / Math.max(1e-6, config.missionSpeed)),
+      n: l.n ?? 0,
+      ...(splash ? { splash } : {}),
+    });
     if (l.pad !== null || !this.moon) return;
     const landers = this.placed(b).filter((p) => p.id === 'lander');
     const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
@@ -837,9 +897,9 @@ export class MoonBases {
       playerId: p.id,
       kind: 'success',
       big: true,
-      msg: `🏛 Milestone: ${MOONBASE_MILESTONE.name}! It unlocks the Moon rock museum for your city on the Earth. See 🏛 Milestones.`,
+      msg: '🏛 Your Moon base is complete! You can build a Moon rock museum back on Earth.',
     });
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: `🏛 ${cityOf(p.cityName, p.name)} (${p.name}) built a base on the Moon` });
+    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: `🏛 ${cityOf(p.cityName, p.name)} (${p.name}) built a Moon base` });
     this.hooks.changed();
   }
 
@@ -919,12 +979,14 @@ export class MoonBases {
       ownerId: b.ownerId,
       n: h.n,
       crew: h.crew,
+      ...(h.he3 ? { he3: h.he3 } : {}),
       bare: false,
       home: true,
       launchAt: h.launchAt,
       landAt: h.landAt,
       cx: b.cx,
       cy: b.cy,
+      ...(h.splash ? { splash: h.splash } : {}),
     };
   }
 

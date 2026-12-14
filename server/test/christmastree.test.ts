@@ -43,11 +43,11 @@ function climbToTheTree(month: number): { A: () => TestClient; at: () => { X: nu
     expect(A.stats!.unlocked, '21,000 unlocks the tree').toContain('christmastree');
     expect(A.stats!.unlocked, '... not police').not.toContain('police');
     expect(
-      A.toasts.some((t) => /Milestone: 20,000/.test(t.msg)),
+      A.toasts.some((t) => /🏛 20,000/.test(t.msg)),
       'not announced as a milestone',
     ).toBe(false);
     const notice = A.toasts.find((t) => t.kind === 'success' && /Christmas tree/.test(t.msg));
-    if (month === 12) expect(notice?.msg).toMatch(/It's December: with 20,000 people your city can build a Christmas tree/);
+    if (month === 12) expect(notice?.msg).toMatch(/🎄 It's December! You can put up a Christmas tree. People love living near one./);
     else expect(notice, 'announced when December comes, not before').toBeUndefined();
   });
 

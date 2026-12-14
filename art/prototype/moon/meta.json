@@ -75,5 +75,12 @@
     "h": 2,
     "game": "/assets/buildings/moon_solar.png",
     "idea": "Four rows of tilted panels, like the solar farm on Earth."
+  },
+  "moon_he3mine": {
+    "name": "Helium 3 mine",
+    "w": 3,
+    "h": 3,
+    "game": "/assets/buildings/moon_he3mine.png",
+    "idea": "A field scraped in strips, a bucket-wheel digger, a long kiln glowing in the middle, radiators, a heap of spent dust, yellow-banded gas tanks."
   }
 }

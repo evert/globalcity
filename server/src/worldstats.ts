@@ -179,6 +179,11 @@ export class WorldStatsCounter {
             plants++;
             powerSupply += SOLAR_POWER; // typical: what it makes averaged over day and night
             cleanSupply += SOLAR_POWER;
+          } else if (v & ZONEBIT && (v & LOMASK) === CUSTOMCENTRE && w.buildings.at(x, y)?.kind === 'fusion') {
+            plants++;
+            const mw = this.sim.plantPower(x, y)?.now ?? 0; // only as far as it has helium 3
+            powerSupply += mw;
+            cleanSupply += mw;
           } else if (v & ZONEBIT && (v & LOMASK) === CUSTOMCENTRE && w.buildings.at(x, y)?.kind === 'tidal') {
             plants++;
             powerSupply += TIDAL_POWER; // typical: averaged over a month of tides

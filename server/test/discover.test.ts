@@ -25,7 +25,7 @@ describe('discovering the Moon', () => {
     const nb = b.toasts.length,
       na = a.toasts.length;
     const m = await TestClient.connect('Explorer on the Moon', { world: 'moon', earth: creds() });
-    await m.toastAfter(0, /success: 🌙 Milestone: Discovering the Moon! It unlocks the tidal power plant/);
+    await m.toastAfter(0, /success: 🌙 You discovered the Moon! You can build a tidal power plant now/);
     await b.toastAfter(nb, /discovered the Moon/);
     await waitFor(() => a.stats?.unlocked?.includes('discover_moon'), 'the Earth mayor has it');
     await a.sync();
@@ -78,7 +78,7 @@ describe('discovering a world in the Earth’s sky', () => {
     const na = a.toasts.length,
       nb = b.toasts.length;
     a.sendRaw({ t: 'bodiesSeen', ids: ['mars', 'io'] });
-    await a.toastAfter(na, /success: 🔴 Milestone: Discovering Mars! See 🏛 Milestones/);
+    await a.toastAfter(na, /success: 🔴 You discovered Mars!$/);
     await b.toastAfter(nb, /discovered Mars/);
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     expect(a.hasToast(/Milestone/, na + 1), 'once, and not for a moon of Jupiter').toBe(false);
@@ -119,7 +119,7 @@ describe('the spaceport comes with the Moon, not Mars', () => {
   it('before space missions, the Moon’s news names the tidal plant only', async () => {
     const n = a.toasts.length;
     a.sendRaw({ t: 'bodiesSeen', ids: ['moon'] });
-    await a.toastAfter(n, /Milestone: Discovering the Moon! It unlocks the tidal power plant for your city/);
+    await a.toastAfter(n, /You discovered the Moon! You can build a tidal power plant now/);
     expect(a.toastText(n)).not.toMatch(/spaceport/);
   });
 
@@ -128,7 +128,7 @@ describe('the spaceport comes with the Moon, not Mars', () => {
     await waitFor(() => [...b.log].reverse().find((x) => x.t === 'science' && x.pool >= techById('spaceflight')!.cost), 'researched', 20_000);
     const n = b.toasts.length;
     b.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
-    await b.toastAfter(n, /Milestone: Discovering Mars! See 🏛 Milestones/);
+    await b.toastAfter(n, /You discovered Mars!$/);
     expect(b.toastText(n)).not.toMatch(/unlocks/);
     const site = await ready(b);
     const r = await b.build('spaceport', site.x + 1, site.y + 1);
@@ -141,6 +141,6 @@ describe('the spaceport comes with the Moon, not Mars', () => {
     expect((await a.build('spaceport', site.x + 1, site.y + 1)).ok).toBe(true);
     const n = b.toasts.length;
     b.sendRaw({ t: 'bodiesSeen', ids: ['moon'] });
-    await b.toastAfter(n, /It unlocks the tidal power plant and the spaceport for your city/);
+    await b.toastAfter(n, /You can build a tidal power plant and a spaceport now/);
   });
 });

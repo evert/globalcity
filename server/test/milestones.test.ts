@@ -38,12 +38,12 @@ describe('milestones', () => {
       t.join(' | '),
     ).toBe(true);
     A.sendRaw({ t: 'devPeak', pop: 80000 });
-    await A.toastAfter(0, /Milestone: 75,000 people/, ticks(3));
+    await A.toastAfter(0, /🏛 75,000 people!/, ticks(3));
     await O.toastAfter(0, /reached 75,000 people/, ticks(1));
     await A.sync(); // (a second toast for A would have come with O's)
     expect(A.stats!.unlocked).toContain('cityhall');
     expect(A.stats!.unlocked).not.toContain('seaport');
-    expect(A.hasToast(/Milestone: 75,000 people/), 'milestone message').toBe(true);
+    expect(A.hasToast(/🏛 75,000 people!/), 'milestone message').toBe(true);
     expect(O.hasToast(/🏛 .*\(Mayor-A\) reached 75,000 people$/), 'everyone else hears of it').toBe(true);
     expect(A.hasToast(/🏛 .*\(Mayor-A\) reached/), 'but not the mayor twice').toBe(false);
     t = await build(A, 'cityhall', a.X + 1, a.Y + 1);
