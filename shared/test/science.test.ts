@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   TECHS,
+  FIRST_LANDING_SCIENCE,
   scienceAt,
   SCIENCE_PER_STEP,
   TICK_MS,
@@ -60,7 +61,7 @@ describe('research costs', () => {
   it('gates the satellites and the landers, not the rest of the chain', () => {
     const cost = (id: string) => techById(id)!.cost;
     const open = cost('spaceflight');
-    for (const k of ['probe', 'crewed', 'landing'] as const) expect(missionWaitsFor(k, open), k).toBeNull();
+    for (const k of ['probe', 'crewed'] as const) expect(missionWaitsFor(k, open), k).toBeNull();
     expect(missionWaitsFor('weather', open)).toBe('Weather satellites');
     expect(needsResearch(missionWaitsFor('weather', open)!)).toBe('Needs Weather satellites research');
     expect(missionWaitsFor('weather', cost('weathersat'))).toBeNull();
@@ -70,9 +71,11 @@ describe('research costs', () => {
   });
 
   it('missions add science, more up the chain; a lander buys it no cheaper than a university', () => {
-    const chain = ['probe', 'weather', 'comms', 'crewed', 'landing', 'lander'] as const;
+    const chain = ['probe', 'weather', 'comms', 'crewed', 'lander'] as const;
     const sci = chain.map((k) => MISSIONS[k].science);
     expect(sci).toEqual([...sci].sort((a, b) => a - b));
+    // a city's first lander makes up for the Moon landing mission, gone Dec 14: the one-go chain still adds 60,000
+    expect(chain.reduce((n, k) => n + (k === 'lander' ? FIRST_LANDING_SCIENCE : MISSIONS[k].science), 0)).toBe(60_000);
     // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
     const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
     expect(MISSIONS.lander.price / MISSIONS.lander.science, 'the landers repeat').toBeGreaterThan(perSci);

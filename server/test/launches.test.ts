@@ -1,7 +1,8 @@
 // The missions but the Moon base landers (launches.ts), on their own with loaded dice: the chain each city flies
-// (probe, then the satellites and crewed orbit, then the Moon landing, then its base), several at once (one of each kind), launches
+// (probe, then the satellites and crewed orbit, then its Moon base), several at once (one of each kind), launches
 // that fail on the climb (crew safe, money gone, the mission still to do) and fail less once the city has flown,
-// satellites that stay and meet debris and solar storms, a city's missions going with it, and saving.
+// satellites that stay and meet debris and solar storms, a city's missions going with it, and saving (a save from
+// before the Moon landing was dropped among them).
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,11 +56,10 @@ function fly(l: Launches, p: PlayerRecord, k: FlightKind, at: number): number {
 }
 
 describe('launches', () => {
-  it('fly the chain: a probe first, then crewed orbit, then the Moon landing', () => {
-    const { l, toasts, p } = setup();
+  it('fly the chain: a probe first, then crewed orbit, which opens the Moon base', () => {
+    const { l, toasts, p, science } = setup();
     expect(l.cantLaunch(p, 'crewed')).toMatch(/First fly the probe/);
     expect(l.cantLaunch(p, 'weather')).toMatch(/First fly the probe/);
-    expect(l.cantLaunch(p, 'landing')).toMatch(/First fly the crewed orbit/);
     const funds = p.funds;
     expect(l.launch(p, 'probe', T0)).toBeNull();
     expect(p.funds).toBe(funds - MISSIONS.probe.price);
@@ -81,29 +81,36 @@ describe('launches', () => {
 
     expect(l.launch(p, 'crewed', f.leaveAt!)).toBeNull();
     expect(l.cantLaunch(p, 'crewed'), 'but one of each kind').toMatch(/Your city's crewed orbit is under way/);
-    expect(l.cantLaunch(p, 'landing'), 'the landing waits for the crew to be home').toMatch(/First fly the crewed orbit/);
+    expect(l.hasDone(p.id, 'crewed'), 'the Moon base waits for the crew to be home').toBe(false);
     const c = l.list().find((x) => x.kind === 'crewed')!;
     l.tick(c.arriveAt);
     l.tick(c.leaveAt!);
     l.tick(c.endAt!);
-    const back = c.endAt!;
-    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home/);
+    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. You can now launch landers to build a Moon base/);
     expect(l.hasDone(p.id, 'crewed')).toBe(true);
-    expect(l.cantLaunch(p, 'landing')).toBeNull();
+    expect(MISSIONS.lander.needs).toBe('crewed');
 
-    // the Moon landing flies as a lander does there, and home again (the space view's list)
-    expect(l.launch(p, 'landing', back)).toBeNull();
-    const m = l.list().find((x) => x.kind === 'landing')!;
-    expect(l.moonFlights(back)).toMatchObject([{ kind: 'landing', home: false, launchAt: back, landAt: m.arriveAt, crew: 2 }]);
-    l.tick(m.arriveAt);
-    expect(toasts.join()).toMatch(/walking on the Moon/);
-    expect(l.moonFlights(m.arriveAt), 'on the Moon').toHaveLength(0);
-    l.tick(m.leaveAt!);
-    expect(l.moonFlights(m.leaveAt!)).toMatchObject([{ home: true, launchAt: m.leaveAt, landAt: m.endAt }]);
-    expect(m.endAt! - m.leaveAt!).toBe(pace(MISSIONS.landing.homeMs));
-    l.tick(m.endAt!);
-    expect(l.hasDone(p.id, 'landing')).toBe(true);
-    expect(toasts.join()).toMatch(/launch landers to build a Moon base/);
+    // crewed orbit flies again, for its science each time; what it opened is said only the first time
+    expect(l.cantLaunch(p, 'crewed'), 'again').toBeNull();
+    const before = science.length;
+    const n = toasts.length;
+    fly(l, p, 'crewed', c.endAt!);
+    expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.crewed.science }]);
+    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+15,000 science/);
+    expect(toasts.slice(n).join()).not.toMatch(/launch landers/);
+
+    // a lander's first touchdown is the city's first Moon landing: once (moonbases.ts adds its science)
+    expect(l.landed(p.id)).toBe(true);
+    expect(l.landed(p.id)).toBe(false);
+    expect(l.hasDone(p.id, 'lander')).toBe(true);
+  });
+
+  it('says the Moon base waits for research after crewed orbit, when it does', () => {
+    const { l, p, toasts, players } = setup();
+    players.science = techById('commsat')!.cost;
+    l.devDone(p, ['probe']);
+    fly(l, p, 'crewed', T0);
+    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. Landers to build a Moon base wait for the Moon base research\./);
   });
 
   it('shares the spaceport’s checks, and wants the money', () => {
@@ -233,7 +240,7 @@ describe('launches', () => {
     const funds = p.funds;
     expect(l.launch(p, 'mars', T0 + DAY)).toBeNull();
     expect(p.funds).toBe(funds - MISSIONS.mars.price);
-    expect(MISSIONS.mars.price, 'dearer than the Moon landing').toBeGreaterThan(MISSIONS.landing.price);
+    expect(MISSIONS.mars.price, 'dearer than crewed orbit').toBeGreaterThan(MISSIONS.crewed.price);
     const f = l.list().find((x) => x.kind === 'mars')!;
     expect(f.arriveAt - f.launchAt).toBe(pace(MISSIONS.mars.flightMs));
     expect(f.leaveAt, 'one way').toBeNull();
@@ -269,6 +276,51 @@ describe('launches', () => {
     again.l.cityEnded(again.p);
     expect(again.l.list()).toHaveLength(0);
     expect(again.l.hasDone(p.id, 'probe')).toBe(false);
+  });
+
+  it('loads a save from before the Moon landing was dropped: its flights go, its done counts as the first touchdown', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'launches-')), 'launches.json');
+    const flight = (id: string, ownerId: string, kind: string) => ({
+      id,
+      ownerId,
+      kind,
+      launchAt: T0,
+      arriveAt: T0 + DAY,
+      leaveAt: T0 + 2 * DAY,
+      endAt: T0 + 3 * DAY,
+    });
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        flights: [
+          flight('f1', 'p1', 'landing'),
+          flight('f2', 'p2', 'landing'),
+          { ...flight('f3', 'p2', 'weather'), leaveAt: null, endAt: null, arrived: true },
+        ],
+        // p1 flew it and is flying it again (a test server's devSpace), p2 is on the way; p3 flew it long ago
+        done: { p1: ['probe', 'crewed', 'landing'], p2: ['probe', 'crewed'], p3: ['probe', 'crewed', 'landing', 'weather'] },
+        madeIt: { p1: 3, p2: 2 },
+        rolledAt: T0,
+        stormAt: T0 + 100 * DAY,
+      }),
+    );
+    const { l, p, toasts, science } = setup(file);
+    expect(
+      l.list().map((f) => f.kind),
+      'the landings dropped',
+    ).toEqual(['weather']);
+    expect(l.doneBy('p1').sort()).toEqual(['crewed', 'lander', 'probe']);
+    expect(l.doneBy('p2').sort()).toEqual(['crewed', 'probe']);
+    expect(l.doneBy('p3').sort()).toEqual(['crewed', 'lander', 'probe', 'weather']);
+    // the city that flew it has had its first landing's science; the one on the way gets it from its first lander
+    expect(l.landed('p1')).toBe(false);
+    expect(l.landed('p2')).toBe(true);
+    // the dropped flights do nothing on the clock, and a save afterwards has none of the old kind
+    for (let d = 1; d <= 4; d++) l.tick(T0 + d * DAY);
+    expect(toasts.join()).not.toMatch(/Moon walkers|walking on the Moon/);
+    expect(science).toEqual([]);
+    l.devDone(p, ['probe']);
+    expect(fs.readFileSync(file, 'utf8')).not.toMatch(/landing/);
   });
 
   it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {

@@ -1,5 +1,5 @@
 // The spaceports' missions but for the Moon base landers (shared/src/missions.ts, docs/rockets.md): the probe, the
-// weather and communications satellites, the Mars probe, crewed orbit and the Moon landing. One unlocks the next for its city. Each
+// weather and communications satellites, the Mars probe and crewed orbit. One unlocks the next for its city. Each
 // flies at the real pace (scaled on a sped-up server), and may fail on its climb (failChance, rolled at launch and kept
 // from everyone till it happens). The probe beeps a few days and re-enters; crew come home and splash down; the
 // satellites stay and work, till a space hazard destroys one: debris strikes in Earth orbit, rolled once a real day for
@@ -9,21 +9,19 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
-  CHUNK,
   DEBRIS_PER_DAY,
   FAIL_AFTER_MS,
   MISSIONS,
   STORM_EVERY_DAYS,
   failChance,
   isFlightKind,
-  lonLatToTile,
+  isMissionKind,
   missionLower,
   missionWaitsFor,
   needsResearch,
   scienceNews,
   type FlightInfo,
   type FlightKind,
-  type MissionInfo,
   type MissionKind,
   type SatelliteKind,
 } from '@globalcity/shared';
@@ -37,8 +35,6 @@ import { log, warn } from './util.ts';
 const DAY = 86_400_000;
 /** Days of debris rolls made up after the server was down (beyond that, the time is let go). */
 const CATCH_UP_DAYS = 30;
-/** Where the Moon landings land (the Sea of Tranquility): their plot, for the space view's lander card. */
-const TRANQUILITY = lonLatToTile(23.47, 0.67);
 
 interface FlightRec {
   id: string;
@@ -59,7 +55,7 @@ interface FlightRec {
 }
 interface SaveFile {
   flights: FlightRec[];
-  /** each mayor's missions done (a satellite: one that reached its orbit, ever) */
+  /** each mayor's missions done (a satellite: one that reached its orbit, ever; the landers: one landed) */
   done: Record<string, MissionKind[]>;
   /** each mayor's launches that made it (failChance) */
   madeIt: Record<string, number>;
@@ -104,8 +100,11 @@ export class Launches {
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<SaveFile>;
+        // (the Moon landing is gone, Dec 14: its flights go, and a mayor who flew it has had the first touchdown's
+        // science, as one whose lander has landed)
         this.flights = (f.flights ?? []).filter((x) => isFlightKind(x.kind));
-        for (const [id, ks] of Object.entries(f.done ?? {})) this.done.set(id, new Set(ks));
+        for (const [id, ks] of Object.entries(f.done ?? {}))
+          this.done.set(id, new Set(ks.map((k) => ((k as string) === 'landing' ? 'lander' : k)).filter(isMissionKind)));
         for (const [id, n] of Object.entries(f.madeIt ?? {})) this.madeIt.set(id, n);
         this.rolledAt = f.rolledAt ?? 0;
         this.stormAt = f.stormAt ?? 0;
@@ -129,7 +128,7 @@ export class Launches {
     return this.site?.now() ?? Date.now();
   }
 
-  /** Has mayor `id` done mission `kind` (a satellite: ever had one reach its orbit)? */
+  /** Has mayor `id` done mission `kind` (a satellite: ever had one reach its orbit; the landers: one landed)? */
   hasDone(id: string, kind: MissionKind): boolean {
     return !!this.done.get(id)?.has(kind);
   }
@@ -167,7 +166,7 @@ export class Launches {
     if (tech) return needsResearch(tech);
     if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return `Your city already has a ${missionLower(kind)}`;
-    } else if (this.hasDone(p.id, kind)) return 'Your city has done this one';
+    } else if (this.hasDone(p.id, kind) && !m.repeatable) return 'Your city has done this one';
     if (this.flying(p.id, kind)) return `Your city's ${missionLower(kind)} is under way`;
     if (p.funds < m.price) return `This launch costs $${m.price.toLocaleString('en-US')}`;
     return null;
@@ -181,7 +180,8 @@ export class Launches {
     spend(p, 'construction', m.price);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
-    const arriveAt = now + pace(m.flightMs);
+    // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
+    const arriveAt = now + Math.max(pace(m.flightMs), config.liftoffMs);
     const leaveAt = m.stayMs === null ? null : arriveAt + pace(m.stayMs);
     const f: FlightRec = {
       id: crypto.randomUUID(),
@@ -247,9 +247,6 @@ export class Launches {
         } else if (f.kind === 'crewed') {
           own(`👩‍🚀 Your astronauts are in orbit!`, 'success', false);
           all(`👩‍🚀 ${this.cityOf(f.ownerId)}'s astronauts are in orbit`);
-        } else if (f.kind === 'landing') {
-          own(`👣 Touchdown! Your astronauts are walking on the Moon.`);
-          all(`👣 ${this.cityOf(f.ownerId)}'s astronauts landed on the Moon`);
         }
       }
       if (f.arrived && !f.left && f.leaveAt !== null && now >= f.leaveAt) {
@@ -260,11 +257,11 @@ export class Launches {
           own('📻 Your probe re-entered the atmosphere and burned up, as planned.', 'info', false);
           continue;
         }
-        if (f.kind === 'landing') own('👣 Your astronauts lifted off the Moon for home.', 'info', false);
       }
       if (f.left && f.endAt !== null && now >= f.endAt) {
         this.drop(f);
         changed = true;
+        const first = !this.hasDone(f.ownerId, f.kind);
         const sci = this.succeeded(f.ownerId, f.kind);
         const at = f.splash;
         if (at) {
@@ -279,13 +276,9 @@ export class Launches {
             msg,
             ...(at ? { at } : {}),
           });
-        if (f.kind === 'crewed') {
-          toast(`🌊 Splashdown! Your astronauts are home. The Moon landing is unlocked at your spaceport.${sci}`, true);
-          toast(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`, false);
-        } else {
-          toast(`🌊 Splashdown! Your Moon walkers are home. You can now launch landers to build a Moon base.${sci}`, true);
-          toast(`🌊 ${this.cityOf(f.ownerId)}'s Moon walkers are home`, false);
-        }
+        // (what the first crew opens, said once)
+        toast(`🌊 Splashdown! Your astronauts are home.${first ? ` ${this.afterCrewed()}` : ''}${sci}`, true);
+        toast(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`, false);
         this.hooks.changedFor(f.ownerId);
       }
     }
@@ -306,13 +299,29 @@ export class Launches {
     return `${open.join(' and ')} ${open.length > 1 ? 'are' : 'is'} unlocked at your spaceport. ${cap(wait.join(' and '))} ${wait.length > 1 ? 'wait' : 'waits'} for research.`;
   }
 
-  /** Mayor `id`'s mission `kind` made it: done, and the first time, its science into the world's research, credited
-   *  to them (a satellite that replaces one lost adds none). Returns the news of it for their toast (" +6,000 ..."). */
+  /** What crewed orbit opens, for its news: the Moon base landers, or that they wait for research. */
+  private afterCrewed(): string {
+    const tech = this.waitsFor('lander');
+    return tech ? `Landers to build a Moon base wait for the ${tech} research.` : 'You can now launch landers to build a Moon base from your spaceport.';
+  }
+
+  /** Mayor `id`'s lander touched down on the Moon (moonbases.ts): true the first time, their city's first Moon
+   *  landing, which adds FIRST_LANDING_SCIENCE (missions.ts). */
+  landed(id: string): boolean {
+    if (this.hasDone(id, 'lander')) return false;
+    this.markDone(id, 'lander');
+    this.save();
+    return true;
+  }
+
+  /** Mayor `id`'s mission `kind` made it: done, and the first time (a repeatable one's, every time), its science into
+   *  the world's research, credited to them (a satellite that replaces one lost adds none). Returns the news of it for
+   *  their toast (" +6,000 ..."). */
   private succeeded(id: string, kind: MissionKind): string {
     const first = !this.hasDone(id, kind);
     this.markDone(id, kind);
     const n = MISSIONS[kind].science;
-    if (!first || n <= 0) return '';
+    if ((!first && !MISSIONS[kind].repeatable) || n <= 0) return '';
     this.hooks.science(id, n);
     return ` ${scienceNews(n)}.`;
   }
@@ -402,21 +411,6 @@ export class Launches {
         ...(f.splash ? { splash: f.splash } : {}),
       };
     });
-  }
-
-  /** The Moon landings on their way there or home, as the space view draws landers (lunar.ts MissionInfo). */
-  moonFlights(now = this.now()): (MissionInfo & { kind: MissionKind })[] {
-    const out: (MissionInfo & { kind: MissionKind })[] = [];
-    for (const f of this.flights) {
-      if (f.kind !== 'landing' || f.fails) continue;
-      const o = this.players.players.get(f.ownerId);
-      const base = { kind: f.kind, cityName: o?.cityName ?? '', mayor: o?.name ?? '', ownerId: f.ownerId, n: 0, crew: MISSIONS.landing.crew, bare: false };
-      const at = { cx: Math.floor(TRANQUILITY.x / CHUNK), cy: Math.floor(TRANQUILITY.y / CHUNK) };
-      if (now < f.arriveAt) out.push({ ...base, ...at, home: false, launchAt: f.launchAt, landAt: f.arriveAt });
-      else if (f.leaveAt !== null && f.endAt !== null && now >= f.leaveAt && now < f.endAt)
-        out.push({ ...base, ...at, home: true, launchAt: f.leaveAt, landAt: f.endAt, ...(f.splash ? { splash: f.splash } : {}) });
-    }
-    return out;
   }
 
   /** devSpace: p has flown these missions (tests, and a test server's cities). */

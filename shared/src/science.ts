@@ -97,7 +97,7 @@ export const TECHS: readonly TechDef[] = (() => {
       tools: [],
       icon: 'spaceport',
       unlocks: 'Landers that build a base on the Moon',
-      news: 'Cities that have landed on the Moon can now send landers to build a base there.',
+      news: 'Cities that have flown a crewed orbit can now send landers to build a base there.',
       hiddenUntil: 'spaceflight',
     },
     {

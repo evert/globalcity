@@ -46,11 +46,11 @@ export const CHUTES: Pixels = {
   palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, h: SHIELD, b: WINDOW },
 };
 
-/** The capsule at sea: upright in the water as it floats (its heat shield down, its cone up), lit from the left, with
- *  its docking ring and a window, in a ring of foam. */
+/** The capsule at sea: upright in the water as it floats (its heat shield down, hidden, its cone up), in the greys
+ *  of the Micropolis ship, lit from the left, the water lapping white round its base and its shade on the water. */
 export const AT_SEA: Pixels = {
-  rows: ['...kkk...', '..kwwgk..', '..kdddk..', '.kwbwggk.', '.kwwwgdk.', 'kwwwwwgdk', '~kkkkkkk~', '.~~~~~~~.'],
-  palette: { k: OUT, w: WHITE, g: GREY, d: DARK, b: PANEL, '~': '#9ad0ff' },
+  rows: ['...kkk...', '..khhgk..', '..kdddk..', '.khwwggk.', '.khwwgdk.', 'khwwwwgdk', '.fffffffs', '..llllss.'],
+  palette: { k: '#000000', h: '#ffffff', w: '#bfbfbf', g: '#7f7f7f', d: '#3f3f3f', f: '#ffffff', l: '#9999ff', s: '#4c4cc0' },
 };
 
 /** The probe: a ball with four aerials, as Sputnik. */

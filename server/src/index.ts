@@ -118,7 +118,7 @@ for (const g of games.slice(1)) {
 }
 /** The Moon bases (moonbases.ts): kept with the Earth's save, built in the Moon's world. */
 let moonBases: MoonBases | null = null;
-/** The other missions (launches.ts): probe, satellites, crewed orbit, the Moon landing. */
+/** The other missions (launches.ts): probe, satellites, the Mars probe, crewed orbit. */
 let launches: Launches | null = null;
 function startMoonBases(): void {
   const moon = games.find((g) => g.id === 'moon');
