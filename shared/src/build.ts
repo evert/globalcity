@@ -59,6 +59,7 @@ import {
   SMOKEBASE,
   FOOTBALLGAME2,
   NUKESWIRL1,
+  NUCLEARBASE,
   NUKESWIRL4,
   ROAD_TABLE,
   RAIL_TABLE,
@@ -198,6 +199,12 @@ export const isBuildingTile = (v: number): boolean => {
     (t >= SMOKEBASE + 32 && t <= FOOTBALLGAME2 + 7) ||
     (t >= NUKESWIRL1 && t <= NUKESWIRL4)
   );
+};
+
+/** A tile of a nuclear plant (its 4x4 footprint, the swirl included): fire-proof (sim.ts ignite). */
+export const isNuclearTile = (v: number): boolean => {
+  const t = v & LOMASK;
+  return (t >= NUCLEARBASE && t <= NUCLEARBASE + 15) || (t >= NUKESWIRL1 && t <= NUKESWIRL4);
 };
 
 /**
@@ -438,11 +445,25 @@ export function applyBuildRules(
   const mod = moduleOfKind(tool.custom ?? '');
   if (opts.moonBase) {
     if (mod) return placeCustom(world, p, tool.custom!, 0, x0, y0);
-    if (toolId !== 'bulldozer') return fail('Only the base’s modules can be built on the Moon', 'info');
+    const v = world.get(x, y);
+    if (toolId === 'wire') {
+      // power cable: modules it touches share power (the base's grids: moonbases.ts)
+      if (wireLike(v)) return fail('There’s already a power line here', 'info');
+      if (world.buildings.at(x, y) || !isDirt(v)) return fail('Power lines go on open ground', 'info');
+      world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
+      fixZone(world, x, y);
+      return { ok: true, cost: 0 };
+    }
+    if (toolId !== 'bulldozer') return fail('Only base modules and power lines can be built on the Moon', 'info');
+    if (wireLike(v) && !world.buildings.at(x, y)) {
+      world.set(x, y, DIRT);
+      fixZone(world, x, y);
+      return { ok: true, cost: 0 };
+    }
     const b = world.buildings.at(x, y);
     const bm = b ? moduleOfKind(b.kind) : null;
-    if (!b || !bm) return fail('Nothing to take up', 'info');
-    if (bm === 'lander') return fail('The lander stays where it came down', 'info');
+    if (!b || !bm) return fail('Nothing to remove here', 'info');
+    if (bm === 'lander') return fail('The lander can’t be moved', 'info');
     clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
     return { ok: true, cost: 0 };
   }
@@ -485,7 +506,9 @@ export function applyBuildRules(
   const found = discoveryFor(toolId);
   if (found && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(found.id))
-      return fail(`The ${tool.name.toLowerCase()} unlocks when you go to ${found.world === 'moon' ? 'the Moon' : 'Mars'} from the Earth's sky`);
+      return fail(
+        `The ${tool.name.toLowerCase()} unlocks when you discover ${found.world === 'moon' ? 'the Moon' : 'Mars'}: double-click it in the Earth's sky`,
+      );
     if (found.pop !== undefined && (p.peakPop ?? Infinity) < found.pop)
       return fail(`The ${tool.name.toLowerCase()} also needs ${found.pop.toLocaleString('en-US')} people`);
     if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail('Your city already has a spaceport (one per city)');

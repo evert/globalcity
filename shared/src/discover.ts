@@ -1,7 +1,8 @@
-// Discovery milestones: going to another world from the Earth's sky (globe.ts: its card, then a second click) for the
-// first time. Hidden: the Milestones panel only shows one once it's reached, but it counts towards the city's
-// milestones (SPECIAL_MILESTONES) from the start, and the rest of the world hears when someone reaches it. The page
-// of the other world says hello with the Earth mayor's identity, and the Earth's server credits it (server/src/net.ts).
+// Discovery milestones: finding another world in the Earth's sky (globe.ts: flying to it, a double-click) or going to
+// its page for the first time. Hidden: the Milestones panel only shows one once it's reached, but it counts towards the city's
+// milestones (SPECIAL_MILESTONES) from the start, and the rest of the world hears when someone reaches it. The Earth's
+// server credits it (server/src/net.ts): told the bodies found, or by the other world's page saying hello with the Earth
+// mayor's identity.
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
 

@@ -168,7 +168,8 @@ void main() {
     // space shows through, with a thin glow of its air just outside the edge
     float tm = -b / a;
     float m = length(os + tm * ds);
-    float g = exp(-(m - 1.0) * 28.0) * 0.55 * uAir;
+    // (from inside that glow, as low in orbit, only looking down towards the edge: overhead, space is black)
+    float g = exp(-(m - 1.0) * 28.0) * 0.55 * uAir * smoothstep(-0.06, 0.06, tm * sqrt(a));
     body = vec4(vec3(0.35, 0.6, 1.0) * g, g);
   }
   vec4 outc;

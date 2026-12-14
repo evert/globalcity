@@ -17,7 +17,8 @@ import {
   isTree,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
-import { addShortcuts, onControl, type Shortcut } from './keys.ts';
+import { onControl, type Shortcut } from './keys.ts';
+import { sessionShortcuts, sessionSignal } from './session.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 
@@ -115,23 +116,33 @@ export class Input {
 
   private attach(): void {
     const c = this.renderer.canvas;
+    // (the canvas and the window outlive the world on show: these go with it, session.ts)
+    const signal = sessionSignal();
     c.style.touchAction = 'none';
-    c.addEventListener('pointerdown', this.onPointerDown);
-    c.addEventListener('pointermove', this.onPointerMove);
-    c.addEventListener('pointerup', this.onPointerUp);
-    c.addEventListener('pointercancel', this.onPointerUp);
+    c.addEventListener('pointerdown', this.onPointerDown, { signal });
+    c.addEventListener('pointermove', this.onPointerMove, { signal });
+    c.addEventListener('pointerup', this.onPointerUp, { signal });
+    c.addEventListener('pointercancel', this.onPointerUp, { signal });
     // Mouse leaving the canvas clears the hover cursor; a finger lifting also fires pointerleave,
     // but on touch the cursor is the aimed footprint and must stay until confirmed or cancelled.
-    c.addEventListener('pointerleave', (e) => {
-      if (e.pointerType !== 'touch' && this.pointers.size === 0) this.renderer.setHover(null);
-    });
-    c.addEventListener('wheel', this.onWheel, { passive: false });
-    c.addEventListener('dblclick', this.onDblClick);
-    c.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', () => {
-      this.spaceHeld = false;
-    });
+    c.addEventListener(
+      'pointerleave',
+      (e) => {
+        if (e.pointerType !== 'touch' && this.pointers.size === 0) this.renderer.setHover(null);
+      },
+      { signal },
+    );
+    c.addEventListener('wheel', this.onWheel, { passive: false, signal });
+    c.addEventListener('dblclick', this.onDblClick, { signal });
+    c.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    window.addEventListener('keyup', this.onKeyUp, { signal });
+    window.addEventListener(
+      'blur',
+      () => {
+        this.spaceHeld = false;
+      },
+      { signal },
+    );
   }
 
   private tileAt(cssX: number, cssY: number): { x: number; y: number } {
@@ -617,7 +628,7 @@ export class Input {
   private addShortcuts(): void {
     const step = 64;
     const pan = (keys: string[], dx: number, dy: number): Shortcut[] => keys.map((key) => ({ key, run: () => this.renderer.panBy(dx, dy) }));
-    addShortcuts(
+    sessionShortcuts(
       {
         key: ' ',
         // (a focused button takes its Space itself)

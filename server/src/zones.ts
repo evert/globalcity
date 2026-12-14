@@ -30,7 +30,7 @@ import {
 import type { World } from './world.ts';
 
 // zone geometry the build rules use too lives in shared/src/build.ts
-export { isBuildingTile, findZoneCenter, clearFootprint } from '@globalcity/shared';
+export { isBuildingTile, isNuclearTile, findZoneCenter, clearFootprint } from '@globalcity/shared';
 
 export type ZoneKind = 'res' | 'com' | 'ind' | 'coal' | 'nuclear' | 'wind' | 'offshore' | 'other';
 

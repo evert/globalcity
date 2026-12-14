@@ -6,19 +6,27 @@
 // the modules are placed by hand inside the base's plot (the Moon's game in outpost mode: no simulation). Placing
 // the core base wins the city the Moon base milestone, which unlocks the Moon rock museum on the Earth.
 //
-// The flight takes the real time: Apollo 11's timeline, launch to landing in 102 h 45 m, the three-day coast
-// worked out here (flightAt) from the Earth's and the Moon's gravity on a lander leaving parking orbit.
+// The flight follows Apollo 11's timeline as far as lunar orbit, then circles the Moon twice (Apollo 11 waited about
+// 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
+// and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster.
+import type { LifeStocks, Resource } from './lunarlife.ts';
 
-/** Tonnes the heaviest ready-made lander carries (missions.ts PRESETS: a rocket of one's own can take more)... */
+/** What a launch costs. */
+export const LAUNCH_COST = 3_000_000;
+/** Tonnes a lander carries (its crew, up to LANDER_SEATS, come on top). Launches are limited by their cost and the
+ *  base's free landing pads: each pad holds one lander (docs/moon-survival.md). */
 export const PAYLOAD_PER_LAUNCH = 30;
-/** ... and a base can ever get, over all its launches. */
-export const BASE_PAYLOAD_MAX = 90;
-/** Launches a base gets (the first and the resupplies). */
-export const MAX_LAUNCHES = 3;
+/** Crew a lander seats, coming and going (a parked lander is the base's lifeboat). */
+export const LANDER_SEATS = 4;
+/** A lander with no free pad to land on comes down on the bare ground beside its base, and this many of those crash
+ *  (the first lander, which brings the base, lands bare but safely). */
+export const BARE_CRASH_ODDS = 0.25;
+/** Crew a habitat houses. */
+export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
 export const MOON_TECH = 'spaceflight';
 
-export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'dish' | 'garage' | 'pad' | 'solar';
+export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'fuelcell' | 'dish' | 'garage' | 'pad' | 'solar';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -31,21 +39,117 @@ export interface ModuleDef {
   unique: boolean;
   /** can be packed on a lander (the lander itself comes with the first launch) */
   packable: boolean;
+  /** power it draws while it runs, kW (lunarlife.ts; solar arrays make it instead); for one that takes more than one
+   *  worker, per worker */
+  kw: number;
+  /** the most crew that can work there (0: it runs without; 1: it needs one; more: each one adds output) */
+  workers: number;
+  /** whether it keeps running at night unless switched (a new module's night setting) */
+  nightOn: boolean;
   blurb: string;
 }
+const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
+/** A module's draw with `workers` at work there, kW. */
+export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
 export const MODULES: Record<ModuleId, ModuleDef> = {
-  lander: { id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: true, packable: false, blurb: 'The lander that brought the first load' },
-  habitat: { id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, blurb: 'Where the crew lives' },
-  control: { id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, blurb: 'The link to Earth' },
-  lab: { id: 'lab', name: 'Research lab', w: 3, h: 3, tonnes: 8, unique: false, packable: true, blurb: 'Samples, a telescope, a robot arm' },
-  hydroponics: { id: 'hydroponics', name: 'Hydroponics bay', w: 4, h: 2, tonnes: 6, unique: false, packable: true, blurb: 'Food, grown without soil' },
-  icemine: { id: 'icemine', name: 'Ice mine', w: 3, h: 3, tonnes: 7, unique: false, packable: true, blurb: 'Water and oxygen from regolith ice' },
-  dish: { id: 'dish', name: 'Radio dish', w: 3, h: 3, tonnes: 5, unique: false, packable: true, blurb: 'Radio astronomy and calls home' },
-  garage: { id: 'garage', name: 'Rover garage', w: 3, h: 2, tonnes: 4, unique: false, packable: true, blurb: 'Where the rovers park' },
-  pad: { id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Where resupply ships land' },
-  solar: { id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Power by lunar day' },
+  lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: 'Seats 4 crew for the trip home' }),
+  habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Houses 10 crew' }),
+  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, kw: 2, workers: 1, blurb: 'The link to Earth' }),
+  lab: mod({
+    id: 'lab',
+    name: 'Research lab',
+    w: 3,
+    h: 3,
+    tonnes: 8,
+    unique: false,
+    packable: true,
+    kw: 3,
+    workers: 3,
+    nightOn: false,
+    blurb: 'Does research for the whole world',
+  }),
+  hydroponics: mod({
+    id: 'hydroponics',
+    name: 'Hydroponics bay',
+    w: 4,
+    h: 2,
+    tonnes: 6,
+    unique: false,
+    packable: true,
+    kw: 6,
+    workers: 3,
+    blurb: 'Grows food. Each worker feeds 4 crew',
+  }),
+  icemine: mod({
+    id: 'icemine',
+    name: 'Ice mine',
+    w: 3,
+    h: 3,
+    tonnes: 7,
+    unique: false,
+    packable: true,
+    kw: 5,
+    workers: 3,
+    nightOn: false,
+    blurb: 'Digs ice out of the ground for water',
+  }),
+  fuelcell: mod({
+    id: 'fuelcell',
+    name: 'Fuel cell plant',
+    w: 3,
+    h: 2,
+    tonnes: 5,
+    unique: false,
+    packable: true,
+    workers: 1,
+    blurb: 'Stores spare daytime power as hydrogen, for the night',
+  }),
+  dish: mod({
+    id: 'dish',
+    name: 'Radio dish',
+    w: 3,
+    h: 3,
+    tonnes: 5,
+    unique: false,
+    packable: true,
+    kw: 1,
+    nightOn: false,
+    blurb: 'A radio telescope',
+  }),
+  garage: mod({
+    id: 'garage',
+    name: 'Rover garage',
+    w: 3,
+    h: 2,
+    tonnes: 4,
+    unique: false,
+    packable: true,
+    kw: 1,
+    nightOn: false,
+    blurb: 'Where the rovers park',
+  }),
+  pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
+  solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
+
+/** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
+export type SupplyId = 'water' | 'oxygen' | 'food' | 'charge';
+export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number }> = {
+  water: { id: 'water', name: 'Water', tonnes: 1 },
+  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 1 },
+  food: { id: 'food', name: 'Food', tonnes: 1 },
+  // the fuel cell plant's reactants, made on the Earth: hydrogen and the oxygen to burn it (lunarlife.ts supplyKg)
+  charge: { id: 'charge', name: 'Fuel cell charge', tonnes: 1 },
+};
+export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
+export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
+/** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
+export const CABLE = { id: 'cable', name: 'Power line', tonnesPerTile: 0.05, maxTiles: 600 } as const;
+/** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable. */
+export type CargoId = ModuleId | SupplyId | 'cable';
+export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
+const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTile : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -65,13 +169,13 @@ export const MOONBASE_MILESTONE = {
   benefits: ['Unlocks the Moon rock museum: lots within 12 tiles gain land value', 'Commercial demand boost (tourism)', 'One per city', 'Needs power'],
 } as const;
 
-/** How many of each module, packed on a lander or waiting on the Moon. */
-export type Manifest = Partial<Record<ModuleId, number>>;
-export const manifestTonnes = (m: Manifest): number => Math.round(MODULE_IDS.reduce((t, id) => t + (m[id] ?? 0) * MODULES[id].tonnes, 0) * 100) / 100;
-export const manifestCount = (m: Manifest): number => MODULE_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
+/** How many of each module (and tonnes of each supply), packed on a lander or waiting on the Moon. */
+export type Manifest = Partial<Record<CargoId, number>>;
+export const manifestTonnes = (m: Manifest): number => Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), 0) * 100) / 100;
+export const manifestCount = (m: Manifest): number => CARGO_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
-  for (const id of MODULE_IDS) {
+  for (const id of CARGO_IDS) {
     const n = (out[id] ?? 0) + sign * (b[id] ?? 0);
     if (n > 0) out[id] = n;
     else delete out[id];
@@ -79,40 +183,55 @@ export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   return out;
 }
 
-/** Why manifest `m` can't fly after the manifests already `sent` to the base, or null when it can. */
-export function checkManifest(m: unknown, sent: readonly Manifest[]): string | null {
+/** Why manifest `m` with `crew` aboard can't fly to a base that has (or has on its way) a control centre already
+ *  (`hasControl`), or null when it can. */
+export function checkManifest(m: unknown, crew: number, hasControl: boolean): string | null {
   if (!m || typeof m !== 'object') return 'Pack something first';
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (!isModuleId(k) || !MODULES[k].packable) return `${k} can't be packed`;
-    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 99) return 'Bad count';
+    if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return 'Bad count';
   }
+  if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
   const man = m as Manifest;
-  if (manifestCount(man) === 0) return 'Pack something first';
+  if (manifestCount(man) === 0 && crew === 0) return 'Pack something first';
   const tonnes = manifestTonnes(man);
-  const before = sent.reduce((t, s) => t + manifestTonnes(s), 0);
-  if (before + tonnes > BASE_PAYLOAD_MAX) return `The base can only get ${Math.max(0, BASE_PAYLOAD_MAX - before)} t more`;
+  if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy. A lander carries ${PAYLOAD_PER_LAUNCH} t, this is ${tonnes} t`;
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
-    if (man[id]! > 1 || sent.some((s) => (s[id] ?? 0) > 0)) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
+    if (man[id]! > 1 || hasControl) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
   }
   return null;
 }
 
+/** What a base's first lander must carry besides checkManifest's rules: the crew that runs the base. Returns why
+ *  not, or null. */
+export function checkFirstLander(_m: Manifest, crew: number): string | null {
+  return crew < 1 ? 'The first lander needs a crew' : null;
+}
+
 // ---- the flight ----
 const H = 3_600_000;
-/** Apollo 11's timeline, hours after launch: trans-lunar injection, lunar orbit insertion, powered descent, touchdown. */
-export const FLIGHT_H = { tli: 2.73, loi: 75.83, descent: 102.53, land: 102.75 } as const;
+/** The timeline, hours after launch: trans-lunar injection and lunar orbit insertion as Apollo 11's, then two orbits
+ *  of the Moon (LUNAR_ORBIT_H each; Apollo 11 waited 26.7 h) before the powered descent (Apollo 11's 13 minutes) to
+ *  touchdown. */
+export const FLIGHT_H = { tli: 2.73, loi: 75.83, descent: 79.83, land: 80.05 } as const;
 /** Launch to touchdown, at the real pace. */
 export const FLIGHT_MS = FLIGHT_H.land * H;
+/** Launches fly this many times faster than Apollo 11 (the server's default; MISSION_SPEED can change it). */
+export const MISSION_SPEED = 10;
 
-export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed';
+/** Where a flight is: out to the Moon, or (flightHomeAt) home from it; 'landed' ends both. */
+export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry';
 export const PHASE_NAMES: Record<FlightPhase, string> = {
   'earth-orbit': 'In Earth orbit',
   coast: 'Coasting to the Moon',
   'lunar-orbit': 'In lunar orbit',
   descent: 'Descending',
   landed: 'Landed',
+  ascent: 'Lifting off the Moon',
+  'coast-home': 'Coasting home',
+  entry: 'Re-entering the atmosphere',
 };
 
 const GM_EARTH = 398600.4,
@@ -209,6 +328,9 @@ const ASCENT_H = 0.2,
   V_TLI = COAST[0][1],
   V_LOI = Math.abs(coastAt(FLIGHT_H.loi)[1]),
   V_LUNAR = (2 * Math.PI * LUNAR_ORBIT_KM) / (LUNAR_ORBIT_H * 3600);
+/** The burns' lengths (flight hours): the climb to orbit, and the others (trans-lunar injection ends at FLIGHT_H.tli,
+ *  lunar orbit insertion starts at FLIGHT_H.loi). */
+export const FLIGHT_BURN_H = { ascent: ASCENT_H, burn: BURN_H } as const;
 /** km flown in `h` hours from speed v0 to v1 at a steady change over `of` hours (`h` held to 0..`of`). */
 const ramp = (v0: number, v1: number, h: number, of: number): number => {
   const t = Math.max(0, Math.min(h, of)) * 3600;
@@ -239,16 +361,6 @@ function burnSpeed(h: number): number | null {
 }
 /** The Moon's mean motion round the Earth, radians per ms (a sidereal month). */
 export const MOON_RAD_PER_MS = (2 * Math.PI) / (27.321661 * 86_400_000);
-/** A point on the transfer ellipse `r` km from the Earth (on the way out). */
-function onTransfer(r: number): { x: number; y: number } {
-  const a = -NU_END + Math.acos(Math.max(-1, Math.min(1, (TLI_P / r - 1) / TLI_E)));
-  return { x: r * Math.cos(a), y: r * Math.sin(a) };
-}
-/** Where the coast ends (lunar orbit insertion), and from there the angle round the Moon its orbit starts at. */
-const COAST_END = onTransfer(GOAL),
-  ORBIT_START = Math.atan2(COAST_END.y, COAST_END.x - MOON_KM),
-  COAST_END_KM = Math.hypot(COAST_END.y, COAST_END.x - MOON_KM);
-
 /** km flown along the coast by hour `h`: the table's speeds, changing steadily over each step. */
 const COAST_KM: readonly number[] = (() => {
   const out = [0];
@@ -261,25 +373,52 @@ function coastKm(h: number): number {
   if (i >= COAST.length - 1) return COAST_KM[i] + Math.abs(COAST[i][1]) * (f - i) * 600; // (the table's last step, to the burn)
   return COAST_KM[i] + ramp(Math.abs(COAST[i][1]), Math.abs(COAST[i + 1][1]), (f - i) / 6, 1 / 6);
 }
-/** The ellipse from its perigee to the coast's end: [km along it, true anomaly], for going a distance along it. */
-const ARC: readonly (readonly [number, number])[] = (() => {
-  const nuEnd = Math.acos(Math.max(-1, Math.min(1, (TLI_P / GOAL - 1) / TLI_E))),
-    n = 4000,
-    out: [number, number][] = [[0, 0]];
-  const at = (nu: number): [number, number] => {
-    const r = TLI_P / (1 + TLI_E * Math.cos(nu));
-    return [r * Math.cos(nu), r * Math.sin(nu)];
+/** The coast leaves the ellipse this far from the Moon (km), its pull taking over, and swings round it, turning this
+ *  far (radians) to meet lunar orbit side on: so it bends into the orbit rather than meeting it head on. */
+const SWING_KM = 40_000,
+  SWING_TURN = 0.6;
+/** The coast from the perigee to lunar orbit insertion: [km along it, x, y] (the plane of the flight), for going a
+ *  distance along it: the ellipse, then the swing round the Moon (a curve that starts the ellipse's way and ends on
+ *  the orbit, going its way round). Also where round the Moon the orbit starts. */
+const { ARC, ORBIT_START } = (() => {
+  const out: [number, number, number][] = [];
+  const push = (x: number, y: number): void => {
+    const last = out[out.length - 1];
+    out.push([last ? last[0] + Math.hypot(x - last[1], y - last[2]) : 0, x, y]);
   };
-  let [px, py] = at(0);
-  for (let i = 1; i <= n; i++) {
+  const nuEnd = Math.acos(Math.max(-1, Math.min(1, (TLI_P / GOAL - 1) / TLI_E))),
+    n = 4000;
+  for (let i = 0; i <= n; i++) {
     const nu = (nuEnd * i) / n,
-      [x, y] = at(nu);
-    out.push([out[i - 1][0] + Math.hypot(x - px, y - py), nu]);
-    [px, py] = [x, y];
+      r = TLI_P / (1 + TLI_E * Math.cos(nu)),
+      x = r * Math.cos(nu - NU_END),
+      y = r * Math.sin(nu - NU_END);
+    if (out.length > 1 && Math.hypot(x - MOON_KM, y) < SWING_KM) break;
+    push(x, y);
   }
-  return out;
+  // the swing: from where the ellipse is left, going its way, to the orbit, going round it (anticlockwise)
+  const [, x0, y0] = out[out.length - 1],
+    [, xp, yp] = out[out.length - 2];
+  const way = Math.atan2(y0 - yp, x0 - xp),
+    at = way + SWING_TURN - Math.PI / 2;
+  const x1 = MOON_KM + LUNAR_ORBIT_KM * Math.cos(at),
+    y1 = LUNAR_ORBIT_KM * Math.sin(at),
+    L = Math.hypot(x1 - x0, y1 - y0);
+  const t0 = [Math.cos(way), Math.sin(way)],
+    t1 = [-Math.sin(at), Math.cos(at)];
+  const m = 400;
+  for (let i = 1; i <= m; i++) {
+    const s = i / m,
+      a = 2 * s ** 3 - 3 * s ** 2 + 1,
+      b = s ** 3 - 2 * s ** 2 + s,
+      c = -2 * s ** 3 + 3 * s ** 2,
+      d = s ** 3 - s ** 2;
+    push(a * x0 + b * L * t0[0] + c * x1 + d * L * t1[0], a * y0 + b * L * t0[1] + c * y1 + d * L * t1[1]);
+  }
+  return { ARC: out as readonly (readonly [number, number, number])[], ORBIT_START: at };
 })();
-/** The point `km` along the ellipse from its perigee. */
+const ARC_KM = ARC[ARC.length - 1][0];
+/** The point `km` along the coast from the perigee. */
 function onArc(km: number): { x: number; y: number } {
   let lo = 0,
     hi = ARC.length - 1;
@@ -288,10 +427,8 @@ function onArc(km: number): { x: number; y: number } {
     if (ARC[mid][0] <= km) lo = mid;
     else hi = mid;
   }
-  const t = Math.max(0, Math.min(1, (km - ARC[lo][0]) / Math.max(1e-9, ARC[hi][0] - ARC[lo][0]))),
-    nu = ARC[lo][1] + (ARC[hi][1] - ARC[lo][1]) * t,
-    r = TLI_P / (1 + TLI_E * Math.cos(nu));
-  return { x: r * Math.cos(nu - NU_END), y: r * Math.sin(nu - NU_END) };
+  const t = Math.max(0, Math.min(1, (km - ARC[lo][0]) / Math.max(1e-9, ARC[hi][0] - ARC[lo][0])));
+  return { x: ARC[lo][1] + (ARC[hi][1] - ARC[lo][1]) * t, y: ARC[lo][2] + (ARC[hi][2] - ARC[lo][2]) * t };
 }
 
 /**
@@ -308,15 +445,13 @@ export function flightPoint(h: number, moonAngle = 0): { x: number; y: number } 
   }
   if (h < FLIGHT_H.loi) {
     // along the ellipse at the coast's speeds: fast past the perigee, slower and slower, then the Moon's pull
-    return onArc((coastKm(h) / coastKm(FLIGHT_H.loi)) * ARC[ARC.length - 1][0]);
+    return onArc((coastKm(h) / coastKm(FLIGHT_H.loi)) * ARC_KM);
   }
-  // (the insertion burn brings it down from where the coast ends to the orbit's height)
+  // (the coast ends at the orbit's height; the insertion burn slows it there)
   const r =
-    h < FLIGHT_H.loi + BURN_H
-      ? COAST_END_KM + (LUNAR_ORBIT_KM - COAST_END_KM) * Math.max(0, (h - FLIGHT_H.loi) / BURN_H)
-      : h < FLIGHT_H.descent
-        ? LUNAR_ORBIT_KM
-        : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
+    h < FLIGHT_H.descent
+      ? LUNAR_ORBIT_KM
+      : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
   const a = ORBIT_START + moonKm(h) / LUNAR_ORBIT_KM;
   return { x: MOON_KM * Math.cos(moonAngle) + r * Math.cos(a), y: MOON_KM * Math.sin(moonAngle) + r * Math.sin(a) };
 }
@@ -324,11 +459,11 @@ export function flightPoint(h: number, moonAngle = 0): { x: number; y: number } 
 /** The transfer from the parking orbit to the Moon, as `n` + 1 points (km, the plane of the flight), for a dashed line. */
 export function transferPath(n = 96): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
-  for (let i = 0; i <= n; i++) {
-    // closer together near the Earth, where it bends most
-    const t = i / n;
-    out.push(onTransfer(PARK_KM + (GOAL - PARK_KM) * t * t));
-  }
+  // closer together near the Earth and round the Moon, where it bends most
+  const swing = ARC_KM - SWING_KM * 1.1,
+    near = Math.round(n / 3);
+  for (let i = 0; i < n - near; i++) out.push(onArc(swing * (i / (n - near)) ** 2));
+  for (let i = 0; i <= near; i++) out.push(onArc(swing + (ARC_KM - swing) * (1 - (1 - i / near) ** 2)));
   return out;
 }
 export const PARKING_ORBIT_KM = PARK_KM;
@@ -345,14 +480,53 @@ function heldInOrbit(h: number): number {
   if (h < FLIGHT_H.descent) return h;
   return h - (Math.floor((h - FLIGHT_H.descent) / LUNAR_ORBIT_H) + 1) * LUNAR_ORBIT_H;
 }
-type Flight = Pick<MissionInfo, 'launchAt' | 'landAt'> & { cx?: number | null };
-/** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit). */
+type Flight = Pick<MissionInfo, 'launchAt' | 'landAt'> & { cx?: number | null; home?: boolean };
+/** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit; one flying home:
+ *  hours since its liftoff from the Moon). */
 export const missionHours = (m: Flight, now: number): number => {
-  const h = (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * FLIGHT_MS) / H;
-  return m.cx === null ? heldInOrbit(h) : h;
+  const h = (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * (m.home ? HOME_MS : FLIGHT_MS)) / H;
+  return m.cx === null && !m.home ? heldInOrbit(h) : h;
 };
 /** When (ms epoch, this mission's own clock) it reaches flight hour `h`. */
-export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>, h: number): number => m.launchAt + ((h * H) / FLIGHT_MS) * (m.landAt - m.launchAt);
+export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'> & { home?: boolean }, h: number): number =>
+  m.launchAt + ((h * H) / (m.home ? HOME_MS : FLIGHT_MS)) * (m.landAt - m.launchAt);
+
+// ---- the flight home ----
+// A lander leaving its base flies the flight out backwards, as a trajectory can be flown: off the Moon (the descent
+// run back), two orbits, then the long coast home to where the flight out left its parking orbit; there it plunges
+// straight into the atmosphere (Apollo 11's entry took about 15 minutes) and splashes down at sea.
+/** The plunge from the coast's end to the sea, hours. */
+export const ENTRY_H = 0.25;
+/** Liftoff from the Moon to splashdown, hours at the real pace. */
+export const HOME_H = FLIGHT_H.land - FLIGHT_H.tli + ENTRY_H;
+export const HOME_MS = HOME_H * H;
+/** The hour of the flight out that a flight home is at `r` hours after its liftoff (from the coast's end on, held
+ *  there: the entry). */
+export const homeOutHour = (r: number): number => Math.max(FLIGHT_H.tli, FLIGHT_H.land - r);
+/** Where a lander flying home is `ms` after liftoff from the Moon, at the real pace. */
+export function flightHomeAt(ms: number): FlightState {
+  const r = Math.max(0, ms) / H,
+    coastEnd = FLIGHT_H.land - FLIGHT_H.tli;
+  if (r >= HOME_H) return { phase: 'landed', km: EARTH_KM, kmS: 0, progress: 0 };
+  if (r >= coastEnd) {
+    const f = (r - coastEnd) / ENTRY_H;
+    return { phase: 'entry', km: R0 + (EARTH_KM - R0) * f, kmS: V_TLI * (1 - f) * (1 - f), progress: 0 };
+  }
+  const out = flightAt(homeOutHour(r) * H);
+  const phase: FlightPhase =
+    out.phase === 'coast' ? 'coast-home' : out.phase === 'lunar-orbit' ? 'lunar-orbit' : out.phase === 'earth-orbit' ? 'entry' : 'ascent';
+  return { ...out, phase };
+}
+/** Where a lander flying home is `r` hours after liftoff, in the plane of the flight out (flightPoint: the caller
+ *  mirrors it, so the Moon still goes round its way), with the Moon at `moonAngle` in that plane. */
+export function homePoint(r: number, moonAngle = 0): { x: number; y: number } {
+  const coastEnd = FLIGHT_H.land - FLIGHT_H.tli;
+  if (r < coastEnd) return flightPoint(homeOutHour(r), moonAngle);
+  const p = flightPoint(FLIGHT_H.tli, moonAngle),
+    from = Math.hypot(p.x, p.y),
+    k = (from + (EARTH_KM - from) * Math.min(1, (r - coastEnd) / ENTRY_H)) / from;
+  return { x: p.x * k, y: p.y * k };
+}
 
 /** When a mission reaches the Moon (lunar orbit insertion): from then on its mayor can pick the plot it lands on. */
 export const arrivesAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>): number => missionTimeAt(m, FLIGHT_H.loi);
@@ -365,9 +539,15 @@ export interface MissionInfo {
   cityName: string;
   mayor: string;
   ownerId: string | null;
-  /** 1 for the first launch, 2 and 3 resupplies */
+  /** 1 for the first launch, then counting */
   n: number;
-  /** ms epoch; landAt - launchAt is FLIGHT_MS, or less on a sped-up test server */
+  /** crew aboard */
+  crew: number;
+  /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
+  bare: boolean;
+  /** flying home from the base (cx, cy) with `crew` aboard, to splash down at sea at landAt (flightHomeAt) */
+  home: boolean;
+  /** ms epoch; landAt - launchAt is FLIGHT_MS / MISSION_SPEED (the server's) */
   launchAt: number;
   landAt: number;
   /** the base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
@@ -375,7 +555,7 @@ export interface MissionInfo {
   cy: number | null;
 }
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
-export const missionFlight = (m: Flight, now: number): FlightState => flightAt(missionHours(m, now) * H);
+export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);
 
 /** A base as everyone sees it (on the Moon's page: its plot and what has landed). */
 export interface MoonBaseInfo {
@@ -391,13 +571,61 @@ export interface MoonBaseInfo {
   launches: number;
   /** a milestone reached */
   complete: boolean;
+  /** crew living there now (0: standby) */
+  crew: number;
+  /** its crew is waiting for rescue: what ran out, and when they're lost (ms epoch) */
+  stranded: { resource: Resource; until: number } | null;
+  /** crew it has lost, all told (a memorial stands there) */
+  lost: number;
+}
+/** A placed module as its base's panel shows it. */
+export interface MoonModuleInfo {
+  id: ModuleId;
+  /** its top-left tile */
+  x: number;
+  y: number;
+  on: boolean;
+  night: boolean;
+  /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
+   *  no power at all where it stands (nothing that makes power is linked to it: lay a cable) */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
+  /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
+  lander?: 'parked' | 'coming';
+  /** crew working there */
+  workers: number;
+}
+/** Life on a mayor's base (lunarlife.ts), for its panel. */
+export interface MoonLife {
+  crew: number;
+  /** crew there with no work */
+  idle: number;
+  /** crew, there or on their way, not yet given work (work can be given ahead) */
+  free: number;
+  /** crew the habitats house */
+  room: number;
+  /** landers parked there (each a lifeboat of LANDER_SEATS) */
+  landers: number;
+  pads: number;
+  /** pads with no lander on them or on its way */
+  padsFree: number;
+  stocks: LifeStocks;
+  caps: LifeStocks;
+  sunUp: boolean;
+  sunChange: { sunUp: boolean; at: number };
+  /** as it's set up now, the first thing to run out within a lunar day, and when */
+  runsOut: { resource: Resource; at: number } | null;
+  /** kW */
+  power: { load: number; solar: number; fuelCell: number; split: number; waste: number };
+  modules: MoonModuleInfo[];
 }
 /** A mayor's own base, with what's waiting to be placed (sent to its owner). */
 export interface MyMoonBase extends MoonBaseInfo {
   /** landed, not yet placed */
   stock: Manifest;
-  /** everything sent so far, landed or not */
-  sent: Manifest[];
-  /** a ship on its way: when it lands */
-  inFlight: MissionInfo | null;
+  /** landers on their way */
+  inFlight: MissionInfo[];
+  /** landers flying home from it */
+  homeward: MissionInfo[];
+  /** life there, once its first lander has landed */
+  life: MoonLife | null;
 }

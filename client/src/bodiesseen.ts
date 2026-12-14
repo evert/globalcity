@@ -39,9 +39,10 @@ export function see(id: BodyId): boolean {
   return true;
 }
 
-/** How to tell the server (main.ts). */
+/** How to tell the server (main.ts: each world's connection; in step again once its welcome says what it has). */
 export function setSeenSender(f: (ids: string[]) => void): void {
   send = f;
+  synced = false;
 }
 
 /** The welcome's list (absent from old servers and on other worlds' pages: nothing to keep in step with). */

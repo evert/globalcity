@@ -53,10 +53,12 @@ import {
   ROUNDABOUT_REACH,
   windShare,
 } from '@globalcity/shared';
-import type { ClaimInfo, Flight, ToolId, Voyage } from '@globalcity/shared';
+import type { ClaimInfo, Flight, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
+import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
-import { ON_EARTH, mapBase } from './pageworld.ts';
+import { ON_EARTH, ON_MOON, mapBase } from './pageworld.ts';
+import { onSessionEnd, sessionInterval } from './session.ts';
 import { drawTile, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -239,6 +241,35 @@ export interface DrawnPresence {
  *  input.ts LINE_TOOLS, the drags that lock to one axis.) */
 const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire']);
 
+/** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
+ *  square, in the game's own palette. */
+const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed', { fill: string; glyph: string; bits: string[] }> = {
+  // switched off: pause bars on slate
+  off: {
+    fill: '#5a6478',
+    glyph: '#eef1f6',
+    bits: ['.........', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '..##.##..', '.........'],
+  },
+  // off for the lunar night (its night setting): a crescent on night blue
+  night: {
+    fill: '#2b3d73',
+    glyph: '#dfe7ff',
+    bits: ['...###...', '.####....', '.###.....', '###......', '###......', '###......', '.###.....', '.####....', '...###...'],
+  },
+  // no crew free to run it: a person, head and shoulders, on amber
+  unstaffed: {
+    fill: '#d99a2b',
+    glyph: '#21170a',
+    bits: ['...###...', '..#####..', '..#####..', '...###...', '.........', '.#######.', '#########', '#########', '#########'],
+  },
+  // shut down for power: the bolt, yellow on red
+  shed: {
+    fill: '#b8322c',
+    glyph: '#ffd84a',
+    bits: ['.....###.', '....###..', '...###...', '..######.', '.######..', '...###...', '..###....', '.###.....', '.##......'],
+  },
+};
+
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.03 };
@@ -307,8 +338,9 @@ export class Renderer extends Emitter<RendererEvents> {
   private lightsLayer: HTMLCanvasElement | null = null;
   /** real-time day and night (the actual sun over the actual Earth) */
   readonly night = new NightLayer();
-  /** real weather: clouds over the map, overcast and rain or snow zoomed in (weather.ts) */
-  readonly weather = new WeatherLayer();
+  /** real weather: clouds over the map, overcast and rain or snow zoomed in (weather.ts); the Earth's (main.ts keeps
+   *  one for the page, and the globe shares it), elsewhere one that never starts */
+  readonly weather: WeatherLayer;
   /** lit windows for the zoomed-in view at night (derived from the tile art once the sheet loads) */
   private nightLights: NightLights | null = null;
   /** the zoomed-out map drawn ahead of time (see renderOverview); x, y: its offset from the world's top-left */
@@ -332,10 +364,11 @@ export class Renderer extends Emitter<RendererEvents> {
     public minimap: Minimap,
     readonly map: TileMap,
     readonly state: AppState,
-    opts: { animated?: boolean } = {},
+    opts: { animated?: boolean; weather?: WeatherLayer } = {},
   ) {
     super();
     this.animated = opts.animated ?? true;
+    this.weather = opts.weather ?? new WeatherLayer();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;
@@ -383,10 +416,10 @@ export class Renderer extends Emitter<RendererEvents> {
       this.nightLights = null;
     }
     this.customs.onChange = () => this.invalidate();
-    onReducedMotionChange(() => this.invalidate());
+    onSessionEnd(onReducedMotionChange(() => this.invalidate()));
     // day and night move with the real sun: check once a minute and redraw when the shade changed
     if (this.animated)
-      setInterval(() => {
+      sessionInterval(() => {
         if (this.night.update()) this.invalidate();
       }, NIGHT_REFRESH_MS);
     if (this.animated) {
@@ -410,6 +443,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.invalidate();
     });
     state.on('stats', () => this.invalidate());
+    if (ON_MOON) state.on('moon', () => this.invalidate()); // (my base's modules: what they're doing, landers on pads)
     state.on('tool', () => this.invalidate());
     state.on('me', () => {
       this.chunkCanvases.clear();
@@ -718,9 +752,16 @@ export class Renderer extends Emitter<RendererEvents> {
     this.invalidate();
   }
 
+  /** the page moved to another world (main.ts): this one draws no more */
+  private disposed = false;
+  dispose(): void {
+    this.disposed = true;
+    this.fly = null;
+  }
+
   // ---------- frame scheduling ----------
   invalidate(): void {
-    if (this.scheduled) return;
+    if (this.scheduled || this.disposed) return;
     this.scheduled = true;
     if (this.animated)
       requestAnimationFrame(() => {
@@ -886,6 +927,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   // ---------- rendering ----------
   render(now = performance.now()): void {
+    if (this.disposed) return;
     const t0 = perfNow();
     this.frame++;
     this.lastRenderAt = now;
@@ -1228,6 +1270,8 @@ export class Renderer extends Emitter<RendererEvents> {
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
+      const life = ON_MOON ? (this.state.myMoonBase?.life ?? null) : null;
+      const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const img = this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
@@ -1252,6 +1296,8 @@ export class Renderer extends Emitter<RendererEvents> {
           if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, Date.now(), false);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
+        const mod = mods?.get(`${b.x},${b.y}`);
+        if (mod) this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1959,6 +2005,83 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (this.presence.animating(now)) this.invalidateMoving();
   }
+
+  /** A module of my Moon base, over its image: a lander parked on a pad (one on its way: its shadow). One that isn't
+   *  running is drawn greyed and dark, its own pixels only, with a status chip on its middle: pixel art on
+   *  the tiles' own pixel grid, so it scales with the map (MODULE_CHIPS). A base in standby, with no crew, is all
+   *  greyed and has no chips: the corner box says why. */
+  private drawModuleState(
+    g: CanvasRenderingContext2D,
+    m: MoonModuleInfo,
+    img: HTMLImageElement | null,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    life: MoonLife,
+  ): void {
+    const w = x1 - x0,
+      h = y1 - y0;
+    if (m.id === 'pad' && m.lander) {
+      const lander = this.customs.ready('moon_lander');
+      if (lander) {
+        g.globalAlpha = m.lander === 'coming' ? 0.4 : 1;
+        g.drawImage(lander, x0 + w / 4, y0 + h / 4, w / 2, h / 2);
+        g.globalAlpha = 1;
+      }
+      return;
+    }
+    const def = MODULES[m.id];
+    if (m.state === 'running' || !(def.kw || def.workers)) return;
+    if (img) g.drawImage(this.dimmedImage(`moon_${m.id}`, img), x0, y0, w, h);
+    if (m.state === 'dark') {
+      // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile
+      const t = this.tilePx() * this.dpr;
+      drawTile(g, this.sheet, LIGHTNINGBOLT, Math.round((x0 + x1 - t) / 2), Math.round((y0 + y1 - t) / 2), t, t);
+      return;
+    }
+    if (life.crew === 0) return;
+    const chip = m.state === 'off' ? (m.on && !life.sunUp ? MODULE_CHIPS.night : MODULE_CHIPS.off) : MODULE_CHIPS[m.state];
+    // one chip pixel per art pixel (a tile is 16 of them), never under 1 screen pixel
+    const u = Math.max(1, Math.round((this.tilePx() * this.dpr) / 16));
+    // on the building's middle, where the game puts the unpowered bolt
+    const n = 11,
+      cx = Math.round(x0 + w / 2 - (n * u) / 2),
+      cy = Math.round(y0 + h / 2 - (n * u) / 2);
+    g.fillStyle = '#0b0f17'; // the outline
+    g.fillRect(cx, cy + u, n * u, (n - 2) * u);
+    g.fillRect(cx + u, cy, (n - 2) * u, n * u);
+    g.fillStyle = chip.fill;
+    g.fillRect(cx + u, cy + u, (n - 2) * u, (n - 2) * u);
+    g.fillStyle = chip.glyph;
+    chip.bits.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(cx + (i + 1) * u, cy + (j + 1) * u, u, u);
+    });
+  }
+  /** A module's image greyed and darkened, its transparent pixels kept (cached by kind). */
+  private dimmedImage(kind: string, img: HTMLImageElement): CanvasImageSource {
+    let c = this.dimmedImages.get(kind);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const cg = c.getContext('2d', { willReadFrequently: true })!;
+      cg.drawImage(img, 0, 0);
+      const data = cg.getImageData(0, 0, c.width, c.height);
+      const px = data.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+        // mostly grey, a touch of its colour, at half the light, with the night's blue in the shadows
+        px[i] = lum * 0.42 + px[i] * 0.08 + 6;
+        px[i + 1] = lum * 0.42 + px[i + 1] * 0.08 + 8;
+        px[i + 2] = lum * 0.46 + px[i + 2] * 0.08 + 16;
+      }
+      cg.putImageData(data, 0, 0);
+      this.dimmedImages.set(kind, c);
+    }
+    return c;
+  }
+  private readonly dimmedImages = new Map<string, HTMLCanvasElement>();
 
   // ---------- chunk canvases ----------
   private shouldBolt(v: number, own: boolean): boolean {

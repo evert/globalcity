@@ -174,11 +174,17 @@ export class AppState extends Emitter<StateEvents> {
   moonReached(): boolean {
     const b = this.myMoonBase;
     if (!b) return false;
-    return b.cx !== null || (!!b.inFlight && awaitingSite(b.inFlight, Date.now() + this.serverOffset));
+    return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
+  }
+  /** My city has a base standing on the Moon (on the Moon's page: my base; on the Earth's: the public list). */
+  hasMoonBase(): boolean {
+    if (this.myMoonBase) return this.myMoonBase.cx !== null;
+    const id = this.me?.id;
+    return !!id && this.moonBases.some((b) => b.ownerId === id && b.cx !== null);
   }
   /** My lander is in lunar orbit, waiting for me to pick its plot. */
   moonLanderWaiting(): boolean {
-    const m = this.myMoonBase?.inFlight;
+    const m = this.myMoonBase?.inFlight[0];
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
   setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], satellites: SatelliteInfo[], now: number): void {

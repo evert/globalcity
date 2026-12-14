@@ -252,7 +252,7 @@ import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
 import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats } from './players.ts';
 import { ShippingPlanner } from './shipping.ts';
-import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, clearFootprint } from './zones.ts';
+import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, isNuclearTile, clearFootprint } from './zones.ts';
 import { waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
 import { chance, randInt, log } from './util.ts';
 import { cityRates, type History } from './history.ts';
@@ -594,6 +594,7 @@ export class Sim {
       ignite: (x, y) => this.ignite(x, y),
       wildfire: (id, until) => this.wildfireUntil.set(id, until),
       isFrozen: (id) => this.frozen.has(id),
+      poweredUniversity: (id) => this.uniCities.has(id),
       weatherAt: (x, y) => this.weather?.at(x, y, this.world.W, this.world.H) ?? null,
       ...(this.history ? { log: this.history } : {}),
     });
@@ -1879,21 +1880,18 @@ export class Sim {
   /**
    * Set tile (x,y) on fire if it is burnable. A tile of a multi-tile building takes the whole
    * building with it (Micropolis fireZone): the footprint turns to rubble, the hit tile burns.
-   * Returns false for water, dirt, rubble, fire and anything else without BURNBIT.
+   * Returns false for water, dirt, rubble, fire, a nuclear plant (fire-proof: a fire never melts it down, only an
+   * earthquake or a tornado, or bad luck, disasters.ts) and anything else without BURNBIT.
    */
   ignite(x: number, y: number): boolean {
     if (!inWorld(x, y, this.world.W, this.world.H)) return false;
     const w = this.world;
     const v = w.get(x, y);
-    if ((v & BURNBIT) === 0 || isFireTile(v)) return false;
+    if ((v & BURNBIT) === 0 || isFireTile(v) || isNuclearTile(v)) return false;
     const i = y * this.world.W + x;
-    let meltdown: { cx: number; cy: number } | null = null;
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
-      if (z) {
-        if ((w.get(z.cx, z.cy) & LOMASK) === NUCLEAR) meltdown = z; // a burning nuclear plant melts down (below)
-        clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
-      }
+      if (z) clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
     } else if (isTree(v)) {
       this.fireToBurnt.add(i);
     } else if (isParkTile(v)) {
@@ -1902,10 +1900,6 @@ export class Sim {
     w.set(x, y, fireTile());
     this.freshFires.add(i);
     this.fireChunks.add(this.world.ci(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
-    if (meltdown) {
-      const owner = this.players.ownerOf(Math.floor(meltdown.cx / CHUNK), Math.floor(meltdown.cy / CHUNK));
-      if (owner) this.disasters.meltdown(owner, meltdown.cx, meltdown.cy);
-    }
     return true;
   }
 
@@ -1924,7 +1918,7 @@ export class Sim {
     const other: number[] = [];
     this.forEachChunkTile(p, (i) => {
       const v = tiles[i];
-      if ((v & BURNBIT) === 0 || isFireTile(v)) return;
+      if ((v & BURNBIT) === 0 || isFireTile(v) || isNuclearTile(v)) return;
       if (isBuildingTile(v) || isHouse(v)) preferred.push(i);
       else other.push(i);
     });
@@ -1955,7 +1949,7 @@ export class Sim {
     const trySpread = (x: number, y: number, p: number): void => {
       if (!inWorld(x, y, this.world.W, this.world.H)) return;
       const v = tiles[y * this.world.W + x];
-      if ((v & BURNBIT) === 0 || isFireTile(v) || !chance(p)) return;
+      if ((v & BURNBIT) === 0 || isFireTile(v) || isNuclearTile(v) || !chance(p)) return;
       const owner = this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
       if (!owner) return; // no wildfires on unclaimed land
       if (this.frozen.has(owner.id)) return; // nor into a frozen city (its mayor is away)

@@ -128,6 +128,10 @@ function startMoonBases(): void {
     changed: () => nets().forEach((n) => n.moonBasesChanged()),
     changedFor: (id) => nets().forEach((n) => n.moonBaseChangedFor(id)),
     toast: (t) => nets().forEach((n) => n.moonToast(t)),
+    science: (id, amount) => {
+      const p = earth.players.players.get(id);
+      if (p) earth.sim.creditScience(p, amount);
+    },
   };
   satellites = new Satellites(path.join(saveDir, 'satellites.json'), earth.players);
   satellites.hooks = moonBases.hooks;

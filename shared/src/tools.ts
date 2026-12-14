@@ -63,6 +63,7 @@ export type ToolId =
   | 'moon_lab'
   | 'moon_hydroponics'
   | 'moon_icemine'
+  | 'moon_fuelcell'
   | 'moon_dish'
   | 'moon_garage'
   | 'moon_pad'
@@ -379,7 +380,14 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     pop: 200_000,
     max: 1,
     centres: [],
-    benefits: ['Lots within 12 tiles gain land value', 'Industrial demand boost (research jobs)', 'Reduces need for police', 'One per city', 'Needs power'],
+    benefits: [
+      'Lots within 12 tiles gain land value',
+      'Industrial demand boost (research jobs)',
+      'Reduces need for police',
+      'Nuclear plants melt down half as often',
+      'One per city',
+      'Needs power',
+    ],
   },
   stadium: {
     name: 'Stadium',

@@ -84,6 +84,7 @@ export interface TestConfig {
   disasterEveryMs: number;
   researchSpeed: number;
   missionSpeed: number;
+  bareCrashOdds: number;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -116,6 +117,13 @@ async function devCall(msg: object): Promise<{ ok: boolean; error?: string } & R
   } finally {
     ws.close();
   }
+}
+
+/** The Moon's clock jumps `hours` ahead (devMoon): Moon base life, and landers' times; with `fill`, every base's
+ *  stocks are filled to what it can hold first. */
+export async function moonSkip(hours: number, fill = false): Promise<void> {
+  const r = await devCall({ t: 'devMoon', hours, fill });
+  if (!r.ok) throw new Error('devMoon: no Moon bases on this server');
 }
 
 /**

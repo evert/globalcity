@@ -8,7 +8,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base. Any other time these messages are silently dropped like any
 // unknown message.
 
 import { settings } from './settings.ts';
@@ -17,13 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
-  isMissionKind,
-  MAX_DESIGN_NAME,
-  MAX_STAGES,
-  MISSIONS,
-  type RocketDesign,
   isWorldId,
   type WorldId,
+  WORLD_IDS,
   SCIENCE_TOP,
   researchedTechs,
   isMilestoneTool,
@@ -485,7 +481,7 @@ export class Net {
     }
     const name = DISASTERS[kind as Disaster].name;
     let ok = false;
-    // a meltdown: a nuclear plant of the city catches fire (in a random city: one with a plant)
+    // a meltdown: a nuclear plant of the city fails (in a random city: one with a plant)
     const strike = (c: PlayerRecord): boolean =>
       kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now());
     if (target) ok = strike(target);
@@ -789,7 +785,20 @@ export class Net {
       this.sendRaw(client, { t: 'devWeather', ok: true, weather: this.weather.override });
       return true;
     }
+    if (m.t === 'devMoon') {
+      // {t:'devMoon', hours, fill?}: the Moon's clock jumps ahead (Moon base life tests), with fill every base's
+      // stocks filled to what it holds first; answered {t:'devMoon', ok}
+      if (this.moonBases && m.fill === true) this.moonBases.devFill();
+      if (this.moonBases && isNum(m.hours) && m.hours > 0 && m.hours <= 24 * 400) this.moonBases.devSkip(m.hours * 3_600_000);
+      this.sendRaw(client, { t: 'devMoon', ok: !!this.moonBases });
+      return true;
+    }
     if (!client.player) return false; // the others only after 'hello'
+    if (m.t === 'devMoonCargo') {
+      // {t:'devMoonCargo', cargo: {pad: 1}}: put cargo on this player's Moon base, unplaced; answered {t:'devMoonCargo', ok}
+      this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
+      return true;
+    }
     if (m.t === 'devIgnite') {
       if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H)) {
         const lit = this.sim.ignite(m.x, m.y);
@@ -953,7 +962,6 @@ export class Net {
         break;
       case 'moonBase':
       case 'launch':
-      case 'saveRocket':
         if (this.moonBases) this.onMoonMessage(client, p, msg);
         break;
       case 'bodiesSeen': {
@@ -961,6 +969,8 @@ export class Net {
         const seen = (p.bodiesSeen ??= []);
         for (const id of msg.ids) if (Object.hasOwn(BODY, id) && !seen.includes(id)) seen.push(id);
         this.players.dirty = true;
+        // a world found in the Earth's sky (flown to: a double-click) is discovered, as by going there
+        if (this.worldId === 'earth') this.discovered(client, p, seen);
         break;
       }
       case 'leaderboard':
@@ -1151,6 +1161,22 @@ export class Net {
     }
   }
 
+  /** p found these bodies from the Earth: those that are worlds with a discovery (discover.ts) and new to p are
+   *  discovered, told to client (and the world). */
+  private discovered(client: Client, p: PlayerRecord, ids: readonly string[]): void {
+    for (const id of ids) {
+      const found = (WORLD_IDS as readonly string[]).includes(id) ? this.sim.discover(p, id as WorldId) : null;
+      if (!found) continue;
+      this.toast(
+        client,
+        `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`,
+        'success',
+      );
+      this.deliverToast(milestoneNews(p, found.announce));
+      this.sendStatsIfChanged(client);
+    }
+  }
+
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
     if (client.player || client.visitor) return;
     // a hello to another world: that world's Net takes the socket over from here
@@ -1158,15 +1184,7 @@ export class Net {
     if (game) {
       // the Earth mayor who came from the Earth's sky: a discovery (discover.ts), told on the page they're on now
       const earthling = msg.earth ? this.players.verify(msg.earth.id, msg.earth.token) : null;
-      const found = earthling ? this.sim.discover(earthling, msg.world!) : null;
-      if (found) {
-        this.toast(
-          client,
-          `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`,
-          'success',
-        );
-        this.deliverToast(milestoneNews(earthling!, found.announce));
-      }
+      if (earthling) this.discovered(client, earthling, [msg.world!]);
       this.clients.delete(client);
       client.ws.removeAllListeners('message');
       client.ws.removeAllListeners('close');
@@ -1221,6 +1239,8 @@ export class Net {
       p.techsSeen = techs.length;
       this.players.dirty = true;
     }
+    // the worlds this mayor found in the Earth's sky before that counted as discovering them
+    if (this.worldId === 'earth' && p.bodiesSeen) this.discovered(client, p, p.bodiesSeen);
     if (p.notice) {
       this.toast(client, p.notice, 'info');
       delete p.notice;
@@ -1430,18 +1450,11 @@ export class Net {
   moonBases: MoonBases | null = null;
 
   private moonBasesMsg(): ServerMsg {
-    return { t: 'moonBases', ...this.moonBases!.list(), satellites: this.moonBases!.satellites?.list() ?? [], now: Date.now() };
+    return { t: 'moonBases', ...this.moonBases!.list(), now: Date.now() };
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
-    return {
-      t: 'myMoonBase',
-      base: mb.mine(p),
-      cantLaunch: mb.cantLaunch(p),
-      cantLaunchKind: mb.cantLaunchKinds(p),
-      rockets: mb.rockets(p),
-      now: Date.now(),
-    };
+    return { t: 'myMoonBase', base: mb.mine(p), cantLaunch: mb.cantLaunch(p), now: Date.now() };
   }
   /** The bases changed: everyone on this world hears (and on the Moon, the plots). */
   moonBasesChanged(): void {
@@ -1469,27 +1482,24 @@ export class Net {
     const mb = this.moonBases!;
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
     else if (msg.t === 'launch') {
-      const why = mb.launch(p, { kind: msg.kind, manifest: msg.manifest, rocket: msg.rocket });
+      const why = mb.launch(p, msg.manifest, msg.crew ?? 0);
       if (why) {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
-        const kind = msg.kind ?? 'lander';
-        this.toast(
-          client,
-          kind === 'lander' ? '🚀 Liftoff! Your lander is on its way to the Moon.' : `🚀 Liftoff! Your ${MISSIONS[kind].name.toLowerCase()} is on its way.`,
-          'success',
-        );
+        this.toast(client, '🚀 Liftoff! Your lander is on its way to the Moon.', 'success');
         this.sendStatsIfChanged(client);
       }
-    } else if (msg.t === 'saveRocket') {
-      const why = mb.saveRocket(p, msg.slot, msg.design);
-      if (why) this.toast(client, why, 'error');
-      this.send(client, this.myMoonBaseMsg(p));
     } else if (msg.t === 'moonSite' && this.worldId === 'moon') {
       // (the touchdown's own toasts say it landed)
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
+    } else if (msg.t === 'moonSwitch' && this.worldId === 'moon') {
+      const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers);
+      if (why) this.toast(client, why, 'info');
+    } else if (msg.t === 'moonSendHome' && this.worldId === 'moon') {
+      const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
+      this.toast(client, why ?? `🚀 A lander lifted off for the Earth${msg.crew ? ` with ${msg.crew} crew` : ''}.`, why ? 'error' : 'success');
     } else if (msg.t === 'build' && this.worldId === 'moon') {
       const r = mb.build(p, msg.tool, msg.x, msg.y);
       if (!r.ok) {
@@ -1810,30 +1820,28 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'moonBase':
       return { t: 'moonBase' };
     case 'launch': {
-      // the mission, the manifest's counts and the rocket, checked in full by the Moon bases (lunar.ts checkManifest,
-      // rockets.ts checkDesign)
-      const kind = m.kind === undefined ? undefined : isMissionKind(m.kind) ? m.kind : null;
-      if (kind === null) return null;
-      let manifest: Manifest | undefined;
-      if (m.manifest !== undefined) {
-        if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
-        const counts: Record<string, number> = {};
-        for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) counts[k] = v;
-        manifest = counts as Manifest;
-      }
-      if (!manifest && (kind ?? 'lander') === 'lander') return null;
-      const rocket = m.rocket === undefined ? undefined : parseRocket(m.rocket);
-      if (rocket === null) return null;
-      return { t: 'launch', kind, manifest, rocket };
-    }
-    case 'saveRocket': {
-      if (!isInt(m.slot)) return null;
-      if (m.design === null) return { t: 'saveRocket', slot: m.slot, design: null };
-      const design = parseRocket(m.design);
-      return design ? { t: 'saveRocket', slot: m.slot, design } : null;
+      // the manifest's counts, checked in full by the Moon bases (lunar.ts checkManifest)
+      if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
+      const manifest: Record<string, number> = {};
+      for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
+      return { t: 'launch', manifest: manifest as Manifest, crew: isInt(m.crew) ? m.crew : 0 };
     }
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
+    case 'moonSwitch':
+      return isInt(m.x) && isInt(m.y)
+        ? {
+            t: 'moonSwitch',
+            x: m.x,
+            y: m.y,
+            ...(typeof m.on === 'boolean' ? { on: m.on } : {}),
+            ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
+            ...(isInt(m.workers) ? { workers: m.workers } : {}),
+          }
+        : null;
+    case 'moonSendHome':
+      if (!isInt(m.crew)) return null;
+      return isInt(m.x) && isInt(m.y) ? { t: 'moonSendHome', crew: m.crew, x: m.x, y: m.y } : { t: 'moonSendHome', crew: m.crew };
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':
@@ -1843,26 +1851,4 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     default:
       return null;
   }
-}
-
-/** A rocket design off the wire: its shape copied, bounded (checked in full by rockets.ts checkDesign); null: none. */
-function parseRocket(v: unknown): RocketDesign | null {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
-  const { name, stages } = v as { name?: unknown; stages?: unknown };
-  if (!Array.isArray(stages)) return null;
-  const counts = (o: unknown): Record<string, number> => {
-    const out: Record<string, number> = {};
-    if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, n] of Object.entries(o).slice(0, 8)) if (isInt(n)) out[k] = n;
-    return out;
-  };
-  const d: RocketDesign = {
-    stages: stages.slice(0, MAX_STAGES + 1).map((s: unknown) => {
-      const o = (s && typeof s === 'object' ? s : {}) as { engines?: unknown; tanks?: unknown; legs?: unknown };
-      const st: RocketDesign['stages'][number] = { engines: counts(o.engines), tanks: counts(o.tanks) };
-      if (o.legs === true) st.legs = true;
-      return st;
-    }),
-  };
-  if (typeof name === 'string') d.name = name.slice(0, MAX_DESIGN_NAME);
-  return d;
 }

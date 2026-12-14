@@ -2,13 +2,16 @@
 import { describe, it, expect } from 'vitest';
 import {
   flightPoint,
+  flightHomeAt,
+  homePoint,
+  HOME_H,
   transferPath,
   LUNAR_ORBIT_KM,
   MOON_DIST_KM,
   MOON_R_KM,
   PARKING_ORBIT_KM,
-  BASE_PAYLOAD_MAX,
   FLIGHT_H,
+  EARTH_KM,
   FLIGHT_MS,
   MODULES,
   MODULE_IDS,
@@ -38,35 +41,30 @@ describe('the kit', () => {
     expect(moduleOfKind('spaceport')).toBeNull();
   });
 
-  it('the core base takes two landers, the whole kit three', () => {
+  it('the core base takes two landers', () => {
     const core = Object.fromEntries(CORE_MODULES.map((m) => [m, 1]));
     expect(manifestTonnes(core)).toBeGreaterThan(PAYLOAD_PER_LAUNCH);
     expect(manifestTonnes(core)).toBeLessThanOrEqual(2 * PAYLOAD_PER_LAUNCH);
-    const kit = Object.fromEntries(MODULE_IDS.filter((m) => MODULES[m].unique && MODULES[m].packable).map((m) => [m, 1]));
-    expect(manifestTonnes(kit)).toBeLessThan(BASE_PAYLOAD_MAX);
   });
 });
 
 describe('packing a lander', () => {
-  it('takes packable modules, each one-off module once per base', () => {
-    expect(checkManifest({ habitat: 1, solar: 4 }, [])).toBeNull();
-    expect(checkManifest({}, [])).toMatch(/Pack something/);
-    expect(checkManifest({ control: 2 }, [])).toMatch(/only gets one control centre/);
-    expect(checkManifest({ control: 1 }, [{ control: 1 }])).toMatch(/only gets one control centre/);
-    expect(checkManifest({ habitat: 2, dish: 2 }, [{ habitat: 1 }]), 'most modules: as many as fit').toBeNull();
-    expect(checkManifest({ solar: 21 }, []), '31.5 t: no cap here, the rocket decides (rockets.ts)').toBeNull();
-    expect(checkManifest({ lander: 1 }, [])).toMatch(/can't be packed/);
-    expect(checkManifest({ rocket: 1 }, [])).toMatch(/can't be packed/);
-    expect(checkManifest({ solar: 1.5 }, [])).toMatch(/Bad count/);
-    expect(checkManifest({ solar: -1 }, [])).toMatch(/Bad count/);
-    expect(checkManifest(null, [])).toMatch(/Pack something/);
-  });
-
-  it('a base gets 90 t in all', () => {
-    const full = { solar: 20 }; // 30 t
-    expect(checkManifest(full, [full, full])).toBeNull();
-    expect(checkManifest({ solar: 1 }, [full, full, full])).toMatch(/only get 0 t more/);
-    expect(checkManifest({ habitat: 1 }, [full, full, { solar: 14 }])).toMatch(/only get 9 t more/);
+  it('takes up to 30 t of packable modules and supplies, the control centre once per base', () => {
+    expect(checkManifest({ habitat: 1, solar: 4 }, 0, false)).toBeNull();
+    expect(checkManifest({ habitat: 1, food: 2, water: 3, oxygen: 1 }, 4, false)).toBeNull();
+    expect(checkManifest({}, 0, false)).toMatch(/Pack something/);
+    expect(checkManifest({}, 4, false), 'just the crew').toBeNull();
+    expect(checkManifest({}, 5, false)).toMatch(/seats 4/);
+    expect(checkManifest({ control: 2 }, 0, false)).toMatch(/only gets one control centre/);
+    expect(checkManifest({ control: 1 }, 0, true)).toMatch(/only gets one control centre/);
+    expect(checkManifest({ habitat: 2, dish: 2 }, 0, true), 'most modules: as many as fit').toBeNull();
+    expect(checkManifest({ solar: 21 }, 0, false)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
+    expect(checkManifest({ food: 31 }, 0, false)).toMatch(/this is 31 t/);
+    expect(checkManifest({ lander: 1 }, 0, false)).toMatch(/can't be packed/);
+    expect(checkManifest({ rocket: 1 }, 0, false)).toMatch(/can't be packed/);
+    expect(checkManifest({ solar: 1.5 }, 0, false)).toMatch(/Bad count/);
+    expect(checkManifest({ solar: -1 }, 0, false)).toMatch(/Bad count/);
+    expect(checkManifest(null, 0, false)).toMatch(/Pack something/);
   });
 
   it('adds and takes away', () => {
@@ -76,13 +74,13 @@ describe('packing a lander', () => {
 });
 
 describe('the flight', () => {
-  it('follows Apollo 11: 102 h 45 min to touchdown', () => {
-    expect(FLIGHT_MS / H).toBeCloseTo(102.75);
+  it('follows Apollo 11 to lunar orbit, circles the Moon twice and lands: 80 h 3 min to touchdown', () => {
+    expect(FLIGHT_MS / H).toBeCloseTo(80.05);
     expect(flightAt(1 * H).phase).toBe('earth-orbit');
     expect(flightAt(10 * H).phase).toBe('coast');
-    expect(flightAt(80 * H).phase).toBe('lunar-orbit');
-    expect(flightAt(102.6 * H).phase).toBe('descent');
-    expect(flightAt(103 * H).phase).toBe('landed');
+    expect(flightAt(78 * H).phase).toBe('lunar-orbit');
+    expect(flightAt(79.9 * H).phase).toBe('descent');
+    expect(flightAt(81 * H).phase).toBe('landed');
   });
 
   it('slows on the way out and speeds up again near the Moon', () => {
@@ -133,12 +131,36 @@ describe('the flight', () => {
     expect(d(flightPoint(FLIGHT_H.tli - 1e-6), flightPoint(FLIGHT_H.tli + 1e-6))).toBeLessThan(400);
     expect(d(flightPoint(FLIGHT_H.loi - 1e-6), flightPoint(FLIGHT_H.loi + 1e-6))).toBeLessThan(400);
     const moon = { x: MOON_DIST_KM, y: 0 };
-    expect(d(flightPoint(80), moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
+    expect(d(flightPoint(78), moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
     expect(d(flightPoint(FLIGHT_H.land), moon)).toBeCloseTo(MOON_R_KM, 0);
     // it goes out and round: the burn on the far side of the Earth from where it meets the Moon
     const path = transferPath();
     expect(path[0].x).toBeLessThan(0);
     expect(d(path[path.length - 1], moon)).toBeLessThan(LUNAR_ORBIT_KM + 300);
     for (let i = 1; i < path.length; i++) expect(r(path[i])).toBeGreaterThan(r(path[i - 1]));
+  });
+});
+
+describe('the flight home', () => {
+  const H = 3_600_000;
+  it('is the flight out backwards, then the entry: off the Moon, round it, the coast, into the sea', () => {
+    const phases: string[] = [];
+    for (let r = 0; r <= HOME_H + 0.1; r += 0.05) {
+      const p = flightHomeAt(r * H).phase;
+      if (phases.at(-1) !== p) phases.push(p);
+    }
+    expect(phases).toEqual(['ascent', 'lunar-orbit', 'coast-home', 'entry', 'landed']);
+    expect(HOME_H).toBeCloseTo(FLIGHT_H.land - FLIGHT_H.tli + 0.25, 6);
+  });
+  it('starts on the Moon where the flight out ended, and ends on the Earth', () => {
+    const start = homePoint(0),
+      end = flightPoint(FLIGHT_H.land);
+    expect(Math.hypot(start.x - end.x, start.y - end.y)).toBeLessThan(1);
+    const sea = homePoint(HOME_H);
+    expect(Math.hypot(sea.x, sea.y)).toBeCloseTo(EARTH_KM, 0);
+    // the coast home slows as it climbs out of the Moon's pull and speeds up falling to the Earth
+    const mid = flightHomeAt((HOME_H / 2) * H).kmS,
+      late = flightHomeAt((FLIGHT_H.land - FLIGHT_H.tli - 1) * H).kmS;
+    expect(late).toBeGreaterThan(mid);
   });
 });

@@ -7,8 +7,6 @@ import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
 import type { Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
-import type { MissionKind, SatelliteInfo } from './missions.ts';
-import type { RocketDesign } from './rockets.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -328,14 +326,16 @@ export type ClientMsg =
   | { t: 'abandon' } // give up my broke city (owes a lifeline, under ABANDON_MAX_FUNDS): plots released as they stand, start over
   /** my Moon base and whether I can launch (answered with 'myMoonBase'); from the Earth's page or the Moon's */
   | { t: 'moonBase' }
-  /** launch a mission (missions.ts; default a Moon lander) on `rocket` (rockets.ts; default the mission's ready-made
-   *  one). A lander carries `manifest` (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a
-   *  plot, 'moonSite'; later ones land at the base). A rocket that falls short flies, and fails. */
-  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; rocket?: RocketDesign }
-  /** keep a rocket design in slot `slot` (0..MAX_DESIGNS-1), or clear it (null) */
-  | { t: 'saveRocket'; slot: number; design: RocketDesign | null }
+  /** launch to the Moon (lunar.ts): `manifest` what the lander carries (the first goes into lunar orbit and waits for its
+   *  mayor to pick a plot, 'moonSite'; later ones land at the base) */
+  | { t: 'launch'; manifest: Manifest; crew?: number }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
+  /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
+  | { t: 'moonSwitch'; x: number; y: number; on?: boolean; night?: boolean; workers?: number }
+  /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
+   *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any */
+  | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   | { t: 'ping' };
@@ -427,19 +427,9 @@ export type ServerMsg =
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
-  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; satellites: SatelliteInfo[]; now: number }
+  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; now: number }
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
-  | {
-      t: 'myMoonBase';
-      base: MyMoonBase | null;
-      /** why I can't launch a lander now (null: I can) */
-      cantLaunch: string | null;
-      /** ... and each mission */
-      cantLaunchKind: Record<MissionKind, string | null>;
-      /** my rocket designs (MAX_DESIGNS slots, null: empty) */
-      rockets: (RocketDesign | null)[];
-      now: number;
-    }
+  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; now: number }
   | { t: 'pong' };
 
 // ---------- binary frames (server -> client) ----------
