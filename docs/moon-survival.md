@@ -75,10 +75,17 @@ Four stocks per base, worked out from rates between events (below), so a base co
 **Power grids (Dec 13).** Power is explicit, as on the Earth: modules that touch share power, and power cable (the
 Earth's power line, laid on the Moon with the same tool) links modules that don't. Each grid balances its own power:
 its solar arrays and fuel cell plants feed only the modules on it; the stores (water, oxygen, hydrogen, food) stay the
-whole base's. A module on a grid with nothing that makes power shows the Earth's no-power bolt. A habitat with no
-power is the power running out, as before, so the game refuses a habitat placed where nothing powers it, and taking up
-cable or a module that would leave one in the dark. Cable is cargo: 50 kg a tile, packed in tens (the starter base
-brings 10); taken up, it goes back to the cargo.
+whole base's. A module on a grid with nothing that makes power shows the Earth's no-power bolt. Cable is cargo: 50 kg
+a tile, packed in tens (the starter base brings 10); taken up, it goes back to the cargo.
+
+**Building before the power (Dec 14).** As on the Earth, any module can be placed anywhere on the plot, power or not,
+and anything can be taken up, the cable a habitat's power runs through too. What has no power just doesn't work: a
+toast says so when it's placed ("Not powered yet. Link it to a solar array or fuel cell plant with a power line") or
+cut off ("2 modules have no power now..."), the map shows the bolt, and the Base panel and corner box count the
+modules without power. A habitat with no power houses no one: it's as if it were still in the cargo, and the crew
+stays in the lander, as when it lands before anything is placed. (Before, a habitat placed where nothing powered it
+was refused, and so was taking up cable or a module it drew power through: one habitat in the dark was the power
+running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
 crew arrive with no work (crew still on their way can be given work ahead). The ice mine, hydroponics bay and lab take
@@ -95,7 +102,9 @@ straight into the plant's tanks, about 2,000 kWh a tonne. It gives a base night 
 lander that lands at night with empty fuel cells otherwise has none). It needs a fuel cell plant to use it.
 
 Power isn't stored on its own: what the base makes and uses has to balance each moment, and the fuel cell plant's
-tanks are the only store. A base short of power runs out of power: that counts as running out (life support stops).
+tanks are the only store. A base short of power sheds load, the habitats last; when it has to shut a habitat down and
+the crew doesn't fit in those still running (10 a habitat), it has run out of power: that counts as running out (life
+support stops).
 
 **Water, oxygen and food can also be flown in** as cargo, by the tonne. Food is light (a tonne feeds a crew of 10 for
 about 55 days); water is heavy for what it does, so a base that mines its own is far better off.
@@ -223,7 +232,7 @@ Most players look in rarely, so the base's panel should answer one question at a
 
 - Each stock, with its rate and how long it lasts.
 - When night falls (or day breaks), and whether the fuel cell tanks will hold out until sunrise at tonight's load.
-- Crew and seats: crew / habitat room, parked landers × 4 seats, landers on their way.
+- Crew and seats: crew / room in the habitats with power, parked landers × 4 seats, landers on their way.
 
 ## Simulation
 
@@ -239,7 +248,9 @@ Each step:
 - **Staff:** the crew goes to the modules that need it in a fixed order: fuel cell plant, control centre, ice mine,
   hydroponics, lab. Modules left without anyone don't run.
 - **Power:** if the solar arrays and fuel cells can't carry the load, modules shut down in order (garage, dish, lab,
-  ice mine, hydroponics, control centre). If even the habitats can't be powered, the base has run out of power.
+  ice mine, hydroponics, control centre), then habitats. If a habitat is shut down and the crew doesn't fit in the
+  habitats still running, the base has run out of power. A habitat on a grid with nothing that makes power isn't shut
+  down for power: it just doesn't work, and doesn't count (as one not yet placed).
 - **Spare solar** splits water, keeping two days of the crew's drinking water back. A full hydrogen tank vents what
   it can't take; the oxygen keeps coming as long as there's room for it.
 - **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.

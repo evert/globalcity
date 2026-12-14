@@ -2348,6 +2348,15 @@ a.btn {
 .mb-panel .mb-why {
   color: #ffb37a;
 }
+.mb-panel .mb-dark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mb-panel .mb-dark .mb-why {
+  flex: 1;
+  margin: 4px 0;
+}
 .mb-panel .mb-bar {
   height: 6px;
   border-radius: 3px;
@@ -2475,8 +2484,10 @@ a.btn {
   padding: 0;
   font-weight: 600;
 }
-.mb-panel .mb-mod.unstaffed .muted,
-.mb-panel .mb-mod.shed .muted {
+/* (its state line, not the "always on" beside it) */
+.mb-panel .mb-mod.unstaffed > div > .muted,
+.mb-panel .mb-mod.shed > div > .muted,
+.mb-panel .mb-mod.dark > div > .muted {
   color: #ffb37a;
 }
 .mb-panel .mb-switch {

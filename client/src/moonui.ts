@@ -621,6 +621,9 @@ const STATE_TEXT: Record<MoonModuleInfo['state'], string> = {
   dark: 'no power, not connected',
 };
 
+/** "2 modules without power" */
+const unpowered = (n: number): string => `${n} module${n === 1 ? '' : 's'} without power`;
+
 /** How the base is doing, in a line: the panel's headline and the top bar button's badge. */
 export function baseVerdict(
   life: MoonLife | null,
@@ -699,6 +702,23 @@ export class BasePanel {
       }),
     );
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: `🕯 In memory of the ${b.lost} crew lost here.` }));
+    // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
+    const dark = life.modules.filter((m) => m.state === 'dark');
+    if (dark.length) {
+      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the first of them' }, 'Go there ›');
+      go.onclick = () => this.goTo(dark[0].x, dark[0].y);
+      parts.push(
+        el(
+          'div',
+          { class: 'mb-dark' },
+          el('p', {
+            class: 'mb-why',
+            text: `⚡ ${unpowered(dark.length)}. ${dark.length === 1 ? 'It doesn’t' : 'They don’t'} work until a power line links ${dark.length === 1 ? 'it' : 'them'} to a solar array or fuel cell plant.`,
+          }),
+          go,
+        ),
+      );
+    }
 
     // the modules (their supplies and power: the corner box; a module's controls: click it on the map)
     parts.push(el('h3', { text: 'Modules' }));
@@ -708,7 +728,7 @@ export class BasePanel {
     parts.push(
       el('p', {
         class: 'muted small',
-        text: 'When power runs short, modules shut down in this order: garage, dish, labs, ice mines, hydroponics, control centre.',
+        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, control centre, and the habitats last. A habitat without power houses no one.',
       }),
     );
     this.body.replaceChildren(...parts);
@@ -813,10 +833,11 @@ export class MoonHud {
     const now = Date.now() + this.state.serverOffset;
     const seats = life.landers * LANDER_SEATS;
     const homeward = b.homeward.reduce((n, h) => n + h.crew, 0);
+    const dark = life.modules.filter((m) => m.state === 'dark').length;
     this.crew.set(
       `${life.crew}/${life.room}${life.idle ? ` · ${life.idle} idle` : ''}`,
-      `${life.crew} crew, room for ${life.room}${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
-      life.crew === 0 || life.idle > 0 ? 'warn' : '',
+      `${life.crew} crew, room for ${life.room} in the habitats with power${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      life.crew === 0 || life.idle > 0 || life.crew > life.room ? 'warn' : '',
     );
     this.landers.set(
       String(life.landers),
@@ -865,6 +886,7 @@ export class MoonHud {
         : []),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
       ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew idle` })] : []),
+      ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
         el('div', {
           class: 'mb-hud-home',

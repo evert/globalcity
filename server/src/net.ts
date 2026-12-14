@@ -1625,6 +1625,7 @@ export class Net {
         if (msg.seq !== undefined) this.refuseBuild(client, msg.seq);
         return;
       }
+      if (r.msg) this.toast(client, r.msg, 'info', { x: msg.x, y: msg.y });
       if (msg.seq !== undefined) client.acks.push({ seq: msg.seq, ok: true });
       this.scheduleFlush();
     }

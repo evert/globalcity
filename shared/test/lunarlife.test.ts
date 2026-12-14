@@ -224,11 +224,40 @@ describe('power grids', () => {
     expect(f.powerOut).toBe(false);
     expect(f.wasteKw, 'the 5 spare kW stay on grid 1').toBeCloseTo(5, 6);
   });
-  it('a habitat with nothing powering its grid is the power running out', () => {
+  it('a habitat with nothing powering its grid just doesn’t work: the power hasn’t run out', () => {
     const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 2), on('solar', 2)] };
-    expect(lifeFlows(b, lifeCaps(b.modules), true).powerOut).toBe(true);
+    const f = lifeFlows(b, lifeCaps(b.modules), true);
+    expect(f.dark).toEqual([0]);
+    expect(f.running).toEqual([1, 2]);
+    expect(f.powerOut).toBe(false);
+    // (as with no habitat placed yet: the crew stays in the lander, and lives on its stocks)
+    const r = advanceLife(b, plus(crewKit(4), { food: 100 }), SUNRISE, SUNRISE + 3 * DAY);
+    expect(r.ranOut).toBeNull();
     const one = { ...b, modules: b.modules.map((m) => ({ ...m, grid: 1 })) };
-    expect(lifeFlows(one, lifeCaps(one.modules), true).powerOut).toBe(false);
+    expect(lifeFlows(one, lifeCaps(one.modules), true).running).toEqual([0, 1, 2]);
+  });
+  it('a habitat shut down for power: the crew moves to those still running, and runs out only when they don’t fit', () => {
+    // grid 1: a habitat on a fuel cell plant; grid 2: a habitat on solar alone, dark at night
+    const ms = [{ ...on('habitat', 1) }, { ...on('fuelcell', 1), workers: 1 }, on('solar', 1), on('habitat', 2), on('solar', 2)];
+    const b = { lat: 0, lon: 0, crew: 4, modules: ms };
+    const night = lifeFlows(b, lifeCaps(ms), false);
+    expect(night.shed).toEqual([3]);
+    expect(night.running.filter((i) => ms[i].id === 'habitat')).toEqual([0]);
+    expect(night.powerOut, '4 crew fit in one habitat').toBe(false);
+    expect(lifeFlows({ ...b, crew: 12 }, lifeCaps(ms), false).powerOut, '12 don’t').toBe(true);
+    expect(lifeFlows({ ...b, crew: 12 }, lifeCaps(ms), true).powerOut, 'by day both run').toBe(false);
+    // the plant's tanks run dry: no habitat has power, and it has run out for any crew
+    const dry = lifeFlows(b, NO_STOCKS, false);
+    expect(dry.shed.sort()).toEqual([0, 3]);
+    expect(dry.powerOut).toBe(true);
+  });
+  it('sheds the habitats last, after every other module', () => {
+    const b = base(4, 'habitat', 'habitat', 'fuelcell', 'control', 'icemine');
+    b.modules.forEach((m) => (m.night = true));
+    // 5 + 5 + 2 + 5 = 17 kW at night, the plant gives 15: the ice mine goes, not a habitat
+    const f = lifeFlows(b, lifeCaps(b.modules), false);
+    expect(f.shed.map((i) => b.modules[i].id)).toEqual(['icemine']);
+    expect(f.powerOut).toBe(false);
   });
 });
 

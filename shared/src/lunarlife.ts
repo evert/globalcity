@@ -98,7 +98,7 @@ export function workersAt(base: LifeBase): number[] {
     return n;
   });
 }
-/** When power falls short, modules are shut down in this order (the habitat never is: that's running out). */
+/** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
 /** What `tonnes` of supply `id` adds to a base's stocks, kg: fuel cell charge is hydrogen and the oxygen to burn it
@@ -125,9 +125,6 @@ export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
   };
 }
 
-/** Crew the base can house. */
-export const crewRoom = (modules: readonly LifeModule[]): number => modules.filter((m) => m.id === 'habitat').length * HABITAT_ROOM;
-
 /** How a base runs for a moment: which modules work, the power, the fuel cells. */
 export interface LifeFlows {
   sunUp: boolean;
@@ -146,7 +143,9 @@ export interface LifeFlows {
   splitKw: number;
   /** spare solar that went nowhere (tanks full, no plant, no water), kW */
   wasteKw: number;
-  /** the habitats can't be powered */
+  /** the power ran out for the crew: a habitat linked to power was shut down for want of it, and the crew doesn't fit
+   *  in the habitats still running (a habitat linked to nothing that makes power just doesn't work, as one not yet
+   *  placed: the crew stays in the lander, as when it lands) */
   powerOut: boolean;
 }
 
@@ -183,7 +182,8 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
     const fcMax = Math.min(plants * FC_OUT_KW, fcLeft);
     const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i]) : 0), 0);
     let deficit = load() - solar;
-    for (const id of SHED_ORDER) {
+    // (the habitats last: life support. A grid with no power at all has every module dark, habitats too)
+    for (const id of [...SHED_ORDER, 'habitat' as const]) {
       for (let k = on.length - 1; k >= 0 && deficit > fcMax + 1e-9; k--) {
         const i = on[k];
         if (mods[i].id !== id || !run[i]) continue;
@@ -194,12 +194,7 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
     }
     f.solarKw += solar;
     f.loadKw += load();
-    if (deficit > fcMax + 1e-9) {
-      // (only a habitat is left drawing: it can't be shut down)
-      f.powerOut = true;
-      f.fuelCellKw += fcMax;
-      fcLeft -= fcMax;
-    } else if (deficit > 0) {
+    if (deficit > 0) {
       f.fuelCellKw += deficit;
       fcLeft -= deficit;
     } else {
@@ -211,6 +206,8 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
     }
   }
   mods.forEach((_, i) => run[i] && f.running.push(i));
+  const housed = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
+  f.powerOut = f.shed.some((i) => mods[i].id === 'habitat') && base.crew > housed;
   return f;
 }
 
