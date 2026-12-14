@@ -979,7 +979,7 @@ export class ModulePanel {
       this.body.replaceChildren(...this.notMine(at.id, at.whose));
       return;
     }
-    if (m.id === 'fuelcell') this.fillMode(m, life);
+    if (m.id === 'fuelcell') this.fillMode(m);
     this.body.replaceChildren(
       ...this.status(m, life),
       // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, under its state)
@@ -991,10 +991,9 @@ export class ModulePanel {
     );
   }
 
-  /** A fuel cell plant's mode picker (Auto follows the day and night, or one way only), and what it's doing now. */
-  private fillMode(m: MoonModuleInfo, life: MoonLife): void {
-    const mode = m.mode ?? 'auto',
-      now = fuelCellNow(m, life);
+  /** A fuel cell plant's mode picker (Auto follows the day and night, or one way only). */
+  private fillMode(m: MoonModuleInfo): void {
+    const mode = m.mode ?? 'auto';
     const btn = (v: FuelCellMode, label: string, title: string): HTMLElement => {
       const b = el('button', { class: `btn mb-toggle${v === mode ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(v === mode), title }, label);
       b.onclick = () => v !== mode && this.actions.moonSwitch(m.x, m.y, { mode: v });
@@ -1008,7 +1007,6 @@ export class ModulePanel {
         btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
         btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
       ),
-      el('p', { class: `small mb-mode-now${now.on ? ' on' : ''}`, text: now.text }),
     );
   }
 
@@ -1042,9 +1040,15 @@ export class ModulePanel {
               : { icon: '🛬', text: 'Free: the next lander lands here', level: 'idle' }
           : m.id === 'lander'
             ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
-            : def.kw || def.workers
-              ? moduleStatus(m, life)
-              : null;
+            : m.id === 'fuelcell' && m.state === 'running'
+              ? // (running: what it's doing now, storing or giving power, or why it's idle)
+                (() => {
+                  const now = fuelCellNow(m, life);
+                  return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                })()
+              : def.kw || def.workers
+                ? moduleStatus(m, life)
+                : null;
     const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;
