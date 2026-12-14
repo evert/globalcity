@@ -221,7 +221,7 @@ export class LaunchPanel {
     if (k === 'lander') {
       const b = this.state.myMoonBase;
       if (b?.inFlight.length) return { text: 'Under way', cls: 'go' };
-    } else if (this.done(k) && !m.satellite) return { text: '✓ Done', cls: 'ok' };
+    } else if (this.done(k) && !m.satellite && !m.repeatable) return { text: '✓ Done', cls: 'ok' };
     const lock = missionLock(k, this.state.space ?? null);
     if (lock) return { text: lock.text, cls: 'locked', why: lock.why };
     return { text: money(m.price), cls: '' };
@@ -261,7 +261,8 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
-    // its science for the world's research: the first time it makes it (a lander's, every time it lands)
+    // its science for the world's research: the first time it makes it (a lander's, every time it lands; a repeatable
+    // one's, every flight)
     const sci = m.science.toLocaleString('en-US');
     const science =
       m.science <= 0
@@ -272,9 +273,11 @@ export class LaunchPanel {
               text:
                 k === 'lander'
                   ? `🔬 ${this.landerScience()}`
-                  : this.done(k)
-                    ? `🔬 ${sci} science earned for the world’s research`
-                    : `🔬 +${sci} science for the world’s research`,
+                  : m.repeatable
+                    ? `🔬 +${sci} science for the world’s research, each flight`
+                    : this.done(k)
+                      ? `🔬 ${sci} science earned for the world’s research`
+                      : `🔬 +${sci} science for the world’s research`,
             }),
           ];
     return [
@@ -299,7 +302,7 @@ export class LaunchPanel {
     const why = this.state.space ? this.state.space.cant[k] : 'Asking mission control…';
     const out: HTMLElement[] = [];
     const mine = this.myFlights().find((f) => f.kind === k);
-    if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
+    if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite && !m.repeatable)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(m.price)}`);
     go.disabled = !!why;
     go.title = why ?? `${m.name}: ${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`;

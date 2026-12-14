@@ -57,7 +57,7 @@ function fly(l: Launches, p: PlayerRecord, k: FlightKind, at: number): number {
 
 describe('launches', () => {
   it('fly the chain: a probe first, then crewed orbit, which opens the Moon base', () => {
-    const { l, toasts, p } = setup();
+    const { l, toasts, p, science } = setup();
     expect(l.cantLaunch(p, 'crewed')).toMatch(/First fly the probe/);
     expect(l.cantLaunch(p, 'weather')).toMatch(/First fly the probe/);
     const funds = p.funds;
@@ -89,6 +89,15 @@ describe('launches', () => {
     expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. You can now launch landers to build a Moon base/);
     expect(l.hasDone(p.id, 'crewed')).toBe(true);
     expect(MISSIONS.lander.needs).toBe('crewed');
+
+    // crewed orbit flies again, for its science each time; what it opened is said only the first time
+    expect(l.cantLaunch(p, 'crewed'), 'again').toBeNull();
+    const before = science.length;
+    const n = toasts.length;
+    fly(l, p, 'crewed', c.endAt!);
+    expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.crewed.science }]);
+    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+15,000 science/);
+    expect(toasts.slice(n).join()).not.toMatch(/launch landers/);
 
     // a lander's first touchdown is the city's first Moon landing: once (moonbases.ts adds its science)
     expect(l.landed(p.id)).toBe(true);

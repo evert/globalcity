@@ -166,7 +166,7 @@ export class Launches {
     if (tech) return needsResearch(tech);
     if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return `Your city already has a ${missionLower(kind)}`;
-    } else if (this.hasDone(p.id, kind)) return 'Your city has done this one';
+    } else if (this.hasDone(p.id, kind) && !m.repeatable) return 'Your city has done this one';
     if (this.flying(p.id, kind)) return `Your city's ${missionLower(kind)} is under way`;
     if (p.funds < m.price) return `This launch costs $${m.price.toLocaleString('en-US')}`;
     return null;
@@ -261,6 +261,7 @@ export class Launches {
       if (f.left && f.endAt !== null && now >= f.endAt) {
         this.drop(f);
         changed = true;
+        const first = !this.hasDone(f.ownerId, f.kind);
         const sci = this.succeeded(f.ownerId, f.kind);
         const at = f.splash;
         if (at) {
@@ -275,7 +276,8 @@ export class Launches {
             msg,
             ...(at ? { at } : {}),
           });
-        toast(`🌊 Splashdown! Your astronauts are home. ${this.afterCrewed()}${sci}`, true);
+        // (what the first crew opens, said once)
+        toast(`🌊 Splashdown! Your astronauts are home.${first ? ` ${this.afterCrewed()}` : ''}${sci}`, true);
         toast(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`, false);
         this.hooks.changedFor(f.ownerId);
       }
@@ -312,13 +314,14 @@ export class Launches {
     return true;
   }
 
-  /** Mayor `id`'s mission `kind` made it: done, and the first time, its science into the world's research, credited
-   *  to them (a satellite that replaces one lost adds none). Returns the news of it for their toast (" +6,000 ..."). */
+  /** Mayor `id`'s mission `kind` made it: done, and the first time (a repeatable one's, every time), its science into
+   *  the world's research, credited to them (a satellite that replaces one lost adds none). Returns the news of it for
+   *  their toast (" +6,000 ..."). */
   private succeeded(id: string, kind: MissionKind): string {
     const first = !this.hasDone(id, kind);
     this.markDone(id, kind);
     const n = MISSIONS[kind].science;
-    if (!first || n <= 0) return '';
+    if ((!first && !MISSIONS[kind].repeatable) || n <= 0) return '';
     this.hooks.science(id, n);
     return ` ${scienceNews(n)}.`;
   }

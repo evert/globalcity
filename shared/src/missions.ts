@@ -46,6 +46,8 @@ export interface MissionDef {
   crew: number;
   /** stays in place once there and works (one per city) */
   satellite: boolean;
+  /** may be flown again once done, its science every time (crewed orbit) */
+  repeatable?: true;
   /** in Earth orbit (debris can hit a satellite there), how high (km), and how exposed it is to solar storms */
   earthOrbit: boolean;
   altKm: number;
@@ -152,7 +154,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     name: 'Crewed orbit',
     emoji: '👩‍🚀',
     where: 'Low Earth orbit, a day of orbits',
-    does: 'Your first astronauts circle the Earth and splash down at sea. Unlocks your Moon base',
+    does: 'Astronauts circle the Earth for a day and splash down at sea. The first crew unlocks your Moon base; fly more for more science',
     needs: 'probe',
     tech: null,
     science: 15_000,
@@ -163,6 +165,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     homeMs: ENTRY_H * H,
     crew: 2,
     satellite: false,
+    repeatable: true,
     earthOrbit: true,
     altKm: 300,
     stormLoss: 0,
