@@ -1,5 +1,5 @@
 // The missions through the server (launches.ts, net.ts): a city with a powered spaceport flies the probe, which
-// unlocks the satellites and crewed flight; a Moon base lander waits for the Moon landing; a weather satellite at work
+// unlocks the satellites and crewed flight; a Moon base lander waits for crewed orbit; a weather satellite at work
 // warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
 // and fly a hundred thousand times faster than real.)
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -43,8 +43,8 @@ describe('missions', () => {
     const m = await mine(a);
     expect(m.space!.done).toEqual([]);
     expect(m.space!.cant.crewed).toMatch(/First fly the probe/);
-    expect(m.space!.cant.lander).toMatch(/First fly the Moon landing/);
-    expect(m.cantLaunch).toMatch(/First fly the Moon landing/);
+    expect(m.space!.cant.lander).toMatch(/First fly the crewed orbit/);
+    expect(m.cantLaunch).toMatch(/First fly the crewed orbit/);
   });
 
   it('flies the probe, which unlocks crewed flight, and the satellites with their research', async () => {
@@ -87,10 +87,10 @@ describe('missions', () => {
     expect(m.space!.research).toEqual({ mars: 'Space probes' });
   });
 
-  it('refuses a lander without the Moon landing', async () => {
+  it('refuses a lander without crewed orbit', async () => {
     const n = a.toasts.length;
     a.sendRaw({ t: 'launch', manifest: { habitat: 1 }, crew: 1 });
-    await a.toastAfter(n, /First fly the Moon landing/);
+    await a.toastAfter(n, /First fly the crewed orbit/);
   });
 
   it('puts a weather satellite to work, which everyone sees, and which warns of storms', async () => {

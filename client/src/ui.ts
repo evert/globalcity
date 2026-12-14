@@ -3666,7 +3666,8 @@ export class UI {
       now = Date.now() + this.state.serverOffset;
     const f = this.state.flights.find((x) => x.ownerId === me && (flightStage(x, now) === 'up' || MISSIONS[x.kind].crew > 0));
     if (f) return `${MISSIONS[f.kind].emoji} Your ${missionLower(f.kind)} is under way`;
-    if (sp?.done.includes('landing')) return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
+    if (MISSIONS.lander.needs && sp?.done.includes(MISSIONS.lander.needs))
+      return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
     const next = MISSION_KINDS.find((k) => k !== 'lander' && !MISSIONS[k].satellite && !sp?.done.includes(k));
     if (!next) return '';
     const cant = sp?.cant[next];

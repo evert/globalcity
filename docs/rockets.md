@@ -11,7 +11,7 @@ A city's spaceport flies a chain of missions. Each one unlocks the next, and the
 probe ─┬─ weather satellite
        ├─ communications satellite
        ├─ Mars probe
-       └─ crewed orbit ── Moon landing ── Moon base landers
+       └─ crewed orbit ── Moon base landers
 ```
 
 The first plan had players build rockets from parts, with a fuel budget (Δv) worked out by the rocket equation. That
@@ -30,9 +30,11 @@ Decided Dec 10 2026, and changed Dec 13:
    and both satellites.
 4. **Two satellites**, as planned on Dec 10: weather and communications. They don't wear out, but space hazards can
    destroy them. A city has at most one of each. The lunar orbiter is dropped.
-5. **The Moon landing opens the base.** Two astronauts land, walk for a day and fly home; after the splashdown the
-   city can launch Moon base landers, once the world has the Moon base research. No grandfathering (Dec 13): a city
-   with a base from before the missions needs both too, and those bases go with the Moon reset.
+5. **Crewed orbit opens the base.** After its splashdown the city can launch Moon base landers, once the world has
+   the Moon base research. No grandfathering (Dec 13): a city with a base from before the missions needs both too,
+   and those bases go with the Moon reset. (Until Dec 14 a Moon landing mission came in between: two astronauts
+   landed, walked for a day and flew home. It left nothing on the Moon to look at, so it is gone, and the first
+   lander is the city's first Moon landing.)
 6. **Moon base landers don't fail on launch.** Their risk is landing without a pad (moon-survival.md).
 
 ## The missions
@@ -44,9 +46,8 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Probe                    | —                                         | $300,000 |   6,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
 | Weather satellite        | probe, Weather satellites research        | $500,000 |   9,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
 | Communications satellite | probe, Communications satellites research | $800,000 |  12,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
-| Crewed orbit             | probe                                     |    $1.0M |  15,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon landing                                                                 |
-| Moon landing             | crewed orbit                              |    $2.0M |  18,000 | 80 h out, a day on the Moon, 78 h home   | Unlocks the Moon base                                                                    |
-| Moon base lander         | Moon landing, Moon base research          |    $3.0M |  18,000 | as moon-survival.md                      | The base's cargo and crew                                                                |
+| Crewed orbit             | probe                                     |    $1.0M |  15,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base                                                                    |
+| Moon base lander         | crewed orbit, Moon base research          |    $3.0M |  18,000 | as moon-survival.md                      | The base's cargo and crew; the city's first adds 18,000 more                             |
 | Mars probe               | probe, Space probes research              |    $2.5M |  20,000 | 30 days to Mars orbit, stays             | Discovers Mars for its city (the hidden milestone); sends pictures back                  |
 
 **Rules**
@@ -55,49 +56,52 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
   landers each need their own research too.
 - Missions fly at the same time, one of each kind: a mission that depends on another waits until that one is done.
   (A flight counts as under way on its way up, or with crew aboard.)
-- The Moon landing flies the landers' path (lunar.ts), out and home, so the space view draws it like a lander, with
-  its cockpit.
 
 **Research (Dec 13).** Every mission adds science to the world's research pool when it makes it, credited to its
 mayor as the Moon base lab's is (it shows in the Research panel's contributors and the city's science):
 
-- When: the probe and the satellites once in orbit, crewed orbit and the Moon landing at splashdown, a Moon base
-  lander at each touchdown (not one that crashes). A failed launch adds nothing.
+- When: the probe and the satellites once in orbit, crewed orbit at splashdown, a Moon base lander at each touchdown
+  (not one that crashes). A failed launch adds nothing.
 - Once a city: a satellite that replaces one lost to a hazard adds nothing. Only the landers repeat.
-- `MissionDef.science`, growing up the chain: 6,000, 9,000, 12,000, 15,000, 18,000, and 18,000 for each lander. The
+- `MissionDef.science`, growing up the chain: 6,000, 9,000, 12,000, 15,000, and 18,000 for each lander. The
   toast of a mission that made it says how much ("+6,000 science for the world's research"), and so does the
   mission's facts line in the panel.
+- **The first Moon landing (Dec 14).** A city's first lander to touch down adds `FIRST_LANDING_SCIENCE` (18,000)
+  more, 36,000 in all: the Moon landing mission's science, which it took over when that mission went. The one-go
+  part of the chain stays at 60,000, so the research isn't left short. `Launches.landed` keeps it once a city (the
+  city's done missions get `lander`).
 
 How the amounts were sized:
 
 - **The cap is the landers**, the only mission a city can fly again and again. A university's science costs at least
   about $154 (its research budget and upkeep, at its cheapest funding, 50%), so a lander's must cost more: $3M for
   18,000 is $167 each. Spending money on landers never buys research faster than spending it on universities.
-- **The chain is one go per city**: 60,000 science in all for $4.6M (about $77 each, cheaper than universities, but
-  it can't be repeated). That's about 4 hours of research for a world with 20 funded universities (14,400 an hour),
-  1.7% of the Moon base research or 5% of the weather satellite research; a dozen cities flying it give
-  more than half of that. For one city it's about 28 hours of three universities' work.
-- The amounts grow with the price, so a city sees more for the bigger missions; the lander stays level with the
-  Moon landing because of the cap.
+- **The chain is one go per city**: 60,000 science in all, the first landing's extra included, for $2.6M before the
+  landers (cheaper than universities, but it can't be repeated; the first lander, 36,000 for $3M, is $83 each, once).
+  That's about 4 hours of research for a world with 20 funded universities (14,400 an hour), 1.7% of the Moon base
+  research or 5% of the weather satellite research; a dozen cities flying it give more than half of that. For one
+  city it's about 28 hours of three universities' work.
+- The amounts grow with the price, so a city sees more for the bigger missions; the lander stays at 18,000 because
+  of the cap, and its first landing's extra comes once.
 
 **The Mars probe (Dec 13).** The first mission past the Moon, after the Space probes research:
 
 - **Flight: 30 days** at the real pace, 3 real days at the server's 10x. A real Hohmann transfer takes about 7 months
-  (Mariner 4: 228 days), 21 real days at 10x: too long to wait. A month is 9 times the Moon landing's flight, so it
+  (Mariner 4: 228 days), 21 real days at 10x: too long to wait. A month is 9 times a lander's flight, so it
   feels like a long voyage, and a player still sees it get there within the week.
 - **One way, once a city.** It stays in Mars orbit and works there, as the satellites do (`satellite: true`, one per
   city), out of reach of debris and solar storms (`earthOrbit: false`, `stormLoss: 0`).
 - **It discovers Mars** for its city when it gets there: the hidden `discover_mars` milestone, credited and announced
   as finding Mars in the Earth's sky is (net.ts `discoverByMission`), unless the city has it already. Others then hear
   "... discovered Mars" rather than of the probe.
-- **$2.5M, 20,000 science:** dearer than the Moon landing ($2M), and the most science of the one-go missions. That's
+- **$2.5M, 20,000 science:** dearer than the rest of the one-go missions, and the most science of them. That's
   $125 a science: more than the rest of the chain, less than a university's $154, and it flies once. The whole chain
-  is now 80,000 science for $7.1M (about $89 each).
+  is now 80,000 science (with the first landing's) for $5.1M before the landers.
 - The space view doesn't draw it yet (the flights' drawing is being reworked): it is in the flights list
   (`FlightInfo`, kind `mars`), with its launch and arrival times.
 
 **Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
-one before as always. The probe, crewed orbit and the Moon landing need only the spaceport (Space missions).
+one before as always. The probe and crewed orbit need only the spaceport (Space missions).
 
 | Technology                |    Science | Gates                         | History                                                                                     |
 | ------------------------- | ---------: | ----------------------------- | ------------------------------------------------------------------------------------------- |
@@ -233,8 +237,12 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, steps each flight
   through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
   `launches.json`.
-- `server/src/moonbases.ts`: a city needs its Moon landing done and the Moon base research to launch a lander, base or
-  not (bases from before the missions go with the Moon reset), and each lander that lands adds its science.
+- `server/src/moonbases.ts`: a city needs its crewed orbit done and the Moon base research to launch a lander, base or
+  not (bases from before the missions go with the Moon reset), and each lander that lands adds its science (the
+  city's first, `FIRST_LANDING_SCIENCE` more).
+- Old saves (Dec 14): `launches.json` loads without the Moon landing. Its flights under way are dropped (no refund),
+  and a `landing` among a mayor's done missions becomes `lander`, so a city that flew it doesn't get its science
+  twice. Its lander is open, since it flew crewed orbit before.
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).

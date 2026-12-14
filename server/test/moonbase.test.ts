@@ -4,7 +4,7 @@
 // milestone, which unlocks the Moon rock museum on the Earth. Its crew lives on the real clock (here skipped ahead with
 // devMoon): when something runs out they fly home on the parked landers, and any left over wait for rescue.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, LAUNCH_COST, MISSIONS, TECHS, MOON_TECH, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import { CHUNK, FIRST_LANDING_SCIENCE, LAUNCH_COST, MISSIONS, TECHS, MOON_TECH, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, configure, waitFor, settle, moonSkip } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -47,8 +47,8 @@ describe('a Moon base', () => {
   it('needs the research first', async () => {
     expect((await mine(a)).cantLaunch).toMatch(/researched space missions/);
     a.sendRaw({ t: 'devScience', amount: TECHS.find((t) => t.id === MOON_TECH)!.cost });
-    await until(async () => /First fly the Moon landing/.test((await mine(a)).cantLaunch ?? ''), 'the Moon landing first');
-    a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed', 'landing'] });
+    await until(async () => /First fly the crewed orbit/.test((await mine(a)).cantLaunch ?? ''), 'crewed orbit first');
+    a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed'] });
     // ... and the Moon base research, on the server and in the panel's lock
     await until(async () => (await mine(a)).cantLaunch === 'Needs Moon base research', 'the Moon base research');
     expect((await mine(a)).space?.research).toEqual({
@@ -115,8 +115,9 @@ describe('a Moon base', () => {
     const sci = a.stats!.science ?? 0;
     m.send({ t: 'moonSite', cx: PX, cy: PY });
     await m.toastAfter(0, /Touchdown/, 15_000);
-    expect(m.toastText(0)).toMatch(/\+18,000 science for the world's research/);
-    await waitFor(() => (a.stats!.science ?? 0) >= sci + MISSIONS.lander.science, 'the lander’s science, credited to its mayor');
+    // (the city's first Moon landing: more science than the landers after it)
+    expect(m.toastText(0)).toMatch(/\+36,000 science for the world's research/);
+    await waitFor(() => (a.stats!.science ?? 0) >= sci + MISSIONS.lander.science + FIRST_LANDING_SCIENCE, 'the lander’s science, credited to its mayor');
     await waitFor(() => m.log.some((x) => x.t === 'claims' && x.claims.some((c) => c.cx === PX && c.cy === PY)), 'its plot shows on the Moon');
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ cx: PX, cy: PY, crew: 4, inFlight: [] });

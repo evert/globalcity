@@ -1,0 +1,82 @@
+// The Mars probe's way (marsflight.ts): it climbs from its spaceport to a parking orbit, leaves from there, crosses to
+// Mars round the sun, and arrives in its orbit round Mars, where it then stays.
+import { describe, it, expect } from 'vitest';
+import {
+  AU_KM,
+  EARTH_KM,
+  MARS_ORBIT_KM,
+  MISSIONS,
+  PARK_ALT_KM,
+  earthAt,
+  marsAt,
+  marsCruiseStart,
+  marsCruiseView,
+  marsProbeAt,
+  marsTransfer,
+  orbitAt,
+  orbitPlan,
+  type FlightInfo,
+} from '../src/index.ts';
+
+const len = (v: readonly number[]): number => Math.hypot(v[0], v[1], v[2]);
+const sub = (a: readonly number[], b: readonly number[]): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const clock = (t: number): number => t;
+const P = [0, 1, 0];
+const pad = [0.5, 0.6, Math.sqrt(1 - 0.25 - 0.36)];
+
+for (const speed of [1, 10, 2000]) {
+  describe(`at ${speed}x`, () => {
+    const launchAt = Date.UTC(2026, 11, 14);
+    const f: FlightInfo = {
+      id: 'mars-1',
+      kind: 'mars',
+      ownerId: 'o',
+      cityName: 'KeyTown',
+      color: '#f00',
+      launchAt,
+      arriveAt: launchAt + MISSIONS.mars.flightMs / speed,
+      leaveAt: null,
+      endAt: null,
+    };
+    const plan = orbitPlan(f, P, pad);
+    const tr = marsTransfer(f, plan, clock);
+    const t0 = marsCruiseStart(f);
+
+    it('climbs to its parking orbit, and leaves from there', () => {
+      expect(len(orbitAt(f, plan, f.launchAt).pos)).toBeCloseTo(EARTH_KM, 3);
+      expect(len(orbitAt(f, plan, t0).pos)).toBeCloseTo(EARTH_KM + PARK_ALT_KM, 3);
+      const start = marsProbeAt(tr, t0, clock);
+      expect(len(sub(start, earthAt(t0)))).toBeCloseTo(EARTH_KM + PARK_ALT_KM, 0);
+    });
+
+    it('arrives in its orbit round Mars, and stays in it', () => {
+      for (const t of [f.arriveAt - 1, f.arriveAt, f.arriveAt + 3_600_000, f.arriveAt + 30 * 86_400_000]) {
+        expect(Math.abs(len(sub(marsProbeAt(tr, t, clock), marsAt(t))) - MARS_ORBIT_KM)).toBeLessThan(50);
+      }
+    });
+
+    it('goes round the sun between the two orbits, moving on smoothly', () => {
+      let last = marsProbeAt(tr, t0, clock);
+      const step = (f.arriveAt - t0) / 400;
+      let most = 0;
+      for (let i = 1; i <= 400; i++) {
+        const p = marsProbeAt(tr, t0 + step * i, clock);
+        const r = len(p) / AU_KM;
+        expect(r).toBeGreaterThan(0.95);
+        expect(r).toBeLessThan(1.7);
+        most = Math.max(most, len(sub(p, last)));
+        last = p;
+      }
+      // (no jumps: each step a small part of the way)
+      expect(most).toBeLessThan(len(sub(marsAt(f.arriveAt), earthAt(t0))) / 20);
+    });
+
+    it('draws its path from the Earth where it is to where Mars will be, through the craft', () => {
+      const now = t0 + (f.arriveAt - t0) * 0.3;
+      const v = marsCruiseView(tr, now, earthAt(now), clock);
+      expect(len(sub(v.at, marsProbeAt(tr, now, clock)))).toBeLessThan(1);
+      expect(len(sub(v.flown[0], earthAt(now)))).toBeLessThan(EARTH_KM + PARK_ALT_KM + 100);
+      expect(len(sub(v.ahead[v.ahead.length - 1], marsAt(f.arriveAt)))).toBeLessThan(MARS_ORBIT_KM + 100);
+    });
+  });
+}

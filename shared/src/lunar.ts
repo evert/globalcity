@@ -558,7 +558,7 @@ export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null &
 
 /** A launch as everyone sees it (the server's list of missions, ServerMsg 'missions'). */
 export interface MissionInfo {
-  /** a Moon base lander unless said (missions.ts: a Moon landing flies there and home the same way) */
+  /** a Moon base lander unless said (missions.ts) */
   kind?: MissionKind;
   /** the base's city and mayor */
   cityName: string;
