@@ -96,6 +96,9 @@ export interface PlayerRecord {
   userAgent?: string;
   /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
   techsSeen?: number;
+  /** helium 3 in the city's stock, kg (helium3.ts HE3_CITY_MAX_KG at most): flown home from its Moon base, burned by
+   *  its fusion plants */
+  he3?: number;
   /** the mayor's own news, oldest first (inbox.ts) */
   inbox?: InboxItem[];
   /** the inbox is read up to this time (ms epoch; absent: none of it) */

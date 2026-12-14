@@ -99,12 +99,13 @@ How the amounts were sized:
 **Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
 one before as always. The probe, crewed orbit and the Moon landing need only the spaceport (Space missions).
 
-| Technology                |   Science | Gates                        | History                                                                                     |
-| ------------------------- | --------: | ---------------------------- | ------------------------------------------------------------------------------------------- |
-| Weather satellites        | 1,148,916 | the weather satellite        | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
-| Communications satellites | 2,010,603 | the communications satellite | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
-| Moon base                 | 3,518,555 | the Moon base landers        | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
-| Space probes              | 6,157,472 | the Mars probe               | Mariner 4 (1965): the first fly-by of Mars, and the first close pictures of another planet  |
+| Technology                |    Science | Gates                         | History                                                                                     |
+| ------------------------- | ---------: | ----------------------------- | ------------------------------------------------------------------------------------------- |
+| Weather satellites        |  1,148,916 | the weather satellite         | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
+| Communications satellites |  2,010,603 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
+| Moon base                 |  3,518,555 | the Moon base landers         | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
+| Space probes              |  6,157,472 | the Mars probe                | Mariner 4 (1965): the first fly-by of Mars, and the first close pictures of another planet  |
+| Helium 3 mining           | 10,775,576 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3                |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.

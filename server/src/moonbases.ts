@@ -36,6 +36,11 @@ import {
   advanceLife,
   CORE_MODULES,
   MODULES,
+  MODULE_IDS,
+  HE3_CITY_MAX_KG,
+  fmtHe3,
+  hasTech,
+  techById,
   MOONBASE_MILESTONE,
   TECHS,
   TOOLS,
@@ -109,6 +114,8 @@ interface LanderRec {
 /** A lander flying home from a base (lunar.ts flightHomeAt), to splash down at sea at landAt. */
 interface HomeRec {
   crew: number;
+  /** helium 3 aboard, kg: all the base had when it left */
+  he3?: number;
   launchAt: number;
   landAt: number;
   n: number;
@@ -207,7 +214,7 @@ export class MoonBases {
     b.missions = b.missions.filter((m) => !m.landed);
     b.missions.forEach((m, i) => (m.n ??= landed + i + 1));
     b.crew ??= 0;
-    b.stocks ??= { ...NO_STOCKS };
+    b.stocks = { ...NO_STOCKS, ...b.stocks };
     b.lifeAt ??= gridFloor(Date.now());
     b.landers ??= b.cx !== null ? [{ pad: null }] : [];
     b.homeward ??= [];
@@ -395,6 +402,9 @@ export class MoonBases {
     const bad = checkManifest(manifest, crew, b ? this.hasControl(b) : false);
     if (bad) return bad;
     const man = manifest as Manifest;
+    // a module that waits on research (the helium 3 mine) can't be packed yet
+    const locked = MODULE_IDS.map((id) => (man[id] ? MODULES[id].tech : undefined)).find((t) => t && !hasTech(t, this.earth.players.science));
+    if (locked) return needsResearch(techById(locked)?.name ?? locked);
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
     if (crew > 0) {
@@ -529,14 +539,29 @@ export class MoonBases {
   /** Lander `h`, flying home, splashes down at sea: its crew is home. */
   private splashDown(b: BaseRec, h: HomeRec): void {
     b.homeward = b.homeward.filter((x) => x !== h);
-    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${h.crew} crew`);
-    if (h.crew > 0 && b.ownerId) {
+    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${h.crew} crew${h.he3 ? ` and ${fmtHe3(h.he3)} of helium 3` : ''}`);
+    // its helium 3 into the city's stock on the Earth, as far as there's room
+    const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
+    let he3News = '';
+    if (h.he3 && owner) {
+      const had = owner.he3 ?? 0;
+      const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
+      owner.he3 = had + kept;
+      this.earth.players.dirty = true;
+      he3News =
+        kept >= h.he3 - 1e-9
+          ? ` It brought ${fmtHe3(h.he3)} of helium 3 home.`
+          : ` It brought ${fmtHe3(h.he3)} of helium 3 home, but your city's tanks hold ${fmtHe3(HE3_CITY_MAX_KG)}: ${fmtHe3(h.he3 - kept)} was lost.`;
+    }
+    if ((h.crew > 0 || he3News) && b.ownerId) {
       this.hooks.toast({
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: `🌊 Splashdown! ${h.crew === 1 ? 'Your astronaut is' : `Your ${h.crew} crew are`} back from the Moon.`,
+        msg: `🌊 Splashdown! ${h.crew === 0 ? 'Your lander is' : h.crew === 1 ? 'Your astronaut is' : `Your ${h.crew} crew are`} back from the Moon.${he3News}`,
       });
+    }
+    if (h.crew > 0 && b.ownerId) {
       this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌊 ${cityOf(b.cityName, b.mayor)}'s Moon crew splashed down safely` });
     }
     this.save();
@@ -641,7 +666,16 @@ export class MoonBases {
    *  `where`, else any, leaves the plot). */
   private leave(b: BaseRec, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }): void {
     b.landers = b.landers.filter((x) => x !== l);
-    b.homeward.push({ crew, launchAt: now, landAt: Math.round(now + HOME_MS / Math.max(1e-6, config.missionSpeed)), n: l.n ?? 0 });
+    // it takes all the base's helium 3 home (light: it fits beside any crew)
+    const he3 = b.stocks.he3;
+    b.stocks.he3 = 0;
+    b.homeward.push({
+      crew,
+      ...(he3 > 0 ? { he3 } : {}),
+      launchAt: now,
+      landAt: Math.round(now + HOME_MS / Math.max(1e-6, config.missionSpeed)),
+      n: l.n ?? 0,
+    });
     if (l.pad !== null || !this.moon) return;
     const landers = this.placed(b).filter((p) => p.id === 'lander');
     const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
@@ -919,6 +953,7 @@ export class MoonBases {
       ownerId: b.ownerId,
       n: h.n,
       crew: h.crew,
+      ...(h.he3 ? { he3: h.he3 } : {}),
       bare: false,
       home: true,
       launchAt: h.launchAt,

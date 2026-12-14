@@ -7,6 +7,7 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_lab          3x3  research lab: two modules and a tunnel, a sample bay, a robot arm
   moon_hydroponics  4x2  hydroponics bay: a long glass tunnel, green inside
   moon_icemine      3x3  ice mine: a pit, a digger, a conveyor, the plant and its water and oxygen tanks
+  moon_he3mine      3x3  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln that heats the dust, gas tanks
   moon_dish         3x3  radio dish
   moon_garage       3x2  rover garage: a hangar vault, a rover at its door
   moon_pad          4x4  landing pad: a sintered disc, markings, a blast berm, edge lights
@@ -207,6 +208,57 @@ def icemine():
     return im, [{p: WIN for p in wins}]
 
 
+def he3mine():
+    im = canvas(3, 3)
+    # the field: the top layer of regolith scraped off in long strips to the north-east (helium 3 sits in the dust),
+    # a darker band between low berms of what was pushed aside
+    for y in range(1, 21):
+        for x in range(21 - y // 2, 47 - y // 2):
+            if y % 4 == 0: px(im, x, y, LIGHT if rnd(x, y, 'berm') % 3 else MID)
+            elif y % 4 == 1: px(im, x, y, KEY_DEEP)
+            elif rnd(x, y, 'he3f') % 3: px(im, x, y, KEY_SHADE)
+    # the digger: an orange body on tracks with a bucket wheel on its boom, biting into the strip ahead
+    rect(im, 26, 15, 34, 16, DARK)                                  # tracks
+    block(im, 30, 9, 6, 4, 4, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
+    line(im, [(35, 10), (40, 5)], YELLOW)                           # the boom, up to the wheel
+    W = (42, 4)
+    for a in range(0, 360, 20):
+        t = math.radians(a)
+        px(im, W[0] + round(3.4 * math.cos(t)), W[1] + round(3.4 * math.sin(t)), DARK if a % 40 else YELLOW)
+    px(im, *W, ORANGE)
+    # the conveyor from the digger down to the plant's hopper
+    for k in range(0, 12):
+        x, y = 26 - k, 18 + k
+        px(im, x, y, MID); px(im, x + 1, y, DARK if k % 2 else LIGHT)
+    # the plant: a hopper block, and the kiln, a long drum that heats the dust till the gas comes out (its middle glows)
+    X, Y, W_, D, H = 7, 27, 8, 7, 7
+    block(im, X, Y, W_, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 2))
+    rect(im, X + 4, Y + 1, X + 6, Y + 3, BLACK)                     # the hopper's mouth
+    wins = [south_px(X, Y, W_, D, H, 1, u, 2) for u in (2, 5)]
+    for p in wins: px(im, *p, BLACK)
+    def hot(x, th, shade):
+        if not (20 <= x <= 25 and 0.4 < th < 2.7): return None
+        return YELLOW if shade == WHITE else ORANGE if shade in (LIGHT, MID) else RED
+    vault(im, 15, 31, 34, 5, glass=hot, ribs=0)
+    for x in (18, 28):                                              # its tyres, where rollers turn it
+        for th10 in range(4, 28):
+            th = math.pi * th10 / 32
+            h, gy = 5 * math.sin(th), 34 - 5 * math.cos(th)
+            px(im, round(x + h), round(gy - h), DARK if th > 1.6 else MID)
+    # spent dust tipped out to the south-east, a grey heap
+    dome(im, 41, 42, 5, base=MID, lit=LIGHT, mid=MID, dark=DARK)
+    # the gas tanks: white bottles with a yellow band, helium 3 waiting for a lander home
+    cylinder(im, 22, 45, 2, 4, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, YELLOW, YELLOW), shadow=2)
+    cylinder(im, 28, 45, 2, 4, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, YELLOW, YELLOW), shadow=2)
+    line(im, [(21, 42), (20, 42)], LIGHT)
+    top = beacon_mast(im, X + 1, Y + 3, 6, top=RED)
+    person(im, 4, 45)
+    bootprints(im, [(5, 47), (14, 46), (20, 47)], 'he3')
+    glow = [(x + 3, 34 - 4) for x in (21, 23)]
+    lit = {**{p: WIN for p in wins}, **{p: (255, 160, 60, 255) for p in glow}}
+    return im, [{**lit, top: BEAC}, dict(lit)]
+
+
 def dish():
     im = canvas(3, 3)
     CX, CY, RX, RY, MOUNT = 26, 18, 15, 10, 7
@@ -355,6 +407,7 @@ SPECS = [
     ('lab', 3, 3, 'Research lab', 'Two modules and a tunnel, a little telescope dome, glovebox hatches, a robot arm, sample cases.', lab),
     ('hydroponics', 4, 2, 'Hydroponics bay', 'A long glass tunnel with rows of green inside, its service module and water tank at the west end.', hydroponics),
     ('icemine', 3, 3, 'Ice mine', 'A terraced pit with ice at the bottom, an orange digger, a conveyor, the plant and its water and oxygen tanks.', icemine),
+    ('he3mine', 3, 3, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a long kiln glowing in the middle, radiators, a heap of spent dust, yellow-banded gas tanks.', he3mine),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a rover at its charging post.', garage),
     ('pad', 4, 4, 'Landing pad', 'A sintered disc with a ring and cross, edge lights and a blast berm round the north-east.', pad),
@@ -369,7 +422,7 @@ if __name__ == '__main__':
     track = track_tiles()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
-    order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'dish', 'garage', 'pad', 'solar']
+    order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'pad', 'solar']
     pos, x, y, rowh = {}, 8, 8, 0
     for s in order:
         img = made[s][0]

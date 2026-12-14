@@ -63,6 +63,7 @@ export type ToolId =
   | 'moon_lab'
   | 'moon_hydroponics'
   | 'moon_icemine'
+  | 'moon_he3mine'
   | 'moon_fuelcell'
   | 'moon_dish'
   | 'moon_garage'
@@ -529,7 +530,18 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
  *  own regolith; no power on the Moon's grid (they make and keep their own). */
 function moduleBuildings(): Record<string, CustomDef> {
   // night lights: frames in the -night strip (two: a blinking beacon)
-  const night: Partial<Record<ModuleId, number>> = { lander: 2, habitat: 2, control: 2, dish: 2, lab: 1, hydroponics: 1, icemine: 1, garage: 1, pad: 1 };
+  const night: Partial<Record<ModuleId, number>> = {
+    lander: 2,
+    habitat: 2,
+    control: 2,
+    dish: 2,
+    lab: 1,
+    hydroponics: 1,
+    icemine: 1,
+    he3mine: 2,
+    garage: 1,
+    pad: 1,
+  };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {

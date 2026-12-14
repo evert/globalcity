@@ -110,6 +110,17 @@ export const TECHS: readonly TechDef[] = (() => {
       news: 'Spaceports can now send a probe to Mars.',
       hiddenUntil: 'spaceflight',
     },
+    {
+      id: 'he3',
+      name: 'Helium 3 mining',
+      year: null,
+      first: 'Not done yet. Apollo 11’s samples (1969) showed that the Moon’s dust holds helium 3 from the solar wind',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'The helium 3 mine, a Moon base module',
+      news: 'Moon bases can now mine helium 3, and landers fly it home.',
+      hiddenUntil: 'spaceflight',
+    },
   ];
   let need = FIRST_TECH_NEED,
     cost = 0;

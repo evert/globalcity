@@ -128,19 +128,20 @@ recycler gets back most, about 1.8 kg of food. First proposals for the game:
 
 The existing modules, with what they do now. Power and output are first proposals, to tune.
 
-| Module          | Footprint | Tonnes | Staff |  Power | What it does                                                              |
-| --------------- | --------- | -----: | ----: | -----: | ------------------------------------------------------------------------- |
-| Lander          | 2×2       |      — |     — |      0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
-| Habitat         | 3×3       |     10 |     0 |   5 kW | Houses up to 10 crew. Heating at night is most of its load                |
-| Control centre  | 3×3       |      8 |     1 |   2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
-| Research lab    | 3×3       |      8 |   1–3 |   3 kW | 720 science an hour per researcher, for the world's pool and its city     |
-| Hydroponics bay | 4×2       |      6 |     1 |   6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
-| Ice mine        | 3×3       |      7 |     1 |   5 kW | About 100 kg of water a day                                               |
-| Fuel cell plant | 3×2       |      6 |     1 |      — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
-| Radio dish      | 3×3       |      5 |     0 |   1 kW | (as today; a later use: calls home lift the crew)                         |
-| Rover garage    | 3×2       |      4 |     0 |   1 kW | (as today)                                                                |
-| Landing pad     | 4×4       |      3 |     0 |      0 | Holds one lander                                                          |
-| Solar array     | 2×2       |    1.5 |     0 | +10 kW | By day only                                                               |
+| Module          | Footprint | Tonnes | Staff |         Power | What it does                                                              |
+| --------------- | --------- | -----: | ----: | ------------: | ------------------------------------------------------------------------- |
+| Lander          | 2×2       |      — |     — |             0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
+| Habitat         | 3×3       |     10 |     0 |          5 kW | Houses up to 10 crew. Heating at night is most of its load                |
+| Control centre  | 3×3       |      8 |     1 |          2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
+| Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city     |
+| Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
+| Ice mine        | 3×3       |      7 |     1 |          5 kW | About 100 kg of water a day                                               |
+| Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
+| Helium 3 mine   | 3×3       |      8 |   1–3 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 50 kg      |
+| Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
+| Rover garage    | 3×2       |      4 |     0 |          1 kW | (as today)                                                                |
+| Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
+| Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                               |
 
 A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a control centre, with the
 rest switched off. It needs about 1,250 kg of water to fill, about 12 days of one ice mine.
@@ -175,6 +176,26 @@ credited to its city. A lab takes up to 3, and a base's labs count 12 researcher
 full labs: 8,640 an hour, about twelve universities), so a big base can't outrun the world's universities. The Base
 panel and a lab's query show each lab's science an hour. (Before, a lab with anyone in it made two universities'
 worth for each worker, with no cap.)
+
+## Helium 3 (Dec 13)
+
+The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md).
+
+- **The helium 3 mine** (3×3, 8 t) comes with the Helium 3 mining research: until then a lander can't pack it
+  ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
+  in a kiln to free the gas.
+- **Workers and power,** like the ice mine: 1 to 3 workers, 8 kW each (heating the dust takes a lot), off at night
+  unless switched, and the first module shed when power falls short.
+- **Output:** 0.5 kg a day per worker (`HE3_KG_DAY`), 1.5 kg for a full mine. A real mine would need to dig tens of
+  thousands of tonnes of dust a day for that; the rate is set for the game, so that one full mine keeps about one and
+  a half fusion plants going.
+- **The base's stock** (`LifeStocks.he3`) is bounded by its mines' tanks, 50 kg each (`HE3_MINE_STORE_KG`, about a
+  month of a full mine): beyond that the mine makes nothing. Nothing at the base uses it.
+- **Landers fly it home.** Every lander that leaves the base (sent home, an evacuation) takes all of the base's helium
+  3 with it; it's light, so it fits beside any crew. At splashdown it goes into the city's stock on the Earth
+  (`PlayerRecord.he3`), up to 200 kg (`HE3_CITY_MAX_KG`); the rest is lost, and the splashdown's news says so.
+- The base's corner box and the mine's query show the stock once the base has a mine; a lander on its way home shows
+  what it carries.
 
 ## Failure
 
