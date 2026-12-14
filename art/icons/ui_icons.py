@@ -118,23 +118,24 @@ ICONS = {
         '.LLLLLLLLLLLLLM.',
         '................',
     ],
-    # World stats: the globe turned to Africa (Arabia and Madagascar to the right), flat colours so it
-    # reads round; its outline is 4-way (OUTLINE_4), a clean 16px circle
+    # World stats: the Earth turned to Africa, Europe across the top, Arabia and Madagascar to the right; flat land on a
+    # deep blue sea, ringed by a light blue band of air that keeps it reading round without shading. The outline is
+    # 4-way (OUTLINE_4), a clean 16px circle
     'world': [
         '................',
         '.....wwwwww.....',
-        '...wwwwwwwwww...',
-        '..wwwwwwwwwwww..',
-        '..wwgggggggwgw..',
-        '.wwggggggggwgww.',
-        '.wwggggggggggww.',
-        '.wwwwggggggggww.',
-        '.wwwwwggggggwww.',
-        '.wwwwwggggggwww.',
-        '.wwwwwgggggwgww.',
-        '..wwwwggggwgww..',
-        '..wwwwwggwwwww..',
-        '...wwwwwwwwww...',
+        '...wwbggbggww...',
+        '..wbbggggggggw..',
+        '..wbbgbbbbbbgw..',
+        '.wbbggggggbbbgw.',
+        '.wbggggggggbggw.',
+        '.wbgggggggggbgw.',
+        '.wbbbggggggggbw.',
+        '.wbbbbbggggbbbw.',
+        '.wbbbbbgggbgbbw.',
+        '..wbbbbgggbgbw..',
+        '..wbbbbbggbbbw..',
+        '...wwbbbbbbww...',
         '.....wwwwww.....',
         '................',
     ],
