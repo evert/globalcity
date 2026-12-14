@@ -121,6 +121,15 @@ export const TECHS: readonly TechDef[] = (() => {
       news: 'Moon bases can now mine helium 3, and landers fly it home.',
       hiddenUntil: 'spaceflight',
     },
+    {
+      id: 'fusion',
+      name: 'Fusion power',
+      year: null,
+      first: 'Not on a grid yet. In 2022 the National Ignition Facility in California got more energy out of a fusion shot than its lasers put in',
+      tools: ['fusion'],
+      news: 'Cities can now build fusion power plants. They run on helium 3 from the Moon.',
+      hiddenUntil: 'spaceflight',
+    },
   ];
   let need = FIRST_TECH_NEED,
     cost = 0;

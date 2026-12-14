@@ -553,6 +553,7 @@ export function applyBuildRules(
     case 'christmastree':
     case 'moonrockmuseum':
     case 'tidal':
+    case 'fusion':
     case 'spaceport':
     case 'solar':
     case 'windfarm':

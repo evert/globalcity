@@ -106,6 +106,7 @@ one before as always. The probe, crewed orbit and the Moon landing need only the
 | Moon base                 |  3,518,555 | the Moon base landers         | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
 | Space probes              |  6,157,472 | the Mars probe                | Mariner 4 (1965): the first fly-by of Mars, and the first close pictures of another planet  |
 | Helium 3 mining           | 10,775,576 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3                |
+| Fusion power              | 18,857,257 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in    |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.
@@ -120,7 +121,8 @@ one before as always. The probe, crewed orbit and the Moon landing need only the
   only to mayors whose city has discovered the Moon (which unlocks the spaceport) or has a spaceport: the toast, the
   inbox, the news of a mayor who was away, and the push notification (only sign-ups linked to such a mayor). Others
   hear nothing of it. Space missions itself still shows in the Research panel as the research under way.
-- Space probes takes 17.8 more days with 20 funded universities after the Moon base, 7.1 with 50.
+- Space probes takes 17.8 more days with 20 funded universities after the Moon base, 7.1 with 50; Helium 3 mining
+  31 more (12.4 with 50), Fusion power 54.5 more (21.7 with 50): about 3.5 real months from Space missions with 20.
 - A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
   before it is done; the server refuses it with "Needs Weather satellites research" (`SpaceProgram.research` has
   the names). Landers need the Moon base research even for a city with a base already (no grandfathering).
@@ -155,6 +157,53 @@ in real time, since the game's clock runs far too fast for them:
 
 **In the space view:** working satellites circle the Earth, in polar orbits and on the geostationary ring, as dots
 coloured by city. A lunar orbiter circles the Moon. It's the same drawing as the landers in flight now.
+
+## Helium 3 and fusion power (Dec 13)
+
+The Moon base's helium 3 mine and the landers that fly its helium 3 home are in docs/moon-survival.md. On the Earth
+it fuels the fusion power plant (`helium3.ts`, `sim.ts` `he3Step`).
+
+**The fusion power plant** (tool `fusion`, a 6×6 custom building, hotkey 8) comes with the Fusion power research:
+until then its button is hidden, even while the world researches it (a space tech: a secret until it's in).
+
+| Plant   | Size | Cost     | Power               | Upkeep a game year | Fuel                                              |
+| ------- | ---- | -------- | ------------------- | -----------------: | ------------------------------------------------- |
+| Nuclear | 4×4  | $50,000  | 1.2 GW              |             $9,000 | none                                              |
+| Fusion  | 6×6  | $400,000 | 3 GW, while fuelled |            $30,000 | 1 kg of helium 3 a real day ($10,400 a game year) |
+
+- 3 GW is two and a half nuclear plants on a little over twice the ground. Clean, steady, no weather; no meltdowns.
+- **It burns helium 3** from its city's stock, `FUSION_BURN_KG_DAY` = 1 kg a real day per plant, whatever the
+  grid draws. That is about right: deuterium and helium 3 give about 70 GWh a kilogram, and 3 GW for a day is
+  72 GWh. Without helium 3 it makes nothing (the toast says so, once); with part of a step's burn, that part.
+  The burn is in real time, as the mine's output is: the game's clock runs too fast for it.
+- One full Moon mine (1.5 kg a day) keeps one and a half plants going.
+- The city's stock holds 200 kg at most (`HE3_CITY_MAX_KG`), about 6 months of one plant.
+
+**The world market.** A city without enough helium 3 for its fusion plants buys it, each step, from cities with
+more than they keep, at a fixed `HE3_PRICE` of $500,000 a kg, as power is traded on a grid: no deals to make.
+
+- A city keeps a week of its own plants' burn (`HE3_KEEP_DAYS`, 7 kg a plant) and sells only what it has beyond
+  that. A city with a Moon mine and no fusion plant sells all of it.
+- Buyers get what they are short of for the step's burn, no more (no stockpiling from others); when there's too
+  little for all, buyers share it in proportion to their need, and sellers sell in proportion to their spare. A
+  buyer must be able to pay.
+- The money is booked with the power trade: sellers' earnings under "power sold", buyers' costs under "power
+  bought" (the budget's lines need no new columns).
+- A frozen city neither buys, sells nor burns; its plants run on as they were, while it has some.
+- The price: a plant's fuel ($500,000 a real day) costs a third of its upkeep. A lander ($3M) flying home a month of
+  one mine's output (45 kg) carries $22.5M of it, which pays for the base.
+- Toasts: "Buying helium 3 for your fusion plants from other cities, $500,000 a kg" and "Selling helium 3 to
+  cities with fusion plants, ..." as a city starts.
+
+**Where it shows.** Only once a city has helium 3 or a fusion plant (`PlayerStats.he3`): the Energy panel lists
+Fusion among the plants and adds a Helium 3 line (stock, how long it lasts, buying or selling a day); the plant's
+query shows its output and the same line. The Energy chart has a Fusion colour.
+
+**The art** is drawn by script, `art/prototype/space/fusion.py`, in the Micropolis colours: the round reactor hall
+(the tokamak inside, its magnet ring seen through the roof lights) on a podium, the long turbine hall to the south,
+low fan cooling cells (no towers, no plume) to the north-east, the helium 3 tanks with yellow bands (as at the Moon
+mine) by the gate in the north-west, the transformer yard and the line out in the south-west. At night the band of
+windows round the reactor glows violet and pulses (2 frames).
 
 ## The Launch panel
 

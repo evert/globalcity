@@ -8,7 +8,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3. Any other time these messages are silently dropped like any
 // unknown message.
 
 import { settings } from './settings.ts';
@@ -70,6 +70,7 @@ import {
   MISSIONS,
   isResearched,
   isSpaceTech,
+  HE3_CITY_MAX_KG,
   type DiscoveryDef,
   isMissionKind,
   BODY,
@@ -821,6 +822,16 @@ export class Net {
       this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
       return true;
     }
+    if (m.t === 'devHe3') {
+      // {t:'devHe3', kg: 20}: set this player's city's helium 3 stock (helium3.ts); answered {t:'devHe3', ok}
+      const ok = isNum(m.kg) && m.kg >= 0 && m.kg <= HE3_CITY_MAX_KG;
+      if (ok) {
+        client.player.he3 = m.kg as number;
+        this.players.dirty = true;
+      }
+      this.sendRaw(client, { t: 'devHe3', ok });
+      return true;
+    }
     if (m.t === 'devIgnite') {
       if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.world.W, this.world.H)) {
         const lit = this.sim.ignite(m.x, m.y);
@@ -1387,6 +1398,7 @@ export class Net {
         powerExported: s.powerExported,
         powerTradeNet: s.powerTradeNet,
         ...(s.powerSources ? { powerSources: s.powerSources } : {}),
+        ...(s.he3 ? { he3: s.he3 } : {}),
         ...(s.co2Sources ? { coalCo2: s.co2Sources.coal } : {}),
         ...(y ? { lastYear: { year: y.year, power: y.power, powerSold: y.powerSold, powerBought: y.powerBought } } : {}),
       };

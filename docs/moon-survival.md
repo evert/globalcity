@@ -179,7 +179,9 @@ worth for each worker, with no cap.)
 
 ## Helium 3 (Dec 13)
 
-The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md).
+The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it, and cities without a base
+buy it on a world market from cities that have more than they need (docs/rockets.md, "Helium 3 and fusion
+power").
 
 - **The helium 3 mine** (3×3, 8 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it

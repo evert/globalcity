@@ -82,6 +82,7 @@ import {
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
+import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HE3_PRICE, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
 import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, moduleQuery, MoonHud, MoonToolbar } from './moonui.ts';
@@ -96,6 +97,7 @@ import {
   techUnlocks,
   isResearched,
   nextTech,
+  isSpaceTech,
   estimateText,
   type TechDef,
 } from '@globalcity/shared';
@@ -151,7 +153,7 @@ type HistoryTab = (typeof HISTORY_TABS)[number];
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: 'Roads', members: ['road', 'bikelane'], unit: 'roads' },
-  { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal'] },
+  { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
   { id: 'education', name: 'Education', members: ['school', 'university', 'observatory', 'moonrockmuseum'] },
   { id: 'ports', name: 'Ports', members: ['seaport', 'airport', 'spaceport'] },
 ];
@@ -1679,10 +1681,11 @@ export class UI {
       }
       if (!isMilestoneTool(id)) {
         // a plain tool that needs research (wind, solar): shown locked only while it is being researched and the
-        // city has a university to help; otherwise hidden until the world has it
+        // city has a university to help; otherwise hidden until the world has it. (A space age one, the fusion
+        // plant: hidden until then.)
         if (techFor(id)) {
           const ready = this.researched(id);
-          btn.classList.toggle('hidden', !ready && !this.researchingNow(id));
+          btn.classList.toggle('hidden', !ready && (!this.researchingNow(id) || isSpaceTech(techFor(id)!)));
           btn.classList.toggle('locked', !ready);
           const cost = btn.querySelector('.cost');
           if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
@@ -2512,6 +2515,7 @@ export class UI {
       powerExported: s?.powerExported ?? 0,
       powerTradeNet: s?.powerTradeNet ?? 0,
       powerSources: s?.powerSources,
+      he3: s?.he3,
       coalCo2: s?.co2Sources?.coal,
       lastYear: last,
     });
@@ -3701,6 +3705,15 @@ export class UI {
         title: coal ? 'A coal plant burns (and pays for fuel for) only what the grid draws of it' : '',
         text: `🏭 Making ${fmtPowerPair(p.now, p.max)}${p.max > 0 ? ` (${Math.round((p.now / p.max) * 100)}%)` : ''}`,
       }),
+      ...(p.he3
+        ? [
+            el('div', {
+              class: `qrow ${p.he3.kg > 0 || p.he3.buyKgDay > 0 ? '' : 'bad'}`,
+              title: `Each fusion plant burns ${fmtHe3(FUSION_BURN_KG_DAY)} of helium 3 a day, and makes nothing without it`,
+              text: `⚛ Helium 3: ${he3Text(p.he3)}`,
+            }),
+          ]
+        : []),
     ];
   }
 
@@ -3962,6 +3975,21 @@ export function fitTopbar(bar: HTMLElement): void {
   if (bar.scrollWidth > bar.clientWidth) bar.classList.add('tight');
 }
 
+/** A city's helium 3 in words: its stock, how long it lasts its fusion plants, and what it buys or sells. */
+function he3Text(h: He3Stats): string {
+  const burn = h.plants * FUSION_BURN_KG_DAY;
+  const parts = [`${fmtHe3(h.kg)} in stock`];
+  if (burn > 0 && h.kg > 0) parts.push(`lasts ${fmtDays(h.kg / burn)} at ${fmtHe3(burn)} a day`);
+  else if (burn > 0 && h.buyKgDay <= 0) parts.push('none left: no fusion power');
+  const price = `$${HE3_PRICE.toLocaleString('en-US')} a kg`;
+  if (h.buyKgDay > 0) parts.push(`buying ${fmtHe3(h.buyKgDay)} a day at ${price}`);
+  if (h.sellKgDay > 0) parts.push(`selling ${fmtHe3(h.sellKgDay)} a day at ${price}`);
+  return parts.join(', ');
+}
+
+const fmtDays = (d: number): string =>
+  d >= 2 ? `${Math.floor(d)} days` : d >= 1 / 24 ? `${Math.round(d * 24)} h` : `${Math.max(1, Math.round(d * 1440))} min`;
+
 /** The Energy panel's content for a city's power now (CityEnergy: my stats, or any city's from cityHistory): the
  *  in-use meter, the plants table (null without plants) and the facts list (clean share, trade, CO2, last year). */
 function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement | null; facts: HTMLElement } {
@@ -3975,6 +4003,7 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
     offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
     solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
     tidal: { name: 'Tidal', peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
+    fusion: { name: 'Fusion', peak: FUSION_POWER, upkeep: UPKEEP_FUSION, clean: true },
   };
   const sources = (e.powerSources ?? []).filter((x) => SOURCE[x.kind]);
   // power bought from neighbours' grids is one more source: only what it doesn't cover is short
@@ -4044,6 +4073,7 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
   const list: [string, string][] = [];
   if (sup > 0) list.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
   list.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
+  if (e.he3) list.push(['Helium 3', he3Text(e.he3)]);
   const coalCo2 = e.coalCo2 ?? 0;
   if (coalCo2 > 0) list.push(['CO₂', `${fmtMt(coalCo2)} a year from coal`]);
   if (last) list.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
