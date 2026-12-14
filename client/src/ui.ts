@@ -113,6 +113,7 @@ import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } 
 import type { Actions } from './actions.ts';
 import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
+import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { fetchVapidKey, pushState, enablePush, disablePush, type PushState } from './push.ts';
 import type { Net } from './net.ts';
@@ -515,25 +516,24 @@ export class UI {
     this.cityBtn = el('button', { class: 'btn hidden', id: 'cityBtn', title: 'Fly to your city (G)' }, 'Go to my city');
     this.cityBtn.onclick = () => this.actions.goToMyCity();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
-    const dockBtn = (id: string, ico: string, label: string, title: string, run: () => void): HTMLButtonElement => {
-      const b = el(
-        'button',
-        { class: 'dock-btn hidden', id, type: 'button', title },
-        el('span', { class: 'dock-ico', 'aria-hidden': 'true' }, ico),
-        el('span', { class: 'dock-label' }, label),
-      );
+    const dockBtn = (id: string, ico: UiIcon, label: string, title: string, run: () => void): HTMLButtonElement => {
+      const b = el('button', { class: 'dock-btn hidden', id, type: 'button', title }, uiIcon(ico, 'dock-ico'), el('span', { class: 'dock-label' }, label));
       b.onclick = run;
       return b;
     };
-    this.homeBtn = dockBtn('homeBtn', '🏙', 'My city', 'Fly to your city (G)', () => this.actions.goToMyCity());
-    this.worldBtn = dockBtn('worldBtn', '🌍', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
+    this.homeBtn = dockBtn('homeBtn', 'city', 'My city', 'Fly to your city (G)', () => this.actions.goToMyCity());
+    this.worldBtn = dockBtn('worldBtn', 'world', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
     this.worldBtn.classList.remove('hidden');
-    this.msBtn = dockBtn('msBtn', '🏛', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
-    this.researchBtn = dockBtn('researchBtn', '🔬', 'Research', "Research: the world's universities unlock bike lanes and new power plants together", () =>
-      this.toggleResearch(),
+    this.msBtn = dockBtn('msBtn', 'milestones', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
+    this.researchBtn = dockBtn(
+      'researchBtn',
+      'research',
+      'Research',
+      "Research: the world's universities unlock bike lanes and new power plants together",
+      () => this.toggleResearch(),
     );
-    this.budgetBtn = dockBtn('budgetBtn', '💰', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
-    this.missionsBtn = dockBtn('missionsBtn', '🚀', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel?.toggle());
+    this.budgetBtn = dockBtn('budgetBtn', 'budget', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
+    this.missionsBtn = dockBtn('missionsBtn', 'missions', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel?.toggle());
     this.dock = el(
       'nav',
       { id: 'dock', class: 'panel', 'aria-label': 'City' },
@@ -564,9 +564,13 @@ export class UI {
     );
     fundsStat.onclick = () => this.toggleBudget();
     // phones: the dock's World, Milestones, Research, Budget and Missions are under one menu instead
-    const menuBtn = el('button', { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' }, '☰');
-    const item = (label: string, open: () => void): HTMLButtonElement => {
-      const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, label);
+    const menuBtn = el(
+      'button',
+      { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' },
+      uiIcon('menu'),
+    );
+    const item = (ico: UiIcon, label: string, open: () => void): HTMLButtonElement => {
+      const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, uiIcon(ico), label);
       b.onclick = () => {
         closeMenu();
         open();
@@ -577,11 +581,11 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
-      (this.msItem = item('🏛 Milestones', () => this.toggleMilestones())),
-      (this.researchItem = item('🔬 Research', () => this.toggleResearch())),
-      (this.budgetItem = item('💰 Budget', () => this.toggleBudget())),
-      (this.missionsItem = item('🚀 Missions', () => this.launchPanel?.toggle())),
-      item('🌍 World stats', () => this.toggleWorld()),
+      (this.msItem = item('milestones', 'Milestones', () => this.toggleMilestones())),
+      (this.researchItem = item('research', 'Research', () => this.toggleResearch())),
+      (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
+      (this.missionsItem = item('missions', 'Missions', () => this.launchPanel?.toggle())),
+      item('world', 'World stats', () => this.toggleWorld()),
     );
     this.msItem.classList.add('hidden');
     this.researchItem.classList.add('hidden');

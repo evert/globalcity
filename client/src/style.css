@@ -958,6 +958,9 @@ a {
   display: none;
 }
 #topMenu .btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
 }
 #topMenu .menu-brand {
@@ -1167,9 +1170,31 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+/* the dock's and the ☰ menu's pixel-art icons (uiicons.ts): 16x16 art in 18px cells, --s CSS px per art px */
+.pix-ico {
+  --s: 1;
+  display: inline-block;
+  flex: none;
+  width: calc(16px * var(--s));
+  height: calc(16px * var(--s));
+  background-repeat: no-repeat;
+  background-size: calc(18px * var(--n) * var(--s)) calc(18px * var(--s));
+  background-position: calc((-18px * var(--i) - 1px) * var(--s)) calc(-1px * var(--s));
+  image-rendering: pixelated;
+}
 .dock-ico {
-  font-size: 18px;
-  line-height: 1.2;
+  --s: 2;
+}
+/* the ☰ menu's: a little bigger where whole device px allow (3 device px per art px at 2x, 4 at 3x) */
+@media (min-resolution: 2dppx) {
+  #topMenu .pix-ico {
+    --s: 1.5;
+  }
+}
+@media (min-resolution: 3dppx) {
+  #topMenu .pix-ico {
+    --s: calc(4 / 3);
+  }
 }
 .dock-label {
   font-size: 11px;
@@ -1178,13 +1203,15 @@ a {
 /* toasts stand above the dock */
 @media (min-width: 761px) {
   #ui:has(#dock:not(.hidden)) #toasts {
-    bottom: 76px;
+    bottom: 84px;
   }
 }
 
 @media (max-width: 760px) {
   #menuBtn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px;
   }
   #dock {
     display: none;
