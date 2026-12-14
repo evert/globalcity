@@ -74,7 +74,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'Your first satellite. It beeps for a few days, then burns up. Unlocks crewed flight and the other satellites',
     needs: null,
     tech: null,
-    science: 6_000,
+    science: 120_000,
     price: 300_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
@@ -94,7 +94,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'Clouds on your globe, and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in your city',
     needs: 'probe',
     tech: 'weathersat',
-    science: 9_000,
+    science: 180_000,
     price: 500_000,
     legs: ['climbPolar'],
     flightMs: 15 * MIN,
@@ -114,7 +114,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'Your city is better connected: 10% more tax income',
     needs: 'probe',
     tech: 'commsat',
-    science: 12_000,
+    science: 240_000,
     price: 800_000,
     legs: ['climb', 'gto', 'geo'],
     // the climb, then half the transfer orbit (10.6 h round) to its top
@@ -135,7 +135,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'A probe flies to Mars, the planet your observatory found, and stays there in orbit, sending back pictures',
     needs: 'probe',
     tech: 'spaceprobes',
-    science: 20_000,
+    science: 400_000,
     price: 2_500_000,
     legs: ['climb'],
     // A real transfer to Mars takes about 7 months (Mariner 4: 228 days). A month here: at the server's pace (10x)
@@ -157,7 +157,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'Astronauts circle the Earth for a day and splash down at sea. The first crew unlocks your Moon base; fly more for more science',
     needs: 'probe',
     tech: null,
-    science: 15_000,
+    science: 300_000,
     price: 1_000_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
@@ -178,7 +178,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'Carries modules, supplies and crew to your Moon base',
     needs: 'crewed',
     tech: 'moonbase',
-    science: 18_000,
+    science: 360_000,
     price: LAUNCH_COST,
     legs: ['climb', 'tli', 'loi', 'descent'],
     flightMs: FLIGHT_MS,
@@ -194,7 +194,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 /** The first Moon base lander a city lands adds this much science on top of its own: its city's first Moon landing.
  *  (A Moon landing mission came before the landers and added it, till Dec 14.) */
-export const FIRST_LANDING_SCIENCE = 18_000;
+export const FIRST_LANDING_SCIENCE = 360_000;
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
@@ -223,7 +223,7 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
 }
 /** Why the Mars probe can't fly yet: its city hasn't found Mars through its observatory. */
 export const FIND_MARS_FIRST = 'First find Mars in the sky with your observatory';
-/** "+6,000 science for the world's research", for a mission's news. */
+/** "+120,000 science for the world's research", for a mission's news. */
 export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')} science for the world's research`;
 
 /** The missions launches.ts flies (the Moon base landers are moonbases.ts's). */

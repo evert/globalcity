@@ -70,14 +70,16 @@ describe('research costs', () => {
     expect(missionWaitsFor('lander', cost('moonbase'))).toBeNull();
   });
 
-  it('missions add science, more up the chain; a lander buys it no cheaper than a university', () => {
+  it('missions add science, more up the chain; since Dec 14 (20×) far cheaper than a university, on purpose', () => {
     const chain = ['probe', 'weather', 'comms', 'crewed', 'lander'] as const;
     const sci = chain.map((k) => MISSIONS[k].science);
     expect(sci).toEqual([...sci].sort((a, b) => a - b));
-    // a city's first lander makes up for the Moon landing mission, gone Dec 14: the one-go chain still adds 60,000
-    expect(chain.reduce((n, k) => n + (k === 'lander' ? FIRST_LANDING_SCIENCE : MISSIONS[k].science), 0)).toBe(60_000);
+    // a city's first lander makes up for the Moon landing mission, gone Dec 14: the one-go chain still adds 1,200,000
+    expect(chain.reduce((n, k) => n + (k === 'lander' ? FIRST_LANDING_SCIENCE : MISSIONS[k].science), 0)).toBe(1_200_000);
     // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
     const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
-    expect(MISSIONS.lander.price / MISSIONS.lander.science, 'the landers repeat').toBeGreaterThan(perSci);
+    // (a spaceport is the city's way to push the world's research: its landers buy science at a tenth of a
+    // university's price or less)
+    expect(MISSIONS.lander.price / MISSIONS.lander.science, 'the landers repeat').toBeLessThan(perSci / 10);
   });
 });

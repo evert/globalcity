@@ -56,7 +56,7 @@ describe('missions', () => {
     await waitFor(() => a.stats!.funds <= funds - MISSIONS.probe.price, 'paid for');
     await a.toastAfter(
       n,
-      /probe is in orbit and beeping! Crewed flight is unlocked at your spaceport\. The weather satellite and the communications satellite wait for research\. \+6,000 science for the world's research\./,
+      /probe is in orbit and beeping! Crewed flight is unlocked at your spaceport\. The weather satellite and the communications satellite wait for research\. \+120,000 science for the world's research\./,
       15_000,
     );
     let m = await mine(a);
@@ -122,7 +122,7 @@ describe('missions', () => {
       nb = b.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'mars' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Mars/);
-    await a.toastAfter(n, /Your probe reached Mars and is at work in orbit, sending back pictures\. \+20,000 science/, 15_000);
+    await a.toastAfter(n, /Your probe reached Mars and is at work in orbit, sending back pictures\. \+400,000 science/, 15_000);
     await b.toastAfter(nb, /probe reached Mars/);
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     const m = await mine(a);

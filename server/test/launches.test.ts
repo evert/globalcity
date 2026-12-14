@@ -109,7 +109,7 @@ describe('launches', () => {
     const n = toasts.length;
     fly(l, p, 'crewed', c.endAt!);
     expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.crewed.science }]);
-    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+15,000 science/);
+    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+300,000 science/);
     expect(toasts.slice(n).join()).not.toMatch(/launch landers/);
 
     // a lander's first touchdown is the city's first Moon landing: once (moonbases.ts adds its science)
@@ -197,7 +197,7 @@ describe('launches', () => {
     expect(science, 'not before it is in orbit').toEqual([]);
     l.tick(f.arriveAt);
     expect(science).toEqual([{ id: p.id, n: MISSIONS.probe.science }]);
-    expect(toasts.join()).toMatch(/\+6,000 science for the world's research/);
+    expect(toasts.join()).toMatch(/\+120,000 science for the world's research/);
 
     // crew: at splashdown, not in orbit
     expect(l.launch(p, 'crewed', f.leaveAt!)).toBeNull();
@@ -266,7 +266,7 @@ describe('launches', () => {
     l.tick(f.arriveAt);
     expect(found, 'Mars discovered').toEqual([`${p.id}:mars`]);
     expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.mars.science }]);
-    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+20,000 science/);
+    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+400,000 science/);
     expect(l.hasDone(p.id, 'mars')).toBe(true);
     expect(l.working(p.id, 'mars')).toBe(true);
     expect(l.cantLaunch(p, 'mars'), 'once a city').toBe('Your city already has a Mars probe');
