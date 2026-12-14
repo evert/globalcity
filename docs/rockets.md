@@ -53,8 +53,8 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 
 - Every mission needs a powered spaceport and the Space missions research, as the landers do; the satellites and the
   landers each need their own research too.
-- One flight under way at a time: one on its way up, or with crew aboard. A probe beeping in orbit, a satellite at
-  work and the Moon base's landers don't count.
+- Missions fly at the same time, one of each kind: a mission that depends on another waits until that one is done.
+  (A flight counts as under way on its way up, or with crew aboard.)
 - The Moon landing flies the landers' path (lunar.ts), out and home, so the space view draws it like a lander, with
   its cockpit.
 

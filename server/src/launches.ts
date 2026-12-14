@@ -145,10 +145,11 @@ export class Launches {
   working(id: string, kind: SatelliteKind): boolean {
     return this.flights.some((f) => f.ownerId === id && f.kind === kind && f.arrived);
   }
-  /** Mayor `id`'s flight in progress, if any: one still on its way up, or with crew aboard (a satellite at work or a
-   *  probe beeping in orbit doesn't count). */
-  private flying(id: string): FlightRec | undefined {
-    return this.flights.find((f) => f.ownerId === id && (!f.arrived || MISSIONS[f.kind].crew > 0));
+  /** Mayor `id`'s flight of this kind in progress, if any: one still on its way up, or with crew aboard (a satellite
+   *  at work or a probe beeping in orbit doesn't count). Other kinds may fly at the same time: what depends on a
+   *  mission waits for it to be done anyway. */
+  private flying(id: string, kind: FlightKind): FlightRec | undefined {
+    return this.flights.find((f) => f.ownerId === id && f.kind === kind && (!f.arrived || MISSIONS[f.kind].crew > 0));
   }
 
   /** The research mission `kind` still waits for (its name), or null. */
@@ -167,7 +168,7 @@ export class Launches {
     if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return `Your city already has a ${missionLower(kind)}`;
     } else if (this.hasDone(p.id, kind)) return 'Your city has done this one';
-    if (this.flying(p.id)) return 'Your city already has a flight under way';
+    if (this.flying(p.id, kind)) return `Your city's ${missionLower(kind)} is under way`;
     if (p.funds < m.price) return `This launch costs $${m.price.toLocaleString('en-US')}`;
     return null;
   }

@@ -1,5 +1,5 @@
 // The missions but the Moon base landers (launches.ts), on their own with loaded dice: the chain each city flies
-// (probe, then the satellites and crewed orbit, then the Moon landing, then its base), one flight at a time, launches
+// (probe, then the satellites and crewed orbit, then the Moon landing, then its base), several at once (one of each kind), launches
 // that fail on the climb (crew safe, money gone, the mission still to do) and fail less once the city has flown,
 // satellites that stay and meet debris and solar storms, a city's missions going with it, and saving.
 import { describe, it, expect } from 'vitest';
@@ -63,7 +63,7 @@ describe('launches', () => {
     const funds = p.funds;
     expect(l.launch(p, 'probe', T0)).toBeNull();
     expect(p.funds).toBe(funds - MISSIONS.probe.price);
-    expect(l.cantLaunch(p, 'probe'), 'one flight at a time').toMatch(/already has a flight/);
+    expect(l.cantLaunch(p, 'probe'), 'one of each kind at a time').toMatch(/Your city's probe is under way/);
     const f = l.list()[0];
     expect(flightStage(f, T0)).toBe('up');
     l.tick(f.arriveAt);
@@ -75,15 +75,25 @@ describe('launches', () => {
     expect(l.list(), 'burned up').toHaveLength(0);
     expect(l.cantLaunch(p, 'probe')).toMatch(/done this one/);
     for (const k of ['crewed', 'weather', 'comms'] as const) expect(l.cantLaunch(p, k)).toBeNull();
+    // two at once: they don't depend on each other; what depends on one still waits for it
+    expect(l.launch(p, 'weather', f.leaveAt!)).toBeNull();
+    expect(l.cantLaunch(p, 'crewed'), 'the weather satellite climbing: no matter').toBeNull();
 
-    const back = fly(l, p, 'crewed', f.leaveAt!);
+    expect(l.launch(p, 'crewed', f.leaveAt!)).toBeNull();
+    expect(l.cantLaunch(p, 'crewed'), 'but one of each kind').toMatch(/Your city's crewed orbit is under way/);
+    expect(l.cantLaunch(p, 'landing'), 'the landing waits for the crew to be home').toMatch(/First fly the crewed orbit/);
+    const c = l.list().find((x) => x.kind === 'crewed')!;
+    l.tick(c.arriveAt);
+    l.tick(c.leaveAt!);
+    l.tick(c.endAt!);
+    const back = c.endAt!;
     expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home/);
     expect(l.hasDone(p.id, 'crewed')).toBe(true);
     expect(l.cantLaunch(p, 'landing')).toBeNull();
 
     // the Moon landing flies as a lander does there, and home again (the space view's list)
     expect(l.launch(p, 'landing', back)).toBeNull();
-    const m = l.list()[0];
+    const m = l.list().find((x) => x.kind === 'landing')!;
     expect(l.moonFlights(back)).toMatchObject([{ kind: 'landing', home: false, launchAt: back, landAt: m.arriveAt, crew: 2 }]);
     l.tick(m.arriveAt);
     expect(toasts.join()).toMatch(/walking on the Moon/);
@@ -227,7 +237,7 @@ describe('launches', () => {
     const f = l.list().find((x) => x.kind === 'mars')!;
     expect(f.arriveAt - f.launchAt).toBe(pace(MISSIONS.mars.flightMs));
     expect(f.leaveAt, 'one way').toBeNull();
-    expect(l.cantLaunch(p, 'crewed'), 'a flight under way').toMatch(/already has a flight/);
+    expect(l.cantLaunch(p, 'crewed'), 'another flight under way: no matter').toBeNull();
     const before = science.length;
     l.tick(f.arriveAt - 1);
     expect(found).toEqual([]);
