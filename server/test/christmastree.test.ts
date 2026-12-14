@@ -47,7 +47,7 @@ function climbToTheTree(month: number): { A: () => TestClient; at: () => { X: nu
       'not announced as a milestone',
     ).toBe(false);
     const notice = A.toasts.find((t) => t.kind === 'success' && /Christmas tree/.test(t.msg));
-    if (month === 12) expect(notice?.msg).toMatch(/🎄 It's December! You can put up a Christmas tree now/);
+    if (month === 12) expect(notice?.msg).toMatch(/🎄 It's December! You can put up a Christmas tree. People love living near one./);
     else expect(notice, 'announced when December comes, not before').toBeUndefined();
   });
 

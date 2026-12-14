@@ -314,7 +314,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   fire: {
     name: 'Fire station',
     tool: 'fire',
-    news: 'You can build a fire station now. Fires can break out in a city this size.',
+    news: 'You can build a fire station now.',
     pop: 15_000,
     centres: [T.FIRESTATION],
     benefits: [
@@ -327,7 +327,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     name: 'Christmas tree',
     lower: 'Christmas tree',
     tool: 'christmastree',
-    news: 'You can put up a Christmas tree now. It raises land value around it.',
+    news: 'You can put up a Christmas tree. People love living near one.',
     pop: 20_000,
     centres: [],
     months: [11],
@@ -337,7 +337,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   police: {
     name: 'Police station',
     tool: 'police',
-    news: 'You can build a police station now. It keeps crime down in the homes around it.',
+    news: 'You can build a police station now. It keeps crime down.',
     pop: 30_000,
     centres: [T.POLICESTATION],
     benefits: ['Covers 14 tiles: less crime for the homes there, and no crime penalty on land value', 'Needs power'],
@@ -345,7 +345,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   cityhall: {
     name: 'City hall',
     tool: 'cityhall',
-    news: 'You can build a city hall now. It brings in 10% more taxes.',
+    news: 'You gained City status and can build a city hall. It brings in 10% more taxes.',
     pop: 75_000,
     max: 1,
     centres: [T.CITYHALL],
@@ -354,7 +354,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   school: {
     name: 'Elementary school',
     tool: 'school',
-    news: 'You can build an elementary school now. It raises land value around it.',
+    news: 'You can build an elementary school now. People like to live close to one.',
     pop: 50_000,
     centres: [T.SCHOOL],
     benefits: [`Lots within ${SCHOOL_RANGE} tiles gain land value`, 'Needs power'],
@@ -363,7 +363,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     name: 'Road with bike lanes',
     lower: 'road with bike lanes',
     tool: 'bikelane',
-    news: 'You can build roads with bike lanes now, or paint lanes on the roads you have.',
+    news: 'You can build bike lanes now. Bike lanes take cars off the road for short commutes and increase land value.',
     pop: 65_000,
     centres: [],
     benefits: [
@@ -376,7 +376,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   seaport: {
     name: 'Seaport',
     tool: 'seaport',
-    news: 'You can build a seaport now. It boosts industrial demand.',
+    news: 'You can build a seaport now. It boosts industrial productivity and tax income.',
     pop: 100_000,
     centres: [T.PORT],
     benefits: ['Industrial demand boost', 'Must be within 6 tiles of water', 'Some pollution', 'Needs power'],
@@ -397,7 +397,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   university: {
     name: 'University',
     tool: 'university',
-    news: "You can build a university now. It raises land value around it and adds to the world's research.",
+    news: 'You can build a university now. It lets you take part in world research projects.',
     pop: 200_000,
     max: 1,
     centres: [],

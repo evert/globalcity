@@ -767,7 +767,7 @@ export class Sim {
         this.toasts.push({
           playerId: p.id,
           kind: 'success',
-          msg: `🔬 Your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. You can build an observatory now.`,
+          msg: `🔬 Your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. You can build the observatory!`,
         });
       if (!p.monument) this.announceMilestone(p, `put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research`);
     }
@@ -1080,7 +1080,7 @@ export class Sim {
             return q?.cityName || q?.name || 'a neighbour';
           })
           .sort()
-          .join(', ')}! You can build Grand Central now, a landmark station on your line.`,
+          .join(', ')}! You can build Grand Central.`,
       });
       this.announceMilestone(p, 'linked its rail to another city');
     }
