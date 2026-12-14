@@ -251,11 +251,26 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
-    // its science, the first time it makes it (a lander's, every time it lands)
-    if (m.science > 0 && (k === 'lander' || !this.done(k))) facts.push(`+${m.science.toLocaleString('en-US')} science${k === 'lander' ? ' each landing' : ''}`);
+    // its science for the world's research: the first time it makes it (a lander's, every time it lands)
+    const sci = m.science.toLocaleString('en-US');
+    const science =
+      m.science <= 0
+        ? []
+        : [
+            el('p', {
+              class: 'mb-science',
+              text:
+                k === 'lander'
+                  ? `🔬 +${sci} science for the world’s research, each landing`
+                  : this.done(k)
+                    ? `🔬 ${sci} science earned for the world’s research`
+                    : `🔬 +${sci} science for the world’s research`,
+            }),
+          ];
     return [
       el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
       el('p', { text: `${m.does}.` }),
+      ...science,
       el('p', { class: 'muted small', text: facts.join(' · ') }),
       ...(k === 'lander'
         ? []
