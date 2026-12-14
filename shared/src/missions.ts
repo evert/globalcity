@@ -285,9 +285,9 @@ export interface FlightInfo {
   slot?: number;
 }
 
-/** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 4,400 km,
+/** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 11,000 km,
  *  so two from nearby cities don't sit on top of each other. */
-export const GEO_SLOT_SEP = 6;
+export const GEO_SLOT_SEP = 15;
 /** A communications satellite's place in the ring: over its city's longitude `lon` (degrees), or the nearest place,
  *  stepping east and west in turn, at least GEO_SLOT_SEP from every one `taken`. */
 export function geoSlot(lon: number, taken: readonly number[]): number {
