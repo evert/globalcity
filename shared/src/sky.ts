@@ -180,6 +180,9 @@ function moonFromEarth(ms: number): [number, number, number] {
   const r = moonDistanceKm(ms) / AU_KM;
   return [u[0] * r, u[1] * r, u[2] * r];
 }
+/** The Moon's centre from the Earth's at `ms`, km (skyUnit axes on the J2000 equator, as solarSystem's): for the
+ *  flights to it (flightplan.ts). */
+export const moonFromEarthKm = (ms: number): number[] => moonFromEarth(ms).map((v) => v * AU_KM);
 
 export interface PlanetPlace {
   id: PlanetId;

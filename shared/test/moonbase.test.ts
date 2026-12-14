@@ -1,13 +1,10 @@
 // The Moon base kit (lunar.ts): its modules, packing a lander, and the flight there.
 import { describe, it, expect } from 'vitest';
 import {
-  flightPoint,
   flightHomeAt,
-  homePoint,
   HOME_H,
-  transferPath,
+  HOME_MS,
   LUNAR_ORBIT_KM,
-  MOON_DIST_KM,
   MOON_R_KM,
   PARKING_ORBIT_KM,
   FLIGHT_H,
@@ -26,9 +23,22 @@ import {
   missionFlight,
   moduleOfKind,
   moduleTool,
+  lunarAt,
+  lunarCoastPath,
+  lunarPlan,
+  lunarTime,
+  moonFromEarthKm,
 } from '../src/index.ts';
 
 const H = 3_600_000;
+// a flight at the real pace (its plan: flightplan.ts), and where it is at flight hour h
+const LAUNCH = Date.UTC(2026, 6, 20);
+const out = lunarPlan({ launchAt: LAUNCH, landAt: LAUNCH + FLIGHT_MS, home: false }, { pole: [0, 1, 0], pad: [1, 0, 0], clock: (t) => t });
+const home = lunarPlan({ launchAt: LAUNCH, landAt: LAUNCH + HOME_MS, home: true }, { pole: [0, 1, 0], splash: [0, 0, 1], clock: (t) => t });
+const moonAt = (plan: typeof out, h: number): number[] => moonFromEarthKm(lunarTime(plan, h));
+const at = (plan: typeof out, h: number): number[] => lunarAt(plan, h, moonAt(plan, h));
+const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const r = (p: readonly number[]): number => Math.hypot(p[0], p[1], p[2]);
 
 describe('the kit', () => {
   it('every module is a tool and a custom building of its footprint', () => {
@@ -103,11 +113,10 @@ describe('the flight', () => {
   });
 
   it('speeds up and slows down in the burns, not between them', () => {
-    // km/s on the path, over 10 seconds from hour h
+    // km/s on the path, over 10 seconds from hour h (round the Moon, as the Moon: its own way round left out)
     const speed = (h: number): number => {
-      const p = flightPoint(h),
-        q = flightPoint(h + 10 / 3600);
-      return Math.hypot(q.x - p.x, q.y - p.y) / 10;
+      const m = moonAt(out, h);
+      return dist(lunarAt(out, h, m), lunarAt(out, h + 10 / 3600, m)) / 10;
     };
     expect(speed(0)).toBeLessThan(1); // off the pad
     expect(speed(0.15)).toBeGreaterThan(speed(0.05));
@@ -115,49 +124,41 @@ describe('the flight', () => {
     expect(speed(FLIGHT_H.tli - 0.01)).toBeGreaterThan(speed(1) + 2); // trans-lunar injection
     expect(speed(FLIGHT_H.loi + 0.09)).toBeLessThan(speed(FLIGHT_H.loi - 0.1)); // into lunar orbit
     expect(speed(FLIGHT_H.land - 0.01)).toBeLessThan(speed(FLIGHT_H.descent - 0.1) / 4); // down to the surface
-    // no jumps anywhere: never more than the fastest burn's speed between two points a minute apart
-    for (let h = 0; h < FLIGHT_H.land; h += 1 / 60) {
-      const p = flightPoint(h),
-        q = flightPoint(h + 1 / 60);
-      expect(Math.hypot(q.x - p.x, q.y - p.y) / 60).toBeLessThan(12.5);
-    }
+    // no jumps anywhere: never more than the fastest burn's speed (and the Moon's own) between two points a minute apart
+    for (let h = 0; h < FLIGHT_H.land; h += 1 / 60) expect(dist(at(out, h), at(out, h + 1 / 60)) / 60).toBeLessThan(13.5);
   });
 
   it('draws a path that holds together: orbit, transfer, lunar orbit, the surface', () => {
-    const d = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
-    const r = (p: { x: number; y: number }): number => Math.hypot(p.x, p.y);
-    expect(r(flightPoint(1))).toBeCloseTo(PARKING_ORBIT_KM, 0);
-    // no jumps where one part hands over to the next (a few hundred km at most, on a 384,000 km trip)
-    expect(d(flightPoint(FLIGHT_H.tli - 1e-6), flightPoint(FLIGHT_H.tli + 1e-6))).toBeLessThan(400);
-    expect(d(flightPoint(FLIGHT_H.loi - 1e-6), flightPoint(FLIGHT_H.loi + 1e-6))).toBeLessThan(400);
-    const moon = { x: MOON_DIST_KM, y: 0 };
-    expect(d(flightPoint(78), moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
-    expect(d(flightPoint(FLIGHT_H.land), moon)).toBeCloseTo(MOON_R_KM, 0);
+    expect(r(at(out, 1))).toBeCloseTo(PARKING_ORBIT_KM, 0);
+    // no jumps where one part hands over to the next
+    expect(dist(at(out, FLIGHT_H.tli - 1e-6), at(out, FLIGHT_H.tli + 1e-6))).toBeLessThan(10);
+    expect(dist(at(out, FLIGHT_H.loi - 1e-6), at(out, FLIGHT_H.loi + 1e-6))).toBeLessThan(10);
+    expect(dist(at(out, 78), moonAt(out, 78))).toBeCloseTo(LUNAR_ORBIT_KM, 0);
+    expect(dist(at(out, FLIGHT_H.land), moonAt(out, FLIGHT_H.land))).toBeCloseTo(MOON_R_KM, 0);
     // it goes out and round: the burn on the far side of the Earth from where it meets the Moon
-    const path = transferPath();
-    expect(path[0].x).toBeLessThan(0);
-    expect(d(path[path.length - 1], moon)).toBeLessThan(LUNAR_ORBIT_KM + 300);
-    for (let i = 1; i < path.length; i++) expect(r(path[i])).toBeGreaterThan(r(path[i - 1]));
+    const tli = at(out, FLIGHT_H.tli),
+      moon = moonAt(out, FLIGHT_H.loi);
+    expect(tli[0] * moon[0] + tli[1] * moon[1] + tli[2] * moon[2]).toBeLessThan(-0.99 * r(tli) * r(moon));
+    const t = lunarTime(out, 1),
+      path = lunarCoastPath(out, t, moonFromEarthKm(t)).ahead;
+    expect(dist(path[path.length - 1], moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
+    for (let i = 1; i < path.length; i++) if (dist(path[i], moon) > 60_000) expect(r(path[i])).toBeGreaterThan(r(path[i - 1]));
   });
 });
 
 describe('the flight home', () => {
-  const H = 3_600_000;
   it('is the flight out backwards, then the entry: off the Moon, round it, the coast, into the sea', () => {
     const phases: string[] = [];
-    for (let r = 0; r <= HOME_H + 0.1; r += 0.05) {
-      const p = flightHomeAt(r * H).phase;
+    for (let h = 0; h <= HOME_H + 0.1; h += 0.05) {
+      const p = flightHomeAt(h * H).phase;
       if (phases.at(-1) !== p) phases.push(p);
     }
     expect(phases).toEqual(['ascent', 'lunar-orbit', 'coast-home', 'entry', 'landed']);
     expect(HOME_H).toBeCloseTo(FLIGHT_H.land - FLIGHT_H.tli + 0.25, 6);
   });
-  it('starts on the Moon where the flight out ended, and ends on the Earth', () => {
-    const start = homePoint(0),
-      end = flightPoint(FLIGHT_H.land);
-    expect(Math.hypot(start.x - end.x, start.y - end.y)).toBeLessThan(1);
-    const sea = homePoint(HOME_H);
-    expect(Math.hypot(sea.x, sea.y)).toBeCloseTo(EARTH_KM, 0);
+  it('starts on the Moon and ends on the Earth, in the sea at its spot', () => {
+    expect(dist(at(home, 0), moonAt(home, 0))).toBeCloseTo(MOON_R_KM, 0);
+    expect(dist(at(home, HOME_H), [0, 0, EARTH_KM])).toBeLessThan(1);
     // the coast home slows as it climbs out of the Moon's pull and speeds up falling to the Earth
     const mid = flightHomeAt((HOME_H / 2) * H).kmS,
       late = flightHomeAt((FLIGHT_H.land - FLIGHT_H.tli - 1) * H).kmS;

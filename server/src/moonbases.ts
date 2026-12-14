@@ -102,6 +102,8 @@ interface MissionRec {
   pad?: string;
   /** a later lander with no free pad when it flew: it lands on the bare ground beside the base, and may crash */
   bare?: boolean;
+  /** its city's spaceport (tile) it lifted off from, for its path in the space view; absent in old saves */
+  spaceport?: { x: number; y: number };
   /** (old saves) landed: such missions are dropped on load */
   landed?: boolean;
 }
@@ -445,7 +447,17 @@ export class MoonBases {
     const n = ++b.launches;
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
     const bare = b.cx !== null && !pad;
-    b.missions.push({ manifest: { ...man }, crew, launchAt: now, landAt: Math.round(now + flight), n, ...(pad ? { pad } : {}), ...(bare ? { bare } : {}) });
+    const spaceport = this.padOf(p) ?? undefined;
+    b.missions.push({
+      manifest: { ...man },
+      crew,
+      launchAt: now,
+      landAt: Math.round(now + flight),
+      n,
+      ...(pad ? { pad } : {}),
+      ...(bare ? { bare } : {}),
+      ...(spaceport ? { spaceport } : {}),
+    });
     this.save();
     log(`${p.name} (${p.cityName}) launched to the Moon, mission ${n}, ${crew} crew${b.cx === null ? '' : `, to ${b.cx},${b.cy}`}`);
     this.hooks.toast({
@@ -969,6 +981,7 @@ export class MoonBases {
       landAt: m.landAt,
       cx: b.cx,
       cy: b.cy,
+      ...(m.spaceport ? { pad: m.spaceport } : {}),
     };
   }
 

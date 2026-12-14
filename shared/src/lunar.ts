@@ -8,7 +8,8 @@
 //
 // The flight follows Apollo 11's timeline as far as lunar orbit, then circles the Moon twice (Apollo 11 waited about
 // 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
-// and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster.
+// and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster. Where it goes, the path
+// drawn in the space view, is flightplan.ts's.
 import type { MissionKind } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 
@@ -329,20 +330,17 @@ export function flightAt(ms: number): FlightState {
   return { phase: 'landed', km: MOON_KM, kmS: 0, progress: 1 };
 }
 
-// ---- the path, to draw ----
-// In the plane of the flight: the Earth at the origin, +x towards where the Moon is at lunar orbit insertion, +y the
-// way the Moon goes round (km). Apollo-like: a parking orbit 185 km up, then trans-lunar injection at its perigee onto
-// a long ellipse whose far end meets the Moon, then a circular orbit 111 km over the Moon and the descent.
+// ---- the timeline's distances ----
+// How far the lander has gone along each part of its way by each flight hour, for the flight plan (flightplan.ts) to
+// place it along its path: off the pad and round a parking orbit 185 km up, the long coast out, round the Moon 111 km
+// up and down to the surface.
 export const EARTH_KM = 6371,
   MOON_R_KM = 1737.4,
   MOON_DIST_KM = MOON_KM;
 const PARK_KM = 6563,
-  TLI_E = 0.97,
-  TLI_P = PARK_KM * (1 + TLI_E),
-  /** the ellipse's true anomaly where it reaches the Moon's distance; its perigee (the burn) is that far behind +x */
-  NU_END = Math.acos((TLI_P / MOON_KM - 1) / TLI_E),
   LUNAR_ORBIT_H = 2;
 export const LUNAR_ORBIT_KM = MOON_R_KM + 111;
+export const PARKING_ORBIT_KM = PARK_KM;
 // The speeds the burns go between (km/s): each burn changes the speed steadily (a constant thrust), so the lander
 // speeds up off the pad and out of the parking orbit, and slows into lunar orbit and down to the surface.
 const ASCENT_H = 0.2,
@@ -360,12 +358,12 @@ const ramp = (v0: number, v1: number, h: number, of: number): number => {
   return v0 * t + ((v1 - v0) * t * t) / (2 * of * 3600);
 };
 /** km along the way from the pad by hour `h` (up to trans-lunar injection). */
-const earthKm = (h: number): number =>
+export const kmFromPad = (h: number): number =>
   ramp(0, V_PARK, h, ASCENT_H) +
   V_PARK * Math.max(0, Math.min(h, FLIGHT_H.tli - BURN_H) - ASCENT_H) * 3600 +
   ramp(V_PARK, V_TLI, h - (FLIGHT_H.tli - BURN_H), BURN_H);
 /** km round the Moon since lunar orbit insertion by hour `h`. */
-const moonKm = (h: number): number => {
+export const kmRoundMoon = (h: number): number => {
   const t = h - FLIGHT_H.loi;
   return (
     ramp(V_LOI, V_LUNAR, t, BURN_H) +
@@ -382,8 +380,6 @@ function burnSpeed(h: number): number | null {
   if (h >= FLIGHT_H.descent && h < FLIGHT_H.land) return lerp(V_LUNAR, 0, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
   return null;
 }
-/** The Moon's mean motion round the Earth, radians per ms (a sidereal month). */
-export const MOON_RAD_PER_MS = (2 * Math.PI) / (27.321661 * 86_400_000);
 /** km flown along the coast by hour `h`: the table's speeds, changing steadily over each step. */
 const COAST_KM: readonly number[] = (() => {
   const out = [0];
@@ -396,100 +392,27 @@ function coastKm(h: number): number {
   if (i >= COAST.length - 1) return COAST_KM[i] + Math.abs(COAST[i][1]) * (f - i) * 600; // (the table's last step, to the burn)
   return COAST_KM[i] + ramp(Math.abs(COAST[i][1]), Math.abs(COAST[i + 1][1]), (f - i) / 6, 1 / 6);
 }
-/** The coast leaves the ellipse this far from the Moon (km), its pull taking over, and swings round it, turning this
- *  far (radians) to meet lunar orbit side on: so it bends into the orbit rather than meeting it head on. */
-const SWING_KM = 40_000,
-  SWING_TURN = 0.6;
-/** The coast from the perigee to lunar orbit insertion: [km along it, x, y] (the plane of the flight), for going a
- *  distance along it: the ellipse, then the swing round the Moon (a curve that starts the ellipse's way and ends on
- *  the orbit, going its way round). Also where round the Moon the orbit starts. */
-const { ARC, ORBIT_START } = (() => {
-  const out: [number, number, number][] = [];
-  const push = (x: number, y: number): void => {
-    const last = out[out.length - 1];
-    out.push([last ? last[0] + Math.hypot(x - last[1], y - last[2]) : 0, x, y]);
-  };
-  const nuEnd = Math.acos(Math.max(-1, Math.min(1, (TLI_P / GOAL - 1) / TLI_E))),
-    n = 4000;
-  for (let i = 0; i <= n; i++) {
-    const nu = (nuEnd * i) / n,
-      r = TLI_P / (1 + TLI_E * Math.cos(nu)),
-      x = r * Math.cos(nu - NU_END),
-      y = r * Math.sin(nu - NU_END);
-    if (out.length > 1 && Math.hypot(x - MOON_KM, y) < SWING_KM) break;
-    push(x, y);
-  }
-  // the swing: from where the ellipse is left, going its way, to the orbit, going round it (anticlockwise)
-  const [, x0, y0] = out[out.length - 1],
-    [, xp, yp] = out[out.length - 2];
-  const way = Math.atan2(y0 - yp, x0 - xp),
-    at = way + SWING_TURN - Math.PI / 2;
-  const x1 = MOON_KM + LUNAR_ORBIT_KM * Math.cos(at),
-    y1 = LUNAR_ORBIT_KM * Math.sin(at),
-    L = Math.hypot(x1 - x0, y1 - y0);
-  const t0 = [Math.cos(way), Math.sin(way)],
-    t1 = [-Math.sin(at), Math.cos(at)];
-  const m = 400;
-  for (let i = 1; i <= m; i++) {
-    const s = i / m,
-      a = 2 * s ** 3 - 3 * s ** 2 + 1,
-      b = s ** 3 - 2 * s ** 2 + s,
-      c = -2 * s ** 3 + 3 * s ** 2,
-      d = s ** 3 - s ** 2;
-    push(a * x0 + b * L * t0[0] + c * x1 + d * L * t1[0], a * y0 + b * L * t0[1] + c * y1 + d * L * t1[1]);
-  }
-  return { ARC: out as readonly (readonly [number, number, number])[], ORBIT_START: at };
-})();
-const ARC_KM = ARC[ARC.length - 1][0];
-/** The point `km` along the coast from the perigee. */
-function onArc(km: number): { x: number; y: number } {
+/** The share of the coast (by distance) flown by hour `h`, trans-lunar injection to lunar orbit insertion: fast near
+ *  the Earth, slower and slower out to the Moon. */
+export const coastShare = (h: number): number => Math.max(0, Math.min(1, coastKm(h) / coastKm(FLIGHT_H.loi)));
+/** coastShare's hours, every minute, for coastHour. */
+const SHARES: readonly number[] = Array.from({ length: Math.ceil((FLIGHT_H.loi - FLIGHT_H.tli) * 60) + 1 }, (_, i) =>
+  coastShare(Math.min(FLIGHT_H.loi, FLIGHT_H.tli + i / 60)),
+);
+/** The hour the coast reaches share `s` of its way (coastShare's inverse). */
+export function coastHour(s: number): number {
   let lo = 0,
-    hi = ARC.length - 1;
+    hi = SHARES.length - 1;
+  if (s <= 0) return FLIGHT_H.tli;
+  if (s >= 1) return FLIGHT_H.loi;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
-    if (ARC[mid][0] <= km) lo = mid;
+    if (SHARES[mid] <= s) lo = mid;
     else hi = mid;
   }
-  const t = Math.max(0, Math.min(1, (km - ARC[lo][0]) / Math.max(1e-9, ARC[hi][0] - ARC[lo][0])));
-  return { x: ARC[lo][1] + (ARC[hi][1] - ARC[lo][1]) * t, y: ARC[lo][2] + (ARC[hi][2] - ARC[lo][2]) * t };
+  const f = (s - SHARES[lo]) / Math.max(1e-12, SHARES[hi] - SHARES[lo]);
+  return Math.min(FLIGHT_H.loi, FLIGHT_H.tli + (lo + f) / 60);
 }
-
-/**
- * Where a lander is at flight hour `h` (at the real pace), in the plane of the flight (km). `moonAngle`: where the
- * Moon is then, radians round from +x (it is at +x at lunar orbit insertion; once there the lander circles it).
- */
-export function flightPoint(h: number, moonAngle = 0): { x: number; y: number } {
-  if (h < FLIGHT_H.tli) {
-    // up from the pad (rising quickest at first), round the parking orbit, the burn at its perigee
-    const f = Math.min(1, h / ASCENT_H),
-      r = EARTH_KM + (PARK_KM - EARTH_KM) * (1 - (1 - f) * (1 - f));
-    const a = -NU_END - (earthKm(FLIGHT_H.tli) - earthKm(h)) / PARK_KM;
-    return { x: r * Math.cos(a), y: r * Math.sin(a) };
-  }
-  if (h < FLIGHT_H.loi) {
-    // along the ellipse at the coast's speeds: fast past the perigee, slower and slower, then the Moon's pull
-    return onArc((coastKm(h) / coastKm(FLIGHT_H.loi)) * ARC_KM);
-  }
-  // (the coast ends at the orbit's height; the insertion burn slows it there)
-  const r =
-    h < FLIGHT_H.descent
-      ? LUNAR_ORBIT_KM
-      : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (h - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
-  const a = ORBIT_START + moonKm(h) / LUNAR_ORBIT_KM;
-  return { x: MOON_KM * Math.cos(moonAngle) + r * Math.cos(a), y: MOON_KM * Math.sin(moonAngle) + r * Math.sin(a) };
-}
-
-/** The transfer from the parking orbit to the Moon, as `n` + 1 points (km, the plane of the flight), for a dashed line. */
-export function transferPath(n = 96): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = [];
-  // closer together near the Earth and round the Moon, where it bends most
-  const swing = ARC_KM - SWING_KM * 1.1,
-    near = Math.round(n / 3);
-  for (let i = 0; i < n - near; i++) out.push(onArc(swing * (i / (n - near)) ** 2));
-  for (let i = 0; i <= near; i++) out.push(onArc(swing + (ARC_KM - swing) * (1 - (1 - i / near) ** 2)));
-  return out;
-}
-export const PARKING_ORBIT_KM = PARK_KM;
 
 /** Is the engine burning at flight hour `h`: the climb to orbit, trans-lunar injection (about 6 minutes), lunar orbit
  *  insertion, the descent. */
@@ -515,9 +438,10 @@ export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'> & { ho
   m.launchAt + ((h * H) / (m.home ? HOME_MS : FLIGHT_MS)) * (m.landAt - m.launchAt);
 
 // ---- the flight home ----
-// A lander leaving its base flies the flight out backwards, as a trajectory can be flown: off the Moon (the descent
-// run back), two orbits, then the long coast home to where the flight out left its parking orbit; there it plunges
-// straight into the atmosphere (Apollo 11's entry took about 15 minutes) and splashes down at sea.
+// A lander leaving its base flies the flight out's timeline backwards, as a trajectory can be flown: off the Moon (the
+// descent run back), two orbits, then the long coast home, speeding up as it falls to the Earth; at the coast's end
+// it plunges into the atmosphere (Apollo 11's entry took about 15 minutes) and splashes down at sea. Its path is its
+// own (flightplan.ts): the coast comes in over the side of the Earth its splashdown spot is on.
 /** The plunge from the coast's end to the sea, hours. */
 export const ENTRY_H = 0.25;
 /** Liftoff from the Moon to splashdown, hours at the real pace. */
@@ -540,17 +464,6 @@ export function flightHomeAt(ms: number): FlightState {
     out.phase === 'coast' ? 'coast-home' : out.phase === 'lunar-orbit' ? 'lunar-orbit' : out.phase === 'earth-orbit' ? 'entry' : 'ascent';
   return { ...out, phase };
 }
-/** Where a lander flying home is `r` hours after liftoff, in the plane of the flight out (flightPoint: the caller
- *  mirrors it, so the Moon still goes round its way), with the Moon at `moonAngle` in that plane. */
-export function homePoint(r: number, moonAngle = 0): { x: number; y: number } {
-  const coastEnd = FLIGHT_H.land - FLIGHT_H.tli;
-  if (r < coastEnd) return flightPoint(homeOutHour(r), moonAngle);
-  const p = flightPoint(FLIGHT_H.tli, moonAngle),
-    from = Math.hypot(p.x, p.y),
-    k = (from + (EARTH_KM - from) * Math.min(1, (r - coastEnd) / ENTRY_H)) / from;
-  return { x: p.x * k, y: p.y * k };
-}
-
 /** When a mission reaches the Moon (lunar orbit insertion): from then on its mayor can pick the plot it lands on. */
 export const arrivesAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>): number => missionTimeAt(m, FLIGHT_H.loi);
 /** Is this lander waiting in lunar orbit for its mayor to pick a plot? */
@@ -582,6 +495,8 @@ export interface MissionInfo {
   cy: number | null;
   /** flying home: where on the Earth it splashes down (tile, splash.ts), when known */
   splash?: { x: number; y: number };
+  /** flying out: its city's spaceport (tile), where it lifts off from, when known */
+  pad?: { x: number; y: number };
 }
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
 export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);
