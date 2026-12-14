@@ -32,7 +32,7 @@ export const LAB_SCIENCE_PER_RESEARCHER = 720;
 /** ... and the researchers a base's labs count, all told (four full labs): more crew at research add nothing. */
 export const LAB_RESEARCHERS_MAX = 12;
 
-export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'fuelcell' | 'dish' | 'garage' | 'pad' | 'solar';
+export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'he3mine' | 'fuelcell' | 'dish' | 'garage' | 'pad' | 'solar';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -52,6 +52,8 @@ export interface ModuleDef {
   workers: number;
   /** whether it keeps running at night unless switched (a new module's night setting) */
   nightOn: boolean;
+  /** the world's research it needs to be packed (science.ts TECHS id); absent: none */
+  tech?: string;
   blurb: string;
 }
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
@@ -98,6 +100,21 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     workers: 3,
     nightOn: false,
     blurb: 'Digs ice out of the ground for water',
+  }),
+  // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts)
+  he3mine: mod({
+    id: 'he3mine',
+    name: 'Helium 3 mine',
+    w: 3,
+    h: 3,
+    tonnes: 8,
+    unique: false,
+    packable: true,
+    kw: 8,
+    workers: 3,
+    nightOn: false,
+    tech: 'he3',
+    blurb: 'Heats moon dust to free helium 3, fuel for fusion plants. Landers fly it home',
   }),
   fuelcell: mod({
     id: 'fuelcell',
@@ -551,6 +568,8 @@ export interface MissionInfo {
   n: number;
   /** crew aboard */
   crew: number;
+  /** flying home: helium 3 aboard, kg (absent: none) */
+  he3?: number;
   /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
   bare: boolean;
   /** flying home from the base (cx, cy) with `crew` aboard, to splash down at sea at landAt (flightHomeAt) */

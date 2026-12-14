@@ -24,6 +24,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
+import { FUSION_BURN_KG_DAY, HE3_PRICE } from './helium3.ts';
 
 export type ToolId =
   | 'query'
@@ -54,6 +55,7 @@ export type ToolId =
   | 'bigpark'
   | 'bikelane'
   | 'tidal'
+  | 'fusion'
   | 'spaceport'
   | 'moonrockmuseum'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
@@ -63,6 +65,7 @@ export type ToolId =
   | 'moon_lab'
   | 'moon_hydroponics'
   | 'moon_icemine'
+  | 'moon_he3mine'
   | 'moon_fuelcell'
   | 'moon_dish'
   | 'moon_garage'
@@ -158,6 +161,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   // unlocked by the discovery milestones (discover.ts): going to the Moon, going to Mars
   tidal: { id: 'tidal', name: 'Tidal power plant', cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
   spaceport: { id: 'spaceport', name: 'Spaceport', cost: 1_000_000, size: 9, w: 9, h: 9, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
+  // runs on helium 3 (helium3.ts): researched after Helium 3 mining
+  fusion: { id: 'fusion', name: 'Fusion power plant', cost: 400_000, size: 6, w: 6, h: 6, custom: 'fusion', hotkey: '8', icon: T.CUSTOMCENTRE },
   // the Moon base milestone's reward (lunar.ts)
   moonrockmuseum: {
     id: 'moonrockmuseum',
@@ -204,6 +209,7 @@ export const TOOL_ORDER: ToolId[] = [
   'offshore',
   'solar',
   'tidal',
+  'fusion',
   'school',
   'university',
   'observatory',
@@ -248,6 +254,8 @@ export const WIND_FARM_POWER = Math.round(WIND_PEAK * WIND_TYPICAL_SHARE); // an
 export const OFFSHORE_POWER = Math.round(OFFSHORE_PEAK * OFFSHORE_TYPICAL_SHARE); // bigger turbines than on land, dearer to build and keep, but it takes no land
 export const SOLAR_POWER = Math.round(SOLAR_PEAK * SOLAR_TYPICAL_SHARE); // averaged over day and night
 export const TIDAL_POWER = Math.round(TIDAL_PEAK * TIDAL_TYPICAL_SHARE); // averaged over a month of tides
+/** A fusion plant with its helium 3 (helium3.ts), MW: two and a half nuclear plants on a 6x6 lot. */
+export const FUSION_POWER = 3000;
 /** Power each plant makes (typical, for wind and solar), for labels. */
 export const PLANT_OUTPUT: Partial<Record<ToolId, number>> = {
   coal: COAL_POWER,
@@ -256,6 +264,7 @@ export const PLANT_OUTPUT: Partial<Record<ToolId, number>> = {
   offshore: OFFSHORE_POWER,
   solar: SOLAR_POWER,
   tidal: TIDAL_POWER,
+  fusion: FUSION_POWER,
 };
 /** Plants whose output follows the weather (labels say "about"). */
 export const WEATHER_PLANTS: ReadonlySet<ToolId> = new Set<ToolId>(['windfarm', 'offshore', 'solar', 'tidal']);
@@ -265,6 +274,7 @@ TOOLS.nuclear.tradeoff = `${fmtPower(NUCLEAR_POWER)} of clean power, if you can 
 TOOLS.windfarm.tradeoff = `Clean and cheap to run, but it follows the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_TURBINE_PEAK)} in a gale, little in a calm.`;
 TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in the steadier sea wind: dearer than turbines on land, but takes no usable land!`;
 TOOLS.tidal.tradeoff = `Clean power from the real Moon's tides, about ${fmtPower(TIDAL_POWER)} and up to ${fmtPower(TIDAL_PEAK)}: most between high and low water, none at slack water. On the coast of the open sea.`;
+TOOLS.fusion.tradeoff = `${fmtPower(FUSION_POWER)} of clean power, steady, but only while it has helium 3 from the Moon: ${FUSION_BURN_KG_DAY} kg a day, flown home or bought at $${HE3_PRICE.toLocaleString('en-US')} a kg.`;
 TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
 
 // ---- Milestones ----
@@ -534,6 +544,7 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
   windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: 'ground' },
   tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
+  fusion: { name: 'Fusion power plant', w: 6, h: 6, image: '/assets/buildings/fusion.png', nightFrames: 2, nightFrameMs: 700, biomeArt: 'ground' },
   // the rocket on its pad is a sprite of its own (client/src/rockets.ts)
   spaceport: { name: 'Spaceport', w: 9, h: 9, image: '/assets/buildings/spaceport.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
   moonrockmuseum: { name: 'Moon rock museum', w: 4, h: 4, image: '/assets/buildings/moonrockmuseum.png', nightFrames: 1, biomeArt: true },
@@ -543,7 +554,18 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
  *  own regolith; no power on the Moon's grid (they make and keep their own). */
 function moduleBuildings(): Record<string, CustomDef> {
   // night lights: frames in the -night strip (two: a blinking beacon)
-  const night: Partial<Record<ModuleId, number>> = { lander: 2, habitat: 2, control: 2, dish: 2, lab: 1, hydroponics: 1, icemine: 1, garage: 1, pad: 1 };
+  const night: Partial<Record<ModuleId, number>> = {
+    lander: 2,
+    habitat: 2,
+    control: 2,
+    dish: 2,
+    lab: 1,
+    hydroponics: 1,
+    icemine: 1,
+    he3mine: 2,
+    garage: 1,
+    pad: 1,
+  };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {

@@ -200,6 +200,7 @@ export const UPKEEP_WIND_TURBINE = 2.5; // a quarter of a farm's
 export const UPKEEP_OFFSHORE = 30;
 export const UPKEEP_SOLAR = 15;
 export const UPKEEP_TIDAL = 40; // a tidal power plant (discover.ts: the Moon)
+export const UPKEEP_FUSION = 1000; // a fusion power plant (helium3.ts), its helium 3 not counted
 export const UPKEEP_SPACEPORT = 2000; // the spaceport (discover.ts: the Moon)
 export const SPACEPORT_IND_BOOST = 0.15; // aerospace jobs: industrial demand from a powered spaceport...
 export const SPACEPORT_COM_BOOST = 0.15; // ... and commercial

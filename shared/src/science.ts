@@ -3,7 +3,7 @@
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
-// missions rather than buildings (missions.ts `tech`): the satellites and the Moon base's landers.
+// missions rather than buildings (missions.ts `tech`): the satellites, the Moon base's landers and the Mars probe.
 import { TOOLS, type ToolId } from './tools.ts';
 
 export interface TechDef {
@@ -66,7 +66,7 @@ export const TECHS: readonly TechDef[] = (() => {
       news: 'Cities that have found the Moon in the sky and have 600,000 people can now build a spaceport.',
     },
     // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
-    // spaceflight is in. Append new ones here (Space probes, Helium 3 mining and Fusion power are to come).
+    // spaceflight is in. Append new ones here.
     {
       id: 'weathersat',
       name: 'Weather satellites',
@@ -100,6 +100,37 @@ export const TECHS: readonly TechDef[] = (() => {
       news: 'Cities that have landed on the Moon can now send landers to build a base there.',
       hiddenUntil: 'spaceflight',
     },
+    {
+      id: 'spaceprobes',
+      name: 'Space probes',
+      year: 1965,
+      first: 'Mariner 4 flies past Mars and sends back the first close pictures of another planet',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'A probe to Mars, launched from a spaceport',
+      news: 'Spaceports can now send a probe to Mars.',
+      hiddenUntil: 'spaceflight',
+    },
+    {
+      id: 'he3',
+      name: 'Helium 3 mining',
+      year: null,
+      first: 'Not done yet. Apollo 11’s samples (1969) showed that the Moon’s dust holds helium 3 from the solar wind',
+      tools: [],
+      icon: 'spaceport',
+      unlocks: 'The helium 3 mine, a Moon base module',
+      news: 'Moon bases can now mine helium 3, and landers fly it home.',
+      hiddenUntil: 'spaceflight',
+    },
+    {
+      id: 'fusion',
+      name: 'Fusion power',
+      year: null,
+      first: 'Not on a grid yet. In 2022 the National Ignition Facility in California got more energy out of a fusion shot than its lasers put in',
+      tools: ['fusion'],
+      news: 'Cities can now build fusion power plants. They run on helium 3 from the Moon.',
+      hiddenUntil: 'spaceflight',
+    },
   ];
   let need = FIRST_TECH_NEED,
     cost = 0;
@@ -111,6 +142,9 @@ export const TECHS: readonly TechDef[] = (() => {
   });
 })();
 
+/** Space missions and every technology after it: space stays a secret, so their news goes only to the mayors of
+ *  cities that have discovered the Moon or have a spaceport (server/src/net.ts). */
+export const isSpaceTech = (t: TechDef): boolean => TECHS.indexOf(t) >= TECHS.findIndex((x) => x.id === 'spaceflight');
 /** A technology by its id. */
 export const techById = (id: string): TechDef | undefined => TECHS.find((t) => t.id === id);
 /** Has the world researched technology `id` with this much science in the pool? */

@@ -25,6 +25,8 @@ import {
   CREW_KIT_DAYS,
   SOLAR_KW,
   ICE_KG_DAY,
+  HE3_KG_DAY,
+  fmtHe3,
   HYDRO_FEEDS,
   type SupplyId,
   type MyMoonBase,
@@ -38,6 +40,8 @@ import {
   MISSIONS,
   MISSION_KINDS,
   missionLock,
+  hasTech,
+  missionLower,
   LAB_SCIENCE_PER_RESEARCHER,
   LAB_RESEARCHERS_MAX,
   flightStage,
@@ -181,8 +185,8 @@ export class LaunchPanel {
     const id = this.state.me?.id;
     return id ? this.state.flights.filter((f) => f.ownerId === id) : [];
   }
-  /** My city can send landers to the Moon: its Moon landing is done, and the world has the Moon base research (or
-   *  my base is from before it). */
+  /** My city can send landers to the Moon: its Moon landing is done, and the world has the Moon base research (base
+   *  or not). */
   private landerOpen(): boolean {
     return this.done('landing') && !this.state.space?.research?.lander;
   }
@@ -282,14 +286,19 @@ export class LaunchPanel {
     const now = this.now();
     const m = MISSIONS[f.kind];
     const stage = flightStage(f, now);
-    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${m.name.toLowerCase()} is in orbit` });
+    if (m.satellite && stage === 'there') return el('p', { class: 'mb-sat', text: `${m.emoji} Your ${missionLower(f.kind)} is in orbit` });
     let from = f.launchAt,
       to = f.arriveAt,
       head: string,
       line: string;
     if (stage === 'up') {
-      head = f.kind === 'landing' ? 'on the way to the Moon' : 'climbing to orbit';
-      line = f.kind === 'landing' ? `lands in ${fmtDuration(f.arriveAt - now)}` : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
+      head = f.kind === 'landing' ? 'on the way to the Moon' : f.kind === 'mars' ? 'on the way to Mars' : 'climbing to orbit';
+      line =
+        f.kind === 'landing'
+          ? `lands in ${fmtDuration(f.arriveAt - now)}`
+          : f.kind === 'mars'
+            ? `reaches Mars in ${fmtDuration(f.arriveAt - now)}`
+            : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;
@@ -489,7 +498,8 @@ export class LaunchPanel {
     out.push(el('div', { class: 'mb-sect' }, el('h3', { text: 'Modules' }), el('span', { class: 'muted small', text: 'you place them after landing' })));
     for (const id of MODULE_IDS) {
       const m = MODULES[id];
-      if (!m.packable) continue;
+      // (one waiting on research is kept out of sight: the helium 3 mine)
+      if (!m.packable || (m.tech && !hasTech(m.tech, this.state.science?.pool ?? 0))) continue;
       const n = this.pack[id] ?? 0;
       const about = [m.blurb, id === 'solar' ? `${SOLAR_KW} kW by day` : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '', workersText(m.workers)]
         .filter(Boolean)
@@ -742,7 +752,7 @@ function labScience(w: number, modules: readonly MoonModuleInfo[]): string {
   return all > LAB_RESEARCHERS_MAX ? `${text}, but only ${LAB_RESEARCHERS_MAX} researchers count at a base` : text;
 }
 
-const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋' };
+const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋', he3: '⚛' };
 
 /** The Moon's page, for a base's mayor: the base at a glance, always showing. Crew, landers, pads and the sun in the
  *  top bar; the supplies, power and how it's going in a box in the corner (a click there opens the Base panel). */
@@ -821,13 +831,17 @@ export class MoonHud {
       row('oxygen', `Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`, kg(st.oxygen), out === 'oxygen' || low('oxygen')),
       row('food', `Food: ${kg(st.food)} of ${kg(cap.food)}`, kg(st.food), out === 'food' || low('food')),
       row('hydrogen', `Fuel cells: ${kwh(st.hydrogen)} of ${kwh(cap.hydrogen)}`, kwh(st.hydrogen), out === 'power' || (!life.sunUp && low('hydrogen'))),
+      // (once the base mines it)
+      ...(cap.he3 > 0 || st.he3 > 0
+        ? [row('he3', `Helium 3: ${fmtHe3(st.he3)} of ${fmtHe3(cap.he3)}. The next lander home takes it all`, fmtHe3(st.he3), false)]
+        : []),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
       ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew idle` })] : []),
       ...b.homeward.map((h) =>
         el('div', {
           class: 'mb-hud-home',
           title: `${PHASE_NAMES[missionFlight(h, now).phase]}: splashdown at sea in ${fmtDuration(h.landAt - now)}`,
-          text: `🌊 ${h.crew ? `${h.crew} crew` : 'Empty lander'} home in ${fmtDuration(h.landAt - now)}`,
+          text: `🌊 ${h.crew ? `${h.crew} crew` : h.he3 ? 'Lander' : 'Empty lander'}${h.he3 ? ` with ${fmtHe3(h.he3)} of helium 3` : ''} home in ${fmtDuration(h.landAt - now)}`,
         }),
       ),
     );
@@ -879,17 +893,26 @@ export function moduleQuery(state: AppState, actions: Actions, kind: string, x: 
     }
     if (id === 'habitat') rows.push(el('div', { class: 'qrow', text: `🧑‍🚀 ${life.crew} crew, room for ${life.room}` }));
     if (id === 'fuelcell') rows.push(el('div', { class: 'qrow', text: `🔋 ${kwh(life.stocks.hydrogen)} of ${kwh(life.caps.hydrogen)} stored` }));
+    if (id === 'he3mine')
+      rows.push(
+        el('div', {
+          class: 'qrow',
+          text: `⚛ ${fmtHe3(life.stocks.he3)} of ${fmtHe3(life.caps.he3)} stored. The next lander home flies it to your city`,
+        }),
+      );
     // its workers: what they make, and a stepper (the crew with nothing to do can be put here)
     if (def.workers) {
       const w = m.workers;
       const make =
         id === 'icemine'
           ? `${ICE_KG_DAY * w} kg of water a day`
-          : id === 'hydroponics'
-            ? `food for ${HYDRO_FEEDS * w}`
-            : id === 'lab'
-              ? labScience(w, life.modules)
-              : '';
+          : id === 'he3mine'
+            ? `${fmtHe3(HE3_KG_DAY * w)} of helium 3 a day`
+            : id === 'hydroponics'
+              ? `food for ${HYDRO_FEEDS * w}`
+              : id === 'lab'
+                ? labScience(w, life.modules)
+                : '';
       const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One worker fewer' }, '−');
       const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': 'One worker more' }, '+');
       minus.disabled = w <= 0;

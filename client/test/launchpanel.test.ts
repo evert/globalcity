@@ -25,5 +25,7 @@ describe('a locked mission in the Launch panel', () => {
     expect(missionLock('lander', p)).toEqual({ text: '🔒 Research', why: 'Needs Moon base research' });
     expect(missionLock('crewed', p), 'crewed flight needs no research of its own').toBeNull();
     expect(missionLock('weather', program(['probe'])), 'researched').toBeNull();
+    expect(missionLock('mars', program([], { mars: 'Space probes' }))).toEqual({ text: '🔒 Probe', why: 'First fly the probe' });
+    expect(missionLock('mars', program(['probe'], { mars: 'Space probes' }))).toEqual({ text: '🔒 Research', why: 'Needs Space probes research' });
   });
 });

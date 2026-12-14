@@ -14,6 +14,10 @@ import {
   LIFE_STEP_MS,
   LAB_RESEARCHERS_MAX,
   NO_STOCKS,
+  HE3_KG_DAY,
+  HE3_MINE_STORE_KG,
+  MODULES,
+  SHED_ORDER,
   type LifeBase,
   type LifeStocks,
   type ModuleId,
@@ -58,7 +62,7 @@ describe('the clock', () => {
 
 describe('a base', () => {
   it('in standby (no crew) uses and makes nothing', () => {
-    const s = { water: 100, oxygen: 50, hydrogen: 5, food: 30 };
+    const s = { water: 100, oxygen: 50, hydrogen: 5, food: 30, he3: 2 };
     const r = advanceLife(base(0, ...STARTER), s, SUNRISE, SUNRISE + 40 * DAY);
     expect(r).toMatchObject({ stocks: s, ranOut: null, labHours: 0 });
   });
@@ -235,5 +239,36 @@ describe('fuel cell charge', () => {
     expect(kg.oxygen! / kg.hydrogen!).toBeCloseTo(8, 6);
     expect(CHARGE_KWH_PER_TONNE).toBeCloseTo(2000, 6);
     expect(supplyKg('water', 2)).toEqual({ water: 2000 });
+  });
+});
+
+describe('the helium 3 mine', () => {
+  it('fills the base’s helium 3 stock by its workers, by day, up to what its tanks hold', () => {
+    const b = base(0, 'habitat', 'he3mine', 'solar', 'solar', 'solar');
+    b.crew = 3;
+    b.modules[1].workers = 2;
+    expect(MODULES.he3mine.tech).toBe('he3');
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw, '8 kW a worker').toBe(5 + 16);
+    expect(lifeCaps(b.modules).he3).toBe(HE3_MINE_STORE_KG);
+    const start = plus(crewKit(3), { food: 200, water: 200 });
+    const day = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
+    expect(day.ranOut).toBeNull();
+    expect(day.stocks.he3).toBeCloseTo(2 * HE3_KG_DAY, 6);
+    // a long while: never more than the tanks hold (nothing at the base uses it)
+    const full = advanceLife(b, { ...start, he3: HE3_MINE_STORE_KG - 0.1 }, SUNRISE, SUNRISE + DAY);
+    expect(full.stocks.he3).toBe(HE3_MINE_STORE_KG);
+  });
+
+  it('is the first to shed when power falls short, and idles at night by default', () => {
+    expect(SHED_ORDER[0]).toBe('he3mine');
+    const b = base(0, 'habitat', 'he3mine', 'solar');
+    b.crew = 1;
+    b.modules[1].workers = 1;
+    const f = lifeFlows(b, NO_STOCKS, false);
+    expect(f.running.map((i) => b.modules[i].id)).not.toContain('he3mine');
+  });
+
+  it('no mine, no room for it: a base without one holds none', () => {
+    expect(lifeCaps(mods(...STARTER)).he3).toBe(0);
   });
 });

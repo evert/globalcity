@@ -216,7 +216,7 @@ describe('social', () => {
     // the first rail link unlocks Grand Central for good, with a toast naming the other city
     await waitFor(() => A.stats?.unlocked?.includes('grandcentral') && B.stats?.unlocked?.includes('grandcentral'), 'Grand Central unlocked on both', ticks(3));
     expect(
-      A.toasts.some((t) => /You can now build Grand Central/.test(t.msg)),
+      A.toasts.some((t) => /You can build Grand Central now/.test(t.msg)),
       'Grand Central unlock toast for A',
     ).toBe(true);
     expect(A.stats!.neighbours).toBeGreaterThanOrEqual(1);

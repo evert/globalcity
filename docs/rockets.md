@@ -10,6 +10,7 @@ A city's spaceport flies a chain of missions. Each one unlocks the next, and the
 ```
 probe ─┬─ weather satellite
        ├─ communications satellite
+       ├─ Mars probe
        └─ crewed orbit ── Moon landing ── Moon base landers
 ```
 
@@ -30,7 +31,8 @@ Decided Dec 10 2026, and changed Dec 13:
 4. **Two satellites**, as planned on Dec 10: weather and communications. They don't wear out, but space hazards can
    destroy them. A city has at most one of each. The lunar orbiter is dropped.
 5. **The Moon landing opens the base.** Two astronauts land, walk for a day and fly home; after the splashdown the
-   city can launch Moon base landers. A city with a base from before the missions keeps it.
+   city can launch Moon base landers, once the world has the Moon base research. No grandfathering (Dec 13): a city
+   with a base from before the missions needs both too, and those bases go with the Moon reset.
 6. **Moon base landers don't fail on launch.** Their risk is landing without a pad (moon-survival.md).
 
 ## The missions
@@ -45,6 +47,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Crewed orbit             | probe                                     |    $1.0M |  15,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon landing                                                                 |
 | Moon landing             | crewed orbit                              |    $2.0M |  18,000 | 80 h out, a day on the Moon, 78 h home   | Unlocks the Moon base                                                                    |
 | Moon base lander         | Moon landing, Moon base research          |    $3.0M |  18,000 | as moon-survival.md                      | The base's cargo and crew                                                                |
+| Mars probe               | probe, Space probes research              |    $2.5M |  20,000 | 30 days to Mars orbit, stays             | Discovers Mars for its city (the hidden milestone); sends pictures back                  |
 
 **Rules**
 
@@ -77,14 +80,33 @@ How the amounts were sized:
 - The amounts grow with the price, so a city sees more for the bigger missions; the lander stays level with the
   Moon landing because of the cap.
 
-**Research for the missions (Dec 13).** Three technologies come after Space missions in `TECHS`, each 1.75 times the
+**The Mars probe (Dec 13).** The first mission past the Moon, after the Space probes research:
+
+- **Flight: 30 days** at the real pace, 3 real days at the server's 10x. A real Hohmann transfer takes about 7 months
+  (Mariner 4: 228 days), 21 real days at 10x: too long to wait. A month is 9 times the Moon landing's flight, so it
+  feels like a long voyage, and a player still sees it get there within the week.
+- **One way, once a city.** It stays in Mars orbit and works there, as the satellites do (`satellite: true`, one per
+  city), out of reach of debris and solar storms (`earthOrbit: false`, `stormLoss: 0`).
+- **It discovers Mars** for its city when it gets there: the hidden `discover_mars` milestone, credited and announced
+  as finding Mars in the Earth's sky is (net.ts `discoverByMission`), unless the city has it already. Others then hear
+  "... discovered Mars" rather than of the probe.
+- **$2.5M, 20,000 science:** dearer than the Moon landing ($2M), and the most science of the one-go missions. That's
+  $125 a science: more than the rest of the chain, less than a university's $154, and it flies once. The whole chain
+  is now 80,000 science for $7.1M (about $89 each).
+- The space view doesn't draw it yet (the flights' drawing is being reworked): it is in the flights list
+  (`FlightInfo`, kind `mars`), with its launch and arrival times.
+
+**Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
 one before as always. The probe, crewed orbit and the Moon landing need only the spaceport (Space missions).
 
-| Technology                |   Science | Gates                        | History                                                                                     |
-| ------------------------- | --------: | ---------------------------- | ------------------------------------------------------------------------------------------- |
-| Weather satellites        | 1,148,916 | the weather satellite        | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
-| Communications satellites | 2,010,603 | the communications satellite | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
-| Moon base                 | 3,518,555 | the Moon base landers        | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
+| Technology                |    Science | Gates                         | History                                                                                     |
+| ------------------------- | ---------: | ----------------------------- | ------------------------------------------------------------------------------------------- |
+| Weather satellites        |  1,148,916 | the weather satellite         | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
+| Communications satellites |  2,010,603 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
+| Moon base                 |  3,518,555 | the Moon base landers         | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
+| Space probes              |  6,157,472 | the Mars probe                | Mariner 4 (1965): the first fly-by of Mars, and the first close pictures of another planet  |
+| Helium 3 mining           | 10,775,576 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3                |
+| Fusion power              | 18,857,257 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in    |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.
@@ -95,10 +117,15 @@ one before as always. The probe, crewed orbit and the Moon landing need only the
   keeps them out of the Research panel (which shows the research under way and the one after it) until Space
   missions is in. `news` is their breakthrough text ("Spaceports can now launch weather satellites."), and the
   spaceport is their icon.
-- Next to come, after these: Space probes (a probe to Mars, which discovers it), Helium 3 mining, Fusion power.
+- **Space is a secret (Dec 13).** The breakthrough news of Space missions and every tech after it (`isSpaceTech`) goes
+  only to mayors whose city has discovered the Moon (which unlocks the spaceport) or has a spaceport: the toast, the
+  inbox, the news of a mayor who was away, and the push notification (only sign-ups linked to such a mayor). Others
+  hear nothing of it. Space missions itself still shows in the Research panel as the research under way.
+- Space probes takes 17.8 more days with 20 funded universities after the Moon base, 7.1 with 50; Helium 3 mining
+  31 more (12.4 with 50), Fusion power 54.5 more (21.7 with 50): about 3.5 real months from Space missions with 20.
 - A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
   before it is done; the server refuses it with "Needs Weather satellites research" (`SpaceProgram.research` has
-  the names). A city with a Moon base from before the research keeps its landers coming: its crew may need them.
+  the names). Landers need the Moon base research even for a city with a base already (no grandfathering).
 
 **The spaceport comes with the Moon (Dec 13).** Discovering the Moon unlocks the tidal plant and the spaceport
 (`DiscoveryDef.unlocks`); the spaceport still needs Space missions and 600,000 people. Discovering Mars is a hidden
@@ -140,6 +167,53 @@ flight's id when it launches). The capsule floats there for ten minutes, on the 
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown
 toast flies there.
 
+## Helium 3 and fusion power (Dec 13)
+
+The Moon base's helium 3 mine and the landers that fly its helium 3 home are in docs/moon-survival.md. On the Earth
+it fuels the fusion power plant (`helium3.ts`, `sim.ts` `he3Step`).
+
+**The fusion power plant** (tool `fusion`, a 6×6 custom building, hotkey 8) comes with the Fusion power research:
+until then its button is hidden, even while the world researches it (a space tech: a secret until it's in).
+
+| Plant   | Size | Cost     | Power               | Upkeep a game year | Fuel                                              |
+| ------- | ---- | -------- | ------------------- | -----------------: | ------------------------------------------------- |
+| Nuclear | 4×4  | $50,000  | 1.2 GW              |             $9,000 | none                                              |
+| Fusion  | 6×6  | $400,000 | 3 GW, while fuelled |            $30,000 | 1 kg of helium 3 a real day ($10,400 a game year) |
+
+- 3 GW is two and a half nuclear plants on a little over twice the ground. Clean, steady, no weather; no meltdowns.
+- **It burns helium 3** from its city's stock, `FUSION_BURN_KG_DAY` = 1 kg a real day per plant, whatever the
+  grid draws. That is about right: deuterium and helium 3 give about 70 GWh a kilogram, and 3 GW for a day is
+  72 GWh. Without helium 3 it makes nothing (the toast says so, once); with part of a step's burn, that part.
+  The burn is in real time, as the mine's output is: the game's clock runs too fast for it.
+- One full Moon mine (1.5 kg a day) keeps one and a half plants going.
+- The city's stock holds 200 kg at most (`HE3_CITY_MAX_KG`), about 6 months of one plant.
+
+**The world market.** A city without enough helium 3 for its fusion plants buys it, each step, from cities with
+more than they keep, at a fixed `HE3_PRICE` of $500,000 a kg, as power is traded on a grid: no deals to make.
+
+- A city keeps a week of its own plants' burn (`HE3_KEEP_DAYS`, 7 kg a plant) and sells only what it has beyond
+  that. A city with a Moon mine and no fusion plant sells all of it.
+- Buyers get what they are short of for the step's burn, no more (no stockpiling from others); when there's too
+  little for all, buyers share it in proportion to their need, and sellers sell in proportion to their spare. A
+  buyer must be able to pay.
+- The money is booked with the power trade: sellers' earnings under "power sold", buyers' costs under "power
+  bought" (the budget's lines need no new columns).
+- A frozen city neither buys, sells nor burns; its plants run on as they were, while it has some.
+- The price: a plant's fuel ($500,000 a real day) costs a third of its upkeep. A lander ($3M) flying home a month of
+  one mine's output (45 kg) carries $22.5M of it, which pays for the base.
+- Toasts: "Buying helium 3 for your fusion plants from other cities, $500,000 a kg" and "Selling helium 3 to
+  cities with fusion plants, ..." as a city starts.
+
+**Where it shows.** Only once a city has helium 3 or a fusion plant (`PlayerStats.he3`): the Energy panel lists
+Fusion among the plants and adds a Helium 3 line (stock, how long it lasts, buying or selling a day); the plant's
+query shows its output and the same line. The Energy chart has a Fusion colour.
+
+**The art** is drawn by script, `art/prototype/space/fusion.py`, in the Micropolis colours: the round reactor hall
+(the tokamak inside, its magnet ring seen through the roof lights) on a podium, the long turbine hall to the south,
+low fan cooling cells (no towers, no plume) to the north-east, the helium 3 tanks with yellow bands (as at the Moon
+mine) by the gate in the north-west, the transformer yard and the line out in the south-west. At night the band of
+windows round the reactor glows violet and pulses (2 frames).
+
 ## The Launch panel
 
 The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀 Spaceport:
@@ -159,8 +233,8 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, steps each flight
   through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
   `launches.json`.
-- `server/src/moonbases.ts`: a city needs its Moon landing done and the Moon base research to launch a lander (bases
-  from before the missions go with the Moon reset), and each lander that lands adds its science.
+- `server/src/moonbases.ts`: a city needs its Moon landing done and the Moon base research to launch a lander, base or
+  not (bases from before the missions go with the Moon reset), and each lander that lands adds its science.
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).
