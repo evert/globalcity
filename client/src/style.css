@@ -1134,9 +1134,11 @@ a {
 }
 #dock {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto; /* centred without a transform, which can leave it, and its icons, between device px */
   bottom: 8px;
-  transform: translateX(-50%);
   z-index: 20;
   display: flex;
   gap: 2px;
@@ -1170,31 +1172,11 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-/* the dock's and the ☰ menu's pixel-art icons (uiicons.ts): 16x16 art in 18px cells, --s CSS px per art px */
+/* the dock's and the ☰ menu's pixel-art icons (uiicons.ts): canvases sized in script to whole device px per art px */
 .pix-ico {
-  --s: 1;
   display: inline-block;
   flex: none;
-  width: calc(16px * var(--s));
-  height: calc(16px * var(--s));
-  background-repeat: no-repeat;
-  background-size: calc(18px * var(--n) * var(--s)) calc(18px * var(--s));
-  background-position: calc((-18px * var(--i) - 1px) * var(--s)) calc(-1px * var(--s));
   image-rendering: pixelated;
-}
-.dock-ico {
-  --s: 2;
-}
-/* the ☰ menu's: a little bigger where whole device px allow (3 device px per art px at 2x, 4 at 3x) */
-@media (min-resolution: 2dppx) {
-  #topMenu .pix-ico {
-    --s: 1.5;
-  }
-}
-@media (min-resolution: 3dppx) {
-  #topMenu .pix-ico {
-    --s: calc(4 / 3);
-  }
 }
 .dock-label {
   font-size: 11px;

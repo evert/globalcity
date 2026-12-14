@@ -517,7 +517,7 @@ export class UI {
     this.cityBtn.onclick = () => this.actions.goToMyCity();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
     const dockBtn = (id: string, ico: UiIcon, label: string, title: string, run: () => void): HTMLButtonElement => {
-      const b = el('button', { class: 'dock-btn hidden', id, type: 'button', title }, uiIcon(ico, 'dock-ico'), el('span', { class: 'dock-label' }, label));
+      const b = el('button', { class: 'dock-btn hidden', id, type: 'button', title }, uiIcon(ico, 2), el('span', { class: 'dock-label' }, label));
       b.onclick = run;
       return b;
     };
@@ -567,10 +567,10 @@ export class UI {
     const menuBtn = el(
       'button',
       { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' },
-      uiIcon('menu'),
+      uiIcon('menu', 1),
     );
     const item = (ico: UiIcon, label: string, open: () => void): HTMLButtonElement => {
-      const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, uiIcon(ico), label);
+      const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, uiIcon(ico, 1.4), label);
       b.onclick = () => {
         closeMenu();
         open();
