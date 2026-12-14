@@ -15,11 +15,11 @@ describe('a locked mission in the Launch panel', () => {
     const p = program([], { weather: 'Weather satellites' });
     expect(missionLock('probe', p)).toBeNull();
     expect(missionLock('weather', p)).toEqual({ text: '🔒 Probe', why: 'First fly the probe' });
-    expect(missionLock('lander', p)).toEqual({ text: '🔒 Moon landing', why: 'First fly the Moon landing' });
+    expect(missionLock('lander', p)).toEqual({ text: '🔒 Crewed orbit', why: 'First fly the crewed orbit' });
   });
 
   it('then for its research, by name', () => {
-    const p = program(['probe', 'crewed', 'landing'], { weather: 'Weather satellites', comms: 'Communications satellites', lander: 'Moon base' });
+    const p = program(['probe', 'crewed'], { weather: 'Weather satellites', comms: 'Communications satellites', lander: 'Moon base' });
     expect(missionLock('weather', p)).toEqual({ text: '🔒 Research', why: 'Needs Weather satellites research' });
     expect(missionLock('comms', p)).toEqual({ text: '🔒 Research', why: 'Needs Communications satellites research' });
     expect(missionLock('lander', p)).toEqual({ text: '🔒 Research', why: 'Needs Moon base research' });

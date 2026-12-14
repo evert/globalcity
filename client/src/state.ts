@@ -14,6 +14,7 @@ import {
 import { Emitter } from './emitter.ts';
 import {
   awaitingSite,
+  isFlightKind,
   type ScienceInfo,
   type MoonBaseInfo,
   type MissionInfo,
@@ -189,8 +190,9 @@ export class AppState extends Emitter<StateEvents> {
   }
   setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = []): void {
     this.moonBases = bases;
-    this.missions = missions;
-    this.flights = flights;
+    // (only the kinds this client knows: a server older than it may still list a Moon landing, a mission gone Dec 14)
+    this.missions = missions.filter((m) => m.kind === undefined || m.kind === 'lander');
+    this.flights = flights.filter((f) => isFlightKind(f.kind));
     this.splashdowns = splashdowns;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);

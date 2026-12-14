@@ -38,6 +38,7 @@ import {
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
+  FIRST_LANDING_SCIENCE,
   MISSION_KINDS,
   missionLock,
   hasTech,
@@ -172,7 +173,7 @@ export class LaunchPanel {
         : [
             el('p', {
               class: 'mb-sub muted',
-              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff. Each landing adds ${MISSIONS.lander.science.toLocaleString('en-US')} science to the world’s research.`,
+              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff. ${this.landerScience()}`,
             }),
             this.site(),
             ...this.cargo(),
@@ -187,10 +188,19 @@ export class LaunchPanel {
     const id = this.state.me?.id;
     return id ? this.state.flights.filter((f) => f.ownerId === id) : [];
   }
-  /** My city can send landers to the Moon: its Moon landing is done, and the world has the Moon base research (base
-   *  or not). */
+  /** My city can send landers to the Moon: the mission before them is done, and the world has the Moon base research
+   *  (base or not). */
   private landerOpen(): boolean {
-    return this.done('landing') && !this.state.space?.research?.lander;
+    const needs = MISSIONS.lander.needs;
+    return (!needs || this.done(needs)) && !this.state.space?.research?.lander;
+  }
+  /** What a lander's touchdown adds to the world's research: more for my city's first (FIRST_LANDING_SCIENCE). */
+  private landerScience(): string {
+    const each = MISSIONS.lander.science;
+    const n = (x: number): string => x.toLocaleString('en-US');
+    return this.done('lander')
+      ? `Each landing adds ${n(each)} science to the world’s research.`
+      : `Your city’s first landing adds ${n(each + FIRST_LANDING_SCIENCE)} science to the world’s research, and each one after it ${n(each)}.`;
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -261,7 +271,7 @@ export class LaunchPanel {
               class: 'mb-science',
               text:
                 k === 'lander'
-                  ? `🔬 +${sci} science for the world’s research, each landing`
+                  ? `🔬 ${this.landerScience()}`
                   : this.done(k)
                     ? `🔬 ${sci} science earned for the world’s research`
                     : `🔬 +${sci} science for the world’s research`,
@@ -308,17 +318,12 @@ export class LaunchPanel {
       head: string,
       line: string;
     if (stage === 'up') {
-      head = f.kind === 'landing' ? 'on the way to the Moon' : f.kind === 'mars' ? 'on the way to Mars' : 'climbing to orbit';
-      line =
-        f.kind === 'landing'
-          ? `lands in ${fmtDuration(f.arriveAt - now)}`
-          : f.kind === 'mars'
-            ? `reaches Mars in ${fmtDuration(f.arriveAt - now)}`
-            : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
+      head = f.kind === 'mars' ? 'on the way to Mars' : 'climbing to orbit';
+      line = f.kind === 'mars' ? `reaches Mars in ${fmtDuration(f.arriveAt - now)}` : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;
-      head = f.kind === 'probe' ? 'in orbit, beeping' : f.kind === 'landing' ? 'walking on the Moon' : 'in orbit';
+      head = f.kind === 'probe' ? 'in orbit, beeping' : 'in orbit';
       line = f.kind === 'probe' ? `burns up in ${fmtDuration(to - now)}` : `leaves for home in ${fmtDuration(to - now)}`;
     } else {
       from = f.leaveAt ?? f.arriveAt;
