@@ -58,6 +58,13 @@ import {
   orbitAt,
   orbitRing,
   descentOf,
+  missionLower,
+  marsCruiseStart,
+  marsTransfer,
+  marsCruiseView,
+  marsOrbitAt,
+  marsProbeAt,
+  type MarsTransfer,
   entryAt,
   type OrbitPlan,
   type SplashInfo,
@@ -656,7 +663,7 @@ export class GlobeView {
 
   /** Where a point (km from the sun) is on screen (CSS px) and how far from the camera; null when behind the camera,
    *  off the screen, or (`hide`) behind a body. */
-  private place(p: readonly number[], hide = true): { x: number; y: number; dist: number } | null {
+  private place(p: readonly number[], hide = true, margin = 50): { x: number; y: number; dist: number } | null {
     const c = this.cam;
     const r = sub(p, c.pos);
     const vz = dot(r, c.back);
@@ -664,7 +671,7 @@ export class GlobeView {
     const { w, h } = this.host.cssSize();
     const x = w / 2 + (c.f * dot(r, c.right)) / -vz,
       y = h / 2 - (c.f * dot(r, c.up)) / -vz;
-    if (x < -50 || y < -50 || x > w + 50 || y > h + 50) return null;
+    if (x < -margin || y < -margin || x > w + margin || y > h + margin) return null;
     const dist = len(r);
     if (hide && this.hidden(r, dist)) return null;
     return { x, y, dist };
@@ -742,6 +749,7 @@ export class GlobeView {
     this.labelSlotsNow = new Map();
     this.drawLanders(top, dpr);
     this.drawOrbiters(top, dpr);
+    this.drawMarsProbes(top, dpr);
     this.labelSlots = this.labelSlotsNow; // (only those drawn this frame: it doesn't grow)
     this.drawMarks(top, dpr);
     this.placeCard(top, dpr, cssW, cssH);
@@ -1502,12 +1510,12 @@ export class GlobeView {
    * the Earth is near enough to tell them from it.
    */
   private drawOrbiters(g: CanvasRenderingContext2D, dpr: number): void {
+    this.orbiterHits = [];
     const ms = this.host.missions?.();
     const earth = this.sys.get('earth');
     if (!ms || !earth) return;
     const flights = ms.flights ?? [];
     const serverNow = Date.now() + ms.offset;
-    this.orbiterHits = [];
     // (what is in orbit, like the rest of space: seen through an observatory, not before)
     if (this.host.spaceLocked?.(false)) return;
     const toEarth = len(sub(earth.pos, this.cam.pos));
@@ -1520,13 +1528,14 @@ export class GlobeView {
     g.textBaseline = 'middle';
     for (const f of flights) {
       const def = MISSIONS[f.kind];
-      if (!def.earthOrbit) continue;
+      // (the Mars probe while it climbs to its parking orbit; on from there, drawMarsProbes)
+      if (!def.earthOrbit && !(f.kind === 'mars' && serverNow < marsCruiseStart(f))) continue;
       const stage = flightStage(f, serverNow);
       if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) continue;
       if (stage !== 'there') this.invalidate(); // (moving fast: every frame)
       const plan = this.orbitPlanOf(f, ms.offset, P);
       const key = `orbit:${f.id}`;
-      const label = `${f.cityName}’s ${def.name.toLowerCase()}`;
+      const label = `${f.cityName}’s ${missionLower(f.kind)}`;
       if (stage === 'home') {
         const down = descentOf(f, plan);
         if (down && f.endAt !== null)
@@ -1598,10 +1607,75 @@ export class GlobeView {
     g.restore();
   }
 
+  /**
+   * The Mars probes (marsflight.ts) once they have climbed to their parking orbit: on the cruise, the probe on its
+   * dashed arc from the Earth to where Mars will be at arrival, flown fainter, ahead brighter; once there, the probe
+   * going round Mars, while Mars is near enough to tell it from the planet. Named while the mouse is on it, as what is
+   * in Earth orbit.
+   */
+  private drawMarsProbes(g: CanvasRenderingContext2D, dpr: number): void {
+    const ms = this.host.missions?.();
+    const earth = this.sys.get('earth'),
+      mars = this.sys.get('mars');
+    // (seen through an observatory, as the rest of space)
+    if (!ms || !earth || !mars || this.host.spaceLocked?.(false)) return;
+    const offset = ms.offset,
+      serverNow = Date.now() + offset;
+    const clock = (t: number): number => sunAt(t - offset);
+    // (from a planet close up, most of the path is far off the screen: kept, for the canvas to cut, so that it runs
+    // on to the edge)
+    const { w, h } = this.host.cssSize();
+    const place = (p: readonly number[]) => this.place(p, true, 20 * Math.max(w, h));
+    const px = Math.round(2 * dpr);
+    g.save();
+    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    g.textBaseline = 'middle';
+    for (const f of ms.flights ?? []) {
+      if (f.kind !== 'mars') continue;
+      const stage = flightStage(f, serverNow);
+      if ((stage !== 'up' && stage !== 'there') || serverNow < marsCruiseStart(f)) continue;
+      const tr = this.marsTransferOf(f, offset);
+      const key = `orbit:${f.id}`;
+      let at: number[];
+      if (stage === 'up') {
+        const cruise = marsCruiseView(tr, serverNow, earth.pos, clock);
+        at = cruise.at;
+        this.dashed(g, dpr, place, cruise.flown, 'rgba(255,200,120,0.22)');
+        this.dashed(g, dpr, place, cruise.ahead, 'rgba(255,200,120,0.65)');
+        // (drawn again as often as it moves on the screen)
+        const a = this.place(at, false, Infinity),
+          b = this.place(marsProbeAt(tr, serverNow + 1000, clock), false, Infinity);
+        if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.2) this.invalidate();
+      } else {
+        if ((mars.def.r * this.cam.f) / len(sub(mars.pos, this.cam.pos)) < 25) continue; // (it would sit on Mars)
+        at = add(mars.pos, marsOrbitAt(tr, serverNow));
+      }
+      const lp = this.place(at);
+      if (!lp) continue;
+      const x = lp.x * dpr,
+        y = lp.y * dpr;
+      drawPixels(g, PROBE, x, y, px);
+      this.orbiterHits.push({ key, x: lp.x, y: lp.y });
+      if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, 6 * px, `${f.cityName}’s ${missionLower(f.kind)}`, 'rgba(210,222,240,0.85)', f.color);
+    }
+    g.restore();
+  }
+  /** Mars probe `f`'s way (marsflight.ts), worked out once. */
+  private marsTransferOf(f: FlightInfo, offset: number): MarsTransfer {
+    let tr = this.marsTransfers.get(f.id);
+    if (!tr) {
+      if (this.marsTransfers.size > 16) this.marsTransfers.clear(); // (one a city, ever: bounded all the same)
+      tr = marsTransfer(f, this.orbitPlanOf(f, offset, this.earthPole()), (t) => sunAt(t - offset));
+      this.marsTransfers.set(f.id, tr);
+    }
+    return tr;
+  }
+  private marsTransfers = new Map<string, MarsTransfer>();
+
   /** The times (server ms) to draw a flight's way up through: closer together in its climb. */
   private climbTimes(f: FlightInfo): number[] {
     const span = f.arriveAt - f.launchAt;
-    const climbEnd = f.kind === 'comms' ? f.launchAt + span * (10 / (10 + 5.3 * 60)) : f.arriveAt;
+    const climbEnd = f.kind === 'comms' ? f.launchAt + span * (10 / (10 + 5.3 * 60)) : f.kind === 'mars' ? marsCruiseStart(f) : f.arriveAt;
     const out = Array.from({ length: 33 }, (_, i) => f.launchAt + ((climbEnd - f.launchAt) * i) / 32);
     if (climbEnd < f.arriveAt) for (let i = 1; i <= 64; i++) out.push(climbEnd + ((f.arriveAt - climbEnd) * i) / 64);
     return out;

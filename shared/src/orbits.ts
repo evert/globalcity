@@ -2,7 +2,8 @@
 // view: the climb from the city's spaceport into its orbit (for the communications satellite, on up the transfer
 // orbit to the geostationary ring), round and round there, and for crew the way down again: the burn out of orbit,
 // the fire of re-entry, the parachutes and the splashdown at the spot splash.ts picked. A flight home from the Moon
-// comes down the same way (entryAt).
+// comes down the same way (entryAt). The Mars probe climbs to its parking orbit here too; its cruise to Mars is
+// marsflight.ts's.
 //
 // Everything is in an Earth-centred frame that doesn't turn with the Earth (km), whose axes the caller gives: the
 // Earth's pole, the spaceport where it was at liftoff and the splashdown spot where it will be at splashdown. Times
@@ -19,11 +20,14 @@ export const EARTH_MU = 398_600;
  *  as the space station's, the communications satellite on the equator (it climbs in a tilted orbit, as steep as its
  *  spaceport is far from the equator, and levels out on the way up). A spaceport further from the equator than this
  *  launches as steep as it must. */
-export const ORBIT_INC: Partial<Record<FlightKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0 };
+export const ORBIT_INC: Partial<Record<FlightKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0, mars: 28.5 };
 /** How far round the Earth the climb goes, its pull and the speed it gains bending it over (radians, ~2,200 km). */
 export const CLIMB_RAD = 0.35;
-/** The communications satellite climbs to a parking orbit this high (km) before the transfer. */
+/** The communications satellite and the Mars probe climb to a parking orbit this high (km) before the transfer. */
 export const PARK_ALT_KM = 300;
+/** The climb's share of the Mars probe's flight: ten minutes at the real pace, as the other climbs (the rest, the
+ *  cruise to Mars: marsflight.ts). */
+export const MARS_CLIMB = (10 * 60_000) / MISSIONS.mars.flightMs;
 /** The climb's share of the communications satellite's way up (the rest: the transfer, half an ellipse). */
 const COMMS_CLIMB = 10 / (10 + 5.3 * 60);
 /** How far round the Earth the way down goes, the burn out of orbit to the splashdown (radians, ~5,500 km). */
@@ -123,7 +127,7 @@ export function orbitPlan(
 ): OrbitPlan {
   const def = MISSIONS[f.kind];
   const seed = seedOf(f.id);
-  const r = EARTH_KM + def.altKm;
+  const r = EARTH_KM + (f.kind === 'mars' ? PARK_ALT_KM : def.altKm);
   let inc = ((ORBIT_INC[f.kind] ?? 0) * Math.PI) / 180;
   const north = seed % 2 === 0;
   if (!pad) {
@@ -244,6 +248,8 @@ export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | '
   };
   if (t < f.arriveAt) {
     const k = clamp01((t - f.launchAt) / Math.max(1, f.arriveAt - f.launchAt));
+    // (the Mars probe: only its climb is round the Earth, its parking orbit reached at the end of it)
+    if (f.kind === 'mars') return climb(Math.min(1, k / MARS_CLIMB), plan.r - EARTH_KM, plan.inc);
     if (f.kind !== 'comms') return climb(k, plan.r - EARTH_KM, plan.inc);
     if (k < COMMS_CLIMB) return climb(k / COMMS_CLIMB, PARK_ALT_KM, plan.inc);
     // the transfer: its plane levels out to the equator on the way up; the burns at each end
