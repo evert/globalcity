@@ -140,6 +140,11 @@ const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * 
 const LANDER_CELL = 42,
   LANDER_HEADINGS = 32,
   LANDER_LENGTHS = 3;
+/** satellite.png (art/prototype/space/satellite_sheet.py): cells this size (px), a column per heading (counter-clockwise
+ *  from its dish up), a row per view: side-on, its dish partly towards or away from us, its panels partly towards or
+ *  away from us, end-on with its dish away from us, end-on with its dish towards us. */
+const SAT_CELL = 19,
+  SAT_HEADINGS = 32;
 /** A star's colour from its B-V colour index: blue-white hot stars to orange-red cool ones. */
 function starRgb(bv: number): [number, number, number] {
   const stops: [number, [number, number, number]][] = [
@@ -1557,7 +1562,8 @@ export class GlobeView {
       } else if (look === 'payload') {
         const px = Math.round(2 * dpr);
         const pic = f.kind === 'probe' ? PROBE : f.kind === 'crewed' ? SPACECRAFT : SATELLITE;
-        drawPixels(g, pic, x, y, px, f.kind === 'crewed' ? this.screenAngle(at, ahead) : 0);
+        if (pic !== SATELLITE || !this.drawSatellite(g, at, ahead, earth.pos, x, y, px))
+          drawPixels(g, pic, x, y, px, f.kind === 'crewed' ? this.screenAngle(at, ahead) : 0);
         off = 9 * px;
       } else {
         g.fillStyle = 'rgba(3,4,10,0.8)';
@@ -1623,6 +1629,53 @@ export class GlobeView {
         ? { at: this.earthTileAt(f.pad, f.arriveAt, offset), hourLater: this.earthTileAt(f.pad, f.arriveAt + 3_600_000, offset) }
         : null;
     return orbitPlan(f, P, pad, splash, over);
+  }
+  /**
+   * A satellite (satellite.png) at `at` (km from the sun) going to `ahead`, its middle at (x, y) (device px), in
+   * pixels of `px`. As real ones, it keeps its dish to the Earth (its centre at `earth`) and its solar panels square to
+   * its orbit, so it shows every side of itself as it goes round. False while the sheet loads.
+   */
+  private drawSatellite(
+    g: CanvasRenderingContext2D,
+    at: readonly number[],
+    ahead: readonly number[],
+    earth: readonly number[],
+    x: number,
+    y: number,
+    px: number,
+  ): boolean {
+    const img = this.satelliteImg;
+    if (!img.complete || !img.naturalWidth) return false;
+    const dish = unitVec(sub(earth, at)),
+      panels = unitVec(cross(dish, sub(ahead, at)));
+    const ray = unitVec(sub(at, this.cam.pos));
+    // how much of each shows across the screen: 1 side-on, 0 pointing straight at us or away
+    const dishSide = Math.sqrt(Math.max(0, 1 - dot(dish, ray) ** 2)),
+      panelSide = Math.sqrt(Math.max(0, 1 - dot(panels, ray) ** 2));
+    // (the way a line from it goes on the screen, radians anticlockwise from right: a straight line stays straight
+    // on the screen, so the dish's way is the way to the Earth's middle)
+    const way = (v: readonly number[]): number => {
+      const a = this.place(at, false),
+        b = this.place(add(at, v, 100), false);
+      return a && b ? Math.atan2(-(b.y - a.y), b.x - a.x) : 0;
+    };
+    let heading: number, row: number;
+    if (dishSide >= 0.3) {
+      // its dish to the Earth's middle (the sheet has it up: a quarter turn less)
+      heading = way(dish) - Math.PI / 2;
+      row = dishSide < 0.75 ? 1 : panelSide < 0.7 ? 2 : 0;
+    } else {
+      // nearly in front of the Earth's middle or behind it, the way there swings round fast and flips over as it
+      // passes: seen end-on instead, the same either way up, turned by its panels (square to the dish, so they show
+      // across the screen then)
+      heading = way(panels);
+      row = dot(dish, ray) > 0 ? 3 : 4;
+    }
+    const col = ((Math.round((heading / (2 * Math.PI)) * SAT_HEADINGS) % SAT_HEADINGS) + SAT_HEADINGS) % SAT_HEADINGS;
+    const s = SAT_CELL * px;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, col * SAT_CELL, row * SAT_CELL, SAT_CELL, SAT_CELL, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    return true;
   }
   /** Which way on the screen (radians, anticlockwise from right) something at `at` going to `ahead` goes. */
   private screenAngle(at: readonly number[], ahead: readonly number[]): number {
@@ -1738,6 +1791,8 @@ export class GlobeView {
   private transfer: { x: number; y: number }[] | null = null;
   /** the rocket on its way, every heading (lander-flight.png, art/prototype/moon/rocket/rocket_sheet.py) */
   private readonly landerImg = Object.assign(new Image(), { src: versioned('/assets/lander-flight.png') });
+  /** the weather and communications satellites, every heading and side (satellite.png, art/prototype/space/satellite_sheet.py) */
+  private readonly satelliteImg = Object.assign(new Image(), { src: versioned('/assets/satellite.png') });
 
   /** The lander drawn near a screen point (CSS px), if any. */
   private landerAt(x: number, y: number): string | null {

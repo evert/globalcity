@@ -59,7 +59,8 @@ export const PROBE: Pixels = {
 };
 
 /** A satellite: its body between two solar panels on grey struts, its dish on top, all in one outline (so it reads
- *  as one craft, not three pieces). */
+ *  as one craft, not three pieces). The globe draws it from satellite.png, turned and seen from every side: that sheet
+ *  is made from these rows by art/prototype/space/satellite_sheet.py, so run it again after changing them. */
 export const SATELLITE: Pixels = {
   rows: ['......kkk......', '.....kwwwk.....', 'kkkkkkkykkkkkkk', 'kpqpqgyyygpqpqk', 'kqpqpgyyygqpqpk', 'kkkkkkyyykkkkkk', '.....kkkkk.....'],
   palette: { k: OUT, p: PANEL, q: PANEL_LIT, y: GOLD, w: WHITE, g: GREY },
