@@ -145,6 +145,28 @@ const LANDER_CELL = 42,
  *  away from us, end-on with its dish away from us, end-on with its dish towards us. */
 const SAT_CELL = 19,
   SAT_HEADINGS = 32;
+/** A name's box on the screen (device px): its left, its middle's height, its size. */
+type Box = { x: number; y: number; w: number; h: number };
+/** Which side of its craft a name is on ('at': where it was asked for, an arrow's on the screen's edge). */
+type NameSide = 'right' | 'left' | 'above' | 'below' | 'at';
+/** A craft's name asked for (globe nameBeside), device px. */
+type NameAsk = {
+  key: string;
+  x: number;
+  y: number;
+  off: number;
+  label: string;
+  tint: string;
+  dot?: string;
+  /** its box's width */
+  w: number;
+  dist?: number;
+  at?: { x: number; y: number };
+};
+/** A craft's sprite on the screen (globe solid), device px. */
+type Solid = { x1: number; y1: number; x2: number; y2: number; r: number; key?: string };
+/** How long a craft's name, not shown, waits clear of the others before it shows (ms). */
+const NAME_WAIT_MS = 400;
 /** A star's colour from its B-V colour index: blue-white hot stars to orange-red cool ones. */
 function starRgb(bv: number): [number, number, number] {
   const stops: [number, [number, number, number]][] = [
@@ -737,12 +759,14 @@ export class GlobeView {
     this.drawSky(W, H, dpr);
     const top = this.marksLayer(W, H, true);
     this.drawOrbits(top, dpr, now);
+    this.nameAsks = [];
+    this.solids = [];
+    this.bodyNames = [];
+    this.orbiterHits = [];
     this.drawNames(top, dpr);
-    this.labelsTaken = [];
-    this.labelSlotsNow = new Map();
     this.drawLanders(top, dpr);
     this.drawOrbiters(top, dpr);
-    this.labelSlots = this.labelSlotsNow; // (only those drawn this frame: it doesn't grow)
+    this.placeNames(top, dpr);
     this.drawMarks(top, dpr);
     this.placeCard(top, dpr, cssW, cssH);
     if (this.inCockpit && !this.fly) this.drawCockpit(cssW, cssH);
@@ -1056,6 +1080,7 @@ export class GlobeView {
         tw = g.measureText(def.name).width;
       if (taken.some((r) => x < r.x + r.w && x + tw > r.x && Math.abs(y - r.y) < 12 * dpr)) continue;
       taken.push({ x, y, w: tw, h: 12 * dpr });
+      this.bodyNames.push({ x: x - 3 * dpr, y, w: tw + 6 * dpr, h: 14 * dpr });
       g.fillStyle = 'rgba(3,4,10,0.55)';
       g.fillRect(x - 3 * dpr, y - 7 * dpr, tw + 6 * dpr, 14 * dpr);
       g.fillStyle = def.colour;
@@ -1322,7 +1347,6 @@ export class GlobeView {
     // another planet, no arrows pointing home.
     const earth = this.sys.get('earth');
     if (this.focus.kind === 'body' && (!earth || (MOON_DIST_KM * this.cam.f) / len(sub(earth.pos, this.cam.pos)) < 40)) return;
-    const freeY = (key: string, x: number, y: number, w: number, h: number): number => this.freeY(g, key, x, y, w, h);
     const place = (p: readonly number[]) => this.place(p);
     g.save();
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
@@ -1390,11 +1414,8 @@ export class GlobeView {
         const tw = g.measureText(label).width;
         // (the label inside the screen, beside the arrow)
         const lx = Math.min(Math.max(ex2 - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
-          ly = freeY(key, lx - 4 * dpr, Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr), tw + 8 * dpr, 18 * dpr);
-        g.fillStyle = 'rgba(3,4,10,0.7)';
-        g.fillRect(lx - 4 * dpr, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
-        g.fillStyle = tint;
-        g.fillText(label, lx, ly);
+          ly = Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr);
+        this.nameBeside(g, dpr, key, ex2, ey2, 0, label, tint, undefined, { at: { x: lx - 4 * dpr, y: ly }, dist: this.place(at, false)?.dist });
         // (the arrow clicks like the lander: its card, and a double-click to follow it)
         this.landerHits.push({ x: e.x, y: e.y, r: 12, key, m, at });
         continue;
@@ -1405,33 +1426,20 @@ export class GlobeView {
       // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
       const following = this.focus.kind === 'lander' && this.focus.key === key;
       const k = following ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt((1.5 * EARTH_KM) / this.dist)))) : 2;
-      this.drawRocket(g, dpr, at, toW(fl.next(0.02)), engineBurning(h), k, tint);
-      if (!picked) this.nameBeside(g, dpr, key, x, y, LANDER_CELL * 0.42 * k * dpr, label, tint);
+      this.drawRocket(g, dpr, at, toW(fl.next(0.02)), engineBurning(h), k, tint, key);
+      if (!picked) this.nameBeside(g, dpr, key, x, y, LANDER_CELL * 0.42 * k * dpr, label, tint, undefined, { dist: lp.dist });
       this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, at });
     }
     g.restore();
     if (this.picked?.kind === 'lander') this.fillCard();
   }
 
-  /** The names drawn this frame: the next steps up or down out of their way (device px). Each keeps the step it had
-   *  last frame while that is free, or two names close together swap places every frame as they move. */
-  private freeY(g: CanvasRenderingContext2D, key: string, x: number, y: number, w: number, h: number): number {
-    const last = this.labelSlots.get(key);
-    for (const i of [...(last === undefined ? [] : [last]), ...Array.from({ length: 12 }, (_, j) => j)]) {
-      const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
-      if (yy - h / 2 < 0 || yy + h / 2 > g.canvas.height) continue;
-      // (names stacked one on another just touch: a couple of px to spare, or a hair's wobble reads as overlapping)
-      if (!this.labelsTaken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 - 2 && yy + h / 2 > r.y - r.h / 2 + 2)) {
-        this.labelsTaken.push({ x, y: yy, w, h });
-        this.labelSlotsNow.set(key, i);
-        return yy;
-      }
-    }
-    return y;
-  }
-
-  /** A craft's name on a dark box, `off` device px right of (x, y), stepped up or down clear of the others; a dot in
-   *  `dot` (its city's colour) before it. */
+  /**
+   * A craft's name on a dark box beside it, a square in `dot` (its city's colour) before it: asked for here, drawn
+   * once every craft of the frame is in (placeNames). Beside its sprite (solid, by `key`; else `off` device px right
+   * of (x, y)), or at `o.at` (the left of the box and its middle) for one fixed there. `o.dist` (km from the camera)
+   * puts the nearer first.
+   */
   private nameBeside(
     g: CanvasRenderingContext2D,
     dpr: number,
@@ -1442,18 +1450,149 @@ export class GlobeView {
     label: string,
     tint: string,
     dotColour?: string,
+    o: { dist?: number; at?: { x: number; y: number } } = {},
   ): void {
-    const tw = g.measureText(label).width,
-      pad = dotColour ? 10 * dpr : 0;
-    const ly = this.freeY(g, key, x + off, y, tw + 8 * dpr + pad, 18 * dpr);
-    g.fillStyle = 'rgba(3,4,10,0.6)';
-    g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr + pad, 16 * dpr);
-    if (dotColour) {
-      g.fillStyle = dotColour;
-      g.fillRect(Math.round(x + off + 4 * dpr), Math.round(ly - 3 * dpr), Math.round(6 * dpr), Math.round(6 * dpr));
+    const pad = dotColour ? 10 * dpr : 0;
+    this.nameAsks.push({ key, x, y, off, label, tint, dot: dotColour, w: g.measureText(label).width + 8 * dpr + pad, ...o });
+    // (any craft's name shows while the mouse is on it)
+    if (!this.orbiterHits.some((h) => h.key === key)) this.orbiterHits.push({ key, x: x / dpr, y: y / dpr });
+  }
+
+  /** What a craft's sprite covers on the screen this frame (device px): the line from (x1, y1) to (x2, y2), `r` either
+   *  side of it. The names keep off them; `key`, its craft's own. */
+  private solid(x1: number, y1: number, x2: number, y2: number, r: number, key?: string): void {
+    this.solids.push({ x1, y1, x2, y2, r, key });
+  }
+
+  /**
+   * The names asked for this frame (nameBeside), placed and drawn over the craft. None covers another name, a body's
+   * name or another craft's sprite. Those that fit go beside their craft: to its right, else its left, above or below
+   * it; one keeps its side while that stays clear, and the names shown last frame are placed first, so a name stays
+   * with its craft and doesn't hop about as craft close together move. Bunched up, the nearest are named and the
+   * rest go without (the mouse on one shows its name over the others); one that had none waits till it has been clear
+   * a moment, or names come and go every other frame as craft pass each other.
+   */
+  private placeNames(g: CanvasRenderingContext2D, dpr: number): void {
+    const t = performance.now();
+    g.save();
+    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    g.textBaseline = 'middle';
+    const H = 16 * dpr,
+      gap = 3 * dpr;
+    const shown = this.nameSides;
+    this.nameSides = new Map();
+    const clearSince = new Map<string, number>();
+    const followed = this.focus.kind === 'lander' ? this.focus.key : null;
+    const rank = (a: NameAsk): number => (a.key === this.hoverOrbiter ? 0 : a.key === followed ? 1 : shown.has(a.key) ? 2 : 3);
+    const asks = [...this.nameAsks].sort((a, b) => rank(a) - rank(b) || (a.dist ?? Infinity) - (b.dist ?? Infinity));
+    const taken: Box[] = [...this.bodyNames];
+    // (a little overlap forgiven one already shown, a little room asked of a new one: so neither flickers)
+    const meets = (a: Box, b: Box, m: number): boolean => a.x < b.x + b.w + m && a.x + a.w + m > b.x && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + m;
+    // how far a box is from a sprite's edge (0: on it)
+    const apart = (b: Box, s: Solid): number => {
+      const n = Math.max(1, Math.ceil(Math.hypot(s.x2 - s.x1, s.y2 - s.y1) / s.r));
+      let d = Infinity;
+      for (let i = 0; i <= n; i++) {
+        const x = s.x1 + ((s.x2 - s.x1) * i) / n,
+          y = s.y1 + ((s.y2 - s.y1) * i) / n;
+        const dx = Math.max(b.x - x, 0, x - b.x - b.w),
+          dy = Math.max(b.y - b.h / 2 - y, 0, y - b.y - b.h / 2);
+        d = Math.min(d, Math.max(0, Math.hypot(dx, dy) - s.r));
+      }
+      return d;
+    };
+    const touches = (a: Solid, b: Solid): boolean => {
+      const n = Math.max(1, Math.ceil(Math.hypot(a.x2 - a.x1, a.y2 - a.y1) / a.r));
+      for (let i = 0; i <= n; i++) {
+        const x = a.x1 + ((a.x2 - a.x1) * i) / n,
+          y = a.y1 + ((a.y2 - a.y1) * i) / n;
+        if (apart({ x, y, w: 0, h: 0 }, b) < a.r) return true;
+      }
+      return false;
+    };
+    // the sprites of the craft named so far
+    const named: Solid[] = [];
+    let waiting = false;
+    for (const a of asks) {
+      const hovered = a.key === this.hoverOrbiter;
+      const was = shown.get(a.key);
+      // its own sprite: by its key, or (drawn without one) the one round its point
+      const own = this.solids.filter(
+        (s) => s.key === a.key || (s.key === undefined && Math.hypot((s.x1 + s.x2) / 2 - a.x, (s.y1 + s.y2) / 2 - a.y) < 1.5 * dpr),
+      );
+      // how far it reaches each way, in the row of a name beside it or the column of one above or below it (a craft
+      // drawn slanting: the name close to it, not to the corner of its box)
+      const pts = own.flatMap((s) => {
+        const n = Math.max(1, Math.ceil(Math.hypot(s.x2 - s.x1, s.y2 - s.y1) / s.r));
+        return Array.from({ length: n + 1 }, (_, i) => ({ x: s.x1 + ((s.x2 - s.x1) * i) / n, y: s.y1 + ((s.y2 - s.y1) * i) / n, r: s.r }));
+      });
+      const row = pts.filter((p) => Math.abs(p.y - a.y) < H / 2 + p.r),
+        col = pts.filter((p) => Math.abs(p.x - a.x) < a.w / 2 + p.r);
+      const L = row.length ? Math.min(...row.map((p) => p.x - p.r)) : a.x - a.off,
+        R = row.length ? Math.max(...row.map((p) => p.x + p.r)) : a.x + a.off,
+        T = col.length ? Math.min(...col.map((p) => p.y - p.r)) : a.y - a.off,
+        B = col.length ? Math.max(...col.map((p) => p.y + p.r)) : a.y + a.off;
+      const box = (side: NameSide): Box =>
+        side === 'at' && a.at
+          ? { x: a.at.x, y: a.at.y, w: a.w, h: H }
+          : side === 'left'
+            ? { x: L - gap - a.w, y: a.y, w: a.w, h: H }
+            : side === 'above'
+              ? { x: a.x - a.w / 2, y: T - gap - H / 2, w: a.w, h: H }
+              : side === 'below'
+                ? { x: a.x - a.w / 2, y: B + gap + H / 2, w: a.w, h: H }
+                : { x: R + gap, y: a.y, w: a.w, h: H };
+      const sides: NameSide[] = a.at ? ['at'] : ['right', 'left', 'above', 'below'];
+      if (was && sides.includes(was)) sides.unshift(...sides.splice(sides.indexOf(was), 1));
+      const m = was ? -2 * dpr : 2 * dpr;
+      // (one put out by the name the mouse shows is back where it was once the mouse moves off)
+      const out = (): void => {
+        if (was && this.hoverOrbiter) this.nameSides.set(a.key, was);
+      };
+      // (one on top of a craft already named: whose the name is would be a guess, so the nearer one's alone)
+      if (!hovered && own.some((s) => named.some((n) => touches(s, n)))) {
+        out();
+        continue;
+      }
+      const fits = (b: Box, sprites = true): boolean =>
+        b.x >= 0 &&
+        b.x + b.w <= g.canvas.width &&
+        b.y - b.h / 2 >= 0 &&
+        b.y + b.h / 2 <= g.canvas.height &&
+        !taken.some((r) => meets(b, r, m)) &&
+        !(sprites && this.solids.some((s) => !own.includes(s) && apart(b, s) < m + 2 * dpr));
+      // (one shown, with no side clear of the sprites, stays over them rather than go to another craft's name)
+      let side = sides.find((s) => fits(box(s))) ?? (was ? sides.find((s) => fits(box(s), false)) : undefined);
+      if (!side && !hovered) {
+        out();
+        continue;
+      }
+      if (side && !was && !hovered) {
+        const since = this.nameClearSince.get(a.key) ?? t;
+        clearSince.set(a.key, since);
+        if (t - since < NAME_WAIT_MS) {
+          waiting = true;
+          continue;
+        }
+      }
+      side ??= sides[0];
+      const b = box(side);
+      taken.push(b);
+      named.push(...own);
+      this.nameSides.set(a.key, side);
+      g.fillStyle = 'rgba(3,4,10,0.6)';
+      g.fillRect(Math.round(b.x), Math.round(b.y - 8 * dpr), Math.round(b.w), Math.round(16 * dpr));
+      const pad = a.dot ? 10 * dpr : 0;
+      if (a.dot) {
+        g.fillStyle = a.dot;
+        g.fillRect(Math.round(b.x + 4 * dpr), Math.round(b.y - 3 * dpr), Math.round(6 * dpr), Math.round(6 * dpr));
+      }
+      g.fillStyle = a.tint;
+      g.fillText(a.label, Math.round(b.x + 4 * dpr + pad), Math.round(b.y));
     }
-    g.fillStyle = tint;
-    g.fillText(label, x + off + 4 * dpr + pad, ly);
+    g.restore();
+    this.nameClearSince = clearSince;
+    if (waiting) this.invalidate();
   }
 
   /** The spaceport's rocket (lander-flight.png) at `at` (km from the sun), its nose towards `ahead`, shorter as it
@@ -1466,6 +1605,7 @@ export class GlobeView {
     burning: boolean,
     k: number,
     tint: string,
+    key?: string,
   ): boolean {
     const lp = this.place(at);
     if (!lp) return false;
@@ -1479,6 +1619,11 @@ export class GlobeView {
     const col = ((Math.round((angle / (2 * Math.PI)) * LANDER_HEADINGS) % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
     const x = lp.x * dpr,
       y = lp.y * dpr;
+    // (what it covers, for the names: the nose and the tail, its flame too, on the line it points along)
+    const f = [1, 0.74, 0.5][row % LANDER_LENGTHS] * k * dpr,
+      cx = Math.cos(angle),
+      cy = -Math.sin(angle);
+    this.solid(x + cx * 13 * f, y + cy * 13 * f, x - cx * (burning ? 19 : 14) * f, y - cy * (burning ? 19 : 14) * f, 3 * k * dpr, key);
     const img = this.landerImg;
     if (img.complete && img.naturalWidth) {
       const cell = LANDER_CELL,
@@ -1507,7 +1652,6 @@ export class GlobeView {
     if (!ms || !earth) return;
     const flights = ms.flights ?? [];
     const serverNow = Date.now() + ms.offset;
-    this.orbiterHits = [];
     // (what is in orbit, like the rest of space: seen through an observatory, not before)
     if (this.host.spaceLocked?.(false)) return;
     const toEarth = len(sub(earth.pos, this.cam.pos));
@@ -1545,9 +1689,9 @@ export class GlobeView {
         this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
         this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
         const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
-        if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8')) continue;
+        if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8', key)) continue;
         const lp = this.place(at)!;
-        this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color);
+        this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
         continue;
       }
       // there: round and round
@@ -1559,7 +1703,7 @@ export class GlobeView {
       const look = THERE_LOOK;
       let off = 6 * dpr;
       if (look === 'rocket') {
-        this.drawRocket(g, dpr, at, ahead, false, 2, '#ffe2a8');
+        this.drawRocket(g, dpr, at, ahead, false, 2, '#ffe2a8', key);
         off = LANDER_CELL * 0.42 * 2 * dpr;
       } else if (look === 'payload') {
         const px = Math.round(2 * dpr);
@@ -1567,6 +1711,7 @@ export class GlobeView {
         if (pic !== SATELLITE || !this.drawSatellite(g, at, ahead, earth.pos, x, y, px))
           drawPixels(g, pic, x, y, px, f.kind === 'crewed' ? this.screenAngle(at, ahead) : 0);
         off = 9 * px;
+        this.solid(x, y, x, y, 7 * px, key);
       } else {
         g.fillStyle = 'rgba(3,4,10,0.8)';
         g.beginPath();
@@ -1579,7 +1724,7 @@ export class GlobeView {
       }
       // its name (and city colour) only while the mouse is on it: the sky stays quiet
       this.orbiterHits.push({ key, x: lp.x, y: lp.y });
-      if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color);
+      if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color, { dist: lp.dist });
     }
     // the capsules floating at sea, close up
     for (const s of ms.splashdowns ?? []) {
@@ -1593,7 +1738,9 @@ export class GlobeView {
       const lp = this.place(p, false);
       if (!lp) continue;
       drawPixels(g, AT_SEA, lp.x * dpr, lp.y * dpr, Math.round(2 * dpr));
-      this.nameBeside(g, dpr, `sea:${s.id}`, lp.x * dpr, lp.y * dpr, 14 * dpr, `${s.cityName}’s capsule`, 'rgba(210,222,240,0.85)', s.color);
+      this.nameBeside(g, dpr, `sea:${s.id}`, lp.x * dpr, lp.y * dpr, 14 * dpr, `${s.cityName}’s capsule`, 'rgba(210,222,240,0.85)', s.color, {
+        dist: lp.dist,
+      });
     }
     g.restore();
   }
@@ -1729,9 +1876,11 @@ export class GlobeView {
       drawPlasma(g, x, y, px, heading, st.fire, performance.now());
       drawPixels(g, CAPSULE, x, y, px, heading);
     }
-    // (clear of the fire streaming back to the right)
-    const plume = st.fire > 0 && st.chutes === 0 ? Math.max(0, -Math.cos(heading)) * (11 + 22 * st.fire) * px : 0;
-    this.nameBeside(g, dpr, key, x, y, 12 * px + plume, label, '#cfe6ff', colour);
+    // (clear of it, and of the fire streaming back behind it)
+    const plume = st.fire > 0 && st.chutes === 0 ? (11 + 22 * st.fire) * px : 0;
+    if (st.chutes >= 1) this.solid(x, y - 10 * px, x, y - 2 * px, 7 * px, key);
+    else this.solid(x, y, x - Math.cos(heading) * plume, y + Math.sin(heading) * plume, 5 * px, key);
+    this.nameBeside(g, dpr, key, x, y, 12 * px, label, '#cfe6ff', colour, { dist: lp.dist });
     if (st.fire > 0 || st.burning) this.invalidate();
   }
 
@@ -1763,14 +1912,17 @@ export class GlobeView {
     g.setLineDash([]);
   }
 
-  /** Each lander's name: the step up or down it was drawn at last (drawLanders' freeY), by its key. */
-  private labelSlots = new Map<string, number>();
-  /** this frame's: the names drawn so far (device px), and each one's step */
-  private labelsTaken: { x: number; y: number; w: number; h: number }[] = [];
-  private labelSlotsNow = new Map<string, number>();
+  /** this frame's craft names asked for (nameBeside), sprites (solid) and bodies' names (drawNames), device px */
+  private nameAsks: NameAsk[] = [];
+  private solids: Solid[] = [];
+  private bodyNames: Box[] = [];
+  /** the craft named last frame, and the side of each; those not named but clear, since when (performance.now) */
+  private nameSides = new Map<string, NameSide>();
+  private nameClearSince = new Map<string, number>();
   /** The landers as drawn last (CSS px), to click; with where each is (km from the sun) for its card. */
   private landerHits: { x: number; y: number; r: number; key: string; m: MissionInfo; at: number[] }[] = [];
-  /** what is in orbit round the Earth, where it was last drawn (CSS px), and the one the mouse is on (its name shows) */
+  /** every craft named, and what is in orbit round the Earth, where it was last drawn (CSS px), and the one the mouse
+   *  is on (its name shows) */
   private orbiterHits: { key: string; x: number; y: number }[] = [];
   private hoverOrbiter: string | null = null;
   /** The mouse at (x, y) (CSS px, or null: gone): which orbiter it is on, if any; redrawn when that changes. */
