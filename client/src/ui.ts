@@ -134,6 +134,7 @@ import { worldLink, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
 import { sessionInterval, sessionShortcuts, sessionSignal } from './session.ts';
 import type { AppState } from './state.ts';
 import { draggableDialogs } from './draggable.ts';
+import { Inbox } from './inbox.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
 const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).toFixed(1)} Gt` : `${Math.round(mt)} Mt`).replace(/^-/, '−');
@@ -285,6 +286,8 @@ export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
   private readonly panels = new Panels();
+  /** the 🔔: the mayor's own news, kept (inbox.ts) */
+  inbox!: Inbox;
   private funds!: HTMLElement;
   private pop!: HTMLElement;
   private date!: HTMLElement;
@@ -505,6 +508,11 @@ export class UI {
     discordBtn.append(discordIcon(), el('span', { class: 'discord-label' }, 'Discord'));
     discordBtn.setAttribute('aria-label', 'GlobalCity Discord');
     discordBtn.title = 'Join the GlobalCity Discord: chat with other mayors, report bugs, suggest features';
+    this.inbox = new Inbox(
+      this.panels,
+      (m) => this.net.send(m),
+      (x, y) => this.goToTile(x, y),
+    );
     const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: 'About & attribution' }, 'ⓘ');
     aboutBtn.onclick = () => this.panels.toggle(this.about);
     const fundsStat = el(
@@ -596,11 +604,12 @@ export class UI {
       this.cityNameBtn,
       this.nameBtn,
       this.backBtn,
+      this.inbox.button,
       discordBtn,
       aboutBtn,
     );
     this.offline = el('div', { id: 'offline', class: 'hidden' }, 'Connecting to server…');
-    this.root.append(bar, topMenu, this.offline);
+    this.root.append(bar, topMenu, this.inbox.panel, this.offline);
     // what the bar holds changes (the city's name, Claim, Lifeline, fires, the funds): fit it again whenever it
     // does, or the window changes size
     let queued = false;

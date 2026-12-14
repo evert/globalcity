@@ -44,6 +44,7 @@ import {
   type ClientMsg,
   type CityEnergy,
   type ServerMsg,
+  type InboxItem,
   type ToolId,
   type Presence,
   type SantaTree,
@@ -87,6 +88,7 @@ import type { MoonBases } from './moonbases.ts';
 import { log, warn } from './util.ts';
 import { Admin, type Announcement, type GrantResult, type ResetCityResult, type ScienceResult, type Who } from './admin.ts';
 import type { Notify } from './notify.ts';
+import { addToInbox, trimInbox } from './inbox.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig, canPlay } from './config.ts';
 import { TokenBucket } from './ratelimit.ts';
@@ -416,9 +418,11 @@ export class Net {
     if (typeof p === 'string') return { ok: false, error: p };
     earn(p, 'gifts', amount);
     this.players.dirty = true;
+    const msg = `🎁 Your city received $${amount.toLocaleString('en-US')} from the GlobalCity team`;
+    this.keep(p, { msg, kind: 'success' });
     for (const c of this.clients) {
       if (c.player !== p) continue;
-      this.toast(c, `🎁 Your city received $${amount.toLocaleString('en-US')} from the GlobalCity team`, 'success');
+      this.toast(c, msg, 'success');
       this.sendStatsIfChanged(c);
     }
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, funds: p.funds };
@@ -452,13 +456,15 @@ export class Net {
     const released = this.players.abandon(p);
     this.sim.clearReleased(released);
     for (const u of released) this.broadcast({ t: 'unclaim', cx: u.cx, cy: u.cy });
+    const msg = `The GlobalCity team cleared ${city || 'your city'}. Claim a plot anywhere to start again.`;
+    this.keep(p, { msg, kind: 'info' });
     for (const c of this.clients) {
       if (c.player !== p) continue;
       this.send(c, this.welcomeMsg(p));
       this.sendDisasters(c);
       this.send(c, this.leaderboard.messageFor(p));
       c.lastStatsJson = JSON.stringify(p.stats);
-      this.toast(c, `The GlobalCity team cleared ${city || 'your city'}. Claim a plot anywhere to start again.`, 'info');
+      this.toast(c, msg, 'info');
     }
     return { ok: true, id: p.id, name: p.name, cityName: city, plots: released.length, tiles };
   }
@@ -951,6 +957,15 @@ export class Net {
       case 'launch':
         if (this.moonBases) this.onMoonMessage(client, p, msg);
         break;
+      case 'inboxSeen': {
+        // (never past now: a client's clock can't mark news that hasn't come yet as read)
+        const seen = Math.min(msg.time, Date.now());
+        if (seen <= (p.inboxSeen ?? 0)) break;
+        p.inboxSeen = seen;
+        this.players.dirty = true;
+        for (const c of this.clients) if (c.player?.id === p.id) this.send(c, { t: 'inboxSeen', seen });
+        break;
+      }
       case 'bodiesSeen': {
         // (only real bodies: the list can't grow past the solar system)
         const seen = (p.bodiesSeen ??= []);
@@ -1154,11 +1169,9 @@ export class Net {
     for (const id of ids) {
       const found = (WORLD_IDS as readonly string[]).includes(id) ? this.sim.discover(p, id as WorldId) : null;
       if (!found) continue;
-      this.toast(
-        client,
-        `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`,
-        'success',
-      );
+      const msg = `${found.icon} Milestone: ${found.name}! It unlocks the ${TOOLS[found.tool].name.toLowerCase()} for your city on the Earth. See 🏛 Milestones.`;
+      this.keep(p, { msg, kind: 'success' });
+      this.toast(client, msg, 'success');
       this.deliverToast(milestoneNews(p, found.announce));
       this.sendStatsIfChanged(client);
     }
@@ -1218,6 +1231,7 @@ export class Net {
     this.send(client, this.scienceMsg());
     if (this.moonBases) this.send(client, this.moonBasesMsg());
     if (this.admin?.version) this.send(client, { t: 'version', version: this.admin.version });
+    this.sendInbox(client, p);
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
     for (const tech of techs.slice(p.techsSeen ?? techs.length))
@@ -1238,12 +1252,29 @@ export class Net {
     log(`${p.name} (${p.id.slice(0, 8)}) connected; online=${this.onlineCount()}`);
   }
 
-  /** A simulation message for one player, or (playerId '*') for everyone playing except `except`. */
+  /** A simulation message for one player, or (playerId '*') for everyone playing except `except`. One player's is
+   *  their news: kept in their inbox, played or not (unless only `passing`). */
   private deliverToast(t: SimToast): void {
+    const p = t.playerId === '*' || t.passing ? undefined : this.players.players.get(t.playerId);
+    if (p) this.keep(p, t);
     for (const c of this.clients) {
       if (!c.player) continue;
       if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at, t.big);
     }
+  }
+
+  /** Keep news for mayor p in their inbox (inbox.ts), and give it to their sockets here at once (its toast is sent
+   *  by the caller). */
+  private keep(p: PlayerRecord, news: Omit<InboxItem, 'time'>): void {
+    const item = addToInbox(p, news);
+    this.players.dirty = true;
+    for (const c of this.clients) if (c.player?.id === p.id) this.send(c, { t: 'inboxItem', item });
+  }
+
+  /** Mayor p's inbox, as they connect. */
+  private sendInbox(client: Client, p: PlayerRecord): void {
+    if (trimInbox(p)) this.players.dirty = true;
+    this.send(client, { t: 'inbox', items: p.inbox ?? [], seen: p.inboxSeen ?? 0, now: Date.now() });
   }
 
   private sendDisasters(client: Client): void {
@@ -1456,8 +1487,10 @@ export class Net {
       if (p?.id === id) this.send(c, this.myMoonBaseMsg(p));
     }
   }
-  /** News of the bases for the Earth's mayors, wherever they are. */
+  /** News of the bases for the Earth's mayors, wherever they are (one mayor's is kept in their inbox, by the Earth's). */
   moonToast(t: SimToast): void {
+    const owner = t.playerId !== '*' && this.worldId === 'earth' ? this.players.players.get(t.playerId) : undefined;
+    if (owner) this.keep(owner, t);
     for (const c of this.clients) {
       const p = c.player ?? c.earthling;
       if (!p) continue;
@@ -1666,6 +1699,10 @@ export class Net {
         'research',
       );
     if (result.breakthroughs.length) {
+      // news for every city (it unlocks buildings there): in each mayor's inbox, away or not
+      for (const p of this.players.players.values())
+        if (p.chunks.length > 0 && !p.monument)
+          for (const tech of result.breakthroughs) this.keep(p, { msg: breakthroughText(tech, false), kind: 'success', big: true });
       const seen = researchedTechs(this.players.science).length;
       for (const c of this.clients) {
         if (!c.player) continue;
@@ -1813,6 +1850,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':
       return isInt(m.kind) ? { t: 'testDisaster', kind: m.kind, ...(isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : {}) } : null;
+    case 'inboxSeen':
+      return isNum(m.time) ? { t: 'inboxSeen', time: m.time } : null;
     case 'ping':
       return { t: 'ping' };
     default:

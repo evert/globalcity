@@ -132,6 +132,15 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       state.setScience(info);
       break;
     }
+    case 'inbox':
+      ui.inbox.set(msg.items, msg.seen, msg.now);
+      break;
+    case 'inboxItem':
+      ui.inbox.add(msg.item);
+      break;
+    case 'inboxSeen':
+      ui.inbox.setSeen(msg.seen);
+      break;
     case 'announce':
       ui.showAnnouncement(msg.id, msg.msg, msg.level, msg.until);
       break;
