@@ -791,7 +791,7 @@ function placeZone(world: BuildWorld, p: BuildPlayer, base: number, size: number
     }
   }
   if (base === PORTBASE && !waterNear(world, x0, y0, size, SEAPORT_WATER_RANGE)) {
-    return { ok: true, cost, msg: 'Your seaport needs to be near open water (not ice) to attract industry' };
+    return { ok: true, cost, msg: 'Your seaport needs to be near open water (not ice) to boost industry taxes' };
   }
   return { ok: true, cost };
 }

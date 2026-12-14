@@ -12,6 +12,7 @@ import {
   BIKE_TRIP_MAX,
   BIKE_LAND_VALUE_RANGE,
   SCHOOL_RANGE,
+  SEAPORT_IND_TAX_BOOST,
 } from './constants.ts';
 import {
   WIND_PEAK,
@@ -359,7 +360,12 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     tool: 'seaport',
     pop: 100_000,
     centres: [T.PORT],
-    benefits: ['Industrial demand boost', 'Must be within 6 tiles of water', 'Some pollution', 'Needs power'],
+    benefits: [
+      `Industry pays ${Math.round(SEAPORT_IND_TAX_BOOST * 100)}% more tax; only one seaport counts`,
+      'Must be within 6 tiles of water',
+      'Some pollution',
+      'Needs power',
+    ],
   },
   nuclear: {
     name: 'Nuclear plant',
