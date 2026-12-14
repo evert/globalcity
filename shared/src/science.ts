@@ -63,6 +63,7 @@ export const TECHS: readonly TechDef[] = (() => {
       first: 'Baikonur, USSR: Sputnik 1 goes up, the first satellite in orbit',
       tools: ['spaceport'],
       unlocks: 'Spaceport, and launches to the Moon from it', // (MOON_TECH)
+      news: 'Cities that have found the Moon in the sky and have 600,000 people can now build a spaceport.',
     },
     // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
     // spaceflight is in. Append new ones here (Space probes, Helium 3 mining and Fusion power are to come).
