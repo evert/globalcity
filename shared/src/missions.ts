@@ -214,6 +214,9 @@ export interface FlightInfo {
   leaveAt: number | null;
   /** splashdown (crew), or leaveAt */
   endAt: number | null;
+  /** its city's spaceport (tile), and for crew where they splash down (splash.ts); absent when not known */
+  pad?: { x: number; y: number };
+  splash?: { x: number; y: number };
 }
 
 /** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit or on the

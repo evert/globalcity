@@ -26,6 +26,7 @@ import {
 import { spend, type Players, type PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
+import type { Splashdowns } from './splash.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
@@ -45,6 +46,9 @@ interface FlightRec {
   endAt: number | null;
   /** it fails on its climb (rolled at launch) */
   fails?: boolean;
+  /** its city's spaceport (tile), and where crew splash down (splash.ts) */
+  pad?: { x: number; y: number };
+  splash?: { x: number; y: number };
   /** what has happened to it so far, so each step's news goes out once */
   arrived?: boolean;
   left?: boolean;
@@ -65,6 +69,10 @@ interface SaveFile {
 export interface LaunchSite {
   cantFly(p: PlayerRecord): string | null;
   now(): number;
+  /** p's spaceport, where crew from it splash down, and the capsules at sea */
+  padOf?(p: PlayerRecord): { x: number; y: number } | null;
+  splashFor?(pad: { x: number; y: number }, seed: string): { x: number; y: number } | null;
+  splashes?: Splashdowns;
 }
 
 const lossNews: Record<'debris' | 'storm', string> = { debris: '☄️ Debris destroyed', storm: '☀️ The solar storm destroyed' };
@@ -169,6 +177,10 @@ export class Launches {
       endAt: leaveAt === null ? null : leaveAt + pace(m.homeMs),
     };
     if (config.launchFails && this.rand() < this.failChance(p.id)) f.fails = true;
+    const pad = this.site?.padOf?.(p);
+    if (pad) f.pad = pad;
+    const splash = pad && m.crew > 0 ? this.site?.splashFor?.(pad, f.id) : null;
+    if (splash) f.splash = splash;
     this.flights.push(f);
     this.save();
     log(`${p.name} (${p.cityName}) launched the ${m.name.toLowerCase()}${f.fails ? ' (fails)' : ''}`);
@@ -233,12 +245,25 @@ export class Launches {
         this.drop(f);
         changed = true;
         this.markDone(f.ownerId, f.kind);
+        const at = f.splash;
+        if (at) {
+          const o = this.players.players.get(f.ownerId);
+          this.site?.splashes?.add({ id: f.id, ownerId: f.ownerId, cityName: o?.cityName ?? '', color: o?.color ?? '#ffffff', x: at.x, y: at.y, at: f.endAt });
+        }
+        const toast = (msg: string, mine: boolean): void =>
+          this.hooks.toast({
+            playerId: mine ? f.ownerId : '*',
+            ...(mine ? { big: true } : { except: f.ownerId }),
+            kind: mine ? 'success' : 'info',
+            msg,
+            ...(at ? { at } : {}),
+          });
         if (f.kind === 'crewed') {
-          own('🌊 Splashdown! Your astronauts are home. The Moon landing is unlocked at your spaceport.');
-          all(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`);
+          toast('🌊 Splashdown! Your astronauts are home. The Moon landing is unlocked at your spaceport.', true);
+          toast(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`, false);
         } else {
-          own('🌊 Splashdown! Your Moon walkers are home. You can now launch landers to build a Moon base.');
-          all(`🌊 ${this.cityOf(f.ownerId)}'s Moon walkers are home`);
+          toast('🌊 Splashdown! Your Moon walkers are home. You can now launch landers to build a Moon base.', true);
+          toast(`🌊 ${this.cityOf(f.ownerId)}'s Moon walkers are home`, false);
         }
         this.hooks.changedFor(f.ownerId);
       }
@@ -332,6 +357,8 @@ export class Launches {
         arriveAt: f.arriveAt,
         leaveAt: f.leaveAt,
         endAt: f.endAt,
+        ...(f.pad ? { pad: f.pad } : {}),
+        ...(f.splash ? { splash: f.splash } : {}),
       };
     });
   }
@@ -346,7 +373,7 @@ export class Launches {
       const at = { cx: Math.floor(TRANQUILITY.x / CHUNK), cy: Math.floor(TRANQUILITY.y / CHUNK) };
       if (now < f.arriveAt) out.push({ ...base, ...at, home: false, launchAt: f.launchAt, landAt: f.arriveAt });
       else if (f.leaveAt !== null && f.endAt !== null && now >= f.leaveAt && now < f.endAt)
-        out.push({ ...base, ...at, home: true, launchAt: f.leaveAt, landAt: f.endAt });
+        out.push({ ...base, ...at, home: true, launchAt: f.leaveAt, landAt: f.endAt, ...(f.splash ? { splash: f.splash } : {}) });
     }
     return out;
   }

@@ -75,8 +75,17 @@ in real time, since the game's clock runs far too fast for them:
   losses are listed in the news.
 - The rates are first guesses, to tune by play.
 
-**In the space view:** working satellites circle the Earth, in polar orbits and on the geostationary ring, as dots
-coloured by city. A lunar orbiter circles the Moon. It's the same drawing as the landers in flight now.
+**In the space view** (`shared/src/orbits.ts`, `client/src/globe.ts`): every flight climbs from its city's spaceport as
+the landers' rocket, engine lit, on a dashed path: into low orbit, a polar orbit for the weather satellite, and on up
+a transfer orbit to the geostationary ring for the communications satellite. Once there, the payload circles at its
+real period as a small sprite (probe, satellite, crew capsule) named in its city's colour. Crew come home through
+the fire of re-entry and down under parachutes; a crewed orbit circles in the plane through its spaceport and its
+splashdown spot, so it comes down there.
+
+**Splashdown** (`shared/src/splash.ts`): crew splash down in the open sea nearest their spaceport (picked from the
+flight's id when it launches). The capsule floats there for ten minutes, on the flat map and up close in the space
+view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown
+toast flies there.
 
 ## The Launch panel
 

@@ -1495,7 +1495,8 @@ export class Net {
     const { bases, missions } = this.moonBases!.list();
     const l = this.moonBases!.launches;
     // (the Moon landings fly as the landers do, in the space view)
-    return { t: 'moonBases', bases, missions: [...missions, ...(l?.moonFlights() ?? [])], flights: l?.list() ?? [], now: Date.now() };
+    const splashdowns = this.moonBases!.splashes.current(this.moonBases!.now());
+    return { t: 'moonBases', bases, missions: [...missions, ...(l?.moonFlights() ?? [])], flights: l?.list() ?? [], splashdowns, now: Date.now() };
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
@@ -1530,7 +1531,8 @@ export class Net {
     for (const c of this.clients) {
       const p = c.player ?? c.earthling;
       if (!p) continue;
-      if (t.playerId === '*' ? p.id !== t.except : p.id === t.playerId) this.toast(c, t.msg, t.kind, undefined, t.big);
+      // (`at`: a tile on the Earth, to fly to from its page)
+      if (t.playerId === '*' ? p.id !== t.except : p.id === t.playerId) this.toast(c, t.msg, t.kind, this.worldId === 'earth' ? t.at : undefined, t.big);
     }
   }
 

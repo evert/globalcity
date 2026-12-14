@@ -12,7 +12,16 @@ import {
   START_YEAR,
 } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import { awaitingSite, type ScienceInfo, type MoonBaseInfo, type MissionInfo, type MyMoonBase, type SpaceProgram, type FlightInfo } from '@globalcity/shared';
+import {
+  awaitingSite,
+  type ScienceInfo,
+  type MoonBaseInfo,
+  type MissionInfo,
+  type MyMoonBase,
+  type SpaceProgram,
+  type FlightInfo,
+  type SplashInfo,
+} from '@globalcity/shared';
 
 export type StateEvents = {
   me: PlayerPublic | null;
@@ -157,6 +166,8 @@ export class AppState extends Emitter<StateEvents> {
   space: SpaceProgram | null = null;
   /** every flight under way and every satellite at work (missions.ts) */
   flights: FlightInfo[] = [];
+  /** capsules floating at sea after their splashdown (splash.ts) */
+  splashdowns: SplashInfo[] = [];
   serverOffset = 0;
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
    *  (Till then the Moon's page shows only the globe.) */
@@ -176,10 +187,11 @@ export class AppState extends Emitter<StateEvents> {
     const m = this.myMoonBase?.inFlight[0];
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
-  setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], flights: FlightInfo[], now: number): void {
+  setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = []): void {
     this.moonBases = bases;
     this.missions = missions;
     this.flights = flights;
+    this.splashdowns = splashdowns;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
   }

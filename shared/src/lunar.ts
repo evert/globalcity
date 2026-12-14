@@ -556,6 +556,8 @@ export interface MissionInfo {
   /** the base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
   cx: number | null;
   cy: number | null;
+  /** flying home: where on the Earth it splashes down (tile, splash.ts), when known */
+  splash?: { x: number; y: number };
 }
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
 export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);

@@ -451,6 +451,17 @@ export class SpriteEngine {
     g.globalAlpha = 1;
   }
 
+  /** One ship at (x, y) device px, heading (vx, vy), `px` wide (a recovery ship by a capsule, splashdown.ts). */
+  drawShipAt(g: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number, px: number): void {
+    const def = this.assets.defs.ship,
+      img = this.assets.image,
+      f = def?.frames[dirFrame(vx, vy)];
+    if (!img || !def || !f) return;
+    g.imageSmoothingEnabled = false;
+    const h = (px * def.h) / def.w;
+    g.drawImage(img, f.x, f.y, def.w, def.h, Math.round(x - px / 2), Math.round(y - h / 2), Math.round(px), Math.round(h));
+  }
+
   /** A Micropolis tornado at (x, y) device pixels, `px` wide; `t` (ms) picks the animation frame. */
   drawTornado(g: CanvasRenderingContext2D, x: number, y: number, px: number, t: number): void {
     const def = this.assets.defs.tornado,

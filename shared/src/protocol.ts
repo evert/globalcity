@@ -8,6 +8,7 @@ import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
 import type { Manifest, MoonBaseInfo, MissionInfo, MyMoonBase } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram } from './missions.ts';
+import type { SplashInfo } from './splash.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -443,7 +444,7 @@ export type ServerMsg =
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
-  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; flights: FlightInfo[]; now: number }
+  | { t: 'moonBases'; bases: MoonBaseInfo[]; missions: MissionInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; now: number } // `splashdowns`: capsules floating at sea (splash.ts)
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
   | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */

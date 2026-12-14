@@ -30,6 +30,7 @@ import {
   homeOutHour,
   homePoint,
   HOME_H,
+  ENTRY_H,
   flightPoint,
   transferPath,
   engineBurning,
@@ -49,10 +50,22 @@ import {
   MISSIONS,
   flightStage,
   type FlightInfo,
+  EARTH_W,
+  EARTH_H,
+  tileToLonLat,
+  floating,
+  orbitPlan,
+  orbitAt,
+  orbitRing,
+  descentOf,
+  entryAt,
+  type OrbitPlan,
+  type SplashInfo,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
-import { sunNow } from './night.ts';
+import { sunAt, sunNow } from './night.ts';
+import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, drawPixels, drawPlasma } from './capsule.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { PAGE_WORLD } from './pageworld.ts';
@@ -211,11 +224,12 @@ const periodText = (days: number): string => {
 /** "the Earth", "Mars": a body's name in a sentence. */
 const nameIn = (id: BodyId): string => (id === 'earth' || id === 'moon' || id === 'sun' ? `the ${BODY[id].name}` : BODY[id].name);
 
-/** The Earth's gravity (km³/s²), for the orbiters' periods. */
-const EARTH_MU = 398_600;
-/** Each orbiter's inclination (degrees): the probe as Sputnik's, the weather satellite polar, crewed flights as the
- *  space station's, the communications satellite on the equator. */
-const ORBIT_INC: Record<string, number> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0 };
+/** How the probes, satellites and crew in orbit show once there: the rocket still, their payload as a small
+ *  sprite, or a dot in their city's colour. */
+const THERE_LOOK: 'rocket' | 'payload' | 'dot' = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('orbitLook');
+  return v === 'rocket' || v === 'dot' ? v : 'payload';
+})();
 
 export interface GlobeHost {
   /** hand over to the flat map with the camera at this tile and zoom (`glideTo`: zooming on in to there) */
@@ -227,7 +241,7 @@ export interface GlobeHost {
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
-  missions?(): { list: readonly MissionInfo[]; offset: number; flights?: readonly FlightInfo[] };
+  missions?(): { list: readonly MissionInfo[]; offset: number; flights?: readonly FlightInfo[]; splashdowns?: readonly SplashInfo[] };
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
   /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
@@ -719,8 +733,11 @@ export class GlobeView {
     const top = this.marksLayer(W, H, true);
     this.drawOrbits(top, dpr, now);
     this.drawNames(top, dpr);
+    this.labelsTaken = [];
+    this.labelSlotsNow = new Map();
     this.drawLanders(top, dpr);
     this.drawOrbiters(top, dpr);
+    this.labelSlots = this.labelSlotsNow; // (only those drawn this frame: it doesn't grow)
     this.drawMarks(top, dpr);
     this.placeCard(top, dpr, cssW, cssH);
     if (this.inCockpit && !this.fly) this.drawCockpit(cssW, cssH);
@@ -1300,24 +1317,7 @@ export class GlobeView {
     // another planet, no arrows pointing home.
     const earth = this.sys.get('earth');
     if (this.focus.kind === 'body' && (!earth || (MOON_DIST_KM * this.cam.f) / len(sub(earth.pos, this.cam.pos)) < 40)) return;
-    // the names drawn so far: the next steps up or down out of their way (device px). Each keeps the step it had last
-    // frame while that is free, or two names close together swap places every frame as they move.
-    const taken: { x: number; y: number; w: number; h: number }[] = [];
-    const slots = new Map<string, number>();
-    const freeY = (key: string, x: number, y: number, w: number, h: number): number => {
-      const last = this.labelSlots.get(key);
-      for (const i of [...(last === undefined ? [] : [last]), ...Array.from({ length: 12 }, (_, j) => j)]) {
-        const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
-        if (yy - h / 2 < 0 || yy + h / 2 > g.canvas.height) continue;
-        // (names stacked one on another just touch: a couple of px to spare, or a hair's wobble reads as overlapping)
-        if (!taken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 - 2 && yy + h / 2 > r.y - r.h / 2 + 2)) {
-          taken.push({ x, y: yy, w, h });
-          slots.set(key, i);
-          return yy;
-        }
-      }
-      return y;
-    };
+    const freeY = (key: string, x: number, y: number, w: number, h: number): number => this.freeY(g, key, x, y, w, h);
     const place = (p: readonly number[]) => this.place(p);
     g.save();
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
@@ -1329,6 +1329,16 @@ export class GlobeView {
       const fl = this.landerGeometry(m, serverNow);
       if (!fl) continue;
       const { h, toW, here, moonC } = fl;
+      // home, the last of the way: down through the air to the sea (orbits.ts entryAt), as crew from Earth orbit
+      const coastEnd = FLIGHT_H.land - FLIGHT_H.tli,
+        homeH = m.home ? missionHours(m, serverNow) : 0;
+      if (m.home && homeH >= coastEnd && earth) {
+        if (inside) continue;
+        const from = sub(toW(flightPoint(FLIGHT_H.tli, fl.moonAngle)), earth.pos);
+        const to = m.splash ? this.earthTileAt(m.splash, m.landAt, ms!.offset) : unitVec(from);
+        this.drawDescent(g, dpr, key, earth.pos, from, to, (homeH - coastEnd) / ENTRY_H, `${m.cityName} · home`, undefined, false);
+        continue;
+      }
       // the path: faint where it has been, brighter ahead
       const circle = (c: { x: number; y: number }, r: number, n: number): { x: number; y: number }[] =>
         Array.from({ length: n + 1 }, (_, i) => ({
@@ -1384,106 +1394,282 @@ export class GlobeView {
         this.landerHits.push({ x: e.x, y: e.y, r: 12, key, m, at });
         continue;
       }
-      // its heading on the screen, and how much of its length shows (less flying towards or away from us)
-      const ahead3 = toW(fl.next(0.02));
-      const c = this.cam;
-      const dv = sub(ahead3, at);
-      const v = unitVec([dot(dv, c.right), dot(dv, c.up), dot(dv, c.back)]);
-      const np = this.place(ahead3, false);
-      const angle = np && Math.hypot(np.x - lp.x, np.y - lp.y) > 0.05 ? Math.atan2(-(np.y - lp.y), np.x - lp.x) : Math.atan2(v[1], v[0]);
-      const side = Math.hypot(v[0], v[1]);
-      const row = (engineBurning(h) ? LANDER_LENGTHS : 0) + (side > 0.85 ? 0 : side > 0.55 ? 1 : 2);
-      const col = ((Math.round((angle / (2 * Math.PI)) * LANDER_HEADINGS) % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
       const x = lp.x * dpr,
         y = lp.y * dpr;
-      const img = this.landerImg;
       const picked = this.picked?.kind === 'lander' && this.picked.key === key;
       // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
       const following = this.focus.kind === 'lander' && this.focus.key === key;
       const k = following ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt((1.5 * EARTH_KM) / this.dist)))) : 2;
-      if (img.complete && img.naturalWidth) {
-        const cell = LANDER_CELL,
-          s = cell * k * dpr;
-        g.imageSmoothingEnabled = false;
-        g.drawImage(img, col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
-      } else {
-        g.fillStyle = tint;
-        g.beginPath();
-        g.arc(x, y, 3 * dpr, 0, Math.PI * 2);
-        g.fill();
-      }
-      if (!picked) {
-        const tw = g.measureText(label).width;
-        g.fillStyle = 'rgba(3,4,10,0.6)';
-        const off = LANDER_CELL * 0.42 * k * dpr; // (clear of the sprite, whichever way it points)
-        const ly = freeY(key, x + off, y, tw + 8 * dpr, 18 * dpr);
-        g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr, 16 * dpr);
-        g.fillStyle = tint;
-        g.fillText(label, x + off + 4 * dpr, ly);
-      }
+      this.drawRocket(g, dpr, at, toW(fl.next(0.02)), engineBurning(h), k, tint);
+      if (!picked) this.nameBeside(g, dpr, key, x, y, LANDER_CELL * 0.42 * k * dpr, label, tint);
       this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, at });
     }
     g.restore();
-    this.labelSlots = slots; // (only those drawn this frame: it doesn't grow)
     if (this.picked?.kind === 'lander') this.fillCard();
   }
 
-  /** The probes, satellites and crewed capsules in Earth orbit (missions.ts): a dot in their city's colour on a
-   *  circular orbit, its plane and starting point fixed by its id, at its real period; named beside it. Only while
-   *  the Earth is near enough to tell them from it. */
+  /** The names drawn this frame: the next steps up or down out of their way (device px). Each keeps the step it had
+   *  last frame while that is free, or two names close together swap places every frame as they move. */
+  private freeY(g: CanvasRenderingContext2D, key: string, x: number, y: number, w: number, h: number): number {
+    const last = this.labelSlots.get(key);
+    for (const i of [...(last === undefined ? [] : [last]), ...Array.from({ length: 12 }, (_, j) => j)]) {
+      const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
+      if (yy - h / 2 < 0 || yy + h / 2 > g.canvas.height) continue;
+      // (names stacked one on another just touch: a couple of px to spare, or a hair's wobble reads as overlapping)
+      if (!this.labelsTaken.some((r) => x < r.x + r.w && x + w > r.x && yy - h / 2 < r.y + r.h / 2 - 2 && yy + h / 2 > r.y - r.h / 2 + 2)) {
+        this.labelsTaken.push({ x, y: yy, w, h });
+        this.labelSlotsNow.set(key, i);
+        return yy;
+      }
+    }
+    return y;
+  }
+
+  /** A craft's name on a dark box, `off` device px right of (x, y), stepped up or down clear of the others; a dot in
+   *  `dot` (its city's colour) before it. */
+  private nameBeside(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    key: string,
+    x: number,
+    y: number,
+    off: number,
+    label: string,
+    tint: string,
+    dotColour?: string,
+  ): void {
+    const tw = g.measureText(label).width,
+      pad = dotColour ? 10 * dpr : 0;
+    const ly = this.freeY(g, key, x + off, y, tw + 8 * dpr + pad, 18 * dpr);
+    g.fillStyle = 'rgba(3,4,10,0.6)';
+    g.fillRect(x + off, ly - 8 * dpr, tw + 8 * dpr + pad, 16 * dpr);
+    if (dotColour) {
+      g.fillStyle = dotColour;
+      g.fillRect(Math.round(x + off + 4 * dpr), Math.round(ly - 3 * dpr), Math.round(6 * dpr), Math.round(6 * dpr));
+    }
+    g.fillStyle = tint;
+    g.fillText(label, x + off + 4 * dpr + pad, ly);
+  }
+
+  /** The spaceport's rocket (lander-flight.png) at `at` (km from the sun), its nose towards `ahead`, shorter as it
+   *  flies towards or away from us, its engine lit or not, at `k` times its pixels. False when it is out of sight. */
+  private drawRocket(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    at: readonly number[],
+    ahead: readonly number[],
+    burning: boolean,
+    k: number,
+    tint: string,
+  ): boolean {
+    const lp = this.place(at);
+    if (!lp) return false;
+    const c = this.cam;
+    const dv = sub(ahead, at);
+    const v = unitVec([dot(dv, c.right), dot(dv, c.up), dot(dv, c.back)]);
+    const np = this.place(ahead, false);
+    const angle = np && Math.hypot(np.x - lp.x, np.y - lp.y) > 0.05 ? Math.atan2(-(np.y - lp.y), np.x - lp.x) : Math.atan2(v[1], v[0]);
+    const side = Math.hypot(v[0], v[1]);
+    const row = (burning ? LANDER_LENGTHS : 0) + (side > 0.85 ? 0 : side > 0.55 ? 1 : 2);
+    const col = ((Math.round((angle / (2 * Math.PI)) * LANDER_HEADINGS) % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
+    const x = lp.x * dpr,
+      y = lp.y * dpr;
+    const img = this.landerImg;
+    if (img.complete && img.naturalWidth) {
+      const cell = LANDER_CELL,
+        s = cell * k * dpr;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    } else {
+      g.fillStyle = tint;
+      g.beginPath();
+      g.arc(x, y, 3 * dpr, 0, Math.PI * 2);
+      g.fill();
+    }
+    return true;
+  }
+
+  /**
+   * The probes, satellites and crews in Earth orbit (missions.ts, orbits.ts): on their way up, the spaceport's rocket
+   * as the landers (its engine lit in the burns) on its dashed path from the city's spaceport into its orbit; once
+   * there, the payload (THERE_LOOK) circling at its real period, named beside it with its city's colour; crew on
+   * their way down, the capsule in the fire of re-entry and then under its parachutes, down to the sea. Only while
+   * the Earth is near enough to tell them from it.
+   */
   private drawOrbiters(g: CanvasRenderingContext2D, dpr: number): void {
     const ms = this.host.missions?.();
-    const flights = ms?.flights;
     const earth = this.sys.get('earth');
-    if (!flights?.length || !earth) return;
-    const serverNow = Date.now() + ms!.offset;
+    if (!ms || !earth) return;
+    const flights = ms.flights ?? [];
+    const serverNow = Date.now() + ms.offset;
     const toEarth = len(sub(earth.pos, this.cam.pos));
     if ((EARTH_KM * this.cam.f) / toEarth < 25) return; // (the Earth a few px across: they'd sit on it)
+    const P = this.earthPole();
+    const W = (p: readonly number[]): number[] => add(earth.pos, p);
+    const place = (p: readonly number[]) => this.place(p);
     g.save();
-    g.font = `${Math.round(10 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
     g.textBaseline = 'middle';
     for (const f of flights) {
       const def = MISSIONS[f.kind];
-      if (!def.earthOrbit || flightStage(f, serverNow) !== 'there') continue;
-      const seed = [...f.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-      const node = ((seed % 3600) / 3600) * 2 * Math.PI,
-        phase = (((seed >>> 12) % 3600) / 3600) * 2 * Math.PI;
-      const r = EARTH_KM + def.altKm;
-      const period = 2 * Math.PI * Math.sqrt(r ** 3 / EARTH_MU) * 1000; // ms
-      const th = phase + (2 * Math.PI * (serverNow - f.arriveAt)) / period;
-      // (J2000: y the Earth's pole, the equator in x and z)
-      const inc = (ORBIT_INC[f.kind] * Math.PI) / 180;
-      const n = [Math.sin(node), 0, Math.cos(node)],
-        m = [Math.cos(node), 0, -Math.sin(node)];
-      const e2 = add(
-        m.map((v) => v * Math.cos(inc)),
-        [0, 1, 0],
-        Math.sin(inc),
-      );
-      const pos = add(
-        add(
-          earth.pos,
-          n.map((v) => v * r * Math.cos(th)),
-        ),
-        e2.map((v) => v * r * Math.sin(th)),
-      );
-      const at = this.place(pos);
-      if (!at) continue;
-      const x = at.x * dpr,
-        y = at.y * dpr;
-      g.fillStyle = 'rgba(3,4,10,0.8)';
-      g.beginPath();
-      g.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = f.color;
-      g.beginPath();
-      g.arc(x, y, 2.2 * dpr, 0, Math.PI * 2);
-      g.fill();
+      if (!def.earthOrbit) continue;
+      const stage = flightStage(f, serverNow);
+      if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) continue;
+      if (stage !== 'there') this.invalidate(); // (moving fast: every frame)
+      const plan = this.orbitPlanOf(f, ms.offset, P);
+      const key = `orbit:${f.id}`;
       const label = `${f.cityName}’s ${def.name.toLowerCase()}`;
-      g.fillStyle = 'rgba(200,215,235,0.75)';
-      g.fillText(label, x + 6 * dpr, y);
+      if (stage === 'home') {
+        const down = descentOf(f, plan);
+        if (down && f.endAt !== null)
+          this.drawDescent(g, dpr, key, earth.pos, down.from, down.to, (serverNow - f.leaveAt!) / (f.endAt - f.leaveAt!), `${f.cityName} · home`, f.color);
+        continue;
+      }
+      const st = orbitAt(f, plan, serverNow);
+      const at = W(st.pos);
+      if (stage === 'up') {
+        // the way up: flown fainter, ahead brighter, and the orbit it is going to
+        const times = this.climbTimes(f);
+        const before = times.filter((t) => t < serverNow),
+          after = times.filter((t) => t > serverNow);
+        const pts = (ts: number[]): number[][] => ts.map((t) => W(orbitAt(f, plan, t).pos));
+        this.dashed(g, dpr, place, orbitRing(f, plan, 96).map(W), 'rgba(255,200,120,0.16)');
+        this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
+        this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
+        const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
+        if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8')) continue;
+        const lp = this.place(at)!;
+        this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color);
+        continue;
+      }
+      // there: round and round
+      const lp = this.place(at);
+      if (!lp) continue;
+      const x = lp.x * dpr,
+        y = lp.y * dpr;
+      const ahead = W(orbitAt(f, plan, serverNow + 20_000).pos);
+      const look = THERE_LOOK;
+      let off = 6 * dpr;
+      if (look === 'rocket') {
+        this.drawRocket(g, dpr, at, ahead, false, 2, '#ffe2a8');
+        off = LANDER_CELL * 0.42 * 2 * dpr;
+      } else if (look === 'payload') {
+        const px = Math.round(2 * dpr);
+        const pic = f.kind === 'probe' ? PROBE : f.kind === 'crewed' ? SPACECRAFT : SATELLITE;
+        drawPixels(g, pic, x, y, px, f.kind === 'crewed' ? this.screenAngle(at, ahead) : 0);
+        off = 9 * px;
+      } else {
+        g.fillStyle = 'rgba(3,4,10,0.8)';
+        g.beginPath();
+        g.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = f.color;
+        g.beginPath();
+        g.arc(x, y, 2.2 * dpr, 0, Math.PI * 2);
+        g.fill();
+      }
+      this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color);
+    }
+    // the capsules floating at sea, close up
+    for (const s of ms.splashdowns ?? []) {
+      if (!floating(s, serverNow) || (EARTH_KM * this.cam.f) / toEarth < 300) continue;
+      const { w, h } = this.earthSize();
+      const ll = tileToLonLat(s.x + 0.5, s.y + 0.5, w, h);
+      const n = applyFrame(this.frameOf('earth', sunNow()), unitOf(ll), true);
+      const p = add(earth.pos, n, EARTH_KM);
+      // (round the back of the Earth: hidden)
+      if (dot(n, sub(this.cam.pos, p)) <= 0) continue;
+      const lp = this.place(p, false);
+      if (!lp) continue;
+      drawPixels(g, AT_SEA, lp.x * dpr, lp.y * dpr, Math.round(2 * dpr));
+      this.nameBeside(g, dpr, `sea:${s.id}`, lp.x * dpr, lp.y * dpr, 14 * dpr, `${s.cityName}’s capsule`, 'rgba(210,222,240,0.85)', s.color);
     }
     g.restore();
+  }
+
+  /** The times (server ms) to draw a flight's way up through: closer together in its climb. */
+  private climbTimes(f: FlightInfo): number[] {
+    const span = f.arriveAt - f.launchAt;
+    const climbEnd = f.kind === 'comms' ? f.launchAt + span * (10 / (10 + 5.3 * 60)) : f.arriveAt;
+    const out = Array.from({ length: 33 }, (_, i) => f.launchAt + ((climbEnd - f.launchAt) * i) / 32);
+    if (climbEnd < f.arriveAt) for (let i = 1; i <= 64; i++) out.push(climbEnd + ((f.arriveAt - climbEnd) * i) / 64);
+    return out;
+  }
+
+  /** The Earth's size in tiles (this page's, or the generated Earth's from another world's page). */
+  private earthSize(): { w: number; h: number } {
+    return PAGE_WORLD === 'earth' ? { w: WORLD_W, h: WORLD_H } : { w: EARTH_W, h: EARTH_H };
+  }
+  /** The Earth's pole (J2000). */
+  private earthPole(): number[] {
+    return applyFrame(this.frameOf('earth', sunNow()), [0, 1, 0], true);
+  }
+  /** Tile (x, y) of the Earth as a unit vector (J2000) at server time `t`, the Earth turned as it was then. */
+  private earthTileAt(tile: { x: number; y: number }, t: number, offset: number): number[] {
+    const { w, h } = this.earthSize();
+    return applyFrame(this.frameOf('earth', sunAt(t - offset)), unitOf(tileToLonLat(tile.x + 0.5, tile.y + 0.5, w, h)), true);
+  }
+  /** Flight `f`'s orbit (orbits.ts), from its city's spaceport where it was at liftoff and, for crew, the splashdown
+   *  spot where it will be when they come down. */
+  private orbitPlanOf(f: FlightInfo, offset: number, P: readonly number[]): OrbitPlan {
+    const pad = f.pad ? this.earthTileAt(f.pad, f.launchAt, offset) : null;
+    const splash = f.splash && f.endAt !== null ? this.earthTileAt(f.splash, f.endAt, offset) : null;
+    return orbitPlan(f, P, pad, splash);
+  }
+  /** Which way on the screen (radians, anticlockwise from right) something at `at` going to `ahead` goes. */
+  private screenAngle(at: readonly number[], ahead: readonly number[]): number {
+    const a = this.place(at, false),
+      b = this.place(ahead, false);
+    if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y) < 0.01) return 0;
+    return Math.atan2(-(b.y - a.y), b.x - a.x);
+  }
+
+  /**
+   * A capsule coming home (orbits.ts entryAt), at share `s` of its way down from `from` (km from the Earth's centre
+   * at `earthPos`) to the sea at `to` (unit): its dashed path, the burn out of orbit (`burn`: from orbit), the fire of re-entry streaming
+   * back from its heat shield, then its parachutes; named beside it.
+   */
+  private drawDescent(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    key: string,
+    earthPos: readonly number[],
+    from: readonly number[],
+    to: readonly number[],
+    s: number,
+    label: string,
+    colour?: string,
+    burn = true,
+  ): void {
+    const W = (p: readonly number[]): number[] => add(earthPos, p);
+    const place = (p: readonly number[]) => this.place(p);
+    const st = entryAt(from, to, s);
+    const at = W(st.pos);
+    const path = Array.from({ length: 49 }, (_, i) => i / 48);
+    this.dashed(g, dpr, place, [...path.filter((k) => k < s).map((k) => W(entryAt(from, to, k).pos)), at], 'rgba(150,200,255,0.22)');
+    this.dashed(g, dpr, place, [at, ...path.filter((k) => k > s).map((k) => W(entryAt(from, to, k).pos))], 'rgba(150,200,255,0.7)');
+    const lp = this.place(at);
+    if (!lp) return;
+    const x = lp.x * dpr,
+      y = lp.y * dpr,
+      px = Math.round(2 * dpr);
+    const heading = this.screenAngle(at, W(entryAt(from, to, Math.min(1, s + 0.01)).pos));
+    if (st.chutes > 0) {
+      // (upright on the screen, whichever way the sky is from here: pixel art reads best so)
+      if (st.chutes < 1) drawPixels(g, CAPSULE, x, y, px, -Math.PI / 2);
+      else drawPixels(g, CHUTES, x, y - 6 * px, px);
+    } else if (st.burning && burn) {
+      // the burn out of orbit: engine first, slowing it down
+      drawPixels(g, SPACECRAFT, x, y, px, heading + Math.PI);
+      drawPlasma(g, x + Math.cos(heading) * 6 * px, y - Math.sin(heading) * 6 * px, px, heading + Math.PI, 0.1, performance.now());
+    } else {
+      drawPlasma(g, x, y, px, heading, st.fire, performance.now());
+      drawPixels(g, CAPSULE, x, y, px, heading);
+    }
+    // (clear of the fire streaming back to the right)
+    const plume = st.fire > 0 && st.chutes === 0 ? Math.max(0, -Math.cos(heading)) * (11 + 22 * st.fire) * px : 0;
+    this.nameBeside(g, dpr, key, x, y, 12 * px + plume, label, '#cfe6ff', colour);
+    if (st.fire > 0 || st.burning) this.invalidate();
   }
 
   /** A dashed line through points (km from the sun), broken where `place` hides a point. */
@@ -1516,6 +1702,9 @@ export class GlobeView {
 
   /** Each lander's name: the step up or down it was drawn at last (drawLanders' freeY), by its key. */
   private labelSlots = new Map<string, number>();
+  /** this frame's: the names drawn so far (device px), and each one's step */
+  private labelsTaken: { x: number; y: number; w: number; h: number }[] = [];
+  private labelSlotsNow = new Map<string, number>();
   /** The landers as drawn last (CSS px), to click; with where each is (km from the sun) for its card. */
   private landerHits: { x: number; y: number; r: number; key: string; m: MissionInfo; at: number[] }[] = [];
   /** the transfer ellipse (lunar.ts), once */

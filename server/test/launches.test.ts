@@ -6,7 +6,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, MISSIONS, failChance, flightStage, type FlightKind } from '@globalcity/shared';
+import { FAIL_AFTER_MS, FAIL_FIRST, FAIL_MIN, FLOAT_MS, MISSIONS, failChance, flightStage, type FlightKind } from '@globalcity/shared';
+import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
@@ -157,5 +158,21 @@ describe('launches', () => {
     again.l.cityEnded(again.p);
     expect(again.l.list()).toHaveLength(0);
     expect(again.l.hasDone(p.id, 'probe')).toBe(false);
+  });
+
+  it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {
+    const { l, p, site } = setup();
+    const splashes = new Splashdowns();
+    const toasts: { msg: string; at?: { x: number; y: number } }[] = [];
+    l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t), science: () => {} };
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }), splashFor: () => ({ x: 130, y: 60 }), splashes });
+    l.devDone(p, ['probe']);
+    expect(l.launch(p, 'crewed', T0)).toBeNull();
+    const f = l.list()[0];
+    expect(f).toMatchObject({ pad: { x: 100, y: 50 }, splash: { x: 130, y: 60 } });
+    for (const t of [f.arriveAt, f.leaveAt!, f.endAt!]) l.tick(t);
+    expect(toasts.find((t) => /Splashdown/.test(t.msg))?.at).toEqual({ x: 130, y: 60 });
+    expect(splashes.current(f.endAt! + 1000)).toMatchObject([{ id: f.id, x: 130, y: 60, at: f.endAt, cityName: 'Testville' }]);
+    expect(splashes.current(f.endAt! + FLOAT_MS), 'picked up').toHaveLength(0);
   });
 });

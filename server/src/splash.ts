@@ -1,0 +1,29 @@
+// Splashdowns (shared/src/splash.ts): where crews come down at sea, and the capsules floating there for everyone to
+// see till they're picked up. Kept in memory only: a capsule floats ten minutes at most.
+import { FLOAT_MS, baseIsWater, floating, seaMap, splashSpot, type SeaMap, type SplashInfo } from '@globalcity/shared';
+import type { World } from './world.ts';
+
+/** The capsules floating now (and those just picked up, dropped on the next look). */
+export class Splashdowns {
+  private list: SplashInfo[] = [];
+  private sea: SeaMap | null = null;
+
+  /** The open sea nearest to tile `pad` of `world` (the Earth's), picked by `seed` (the flight's id). The world's sea
+   *  map is worked out on the first ask (a fraction of a second; its water never changes). */
+  spot(world: World, pad: { x: number; y: number }, seed: string): { x: number; y: number } | null {
+    if (!this.sea) this.sea = seaMap(world.W, world.H, (x, y) => baseIsWater(world.base[y * world.W + x]));
+    return splashSpot(this.sea, pad, seed);
+  }
+
+  /** A capsule came down. */
+  add(s: SplashInfo): void {
+    this.list = this.list.filter((x) => x.id !== s.id && x.at + FLOAT_MS > s.at);
+    this.list.push(s);
+  }
+
+  /** Those floating at `now`, or still to come down. */
+  current(now: number): SplashInfo[] {
+    this.list = this.list.filter((s) => floating(s, now) || s.at > now);
+    return this.list;
+  }
+}
