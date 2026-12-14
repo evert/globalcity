@@ -522,6 +522,13 @@ export interface MoonBaseInfo {
   /** crew it has lost, all told (a memorial stands there) */
   lost: number;
 }
+/** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
+ *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
+ *  water). */
+export type FuelCellMode = 'auto' | 'hydrogen' | 'power';
+export const FUEL_CELL_MODES: readonly FuelCellMode[] = ['auto', 'hydrogen', 'power'];
+export const isFuelCellMode = (v: unknown): v is FuelCellMode => FUEL_CELL_MODES.includes(v as FuelCellMode);
+
 /** A placed module as its base's panel shows it. */
 export interface MoonModuleInfo {
   id: ModuleId;
@@ -537,6 +544,8 @@ export interface MoonModuleInfo {
   lander?: 'parked' | 'coming';
   /** crew working there */
   workers: number;
+  /** a fuel cell plant's mode (always given for one) */
+  mode?: FuelCellMode;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {

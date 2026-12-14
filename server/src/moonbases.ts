@@ -57,6 +57,7 @@ import {
   supplyKg,
   forecastLife,
   lifeCaps,
+  isFuelCellMode,
   moduleKind,
   moduleOfKind,
   moduleTool,
@@ -65,6 +66,7 @@ import {
   type BuildPlayer,
   type BuildResult,
   type ClaimInfo,
+  type FuelCellMode,
   type LifeBase,
   type LifeModule,
   type LifeStocks,
@@ -154,7 +156,7 @@ interface BaseRec {
   /** landers flying home from it */
   homeward: HomeRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting */
-  switches: Record<string, { on: boolean; night: boolean; workers?: number }>;
+  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode }>;
   /** its crew is waiting for rescue: what ran out, since when, and when they are lost */
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
@@ -769,8 +771,9 @@ export class MoonBases {
     if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: msg.startsWith('✅') ? 'success' : 'error', big: true, msg });
   }
 
-  /** p switches their base's module at (x, y) on or off, or sets whether it runs at night. Returns why not, or null. */
-  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, now = this.now()): string | null {
+  /** p switches their base's module at (x, y) on or off, sets whether it runs at night, its workers, or (a fuel cell
+   *  plant) its mode. Returns why not, or null. */
+  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, mode?: FuelCellMode, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
     if (!b || !mod) return 'No module of your base there';
@@ -780,9 +783,13 @@ export class MoonBases {
       if (mod.id === 'habitat' || mod.id === 'fuelcell') return `The ${name} can’t be switched off`;
       if (!def.kw) return `The ${name} doesn’t use power`;
     }
+    if (mode !== undefined) {
+      if (mod.id !== 'fuelcell') return `The ${name} has no modes`;
+      if (!isFuelCellMode(mode)) return 'A fuel cell plant’s mode is auto, make hydrogen or make power';
+    }
     this.live(b, now);
     const sw = b.switches[mod.key];
-    const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0 };
+    const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0, mode: mode ?? sw?.mode ?? 'auto' };
     if (workers !== undefined) {
       if (!def.workers) return `No one works in the ${name}`;
       if (!Number.isInteger(workers) || workers < 0 || workers > def.workers)
@@ -792,7 +799,12 @@ export class MoonBases {
       if (this.assigned(b) - (cur.workers ?? 0) + workers > crew) return crew ? `All ${crew} crew already have work` : 'There’s no crew at the base';
       cur.workers = workers;
     }
-    b.switches[mod.key] = { on: on ?? cur.on, night: night ?? cur.night, ...(cur.workers ? { workers: cur.workers } : {}) };
+    b.switches[mod.key] = {
+      on: on ?? cur.on,
+      night: night ?? cur.night,
+      ...(cur.workers ? { workers: cur.workers } : {}),
+      ...(cur.mode !== 'auto' ? { mode: cur.mode } : {}),
+    };
     this.save();
     this.hooks.changedFor(p.id);
     return null;
@@ -1058,6 +1070,7 @@ export class MoonBases {
               ? ('coming' as const)
               : undefined;
         const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i), workers: m.workers };
+        if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (lander) info.lander = lander;
         return info;
       }),

@@ -241,6 +241,26 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: true });
   });
 
+  it('sets a fuel cell plant’s mode: auto, make hydrogen or make power', async () => {
+    const plant = () => mine(m).then((r) => r.base!.life!.modules.find((x) => x.id === 'fuelcell')!);
+    const fc = await plant();
+    expect(fc.mode, 'auto to begin with').toBe('auto');
+    expect((await mine(m)).base!.life!.modules.find((x) => x.id === 'lab')!.mode, 'only a plant has one').toBeUndefined();
+    m.send({ t: 'moonSwitch', x: fc.x, y: fc.y, mode: 'hydrogen' });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'fuelcell')?.mode === 'hydrogen' || null, 'make hydrogen');
+    m.send({ t: 'moonSwitch', x: fc.x, y: fc.y, mode: 'power' });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'fuelcell')?.mode === 'power' || null, 'make power');
+    const lab = (await mine(m)).base!.life!.modules.find((x) => x.id === 'lab')!;
+    const n = m.toasts.length;
+    m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, mode: 'power' });
+    await m.toastAfter(n, /research lab has no modes/);
+    m.sendRaw({ t: 'moonSwitch', x: fc.x, y: fc.y, mode: 'turbo' });
+    await m.sync();
+    expect((await plant()).mode, 'not a mode: dropped').toBe('power');
+    m.send({ t: 'moonSwitch', x: fc.x, y: fc.y, mode: 'auto' });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'fuelcell')?.mode === 'auto' || null, 'back to auto');
+  });
+
   it('puts the crew to work where the mayor says, no more than there are', async () => {
     const mods = (await mine(m)).base!.life!.modules;
     const at = (id: string) => mods.find((x) => x.id === id)!;

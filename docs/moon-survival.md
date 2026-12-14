@@ -117,6 +117,18 @@ about 55 days); water is heavy for what it does, so a base that mines its own is
 - **The crew breathes from the same tanks.** Every kilogram of oxygen breathed is power the night won't get. Over a
   night a crew of 10 breathes about a tenth of the tanks' oxygen: noticeable, not crushing.
 
+**Modes (Dec 14).** Each fuel cell plant has a mode, set by its mayor (`LifeModule.mode`, the `moonSwitch` message's
+`mode`: `auto`, `hydrogen` or `power`; a save without one is auto):
+
+- **Auto** (the default): as above, splitting with spare sun and making power whenever its grid is short, day or night.
+- **Make hydrogen:** only splits water, never burns: to fill the tanks. At night (or short of sun) it gives no power.
+- **Make power:** only burns hydrogen and oxygen into power, never splits: to keep the water. Spare sun goes to waste.
+
+Per plant, at full rate: splitting takes 30 kW (`FC_IN_KW`), about 5.5 kg of water an hour, which gives about 0.6 kg
+of hydrogen and 4.8 kg of oxygen; burning gives 15 kW (`FC_OUT_KW`) from about 0.83 kg of hydrogen and 6.7 kg of
+oxygen an hour, and gives back about 7.1 kg of water (95% of the 7.5 kg made). Each grid counts its plants by what
+their modes let them do.
+
 Physics, for the numbers: a kilogram of water split and recombined gives back about 2 kWh, and takes about 5.5 kWh of
 solar power to split. So the round trip keeps about 37%, and every kilowatt the base draws at night needs about
 2.7 kW of extra solar by day. That is the game's main tension: **the night's load decides how big the base must be by

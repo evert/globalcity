@@ -1,5 +1,5 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts, Manifest, MissionKind } from '@globalcity/shared';
+import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -67,7 +67,8 @@ export class Actions {
   }
 
   /** Switch my Moon base's module at (x, y) on or off, or set whether it runs at night. */
-  moonSwitch(x: number, y: number, sw: { on?: boolean; night?: boolean; workers?: number }): boolean {
+  /** Switch my base's module at (x, y): on, its night setting, its workers, or a fuel cell plant's mode. */
+  moonSwitch(x: number, y: number, sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode }): boolean {
     return this.net.send({ t: 'moonSwitch', x, y, ...sw });
   }
 

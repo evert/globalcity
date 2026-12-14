@@ -261,6 +261,50 @@ describe('power grids', () => {
   });
 });
 
+describe('fuel cell plant modes', () => {
+  /** a habitat and a staffed plant in `mode`, with `solar` arrays */
+  const plant = (mode: 'auto' | 'hydrogen' | 'power' | undefined, solar: number): LifeBase => {
+    const b = base(4, 'habitat', 'fuelcell', ...Array<ModuleId>(solar).fill('solar'));
+    b.modules[1].mode = mode;
+    return b;
+  };
+  const stocks = { ...NO_STOCKS, water: 1000, oxygen: 50, hydrogen: 20, food: 100 };
+  it('auto (as an old save has it): splits spare sun by day, makes power at night', () => {
+    for (const mode of [undefined, 'auto'] as const) {
+      expect(lifeFlows(plant(mode, 2), stocks, true)).toMatchObject({ splitKw: 15, fuelCellKw: 0, powerOut: false });
+      expect(lifeFlows(plant(mode, 2), stocks, false)).toMatchObject({ splitKw: 0, fuelCellKw: 5, powerOut: false });
+    }
+  });
+  it('make hydrogen: splits by day, and never burns, not even for the habitat at night', () => {
+    expect(lifeFlows(plant('hydrogen', 2), stocks, true)).toMatchObject({ splitKw: 15, fuelCellKw: 0, wasteKw: 0 });
+    const night = lifeFlows(plant('hydrogen', 2), stocks, false);
+    expect(night).toMatchObject({ fuelCellKw: 0, shed: [0], powerOut: true });
+    // (by day, short of sun, it doesn't make up the difference either)
+    expect(lifeFlows(plant('hydrogen', 0), stocks, true)).toMatchObject({ fuelCellKw: 0, powerOut: true });
+  });
+  it('make power: burns when short, and never splits: the spare sun goes to waste, the water stays', () => {
+    expect(lifeFlows(plant('power', 2), stocks, true)).toMatchObject({ splitKw: 0, wasteKw: 15 });
+    expect(lifeFlows(plant('power', 2), stocks, false)).toMatchObject({ fuelCellKw: 5, powerOut: false });
+    expect(lifeFlows(plant('power', 0), stocks, true), 'by day, short of sun').toMatchObject({ fuelCellKw: 5, powerOut: false });
+    const day = advanceLife(plant('power', 2), stocks, SUNRISE, SUNRISE + DAY);
+    expect(day.ranOut).toBeNull();
+    expect(day.stocks.water, 'only the crew drank').toBeCloseTo(1000 - 4 * 0.5, 6);
+    expect(day.stocks.hydrogen).toBe(20);
+  });
+  it('counts each plant on a grid by what its mode lets it do', () => {
+    const b = base(4, 'habitat', 'fuelcell', 'fuelcell', 'lab', 'control', 'solar', 'solar', 'solar', 'solar', 'solar');
+    b.modules[1].mode = 'hydrogen';
+    b.modules[2].mode = 'power';
+    b.modules.forEach((m) => (m.night = true));
+    // by day 50 kW of sun, 10 drawn: one plant splits, up to its 30 kW
+    expect(lifeFlows(b, stocks, true)).toMatchObject({ splitKw: 30, wasteKw: 10 });
+    // at night 10 kW drawn: one plant burns, up to its 15 kW
+    expect(lifeFlows(b, stocks, false)).toMatchObject({ fuelCellKw: 10, shed: [] });
+    b.modules[2].mode = 'hydrogen';
+    expect(lifeFlows(b, stocks, false).powerOut, 'neither burns').toBe(true);
+  });
+});
+
 describe('fuel cell charge', () => {
   it('is hydrogen and the oxygen to burn it: 2,000 kWh a tonne', () => {
     const kg = supplyKg('charge', 1);

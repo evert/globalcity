@@ -65,6 +65,7 @@ import {
   EXPENSE_LINES,
   type MoneyLine,
   type Manifest,
+  isFuelCellMode,
   type MissionKind,
   type SpaceProgram,
   MISSION_KINDS,
@@ -1613,7 +1614,7 @@ export class Net {
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
     } else if (msg.t === 'moonSwitch' && this.worldId === 'moon') {
-      const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers);
+      const why = mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode);
       if (why) this.toast(client, why, 'info');
     } else if (msg.t === 'moonSendHome' && this.worldId === 'moon') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
@@ -1975,6 +1976,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(typeof m.on === 'boolean' ? { on: m.on } : {}),
             ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
+            ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
           }
         : null;
     case 'moonSendHome':
