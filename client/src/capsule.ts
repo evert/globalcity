@@ -58,10 +58,11 @@ export const PROBE: Pixels = {
   palette: { k: OUT, w: WHITE, g: GREY },
 };
 
-/** A satellite: its body between two solar panels, its dish to one side. */
+/** A satellite: its body between two solar panels on grey struts, its dish on top, all in one outline (so it reads
+ *  as one craft, not three pieces). */
 export const SATELLITE: Pixels = {
-  rows: ['.......k.......', '......kwk......', 'kkkkk.kyk.kkkkk', 'kpqpkkyyykkpqpk', 'kqpqk.kyk.kqpqk', 'kkkkk.kkk.kkkkk'],
-  palette: { k: OUT, p: PANEL, q: PANEL_LIT, y: GOLD, w: WHITE },
+  rows: ['......kkk......', '.....kwwwk.....', 'kkkkkkkykkkkkkk', 'kpqpqgyyygpqpqk', 'kqpqpgyyygqpqpk', 'kkkkkkyyykkkkkk', '.....kkkkk.....'],
+  palette: { k: OUT, p: PANEL, q: PANEL_LIT, y: GOLD, w: WHITE, g: GREY },
 };
 
 /** The crew in orbit: the capsule and its service module, nose ahead (to the right). */
