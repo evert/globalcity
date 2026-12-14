@@ -308,8 +308,10 @@ export class UI {
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
   private cityBtn!: HTMLButtonElement;
-  /** the dock (bottom centre, desktop): World, Milestones, Research, Budget, Missions */
+  /** the dock (bottom centre, desktop): My city, World, Milestones, Research, Budget, Missions */
   private dock!: HTMLElement;
+  /** the dock's first button: fly to my city (the top bar's Go to my city does it on phones, which have no dock) */
+  private homeBtn!: HTMLButtonElement;
   private worldBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
@@ -523,6 +525,7 @@ export class UI {
       b.onclick = run;
       return b;
     };
+    this.homeBtn = dockBtn('homeBtn', '🏙', 'My city', 'Fly to your city (G)', () => this.actions.goToMyCity());
     this.worldBtn = dockBtn('worldBtn', '🌍', 'World', 'World: stats, top cities and monuments', () => this.toggleWorld());
     this.worldBtn.classList.remove('hidden');
     this.msBtn = dockBtn('msBtn', '🏛', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
@@ -531,7 +534,16 @@ export class UI {
     );
     this.budgetBtn = dockBtn('budgetBtn', '💰', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
     this.missionsBtn = dockBtn('missionsBtn', '🚀', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel?.toggle());
-    this.dock = el('nav', { id: 'dock', class: 'panel', 'aria-label': 'City' }, this.worldBtn, this.msBtn, this.researchBtn, this.budgetBtn, this.missionsBtn);
+    this.dock = el(
+      'nav',
+      { id: 'dock', class: 'panel', 'aria-label': 'City' },
+      this.homeBtn,
+      this.worldBtn,
+      this.msBtn,
+      this.researchBtn,
+      this.budgetBtn,
+      this.missionsBtn,
+    );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
     discordBtn.append(discordIcon(), el('span', { class: 'discord-label' }, 'Discord'));
@@ -1406,6 +1418,7 @@ export class UI {
     // space stays a secret until the city builds a spaceport (or has flown, or has a base on the Moon)
     const space = ON_EARTH && ((s?.built?.spaceport ?? 0) > 0 || !!this.state.myMoonBase || this.state.hasMoonBase() || !!this.state.space?.done.length);
     for (const [on, ...els] of [
+      [city, this.homeBtn],
       [city, this.msBtn, this.msItem],
       [uni, this.researchBtn, this.researchItem],
       [city, this.budgetBtn, this.budgetItem],
