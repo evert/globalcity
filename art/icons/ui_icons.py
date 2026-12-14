@@ -118,23 +118,24 @@ ICONS = {
         '.LLLLLLLLLLLLLM.',
         '................',
     ],
-    # World stats: the globe, turned to Africa (Sahara in dirt), Europe at the top, Madagascar to the right
+    # World stats: the globe turned to Africa (Europe at the top, Madagascar to the right), flat colours so it
+    # reads round; its outline is 4-way (OUTLINE_4), a clean 16px circle
     'world': [
         '................',
         '.....wggggw.....',
-        '...wwgggggfwb...',
-        '..wWwwwwgwwwwb..',
-        '..wwdddddddwdb..',
-        '.wwddddddddwdwb.',
-        '.wwggdddddggfwb.',
-        '.wwwwgggggggfwb.',
-        '.wwwwwgggggfwwb.',
-        '.wwwwwgggggfwwb.',
-        '.wwwwwggggfwgwb.',
-        '..wwwwgggfwfwb..',
-        '..wwwwwgfwwwbb..',
-        '...wwwwwwwwbb...',
-        '.....wwbbbb.....',
+        '...wwggggggww...',
+        '..wwwwwwwwwwww..',
+        '..wwgggggggwgw..',
+        '.wwggggggggwgww.',
+        '.wwggggggggggww.',
+        '.wwwwggggggggww.',
+        '.wwwwwggggggwww.',
+        '.wwwwwggggggwww.',
+        '.wwwwwgggggwgww.',
+        '..wwwwggggwgww..',
+        '..wwwwwggwwwww..',
+        '...wwwwwwwwww...',
+        '.....wwwwww.....',
         '................',
     ],
     # the menu button (phones)
@@ -164,9 +165,11 @@ PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 
 # icons drawn with only a drop shadow (down and right) instead of a whole outline
 SHADOW_ONLY = {'menu'}
+# icons outlined only where a clear pixel touches a shape side-on (not diagonally): a thinner, rounder outline
+OUTLINE_4 = {'world'}
 
 
-def draw(rows: list[str], shadow_only: bool = False) -> Image.Image:
+def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False) -> Image.Image:
     assert len(rows) == 16 and all(len(r) == 16 for r in rows), rows
     im = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
     p = im.load()
@@ -174,8 +177,14 @@ def draw(rows: list[str], shadow_only: bool = False) -> Image.Image:
         for x, ch in enumerate(r):
             if ch != '.':
                 p[x, y] = C[ch] + (255,)
-    # outline: every clear pixel touching a shape (8 ways) turns black; or with shadow_only, only those below / right of one
-    near = [(-1, -1), (-1, 0), (0, -1)] if shadow_only else [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    # outline: every clear pixel touching a shape (8 ways, or 4 with outline_4) turns black; with shadow_only, only
+    # those below / right of one
+    if shadow_only:
+        near = [(-1, -1), (-1, 0), (0, -1)]
+    elif outline_4:
+        near = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+    else:
+        near = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
     out = im.copy()
     q = out.load()
     for y in range(16):
@@ -191,7 +200,7 @@ def main() -> None:
     root = os.path.join(os.path.dirname(__file__), '..', '..')
     sheet = Image.new('RGBA', (CELL * len(NAMES), CELL), (0, 0, 0, 0))
     for i, n in enumerate(NAMES):
-        sheet.paste(draw(ICONS[n], n in SHADOW_ONLY), (i * CELL + 1, 1))
+        sheet.paste(draw(ICONS[n], n in SHADOW_ONLY, n in OUTLINE_4), (i * CELL + 1, 1))
     dest = os.path.join(root, 'client', 'public', 'assets', 'ui', 'icons.png')
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     sheet.save(dest, optimize=True)
