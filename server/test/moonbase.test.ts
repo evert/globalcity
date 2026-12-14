@@ -176,7 +176,7 @@ describe('a Moon base', () => {
     expect((await m.build('moon_control', ...T(6, 8))).ok).toBe(true);
     const nm = m.toasts.length;
     expect((await m.build('moon_hydroponics', ...T(9, 8))).ok).toBe(true);
-    await m.toastAfter(nm, /Milestone: Moon base!/);
+    await m.toastAfter(nm, /Your Moon base is complete!/);
     await waitFor(() => a.stats?.unlocked?.includes('moonbase'), 'the city has it');
   });
 

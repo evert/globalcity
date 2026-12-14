@@ -36,7 +36,6 @@ import {
   advanceLife,
   CORE_MODULES,
   MODULES,
-  MOONBASE_MILESTONE,
   TECHS,
   TOOLS,
   applyBuildRules,
@@ -837,7 +836,7 @@ export class MoonBases {
       playerId: p.id,
       kind: 'success',
       big: true,
-      msg: `🏛 Milestone: ${MOONBASE_MILESTONE.name}! It unlocks the Moon rock museum for your city on the Earth. See 🏛 Milestones.`,
+      msg: '🏛 Your Moon base is complete! You can build a Moon rock museum in your city now.',
     });
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: `🏛 ${cityOf(p.cityName, p.name)} (${p.name}) built a base on the Moon` });
     this.hooks.changed();

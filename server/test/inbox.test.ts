@@ -113,7 +113,7 @@ describe('inbox on the server', () => {
     await A.close();
     const n = B.toasts.length;
     B.sendRaw({ t: 'devScience', amount: techFor('nuclear')!.cost });
-    await B.toastAfter(n, /The world discovers Nuclear fission!/, TICK * 10);
+    await B.toastAfter(n, /New research: Nuclear fission!/, TICK * 10);
     A = await TestClient.connect('Inbox-A', { v: 'test', resume: me });
     const box = inboxes(A)[0];
     expect(box.seen).toBe(0);
@@ -122,7 +122,7 @@ describe('inbox on the server', () => {
       msgs.some((m) => /earthquake/i.test(m)),
       msgs.join(' | '),
     ).toBe(true);
-    expect(msgs[msgs.length - 1]).toMatch(/The world discovers Nuclear fission!/); // oldest first
+    expect(msgs[msgs.length - 1]).toMatch(/New research: Nuclear fission!/); // oldest first
     expect(box.items.every((i, k) => k === 0 || i.time >= box.items[k - 1].time)).toBe(true);
   });
 

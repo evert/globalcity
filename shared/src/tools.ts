@@ -291,6 +291,8 @@ export interface MilestoneDef {
   pop: number;
   max?: number;
   benefits: string[];
+  /** the news when a city reaches it, after "15,000 people!" (whole sentences) */
+  news: string;
   centres: number[];
   /** the name mid-sentence, when it isn't simply the name in lower case (a proper noun) */
   lower?: string;
@@ -302,6 +304,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   fire: {
     name: 'Fire station',
     tool: 'fire',
+    news: 'You can build a fire station now. Fires can break out in a city this size.',
     pop: 15_000,
     centres: [T.FIRESTATION],
     benefits: [
@@ -314,6 +317,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     name: 'Christmas tree',
     lower: 'Christmas tree',
     tool: 'christmastree',
+    news: 'You can put up a Christmas tree now. It raises land value around it.',
     pop: 20_000,
     centres: [],
     months: [11],
@@ -323,6 +327,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   police: {
     name: 'Police station',
     tool: 'police',
+    news: 'You can build a police station now. It keeps crime down in the homes around it.',
     pop: 30_000,
     centres: [T.POLICESTATION],
     benefits: ['Covers 14 tiles: less crime for the homes there, and no crime penalty on land value', 'Needs power'],
@@ -330,6 +335,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   cityhall: {
     name: 'City hall',
     tool: 'cityhall',
+    news: 'You can build a city hall now. It brings in 10% more taxes.',
     pop: 75_000,
     max: 1,
     centres: [T.CITYHALL],
@@ -338,6 +344,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   school: {
     name: 'Elementary school',
     tool: 'school',
+    news: 'You can build an elementary school now. It raises land value around it.',
     pop: 50_000,
     centres: [T.SCHOOL],
     benefits: [`Lots within ${SCHOOL_RANGE} tiles gain land value`, 'Needs power'],
@@ -346,6 +353,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     name: 'Road with bike lanes',
     lower: 'road with bike lanes',
     tool: 'bikelane',
+    news: 'You can build roads with bike lanes now, or paint lanes on the roads you have.',
     pop: 65_000,
     centres: [],
     benefits: [
@@ -358,6 +366,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   seaport: {
     name: 'Seaport',
     tool: 'seaport',
+    news: 'You can build a seaport now. It boosts industrial demand.',
     pop: 100_000,
     centres: [T.PORT],
     benefits: ['Industrial demand boost', 'Must be within 6 tiles of water', 'Some pollution', 'Needs power'],
@@ -365,6 +374,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   nuclear: {
     name: 'Nuclear plant',
     tool: 'nuclear',
+    news: 'You can build a nuclear plant now: clean power, day and night, whatever the weather.',
     pop: 150_000,
     centres: [T.NUCLEAR],
     benefits: [
@@ -377,6 +387,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   university: {
     name: 'University',
     tool: 'university',
+    news: "You can build a university now. It raises land value around it and adds to the world's research.",
     pop: 200_000,
     max: 1,
     centres: [],
@@ -392,6 +403,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   stadium: {
     name: 'Stadium',
     tool: 'stadium',
+    news: 'You can build a stadium now. It boosts residential demand.',
     pop: 250_000,
     centres: [T.STADIUM, T.FULLSTADIUM],
     benefits: ['Residential demand boost', 'Hosts football games', 'Needs power'],
@@ -399,6 +411,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   airport: {
     name: 'Airport',
     tool: 'airport',
+    news: 'You can build an airport now. It boosts commercial demand once another city has one too.',
     pop: 500_000,
     centres: [T.AIRPORT],
     benefits: ['Commercial demand boost once another mayor has an airport', 'Planes fly between your city and theirs', 'Some pollution', 'Needs power'],
@@ -406,6 +419,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   offshore: {
     name: 'Offshore wind farm',
     tool: 'offshore',
+    news: 'You can build offshore wind farms now: clean power from the steadier sea wind.',
     pop: 300_000,
     centres: [T.OFFSHORE],
     benefits: [

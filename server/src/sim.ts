@@ -212,7 +212,6 @@ import {
   POLLUTION_MAX_RADIUS,
   NUCLEAR,
   MILESTONE_ORDER,
-  milestoneLower,
   CHRISTMAS_TREE_RANGE,
   CUSTOMCENTRE,
   UPKEEP_UNIVERSITY,
@@ -753,7 +752,7 @@ export class Sim {
         this.toasts.push({
           playerId: p.id,
           kind: 'success',
-          msg: `🔬 Milestone: your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. See 🏛 Milestones.`,
+          msg: `🔬 Your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. You can build an observatory now.`,
         });
       if (!p.monument) this.announceMilestone(p, `put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research`);
     }
@@ -1059,13 +1058,13 @@ export class Sim {
       this.toasts.push({
         playerId: p.id,
         kind: 'success',
-        msg: `Your rail reaches ${[...linked]
+        msg: `🚆 Your rail reaches ${[...linked]
           .map((id) => {
             const q = this.players.players.get(id);
             return q?.cityName || q?.name || 'a neighbour';
           })
           .sort()
-          .join(', ')}! You can now build Grand Central, a landmark station over your line. See 🏛 Milestones.`,
+          .join(', ')}! You can build Grand Central now, a landmark station on your line.`,
       });
       this.announceMilestone(p, 'linked its rail to another city');
     }
@@ -1828,13 +1827,10 @@ export class Sim {
       (p.announced ??= []).push(b);
       if ((p.grandfathered ?? []).includes(b)) continue; // they already have one
       const m = MILESTONE_BUILDINGS[b];
-      const a = /^[aeiou]/i.test(m.name) ? 'an' : 'a';
       this.toasts.push({
         playerId: p.id,
         kind: 'success',
-        msg: isSeasonal(b)
-          ? `It's ${m.seasonName}: with ${m.pop.toLocaleString('en-US')} people your city can build ${a} ${milestoneLower(m)} (${m.benefits[0].toLowerCase()}). Find it in the toolbar.`
-          : `Milestone: ${m.pop.toLocaleString('en-US')} people! You can now build ${a} ${milestoneLower(m)} (${m.benefits[0].toLowerCase()}). See 🏛 Milestones.`,
+        msg: isSeasonal(b) ? `🎄 It's ${m.seasonName}! ${m.news}` : `🏛 ${m.pop.toLocaleString('en-US')} people! ${m.news}`,
       });
       if (!isSeasonal(b)) this.announceMilestone(p, `reached ${m.pop.toLocaleString('en-US')} people`);
     }

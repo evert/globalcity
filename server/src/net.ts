@@ -23,6 +23,7 @@ import {
   SCIENCE_TOP,
   researchedTechs,
   isMilestoneTool,
+  MILESTONE_BUILDINGS,
   type TechDef,
   FUNDING_LEVELS,
   chunkOf,
@@ -239,11 +240,20 @@ export interface NetOptions {
 
 /** The news of a research breakthrough, as it comes (or for a mayor who was away when it did). */
 function breakthroughText(tech: TechDef, away: boolean): string {
-  const head = `🔬 ${away ? 'While you were away, the world discovered' : 'The world discovers'} ${tech.name}!`;
-  if (tech.news) return `${head} ${tech.news}`;
-  if (!tech.tools.length) return `${head} ${techUnlocks(tech)}: now open to every city.`;
-  return `${head} ${techUnlocks(tech)} can now be built in every city${isMilestoneTool(tech.tools[0]) ? ' that has reached its milestone' : ''}.`;
+  return `🔬 ${away ? `New research while you were away: ${tech.name}.` : `New research: ${tech.name}!`} ${breakthroughNews(tech)}`;
 }
+/** What a breakthrough opens, in a sentence: "Every city can now build a wind turbine." */
+function breakthroughNews(tech: TechDef): string {
+  if (tech.news) return tech.news;
+  if (!tech.tools.length) return `${techUnlocks(tech)}: now open to every city.`;
+  const tool = tech.tools[0];
+  const thing = withArticle(TOOLS[tool].name.toLowerCase());
+  return isMilestoneTool(tool)
+    ? `Cities of ${MILESTONE_BUILDINGS[tool].pop.toLocaleString('en-US')} people or more can now build ${thing}.`
+    : `Every city can now build ${thing}.`;
+}
+/** "a wind turbine", "an offshore wind farm" */
+const withArticle = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 
 /** test servers: players may start disasters from the client's test dialog (see index.ts) */
 const DISASTER_TRIGGER = process.env.DISASTER_TRIGGER === '1';
@@ -1198,8 +1208,8 @@ export class Net {
       if (!found) continue;
       // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
       const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
-      const what = tools.map((t) => `the ${TOOLS[t].name.toLowerCase()}`).join(' and ');
-      const msg = `${found.icon} Milestone: ${found.name}!${what ? ` It unlocks ${what} for your city on the Earth.` : ''} See 🏛 Milestones.`;
+      const what = tools.map((t) => withArticle(TOOLS[t].name.toLowerCase())).join(' and ');
+      const msg = `${found.icon} You ${found.announce}!${what ? ` You can build ${what} now.` : ''}`;
       this.keep(p, { msg, kind: 'success' });
       this.toast(client, msg, 'success');
       this.deliverToast(milestoneNews(p, found.announce));
@@ -1747,12 +1757,8 @@ export class Net {
     for (const tech of result.breakthroughs)
       void this.notify?.sendNotice(
         {
-          title: `🔬 The world discovers ${tech.name}!`,
-          body: tech.news
-            ? `The world's universities did it. ${tech.news}`
-            : tech.tools.length
-              ? `The world's universities did it: ${techUnlocks(tech)} can now be built in every city that has reached its milestone.`
-              : `The world's universities did it: ${techUnlocks(tech)}, now open to every city.`,
+          title: `🔬 New research: ${tech.name}`,
+          body: breakthroughNews(tech),
           url: '/',
           tag: `research-${tech.id}`,
         },
