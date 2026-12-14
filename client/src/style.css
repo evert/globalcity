@@ -2937,3 +2937,9 @@ body.scenic canvas {
   padding: 8px 6px;
   white-space: nowrap;
 }
+@media (max-width: 480px) {
+  #modulePanel .mb-modes .mb-toggle {
+    white-space: normal;
+    line-height: 1.25;
+  }
+}
