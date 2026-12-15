@@ -2395,8 +2395,8 @@ export class Sim {
   /**
    * Helium 3, before the power scan: each city's fusion plants burn FUSION_BURN_KG_DAY a real day each from its own
    * stock (PlayerRecord.he3, flown home from its Moon base), and make power only as far as they got it (fusionFuel):
-   * none once it's gone. There is no trade in it. A frozen city doesn't burn: its plants run on while it has some, as
-   * it was. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
+   * none once it's gone. There is no trade in it. A frozen city (mayor away) burns too: its plants run on, using its
+   * stock, as the Moon bases do. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
    */
   private he3Step(cities: PlayerRecord[], now: number): void {
     const dt = this.lastHe3At > 0 ? Math.min(60_000, Math.max(0, now - this.lastHe3At)) : 0; // (after a long pause: a minute's)
@@ -2410,10 +2410,6 @@ export class Sim {
     this.fusionFuel.clear();
     const burnEach = (FUSION_BURN_KG_DAY * dt) / 86_400_000;
     for (const p of cities) {
-      if (this.frozen.has(p.id)) {
-        this.fusionFuel.set(p.id, (p.he3 ?? 0) > 0 ? 1 : 0);
-        continue;
-      }
       const n = plants.get(p.id) ?? 0,
         burn = n * burnEach,
         had = p.he3 ?? 0;

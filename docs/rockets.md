@@ -218,7 +218,7 @@ until then its button is hidden, even while the world researches it (a space tec
   was taken out on Dec 14.)
 - **Out of helium 3, it stops** until a lander brings more: it makes no power, and the city's zones go without
   if nothing else carries them. The toast says so, once: "Your fusion plant is out of helium 3, so it makes no
-  power. Fly some home from your Moon base." A frozen city doesn't burn: its plants run on while it has some.
+  power. Fly some home from your Moon base." A city whose mayor is away burns on too (Dec 14), as the Moon bases live on: the helium 3 runs down offline.
 - One full Moon mine (1.5 kg a day) keeps one and a half plants going.
 - The city's stock holds 200 kg at most (`HE3_CITY_MAX_KG`), about 6 months of one plant.
 
