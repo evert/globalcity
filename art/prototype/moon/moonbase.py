@@ -9,7 +9,7 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_icemine      3x3  ice mine: a pit, a digger, a conveyor, the plant and its water and oxygen tanks
   moon_he3mine      3x3  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln that heats the dust, gas tanks
   moon_dish         3x3  radio dish
-  moon_garage       3x2  rover garage: a hangar vault, a rover at its door
+  moon_garage       3x2  rover garage: a hangar vault, its rover's charging post (rover.py draws the rover)
   moon_pad          4x4  landing pad: a sintered disc, markings, a blast berm, edge lights
   moon_solar        2x2  solar array: rows of tilted panels, as on the Earth's solar farm
   moon_track        a strip of 16 tiles 16x16, one per set of N/E/S/W neighbours (bit 1 N, 2 E, 4 S, 8 W)
@@ -306,13 +306,12 @@ def garage():
         for s in range(0, max(0, round(h) - 2)):
             px(im, round(16 + s), round(gy - s), DARK)
     lamp = (17, 9); px(im, *lamp, YELLOW)
-    # the rover at the door, a charging post, tyre tracks out
-    rover(im, 4, 18)
-    line(im, [(12, 20), (12, 17)], MID); px(im, 12, 16, GRASS)
+    # a charging post by the door, tyre tracks out (the map draws the rover parked there: rover.py)
+    line(im, [(13, 20), (13, 17)], MID); px(im, 13, 16, GRASS)
     for x in range(0, 6):
         deep(im, x, 25); deep(im, x, 27)
     person(im, 30, 26)
-    return im, [{lamp: WARM_, (12, 16): (120, 255, 120, 255)}]
+    return im, [{lamp: WARM_, (13, 16): (120, 255, 120, 255)}]
 
 
 def pad():
@@ -409,7 +408,7 @@ SPECS = [
     ('icemine', 3, 3, 'Ice mine', 'A terraced pit with ice at the bottom, an orange digger, a conveyor, the plant and its water and oxygen tanks.', icemine),
     ('he3mine', 3, 3, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a long kiln glowing in the middle, radiators, a heap of spent dust, yellow-banded gas tanks.', he3mine),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
-    ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a rover at its charging post.', garage),
+    ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),
     ('pad', 4, 4, 'Landing pad', 'A sintered disc with a ring and cross, edge lights and a blast berm round the north-east.', pad),
     ('solar', 2, 2, 'Solar array', 'Four rows of tilted panels, like the solar farm on Earth.', solar),
 ]

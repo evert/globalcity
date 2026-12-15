@@ -58,6 +58,7 @@ import {
   type Resource,
   type ModuleId,
   type ToolId,
+  ICE_LOCK,
 } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
@@ -66,7 +67,7 @@ import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
-import { fmtAmount, freeCrewLine, fuelCellNow, fuelCellRates, landerLine, moduleStatus, rateMark, workLine, workOutput } from './moonwork.ts';
+import { fmtAmount, freeCrewLine, fuelCellNow, fuelCellRates, landerLine, moduleStatus, rateMark, roverStatus, workLine, workOutput } from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -528,12 +529,24 @@ export class LaunchPanel {
       const about = [m.blurb, id === 'solar' ? `${SOLAR_KW} kW by day` : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '', workersText(m.workers)]
         .filter(Boolean)
         .join(' · ');
-      const ctl =
-        m.unique && hasControl
+      // (the ice mine waits for the base's rover to find ice: rover.ts)
+      const iceLocked = id === 'icemine' && !this.state.myMoonBase?.ice;
+      const ctl = iceLocked
+        ? el('span', { class: 'mb-step muted mb-lock', text: '🔒', title: ICE_LOCK })
+        : m.unique && hasControl
           ? el('span', { class: 'mb-step muted', text: 'already there' })
           : this.stepper(n, m.name, { less: n > 0, more: !(m.unique && n >= 1) && fits(m.tonnes) }, (k) => this.setPack(id, k));
-      const r = this.row(thumb(id), m.name, about, tonnes(m.tonnes), ctl, m.unique && hasControl ? ' sent' : '');
-      r.title = `${m.name}: ${m.blurb}. ${m.w}×${m.h} tiles.`;
+      const r = this.row(
+        thumb(id),
+        m.name,
+        iceLocked ? `🔒 ${ICE_LOCK}` : about,
+        tonnes(m.tonnes),
+        ctl,
+        m.unique && hasControl ? ' sent' : iceLocked ? ' sent' : '',
+      );
+      r.title = iceLocked
+        ? `${m.name}: ${ICE_LOCK}. A rover garage with power and a driver sends its rover out to look.`
+        : `${m.name}: ${m.blurb}. ${m.w}×${m.h} tiles.`;
       out.push(r);
     }
     return out;
@@ -704,6 +717,9 @@ export class BasePanel {
       }),
     );
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: `🕯 In memory of the ${b.lost} crew lost here.` }));
+    // the search for ice (rover.ts): till it's found, and the news once
+    const rv = roverStatus(b, life, now);
+    parts.push(el('p', { class: `mb-rover ${rv.level}`, text: `${rv.icon} ${rv.text}` }));
     // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
     const dark = life.modules.filter((m) => m.state === 'dark');
     if (dark.length) {
@@ -897,6 +913,13 @@ export class MoonHud {
         ? [row('he3', `Helium 3: ${fmtHe3(st.he3)} of ${fmtHe3(cap.he3)}. The next lander home takes it all`, fmtHe3(st.he3), false)]
         : []),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
+      // (the search for ice, till it's found)
+      ...(b.ice
+        ? []
+        : (() => {
+            const rv = roverStatus(b, life, now);
+            return [el('div', { class: `mb-hud-rover ${rv.level}`, title: rv.text, text: `${rv.icon} ${rv.short}` })];
+          })()),
       // (the verdict says it when nothing worse is coming: then just what to do)
       ...(lander ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`}` })] : []),
       ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew idle` })] : []),
@@ -1021,8 +1044,40 @@ export class ModulePanel {
       ...this.workers(m, life),
       ...this.power(m, life),
       ...this.stores(m, life),
+      ...this.rover(m, life),
       ...this.flyHome(m, life),
     );
+  }
+
+  /** A rover garage's rover (rover.ts): out looking for ice, parked and why, or the ice it found. */
+  private rover(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    const b = this.state.myMoonBase;
+    if (m.id !== 'garage' || !b) return [];
+    const now = Date.now() + this.state.serverOffset;
+    const r = b.rover;
+    // (a base's one rover drives from its first garage with a driver; the others keep theirs parked)
+    if (r && (r.x !== m.x || r.y !== m.y)) return [sect('Rover'), el('p', { class: 'mb-line', text: '🅿 Parked: the base’s rover drives from another garage' })];
+    const st = roverStatus(b, life, now);
+    const out: HTMLElement[] = [
+      sect('Rover', b.ice ? 'survey done' : 'looking for ice'),
+      el('p', { class: `mb-verdict ${st.level}`, text: `${st.icon} ${st.text}` }),
+    ];
+    if (b.ice) {
+      if (b.ice.x !== undefined && b.ice.y !== undefined) {
+        const go = el('button', { class: 'btn small', type: 'button', title: 'Fly to where it found ice' }, 'Go there ›');
+        const { x, y } = b.ice as { x: number; y: number };
+        go.onclick = () => this.actions.flyToTile(x + 0.5, y + 0.5, 3);
+        out.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-line', text: '🚩 Its flag marks the spot. Pack an ice mine on your next launch.' }), go));
+      }
+      if (m.workers) out.push(el('p', { class: 'muted small', text: 'Its driver can go to other work now.' }));
+    } else
+      out.push(
+        el('p', {
+          class: 'muted small',
+          text: 'With a driver and power it drives out over the plot by day (switch it to run at night to keep going on the fuel cells). Every stretch it may find ice, and the more it has seen the likelier: most rovers find it within two or three hours.',
+        }),
+      );
+    return out;
   }
 
   /** A fuel cell plant's mode picker (Auto follows the day and night, or one way only). */

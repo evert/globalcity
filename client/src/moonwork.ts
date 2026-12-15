@@ -16,7 +16,10 @@ import {
   LAB_SCIENCE_PER_RESEARCHER,
   LIFE_STEP_MS,
   WATER_RESERVE_DAYS,
+  roverDriven,
+  roverTiles,
   type FuelCellMode,
+  type MoonBaseInfo,
   type LifeStock,
   type ModuleId,
   type MoonLife,
@@ -73,6 +76,8 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
       return { total: 'keeps the link to Earth open', each: '' };
     case 'fuelcell':
       return { total: 'runs the plant', each: '' };
+    case 'garage':
+      return { total: 'drives the rover', each: '' };
     default:
       return { total: '', each: '' };
   }
@@ -218,4 +223,58 @@ export function rateMark(k: LifeStock, kgPerHour: number | undefined): { up: boo
   const a = Math.abs(kgPerHour);
   const amount = k === 'hydrogen' ? `${fmtAmount(a * FC_KWH_PER_KG_H2)} kWh` : a < 0.1 ? `${fmtAmount(a * 1000)} g` : `${fmtAmount(a)} kg`;
   return { up: kgPerHour > 0, text: `${kgPerHour > 0 ? '+' : '−'}${amount} an hour` };
+}
+
+/** "1 h 20 min", "45 min" */
+const hm = (ms: number): string => {
+  const m = Math.round(ms / 60_000);
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+};
+
+/** The base's search for ice (rover.ts), in a line: found, the rover out, or why it's parked, and its colour. `short`
+ *  for the corner box. */
+export function roverStatus(
+  b: Pick<MoonBaseInfo, 'ice' | 'rover'>,
+  life: Pick<MoonLife, 'modules' | 'sunUp'>,
+  now: number,
+): { icon: string; text: string; short: string; level: StatusLevel } {
+  const r = b.rover;
+  const driven = r ? roverDriven(r, now) : 0;
+  const tiles = n(Math.round(roverTiles(driven)));
+  if (b.ice)
+    return {
+      icon: '🧊',
+      text: r && driven > 0 ? `Ice found after ${hm(driven)} of driving (${tiles} tiles): the ice mine is unlocked` : 'Ice found: the ice mine is unlocked',
+      short: 'Ice found',
+      level: 'ok',
+    };
+  const g = r && life.modules.find((m) => m.id === 'garage' && m.x === r.x && m.y === r.y);
+  if (!r || !g)
+    return {
+      icon: '🧊',
+      text: 'No ice found yet: place a rover garage, with power and a driver, to look for it',
+      short: 'Find ice: place a rover garage',
+      level: 'warn',
+    };
+  const so = driven > 0 ? ` (${tiles} tiles so far)` : '';
+  if (r.out)
+    return {
+      icon: '🚙',
+      text: `The rover is out looking for ice: ${tiles} tiles in ${hm(driven)}`,
+      short: `Rover looking for ice · ${tiles} tiles`,
+      level: 'ok',
+    };
+  const why =
+    g.state === 'unstaffed' || !g.workers
+      ? 'the garage needs a driver'
+      : g.state === 'dark'
+        ? 'the garage has no power'
+        : g.state === 'shed'
+          ? 'not enough power'
+          : g.state === 'off'
+            ? g.on && !g.night && !life.sunUp
+              ? 'it waits for the lunar day'
+              : 'the garage is switched off'
+            : 'setting out';
+  return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: why === 'setting out' ? 'ok' : 'warn' };
 }

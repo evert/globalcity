@@ -53,7 +53,7 @@ import {
   ROUNDABOUT_REACH,
   windShare,
 } from '@globalcity/shared';
-import type { ClaimInfo, Flight, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
+import type { ClaimInfo, Flight, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
 import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
@@ -73,6 +73,7 @@ import { SplashLayer, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
 import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE } from './custom.ts';
+import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawRocket, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
@@ -326,6 +327,9 @@ export class Renderer extends Emitter<RendererEvents> {
   overlay!: OverlayLayer;
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
+  /** the Moon's rovers and the ice they found (rovers.ts) */
+  private readonly rovers = new RoverLayer(this.customs);
+  private roverTimer: ReturnType<typeof setTimeout> | null = null;
   /** pending redraw for the next frame of an animated custom building on screen */
   private customAnimTimer: ReturnType<typeof setTimeout> | null = null;
   /** the next frame of blinking night lights (custom buildings' nightFrames) */
@@ -1281,6 +1285,9 @@ export class Renderer extends Emitter<RendererEvents> {
     lap('r.chunks');
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
+    // (on the Moon: the ice the rovers found, under the modules)
+    const rovers = ON_MOON ? this.moonRoverBases() : null;
+    if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1345,6 +1352,8 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     }
+    // the Moon's rovers, over the modules: out on their way, or parked by their garages
+    if (rovers) this.drawRovers(g, rovers);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -2071,6 +2080,38 @@ export class Renderer extends Emitter<RendererEvents> {
     chip.bits.forEach((row, j) => {
       for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(cx + (i + 1) * u, cy + (j + 1) * u, u, u);
     });
+  }
+  /** The Moon's bases as this page knows them: my own from its fresher message. */
+  private moonRoverBases(): MoonBaseInfo[] {
+    const mine = this.state.myMoonBase;
+    const all = this.state.moonBases;
+    if (!mine) return all;
+    return all.some((b) => b.id === mine.id) ? all.map((b) => (b.id === mine.id ? mine : b)) : [...all, mine];
+  }
+  private roverView(): RoverView {
+    const v = this.viewRect();
+    return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr };
+  }
+  /** The rovers (rovers.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
+  private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[]): void {
+    this.rovers.prune(bases);
+    const life = this.state.myMoonBase?.life;
+    const now = Date.now() + this.state.serverOffset;
+    // (a garage of my base that isn't running: its parked rover greyed with it)
+    const dim = (x: number, y: number): CanvasImageSource | null => {
+      const m = life?.modules.find((q) => q.x === x && q.y === y && q.id === 'garage');
+      const img = this.customs.ready(ROVER_IMAGE);
+      return m && img && m.state !== 'running' ? this.dimmedImage(ROVER_IMAGE, img) : null;
+    };
+    const ms = this.rovers.drawRovers(g, bases, this.roverView(), now, dim);
+    if (ms < Infinity && this.animated && !this.roverTimer)
+      this.roverTimer = setTimeout(
+        () => {
+          this.roverTimer = null;
+          this.invalidate();
+        },
+        Math.max(MOVING_FRAME_MS, ms),
+      );
   }
   /** A module's image greyed and darkened, its transparent pixels kept (cached by kind). */
   private dimmedImage(kind: string, img: HTMLImageElement): CanvasImageSource {

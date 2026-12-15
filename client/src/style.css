@@ -3012,3 +3012,18 @@ body.scenic canvas {
 .mb-rate.down {
   color: var(--bad);
 }
+/* the search for ice (rover.ts): in the Base panel and the corner box, till it's found */
+.mb-panel .mb-rover {
+  margin: 4px 0;
+}
+.mb-panel .mb-rover.warn,
+#moonHud .mb-hud-rover.warn {
+  color: #ffd27a;
+}
+#moonHud .mb-hud-rover.ok {
+  color: #9be28f;
+}
+.mb-panel .mb-lock {
+  justify-content: center;
+  text-align: center;
+}

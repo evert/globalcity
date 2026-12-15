@@ -96,7 +96,7 @@ export interface LifeBase {
 
 /** Who works first when not everyone given work can (crew in a lander, or still on the way): the most needed first.
  *  Taking work away goes the other way (moonbases.ts fitWorkers). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab', 'he3mine'];
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
   return k < 0 ? STAFF_ORDER.length : k;
@@ -287,6 +287,8 @@ export interface LifeResult {
   /** hours of research done at the labs: each researcher's (the crew working in a running lab, up to
    *  LAB_RESEARCHERS_MAX at the base) */
   labHours: number;
+  /** hours a rover garage ran with its driver: its rover drove (rover.ts; one rover a base, however many garages) */
+  roverHours: number;
   /** the first step on which some of the crew lived in the landers (the habitats couldn't house them), or null */
   lander: number | null;
 }
@@ -313,7 +315,12 @@ export function nextSunChange(lat: number, lon: number, ms: number): { sunUp: bo
 }
 
 /** One step from `ms` (a grid time) with `stocks`: what they are after it, and what ran out. */
-function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: LifeStocks; ranOut: Resource | null; labs: number; inLander: number } {
+function step(
+  base: LifeBase,
+  s: LifeStocks,
+  ms: number,
+  cap: LifeStocks,
+): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number } {
   const f = lifeFlows(base, s, sunAt(base, ms));
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
@@ -344,7 +351,7 @@ function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: 
     if (n[r] < -1e-9) ranOut ??= r;
   }
   for (const k of Object.keys(n) as LifeStock[]) n[k] = Math.max(0, n[k]);
-  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')), inLander: f.inLander };
+  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')), rover: Math.min(1, count('garage')), inLander: f.inLander };
 }
 
 /** The base from `from` to `to` (the stocks are as of `from`, a grid time): its stocks then, or when something ran
@@ -353,18 +360,20 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   let s = { ...stocks },
     t = gridFloor(from),
     labHours = 0,
+    roverHours = 0,
     lander: number | null = null;
   const end = gridFloor(to);
-  if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, lander };
+  if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, roverHours, lander };
   const cap = lifeCaps(base.modules);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(base, s, t, cap);
     s = r.s;
     labHours += r.labs * STEP_H;
+    roverHours += r.rover * STEP_H;
     if (r.inLander > 0) lander ??= t;
-    if (r.ranOut) return { stocks: s, at: t + LIFE_STEP_MS, ranOut: r.ranOut, labHours, lander };
+    if (r.ranOut) return { stocks: s, at: t + LIFE_STEP_MS, ranOut: r.ranOut, labHours, roverHours, lander };
   }
-  return { stocks: s, at: end, ranOut: null, labHours, lander };
+  return { stocks: s, at: end, ranOut: null, labHours, roverHours, lander };
 }
 
 /** How each stock is changing at `ms`, kg an hour (up, or down if below 0): a step of the base as it runs. A full

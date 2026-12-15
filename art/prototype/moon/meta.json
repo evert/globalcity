@@ -53,7 +53,7 @@
     "w": 3,
     "h": 2,
     "game": "/assets/buildings/moon_garage.png",
-    "idea": "A hangar vault with its door in the west end, a rover at its charging post."
+    "idea": "A hangar vault with its door in the west end, a charging post for its rover (drawn by the map)."
   },
   "moon_pad": {
     "name": "Landing pad",

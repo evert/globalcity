@@ -84,16 +84,18 @@ describe('a Moon base', () => {
     await refused({ manifest: { solar: 1 }, crew: 2 }, /needs a habitat/);
     await refused({ manifest: { habitat: 1 }, crew: 5 }, /seats 4/);
     await refused({ manifest: { habitat: 1, solar: 3 } }, /first lander needs a crew/);
+    // (no ice found yet: the rover finds it, rover.test.ts)
+    await refused({ manifest: { habitat: 1, icemine: 1 }, crew: 1 }, /Find ice first: send out a rover/);
 
     // no plot before there is a lander at the Moon
     const k = m.toasts.length;
     m.send({ t: 'moonSite', cx: PX, cy: PY });
     await m.toastAfter(k, /no lander on its way/);
 
-    // launched from the Earth's page, with no plot yet: a starter base and its crew (29.5 t)
+    // launched from the Earth's page, with no plot yet: a starter base and its crew (26.5 t)
     const funds = a.stats!.funds;
     const na = a.toasts.length;
-    a.send({ t: 'launch', manifest: { habitat: 1, fuelcell: 1, icemine: 1, solar: 3, pad: 1 }, crew: 4 });
+    a.send({ t: 'launch', manifest: { habitat: 1, fuelcell: 1, garage: 1, solar: 3, pad: 1 }, crew: 4 });
     await a.toastAfter(na, /Liftoff/);
     await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
@@ -121,7 +123,12 @@ describe('a Moon base', () => {
     await waitFor(() => m.log.some((x) => x.t === 'claims' && x.claims.some((c) => c.cx === PX && c.cy === PY)), 'its plot shows on the Moon');
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ cx: PX, cy: PY, crew: 4, inFlight: [] });
-    expect(b.stock).toEqual({ habitat: 1, fuelcell: 1, icemine: 1, solar: 3, pad: 1 });
+    expect(b.stock).toEqual({ habitat: 1, fuelcell: 1, garage: 1, solar: 3, pad: 1 });
+    expect(b.ice, 'no ice found yet').toBeUndefined();
+    // (as if its rover had found ice and an ice mine had landed: rover.test.ts)
+    a.sendRaw({ t: 'devMoonCargo', cargo: { icemine: 1 } });
+    await until(async () => (await mine(m)).base!.stock.icemine === 1, 'the ice mine landed');
+    expect((await mine(m)).base!.ice).toEqual({ at: 0 });
     expect(b.life).toMatchObject({ crew: 4, landers: 1, pads: 0, padsFree: 0 });
     expect(b.life!.stocks.oxygen, 'the crew kit: a week of air').toBeCloseTo(4 * 7 * 0.84, 5);
     expect(m.log.some((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander')).toBe(true);
@@ -145,6 +152,8 @@ describe('a Moon base', () => {
     for (const x of [3, 5, 7]) expect((await m.build('moon_solar', ...T(x, 6))).ok).toBe(true);
     expect((await m.build('moon_fuelcell', ...T(6, 3))).ok).toBe(true);
     expect((await m.build('moon_icemine', ...T(9, 3))).ok).toBe(true);
+    // (the garage out of the way, its rover parked: no power there)
+    expect((await m.build('moon_garage', ...T(40, 40))).ok).toBe(true);
     expect((await m.build('moon_habitat', ...T(20, 20))).ok, 'just the one landed').toBe(false);
     expect((await m.build('moon_pad', ...T(20, 3))).ok).toBe(true);
     const b = (await mine(m)).base!;

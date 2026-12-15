@@ -12,6 +12,7 @@
 // drawn in the space view, is flightplan.ts's.
 import type { MissionKind } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
+import type { IceFind, RoverInfo } from './rover.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
@@ -149,8 +150,9 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     unique: false,
     packable: true,
     kw: 1,
+    workers: 1,
     nightOn: false,
-    blurb: 'Where the rovers park',
+    blurb: 'Its rover drives out over the plot looking for ice. Needs a driver',
   }),
   pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
   solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),
@@ -528,6 +530,10 @@ export interface MoonBaseInfo {
   he3Mined?: number;
   he3Home?: number;
   science?: number;
+  /** ice found near the base (rover.ts): the ice mine is unlocked. Absent: not yet (or an older server) */
+  ice?: IceFind;
+  /** its rover, while a rover garage stands there */
+  rover?: RoverInfo;
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the

@@ -68,10 +68,18 @@ import {
   newLifeModule,
   tileToLonLat,
   lunarSurface,
+  ICE_LOCK,
+  ROVER_MAX_MS,
+  ROVER_STRETCH_MS,
+  RoverRoute,
+  iceOdds,
+  roverTiles,
   type BuildPlayer,
   type BuildResult,
   type ClaimInfo,
   type FuelCellMode,
+  type IceFind,
+  type RoverInfo,
   type LifeBase,
   type LifeFlows,
   type LifeModule,
@@ -172,6 +180,11 @@ interface BaseRec {
   he3Mined?: number;
   he3Home?: number;
   science?: number;
+  /** ice found (rover.ts): the ice mine is unlocked. Absent: not yet */
+  ice?: IceFind;
+  /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt, and whether it's out
+   *  driving from lifeAt on */
+  rover?: { seed: number; driven: number; out: boolean };
 }
 
 /** What the bases tell the rest of the server. */
@@ -210,12 +223,13 @@ export class MoonBases {
 
   /**
    * file: where they are saved; earth: the Earth's world and mayors; moon: the Moon's world (null on a server without
-   * one: no launches) and whose plots are taken there.
+   * one: no launches) and whose plots are taken there; rand: the dice (the rovers' ways and finds; seeded in tests).
    */
   constructor(
     private readonly file: string,
     private readonly earth: { world: World; players: Players },
     private readonly moon: { world: World; players: Players } | null,
+    private readonly rand: () => number = Math.random,
   ) {
     try {
       if (fs.existsSync(file)) for (const b of JSON.parse(fs.readFileSync(file, 'utf8')) as BaseRec[]) this.bases.set(b.id, this.norm(b));
@@ -230,6 +244,8 @@ export class MoonBases {
           log(`moon base ${b.cityName}: lander launched ${new Date(m.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
           m.landAt = m.launchAt + flight;
         }
+    // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
+    for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
   }
 
   /** A base as saved by an older server, brought up to date: landed missions dropped, no crew. */
@@ -376,6 +392,10 @@ export class MoonBases {
   private habitats(b: BaseRec): number {
     return this.placed(b).filter((p) => p.id === 'habitat').length + (b.stock.habitat ?? 0) + b.missions.reduce((n, m) => n + (m.manifest.habitat ?? 0), 0);
   }
+  /** An ice mine placed, waiting on the Moon, or on its way. */
+  private hasIceMine(b: BaseRec): boolean {
+    return this.placed(b).some((p) => p.id === 'icemine') || (b.stock.icemine ?? 0) > 0 || b.missions.some((m) => (m.manifest.icemine ?? 0) > 0);
+  }
   private hasControl(b: BaseRec): boolean {
     return this.placed(b).some((p) => p.id === 'control') || (b.stock.control ?? 0) > 0 || b.missions.some((m) => (m.manifest.control ?? 0) > 0);
   }
@@ -448,6 +468,8 @@ export class MoonBases {
     // a module that waits on research (the helium 3 mine) can't be packed yet
     const locked = MODULE_IDS.map((id) => (man[id] ? MODULES[id].tech : undefined)).find((t) => t && !hasTech(t, this.earth.players.science));
     if (locked) return needsResearch(techById(locked)?.name ?? locked);
+    // the ice mine waits on the base's rover finding ice
+    if ((man.icemine ?? 0) > 0 && !b?.ice) return ICE_LOCK;
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
     if (crew > 0) {
@@ -584,6 +606,7 @@ export class MoonBases {
       this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌙 ${cityOf(b.cityName, b.mayor)}'s lander touched down on the Moon` });
     }
     if (b.emergency) this.relieve(b, now);
+    this.roverNow(b, now);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
@@ -678,10 +701,13 @@ export class MoonBases {
     }
     if (b.crew <= 0) {
       b.lifeAt = Math.max(b.lifeAt, gridFloor(now));
+      if (b.rover?.out && this.roverNow(b, now)) this.hooks.changed();
       return;
     }
     if (gridFloor(now) <= b.lifeAt) return;
     const lb = this.lifeBase(b);
+    // (the garage its rover drives from, while it still looks for ice)
+    const garage = b.rover && !b.ice ? this.roverGarage(b) : null;
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
     // (helium 3 only grows here: what the mines dug)
     b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
@@ -691,9 +717,66 @@ export class MoonBases {
     const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
     if (sci > 0) b.science = (b.science ?? 0) + sci;
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
+    if (garage) this.survey(b, garage, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
+    if (this.roverNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
+  }
+
+  // ---- the rover (rover.ts) ----
+
+  /** The garage the base's rover drives from: the first whose driver is at work and that runs now (at lifeAt), else
+   *  the first placed; null with none placed. */
+  private roverGarage(b: BaseRec, now = b.lifeAt): { x: number; y: number; running: boolean } | null {
+    const { lb, f } = this.flowsNow(b, now);
+    let first: { x: number; y: number; running: boolean } | null = null;
+    for (let i = 0; i < lb.modules.length; i++) {
+      if (lb.modules[i].id !== 'garage') continue;
+      const [x, y] = lb.keys[i].split(',').map(Number);
+      if (f.running.includes(i) && f.workers[i] > 0) return { x, y, running: true };
+      first ??= { x, y, running: false };
+    }
+    return first;
+  }
+  /** Whether its rover is out driving from now on (a garage running with its driver, no ice found yet, the crew not
+   *  stranded), brought up to date; true when that changed what everyone sees (rover.ts RoverInfo). */
+  private roverNow(b: BaseRec, now: number): boolean {
+    const garage = b.cx === null ? null : this.roverGarage(b, now);
+    if (!garage && !b.rover) return false;
+    b.rover ??= { seed: Math.floor(this.rand() * 2 ** 31), driven: 0, out: false };
+    const out = !!garage?.running && !b.ice && !b.emergency && b.crew > 0;
+    const was = b.rover.out;
+    b.rover.out = out;
+    return was !== out;
+  }
+  /** `ms` more driven from `garage`: each stretch it may find ice (rover.ts iceOdds), and by ROVER_MAX_MS it has. */
+  private survey(b: BaseRec, garage: { x: number; y: number }, ms: number): void {
+    const r = b.rover;
+    if (b.ice || !r || ms <= 0 || b.cx === null || b.cy === null) return;
+    const k0 = Math.floor(r.driven / ROVER_STRETCH_MS);
+    r.driven = Math.min(ROVER_MAX_MS, r.driven + ms);
+    const k1 = Math.floor(r.driven / ROVER_STRETCH_MS);
+    for (let k = k0 + 1; k <= k1; k++) {
+      if (this.rand() >= iceOdds(k)) continue;
+      r.driven = k * ROVER_STRETCH_MS;
+      // where it is then: the same way every page draws it
+      const route = new RoverRoute(r.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b));
+      const at = route.tileAt(roverTiles(r.driven));
+      b.ice = { ...at, at: b.lifeAt };
+      r.out = false;
+      log(`Moon base ${b.cityName}: its rover found ice at ${at.x},${at.y} after ${Math.round(r.driven / 60_000)} min of driving`);
+      if (b.ownerId)
+        this.hooks.toast({
+          playerId: b.ownerId,
+          kind: 'success',
+          big: true,
+          msg: '🧊 Your rover found ice! The ice mine is unlocked: pack one on your next launch.',
+        });
+      this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `🧊 ${cityOf(b.cityName, b.mayor)}'s rover found ice on the Moon` });
+      this.hooks.changed();
+      return;
+    }
   }
 
   /** `resource` ran out at `at`: the crew leaves on the parked landers, four to each; any left wait for rescue. */
@@ -781,6 +864,7 @@ export class MoonBases {
     b.crew = 0;
     this.fitWorkers(b);
     b.emergency = null;
+    this.roverNow(b, this.now());
     log(`Moon base ${b.cityName}: ${n} crew lost`);
     this.tell(b, `🕯 Your Moon crew of ${n} was lost. A memorial stands at the base, which is on standby until a new crew arrives.`);
     this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `🕯 ${cityOf(b.cityName, b.mayor)} lost ${n} crew on the Moon.` });
@@ -827,6 +911,7 @@ export class MoonBases {
       ...(cur.workers ? { workers: cur.workers } : {}),
       ...(cur.mode !== 'auto' ? { mode: cur.mode } : {}),
     };
+    if (this.roverNow(b, now)) this.hooks.changed();
     this.save();
     this.hooks.changedFor(p.id);
     return null;
@@ -857,6 +942,7 @@ export class MoonBases {
     this.leave(b, l, crew, now, mod && mod.id === 'lander' ? at : undefined);
     b.crew -= crew;
     this.fitWorkers(b);
+    this.roverNow(b, now);
     log(`Moon base ${b.cityName}: a lander went home with ${crew} crew`);
     this.save();
     this.hooks.changedFor(p.id);
@@ -905,6 +991,7 @@ export class MoonBases {
           b.stock = addManifest(b.stock, { [mod]: 1 });
           delete b.switches[key(at.x, at.y)];
         }
+        if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a garage, and its rover, gone)
         this.save();
         this.hooks.changedFor(p.id);
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
@@ -924,10 +1011,12 @@ export class MoonBases {
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
     if (!mod || mod === 'lander') return { ok: false, msg: 'Only the base’s modules can be built on the Moon', kind: 'info' };
     if (!(b.stock[mod] ?? 0)) return { ok: false, msg: `No ${MODULES[mod].name.toLowerCase()} at the base. Send one on a launch`, kind: 'info' };
+    if (mod === 'icemine' && !b.ice) return { ok: false, msg: ICE_LOCK, kind: 'info' };
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
     this.checkMilestone(b, p);
+    if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a rover to draw)
     this.save();
     this.hooks.changedFor(p.id);
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
@@ -987,6 +1076,7 @@ export class MoonBases {
     b.emergency = null;
     b.missions = [];
     this.fitWorkers(b);
+    this.roverNow(b, this.now());
     b.ownerId = monument ? monument.id : null;
     if (monument && b.complete) monument.moonBase = true;
     this.save();
@@ -1022,7 +1112,18 @@ export class MoonBases {
       he3Mined: b.he3Mined ?? 0,
       he3Home: b.he3Home ?? 0,
       science: Math.round(b.science ?? 0),
+      ...(b.ice ? { ice: { ...b.ice } } : {}),
+      ...(() => {
+        const r = this.roverInfo(b);
+        return r ? { rover: r } : {};
+      })(),
     };
+  }
+  /** Its rover as everyone sees it: while a garage stands. */
+  private roverInfo(b: BaseRec): RoverInfo | null {
+    if (!b.rover || b.cx === null) return null;
+    const g = this.roverGarage(b);
+    return g && { x: g.x, y: g.y, seed: b.rover.seed, driven: b.rover.driven, at: b.lifeAt, out: b.rover.out };
   }
   private missionInfo(b: BaseRec, m: MissionRec): MissionInfo {
     return {
@@ -1184,6 +1285,11 @@ export class MoonBases {
     const b = this.baseOf(p.id);
     if (!b || b.cx === null || checkManifest(cargo, 0, false)) return false;
     b.stock = addManifest(b.stock, cargo as Manifest);
+    // (an ice mine sent this way: as a base from before the rovers, its ice found)
+    if ((cargo as Manifest).icemine && !b.ice) {
+      b.ice = { at: 0 };
+      this.hooks.changed();
+    }
     this.save();
     this.hooks.changedFor(p.id);
     return true;

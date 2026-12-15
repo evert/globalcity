@@ -3,6 +3,7 @@
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
 import { CUSTOM_BUILDINGS, type CustomBuilding } from '@globalcity/shared';
 import { versioned } from './assets.ts';
+import { ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 
 /** The images key of the spaceports' rocket sprite (rockets.ts). */
 export const ROCKET_IMAGE = 'rocket';
@@ -35,6 +36,13 @@ export class CustomLayer {
     rotor.onload = () => this.onChange();
     rotor.src = versioned('/assets/buildings/offshore-rotor.png');
     this.images.set(OFFSHORE_ROTOR, rotor);
+    // the Moon's rovers and the ice they find (rovers.ts)
+    for (const name of [ROVER_IMAGE, ICE_IMAGE]) {
+      const img = new Image();
+      img.onload = () => this.onChange();
+      img.src = versioned(`/assets/buildings/${name}.png`);
+      this.images.set(name, img);
+    }
   }
   set(list: CustomBuilding[]): void {
     this.byKey.clear();
