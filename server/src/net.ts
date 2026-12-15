@@ -551,9 +551,14 @@ export class Net {
     for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
   }
 
-  /** Is mayor `id` connected now (in any tab)? */
+  /** Is mayor `id` connected now (in any tab, on any world's page)? */
   isOnline(id: string): boolean {
-    for (const c of this.clients) if (c.player?.id === id) return true;
+    let on = false;
+    (this.earth ?? this).everyNet((n) => (on ||= n.hasHere(id)));
+    return on;
+  }
+  private hasHere(id: string): boolean {
+    for (const c of this.clients) if ((c.player ?? c.earthling)?.id === id) return true;
     return false;
   }
 
@@ -576,12 +581,24 @@ export class Net {
     for (const [c] of this.mayorSockets()) if (c.ws.readyState === WebSocket.OPEN) c.ws.send(s);
   }
 
+  /** The mayors playing now, whichever world's page they are on. */
   onlineCount(): number {
     const ids = new Set<string>();
-    for (const c of this.clients) if (c.player) ids.add(c.player.id);
+    (this.earth ?? this).everyNet((n) => {
+      for (const id of n.onlineHere()) ids.add(id);
+    });
+    return ids.size;
+  }
+  /** Those on this world's page (the Earth's mayors on another's too). */
+  private onlineHere(): Set<string> {
+    const ids = new Set<string>();
+    for (const c of this.clients) {
+      const p = c.player ?? c.earthling;
+      if (p) ids.add(p.id);
+    }
     // ALL_ONLINE (test servers, see index.ts): every mayor with a city counts as playing
     if (process.env.ALL_ONLINE === '1') for (const p of this.players.players.values()) if (!p.monument && p.chunks.length > 0) ids.add(p.id);
-    return ids.size;
+    return ids;
   }
 
   // ---------------------------------------------------------------------------
@@ -765,7 +782,9 @@ export class Net {
         this.players.dirty = true;
       }
       this.clients.delete(client);
-      if (client.player) this.pushLeaderboard(); // its mayor may have gone offline
+      // its mayor may have gone offline
+      if (client.player) this.pushLeaderboard();
+      else if (client.earthling) this.earth?.pushLeaderboard();
     });
     ws.on('error', () => {
       /* close follows */
@@ -1011,6 +1030,7 @@ export class Net {
       return;
     }
     if (client.visitor) {
+      if (client.earthling) this.earth?.players.touch(client.earthling); // (playing, wherever they look: their city goes on)
       // a visitor only watches; an Earth mayor sees to their city from here as from the Earth's page (not building it),
       // and on the Moon's page builds their city's base
       if (msg.t === 'ping') this.send(client, { t: 'pong' });
@@ -1294,7 +1314,7 @@ export class Net {
   /** An Earth mayor's socket on another world's page (Client.earthling; the Earth's Net): what the Earth's page gets
    *  of their city as it connects, for the dock's panels there (their rank, the world's research, their news). */
   private welcomeAway(client: Client, p: PlayerRecord): void {
-    this.send(client, this.leaderboard.messageFor(p));
+    if (!this.pushLeaderboard()) this.send(client, this.leaderboard.messageFor(p)); // (online now, as on the Earth's page)
     this.send(client, this.scienceMsg());
     this.sendInbox(client, p);
   }
@@ -1542,7 +1562,7 @@ export class Net {
     client.subs = next;
   }
 
-  /** The welcome for a visitor: this world's size, its game's time, no mayor; an Earth mayor is themselves, with their
+  /** The welcome for a visitor: this world's size, the Earth's date, no mayor; an Earth mayor is themselves, with their
    *  city's stats, and on the Moon the bases' plots (their base's plot is theirs). */
   private visitorWelcome(earthling: PlayerRecord | null = null): ServerMsg {
     return {
@@ -1556,7 +1576,7 @@ export class Net {
       visitor: true,
       claims: this.worldId === 'moon' && this.moonBases ? this.moonBases.claims() : [],
       online: this.onlineCount(),
-      time: { ...this.players.time },
+      time: { ...(this.earth ?? this).players.time },
       releaseIdleCities: settings.releaseIdleCities,
     };
   }
@@ -1852,7 +1872,10 @@ export class Net {
   }
 
   afterTick(result: TickResult): void {
-    this.broadcast({ t: 'time', time: result.time, online: this.onlineCount() });
+    const online = this.onlineCount();
+    this.broadcast({ t: 'time', time: result.time, online });
+    // (a visitor's date is the Earth's: one game, whichever world they look at)
+    for (const c of this.clients) if (c.visitor) this.send(c, { t: 'time', time: (this.earth ?? this).players.time, online });
     // research: every half minute (6 ticks), and at once with the news of a breakthrough
     // ... and a push notification to everyone signed up for them, playing or not
     // (space techs only to the mayors in on space: toldOf)

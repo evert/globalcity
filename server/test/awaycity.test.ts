@@ -3,7 +3,7 @@
 // dock's panels answered by the Earth's Net (net.ts cityMessage). They launch from there too; their city is built and
 // run only from the Earth's page.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { TECHS, MOON_TECH, type ServerMsg } from '@globalcity/shared';
+import { TECHS, MOON_TECH, chunkKey, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, settle, sleep } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -15,7 +15,7 @@ describe('my city on another world’s page', () => {
   let a: TestClient, m: TestClient, site: { cx: number; cy: number; x: number; y: number };
 
   beforeAll(async () => {
-    await resetServer({ missionSpeed: 100_000, launchFails: false }); // (a launch can fail by chance: not here)
+    await resetServer({ missionSpeed: 100_000, launchFails: false, smallCityReleaseMs: 1e12 }); // (a launch can fail by chance: not here)
     a = await TestClient.connect('Faraway');
     site = await settle(a, [at('inland')], 13, 9);
     a.send({ t: 'renameCity', name: 'Homeport' });
@@ -123,5 +123,25 @@ describe('my city on another world’s page', () => {
     await sleep(300);
     expect(v.log.some((x) => x.t === 'worldStats' || x.t === 'leaderboard' || x.t === 'science' || x.t === 'inbox' || x.t === 'stats')).toBe(false);
     expect(v.toasts).toEqual([]);
+  });
+
+  it('counts as online everywhere, and plays their city on, whichever world’s page they are on', async () => {
+    const b = await TestClient.connect('Neighbour');
+    expect(b.welcome!.online, 'two mayors, one of them on both pages').toBe(2);
+    const online = (c: TestClient, n: number): Promise<unknown> => waitFor(() => last(c, 'time')?.online === n, `${n} online for ${c.name}`);
+    await a.close(); // (only on the Moon's page now)
+    await b.waitTicks(1);
+    expect(last(b, 'time')!.online, 'seen from the Earth').toBe(2);
+    await online(m, 2);
+    const months = (c: TestClient): number => last(c, 'time')!.time.year * 12 + last(c, 'time')!.time.month;
+    expect(Math.abs(months(m) - months(b)), 'the same date on both').toBeLessThanOrEqual(1);
+    // not away: anything from the Moon's page counts as seen
+    const idle = (): number | undefined => b.claims.get(chunkKey(site.cx, site.cy))?.idleDays;
+    b.sendRaw({ t: 'devIdle', id: a.id, days: 2 });
+    await waitFor(() => idle() === 2, 'two days away');
+    m.sendRaw({ t: 'ping' });
+    await waitFor(() => idle() === 0, 'back, on the Moon’s page');
+    await m.close();
+    await online(b, 1);
   });
 });
