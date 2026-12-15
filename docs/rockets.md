@@ -228,8 +228,11 @@ until then its button is hidden, even while the world researches it (a space tec
 - **Out of helium 3, it stops** until a lander brings more: it makes no power, and the city's zones go without
   if nothing else carries them. The toast says so, once: "Your fusion plant is out of helium 3, so it makes no
   power. Fly some home from your Moon base." A city whose mayor is away burns on too (Dec 14), as the Moon bases live on: the helium 3 runs down offline.
+  Its plants power its own zones first and sell only the surplus to neighbours, paid; an idle city never buys
+  power, so once its helium 3 is gone the zones it can't power go dark until the mayor is back (Dec 14).
 - One full Moon mine (1.5 kg a day) keeps one and a half plants going.
 - The city's stock holds 200 kg at most (`HE3_CITY_MAX_KG`), about 6 months of one plant.
+- Fire-proof, like the nuclear plant (Dec 14, `Sim.ignite`): a fire never catches on it.
 
 **Where it shows.** Only once a city has helium 3 or a fusion plant (`PlayerStats.he3`): the Energy panel lists
 Fusion among the plants and adds a Helium 3 line (the stock and how long it lasts); the plant's query shows its

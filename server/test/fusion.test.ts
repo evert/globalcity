@@ -50,6 +50,14 @@ describe('fusion power on helium 3', () => {
     }
   });
 
+  it('is fire-proof, like the nuclear plant', async () => {
+    const s = (a as TestClient & { spot: { x: number; y: number } }).spot;
+    a.sendRaw({ t: 'devIgnite', x: s.x + 4, y: s.y + 5 });
+    await waitFor(() => a.hasToast(/not burnable/) || null, 'the fire refused');
+    await a.waitTicks(2);
+    expect(fusion(a)?.count, 'still standing').toBe(1);
+  });
+
   it('without helium 3 it makes nothing, and says so', async () => {
     await a.waitTicks(2);
     expect(fusion(a)?.count).toBe(1);
