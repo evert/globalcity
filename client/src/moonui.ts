@@ -223,12 +223,7 @@ export class LaunchPanel {
     }
     this.bell = new PushBell(
       'missions',
-      {
-        ask: 'Notify me of my missions',
-        about: 'When one arrives, comes home or fails, and when a lander needs a plot.',
-        on: 'This device is notified of your missions',
-        of: 'your missions',
-      },
+      'Mission notifications',
       () => this.finder.mayor(),
       (msg, kind) => this.finder.toast(msg, kind),
     );
@@ -287,7 +282,7 @@ export class LaunchPanel {
     const active = this.activeCards();
     this.activeCount.textContent = String(active.length);
     this.activeCount.classList.toggle('hidden', !active.length);
-    this.foot.classList.toggle('hidden', this.tab === 'active');
+    this.foot.classList.remove('hidden');
     if (this.tab === 'active') {
       // (the card with the keyboard's focus keeps it as the cards are drawn anew)
       const focused = this.activeList.contains(document.activeElement) ? cardOf(document.activeElement)?.dataset.follow : undefined;
@@ -295,12 +290,12 @@ export class LaunchPanel {
         ...(active.length ? active : [el('p', { class: 'muted', text: 'Nothing under way. Launch a mission from the Missions tab.' })]),
       );
       if (focused) this.activeList.querySelector<HTMLElement>(`[data-follow="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+      if (this.activeList.parentElement !== this.body) this.body.replaceChildren(this.activeList);
       // (left in place while it shows: a press on the 🔔 lands, and it keeps the keyboard's focus)
-      if (this.activeList.parentElement !== this.body) {
-        this.body.replaceChildren(this.bell.root, this.activeList);
+      if (this.bell.root.parentElement !== this.foot) {
+        this.foot.replaceChildren(this.bell.root);
         void this.bell.refresh();
       }
-      this.foot.replaceChildren();
       this.body.scrollTop = scroll;
       return;
     }

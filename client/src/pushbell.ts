@@ -13,17 +13,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 
-export interface BellText {
-  /** the button that signs up */
-  ask: string;
-  /** what it tells of, beside the button */
-  about?: string;
-  /** said once signed up */
-  on: string;
-  /** what one would hear of ("hear of breakthroughs"), when it can't be turned on here */
-  of: string;
-}
-
 export class PushBell {
   readonly root = el('div', { class: 'push-bell hidden' });
   private vapidKey: string | null = null;
@@ -32,7 +21,8 @@ export class PushBell {
 
   constructor(
     private readonly topic: PushTopic,
-    private readonly text: BellText,
+    /** what it is called ("Mission notifications") */
+    private readonly name: string,
     private readonly player: () => PushPlayer,
     private readonly toast: (msg: string, kind: 'error') => void,
   ) {}
@@ -51,22 +41,16 @@ export class PushBell {
   }
 
   private draw(state: PushState): void {
-    const box = this.root,
-      t = this.text;
+    const box = this.root;
     box.classList.toggle('hidden', state === 'unsupported');
-    box.classList.toggle('on', state === 'on');
     const note = (text: string): HTMLElement => el('span', { class: 'muted', text });
-    if (state === 'ios-install') box.replaceChildren(note(`🔔 To hear of ${t.of} on an iPhone or iPad, add GlobalCity to your home screen first.`));
-    else if (state === 'denied')
-      box.replaceChildren(note(`🔕 Notifications are blocked for this site: allow them in your browser's settings to hear of ${t.of}.`));
-    else if (state === 'on') {
-      const off = el('button', { class: 'btn ghost small', type: 'button', text: 'Turn off' });
-      off.onclick = () => this.change(off, () => disablePush(this.topic));
-      box.replaceChildren(el('span', { text: `🔔 ${t.on}` }), off);
-    } else if (state === 'off') {
-      const on = el('button', { class: 'btn small', type: 'button', text: `🔔 ${t.ask}` });
-      on.onclick = () => this.change(on, () => enablePush(this.vapidKey!, this.topic, this.player()));
-      box.replaceChildren(on, ...(t.about ? [el('span', { class: 'push-about muted', text: t.about })] : []));
+    if (state === 'ios-install') box.replaceChildren(note('🔔 Add GlobalCity to your home screen to get notifications'));
+    else if (state === 'denied') box.replaceChildren(note('🔕 Notifications are blocked in your browser'));
+    else if (state !== 'unsupported') {
+      const on = state === 'on';
+      const btn = el('button', { class: 'btn small', type: 'button', text: on ? 'Turn off' : 'Turn on' });
+      btn.onclick = () => this.change(btn, () => (on ? disablePush(this.topic) : enablePush(this.vapidKey!, this.topic, this.player())));
+      box.replaceChildren(el('span', { text: `🔔 ${this.name}` }), btn);
     }
   }
 

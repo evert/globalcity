@@ -2471,7 +2471,7 @@ export class UI {
     this.researchBody = el('div', { class: 'ms-rows' });
     this.researchBell = new PushBell(
       'research',
-      { ask: 'Notify me when research completes', on: 'This device is notified of every breakthrough', of: 'breakthroughs' },
+      'Research notifications',
       () => earthIdentity(this.net),
       (msg, kind) => this.toast(msg, kind),
     );

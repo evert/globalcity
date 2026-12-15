@@ -73,7 +73,7 @@ export async function pushState(vapidKey: string, topic: PushTopic, player?: Pus
   const sub = await reg.pushManager.getSubscription().catch(() => null);
   if (!sub || Notification.permission !== 'granted' || !sameKey(sub, vapidKey)) return 'off';
   const r = await post('/api/notify/state', { endpoint: sub.endpoint, ...playerOf(player) });
-  if (!r.ok) throw new Error('The server could not say what this device is signed up for.');
+  if (!r.ok) throw new Error('Could not check notifications.');
   return ((await r.json()) as Partial<Record<PushTopic, boolean>>)[topic] ? 'on' : 'off';
 }
 
@@ -106,7 +106,7 @@ export async function disablePush(topic: PushTopic): Promise<PushState> {
   const sub = await reg?.pushManager.getSubscription();
   if (sub) {
     const r = await post('/api/notify/remove', { endpoint: sub.endpoint, topic }).catch(() => null);
-    if (!r?.ok) throw new Error('Notifications could not be turned off. Please try again later.');
+    if (!r?.ok) throw new Error('Could not turn notifications off. Try again later.');
     if (!((await r.json()) as { left?: boolean }).left) await sub.unsubscribe().catch(() => false);
   }
   return 'off';
