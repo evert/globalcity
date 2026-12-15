@@ -243,7 +243,7 @@ const ventedText = (v: Partial<Record<CanisterHolds, number>>): string => {
   return parts.length ? `Vented ${parts.join(', ').replace(/, (?=[^,]*$)/, ' and ')}` : '';
 };
 /** Why supplies were vented rather than put in canisters. */
-const NO_ROOM = `no room for more supply canisters at the base (${CANISTERS_MAX} at most, on open ground)`;
+const NO_ROOM = `no room for more canisters (${CANISTERS_MAX} at most)`;
 /** A footprint on a plot (a module's: where new supply canisters go next to). */
 interface Rect {
   x: number;
@@ -815,7 +815,7 @@ export class MoonBases {
           : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
       });
       const canned = stowed.added
-        ? `📦 Supplies your stores can’t hold are in ${stowed.added === 1 ? 'a supply canister' : `${stowed.added} supply canisters`} by the lander: they empty first, then go.`
+        ? `📦 ${stowed.added === 1 ? 'A supply canister' : `${stowed.added} supply canisters`} put down by the lander: your stores are full.`
         : '';
       const vented = ventedText(stowed.vented);
       if (canned || vented)

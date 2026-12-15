@@ -470,25 +470,19 @@ export function canisterStatus(
 ): { icon: string; text: string; level: StatusLevel } {
   const c = canistersOf(life.modules)[contents];
   const inCans = Math.max(0, Math.min(c.kg, life.stocks[contents] - storeCaps(life)[contents]));
-  const all = c.n === 1 ? 'it' : `the ${c.n} canisters of ${contents}`;
   return {
     icon: CANISTER_NAMES[contents].icon,
-    text: `Holds ${contents}: ${kgOf(inCans)} in ${all}, of ${kgOf(c.kg)}`,
+    text: `${kgOf(inCans)} of ${contents} left` + (c.n > 1 ? ` in ${c.n} canisters` : ''),
     level: 'ok',
   };
 }
-/** How a supply canister runs down: the base uses its contents first, and the canisters of a stock go one by one as
- *  they empty, the last once the stores hold it all. */
-export function canisterLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps' | 'modules'>): string {
-  const store = storeCaps(life)[contents];
-  const c = canistersOf(life.modules)[contents];
-  return c.n > 1
-    ? `The base uses what’s in its canisters first. They go one by one as they empty, the last when the ${contents} is down to ${kgOf(store)}: what its stores hold`
-    : `The base uses what’s in it first. Empty, it goes: when the ${contents} is down to ${kgOf(store)}, what its stores hold`;
+/** How a supply canister runs down (the base uses canisters first; an empty one is taken away). */
+export function canisterLine(): string {
+  return 'Used up first, then removed';
 }
 /** What taking a supply canister up vents (canisterVent), said before: kg, and in words. */
 export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
   const vents = canisterVent(life.stocks, life.caps, contents);
-  if (vents > 1e-6) return { text: `Taking it up with the bulldozer vents ${kgOf(vents)} of ${contents}: the base’s stores can’t hold it`, vents };
-  return { text: 'Taking it up vents nothing: the base’s other stores have room for what it holds', vents: 0 };
+  if (vents > 1e-6) return { text: `Bulldozing it loses ${kgOf(vents)} of ${contents}`, vents };
+  return { text: 'Bulldozing it loses nothing: the stores have room', vents: 0 };
 }
