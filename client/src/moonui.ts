@@ -1383,7 +1383,7 @@ export class ModulePanel {
           el('p', { class: `small mb-now${on ? ' on' : ''}`, text: now }),
         );
       return [
-        sect('Hydrogen and power', 'each plant, flat out'),
+        sect('Hydrogen and power'),
         el(
           'div',
           { class: 'mb-ways' },

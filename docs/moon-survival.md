@@ -476,5 +476,5 @@ in play.
    a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
-6. The fuel cell plant's art (3×2).
+6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_
 7. The Moon reset (refunds), then deploy.
