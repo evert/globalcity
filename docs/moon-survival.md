@@ -305,9 +305,8 @@ back) until its rover has found ice, and a garage is worth packing early.
 
 ## Helium 3 (Dec 13)
 
-The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it, and cities without a base
-buy it on a world market from cities that have more than they need (docs/rockets.md, "Helium 3 and fusion
-power").
+The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md, "Helium 3
+and fusion power"). A city's plants run only on what its own base flies home: there is no trade in it.
 
 - **The helium 3 mine** (3×3, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it

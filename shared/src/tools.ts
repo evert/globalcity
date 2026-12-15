@@ -24,7 +24,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
-import { FUSION_BURN_KG_DAY, HE3_PRICE } from './helium3.ts';
+import { FUSION_BURN_KG_DAY } from './helium3.ts';
 
 export type ToolId =
   | 'query'
@@ -275,7 +275,7 @@ TOOLS.nuclear.tradeoff = `${fmtPower(NUCLEAR_POWER)} of clean power, if you can 
 TOOLS.windfarm.tradeoff = `Clean and cheap to run, but it follows the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_TURBINE_PEAK)} in a gale, little in a calm.`;
 TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in the steadier sea wind: dearer than turbines on land, but takes no usable land!`;
 TOOLS.tidal.tradeoff = `Clean power from the real Moon's tides, about ${fmtPower(TIDAL_POWER)} and up to ${fmtPower(TIDAL_PEAK)}: most between high and low water, none at slack water. On the coast of the open sea.`;
-TOOLS.fusion.tradeoff = `${fmtPower(FUSION_POWER)} of clean power, steady, but only while it has helium 3 from the Moon: ${FUSION_BURN_KG_DAY} kg a day, flown home or bought at $${HE3_PRICE.toLocaleString('en-US')} a kg.`;
+TOOLS.fusion.tradeoff = `${fmtPower(FUSION_POWER)} of clean power, steady, but only while it has helium 3: ${FUSION_BURN_KG_DAY} kg a day, flown home from your Moon base. Without it, it stops.`;
 TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
 
 // ---- Milestones ----
