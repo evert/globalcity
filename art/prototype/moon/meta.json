@@ -81,7 +81,7 @@
     "w": 8,
     "h": 8,
     "game": "/assets/buildings/moon_he3mine.png",
-    "idea": "A wide field scraped in strips with low berms between, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres."
+    "idea": "A wide field scraped in strips with low berms between, a bucket-wheel digger, a conveyor to the plant, a long steel kiln on rollers with a fire slot in its hood, a gas separator column, radiators, spent dust, yellow-banded gas spheres."
   },
   "moon_tank": {
     "name": "Storage tank",

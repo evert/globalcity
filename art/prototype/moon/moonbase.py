@@ -330,6 +330,55 @@ def icemine():
     return im, [{p: WIN for p in wins} | {(door[0] - 1, door[1] + 1): WARM_}]
 
 
+HOT = (255, 160, 60, 255)                           # the kiln's slot at night
+
+
+def kiln(im, glow):
+    """The helium 3 mine's kiln: a long lagged steel drum lying east-west on two riding rings, turned by a girth
+    gear, its feed end in the hopper (west), its discharge end in the firing hood (east). The shell doesn't glow:
+    the heat shows only at a slot in the hood, added to glow for the night image. Seen from the south-west and above,
+    a drum lying east-west is a band of rows, the same all along: row d below its axis shows the shell at angle th
+    (0 north, pi/2 on top, pi south) where d = -R (cos th + sin th), shifted R sin th east; so a ring round it leans
+    like a ')'. Returns the hood's gas outlet."""
+    X0, X1, Y, Z, R = 52, 93, 99, 6, 4                  # feed end (behind the hopper), hood end, axis, its height, radius
+    A = Y - Z                                           # the axis on screen
+    rows = [WHITE, WHITE, LIGHT, LIGHT, LIGHT, LIGHT, MID, MID, MID, DARK, DARK]   # lit top, flank, underside
+    D = len(rows) // 2                                  # rows -D..D
+    darker = {WHITE: LIGHT, LIGHT: MID, MID: DARK, DARK: DARK}
+    lighter = {WHITE: WHITE, LIGHT: WHITE, MID: LIGHT, DARK: MID}
+    def east(d):                                        # how far east of its ground x row d shows a ring
+        th = math.radians(135) - math.asin(max(-1, min(1, -d / (R * math.sqrt(2)))))
+        return round(Z + R * math.sin(th))
+    def ring(x, w, teeth=False):
+        """A ring round the drum at ground x: its lit west edge, then its shaded side (w > 1), or just a groove (w 1);
+        a pixel proud of the shell above and below, every other one if it has teeth."""
+        for d in range(-D, D + 1):
+            t = rows[d + D]
+            for k, c in enumerate([darker[t]] if w == 1 else [lighter[t]] + [darker[t]] * (w - 1)):
+                px(im, x + k + east(d), A + d, c)
+        for k in range(0, w, 2 if teeth else 1):
+            px(im, x + k + east(-D - 1), A - D - 1, LIGHT if k == 0 else MID)
+            px(im, x + k + east(D + 1), A + D + 1, DARK)
+    rings, gear = (X0 + 17, X1 - 9), X0 + 23
+    shade_rect(im, X0 + east(-D) + 3, A - D + 3, X1 + east(D) + 3, A + D + 3)   # its shadow, east on the ground
+    for xr in rings:                                    # the piers and rollers under the rings
+        block(im, xr + 2, Y - 4, 4, 7, 2, roof=MID, west=LIGHT, south=DARK, skew=1, sh=None, edge=False, base_line=None)
+    # the firing hood: a box round the drum's end, grey like the hopper, a slot looking into the fire
+    HW, HD, HH = 6, 2 * R + 3, Z + R + 2
+    hx, hy = X1 + HH, Y - R - 1 - HH
+    block(im, hx, hy, HW, HD, HH, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(3, 2))
+    for u in (1, 2, 3):
+        p = south_px(hx, hy, HW, HD, HH, 1, u, 6)
+        px(im, p[0], p[1] - 1, BLACK); px(im, *p, RED if u == 3 else ORANGE)
+        glow.add(p)
+    for d in range(-D, D + 1):                          # the drum, from behind the hopper into the hood
+        for x in range(X0 + east(d), X1 + east(d)): px(im, x, A + d, rows[d + D])
+    for xr in rings: ring(xr, 2)
+    ring(gear, 3, teeth=True)
+    ring(X1 - 1, 1)                                     # the seal where it goes into the hood
+    return south_px(hx, hy, HW, HD, HH, 1, 1, HH - 1)
+
+
 def he3mine(frame=None):
     """The helium 3 mine, 8x8, and mostly field. Helium 3 sits at 10 to 20 parts per billion in the top few metres
     of regolith, so a real mine is a wide field scraped in strips with a comparatively small plant beside it. The
@@ -444,8 +493,10 @@ def he3mine(frame=None):
     conveyor(im, [(X - 6, gy + 6), (BX, gy + 6)], h=3, legs=6, phase=frame, top=WHITE)
     conveyor(im, [(BX, gy + 6), (BX, 82)], h=3, legs=6, phase=frame, top=WHITE)
 
-    # the plant, south-east: the feed hopper (a block whose mouth takes the belt), the kiln (a long drum that heats
-    # the dust till the gas comes out: its middle glows), radiators, the gas separator, the gas store
+    # the plant, south-east: the feed hopper (a block whose mouth takes the belt), the kiln (a long steel drum on
+    # rollers that bakes the dust till the gas comes out), radiators, the gas separator, the gas store
+    glow = set()                                        # (the night image's warm pixels)
+    outlet = kiln(im, glow)
     X, Y, W_, D, H = 52, 86, 12, 10, 12
     mouth = (X + 6, Y + 3)
     block(im, X, Y, W_, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(3, 3))
@@ -454,21 +505,6 @@ def he3mine(frame=None):
     for u in range(W_): px(im, *south_px(X, Y, W_, D, H, 1, u, 1), YELLOW)
     wins = [south_px(X, Y, W_, D, H, 1, u, 5) for u in (3, 6, 9)]
     for p in wins: px(im, *p, BLACK)
-    KX0, KX1, KY = 64, 102, 94
-    heat = 1                                             # its glow: steady (a pulse read as a blinking light)
-    glow = set()                                         # (its lit top glows at night)
-    def hot(x, th, shade):
-        if not (KX0 + 10 - heat <= x <= KX0 + 18 + heat and 0.5 < th < 2.6): return None
-        if shade in (WHITE, LIGHT): glow.add((round(x + 5 * math.sin(th)), round(KY - 5 * math.cos(th) - 5 * math.sin(th))))
-        if heat == 2 and shade in (WHITE, LIGHT): return YELLOW
-        if heat == 0 and shade == WHITE: return ORANGE
-        return YELLOW if shade == WHITE else ORANGE if shade in (LIGHT, MID) else RED
-    vault(im, KX0, KX1, KY, 5, glass=hot, ribs=0)
-    for x in (KX0 + 3, KX0 + 24):                                          # its tyres, where rollers turn it
-        for th10 in range(4, 28):
-            th = math.pi * th10 / 32
-            h, g = 5 * math.sin(th), KY + 10 - 5 * math.cos(th)
-            px(im, round(x + h), round(g - h), DARK if th > 1.6 else MID)
     # the radiator bank east of the kiln, shedding its heat: one low box of fins, north-south, dark gaps between them
     RX, RY, RW, RD, RH = 110, 89, 13, 7, 4
     block(im, RX, RY, RW, RD, RH, roof=WHITE, west=LIGHT, south=MID, skew=1, sh=(3, 2))
@@ -476,8 +512,8 @@ def he3mine(frame=None):
         line(im, [(RX + u, RY + 1), (RX + u, RY + RD - 1)], MID)                  # the gaps, seen from above
         for v in range(RH - 1): px(im, *south_px(RX, RY, RW, RD, RH, 1, u, v), DARK)   # and their ends
     # the separator column south of the kiln, piped on to the gas store: three spheres on legs, yellow-banded
-    SX, SY = 88, 112
-    line(im, [(KX0 + 20, KY + 6), (SX - 2, SY - 2)], LIGHT)
+    SX, SY = 78, 114
+    line(im, [outlet, (SX - 2, SY - 2)], LIGHT)
     cylinder(im, SX, SY, 3, 11, top=LIGHT, rim=WHITE, shadow=4)
     for k in (3, 7): px(im, SX - 2 + k, SY - k, DARK)
     line(im, [(SX + 4, SY + 1), (100, SY + 1)], LIGHT)
@@ -492,7 +528,7 @@ def he3mine(frame=None):
     heap(im, 18, 112, 9, 5, 'spent')
     person(im, 40, 118); person(im, BX - 6, 62)
     bootprints(im, [(36, 122), (56, 122), (80, 124)], 'he3')
-    lit = {**{p: WIN for p in wins}, **{p: (255, 160, 60, 255) for p in glow}}
+    lit = {**{p: WIN for p in wins}, **{p: HOT for p in glow}}
     return im, [{**lit, top: BEAC}, dict(lit)]
 
 
@@ -756,7 +792,7 @@ SPECS = [
     ('lab', 3, 3, 'Research lab', 'Two modules and a tunnel, a little telescope dome, glovebox hatches, a robot arm, sample cases.', lab),
     ('hydroponics', 4, 2, 'Hydroponics bay', 'A long glass tunnel with rows of green inside, its service module and water tank at the west end.', hydroponics),
     ('icemine', 5, 5, 'Ice mine', 'An open pit dug in benches with ice in its floor, an orange excavator, a feed hopper and conveyor to the plant that bakes the water out, a tailings heap, two blue-banded water tanks.', icemine),
-    ('he3mine', 8, 8, 'Helium 3 mine', 'A wide field scraped in strips with low berms between, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres.', he3mine),
+    ('he3mine', 8, 8, 'Helium 3 mine', 'A wide field scraped in strips with low berms between, a bucket-wheel digger, a conveyor to the plant, a long steel kiln on rollers with a fire slot in its hood, a gas separator column, radiators, spent dust, yellow-banded gas spheres.', he3mine),
     ('tank', 2, 2, 'Storage tank', 'A white pressure vessel standing on a footing, two steel bands round it, a relief valve with a red handwheel on top, a filling pipe with a yellow coupling.', tank),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),
