@@ -8,7 +8,7 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_hydroponics  4x2  hydroponics bay: a long glass tunnel, green inside
   moon_icemine      5x5  ice mine: a benched pit, an excavator, a hopper and conveyor, the plant, tailings, water tanks
   moon_he3mine      5x5  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln, a separator, gas spheres
-  moon_tank         2x2  storage tank: a white pressure vessel lying on two saddles, a relief valve and a hose reel
+  moon_tank         2x2  storage tank: a white pressure vessel standing on a footing, steel bands, a relief valve
   moon_canister_*   1x1  supply canister: a little banded pressure vessel (water blue, oxygen white, hydrogen orange), or a
                          crate of food
   moon_dish         3x3  radio dish
@@ -557,66 +557,58 @@ def solar():
     return im, None
 
 
-def capsule(im, x0, x1, yc, R, lift, cap=None, body=(WHITE, LIGHT, MID, DARK), seams=(), shadow=True):
-    """A pressure vessel lying east-west, raised `lift` px: a cylinder of radius R whose axis runs from x0 to x1 at
-    ground y = yc, with domed ends `cap` px long (default R). Drawn as sampled 3D points with a depth buffer: a point
-    (x, y, z) shows at (x + z, y - z), and of points on the same pixel the one more west, south and up is in front.
-    Lit from the west, a little north, and above. seams: x positions of weld rings, a shade darker. Returns the
-    axis's height."""
-    cap = R if cap is None else cap
-    zc = lift + R
-    best = {}
-    xs = [x0 - cap + i * 0.2 for i in range(int((x1 - x0 + 2 * cap) * 5) + 1)]
-    steps = 12 * R
-    for x in xs:
-        e = (x - x0) / cap if x < x0 else (x - x1) / cap if x > x1 else 0.0
-        if abs(e) >= 1: continue
-        r = R * math.sqrt(1 - e * e)
-        for i in range(steps * 2):
-            th = math.pi * i / steps
-            cy, sz = math.cos(th), math.sin(th)
-            y, z = yc + r * cy, zc + r * sz
-            nx, ny, nz = e * R / cap, cy * r / R, sz * r / R      # (the dome's normal leans out along the axis)
-            P = (round(x + z), round(y - z))
-            d = -x + y + z
-            if P in best and best[P][0] >= d: continue
-            n = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
-            best[P] = (d, (-0.8 * nx - 0.2 * ny + 0.55 * nz) / n, x)
-    if shadow:
-        m = Image.new('L', im.size, 0)
-        dm = ImageDraw.Draw(m)
-        # the shadow falls east and a little south, onto the ground under and beside it
-        dm.polygon([(x0 - cap + 3, yc + 2), (x0 + 2, yc - R + 2), (x1 + zc + 2, yc - R + 2), (x1 + cap + zc + 2, yc + 1),
-                    (x1 + zc + 1, yc + R + 1), (x0 + 3, yc + R + 1)], fill=255)
-        _civ.shade_mask(im, m)
-    for P, (d, v, x) in best.items():
-        k = 0 if v > 0.45 else 1 if v > 0.12 else 2 if v > -0.15 else 3
-        if any(round(x) == s_ for s_ in seams): k = min(3, k + 1)
-        px(im, *P, body[k])
-    return zc
-
-
 def tank():
-    """A storage tank: a white pressure vessel lying east-west on two saddles, a relief valve with a red handwheel on
-    top, a pipe down to the filling point at the west. 2x2."""
+    """A storage tank: a white pressure vessel standing on a low footing, drawn as the originals' oil tanks are: a
+    round head up-right, the shell running down-left to the ground, shaded in bands along its length. (Lying on its
+    side it can't be drawn clean in this view: its end turns into a leaning oval.) Two steel bands round the shell, a
+    relief valve with a red handwheel on the head, a filling pipe out of the foot with a yellow coupling. 2x2."""
     im = canvas(2, 2)
-    X0, X1, YC, R, LIFT, CAP = 5, 17, 19, 5, 3, 3
-    SADDLES = (X0 + 1, X1 - 3)
-    # the saddles: grey cradles near each end, under the vessel; steel straps hold it down over them
-    for sx in SADDLES:
-        block(im, sx + LIFT, YC - R - LIFT, 3, 2 * R + 1, LIFT, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 1), edge=False)
-    # the filling point at the west: a valve box with a yellow coupling, its pipe up into the vessel's end
-    bx, by = 2, YC + 5
-    line(im, [(bx + 3, by - 2), (X0 + LIFT + 1, by - 5)], MID)
-    block(im, bx + 2, by - 2, 3, 2, 2, roof=LIGHT, west=MID, south=DARK, skew=1, sh=(1, 1), edge=False)
-    px(im, bx, by + 1, YELLOW)
-    zc = capsule(im, X0, X1, YC, R, LIFT, cap=CAP, seams=(X0, X1, *(sx + 1 for sx in SADDLES)))
-    # the relief valve on top, its red handwheel
-    tx, ty = X1 - 2 + zc + R, YC - zc - R
-    line(im, [(tx, ty), (tx + 1, ty - 1)], DARK)
-    px(im, tx + 1, ty - 2, RED); px(im, tx + 2, ty - 2, RED)
-    person(im, 24, 27)
+    CX, CY, R, FOOT, H = 11, 19, 6, 1, 8          # the ground centre, radius, the footing's height, the shell's
+    TOP = FOOT + H
+    BANDS = (3, 6)                                 # the steel bands, by height
+    BODY = (WHITE, LIGHT, MID, DARK)
+    STEEL = {WHITE: LIGHT, LIGHT: MID, MID: DARK, DARK: DARK}
+    # the shadow: the whole column dropped east
+    m = Image.new('L', im.size, 0)
+    dm = ImageDraw.Draw(m)
+    for t in range(0, TOP + 1):
+        dm.ellipse([CX + t - R + 3, CY - t - R + 3, CX + t + R + 3, CY - t + R + 2], fill=255)
+    fx, fy = CX - 1, CY + R                        # (the filling pipe's, see below)
+    dm.rectangle([fx + 2, fy + 1, fx + 2, fy + 5], fill=255)
+    _civ.shade_mask(im, m)
+    # the footing and the shell: discs stacked up-right, each pixel shaded by the bearing of the wall it is on
+    for t in range(0, TOP):
+        r = R + 1 if t < FOOT else R
+        ox, oy = CX + t, CY - t
+        for y in range(oy - r, oy + r + 1):
+            for x in range(ox - r, ox + r + 1):
+                dx, dy = (x - ox) / (r + 0.5), (y - oy) / (r + 0.5)
+                if dx * dx + dy * dy > 1: continue
+                v = -dx * 0.85 - dy * 0.35
+                k = 0 if v > 0.45 else 1 if v > -0.1 else 2 if v > -0.6 else 3
+                c = (LIGHT, MID, DARK, DARK)[k] if t < FOOT else BODY[k]
+                if t - FOOT in BANDS: c = STEEL[c]
+                px(im, x, y, c)
+    # the head: white, a light rim to the lit side, mid to the shaded
+    hx, hy = CX + TOP, CY - TOP
+    for y in range(hy - R, hy + R + 1):
+        for x in range(hx - R, hx + R + 1):
+            dx, dy = (x - hx) / (R + 0.5), (y - hy) / (R + 0.5)
+            d = dx * dx + dy * dy
+            if d > 1: continue
+            px(im, x, y, WHITE if d < 0.62 else LIGHT if dx + dy < 0 else MID)
+    # the relief valve on the head, its red handwheel
+    vx, vy = hx + 2, hy - 1
+    line(im, [(vx, vy), (vx + 1, vy - 1)], DARK)
+    px(im, vx + 1, vy - 2, RED); px(im, vx + 2, vy - 2, RED)
+    # the filling point: a pipe out of the foot of the shell, south, a valve with a red handwheel, a yellow coupling
+    line(im, [(fx, fy), (fx, fy + 4)], WHITE)
+    line(im, [(fx + 1, fy), (fx + 1, fy + 4)], MID)
+    px(im, fx, fy + 5, YELLOW); px(im, fx + 1, fy + 5, ORANGE)
+    px(im, fx - 1, fy + 2, RED); px(im, fx, fy + 2, DARK)
+    person(im, 27, 29)
     return im, None
+
 
 def track_tiles():
     """16 tiles side by side: flattened regolith with two wheel ruts, joining the neighbours in the mask's bits
@@ -659,7 +651,7 @@ SPECS = [
     ('hydroponics', 4, 2, 'Hydroponics bay', 'A long glass tunnel with rows of green inside, its service module and water tank at the west end.', hydroponics),
     ('icemine', 5, 5, 'Ice mine', 'An open pit dug in benches with ice in its floor, an orange excavator, a feed hopper and conveyor to the plant that bakes the water out, a tailings heap, two blue-banded water tanks.', icemine),
     ('he3mine', 5, 5, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres.', he3mine),
-    ('tank', 2, 2, 'Storage tank', 'A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point.', tank),
+    ('tank', 2, 2, 'Storage tank', 'A white pressure vessel standing on a footing, two steel bands round it, a relief valve with a red handwheel on top, a filling pipe with a yellow coupling.', tank),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),
     ('fuelcell', 3, 2, 'Fuel cell plant', 'A white cabinet with two ribbed fuel cell stacks, a radiator panel, the electrolyser with its status light, piped to a big hydrogen sphere and a small oxygen one.', fuelcell),

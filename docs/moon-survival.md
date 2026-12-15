@@ -90,7 +90,7 @@ habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
 crew arrive with no work (crew still on their way can be given work ahead). The hydroponics bay and lab take 1 to 3
-workers, the mines 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
+workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
 fuel cell plant take one. No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
 30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
@@ -102,13 +102,14 @@ a dig and its plant, run by a shift.
 - **Footprint 5×5** for the ice mine (a pit dug in benches, an excavator, a feed hopper and conveyor to the plant that
   bakes the water out of the regolith, a tailings heap, two water tanks) and the helium 3 mine (a field scraped in
   strips, a bucket-wheel digger, a conveyor, the kiln, a gas separator, radiators, gas spheres).
-- **Staff: 3 to 9.** A mine runs with a shift of at least 3 (`ModuleDef.minWorkers`, `moduleMinWorkers`); with 1 or 2
+- **Staff:** the ice mine takes 1 to 3 again (Dec 14, later still: one miner runs it), the helium 3 mine 3 to 9.
+  The helium 3 mine runs with a shift of at least 3 (`ModuleDef.minWorkers`, `moduleMinWorkers`); with 1 or 2
   it stops, and says "Needs 3 workers to run: 2 assigned" (its state is `unstaffed`, so the map chip, the dialog and the
   Base panel agree). The mayor can still give it 1 or 2 (the stepper goes one at a time): they wait there, given work,
   not free. The dialog shows 9 seats, three to a row, the top row marked as the shift it needs.
-- **Output and power stay per worker:** 100 kg of water and 5 kW, or 0.5 kg of helium 3 and 8 kW, a worker. So 9 make
-  three times the old most: 900 kg of water a day for 45 kW, or 4.5 kg of helium 3 a day for 72 kW. A full shift
-  needs 5 to 8 solar arrays of its own, and is off at night unless switched.
+- **Output and power stay per worker:** 100 kg of water and 5 kW, or 0.5 kg of helium 3 and 8 kW, a worker. An ice mine's
+  3 dig 300 kg of water a day for 15 kW; a helium 3 mine's 9 dig 4.5 kg a day for 72 kW, and need 8 solar arrays of
+  their own. Both are off at night unless switched.
 - **Weight:** the ice mine is 12 t (it was 7 t at 3×3): nearly three times the ground, but most of the extra is pit,
   not machinery, so not three times the plant; one excavator and a bigger oven. It still fits on a lander (30 t) with
   18 t to spare, and it can't come on the first one anyway (it waits for ice). The helium 3 mine stays 20 t (its kiln
@@ -130,7 +131,7 @@ a dig and its plant, run by a shift.
 **What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
 falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
 doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life the server sends), as the fuel cell
-plant's did: an ice mine "Digging 300 kg of water a day (12.5 kg an hour)", and when the base's water still falls, who
+plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)", and when the base's water still falls, who
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
 lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
@@ -241,7 +242,7 @@ water, with room to spare. Against what else a mayor could pack:
 - **Draws nothing:** pressurised gas at the base's temperature needs no cryocooler, and the water is kept from
   freezing by the base's waste heat (not modelled). So tanks never shed, never go dark, and run at night.
 
-They don't change the art by contents (one sprite: a white pressure vessel on saddles, art/prototype/moon/moonbase.py
+They don't change the art by contents (one sprite: a white pressure vessel on a footing, art/prototype/moon/moonbase.py
 `tank`): a module's switches are its owner's, the map draws the kind.
 
 ### Supply canisters (Dec 14)
@@ -437,7 +438,7 @@ and fusion power"). A city's plants run only on what its own base flies home: th
 - **The helium 3 mine** (5×5, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
   in a kiln to free the gas.
-- **Workers and power,** like the ice mine: 3 to 9 workers, 8 kW each (heating the dust takes a lot), off at night
+- **Workers and power:** 3 to 9 workers, 8 kW each (heating the dust takes a lot), off at night
   unless switched, and the first module shed when power falls short.
 - **Output:** 0.5 kg a day per worker (`HE3_KG_DAY`), 1.5 kg for a shift of 3 and 4.5 kg for a full mine of 9. A real
   mine would need to dig tens of thousands of tonnes of dust a day for that; the rate is set for the game, so that a

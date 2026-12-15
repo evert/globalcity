@@ -205,7 +205,7 @@ export function moduleNow(
   switch (m.id) {
     case 'icemine': {
       const made = (working * ICE_KG_DAY) / 24;
-      const text = `Digging ${n(working * ICE_KG_DAY)} kg of water a day (${kgh(made)} an hour)`;
+      const text = `Digging ${n(working * ICE_KG_DAY)} kg of ice (water) a day (${kgh(made)} an hour)`;
       if (st.water >= caps.water - tiny) return { icon: '⛏', text: `${text}, but the base’s water stores are full: the rest is lost`, level: 'warn' };
       const r = rates?.water ?? 0;
       if (r < -RATE_EPS) {

@@ -132,14 +132,14 @@ describe('mines from before they grew', () => {
 });
 
 describe('a mine’s shift', () => {
-  it('crew leaving take a mine’s whole shift off it rather than leave it short: those freed can work elsewhere', () => {
+  it('crew leaving: an ice mine (one runs it) keeps those left', () => {
     const { p, ice, boot } = oldSave();
     const mb = boot();
     expect(mb.setSwitch(p, ice[0], ice[1], undefined, undefined, 3, undefined, T0)).toBeNull();
-    // 6 crew, 3 of them in the ice mine; 4 fly home, and the 2 left can't run it
+    // 6 crew, 3 of them in the ice mine; 4 fly home, and the 2 left go on digging
     const rec = (mb as unknown as { baseOf(id: string): { crew: number; switches: Record<string, { workers?: number }> } }).baseOf(p.id)!;
     rec.crew = 2;
     (mb as unknown as { fitWorkers(b: unknown): void }).fitWorkers(rec);
-    expect(rec.switches[`${ice[0]},${ice[1]}`].workers, 'not 2 of 3: none').toBeUndefined();
+    expect(rec.switches[`${ice[0]},${ice[1]}`].workers).toBe(2);
   });
 });
