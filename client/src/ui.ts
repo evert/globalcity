@@ -2209,9 +2209,10 @@ export class UI {
     this.autoOverlay = null;
     this.setOverlay(modes[(i + 1) % modes.length]);
   }
-  /** Zoomed in: the map view menu; zoomed out: the weather switch. */
+  /** Zoomed in: the map view menu; zoomed out: the weather switch. In space, whatever the flat map's zoom (a flight
+   *  followed from the Missions dialog leaves it zoomed in), never the map views. */
   private refreshOverlayMode(): void {
-    const tile = this.renderer.isTileMode();
+    const tile = this.renderer.isTileMode() && !this.globeOpen;
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
     // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
@@ -2222,6 +2223,11 @@ export class UI {
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
+    // (nothing in it, following a craft: no empty box in the corner)
+    this.overlayBar.classList.toggle(
+      'hidden',
+      [this.weatherBtn, this.globeBtn, this.overlayToggle].every((b) => b.classList.contains('hidden')),
+    );
   }
   /** The globe view is there before your first city, and after that comes with an observatory: a city that has one
    *  standing sees the 🌐 Globe button. */
