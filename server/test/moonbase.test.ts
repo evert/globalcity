@@ -441,12 +441,16 @@ describe('a Moon base', () => {
     n = m.toasts.length;
     m.send({ t: 'launch', manifest: { water: 1 } });
     await m.toastAfter(n, /Liftoff/);
-    expect((await mine(m)).base!.inFlight[0]).toMatchObject({ bare: true });
+    const coming = (await mine(m)).base!.inFlight[0];
+    expect(coming).toMatchObject({ bare: true });
+    expect(coming.land, 'where it will come down, for the map').toBeDefined();
     // (one at a time: the pads are in the stock)
     expect((await mine(m)).cantLaunch, 'one on its way').toMatch(/Place your landing pad first/);
     await m.toastAfter(n, /down beside your base/, 15_000);
     expect((await mine(m)).base!.life!.landers).toBe(1);
     expect(m.log.filter((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander').length, 'it stands on the plot').toBeGreaterThan(1);
+    const stood = m.log.flatMap((x) => (x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander' ? [x.b] : [])).at(-1)!;
+    expect({ x: stood.x, y: stood.y }, 'just where it said').toEqual(coming.land);
     expect((await mine(m)).cantLaunch, 'one parked').toMatch(/Place your landing pad first/);
 
     // flown home again, and the next crashes

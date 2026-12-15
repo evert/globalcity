@@ -71,7 +71,7 @@ function daylight(): number {
 describe('the Moon stats', () => {
   it('count a base’s modules and parked landers (not the parked lander as a module)', () => {
     const { mb } = setup();
-    expect(mb.list().bases[0]).toMatchObject({ modules: 7, landers: 1, he3Mined: 0, he3Home: 0, science: 0 });
+    expect(mb.list().bases[0]).toMatchObject({ modules: 7, landers: 1, parked: [{ x: 2, y: 2 }], he3Mined: 0, he3Home: 0, science: 0 });
   });
 
   it('add up the helium 3 dug and the labs’ science as the base lives', () => {

@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
+  onPad,
+  type BuildWorld,
   CHUNK,
   CONDBIT,
   LOMASK,
@@ -296,7 +298,15 @@ export class MoonBases {
       describe: (f) => {
         const b = f.base ? this.bases.get(f.base) : undefined;
         if (b) this.refresh(b);
-        return { cityName: b?.cityName ?? '', mayor: b?.mayor ?? '', color: b?.color ?? '#ffffff', cx: b?.cx ?? null, cy: b?.cy ?? null };
+        const land = b && this.landSpot(b, f);
+        return {
+          cityName: b?.cityName ?? '',
+          mayor: b?.mayor ?? '',
+          color: b?.color ?? '#ffffff',
+          cx: b?.cx ?? null,
+          cy: b?.cy ?? null,
+          ...(land ? { land } : {}),
+        };
       },
     });
     const old: FlightRec[] = [];
@@ -1055,19 +1065,53 @@ export class MoonBases {
     this.hooks.changed();
   }
 
-  /** The lander, in the middle of the plot (or as near it as there is room). */
-  private placeLander(b: BaseRec): void {
-    if (b.cx === null || b.cy === null) return;
-    const p = this.builder(b);
+  /** Where lander `f`, on its way out, comes down (its top-left tile): the middle of its pad, or with no pad the free
+   *  ground it would be put on now. */
+  private landSpot(b: BaseRec, f: FlightRec): { x: number; y: number } | null {
+    if (f.home || b.cx === null) return null;
+    if (!f.landPad) return f.bare ? (this.roomForLander(b)?.at ?? null) : null;
+    const [x, y] = f.landPad.split(',').map(Number);
+    return onPad({ x, y });
+  }
+
+  /** The middle of the plot, or the free ground nearest it: where the lander's tool puts it, and its top-left tile. */
+  private roomForLander(b: BaseRec): { x: number; y: number; at: { x: number; y: number } } | null {
+    if (!this.moon || b.cx === null || b.cy === null) return null;
+    const p = this.builder(b),
+      w = this.moon.world;
+    // (tried on the world as it is, changing nothing)
+    let at: { x: number; y: number } | null = null;
+    const dry: BuildWorld = {
+      W: w.W,
+      H: w.H,
+      get: (x, y) => w.get(x, y),
+      set: () => {},
+      frozen: (x, y) => w.frozen(x, y),
+      buildings: { at: (x, y) => w.buildings.at(x, y), add: (_kind, x, y) => (at = { x, y }), remove: () => {} },
+    };
     const mid = CHUNK / 2;
     for (let r = 0; r < mid - 2; r++)
       for (let dy = -r; dy <= r; dy++)
         for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const res = applyBuildRules(this.moon!.world, p, moduleTool('lander'), b.cx * CHUNK + mid + dx, b.cy * CHUNK + mid + dy, { moonBase: true });
-          if (res.ok) return;
+          const x = b.cx * CHUNK + mid + dx,
+            y = b.cy * CHUNK + mid + dy;
+          if (applyBuildRules(dry, p, moduleTool('lander'), x, y, { moonBase: true }).ok && at) return { x, y, at };
         }
-    warn(`Moon base ${b.id}: no room for the lander`);
+    return null;
+  }
+
+  /** The lander, in the middle of the plot (or as near it as there is room). */
+  private placeLander(b: BaseRec): void {
+    if (b.cx === null || b.cy === null) return;
+    const r = this.roomForLander(b);
+    if (!r || !applyBuildRules(this.moon!.world, this.builder(b), moduleTool('lander'), r.x, r.y, { moonBase: true }).ok)
+      warn(`Moon base ${b.id}: no room for the lander`);
+  }
+  /** A lander coming down with no pad may have to make way for what was just built (or have room again): its spot's
+   *  news to everyone. */
+  private bareComing(b: BaseRec): boolean {
+    return this.out(b).some((m) => m.bare);
   }
 
   // ---- life ----
@@ -1502,7 +1546,7 @@ export class MoonBases {
         const stowed = at && mod !== 'canister' ? this.stow(b, at) : { added: 0, vented: {} };
         // (a habitat, or its power, taken up: crew who move into a lander stop work)
         this.fitHoused(b, now);
-        if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a garage, and its rover, gone)
+        if (this.roverNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a garage, and its rover, gone)
         this.save();
         this.hooks.changedFor(p.id);
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
@@ -1542,7 +1586,7 @@ export class MoonBases {
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
     this.stow(b); // (a new store: supply canisters it has room for go)
     this.checkMilestone(b, p);
-    if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a rover to draw)
+    if (this.roverNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a rover to draw)
     this.save();
     this.hooks.changedFor(p.id);
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
@@ -1639,6 +1683,11 @@ export class MoonBases {
       lost: b.lost,
       modules: this.placed(b).filter((p) => p.id !== 'lander' && p.id !== 'canister').length,
       landers: b.landers.length,
+      parked: b.landers.flatMap((l) => {
+        if (!l.pad) return [];
+        const [x, y] = l.pad.split(',').map(Number);
+        return [onPad({ x, y })];
+      }),
       he3Mined: b.he3Mined ?? 0,
       he3Home: b.he3Home ?? 0,
       science: Math.round(b.science ?? 0),

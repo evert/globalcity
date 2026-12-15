@@ -307,6 +307,9 @@ export interface FlightInfo {
   /** its base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
   cx?: number | null;
   cy?: number | null;
+  /** where on the Moon it comes down (the lander's top-left tile, 2x2): the middle of its pad, or with none (`bare`)
+   *  the free ground it would be put on now; absent till its base has a plot */
+  land?: { x: number; y: number };
 }
 
 /** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 11,000 km,

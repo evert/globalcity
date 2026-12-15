@@ -53,7 +53,7 @@ import {
   ROUNDABOUT_REACH,
   windShare,
 } from '@globalcity/shared';
-import type { ClaimInfo, Flight, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
+import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
 import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
@@ -69,8 +69,9 @@ import { onReducedMotionChange, reducedMotion } from './motion.ts';
 import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts';
 import type { SpriteEngine } from './sprites.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
-import { SplashLayer, drawSplashdown } from './splashdown.ts';
-import { AT_SEA, drawPixels } from './capsule.ts';
+import { LANDING_REACH_TILES, LandingLayer, drawLanding } from './landings.ts';
+import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
+import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
 import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, workKey } from './custom.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
@@ -123,6 +124,10 @@ const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
 /** A zoom step (the wheel, the keys) glides to its level in this long (ms). */
 const ZOOM_GLIDE_MS = 220;
+/** A capsule coming down is drawn up to this far from its spot (tiles: splashdown.ts OPEN_PX and its parachutes), and
+ *  zoomed out, from this many of its pixels up. */
+const CAPSULE_REACH_TILES = 18,
+  CAPSULE_FAR_PX = 32;
 /** No chunks (forVisibleChunks over nothing). */
 const EMPTY_RECT: ChunkRect = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
 /** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
@@ -317,6 +322,24 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly santaLayer = new SantaLayer();
   /** capsules floating at sea after their splashdown (the Earth's map) */
   readonly splashLayer = new SplashLayer();
+  /** landers coming down on the Moon (the Moon's map) */
+  readonly landingLayer = new LandingLayer();
+  /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
+  wakeForDescents(): void {
+    if (this.descentTimer) clearTimeout(this.descentTimer);
+    this.descentTimer = null;
+    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity);
+    if (ms === Infinity || this.disposed) return;
+    // (a timer holds 24 days at most: a later one is set again then)
+    this.descentTimer = setTimeout(
+      () => {
+        this.invalidate();
+        this.wakeForDescents();
+      },
+      Math.min(ms + 5, 2 ** 31 - 1),
+    );
+  }
+  private descentTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly sleighImg: HTMLImageElement = (() => {
     const i = new Image();
     i.onload = () => this.invalidate();
@@ -764,6 +787,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private disposed = false;
   dispose(): void {
     this.disposed = true;
+    if (this.descentTimer) clearTimeout(this.descentTimer);
     this.fly = null;
   }
 
@@ -1045,7 +1069,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const flights = this.flightLayer.interCity ? this.flightLayer.flights() : [];
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
-    const capsules = this.splashLayer.afloat();
+    const capsules = this.splashLayer.now();
     if (!flights.length && !ships.length && !sleigh && !capsules.length) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
@@ -1055,11 +1079,11 @@ export class Renderer extends Emitter<RendererEvents> {
       d = this.dpr;
     const tile = this.isTileMode();
     // the world wraps at the date line: try the position and its copies one world-width either side
-    const toPx = (tx: number, ty: number) => {
+    const toPx = (tx: number, ty: number, margin = 64 * d) => {
       for (const off of [0, -FLIGHT_WORLD_W, FLIGHT_WORLD_W]) {
         const x = this.dx(tx + off),
           y = this.dy(ty);
-        if (x > -64 * d && x < W + 64 * d && y > -64 * d && y < H + 64 * d) return { x, y };
+        if (x > -margin && x < W + margin && y > -margin && y < H + margin) return { x, y };
       }
       return null;
     };
@@ -1068,13 +1092,23 @@ export class Renderer extends Emitter<RendererEvents> {
     for (const v of ships) if (toPx(v.x, v.y)) visible++;
     if (sleigh && toPx(sleigh.x, sleigh.y)) visible++;
     for (const c of capsules) {
-      const at = toPx(c.s.x + 0.5, c.s.y + 0.5);
+      // (one coming down is drawn well above its spot: its spot may be a way below the view)
+      const at = toPx(c.x + 0.5, c.y + 0.5, c.down < 1 ? CAPSULE_REACH_TILES * this.tilePx() * d + 64 * d : 64 * d);
       if (!at) continue;
       visible++;
       if (tile) {
         const art = (this.tilePx() * d) / TILE_PX;
-        drawSplashdown(g, at.x, at.y, art, c.age, (sx, sy, vx, vy) => this.sprites?.drawShipAt(g, sx, sy, vx, vy, this.tilePx() * d * 3));
-      } else drawPixels(g, AT_SEA, at.x, at.y, Math.max(1, Math.round(2 * d)));
+        if (c.down < 1) drawCapsuleDown(g, at.x, at.y, art, c.down, performance.now());
+        else drawSplashdown(g, at.x, at.y, art, c.age, (sx, sy, vx, vy) => this.sprites?.drawShipAt(g, sx, sy, vx, vy, this.tilePx() * d * 3));
+      } else {
+        const px = Math.max(1, Math.round(2 * d));
+        if (c.down < 1) {
+          const up = Math.round(CAPSULE_FAR_PX * (1 - c.down)) * px;
+          g.globalAlpha = Math.min(1, c.down / 0.04);
+          drawToSea(g, at.x + Math.round(up / px / 2) * px, at.y, px, up);
+          g.globalAlpha = 1;
+        } else drawPixels(g, AT_SEA, at.x, at.y, px);
+      }
     }
     if (tile) {
       // zoomed in: the Micropolis sprites at true scale (48px sprite = 3 tiles)
@@ -1288,6 +1322,7 @@ export class Renderer extends Emitter<RendererEvents> {
     // (on the Moon: the ice the rovers found, under the modules)
     const rovers = ON_MOON ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
+    const landings = ON_MOON ? this.landingLayer.now() : [];
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1327,7 +1362,9 @@ export class Renderer extends Emitter<RendererEvents> {
           if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, Date.now(), false);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
-        if (mod) this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
+        // (a pad's lander coming down now is drawn over it, not its ghost)
+        if (mod && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
+          this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1363,6 +1400,8 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // the Moon's rovers, over the modules: out on their way, or parked by their garages
     if (rovers) this.drawRovers(g, rovers);
+    // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
+    if (rovers) this.drawLandings(g, rovers, landings);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -1421,6 +1460,8 @@ export class Renderer extends Emitter<RendererEvents> {
       }
     }
     lap('r.night');
+    // (the flames of landers coming down on the Moon shine by night too)
+    if (landings.length) this.drawLandings(g, [], landings, true);
     // 1c. rockets lifting off from spaceports: the flame, the smoke and the climbing rocket, bright by night too
     {
       const v = this.viewRect(),
@@ -2093,6 +2134,27 @@ export class Renderer extends Emitter<RendererEvents> {
     chip.bits.forEach((row, j) => {
       for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(cx + (i + 1) * u, cy + (j + 1) * u, u, u);
     });
+  }
+  /** The landers parked on the pads of `bases` (not mine: its pads draw their own), and those coming down
+   *  (landings.ts); `lit`: only their flames. While one is in view, the next frame comes as soon as may be. */
+  private drawLandings(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[], landings: readonly LanderNow[], lit = false): void {
+    const img = this.customs.ready('moon_lander');
+    if (!img) return;
+    const s = (this.tilePx() * this.dpr) / TILE_PX,
+      size = 2 * TILE_PX * s;
+    const v = this.viewRect();
+    const near = (p: { x: number; y: number }, reach: number): boolean =>
+      p.x + 2 > v.x0 - reach && p.x < v.x1 + reach && p.y + 2 > v.y0 - reach && p.y < v.y1 + reach;
+    g.imageSmoothingEnabled = false;
+    for (const b of bases)
+      if (b.id !== this.state.myMoonBase?.id) for (const p of b.parked ?? []) if (near(p, 0)) g.drawImage(img, this.dx(p.x), this.dy(p.y), size, size);
+    let seen = false;
+    for (const l of landings) {
+      if (!near(l, LANDING_REACH_TILES)) continue;
+      drawLanding(g, img, l, this.dx(l.x), this.dy(l.y), s, performance.now(), lit);
+      seen = true;
+    }
+    if (seen) this.invalidateMoving();
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   private moonRoverBases(): MoonBaseInfo[] {

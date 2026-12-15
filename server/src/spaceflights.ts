@@ -72,8 +72,8 @@ export interface FlightSteps {
   left?(f: FlightRec, now: number): void;
   /** its flight is over (splashdown): it's gone (dropped before this) */
   ended?(f: FlightRec, now: number): void;
-  /** its city as everyone sees it now (and a lander's base's plot) */
-  describe(f: FlightRec): { cityName: string; mayor: string; color: string; cx?: number | null; cy?: number | null };
+  /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down) */
+  describe(f: FlightRec): { cityName: string; mayor: string; color: string; cx?: number | null; cy?: number | null; land?: { x: number; y: number } };
 }
 
 export class SpaceFlights {
@@ -230,6 +230,7 @@ export class SpaceFlights {
             cx: d.cx ?? null,
             cy: d.cy ?? null,
             ...(f.he3 ? { he3: f.he3 } : {}),
+            ...(d.land ? { land: d.land } : {}),
           }
         : {}),
     };
