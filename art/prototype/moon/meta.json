@@ -82,5 +82,12 @@
     "h": 3,
     "game": "/assets/buildings/moon_he3mine.png",
     "idea": "A field scraped in strips, a bucket-wheel digger, a long kiln glowing in the middle, radiators, a heap of spent dust, yellow-banded gas tanks."
+  },
+  "moon_tank": {
+    "name": "Storage tank",
+    "w": 2,
+    "h": 2,
+    "game": "/assets/buildings/moon_tank.png",
+    "idea": "A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point."
   }
 }

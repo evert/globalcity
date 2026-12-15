@@ -55,6 +55,8 @@ import {
   type MoonLife,
   type MoonModuleInfo,
   type FuelCellMode,
+  type TankHolds,
+  TANK_HOLDS,
   type Resource,
   type ModuleId,
   type ToolId,
@@ -67,7 +69,22 @@ import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
-import { fmtAmount, freeCrewLine, fuelCellNow, fuelCellRates, landerLine, moduleStatus, rateMark, roverStatus, workLine, workOutput } from './moonwork.ts';
+import {
+  fmtAmount,
+  freeCrewLine,
+  fuelCellNow,
+  fuelCellRates,
+  landerLine,
+  moduleStatus,
+  rateMark,
+  roverStatus,
+  stockFill,
+  TANK_NAMES,
+  tankStatus,
+  tankSwitchLine,
+  workLine,
+  workOutput,
+} from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -192,13 +209,11 @@ export class LaunchPanel {
     const needs = MISSIONS.lander.needs;
     return (!needs || this.done(needs)) && !this.state.space?.research?.lander;
   }
-  /** What a lander's touchdown adds to the world's research: more for my city's first (FIRST_LANDING_SCIENCE). */
+  /** What a lander's touchdown adds to the world's research: only my city's first adds any ('' once it's landed). */
   private landerScience(): string {
-    const each = MISSIONS.lander.science;
-    const n = (x: number): string => x.toLocaleString('en-US');
     return this.done('lander')
-      ? `Each landing adds ${n(each)} science to the world’s research.`
-      : `Your city’s first landing adds ${n(each + FIRST_LANDING_SCIENCE)} science to the world’s research, and each one after it ${n(each)}.`;
+      ? ''
+      : `Your city’s first landing adds ${(MISSIONS.lander.science + FIRST_LANDING_SCIENCE).toLocaleString('en-US')} science to the world’s research.`;
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -259,11 +274,11 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
-    // its science for the world's research: the first time it makes it (a lander's, every time it lands; a repeatable
-    // one's, every flight)
+    // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
+    // repeatable one's, every flight)
     const sci = m.science.toLocaleString('en-US');
     const science =
-      m.science <= 0
+      m.science <= 0 || (k === 'lander' && !this.landerScience())
         ? []
         : [
             el('p', {
@@ -774,9 +789,11 @@ export class BasePanel {
           : { icon: '🌑', text: 'Dark: lunar night', level: 'idle' }
         : m.id === 'pad'
           ? { icon: '', text: m.lander === 'parked' ? 'A lander stands on it' : m.lander === 'coming' ? 'A lander is on its way' : 'Free', level: 'idle' }
-          : def.kw || def.workers
-            ? moduleStatus(m, life)
-            : { icon: '', text: '', level: 'idle' };
+          : m.id === 'tank'
+            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
+            : def.kw || def.workers
+              ? moduleStatus(m, life)
+              : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules).total : '';
@@ -1041,6 +1058,7 @@ export class ModulePanel {
       ...this.status(m, life),
       // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, under its state)
       ...(m.id === 'fuelcell' ? [this.modeSlot] : []),
+      ...this.tank(m, life),
       ...this.workers(m, life),
       ...this.power(m, life),
       ...this.stores(m, life),
@@ -1099,6 +1117,37 @@ export class ModulePanel {
     );
   }
 
+  /** A storage tank's contents: water, oxygen or hydrogen, each with how full the base's stock is, and what
+   *  switching would vent, said before. */
+  private tank(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    if (m.id !== 'tank') return [];
+    const holds = m.holds ?? 'water';
+    const sw = tankSwitchLine(holds, life);
+    const btn = (v: TankHolds): HTMLElement => {
+      const { icon, name } = TANK_NAMES[v];
+      const pct = life.caps[v] > 0 ? Math.min(100, (life.stocks[v] / life.caps[v]) * 100) : 0;
+      const b = el(
+        'button',
+        {
+          class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
+          type: 'button',
+          'aria-pressed': String(v === holds),
+          title: v === holds ? `It holds ${v}` : `Hold ${v} instead. ${sw.text}`,
+        },
+        el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
+        el('span', { class: 'mb-holds-fill', text: stockFill(v, life) }),
+        el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+      );
+      b.onclick = () => v !== holds && this.actions.moonSwitch(m.x, m.y, { holds: v });
+      return b;
+    };
+    return [
+      sect('Holds', 'the base’s stocks, all stores'),
+      el('div', { class: 'mb-switches mb-modes mb-holds', role: 'group', 'aria-label': 'Holds' }, ...TANK_HOLDS.map(btn)),
+      el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` }),
+    ];
+  }
+
   /** Someone else's module: whose, and what one is. */
   private notMine(id: ModuleId, whose: string): HTMLElement[] {
     const def = MODULES[id];
@@ -1129,15 +1178,17 @@ export class ModulePanel {
               : { icon: '🛬', text: 'Free: the next lander lands here', level: 'idle' }
           : m.id === 'lander'
             ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
-            : m.id === 'fuelcell' && m.state === 'running'
-              ? // (running: what it's doing now, storing or giving power, or why it's idle)
-                (() => {
-                  const now = fuelCellNow(m, life);
-                  return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
-                })()
-              : def.kw || def.workers
-                ? moduleStatus(m, life)
-                : null;
+            : m.id === 'tank'
+              ? tankStatus(m.holds ?? 'water', life)
+              : m.id === 'fuelcell' && m.state === 'running'
+                ? // (running: what it's doing now, storing or giving power, or why it's idle)
+                  (() => {
+                    const now = fuelCellNow(m, life);
+                    return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                  })()
+                : def.kw || def.workers
+                  ? moduleStatus(m, life)
+                  : null;
     const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;

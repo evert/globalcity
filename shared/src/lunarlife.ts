@@ -7,7 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { HABITAT_ROOM, LAB_RESEARCHERS_MAX, MODULES, moduleKw, type FuelCellMode, type ModuleId, type SupplyId } from './lunar.ts';
+import { HABITAT_ROOM, LAB_RESEARCHERS_MAX, MODULES, moduleKw, TANK_KG, type FuelCellMode, type ModuleId, type SupplyId, type TankHolds } from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -79,6 +79,8 @@ export interface LifeModule {
   grid?: number;
   /** a fuel cell plant's mode; absent: auto */
   mode?: FuelCellMode;
+  /** a storage tank's contents; absent: water */
+  holds?: TankHolds;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -133,13 +135,22 @@ export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
   const hab = n('habitat'),
     fc = n('fuelcell');
   const h2 = (fc * FC_STORE_KWH) / FC_KWH_PER_KG_H2;
-  return {
+  const caps: LifeStocks = {
     water: hab * HAB_WATER_KG + fc * FC_WATER_KG,
     oxygen: hab * HAB_O2_KG + h2 * 8 * 1.1,
     hydrogen: h2,
     food: hab * HAB_FOOD_KG,
     he3: n('he3mine') * HE3_MINE_STORE_KG,
   };
+  for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] += TANK_KG[m.holds ?? 'water'];
+  return caps;
+}
+
+/** What a storage tank holding `holds` vents when it's switched to something else or taken up, kg: what of the
+ *  base's stock of it the other stores can't hold (no more than the tank's size: a stock over the caps from cargo
+ *  keeps the rest, as ever). `caps`: the base's now, the tank's share in them. */
+export function tankVent(stocks: LifeStocks, caps: LifeStocks, holds: TankHolds): number {
+  return Math.max(0, Math.min(TANK_KG[holds], stocks[holds] - (caps[holds] - TANK_KG[holds])));
 }
 
 /** How a base runs for a moment: which modules work, the power, the fuel cells. */

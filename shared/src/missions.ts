@@ -30,7 +30,7 @@ export interface MissionDef {
   /** the world's research it needs besides spaceflight (science.ts TECHS id; null: none) */
   tech: string | null;
   /** science it adds to the world's research when it succeeds (in orbit for the probe and satellites, splashdown for
-   *  crew, touchdown for each Moon base lander, the first with FIRST_LANDING_SCIENCE more), credited to its mayor:
+   *  crew, touchdown for a city's first Moon base lander only, with FIRST_LANDING_SCIENCE more), credited to its mayor:
    *  docs/rockets.md has the sums */
   science: number;
   /** what a launch costs ($) */

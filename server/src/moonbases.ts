@@ -62,6 +62,9 @@ import {
   forecastLife,
   lifeCaps,
   isFuelCellMode,
+  isTankHolds,
+  tankVent,
+  TANK_HOLDS,
   moduleKind,
   moduleOfKind,
   moduleTool,
@@ -92,6 +95,7 @@ import {
   type MoonModuleInfo,
   type MyMoonBase,
   type Resource,
+  type TankHolds,
   type ToolId,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
@@ -170,7 +174,7 @@ interface BaseRec {
   /** landers flying home from it */
   homeward: HomeRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting */
-  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode }>;
+  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds }>;
   /** its crew is waiting for rescue: what ran out, since when, and when they are lost */
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
@@ -205,6 +209,9 @@ const cityOf = (cityName: string, mayor: string): string => cityName || `${mayor
 /** A module that needs power, switched on, on a grid with nothing that makes power (`lit`: the grids that have):
  *  dark by day or night, and in standby too (the layout is wrong, whatever the time). */
 const isDark = (m: LifeModule, lit: ReadonlySet<number | undefined>): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
+/** A tank's contents vented (the toasts): "Vented 400 kg of water". */
+const ventText = (kg: number, holds: TankHolds): string =>
+  `Vented ${kg < 10 ? +kg.toFixed(1) : Math.round(kg).toLocaleString('en-US')} kg of ${holds}: the base’s other stores couldn’t hold it`;
 /** What to do about modules with no power (the build toasts). */
 const LINK_IT = (n: number): string => `Link ${n === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line`;
 
@@ -591,8 +598,9 @@ export class MoonBases {
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     if (b.ownerId) {
-      // every lander that lands adds its science (missions.ts), credited to its mayor; their city's first, more
-      const sci = MISSIONS.lander.science + (this.launches?.landed(b.ownerId) ? FIRST_LANDING_SCIENCE : 0);
+      // a city's first lander to land adds its science (missions.ts) and FIRST_LANDING_SCIENCE, credited to its mayor;
+      // the landers after it add none (Dec 14: the crewed orbit is the one to repeat for science)
+      const sci = this.launches?.landed(b.ownerId) ? MISSIONS.lander.science + FIRST_LANDING_SCIENCE : 0;
       if (sci > 0) this.hooks.science(b.ownerId, sci);
       const news = sci > 0 ? ` ${scienceNews(sci)}.` : '';
       this.hooks.toast({
@@ -910,11 +918,42 @@ export class MoonBases {
       night: night ?? cur.night,
       ...(cur.workers ? { workers: cur.workers } : {}),
       ...(cur.mode !== 'auto' ? { mode: cur.mode } : {}),
+      ...(sw?.holds ? { holds: sw.holds } : {}),
     };
     if (this.roverNow(b, now)) this.hooks.changed();
     this.save();
     this.hooks.changedFor(p.id);
     return null;
+  }
+
+  /** p sets what their base's storage tank at (x, y) holds. What the other stores can't take of what it held is
+   *  vented (tankVent), and they're told. Returns why not, or null. */
+  setTank(p: PlayerRecord, x: number, y: number, holds: TankHolds, now = this.now()): string | null {
+    const b = this.baseOf(p.id);
+    const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
+    if (!b || !mod) return 'No module of your base there';
+    if (mod.id !== 'tank') return `The ${MODULES[mod.id].name.toLowerCase()} isn’t a storage tank`;
+    if (!isTankHolds(holds)) return `A storage tank holds ${TANK_HOLDS.join(', ').replace(/, (?=[^,]*$)/, ' or ')}`;
+    this.live(b, now);
+    const sw = b.switches[mod.key],
+      was = sw?.holds ?? 'water';
+    if (holds === was) return null;
+    const vented = this.ventTank(b, mod.key);
+    b.switches[mod.key] = { on: sw?.on ?? true, night: sw?.night ?? MODULES.tank.nightOn, ...(holds !== 'water' ? { holds } : {}) };
+    this.save();
+    this.hooks.changedFor(p.id);
+    if (vented) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}` });
+    return null;
+  }
+
+  /** What the storage tank at `k` holds, as far as the other stores can't take it, vented now (it's switched or taken
+   *  up): kg. */
+  private ventTank(b: BaseRec, k: string): number {
+    const lb = this.lifeBase(b);
+    const holds = lb.modules[lb.keys.indexOf(k)]?.holds ?? 'water';
+    const kg = tankVent(b.stocks, lifeCaps(lb.modules), holds);
+    b.stocks[holds] -= kg;
+    return kg;
   }
 
   /** p sends one of their base's parked landers home with `crew` aboard, freeing its pad. Returns why not, or null. */
@@ -984,6 +1023,9 @@ export class MoonBases {
       const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
       // (as on the Earth, anything can be taken up: what it cuts off just has no power, and the mayor is told)
       const dark = this.darkModules(b);
+      // (a tank's contents: what the other stores can't take is vented, as when it's switched)
+      const holds = at && mod === 'tank' ? (b.switches[key(at.x, at.y)]?.holds ?? 'water') : null;
+      const vent = holds && at ? tankVent(b.stocks, lifeCaps(this.lifeBase(b).modules), holds) : 0;
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, { moonBase: true });
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
@@ -991,11 +1033,18 @@ export class MoonBases {
           b.stock = addManifest(b.stock, { [mod]: 1 });
           delete b.switches[key(at.x, at.y)];
         }
+        if (holds && vent) b.stocks[holds] -= vent;
         if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a garage, and its rover, gone)
         this.save();
         this.hooks.changedFor(p.id);
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
-        if (cut) return { ...r, msg: `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${LINK_IT(cut)}` };
+        const msg = [
+          holds && vent ? `💨 ${ventText(vent, holds)}` : '',
+          cut ? `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${LINK_IT(cut)}` : '',
+        ]
+          .filter(Boolean)
+          .join('. ');
+        if (msg) return { ...r, msg };
       }
       return r;
     }
@@ -1230,6 +1279,7 @@ export class MoonBases {
         if (there[i] > f.workers[i]) info.inLander = there[i] - f.workers[i];
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
+        if (m.id === 'tank') info.holds = m.holds ?? 'water';
         if (lander) info.lander = lander;
         return info;
       }),

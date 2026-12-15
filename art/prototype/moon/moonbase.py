@@ -8,6 +8,7 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_hydroponics  4x2  hydroponics bay: a long glass tunnel, green inside
   moon_icemine      3x3  ice mine: a pit, a digger, a conveyor, the plant and its water and oxygen tanks
   moon_he3mine      3x3  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln that heats the dust, gas tanks
+  moon_tank         2x2  storage tank: a white pressure vessel lying on two saddles, a relief valve and a hose reel
   moon_dish         3x3  radio dish
   moon_garage       3x2  rover garage: a hangar vault, its rover's charging post (rover.py draws the rover)
   moon_pad          4x4  landing pad: a sintered disc, markings, a blast berm, edge lights
@@ -19,7 +20,7 @@ Night: windows and portholes glow steadily, red beacons take turns (two frames).
 Run: python3 art/prototype/moon/moonbase.py
 """
 from _moon import *  # noqa: F401,F403
-import _moon
+import _moon, _civ
 
 WIN, WARM_, FLOODL, BEAC = WINDOW, WARM, FLOOD, BEACON
 
@@ -366,6 +367,67 @@ def solar():
     return im, None
 
 
+def capsule(im, x0, x1, yc, R, lift, cap=None, body=(WHITE, LIGHT, MID, DARK), seams=(), shadow=True):
+    """A pressure vessel lying east-west, raised `lift` px: a cylinder of radius R whose axis runs from x0 to x1 at
+    ground y = yc, with domed ends `cap` px long (default R). Drawn as sampled 3D points with a depth buffer: a point
+    (x, y, z) shows at (x + z, y - z), and of points on the same pixel the one more west, south and up is in front.
+    Lit from the west, a little north, and above. seams: x positions of weld rings, a shade darker. Returns the
+    axis's height."""
+    cap = R if cap is None else cap
+    zc = lift + R
+    best = {}
+    xs = [x0 - cap + i * 0.2 for i in range(int((x1 - x0 + 2 * cap) * 5) + 1)]
+    steps = 12 * R
+    for x in xs:
+        e = (x - x0) / cap if x < x0 else (x - x1) / cap if x > x1 else 0.0
+        if abs(e) >= 1: continue
+        r = R * math.sqrt(1 - e * e)
+        for i in range(steps * 2):
+            th = math.pi * i / steps
+            cy, sz = math.cos(th), math.sin(th)
+            y, z = yc + r * cy, zc + r * sz
+            nx, ny, nz = e * R / cap, cy * r / R, sz * r / R      # (the dome's normal leans out along the axis)
+            P = (round(x + z), round(y - z))
+            d = -x + y + z
+            if P in best and best[P][0] >= d: continue
+            n = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
+            best[P] = (d, (-0.8 * nx - 0.2 * ny + 0.55 * nz) / n, x)
+    if shadow:
+        m = Image.new('L', im.size, 0)
+        dm = ImageDraw.Draw(m)
+        # the shadow falls east and a little south, onto the ground under and beside it
+        dm.polygon([(x0 - cap + 3, yc + 2), (x0 + 2, yc - R + 2), (x1 + zc + 2, yc - R + 2), (x1 + cap + zc + 2, yc + 1),
+                    (x1 + zc + 1, yc + R + 1), (x0 + 3, yc + R + 1)], fill=255)
+        _civ.shade_mask(im, m)
+    for P, (d, v, x) in best.items():
+        k = 0 if v > 0.45 else 1 if v > 0.12 else 2 if v > -0.15 else 3
+        if any(round(x) == s_ for s_ in seams): k = min(3, k + 1)
+        px(im, *P, body[k])
+    return zc
+
+
+def tank():
+    """A storage tank: a white pressure vessel lying east-west on two saddles, a relief valve with a red handwheel on
+    top, a pipe down to the filling point at the west. 2x2."""
+    im = canvas(2, 2)
+    X0, X1, YC, R, LIFT, CAP = 5, 17, 19, 5, 3, 3
+    SADDLES = (X0 + 1, X1 - 3)
+    # the saddles: grey cradles near each end, under the vessel; steel straps hold it down over them
+    for sx in SADDLES:
+        block(im, sx + LIFT, YC - R - LIFT, 3, 2 * R + 1, LIFT, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 1), edge=False)
+    # the filling point at the west: a valve box with a yellow coupling, its pipe up into the vessel's end
+    bx, by = 2, YC + 5
+    line(im, [(bx + 3, by - 2), (X0 + LIFT + 1, by - 5)], MID)
+    block(im, bx + 2, by - 2, 3, 2, 2, roof=LIGHT, west=MID, south=DARK, skew=1, sh=(1, 1), edge=False)
+    px(im, bx, by + 1, YELLOW)
+    zc = capsule(im, X0, X1, YC, R, LIFT, cap=CAP, seams=(X0, X1, *(sx + 1 for sx in SADDLES)))
+    # the relief valve on top, its red handwheel
+    tx, ty = X1 - 2 + zc + R, YC - zc - R
+    line(im, [(tx, ty), (tx + 1, ty - 1)], DARK)
+    px(im, tx + 1, ty - 2, RED); px(im, tx + 2, ty - 2, RED)
+    person(im, 24, 27)
+    return im, None
+
 def track_tiles():
     """16 tiles side by side: flattened regolith with two wheel ruts, joining the neighbours in the mask's bits
     (1 N, 2 E, 4 S, 8 W). A tile with no neighbours is a short pad of track."""
@@ -407,6 +469,7 @@ SPECS = [
     ('hydroponics', 4, 2, 'Hydroponics bay', 'A long glass tunnel with rows of green inside, its service module and water tank at the west end.', hydroponics),
     ('icemine', 3, 3, 'Ice mine', 'A terraced pit with ice at the bottom, an orange digger, a conveyor, the plant and its water and oxygen tanks.', icemine),
     ('he3mine', 3, 3, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a long kiln glowing in the middle, radiators, a heap of spent dust, yellow-banded gas tanks.', he3mine),
+    ('tank', 2, 2, 'Storage tank', 'A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point.', tank),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),
     ('pad', 4, 4, 'Landing pad', 'A sintered disc with a ring and cross, edge lights and a blast berm round the north-east.', pad),
@@ -421,7 +484,7 @@ if __name__ == '__main__':
     track = track_tiles()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
-    order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'pad', 'solar']
+    order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'pad', 'solar', 'tank']
     pos, x, y, rowh = {}, 8, 8, 0
     for s in order:
         img = made[s][0]

@@ -34,7 +34,20 @@ export const LAB_SCIENCE_PER_RESEARCHER = 720;
 /** ... and the researchers a base's labs count, all told (four full labs): more crew at research add nothing. */
 export const LAB_RESEARCHERS_MAX = 12;
 
-export type ModuleId = 'lander' | 'habitat' | 'control' | 'lab' | 'hydroponics' | 'icemine' | 'he3mine' | 'fuelcell' | 'dish' | 'garage' | 'pad' | 'solar';
+export type ModuleId =
+  | 'lander'
+  | 'habitat'
+  | 'control'
+  | 'lab'
+  | 'hydroponics'
+  | 'icemine'
+  | 'he3mine'
+  | 'fuelcell'
+  | 'tank'
+  | 'dish'
+  | 'garage'
+  | 'pad'
+  | 'solar';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -58,6 +71,13 @@ export interface ModuleDef {
   tech?: string;
   blurb: string;
 }
+/** What a storage tank holds (its mayor picks): one of the base's stocks (lunarlife.ts). */
+export type TankHolds = 'water' | 'oxygen' | 'hydrogen';
+export const TANK_HOLDS: readonly TankHolds[] = ['water', 'oxygen', 'hydrogen'];
+export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v as TankHolds);
+/** A storage tank's size, kg of what it holds (lunarlife.ts lifeCaps): one vessel, a tonne of water or of oxygen, or
+ *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
+export const TANK_KG: Record<TankHolds, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
 /** A module's draw with `workers` at work there, kW. */
 export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
@@ -128,6 +148,16 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     workers: 1,
     blurb: 'Stores spare daytime power as hydrogen, for the night',
+  }),
+  tank: mod({
+    id: 'tank',
+    name: 'Storage tank',
+    w: 2,
+    h: 2,
+    tonnes: 2.5,
+    unique: false,
+    packable: true,
+    blurb: `Holds ${TANK_KG.water.toLocaleString('en-US')} kg of water, ${TANK_KG.oxygen.toLocaleString('en-US')} kg of oxygen or ${TANK_KG.hydrogen} kg of hydrogen: you pick which`,
   }),
   dish: mod({
     id: 'dish',
@@ -563,6 +593,8 @@ export interface MoonModuleInfo {
   crew?: number;
   /** a fuel cell plant's mode (always given for one) */
   mode?: FuelCellMode;
+  /** a storage tank's contents (always given for one) */
+  holds?: TankHolds;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {
