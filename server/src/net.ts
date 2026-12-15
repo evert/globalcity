@@ -102,7 +102,7 @@ import { Admin, type Announcement, type GrantResult, type ResetCityResult, type 
 import type { Notify } from './notify.ts';
 import { addToInbox, trimInbox } from './inbox.ts';
 import type { Weather } from './weather.ts';
-import { config, updateConfig, canPlay } from './config.ts';
+import { config, updateConfig } from './config.ts';
 import { TokenBucket } from './ratelimit.ts';
 import { SkinSheets } from './skins.ts';
 
@@ -167,7 +167,7 @@ interface Client {
   view: View | null;
   /** last presence frame sent was empty (so an empty one is not repeated) */
   presenceEmpty: boolean;
-  /** a socket only looking at this world (one nobody may play, config.playWorlds): it can only watch its chunks */
+  /** a socket only looking at this world (not the Earth): it can only watch its chunks */
   visitor: boolean;
   /** a visitor who is an Earth mayor (their hello's earth identity): their city reaches them on this world's page as on
    *  the Earth's (its numbers, the dock's panels, launches: the Earth's Net, cityMessage), and on the Moon they build
@@ -282,7 +282,7 @@ export class Net {
   private worldStats: WorldStatsCounter;
   private readonly devHooks: boolean;
   private readonly mapTiles: MapTiles | null;
-  /** the other worlds' games (the front's): a hello to one of them goes to its Net, which plays it or shows it */
+  /** the other worlds' games (the front's): a hello to one of them goes to its Net, which shows it */
   private readonly games = new Map<WorldId, Net>();
   /** another world's Net: the Earth's (addGame), home of the Earth mayors who come to this world's page */
   private earth: Net | null = null;
@@ -1333,8 +1333,8 @@ export class Net {
       game.onMessage(game.adopt(client.ws, client.userAgent, client.addr), msg);
       return;
     }
-    // a world nobody may play (config.playWorlds) is only looked at
-    if (!canPlay(this.worldId)) {
+    // another world than the Earth is only looked at
+    if (this.worldId !== 'earth') {
       client.visitor = true;
       client.clientVersion = msg.v ?? '';
       const earthling = this.earth && msg.earth ? this.earth.players.verify(msg.earth.id, msg.earth.token) : null;

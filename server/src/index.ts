@@ -6,9 +6,8 @@
 //   DATA_DIR   save directory, relative to the repo root (default data/save); another world's save is in DATA_DIR/<id>
 //   WORLD_DIR  the Earth to play on (docs/world-format.md), relative to the repo root (default the generated
 //              Earth, data/world-16384x8192); its base.json gives the size
-//   <ID>_DIR   another world (worlds.ts), e.g. MOON_DIR (tools/src/gen-moon.ts; default data/world-moon): a game of its
-//              own beside the Earth's, played while PLAY_WORLDS names it (config.ts), else only looked at from the
-//              globe; without its landscape the server goes without that world
+//   <ID>_DIR   another world (worlds.ts), e.g. MOON_DIR (tools/src/gen-moon.ts; default data/world-moon): looked at from
+//              the globe; without its landscape the server goes without that world
 //   TICK_MS    simulation step length in ms (default TICK_MS from shared; shorten for tests)
 //   STEPS_PER_MONTH  simulation steps per game month (default STEPS_PER_MONTH from shared; tests use 1)
 //   DEV_HOOKS  "1" enables dev-only hooks: the {t:'devIgnite',x,y} socket message starts a fire,
@@ -42,7 +41,7 @@ import type { Net } from './net.ts';
 import { Notify, missionNotice } from './notify.ts';
 import { Weather } from './weather.ts';
 import { log, warn } from './util.ts';
-import { config, resetConfig, canPlay } from './config.ts';
+import { config, resetConfig } from './config.ts';
 import { checkLandscape, generateLater, generateNow, generateWorlds } from './generate.ts';
 
 const TILE_FLUSH_MS = 100;
@@ -259,7 +258,7 @@ log(`Boot complete in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 console.log(`
   GlobalCity server
   -----------------
-${games.map((g) => `  ${g.id.padEnd(10)} ${g.describe(root)}${g.id === 'earth' ? '' : canPlay(g.id) ? ', played (PLAY_WORLDS)' : ', to look at'}`).join('\n')}
+${games.map((g) => `  ${g.id.padEnd(10)} ${g.describe(root)}`).join('\n')}
   Listening  ${host}:${port}
   WebSocket  ws://localhost:${port}/ws
   HTTP       http://localhost:${port}/  (health: /health, /ATTRIBUTION.md)

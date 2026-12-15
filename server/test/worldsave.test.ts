@@ -1,14 +1,14 @@
-// Another world's save (DATA_DIR/<id>) across restarts, on a server of this file's own (the worker's shared one
-// never restarts): a Moon mayor's city is there again after a restart, and devReset leaves a server alone whose Moon
-// booted from a save, even with no Earth save beside it.
+// A save across restarts, on a server of this file's own (the worker's shared one never restarts): the city, its Moon
+// base (save/moon) and the landers on their way are there again, also in a save an older server made; devReset leaves a
+// server alone that booted from a save, even when only the Moon's is left.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import WebSocket from 'ws';
-import { CHUNK, chunkKey, decodeChunk, isRoad, type ServerMsg } from '@globalcity/shared';
-import { server, waitFor } from './support/client.ts';
+import { CHUNK, TECHS, isRoad, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import { TestClient, closeAll, server, settle, waitFor } from './support/client.ts';
+import { at } from './support/fixture.ts';
 
 const serverDir = path.resolve(import.meta.dirname, '..');
 /** Out of the way of the workers' servers (TEST_PORT + 0..n-1). */
@@ -26,7 +26,7 @@ async function up(): Promise<boolean> {
   }
 }
 
-/** Boot a server on the fixture worlds and `dataDir`, with the Moon played; resolves once it answers. */
+/** Boot a server on the fixture worlds and `dataDir`; resolves once it answers. */
 async function boot(dataDir: string): Promise<void> {
   if (await up()) throw new Error(`something already listens on ${port()}`);
   const work = path.resolve(server().dataDir, '../..'); // (global-setup.ts: the fixture worlds are there)
@@ -43,9 +43,13 @@ async function boot(dataDir: string): Promise<void> {
       WORLD_DIR: path.join(work, 'world'),
       MOON_DIR: path.join(work, 'moon'),
       DATA_DIR: dataDir,
-      PLAY_WORLDS: 'moon',
       WEATHER: 'off',
       ROUTE_CHECK: '0',
+      LIFTOFF_MS: '0',
+      NEW_MAYOR_LIMIT: '0',
+      NOTIFY_DB: '',
+      MARS_DIR: path.join(work, 'no-mars'),
+      GENERATE_WORLDS: '0',
       ENV_FILE: '',
     },
     stdio: ['ignore', out, out],
@@ -74,100 +78,126 @@ async function stop(): Promise<void> {
   });
 }
 
-/** A bare socket that keeps every JSON message and every chunk it is sent. */
-class Sock {
-  ws: WebSocket;
-  log: (ServerMsg | Record<string, unknown>)[] = [];
-  chunks = new Map<string, Uint32Array>();
-  constructor() {
-    this.ws = new WebSocket(url());
-    this.ws.binaryType = 'arraybuffer';
-    this.ws.on('message', (d, bin) => {
-      if (!bin) this.log.push(JSON.parse(d.toString()));
-      const c = bin ? decodeChunk(d as ArrayBuffer) : null;
-      if (c) this.chunks.set(chunkKey(c.cx, c.cy), c.tiles);
-    });
-  }
-  async open(): Promise<this> {
-    await new Promise<void>((res, rej) => {
-      this.ws.once('open', () => res());
-      this.ws.once('error', rej);
-    });
-    return this;
-  }
-  send(m: object): void {
-    this.ws.send(JSON.stringify(m));
-  }
-  async next<T extends string>(t: T, pred: (m: Record<string, unknown>) => boolean = () => true): Promise<Record<string, unknown>> {
-    return waitFor(() => this.log.find((m) => (m as { t: string }).t === t && pred(m as Record<string, unknown>)) as Record<string, unknown>, t, 10_000);
-  }
-  close(): void {
-    this.ws.close();
-  }
+/** A mayor's socket on this file's server. */
+const join = (name: string, opts: Parameters<typeof TestClient.connect>[1] = {}): Promise<TestClient> => TestClient.connect(name, { ...opts, url: url() });
+type Of<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
+/** Ask, and the answer. */
+async function ask<T extends ServerMsg['t']>(c: TestClient, t: T, m: Parameters<TestClient['send']>[0]): Promise<Of<T>> {
+  const n = c.log.length;
+  c.send(m);
+  return waitFor(() => c.log.slice(n).find((x): x is Of<T> => x.t === t), t);
 }
 
-describe("another world's save", () => {
-  let dataDir: string;
+/** What every server before the one simulation (docs/one-simulation.md) left in save/moon: an empty game's clock. */
+const OLD_MOON_STATE = JSON.stringify({
+  version: 1,
+  time: { year: 1903, month: 11, step: 0 },
+  players: [],
+  claims: [],
+  popHistory: [[1900, 0]],
+  climate: { co2: 295.76, temp: 0.24, emissions: 0, forest: 0, sources: { power: 0, industry: 0, traffic: 0, land: 0 } },
+  climateHistory: [[1900, 0]],
+  science: 0,
+  fallout: [],
+});
+
+describe('a save across restarts', () => {
+  let dataDir: string, moonState: string;
   let mayor: { id: string; token: string };
-  const cx = 2,
-    cy = 1;
-  const X = cx * CHUNK + 6,
-    Y = cy * CHUNK + 6;
+  let site: { cx: number; cy: number; x: number; y: number };
+  let before: { base: MyMoonBase; funds: number; moon: unknown[]; time: number };
+  /** the base's plot */
+  const PX = 2,
+    PY = 1;
+  const months = (t: { year: number; month: number }): number => t.year * 12 + t.month;
 
   beforeAll(() => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-worldsave-'));
     dataDir = path.join(dir, 'save');
+    moonState = path.join(dataDir, 'moon', 'state.json');
     log = path.join(dir, 'server.log');
   });
-  afterAll(stop);
-
-  it('a Moon mayor builds on a fresh server', async () => {
-    await boot(dataDir);
-    const s = await new Sock().open();
-    s.send({ t: 'hello', name: 'Moon Mayor', world: 'moon' });
-    const w = (await s.next('welcome')) as Extract<ServerMsg, { t: 'welcome' }>;
-    expect(w.visitor, 'played (PLAY_WORLDS=moon)').toBeUndefined();
-    expect(w.world.id).toBe('moon');
-    mayor = { id: w.player.id, token: w.player.token };
-    s.send({ t: 'claim', cx, cy });
-    await s.next('claim');
-    for (let x = X; x < X + 5; x++) s.send({ t: 'build', tool: 'road', x, y: Y, seq: x });
-    await s.next('built', (m) => m.seq === X + 4);
-    expect(s.log.filter((m) => (m as { t: string }).t === 'built' && (m as { ok: boolean }).ok).length).toBe(5);
-    s.close();
+  afterAll(async () => {
+    await closeAll();
     await stop();
-    expect(fs.existsSync(path.join(dataDir, 'moon', 'state.json')), 'saved in DATA_DIR/moon').toBe(true);
+  });
+
+  it('a city, its Moon base and a lander under way are saved', async () => {
+    await boot(dataDir);
+    const a = await join('Keeper');
+    mayor = { id: a.id, token: a.token };
+    a.sendRaw({ t: 'devConfig', missionSpeed: 100_000, bareCrashOdds: 0, smallCityReleaseMs: 1e12 });
+    site = await settle(a, [at('inland')], 13, 11);
+    a.send({ t: 'renameCity', name: 'Keepsake' });
+    a.sendRaw({ t: 'devFunds', amount: 10_000_000 });
+    a.sendRaw({ t: 'devPlace', tool: 'spaceport', x: site.x + 1, y: site.y + 1 });
+    a.sendRaw({ t: 'devScience', amount: Math.max(...TECHS.map((t) => t.cost)) });
+    a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed'] });
+    await a.sync();
+    expect((await a.build('coal', site.x + 10, site.y + 1)).ok).toBe(true);
+    for (let x = site.x; x < site.x + 5; x++) expect((await a.build('road', x, site.y + 10)).ok).toBe(true);
+    await a.waitTicks(2); // (the spaceport gets its power)
+    const m = await join('Keeper', { world: 'moon', earth: mayor });
+    a.send({ t: 'launch', manifest: { habitat: 1, fuelcell: 1, solar: 3, pad: 1 }, crew: 2 });
+    await m.toastAfter(0, /orbiting the Moon/, 15_000);
+    m.send({ t: 'moonSite', cx: PX, cy: PY });
+    await m.toastAfter(0, /Touchdown/, 15_000);
+    expect((await m.build('moon_pad', PX * CHUNK + 21, PY * CHUNK + 4)).ok).toBe(true);
+    expect((await m.build('moon_solar', PX * CHUNK + 7, PY * CHUNK + 6)).ok).toBe(true);
+    // one more, at the real pace: still on its way over the restart
+    a.sendRaw({ t: 'devConfig', missionSpeed: 10 });
+    const n = a.toasts.length;
+    a.send({ t: 'launch', manifest: { food: 1 } });
+    await a.toastAfter(n, /Liftoff/);
+    const { base } = await ask(a, 'myMoonBase', { t: 'moonBase' });
+    expect(base!.inFlight).toHaveLength(1);
+    const look = await join('Passer-by', { world: 'moon' });
+    before = { base: base!, funds: a.stats!.funds, moon: look.buildings!, time: months(a.time!.time) };
+    expect(before.moon.length).toBeGreaterThan(2);
+    await closeAll();
+    await stop();
     expect(fs.readdirSync(path.join(dataDir, 'moon', 'chunks')).length).toBeGreaterThan(0);
+    fs.writeFileSync(moonState, OLD_MOON_STATE);
   });
 
-  it('after a restart (with no Earth save) the mayor and the city are there again', async () => {
-    // only the Moon's save is left
-    fs.rmSync(path.join(dataDir, 'state.json'), { force: true });
-    fs.rmSync(path.join(dataDir, 'chunks'), { recursive: true, force: true });
+  it('after a restart all of it is there again', async () => {
     await boot(dataDir);
-    const s = await new Sock().open();
-    s.send({ t: 'hello', world: 'moon', ...mayor });
-    const w = (await s.next('welcome')) as Extract<ServerMsg, { t: 'welcome' }>;
-    expect(w.player.id, 'the same mayor').toBe(mayor.id);
+    const a = await join('Keeper', { resume: mayor });
+    expect(a.welcome!.player).toMatchObject({ id: mayor.id, cityName: 'Keepsake' });
+    expect(a.myClaims().map((c) => [c.cx, c.cy])).toEqual([[site.cx, site.cy]]);
+    expect(Math.abs(a.stats!.funds - before.funds), 'its money (but for a month or two of income)').toBeLessThan(20_000);
+    expect(months(a.welcome!.time), 'the date goes on').toBeGreaterThanOrEqual(before.time);
+    await a.subscribe([[site.cx, site.cy]]);
+    for (let x = site.x; x < site.x + 5; x++) expect(isRoad(a.tile(x, site.y + 10)!), `road at ${x}`).toBe(true);
+    const { base } = await ask(a, 'myMoonBase', { t: 'moonBase' });
+    expect(base).toMatchObject({ cx: PX, cy: PY, crew: 2, stock: before.base.stock, launches: 2 });
     expect(
-      w.claims.some((c) => c.cx === cx && c.cy === cy && c.ownerId === mayor.id),
-      'its plot',
-    ).toBe(true);
-    // its roads, in the chunk as the server sends it
-    s.send({ t: 'sub', chunks: [[cx, cy]] });
-    const tiles = await waitFor(() => s.chunks.get(chunkKey(cx, cy)), 'the chunk');
-    for (let x = X; x < X + 5; x++) expect(isRoad(tiles[(Y - cy * CHUNK) * CHUNK + x - cx * CHUNK]), `road at ${x},${Y}`).toBe(true);
-    s.close();
+      base!.inFlight.map((f) => f.arriveAt),
+      'the lander on its way',
+    ).toEqual(before.base.inFlight.map((f) => f.arriveAt));
+    const m = await join('Keeper', { world: 'moon', earth: mayor });
+    expect(m.buildings, 'what stands on the Moon').toEqual(before.moon);
+    expect(m.welcome!.claims).toMatchObject([{ cx: PX, cy: PY }]);
+    expect(months(m.welcome!.time), 'one calendar, not the old Moon clock').toBeGreaterThanOrEqual(before.time);
+    await closeAll();
   });
 
-  it('devReset leaves it alone: the Moon booted from a save', async () => {
-    const s = await new Sock().open();
-    s.send({ t: 'devReset' });
-    const r = await s.next('devReset');
-    expect(r.ok).toBe(false);
-    expect(String(r.error)).toMatch(/moon/);
-    s.close();
-    expect(fs.existsSync(path.join(dataDir, 'moon', 'state.json')), 'the Moon save is still there').toBe(true);
+  it('devReset leaves it alone, also with only the Moon’s save left', async () => {
+    const refused = async (): Promise<string> => {
+      const c = await join('Resetter');
+      const n = c.log.length;
+      c.sendRaw({ t: 'devReset' });
+      const r = await waitFor(() => c.log.slice(n).find((m) => (m as { t: string }).t === 'devReset') as unknown as { ok: boolean; error: string }, 'devReset');
+      expect(r.ok).toBe(false);
+      await closeAll();
+      return r.error;
+    };
+    expect(await refused()).toMatch(/earth, moon/);
     await stop();
+    fs.rmSync(path.join(dataDir, 'state.json'));
+    fs.rmSync(path.join(dataDir, 'chunks'), { recursive: true });
+    await boot(dataDir);
+    expect(await refused()).toMatch(/moon/);
+    expect(fs.readdirSync(path.join(dataDir, 'moon', 'chunks')).length).toBeGreaterThan(0);
   });
 });
