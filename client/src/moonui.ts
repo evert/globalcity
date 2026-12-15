@@ -37,6 +37,8 @@ import {
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
+  flightMsAt,
+  marsKm,
   FIRST_LANDING_SCIENCE,
   MISSION_KINDS,
   missionLock,
@@ -453,7 +455,8 @@ export class LaunchPanel {
   private missionAbout(k: MissionKind): HTMLElement[] {
     const m = MISSIONS[k];
     const fail = this.state.space?.failChance ?? 0;
-    const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
+    const facts = [m.where, `${fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)} to get there`];
+    if (k === 'mars') facts.splice(1, 0, `${Math.round(marsKm(this.now()) / 1e6)} million km away`);
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
     // repeatable one's, every flight)
@@ -499,7 +502,7 @@ export class LaunchPanel {
     if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite && !m.repeatable)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(m.price)}`);
     go.disabled = !!why;
-    go.title = why ?? `${m.name}: ${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`;
+    go.title = why ?? `${m.name}: ${fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)} to get there`;
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
       if (k !== 'lander' && this.actions.launchMission(k)) {
