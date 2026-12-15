@@ -1,7 +1,7 @@
 // The Moon's page: the Moon stats (the dock's, where the Earth's page has the World stats): every base on the Moon
 // and what they have done together, from the bases' public list (the 'moonBases' message; asked for afresh while it
 // shows). Laid out as the World panel's stats (statsui.ts): figure tiles, then the bases as its list rows.
-import { awaitingSite, CHUNK, fmtHe3, LANDER_SEATS, RESOURCE_NAMES, type MoonBaseInfo } from '@globalcity/shared';
+import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_NAMES, type MoonBaseInfo } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Panels } from './panels.ts';
 import { fmtDuration } from './moonui.ts';
@@ -109,14 +109,20 @@ export class MoonStats {
     const parts: HTMLElement[] = [top];
     if (full) {
       const science = sum(all, (b) => b.science);
+      // (helium 3 stays out of sight till the world's research knows how to mine it)
+      const he3 = hasTech(MODULES.he3mine.tech!, this.state.science?.pool ?? 0) || sum(all, (b) => b.he3Mined) > 0;
       parts.push(
         el('h3', { text: 'All told' }),
         el(
           'div',
           { class: 'ws-grid small' },
           wsTile(n(sum(landed, (b) => b.modules)), 'modules built', 'Modules standing at the bases: habitats, labs, mines, solar arrays, pads and the rest'),
-          wsTile(fmtHe3(sum(all, (b) => b.he3Mined)), 'helium 3 mined', 'Helium 3 the bases’ mines have dug'),
-          wsTile(fmtHe3(sum(all, (b) => b.he3Home)), 'helium 3 flown home', 'Helium 3 landers have brought home to the Earth, for fusion power'),
+          ...(he3
+            ? [
+                wsTile(fmtHe3(sum(all, (b) => b.he3Mined)), 'helium 3 mined', 'Helium 3 the bases’ mines have dug'),
+                wsTile(fmtHe3(sum(all, (b) => b.he3Home)), 'helium 3 flown home', 'Helium 3 landers have brought home to the Earth, for fusion power'),
+              ]
+            : []),
           wsTile(
             fmtCompact(Math.round(science)),
             'science from the labs',
