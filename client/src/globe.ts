@@ -41,6 +41,9 @@ import {
   type FlightInfo,
   EARTH_W,
   EARTH_H,
+  MOON_W,
+  MOON_H,
+  CHUNK,
   tileToLonLat,
   floating,
   orbitPlan,
@@ -58,6 +61,7 @@ import {
   type OrbitPlan,
   type SplashInfo,
   lunarPlan,
+  lunarPole,
   lunarAt,
   lunarCoastPath,
   lunarOrbitRing,
@@ -1157,7 +1161,7 @@ export class GlobeView {
   /** Lander `m`'s flight plan: from its city's spaceport where it was at liftoff, or flying home to its splashdown
    *  spot where that will be at splashdown; worked out once per flight. */
   private landerPlan(m: FlightInfo, offset: number): LunarPlan {
-    const key = `${m.id}:${m.launchAt}:${m.arriveAt}`;
+    const key = `${m.id}:${m.launchAt}:${m.arriveAt}:${m.cx},${m.cy}`;
     let plan = this.landerPlans.get(key);
     if (!plan) {
       if (this.landerPlans.size > 32) this.landerPlans.clear(); // (a few in flight at a time: bounded all the same)
@@ -1165,11 +1169,20 @@ export class GlobeView {
         pole: this.earthPole(),
         pad: !m.home && m.pad ? this.earthTileAt(m.pad, m.launchAt, offset) : null,
         splash: m.home && m.splash ? this.earthTileAt(m.splash, m.arriveAt, offset) : null,
+        site: this.moonSiteOf(m, offset),
         clock: (t) => sunAt(t - offset),
       });
       this.landerPlans.set(key, plan);
     }
     return plan;
+  }
+  /** The middle of lander `m`'s base's plot on the Moon as a unit vector (J2000), the Moon turned as it is when it
+   *  touches down there (or lifts off); null without a plot yet. */
+  private moonSiteOf(m: FlightInfo, offset: number): number[] | null {
+    if (m.cx == null || m.cy == null) return null;
+    const { w, h } = PAGE_WORLD === 'moon' ? { w: WORLD_W, h: WORLD_H } : { w: MOON_W, h: MOON_H };
+    const at = m.home ? m.launchAt : m.arriveAt;
+    return applyFrame(this.frameOf('moon', sunAt(at - offset)), unitOf(tileToLonLat((m.cx + 0.5) * CHUNK, (m.cy + 0.5) * CHUNK, w, h)), true);
   }
   private landerPlans = new Map<string, LunarPlan>();
 
@@ -1187,7 +1200,7 @@ export class GlobeView {
       if (!fl || !moon) return null;
       const pos = fl.W(fl.here);
       const near = len(sub(pos, fl.earth)) < len(sub(pos, moon)) ? fl.earth : moon;
-      return { pos, near, pole: fl.plan.pole };
+      return { pos, near, pole: lunarPole(fl.plan, fl.h) };
     }
     const here = this.craftPlace(f, serverNow, fs!.offset),
       ahead = this.craftPlace(f, serverNow + 60_000, fs!.offset);
@@ -1251,7 +1264,7 @@ export class GlobeView {
     }
     // ahead: the way it goes a moment on, round the Moon as the Moon (not with the Moon's own way round the Earth, a
     // good part of its speed there, which would point the nose at the ground)
-    return { m, pos: fl.W(fl.here), ahead: fl.W(fl.next(0.01)), pole: fl.plan.pole, bodies, feed };
+    return { m, pos: fl.W(fl.here), ahead: fl.W(fl.next(0.01)), pole: lunarPole(fl.plan, fl.h), bodies, feed };
   }
 
   /** The camera inside the craft: at it (kept just off the ground at liftoff and touchdown), looking ahead or at a

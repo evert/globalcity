@@ -18,6 +18,7 @@ import {
   lunarCoasting,
   lunarEntry,
   lunarPlan,
+  lunarPole,
   lunarTime,
   makeTrack,
   moonFromEarthKm,
@@ -81,6 +82,7 @@ interface Case {
   speed: number;
   pad: number[] | null;
   splash: number[] | null;
+  site: number[] | null;
 }
 /** Flights out and home at many times, places and speeds (the edge cases among them: a spaceport or a splashdown spot
  *  right under the Moon or opposite it, none known). */
@@ -102,7 +104,9 @@ function cases(home: boolean): Case[] {
     if (i % 10 === 7) spot = null;
     const pad = home ? null : spot,
       splash = home ? spot : null;
-    out.push({ plan: lunarPlan({ launchAt, arriveAt, home }, { pole: P, pad, splash, clock }), launchAt, arriveAt, speed, pad, splash });
+    // (two in three with a landing spot: anywhere on the Moon)
+    const site = i % 3 === 2 ? null : randomUnit(r);
+    out.push({ plan: lunarPlan({ launchAt, arriveAt, home }, { pole: P, pad, splash, site, clock }), launchAt, arriveAt, speed, pad, splash, site });
   }
   return out;
 }
@@ -160,11 +164,13 @@ for (const home of [false, true]) {
         if (home) {
           expect(Math.abs(len(sub(start, moon(c.launchAt))) - MOON_R_KM)).toBeLessThan(1);
           expect(Math.abs(len(end) - EARTH_KM)).toBeLessThan(1);
+          if (c.site) expect(len(sub(norm(sub(start, moon(c.launchAt))), c.site)) * MOON_R_KM).toBeLessThan(1);
           if (c.splash) expect(len(sub(norm(end), c.splash)) * EARTH_KM).toBeLessThan(5);
         } else {
           expect(Math.abs(len(start) - EARTH_KM)).toBeLessThan(1);
           if (c.pad) expect(len(sub(norm(start), c.pad)) * EARTH_KM).toBeLessThan(1);
           expect(Math.abs(len(sub(end, moon(c.arriveAt))) - MOON_R_KM)).toBeLessThan(1);
+          if (c.site) expect(len(sub(norm(sub(end, moon(c.arriveAt))), c.site)) * MOON_R_KM).toBeLessThan(1);
         }
       }
     });
@@ -175,6 +181,22 @@ for (const home of [false, true]) {
         expect(Math.abs(len(sub(craftAt(c, t).p, moon(t))) - LUNAR_ORBIT_KM)).toBeLessThan(1);
         expect(Math.abs(len(sub(craftAt(c, t + 1).p, moon(t + 1))) - LUNAR_ORBIT_KM)).toBeLessThan(20);
         expect(Math.abs(len(sub(craftAt(c, t - 1).p, moon(t - 1))) - LUNAR_ORBIT_KM)).toBeLessThan(20);
+      }
+    });
+
+    it('turns its pole steadily, always square to its way round the Moon there', () => {
+      for (const c of all) {
+        let last = lunarPole(c.plan, 0);
+        for (let h = 0.1; h < FLIGHT_H.land - 3; h += 0.1) {
+          const p = lunarPole(c.plan, h);
+          expect(dot(p, last)).toBeGreaterThan(0.998);
+          last = p;
+        }
+        const h = home ? 2 : FLIGHT_H.descent - 1;
+        const t = lunarTime(c.plan, h);
+        const a = sub(lunarAt(c.plan, h, moon(t)), moon(t)),
+          b = sub(lunarAt(c.plan, h + 0.05, moon(t)), moon(t));
+        expect(dot(norm(cross(a, b)), lunarPole(c.plan, h))).toBeGreaterThan(0.9999);
       }
     });
 

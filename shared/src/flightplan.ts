@@ -202,6 +202,8 @@ const MOON_HOLD_KM = 10_000,
  *  Moon (radians); the rest of the way round to the splashdown spot is the coast's, far out (Arc.wide). */
 const ENTRY_RAD = 0.5,
   HOME_SWEEP_MIN = (150 * Math.PI) / 180;
+/** The flight's pole turns to its lunar orbit's over this long before it gets there (hours). */
+const POLE_TURN_H = 8;
 
 /** A lander's flight to the Moon or home from it, worked out once (lunarPlan). Positions are from the Earth's centre
  *  (km, J2000 axes, not turning with the Earth). */
@@ -221,8 +223,11 @@ export interface LunarPlan {
   tMoon: number;
   /** the coast, in the order flown */
   coast: Track;
-  /** where round the Moon (radians from e1) its orbit starts, at lunar orbit insertion (out) */
-  orbitStart: number;
+  /** its orbit round the Moon: the way (unit) to where the coast meets it, a quarter turn on, and how far round it goes
+   *  for each km of kmRoundMoon (radians): over its landing spot at touchdown, where that is known */
+  o1: number[];
+  o2: number[];
+  orbitRate: number;
   /** out: the spaceport's angle round the plane at liftoff, how far off the plane it is (the sine), and how far round
    *  the climb and the parking orbit go to the burn for the Moon (radians) */
   uPad: number;
@@ -239,6 +244,9 @@ export interface LunarPlanFrom {
   pad?: Vec3 | null;
   /** home: where it splashes down, where that is at splashdown (unit), null when unknown */
   splash?: Vec3 | null;
+  /** where on the Moon it comes down, or lifts off from (unit, from the Moon's centre, the Moon turned as it is then),
+   *  null when unknown */
+  site?: Vec3 | null;
   /** the server's time as the sky's */
   clock: (t: number) => number;
 }
@@ -252,7 +260,9 @@ const COAST_END_HOME = FLIGHT_H.land - FLIGHT_H.tli;
  * period) to the burn on the far side of the Earth from there, then half an ellipse out to the Moon, swinging into
  * lunar orbit as it gets there. Home: the same backwards, off the Moon and round it, the coast in the plane through
  * the Moon as it leaves and the splashdown spot as it will be at splashdown, round the far side of the Earth to it
- * (the way round that keeps the coast near half an ellipse), and down through the air on the same way round.
+ * (the way round that keeps the coast near half an ellipse), and down through the air on the same way round. Its
+ * orbit round the Moon is the one over its landing spot: the coast swings into it, and it goes round as many times as
+ * fit its time, to be there at touchdown (or at liftoff).
  */
 export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>, from: LunarPlanFrom): LunarPlan {
   const home = !!m.home;
@@ -323,11 +333,22 @@ export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>,
     way = norm(plus(p0, pts[pts.length - 2], -1));
   const wayA = Math.atan2(dot(way, e2), dot(way, e1)),
     at = wayA + SWING_TURN - Math.PI / 2;
-  const onOrbit = (a: number, r: number): number[] => plus(plus(moonEnd, e1, r * Math.cos(a)), e2, r * Math.sin(a));
+  const o1 = plus(scale(e1, Math.cos(at)), e2, Math.sin(at));
+  // (in the flight's own plane, or with a landing spot the one through that)
+  const site = from.site ? norm(from.site) : null;
+  const over = site ? cross(o1, site) : [0, 0, 0];
+  const q = site && len(over) > 1e-3 ? norm(dot(over, n) >= 0 ? over : scale(over, -1)) : n;
+  const o2 = cross(q, o1);
+  const roundKm = kmRoundMoon(FLIGHT_H.land);
+  let orbitRate = 1 / LUNAR_ORBIT_KM;
+  if (site) {
+    const round = wrap2pi(Math.atan2(dot(site, o2), dot(site, o1)));
+    orbitRate = (round + 2 * Math.PI * Math.max(1, Math.round((roundKm / LUNAR_ORBIT_KM - round) / (2 * Math.PI)))) / roundKm;
+  }
   // (the swing at the pace the arc left off at: no sudden change of speed, which the Moon's move would bend the way at)
   const z = pts.length - 1,
     pace = (paced[z] - paced[z - 1]) / Math.max(1e-9, len(plus(pts[z], pts[z - 1], -1)));
-  for (const p of hermite(p0, way, onOrbit(at, LUNAR_ORBIT_KM), plus(scale(e1, -Math.sin(at)), e2, Math.cos(at)), 400)) {
+  for (const p of hermite(p0, way, plus(moonEnd, o1, LUNAR_ORBIT_KM), o2, 400)) {
     paced.push(paced[paced.length - 1] + pace * len(plus(p, pts[pts.length - 1], -1)));
     pts.push(p);
   }
@@ -369,7 +390,9 @@ export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>,
     moonEnd,
     tMoon,
     coast,
-    orbitStart: at,
+    o1,
+    o2,
+    orbitRate,
     uPad,
     padOff,
     parkSweep,
@@ -405,8 +428,16 @@ export function lunarAt(p: LunarPlan, h: number, moonNow: Vec3): number[] {
     hx < FLIGHT_H.descent
       ? LUNAR_ORBIT_KM
       : LUNAR_ORBIT_KM + (MOON_R_KM - LUNAR_ORBIT_KM) * Math.min(1, (hx - FLIGHT_H.descent) / (FLIGHT_H.land - FLIGHT_H.descent));
-  const a = p.orbitStart + kmRoundMoon(hx) / LUNAR_ORBIT_KM;
-  return plus(plus(moonNow, p.e1, r * Math.cos(a)), p.e2, r * Math.sin(a));
+  const a = kmRoundMoon(hx) * p.orbitRate;
+  return plus(plus(moonNow, p.o1, r * Math.cos(a)), p.o2, r * Math.sin(a));
+}
+
+/** The pole of the way plan `p`'s craft goes round at its flight hour `h`: its flight's, turning over the last hours
+ *  out to the Moon (the first home from it) to its orbit's there. */
+export function lunarPole(p: LunarPlan, h: number): number[] {
+  const w = smooth((outHour(p, h) - FLIGHT_H.loi) / POLE_TURN_H + 1),
+    q = cross(p.o1, p.o2);
+  return norm(plus(scale(p.pole, 1 - w), q, p.home ? -w : w));
 }
 
 /** Is the lander of plan `p` on its coast at flight hour `h`. */
@@ -423,7 +454,7 @@ export const lunarCoastPath = (p: LunarPlan, now: number, moonNow: Vec3): { flow
 export const lunarOrbitRing = (p: LunarPlan, moonNow: Vec3, n: number): number[][] =>
   Array.from({ length: n + 1 }, (_, i) => {
     const a = (2 * Math.PI * i) / n;
-    return plus(plus(moonNow, p.e1, LUNAR_ORBIT_KM * Math.cos(a)), p.e2, LUNAR_ORBIT_KM * Math.sin(a));
+    return plus(plus(moonNow, p.o1, LUNAR_ORBIT_KM * Math.cos(a)), p.o2, LUNAR_ORBIT_KM * Math.sin(a));
   });
 
 /** Plan `p`'s parking orbit round the Earth, `n` + 1 points (km from the Earth's centre). */
