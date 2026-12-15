@@ -295,6 +295,9 @@ export function fmtDate(year: number, month: number): string {
   return `${MONTHS[((month % 12) + 12) % 12]} ${year}`;
 }
 
+/** The touch bar's button: what tool `id` does. */
+const touchVerb = (id: ToolId): string => (id === 'bulldozer' ? 'Bulldoze' : 'Build');
+
 export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
@@ -502,6 +505,10 @@ export class UI {
     this.refreshAll();
     this.measureOverlay();
     window.addEventListener('resize', () => this.measureOverlay(), { signal: sessionSignal() });
+    // (a toolbar comes and goes: hidden in space, and till there is a city or a base)
+    const bars = new ResizeObserver(() => this.measureOverlay());
+    for (const e of this.root.querySelectorAll('#toolbar, #moonToolbar')) bars.observe(e);
+    sessionSignal().addEventListener('abort', () => bars.disconnect());
   }
 
   // ---------- construction ----------
@@ -704,9 +711,9 @@ export class UI {
   /** Tell the renderer how much of the left / top edge the fixed UI covers, so chunk labels stay readable; and the
    *  page how much of the top and bottom (--overlay-top, --overlay-bottom), to keep toasts and bars clear of it. */
   measureOverlay(): void {
-    const toolbar = this.root.querySelector<HTMLElement>('#toolbar'),
-      topbar = this.root.querySelector<HTMLElement>('#topbar');
-    const tb = toolbar?.getBoundingClientRect(),
+    const topbar = this.root.querySelector<HTMLElement>('#topbar');
+    // (the one showing: the Moon's page has its own)
+    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
     const left = tb && tb.width > 0 && tb.top < window.innerHeight / 2 && tb.right < window.innerWidth / 2 ? tb.right : 0;
@@ -3602,7 +3609,7 @@ export class UI {
     cancel.addEventListener('click', () => this.onTouchCancel());
     this.touchBar = el('div', { id: 'touchbar', class: 'hidden' }, this.touchWhat, build, cancel);
   }
-  /** Touch aimed a build tool at a tile (null = hide). Tap the same tile again or press Build. */
+  /** Touch aimed a build tool at a tile (null = hide). Tap the same tile again or press its button. */
   setTouchTarget(tile: { x: number; y: number } | null): void {
     this.touchTile = tile;
     if (!tile) {
@@ -3610,7 +3617,8 @@ export class UI {
       return;
     }
     const t = TOOLS[this.state.tool];
-    this.touchWhat.textContent = `${t.name} here${t.cost ? ` · ${fmtMoney(t.cost)}` : ''} — tap again or`;
+    this.touchWhat.textContent = `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchBuild.textContent = touchVerb(t.id);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');
   }
@@ -3626,6 +3634,7 @@ export class UI {
     const what = zone ? `${plan.count} zone${plan.count === 1 ? '' : 's'}` : `${plan.count} tile${plan.count === 1 ? '' : 's'}`;
     // the server can charge more (bridges, clearing trees), so the cost is an estimate
     this.touchWhat.textContent = plan.count ? `${t.name} · ${what}${plan.cost ? ` · about ${fmtMoney(plan.cost)}` : ''}` : 'Only on your own plots';
+    this.touchBuild.textContent = touchVerb(t.id);
     this.touchBuild.disabled = plan.count === 0;
     this.touchBar.classList.remove('hidden');
   }
