@@ -89,6 +89,7 @@ import {
   fuelCellRates,
   landerLine,
   moduleNow,
+  moduleRows,
   moduleStatus,
   rateMark,
   findIcon,
@@ -102,6 +103,7 @@ import {
   tankSwitchLine,
   workLine,
   workOutput,
+  type ModuleRow,
 } from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
@@ -796,7 +798,8 @@ export class BasePanel {
     parts.push(sect('Modules', 'click one to manage it'));
     const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: 'Nothing built yet. Place modules from the toolbar.' }));
-    parts.push(el('div', { class: 'mb-mods' }, ...mods.map((m) => this.moduleRow(m, life)), ...this.canisterRows(life)));
+    // (the solar arrays in one row: moonwork.ts moduleRows)
+    parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
     parts.push(
       el('p', {
         class: 'muted small',
@@ -829,33 +832,46 @@ export class BasePanel {
     });
   }
 
-  /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. */
-  private moduleRow(m: MoonModuleInfo, life: MoonLife): HTMLElement {
+  /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. The
+   *  solar arrays: all in one row, "Solar array × 10", with what they make together and any trouble (a click opens the
+   *  first with trouble, else the first). */
+  private moduleRow(r: ModuleRow, life: MoonLife): HTMLElement {
+    const m = r.open,
+      n = r.members.length;
     const def = MODULES[m.id];
     // (solar arrays and pads need no power or crew: what they do instead)
-    const st =
+    const sun =
       m.id === 'solar'
         ? life.sunUp
-          ? { icon: '☀', text: `Making ${kw(SOLAR_KW)}`, level: 'ok' }
+          ? { icon: '☀', text: `Making ${kw(SOLAR_KW * r.working)}`, level: 'ok' }
           : { icon: '🌑', text: 'Dark: lunar night', level: 'idle' }
-        : m.id === 'pad'
-          ? { icon: '', text: m.lander === 'parked' ? 'A lander stands on it' : m.lander === 'coming' ? 'A lander is on its way' : 'Free', level: 'idle' }
-          : m.id === 'tank'
-            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
-            : def.kw || def.workers
-              ? moduleStatus(m, life)
-              : { icon: '', text: '', level: 'idle' };
+        : null;
+    const st = sun
+      ? r.trouble
+        ? { ...sun, text: `⚠ ${r.trouble} · ${sun.text}`, level: 'bad' }
+        : sun
+      : m.id === 'pad'
+        ? { icon: '', text: m.lander === 'parked' ? 'A lander stands on it' : m.lander === 'coming' ? 'A lander is on its way' : 'Free', level: 'idle' }
+        : m.id === 'tank'
+          ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
+          : def.kw || def.workers
+            ? moduleStatus(m, life)
+            : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
     const name = el(
       'button',
-      { class: 'mb-open', type: 'button', title: `${def.name}: ${def.blurb}. Click for its dialog` },
+      {
+        class: 'mb-open',
+        type: 'button',
+        title: `${def.name}: ${def.blurb}. Click for ${n === 1 ? 'its dialog' : r.trouble ? 'the dialog of the first in trouble' : 'the first one’s dialog'}`,
+      },
       thumb(m.id),
       el(
         'span',
         { class: 'mb-what' },
-        el('span', { class: 'mb-name', text: def.name }),
+        el('span', { class: 'mb-name' }, def.name, ...(n > 1 ? [el('span', { class: 'mb-count', text: ` × ${n}` })] : [])),
         el('span', { class: `mb-state ${st.level}`, text: [st.text, draw].filter(Boolean).join(' · ') }),
         ...(made ? [el('span', { class: 'mb-state mb-out', text: made })] : []),
       ),

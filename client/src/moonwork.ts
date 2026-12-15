@@ -492,3 +492,57 @@ export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, '
   if (vents > 1e-6) return { text: `Taking it up with the bulldozer vents ${kgOf(vents)} of ${contents}: the base’s stores can’t hold it`, vents };
   return { text: 'Taking it up vents nothing: the base’s other stores have room for what it holds', vents: 0 };
 }
+
+// ---- the Base panel's module list ----
+/** Modules the Base panel lists as one row for all of them ("Solar array × 10"): those with nothing of their own to
+ *  do or set (no workers, no switches, nothing held, nothing parked). Just the solar arrays. */
+export const ROW_GROUPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['solar']);
+
+/** What keeps a module from its work that its mayor can fix: no power where it stands, shut down for power, or
+ *  switched off (not off for the night, as set, nor a base on standby: its modules are on). Null: nothing. */
+export function moduleTrouble(m: Pick<MoonModuleInfo, 'state' | 'on'>): 'dark' | 'shed' | 'off' | null {
+  if (m.state === 'dark' || m.state === 'shed') return m.state;
+  return m.state === 'off' && !m.on ? 'off' : null;
+}
+const TROUBLE_WORDS = { dark: 'unpowered', shed: 'shut down', off: 'switched off' } as const;
+
+/** A row of the Base panel's module list. */
+export interface ModuleRow {
+  /** the one a click opens: the first with trouble, else the first */
+  open: MoonModuleInfo;
+  /** the modules it stands for, in the base's order (just one, but for ROW_GROUPED) */
+  members: MoonModuleInfo[];
+  /** of a row of more than one, those with trouble: "1 unpowered, 2 switched off"; '' when none */
+  trouble: string;
+  /** of them, those with no trouble */
+  working: number;
+}
+
+/** The Base panel's module rows, in the base's order: a row each, but the ROW_GROUPED modules of a kind in one, where
+ *  the first of them stands. */
+export function moduleRows(mods: readonly MoonModuleInfo[]): ModuleRow[] {
+  const rows: ModuleRow[] = [];
+  const grouped = new Map<ModuleId, ModuleRow>();
+  for (const m of mods) {
+    const row = ROW_GROUPED.has(m.id) ? grouped.get(m.id) : undefined;
+    if (row) {
+      row.members.push(m);
+      continue;
+    }
+    const r: ModuleRow = { open: m, members: [m], trouble: '', working: 0 };
+    rows.push(r);
+    if (ROW_GROUPED.has(m.id)) grouped.set(m.id, r);
+  }
+  for (const r of rows) {
+    const bad = r.members.filter((m) => moduleTrouble(m));
+    r.open = bad[0] ?? r.members[0];
+    r.working = r.members.length - bad.length;
+    if (r.members.length > 1)
+      r.trouble = (['dark', 'shed', 'off'] as const)
+        .map((k) => [bad.filter((m) => moduleTrouble(m) === k).length, TROUBLE_WORDS[k]] as const)
+        .filter(([c]) => c > 0)
+        .map(([c, w]) => `${c} ${w}`)
+        .join(', ');
+  }
+  return rows;
+}

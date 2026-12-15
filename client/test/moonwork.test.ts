@@ -28,7 +28,9 @@ import {
   fuelCellRates,
   landerLine,
   moduleNow,
+  moduleRows,
   moduleStatus,
+  moduleTrouble,
   rateMark,
   roverStatus,
   stockFill,
@@ -402,5 +404,59 @@ describe('the rover', () => {
   it('a mine on a rich patch makes half as much again', () => {
     expect(workLine('icemine', 2, [], true).text).toBe('2 workers → 300 kg of water a day');
     expect(workLine('icemine', 2, []).text).toBe('2 workers → 200 kg of water a day');
+  });
+});
+
+describe('the Base panel’s module rows', () => {
+  const at = (id: ModuleId, x: number, o: Partial<MoonModuleInfo> = {}): MoonModuleInfo => mod({ id, x, ...o });
+  it('lists the solar arrays in one row, where the first stands, and every other module in a row of its own', () => {
+    const mods = [
+      at('habitat', 0),
+      at('solar', 1),
+      at('pad', 2, { lander: 'parked' }),
+      at('solar', 3),
+      at('tank', 4, { holds: 'water' }),
+      at('tank', 5, { holds: 'water' }),
+      at('pad', 6),
+      at('solar', 7),
+      at('lab', 8),
+      at('lab', 9),
+    ];
+    const rows = moduleRows(mods);
+    expect(rows.map((r) => `${r.open.id}${r.members.length > 1 ? ` × ${r.members.length}` : ''}`)).toEqual([
+      'habitat',
+      'solar × 3',
+      'pad',
+      'tank',
+      'tank',
+      'pad',
+      'lab',
+      'lab',
+    ]);
+    const solar = rows[1];
+    expect(solar.members.map((m) => m.x)).toEqual([1, 3, 7]);
+    expect(solar).toMatchObject({ open: { x: 1 }, trouble: '', working: 3 });
+    expect(moduleRows([at('solar', 1)])).toEqual([{ open: at('solar', 1), members: [at('solar', 1)], trouble: '', working: 1 }]);
+    expect(moduleRows([])).toEqual([]);
+  });
+
+  it('says what trouble its arrays are in, counts only those working, and opens the first in trouble', () => {
+    const rows = moduleRows([
+      at('solar', 1),
+      at('solar', 2, { state: 'dark' }),
+      at('solar', 3, { state: 'off', on: false }),
+      at('solar', 4, { state: 'dark' }),
+      at('solar', 5, { state: 'shed' }),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ open: { x: 2 }, trouble: '2 unpowered, 1 shut down, 1 switched off', working: 1 });
+  });
+
+  it('counts no trouble in a base on standby, or a module off for the night as set', () => {
+    expect(moduleTrouble({ state: 'off', on: true }), 'standby, or the night').toBeNull();
+    expect(moduleTrouble({ state: 'off', on: false })).toBe('off');
+    expect(moduleTrouble({ state: 'unstaffed', on: true }), 'its workers say that').toBeNull();
+    expect(moduleTrouble({ state: 'running', on: true })).toBeNull();
+    expect(moduleRows([at('solar', 1, { state: 'off' }), at('solar', 2, { state: 'off' })])[0]).toMatchObject({ open: { x: 1 }, trouble: '', working: 2 });
   });
 });

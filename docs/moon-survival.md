@@ -563,6 +563,8 @@ in play.
    the top bar, and the supplies, power and forecast in a box in the corner. A module's state, switches and (a
    lander's) flight home are in its query, a click on it on the map; the map dims a module that isn't running, with
    a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
+   Dec 14: its solar arrays share one row ("Solar array × 10", what they make together, any trouble; a click opens the
+   first in trouble, else the first), as nothing is done to one; every other module keeps a row of its own.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_

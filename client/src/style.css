@@ -2587,6 +2587,12 @@ a.btn {
 .mb-panel .mb-open .mb-name {
   font-weight: 600;
 }
+/* (the solar arrays' one row: "Solar array × 10") */
+.mb-panel .mb-open .mb-count {
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
 .mb-panel .mb-state {
   font-size: 12px;
   line-height: 1.35;
