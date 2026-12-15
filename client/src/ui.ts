@@ -2200,7 +2200,7 @@ export class UI {
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
     this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && !this.hasWeatherSat()));
-    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked);
+    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !this.globeOnWorld);
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
@@ -2225,6 +2225,14 @@ export class UI {
   setFlatLocked(locked: boolean): void {
     if (locked === this.flatLocked) return;
     this.flatLocked = locked;
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+  }
+  /** The globe looks at a planet or a moon, which the flat map shows; not at a craft it follows (or the sun). */
+  private globeOnWorld = true;
+  setGlobeSwitch(world: boolean): void {
+    if (world === this.globeOnWorld) return;
+    this.globeOnWorld = world;
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }

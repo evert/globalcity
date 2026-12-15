@@ -334,6 +334,13 @@ export class GlobeView {
   presence: PresenceTracker | null = null;
   /** called whenever what we look at or point to on the globe may have changed (main.ts reports it) */
   onView: (() => void) | null = null;
+  /** The focus changed: `world` is false while it's on a craft (or the sun), not a planet or a moon, with no flat map
+   *  to switch to. */
+  onFocus: ((world: boolean) => void) | null = null;
+  /** The focus is a planet or a moon (what the flat map shows), not a craft or the sun. */
+  get onWorld(): boolean {
+    return this.focus.kind === 'body' && this.focus.id !== 'sun';
+  }
   private viewAt = 0;
   /** the mouse over the view, CSS px, or null */
   private hover: { x: number; y: number } | null = null;
@@ -610,6 +617,7 @@ export class GlobeView {
     if (!c) {
       // (the flight it followed is over: back round this world)
       this.focus = { kind: 'body', id: PAGE_WORLD };
+      queueMicrotask(() => this.onFocus?.(true));
       this.inCockpit = false;
       this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_WORLD].r);
       c = this.camFor(this.focus, now);
@@ -657,6 +665,7 @@ export class GlobeView {
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.distTo = null;
     this.focus = f;
+    this.onFocus?.(this.onWorld);
     this.spinning = false;
     const { w, h } = this.host.cssSize();
     const side = Math.min(w, h);
