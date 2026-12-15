@@ -10,6 +10,7 @@ import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
+import { tickFlights } from './support/flights.ts';
 
 const CX = 3,
   CY = 1;
@@ -51,6 +52,7 @@ function setup(crew: number, landers: number, stock: Manifest, t: number, coming
   const open = (): MoonBases => {
     const mb = new MoonBases(file, { world, players }, moon);
     mb.launches = { hasDone: () => true } as unknown as Launches;
+    tickFlights(mb);
     mb.hooks = { changed: () => {}, changedFor: () => {}, toast: (m) => void toasts.push(m.msg), science: () => {} };
     return mb;
   };

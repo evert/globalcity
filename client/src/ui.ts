@@ -3727,12 +3727,12 @@ export class UI {
       if (awaitingSite(m, now)) return `🌙 Lander ${m.n} is orbiting the Moon. Pick its plot on the Moon’s page`;
       return m.cx === null
         ? `🚀 Lander ${m.n} reaches the Moon in ${fmtDuration(arrivesAt(m) - now)}`
-        : `🚀 Lander ${m.n} lands in ${fmtDuration(m.landAt - now)}`;
+        : `🚀 Lander ${m.n} lands in ${fmtDuration(m.arriveAt - now)}`;
     }
     if (b?.homeward.length) {
       const h = b.homeward[0],
         now = Date.now() + this.state.serverOffset;
-      return `🌊 ${h.crew ? `${h.crew} crew` : 'A lander'} coming home from the Moon, splashdown in ${fmtDuration(h.landAt - now)}${why ? ` · ${why}` : ''}`;
+      return `🌊 ${h.crew ? `${h.crew} crew` : 'A lander'} coming home from the Moon, splashdown in ${fmtDuration(h.arriveAt - now)}${why ? ` · ${why}` : ''}`;
     }
     if (b) {
       const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
@@ -3742,7 +3742,7 @@ export class UI {
     const sp = this.state.space,
       me = this.state.me?.id,
       now = Date.now() + this.state.serverOffset;
-    const f = this.state.flights.find((x) => x.ownerId === me && (flightStage(x, now) === 'up' || MISSIONS[x.kind].crew > 0));
+    const f = this.state.flights.find((x) => x.ownerId === me && x.kind !== 'lander' && (flightStage(x, now) === 'up' || MISSIONS[x.kind].crew > 0));
     if (f) return `${MISSIONS[f.kind].emoji} Your ${missionLower(f.kind)} is under way`;
     if (MISSIONS.lander.needs && sp?.done.includes(MISSIONS.lander.needs))
       return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;

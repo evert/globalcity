@@ -4,7 +4,7 @@
 // or double-clicking a spot, hands over to the flat map there. Zoom out and the rest is there where it really is
 // now (solar.ts): the Moon, the sun, the planets and their larger moons, each with its own map at the detail its size
 // on the screen needs (spacetex.ts), the stars behind them all. A click on anything shows what it is; a double-click
-// flies there and turns round it instead (the landers on their way to the Moon too: the camera follows one). Other
+// flies there and turns round it instead (a flight too, a lander or a satellite: the camera follows it). Other
 // players show as dots with their names where they look or point on this world (on the side facing us), and while
 // it is open it is what we report as our own view (viewReport).
 import {
@@ -36,7 +36,6 @@ import {
   awaitingSite,
   type BodyId,
   type BodyState,
-  type MissionInfo,
   MISSIONS,
   flightStage,
   type FlightInfo,
@@ -98,7 +97,7 @@ const SKY_FOV = (40 * Math.PI) / 180;
 /** A body is drawn seen straight on (its disc, spacegl.ts) when further than this many of its radii; nearer, by rays
  *  from the camera. */
 const DISC_FROM = 40;
-/** Following a lander, the camera comes no closer than this (km); zooming on in goes inside it (the cockpit). */
+/** Following a flight, the camera comes no closer than this (km); zooming on in goes inside a lander (the cockpit). */
 const LANDER_NEAREST_KM = 5;
 /** Flying from one thing to another takes this long. */
 const FLY_MS = 1600;
@@ -174,6 +173,8 @@ type NameAsk = {
 };
 /** A craft's sprite on the screen (globe solid), device px. */
 type Solid = { x1: number; y1: number; x2: number; y2: number; r: number; key?: string };
+/** Where a craft was drawn (CSS px), how far round it a click picks it, and where it is (km from the sun). */
+type Hit = { x: number; y: number; r: number; at: number[] };
 /** How long a craft's name, not shown, waits clear of the others before it shows (ms). */
 const NAME_WAIT_MS = 400;
 /** A star's colour from its B-V colour index: blue-white hot stars to orange-red cool ones. */
@@ -212,9 +213,9 @@ const LY_PER_PC = 3.26156;
  *  distance, only a lower limit. */
 const MIN_PARALLAX = 0.02;
 /** What a click picked. */
-type SkyPick = { kind: 'star'; i: number } | { kind: 'body'; id: BodyId } | { kind: 'lander'; key: string };
-/** What the camera looks at and turns round: a body, or a lander on its way (by its key). */
-type Focus = { kind: 'body'; id: BodyId } | { kind: 'lander'; key: string };
+type SkyPick = { kind: 'star'; i: number } | { kind: 'body'; id: BodyId } | { kind: 'flight'; key: string };
+/** What the camera looks at and turns round: a body, or a flight (by its id). */
+type Focus = { kind: 'body'; id: BodyId } | { kind: 'flight'; key: string };
 /** The camera: the point it looks at (km from the sun), the way from there to the camera, which way is up, and how far. */
 interface Cam {
   target: number[];
@@ -276,8 +277,9 @@ export interface GlobeHost {
   spaceLocked?(tell: boolean): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
-  /** the landers on their way to the Moon (lunar.ts), and the server's clock less ours (ms) */
-  missions?(): { list: readonly MissionInfo[]; offset: number; flights?: readonly FlightInfo[]; splashdowns?: readonly SplashInfo[] };
+  /** every flight (missions.ts FlightInfo: the landers and the other missions), the server's clock less ours (ms),
+   *  and the capsules at sea */
+  flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[] };
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
   /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
@@ -323,7 +325,7 @@ export class GlobeView {
   private starsAsked = false;
   private starInfo: StarInfo | null = null;
   private starInfoAsked = false;
-  /** the star, body or lander clicked, shown with a ring and a card (`card`) beside it until another click */
+  /** the star, body or flight clicked, shown with a ring and a card (`card`) beside it until another click */
   private picked: SkyPick | null = null;
   private readonly card = document.createElement('div');
   /** the user asks for less motion: no turning by itself */
@@ -346,7 +348,7 @@ export class GlobeView {
   private lat = 0.35;
   /** the camera's distance from the focus's centre, km */
   private dist = BODY[PAGE_WORLD].r * 3;
-  /** a lander in focus: where the camera looks at it from, round from straight out behind it and up above its orbit */
+  /** a flight in focus: where the camera looks at it from, round from straight out behind it and up above its orbit */
   private yaw = -0.2;
   private pitch = 0.25;
   /** flying to a new focus: the camera as it was, and when it set off */
@@ -395,7 +397,7 @@ export class GlobeView {
     Object.assign(this.marks.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', pointerEvents: 'none' });
     this.marks.setAttribute('aria-hidden', 'true');
     this.canvas.after(this.marks);
-    // the card for a clicked star, body or lander: it follows it round as the view turns, and doesn't catch the pointer
+    // the card for a clicked star, body or flight: it follows it round as the view turns, and doesn't catch the pointer
     Object.assign(this.card.style, {
       position: 'fixed',
       left: '0',
@@ -419,7 +421,7 @@ export class GlobeView {
       {
         key: 'c',
         priority: 5,
-        run: () => (this.shown && this.focus.kind === 'lander' ? (this.inCockpit ? this.leaveCockpit() : this.enterCockpit(), true) : false),
+        run: () => (this.shown && this.focus.kind === 'flight' ? (this.inCockpit ? this.leaveCockpit() : this.enterCockpit(), true) : false),
       },
       { key: 'escape', priority: 5, run: () => (this.shown && this.inCockpit ? (this.leaveCockpit(), true) : false) },
     );
@@ -493,7 +495,7 @@ export class GlobeView {
     this.setFocus({ kind: 'body', id }, true);
   }
 
-  /** The body the camera turns round (null: following a lander, or flying). */
+  /** The body the camera turns round (null: following a flight, or flying). */
   focusBody(): BodyId | null {
     return this.focus.kind === 'body' && !this.fly ? this.focus.id : null;
   }
@@ -579,7 +581,7 @@ export class GlobeView {
     return p && !p.dot ? p.r : 0;
   }
 
-  /** The focus's camera at `ms` (lander times on the server's clock): null when the focus is gone. */
+  /** The focus's camera at `ms` (flight times on the server's clock): null when the focus is gone. */
   private camFor(focus: Focus, ms: number): Cam | null {
     if (focus.kind === 'body') {
       const b = this.sys.get(focus.id);
@@ -589,7 +591,7 @@ export class GlobeView {
       return { target: b.pos, k, up: applyFrame(F, [0, 1, 0], true), dist: this.dist };
     }
     if (this.inCockpit) return this.cockpitCam(focus.key);
-    const l = this.landerNow(focus.key);
+    const l = this.flightNow(focus.key);
     if (!l) return null;
     // out from the world it is nearer (which so shows behind it), the way it goes round, and its orbit's pole
     const out = unitVec(sub(l.pos, l.near)),
@@ -606,7 +608,7 @@ export class GlobeView {
   private placeCamera(w: number, h: number, now: number): boolean {
     let c = this.camFor(this.focus, now);
     if (!c) {
-      // (the lander it followed has landed: back round this world)
+      // (the flight it followed is over: back round this world)
       this.focus = { kind: 'body', id: PAGE_WORLD };
       this.inCockpit = false;
       this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_WORLD].r);
@@ -673,7 +675,7 @@ export class GlobeView {
     } else {
       this.yaw = -0.2;
       this.pitch = 0.25;
-      const l = this.landerNow(f.key);
+      const l = this.flightNow(f.key);
       const r = l ? len(sub(l.pos, l.near)) / EARTH_KM : 4;
       this.dist = Math.max(0.6, Math.min(60, 0.35 * r + 1.5)) * EARTH_KM;
     }
@@ -773,9 +775,7 @@ export class GlobeView {
     this.bodyNames = [];
     this.orbiterHits = [];
     this.drawNames(top, dpr);
-    this.drawLanders(top, dpr);
-    this.drawOrbiters(top, dpr);
-    this.drawMarsProbes(top, dpr);
+    this.drawFlights(top, dpr);
     // (every craft's name asked for above: placed now, over all the sprites)
     this.placeNames(top, dpr);
     this.drawMarks(top, dpr);
@@ -1103,11 +1103,11 @@ export class GlobeView {
     g.restore();
   }
 
-  // ---------- the landers ----------
+  // ---------- the flights ----------
   /** A lander now: its flight plan (flightplan.ts, worked out once), its flight hour, the Earth and the Moon (km from
    *  the sun), where it is (km from the Earth's centre: W places that in space) and the way it is going. */
   private landerGeometry(
-    m: MissionInfo,
+    m: FlightInfo,
     serverNow: number,
     offset: number,
   ): {
@@ -1138,15 +1138,15 @@ export class GlobeView {
   }
   /** Lander `m`'s flight plan: from its city's spaceport where it was at liftoff, or flying home to its splashdown
    *  spot where that will be at splashdown; worked out once per flight. */
-  private landerPlan(m: MissionInfo, offset: number): LunarPlan {
-    const key = `${m.ownerId}:${m.launchAt}:${m.landAt}:${m.home ? 'home' : 'out'}`;
+  private landerPlan(m: FlightInfo, offset: number): LunarPlan {
+    const key = `${m.id}:${m.launchAt}:${m.arriveAt}`;
     let plan = this.landerPlans.get(key);
     if (!plan) {
       if (this.landerPlans.size > 32) this.landerPlans.clear(); // (a few in flight at a time: bounded all the same)
       plan = lunarPlan(m, {
         pole: this.earthPole(),
         pad: !m.home && m.pad ? this.earthTileAt(m.pad, m.launchAt, offset) : null,
-        splash: m.home && m.splash ? this.earthTileAt(m.splash, m.landAt, offset) : null,
+        splash: m.home && m.splash ? this.earthTileAt(m.splash, m.arriveAt, offset) : null,
         clock: (t) => sunAt(t - offset),
       });
       this.landerPlans.set(key, plan);
@@ -1155,19 +1155,49 @@ export class GlobeView {
   }
   private landerPlans = new Map<string, LunarPlan>();
 
-  /** The lander with key `key`, now: where it is, the world it is nearer, and its orbit's pole; null once landed. */
-  private landerNow(key: string): { pos: number[]; near: number[]; pole: number[] } | null {
-    const ms = this.host.missions?.();
-    const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === key);
-    if (!m) return null;
-    const serverNow = Date.now() + ms!.offset;
-    if (missionFlight(m, serverNow).phase === 'landed') return null;
-    const fl = this.landerGeometry(m, serverNow, ms!.offset);
-    if (!fl) return null;
-    const pos = fl.W(fl.here);
-    const moon = this.sys.get('moon')!.pos;
-    const near = len(sub(pos, fl.earth)) < len(sub(pos, moon)) ? fl.earth : moon;
-    return { pos, near, pole: fl.plan.pole };
+  /** Flight `key` (its id) now: where it is (km from the sun), the world it is nearer, and the pole of its way round
+   *  it; null once it is over. */
+  private flightNow(key: string): { pos: number[]; near: number[]; pole: number[] } | null {
+    const fs = this.host.flights?.();
+    const f = fs?.list.find((x) => x.id === key);
+    if (!f) return null;
+    const serverNow = Date.now() + fs!.offset;
+    const moon = this.sys.get('moon')?.pos;
+    if (f.kind === 'lander') {
+      if (missionFlight(f, serverNow).phase === 'landed') return null;
+      const fl = this.landerGeometry(f, serverNow, fs!.offset);
+      if (!fl || !moon) return null;
+      const pos = fl.W(fl.here);
+      const near = len(sub(pos, fl.earth)) < len(sub(pos, moon)) ? fl.earth : moon;
+      return { pos, near, pole: fl.plan.pole };
+    }
+    const here = this.craftPlace(f, serverNow, fs!.offset),
+      ahead = this.craftPlace(f, serverNow + 60_000, fs!.offset);
+    if (!here) return null;
+    const centre = here.body ? this.sys.get(here.body)?.pos : [0, 0, 0];
+    if (!centre) return null;
+    const pos = add(centre, here.p);
+    // (out between the worlds: round the nearer of the two it flies between)
+    let near = centre;
+    if (!here.body)
+      for (const id of ['earth', 'mars'] as const) {
+        const c = this.sys.get(id)?.pos;
+        if (c && (near === centre || len(sub(pos, c)) < len(sub(pos, near)))) near = c;
+      }
+    let pole = ahead && ahead.body === here.body ? cross(here.p, sub(ahead.p, here.p)) : [0, 0, 0];
+    pole = len(pole) > 1e-9 ? unitVec(pole) : this.earthPole();
+    return { pos, near, pole };
+  }
+  /** Where flight `f` (not a lander: lunar.ts has theirs) is at server time `t`: km from the centre of `body`, or from
+   *  the sun (null: the Mars probe on its cruise); null once its flight is over. */
+  private craftPlace(f: FlightInfo, t: number, offset: number): { body: 'earth' | 'mars' | null; p: number[] } | null {
+    const stage = flightStage(f, t);
+    if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) return null;
+    if (f.kind === 'mars' && t >= marsCruiseStart(f)) {
+      const tr = this.marsTransferOf(f, offset);
+      return stage === 'up' ? { body: null, p: marsProbeAt(tr, t, (u) => sunAt(u - offset)) } : { body: 'mars', p: marsOrbitAt(tr, t) };
+    }
+    return { body: 'earth', p: orbitAt(f, this.orbitPlanOf(f, offset, this.earthPole()), t).pos };
   }
 
   // ---------- the cockpit ----------
@@ -1175,16 +1205,17 @@ export class GlobeView {
    *  matter to it (BodyId: where now), and what its instruments show; null once there. (Only flights to the Moon fly
    *  yet: their places from lunar.ts; another kind of flight brings its own, and its own feed, cockpitfeed.ts.) */
   private craftInside(key: string): {
-    m: MissionInfo;
+    m: FlightInfo;
     pos: number[];
     ahead: number[];
     pole: number[];
     bodies: Map<BodyId, number[]>;
     feed: CockpitFeed;
   } | null {
-    const ms = this.host.missions?.();
-    const m = ms?.list.find((x) => `${x.ownerId}:${x.launchAt}` === key);
-    if (!m || m.home) return null; // (no cockpit on the way home yet: its instruments know the flight out)
+    const ms = this.host.flights?.();
+    const m = ms?.list.find((x) => x.id === key);
+    // (a lander's only yet, and none on the way home: its instruments know the flight out)
+    if (!m || m.kind !== 'lander' || m.home) return null;
     const serverNow = Date.now() + ms!.offset;
     const f = missionFlight(m, serverNow);
     if (f.phase === 'landed') return null;
@@ -1269,7 +1300,7 @@ export class GlobeView {
 
   /** Into the craft followed: the camera glides in, the panel comes up. */
   private enterCockpit(): void {
-    if (this.focus.kind !== 'lander' || this.inCockpit) return;
+    if (this.focus.kind !== 'flight' || this.inCockpit) return;
     const l = this.craftInside(this.focus.key);
     if (!l) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
@@ -1303,7 +1334,7 @@ export class GlobeView {
 
   /** The panel, this frame: the mission's feed, and how far above the worlds that matter. */
   private drawCockpit(w: number, h: number): void {
-    const key = this.focus.kind === 'lander' ? this.focus.key : null;
+    const key = this.focus.kind === 'flight' ? this.focus.key : null;
     const l = key && this.craftInside(key);
     if (!l) return this.cockpit.hide();
     const { feed } = l;
@@ -1323,92 +1354,100 @@ export class GlobeView {
   }
 
   /**
-   * The landers on their way to the Moon (lunar.ts), where they really are: the spaceport's rocket (lander-flight.png,
-   * turned to its heading on the screen, shorter as it flies towards or away from us, its engine lit in the burns) on
-   * its dashed path (the parking orbit, the long ellipse out to where the Moon will be, the orbit round the Moon), what
-   * is flown fainter. One out of sight gets an arrow on the screen's edge instead.
+   * Every flight (missions.ts FlightInfo), where it really is, each as its mission flies: the landers (drawLander),
+   * what goes round the Earth (drawOrbiter), the Mars probe out on its cruise or round Mars (drawMarsProbe). Any of
+   * them clicks for its card, and a double-click follows it (flightHits). The landers show to everyone, with no name
+   * beside them; the rest, as the rest of space, through an observatory, named while the mouse is on one (and on its
+   * way up or down). Then the capsules floating at sea.
    */
-  private drawLanders(g: CanvasRenderingContext2D, dpr: number): void {
-    this.landerHits = [];
-    const ms = this.host.missions?.();
-    const serverNow = Date.now() + (ms?.offset ?? 0);
-    const list = ms?.list.filter((m) => missionFlight(m, serverNow).phase !== 'landed') ?? [];
-    if (!list.length) return;
-    // far out (the Earth and the Moon a few px apart) they are lost in the dots: left out. By how far out we are, not
-    // by what is on the screen: turning the view (the Earth behind us, or behind the Moon) never hides them; out by
-    // another planet, no arrows pointing home.
+  private drawFlights(g: CanvasRenderingContext2D, dpr: number): void {
+    this.flightHits = [];
+    const fs = this.host.flights?.();
+    if (!fs) return;
+    const offset = fs.offset,
+      serverNow = Date.now() + offset;
     const earth = this.sys.get('earth');
-    if (this.focus.kind === 'body' && (!earth || (MOON_DIST_KM * this.cam.f) / len(sub(earth.pos, this.cam.pos)) < 40)) return;
-    const place = (p: readonly number[]) => this.place(p);
+    const locked = !!this.host.spaceLocked?.(false);
+    // far out (the Earth and the Moon a few px apart) the landers are lost in the dots: left out, by how far out we
+    // are, not by what is on the screen (turning the view never hides them; out by another planet, no arrows pointing
+    // home); what goes round the Earth, while the Earth is big enough to tell them from it
+    const toEarth = earth ? len(sub(earth.pos, this.cam.pos)) : Infinity;
+    const landersFar = this.focus.kind === 'body' && (MOON_DIST_KM * this.cam.f) / toEarth < 40,
+      earthSmall = (EARTH_KM * this.cam.f) / toEarth < 25;
     g.save();
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
     g.textBaseline = 'middle';
-    for (const m of list) {
-      const key = `${m.ownerId}:${m.launchAt}`;
-      // (the one we sit in: its path ahead shows, not itself)
-      const inside = this.inCockpit && this.focus.kind === 'lander' && this.focus.key === key;
-      const fl = this.landerGeometry(m, serverNow, ms!.offset);
-      if (!fl) continue;
-      const { plan, h, W, here, moonNow } = fl;
-      // home, the last of the way: down through the air to the sea (orbits.ts entryAt), as crew from Earth orbit
-      const entry = lunarEntry(plan, h);
-      if (entry && earth) {
-        if (inside) continue;
-        this.drawDescent(g, dpr, key, earth.pos, entry.from, entry.to, entry.s, `${m.cityName} · home`, undefined, false);
-        continue;
+    for (const f of fs.list) {
+      let hit: Hit | null = null;
+      if (f.kind === 'lander') {
+        if (!landersFar && missionFlight(f, serverNow).phase !== 'landed') hit = this.drawLander(g, dpr, f, serverNow, offset);
+      } else if (!locked) {
+        if (f.kind === 'mars' && serverNow >= marsCruiseStart(f)) hit = this.drawMarsProbe(g, dpr, f, serverNow, offset);
+        else if (!earthSmall) hit = this.drawOrbiter(g, dpr, f, serverNow, offset);
       }
-      // the path (flightplan.ts): faint where it has been, brighter ahead. Out: the parking orbit, the coast, the
-      // orbit round the Moon, in turn; home (in a cooler colour): the orbit round the Moon, then the coast back to the
-      // Earth (no parking orbit: straight into the air)
-      const FAINT = m.home ? 'rgba(150,200,255,0.22)' : 'rgba(255,200,120,0.22)',
-        BRIGHT = m.home ? 'rgba(150,200,255,0.7)' : 'rgba(255,200,120,0.65)';
-      const hx = m.home ? FLIGHT_H.land - h : h;
-      const coast = lunarCoastPath(plan, serverNow, moonNow);
-      const orbiting = hx >= FLIGHT_H.loi;
-      if (!m.home) this.dashed(g, dpr, place, parkingRing(plan, 96).map(W), hx < FLIGHT_H.tli ? BRIGHT : FAINT);
-      this.dashed(g, dpr, place, coast.flown.map(W), FAINT);
-      this.dashed(g, dpr, place, coast.ahead.map(W), BRIGHT);
-      this.dashed(g, dpr, place, lunarOrbitRing(plan, moonNow, 64).map(W), orbiting ? BRIGHT : FAINT);
-      if (inside) continue;
-      const at = W(here);
-      const lp = this.place(at);
-      const label = m.home ? `${m.cityName} · home` : m.cityName;
-      const tint = m.home ? '#cfe6ff' : '#ffe2a8';
-      if (!lp) {
-        // out of sight: an arrow on the screen's edge, pointing the way to it
-        const e = this.edge(at);
-        if (!e) continue;
-        const ex2 = e.x * dpr,
-          ey2 = e.y * dpr;
-        g.fillStyle = tint;
-        g.beginPath();
-        g.moveTo(ex2 + Math.cos(e.angle) * 9 * dpr, ey2 + Math.sin(e.angle) * 9 * dpr);
-        g.lineTo(ex2 + Math.cos(e.angle + 2.5) * 7 * dpr, ey2 + Math.sin(e.angle + 2.5) * 7 * dpr);
-        g.lineTo(ex2 + Math.cos(e.angle - 2.5) * 7 * dpr, ey2 + Math.sin(e.angle - 2.5) * 7 * dpr);
-        g.fill();
-        const tw = g.measureText(label).width;
-        // (the label inside the screen, beside the arrow)
-        const lx = Math.min(Math.max(ex2 - tw / 2, 6 * dpr), g.canvas.width - tw - 6 * dpr),
-          ly = Math.min(Math.max(ey2 - Math.sin(e.angle) * 20 * dpr, 12 * dpr), g.canvas.height - 12 * dpr);
-        this.nameBeside(g, dpr, key, ex2, ey2, 0, label, tint, undefined, { at: { x: lx - 4 * dpr, y: ly }, dist: this.place(at, false)?.dist });
-        // (the arrow clicks like the lander: its card, and a double-click to follow it)
-        this.landerHits.push({ x: e.x, y: e.y, r: 12, key, m, at });
-        continue;
-      }
-      const x = lp.x * dpr,
-        y = lp.y * dpr;
-      const picked = this.picked?.kind === 'lander' && this.picked.key === key;
-      // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
-      const following = this.focus.kind === 'lander' && this.focus.key === key;
-      const k = following ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt((1.5 * EARTH_KM) / this.dist)))) : 2;
-      // (home: what is left of the stack, the command and service module, not the whole rocket)
-      const sheet = m.home ? this.homewardSheet : this.rocketSheet;
-      this.drawRocket(g, dpr, at, W(fl.next(0.02)), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
-      if (!picked) this.nameBeside(g, dpr, key, x, y, sheet.cell * 0.42 * k * dpr, label, tint, undefined, { dist: lp.dist });
-      this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, at });
+      if (hit) this.flightHits.push({ ...hit, key: f.id, f });
     }
+    if (!locked && earth && !earthSmall) this.drawSplashdowns(g, dpr, earth.pos, toEarth, fs.splashdowns ?? [], serverNow);
     g.restore();
-    if (this.picked?.kind === 'lander') this.fillCard();
+    if (this.picked?.kind === 'flight') this.fillCard();
+  }
+
+  /**
+   * A lander on its way to the Moon or home (lunar.ts), where it really is: the spaceport's rocket (lander-flight.png,
+   * turned to its heading on the screen, shorter as it flies towards or away from us, its engine lit in the burns; home,
+   * the command and service module) on its dashed path (the parking orbit, the long ellipse out to where the Moon will
+   * be, the orbit round the Moon), what is flown fainter. One out of sight gets an arrow on the screen's edge instead.
+   */
+  private drawLander(g: CanvasRenderingContext2D, dpr: number, m: FlightInfo, serverNow: number, offset: number): Hit | null {
+    const key = m.id;
+    const place = (p: readonly number[]) => this.place(p);
+    const earth = this.sys.get('earth');
+    // (the one we sit in: its path ahead shows, not itself)
+    const inside = this.inCockpit && this.focus.kind === 'flight' && this.focus.key === key;
+    const fl = this.landerGeometry(m, serverNow, offset);
+    if (!fl) return null;
+    const { plan, h, W, here, moonNow } = fl;
+    // home, the last of the way: down through the air to the sea (orbits.ts entryAt), as crew from Earth orbit
+    const entry = lunarEntry(plan, h);
+    if (entry && earth) return inside ? null : this.drawDescent(g, dpr, key, earth.pos, entry.from, entry.to, entry.s, null, undefined, false);
+    // the path (flightplan.ts): faint where it has been, brighter ahead. Out: the parking orbit, the coast, the
+    // orbit round the Moon, in turn; home (in a cooler colour): the orbit round the Moon, then the coast back to the
+    // Earth (no parking orbit: straight into the air)
+    const FAINT = m.home ? 'rgba(150,200,255,0.22)' : 'rgba(255,200,120,0.22)',
+      BRIGHT = m.home ? 'rgba(150,200,255,0.7)' : 'rgba(255,200,120,0.65)';
+    const hx = m.home ? FLIGHT_H.land - h : h;
+    const coast = lunarCoastPath(plan, serverNow, moonNow);
+    const orbiting = hx >= FLIGHT_H.loi;
+    if (!m.home) this.dashed(g, dpr, place, parkingRing(plan, 96).map(W), hx < FLIGHT_H.tli ? BRIGHT : FAINT);
+    this.dashed(g, dpr, place, coast.flown.map(W), FAINT);
+    this.dashed(g, dpr, place, coast.ahead.map(W), BRIGHT);
+    this.dashed(g, dpr, place, lunarOrbitRing(plan, moonNow, 64).map(W), orbiting ? BRIGHT : FAINT);
+    if (inside) return null;
+    const at = W(here);
+    const lp = this.place(at);
+    const tint = m.home ? '#cfe6ff' : '#ffe2a8';
+    if (!lp) {
+      // out of sight: an arrow on the screen's edge, pointing the way to it (it clicks like the lander: its card, and
+      // a double-click to follow it)
+      const e = this.edge(at);
+      if (!e) return null;
+      const ex2 = e.x * dpr,
+        ey2 = e.y * dpr;
+      g.fillStyle = tint;
+      g.beginPath();
+      g.moveTo(ex2 + Math.cos(e.angle) * 9 * dpr, ey2 + Math.sin(e.angle) * 9 * dpr);
+      g.lineTo(ex2 + Math.cos(e.angle + 2.5) * 7 * dpr, ey2 + Math.sin(e.angle + 2.5) * 7 * dpr);
+      g.lineTo(ex2 + Math.cos(e.angle - 2.5) * 7 * dpr, ey2 + Math.sin(e.angle - 2.5) * 7 * dpr);
+      g.fill();
+      return { x: e.x, y: e.y, r: 12, at };
+    }
+    // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
+    const following = this.focus.kind === 'flight' && this.focus.key === key;
+    const k = following ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt((1.5 * EARTH_KM) / this.dist)))) : 2;
+    // (home: what is left of the stack, the command and service module, not the whole rocket)
+    const sheet = m.home ? this.homewardSheet : this.rocketSheet;
+    this.drawRocket(g, dpr, at, W(fl.next(0.02)), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
+    return { x: lp.x, y: lp.y, r: 6 * k, at };
   }
 
   /**
@@ -1459,7 +1498,7 @@ export class GlobeView {
     const shown = this.nameSides;
     this.nameSides = new Map();
     const clearSince = new Map<string, number>();
-    const followed = this.focus.kind === 'lander' ? this.focus.key : null;
+    const followed = this.focus.kind === 'flight' ? this.focus.key : null;
     const rank = (a: NameAsk): number => (a.key === this.hoverOrbiter ? 0 : a.key === followed ? 1 : shown.has(a.key) ? 2 : 3);
     const asks = [...this.nameAsks].sort((a, b) => rank(a) - rank(b) || (a.dist ?? Infinity) - (b.dist ?? Infinity));
     const taken: Box[] = [...this.bodyNames];
@@ -1620,101 +1659,94 @@ export class GlobeView {
   }
 
   /**
-   * The probes, satellites and crews in Earth orbit (missions.ts, orbits.ts): on their way up, the spaceport's rocket
-   * as the landers (its engine lit in the burns) on its dashed path from the city's spaceport into its orbit; once
-   * there, the payload (THERE_LOOK) circling at its real period, named beside it with its city's colour; crew on
-   * their way down, the capsule in the fire of re-entry and then under its parachutes, down to the sea. Only while
-   * the Earth is near enough to tell them from it.
+   * A probe, satellite or crew in Earth orbit (missions.ts, orbits.ts), or the Mars probe climbing to its parking
+   * orbit: on its way up, the spaceport's rocket as the landers' (its engine lit in the burns) on its dashed path from
+   * the city's spaceport into its orbit; once there, the payload (THERE_LOOK) circling at its real period, named while
+   * the mouse is on it; crew on their way down, the capsule in the fire of re-entry and then under its parachutes,
+   * down to the sea.
    */
-  private drawOrbiters(g: CanvasRenderingContext2D, dpr: number): void {
-    this.orbiterHits = [];
-    const ms = this.host.missions?.();
+  private drawOrbiter(g: CanvasRenderingContext2D, dpr: number, f: FlightInfo, serverNow: number, offset: number): Hit | null {
     const earth = this.sys.get('earth');
-    if (!ms || !earth) return;
-    const flights = ms.flights ?? [];
-    const serverNow = Date.now() + ms.offset;
-    // (what is in orbit, like the rest of space: seen through an observatory, not before)
-    if (this.host.spaceLocked?.(false)) return;
-    const toEarth = len(sub(earth.pos, this.cam.pos));
-    if ((EARTH_KM * this.cam.f) / toEarth < 25) return; // (the Earth a few px across: they'd sit on it)
-    const P = this.earthPole();
+    if (!earth) return null;
+    const stage = flightStage(f, serverNow);
+    if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) return null;
+    if (stage !== 'there') this.invalidate(); // (moving fast: every frame)
     const W = (p: readonly number[]): number[] => add(earth.pos, p);
     const place = (p: readonly number[]) => this.place(p);
-    g.save();
-    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
-    g.textBaseline = 'middle';
-    for (const f of flights) {
-      const def = MISSIONS[f.kind];
-      // (the Mars probe while it climbs to its parking orbit; on from there, drawMarsProbes)
-      if (!def.earthOrbit && !(f.kind === 'mars' && serverNow < marsCruiseStart(f))) continue;
-      const stage = flightStage(f, serverNow);
-      if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) continue;
-      if (stage !== 'there') this.invalidate(); // (moving fast: every frame)
-      const plan = this.orbitPlanOf(f, ms.offset, P);
-      const key = `orbit:${f.id}`;
-      const label = `${f.cityName}’s ${missionLower(f.kind)}`;
-      if (stage === 'home') {
-        const down = descentOf(f, plan);
-        if (down && f.endAt !== null)
-          this.drawDescent(g, dpr, key, earth.pos, down.from, down.to, (serverNow - f.leaveAt!) / (f.endAt - f.leaveAt!), `${f.cityName} · home`, f.color);
-        continue;
-      }
-      const st = orbitAt(f, plan, serverNow);
-      const at = W(st.pos);
-      if (stage === 'up') {
-        // the way up: flown fainter, ahead brighter, and the orbit it is going to
-        const times = this.climbTimes(f);
-        const before = times.filter((t) => t < serverNow),
-          after = times.filter((t) => t > serverNow);
-        const pts = (ts: number[]): number[][] => ts.map((t) => W(orbitAt(f, plan, t).pos));
-        this.dashed(g, dpr, place, orbitRing(f, plan, 96).map(W), 'rgba(255,200,120,0.16)');
-        this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
-        this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
-        const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
-        if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8', key)) continue;
-        const lp = this.place(at)!;
-        this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
-        continue;
-      }
-      // there: round and round
-      const lp = this.place(at);
-      if (!lp) continue;
-      const x = lp.x * dpr,
-        y = lp.y * dpr;
-      const ahead = W(orbitAt(f, plan, serverNow + 20_000).pos);
-      const look = THERE_LOOK;
-      let off = 6 * dpr;
-      if (look === 'rocket') {
-        this.drawRocket(g, dpr, at, ahead, false, 2, '#ffe2a8', key);
-        off = LANDER_CELL * 0.42 * 2 * dpr;
-      } else if (look === 'payload') {
-        const px = Math.round(2 * dpr);
-        const pic = f.kind === 'probe' ? PROBE : f.kind === 'crewed' ? SPACECRAFT : SATELLITE;
-        if (pic !== SATELLITE || !this.drawSatellite(g, at, ahead, earth.pos, x, y, px))
-          drawPixels(g, pic, x, y, px, f.kind === 'crewed' ? this.screenAngle(at, ahead) : 0);
-        off = 9 * px;
-        this.solid(x, y, x, y, 7 * px, key);
-      } else {
-        g.fillStyle = 'rgba(3,4,10,0.8)';
-        g.beginPath();
-        g.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = f.color;
-        g.beginPath();
-        g.arc(x, y, 2.2 * dpr, 0, Math.PI * 2);
-        g.fill();
-      }
-      // its name (and city colour) only while the mouse is on it: the sky stays quiet
-      this.orbiterHits.push({ key, x: lp.x, y: lp.y });
-      if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color, { dist: lp.dist });
+    const plan = this.orbitPlanOf(f, offset, this.earthPole());
+    const key = f.id;
+    const label = `${f.cityName}’s ${missionLower(f.kind)}`;
+    if (stage === 'home') {
+      const down = descentOf(f, plan);
+      if (!down || f.endAt === null) return null;
+      return this.drawDescent(g, dpr, key, earth.pos, down.from, down.to, (serverNow - f.leaveAt!) / (f.endAt - f.leaveAt!), `${f.cityName} · home`, f.color);
     }
-    // the capsules floating at sea, close up
-    for (const s of ms.splashdowns ?? []) {
+    const st = orbitAt(f, plan, serverNow);
+    const at = W(st.pos);
+    if (stage === 'up') {
+      // the way up: flown fainter, ahead brighter, and the orbit it is going to
+      const times = this.climbTimes(f);
+      const before = times.filter((t) => t < serverNow),
+        after = times.filter((t) => t > serverNow);
+      const pts = (ts: number[]): number[][] => ts.map((t) => W(orbitAt(f, plan, t).pos));
+      this.dashed(g, dpr, place, orbitRing(f, plan, 96).map(W), 'rgba(255,200,120,0.16)');
+      this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
+      this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
+      const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
+      if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8', key)) return null;
+      const lp = this.place(at)!;
+      this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
+      return { x: lp.x, y: lp.y, r: 12, at };
+    }
+    // there: round and round
+    const lp = this.place(at);
+    if (!lp) return null;
+    const x = lp.x * dpr,
+      y = lp.y * dpr;
+    const ahead = W(orbitAt(f, plan, serverNow + 20_000).pos);
+    const look = THERE_LOOK;
+    let off = 6 * dpr;
+    if (look === 'rocket') {
+      this.drawRocket(g, dpr, at, ahead, false, 2, '#ffe2a8', key);
+      off = LANDER_CELL * 0.42 * 2 * dpr;
+    } else if (look === 'payload') {
+      const px = Math.round(2 * dpr);
+      const pic = f.kind === 'probe' ? PROBE : f.kind === 'crewed' ? SPACECRAFT : SATELLITE;
+      if (pic !== SATELLITE || !this.drawSatellite(g, at, ahead, earth.pos, x, y, px))
+        drawPixels(g, pic, x, y, px, f.kind === 'crewed' ? this.screenAngle(at, ahead) : 0);
+      off = 9 * px;
+      this.solid(x, y, x, y, 7 * px, key);
+    } else {
+      g.fillStyle = 'rgba(3,4,10,0.8)';
+      g.beginPath();
+      g.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = f.color;
+      g.beginPath();
+      g.arc(x, y, 2.2 * dpr, 0, Math.PI * 2);
+      g.fill();
+    }
+    // its name (and city colour) only while the mouse is on it: the sky stays quiet
+    this.orbiterHits.push({ key, x: lp.x, y: lp.y });
+    if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color, { dist: lp.dist });
+    return { x: lp.x, y: lp.y, r: 8, at };
+  }
+
+  /** The capsules floating at sea, close up (the Earth at `earthPos`, `toEarth` km from the camera). */
+  private drawSplashdowns(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    earthPos: readonly number[],
+    toEarth: number,
+    list: readonly SplashInfo[],
+    serverNow: number,
+  ): void {
+    for (const s of list) {
       if (!floating(s, serverNow) || (EARTH_KM * this.cam.f) / toEarth < 300) continue;
       const { w, h } = this.earthSize();
       const ll = tileToLonLat(s.x + 0.5, s.y + 0.5, w, h);
       const n = applyFrame(this.frameOf('earth', sunNow()), unitOf(ll), true);
-      const p = add(earth.pos, n, EARTH_KM);
+      const p = add(earthPos, n, EARTH_KM);
       // (round the back of the Earth: hidden)
       if (dot(n, sub(this.cam.pos, p)) <= 0) continue;
       const lp = this.place(p, false);
@@ -1724,61 +1756,51 @@ export class GlobeView {
         dist: lp.dist,
       });
     }
-    g.restore();
   }
 
   /**
-   * The Mars probes (marsflight.ts) once they have climbed to their parking orbit: on the cruise, the probe on its
-   * dashed arc from the Earth to where Mars will be at arrival, flown fainter, ahead brighter; once there, the probe
-   * going round Mars, while Mars is near enough to tell it from the planet. Named while the mouse is on it, as what is
-   * in Earth orbit.
+   * The Mars probe once it has climbed to its parking orbit (marsflight.ts): on the cruise, the probe on its dashed arc
+   * from the Earth to where Mars will be at arrival, flown fainter, ahead brighter; once there, the probe going round
+   * Mars, while Mars is near enough to tell it from the planet (or it is followed). Named while the mouse is on it, as
+   * what is in Earth orbit.
    */
-  private drawMarsProbes(g: CanvasRenderingContext2D, dpr: number): void {
-    const ms = this.host.missions?.();
+  private drawMarsProbe(g: CanvasRenderingContext2D, dpr: number, f: FlightInfo, serverNow: number, offset: number): Hit | null {
     const earth = this.sys.get('earth'),
       mars = this.sys.get('mars');
-    // (seen through an observatory, as the rest of space)
-    if (!ms || !earth || !mars || this.host.spaceLocked?.(false)) return;
-    const offset = ms.offset,
-      serverNow = Date.now() + offset;
+    if (!earth || !mars) return null;
+    const stage = flightStage(f, serverNow);
+    if (stage !== 'up' && stage !== 'there') return null;
     const clock = (t: number): number => sunAt(t - offset);
     // (from a planet close up, most of the path is far off the screen: kept, for the canvas to cut, so that it runs
     // on to the edge)
     const { w, h } = this.host.cssSize();
     const place = (p: readonly number[]) => this.place(p, true, 20 * Math.max(w, h));
     const px = Math.round(2 * dpr);
-    g.save();
-    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
-    g.textBaseline = 'middle';
-    for (const f of ms.flights ?? []) {
-      if (f.kind !== 'mars') continue;
-      const stage = flightStage(f, serverNow);
-      if ((stage !== 'up' && stage !== 'there') || serverNow < marsCruiseStart(f)) continue;
-      const tr = this.marsTransferOf(f, offset);
-      const key = `orbit:${f.id}`;
-      let at: number[];
-      if (stage === 'up') {
-        const cruise = marsCruiseView(tr, serverNow, earth.pos, clock);
-        at = cruise.at;
-        this.dashed(g, dpr, place, cruise.flown, 'rgba(255,200,120,0.22)');
-        this.dashed(g, dpr, place, cruise.ahead, 'rgba(255,200,120,0.65)');
-        // (drawn again as often as it moves on the screen)
-        const a = this.place(at, false, Infinity),
-          b = this.place(marsProbeAt(tr, serverNow + 1000, clock), false, Infinity);
-        if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.2) this.invalidate();
-      } else {
-        if ((mars.def.r * this.cam.f) / len(sub(mars.pos, this.cam.pos)) < 25) continue; // (it would sit on Mars)
-        at = add(mars.pos, marsOrbitAt(tr, serverNow));
-      }
-      const lp = this.place(at);
-      if (!lp) continue;
-      const x = lp.x * dpr,
-        y = lp.y * dpr;
-      drawPixels(g, PROBE, x, y, px);
-      this.orbiterHits.push({ key, x: lp.x, y: lp.y });
-      if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, 6 * px, `${f.cityName}’s ${missionLower(f.kind)}`, 'rgba(210,222,240,0.85)', f.color);
+    const tr = this.marsTransferOf(f, offset);
+    const key = f.id;
+    let at: number[];
+    if (stage === 'up') {
+      const cruise = marsCruiseView(tr, serverNow, earth.pos, clock);
+      at = cruise.at;
+      this.dashed(g, dpr, place, cruise.flown, 'rgba(255,200,120,0.22)');
+      this.dashed(g, dpr, place, cruise.ahead, 'rgba(255,200,120,0.65)');
+      // (drawn again as often as it moves on the screen)
+      const a = this.place(at, false, Infinity),
+        b = this.place(marsProbeAt(tr, serverNow + 1000, clock), false, Infinity);
+      if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.2) this.invalidate();
+    } else {
+      const followed = this.focus.kind === 'flight' && this.focus.key === key;
+      if (!followed && (mars.def.r * this.cam.f) / len(sub(mars.pos, this.cam.pos)) < 25) return null; // (it would sit on Mars)
+      at = add(mars.pos, marsOrbitAt(tr, serverNow));
     }
-    g.restore();
+    const lp = this.place(at);
+    if (!lp) return null;
+    const x = lp.x * dpr,
+      y = lp.y * dpr;
+    drawPixels(g, PROBE, x, y, px);
+    this.orbiterHits.push({ key, x: lp.x, y: lp.y });
+    if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, 6 * px, `${f.cityName}’s ${missionLower(f.kind)}`, 'rgba(210,222,240,0.85)', f.color);
+    return { x: lp.x, y: lp.y, r: 8, at };
   }
   /** Mars probe `f`'s way (marsflight.ts), worked out once. */
   private marsTransferOf(f: FlightInfo, offset: number): MarsTransfer {
@@ -1895,10 +1917,10 @@ export class GlobeView {
     from: readonly number[],
     to: readonly number[],
     s: number,
-    label: string,
+    label: string | null,
     colour?: string,
     burn = true,
-  ): void {
+  ): Hit | null {
     const W = (p: readonly number[]): number[] => add(earthPos, p);
     const place = (p: readonly number[]) => this.place(p);
     const st = entryAt(from, to, s);
@@ -1907,7 +1929,7 @@ export class GlobeView {
     this.dashed(g, dpr, place, [...path.filter((k) => k < s).map((k) => W(entryAt(from, to, k).pos)), at], 'rgba(150,200,255,0.22)');
     this.dashed(g, dpr, place, [at, ...path.filter((k) => k > s).map((k) => W(entryAt(from, to, k).pos))], 'rgba(150,200,255,0.7)');
     const lp = this.place(at);
-    if (!lp) return;
+    if (!lp) return null;
     const x = lp.x * dpr,
       y = lp.y * dpr,
       px = Math.round(2 * dpr);
@@ -1928,8 +1950,9 @@ export class GlobeView {
     const plume = st.fire > 0 && st.chutes === 0 ? (11 + 22 * st.fire) * px : 0;
     if (st.chutes >= 1) this.solid(x, y - 10 * px, x, y - 2 * px, 7 * px, key);
     else this.solid(x, y, x - Math.cos(heading) * plume, y + Math.sin(heading) * plume, 5 * px, key);
-    this.nameBeside(g, dpr, key, x, y, 12 * px, label, '#cfe6ff', colour, { dist: lp.dist });
+    if (label !== null) this.nameBeside(g, dpr, key, x, y, 12 * px, label, '#cfe6ff', colour, { dist: lp.dist });
     if (st.fire > 0 || st.burning) this.invalidate();
+    return { x: lp.x, y: lp.y, r: 10, at };
   }
 
   /** A dashed line through points (km from the sun), broken where `place` hides a point. */
@@ -1967,8 +1990,8 @@ export class GlobeView {
   /** the craft named last frame, and the side of each; those not named but clear, since when (performance.now) */
   private nameSides = new Map<string, NameSide>();
   private nameClearSince = new Map<string, number>();
-  /** The landers as drawn last (CSS px), to click; with where each is (km from the sun) for its card. */
-  private landerHits: { x: number; y: number; r: number; key: string; m: MissionInfo; at: number[] }[] = [];
+  /** The flights as drawn last (CSS px), to click; with where each is (km from the sun) for its card. */
+  private flightHits: (Hit & { key: string; f: FlightInfo })[] = [];
   /** every craft named, and what is in orbit round the Earth, where it was last drawn (CSS px), and the one the mouse
    *  is on (its name shows) */
   private orbiterHits: { key: string; x: number; y: number }[] = [];
@@ -2013,10 +2036,15 @@ export class GlobeView {
   /** the weather and communications satellites, every heading and side (satellite.png, art/prototype/space/satellite_sheet.py) */
   private readonly satelliteImg = Object.assign(new Image(), { src: versioned('/assets/satellite.png') });
 
-  /** The lander drawn near a screen point (CSS px), if any. */
-  private landerAt(x: number, y: number): string | null {
-    for (const l of this.landerHits) if (Math.hypot(x - l.x, y - l.y) <= l.r + 4) return l.key;
-    return null;
+  /** The flight drawn nearest a screen point (CSS px) that it is on, if any (its id). */
+  private flightAt(x: number, y: number): string | null {
+    let best: string | null = null,
+      d = Infinity;
+    for (const l of this.flightHits) {
+      const e = Math.hypot(x - l.x, y - l.y);
+      if (e <= l.r + 4 && e < d) [best, d] = [l.key, e];
+    }
+    return best;
   }
 
   /** The body drawn at a screen point (CSS px): the nearest whose disc (or dot, with a little to spare) it is on. */
@@ -2034,7 +2062,7 @@ export class GlobeView {
       const q = this.placed.find((x) => x.b.def.id === p.id);
       return q && Number.isFinite(q.x) ? { x: q.x, y: q.y, r: Math.min(q.r, 400) } : null;
     }
-    if (p?.kind === 'lander') return this.landerHits.find((l) => l.key === p.key) ?? null;
+    if (p?.kind === 'flight') return this.flightHits.find((l) => l.key === p.key) ?? null;
     if (p?.kind === 'star' && this.stars) {
       const x = this.stars.sx[p.i];
       return Number.isNaN(x) ? null : { x, y: this.stars.sy[p.i], r: this.stars.r[p.i] };
@@ -2091,7 +2119,7 @@ export class GlobeView {
     this.host.discovered?.(nameIn(id));
   }
 
-  /** Pick a star, body or lander (or nothing) and show its card. */
+  /** Pick a star, body or flight (or nothing) and show its card. */
   private select(p: SkyPick | null): void {
     this.picked = p;
     this.fillCard();
@@ -2099,7 +2127,7 @@ export class GlobeView {
     this.invalidate();
   }
 
-  /** What the card says about the picked star (from the catalogue, stars-info.json), body or lander. */
+  /** What the card says about the picked star (from the catalogue, stars-info.json), body or flight. */
   private fillCard(): void {
     const p = this.picked,
       card = this.card;
@@ -2119,28 +2147,63 @@ export class GlobeView {
       Object.assign(swatch.style, { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: colour, marginRight: '6px' });
       d.prepend(swatch);
     };
-    if (p.kind === 'lander') {
-      const l = this.landerHits.find((x) => x.key === p.key);
+    if (p.kind === 'flight') {
+      const l = this.flightHits.find((x) => x.key === p.key);
       if (!l) return;
-      const m = l.m,
-        serverNow = Date.now() + (this.host.missions?.()?.offset ?? 0),
-        f = missionFlight(m, serverNow);
-      const end = m.cx === null && !m.home ? arrivesAt(m) : m.landAt; // (one with no plot yet: to the Moon)
-      const pct = Math.max(0, Math.min(100, ((serverNow - m.launchAt) / Math.max(1, end - m.launchAt)) * 100));
+      const m = l.f,
+        serverNow = Date.now() + (this.host.flights?.()?.offset ?? 0);
       const km = (n: number): string => `${Math.round(n).toLocaleString('en-US')} km`;
-      title(`${m.cityName}’s lander${m.n > 1 ? ` ${m.n}` : ''}${m.home ? ', flying home' : ''}`, m.home ? '#cfe6ff' : '#ffe2a8');
-      line(`${PHASE_NAMES[f.phase]} · ${pct < 10 ? pct.toFixed(1) : Math.floor(pct)}% of the way`);
-      line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
-      const earth = this.sys.get('earth')?.pos,
-        moon = this.sys.get('moon')?.pos;
-      if (earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} up from the Earth`);
-      if (moon) line(`${km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))} to the Moon`);
       const when = (t: number): string =>
         new Date(t - serverNow + Date.now()).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      const share = (from: number, to: number): string => {
+        const pct = Math.max(0, Math.min(100, ((serverNow - from) / Math.max(1, to - from)) * 100));
+        return `${pct < 10 ? pct.toFixed(1) : Math.floor(pct)}% of the way`;
+      };
+      const earth = this.sys.get('earth')?.pos,
+        moon = this.sys.get('moon')?.pos,
+        mars = this.sys.get('mars')?.pos;
+      const following = this.focus.kind === 'flight' && this.focus.key === p.key;
+      if (m.kind !== 'lander') {
+        // the probe, a satellite, crew in orbit, the Mars probe
+        const stage = flightStage(m, serverNow),
+          toMars = m.kind === 'mars' && serverNow >= marsCruiseStart(m);
+        title(`${m.cityName}’s ${missionLower(m.kind)}`, m.color);
+        line(
+          stage === 'up'
+            ? `${toMars ? 'On its way to Mars' : 'On its way up'} · ${share(m.launchAt, m.arriveAt)}`
+            : stage === 'home'
+              ? 'Coming home through the air'
+              : m.kind === 'mars'
+                ? 'At work round Mars'
+                : m.kind === 'probe'
+                  ? 'In orbit, beeping'
+                  : MISSIONS[m.kind].satellite
+                    ? 'At work in orbit'
+                    : 'In orbit',
+        );
+        if (m.kind === 'mars' && mars && (toMars || stage === 'there')) {
+          if (stage === 'up' && earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} from the Earth`);
+          line(`${km(Math.max(0, len(sub(l.at, mars)) - BODY.mars.r))} ${stage === 'there' ? 'above' : 'to'} Mars`);
+        } else if (earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} up from the Earth`);
+        if (m.crew) line(`${m.crew} crew aboard`);
+        if (stage === 'up') line(`${m.kind === 'mars' ? 'at Mars' : 'in orbit'} in ${fmtDuration(m.arriveAt - serverNow)}`);
+        else if (stage === 'there' && m.leaveAt !== null) line(`${m.kind === 'probe' ? 're-enters' : 'heads home'} in ${fmtDuration(m.leaveAt - serverNow)}`);
+        else if (stage === 'home' && m.endAt !== null) line(`splashdown in ${fmtDuration(m.endAt - serverNow)}`);
+        line(`${stage === 'there' && m.leaveAt === null ? `at work since ${when(m.arriveAt)} · ` : ''}mayor ${m.mayor}`, true);
+        if (!following) line('double-click to follow it', true);
+        return;
+      }
+      const f = missionFlight(m, serverNow);
+      const end = m.cx === null && !m.home ? arrivesAt(m) : m.arriveAt; // (one with no plot yet: to the Moon)
+      title(`${m.cityName}’s lander${(m.n ?? 1) > 1 ? ` ${m.n}` : ''}${m.home ? ', flying home' : ''}`, m.home ? '#cfe6ff' : '#ffe2a8');
+      line(`${PHASE_NAMES[f.phase]} · ${share(m.launchAt, end)}`);
+      line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
+      if (earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} up from the Earth`);
+      if (moon) line(`${km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))} to the Moon`);
       if (m.home) {
         line(m.crew ? `${m.crew} crew aboard` : 'no one aboard');
-        line(`splashdown in ${fmtDuration(m.landAt - serverNow)}`);
-        line(`at sea ${when(m.landAt)} · mayor ${m.mayor}`, true);
+        line(`splashdown in ${fmtDuration(m.arriveAt - serverNow)}`);
+        line(`at sea ${when(m.arriveAt)} · mayor ${m.mayor}`, true);
       } else if (awaitingSite(m, serverNow)) {
         line('orbiting until its mayor picks a plot');
         line(`mayor ${m.mayor}`, true);
@@ -2148,10 +2211,10 @@ export class GlobeView {
         line(`at the Moon in ${fmtDuration(arrivesAt(m) - serverNow)}`);
         line(`arrives ${when(arrivesAt(m))} · mayor ${m.mayor}`, true);
       } else {
-        line(`touchdown in ${fmtDuration(m.landAt - serverNow)}`);
-        line(`lands ${when(m.landAt)} · mayor ${m.mayor}`, true);
+        line(`touchdown in ${fmtDuration(m.arriveAt - serverNow)}`);
+        line(`lands ${when(m.arriveAt)} · mayor ${m.mayor}`, true);
       }
-      if (!(this.focus.kind === 'lander' && this.focus.key === p.key)) line('double-click to follow it', true);
+      if (!following) line('double-click to follow it', true);
       return;
     }
     if (p.kind === 'body') {
@@ -2438,7 +2501,7 @@ export class GlobeView {
       }
       return;
     }
-    if (this.focus.kind === 'lander') {
+    if (this.focus.kind === 'flight') {
       // zoomed in as far as it goes, and further: inside it
       if (f > 1 && base <= LANDER_NEAREST_KM * 1.001 && !this.fly) {
         this.distTo = null;
@@ -2511,8 +2574,8 @@ export class GlobeView {
         this.invalidate();
         return;
       }
-      if (this.focus.kind === 'lander') {
-        // following a lander: the view swings round it
+      if (this.focus.kind === 'flight') {
+        // following a flight: the view swings round it
         this.yaw -= dx / (side * 0.3);
         this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + dy / (side * 0.3)));
         this.invalidate();
@@ -2545,7 +2608,7 @@ export class GlobeView {
       },
       { passive: false },
     );
-    // a click (or tap) on a body, a lander or a star shows what it is, a click anywhere else puts that away; the pointer
+    // a click (or tap) on a body, a flight or a star shows what it is, a click anywhere else puts that away; the pointer
     // shows what can be clicked.
     // (This world itself, big on the screen, is the ground: clicks on it put the card away.)
     let downAt: { x: number; y: number } | null = null,
@@ -2563,7 +2626,7 @@ export class GlobeView {
       if (!pointers.size && this.cockpit.onPanel(e.clientX, e.clientY)) c.style.cursor = this.cockpit.hit(e.clientX, e.clientY) ? 'pointer' : 'default';
       else if (!pointers.size)
         c.style.cursor =
-          this.landerAt(e.clientX, e.clientY) || bodyPick(e.clientX, e.clientY, false) || this.starAt(e.clientX, e.clientY, false) >= 0 ? 'pointer' : 'grab';
+          this.flightAt(e.clientX, e.clientY) || bodyPick(e.clientX, e.clientY, false) || this.starAt(e.clientX, e.clientY, false) >= 0 ? 'pointer' : 'grab';
     });
     c.addEventListener('click', (e) => {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
@@ -2573,25 +2636,25 @@ export class GlobeView {
         if (b) this.pressCockpit(b);
         return;
       }
-      const lander = this.landerAt(e.clientX, e.clientY);
-      if (lander) return this.select({ kind: 'lander', key: lander });
+      const craft = this.flightAt(e.clientX, e.clientY);
+      if (craft) return this.select({ kind: 'flight', key: craft });
       const body = bodyPick(e.clientX, e.clientY, touch);
       if (body) return this.select({ kind: 'body', id: body });
       const star = this.bodyAt(e.clientX, e.clientY, false) ? -1 : this.starAt(e.clientX, e.clientY, touch);
       this.select(star >= 0 ? { kind: 'star', i: star } : null);
     });
     c.addEventListener('dblclick', (e) => {
-      // a lander: the camera follows it (the one followed: from inside; another seen from inside: out, to follow it)
-      const lander = this.landerAt(e.clientX, e.clientY);
+      // a flight: the camera follows it (a lander followed: from inside; another seen from inside: out, to follow it)
+      const craft = this.flightAt(e.clientX, e.clientY);
       if (this.inCockpit) {
-        if (!lander || (this.focus.kind === 'lander' && this.focus.key === lander)) return; // (else only the panel's buttons)
+        if (!craft || (this.focus.kind === 'flight' && this.focus.key === craft)) return; // (else only the panel's buttons)
         this.inCockpit = false;
         this.cockpit.hide();
       }
-      if (lander && this.focus.kind === 'lander' && this.focus.key === lander && !this.fly) return this.enterCockpit();
-      if (lander) {
-        this.setFocus({ kind: 'lander', key: lander });
-        this.select({ kind: 'lander', key: lander });
+      if (craft && this.focus.kind === 'flight' && this.focus.key === craft && !this.fly) return this.enterCockpit();
+      if (craft) {
+        this.setFocus({ kind: 'flight', key: craft });
+        this.select({ kind: 'flight', key: craft });
         return;
       }
       // a body: fly there (this world, the camera round it: a double-click on its ground opens the flat map there)
@@ -2608,8 +2671,8 @@ export class GlobeView {
         if (t && !this.host.flatLocked?.()) this.host.showFlat(t.tx, t.ty, Math.max(this.flatZoom() * 4, 0.06));
         return;
       }
-      // following a lander: a double-click on nothing lets go (back round this world)
-      if (!body && this.focus.kind === 'lander') this.setFocus({ kind: 'body', id: PAGE_WORLD });
+      // following a flight: a double-click on nothing lets go (back round this world)
+      if (!body && this.focus.kind === 'flight') this.setFocus({ kind: 'body', id: PAGE_WORLD });
     });
   }
 }

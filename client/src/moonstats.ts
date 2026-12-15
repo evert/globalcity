@@ -75,8 +75,9 @@ export class MoonStats {
     const all = this.state.moonBases;
     const landed = all.filter((b) => b.cx !== null);
     const coming = all.length - landed.length;
-    const out = this.state.missions.filter((m) => !m.home),
-      home = this.state.missions.filter((m) => m.home);
+    const landers = this.state.flights.filter((f) => f.kind === 'lander');
+    const out = landers.filter((m) => !m.home),
+      home = landers.filter((m) => m.home);
     const crewOut = out.reduce((t, m) => t + m.crew, 0),
       crewHome = home.reduce((t, m) => t + m.crew, 0);
     const crew = sum(landed, (b) => b.crew);
@@ -216,7 +217,7 @@ export class MoonStats {
         level: 'bad',
       };
     if (b.cx === null) {
-      const m = this.state.missions.find((x) => !x.home && x.ownerId === b.ownerId && x.cx === null);
+      const m = this.state.flights.find((x) => x.kind === 'lander' && !x.home && x.ownerId === b.ownerId && x.cx === null);
       return m && awaitingSite(m, now)
         ? { text: 'In lunar orbit', title: title('Its first lander is orbiting the Moon, waiting for its mayor to pick a plot'), level: 'idle' }
         : { text: 'On the way', title: title('Its first lander is on its way to the Moon'), level: 'idle' };

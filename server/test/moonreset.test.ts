@@ -26,6 +26,7 @@ import { Players, type PlayerRecord } from '../src/players.ts';
 import { Places } from '../src/places.ts';
 import { Persist } from '../src/persist.ts';
 import { MoonBases } from '../src/moonbases.ts';
+import { SpaceFlights } from '../src/spaceflights.ts';
 import { MOON_RESET_FILE, OLD_BASES_FILE, OLD_LAUNCH_COST, moonReset, resetNews } from '../src/moonreset.ts';
 import type { Notify } from '../src/notify.ts';
 
@@ -105,8 +106,9 @@ function boot(save: string, notify: Pick<Notify, 'sendNotice'>) {
   const earth = open(save);
   const moon = open(path.join(save, 'moon'));
   const record = moonReset({ saveDir: save, earth, moon, notify });
-  const bases = new MoonBases(path.join(save, 'moonbases.json'), earth, moon);
-  return { earth, moon, record, bases };
+  const flights = new SpaceFlights(path.join(save, 'flights.json'));
+  const bases = new MoonBases(path.join(save, 'moonbases.json'), earth, moon, Math.random, flights);
+  return { earth, moon, record, bases, flights };
 }
 
 describe('the Moon reset', () => {
@@ -118,7 +120,8 @@ describe('the Moon reset', () => {
       bo = one.earth.players.players.get(boId)!;
 
     // the bases, their modules and the lander on its way are gone; the Moon's plots are bare ground again
-    expect(one.bases.list()).toEqual({ bases: [], missions: [] });
+    expect(one.bases.list()).toEqual({ bases: [] });
+    expect(one.flights.list(), 'no lander left in flight').toEqual([]);
     expect(one.bases.baseOf(adaId)).toBeUndefined();
     expect(modulesOn(one.moon.world)).toEqual([]);
     expect(one.moon.world.get(2 * CHUNK + 16, CHUNK + 16) & LOMASK, 'where the lander stood').toBe(DIRT);
@@ -160,7 +163,7 @@ describe('the Moon reset', () => {
     expect(ada2.funds, 'the refund was saved, and not paid again').toBe(ada.funds);
     expect(two.earth.players.players.get(boId)!.funds).toBe(bo.funds);
     expect(ada2.inbox).toHaveLength(1);
-    expect(two.bases.list()).toEqual({ bases: [], missions: [] });
+    expect(two.bases.list()).toEqual({ bases: [] });
     expect(modulesOn(two.moon.world)).toEqual([]);
     await new Promise((r) => setTimeout(r, 20));
     expect(notify2.sendNotice).not.toHaveBeenCalled();

@@ -101,7 +101,7 @@ describe('a Moon base', () => {
     const b = (await mine(m)).base as MyMoonBase;
     expect(b).toMatchObject({ cx: null, cy: null, launches: 1, life: null });
     expect(b.inFlight[0]).toMatchObject({ crew: 4 });
-    expect(b.inFlight[0].landAt).toBeGreaterThan(Date.now());
+    expect(b.inFlight[0].arriveAt).toBeGreaterThan(Date.now());
     expect((await mine(m)).cantLaunch, 'not till the first has landed').toMatch(/first lander has to land/);
     expect(m.welcome!.claims).toEqual([]);
   });
@@ -310,8 +310,8 @@ describe('a Moon base', () => {
     const b = (await mine(m)).base!;
     expect(b.life).toMatchObject({ landers: 1, padsFree: 1, crew: 4 });
     expect(b.homeward).toMatchObject([{ home: true, crew: 0, n: 2 }]);
-    const pub = await waitFor(() => [...m.log].reverse().find((x) => x.t === 'moonBases' && x.missions.some((y) => y.home)), 'in the public list');
-    expect(pub.t === 'moonBases' && pub.missions.find((y) => y.home)?.landAt).toBeGreaterThan(Date.now());
+    const pub = await waitFor(() => [...m.log].reverse().find((x) => x.t === 'moonBases' && x.flights.some((y) => y.home)), 'in the public list');
+    expect(pub.t === 'moonBases' && pub.flights.find((y) => y.home)?.arriveAt).toBeGreaterThan(Date.now());
     await until(async () => (await mine(m)).base!.homeward.length === 0, 'splashdown');
   });
 

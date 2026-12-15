@@ -53,7 +53,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       renderer.setDisasters(msg.list);
       break;
     case 'moonBases':
-      state.setMoonBases(msg.bases, msg.missions, msg.flights ?? [], msg.now, msg.splashdowns ?? []);
+      state.setMoonBases(msg.bases, msg.flights ?? [], msg.now, msg.splashdowns ?? []);
       break;
     case 'myMoonBase':
       state.setMyMoonBase(msg.base, msg.cantLaunch, msg.space ?? null, msg.now);

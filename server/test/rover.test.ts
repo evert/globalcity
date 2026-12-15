@@ -30,6 +30,7 @@ import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
+import { tickFlights } from './support/flights.ts';
 
 const CX = 3,
   CY = 1;
@@ -75,6 +76,7 @@ function setup(stock: Manifest, t: number, rand: () => number = Math.random, ext
   const players = { players: new Map([[p.id, p]]), science: 1e15, dirty: false } as unknown as Players;
   const mb = new MoonBases(file, { world, players }, { world: new World(512, 256), players: { ownerOf: () => null } as unknown as Players }, rand);
   mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
+  tickFlights(mb);
   const toasts: string[] = [];
   const big: string[] = [];
   let changed = 0,

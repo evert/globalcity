@@ -226,10 +226,11 @@ export const FIND_MARS_FIRST = 'First find Mars in the sky with your observatory
 /** "+120,000 science for the world's research", for a mission's news. */
 export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')} science for the world's research`;
 
-/** The missions launches.ts flies (the Moon base landers are moonbases.ts's). */
-export type FlightKind = Exclude<MissionKind, 'lander'>;
-export const FLIGHT_KINDS = MISSION_KINDS.filter((k): k is FlightKind => k !== 'lander');
-export const isFlightKind = (v: unknown): v is FlightKind => isMissionKind(v) && v !== 'lander';
+/** The missions launches.ts flies (the Moon base landers are moonbases.ts's); all of them fly through the one store
+ *  of flights (server spaceflights.ts). */
+export type LaunchKind = Exclude<MissionKind, 'lander'>;
+export const LAUNCH_KINDS = MISSION_KINDS.filter((k): k is LaunchKind => k !== 'lander');
+export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) && v !== 'lander';
 /** The satellites (each stays in place once there): the Mars probe is one too. */
 export type SatelliteKind = 'weather' | 'comms' | 'mars';
 export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
@@ -263,26 +264,49 @@ export function lossChance(kind: MissionKind, days: number): number {
   return 1 - keep;
 }
 
-/** A flight launches.ts flies, as everyone sees it (the space view; its city's Launch panel). Times are ms epoch,
- *  each step already scaled to the server's pace. */
+/**
+ * A flight, as everyone sees it (ServerMsg 'moonBases': the space view, its city's panels): every mission in one
+ * shape, the Moon base landers (both ways) and the others alike, from the one store of flights (server
+ * spaceflights.ts). Times are ms epoch, each step already scaled to the server's pace.
+ *
+ * The probe, the satellites and crew: `arriveAt` in orbit (or at Mars), `leaveAt` the end of its stay (re-entry, or
+ * the burn for home), `endAt` splashdown. A Moon base lander (`kind` 'lander'): `arriveAt` touchdown on the Moon,
+ * or flying home (`home`) splashdown at sea, its way lunar.ts's (missionFlight); `leaveAt` and `endAt` null.
+ */
 export interface FlightInfo {
   id: string;
-  kind: FlightKind;
-  ownerId: string;
+  kind: MissionKind;
+  /** its city's mayor; null: a lander flying home from a base whose city is gone */
+  ownerId: string | null;
   cityName: string;
+  mayor: string;
   color: string;
   launchAt: number;
-  /** in orbit, or at Mars */
+  /** where it is going: in orbit, at Mars, down on the Moon (a lander), down at sea (a lander flying home) */
   arriveAt: number;
-  /** its stay over: it re-enters (the probe) or leaves for home (crew); null: it stays (a satellite) */
+  /** its stay over: it re-enters (the probe) or leaves for home (crew); null: it stays (a satellite), or a lander */
   leaveAt: number | null;
-  /** splashdown (crew), or leaveAt */
+  /** splashdown (crew), or leaveAt; null as leaveAt */
   endAt: number | null;
+  /** crew aboard */
+  crew: number;
   /** its city's spaceport (tile), and for crew where they splash down (splash.ts); absent when not known */
   pad?: { x: number; y: number };
   splash?: { x: number; y: number };
   /** the communications satellite's place in the geostationary ring (longitude, degrees; geoSlot), picked at launch */
   slot?: number;
+  // ---- a Moon base lander's ----
+  /** flying home from its base, to splash down at sea at arriveAt (lunar.ts flightHomeAt) */
+  home?: boolean;
+  /** its base's launch number, 1 for the first */
+  n?: number;
+  /** flying home: helium 3 aboard, kg (absent: none) */
+  he3?: number;
+  /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
+  bare?: boolean;
+  /** its base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
+  cx?: number | null;
+  cy?: number | null;
 }
 
 /** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 11,000 km,
@@ -300,7 +324,8 @@ export function geoSlot(lon: number, taken: readonly number[]): number {
   return wrap(lon); // (the ring full: over its city after all)
 }
 
-/** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit), on the way home, or over. */
+/** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit), on the way
+ *  home, or over. (A Moon base lander's way is lunar.ts's: missionFlight.) */
 export type FlightStage = 'up' | 'there' | 'home' | 'over';
 export function flightStage(f: FlightInfo, now: number): FlightStage {
   if (now < f.arriveAt) return 'up';

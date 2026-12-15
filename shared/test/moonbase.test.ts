@@ -35,8 +35,8 @@ import {
 const H = 3_600_000;
 // a flight at the real pace (its plan: flightplan.ts), and where it is at flight hour h
 const LAUNCH = Date.UTC(2026, 6, 20);
-const out = lunarPlan({ launchAt: LAUNCH, landAt: LAUNCH + FLIGHT_MS, home: false }, { pole: [0, 1, 0], pad: [1, 0, 0], clock: (t) => t });
-const home = lunarPlan({ launchAt: LAUNCH, landAt: LAUNCH + HOME_MS, home: true }, { pole: [0, 1, 0], splash: [0, 0, 1], clock: (t) => t });
+const out = lunarPlan({ launchAt: LAUNCH, arriveAt: LAUNCH + FLIGHT_MS, home: false }, { pole: [0, 1, 0], pad: [1, 0, 0], clock: (t) => t });
+const home = lunarPlan({ launchAt: LAUNCH, arriveAt: LAUNCH + HOME_MS, home: true }, { pole: [0, 1, 0], splash: [0, 0, 1], clock: (t) => t });
 const moonAt = (plan: typeof out, h: number): number[] => moonFromEarthKm(lunarTime(plan, h));
 const at = (plan: typeof out, h: number): number[] => lunarAt(plan, h, moonAt(plan, h));
 const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -74,29 +74,38 @@ describe('the kit', () => {
   it('the core base fits one lander, and leaves out the control centre (disabled till it does something)', () => {
     const core = Object.fromEntries(CORE_MODULES.map((m) => [m, 1]));
     expect(CORE_MODULES).not.toContain('control');
-    expect(checkManifest(core, 1, false)).toBeNull();
+    expect(checkManifest(core, 1)).toBeNull();
     expect(manifestTonnes(core)).toBeLessThanOrEqual(PAYLOAD_PER_LAUNCH);
   });
 });
 
 describe('packing a lander', () => {
   it('takes up to 30 t of packable modules and supplies, never a control centre', () => {
-    expect(checkManifest({ habitat: 1, solar: 4 }, 0, false)).toBeNull();
-    expect(checkManifest({ habitat: 1, food: 1, water: 1, oxygen: 1, charge: 3 }, 4, false)).toBeNull();
-    expect(checkManifest({ habitat: 1, water: 2 }, 4, false), '100 kg of water a lander').toMatch(/at most 100 kg of water/);
-    expect(checkManifest({ food: 2 }, 4, false)).toMatch(/at most 100 kg of food/);
-    expect(checkManifest({}, 0, false)).toMatch(/Pack something/);
-    expect(checkManifest({}, 4, false), 'just the crew').toBeNull();
-    expect(checkManifest({}, 5, false)).toMatch(/seats 4/);
-    expect(checkManifest({ control: 1 }, 0, false), 'disabled till it does something').toMatch(/control can't be packed/);
-    expect(checkManifest({ habitat: 2, dish: 2 }, 0, true), 'most modules: as many as fit').toBeNull();
-    expect(checkManifest({ solar: 21 }, 0, false)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
-    expect(checkManifest({ charge: 31 }, 0, false)).toMatch(/this is 31 t/);
-    expect(checkManifest({ lander: 1 }, 0, false)).toMatch(/can't be packed/);
-    expect(checkManifest({ rocket: 1 }, 0, false)).toMatch(/can't be packed/);
-    expect(checkManifest({ solar: 1.5 }, 0, false)).toMatch(/Bad count/);
-    expect(checkManifest({ solar: -1 }, 0, false)).toMatch(/Bad count/);
-    expect(checkManifest(null, 0, false)).toMatch(/Pack something/);
+    expect(checkManifest({ habitat: 1, solar: 4 }, 0)).toBeNull();
+    expect(checkManifest({ habitat: 1, food: 1, water: 1, oxygen: 1, charge: 3 }, 4)).toBeNull();
+    expect(checkManifest({ habitat: 1, water: 2 }, 4), '100 kg of water a lander').toMatch(/at most 100 kg of water/);
+    expect(checkManifest({ food: 2 }, 4)).toMatch(/at most 100 kg of food/);
+    expect(checkManifest({}, 0)).toMatch(/Pack something/);
+    expect(checkManifest({}, 4), 'just the crew').toBeNull();
+    expect(checkManifest({}, 5)).toMatch(/seats 4/);
+    expect(checkManifest({ control: 1 }, 0), 'disabled till it does something').toMatch(/control can't be packed/);
+    expect(
+      checkManifest({ habitat: 2, solar: 2 }, 0, () => true),
+      'most modules: as many as fit',
+    ).toBeNull();
+    expect(checkManifest({ dish: 2 }, 0), 'one radio dish a base').toMatch(/only gets one radio dish/);
+    expect(checkManifest({ dish: 1 }, 0)).toBeNull();
+    expect(
+      checkManifest({ dish: 1 }, 0, (id) => id === 'dish'),
+      'one there or on its way',
+    ).toMatch(/only gets one radio dish/);
+    expect(checkManifest({ solar: 21 }, 0)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
+    expect(checkManifest({ charge: 31 }, 0)).toMatch(/this is 31 t/);
+    expect(checkManifest({ lander: 1 }, 0)).toMatch(/can't be packed/);
+    expect(checkManifest({ rocket: 1 }, 0)).toMatch(/can't be packed/);
+    expect(checkManifest({ solar: 1.5 }, 0)).toMatch(/Bad count/);
+    expect(checkManifest({ solar: -1 }, 0)).toMatch(/Bad count/);
+    expect(checkManifest(null, 0)).toMatch(/Pack something/);
   });
 
   it('adds and takes away', () => {
@@ -130,7 +139,7 @@ describe('the flight', () => {
   });
 
   it('a sped-up flight is the same flight, faster', () => {
-    const m = { launchAt: 1000, landAt: 1000 + FLIGHT_MS / 1000 };
+    const m = { launchAt: 1000, arriveAt: 1000 + FLIGHT_MS / 1000 };
     expect(missionFlight(m, 1000 + FLIGHT_MS / 2000)).toEqual(flightAt(FLIGHT_MS / 2));
   });
 

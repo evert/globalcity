@@ -11,6 +11,7 @@ import { config } from '../src/config.ts';
 import type { Launches } from '../src/launches.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
 import type { World } from '../src/world.ts';
+import { tickFlights } from './support/flights.ts';
 
 const T0 = Date.UTC(2027, 0, 10);
 
@@ -44,6 +45,7 @@ function setup(science: number, he3AtBase: number) {
   const moonWorld = { buildings: { list: () => pads, resized: () => [] }, get: () => 0, W: 1024, H: 512, CX: 16, CY: 8 } as unknown as World;
   const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
   mb.launches = { hasDone: () => true } as unknown as Launches;
+  tickFlights(mb);
   const toasts: string[] = [];
   mb.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void (t.playerId === p.id && toasts.push(t.msg)), science: () => {} };
   return { mb, p, toasts };

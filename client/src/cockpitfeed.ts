@@ -16,7 +16,7 @@ import {
   missionTimeAt,
   type BodyId,
   type LegId,
-  type MissionInfo,
+  type FlightInfo,
   type MissionKind,
 } from '@globalcity/shared';
 import type { ScopePicture } from './cockpit.ts';
@@ -38,8 +38,8 @@ export const stagesOf = (legs: readonly LegId[]): string[] => legs.flatMap((l) =
 /** The countdowns' names per stage (a burn's start, an arrival), in the same order; '' for none. */
 const eventsOf = (legs: readonly LegId[]): string[] => legs.flatMap((l) => [LEG_STAGES[l].event ?? '', LEG_STAGES[l].arrive ?? '']);
 
-/** A mission's kind (a Moon base lander unless said). */
-export const missionKind = (m: MissionInfo): MissionKind => m.kind ?? 'lander';
+/** A flight's mission. */
+export const missionKind = (m: FlightInfo): MissionKind => m.kind;
 
 /** The worlds that matter to a mission: a range row and a view button each (the destination first). */
 export function bodiesOf(kind: MissionKind): BodyId[] {
@@ -78,7 +78,7 @@ const LUNAR_STARTS = [
  * `here` and `moonC` where it and the Moon are in the flight's plane (km, lunar.ts), `path` the way out.
  */
 export function lunarFeed(
-  m: MissionInfo,
+  m: FlightInfo,
   serverNow: number,
   h: number,
   kmS: number,
@@ -139,7 +139,7 @@ export function lunarFeed(
     };
   }
   return {
-    title: `${m.cityName} · ${def.name}${m.n > 1 && kind === 'lander' ? ` ${m.n}` : ''}`,
+    title: `${m.cityName} · ${def.name}${(m.n ?? 1) > 1 && kind === 'lander' ? ` ${m.n}` : ''}`,
     stages,
     stage,
     burning: engineBurning(h),

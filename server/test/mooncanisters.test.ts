@@ -27,6 +27,7 @@ import { config } from '../src/config.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
+import { tickFlights } from './support/flights.ts';
 
 const CX = 3,
   CY = 1,
@@ -70,6 +71,7 @@ function setup(stock: Manifest, stocks: Partial<LifeStocks>, cargo: Manifest | n
   const players = { players: new Map([[p.id, p]]), science: 0, dirty: false } as unknown as Players;
   const mb = new MoonBases(file, { world: earth, players }, { world, players: {} as Players });
   mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
+  tickFlights(mb);
   const toasts: string[] = [];
   mb.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => toasts.push(t.msg), science: () => {} };
   const build = (tool: ToolId | Parameters<typeof moduleTool>[0], at: [number, number], now = DAY_T) =>

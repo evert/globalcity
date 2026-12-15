@@ -349,21 +349,21 @@ recycler gets back most, about 1.8 kg of food. First proposals for the game:
 
 The existing modules, with what they do now. Power and output are first proposals, to tune.
 
-| Module          | Footprint | Tonnes | Staff |         Power | What it does                                                              |
-| --------------- | --------- | -----: | ----: | ------------: | ------------------------------------------------------------------------- |
-| Lander          | 2×2       |      — |     — |             0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
-| Habitat         | 3×3       |     10 |     0 |          5 kW | Houses up to 10 crew. Heating at night is most of its load                |
-| Control centre  | 3×3       |      8 |     0 |             0 | **Disabled Dec 14** till it does something: can't be packed (below)       |
-| Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city     |
-| Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
-| Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
-| Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
-| Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick  |
-| Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Base holds 25 kg |
-| Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
-| Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice            |
-| Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
-| Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                               |
+| Module          | Footprint | Tonnes | Staff |         Power | What it does                                                                              |
+| --------------- | --------- | -----: | ----: | ------------: | ----------------------------------------------------------------------------------------- |
+| Lander          | 2×2       |      — |     — |             0 | Lifeboat: 4 seats. On a pad, or bare (the first)                                          |
+| Habitat         | 3×3       |     10 |     0 |          5 kW | Houses up to 10 crew. Heating at night is most of its load                                |
+| Control centre  | 3×3       |      8 |     0 |             0 | **Disabled Dec 14** till it does something: can't be packed (below)                       |
+| Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city                     |
+| Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                                |
+| Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice                  |
+| Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh                 |
+| Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick                  |
+| Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Base holds 25 kg                 |
+| Radio dish      | 3×3       |      5 |     0 |          1 kW | **Dec 14.** Tracking station: flights to and from the base take 10% less time. One a base |
+| Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice                            |
+| Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                                          |
+| Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                                               |
 
 A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a
 little more, with the rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
@@ -373,6 +373,15 @@ Moon base milestone) is a habitat, a research lab, a hydroponics bay and a solar
 the milestone keeps it. One placed before stays on the map, idle ("Not in use yet"): no worker (its worker is freed
 on load), no power. One still waiting at a base or on a lander on its way is dropped on load, and one taken up is
 gone. Its code and art stay, to come back when it gets a job.
+
+**The radio dish is a tracking station (Dec 14).** While a base's dish runs (on, with power: off at night unless
+switched to run then), a lander launched to that base, or flying home from it, takes 10% less time
+(`TRACKED_TRIP`): better tracking allows a tighter, more efficient transfer. The share is fixed when the lander
+launches, kept on its flight (`trip`, spaceflights.ts), so a dish that stops mid-flight changes no arrival time, and
+re-timing landers on a restart with another MISSION_SPEED keeps it. A base gets one dish (`unique`): packed once,
+none packed while one is placed, landed or on its way, and placed once. Its blurb says what it does; its dialog says
+whether it's tracking now, and that a flight's time is set at liftoff; the Launch panel's flight time says when the
+shorter time applies. Tests: server/test/dish.test.ts.
 
 Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
 mine by day and shut them down at dusk.
@@ -626,6 +635,10 @@ bases in today's format (every base saved since has `launches`), or none, change
 - `shared/src/lunarlife.ts` (new): the rates and the pure step function (stocks at a time, next event), with tests.
 - `server/src/moonbases.ts`: crew, stocks, switches and staffing on `BaseRec`; pads reserved by missions; the event
   timer; evacuation, emergency, rescue, loss; abandoned cities' crews come home; the reset.
+- `server/src/spaceflights.ts` (Dec 14): the landers in flight, out to a base and home from it, are kept with every
+  other mission's flight in one store (`flights.json`), which brings each touchdown and splashdown to moonbases.ts in
+  its time. Saves from before it kept them on the base (`missions`, `homeward`): they are taken into the store as the
+  bases load. In the space view a lander shows to everyone, with no name beside it; a click shows its card.
 - `client/src/moonui.ts`: the base panel (stocks, forecast, switches, staff), packing crew and cargo, stranded bases,
   hops.
 - Web push: a service worker subscription and a server sender (new), for the warnings.

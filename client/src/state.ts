@@ -14,10 +14,9 @@ import {
 import { Emitter } from './emitter.ts';
 import {
   awaitingSite,
-  isFlightKind,
+  isMissionKind,
   type ScienceInfo,
   type MoonBaseInfo,
-  type MissionInfo,
   type MyMoonBase,
   type SpaceProgram,
   type FlightInfo,
@@ -157,15 +156,14 @@ export class AppState extends Emitter<StateEvents> {
       this.emit('connection', v);
     }
   }
-  /** every Moon base and the landers on their way (lunar.ts), with the server's clock offset (server - local, ms) */
+  /** every Moon base, with the server's clock offset (server - local, ms) */
   moonBases: MoonBaseInfo[] = [];
-  missions: MissionInfo[] = [];
   /** my city's own base (null: none yet; undefined: not heard), and why I can't launch now (null: I can) */
   myMoonBase: MyMoonBase | null | undefined = undefined;
   cantLaunch: string | null = null;
   /** my city's missions: done, and why each can't launch now (null till heard) */
   space: SpaceProgram | null = null;
-  /** every flight under way and every satellite at work (missions.ts) */
+  /** every flight under way, the Moon base landers' too, and every satellite at work (missions.ts) */
   flights: FlightInfo[] = [];
   /** capsules floating at sea after their splashdown (splash.ts) */
   splashdowns: SplashInfo[] = [];
@@ -188,11 +186,10 @@ export class AppState extends Emitter<StateEvents> {
     const m = this.myMoonBase?.inFlight[0];
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
-  setMoonBases(bases: MoonBaseInfo[], missions: MissionInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = []): void {
+  setMoonBases(bases: MoonBaseInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = []): void {
     this.moonBases = bases;
-    // (only the kinds this client knows: a server older than it may still list a Moon landing, a mission gone Dec 14)
-    this.missions = missions.filter((m) => m.kind === undefined || m.kind === 'lander');
-    this.flights = flights.filter((f) => isFlightKind(f.kind));
+    // (only the kinds this client knows)
+    this.flights = flights.filter((f) => isMissionKind(f.kind));
     this.splashdowns = splashdowns;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
