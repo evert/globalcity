@@ -6,8 +6,8 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_control      3x3  control centre: a low block with dishes to Earth and a mast
   moon_lab          3x3  research lab: two modules and a tunnel, a sample bay, a robot arm
   moon_hydroponics  4x2  hydroponics bay: a long glass tunnel, green inside
-  moon_icemine      3x3  ice mine: a pit, a digger, a conveyor, the plant and its water and oxygen tanks
-  moon_he3mine      3x3  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln that heats the dust, gas tanks
+  moon_icemine      5x5  ice mine: a benched pit, an excavator, a hopper and conveyor, the plant, tailings, water tanks
+  moon_he3mine      5x5  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln, a separator, gas spheres
   moon_tank         2x2  storage tank: a white pressure vessel lying on two saddles, a relief valve and a hose reel
   moon_dish         3x3  radio dish
   moon_garage       3x2  rover garage: a hangar vault, its rover's charging post (rover.py draws the rover)
@@ -179,84 +179,215 @@ def hydroponics():
     return im, [{**{p: (255, 236, 250, 255) for p in ridge}, (door[0], door[1] + 1): WARM_}]
 
 
+def pit(im, cx, cy, rx, ry, levels, step=4, drop=3, seed='pit'):
+    """An open pit dug in benches, seen in the oblique view: each bench is the one above shrunk by `step` and sunk
+    `drop` px (down-left, as heights go up-right), so its north and east walls show. Returns each level's
+    (cx, cy, rx, ry) on screen, the floor last."""
+    tones = [(KEY_SHADE, KEY_DEEP), (KEY_DEEP, DARK), (DARK, BLACK), (DARK, BLACK), (BLACK, BLACK)]
+    def inside(x, y, c, r):
+        return (abs(x - c[0]) / r[0]) ** 2.6 + (abs(y - c[1]) / r[1]) ** 2.6 <= 1
+    out = []
+    # the spoil berm round the rim, two px wide: lit to the south-west (it faces the sun), dark to the north-east
+    for y in range(round(cy - ry) - 3, round(cy + ry) + 4):
+        for x in range(round(cx - rx) - 3, round(cx + rx) + 4):
+            if inside(x, y, (cx, cy), (rx, ry)) or not inside(x, y, (cx, cy), (rx + 2.5, ry + 2.5)): continue
+            lit = (x - cx) / rx - (y - cy) / ry < 0
+            if rnd(x, y, seed + 'b') % 4: px(im, x, y, (LIGHT if rnd(x, y, seed) % 3 else MID) if lit else (MID if rnd(x, y, seed) % 3 else DARK))
+    for k in range(levels):
+        r = (rx - k * step, ry - k * step * ry / rx)
+        floor, wall = tones[min(k, len(tones) - 1)]
+        # the wall: the bench's outline swept down from the level above, then its floor on top
+        for t in range(k * drop - (drop if k else 0), k * drop + 1):
+            c = (cx - t, cy + t)
+            for y in range(round(c[1] - r[1]) - 1, round(c[1] + r[1]) + 2):
+                for x in range(round(c[0] - r[0]) - 1, round(c[0] + r[0]) + 2):
+                    if inside(x, y, c, r): px(im, x, y, wall if t < k * drop else floor)
+        c = (cx - k * drop, cy + k * drop)
+        # the bench's lip: lit on the far (north and east) edge, where the wall drops away below it
+        for y in range(round(c[1] - r[1]) - 1, round(c[1] + r[1]) + 2):
+            for x in range(round(c[0] - r[0]) - 1, round(c[0] + r[0]) + 2):
+                if inside(x, y, c, r) and not inside(x + 1, y - 1, c, r) and k and rnd(x, y, seed) % 3:
+                    px(im, x, y, MID if k < 2 else DARK)
+                elif inside(x, y, c, r) and rnd(x, y, seed + 'g') % 11 == 0:
+                    px(im, x, y, wall)
+        out.append((c[0], c[1], r[0], r[1]))
+    return out
+
+
+def conveyor(im, pts, h=3, legs=5):
+    """A belt raised h px on legs, along ground points pts: grey with dark rollers, its shadow east."""
+    path = []
+    for (a, b), (c, d) in zip(pts, pts[1:]):
+        n = max(abs(c - a), abs(d - b))
+        path += [(a + (c - a) * k / n, b + (d - b) * k / n) for k in range(n)]
+    path.append(pts[-1])
+    for i, (x, y) in enumerate(path):
+        x, y = round(x), round(y)
+        deep(im, x + 2, y + 1)
+    for i, (x, y) in enumerate(path):
+        x, y = round(x), round(y)
+        if i % legs == 0:
+            line(im, [(x, y), (x + h, y - h)], DARK)
+    for i, (x, y) in enumerate(path):
+        x, y = round(x) + h, round(y) - h
+        px(im, x, y, LIGHT if i % 3 else DARK)
+        px(im, x + 1, y, MID)
+        px(im, x, y + 1, DARK)
+
+
+def hopper(im, x, y, w, h, legs=5, c=(LIGHT, MID, DARK)):
+    """A hopper on legs: a funnel (wide at the top) whose foot stands at ground (x, y). Returns its mouth."""
+    for k in range(0, legs + 1, 1):
+        px(im, x + k, y - k, DARK); px(im, x + w - 1 + k, y - k, DARK)
+    _civ.shade_rect(im, x + 2, y, x + w + 2, y + 1)
+    top = y - legs - h
+    for v in range(h + 1):
+        half = (w - 1) / 2 * (0.45 + 0.55 * (h - v) / h)
+        mid = x + legs + (w - 1) / 2 + v * 0.0
+        yy = top + v
+        x0, x1 = round(mid - half - (h - v) * 0 ), round(mid + half)
+        for xx in range(x0, x1 + 1):
+            t = (xx - x0) / max(1, x1 - x0)
+            px(im, xx + (h - v) // 2, yy, c[0] if t < 0.4 else c[1] if t < 0.8 else c[2])
+    mouth = (round(x + legs + (w - 1) / 2) + h // 2, top)
+    line(im, [(mouth[0] - w // 2 + 1, top), (mouth[0] + w // 2 - 1, top)], BLACK)
+    return mouth
+
+
+def heap(im, cx, cy, r, h, seed='heap'):
+    """A heap of tipped regolith: a low cone whose top leans up-right, lit to the west, rubbly, its shadow east."""
+    _civ.shade_poly(im, [(cx - r + 3, cy + 2), (cx + h + 3, cy - h + 2), (cx + r + 3, cy + 2), (cx + 2, cy + r * 0.6 + 2)])
+    for k in range(h + 1):
+        rr = r * (1 - k / (h + 1))
+        ry = rr * 0.6
+        ox, oy = cx + k, cy - k
+        for y in range(round(oy - ry), round(oy + ry) + 1):
+            for x in range(round(ox - rr), round(ox + rr) + 1):
+                if ((x - ox) / (rr + .5)) ** 2 + ((y - oy) / (ry + .5)) ** 2 > 1: continue
+                t = (x - ox) / (rr + .5) + (y - oy) / (ry + .5) * 0.3
+                c = LIGHT if t < -0.35 else MID if t < 0.45 else DARK
+                if rnd(x, y, seed) % 7 == 0: c = {LIGHT: MID, MID: DARK, DARK: MID}[c]
+                px(im, x, y, c)
+
+
 def icemine():
-    im = canvas(3, 3)
-    # the pit, terraced, at the north-east; ice glints at the bottom
-    for r, c in [(15, KEY_SHADE), (12, KEY_DEEP), (9, DARK), (6, BLACK)]:
-        for y in range(12 - r, 12 + r + 1):
-            for x in range(31 - r - 3, 31 + r + 4):
-                if ((x - 31) / (r + 3)) ** 2 + ((y - 12) / r) ** 2 <= 1: px(im, x, y, c)
-    for (x, y) in [(29, 11), (32, 13), (34, 10), (30, 14)]: px(im, x, y, WATER)
-    for (x, y) in [(31, 12), (33, 12)]: px(im, x, y, WHITE)
-    # the digger on the pit's rim: an orange cab on tracks with its boom and bucket into the pit
-    block(im, 22, 20, 6, 4, 3, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
-    rect(im, 18, 26, 25, 27, DARK)
-    line(im, [(26, 21), (31, 16)], YELLOW); line(im, [(31, 16), (33, 18)], YELLOW)
-    rect(im, 32, 18, 34, 19, DARK)
-    # the conveyor from the pit to the plant, south-west
-    for k in range(0, 15):
-        x, y = 26 - k, 30 + k // 2
-        px(im, x, y, MID); px(im, x, y - 1, DARK if k % 2 else LIGHT)
-    # the processing plant: a block with a hopper, and its two tanks (water white-and-blue, oxygen white)
-    X, Y, W, D, H = 8, 32, 12, 8, 6
-    block(im, X, Y, W, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 2))
-    rect(im, X + 8, Y + 1, X + 10, Y + 3, BLACK)
-    wins = [south_px(X, Y, W, D, H, 1, u, 2) for u in (3, 6, 9)]
+    im = canvas(5, 5)
+    # the pit, dug in benches at the north-east, ice in the frozen floor
+    levels = pit(im, 55, 20, 23, 17, 5, step=4, drop=2, seed='ice')
+    fx, fy, frx, fry = levels[-1]
+    for (dx, dy) in [(-3, 0), (0, 2), (2, -1), (-1, -2), (4, 1), (-5, 2), (1, 3)]:
+        px(im, round(fx) + dx, round(fy) + dy, WATER if (dx + dy) % 2 else WHITE)
+    for (dx, dy) in [(-2, 1), (3, 0), (0, -1)]: px(im, round(fx) + dx, round(fy) + dy, LIGHT)
+    # the haul ramp: a lighter track down the west benches
+    for k in range(0, 16):
+        x, y = 34 + k, 30 - k // 3
+        px(im, x, y, MID if k % 3 else LIGHT)
+    # the excavator on the second bench: an orange cab on dark tracks, its boom and bucket down to the floor
+    ex, ey = 42, 20
+    rect(im, ex - 3, ey + 4, ex + 4, ey + 5, BLACK)
+    line(im, [(ex - 3, ey + 4), (ex + 4, ey + 4)], DARK)
+    block(im, ex, ey - 1, 6, 4, 3, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
+    px(im, ex + 1, ey, BLACK); px(im, ex + 2, ey, BLACK)                              # its window
+    line(im, [(ex + 5, ey - 1), (ex + 11, ey - 6)], YELLOW)                           # the boom, up
+    line(im, [(ex + 11, ey - 6), (ex + 13, ey + 2)], YELLOW)                          # the stick, down into the cut
+    rect(im, ex + 12, ey + 2, ex + 14, ey + 3, DARK); px(im, ex + 12, ey + 2, MID)    # the bucket
+    # a feed hopper on the pit's south-west rim, the conveyor from it to the plant's hopper
+    conveyor(im, [(38, 40), (30, 48)], h=4, legs=4)
+    m1 = hopper(im, 36, 42, 6, 4, legs=3)
+    # the processing plant: a long block that bakes the ice out of the regolith, a hopper on its roof, a vent stack
+    X, Y, W, D, H = 12, 48, 22, 11, 9
+    block(im, X, Y, W, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(3, 3))
+    for u in range(W):
+        px(im, *south_px(X, Y, W, D, H, 1, u, 1), BLUE)
+    wins = [south_px(X, Y, W, D, H, 1, u, 4) for u in range(3, W - 2, 3)]
     for p in wins: px(im, *p, BLACK)
-    o1 = cylinder(im, 30, 42, 3, 6, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, BLUE, BLUE), shadow=3)
-    o2 = cylinder(im, 39, 42, 3, 6, top=WHITE, rim=LIGHT, shadow=3)
-    line(im, [(22, 40), (27, 40)], LIGHT); line(im, [(33, 40), (36, 40)], LIGHT)
-    person(im, 4, 44)
-    return im, [{p: WIN for p in wins}]
+    door = south_px(X, Y, W, D, H, 1, 4, 6)
+    rect(im, door[0] - 1, door[1], door[0], door[1] + 2, BLACK)
+    # roof: the kiln's intake hopper, a vent stack, radiator fins
+    rect(im, X + 14, Y + 2, X + 19, Y + 6, LIGHT); rect(im, X + 15, Y + 3, X + 18, Y + 5, BLACK)
+    line(im, [(X + 14, Y + 2), (X + 19, Y + 2)], WHITE)
+    for k in range(4):
+        line(im, [(X + 2 + k * 2, Y + 2), (X + 2 + k * 2 + 4, Y - 2)], WHITE if k % 2 == 0 else LIGHT)
+    # tailings: the dried regolith tipped out to the north-west, a grey heap, a truck's track to it
+    heap(im, 13, 28, 11, 7, 'tail')
+    bootprints(im, [(24, 30), (32, 32), (38, 36)], 'haul')
+    # the water tanks: two big white vessels with a blue band, the pipe from the plant
+    line(im, [(X + W, Y + D + 2), (50, Y + D + 2)], LIGHT)
+    line(im, [(X + W, Y + D + 3), (50, Y + D + 3)], DARK)
+    cylinder(im, 55, 70, 5, 7, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, BLUE, BLUE), shadow=4)
+    cylinder(im, 67, 66, 5, 7, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, BLUE, BLUE), shadow=4)
+    top = beacon_mast(im, 74, 76, 12, top=RED)
+    person(im, 8, 70); person(im, 44, 46)
+    bootprints(im, [(9, 73), (24, 73), (42, 72)], 'icef')
+    return im, [{p: WIN for p in wins} | {(door[0] - 1, door[1] + 1): WARM_}]
 
 
 def he3mine():
-    im = canvas(3, 3)
-    # the field: the top layer of regolith scraped off in long strips to the north-east (helium 3 sits in the dust),
-    # a darker band between low berms of what was pushed aside
-    for y in range(1, 21):
-        for x in range(21 - y // 2, 47 - y // 2):
-            if y % 4 == 0: px(im, x, y, LIGHT if rnd(x, y, 'berm') % 3 else MID)
-            elif y % 4 == 1: px(im, x, y, KEY_DEEP)
+    im = canvas(5, 5)
+    # the field: the top layer of regolith scraped off in long strips to the north (helium 3 sits in the dust), low
+    # berms of what was pushed aside between them, the freshest strip darkest
+    for y in range(2, 34):
+        for x in range(30 - y // 2, 80 - y // 2):
+            if x >= 80: continue
+            if y % 6 == 0: px(im, x, y, LIGHT if rnd(x, y, 'berm') % 3 else MID)
+            elif y % 6 == 1: px(im, x, y, KEY_DEEP)
+            elif y >= 26: px(im, x, y, KEY_DEEP if rnd(x, y, 'he3f') % 3 else DARK)
             elif rnd(x, y, 'he3f') % 3: px(im, x, y, KEY_SHADE)
-    # the digger: an orange body on tracks with a bucket wheel on its boom, biting into the strip ahead
-    rect(im, 26, 15, 34, 16, DARK)                                  # tracks
-    block(im, 30, 9, 6, 4, 4, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
-    line(im, [(35, 10), (40, 5)], YELLOW)                           # the boom, up to the wheel
-    W = (42, 4)
-    for a in range(0, 360, 20):
+    # the bucket-wheel digger: an orange body on tracks, its boom out to a big wheel biting into the strip ahead
+    dx, dy = 48, 26
+    rect(im, dx - 4, dy + 5, dx + 7, dy + 6, BLACK)
+    block(im, dx, dy - 1, 8, 5, 5, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
+    px(im, dx + 1, dy, BLACK); px(im, dx + 2, dy, BLACK)
+    line(im, [(dx + 7, dy - 1), (dx + 16, dy - 9)], YELLOW)
+    line(im, [(dx + 7, dy), (dx + 16, dy - 8)], ORANGE)
+    WH = (dx + 19, dy - 11)
+    for a in range(0, 360, 15):
         t = math.radians(a)
-        px(im, W[0] + round(3.4 * math.cos(t)), W[1] + round(3.4 * math.sin(t)), DARK if a % 40 else YELLOW)
-    px(im, *W, ORANGE)
+        px(im, WH[0] + round(5 * math.cos(t)), WH[1] + round(5 * math.sin(t)), DARK if a % 45 else YELLOW)
+    for a in range(0, 360, 45):
+        t = math.radians(a)
+        line(im, [WH, (WH[0] + round(4 * math.cos(t)), WH[1] + round(4 * math.sin(t)))], ORANGE)
+    px(im, *WH, YELLOW)
     # the conveyor from the digger down to the plant's hopper
-    for k in range(0, 12):
-        x, y = 26 - k, 18 + k
-        px(im, x, y, MID); px(im, x + 1, y, DARK if k % 2 else LIGHT)
-    # the plant: a hopper block, and the kiln, a long drum that heats the dust till the gas comes out (its middle glows)
-    X, Y, W_, D, H = 7, 27, 8, 7, 7
-    block(im, X, Y, W_, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(2, 2))
-    rect(im, X + 4, Y + 1, X + 6, Y + 3, BLACK)                     # the hopper's mouth
-    wins = [south_px(X, Y, W_, D, H, 1, u, 2) for u in (2, 5)]
+    conveyor(im, [(44, 34), (32, 44)], h=4, legs=4)
+    # the plant: a hopper block, the kiln (a long drum that heats the dust till the gas comes out: its middle glows),
+    # the gas separator (a tall column)
+    X, Y, W_, D, H = 10, 42, 12, 10, 12
+    block(im, X, Y, W_, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(3, 3))
+    rect(im, X + 4, Y + 2, X + 8, Y + 5, BLACK); line(im, [(X + 4, Y + 1), (X + 8, Y + 1)], WHITE)  # the hopper's mouth
+    for u in range(W_): px(im, *south_px(X, Y, W_, D, H, 1, u, 1), YELLOW)
+    wins = [south_px(X, Y, W_, D, H, 1, u, 5) for u in (3, 6, 9)]
     for p in wins: px(im, *p, BLACK)
     def hot(x, th, shade):
-        if not (20 <= x <= 25 and 0.4 < th < 2.7): return None
+        if not (31 <= x <= 41 and 0.5 < th < 2.6): return None
         return YELLOW if shade == WHITE else ORANGE if shade in (LIGHT, MID) else RED
-    vault(im, 15, 31, 34, 5, glass=hot, ribs=0)
-    for x in (18, 28):                                              # its tyres, where rollers turn it
+    vault(im, 22, 50, 60, 5, glass=hot, ribs=0)
+    for x in (25, 46):                                                 # its tyres, where rollers turn it
         for th10 in range(4, 28):
             th = math.pi * th10 / 32
-            h, gy = 5 * math.sin(th), 34 - 5 * math.cos(th)
+            h, gy = 5 * math.sin(th), 60 - 5 * math.cos(th)
             px(im, round(x + h), round(gy - h), DARK if th > 1.6 else MID)
-    # spent dust tipped out to the south-east, a grey heap
-    dome(im, 41, 42, 5, base=MID, lit=LIGHT, mid=MID, dark=DARK)
-    # the gas tanks: white bottles with a yellow band, helium 3 waiting for a lander home
-    cylinder(im, 22, 45, 2, 4, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, YELLOW, YELLOW), shadow=2)
-    cylinder(im, 28, 45, 2, 4, top=WHITE, rim=LIGHT, body=(WHITE, LIGHT, YELLOW, YELLOW), shadow=2)
-    line(im, [(21, 42), (20, 42)], LIGHT)
-    top = beacon_mast(im, X + 1, Y + 3, 6, top=RED)
-    person(im, 4, 45)
-    bootprints(im, [(5, 47), (14, 46), (20, 47)], 'he3')
-    glow = [(x + 3, 34 - 4) for x in (21, 23)]
+    # radiators: white panels standing on edge to the east, shedding the kiln's heat
+    for k in range(3):
+        x0, y0 = 58 + k * 6, 50 + k * 2
+        _civ.shade_poly(im, [(x0 + 1, y0 + 1), (x0 + 7, y0 + 1), (x0 + 13, y0 - 2), (x0 + 7, y0 - 2)])
+        panel(im, x0, y0, 6, 7, frame=LIGHT, cell=WHITE, grid=LIGHT)
+    cylinder(im, 54, 62, 3, 11, top=LIGHT, rim=WHITE, shadow=4)        # the separator column
+    for k in (3, 7): px(im, 54 - 2 + k, 62 - k, DARK)
+    # spent dust tipped out to the north-west, a grey heap
+    heap(im, 10, 28, 9, 6, 'spent')
+    # the gas store: three white spheres on legs, yellow-banded, helium 3 waiting for a lander home
+    spheres = [(46, 72), (56, 74), (66, 72)]
+    for (x, y) in spheres:
+        line(im, [(x - 3, y + 3), (x - 1, y + 1)], DARK); line(im, [(x + 3, y + 3), (x + 4, y + 2)], DARK)
+    for (x, y) in spheres:
+        dome(im, x + 1, y - 2, 4, base=LIGHT, lit=WHITE, mid=LIGHT, dark=MID)
+        for u in range(-3, 5): px(im, x + 1 + u, y - 1, YELLOW if u < 3 else ORANGE)
+    line(im, [(36, 66), (44, 70)], LIGHT)
+    top = beacon_mast(im, 74, 76, 10, top=RED)
+    person(im, 6, 70); person(im, 40, 38)
+    bootprints(im, [(7, 73), (22, 74), (40, 76)], 'he3')
+    glow = [(36 + 1, 60 - 8), (38 + 1, 60 - 8)]
     lit = {**{p: WIN for p in wins}, **{p: (255, 160, 60, 255) for p in glow}}
     return im, [{**lit, top: BEAC}, dict(lit)]
 
@@ -524,8 +655,8 @@ SPECS = [
     ('control', 3, 3, 'Control centre', 'A white block with a blue band, dishes on the roof turned to Earth, radiators and a beacon mast.', control),
     ('lab', 3, 3, 'Research lab', 'Two modules and a tunnel, a little telescope dome, glovebox hatches, a robot arm, sample cases.', lab),
     ('hydroponics', 4, 2, 'Hydroponics bay', 'A long glass tunnel with rows of green inside, its service module and water tank at the west end.', hydroponics),
-    ('icemine', 3, 3, 'Ice mine', 'A terraced pit with ice at the bottom, an orange digger, a conveyor, the plant and its water and oxygen tanks.', icemine),
-    ('he3mine', 3, 3, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a long kiln glowing in the middle, radiators, a heap of spent dust, yellow-banded gas tanks.', he3mine),
+    ('icemine', 5, 5, 'Ice mine', 'An open pit dug in benches with ice in its floor, an orange excavator, a feed hopper and conveyor to the plant that bakes the water out, a tailings heap, two blue-banded water tanks.', icemine),
+    ('he3mine', 5, 5, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres.', he3mine),
     ('tank', 2, 2, 'Storage tank', 'A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point.', tank),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),

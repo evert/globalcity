@@ -109,6 +109,7 @@ export class MoonStats {
     const parts: HTMLElement[] = [top];
     if (full) {
       const science = sum(all, (b) => b.science);
+      const rover = sum(all, (b) => b.survey?.science);
       // (helium 3 stays out of sight till the world's research knows how to mine it)
       const he3 = hasTech(MODULES.he3mine.tech!, this.state.science?.pool ?? 0) || sum(all, (b) => b.he3Mined) > 0;
       parts.push(
@@ -128,6 +129,10 @@ export class MoonStats {
             'science from the labs',
             `${n(Math.round(science))} science the bases’ research labs have added to the world’s research`,
           ),
+          // (the rovers' rock samples: rover.ts, once a base has one)
+          ...(rover > 0
+            ? [wsTile(fmtCompact(Math.round(rover)), 'rover science', `${n(Math.round(rover))} science from the rock samples the bases’ rovers found`)]
+            : []),
           ...(lost ? [wsTile(n(lost), lost === 1 ? 'person lost' : 'people lost', 'People lost on the Moon. Memorials stand at their bases')] : []),
         ),
       );

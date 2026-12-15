@@ -62,23 +62,23 @@ describe('habitats', () => {
 
   it('crew with no habitat live in the lander, and can’t work', () => {
     const { mb, p, build, life } = setup(4, 1, { icemine: 1, solar: 2, habitat: 1 }, DAY_T);
-    // the ice mine 2..4 x 2..4 with the arrays below it, touching
+    // the ice mine 2..6 x 2..6 with the arrays below it, touching
     expect(build('icemine', T(3, 3)).ok).toBe(true);
-    expect(build('solar', T(3, 6)).ok).toBe(true);
-    expect(build('solar', T(5, 6)).ok).toBe(true);
+    expect(build('solar', T(3, 8)).ok).toBe(true);
+    expect(build('solar', T(5, 8)).ok).toBe(true);
     const mine = life().modules.find((m) => m.id === 'icemine')!;
-    expect(mb.setSwitch(p, mine.x, mine.y, undefined, undefined, 2, undefined, DAY_T), 'work can be given ahead').toBeNull();
-    expect(life()).toMatchObject({ crew: 4, room: 0, housed: 0, inLander: 4, idle: 0, free: 2 });
-    expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'unstaffed', workers: 2, inLander: 2 });
-    // a habitat where the arrays reach it: they move in, and go to work
-    expect(build('habitat', T(6, 3)).ok).toBe(true);
-    expect(life()).toMatchObject({ room: 10, housed: 4, inLander: 0, idle: 2 });
-    expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'running', workers: 2 });
+    expect(mb.setSwitch(p, mine.x, mine.y, undefined, undefined, 3, undefined, DAY_T), 'work can be given ahead').toBeNull();
+    expect(life()).toMatchObject({ crew: 4, room: 0, housed: 0, inLander: 4, idle: 0, free: 1 });
+    expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'unstaffed', workers: 3, inLander: 3 });
+    // a habitat where the arrays reach it, beside the mine: they move in, and go to work
+    expect(build('habitat', T(8, 3)).ok).toBe(true);
+    expect(life()).toMatchObject({ room: 10, housed: 4, inLander: 0, idle: 1 });
+    expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'running', workers: 3 });
     expect(life().modules.find((m) => m.id === 'icemine')!.inLander).toBeUndefined();
     expect(life().modules.find((m) => m.id === 'habitat')!.crew).toBe(4);
-    // (the stocks' rates, kg an hour: the crew eats and drinks, the ice mine's 2 workers dig, nothing splits water)
+    // (the stocks' rates, kg an hour: the crew eats and drinks, the ice mine's 3 workers dig, nothing splits water)
     expect(life().rates.food).toBeCloseTo((-4 * 1.8) / 24, 9);
-    expect(life().rates.water).toBeCloseTo((2 * 100 - 4 * 0.5) / 24, 9);
+    expect(life().rates.water).toBeCloseTo((3 * 100 - 4 * 0.5) / 24, 9);
   });
 
   it('a habitat the crew lives in goes only if they fit in the other habitats with power, or the landers', () => {
@@ -134,7 +134,7 @@ describe('habitats', () => {
     expect(build('solar', T(3, 6)).ok).toBe(true);
     expect(build('icemine', T(6, 3)).ok).toBe(true);
     const mine = life().modules.find((m) => m.id === 'icemine')!;
-    expect(mb.setSwitch(p, mine.x, mine.y, undefined, true, 1, undefined, DAY_T)).toBeNull();
+    expect(mb.setSwitch(p, mine.x, mine.y, undefined, true, 3, undefined, DAY_T)).toBeNull();
     expect(life().toLander, 'the forecast: they move into the lander at sunset').toBe(nextSunChange(lat, lon, DAY_T).at);
     mb.tick(NIGHT_T);
     const night = mb.mine(p, NIGHT_T)!;

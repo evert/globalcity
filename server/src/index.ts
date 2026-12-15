@@ -123,6 +123,7 @@ let launches: Launches | null = null;
 function startMoonBases(): void {
   const moon = games.find((g) => g.id === 'moon');
   moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null);
+  moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
   const nets = (): Net[] => games.filter((g) => g.id === 'earth' || g.id === 'moon').map((g) => g.net);
   moonBases.hooks = {
     changed: () => nets().forEach((n) => n.moonBasesChanged()),

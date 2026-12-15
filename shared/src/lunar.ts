@@ -12,7 +12,7 @@
 // drawn in the space view, is flightplan.ts's.
 import type { MissionKind } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
-import type { IceFind, RoverInfo } from './rover.ts';
+import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
@@ -65,6 +65,11 @@ export interface ModuleDef {
   kw: number;
   /** the most crew that can work there (0: it runs without; 1: it needs one; more: each one adds output) */
   workers: number;
+  /** the fewest it runs with (moduleMinWorkers); absent: one, for a module that takes workers */
+  minWorkers?: number;
+  /** the footprint it had before it was resized: a save from then gives buildings no size of their own, so its
+   *  ones are this size (moonbases.ts grows them in place, or takes them back up) */
+  oldSize?: { w: number; h: number };
   /** whether it keeps running at night unless switched (a new module's night setting) */
   nightOn: boolean;
   /** the world's research it needs to be packed (science.ts TECHS id); absent: none */
@@ -79,6 +84,8 @@ export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v
  *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
 export const TANK_KG: Record<TankHolds, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
+/** The fewest workers a module of `id` runs with (0: it takes none). */
+export const moduleMinWorkers = (id: ModuleId): number => (MODULES[id].workers ? (MODULES[id].minWorkers ?? 1) : 0);
 /** A module's draw with `workers` at work there, kW. */
 export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
 export const MODULES: Record<ModuleId, ModuleDef> = {
@@ -110,30 +117,35 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     workers: 3,
     blurb: 'Grows food. Each worker feeds 4 crew',
   }),
+  // the mines: a dig and its plant, run by a shift of three or more (docs/moon-survival.md, The mines)
   icemine: mod({
     id: 'icemine',
     name: 'Ice mine',
-    w: 3,
-    h: 3,
-    tonnes: 7,
+    w: 5,
+    h: 5,
+    oldSize: { w: 3, h: 3 },
+    tonnes: 12,
     unique: false,
     packable: true,
     kw: 5,
-    workers: 3,
+    workers: 9,
+    minWorkers: 3,
     nightOn: false,
-    blurb: 'Digs ice out of the ground for water',
+    blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
   }),
   // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts)
   he3mine: mod({
     id: 'he3mine',
     name: 'Helium 3 mine',
-    w: 3,
-    h: 3,
+    w: 5,
+    h: 5,
+    oldSize: { w: 3, h: 3 },
     tonnes: 20,
     unique: false,
     packable: true,
     kw: 8,
-    workers: 3,
+    workers: 9,
+    minWorkers: 3,
     nightOn: false,
     tech: 'he3',
     blurb: 'Heats moon dust to free helium 3, fuel for fusion plants. Landers fly it home',
@@ -182,7 +194,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 1,
     workers: 1,
     nightOn: false,
-    blurb: 'Its rover drives out over the plot looking for ice. Needs a driver',
+    blurb: 'Its rover surveys the plot, first of all for ice. Needs a driver',
   }),
   pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
   solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),
@@ -191,10 +203,12 @@ export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 
 /** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
 export type SupplyId = 'water' | 'oxygen' | 'food' | 'charge';
-export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number }> = {
-  water: { id: 'water', name: 'Water', tonnes: 1 },
-  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 1 },
-  food: { id: 'food', name: 'Food', tonnes: 1 },
+/** Supplies by the packed unit (`tonnes` each), at most `max` units a lander: water, oxygen and food come 100 kg a
+ *  lander at most (Dec 14), so a base has to make its own soon; fuel cell charge by the tonne. */
+export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number; max?: number }> = {
+  water: { id: 'water', name: 'Water', tonnes: 0.1, max: 1 },
+  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 0.1, max: 1 },
+  food: { id: 'food', name: 'Food', tonnes: 0.1, max: 1 },
   // the fuel cell plant's reactants, made on the Earth: hydrogen and the oxygen to burn it (lunarlife.ts supplyKg)
   charge: { id: 'charge', name: 'Fuel cell charge', tonnes: 1 },
 };
@@ -247,6 +261,9 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
   for (const [k, v] of Object.entries(counts)) {
     if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return 'Bad count';
+    const sup = isSupplyId(k) ? SUPPLIES[k] : null;
+    if (sup?.max !== undefined && (v as number) > sup.max)
+      return `A lander carries at most ${Math.round(sup.max * sup.tonnes * 1000)} kg of ${sup.name.toLowerCase()}`;
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
   const man = m as Manifest;
@@ -564,6 +581,8 @@ export interface MoonBaseInfo {
   ice?: IceFind;
   /** its rover, while a rover garage stands there */
   rover?: RoverInfo;
+  /** what its rover found after the ice (rover.ts): samples, rich patches (marked on the map), its last finds */
+  survey?: SurveyInfo;
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
@@ -595,6 +614,8 @@ export interface MoonModuleInfo {
   mode?: FuelCellMode;
   /** a storage tank's contents (always given for one) */
   holds?: TankHolds;
+  /** a mine on a rich patch of what it digs (rover.ts Deposit): it digs RICH_BONUS more */
+  rich?: boolean;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {
