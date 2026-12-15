@@ -6,7 +6,7 @@
 // address follows (?world=..., pushed: Back goes back).
 import type { BodyId, ChunkFrame, ServerMsg, WorldId } from '@globalcity/shared';
 import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, BODY, CHUNK, FLIGHT_MS, HOME_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
-import type { MissionInfo } from '@globalcity/shared';
+import type { FlightInfo } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
@@ -35,7 +35,7 @@ import { Scenic } from './scenic.ts';
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
  *  their way home (in the burn out of the Moon's orbit, coasting, nearing the Earth). */
-const DEMO_LANDERS: MissionInfo[] =
+const DEMO_LANDERS: FlightInfo[] =
   import.meta.env.DEV && new URLSearchParams(location.search).has('demoLanders')
     ? [
         ['Cape Demo', 0.15],
@@ -49,15 +49,20 @@ const DEMO_LANDERS: MissionInfo[] =
       ].map(([name, h, home], i) => {
         const launchAt = Date.now() - (h as number) * 3_600_000;
         return {
+          id: `demo-${i}`,
+          kind: 'lander' as const,
           cityName: name as string,
           mayor: 'Demo',
+          color: '#ffffff',
           ownerId: `demo-${i}`,
           n: 1,
           crew: home ? 3 : 0,
           bare: false,
           home: !!home,
           launchAt,
-          landAt: launchAt + (home ? HOME_MS : FLIGHT_MS),
+          arriveAt: launchAt + (home ? HOME_MS : FLIGHT_MS),
+          leaveAt: null,
+          endAt: null,
           cx: 10,
           cy: 10,
         };
@@ -186,12 +191,11 @@ async function boot(): Promise<void> {
       spaceLocked,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       discovered: (name) => cur?.ui.toast(`🔭 You discovered ${name}!`, 'success'),
-      missions: () => {
-        const list = cur?.state.missions ?? [];
+      flights: () => {
+        const list = cur?.state.flights ?? [];
         return {
           list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list,
           offset: cur?.state.serverOffset ?? 0,
-          flights: cur?.state.flights ?? [],
           splashdowns: cur?.state.splashdowns ?? [],
         };
       },
@@ -286,7 +290,7 @@ async function boot(): Promise<void> {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => cur?.renderer.syncSize()).observe(canvas);
   // (a few times a second: a sped-up test flight moves visibly between frames)
   setInterval(() => {
-    if (globe.isShown && (cur?.state.missions.length || cur?.state.flights.length)) globe.invalidate();
+    if (globe.isShown && cur?.state.flights.length) globe.invalidate();
   }, 150);
   // a link pasted into a tab that is already open (#x=..&y=..&z=.., #globe...) goes there too; the view keeping the
   // address up to date (replaceState) doesn't fire this
@@ -519,10 +523,10 @@ async function boot(): Promise<void> {
       return state.flights.some((f) => f.ownerId === me && f.kind === 'weather' && flightStage(f, now) === 'there');
     });
     setMissionLaunches((bx, by) => {
-      if (!state.missions.length && !state.flights.length) return [];
+      if (!state.flights.length) return [];
       const owner = state.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
       // (the landers, and the other missions: each lifted off from its city's pad once)
-      const at = new Set([...state.missions.filter((m) => !m.home), ...state.flights].filter((m) => m.ownerId === owner).map((m) => m.launchAt));
+      const at = new Set(state.flights.filter((m) => !m.home && m.ownerId === owner).map((m) => m.launchAt));
       return [...at].map((t) => t - state.serverOffset);
     });
     state.on('moon', () => {

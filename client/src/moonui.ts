@@ -58,7 +58,6 @@ import {
   CUSTOM_BUILDINGS,
   TOOLS,
   type Manifest,
-  type MissionInfo,
   type CargoId,
   type MoonLife,
   type MoonModuleInfo,
@@ -218,10 +217,10 @@ export class LaunchPanel {
     this.body.scrollTop = scroll;
   }
 
-  /** My flights under way, and my satellites at work. */
+  /** My flights under way, and my satellites at work (my landers: my base's, below). */
   private myFlights(): FlightInfo[] {
     const id = this.state.me?.id;
-    return id ? this.state.flights.filter((f) => f.ownerId === id) : [];
+    return id ? this.state.flights.filter((f) => f.ownerId === id && f.kind !== 'lander') : [];
   }
   /** My city can send landers to the Moon: the mission before them is done, and the world has the Moon base research
    *  (base or not). */
@@ -381,10 +380,10 @@ export class LaunchPanel {
   }
 
   /** A lander on its way, there or home. */
-  private flight(m: MissionInfo): HTMLElement {
+  private flight(m: FlightInfo): HTMLElement {
     const now = this.now();
     const f = missionFlight(m, now);
-    const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * 100));
+    const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * 100));
     const waiting = !m.home && awaitingSite(m, now);
     if (m.home)
       return el(
@@ -394,7 +393,7 @@ export class LaunchPanel {
           'div',
           { class: 'mb-flight-head' },
           el('strong', { text: `${m.n ? `Lander ${m.n}` : 'Lander'} · ${PHASE_NAMES[f.phase]}` }),
-          el('span', { class: 'muted', text: `splashdown in ${fmtDuration(m.landAt - now)}` }),
+          el('span', { class: 'muted', text: `splashdown in ${fmtDuration(m.arriveAt - now)}` }),
         ),
         el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
         el('div', {
@@ -411,7 +410,7 @@ export class LaunchPanel {
         el('strong', { text: `Lander ${m.n} · ${PHASE_NAMES[f.phase]}` }),
         el('span', {
           class: 'muted',
-          text: waiting ? 'waiting' : m.cx === null ? `at the Moon in ${fmtDuration(arrivesAt(m) - now)}` : `lands in ${fmtDuration(m.landAt - now)}`,
+          text: waiting ? 'waiting' : m.cx === null ? `at the Moon in ${fmtDuration(arrivesAt(m) - now)}` : `lands in ${fmtDuration(m.arriveAt - now)}`,
         }),
       ),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
@@ -1013,8 +1012,8 @@ export class MoonHud {
       ...b.homeward.map((h) =>
         el('div', {
           class: 'mb-hud-home',
-          title: `${PHASE_NAMES[missionFlight(h, now).phase]}: splashdown at sea in ${fmtDuration(h.landAt - now)}`,
-          text: `🌊 ${h.crew ? `${h.crew} crew` : h.he3 ? 'Lander' : 'Empty lander'}${h.he3 ? ` with ${fmtHe3(h.he3)} of helium 3` : ''} home in ${fmtDuration(h.landAt - now)}`,
+          title: `${PHASE_NAMES[missionFlight(h, now).phase]}: splashdown at sea in ${fmtDuration(h.arriveAt - now)}`,
+          text: `🌊 ${h.crew ? `${h.crew} crew` : h.he3 ? 'Lander' : 'Empty lander'}${h.he3 ? ` with ${fmtHe3(h.he3)} of helium 3` : ''} home in ${fmtDuration(h.arriveAt - now)}`,
         }),
       ),
     );

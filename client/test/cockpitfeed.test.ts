@@ -1,23 +1,28 @@
 // The cockpit's feed (cockpitfeed.ts): the stages each mission's lamps show, and where a flight to the Moon is.
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_H, FLIGHT_MS, MISSION_KINDS, MISSIONS, type MissionInfo } from '@globalcity/shared';
+import { FLIGHT_H, FLIGHT_MS, MISSION_KINDS, MISSIONS, type FlightInfo } from '@globalcity/shared';
 import { bodiesOf, lunarFeed, stagesOf } from '../src/cockpitfeed.ts';
 
 const H = 3_600_000;
-const lander = (launchAt: number, cx: number | null = 10): MissionInfo => ({
+const lander = (launchAt: number, cx: number | null = 10): FlightInfo => ({
+  id: 'l1',
+  kind: 'lander',
   cityName: 'Testville',
   mayor: 'Tester',
+  color: '#f00',
   ownerId: 'o',
   n: 1,
   crew: 0,
   bare: false,
   home: false,
   launchAt,
-  landAt: launchAt + FLIGHT_MS,
+  arriveAt: launchAt + FLIGHT_MS,
+  leaveAt: null,
+  endAt: null,
   cx,
   cy: cx,
 });
-const at = (m: MissionInfo, h: number) => lunarFeed(m, m.launchAt + h * H, h, 1, { x: 0, y: 0 }, { x: 384_400, y: 0 }, []);
+const at = (m: FlightInfo, h: number) => lunarFeed(m, m.launchAt + h * H, h, 1, { x: 0, y: 0 }, { x: 384_400, y: 0 }, []);
 
 describe('stagesOf', () => {
   it('gives each mission its own stages, from its legs', () => {
