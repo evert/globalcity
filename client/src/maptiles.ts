@@ -94,6 +94,16 @@ export class MapTileLayer {
     const rows = Math.round(Math.sqrt(m.v.length / 2));
     return { w: rows * 2 * MAP_REGION, h: rows * MAP_REGION };
   }
+  /** Done with it (the page shows another world): its images go, and what is still on its way comes to nothing. */
+  close(): void {
+    this.closed = true;
+    this.queue = [];
+    for (const e of this.bitmaps.values()) e.img.close();
+    this.bitmaps.clear();
+    this.onUpdate = this.onWorldImage = () => {};
+  }
+  private closed = false;
+
   private get sz(): WorldSize {
     return this.size() ?? configuredSize();
   }
@@ -149,12 +159,13 @@ export class MapTileLayer {
 
   /** Fetch the manifest if the last one is older than MANIFEST_MS (call while the map is on screen). */
   maybeRefresh(now = Date.now()): void {
-    if (this.manifestInflight || now - this.fetchedAt < MANIFEST_MS) return;
+    if (this.closed || this.manifestInflight || now - this.fetchedAt < MANIFEST_MS) return;
     this.manifestInflight = true;
     this.fetchedAt = now;
     fetch(`${this.base}/manifest`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((m: MapManifest) => {
+        if (this.closed) return;
         const changed = !this.manifest || this.manifest.w !== m.w || this.manifest.v.some((v, i) => v !== m.v[i]);
         this.manifest = m;
         this.lit = new Set(m.lit);
@@ -209,6 +220,7 @@ export class MapTileLayer {
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then((b) => createImageBitmap(b))
         .then((img) => {
+          if (this.closed) return img.close();
           this.bitmaps.get(key)?.img.close();
           this.bitmaps.set(key, { img, ver, w, lastUse: this.frame });
           perfCount('map.img');

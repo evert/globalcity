@@ -44,6 +44,11 @@ export class NightLayer {
     this.canvas.height = this.mask.height = H;
   }
 
+  /** The sun is another world's from now on: worked out again at the next update. */
+  clear(): void {
+    this.computedAt = -Infinity;
+  }
+
   /** Recompute the darkness grid if it is more than a minute (of sun time) old. Returns true when it changed. */
   update(): boolean {
     const now = sunNow();

@@ -78,13 +78,13 @@ import {
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
+import { addShortcuts } from './keys.ts';
 import type { Panels } from './panels.ts';
 import { PushBell } from './pushbell.ts';
 import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
 import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
-import { sessionInterval, sessionSignal } from './session.ts';
 import {
   canisterLine,
   canistersOf,
@@ -253,7 +253,7 @@ export class LaunchPanel {
       if (this.tab === 'active' && !this.activeCards().length) this.tab = 'missions';
       this.render();
       if (this.tab === 'active') void this.bell.refresh();
-      this.timer ??= sessionInterval(() => {
+      this.timer ??= setInterval(() => {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
@@ -918,7 +918,7 @@ export class BasePanel {
       this.actions.askMoonBase();
       this.render();
       // (the countdowns; the server sends the base again as its life goes on)
-      this.timer ??= sessionInterval(() => {
+      this.timer ??= setInterval(() => {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
@@ -1122,12 +1122,13 @@ export class MoonHud {
     this.box = el('div', { id: 'moonHud', class: 'panel mb-hud hidden', role: 'button', tabindex: '0', title: 'Your base: open its panel (H)' });
     this.box.onclick = open;
     state.on('moon', () => this.render());
-    sessionInterval(() => this.render(), 15_000); // (the countdowns)
+    state.on('world', () => this.render());
+    setInterval(() => this.render(), 15_000); // (the countdowns)
     this.render();
   }
 
   render(): void {
-    const b = this.state.myMoonBase;
+    const b = this.state.here.world === 'moon' ? this.state.myMoonBase : null;
     const life = b?.life ?? null;
     for (const s of this.stats) s.classList.toggle('hidden', !life);
     this.box.classList.toggle('hidden', !life);
@@ -1296,7 +1297,7 @@ export class ModulePanel {
     this.panels.open(this.root);
     this.render();
     // (the countdowns; the server sends the base again as its life goes on)
-    this.timer ??= sessionInterval(() => {
+    this.timer ??= setInterval(() => {
       if (this.root.classList.contains('hidden')) {
         clearInterval(this.timer!);
         this.timer = null;
@@ -1834,15 +1835,17 @@ export class MoonToolbar {
     state.on('tool', () => this.refresh());
     state.on('claims', () => this.refresh());
     renderer.on('camera', () => this.refreshLand());
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
-        if (e.key.toLowerCase() === 'g') this.goToBase();
-        else if (e.key.toLowerCase() === 'h' && this.landed()) this.openBase();
-      },
-      { signal: sessionSignal() },
+    state.on('world', () => this.refresh());
+    // (before the map's own G and H: my city, the whole world)
+    addShortcuts(
+      { key: 'g', priority: 1, run: () => this.here() && this.landed() && this.goToBase() },
+      { key: 'h', priority: 1, run: () => this.here() && this.landed() && this.openBase() },
     );
+  }
+
+  /** The Moon is on the screen. */
+  private here(): boolean {
+    return this.state.here.world === 'moon';
   }
 
   /** My base has landed: it stands on its plot. */
@@ -1857,6 +1860,9 @@ export class MoonToolbar {
   }
 
   refresh(): void {
+    this.root.classList.toggle('hidden', !this.here() || !this.landed());
+    this.refreshLand();
+    if (!this.here()) return;
     const b = this.state.myMoonBase;
     // the last of a module placed: back to looking (its tool would only show where it can't go)
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
@@ -1864,7 +1870,6 @@ export class MoonToolbar {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
-    this.root.classList.toggle('hidden', !this.landed());
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
@@ -1875,15 +1880,14 @@ export class MoonToolbar {
       btn.querySelector('.mb-count')!.textContent = String(n);
       btn.setAttribute('aria-label', `${mod ? MODULES[mod].name : CABLE.name}: ${mod ? `${n} landed` : `${n} tiles left`}`);
     }
-    this.refreshLand();
   }
 
   /** "Land here": while my first lander waits in lunar orbit, over a free plot; with the time of day there, since a
    *  base that lands in the dark, its tanks empty, has no power. */
   private refreshLand(): void {
     const { cx, cy } = this.renderer.centerChunk();
-    const free = !this.state.claims.get(chunkKey(cx, cy));
-    const show = this.state.moonLanderWaiting() && free && this.renderer.isTileMode();
+    const free = !this.state.here.claims.get(chunkKey(cx, cy));
+    const show = this.here() && this.state.moonLanderWaiting() && free && this.renderer.isTileMode();
     this.landBtn.classList.toggle('hidden', !show);
     if (!show || this.landAt === chunkKey(cx, cy)) return;
     this.landAt = chunkKey(cx, cy);

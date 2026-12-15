@@ -110,8 +110,7 @@ const state = {
     return stats.funds;
   },
   stats,
-  ownsChunk: owned,
-  myChunks: () => [{ cx: CX, cy: CY }],
+  here: { ownsChunk: owned, myChunks: () => [{ cx: CX, cy: CY }] },
 };
 let clock = 0;
 // both sides draw the same "random" numbers, so rubble variants match

@@ -5,7 +5,6 @@ import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 import { Predictor } from './predict.ts';
-import { ON_MOON } from './pageworld.ts';
 
 export class Actions {
   /** shows builds before the server confirms them */
@@ -16,7 +15,9 @@ export class Actions {
     readonly renderer: Renderer,
   ) {
     this.predictor = new Predictor(renderer.map, renderer.customs, state);
-    this.predictor.moonBase = ON_MOON;
+    const rules = (): boolean => (this.predictor.moonBase = state.here.world === 'moon');
+    rules();
+    state.on('world', rules);
     renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
   }
 
@@ -31,7 +32,7 @@ export class Actions {
   }
 
   goToMyCity(): boolean {
-    const c = this.state.myCentroid();
+    const c = this.state.here.myCentroid();
     if (!c) return false;
     this.renderer.flyTo(c.cx * CHUNK, c.cy * CHUNK, Math.max(this.renderer.cam.zoom, 1) > 1 ? this.renderer.cam.zoom : 1, 800);
     return true;

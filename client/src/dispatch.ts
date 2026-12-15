@@ -1,7 +1,8 @@
 // Routes server messages into state / map / renderer / ui. Shared by main.ts and the self test
 // so synthetic messages take exactly the same path as real ones.
 import { syncSeen } from './bodiesseen.ts';
-import { CHUNK, WORLD_W, WORLD_H, type ServerMsg } from '@globalcity/shared';
+import { CHUNK, WORLD_W, WORLD_H, configureWorld, type ServerMsg } from '@globalcity/shared';
+import { setPageWorld } from './pageworld.ts';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
 import { setReleaseIdleCities, type AppState } from './state.ts';
@@ -17,32 +18,51 @@ export interface DispatchTargets {
   ui: UI;
   updater?: { onVersion(v: string): void };
   /** build predictions, settled by 'built' */
-  predictor?: { ack(seq: number, ok: boolean): void };
+  predictor?: { ack(seq: number, ok: boolean): void; clear(): void };
 }
 
-export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, updater, predictor }: DispatchTargets): void {
+/** What comes of a map from here on is `world`'s. Another world than the one on the screen, or that one after we were
+ *  elsewhere: nothing of the map we had stays. (The same world again, as a connection comes back: its map stays up
+ *  while it comes afresh.) */
+function watching({ world, claims }: Extract<ServerMsg, { t: 'welcome' | 'watching' }>, again: boolean, t: DispatchTargets): void {
+  if (world.chunk !== CHUNK) console.warn('[main] the server uses another chunk size', world);
+  const { state, map, renderer } = t;
+  const id = world.id ?? 'earth';
+  t.predictor?.clear();
+  renderer.setDisasters([]); // (told only when there are any)
+  if (again && id === state.here.world) {
+    state.replaceClaims(claims);
+    if (world.w === WORLD_W && world.h === WORLD_H) return;
+    // the server now plays on another world than the one this page was built for: start over on it
+    console.warn('[main] the server world changed size, reloading', world);
+    location.reload();
+    return;
+  }
+  setPageWorld(id);
+  configureWorld(world.w, world.h);
+  map.clear();
+  state.lookAt(id, claims); // (and the renderer, the UI and main.ts with it: the 'world' event)
+}
+
+export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
+  const { state, map, renderer, ui, updater, predictor } = t;
   switch (msg.t) {
     case 'welcome': {
       const { token: _token, ...me } = msg.player;
-      state.setMe(me);
       setReleaseIdleCities(msg.releaseIdleCities ?? true);
-      state.replaceClaims(msg.claims);
+      state.setWorlds(msg.worlds ?? ['earth']);
+      state.setMe(msg.visitor && me.id === 'visitor' ? null : me); // (an onlooker is nobody)
+      watching(msg, true, t);
       state.setStats(msg.stats);
       state.setTime(msg.time, msg.online);
-      state.setWorlds(msg.worlds ?? ['earth']);
       if (msg.testDisasters) ui.enableTestDisasters();
       ui.enableRoutesView(msg.routeCheck === true);
-      if (msg.visitor) ui.enterVisitorMode(); // (another world, only to look at)
-      else syncSeen(msg.bodiesSeen);
-      if (msg.world.chunk !== CHUNK) console.warn('[main] the server uses another chunk size', msg.world);
-      else if (msg.world.w !== WORLD_W || msg.world.h !== WORLD_H) {
-        // the server now plays on another world than the one this page was built for (main.ts configures the size
-        // from the first welcome): start over on it
-        console.warn('[main] the server world changed size, reloading', msg.world);
-        location.reload();
-      }
+      syncSeen(msg.bodiesSeen);
       break;
     }
+    case 'watching':
+      watching(msg, false, t);
+      break;
     case 'tiles':
       map.applyTiles(msg.u);
       break;
@@ -68,7 +88,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       ui.showEmissions(msg);
       break;
     case 'claim': {
-      const prev = state.claimAt(msg.claim.cx, msg.claim.cy);
+      const prev = state.here.claimAt(msg.claim.cx, msg.claim.cy);
       state.setClaim(msg.claim);
       if (!prev || prev.ownerId !== msg.claim.ownerId) renderer.rebuildChunk(msg.claim.cx, msg.claim.cy);
       ui.onClaimChanged(msg.claim);
@@ -90,7 +110,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       ui.showQuery(msg.info);
       break;
     case 'toast':
-      ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.at, msg.big);
+      ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.place, msg.big);
       break;
     case 'leaderboard':
       state.setLeaderboard(msg.entries, msg.me, msg.monuments);
@@ -149,7 +169,7 @@ export function handleServerMsg(msg: ServerMsg, { state, map, renderer, ui, upda
       break;
     case 'settings':
       setReleaseIdleCities(msg.releaseIdleCities);
-      state.replaceClaims([...state.claims.values()]); // redraw the claims
+      state.replaceClaims([...state.here.claims.values()]); // redraw the claims
       break;
     case 'pong':
       break;

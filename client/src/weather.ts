@@ -11,7 +11,6 @@
 import { WORLD_H, WORLD_W } from '@globalcity/shared';
 import { reducedMotion } from './motion.ts';
 import { perfEnd, perfNow } from './perf.ts';
-import { onSessionEnd, sessionInterval } from './session.ts';
 
 const W = 720,
   H = 360;
@@ -374,6 +373,8 @@ export interface SkyView {
   tilePx(): number;
   /** how dark it is (0..1) at a latitude and longitude */
   night: { levelAt(lat: number, lon: number): number };
+  /** the weather over the world on the screen */
+  readonly sky: WeatherLayer;
 }
 
 /**
@@ -408,7 +409,7 @@ export class WeatherOverlay {
   constructor(
     mapCanvas: HTMLCanvasElement,
     private readonly view: SkyView,
-    private readonly weather: WeatherLayer,
+    weather: WeatherLayer,
   ) {
     for (const c of [this.canvas, this.rain]) {
       Object.assign(c.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', pointerEvents: 'none' });
@@ -417,27 +418,20 @@ export class WeatherOverlay {
     mapCanvas.after(this.canvas, this.rain);
     // start as soon as there is something to show: when the weather arrives, when the view moves (callers poke()),
     // and once a second for what changes on its own (dusk and dawn)
-    onSessionEnd(weather.subscribe(() => this.check()));
-    sessionInterval(() => this.check(), 1000);
-    // (the page moved to another world: gone, with the map it was over)
-    onSessionEnd(() => {
-      this.gone = true;
-      this.canvas.remove();
-      this.rain.remove();
-    });
+    weather.subscribe(() => this.check());
+    setInterval(() => this.check(), 1000);
     this.check();
   }
-  private gone = false;
 
   /** What to draw now, or null (zoomed out, nothing to show, or reduced motion). `day` is the sunlight at the camera. */
   private sky(): { w: WeatherHere; day: number; shadows: boolean } | null {
-    if (this.gone || reducedMotion() || document.hidden || !this.view.isTileMode()) return null;
+    if (reducedMotion() || document.hidden || !this.view.isTileMode()) return null;
     const { x, y } = this.view.cam;
-    const w = this.weather.at(x, y);
+    const w = this.view.sky.at(x, y);
     const day = 1 - this.view.night.levelAt(90 - (y / WORLD_H) * 180, (x / WORLD_W) * 360 - 180);
     // shadows anywhere on screen: cloud at the centre, a corner or an edge
     let shadows = false;
-    if (day > 0.03 && this.weather.ready) {
+    if (day > 0.03 && this.view.sky.ready) {
       const half = (Math.max(innerWidth, innerHeight) / this.view.tilePx()) * 0.75;
       for (const [dx, dy] of [
         [0, 0],
@@ -450,7 +444,7 @@ export class WeatherOverlay {
         [-1, 0],
         [1, 0],
       ])
-        if (broken(this.weather.cloudAt(x + dx * half, y + dy * half)) > 0.01) {
+        if (broken(this.view.sky.cloudAt(x + dx * half, y + dy * half)) > 0.01) {
           shadows = true;
           break;
         }
@@ -550,7 +544,7 @@ export class WeatherOverlay {
       const v = (ty - this.drift.y) / SHADOW_TILES_PER_PX;
       for (let i = 0; i < lw; i++) {
         const tx = camX + ((i + 0.5) * step - cw / 2) / perTile;
-        const cover = this.weather.cloudAt(tx, ty);
+        const cover = this.view.sky.cloudAt(tx, ty);
         const b = broken(cover);
         let a = 0;
         if (b > 0.01) {

@@ -2,7 +2,7 @@
 // drawn, or its row in the Missions dialog, and the camera stays with it from the pad to wherever it comes down. The
 // flat map shows it near the ground (shared/src/journey.ts groundLegs), the space view the rest of the way: this
 // moves the camera from one to the other, each taking over at the other's place and scale, and the page to the other
-// world where it comes down there, connected ahead of time. Dragging the map, going anywhere else or Escape lets go;
+// world where it comes down there, while the camera is still in space. Dragging the map, going anywhere else or Escape lets go;
 // zooming doesn't.
 import { cameDownAt, groundLegAt, landersNow, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
@@ -29,29 +29,25 @@ const ZOOM_IN_MS = 2200;
 /** The flat map has a landing from this share of its part on (it fades in there), or this long into it. */
 const SHOWN_AFTER = 0.05,
   SHOWN_AFTER_MS = 1600;
-/** Coming down on another world than the page's: connected to it this long before the flat map's turn, and the page
- *  moved there (still in space) this long before the camera starts down, for its map to load. */
-const CONNECT_MS = 20_000,
-  MOVE_MS = 4000;
+/** The flat map it comes down on is made ready under the space view this long before the camera starts down; on another
+ *  world than the page's, the page moves there this long before that (a round trip to the server). */
+const READY_MS = 4000,
+  MOVE_MS = 2000;
 /** The camera stays on the craft this long once it is down. */
 const REST_MS = 3000;
 
-interface Session {
-  world: WorldId;
+export interface JourneyHost {
   state: AppState;
   renderer: Renderer;
   flatLocked(): boolean;
   globeShown(on: boolean): void;
-}
-export interface JourneyHost {
-  session(): Session | null;
   flights(): { list: readonly FlightInfo[]; offset: number };
   /** is space closed to us (no observatory)? `tell`: say so */
   spaceLocked(tell: boolean): boolean;
-  /** connect to world `w`, and once `gate` says so (and it has welcomed us) move the page there */
-  openWorld(w: WorldId, gate: Promise<void>): Promise<void>;
-  /** drop a world being connected to */
-  cancelOpen(): void;
+  /** move the page to world `w` (still in space: its map loads under the space view) */
+  watch(w: WorldId): void;
+  /** stay on this world after all */
+  stay(): void;
 }
 
 export class Journey {
@@ -63,8 +59,8 @@ export class Journey {
   private inSpace = false;
   /** the camera on its way from one view to the other */
   private over = false;
-  /** the world it comes down on, its page on the way: open() lets it come */
-  private coming: { world: WorldId; open: () => void } | null = null;
+  /** the world it comes down on, its map asked for */
+  private coming: WorldId | null = null;
   /** when the flat map is zoomed in on the landing (performance.now) */
   private closeAt = 0;
   /** the space view made ready for it to go up to */
@@ -90,9 +86,9 @@ export class Journey {
   // ---------- starting ----------
   /** Follow flight `id` (the Missions dialog): where it is now. */
   follow(id: string): void {
-    const s = this.host.session(),
+    const s = this.host,
       f = this.host.flights().list.find((x) => x.id === id);
-    if (!s || !f) return;
+    if (!f) return;
     const leg = groundLegAt(f, this.now);
     if (!this.globe.isShown && leg && leg.world === PAGE_WORLD && !s.flatLocked()) return this.onMap(f, leg);
     if (this.globe.isShown && leg && leg.world === PAGE_WORLD && this.host.spaceLocked(false)) {
@@ -113,10 +109,8 @@ export class Journey {
 
   /** Is a craft drawn on the flat map at (x, y) (CSS px)? `follow` it, double-clicked. */
   pick(x: number, y: number, follow: boolean): boolean {
-    const s = this.host.session();
-    if (!s) return false;
     const now = this.now,
-      r = s.renderer;
+      r = this.host.renderer;
     let best: { f: FlightInfo; leg: GroundLeg } | null = null,
       bestD = Math.max(16, 1.6 * r.tilePx());
     for (const f of this.host.flights().list) {
@@ -155,7 +149,7 @@ export class Journey {
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
   private onMap(f: FlightInfo, leg: GroundLeg): void {
-    const r = this.host.session()!.renderer;
+    const r = this.host.renderer;
     if (this.f?.id === f.id && !this.inSpace) return;
     this.start(f, false);
     r.trackCraft(this.trackOf(f, leg), r.cam.zoom >= LAUNCH_ZOOM ? r.cam.zoom : leg.way === 'up' ? LAUNCH_ZOOM : LANDING_ZOOM);
@@ -178,14 +172,12 @@ export class Journey {
     this.f = this.down = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    if (this.coming) {
-      this.coming = null;
-      this.host.cancelOpen();
-    }
-    const r = this.host.session()?.renderer;
-    r?.untrack();
+    if (this.coming && this.coming !== PAGE_WORLD) this.host.stay();
+    this.coming = null;
+    const r = this.host.renderer;
+    r.untrack();
     // (the flat map made ready under the space view: as zoomed out as it is from there)
-    if (this.ready && this.inSpace && r) this.camera(() => r.setCamera(r.cam.x, r.cam.y, this.globe.handoverZoom()));
+    if (this.ready && this.inSpace) this.camera(() => r.setCamera(r.cam.x, r.cam.y, this.globe.handoverZoom()));
     this.ready = this.warmed = this.over = this.inSpace = false;
   }
   private camera(move: () => void): void {
@@ -200,26 +192,26 @@ export class Journey {
     const f = this.f!;
     const heard = this.host.flights().list.find((x) => x.id === f.id);
     if (heard) this.f = heard;
-    else this.down ??= cameDownAt(f, this.host.session()?.state.moonBases ?? [], now);
+    else this.down ??= cameDownAt(f, this.host.state.moonBases, now);
     return heard ? groundLegAt(heard, now) : this.down;
   }
   /** Can we go down to a landing's flat map (the Moon's opens once our own lander has got there)? */
   private openTo(leg: GroundLeg): boolean {
-    const s = this.host.session()!;
+    const s = this.host;
     return leg.world === PAGE_WORLD ? !s.flatLocked() : leg.world === 'earth' || s.state.moonReached();
   }
 
   private tick(): void {
-    const s = this.host.session();
-    if (!this.f || !s) return;
+    if (!this.f) return;
     const now = this.now;
     const leg = this.leg(now);
     const gone = !this.host.flights().list.some((x) => x.id === this.f!.id);
-    if (this.inSpace) this.tickSpace(s, now, leg, gone);
-    else this.tickMap(s, now, leg, gone);
+    if (this.inSpace) this.tickSpace(now, leg, gone);
+    else this.tickMap(now, leg, gone);
   }
 
-  private tickMap(s: Session, now: number, leg: GroundLeg | null, gone: boolean): void {
+  private tickMap(now: number, leg: GroundLeg | null, gone: boolean): void {
+    const s = this.host;
     if (this.over) return;
     if (leg?.way === 'down') {
       if (now > leg.to + REST_MS && performance.now() > this.closeAt) this.stop();
@@ -253,7 +245,8 @@ export class Journey {
     s.renderer.trackZoom(this.globe.handoverZoom(), RISE_MS, (t) => t ** 1.6, true, rise);
   }
 
-  private tickSpace(s: Session, now: number, at: GroundLeg | null, gone: boolean): void {
+  private tickSpace(now: number, at: GroundLeg | null, gone: boolean): void {
+    const s = this.host;
     if (this.over) return;
     if (gone && !at) return; // (lost, or its stay over: the space view goes back round this world by itself)
     // (joined as it leaves: not worth going down for)
@@ -264,21 +257,13 @@ export class Journey {
     const shown = leg.from + (leg.way === 'up' ? 0 : Math.min(SHOWN_AFTER_MS, (leg.to - leg.from) * SHOWN_AFTER));
     const left = (this.globe.cockpitOn ? leg.to + DESCEND_MS : shown) - now;
     if (leg.world !== PAGE_WORLD) {
-      if (left < CONNECT_MS && !this.coming) {
-        let open = (): void => {};
-        const gate = new Promise<void>((res) => (open = res));
-        const coming = (this.coming = { world: leg.world, open });
-        void this.host.openWorld(leg.world, gate).then(() => {
-          if (this.coming === coming) this.coming = null;
-        });
-      }
-      if (left < DESCEND_MS + MOVE_MS) this.coming?.open();
+      if (left < DESCEND_MS + READY_MS + MOVE_MS && this.coming !== leg.world) this.host.watch((this.coming = leg.world));
       return;
     }
     const id = this.f!.id;
     const spot = leg;
     const under = (): { x: number; y: number } => this.globe.craftTile(id) ?? spot;
-    if (left < DESCEND_MS + MOVE_MS && !this.ready) {
+    if (left < DESCEND_MS + READY_MS && !this.ready) {
       // the map there, made ready under the space view: as it is at the hand-over, then zoomed in
       this.ready = true;
       const r = s.renderer;

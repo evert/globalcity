@@ -106,7 +106,7 @@ export class PresenceTracker {
   private frameAt = 0;
 
   constructor(readonly state: AppState) {
-    state.on('presence', () => this.onFrame(state.presence, state.presenceAt));
+    state.on('presence', () => this.onFrame(state.here.presence, state.here.presenceAt));
   }
 
   onFrame(players: Presence[], now: number): void {

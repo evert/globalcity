@@ -2,7 +2,6 @@
 // a Moon base running short...), one short mark each on the pill, the whole list under it, each with what to do about
 // it. Nothing to see while all is well: the pill hides. (What has happened is the inbox's, inbox.ts.)
 import type { Panels } from './panels.ts';
-import { sessionSignal } from './session.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -43,13 +42,9 @@ export class AlertTray {
     this.list = el('ul', { class: 'alert-list' });
     this.panel = el('div', { id: 'alerts', class: 'panel hidden' }, el('div', { class: 'inbox-head' }, el('h2', { text: 'Needs you' }), close), this.list);
     this.panels.register(this.panel, { onClose: () => this.button.setAttribute('aria-expanded', 'false') });
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (this.isOpen() && !this.panel.contains(e.target as Node) && !this.button.contains(e.target as Node)) this.panels.close(this.panel);
-      },
-      { signal: sessionSignal() },
-    );
+    document.addEventListener('pointerdown', (e) => {
+      if (this.isOpen() && !this.panel.contains(e.target as Node) && !this.button.contains(e.target as Node)) this.panels.close(this.panel);
+    });
   }
 
   private isOpen(): boolean {

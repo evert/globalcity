@@ -1,5 +1,5 @@
 // The bodies of the solar system found in space: one flown to (double-clicked) is named, with its orbit, from then on (globe.ts). Kept
-// in this browser (every world's page shares it) and, on the Earth's page, with the mayor on the server, for their
+// in this browser and with the mayor on the server, for their
 // other devices: the welcome brings the server's list, merged in here, and what only this browser knew goes up.
 import type { BodyId } from '@globalcity/shared';
 import { PAGE_WORLD } from './pageworld.ts';
@@ -22,7 +22,7 @@ function save(): void {
     /* private mode: for this visit only */
   }
 }
-/** sends ids to the server (set once the mayor is welcomed on the Earth's page) */
+/** sends ids to the server (main.ts) */
 let send: ((ids: string[]) => void) | null = null;
 /** the server keeps them (it said which it had) */
 let synced = false;
@@ -39,13 +39,12 @@ export function see(id: BodyId): boolean {
   return true;
 }
 
-/** How to tell the server (main.ts: each world's connection; in step again once its welcome says what it has). */
+/** How to tell the server (main.ts). */
 export function setSeenSender(f: (ids: string[]) => void): void {
   send = f;
-  synced = false;
 }
 
-/** The welcome's list (absent from old servers and on other worlds' pages: nothing to keep in step with). */
+/** The welcome's list (absent for an onlooker: nothing to keep in step with). */
 export function syncSeen(server: readonly string[] | undefined): void {
   if (!server) return;
   for (const id of server) seen.add(id);

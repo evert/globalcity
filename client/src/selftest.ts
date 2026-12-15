@@ -600,16 +600,16 @@ export async function runSelfTest(): Promise<void> {
   assert(Math.abs(r.cam.x - 40.5) < 1e-6, 'nextFire cycles to the second fire');
   map.applyTiles([25, 25, DIRT, 40, 40, DIRT, 70, 70, DIRT]);
 
-  // clickable toast with `at`
-  net.emit('msg', { t: 'toast', msg: 'Fire at 100, 90!', kind: 'error', at: { x: 100, y: 90 } });
+  // clickable toast with a place
+  net.emit('msg', { t: 'toast', msg: 'Fire at 100, 90!', kind: 'error', place: { world: 'earth', x: 100, y: 90 } });
   const toast = q<HTMLElement>('#toasts .toast.clickable')!;
   assert(
     toast && toast.classList.contains('error') && toast.getAttribute('role') === 'button' && toast.textContent === 'Fire at 100, 90!',
-    'toast with at is clickable',
+    'toast with a place is clickable',
   );
   assert(getComputedStyle(toast).pointerEvents === 'auto' && getComputedStyle(toast).cursor === 'pointer', 'clickable toast accepts clicks');
   // dedup: same message again refreshes rather than stacking
-  net.emit('msg', { t: 'toast', msg: 'Fire at 100, 90!', kind: 'error', at: { x: 100, y: 90 } });
+  net.emit('msg', { t: 'toast', msg: 'Fire at 100, 90!', kind: 'error', place: { world: 'earth', x: 100, y: 90 } });
   assert(qa('#toasts .toast').length === 1, 'identical toast within 3s deduped');
   net.emit('msg', { t: 'toast', msg: 'Something else', kind: 'info' });
   assert(qa('#toasts .toast').length === 2 && !qa('#toasts .toast')[1].classList.contains('clickable'), 'different toast stacks; without at not clickable');
@@ -691,20 +691,25 @@ export async function runSelfTest(): Promise<void> {
   assert(cityBtn.textContent!.includes('New Testville'), 'top bar follows the rename');
 
   // unclaim: the chunk becomes plain unclaimed land (claimable when adjacent to mine)
-  assert(!state.canClaim(1, 0), 'claimed chunk is not claimable');
+  assert(!state.here.canClaim(1, 0), 'claimed chunk is not claimable');
   net.emit('msg', { t: 'unclaim', cx: 1, cy: 0 });
-  assert(!state.claimAt(1, 0), 'unclaim removed the claim');
-  assert(state.canClaim(1, 0), 'released plots are claimable (adjacent to mine)');
+  assert(!state.here.claimAt(1, 0), 'unclaim removed the claim');
+  assert(state.here.canClaim(1, 0), 'released plots are claimable (adjacent to mine)');
   r.render();
   assert(!lab(1, 0), 'no label drawn for the released chunk');
   net.emit('msg', { t: 'unclaim', cx: 0, cy: 0 }); // mine
-  assert(state.ownedChunkCount() === 0 && q('#plots')!.textContent === `Plots0/${MAX_CHUNKS_PER_PLAYER}`, 'own chunk list updated after unclaim');
+  net.emit('msg', { t: 'stats', stats: baseStats({ chunks: 0 }) }); // (the server sends them right after)
+  assert(
+    state.cityPlots === 0 && state.here.myChunks().length === 0 && q('#plots')!.textContent === `Plots0/${MAX_CHUNKS_PER_PLAYER}`,
+    'own chunk list updated after unclaim',
+  );
   assert(
     qa('#toasts .toast').some((t) => t.textContent!.includes('released after inactivity')),
     'unclaim of my plot toasts',
   );
   // founding toast: first claim after having none, with the city name riding on the claim
   net.emit('msg', { t: 'claim', claim: claim(0, 0, 'me', 'Tester', '#58c4ff', 0, { cityName: 'Newtown' }) });
+  net.emit('msg', { t: 'stats', stats: baseStats() });
   assert(
     qa('#toasts .toast').some((t) => t.textContent!.startsWith('You founded Newtown!')),
     'founding toast with city name',
@@ -713,7 +718,8 @@ export async function runSelfTest(): Promise<void> {
   const cap: ClaimInfo[] = [];
   for (let i = 0; i < MAX_CHUNKS_PER_PLAYER; i++) cap.push(claim(10 + i, 10, 'me', 'Tester', '#58c4ff', 0, { cityName: 'Newtown' }));
   net.emit('msg', { t: 'claims', claims: cap });
-  assert(state.atClaimCap() && !state.canClaim(10, 11), 'canClaim false at the plot cap');
+  net.emit('msg', { t: 'stats', stats: baseStats({ chunks: cap.length + 1 }) });
+  assert(!state.here.canClaim(10, 11), 'canClaim false at the plot cap');
   r.setCamera(10 * CHUNK + 32, 11 * CHUNK + 32, 1);
   r.render();
   r.emit('settle', r.cam);

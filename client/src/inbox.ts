@@ -3,7 +3,6 @@
 // last opened it; opening it marks everything read (on the server, so their other devices hear too).
 import { INBOX_REPEAT_MS, type ClientMsg, type InboxItem } from '@globalcity/shared';
 import type { Panels } from './panels.ts';
-import { sessionInterval, sessionSignal } from './session.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -60,14 +59,10 @@ export class Inbox {
     this.panel = el('div', { id: 'inbox', class: 'panel hidden' }, el('div', { class: 'inbox-head' }, el('h2', { text: 'Notifications' }), close), this.list);
     this.panels.register(this.panel);
     // a drop-down: a press anywhere else closes it
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (this.isOpen() && !this.panel.contains(e.target as Node) && !this.button.contains(e.target as Node)) this.panels.close(this.panel);
-      },
-      { signal: sessionSignal() },
-    );
-    sessionInterval(() => {
+    document.addEventListener('pointerdown', (e) => {
+      if (this.isOpen() && !this.panel.contains(e.target as Node) && !this.button.contains(e.target as Node)) this.panels.close(this.panel);
+    });
+    setInterval(() => {
       if (this.isOpen()) this.render(); // (the times move on)
     }, 30_000);
   }

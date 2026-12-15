@@ -57,9 +57,8 @@ import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleIn
 import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
-import { ON_EARTH, ON_MOON, mapBase } from './pageworld.ts';
-import { onSessionEnd, sessionInterval } from './session.ts';
-import { drawTile, versioned } from './assets.ts';
+import { ON_MOON, mapBase } from './pageworld.ts';
+import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
 import type { AppState, ClaimIdle } from './state.ts';
@@ -357,7 +356,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.descentTimer) clearTimeout(this.descentTimer);
     this.descentTimer = null;
     const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity);
-    if (ms === Infinity || this.disposed) return;
+    if (ms === Infinity) return;
     // (a timer holds 24 days at most: a later one is set again then)
     this.descentTimer = setTimeout(
       () => {
@@ -386,7 +385,21 @@ export class Renderer extends Emitter<RendererEvents> {
   /** the next frame of blinking night lights (custom buildings' nightFrames) */
   private blinkTimer: ReturnType<typeof setTimeout> | null = null;
   /** zoomed-out map view: per-plot pixel images + tile-coloured terrain with specks */
-  readonly mapTiles = new MapTileLayer(mapBase());
+  mapTiles!: MapTileLayer;
+  private openMap(): void {
+    const m = (this.mapTiles = new MapTileLayer(mapBase(this.state.here.world)));
+    m.onUpdate = () => this.invalidate();
+    // (the corner minimap starts plain and becomes the server's image of the whole world once that loads)
+    m.onWorldImage = (img) => {
+      Object.assign(this.minimap, { image: img, width: img.width, height: img.height, procedural: false });
+      this.onMinimap();
+    };
+    if (!this.animated) return;
+    m.snow = this.sky; // it shows the snow lying on the ground
+    m.maybeRefresh();
+  }
+  /** the minimap's image changed */
+  onMinimap: () => void = () => {};
   /** natural disasters on the go (server 'disasters' messages); `from`: where a tornado was, to glide from */
   private disasters: { d: ActiveDisaster; from: { x: number; y: number }; at: number }[] = [];
   private disasterTimer: ReturnType<typeof setTimeout> | null = null;
@@ -397,9 +410,14 @@ export class Renderer extends Emitter<RendererEvents> {
   private lightsLayer: HTMLCanvasElement | null = null;
   /** real-time day and night (the actual sun over the actual Earth) */
   readonly night = new NightLayer();
-  /** real weather: clouds over the map, overcast and rain or snow zoomed in (weather.ts); the Earth's (main.ts keeps
-   *  one for the page, and the globe shares it), elsewhere one that never starts */
+  /** the real weather, the Earth's (weather.ts; the globe shares it) */
   readonly weather: WeatherLayer;
+  /** the weather over the map on the screen: clouds over it, overcast and rain or snow zoomed in. Away from the Earth
+   *  there is none (one that never starts). */
+  get sky(): WeatherLayer {
+    return this.state.here.world === 'earth' ? this.weather : (this.noWeather ??= new WeatherLayer());
+  }
+  private noWeather: WeatherLayer | null = null;
   /** lit windows for the zoomed-in view at night (derived from the tile art once the sheet loads) */
   private nightLights: NightLights | null = null;
   /** the zoomed-out map drawn ahead of time (see renderOverview); x, y: its offset from the world's top-left */
@@ -437,7 +455,7 @@ export class Renderer extends Emitter<RendererEvents> {
     });
     this.overlay = new OverlayLayer(map);
     // police reach doubles in a city with a powered university: the overlay asks who owns what
-    this.overlay.ownerAt = (x, y) => this.state.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK)))?.ownerId;
+    this.overlay.ownerAt = (x, y) => this.state.here.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK)))?.ownerId;
     this.overlay.uniOwners = () => {
       const out = new Set<string>();
       for (const u of this.overlay.universities()) {
@@ -456,7 +474,7 @@ export class Renderer extends Emitter<RendererEvents> {
       return out;
     };
     // the facilities view: a 2x2 park counts as a park for the homes around it
-    this.overlay.windAt = (x, y) => this.weather.windAt(x, y);
+    this.overlay.windAt = (x, y) => this.sky.windAt(x, y);
     this.overlay.buildingKindAt = (x, y) => this.customs.at(x, y)?.kind;
     this.overlay.parkBuildingAt = (x, y) => PARK_BUILDINGS.has(this.customs.at(x, y)?.kind ?? '');
     // a powered Christmas tree raises land value around it: the overlay asks where the lit ones stand
@@ -475,10 +493,10 @@ export class Renderer extends Emitter<RendererEvents> {
       this.nightLights = null;
     }
     this.customs.onChange = () => this.invalidate();
-    onSessionEnd(onReducedMotionChange(() => this.invalidate()));
+    onReducedMotionChange(() => this.invalidate());
     // day and night move with the real sun: check once a minute and redraw when the shade changed
     if (this.animated)
-      sessionInterval(() => {
+      setInterval(() => {
         if (this.night.update()) this.invalidate();
       }, NIGHT_REFRESH_MS);
     if (this.animated) {
@@ -486,11 +504,11 @@ export class Renderer extends Emitter<RendererEvents> {
         if (this.overlay.mode === 'wind') this.overlay.invalidate(); // (a new hour's wind)
         this.invalidate();
       };
-      this.mapTiles.snow = this.weather; // the zoomed-out map shows the snow lying on the ground
-      if (ON_EARTH) this.weather.start(); // (the real weather is the Earth's)
     }
+    this.openMap();
+    state.on('world', () => this.newWorld());
     this.customs.load();
-    this.overlay.isOwn = (cx, cy) => this.state.ownsChunk(cx, cy);
+    this.overlay.isOwn = (cx, cy) => this.state.here.ownsChunk(cx, cy);
     map.on('tiles', () => this.invalidate());
     map.on('drop', (key) => {
       this.chunkCanvases.delete(key);
@@ -502,7 +520,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.invalidate();
     });
     state.on('stats', () => this.invalidate());
-    if (ON_MOON) state.on('moon', () => this.invalidate()); // (my base's modules: what they're doing, landers on pads)
+    state.on('moon', () => this.invalidate()); // (my base's modules: what they're doing, landers on pads)
     state.on('tool', () => this.invalidate());
     state.on('me', () => {
       this.chunkCanvases.clear();
@@ -915,18 +933,40 @@ export class Renderer extends Emitter<RendererEvents> {
     this.invalidate();
   }
 
-  /** the page moved to another world (main.ts): this one draws no more */
-  private disposed = false;
-  dispose(): void {
-    this.disposed = true;
-    if (this.descentTimer) clearTimeout(this.descentTimer);
-    this.fly = null;
+  /** Another world is on the screen: nothing of the last one's map stays. (What every world shares does: the tile art,
+   *  the buildings' images.) */
+  private newWorld(): void {
+    this.fly = this.zoomGlide = this.flash = null;
     this.untrack();
+    this.setHover(null);
+    this.setTouchCursor(null);
+    this.setPlan(null);
+    this.chunkCanvases.clear();
+    this.visibleAnim = this.visibleRotors = [];
+    this.ovCache = null;
+    this.subscribed = new Set();
+    this.disasters = [];
+    this.flightLayer.set([], Date.now());
+    this.shipLayer.set([], [], Date.now());
+    this.santaLayer.set([], Date.now());
+    this.splashLayer.set([], [], 0);
+    this.landingLayer.set([], 0);
+    this.wakeForDescents();
+    this.customs.settle();
+    this.customs.set([]);
+    this.overlay.invalidate();
+    this.sprites?.clear();
+    this.night.clear();
+    this.mapTiles.close();
+    Object.assign(this.minimap, proceduralMinimap());
+    this.openMap();
+    this.showWorld();
+    this.invalidate();
   }
 
   // ---------- frame scheduling ----------
   invalidate(): void {
-    if (this.scheduled || this.disposed) return;
+    if (this.scheduled) return;
     this.scheduled = true;
     if (this.animated)
       requestAnimationFrame(() => {
@@ -1094,7 +1134,6 @@ export class Renderer extends Emitter<RendererEvents> {
   /** this frame's time (Date.now()): the craft, and the camera that stays with one, at the same moment */
   private wall = Date.now();
   render(now = performance.now()): void {
-    if (this.disposed) return;
     const t0 = perfNow();
     this.frame++;
     this.lastRenderAt = now;
@@ -1164,7 +1203,7 @@ export class Renderer extends Emitter<RendererEvents> {
       const { cx, cy } = parseChunkKey(cc.key);
       const tiles = this.map.getChunk(cx, cy);
       if (!tiles) continue;
-      const own = this.state.ownsChunk(cx, cy);
+      const own = this.state.here.ownsChunk(cx, cy);
       for (const idx of cc.anim) {
         const cur = cc.frame.get(idx) ?? tiles[idx] & LOMASK;
         const next = ANI_TILE[cur];
@@ -1430,7 +1469,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
       const key = chunkKey(cx, cy);
       let cc = this.chunkCanvases.get(key);
-      if (!cc || cc.res < res || cc.snowVer !== this.weather.snowVersion) {
+      if (!cc || cc.res < res || cc.snowVer !== this.sky.snowVersion) {
         // missing, or too coarse for this zoom (the coarse one stands in until the sharper one is built)
         const tiles = this.map.getChunk(cx, cy);
         if (tiles && built < CHUNK_BUILD_BUDGET) {
@@ -1510,7 +1549,7 @@ export class Renderer extends Emitter<RendererEvents> {
           cv !== undefined &&
           cv & ZONEBIT &&
           !(cv & PWRBIT) &&
-          this.state.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))
+          this.state.here.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))
         ) {
           const t = this.tilePx() * this.dpr;
           drawTile(g, this.sheet, LIGHTNINGBOLT, this.dx(b.x + 1), this.dy(b.y + 1), t, t);
@@ -1545,9 +1584,9 @@ export class Renderer extends Emitter<RendererEvents> {
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
     // falls are drawn over everything, see WeatherOverlay)
-    if (this.weather.ready) {
+    if (this.sky.ready) {
       g.imageSmoothingEnabled = true;
-      this.drawWorldImage(g, this.weather.shade, this.weather.shade.width, this.weather.shade.height, 0, 0, W, H);
+      this.drawWorldImage(g, this.sky.shade, this.sky.shade.width, this.sky.shade.height, 0, 0, W, H);
       g.imageSmoothingEnabled = false;
     }
     lap('r.rainshade');
@@ -1648,7 +1687,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const labelFont = `${Math.round(12 * this.dpr)}px ui-monospace, Menlo, Consolas, monospace`;
     const labelled = new Set<string>();
     this.forVisibleChunks(this.scenic ? EMPTY_RECT : r, (cx, cy, x0, y0, x1, y1) => {
-      const claim = this.state.claimAt(cx, cy);
+      const claim = this.state.here.claimAt(cx, cy);
       if (claim) {
         const own = !!me && claim.ownerId === me.id;
         const st = claimStyle(claim, own);
@@ -1730,7 +1769,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (tool.id !== 'query') {
       for (let y = y0; y < y0 + fh && ok; y++)
         for (let x = x0; x < x0 + fw; x++) {
-          if (!inWorld(x, y) || !this.state.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) {
+          if (!inWorld(x, y) || !this.state.here.canBuildOn(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) {
             ok = false;
             break;
           }
@@ -1804,7 +1843,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const zoom = this.cam.zoom,
       zooming = zoom !== this.ovLastZoom;
     this.ovLastZoom = zoom;
-    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.weather.version}|${this.state.me?.id ?? ''}`;
+    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}`;
     let c = this.ovCache;
     // the cache's position is kept relative to the world's top-left corner, so it moves with the map
     const fits = !!c && c.key === key && vx0 - left >= c.x && vy0 - top >= c.y && vx1 - left <= c.x + c.canvas.width && vy1 - top <= c.y + c.canvas.height;
@@ -1921,8 +1960,8 @@ export class Renderer extends Emitter<RendererEvents> {
       g.drawImage(lc, rx0, ry0);
       g.globalAlpha = 1;
     }
-    if (this.weather.cloudsShown) {
-      const clouds = this.weather.shadedClouds(this.night.canvas, this.night.version);
+    if (this.sky.cloudsShown) {
+      const clouds = this.sky.shadedClouds(this.night.canvas, this.night.version);
       this.drawWorldImage(g, clouds, clouds.width, clouds.height, rx0, ry0, rx1, ry1);
     }
     g.imageSmoothingEnabled = false;
@@ -1955,7 +1994,7 @@ export class Renderer extends Emitter<RendererEvents> {
     g.textAlign = 'center';
     // Group visible plots by city so multi-plot cities render as one shape with one name.
     const cities = new Map<string, ClaimInfo[]>();
-    for (const claim of this.state.claims.values()) {
+    for (const claim of this.state.here.claims.values()) {
       if (claim.cx < v.cx0 || claim.cx > v.cx1 || claim.cy < v.cy0 || claim.cy > v.cy1) continue;
       const list = cities.get(claim.ownerId);
       if (list) list.push(claim);
@@ -2111,7 +2150,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   private sameOwner(cx: number, cy: number, ownerId: string): boolean {
-    return this.state.claimAt(cx, cy)?.ownerId === ownerId;
+    return this.state.here.claimAt(cx, cy)?.ownerId === ownerId;
   }
 
   // ---------- presence (other players) ----------
@@ -2419,22 +2458,22 @@ export class Renderer extends Emitter<RendererEvents> {
       res,
       waiting: null,
       snow: null,
-      snowVer: this.weather.snowVersion,
+      snowVer: this.sky.snowVersion,
       ring: new Uint8Array(CHUNK * CHUNK),
     };
-    if (this.weather.ready) {
+    if (this.sky.ready) {
       const ts = perfNow();
       const snow = new Uint8Array(CHUNK * CHUNK);
       let any = false;
       for (let i = 0; i < CHUNK * CHUNK; i++)
-        if (this.weather.isSnowy(cx * CHUNK + (i % CHUNK) + 0.5, cy * CHUNK + Math.floor(i / CHUNK) + 0.5)) {
+        if (this.sky.isSnowy(cx * CHUNK + (i % CHUNK) + 0.5, cy * CHUNK + Math.floor(i / CHUNK) + 0.5)) {
           snow[i] = 1;
           any = true;
         }
       if (any) cc.snow = snow;
       perfEnd('build.snow', ts);
     }
-    const own = this.state.ownsChunk(cx, cy);
+    const own = this.state.here.ownsChunk(cx, cy);
     for (let i = 0; i < CHUNK * CHUNK; i++) this.drawTileAt(cc, tiles, i, own);
     this.chunkCanvases.set(key, cc);
     perfEnd(`build${res}`, t0);
@@ -2459,7 +2498,7 @@ export class Renderer extends Emitter<RendererEvents> {
         this.chunkCanvases.delete(key);
         continue;
       }
-      const own = this.state.ownsChunk(cx, cy);
+      const own = this.state.here.ownsChunk(cx, cy);
       for (const idx of idxs) {
         const was = cc.ring[idx];
         this.drawTileAt(cc, tiles, idx, own);
@@ -2486,7 +2525,7 @@ export class Renderer extends Emitter<RendererEvents> {
     g.lineJoin = 'round';
     for (let gy = gy0; gy * sqH < v.y1; gy += step)
       for (let gx = gx0; gx * sqW < v.x1; gx += step) {
-        const w = this.weather.windVector(gx + Math.floor(step / 2), gy + Math.floor(step / 2));
+        const w = this.sky.windVector(gx + Math.floor(step / 2), gy + Math.floor(step / 2));
         if (!w) return;
         const cx = this.dx((gx + step / 2) * sqW),
           cy = this.dy((gy + step / 2) * sqH);
@@ -2529,7 +2568,7 @@ export class Renderer extends Emitter<RendererEvents> {
    *  still when it is too calm to make power (windShare, the wind the server reads there); before the weather is in,
    *  as fast as ever. */
   private turbineFrameMs(x: number, y: number, fastest: number, offshore = false): number {
-    const wind = this.weather.windAt(x, y);
+    const wind = this.sky.windAt(x, y);
     if (wind === null) return fastest;
     const share = windShare(wind, offshore);
     return share > 0 ? Math.round(Math.min(fastest * 6, (fastest * 0.6) / share)) : 0;
@@ -2548,7 +2587,7 @@ export class Renderer extends Emitter<RendererEvents> {
         const idx = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK);
         if (!cc || !cc.ring[idx]) continue;
         const tiles = this.map.getChunk(cx, cy);
-        if (tiles) this.drawTileAt(cc, tiles, idx, this.state.ownsChunk(cx, cy));
+        if (tiles) this.drawTileAt(cc, tiles, idx, this.state.here.ownsChunk(cx, cy));
       }
   }
 
@@ -2581,7 +2620,7 @@ export class Renderer extends Emitter<RendererEvents> {
       const tiles = this.map.chunks.get(cc.key);
       if (!tiles) continue;
       const { cx, cy } = parseChunkKey(cc.key);
-      const own = this.state.ownsChunk(cx, cy);
+      const own = this.state.here.ownsChunk(cx, cy);
       for (const idx of idxs) {
         const f = cc.frame.get(idx);
         if (f !== undefined) this.drawFrame(cc, tiles[idx], idx, f, own);

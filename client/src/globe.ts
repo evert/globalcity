@@ -486,6 +486,7 @@ export class GlobeView {
   show(tx: number, ty: number, zoom?: number): void {
     if (!this.gl) return;
     this.focus = { kind: 'body', id: PAGE_WORLD };
+    this.onFocus?.(PAGE_WORLD);
     this.fly = this.ground = this.held = null;
     this.lon = (tx / WORLD_W) * 2 * Math.PI - Math.PI;
     this.lat = Math.max(-1.45, Math.min(1.45, (0.5 - ty / WORLD_H) * Math.PI));
@@ -506,6 +507,7 @@ export class GlobeView {
     if (!this.shown) return;
     this.inCockpit = false;
     this.cockpit.hide();
+    if (!this.fly) this.draw(); // (just opened: from where it is, for the flight to have a start)
     this.setFocus({ kind: 'body', id }, true);
   }
 

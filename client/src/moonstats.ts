@@ -5,7 +5,6 @@ import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_N
 import type { AppState } from './state.ts';
 import type { Panels } from './panels.ts';
 import { fmtDuration } from './moonui.ts';
-import { sessionInterval } from './session.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -66,7 +65,7 @@ export class MoonStats {
     this.ask();
     this.render();
     // (fresh numbers while it shows: the labs' science and the mines' helium 3 grow by the hour)
-    this.timer ??= sessionInterval(() => this.ask(), 30_000);
+    this.timer ??= setInterval(() => this.ask(), 30_000);
   }
 
   private render(): void {

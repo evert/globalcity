@@ -953,6 +953,7 @@ a {
 .visitor .world-pop,
 .visitor #welcome,
 .visitor #discordInvite,
+.visitor #testDisastersBtn,
 .visitor #overlays .ov-toggle:not(.globe-btn),
 /* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
 .visitor:not(.has-city) #fundsStat,
