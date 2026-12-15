@@ -1904,13 +1904,15 @@ export class Sim {
    * Set tile (x,y) on fire if it is burnable. A tile of a multi-tile building takes the whole
    * building with it (Micropolis fireZone): the footprint turns to rubble, the hit tile burns.
    * Returns false for water, dirt, rubble, fire, a nuclear plant (fire-proof: a fire never melts it down, only an
-   * earthquake or a tornado, or bad luck, disasters.ts) and anything else without BURNBIT.
+   * earthquake or a tornado, or bad luck, disasters.ts), a fusion plant (fire-proof too) and anything else without
+   * BURNBIT.
    */
   ignite(x: number, y: number): boolean {
     if (!inWorld(x, y, this.world.W, this.world.H)) return false;
     const w = this.world;
     const v = w.get(x, y);
     if ((v & BURNBIT) === 0 || isFireTile(v) || isNuclearTile(v)) return false;
+    if (isBuildingTile(v) && w.buildings.at(x, y)?.kind === 'fusion') return false;
     const i = y * this.world.W + x;
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);

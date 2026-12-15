@@ -230,6 +230,7 @@ until then its button is hidden, even while the world researches it (a space tec
   power. Fly some home from your Moon base." A city whose mayor is away burns on too (Dec 14), as the Moon bases live on: the helium 3 runs down offline.
 - One full Moon mine (1.5 kg a day) keeps one and a half plants going.
 - The city's stock holds 200 kg at most (`HE3_CITY_MAX_KG`), about 6 months of one plant.
+- Fire-proof, like the nuclear plant (Dec 14, `Sim.ignite`): a fire never catches on it.
 
 **Where it shows.** Only once a city has helium 3 or a fusion plant (`PlayerStats.he3`): the Energy panel lists
 Fusion among the plants and adds a Helium 3 line (the stock and how long it lasts); the plant's query shows its
