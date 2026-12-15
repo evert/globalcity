@@ -94,8 +94,6 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
       return { total: `food for ${people(HYDRO_FEEDS * w, 'crew member')}`, each: `each feeds ${HYDRO_FEEDS}` };
     case 'lab':
       return { total: labScience(w, modules), each: `${n(LAB_SCIENCE_PER_RESEARCHER)} an hour each` };
-    case 'control':
-      return { total: 'keeps the link to Earth open', each: '' };
     case 'fuelcell':
       return { total: 'runs the plant', each: '' };
     case 'garage':
@@ -198,6 +196,8 @@ export function moduleNow(
     const all = arrays > 1 ? `. The base’s ${arrays} arrays make ${kw(life.power.solar)}` : '';
     return { icon: '☀', text: `Making ${kw(SOLAR_KW)}${all}: ${use}`, level: 'ok' };
   }
+  // (disabled till it does something: lunar.ts)
+  if (m.id === 'control') return { icon: '📡', text: 'Idle: it does nothing for now, and taken up it’s gone', level: 'idle' };
   if (m.state !== 'running') return null;
   const working = Math.max(0, m.workers - (m.inLander ?? 0));
   const tiny = 1e-6;
@@ -246,8 +246,6 @@ export function moduleNow(
       return m.crew
         ? { icon: '🏠', text: `Home to ${people(m.crew, 'crew member')}, room for ${HABITAT_ROOM}`, level: 'ok' }
         : { icon: '🏠', text: `No one lives here: room for ${HABITAT_ROOM}`, level: 'idle' };
-    case 'control':
-      return { icon: '📡', text: 'Keeping the link to Earth open: landers can be guided in to the pads', level: 'ok' };
     case 'garage':
       return rover ? { icon: '🚙', text: rover, level: 'ok' } : null;
     default:

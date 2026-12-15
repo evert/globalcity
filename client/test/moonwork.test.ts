@@ -305,15 +305,19 @@ describe('what a running module is doing now', () => {
     });
   });
 
-  it('hydroponics, a lab, a habitat, the control centre, a garage', () => {
-    const l = life([place('habitat'), place('hydroponics', 3), place('lab', 2), place('control', 1), place('garage', 1), ...arrays(4)], { crew: 7 });
+  it('hydroponics, a lab, a habitat, the control centre (idle), a garage', () => {
+    const l = life([place('habitat'), place('hydroponics', 3), place('lab', 2), place('control'), place('garage', 1), ...arrays(4)], { crew: 6 });
     expect(at('hydroponics', l)).toEqual({ icon: '🌱', text: 'Growing food for 12 crew members (0.9 kg an hour)', level: 'ok' });
     expect(at('hydroponics', life([place('habitat'), place('hydroponics', 1), ...arrays(2)], { rates: { food: -0.15 } }))!.text).toBe(
       'Growing food for 4 crew members (0.3 kg an hour), but the base’s food falls 0.15 kg an hour: its 6 crew members eat 0.45 kg an hour',
     );
     expect(at('lab', l)).toEqual({ icon: '🔬', text: '1,440 science an hour for the world’s research', level: 'ok' });
-    expect(at('habitat', l)).toEqual({ icon: '🏠', text: 'Home to 7 crew members, room for 10', level: 'ok' });
-    expect(at('control', l)!.text).toMatch(/^Keeping the link to Earth open/);
+    expect(at('habitat', l)).toEqual({ icon: '🏠', text: 'Home to 6 crew members, room for 10', level: 'ok' });
+    expect(at('control', l), 'disabled till it does something').toEqual({
+      icon: '📡',
+      text: 'Idle: it does nothing for now, and taken up it’s gone',
+      level: 'idle',
+    });
     expect(at('garage', l, 'Rover looking for ice · 40 tiles')).toEqual({ icon: '🚙', text: 'Rover looking for ice · 40 tiles', level: 'ok' });
     expect(at('garage', l), 'no rover to tell of').toBeNull();
   });

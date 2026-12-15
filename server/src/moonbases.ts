@@ -300,6 +300,7 @@ export class MoonBases {
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
     this.growOldModules();
     this.capWorkers();
+    this.dropControl();
     // (bases from before supply canisters holding more than their stores do, the surplus of cargo: it goes into
     // canisters by the pad now; a base in line changes nothing)
     let stowed = false;
@@ -318,8 +319,20 @@ export class MoonBases {
         if (sw?.workers && sw.workers > MODULES[p.id].workers) {
           log(`moon base ${b.cityName}: its ${MODULES[p.id].name.toLowerCase()} at ${p.key} keeps ${MODULES[p.id].workers} of ${sw.workers} workers`);
           sw.workers = MODULES[p.id].workers;
+          if (!sw.workers) delete sw.workers;
         }
       }
+  }
+
+  /** Control centres (disabled Dec 14 till they do something: lunar.ts) still waiting at a base or on their way are
+   *  dropped, none to be placed; one placed stays, idle. */
+  private dropControl(): void {
+    for (const b of this.bases.values())
+      for (const man of [b.stock, ...b.missions.map((m) => m.manifest)])
+        if (man.control) {
+          log(`moon base ${b.cityName}: its control centre ${man === b.stock ? 'waiting' : 'on its way'} dropped`);
+          delete man.control;
+        }
   }
 
   /** Modules placed before their kind grew (the mines, 3×3 till they were 5×5; Buildings keeps the size a save gives
@@ -1312,8 +1325,8 @@ export class MoonBases {
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
         if (mod && at) {
-          // (a canister isn't cargo: it's gone)
-          if (mod !== 'canister') b.stock = addManifest(b.stock, { [mod]: 1 });
+          // (a canister isn't cargo, and a control centre is disabled (lunar.ts): they're gone)
+          if (mod !== 'canister' && mod !== 'control') b.stock = addManifest(b.stock, { [mod]: 1 });
           delete b.switches[key(at.x, at.y)];
         }
         if (holds && vent) b.stocks[holds] -= vent;

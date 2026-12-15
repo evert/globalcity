@@ -1,8 +1,7 @@
 // Lunar missions: the spaceport's reward. Once the world has researched Space missions (science.ts), a city with a
 // powered spaceport can launch to the Moon: the first lander reaches lunar orbit and lands on the free plot its mayor
 // picks there, up to two resupply launches follow, one in flight at a time. Each lander carries what its mayor packed,
-// up to PAYLOAD_PER_LAUNCH tonnes; a base gets BASE_PAYLOAD_MAX in all, as many of most modules as fit, but one control
-// centre. On the Moon
+// up to PAYLOAD_PER_LAUNCH tonnes; a base gets BASE_PAYLOAD_MAX in all, as many of most modules as fit. On the Moon
 // the modules are placed by hand inside the base's plot (the Moon's game in outpost mode: no simulation). Placing
 // the core base wins the city the Moon base milestone, which unlocks the Moon rock museum on the Earth.
 //
@@ -57,7 +56,7 @@ export interface ModuleDef {
   h: number;
   /** payload, tonnes */
   tonnes: number;
-  /** a base gets just one (the control centre: its one link to the Earth) */
+  /** a base gets just one (the control centre, once it's back in use) */
   unique: boolean;
   /** can be packed on a lander (the lander itself comes with the first launch) */
   packable: boolean;
@@ -101,7 +100,9 @@ export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].k
 export const MODULES: Record<ModuleId, ModuleDef> = {
   lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: 'Seats 4 crew for the trip home' }),
   habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Houses 10 crew' }),
-  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: true, kw: 2, workers: 1, blurb: 'The link to Earth' }),
+  // disabled until it does something: not packed, and one placed before stands idle, drawing no power and taking no
+  // crew (moonbases.ts frees its worker, and drops any still waiting or on the way)
+  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: false, blurb: 'Not in use yet' }),
   lab: mod({
     id: 'lab',
     name: 'Research lab',
@@ -262,13 +263,13 @@ export const canisterOfKind = (kind: string): CanisterHolds | null => {
 export const placedKind = (m: { id: ModuleId; contents?: CanisterHolds }): string =>
   m.id === 'canister' && m.contents ? canisterKind(m.contents) : moduleKind(m.id);
 /** What a base needs placed for the Moon base milestone. */
-export const CORE_MODULES: readonly ModuleId[] = ['habitat', 'control', 'lab', 'hydroponics', 'solar'];
+export const CORE_MODULES: readonly ModuleId[] = ['habitat', 'lab', 'hydroponics', 'solar'];
 
 /** The Moon base milestone (a special milestone, like Grand Central): placing the core base on the Moon. */
 export const MOONBASE_MILESTONE = {
   id: 'moonbase',
   name: 'Moon base',
-  unlock: 'Place a habitat, control centre, research lab, hydroponics bay and a solar array on the Moon',
+  unlock: 'Place a habitat, research lab, hydroponics bay and a solar array on the Moon',
   benefits: ['Unlocks the Moon rock museum: lots within 12 tiles gain land value', 'Commercial demand boost (tourism)', 'One per city', 'Needs power'],
 } as const;
 

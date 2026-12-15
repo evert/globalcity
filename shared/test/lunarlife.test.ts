@@ -46,12 +46,11 @@ import {
 const DAY = 86_400_000;
 const mods = (...ids: ModuleId[]) => ids.map(newLifeModule);
 /** A base with its crew put to work, as few to a module as run it (one; a mine's shift of three), as far as they go:
- *  the fuel cell plants first, then the control centre, the ice mines, hydroponics and labs (the mayor's choice in
- *  the game). */
+ *  the fuel cell plants first, then the ice mines, hydroponics, labs and garages (the mayor's choice in the game). */
 const base = (crew: number, ...ids: ModuleId[]): LifeBase => {
   const modules = mods(...ids);
   let left = crew;
-  for (const id of ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab'] as ModuleId[])
+  for (const id of ['fuelcell', 'icemine', 'hydroponics', 'lab', 'garage'] as ModuleId[])
     for (const m of modules) {
       const n = Math.max(1, moduleMinWorkers(id));
       if (m.id === id && left >= n) {
@@ -175,7 +174,7 @@ describe('flows', () => {
 
   it('a mine runs with a shift of 3 or more, up to 9: with fewer it stops, and its crew go on to other work', () => {
     expect([MODULES.icemine.workers, moduleMinWorkers('icemine'), MODULES.he3mine.workers, moduleMinWorkers('he3mine')]).toEqual([3, 1, 9, 3]);
-    expect([moduleMinWorkers('lab'), moduleMinWorkers('control'), moduleMinWorkers('solar')]).toEqual([1, 1, 0]);
+    expect([moduleMinWorkers('lab'), moduleMinWorkers('garage'), moduleMinWorkers('solar')]).toEqual([1, 1, 0]);
     const b = base(0, 'habitat', 'he3mine', 'lab', ...Array<ModuleId>(10).fill('solar'), 'tank', 'tank');
     b.crew = 12;
     const at = (mine: number, lab: number, crew = 12) => {
@@ -208,21 +207,21 @@ describe('flows', () => {
   });
 
   it('switches modules off for the night by their setting', () => {
-    const b = base(4, 'habitat', 'fuelcell', 'icemine', 'lab', 'control');
+    const b = base(4, 'habitat', 'fuelcell', 'icemine', 'lab', 'hydroponics');
     const full = lifeCaps(b.modules);
     const f = lifeFlows(b, full, false);
-    expect(f.running.map((i) => b.modules[i].id).sort()).toEqual(['control', 'fuelcell', 'habitat']);
-    expect(f.loadKw).toBe(7);
-    expect(f.fuelCellKw).toBe(7);
+    expect(f.running.map((i) => b.modules[i].id).sort()).toEqual(['fuelcell', 'habitat', 'hydroponics']);
+    expect(f.loadKw).toBe(11);
+    expect(f.fuelCellKw).toBe(11);
     expect(f.shed).toEqual([]);
   });
 
   it("sheds load the plant can't carry, lab before hydroponics", () => {
-    const b = base(4, 'habitat', 'fuelcell', 'hydroponics', 'lab', 'control');
+    const b = base(4, 'habitat', 'fuelcell', 'hydroponics', 'lab', 'lab');
     b.modules.forEach((m) => (m.night = true));
-    const f = lifeFlows(b, lifeCaps(b.modules), false); // 5 + 6 + 3 + 2 = 16 kW, the plant gives 15
+    const f = lifeFlows(b, lifeCaps(b.modules), false); // 5 + 6 + 3 + 3 = 17 kW, the plant gives 15
     expect(f.shed.map((i) => b.modules[i].id)).toEqual(['lab']);
-    expect(f.fuelCellKw).toBe(13);
+    expect(f.fuelCellKw).toBe(14);
     expect(f.powerOut).toBe(false);
   });
 
@@ -324,9 +323,10 @@ describe('power grids', () => {
     expect(dry.powerOut).toBe(true);
   });
   it('sheds the habitats last, after every other module', () => {
-    const b = base(5, 'habitat', 'habitat', 'fuelcell', 'control', 'icemine');
+    const b = base(5, 'habitat', 'habitat', 'fuelcell', 'icemine');
+    b.modules[3].workers = 3;
     b.modules.forEach((m) => (m.night = true));
-    // 5 + 5 + 2 + 15 = 27 kW at night, the plant gives 15: the ice mine goes, not a habitat
+    // 5 + 5 + 15 = 25 kW at night, the plant gives 15: the ice mine goes, not a habitat
     const f = lifeFlows(b, lifeCaps(b.modules), false);
     expect(f.shed.map((i) => b.modules[i].id)).toEqual(['icemine']);
     expect(f.powerOut).toBe(false);
@@ -364,7 +364,7 @@ describe('fuel cell plant modes', () => {
     expect(day.stocks.hydrogen).toBe(20);
   });
   it('counts each plant on a grid by what its mode lets it do', () => {
-    const b = base(4, 'habitat', 'fuelcell', 'fuelcell', 'lab', 'control', 'solar', 'solar', 'solar', 'solar', 'solar');
+    const b = base(4, 'habitat', 'fuelcell', 'fuelcell', 'lab', 'dish', 'garage', 'solar', 'solar', 'solar', 'solar', 'solar');
     b.modules[1].mode = 'hydrogen';
     b.modules[2].mode = 'power';
     b.modules.forEach((m) => (m.night = true));
@@ -449,14 +449,14 @@ describe('living in the lander', () => {
       ['icemine', 3],
       ['hydroponics', 3],
       ['fuelcell', 1],
-      ['control', 1],
+      ['garage', 1],
       ...Array.from({ length: 6 }, (): [ModuleId, number] => ['solar', 0]),
     );
     const f = lifeFlows(b, lifeCaps(b.modules), true);
     expect(f).toMatchObject({ room: 10, housed: 10, inLander: 2, powerOut: false });
     expect(f.workers.reduce((a, w) => a + w, 0)).toBe(10);
-    // (fuel cell plant, control centre, ice mine, hydroponics, then the lab: two of its three stop)
-    expect(f.workers).toEqual([0, 2, 3, 3, 1, 1, ...Array(6).fill(0)]);
+    // (fuel cell plant, ice mine, hydroponics, the lab, then the garage: its driver stops)
+    expect(f.workers).toEqual([0, 3, 3, 3, 1, 0, ...Array(6).fill(0)]);
     expect(workersAt(b), 'as far as the crew goes, all 12').toEqual([0, 3, 3, 3, 1, 1, ...Array(6).fill(0)]);
   });
 

@@ -121,7 +121,7 @@ export interface LifeBase {
 
 /** Who works first when not everyone given work can (crew in a lander, or still on the way): the most needed first.
  *  Taking work away goes the other way (moonbases.ts fitWorkers). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
   return k < 0 ? STAFF_ORDER.length : k;
@@ -144,7 +144,7 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
   return out;
 }
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
-export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
+export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
 
 /** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stocks, kg: fuel cell charge is
  *  hydrogen and the oxygen to burn it (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */

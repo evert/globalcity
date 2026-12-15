@@ -803,7 +803,7 @@ export class BasePanel {
     parts.push(
       el('p', {
         class: 'muted small',
-        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, control centre, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
+        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
       }),
     );
     this.body.replaceChildren(...parts);
@@ -854,9 +854,11 @@ export class BasePanel {
         ? { icon: '', text: m.lander === 'parked' ? 'A lander stands on it' : m.lander === 'coming' ? 'A lander is on its way' : 'Free', level: 'idle' }
         : m.id === 'tank'
           ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
-          : def.kw || def.workers
-            ? moduleStatus(m, life)
-            : { icon: '', text: '', level: 'idle' };
+          : m.id === 'control'
+            ? { icon: '', text: 'Not in use yet', level: 'idle' }
+            : def.kw || def.workers
+              ? moduleStatus(m, life)
+              : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';

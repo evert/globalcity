@@ -90,8 +90,8 @@ habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
 crew arrive with no work (crew still on their way can be given work ahead). The hydroponics bay and lab take 1 to 3
-workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
-fuel cell plant take one. No
+workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the
+fuel cell plant takes one (the control centre took one too, till it was disabled Dec 14, below). No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
 30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
 launches with 6 crew can (one fuel cell plant per worker, one ice miner, three farmers, hydroponics off at night).
@@ -134,8 +134,8 @@ doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life t
 plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)", and when the base's water still falls, who
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
-lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
-centre and the garage what they do. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
+lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the
+garage what it does, and a control centre that it's idle. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
 why, "Auto: making 12 kW, not enough sun", then what goes in and comes out, "0.67 kg hydrogen/h in · 5.7 kg water/h
 back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in · hydrogen and oxygen out"). Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
 
@@ -144,7 +144,7 @@ back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in �
 - **The crew lives in the habitats with power:** those that run, neither shut down for power nor linked to nothing
   that makes power, 10 each (`HABITAT_ROOM`), filled in the order they stand. The rest live in the parked landers.
 - **Crew in a lander can't work.** Of the work given, only as much is done as the habitats house, the least needed
-  stopping first: helium 3 mines, labs, hydroponics, ice mines, the control centre, the fuel cell plants last
+  stopping first: helium 3 mines, labs, hydroponics, ice mines, the fuel cell plants last
   (`STAFF_ORDER`; the server takes work away in the same order when crew leave). The rover garage's driver stops
   before them all (Dec 14). Their modules show "No workers".
 - **It's live:** a habitat on the sun alone goes dark at sunset; its crew moves into the lander and stops work until
@@ -307,7 +307,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | --------------- | --------- | -----: | ----: | ------------: | ------------------------------------------------------------------------- |
 | Lander          | 2×2       |      — |     — |             0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
 | Habitat         | 3×3       |     10 |     0 |          5 kW | Houses up to 10 crew. Heating at night is most of its load                |
-| Control centre  | 3×3       |      8 |     1 |          2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
+| Control centre  | 3×3       |      8 |     0 |             0 | **Disabled Dec 14** till it does something: can't be packed (below)       |
 | Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city     |
 | Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
 | Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
@@ -319,8 +319,14 @@ The existing modules, with what they do now. Power and output are first proposal
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
 | Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                               |
 
-A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a control centre, with the
-rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
+A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a
+little more, with the rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
+
+**The control centre is disabled (Dec 14)** until it does something: it can't be packed, and the core base (the
+Moon base milestone) is a habitat, a research lab, a hydroponics bay and a solar array without it; a base that has
+the milestone keeps it. One placed before stays on the map, idle ("Not in use yet"): no worker (its worker is freed
+on load), no power. One still waiting at a base or on a lander on its way is dropped on load, and one taken up is
+gone. Its code and art stay, to come back when it gets a job.
 
 Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
 mine by day and shut them down at dusk.
@@ -497,12 +503,12 @@ Each step:
 
 - **Sunlight** from the real sun at the base (`lunarSurface`). Sunrise and sunset are found by scanning the sun
   (`nextSunChange`): `lunarSurface`'s own days-to-sunrise is off by up to a day.
-- **Staff:** the crew goes to the modules the mayor gave it work in, the most needed first: fuel cell plant, control
-  centre, ice mine, hydroponics, lab, helium 3 mine, rover garage (`STAFF_ORDER`). Modules left without anyone don't
+- **Staff:** the crew goes to the modules the mayor gave it work in, the most needed first: fuel cell plant, ice
+  mine, hydroponics, lab, helium 3 mine, rover garage (`STAFF_ORDER`). Modules left without anyone don't
   run.
 - **The rover** drives in every step its garage runs with its driver (`LifeResult.roverHours`, one rover a base).
 - **Power:** if the solar arrays and fuel cells can't carry the load, modules shut down in order (helium 3 mine,
-  garage, dish, lab, ice mine, hydroponics, control centre), then habitats. If a habitat is shut down and the crew
+  garage, dish, lab, ice mine, hydroponics), then habitats. If a habitat is shut down and the crew
   fits in neither the habitats still running nor the parked landers' seats, the base has run out of power. A habitat
   on a grid with nothing that makes power isn't shut down for power: it just doesn't work, and doesn't count (as one
   not yet placed).
