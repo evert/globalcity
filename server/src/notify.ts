@@ -11,8 +11,12 @@
 //   GET  /api/world-reset          { at: epoch ms | null, vapidKey }
 //   POST /api/notify               a PushSubscription's JSON (+ app, + player: { id, token } to link the sign-up to
 //                                  that mayor): signs up for the world reset notification; with topic: 'research',
-//                                  for research breakthroughs only (the 🔔 in Research)
-//   POST /api/notify/remove        { endpoint }: signs off again
+//                                  for research breakthroughs only (the 🔔 in Research); with topic: 'missions', for
+//                                  that mayor's own missions (the 🔔 in Missions, Active: player needed)
+//   POST /api/notify/state         { endpoint, player }: { research, missions }, what this device is signed up for
+//                                  (missions: that mayor's)
+//   POST /api/notify/remove        { endpoint }: signs off again, from everything; with a topic ('research' or
+//                                  'missions'), from that only: { left: still signed up for something }
 // Admin (admin.ts): GET /admin/notify (sign-ups), POST /admin/reset-at { at }, POST /admin/notify-reset.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -26,6 +30,9 @@ export const DEFAULT_RESET_AT = Date.parse('2026-12-03T12:00:00-05:00');
 export const TOPIC_WORLD_RESET = 'world-reset';
 /** Signed up from the Research panel: breakthrough news (sendNotice), never the world reset push. */
 export const TOPIC_RESEARCH = 'research';
+/** Signed up from Missions only: its mayor's missions (sendMission), never the news for everyone nor the world reset. */
+export const TOPIC_MISSIONS = 'missions';
+type NewsTopic = typeof TOPIC_RESEARCH | typeof TOPIC_MISSIONS;
 /** VAPID "sub": who to contact about these pushes. */
 const VAPID_SUBJECT = 'https://globalcity.evertpot.com/';
 const MAX_SUBSCRIPTIONS = 200_000;
@@ -54,6 +61,14 @@ export interface SignupRow {
   topic: string;
   playerId: string | null;
   sent: number;
+  /** also told of a mayor's missions (1 or 0) */
+  missions: number;
+}
+/** A sign-up to push to. */
+interface PushTo {
+  endpoint: string;
+  p256dh: string | null;
+  auth: string | null;
 }
 
 /** A push message's text, as the service worker shows it. */
@@ -63,6 +78,14 @@ export interface PushNotice {
   url?: string;
   /** notifications with the same tag replace each other on the device */
   tag?: string;
+}
+
+/** The push of a mission's news (the mayor's toast `msg`): under `title`, the same words without the emoji, and
+ *  without the title said twice. Its flight's news replace each other on the device. */
+export function missionNotice(msg: string, push: { title: string; flight: string; url?: string }): PushNotice {
+  let body = msg.replace(/^[^\p{L}\p{N}]+/u, '');
+  if (body.startsWith(`${push.title} `)) body = body.slice(push.title.length + 1);
+  return { title: push.title, body, url: push.url ?? '/', tag: `mission-${push.flight}` };
 }
 
 /**
@@ -117,8 +140,11 @@ export class Notify {
       CREATE INDEX IF NOT EXISTS push_subscriptions_topic ON push_subscriptions (topic);
     `);
     // the mayor who signed up (sign-ups from before this was kept have none)
-    const cols = (this.db.prepare('PRAGMA table_info(push_subscriptions)').all() as { name: string }[]).map((c) => c.name);
-    if (!cols.includes('player_id')) this.db.exec('ALTER TABLE push_subscriptions ADD COLUMN player_id TEXT');
+    const cols = new Set((this.db.prepare('PRAGMA table_info(push_subscriptions)').all() as { name: string }[]).map((c) => c.name));
+    if (!cols.has('player_id')) this.db.exec('ALTER TABLE push_subscriptions ADD COLUMN player_id TEXT');
+    // the mayor whose missions this device is told of (null: none), whatever else it signed up for (its topic)
+    if (!cols.has('missions_for')) this.db.exec('ALTER TABLE push_subscriptions ADD COLUMN missions_for TEXT');
+    this.db.exec('CREATE INDEX IF NOT EXISTS push_subscriptions_missions ON push_subscriptions (missions_for)');
     let pub = this.setting('vapid_public'),
       priv = this.setting('vapid_private');
     if (!pub || !priv) {
@@ -180,31 +206,57 @@ export class Notify {
   list(): SignupRow[] {
     return this.db
       .prepare(
-        'SELECT created_at AS createdAt, app, topic, player_id AS playerId, sent_at IS NOT NULL AS sent FROM push_subscriptions ORDER BY created_at, rowid',
+        'SELECT created_at AS createdAt, app, topic, player_id AS playerId, sent_at IS NOT NULL AS sent, missions_for IS NOT NULL AS missions FROM push_subscriptions ORDER BY created_at, rowid',
       )
       .all() as unknown as SignupRow[];
   }
 
   /** Store a subscription; an error message if it isn't one. `playerId`: the mayor signing up, if known. A research
-   *  sign-up from a browser already signed up for the world reset keeps that sign-up (sendNotice reaches both). */
+   *  sign-up from a browser already signed up for the world reset keeps that sign-up (sendNotice reaches both); one
+   *  for missions (its mayor must be known) leaves what the browser was signed up for as it is. */
   subscribe(body: unknown, topic = TOPIC_WORLD_RESET, playerId: string | null = null): string | null {
     const j = body as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; app?: unknown } | null;
     const endpoint = typeof j?.endpoint === 'string' ? j.endpoint : '';
     if (!this.validEndpoint(endpoint)) return 'invalid endpoint';
     const key = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,200}={0,2}$/.test(v) ? v : null);
     const app = typeof j?.app === 'string' && APPS.has(j.app) ? j.app : 'other';
+    const missions = topic === TOPIC_MISSIONS;
+    if (missions && !playerId) return 'unknown mayor';
     const exists = this.db.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
     if (!exists && this.stats(topic).total >= MAX_SUBSCRIPTIONS) return 'too many subscriptions';
     this.db
-      .prepare(`INSERT INTO push_subscriptions (endpoint, topic, p256dh, auth, app, created_at, player_id) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (endpoint) DO UPDATE SET ${topic === TOPIC_WORLD_RESET ? 'topic = excluded.topic, sent_at = NULL, ' : ''}p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, last_error = NULL,
+      .prepare(`INSERT INTO push_subscriptions (endpoint, topic, p256dh, auth, app, created_at, player_id, missions_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (endpoint) DO UPDATE SET ${
+        topic === TOPIC_WORLD_RESET
+          ? 'topic = excluded.topic, sent_at = NULL, '
+          : missions
+            ? 'missions_for = excluded.missions_for, '
+            : `topic = CASE topic WHEN '${TOPIC_MISSIONS}' THEN excluded.topic ELSE topic END, `
+      }p256dh = excluded.p256dh, auth = excluded.auth, app = excluded.app, last_error = NULL,
         player_id = COALESCE(excluded.player_id, player_id)`)
-      .run(endpoint, topic, key(j?.keys?.p256dh), key(j?.keys?.auth), app, Date.now(), playerId);
+      .run(endpoint, topic, key(j?.keys?.p256dh), key(j?.keys?.auth), app, Date.now(), playerId, missions ? playerId : null);
     return null;
   }
 
   unsubscribe(endpoint: string): boolean {
     return Number(this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint).changes) > 0;
+  }
+
+  /** Sign off from one thing: the news (research, and the world reset with it) or the missions. A sign-up left with
+   *  neither goes. Returns whether it is still signed up for the other. */
+  unsubscribeFrom(endpoint: string, topic: NewsTopic): boolean {
+    if (topic === TOPIC_MISSIONS) this.db.prepare('UPDATE push_subscriptions SET missions_for = NULL WHERE endpoint = ?').run(endpoint);
+    else this.db.prepare('UPDATE push_subscriptions SET topic = ? WHERE endpoint = ?').run(TOPIC_MISSIONS, endpoint);
+    this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND topic = ? AND missions_for IS NULL').run(endpoint, TOPIC_MISSIONS);
+    return !!this.db.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
+  }
+
+  /** What a device is signed up for: the news, and mayor `playerId`'s missions. */
+  signedUp(endpoint: string, playerId: string | null): { research: boolean; missions: boolean } {
+    const r = this.db.prepare('SELECT topic, missions_for AS missionsFor FROM push_subscriptions WHERE endpoint = ?').get(endpoint) as
+      | { topic: string; missionsFor: string | null }
+      | undefined;
+    return { research: !!r && r.topic !== TOPIC_MISSIONS, missions: !!r && r.missionsFor !== null && r.missionsFor === playerId };
   }
 
   private validEndpoint(s: string): boolean {
@@ -292,61 +344,74 @@ export class Notify {
   }
 
   /**
-   * Tell everyone signed up some news (a research breakthrough), whatever they signed up for: the text goes with the
+   * Tell everyone signed up some news (a research breakthrough), for that or the world reset (not those signed up for
+   * their missions only): the text goes with the
    * push, encrypted for each subscription. Sign-ups from before the keys were kept are skipped (they could only show
    * the world reset text). The world reset's "sent" marks are left alone. `to`: only the sign-ups of these mayors (a
    * sign-up with no mayor gets none of it).
    */
   async sendNotice(notice: PushNotice, topic = 'news', to?: (playerId: string | null) => boolean): Promise<SendResult> {
-    const result: SendResult = { sent: 0, failed: 0, removed: 0, skipped: 0 };
-    if (this.sendingNotice) {
-      result.skipped = -1;
-      return result;
-    }
+    if (this.sendingNotice) return { sent: 0, failed: 0, removed: 0, skipped: -1 };
     this.sendingNotice = true;
     try {
-      const rows = (
-        this.db.prepare('SELECT endpoint, p256dh, auth, player_id AS playerId FROM push_subscriptions').all() as {
-          endpoint: string;
-          p256dh: string | null;
-          auth: string | null;
-          playerId: string | null;
-        }[]
-      ).filter((r) => !to || to(r.playerId));
-      const payload = Buffer.from(JSON.stringify(notice));
-      const markFailed = this.db.prepare('UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?');
-      let next = 0;
-      const worker = async (): Promise<void> => {
-        while (next < rows.length) {
-          const { endpoint, p256dh, auth } = rows[next++];
-          if (!p256dh || !auth) {
-            result.skipped++;
-            continue;
-          }
-          let data: Buffer;
-          try {
-            data = encryptPush(payload, p256dh, auth);
-          } catch {
-            result.failed++;
-            continue;
-          }
-          const r = await this.push(endpoint, data, topic);
-          if (r === 'ok') result.sent++;
-          else if (r === 'gone') {
-            this.unsubscribe(endpoint);
-            result.removed++;
-          } else {
-            markFailed.run(r.slice(0, 200), endpoint);
-            result.failed++;
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, rows.length) }, worker));
-      log(`notify: "${notice.title}": ${result.sent} sent, ${result.failed} failed, ${result.removed} expired and removed, ${result.skipped} without keys`);
-      return result;
+      const rows = this.db
+        .prepare('SELECT endpoint, p256dh, auth, player_id AS playerId FROM push_subscriptions WHERE topic <> ?')
+        .all(TOPIC_MISSIONS) as unknown as (PushTo & { playerId: string | null })[];
+      return await this.deliver(to ? rows.filter((r) => to(r.playerId)) : rows, notice, topic);
     } finally {
       this.sendingNotice = false;
     }
+  }
+
+  /** Tell mayor `playerId`'s devices signed up for their missions of one of them (missionNotice), playing or not, as
+   *  the research news. Any number at once: a storm can take several mayors' satellites. A newer push of the same
+   *  flight replaces one not delivered yet. */
+  async sendMission(playerId: string, notice: PushNotice): Promise<SendResult> {
+    const rows = this.db.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE missions_for = ?').all(playerId) as unknown as PushTo[];
+    if (!rows.length) return { sent: 0, failed: 0, removed: 0, skipped: 0 };
+    // (a push Topic is at most 32 base64url characters: RFC 8030)
+    const topic = crypto
+      .createHash('sha256')
+      .update(notice.tag ?? 'mission')
+      .digest('base64url')
+      .slice(0, 32);
+    return this.deliver(rows, notice, topic);
+  }
+
+  /** Push a notice to these sign-ups, encrypted for each; those whose subscription is dead are deleted. */
+  private async deliver(rows: PushTo[], notice: PushNotice, topic: string): Promise<SendResult> {
+    const result: SendResult = { sent: 0, failed: 0, removed: 0, skipped: 0 };
+    const payload = Buffer.from(JSON.stringify(notice));
+    const markFailed = this.db.prepare('UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?');
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < rows.length) {
+        const { endpoint, p256dh, auth } = rows[next++];
+        if (!p256dh || !auth) {
+          result.skipped++;
+          continue;
+        }
+        let data: Buffer;
+        try {
+          data = encryptPush(payload, p256dh, auth);
+        } catch {
+          result.failed++;
+          continue;
+        }
+        const r = await this.push(endpoint, data, topic);
+        if (r === 'ok') result.sent++;
+        else if (r === 'gone') {
+          this.unsubscribe(endpoint);
+          result.removed++;
+        } else {
+          markFailed.run(r.slice(0, 200), endpoint);
+          result.failed++;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, rows.length) }, worker));
+    log(`notify: "${notice.title}": ${result.sent} sent, ${result.failed} failed, ${result.removed} expired and removed, ${result.skipped} without keys`);
+    return result;
   }
 
   /** Handle /api/world-reset and /api/notify*. Returns false if the path isn't one of them. */
@@ -363,7 +428,7 @@ export class Notify {
       reply(200, { at: this.resetAt, vapidKey: this.vapidPublic });
       return true;
     }
-    if (pathname !== '/api/notify' && pathname !== '/api/notify/remove') return false;
+    if (pathname !== '/api/notify' && pathname !== '/api/notify/remove' && pathname !== '/api/notify/state') return false;
     if (req.method !== 'POST') {
       reply(405, { error: 'POST only' });
       return true;
@@ -386,15 +451,16 @@ export class Notify {
         return;
       }
       try {
+        const q = j as { endpoint?: unknown; topic?: unknown; player?: { id?: unknown; token?: unknown } } | null;
+        const endpoint = typeof q?.endpoint === 'string' ? q.endpoint : '';
+        const asked = q?.topic === TOPIC_RESEARCH || q?.topic === TOPIC_MISSIONS ? q.topic : null;
+        const mayor = q?.player ? this.identify(q.player.id, q.player.token) : null;
         if (pathname === '/api/notify') {
-          const who = (j as { player?: { id?: unknown; token?: unknown } } | null)?.player;
-          const topic = (j as { topic?: unknown } | null)?.topic === TOPIC_RESEARCH ? TOPIC_RESEARCH : TOPIC_WORLD_RESET;
-          const err = this.subscribe(j, topic, who ? this.identify(who.id, who.token) : null);
+          const err = this.subscribe(j, asked ?? TOPIC_WORLD_RESET, mayor);
           reply(err ? 400 : 200, err ? { error: err } : { ok: true });
-        } else {
-          const endpoint = (j as { endpoint?: unknown } | null)?.endpoint;
-          reply(200, { ok: true, removed: typeof endpoint === 'string' && this.unsubscribe(endpoint) });
-        }
+        } else if (pathname === '/api/notify/state') reply(200, this.signedUp(endpoint, mayor));
+        else if (asked) reply(200, { ok: true, left: this.unsubscribeFrom(endpoint, asked) });
+        else reply(200, { ok: true, removed: this.unsubscribe(endpoint) });
       } catch (e) {
         warn(`notify: ${pathname}: ${(e as Error).message}`);
         reply(500, { error: 'server error' });

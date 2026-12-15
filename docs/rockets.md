@@ -185,6 +185,18 @@ in real time, since the game's clock runs far too fast for them:
   losses are listed in the news.
 - The rates are first guesses, to tune by play.
 
+**Push notifications (Dec 15).** The 🔔 in Missions' Active tab signs this device up for its mayor's own missions, all
+of them, those to come too (`notify.ts`, topic `missions`; `client/src/pushbell.ts`, shared with Research's 🔔). It and
+the research news are signed up for and off apart, on the browser's one subscription: `missions_for` in notify.db is the
+mayor whose missions the device hears of. The text is the mayor's toast, under a title of its own (`missionNotice`);
+playing or not, as the research news.
+
+- Told: a failed launch, orbit reached (probe, satellites, crew, Mars), splashdown, the first lander waiting in lunar
+  orbit for a plot ("Pick a landing plot"), touchdown, a crash, a satellite lost to a hazard.
+- Not told: the launch itself, the probe burning up as planned, an empty lander home with no helium 3 (no toast either).
+- Each once: they come with the flights' steps, which are kept with the flight (`spaceflights.ts`). A flight's newer
+  notification replaces its last one on the device.
+
 **In the space view** (`shared/src/orbits.ts`, `client/src/globe.ts`): every flight climbs from its city's spaceport as
 the landers' rocket, engine lit, on a dashed path: into low orbit, a polar orbit for the weather satellite, and on up
 a transfer orbit to the geostationary ring for the communications satellite. Once there, the payload circles at its

@@ -1504,12 +1504,16 @@ a {
 .rs-summary {
   font-weight: 600;
 }
-.rs-notify {
+.push-bell {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 10px;
+}
+.push-bell .push-about {
+  font-size: 12px;
+  line-height: 1.4;
 }
 .rs-top {
   margin: 0;
@@ -2270,6 +2274,25 @@ a.btn {
 }
 #launchPanel .mb-tab-n.hidden,
 #launchPanel .mb-foot.hidden {
+  display: none;
+}
+/* (the 🔔 over the cards, apart from them) */
+#launchPanel .push-bell {
+  gap: 6px 10px;
+  margin: 2px 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+#launchPanel .push-bell.on {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#launchPanel .push-bell .btn {
+  flex: none;
+}
+#launchPanel .push-bell.hidden {
   display: none;
 }
 #launchPanel .mb-active {

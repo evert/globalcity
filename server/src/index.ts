@@ -39,7 +39,7 @@ import { Launches } from './launches.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import { moonReset } from './moonreset.ts';
 import type { Net } from './net.ts';
-import { Notify } from './notify.ts';
+import { Notify, missionNotice } from './notify.ts';
 import { Weather } from './weather.ts';
 import { log, warn } from './util.ts';
 import { config, resetConfig, canPlay } from './config.ts';
@@ -135,7 +135,11 @@ function startMoonBases(): void {
   moonBases.hooks = {
     changed: () => nets().forEach((n) => n.moonBasesChanged()),
     changedFor: (id) => nets().forEach((n) => n.moonBaseChangedFor(id)),
-    toast: (t) => nets().forEach((n) => n.moonToast(t)),
+    toast: ({ push, ...t }) => {
+      nets().forEach((n) => n.moonToast(t));
+      // (once, however many worlds' pages hear the toast; each flight's steps come once, restarts and all: spaceflights.ts)
+      if (push && t.playerId !== '*') void notify.sendMission(t.playerId, missionNotice(t.msg, push)).catch((e: unknown) => warn('mission push:', e));
+    },
     science: (id, amount) => {
       const p = earth.players.players.get(id);
       if (p) earth.sim.creditScience(p, amount);

@@ -121,8 +121,8 @@ import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
-import { fetchVapidKey, pushState, enablePush, disablePush, type PushState } from './push.ts';
-import type { Net } from './net.ts';
+import { PushBell } from './pushbell.ts';
+import { earthIdentity, type Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
@@ -384,6 +384,8 @@ export class UI {
   private missionsItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
+  /** the 🔔: a push notification when a technology is researched */
+  private researchBell!: PushBell;
   /** the World panel: tabs for the world stats, the top cities and the monuments */
   private leaderboard!: HTMLElement;
   private lbRows!: HTMLElement;
@@ -2352,6 +2354,8 @@ export class UI {
       locked: () => this.flightFollower?.locked() ?? false,
       follow: (id) => this.flightFollower?.follow(id),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
+      mayor: () => earthIdentity(this.net),
+      toast: (msg, kind) => this.toast(msg, kind),
     });
     this.root.append(this.launchPanel.root);
     if (ON_MOON) {
@@ -2465,7 +2469,12 @@ export class UI {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.panels.close(this.research);
     this.researchBody = el('div', { class: 'ms-rows' });
-    this.researchNotify = el('div', { class: 'rs-notify hidden' });
+    this.researchBell = new PushBell(
+      'research',
+      { ask: 'Notify me when research completes', on: 'This device is notified of every breakthrough', of: 'breakthroughs' },
+      () => earthIdentity(this.net),
+      (msg, kind) => this.toast(msg, kind),
+    );
     this.research = el(
       'div',
       { id: 'research', class: 'panel card hidden' },
@@ -2475,7 +2484,7 @@ export class UI {
         class: 'muted',
         text: 'Every city with a university contributes to global research.',
       }),
-      this.researchNotify,
+      this.researchBell.root,
       this.researchBody,
     );
     this.panels.register(this.research, { onClose: () => (this.researchUni = null) });
@@ -2872,43 +2881,9 @@ export class UI {
       if (mine) this.net.send({ t: 'query', x: mine.x + 1, y: mine.y + 1 });
     }
     this.refreshResearch();
-    void this.refreshResearchNotify();
+    void this.researchBell.refresh();
   }
 
-  // ---------- research: the 🔔, a push notification when a technology is researched ----------
-  private researchNotify!: HTMLElement;
-  private vapidKey: string | null = null;
-  private async refreshResearchNotify(state?: PushState): Promise<void> {
-    this.vapidKey ??= await fetchVapidKey();
-    if (!this.vapidKey) return this.researchNotify.classList.add('hidden');
-    state ??= await pushState(this.vapidKey);
-    const box = this.researchNotify;
-    box.classList.toggle('hidden', state === 'unsupported');
-    const note = (text: string): HTMLElement => el('span', { class: 'muted', text });
-    if (state === 'ios-install') box.replaceChildren(note('🔔 To hear of breakthroughs on an iPhone or iPad, add GlobalCity to your home screen first.'));
-    else if (state === 'denied')
-      box.replaceChildren(note("🔕 Notifications are blocked for this site: allow them in your browser's settings to hear of breakthroughs."));
-    else if (state === 'on') {
-      const off = el('button', { class: 'btn ghost small', text: 'Turn off' });
-      off.onclick = async () => {
-        off.disabled = true;
-        await this.refreshResearchNotify(await disablePush());
-      };
-      box.replaceChildren(el('span', { text: '🔔 This device is notified of every breakthrough' }), off);
-    } else if (state === 'off') {
-      const on = el('button', { class: 'btn small', text: '🔔 Notify me when research completes' });
-      on.onclick = async () => {
-        on.disabled = true;
-        try {
-          await this.refreshResearchNotify(await enablePush(this.vapidKey!, 'research', this.net.identity));
-        } catch (e) {
-          this.toast((e as Error).message || 'Notifications could not be turned on.', 'error');
-          await this.refreshResearchNotify();
-        }
-      };
-      box.replaceChildren(on);
-    }
-  }
   private refreshResearch(): void {
     if (!this.research || this.research.classList.contains('hidden')) return;
     const sci = this.state.science;

@@ -16,6 +16,9 @@ export interface Identity {
 const idKey = (w: WorldId): string => (w === 'earth' ? 'globalcity.identity' : `globalcity.identity.${w}`);
 const PING_MS = 20_000;
 
+/** The Earth mayor of this browser, as the server knows them (id and key), from any world's page: `net` is the page's. */
+export const earthIdentity = (net: Net): Identity => (net.world === 'earth' ? net.identity : (earthMayor().earth ?? {}));
+
 /** The Earth mayor of this browser (their identity under the Earth's key), for another world's hello. */
 function earthMayor(): { earth?: { id: string; token: string } } {
   try {
