@@ -23,8 +23,6 @@ import {
   bikeWeather,
   CHUNK,
   DEMAND_SMOOTHING,
-  TAX_RATE,
-  TAX_MULT,
   COAL_POWER,
   NUCLEAR_POWER,
   POWER_PRICE_PER_UNIT,
@@ -84,7 +82,6 @@ import {
   TRAFFIC_RAIL_SHARE,
   TRAFFIC_RAIL_REACH,
   STADIUM_RES_BOOST,
-  SEAPORT_IND_TAX_BOOST,
   AIRPORT_COM_BOOST,
   POLICE_RANGE,
   LTRFBASE,
@@ -167,7 +164,6 @@ import {
   type Demand,
   type GameTime,
   CITYHALL,
-  CITYHALL_TAX_BONUS,
   UPKEEP_CITYHALL,
   MILESTONE_BUILDINGS,
   milestoneUnlocksFor,
@@ -253,7 +249,7 @@ import { type World, type ChunkIndex } from './world.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
-import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats } from './players.ts';
+import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats, taxParts, bookTaxParts } from './players.ts';
 import { ShippingPlanner } from './shipping.ts';
 import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, isNuclearTile, clearFootprint } from './zones.ts';
 import { waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
@@ -1797,18 +1793,18 @@ export class Sim {
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
     //    The first seaport near water makes industry pay SEAPORT_IND_TAX_BOOST more (its exports).
-    const portTax = c.seaport > 0 ? c.I * 8 * SEAPORT_IND_TAX_BOOST : 0;
-    const yearlyTaxes =
-      (c.R + jobs + portTax) *
-      TAX_RATE *
-      TAX_MULT *
-      (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) *
-      (1 - CRIME_TAX_LOSS * bite) *
-      (1 + (this.space?.taxBonus(p.id) ?? 0));
+    //    The taxes are booked by part too (taxParts: each zone's, the city hall's, the satellite's, crime's).
+    const { total: yearlyTaxes, parts: taxBy } = taxParts(
+      { R: c.R, C: c.C, I: c.I, civicJobs: c.civicJobs, seaport: c.seaport > 0 },
+      c.hall > 0,
+      CRIME_TAX_LOSS * bite,
+      this.space?.taxBonus(p.id) ?? 0,
+    );
     const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);
     let moved = earn(p, 'taxes', yearlyTaxes / 12);
+    if (yearlyTaxes > 0) bookTaxParts(p, taxBy, 1 / 12);
     for (const k of ['roads', 'rail', 'power', 'services', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
     moved += trade > 0 ? earn(p, 'powerSold', trade) : trade < 0 ? -spend(p, 'powerBought', -trade) : 0;
     const { repaid, cleared } = repayLifeline(p, (yearlyTaxes - yearlyUpkeep) / 12 + trade);

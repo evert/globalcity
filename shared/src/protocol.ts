@@ -208,8 +208,33 @@ export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
-/** One game year of a city's money: every line a positive $ figure (rounded). */
-export type BudgetYear = { year: number } & Record<MoneyLine, number>;
+/** Where the taxes come from: each zone's base tax (homes, shop and factory jobs, civic jobs, a seaport's exports),
+ *  then what the city hall and the comms satellite add and crime costs. */
+export const TAX_PARTS = ['res', 'com', 'ind', 'civic', 'port', 'hall', 'comms', 'crime'] as const;
+export type TaxPart = (typeof TAX_PARTS)[number];
+/** A year's taxes by part, signed (crime is negative): they add up to the year's taxes line. */
+export type TaxBy = Partial<Record<TaxPart, number>>;
+/** One game year of a city's money: every line a positive $ figure (rounded), and the taxes by part (absent from
+ *  years booked before parts were kept). */
+export type BudgetYear = { year: number; taxBy?: TaxBy } & Record<MoneyLine, number>;
+/** A rounded year's tax parts, made to add up to its rounded taxes exactly: the rounding remainder goes on the
+ *  biggest part. Absent when there are none. */
+export function roundTaxBy(by: TaxBy, taxes: number): TaxBy | undefined {
+  const out: TaxBy = {};
+  let sum = 0,
+    big: TaxPart | undefined;
+  for (const k of TAX_PARTS) {
+    const raw = by[k] ?? 0;
+    if (!raw) continue;
+    out[k] = Math.round(raw);
+    sum += out[k];
+    if (!big || Math.abs(raw) > Math.abs(by[big]!)) big = k;
+  }
+  if (!big) return undefined;
+  out[big]! += taxes - sum;
+  for (const k of TAX_PARTS) if (out[k] === 0) delete out[k];
+  return out;
+}
 export function emptyBudgetYear(year: number): BudgetYear {
   const y = { year } as BudgetYear;
   for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) y[k] = 0;

@@ -35,6 +35,13 @@ import {
   type MoneyLine,
   INCOME_LINES,
   EXPENSE_LINES,
+  TAX_PARTS,
+  TAX_RATE,
+  TAX_MULT,
+  CITYHALL_TAX_BONUS,
+  SEAPORT_IND_TAX_BOOST,
+  roundTaxBy,
+  type TaxBy,
   emptyBudgetYear,
   MILESTONE_BUILDINGS,
   milestoneUnlocksFor,
@@ -130,17 +137,56 @@ export interface PlayerRecord {
   budgetHistory?: BudgetYear[];
 }
 
-export type YearBook = Record<MoneyLine, number>;
+/** A year's books so far, fractional. taxBy: the taxes by part (TaxBy), absent from a book opened before parts were
+ *  kept (that year shows its taxes whole). */
+export type YearBook = Record<MoneyLine, number> & { taxBy?: TaxBy };
 export function emptyYearBook(): YearBook {
   const { year: _y, ...lines } = emptyBudgetYear(0);
-  return lines;
+  return { ...lines, taxBy: {} };
 }
 /** The running year book, created on first use. */
 export const bookOf = (p: PlayerRecord): YearBook => (p.yearBook ??= emptyYearBook());
 export function roundedYear(book: YearBook, year: number): BudgetYear {
   const y = emptyBudgetYear(year);
   for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) y[k] = Math.round(book[k] ?? 0);
+  const by = book.taxBy && roundTaxBy(book.taxBy, y.taxes);
+  if (by) y.taxBy = by;
   return y;
+}
+
+/** A city's taxes a year and where they come from (TaxBy): homes (res), jobs in shops, factories and civic buildings
+ *  (8 a zone population unit), a seaport's industry exports, each at the base rate; then the city hall's bonus, the
+ *  comms satellite's (on the base and the hall's) and crime's loss (on all of it), so the parts add up to the total. */
+export function taxParts(
+  c: { R: number; C: number; I: number; civicJobs: number; seaport: boolean },
+  hall: boolean,
+  crimeLoss: number,
+  comms: number,
+): { total: number; parts: TaxBy } {
+  const rate = TAX_RATE * TAX_MULT;
+  const res = c.R * rate,
+    com = c.C * 8 * rate,
+    ind = c.I * 8 * rate,
+    civic = c.civicJobs * 8 * rate,
+    port = c.seaport ? c.I * 8 * SEAPORT_IND_TAX_BOOST * rate : 0;
+  const base = res + com + ind + civic + port;
+  const hallTax = hall ? base * CITYHALL_TAX_BONUS : 0;
+  const commsTax = (base + hallTax) * comms;
+  const crime = -(base + hallTax + commsTax) * crimeLoss;
+  return { total: base + hallTax + commsTax + crime, parts: { res, com, ind, civic, port, hall: hallTax, comms: commsTax, crime } };
+}
+/** Book a month's share of the taxes by part (earn books the total on the taxes line). A book opened before parts
+ *  were kept with taxes in it already gets none this year: it shows its taxes whole. */
+export function bookTaxParts(p: PlayerRecord, parts: TaxBy, share: number): void {
+  const book = bookOf(p);
+  if (!book.taxBy) {
+    if (book.taxes > 0) return;
+    book.taxBy = {};
+  }
+  for (const k of TAX_PARTS) {
+    const v = (parts[k] ?? 0) * share;
+    if (v !== 0 && Number.isFinite(v)) book.taxBy[k] = (book.taxBy[k] ?? 0) + v;
+  }
 }
 /** Close the game year `year` for a player: file it in the history and start a fresh book. */
 export function closeYear(p: PlayerRecord, year: number): BudgetYear {
@@ -949,6 +995,7 @@ export class Players {
       p.stats.chunks = p.chunks.length;
       if ((p.yearBook && typeof p.yearBook.taxes !== 'number') || (p.yearBook as unknown as { upkeep?: unknown })?.upkeep !== undefined) delete p.yearBook; // older book shapes
       if (!Array.isArray(p.budgetHistory)) delete p.budgetHistory;
+      if (p.yearBook?.taxBy !== undefined && (typeof p.yearBook.taxBy !== 'object' || p.yearBook.taxBy === null)) delete p.yearBook.taxBy;
       delete (p as { popHistory?: unknown }).popHistory; // briefly kept here before history.db
       loadInbox(p, now);
       this.players.set(p.id, p);

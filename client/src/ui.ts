@@ -1,10 +1,11 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
-import type { BudgetYear, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId, WorldId } from '@globalcity/shared';
+import type { BudgetYear, TaxPart, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId, WorldId } from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import {
   placedKind,
   budgetTotals,
+  TAX_PARTS,
   MONUMENT_MIN_POP,
   ABANDON_MAX_FUNDS,
   ABANDON_RECLAIM_DAYS,
@@ -205,6 +206,17 @@ let visitCounted = false;
 /** The Discord invite (main had it off while its world reset countdown linked the Discord instead). */
 const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
+/** The budget screen's rows under Taxes: where they come from. */
+const TAX_PART_LABELS: Record<TaxPart, string> = {
+  res: 'Residential',
+  com: 'Commercial',
+  ind: 'Industrial',
+  civic: 'Civic jobs',
+  port: 'Seaport exports',
+  hall: 'City hall',
+  comms: 'Comms satellite',
+  crime: 'Lost to crime',
+};
 const POWER_TRADE_HELP = 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.';
 export const NEIGHBOUR_HELP = 'Cities next to yours, and cities your rail reaches. Rail connecting your zones to theirs boosts commerce.';
 export const POLICE_HELP =
@@ -2404,18 +2416,31 @@ export class UI {
       const v = n * sign;
       return el('td', { class: `num ${v < 0 ? 'bad' : v > 0 ? 'good' : 'muted'}`, text: n === 0 ? '—' : `${v < 0 ? '−' : '+'}${fmtMoney(Math.abs(v))}` });
     };
-    const row = (cls: string, label: string, get: (y: BudgetYear) => number, sign: 1 | -1 = 1): HTMLElement =>
-      el('tr', { class: cls }, el('td', { text: label }), ...cols.map((c) => money(get(c.y), sign)));
-    const any = (get: (y: BudgetYear) => number): boolean => cols.some((c) => get(c.y) !== 0);
-    const rows = [
-      el('tr', { class: 'head' }, el('th', { text: '' }), ...cols.map((c) => el('th', { text: c.head }))),
-      row('income', 'Taxes', (y) => y.taxes),
+    // a blank cell: a figure that year's books don't have (the taxes by part, before they were kept)
+    const row = (cls: string, label: string, get: (y: BudgetYear) => number | undefined, sign: 1 | -1 = 1): HTMLElement =>
+      el(
+        'tr',
+        { class: cls },
+        el('td', { text: label }),
+        ...cols.map((c) => {
+          const n = get(c.y);
+          return n === undefined ? el('td', { class: 'num muted' }) : money(n, sign);
+        }),
+      );
+    const any = (get: (y: BudgetYear) => number | undefined): boolean => cols.some((c) => (get(c.y) ?? 0) !== 0);
+    const rows = [el('tr', { class: 'head' }, el('th', { text: '' }), ...cols.map((c) => el('th', { text: c.head }))), row('income', 'Taxes', (y) => y.taxes)];
+    // where the taxes come from, each part only when some year has it (they add up to the taxes)
+    for (const k of TAX_PARTS) {
+      const get = (y: BudgetYear): number | undefined => (y.taxBy ? (y.taxBy[k] ?? 0) : undefined);
+      if (any(get)) rows.push(row('detail', TAX_PART_LABELS[k], get));
+    }
+    rows.push(
       row('sub', 'Upkeep', (y) => budgetTotals(y).upkeep, -1),
       row('detail', 'Roads', (y) => y.roads, -1),
       row('detail', 'Rail', (y) => y.rail, -1),
       row('detail', 'Power plants', (y) => y.power, -1),
       row('detail', 'Services', (y) => y.services, -1),
-    ];
+    );
     if (any((y) => y.research ?? 0)) rows.push(row('sub', 'Research', (y) => y.research ?? 0, -1));
     if (any((y) => budgetTotals(y).trade)) rows.push(row('income', 'Power trade', (y) => budgetTotals(y).trade));
     if (any((y) => y.repaid) || (s?.debt ?? 0) > 0) rows.push(row('sub', 'Lifeline repayment', (y) => y.repaid, -1));
@@ -2432,7 +2457,7 @@ export class UI {
     if (shown.length) rows.push(row('total', 'Net', (y) => budgetTotals(y).net));
     this.budgetTable.replaceChildren(...rows);
     this.budgetTable.title =
-      'Services: fire and police stations, schools, the university, city hall and Grand Central. Construction: building and bulldozing. Net: how your funds changed.';
+      'Taxes: what homes and jobs pay, plus the city hall and comms satellite bonuses, less what crime leaves unpaid. Services: fire and police stations, schools, the university, city hall and Grand Central. Construction: building and bulldozing. Net: how your funds changed.';
   }
 
   // ---------- milestones ----------
