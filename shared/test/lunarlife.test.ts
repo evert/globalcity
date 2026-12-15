@@ -373,7 +373,7 @@ describe('fuel cell charge', () => {
     expect(kg.hydrogen! + kg.oxygen!).toBeCloseTo(1000, 6);
     expect(kg.oxygen! / kg.hydrogen!).toBeCloseTo(8, 6);
     expect(CHARGE_KWH_PER_TONNE).toBeCloseTo(2000, 6);
-    expect(supplyKg('water', 2)).toEqual({ water: 2000 });
+    expect(supplyKg('water', 1), 'water by the 100 kg').toEqual({ water: 100 });
   });
 });
 

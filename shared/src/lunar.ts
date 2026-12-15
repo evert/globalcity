@@ -203,10 +203,12 @@ export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 
 /** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
 export type SupplyId = 'water' | 'oxygen' | 'food' | 'charge';
-export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number }> = {
-  water: { id: 'water', name: 'Water', tonnes: 1 },
-  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 1 },
-  food: { id: 'food', name: 'Food', tonnes: 1 },
+/** Supplies by the packed unit (`tonnes` each), at most `max` units a lander: water, oxygen and food come 100 kg a
+ *  lander at most (Dec 14), so a base has to make its own soon; fuel cell charge by the tonne. */
+export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number; max?: number }> = {
+  water: { id: 'water', name: 'Water', tonnes: 0.1, max: 1 },
+  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 0.1, max: 1 },
+  food: { id: 'food', name: 'Food', tonnes: 0.1, max: 1 },
   // the fuel cell plant's reactants, made on the Earth: hydrogen and the oxygen to burn it (lunarlife.ts supplyKg)
   charge: { id: 'charge', name: 'Fuel cell charge', tonnes: 1 },
 };
@@ -259,6 +261,9 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
   for (const [k, v] of Object.entries(counts)) {
     if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return 'Bad count';
+    const sup = isSupplyId(k) ? SUPPLIES[k] : null;
+    if (sup?.max !== undefined && (v as number) > sup.max)
+      return `A lander carries at most ${Math.round(sup.max * sup.tonnes * 1000)} kg of ${sup.name.toLowerCase()}`;
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
   const man = m as Manifest;

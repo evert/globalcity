@@ -189,7 +189,7 @@ describe('a Moon base', () => {
     await a.sync();
     const { food, hydrogen } = (await mine(m)).base!.life!.stocks;
     const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { food: 2, charge: 1, lab: 1, control: 1, hydroponics: 1 } });
+    m.send({ t: 'launch', manifest: { food: 1, charge: 1, lab: 1, control: 1, hydroponics: 1 } });
     await m.toastAfter(n, /Liftoff/);
     expect((await mine(m)).base!.life!.padsFree, 'the pad is taken').toBe(0);
     expect((await m.build('bulldozer', ...T(21, 4))).toasts.map((t) => t.msg).join(), 'a pad a lander is coming to').toMatch(/on its way to it/);
@@ -197,7 +197,7 @@ describe('a Moon base', () => {
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ launches: 2, stock: { lab: 1, control: 1, hydroponics: 1 } });
     expect(b.life).toMatchObject({ landers: 2, padsFree: 0 });
-    expect(b.life!.stocks.food).toBeGreaterThan(food + 1900);
+    expect(b.life!.stocks.food).toBeGreaterThan(food + 90); // (100 kg, the most a lander carries)
     expect(b.life!.stocks.hydrogen, 'the fuel cell charge: 111 kg of hydrogen').toBeGreaterThan(hydrogen + 100);
     expect((await mine(m)).cantLaunch, 'no free pad: the next would land beside the base').toBeNull();
     expect((await m.build('moon_lab', ...T(3, 8))).ok).toBe(true);
@@ -407,7 +407,7 @@ describe('a Moon base', () => {
     await eightCrewFourSeats();
     await strand();
     const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { food: 3, water: 3, oxygen: 3 } });
+    m.send({ t: 'launch', manifest: { food: 1, water: 1, oxygen: 1 } });
     await m.toastAfter(n, /Touchdown/, 15_000);
     await m.toastAfter(n, /running again|Rescued/);
     expect((await mine(m)).base).toMatchObject({ stranded: null, lost: 4 });

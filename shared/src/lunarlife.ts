@@ -11,6 +11,7 @@ import {
   HABITAT_ROOM,
   LAB_RESEARCHERS_MAX,
   MODULES,
+  SUPPLIES,
   moduleKw,
   moduleMinWorkers,
   TANK_KG,
@@ -140,10 +141,10 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
-/** What `tonnes` of supply `id` adds to a base's stocks, kg: fuel cell charge is hydrogen and the oxygen to burn it
- *  (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
-export function supplyKg(id: SupplyId, tonnes: number): Partial<LifeStocks> {
-  const kg = tonnes * 1000;
+/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stocks, kg: fuel cell charge is
+ *  hydrogen and the oxygen to burn it (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
+export function supplyKg(id: SupplyId, units: number): Partial<LifeStocks> {
+  const kg = units * SUPPLIES[id].tonnes * 1000;
   return id === 'charge' ? { hydrogen: kg / 9, oxygen: (kg * 8) / 9 } : { [id]: kg };
 }
 /** Power a tonne of fuel cell charge gives in the plant, kWh. */
