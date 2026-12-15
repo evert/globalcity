@@ -66,7 +66,7 @@ import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
-import { fmtAmount, freeCrewLine, fuelCellRates, moduleStatus, workLine, workOutput } from './moonwork.ts';
+import { fmtAmount, freeCrewLine, fuelCellNow, fuelCellRates, moduleStatus, workLine, workOutput } from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -991,7 +991,7 @@ export class ModulePanel {
     );
   }
 
-  /** A fuel cell plant's mode picker: Auto follows the day and night, or one way only. */
+  /** A fuel cell plant's mode picker (Auto follows the day and night, or one way only). */
   private fillMode(m: MoonModuleInfo): void {
     const mode = m.mode ?? 'auto';
     const btn = (v: FuelCellMode, label: string, title: string): HTMLElement => {
@@ -1007,15 +1007,6 @@ export class ModulePanel {
         btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
         btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
       ),
-      el('p', {
-        class: 'muted small',
-        text:
-          mode === 'auto'
-            ? 'Follows the day and night: stores spare sunlight, gives power when the base runs short'
-            : mode === 'hydrogen'
-              ? 'Only fills the tanks: it gives no power, even at night'
-              : 'Only gives power from the tanks: spare sunlight goes to waste',
-      }),
     );
   }
 
@@ -1049,9 +1040,15 @@ export class ModulePanel {
               : { icon: '🛬', text: 'Free: the next lander lands here', level: 'idle' }
           : m.id === 'lander'
             ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
-            : def.kw || def.workers
-              ? moduleStatus(m, life)
-              : null;
+            : m.id === 'fuelcell' && m.state === 'running'
+              ? // (running: what it's doing now, storing or giving power, or why it's idle)
+                (() => {
+                  const now = fuelCellNow(m, life);
+                  return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                })()
+              : def.kw || def.workers
+                ? moduleStatus(m, life)
+                : null;
     const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;

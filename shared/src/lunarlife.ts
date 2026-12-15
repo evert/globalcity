@@ -52,7 +52,7 @@ const HAB_WATER_KG = 500,
   HAB_FOOD_KG = 1000,
   HAB_O2_KG = 100;
 /** Water kept back from splitting: this many days of the crew's drinking. */
-const WATER_RESERVE_DAYS = 2;
+export const WATER_RESERVE_DAYS = 2;
 
 export type Resource = 'oxygen' | 'water' | 'food' | 'power';
 export const RESOURCE_NAMES: Record<Resource, string> = { oxygen: 'Oxygen', water: 'Water', food: 'Food', power: 'Power' };
@@ -165,13 +165,15 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
   const run = mods.map((_, i) => wants[i] && staffed[i]);
   mods.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
-  // and what splitting could take (the water above the reserve, the room in the oxygen tanks)
+  // and what splitting could take (the water above the reserve, while either tank has room: what the other can't take
+  // is vented)
   const cap = lifeCaps(mods);
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
   const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
-  let splitLeft = Math.min((water * SPLIT_KWH_PER_KG) / STEP_H, ((o2Room * 9) / 8) * (SPLIT_KWH_PER_KG / STEP_H));
+  const h2Room = Math.max(0, cap.hydrogen - stocks.hydrogen);
+  let splitLeft = Math.min((water * SPLIT_KWH_PER_KG) / STEP_H, Math.max((o2Room * 9) / 8, h2Room * 9) * (SPLIT_KWH_PER_KG / STEP_H));
   const grids = new Map<number, number[]>();
   mods.forEach((m, i) => {
     const g = m.grid ?? 0;
