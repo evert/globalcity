@@ -54,6 +54,10 @@ import {
   countCustomIn,
   crewKit,
   workersAt,
+  habitatCrew,
+  lifeFlows,
+  lifeRates,
+  STAFF_ORDER,
   supplyKg,
   forecastLife,
   lifeCaps,
@@ -63,11 +67,13 @@ import {
   moduleTool,
   newLifeModule,
   tileToLonLat,
+  lunarSurface,
   type BuildPlayer,
   type BuildResult,
   type ClaimInfo,
   type FuelCellMode,
   type LifeBase,
+  type LifeFlows,
   type LifeModule,
   type LifeStocks,
   type Manifest,
@@ -161,6 +167,11 @@ interface BaseRec {
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
   lost: number;
+  /** all told (the Moon stats; absent in old saves): helium 3 its mines dug, and that landers brought home, kg; its
+   *  research labs' science */
+  he3Mined?: number;
+  he3Home?: number;
+  science?: number;
 }
 
 /** What the bases tell the rest of the server. */
@@ -279,7 +290,7 @@ export class MoonBases {
     const { lat, lon } = w ? tileToLonLat(mid(b.cx), mid(b.cy), w.W, w.H) : { lat: 0, lon: 0 };
     const grid = this.grids(b, placed);
     const modules: LifeModule[] = placed.map((p, i) => ({ ...newLifeModule(p.id), ...b.switches[p.key], grid: grid[i] }));
-    return { lat, lon, crew: b.crew, modules, keys: placed.map((p) => p.key) };
+    return { lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) };
   }
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
    *  cable links them (side by side, not corner to corner, as on the Earth). */
@@ -326,6 +337,11 @@ export class MoonBases {
     const lit = new Set(lb.modules.filter((m) => m.id === 'solar' || m.id === 'fuelcell').map((m) => m.grid));
     return new Set(lb.keys.filter((_, i) => isDark(lb.modules[i], lit)));
   }
+  /** How the base runs now: its power, and who lives in the habitats and who in the landers. */
+  private flowsNow(b: BaseRec, now: number): { lb: LifeBase & { keys: string[] }; f: LifeFlows } {
+    const lb = this.lifeBase(b);
+    return { lb, f: lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, gridFloor(Math.max(now, b.lifeAt))).sunUp) };
+  }
   /** The crew there and on their way. */
   private crewToCome(b: BaseRec): number {
     return b.crew + b.missions.reduce((n, m) => n + (m.crew ?? 0), 0);
@@ -334,10 +350,11 @@ export class MoonBases {
   private assigned(b: BaseRec): number {
     return this.placed(b).reduce((n, p) => n + (b.switches[p.key]?.workers ?? 0), 0);
   }
-  /** Fewer crew than jobs (some flew home or were lost): the rest leave their work, the least needed first. */
+  /** Fewer crew than jobs (some flew home or were lost): the rest leave their work, the least needed first (the
+   *  other way round from who works first, lunarlife.ts STAFF_ORDER). */
   private fitWorkers(b: BaseRec): void {
     let over = this.assigned(b) - this.crewToCome(b);
-    for (const id of ['garage', 'dish', 'lab', 'hydroponics', 'icemine', 'control', 'fuelcell'] as ModuleId[])
+    for (const id of [...STAFF_ORDER].reverse())
       for (const p of this.placed(b)) {
         const sw = b.switches[p.key];
         if (over <= 0 || p.id !== id || !sw?.workers) continue;
@@ -552,8 +569,9 @@ export class MoonBases {
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     if (b.ownerId) {
-      // every lander that lands adds its science (missions.ts), credited to its mayor; their city's first, more
-      const sci = MISSIONS.lander.science + (this.launches?.landed(b.ownerId) ? FIRST_LANDING_SCIENCE : 0);
+      // a city's first lander to land adds its science (missions.ts) and FIRST_LANDING_SCIENCE, credited to its mayor;
+      // the landers after it add none (Dec 14: the crewed orbit is the one to repeat for science)
+      const sci = this.launches?.landed(b.ownerId) ? MISSIONS.lander.science + FIRST_LANDING_SCIENCE : 0;
       if (sci > 0) this.hooks.science(b.ownerId, sci);
       const news = sci > 0 ? ` ${scienceNews(sci)}.` : '';
       this.hooks.toast({
@@ -579,6 +597,7 @@ export class MoonBases {
     // its helium 3 into the city's stock on the Earth, as far as there's room
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     let he3News = '';
+    if (h.he3) b.he3Home = (b.he3Home ?? 0) + h.he3;
     if (h.he3 && owner) {
       const had = owner.he3 ?? 0;
       const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
@@ -665,10 +684,14 @@ export class MoonBases {
     if (gridFloor(now) <= b.lifeAt) return;
     const lb = this.lifeBase(b);
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
+    // (helium 3 only grows here: what the mines dug)
+    b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
     // (each researcher's hours: the lab's science grows with the crew working there)
-    if (r.labHours > 0 && b.ownerId) this.hooks.science(b.ownerId, r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed);
+    const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
+    if (sci > 0) b.science = (b.science ?? 0) + sci;
+    if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -827,6 +850,11 @@ export class MoonBases {
           : undefined;
     if (!l) return mod?.id === 'pad' ? 'No lander stands on this pad' : 'That isn’t a lander';
     this.live(b, now);
+    // (the crew living in the landers, with no room in a habitat with power: the ones the others can't seat go on it)
+    const { inLander } = this.flowsNow(b, now).f;
+    const must = Math.min(LANDER_SEATS, inLander - (b.landers.length - 1) * LANDER_SEATS);
+    if (crew < must)
+      return `${inLander} crew live in the lander${b.landers.length === 1 ? '' : 's'}, with no room in a habitat with power. Take ${must === 1 ? 'one' : must} of them home on it, or make room in a habitat first`;
     this.leave(b, l, crew, now, mod && mod.id === 'lander' ? at : undefined);
     b.crew -= crew;
     this.fitWorkers(b);
@@ -864,6 +892,10 @@ export class MoonBases {
       const mod = at ? moduleOfKind(at.kind) : null;
       if (at && mod === 'pad' && [...b.landers.map((l) => l.pad), ...b.missions.map((m) => m.pad)].includes(key(at.x, at.y)))
         return { ok: false, msg: 'A lander stands on this pad, or is on its way to it', kind: 'info' };
+      if (at && mod === 'habitat') {
+        const why = this.cantClear(b, key(at.x, at.y), now);
+        if (why) return { ok: false, msg: why, kind: 'info' };
+      }
       const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
       // (as on the Earth, anything can be taken up: what it cuts off just has no power, and the mayor is told)
       const dark = this.darkModules(b);
@@ -903,6 +935,16 @@ export class MoonBases {
     const at = world.buildings.at(x, y);
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: `Not powered yet. ${LINK_IT(1)}` };
     return r;
+  }
+
+  /** Why the habitat at `k` can't be taken up now, or null: crew live in it, and the other habitats with power and the
+   *  parked landers' seats can't take them all (crew moving into a lander stop work, but have somewhere to live). A
+   *  habitat with no power houses no one, and goes. */
+  private cantClear(b: BaseRec, k: string, now: number): string | null {
+    const { lb, f } = this.flowsNow(b, now);
+    const here = habitatCrew(lb, f)[lb.keys.indexOf(k)] ?? 0;
+    if (here <= 0 || b.crew <= f.room - HABITAT_ROOM + (lb.seats ?? 0)) return null;
+    return `${here} crew live here. Make room in another habitat, or land a lander for them first`;
   }
 
   /** The core base stands: the Moon base milestone, for good. */
@@ -976,6 +1018,11 @@ export class MoonBases {
       crew: b.crew,
       stranded: b.emergency ? { resource: b.emergency.resource, until: b.emergency.until } : null,
       lost: b.lost,
+      modules: this.placed(b).filter((p) => p.id !== 'lander').length,
+      landers: b.landers.length,
+      he3Mined: b.he3Mined ?? 0,
+      he3Home: b.he3Home ?? 0,
+      science: Math.round(b.science ?? 0),
     };
   }
   private missionInfo(b: BaseRec, m: MissionRec): MissionInfo {
@@ -1045,17 +1092,27 @@ export class MoonBases {
                 ? 'unstaffed'
                 : 'off';
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
+    // (the crew at work, as far as the crew goes, and as far as the habitats house them: the difference lives in a lander)
+    const there = workersAt(lb),
+      home = habitatCrew(lb, f);
+    const room = lb.modules.filter((m, i) => m.id === 'habitat' && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
+    const housed = Math.min(b.crew, room);
     return {
       crew: b.crew,
-      idle: Math.max(0, b.crew - workersAt(lb).reduce((n, w) => n + w, 0)),
+      idle: Math.max(0, housed - f.workers.reduce((n, w) => n + w, 0)),
       free: Math.max(0, this.crewToCome(b) - lb.modules.reduce((n, m) => n + m.workers, 0)),
       // (the habitats that work: one with no power houses no one)
-      room: lb.modules.filter((m, i) => m.id === 'habitat' && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM,
+      room,
+      housed,
+      inLander: b.crew - housed,
+      toLander: b.crew > 0 && !b.emergency ? fc.toLander : null,
       landers: b.landers.length,
       pads,
       padsFree: this.freePads(b).length,
       stocks: { ...b.stocks },
       caps: lifeCaps(lb.modules),
+      // (a stranded crew's base is frozen: nothing changes)
+      rates: b.crew > 0 && !b.emergency ? lifeRates(lb, b.stocks, Math.max(now, b.lifeAt)) : { ...NO_STOCKS },
       sunUp: f.sunUp,
       sunChange: fc.sunChange,
       runsOut: b.crew > 0 && !b.emergency ? fc.runsOut : null,
@@ -1070,6 +1127,8 @@ export class MoonBases {
               ? ('coming' as const)
               : undefined;
         const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i), workers: m.workers };
+        if (there[i] > f.workers[i]) info.inLander = there[i] - f.workers[i];
+        if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (lander) info.lander = lander;
         return info;

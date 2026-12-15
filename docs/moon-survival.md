@@ -83,9 +83,9 @@ and anything can be taken up, the cable a habitat's power runs through too. What
 toast says so when it's placed ("Not powered yet. Link it to a solar array or fuel cell plant with a power line") or
 cut off ("2 modules have no power now..."), the map shows the bolt, and the Base panel and corner box count the
 modules without power. A habitat with no power houses no one: it's as if it were still in the cargo, and the crew
-stays in the lander, as when it lands before anything is placed. (Before, a habitat placed where nothing powered it
-was refused, and so was taking up cable or a module it drew power through: one habitat in the dark was the power
-running out for the whole base.)
+stays in the lander, as when it lands before anything is placed (and can't work: Habitats, below). (Before, a habitat
+placed where nothing powered it was refused, and so was taking up cable or a module it drew power through: one
+habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
 crew arrive with no work (crew still on their way can be given work ahead). The ice mine, hydroponics bay and lab take
@@ -93,6 +93,35 @@ crew arrive with no work (crew still on their way can be given work ahead). The 
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
 30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
 launches with 6 crew can (one fuel cell plant per worker, one ice miner, three farmers, hydroponics off at night).
+
+**Habitats (Dec 14).** Before, crew with no habitat just lived in the lander, with no downside. Now:
+
+- **The crew lives in the habitats with power:** those that run, neither shut down for power nor linked to nothing
+  that makes power, 10 each (`HABITAT_ROOM`), filled in the order they stand. The rest live in the parked landers.
+- **Crew in a lander can't work.** Of the work given, only as much is done as the habitats house, the least needed
+  stopping first: helium 3 mines, labs, hydroponics, ice mines, the control centre, the fuel cell plants last
+  (`STAFF_ORDER`; the server takes work away in the same order when crew leave). Their modules show "No workers".
+- **It's live:** a habitat on the sun alone goes dark at sunset; its crew moves into the lander and stops work until
+  sunrise. The forecast says when that will happen (`toLander`), and the corner box, top bar and Base panel say how
+  many live in the lander and what to do ("4 crew living in the lander: they can't work. Place a habitat with
+  power").
+- **Work can still be given** to crew in a lander, as to crew on their way: they start once a habitat with power has
+  room. (So a fuel cell plant at night can get its worker: the worker starts the plant, and its habitat has power
+  again. Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.)
+- **A habitat the crew lives in can't be taken up** unless they all fit elsewhere: in the other habitats with power,
+  or in the parked landers' seats (they move in, and stop work). Refused: "6 crew live here. Make room in another
+  habitat, or land a lander for them first". An empty one goes (they fill in order), and so does one with no power,
+  which houses no one.
+- **Never refused for power:** taking up the cable or array a lived-in habitat's power runs through still goes ahead,
+  as on the Earth. The habitat just goes dark, and its crew moves into the landers, as at nightfall; a habitat cut off
+  so never runs the power out, even with more crew than seats (they squeeze in: it's a mistake to fix, not a power
+  failure).
+- **A lander the crew lives in flies home only with them aboard:** as many as the other landers can't seat.
+- **The landers are the crew's shelter** when the power runs short: a habitat shut down for want of power sends its
+  crew to the habitats still running, then to the landers' seats. The power has run out (life support stops, and
+  the crew evacuates) only when they fit in neither. Before, any crew a shut-down habitat left without room was the
+  power running out, landers or not: a starter base that landed at night with empty fuel cells flew home. Now its
+  crew waits for the sun in the lander, not working.
 
 **World switch (Dec 13).** Once a city's base stands on the Moon, its mayor gets Earth | Moon in the top bar of both
 pages: one click opens the other world at once (no flight through space), at the base or at the city.
@@ -102,9 +131,9 @@ straight into the plant's tanks, about 2,000 kWh a tonne. It gives a base night 
 lander that lands at night with empty fuel cells otherwise has none). It needs a fuel cell plant to use it.
 
 Power isn't stored on its own: what the base makes and uses has to balance each moment, and the fuel cell plant's
-tanks are the only store. A base short of power sheds load, the habitats last; when it has to shut a habitat down and
-the crew doesn't fit in those still running (10 a habitat), it has run out of power: that counts as running out (life
-support stops).
+tanks are the only store. A base short of power sheds load, the habitats last; when it has to shut a habitat down, the
+crew moves into those still running (10 a habitat), then into the parked landers (4 seats each), where they can't
+work. When they fit in neither, it has run out of power: that counts as running out (life support stops).
 
 **Water, oxygen and food can also be flown in** as cargo, by the tonne. Food is light (a tonne feeds a crew of 10 for
 about 55 days); water is heavy for what it does, so a base that mines its own is far better off.
@@ -244,7 +273,15 @@ Most players look in rarely, so the base's panel should answer one question at a
 
 - Each stock, with its rate and how long it lasts.
 - When night falls (or day breaks), and whether the fuel cell tanks will hold out until sunrise at tonight's load.
-- Crew and seats: crew / room in the habitats with power, parked landers × 4 seats, landers on their way.
+- Crew and seats: crew / room in the habitats with power, crew living in the landers, parked landers × 4 seats,
+  landers on their way.
+
+**Rates (Dec 14).** Each stock's net change now, kg an hour (`MoonLife.rates`), from the same step the base lives by
+(`lifeRates`: the step after now, so a store filled right to the top by cargo first settles; a full store that can't
+take more changes by 0; a base in standby or a stranded one, frozen, by 0). The corner box, a fuel cell plant's Tanks
+and a helium 3 mine's store show a small green + beside a stock that is rising and a red − beside one that is
+falling (nothing under a gram an hour), with the rate in the tooltip: "−1.2 kg an hour", the hydrogen as power ("−5
+kWh an hour"), small amounts in grams.
 
 ## Simulation
 
@@ -257,14 +294,19 @@ Each step:
 
 - **Sunlight** from the real sun at the base (`lunarSurface`). Sunrise and sunset are found by scanning the sun
   (`nextSunChange`): `lunarSurface`'s own days-to-sunrise is off by up to a day.
-- **Staff:** the crew goes to the modules that need it in a fixed order: fuel cell plant, control centre, ice mine,
-  hydroponics, lab. Modules left without anyone don't run.
-- **Power:** if the solar arrays and fuel cells can't carry the load, modules shut down in order (garage, dish, lab,
-  ice mine, hydroponics, control centre), then habitats. If a habitat is shut down and the crew doesn't fit in the
-  habitats still running, the base has run out of power. A habitat on a grid with nothing that makes power isn't shut
-  down for power: it just doesn't work, and doesn't count (as one not yet placed).
-- **Spare solar** splits water, keeping two days of the crew's drinking water back. A full hydrogen tank vents what
-  it can't take; the oxygen keeps coming as long as there's room for it.
+- **Staff:** the crew goes to the modules the mayor gave it work in, the most needed first: fuel cell plant, control
+  centre, ice mine, hydroponics, lab, helium 3 mine (`STAFF_ORDER`). Modules left without anyone don't run.
+- **Power:** if the solar arrays and fuel cells can't carry the load, modules shut down in order (helium 3 mine,
+  garage, dish, lab, ice mine, hydroponics, control centre), then habitats. If a habitat is shut down and the crew
+  fits in neither the habitats still running nor the parked landers' seats, the base has run out of power. A habitat
+  on a grid with nothing that makes power isn't shut down for power: it just doesn't work, and doesn't count (as one
+  not yet placed).
+- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work: the step is worked
+  out again with only the housed crew at work (the least needed stop first). Less work only frees power, so the
+  habitats that ran still do. (The first pass has everyone at work, so a fuel cell plant's worker can bring back its
+  habitat's power.)
+- **Spare solar** splits water, keeping two days of the crew's drinking water back. It goes on while either tank has
+  room: what the other can't take is vented (full oxygen tanks don't stop the hydrogen, and the other way round).
 - **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.
 - Then the crew breathes, drinks and eats. The first stock to go below zero has run out, and the step stops there.
 

@@ -521,6 +521,13 @@ export interface MoonBaseInfo {
   stranded: { resource: Resource; until: number } | null;
   /** crew it has lost, all told (a memorial stands there) */
   lost: number;
+  /** (the Moon stats; absent from older servers) modules standing there, its parked landers aside; landers parked */
+  modules?: number;
+  landers?: number;
+  /** all told: helium 3 its mines dug, and that landers brought home, kg; its research labs' science */
+  he3Mined?: number;
+  he3Home?: number;
+  science?: number;
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
@@ -542,20 +549,32 @@ export interface MoonModuleInfo {
   state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
-  /** crew working there */
+  /** crew given work there (some may be in a lander, or on their way: they don't work yet) */
   workers: number;
+  /** of those, the ones living in a lander (no room in a habitat with power): they can't work */
+  inLander?: number;
+  /** a habitat's: the crew living in it */
+  crew?: number;
   /** a fuel cell plant's mode (always given for one) */
   mode?: FuelCellMode;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {
   crew: number;
-  /** crew there with no work */
+  /** crew in the habitats with no work (crew in a lander can't work) */
   idle: number;
-  /** crew, there or on their way, not yet given work (work can be given ahead) */
+  /** crew, there or on their way, not yet given work (work can be given ahead: crew in a lander or on the way starts
+   *  when a habitat with power houses them) */
   free: number;
-  /** crew the habitats house */
+  /** crew the habitats with power house (HABITAT_ROOM each) */
   room: number;
+  /** the crew living in the habitats, and in the parked landers: the habitats with power have no room for them, and
+   *  they can't work */
+  housed: number;
+  inLander: number;
+  /** when the habitats will no longer house all the crew (the power runs short), within a lunar day: null if not, or
+   *  some already live in the landers */
+  toLander: number | null;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */
   landers: number;
   pads: number;
@@ -563,6 +582,8 @@ export interface MoonLife {
   padsFree: number;
   stocks: LifeStocks;
   caps: LifeStocks;
+  /** how each stock is changing now, kg an hour (below 0: going down); all 0 in standby or while stranded */
+  rates: LifeStocks;
   sunUp: boolean;
   sunChange: { sunUp: boolean; at: number };
   /** as it's set up now, the first thing to run out within a lunar day, and when */

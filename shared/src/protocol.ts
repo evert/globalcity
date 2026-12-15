@@ -344,6 +344,8 @@ export type ClientMsg =
   | { t: 'abandon' } // give up my broke city (owes a lifeline, under ABANDON_MAX_FUNDS): plots released as they stand, start over
   /** my Moon base and whether I can launch (answered with 'myMoonBase'); from the Earth's page or the Moon's */
   | { t: 'moonBase' }
+  /** every Moon base and the landers on their way, as they are now (answered with 'moonBases'; the Moon stats) */
+  | { t: 'moonBases' }
   /** launch mission `kind` (missions.ts; a Moon base lander unless said): a lander carries `manifest` and `crew`
    *  (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a plot, 'moonSite'; later ones land at
    *  the base) */

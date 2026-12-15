@@ -87,7 +87,9 @@ import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, t
 import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HE3_PRICE, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
-import { BasePanel, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
+import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
+import { basePlotCentre, MoonStats } from './moonstats.ts';
+import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
   TECHS,
   FUNDING_LEVELS,
@@ -249,7 +251,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 
-/** 1234 -> "1,234", 1234567 -> "1.23M", 1.2e9 -> "1.2B" (top-bar sized). */
 /** A science amount: the number with the unit of science, a microscope ("1,234 🔬"). */
 function sciAmount(v: number): HTMLSpanElement {
   return el('span', { class: 'sci', title: 'science' }, `${Math.round(v).toLocaleString('en-US')} 🔬`);
@@ -274,13 +275,6 @@ function discordIcon(): SVGSVGElement {
 }
 const discordLink = (text: string, cls = ''): HTMLAnchorElement =>
   el('a', { href: DISCORD_URL, target: '_blank', rel: 'noopener noreferrer', ...(cls ? { class: cls } : {}) }, text);
-
-export function fmtCompact(n: number): string {
-  if (n < 10_000) return n.toLocaleString('en-US');
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 100_000 ? 1 : 0)}k`;
-  if (n < 1_000_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  return `${(n / 1_000_000_000).toFixed(2)}B`;
-}
 
 export function fmtMoney(n: number): string {
   const s = Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -361,6 +355,8 @@ export class UI {
   private mayorMonumentBtn!: HTMLButtonElement;
   private mayorConfirmBtn!: HTMLButtonElement;
   private budgetBtn!: HTMLButtonElement;
+  /** the Moon's page: the dock's Base (my base's panel, in the Budget's place) */
+  private baseBtn!: HTMLButtonElement;
   private budgetPanel!: HTMLElement;
   private budgetTable!: HTMLElement;
   private milestones!: HTMLElement;
@@ -370,7 +366,10 @@ export class UI {
   /** the ☰ menu's entries (phones) */
   private researchItem!: HTMLButtonElement;
   private msItem!: HTMLButtonElement;
-  private budgetItem!: HTMLButtonElement;
+  private budgetItem: HTMLButtonElement | null = null;
+  /** (the Moon's page) My base, Base */
+  private homeItem: HTMLButtonElement | null = null;
+  private baseItem: HTMLButtonElement | null = null;
   private missionsItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
@@ -525,8 +524,13 @@ export class UI {
       b.onclick = run;
       return b;
     };
-    this.homeBtn = dockBtn('homeBtn', 'city', 'My city', ON_EARTH ? 'Fly to your city (G)' : 'Back to your city on the Earth', () => this.goToMyCity());
-    this.worldBtn = dockBtn('worldBtn', 'world', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
+    // (the Moon's page: my base and the Moon's in place of my city and the world's)
+    this.homeBtn = ON_MOON
+      ? dockBtn('homeBtn', 'base', 'My base', 'Fly to your Moon base (G)', () => this.moon?.bar.goToBase())
+      : dockBtn('homeBtn', 'city', 'My city', ON_EARTH ? 'Fly to your city (G)' : 'Back to your city on the Earth', () => this.goToMyCity());
+    this.worldBtn = ON_MOON
+      ? dockBtn('worldBtn', 'moon', 'Moon stats', 'Moon stats: every base, its crew, and what they have done', () => this.moon?.stats.toggle())
+      : dockBtn('worldBtn', 'world', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
     this.worldBtn.classList.remove('hidden');
     this.msBtn = dockBtn('msBtn', 'milestones', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
     this.researchBtn = dockBtn(
@@ -537,6 +541,8 @@ export class UI {
       () => this.toggleResearch(),
     );
     this.budgetBtn = dockBtn('budgetBtn', 'budget', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
+    // (the Moon's page: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
+    this.baseBtn = dockBtn('baseBtn', 'control', 'Base', 'Your Moon base: its supplies, power, crew and modules (H)', () => this.moon?.base.toggle());
     this.missionsBtn = dockBtn('missionsBtn', 'missions', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel?.toggle());
     this.dock = el(
       'nav',
@@ -544,7 +550,7 @@ export class UI {
       this.homeBtn,
       this.msBtn,
       this.researchBtn,
-      this.budgetBtn,
+      ON_MOON ? this.baseBtn : this.budgetBtn,
       this.missionsBtn,
       this.worldBtn, // (last: the world's, not the city's)
     );
@@ -585,15 +591,21 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
+      // (the Moon's page: My base too, which the Earth's has in the top bar as Go to my city)
+      ...(ON_MOON ? [(this.homeItem = item('base', 'My base', () => this.moon?.bar.goToBase()))] : []),
       (this.msItem = item('milestones', 'Milestones', () => this.toggleMilestones())),
       (this.researchItem = item('research', 'Research', () => this.toggleResearch())),
-      (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
+      ON_MOON
+        ? (this.baseItem = item('control', 'Base', () => this.moon?.base.toggle()))
+        : (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
       (this.missionsItem = item('missions', 'Missions', () => this.launchPanel?.toggle())),
-      item('world', 'World stats', () => this.toggleWorld()),
+      ON_MOON ? item('moon', 'Moon stats', () => this.moon?.stats.toggle()) : item('world', 'World stats', () => this.toggleWorld()),
     );
+    this.homeItem?.classList.add('hidden');
+    this.baseItem?.classList.add('hidden');
     this.msItem.classList.add('hidden');
     this.researchItem.classList.add('hidden');
-    this.budgetItem.classList.add('hidden');
+    this.budgetItem?.classList.add('hidden');
     this.missionsItem.classList.add('hidden');
     const closeMenu = (): boolean => {
       if (topMenu.classList.contains('hidden')) return false;
@@ -1175,32 +1187,30 @@ export class UI {
     const n = (v: number) => v.toLocaleString('en-US');
     this.wsYear = s.year;
     this.refreshWorldTitle();
-    const tile = (value: string, label: string, title?: string) =>
-      el('div', { class: 'ws-tile', title: title ?? '' }, el('div', { class: 'ws-val', text: value }), el('div', { class: 'ws-label', text: label }));
     const share = s.landPlots ? Math.round((s.plots / s.landPlots) * 1000) / 10 : 0;
     const top = el(
       'div',
       { class: 'ws-grid' },
-      tile(fmtCompact(s.population), 'people', `${n(s.population)} people in every city combined`),
-      tile(n(s.cities), s.cities === 1 ? 'city' : 'cities'),
-      tile(n(s.online), 'mayors online'),
-      tile(`${share}%`, 'of the land claimed', `${n(s.plots)} of ${n(s.landPlots)} plots with land`),
+      wsTile(fmtCompact(s.population), 'people', `${n(s.population)} people in every city combined`),
+      wsTile(n(s.cities), s.cities === 1 ? 'city' : 'cities'),
+      wsTile(n(s.online), 'mayors online'),
+      wsTile(`${share}%`, 'of the land claimed', `${n(s.plots)} of ${n(s.landPlots)} plots with land`),
     );
     const present = (...xs: (HTMLElement | null)[]): HTMLElement[] => xs.filter((x): x is HTMLElement => x !== null);
     const built = el(
       'div',
       { class: 'ws-grid small' },
-      tile(n(s.zones.res), 'Residential', 'residential zones'),
-      tile(n(s.zones.com), 'Commercial', 'commercial zones'),
-      tile(n(s.zones.ind), 'Industrial', 'industrial zones'),
-      tile(n(s.roads), 'road tiles'),
-      tile(n(s.rail), 'rail tiles'),
-      tile(n(s.powerLines), 'power line tiles'),
-      tile(n(s.plants), 'power plants'),
-      tile(fmtPower(s.powerSupply), 'power supplied', "what the world's power plants can produce"),
-      tile(n(s.airports), 'airports'),
-      tile(n(s.seaports), 'seaports'),
-      tile(n(s.seaRoutes), 'sea routes'),
+      wsTile(n(s.zones.res), 'Residential', 'residential zones'),
+      wsTile(n(s.zones.com), 'Commercial', 'commercial zones'),
+      wsTile(n(s.zones.ind), 'Industrial', 'industrial zones'),
+      wsTile(n(s.roads), 'road tiles'),
+      wsTile(n(s.rail), 'rail tiles'),
+      wsTile(n(s.powerLines), 'power line tiles'),
+      wsTile(n(s.plants), 'power plants'),
+      wsTile(fmtPower(s.powerSupply), 'power supplied', "what the world's power plants can produce"),
+      wsTile(n(s.airports), 'airports'),
+      wsTile(n(s.seaports), 'seaports'),
+      wsTile(n(s.seaRoutes), 'sea routes'),
     );
     const quakes = s.disasters
       .map((c: number, k: number) =>
@@ -1270,8 +1280,6 @@ export class UI {
 
   /** The world stats' climate: clean power, CO2 and warming (the model is shared/src/climate.ts). */
   private climateSection(c: NonNullable<WorldStats['climate']>): HTMLElement {
-    const tile = (value: string, label: string, title: string) =>
-      el('div', { class: 'ws-tile', title }, el('div', { class: 'ws-val', text: value }), el('div', { class: 'ws-label', text: label }));
     const sign = c.warming >= 0 ? '+' : '';
     return el(
       'div',
@@ -1279,16 +1287,16 @@ export class UI {
       el(
         'div',
         { class: 'ws-grid' },
-        tile(`${Math.round(c.cleanShare * 100)}%`, 'clean power', "Share of the world's power from wind, offshore wind and nuclear: no CO2"),
-        tile(
+        wsTile(`${Math.round(c.cleanShare * 100)}%`, 'clean power', "Share of the world's power from wind, offshore wind and nuclear: no CO2"),
+        wsTile(
           mtLabel(c.emissions),
           'CO₂ a year',
           c.sources
             ? `CO₂ the world emits a year: coal power ${mtLabel(c.sources.power)}, industry ${mtLabel(c.sources.industry)}, cars ${mtLabel(c.sources.traffic)}, forests ${mtLabel(c.sources.land)}`
             : 'CO₂ the world emits a year',
         ),
-        tile(`${c.co2.toFixed(0)} ppm`, 'CO₂ in the air', 'CO2 in the atmosphere, parts per million (296 in 1900)'),
-        tile(`${sign}${c.warming.toFixed(2)} °C`, 'warming since 1900', 'Global temperature compared with 1900'),
+        wsTile(`${c.co2.toFixed(0)} ppm`, 'CO₂ in the air', 'CO2 in the atmosphere, parts per million (296 in 1900)'),
+        wsTile(`${sign}${c.warming.toFixed(2)} °C`, 'warming since 1900', 'Global temperature compared with 1900'),
       ),
       warmingChart(c.history),
     );
@@ -1427,19 +1435,34 @@ export class UI {
     const uni = s?.unlocked?.includes('university') ?? false;
     // space stays a secret until the city builds a spaceport (or has flown, or has a base on the Moon)
     const space = (s?.built?.spaceport ?? 0) > 0 || !!this.state.myMoonBase || this.state.hasMoonBase() || !!this.state.space?.done.length;
+    // (the Moon's page: my base, once it stands, in place of my city and its budget)
+    const landed = !!this.moon?.bar.landed();
     for (const [on, ...els] of [
-      [city, this.homeBtn],
+      [ON_MOON ? landed : city, this.homeBtn, this.homeItem],
       [city, this.msBtn, this.msItem],
       [uni, this.researchBtn, this.researchItem],
       [city, this.budgetBtn, this.budgetItem],
+      [landed, this.baseBtn, this.baseItem],
       [space, this.missionsBtn, this.missionsItem],
     ] as const)
-      for (const e of els) e.classList.toggle('hidden', !on);
+      for (const e of els) e?.classList.toggle('hidden', !on);
+    if (landed) this.refreshBaseBtn();
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
   }
   private askedMoonBase = false;
+  /** The dock's Base (and ☰'s): how my base is doing, in its title and a mark under it (its verdict). */
+  private refreshBaseBtn(): void {
+    const b = this.state.myMoonBase;
+    const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset);
+    for (const e of [this.baseBtn, this.baseItem]) {
+      if (!e) continue;
+      e.classList.toggle('mb-warn', v.level === 'warn');
+      e.classList.toggle('mb-bad', v.level === 'bad');
+      e.title = `Your Moon base: ${v.text.replace(/^\P{L}+/u, '')} (H)`;
+    }
+  }
   /** My city has a plot on the Earth: on the Earth's page, by the claims; on another world's (whose plots are that
    *  world's), by its stats (the Earth's Net sends them there). */
   private hasCity(): boolean {
@@ -1461,10 +1484,11 @@ export class UI {
   /** Mark the dock button whose dialog is open. */
   private watchDock(): void {
     const pairs: [HTMLButtonElement, HTMLElement | undefined][] = [
-      [this.worldBtn, this.leaderboard],
+      [this.worldBtn, ON_MOON ? this.moon?.stats.root : this.leaderboard],
       [this.msBtn, this.milestones],
       [this.researchBtn, this.research],
       [this.budgetBtn, this.budgetPanel],
+      [this.baseBtn, this.moon?.base.root],
       [this.missionsBtn, this.launchPanel?.root],
     ];
     for (const [btn, panel] of pairs) {
@@ -2273,6 +2297,8 @@ export class UI {
   private launchPanel: LaunchPanel | null = null;
   /** a Moon module's dialog (the Moon's page) */
   private modulePanel: ModulePanel | null = null;
+  /** the Moon's page: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
+  private moon: { bar: MoonToolbar; base: BasePanel; stats: MoonStats } | null = null;
   private buildMoon(): void {
     // the Spaceport's missions: from every world's page (the dock's Missions)
     this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels);
@@ -2284,13 +2310,26 @@ export class UI {
         this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
         mods.open(`moon_${m.id}`, m.x, m.y);
       });
-      bar.baseBtn.onclick = () => base.toggle();
+      // (the Moon stats' Visit: to a base's middle, mine to its modules')
+      const stats = new MoonStats(
+        this.state,
+        this.panels,
+        () => this.net.send({ t: 'moonBases' }),
+        (b) => {
+          const at = (b.ownerId === this.state.me?.id && baseCentre(this.state.myMoonBase ?? null)) || basePlotCentre(b);
+          this.actions.flyToTile(at.x, at.y, Math.max(this.renderer.cam.zoom, 2));
+        },
+      );
+      this.moon = { bar, base, stats };
+      bar.openBase = () => base.toggle();
       this.moonBaseToggle = () => base.toggle();
       const hud = new MoonHud(this.state, () => base.toggle());
       this.dateStat.after(...hud.stats);
-      this.root.append(bar.root, base.root, mods.root, hud.box);
-      this.backBtn.after(bar.goBtn, bar.baseBtn, bar.landBtn);
+      this.root.append(bar.root, base.root, mods.root, hud.box, stats.root);
+      this.backBtn.after(bar.landBtn);
       bar.refresh();
+      // (the dock's My base and Base once the base stands; Base's mark as it fares)
+      this.state.on('moon', () => this.refreshDock());
     }
   }
 
@@ -3318,13 +3357,11 @@ export class UI {
 
   private monumentRow(m: MonumentEntry, rank: number): HTMLElement {
     const city = m.cityName || `${m.name}'s city`;
-    const visit = el('button', { class: 'btn visit', title: `Fly to ${city} (plot ${m.cx},${m.cy})` }, 'Visit');
-    visit.onclick = () => {
+    const visit = visitButton(`Fly to ${city} (plot ${m.cx},${m.cy})`, () => {
       this.visitChunk(m.cx, m.cy);
       this.closeWorld();
-    };
-    const sw = el('span', { class: 'sw' });
-    sw.style.background = m.color;
+    });
+    const sw = lbSwatch(m.color);
     const name = el('span', { class: 'name' }, el('span', { class: 'city', text: city }), el('span', { class: 'mayor muted', text: `by ${m.name}` }));
     name.style.color = m.color;
     const when = new Date(m.at);
@@ -3347,13 +3384,11 @@ export class UI {
 
   private leaderboardRow(e: LeaderboardEntry, rank: number, mine: boolean): HTMLElement {
     const city = e.cityName ?? '';
-    const visit = el('button', { class: 'btn visit', title: `Fly to ${city || `${e.name}'s city`} (plot ${e.cx},${e.cy})` }, 'Visit');
-    visit.onclick = () => {
+    const visit = visitButton(`Fly to ${city || `${e.name}'s city`} (plot ${e.cx},${e.cy})`, () => {
       this.visitChunk(e.cx, e.cy);
       this.closeWorld();
-    };
-    const sw = el('span', { class: 'sw' });
-    sw.style.background = e.color;
+    });
+    const sw = lbSwatch(e.color);
     // city first (bold), mayor beneath (muted); without a city name the mayor takes the bold slot
     const mayor = mine ? `${e.name} (you)` : e.name;
     // a green dot before the mayor while they are playing

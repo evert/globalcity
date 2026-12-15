@@ -1,5 +1,5 @@
 // Moon bases (lunar.ts) in the game's own UI. On the Earth's page: the spaceport's Launch panel (pack the cargo, send
-// the lander). On the Moon's page: a toolbar like the Earth's with what has landed, a "Go to base" button, and
+// the lander). On the Moon's page: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
   arrivesAt,
@@ -66,7 +66,7 @@ import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
-import { fmtAmount, freeCrewLine, fuelCellRates, moduleStatus, workLine, workOutput } from './moonwork.ts';
+import { fmtAmount, freeCrewLine, fuelCellNow, fuelCellRates, landerLine, moduleStatus, rateMark, workLine, workOutput } from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -191,13 +191,11 @@ export class LaunchPanel {
     const needs = MISSIONS.lander.needs;
     return (!needs || this.done(needs)) && !this.state.space?.research?.lander;
   }
-  /** What a lander's touchdown adds to the world's research: more for my city's first (FIRST_LANDING_SCIENCE). */
+  /** What a lander's touchdown adds to the world's research: only my city's first adds any ('' once it's landed). */
   private landerScience(): string {
-    const each = MISSIONS.lander.science;
-    const n = (x: number): string => x.toLocaleString('en-US');
     return this.done('lander')
-      ? `Each landing adds ${n(each)} science to the world’s research.`
-      : `Your city’s first landing adds ${n(each + FIRST_LANDING_SCIENCE)} science to the world’s research, and each one after it ${n(each)}.`;
+      ? ''
+      : `Your city’s first landing adds ${(MISSIONS.lander.science + FIRST_LANDING_SCIENCE).toLocaleString('en-US')} science to the world’s research.`;
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -258,11 +256,11 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
-    // its science for the world's research: the first time it makes it (a lander's, every time it lands; a repeatable
-    // one's, every flight)
+    // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
+    // repeatable one's, every flight)
     const sci = m.science.toLocaleString('en-US');
     const science =
-      m.science <= 0
+      m.science <= 0 || (k === 'lander' && !this.landerScience())
         ? []
         : [
             el('p', {
@@ -629,7 +627,14 @@ export function baseVerdict(
   if (!life) return { text: 'Not landed yet', level: 'idle' };
   if (life.crew === 0) return { text: 'On standby, no crew', level: 'idle' };
   const r = life.runsOut;
-  if (!r) return { text: '✅ Nothing runs out in the next lunar day', level: 'ok' };
+  if (!r) {
+    // (no crisis, but crew living in a lander can't work: now, or when the habitats run short of power)
+    const lander = landerLine(life);
+    if (lander) return { text: `⚠ ${lander.text}`, level: 'warn' };
+    if (life.toLander !== null && life.toLander !== undefined)
+      return { text: `⚠ In ${fmtDuration(life.toLander - now)} the habitats run short of power, and the crew moves into the lander`, level: 'warn' };
+    return { text: '✅ Nothing runs out in the next lunar day', level: 'ok' };
+  }
   const left = r.at - now;
   const seats = life.landers * LANDER_SEATS;
   // (only the bad news: crew that won't have a seat home)
@@ -715,6 +720,17 @@ export class BasePanel {
       );
     }
 
+    // (crew the habitats with power can't house: they live in the lander, and can't work)
+    const lander = landerLine(life);
+    if (lander) {
+      const hab = life.modules.find((m) => m.id === 'habitat' && m.state !== 'running');
+      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the habitat and open it' }, 'Go there ›');
+      if (hab) go.onclick = () => this.openModule(hab);
+      // (the headline says it when nothing worse is coming: then just what to do)
+      const text = v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`;
+      parts.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-why', text: `🚀 ${text}.` }), ...(hab ? [go] : [])));
+    }
+
     // the modules (their supplies and power: the corner box; all of a module's controls: its dialog)
     parts.push(sect('Modules', 'click one to manage it'));
     const mods = life.modules.filter((m) => m.id !== 'lander');
@@ -723,7 +739,7 @@ export class BasePanel {
     parts.push(
       el('p', {
         class: 'muted small',
-        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, control centre, and the habitats last. A habitat without power houses no one.',
+        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, control centre, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
       }),
     );
     this.body.replaceChildren(...parts);
@@ -826,10 +842,11 @@ export class MoonHud {
     const seats = life.landers * LANDER_SEATS;
     const homeward = b.homeward.reduce((n, h) => n + h.crew, 0);
     const dark = life.modules.filter((m) => m.state === 'dark').length;
+    const lander = landerLine(life);
     this.crew.set(
-      `${life.crew}/${life.room}${life.idle ? ` · ${life.idle} idle` : ''}`,
-      `${life.crew} crew, room for ${life.room} in the habitats with power${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
-      life.crew === 0 || life.idle > 0 || life.crew > life.room ? 'warn' : '',
+      `${life.crew}/${life.room}${life.inLander ? ` · ${life.inLander} in lander` : life.idle ? ` · ${life.idle} idle` : ''}`,
+      `${life.crew} crew, room for ${life.room} in the habitats with power${lander ? `. ${lander.text}. ${lander.fix}` : ''}${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      life.inLander ? 'bad' : life.crew === 0 || life.idle > 0 ? 'warn' : '',
     );
     this.landers.set(
       String(life.landers),
@@ -854,7 +871,7 @@ export class MoonHud {
     const row = (k: keyof LifeStocks, name: string, text: string, warn: boolean): HTMLElement =>
       el(
         'div',
-        { class: 'mb-hud-row', title: name },
+        { class: 'mb-hud-row', title: withRate(life, k, name) },
         el('span', { class: 'mb-hud-ico', text: SUPPLY_ICON[k] }),
         el(
           'div',
@@ -862,6 +879,7 @@ export class MoonHud {
           el('div', { class: `mb-fill${warn ? ' warn' : ''}`, style: `width:${cap[k] > 0 ? Math.min(100, (st[k] / cap[k]) * 100).toFixed(1) : 0}%` }),
         ),
         el('span', { class: 'mb-hud-val', text }),
+        rateEl(life, k),
       );
     const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
     const p = life.power;
@@ -877,6 +895,8 @@ export class MoonHud {
         ? [row('he3', `Helium 3: ${fmtHe3(st.he3)} of ${fmtHe3(cap.he3)}. The next lander home takes it all`, fmtHe3(st.he3), false)]
         : []),
       el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
+      // (the verdict says it when nothing worse is coming: then just what to do)
+      ...(lander ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`}` })] : []),
       ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew idle` })] : []),
       ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
@@ -906,6 +926,18 @@ function stat(ico: string, title: string): { root: HTMLElement; ico: HTMLElement
   };
 }
 const kwh = (h2: number): string => `${Math.round(h2 * FC_KWH_PER_KG_H2).toLocaleString('en-US')} kWh`;
+
+/** A stock's small green + or red − (rising or falling), its rate in the tooltip; an empty slot when it's steady. */
+function rateEl(life: MoonLife, k: keyof LifeStocks): HTMLElement {
+  const r = rateMark(k, life.rates?.[k]);
+  if (!r) return el('span', { class: 'mb-rate' });
+  return el('span', { class: `mb-rate ${r.up ? 'up' : 'down'}`, title: r.text, 'aria-label': r.text }, r.up ? '+' : '−');
+}
+/** "Water: 1,019 kg of 2,000 kg", and its rate if it's changing */
+const withRate = (life: MoonLife, k: keyof LifeStocks, text: string): string => {
+  const r = rateMark(k, life.rates?.[k]);
+  return r ? `${text}, ${r.text}` : text;
+};
 
 /** A Moon module's dialog, opened by clicking it with the query tool (as a university opens the Research panel on the
  *  Earth): what it is and what it's doing; on my own base its workers, power switches, stores and a lander's flight
@@ -991,7 +1023,7 @@ export class ModulePanel {
     );
   }
 
-  /** A fuel cell plant's mode picker: Auto follows the day and night, or one way only. */
+  /** A fuel cell plant's mode picker (Auto follows the day and night, or one way only). */
   private fillMode(m: MoonModuleInfo): void {
     const mode = m.mode ?? 'auto';
     const btn = (v: FuelCellMode, label: string, title: string): HTMLElement => {
@@ -1007,15 +1039,6 @@ export class ModulePanel {
         btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
         btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
       ),
-      el('p', {
-        class: 'muted small',
-        text:
-          mode === 'auto'
-            ? 'Follows the day and night: stores spare sunlight, gives power when the base runs short'
-            : mode === 'hydrogen'
-              ? 'Only fills the tanks: it gives no power, even at night'
-              : 'Only gives power from the tanks: spare sunlight goes to waste',
-      }),
     );
   }
 
@@ -1049,9 +1072,15 @@ export class ModulePanel {
               : { icon: '🛬', text: 'Free: the next lander lands here', level: 'idle' }
           : m.id === 'lander'
             ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
-            : def.kw || def.workers
-              ? moduleStatus(m, life)
-              : null;
+            : m.id === 'fuelcell' && m.state === 'running'
+              ? // (running: what it's doing now, storing or giving power, or why it's idle)
+                (() => {
+                  const now = fuelCellNow(m, life);
+                  return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                })()
+              : def.kw || def.workers
+                ? moduleStatus(m, life)
+                : null;
     const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;
@@ -1094,7 +1123,14 @@ export class ModulePanel {
     const plus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One worker more' }, '+');
     minus.disabled = w <= 0;
     plus.disabled = w >= top;
-    plus.title = w >= most ? 'It’s full' : life.free <= 0 ? 'Everyone already has work' : '';
+    plus.title =
+      w >= most
+        ? 'It’s full'
+        : life.free <= 0
+          ? 'Everyone already has work'
+          : life.idle <= 0
+            ? 'Work given ahead: they start once a habitat with power has room for them'
+            : '';
     minus.onclick = () => set(w - 1);
     plus.onclick = () => set(w + 1);
     const made = workLine(m.id, w, life.modules);
@@ -1112,36 +1148,66 @@ export class ModulePanel {
         text: w && m.state !== 'running' ? `${made.text}, when it runs` : made.text,
       }),
       ...(made.sub ? [el('p', { class: 'muted small', text: made.sub })] : []),
+      ...(m.inLander
+        ? [
+            el('p', {
+              class: 'mb-free none',
+              text: `🚀 ${m.inLander === w ? (w === 1 ? 'Its worker lives' : 'They all live') : `${m.inLander} of them live`} in the lander, and can’t work. ${landerLine(life)?.fix ?? 'Place a habitat with power'}`,
+            }),
+          ]
+        : []),
       el('p', { class: `mb-free${free.none ? ' none' : ''}`, text: `👷 ${free.text}` }),
     ];
   }
 
   /** What it holds: a habitat's crew, a fuel cell plant's charge, a helium 3 mine's tanks. */
   private stores(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
-    const bar = (have: number, cap: number, text: string): HTMLElement[] => [
-      el('p', { class: 'mb-line', text }),
+    const bar = (have: number, cap: number, text: string, k?: keyof LifeStocks): HTMLElement[] => [
+      k ? el('p', { class: 'mb-line', title: withRate(life, k, text) }, text, ' ', rateEl(life, k)) : el('p', { class: 'mb-line', text }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${cap > 0 ? Math.min(100, (have / cap) * 100).toFixed(1) : 0}%` })),
     ];
-    if (m.id === 'habitat')
+    if (m.id === 'habitat') {
+      const here = m.crew ?? 0;
+      const lander = landerLine(life);
       return [
-        sect('Crew'),
-        ...bar(life.crew, life.room, `🧑‍🚀 ${life.crew} crew, room for ${life.room} in all the habitats`),
+        sect('Crew', `room for ${HABITAT_ROOM}`),
+        ...bar(
+          here,
+          HABITAT_ROOM,
+          m.state === 'running'
+            ? `🧑‍🚀 ${here ? `${here} crew live here` : 'No one lives here'}, room for ${HABITAT_ROOM}`
+            : '🧑‍🚀 No one lives here: a habitat without power houses no one',
+        ),
+        el('p', {
+          class: 'mb-line',
+          text: `🏠 The base: ${life.housed} of ${life.crew} crew in the habitats with power, room for ${life.room}`,
+        }),
+        ...(lander ? [el('p', { class: 'mb-free none', text: `🚀 ${lander.text}. ${lander.fix}` })] : []),
         ...(life.idle ? [el('p', { class: 'muted small', text: `${life.idle} without work: click a module to give them some` })] : []),
+        ...(here
+          ? [
+              el('p', {
+                class: 'muted small',
+                text: 'It can’t be taken up while its crew has nowhere else to go: room in another habitat with power, or a lander’s seats',
+              }),
+            ]
+          : []),
       ];
+    }
     if (m.id === 'fuelcell') {
       const st = life.stocks,
         cap = life.caps;
       return [
         sect('Tanks', 'the whole base’s'),
-        ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`),
-        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`),
-        ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`),
+        ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`, 'hydrogen'),
+        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`, 'oxygen'),
+        ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`, 'water'),
       ];
     }
     if (m.id === 'he3mine')
       return [
         sect('Stored'),
-        ...bar(life.stocks.he3, life.caps.he3, `⚛ ${fmtHe3(life.stocks.he3)} of helium 3, of ${fmtHe3(life.caps.he3)}`),
+        ...bar(life.stocks.he3, life.caps.he3, `⚛ ${fmtHe3(life.stocks.he3)} of helium 3, of ${fmtHe3(life.caps.he3)}`, 'he3'),
         el('p', { class: 'muted small', text: 'The next lander home flies it to your city' }),
       ];
     return [];
@@ -1319,13 +1385,13 @@ export function paintPowerLine(c: HTMLCanvasElement, css: number): void {
 /** How many can work in a module of a kind. */
 const workersText = (n: number): string => (n === 0 ? '' : n === 1 ? '1 worker' : `1 to ${n} workers`);
 
-/** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's base buttons. */
+/** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
+ *  base and its panel are the dock's: My base, Base.) */
 export class MoonToolbar {
   readonly root: HTMLElement;
-  readonly goBtn: HTMLButtonElement;
   readonly landBtn: HTMLButtonElement;
-  /** opens the base's panel; its colour says how the base is doing */
-  readonly baseBtn: HTMLButtonElement;
+  /** opens the base's panel (H, once landed) */
+  openBase: () => void = () => {};
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
 
   constructor(
@@ -1335,9 +1401,6 @@ export class MoonToolbar {
     private readonly icons: ToolIcons,
   ) {
     this.root = el('div', { id: 'moonToolbar', class: 'hidden' });
-    this.goBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Fly to your Moon base (G)' }, 'Go to base');
-    this.goBtn.onclick = () => this.goToBase();
-    this.baseBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Your base and its modules (H)' }, '🌙 Base');
     this.landBtn = el('button', { class: 'btn primary hidden', type: 'button', title: 'Land on the plot in the middle of the view' }, '🌙 Land here');
     this.landBtn.onclick = () => {
       const { cx, cy } = this.renderer.centerChunk();
@@ -1375,10 +1438,16 @@ export class MoonToolbar {
       (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
         if (e.key.toLowerCase() === 'g') this.goToBase();
-        else if (e.key.toLowerCase() === 'h' && !this.baseBtn.classList.contains('hidden')) this.baseBtn.click();
+        else if (e.key.toLowerCase() === 'h' && this.landed()) this.openBase();
       },
       { signal: sessionSignal() },
     );
+  }
+
+  /** My base has landed: it stands on its plot. */
+  landed(): boolean {
+    const b = this.state.myMoonBase;
+    return !!b && b.cx !== null;
   }
 
   goToBase(): void {
@@ -1394,13 +1463,7 @@ export class MoonToolbar {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
-    const landed = !!b && b.cx !== null;
-    this.root.classList.toggle('hidden', !landed);
-    this.goBtn.classList.toggle('hidden', !landed);
-    this.baseBtn.classList.toggle('hidden', !landed);
-    const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset);
-    this.baseBtn.className = `btn mb-base ${v.level}${landed ? '' : ' hidden'}`;
-    this.baseBtn.title = `${v.text} (H)`;
+    this.root.classList.toggle('hidden', !this.landed());
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');

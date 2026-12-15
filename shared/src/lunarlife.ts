@@ -52,7 +52,7 @@ const HAB_WATER_KG = 500,
   HAB_FOOD_KG = 1000,
   HAB_O2_KG = 100;
 /** Water kept back from splitting: this many days of the crew's drinking. */
-const WATER_RESERVE_DAYS = 2;
+export const WATER_RESERVE_DAYS = 2;
 
 export type Resource = 'oxygen' | 'water' | 'food' | 'power';
 export const RESOURCE_NAMES: Record<Resource, string> = { oxygen: 'Oxygen', water: 'Water', food: 'Food', power: 'Power' };
@@ -89,16 +89,31 @@ export interface LifeBase {
   lon: number;
   crew: number;
   modules: readonly LifeModule[];
+  /** seats in the landers parked there (LANDER_SEATS each): where the crew the habitats can't house lives, not
+   *  working; absent: none */
+  seats?: number;
 }
 
-/** The crew at work on each module: as the mayor put them, as far as the crew goes (in the modules' order). */
-export function workersAt(base: LifeBase): number[] {
-  let left = base.crew;
-  return base.modules.map((m) => {
-    const n = Math.max(0, Math.min(m.workers, MODULES[m.id].workers, left));
-    left -= n;
-    return n;
-  });
+/** Who works first when not everyone given work can (crew in a lander, or still on the way): the most needed first.
+ *  Taking work away goes the other way (moonbases.ts fitWorkers). */
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab', 'he3mine'];
+const staffRank = (id: ModuleId): number => {
+  const k = STAFF_ORDER.indexOf(id);
+  return k < 0 ? STAFF_ORDER.length : k;
+};
+
+/** The crew at work on each module: as the mayor put them, as far as `crew` goes (the base's crew; lifeFlows: those
+ *  the working habitats house), the most needed modules first (STAFF_ORDER, then the modules' order). */
+export function workersAt(base: LifeBase, crew = base.crew): number[] {
+  const out = base.modules.map(() => 0);
+  const order = base.modules.map((_, i) => i).sort((a, b) => staffRank(base.modules[a].id) - staffRank(base.modules[b].id) || a - b);
+  let left = crew;
+  for (const i of order) {
+    const m = base.modules[i];
+    out[i] = Math.max(0, Math.min(m.workers, MODULES[m.id].workers, left));
+    left -= out[i];
+  }
+  return out;
 }
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
@@ -145,9 +160,17 @@ export interface LifeFlows {
   splitKw: number;
   /** spare solar that went nowhere (tanks full, no plant, no water), kW */
   wasteKw: number;
-  /** the power ran out for the crew: a habitat linked to power was shut down for want of it, and the crew doesn't fit
-   *  in the habitats still running (a habitat linked to nothing that makes power just doesn't work, as one not yet
-   *  placed: the crew stays in the lander, as when it lands) */
+  /** the crew at work on each module (workersAt): no more than the working habitats house */
+  workers: number[];
+  /** room in the habitats that run (HABITAT_ROOM each): one with no power, shut down or linked to nothing, houses
+   *  no one */
+  room: number;
+  /** the crew the running habitats house; the rest live in the parked landers, and can't work */
+  housed: number;
+  inLander: number;
+  /** the power ran out for the crew: a habitat linked to power was shut down for want of it, and the crew fits in
+   *  neither the habitats still running nor the parked landers' seats (a habitat linked to nothing that makes power
+   *  just doesn't work, as one not yet placed: the crew stays in the lander, as when it lands) */
   powerOut: boolean;
 }
 
@@ -155,23 +178,49 @@ export interface LifeFlows {
  *  its own power: its solar arrays and fuel cell plants feed only the modules on it. The stores (water, oxygen,
  *  hydrogen, food) are the whole base's, shared in grid order. */
 export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): LifeFlows {
-  const f: LifeFlows = { sunUp, running: [], unstaffed: [], shed: [], dark: [], loadKw: 0, solarKw: 0, fuelCellKw: 0, splitKw: 0, wasteKw: 0, powerOut: false };
+  // Crew can't work from a lander: first the base as if all the crew could work, for which habitats have power (the
+  // habitats are shed last, so the crew's work only takes their power on a grid that can't carry them anyway); then,
+  // if fewer are housed than work, with only those at work (least needed first to stop, STAFF_ORDER). Less work only
+  // frees power, so the habitats that ran still run.
+  const all = flowsWith(base, stocks, sunUp, workersAt(base));
+  return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sunUp, workersAt(base, all.housed)) : all;
+}
+
+function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: number[]): LifeFlows {
+  const f: LifeFlows = {
+    sunUp,
+    running: [],
+    unstaffed: [],
+    shed: [],
+    dark: [],
+    loadKw: 0,
+    solarKw: 0,
+    fuelCellKw: 0,
+    splitKw: 0,
+    wasteKw: 0,
+    workers,
+    room: 0,
+    housed: 0,
+    inLander: 0,
+    powerOut: false,
+  };
   if (base.crew <= 0) return f; // standby: nothing runs
   const mods = base.modules;
   const wants = mods.map((m) => m.id === 'habitat' || m.id === 'fuelcell' || (m.on && (sunUp || m.night)));
   // (the crew walks to any grid)
-  const workers = workersAt(base);
   const staffed = mods.map((m, i) => MODULES[m.id].workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);
   mods.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
-  // and what splitting could take (the water above the reserve, the room in the oxygen tanks)
+  // and what splitting could take (the water above the reserve, while either tank has room: what the other can't take
+  // is vented)
   const cap = lifeCaps(mods);
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
   const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
-  let splitLeft = Math.min((water * SPLIT_KWH_PER_KG) / STEP_H, ((o2Room * 9) / 8) * (SPLIT_KWH_PER_KG / STEP_H));
+  const h2Room = Math.max(0, cap.hydrogen - stocks.hydrogen);
+  let splitLeft = Math.min((water * SPLIT_KWH_PER_KG) / STEP_H, Math.max((o2Room * 9) / 8, h2Room * 9) * (SPLIT_KWH_PER_KG / STEP_H));
   const grids = new Map<number, number[]>();
   mods.forEach((m, i) => {
     const g = m.grid ?? 0;
@@ -209,9 +258,25 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): L
     }
   }
   mods.forEach((_, i) => run[i] && f.running.push(i));
-  const housed = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
-  f.powerOut = f.shed.some((i) => mods[i].id === 'habitat') && base.crew > housed;
+  f.room = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
+  f.housed = Math.min(base.crew, f.room);
+  f.inLander = base.crew - f.housed;
+  // (the crew the habitats can't house moves into the landers, and stops work: the power has run out only when the
+  // landers can't seat them either)
+  f.powerOut = f.shed.some((i) => mods[i].id === 'habitat') && f.inLander > (base.seats ?? 0);
   return f;
+}
+
+/** Who lives in each habitat (by index into the base's modules; 0 for the rest): the running habitats fill up in
+ *  the modules' order, HABITAT_ROOM each. */
+export function habitatCrew(base: LifeBase, f: LifeFlows): number[] {
+  let left = f.housed;
+  return base.modules.map((m, i) => {
+    if (m.id !== 'habitat' || !f.running.includes(i)) return 0;
+    const n = Math.min(HABITAT_ROOM, left);
+    left -= n;
+    return n;
+  });
 }
 
 export interface LifeResult {
@@ -222,6 +287,8 @@ export interface LifeResult {
   /** hours of research done at the labs: each researcher's (the crew working in a running lab, up to
    *  LAB_RESEARCHERS_MAX at the base) */
   labHours: number;
+  /** the first step on which some of the crew lived in the landers (the habitats couldn't house them), or null */
+  lander: number | null;
 }
 
 const gridFloor = (ms: number) => Math.floor(ms / LIFE_STEP_MS) * LIFE_STEP_MS;
@@ -246,9 +313,9 @@ export function nextSunChange(lat: number, lon: number, ms: number): { sunUp: bo
 }
 
 /** One step from `ms` (a grid time) with `stocks`: what they are after it, and what ran out. */
-function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: LifeStocks; ranOut: Resource | null; labs: number } {
+function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: LifeStocks; ranOut: Resource | null; labs: number; inLander: number } {
   const f = lifeFlows(base, s, sunAt(base, ms));
-  const workers = workersAt(base);
+  const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
   const count = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] : 0), 0);
   const n = { ...s };
@@ -277,7 +344,7 @@ function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: 
     if (n[r] < -1e-9) ranOut ??= r;
   }
   for (const k of Object.keys(n) as LifeStock[]) n[k] = Math.max(0, n[k]);
-  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')) };
+  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')), inLander: f.inLander };
 }
 
 /** The base from `from` to `to` (the stocks are as of `from`, a grid time): its stocks then, or when something ran
@@ -285,17 +352,33 @@ function step(base: LifeBase, s: LifeStocks, ms: number, cap: LifeStocks): { s: 
 export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to: number): LifeResult {
   let s = { ...stocks },
     t = gridFloor(from),
-    labHours = 0;
+    labHours = 0,
+    lander: number | null = null;
   const end = gridFloor(to);
-  if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours };
+  if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, lander };
   const cap = lifeCaps(base.modules);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(base, s, t, cap);
     s = r.s;
     labHours += r.labs * STEP_H;
-    if (r.ranOut) return { stocks: s, at: t + LIFE_STEP_MS, ranOut: r.ranOut, labHours };
+    if (r.inLander > 0) lander ??= t;
+    if (r.ranOut) return { stocks: s, at: t + LIFE_STEP_MS, ranOut: r.ranOut, labHours, lander };
   }
-  return { stocks: s, at: end, ranOut: null, labHours };
+  return { stocks: s, at: end, ranOut: null, labHours, lander };
+}
+
+/** How each stock is changing at `ms`, kg an hour (up, or down if below 0): a step of the base as it runs. A full
+ *  store that can't take more, or a base in standby, changes by 0. (The step after the one at `ms`: a store filled
+ *  right to the top, say by cargo, first settles to where the step leaves a full one, made then used.) */
+export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeStocks {
+  const t = gridFloor(ms);
+  if (base.crew <= 0) return { ...NO_STOCKS };
+  const cap = lifeCaps(base.modules);
+  const a = step(base, stocks, t, cap).s;
+  const b = step(base, a, t + LIFE_STEP_MS, cap).s;
+  const r = { ...NO_STOCKS };
+  for (const k of Object.keys(r) as LifeStock[]) r[k] = (b[k] - a[k]) / STEP_H;
+  return r;
 }
 
 export interface LifeForecast {
@@ -305,16 +388,21 @@ export interface LifeForecast {
   sunChange: { sunUp: boolean; at: number };
   /** the base as it runs now */
   now: LifeFlows;
+  /** when the habitats will no longer house all the crew, who then move into the landers (null: not within the
+   *  horizon, or some already live there now) */
+  toLander: number | null;
 }
 
 /** What lies ahead for the base, as it's set up now: run forward up to `horizonMs` (default a lunar day). */
 export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): LifeForecast {
   const t0 = gridFloor(from);
   const r = advanceLife(base, stocks, t0, t0 + horizonMs);
+  const now = lifeFlows(base, stocks, sunAt(base, t0));
   return {
     runsOut: r.ranOut ? { resource: r.ranOut, at: r.at } : null,
     sunChange: nextSunChange(base.lat, base.lon, t0),
-    now: lifeFlows(base, stocks, sunAt(base, t0)),
+    now,
+    toLander: now.inLander > 0 ? null : r.lander,
   };
 }
 
