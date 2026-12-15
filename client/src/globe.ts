@@ -2190,7 +2190,7 @@ export class GlobeView {
           stage === 'up'
             ? `${toMars ? 'On its way to Mars' : 'On its way up'} · ${share(m.launchAt, m.arriveAt)}`
             : stage === 'home'
-              ? 'Coming home through the air'
+              ? 'Re-entering the atmosphere'
               : m.kind === 'mars'
                 ? 'At work round Mars'
                 : m.kind === 'probe'
