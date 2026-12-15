@@ -53,6 +53,9 @@ describe('watching another world on the same connection', () => {
     const other = await settle(b, [at('inland')], 3, 3);
     expect((await b.build('road', other.x, other.y)).ok).toBe(true);
     await a.toastAfter(nt, /A new city/);
+    const founded = a.log.slice(n).find((m) => m.t === 'toast' && /A new city/.test(m.msg));
+    expect(founded, 'a place on the Earth, said to be there (`at` alone is for a page on it)').toMatchObject({ place: { world: 'earth' } });
+    expect(founded).not.toHaveProperty('at');
     await a.waitTicks(2);
     for (const t of ['claim', 'claims', 'tiles', 'airports', 'shipping', 'disasters']) expect(kinds(a, n), t).not.toContain(t);
     expect(kinds(a, n)).toContain('time');
@@ -69,6 +72,10 @@ describe('watching another world on the same connection', () => {
     expect((await a.build('moon_solar', x, y)).ok).toBe(true);
     expect(a.kind(x, y), 'its tiles come with it').not.toBe(before);
     expect((await a.build('road', x + 8, y)).ok, 'no roads').toBe(false);
+    const n = a.log.length;
+    expect((await a.build('moon_habitat', x + 10, y + 10)).ok).toBe(true);
+    const dark = a.log.slice(n).find((m) => m.t === 'toast' && /Not powered yet/.test(m.msg));
+    expect(dark, 'a place on the Moon').toMatchObject({ place: { world: 'moon', x: x + 10, y: y + 10 }, at: { x: x + 10, y: y + 10 } });
   });
 
   it('mayors see each other where they look', async () => {

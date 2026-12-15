@@ -1,17 +1,10 @@
-// Central client state shared by net, renderer, input and ui.
+// The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
+// flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
 import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import {
-  ABANDON_IDLE_DAYS,
-  ABANDON_FREE_DAYS,
-  CHUNKS_X,
-  CHUNKS_Y,
-  MAX_CHUNKS_PER_PLAYER,
-  chunkKey,
-  parseChunkKey,
-  STARTING_FUNDS,
-  START_YEAR,
-} from '@globalcity/shared';
+import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
+import { WorldView } from './worldview.ts';
+import { WORLD_DEFS } from './worlddefs.ts';
 import {
   awaitingSite,
   isMissionKind,
@@ -30,6 +23,9 @@ export type StateEvents = {
   /** the worlds the server has (from the welcome) */
   worlds: readonly WorldId[];
   stats: PlayerStats | null;
+  /** another world is on the screen (`here`), its claims in */
+  world: WorldView;
+  /** the claims on the world on the screen changed */
   claims: void;
   time: void;
   connection: boolean;
@@ -95,7 +91,8 @@ export function claimLabel(c: ClaimInfo, own: boolean): string {
 export class AppState extends Emitter<StateEvents> {
   me: PlayerPublic | null = null;
   stats: PlayerStats | null = null;
-  claims = new Map<string, ClaimInfo>();
+  /** the world on the screen */
+  here: WorldView;
   time: GameTime = { year: START_YEAR, month: 0 };
   online = 0;
   /** every world the server has, the Earth first (the welcome's; an old server's: the Earth alone): only these can be
@@ -109,15 +106,33 @@ export class AppState extends Emitter<StateEvents> {
   /** retired cities, largest first (null: the server doesn't send them) */
   monuments: MonumentEntry[] | null = null;
   leaderboardAt = 0; // performance.now() of the last update, 0 = never
-  /** latest presence frame (other online players), replaced wholesale */
-  presence: Presence[] = [];
-  presenceAt = 0; // performance.now() of the last frame, 0 = never
 
   get funds(): number {
     return this.stats?.funds ?? STARTING_FUNDS;
   }
   get cityName(): string {
     return this.me?.cityName ?? '';
+  }
+  /** How many plots my city has (0: I have no city). */
+  get cityPlots(): number {
+    return this.stats?.chunks ?? 0;
+  }
+  get hasCity(): boolean {
+    return this.cityPlots > 0;
+  }
+
+  constructor(world: WorldId = 'earth') {
+    super();
+    this.here = new WorldView(world, this);
+  }
+
+  /** Another world on the screen, with the claims on it: everything of the last one's map goes. */
+  lookAt(world: WorldId, claims: ClaimInfo[]): void {
+    this.here = new WorldView(world, this);
+    for (const c of claims) this.here.claims.set(chunkKey(c.cx, c.cy), c);
+    this.emit('world', this.here);
+    this.replaceClaims(claims);
+    this.setPresence([]);
   }
 
   setMe(me: PlayerPublic | null): void {
@@ -169,13 +184,30 @@ export class AppState extends Emitter<StateEvents> {
   splashdowns: SplashInfo[] = [];
   serverOffset = 0;
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
-   *  (Till then the Moon's page shows only the globe.) */
+   *  (Till then the Moon is only seen from space.) */
   moonReached(): boolean {
     const b = this.myMoonBase;
     if (!b) return false;
     return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
   }
-  /** My city has a base standing on the Moon (on the Moon's page: my base; on the Earth's: the public list). */
+  /** Is world `w`'s flat map open to me? The one where bases are, once my lander has reached it: till then there is its
+   *  globe only, with the landers on their way. */
+  canLookAt(w: WorldId = this.here.world): boolean {
+    return WORLD_DEFS[w].home !== 'base' || this.moonReached();
+  }
+  /** What I have on the world on the screen isn't known yet (my base: asked for as we get there). */
+  get homeUnheard(): boolean {
+    return this.here.def.home === 'base' && !!this.me && this.myMoonBase === undefined;
+  }
+  /** My base, while its world is on the screen. */
+  get baseHere(): MyMoonBase | null {
+    return (this.here.def.home === 'base' && this.myMoonBase) || null;
+  }
+  /** Space beyond the world on the screen: from the Earth, with an observatory in my city. */
+  get spaceOpen(): boolean {
+    return this.here.def.home !== 'city' || (this.stats?.built?.observatory ?? 0) > 0;
+  }
+  /** My city has a base standing on the Moon (my base once heard, else the public list). */
   hasMoonBase(): boolean {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;
     const id = this.me?.id;
@@ -215,113 +247,38 @@ export class AppState extends Emitter<StateEvents> {
     this.emit('leaderboard', undefined);
   }
   setPresence(players: Presence[], now = performance.now()): void {
-    this.presence = players;
-    this.presenceAt = now;
+    this.here.presence = players;
+    this.here.presenceAt = now;
     this.emit('presence', undefined);
   }
 
   replaceClaims(list: ClaimInfo[]): void {
-    this.claims.clear();
-    for (const c of list) this.claims.set(chunkKey(c.cx, c.cy), c);
-    this.syncCityFromClaims();
-    this.emit('claims', undefined);
+    this.here.claims.clear();
+    this.mergeClaims(list);
   }
-  /**
-   * World population: the sum of every city's population. Each claim carries its whole city's
-   * population, so count one value per owner. Returns the total and the number of inhabited cities.
-   */
-  worldPopulation(): { total: number; cities: number } {
-    const perCity = new Map<string, number>();
-    for (const c of this.claims.values()) perCity.set(c.ownerId, c.pop ?? 0);
-    let total = 0,
-      cities = 0;
-    for (const pop of perCity.values())
-      if (pop > 0) {
-        total += pop;
-        cities++;
-      }
-    return { total, cities };
-  }
-
   /** Periodic 'claims' message: update pops/names of listed claims (and add unknown ones). */
   mergeClaims(list: ClaimInfo[]): void {
-    for (const c of list) this.claims.set(chunkKey(c.cx, c.cy), c);
+    for (const c of list) this.here.claims.set(chunkKey(c.cx, c.cy), c);
     this.syncCityFromClaims();
     this.emit('claims', undefined);
   }
   setClaim(c: ClaimInfo): void {
-    this.claims.set(chunkKey(c.cx, c.cy), c);
-    this.syncCityFromClaims();
-    this.emit('claims', undefined);
+    this.mergeClaims([c]);
   }
   /** 'unclaim': a chunk was released. Returns the removed claim, if any. */
   removeClaim(cx: number, cy: number): ClaimInfo | undefined {
-    const key = chunkKey(cx, cy);
-    const prev = this.claims.get(key);
+    const prev = this.here.claimAt(cx, cy);
     if (!prev) return undefined;
-    this.claims.delete(key);
+    this.here.claims.delete(chunkKey(cx, cy));
     this.emit('claims', undefined);
     return prev;
   }
-  /** `me.cityName` follows the first of my claims that carries a city name (the server names the city on the first claim). */
+  /** `me.cityName` follows the first of my city's claims that carries a name (the server names the city on the first
+   *  claim); a Moon base's claim has the base's. */
   private syncCityFromClaims(): void {
-    if (!this.me) return;
-    for (const c of this.claims.values()) {
-      if (c.ownerId !== this.me.id) continue;
-      const city = claimCity(c);
-      if (city) {
-        this.setCityName(city);
-        return;
-      }
-    }
-  }
-
-  claimAt(cx: number, cy: number): ClaimInfo | undefined {
-    return this.claims.get(chunkKey(cx, cy));
-  }
-  ownsChunk(cx: number, cy: number): boolean {
-    const c = this.claims.get(chunkKey(cx, cy));
-    return !!c && !!this.me && c.ownerId === this.me.id;
-  }
-  /** May I build on this plot (one of mine; the server has the final say). */
-  canBuildOn(cx: number, cy: number): boolean {
-    return this.ownsChunk(cx, cy);
-  }
-  myChunks(): ClaimInfo[] {
-    if (!this.me) return [];
-    const out: ClaimInfo[] = [];
-    for (const c of this.claims.values()) if (c.ownerId === this.me.id) out.push(c);
-    return out;
-  }
-  /** Centroid (in chunk units, fractional) of the player's chunks, or null. */
-  myCentroid(): { cx: number; cy: number } | null {
-    const mine = this.myChunks();
-    if (!mine.length) return null;
-    let sx = 0,
-      sy = 0;
-    for (const c of mine) {
-      sx += c.cx + 0.5;
-      sy += c.cy + 0.5;
-    }
-    return { cx: sx / mine.length, cy: sy / mine.length };
-  }
-  isAdjacentToMine(cx: number, cy: number): boolean {
-    return this.ownsChunk(cx - 1, cy) || this.ownsChunk(cx + 1, cy) || this.ownsChunk(cx, cy - 1) || this.ownsChunk(cx, cy + 1);
-  }
-  atClaimCap(): boolean {
-    return this.ownedChunkCount() >= MAX_CHUNKS_PER_PLAYER;
-  }
-  /** Client-side hint only; the server is authoritative. Released plots, buildings and all, are plain unclaimed chunks. */
-  canClaim(cx: number, cy: number): boolean {
-    if (cx < 0 || cy < 0 || cx >= CHUNKS_X || cy >= CHUNKS_Y) return false;
-    if (this.claims.has(chunkKey(cx, cy))) return false;
-    const owned = this.ownedChunkCount();
-    if (owned >= MAX_CHUNKS_PER_PLAYER) return false;
-    if (owned === 0) return true;
-    return this.isAdjacentToMine(cx, cy);
-  }
-  ownedChunkCount(): number {
-    return this.myChunks().length;
+    if (!this.me || this.here.def.home !== 'city') return;
+    const city = this.here.myChunks().map(claimCity).find(Boolean);
+    if (city) this.setCityName(city);
   }
 }
 

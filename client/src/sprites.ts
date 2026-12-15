@@ -142,6 +142,13 @@ export class SpriteEngine {
     });
   }
 
+  /** Another map from here on: none of the last one's are left. */
+  clear(): void {
+    this.sprites = [];
+    this.scan = { rails: [], ports: [], airports: [], water: [] };
+    this.needScan = true;
+  }
+
   /** True while there is something to animate (sprites alive or spawn sources on screen). */
   get active(): boolean {
     return this.sprites.length > 0 || this.scan.rails.length > 0 || this.scan.ports.length > 0 || this.scan.airports.length > 0;

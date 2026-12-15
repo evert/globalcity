@@ -1,7 +1,5 @@
-// WebSocket client: identity, hello/welcome, auto-reconnect, typed send, ping, binary chunks.
-import type { ClientMsg, ServerMsg } from '@globalcity/shared';
-import { PAGE_WORLD } from './pageworld.ts';
-import type { WorldId } from '@globalcity/shared';
+// WebSocket client: identity, hello/welcome, the world watched, auto-reconnect, typed send, ping, binary chunks.
+import type { ClientMsg, ServerMsg, WorldId } from '@globalcity/shared';
 import { decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { perfEnd, perfNow } from './perf.ts';
@@ -12,22 +10,8 @@ export interface Identity {
   name?: string;
 }
 
-// one mayor per world (worlds.ts): the Earth's under the old key, another world's under its own
-const idKey = (w: WorldId): string => (w === 'earth' ? 'globalcity.identity' : `globalcity.identity.${w}`);
+const ID_KEY = 'globalcity.identity';
 const PING_MS = 20_000;
-
-/** The Earth mayor of this browser, as the server knows them (id and key), from any world's page: `net` is the page's. */
-export const earthIdentity = (net: Net): Identity => (net.world === 'earth' ? net.identity : (earthMayor().earth ?? {}));
-
-/** The Earth mayor of this browser (their identity under the Earth's key), for another world's hello. */
-function earthMayor(): { earth?: { id: string; token: string } } {
-  try {
-    const e = JSON.parse(localStorage.getItem('globalcity.identity') ?? 'null') as Partial<Identity> | null;
-    return e && typeof e.id === 'string' && typeof e.token === 'string' ? { earth: { id: e.id, token: e.token } } : {};
-  } catch {
-    return {};
-  }
-}
 
 export type NetEvents = {
   open: void;
@@ -35,20 +19,23 @@ export type NetEvents = {
   msg: ServerMsg;
   chunk: ChunkFrame;
   status: string;
+  /** the world asked for can't be watched: we stay where we were */
+  stayed: void;
 };
 
-export function loadIdentity(world: WorldId = PAGE_WORLD): Identity {
+/** This browser's mayor. */
+export function loadIdentity(): Identity {
   // a link that opens the game as a given mayor (#mayor=<id>.<token>): kept like any other identity, and the token
   // taken out of the address bar at once
   const m = location.hash.match(/^#mayor=([\w-]+)\.([\w-]+)$/);
   if (m) {
     const id: Identity = { id: m[1], token: m[2] };
-    saveIdentity(id, world);
+    saveIdentity(id);
     history.replaceState(null, '', location.pathname + location.search);
     return id;
   }
   try {
-    const raw = localStorage.getItem(idKey(world));
+    const raw = localStorage.getItem(ID_KEY);
     if (raw) {
       const v = JSON.parse(raw);
       if (v && typeof v === 'object') return v as Identity;
@@ -59,18 +46,62 @@ export function loadIdentity(world: WorldId = PAGE_WORLD): Identity {
   return {};
 }
 
-export function saveIdentity(id: Identity, world: WorldId = PAGE_WORLD): void {
+export function saveIdentity(id: Identity): void {
   try {
-    localStorage.setItem(idKey(world), JSON.stringify(id));
+    localStorage.setItem(ID_KEY, JSON.stringify(id));
   } catch {
     /* ignore */
   }
 }
 
+/** What the server sends of the map of the world it has us watch (chunks too, in binary): none of it says which. */
+const MAP_MSGS: ReadonlySet<ServerMsg['t']> = new Set<ServerMsg['t']>([
+  'tiles',
+  'built',
+  'claim',
+  'claims',
+  'unclaim',
+  'buildings',
+  'building',
+  'presence',
+  'query',
+  'freeSpot',
+  'disasters',
+  'airports',
+  'santa',
+  'shipping',
+]);
+/** What we send about a place on it, which doesn't say either. */
+const PLACE_MSGS: ReadonlySet<ClientMsg['t']> = new Set<ClientMsg['t']>([
+  'sub',
+  'view',
+  'query',
+  'build',
+  'claim',
+  'fund',
+  'findFree',
+  'findRandom',
+  'testDisaster',
+]);
+
+/**
+ * The page's one connection, for as long as it is open. It watches one world at a time (watch): what comes of a map is
+ * always `world`'s. Between asking for another and the server's answer, nothing goes out about a place (it might land
+ * on either); asked for yet another meanwhile, what comes of the one in between is dropped.
+ */
 export class Net extends Emitter<NetEvents> {
   identity: Identity;
-  subscription: [number, number][] = [];
   connected = false;
+  /** the world asked for, till the server has answered (null: none) */
+  asked: WorldId | null = null;
+  /** the world the server sends us now: `world`, but on the way to another by way of a third */
+  private sending: WorldId;
+  /** what the server has still to answer, in order: only the last answer says where we are */
+  private questions: ('hello' | 'watch')[] = [];
+  /** it went to another world since `world` was last settled: that map (or this one again) has to start afresh */
+  private strayed = false;
+  /** nobody's mayor (a world other than the Earth, without a city): to play on the Earth is to say hello there */
+  private onlooker = false;
   private ws: WebSocket | null = null;
   private attempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -78,13 +109,14 @@ export class Net extends Emitter<NetEvents> {
   private closedByUser = false;
   readonly url: string;
 
-  /** `world`: the world this connection plays or looks at (the page's) */
+  /** `world`: the world watched (to begin with, the one to ask for) */
   constructor(
     url?: string,
-    readonly world: WorldId = PAGE_WORLD,
+    public world: WorldId = 'earth',
   ) {
     super();
-    this.identity = loadIdentity(world);
+    this.sending = world;
+    this.identity = loadIdentity();
     this.url = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   }
 
@@ -106,16 +138,8 @@ export class Net extends Emitter<NetEvents> {
       if (this.ws !== ws) return;
       this.attempt = 0;
       this.connected = true;
-      this.sendRaw({
-        t: 'hello',
-        id: this.identity.id,
-        token: this.identity.token,
-        name: this.identity.name,
-        v: __BUILD_VERSION__,
-        // another world: looked at as a visitor, by the Earth mayor who went there (a discovery: discover.ts)
-        ...(this.world !== 'earth' ? { world: this.world, ...earthMayor() } : {}),
-      });
-      if (this.subscription.length) this.sendRaw({ t: 'sub', chunks: this.subscription });
+      this.questions = [];
+      this.hello(this.asked ?? this.world);
       this.startPing();
       this.emit('status', 'Connected');
       this.emit('open', undefined);
@@ -123,6 +147,7 @@ export class Net extends Emitter<NetEvents> {
     ws.onmessage = (ev) => {
       if (this.ws !== ws) return;
       if (ev.data instanceof ArrayBuffer) {
+        if (this.sending !== this.world) return;
         const t0 = perfNow();
         const chunk = decodeChunk(ev.data);
         perfEnd('chunk.decode', t0);
@@ -141,10 +166,9 @@ export class Net extends Emitter<NetEvents> {
         return;
       }
       if (!msg || typeof msg !== 'object' || typeof (msg as { t?: unknown }).t !== 'string') return;
-      if (msg.t === 'welcome') {
-        this.identity = { id: msg.player.id, token: msg.player.token, name: msg.player.name };
-        saveIdentity(this.identity, this.world);
-      }
+      if (msg.t === 'welcome' || msg.t === 'watching') {
+        if (!this.arrived(msg)) return;
+      } else if (this.sending !== this.world && MAP_MSGS.has(msg.t)) return;
       this.emit('msg', msg);
     };
     ws.onclose = () => {
@@ -172,6 +196,49 @@ export class Net extends Emitter<NetEvents> {
     this.ws = null;
   }
 
+  private hello(world: WorldId): void {
+    const { id, token, name } = this.identity;
+    if (this.sendRaw({ t: 'hello', id, token, name, v: __BUILD_VERSION__, ...(world !== 'earth' ? { world } : {}) })) this.questions.push('hello');
+  }
+
+  /** Look at another world from now on: the map that comes is its, once the server says so ('watching', or the welcome
+   *  for an onlooker who comes to the Earth). Without a connection, the next one starts there. */
+  watch(world: WorldId): void {
+    if (world === (this.asked ?? this.world)) return;
+    this.asked = world;
+    if (!this.connected) return;
+    if (this.onlooker && world === 'earth') {
+      this.onlooker = false; // (a mayor from here on: to the server a second hello would be one too many)
+      this.hello(world);
+    } else if (this.sendRaw({ t: 'watch', world })) this.questions.push('watch');
+  }
+
+  /** The server says which world it sends from here on. False: nothing to pass on (on the way to yet another one, or
+   *  still where we were). */
+  private arrived(msg: Extract<ServerMsg, { t: 'welcome' | 'watching' }>): boolean {
+    const world = msg.world.id ?? 'earth';
+    if (msg.t === 'welcome') {
+      this.onlooker = !!msg.visitor && msg.player.id === 'visitor';
+      // (its token comes with the Earth's only)
+      if (msg.player.token) {
+        this.identity = { id: msg.player.id, token: msg.player.token, name: msg.player.name };
+        saveIdentity(this.identity);
+      }
+      // (it may also come unasked: the mayor starts over)
+      if (this.questions[0] === 'hello') this.questions.shift();
+    } else this.questions.shift();
+    if (world !== this.sending || msg.t === 'welcome') this.strayed = true;
+    this.sending = world;
+    if (this.questions.length) {
+      if (msg.t === 'watching') return false;
+    } else this.asked = null;
+    this.world = world;
+    const afresh = this.strayed;
+    this.strayed = false;
+    if (!afresh) this.emit('stayed', undefined);
+    return afresh;
+  }
+
   private scheduleReconnect(): void {
     if (this.reconnectTimer || this.closedByUser) return;
     const base = Math.min(10_000, 500 * 2 ** Math.min(this.attempt, 5));
@@ -195,9 +262,9 @@ export class Net extends Emitter<NetEvents> {
     }
   }
 
-  /** Send if connected; returns false when offline (message is dropped, except subscriptions which are remembered). */
+  /** Send if connected; false when it can't go: offline, or about a place while we are on our way to another world. */
   send(msg: ClientMsg): boolean {
-    if (msg.t === 'sub') this.subscription = msg.chunks;
+    if (this.asked && PLACE_MSGS.has(msg.t)) return false;
     return this.sendRaw(msg);
   }
 
@@ -211,13 +278,8 @@ export class Net extends Emitter<NetEvents> {
     }
   }
 
-  /** Replace the subscription set (sent immediately when connected, otherwise on reconnect). */
-  setSubscription(chunks: [number, number][]): void {
-    this.send({ t: 'sub', chunks });
-  }
-
   setName(name: string): void {
     this.identity.name = name;
-    saveIdentity(this.identity, this.world);
+    saveIdentity(this.identity);
   }
 }

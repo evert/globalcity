@@ -149,7 +149,7 @@ export class Scenic {
   /** The next plot to show: one of a city's, by the city's size (not the last city); with no cities, somewhere. */
   private nextPlot(): { x: number; y: number; cx: number | null; cy: number | null } {
     const cities = new Map<string, { pop: number; chunks: { cx: number; cy: number }[] }>();
-    for (const c of this.state.claims.values()) {
+    for (const c of this.state.here.claims.values()) {
       const city = cities.get(c.ownerId) ?? { pop: c.pop, chunks: [] };
       city.chunks.push({ cx: c.cx, cy: c.cy });
       cities.set(c.ownerId, city);
@@ -175,9 +175,9 @@ export class Scenic {
    *  with it): in BUSY_CELL squares, the one with the most buildings (zone centres) in and around it, picked at random
    *  among the busiest few; there, one of its buildings. Null when none of them has any. */
   private busiest(cx: number, cy: number): { x: number; y: number } | null {
-    const owner = this.state.claimAt(cx, cy)?.ownerId;
+    const owner = this.state.here.claimAt(cx, cy)?.ownerId;
     const cells = new Map<number, { x: number; y: number }[]>(); // (cell key: cy * 1e6 + cx, in cells)
-    const plots = owner ? [...this.state.claims.values()].filter((c) => c.ownerId === owner) : [{ cx, cy }];
+    const plots = owner ? [...this.state.here.claims.values()].filter((c) => c.ownerId === owner) : [{ cx, cy }];
     for (const p of plots) {
       const tiles = this.renderer.map.getChunk(p.cx, p.cy);
       if (!tiles) continue;

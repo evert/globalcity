@@ -183,6 +183,14 @@ export class TileMap extends Emitter<MapEvents> {
     return d;
   }
 
+  /** Nothing loaded and nothing predicted any more (another world's map from here on). */
+  clear(): void {
+    this.predicted.clear();
+    for (const key of [...this.chunks.keys()]) this.drop(key);
+    this.terrain.clear();
+    this.revision++;
+  }
+
   drop(key: string): void {
     if (this.chunks.delete(key)) {
       this.terrain.delete(key);

@@ -1,7 +1,7 @@
 // The worlds one game holds: the Earth, where the cities are, and the others (the Moon, Mars). One server process runs
 // the game on every world it has a generated landscape for (data/world-<id>; server/src/index.ts), each with its own
-// size and map, all from one save (docs/one-simulation.md). A client page shows one world (?world=moon in its address; the Earth without); the welcome
-// tells it which worlds the server has.
+// size and map, all from one save (docs/one-simulation.md). A client shows one at a time
+// (?world=moon in its address; the Earth without) and changes with `watch`; the welcome tells it which worlds there are.
 //
 // A new world: its id here (WorldId, WORLD_IDS, WORLD_NAMES), and its generated landscape in data/world-<id> (or the
 // <ID>_DIR setting).

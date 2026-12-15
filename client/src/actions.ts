@@ -5,7 +5,6 @@ import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 import { Predictor } from './predict.ts';
-import { ON_MOON } from './pageworld.ts';
 
 export class Actions {
   /** shows builds before the server confirms them */
@@ -16,7 +15,9 @@ export class Actions {
     readonly renderer: Renderer,
   ) {
     this.predictor = new Predictor(renderer.map, renderer.customs, state);
-    this.predictor.moonBase = ON_MOON;
+    const rules = (): boolean => (this.predictor.moonBase = state.here.world === 'moon');
+    rules();
+    state.on('world', rules);
     renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
   }
 
@@ -28,13 +29,6 @@ export class Actions {
 
   flyToTile(x: number, y: number, zoom = 1, ms = 700): void {
     this.renderer.flyTo(x, y, zoom, ms);
-  }
-
-  goToMyCity(): boolean {
-    const c = this.state.myCentroid();
-    if (!c) return false;
-    this.renderer.flyTo(c.cx * CHUNK, c.cy * CHUNK, Math.max(this.renderer.cam.zoom, 1) > 1 ? this.renderer.cam.zoom : 1, 800);
-    return true;
   }
 
   claim(cx: number, cy: number): boolean {
@@ -61,7 +55,7 @@ export class Actions {
     return this.net.send({ t: 'moonBase' });
   }
 
-  /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (the Moon's page). */
+  /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */
   landOnMoon(cx: number, cy: number): boolean {
     return this.net.send({ t: 'moonSite', cx, cy });
   }

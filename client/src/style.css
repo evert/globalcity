@@ -229,7 +229,7 @@ a {
   font-size: 12px;
 }
 
-/* toolbar (on the Moon's page: an Earth mayor's base, moonui.ts) */
+/* toolbar (on the Moon: an Earth mayor's base, moonui.ts) */
 #toolbar,
 #moonToolbar {
   position: fixed;
@@ -940,40 +940,42 @@ a {
 #menuBtn {
   display: none;
 }
-/* another world's page (UI.enterVisitorMode): none of the Earth's building, claiming, founding or running a city (its
-   tools, demand, plots, overlays, the mayor's dialog); this world's plots are no city's (the world population) */
-.visitor #toolbar,
-.visitor #rci,
-.visitor #claimBtn,
-.visitor #findBtn,
-.visitor #cityBtn,
-.visitor #plots,
-.visitor #nameBtn,
-.visitor #cityNameBtn,
-.visitor .world-pop,
-.visitor #welcome,
-.visitor #discordInvite,
-.visitor #overlays .ov-toggle:not(.globe-btn),
+/* a world where no city can be (worlddefs.ts home): none of the building, claiming, founding or running a city (its
+   tools, demand, plots, map views, the mayor's dialog); the plots there are no city's (the world population) */
+#ui:not([data-home='city']) #toolbar,
+#ui:not([data-home='city']) #rci,
+#ui:not([data-home='city']) #claimBtn,
+#ui:not([data-home='city']) #findBtn,
+#ui:not([data-home='city']) #plots,
+#ui:not([data-home='city']) #nameBtn,
+#ui:not([data-home='city']) #cityNameBtn,
+#ui:not([data-home='city']) .world-pop,
+#ui:not([data-home='city']) .lb-world,
+#ui:not([data-home='city']) #welcome,
+#ui:not([data-home='city']) #discordInvite,
+#ui:not([data-home='city']) #testDisastersBtn,
+#ui:not([data-home='city']) #overlays .ov-toggle:not(.globe-btn),
 /* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
-.visitor:not(.has-city) #fundsStat,
-.visitor:not(.has-city) #popStat,
-.visitor:not(.has-city) #dock,
-.visitor:not(.has-city) #menuBtn {
+#ui:not([data-home='city'], .has-city) #fundsStat,
+#ui:not([data-home='city'], .has-city) #popStat,
+#ui:not([data-home='city'], .has-city) #dock,
+#ui:not([data-home='city'], .has-city) #menuBtn {
   display: none !important;
 }
 /* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
 .in-space #toolbar,
+.in-space #moonToolbar,
 .in-space .tool-flyout,
 .in-space #rci,
 .in-space #miniwrap {
   display: none !important;
 }
-/* a window too narrow for the whole top bar (fitTopbar); another world's page has its own numbers there too (the Moon
+/* a window too narrow for the whole top bar (fitTopbar); another world has its own numbers there too (the Moon
    base's): my city's population, and then its funds, can wait for the Earth's (or the Budget) */
 #topbar.compact .brand,
 #topbar.compact .world-pop,
-.visitor #topbar.compact #popStat,
-.visitor #topbar.tight #fundsStat,
+#ui:not([data-home='city']) #topbar.compact #popStat,
+#ui:not([data-home='city']) #topbar.tight #fundsStat,
 #topbar.tight .discord-label,
 #topbar.tight .btn.city {
   display: none;
@@ -1161,12 +1163,7 @@ a {
 }
 
 /* the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats, each once it means
-   something. Its My city stands in for the top bar's Go to my city, which stays for phones (no dock there). */
-@media (min-width: 761px) {
-  #cityBtn {
-    display: none;
-  }
-}
+   something. Phones have them under ☰ instead. */
 #dock {
   position: fixed;
   left: 0;
@@ -1217,9 +1214,16 @@ a {
   font-size: 11px;
   line-height: 1.2;
 }
+/* a lander's cockpit (UI.setCockpit): its panel is at the bottom (--cockpit-panel high: cockpit.ts), toasts above it */
+.in-cockpit #dock {
+  display: none;
+}
+#ui.in-cockpit #toasts {
+  bottom: calc(var(--cockpit-panel, 0px) + 8px);
+}
 /* toasts stand above the dock */
 @media (min-width: 761px) {
-  #ui:has(#dock:not(.hidden)) #toasts {
+  #ui:not(.in-cockpit):has(#dock:not(.hidden)) #toasts {
     bottom: 84px;
   }
 }
@@ -2980,7 +2984,7 @@ body.scenic canvas {
     width: 200px;
   }
 }
-/* a module's query on the Moon's page */
+/* a module's query on the Moon */
 #query .mb-q-switch,
 #query .mb-q-home {
   display: flex;

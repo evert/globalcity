@@ -7,7 +7,8 @@
 import { MAP_REGION, mapLevels, type BodyId, type WorldId } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { MapTileLayer } from './maptiles.ts';
-import { PAGE_WORLD, mapBase } from './pageworld.ts';
+import { WORLD_DEFS } from './worlddefs.ts';
+import { mapBase } from './address.ts';
 import type { BodyTextures, SpaceGL } from './spacegl.ts';
 import type { WeatherLayer } from './weather.ts';
 
@@ -62,14 +63,16 @@ class WorldMap {
     private readonly gl: SpaceGL,
     private readonly redraw: () => void,
     private readonly weather: WeatherLayer | null,
+    here: () => WorldId,
   ) {
-    this.tiles = new MapTileLayer(mapBase(world), () => world !== PAGE_WORLD);
+    const foreign = (): boolean => world !== here();
+    this.tiles = new MapTileLayer(mapBase(world), foreign);
     if (weather)
       this.tiles.snow = {
         get snowVersion() {
-          return PAGE_WORLD === 'earth' ? weather.snowVersion : -1;
+          return foreign() ? -1 : weather.snowVersion;
         },
-        isSnowy: (tx, ty) => PAGE_WORLD === 'earth' && weather.isSnowy(tx, ty),
+        isSnowy: (tx, ty) => !foreign() && weather.isSnowy(tx, ty),
       };
     this.tiles.onUpdate = () => this.scheduleCompose();
   }
@@ -312,6 +315,8 @@ export class SpaceMaps {
     private readonly gl: SpaceGL,
     private readonly redraw: () => void,
     private readonly weather: WeatherLayer,
+    /** the world on the screen */
+    private readonly here: () => WorldId,
   ) {}
 
   /** The GPU lost everything: start again. */
@@ -327,7 +332,7 @@ export class SpaceMaps {
   private world(id: WorldId): WorldMap {
     let w = this.worlds.get(id);
     // (the real weather is the Earth's)
-    if (!w) this.worlds.set(id, (w = new WorldMap(id, this.gl, this.redraw, id === 'earth' ? this.weather : null)));
+    if (!w) this.worlds.set(id, (w = new WorldMap(id, this.gl, this.redraw, WORLD_DEFS[id].weather ? this.weather : null, this.here)));
     return w;
   }
 

@@ -328,8 +328,15 @@ export interface QueryInfo {
   routeByTrain?: boolean;
 }
 
+/** A tile on a world: where news happened. */
+export interface Place {
+  world: WorldId;
+  x: number;
+  y: number;
+}
+
 /** A piece of a mayor's own news kept in their inbox (server inbox.ts): what its toast said, and when (`time`: server
- *  clock ms). `at`: a tile to fly to; `big`: news to notice (a disaster, a breakthrough). */
+ *  clock ms). `at`: a tile on the Earth to fly to; `big`: news to notice (a disaster, a breakthrough). */
 export interface InboxItem {
   time: number;
   msg: string;
@@ -430,7 +437,10 @@ export type ServerMsg =
   | { t: 'freeSpot'; cx: number | null; cy: number | null }
   | { t: 'query'; info: QueryInfo }
   | ({ t: 'science' } & ScienceInfo) // the world's shared research (on welcome, every half minute, at a breakthrough)
-  | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; at?: { x: number; y: number }; big?: boolean } // `at`: clickable, fly there; `big`: news to notice (a disaster), shown larger and longer
+  /** `place`: clickable, go there (whichever world is on the screen); `at`: the same for pages from before `place`,
+   *  which fly there on the map they show, so only with that world's map; `big`: news to notice (a disaster), shown
+   *  larger and longer */
+  | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; place?: Place; at?: { x: number; y: number }; big?: boolean }
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver
   | { t: 'santa'; trees: SantaTree[]; now: number } // Christmas trees Santa visits: empty outside December or below SANTA_MIN_TREES; `now` = server clock ms

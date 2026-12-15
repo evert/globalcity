@@ -318,6 +318,8 @@ export class Cockpit {
     g.clearRect(0, 0, w, h);
     this.buttons = [];
     this.panelTop = panelTop;
+    // (toasts stand above it: style.css)
+    document.documentElement.style.setProperty('--cockpit-panel', `${Math.ceil(cssH - this.top - panelTop * s)}px`);
     const PAD = PANEL_PAD,
       GAP = PANEL_GAP;
     this.drawFrame(d);

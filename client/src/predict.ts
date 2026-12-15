@@ -40,13 +40,16 @@ export interface PredictState {
   readonly stats: PlayerStats | null;
   /** the world's research (absent: not known yet) */
   readonly science?: { pool: number } | null;
-  ownsChunk(cx: number, cy: number): boolean;
-  myChunks(): readonly { cx: number; cy: number }[];
+  /** the plots on the world built on (worldview.ts) */
+  readonly here: {
+    ownsChunk(cx: number, cy: number): boolean;
+    myChunks(): readonly { cx: number; cy: number }[];
+  };
 }
 
 /** The map as the build rules see it: writes go to a scratch layer, kept only if the whole build works out. */
 class ScratchWorld implements BuildWorld {
-  /** the page's world (configureWorld) */
+  /** the world on the screen (configureWorld) */
   get W(): number {
     return WORLD_W;
   }
@@ -139,7 +142,7 @@ export class Predictor {
    * null when the client can't tell (tiles it doesn't have). Kept until the map, the funds or the pending builds
    * change, as the hover box asks on every frame.
    */
-  /** this page builds a Moon base (lunar.ts): only its modules */
+  /** a Moon base is built here (lunar.ts): only its modules */
   moonBase = false;
   private withBase(opts: BuildOpts): BuildOpts {
     return this.moonBase ? { ...opts, moonBase: true } : opts;
@@ -206,10 +209,10 @@ export class Predictor {
     const { state } = this;
     const inFlight = this.pending.reduce((s, e) => s + e.cost, 0);
     const unlocked = state.stats?.unlocked ?? [];
-    const mine = (): string[] => state.myChunks().map((c) => chunkKey(c.cx, c.cy));
+    const mine = (): string[] => state.here.myChunks().map((c) => chunkKey(c.cx, c.cy));
     return {
       funds: state.funds - inFlight,
-      ownsChunk: (cx, cy) => state.ownsChunk(cx, cy),
+      ownsChunk: (cx, cy) => state.here.ownsChunk(cx, cy),
       unlocked: () => unlocked,
       // seasonal tools: the server lists those in season (old servers don't: then no prediction)
       inSeason: (tool) => !(isMilestoneTool(tool) && MILESTONE_BUILDINGS[tool].months) || (state.stats?.inSeason ?? []).includes(tool),

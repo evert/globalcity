@@ -52,9 +52,6 @@ import {
   gameYearAmount,
   Biome,
   BIOME_LABELS,
-  lunarSurface,
-  marsSurface,
-  tileToLonLat,
   GROUND_PALETTES,
 } from '@globalcity/shared';
 import {
@@ -78,6 +75,7 @@ import {
   WEATHER_PLANTS,
   GRAND_CENTRAL,
   WORLD_H,
+  WORLD_NAMES,
   WORLD_W,
   chunkOf,
   lonLatToTile,
@@ -113,6 +111,7 @@ import {
   PARKS_FROM,
   SCHOOLS_FROM,
   SCHOOL_RANGE,
+  type Place,
   type PlayerStats,
 } from '@globalcity/shared';
 import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } from '@globalcity/shared';
@@ -122,10 +121,10 @@ import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
-import { earthIdentity, type Net } from './net.ts';
+import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
-import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
+import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
 import {
   populationChart,
@@ -139,9 +138,10 @@ import {
   CO2_NAMES,
   type Co2Source,
 } from './chart.ts';
-import { worldLink, worldUrl, goToWorld, PAGE_WORLD, ON_MOON, ON_MARS, ON_EARTH } from './pageworld.ts';
-import { sessionInterval, sessionShortcuts, sessionSignal } from './session.ts';
+import { worldLink, worldUrl, goToWorld } from './address.ts';
+import { WORLD_DEFS, type Row } from './worlddefs.ts';
 import type { AppState } from './state.ts';
+import { addShortcuts } from './keys.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
 import { AlertTray, type Alert } from './alerts.ts';
@@ -201,8 +201,6 @@ const WELCOMED_KEY = 'globalcity.welcomed';
 /** how many times this browser has opened the game, and whether it has been invited to the Discord yet */
 const VISITS_KEY = 'globalcity.visits';
 const DISCORD_ASKED_KEY = 'globalcity.discordAsked';
-/** this page has counted its visit (the UI is built again for each world the page moves to) */
-let visitCounted = false;
 /** The Discord invite (main had it off while its world reset countdown linked the Discord instead). */
 const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
@@ -246,10 +244,6 @@ const rangeField = (years: number): { range?: number } => (years ? { range: year
 /** How long a message stays up (news to notice, `big` ones: dispatch.ts BIG_TOAST_MS). */
 export const TOAST_MS = 10_000;
 export type ToastKind = 'info' | 'error' | 'success';
-export interface ToastAt {
-  x: number;
-  y: number;
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -320,12 +314,14 @@ export class UI {
   private offline!: HTMLElement;
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
-  private cityBtn!: HTMLButtonElement;
   /** the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats */
   private dock!: HTMLElement;
-  /** the dock's first button: fly to my city (the top bar's Go to my city does it on phones, which have no dock) */
+  /** the dock's first button: fly to my city (☰'s homeItem on phones, which have no dock) */
   private homeBtn!: HTMLButtonElement;
   private worldBtn!: HTMLButtonElement;
+  /** on the Moon: my base and the Moon's stats in their place */
+  private myBaseBtn!: HTMLButtonElement;
+  private moonStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
@@ -369,7 +365,7 @@ export class UI {
   private mayorMonumentBtn!: HTMLButtonElement;
   private mayorConfirmBtn!: HTMLButtonElement;
   private budgetBtn!: HTMLButtonElement;
-  /** the Moon's page: the dock's Base (my base's panel, in the Budget's place) */
+  /** on the Moon: the dock's Base (my base's panel, in the Budget's place) */
   private baseBtn!: HTMLButtonElement;
   private budgetPanel!: HTMLElement;
   private budgetTable!: HTMLElement;
@@ -380,11 +376,13 @@ export class UI {
   /** the ☰ menu's entries (phones) */
   private researchItem!: HTMLButtonElement;
   private msItem!: HTMLButtonElement;
-  private budgetItem: HTMLButtonElement | null = null;
-  /** (the Moon's page) My base, Base */
-  private homeItem: HTMLButtonElement | null = null;
-  private baseItem: HTMLButtonElement | null = null;
+  private budgetItem!: HTMLButtonElement;
+  /** ☰'s first: My city or My base, whichever the dock has (refreshDock) */
+  private homeItem!: HTMLButtonElement;
+  private baseItem!: HTMLButtonElement;
   private missionsItem!: HTMLButtonElement;
+  private worldItem!: HTMLButtonElement;
+  private moonStatsItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
   /** the 🔔: a push notification when a technology is researched */
@@ -411,51 +409,53 @@ export class UI {
   private welcome!: HTMLElement;
   private welcomeStatus!: HTMLElement;
   private welcomeDismissed = false;
-  /** on another world's page: back to the Earth (shown to visitors) */
+  /** back to the Earth, from another world */
   private readonly backBtn = worldLink(el('a', { class: 'btn primary hidden', id: 'backBtn', title: 'Back to the Earth' }, '🌍 Back to Earth'), 'earth');
   /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
   private readonly worldSwitch = this.makeWorldSwitch();
   private makeWorldSwitch(): HTMLElement {
-    const opt = (w: WorldId, icon: string, name: string, title: string): HTMLAnchorElement => {
+    const opt = (w: WorldId, title: string): HTMLAnchorElement => {
       const a = el(
         'a',
         { class: 'ws-opt', href: worldUrl(w), title, 'data-world': w },
-        el('span', { class: 'ws-ico', text: icon }),
-        el('span', { class: 'ws-name', text: name }),
+        el('span', { class: 'ws-ico', text: WORLD_DEFS[w].icon }),
+        el('span', { class: 'ws-name', text: WORLD_NAMES[w] }),
       );
       a.addEventListener('click', (e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        if (w !== PAGE_WORLD) goToWorld(w, true);
+        if (w !== this.state.here.world) goToWorld(w, true);
       });
       return a;
     };
-    return el(
-      'nav',
-      { class: 'world-switch hidden', 'aria-label': 'Worlds' },
-      opt('earth', '🌍', 'Earth', 'Your city on the Earth'),
-      opt('moon', '🌙', 'Moon', 'Your base on the Moon'),
-    );
+    return el('nav', { class: 'world-switch hidden', 'aria-label': 'Worlds' }, opt('earth', 'Your city on the Earth'), opt('moon', 'Your base on the Moon'));
   }
   private refreshWorldSwitch(): void {
     const on = this.state.hasMoonBase();
     this.worldSwitch.classList.toggle('hidden', !on);
     for (const a of this.worldSwitch.querySelectorAll<HTMLElement>('.ws-opt')) {
-      const here = a.dataset.world === PAGE_WORLD;
+      const here = a.dataset.world === this.state.here.world;
       a.classList.toggle('on', here);
       if (here) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    // (on the Moon, the switch is the way back)
-    if (!ON_EARTH) this.backBtn.style.display = on ? 'none' : '';
+    // (from the Moon with a base there, the switch is the way back)
+    this.backBtn.classList.toggle('hidden', on || this.state.here.def.home === 'city');
   }
-  /** This page shows another world, only to look at (it can't be played here): no tools, claims or city, a way back
-   *  to the Earth. */
-  enterVisitorMode(): void {
-    this.welcomeDismissed = true;
-    this.hide(this.welcome);
-    this.root.classList.add('visitor');
-    this.backBtn.classList.remove('hidden');
+  /** Another world is on the screen: its tools and buttons, and nothing left open of the last one's map. */
+  private newWorld(): void {
+    this.closePanels();
+    this.queryPending = false;
+    this.setOverlay('none');
+    this.fireCycle = this.powerCycle = 0;
+    this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
+    this.refreshWorldSwitch();
+    this.refreshDock();
+    this.refreshAlerts();
+    this.refreshClaimButtons();
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+    this.measureOverlay();
   }
   private welcomeMode: 'idle' | 'locating' | 'pick' = 'idle';
   /** we saw this player with zero plots this session, so the next plot is a founding */
@@ -492,7 +492,7 @@ export class UI {
     this.buildEnergy();
     this.buildEmissions();
     this.buildCityHistory();
-    draggableDialogs(this.root, sessionSignal()); // move them by their title on a desktop
+    draggableDialogs(this.root); // move them by their title on a desktop
     this.buildOverlayBar();
     this.buildLifeline();
     this.buildMonument();
@@ -504,13 +504,13 @@ export class UI {
     this.root.append(this.toasts, this.query, this.touchBar, this.banners);
     this.watchDock();
     this.bind();
+    this.root.dataset.home = this.state.here.def.home ?? 'none';
     this.refreshAll();
     this.measureOverlay();
-    window.addEventListener('resize', () => this.measureOverlay(), { signal: sessionSignal() });
+    window.addEventListener('resize', () => this.measureOverlay());
     // (a toolbar comes and goes: hidden in space, and till there is a city or a base)
     const bars = new ResizeObserver(() => this.measureOverlay());
     for (const e of this.root.querySelectorAll('#toolbar, #moonToolbar')) bars.observe(e);
-    sessionSignal().addEventListener('abort', () => bars.disconnect());
   }
 
   // ---------- construction ----------
@@ -536,22 +536,19 @@ export class UI {
     this.claimBtn.onclick = () => this.claimCenter();
     this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: 'Find a random free plot somewhere in the world' }, 'Find free plot');
     this.findBtn.onclick = () => this.findRandom();
-    this.cityBtn = el('button', { class: 'btn hidden', id: 'cityBtn', title: 'Fly to your city (G)' }, 'Go to my city');
-    this.cityBtn.onclick = () => this.actions.goToMyCity();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
     const dockBtn = (id: string, ico: UiIcon, label: string, title: string, run: () => void): HTMLButtonElement => {
       const b = el('button', { class: 'dock-btn hidden', id, type: 'button', title }, uiIcon(ico, 1.5), el('span', { class: 'dock-label' }, label));
       b.onclick = run;
       return b;
     };
-    // (the Moon's page: my base and the Moon's in place of my city and the world's)
-    this.homeBtn = ON_MOON
-      ? dockBtn('homeBtn', 'base', 'My base', 'Fly to your Moon base (G)', () => this.moon?.bar.goToBase())
-      : dockBtn('homeBtn', 'city', 'My city', ON_EARTH ? 'Fly to your city (G)' : 'Back to your city on the Earth', () => this.goToMyCity());
-    this.worldBtn = ON_MOON
-      ? dockBtn('worldBtn', 'moon', 'Moon stats', 'Moon stats: every base, its crew, and what they have done', () => this.moon?.stats.toggle())
-      : dockBtn('worldBtn', 'world', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
-    this.worldBtn.classList.remove('hidden');
+    // (on the Moon: my base and the Moon's in place of my city and the world's)
+    this.homeBtn = dockBtn('homeBtn', 'city', 'My city', 'Fly to your city (G)', () => goToWorld('earth', true));
+    this.myBaseBtn = dockBtn('myBaseBtn', 'base', 'My base', 'Fly to your Moon base (G)', () => goToWorld('moon', true));
+    this.worldBtn = dockBtn('worldBtn', 'world', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
+    this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', 'Moon stats', 'Moon stats: every base, its crew, and what they have done', () =>
+      this.moon.stats.toggle(),
+    );
     this.msBtn = dockBtn('msBtn', 'milestones', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
     this.researchBtn = dockBtn(
       'researchBtn',
@@ -561,18 +558,21 @@ export class UI {
       () => this.toggleResearch(),
     );
     this.budgetBtn = dockBtn('budgetBtn', 'budget', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
-    // (the Moon's page: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
-    this.baseBtn = dockBtn('baseBtn', 'control', 'Base', 'Your Moon base: its supplies, power, crew and modules (H)', () => this.moon?.base.toggle());
-    this.missionsBtn = dockBtn('missionsBtn', 'missions', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel?.toggle());
+    // (on the Moon: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
+    this.baseBtn = dockBtn('baseBtn', 'control', 'Base', 'Your Moon base: its supplies, power, crew and modules (H)', () => this.moon.base.toggle());
+    this.missionsBtn = dockBtn('missionsBtn', 'missions', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel.toggle());
     this.dock = el(
       'nav',
       { id: 'dock', class: 'panel', 'aria-label': 'City' },
       this.homeBtn,
+      this.myBaseBtn,
       this.msBtn,
       this.researchBtn,
-      ON_MOON ? this.baseBtn : this.budgetBtn,
+      this.budgetBtn,
+      this.baseBtn,
       this.missionsBtn,
       this.worldBtn, // (last: the world's, not the city's)
+      this.moonStatsBtn,
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
@@ -611,22 +611,15 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
-      // (the Moon's page: My base too, which the Earth's has in the top bar as Go to my city)
-      ...(ON_MOON ? [(this.homeItem = item('base', 'My base', () => this.moon?.bar.goToBase()))] : []),
+      (this.homeItem = item('city', 'My city', () => this.goHome())),
       (this.msItem = item('milestones', 'Milestones', () => this.toggleMilestones())),
       (this.researchItem = item('research', 'Research', () => this.toggleResearch())),
-      ON_MOON
-        ? (this.baseItem = item('control', 'Base', () => this.moon?.base.toggle()))
-        : (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
-      (this.missionsItem = item('missions', 'Missions', () => this.launchPanel?.toggle())),
-      ON_MOON ? item('moon', 'Moon stats', () => this.moon?.stats.toggle()) : item('world', 'World stats', () => this.toggleWorld()),
-    );
-    this.homeItem?.classList.add('hidden');
-    this.baseItem?.classList.add('hidden');
-    this.msItem.classList.add('hidden');
-    this.researchItem.classList.add('hidden');
-    this.budgetItem?.classList.add('hidden');
-    this.missionsItem.classList.add('hidden');
+      (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
+      (this.baseItem = item('control', 'Base', () => this.moon.base.toggle())),
+      (this.missionsItem = item('missions', 'Missions', () => this.launchPanel.toggle())),
+      (this.worldItem = item('world', 'World stats', () => this.toggleWorld())),
+      (this.moonStatsItem = item('moon', 'Moon stats', () => this.moon.stats.toggle())),
+    ); // (each shown by refreshDock)
     const closeMenu = (): boolean => {
       if (topMenu.classList.contains('hidden')) return false;
       topMenu.classList.add('hidden');
@@ -639,13 +632,9 @@ export class UI {
       topMenu.classList.toggle('hidden', !open);
       menuBtn.setAttribute('aria-expanded', String(open));
     };
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (!topMenu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) closeMenu();
-      },
-      { signal: sessionSignal() },
-    );
+    document.addEventListener('pointerdown', (e) => {
+      if (!topMenu.contains(e.target as Node) && !menuBtn.contains(e.target as Node)) closeMenu();
+    });
     const bar = el(
       'div',
       { id: 'topbar' },
@@ -674,7 +663,6 @@ export class UI {
       this.plotsStat,
       this.claimBtn,
       this.findBtn,
-      this.cityBtn,
       el('div', { class: 'spacer' }),
       this.status,
       this.cityNameBtn,
@@ -714,7 +702,7 @@ export class UI {
    *  page how much of the top and bottom (--overlay-top, --overlay-bottom), to keep toasts and bars clear of it. */
   measureOverlay(): void {
     const topbar = this.root.querySelector<HTMLElement>('#topbar');
-    // (the one showing: the Moon's page has its own)
+    // (the one showing: the Moon has its own)
     const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
@@ -761,15 +749,11 @@ export class UI {
       grp.flyout.append(btn); // layoutToolGroups() moves it into the bar while the group is not needed
     }
     bar.addEventListener('scroll', () => this.closeToolGroup(), { passive: true });
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        const g = this.openGroup;
-        if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
-      },
-      { signal: sessionSignal() },
-    );
-    window.addEventListener('resize', () => this.closeToolGroup(), { signal: sessionSignal() });
+    document.addEventListener('pointerdown', (e) => {
+      const g = this.openGroup;
+      if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
+    });
+    window.addEventListener('resize', () => this.closeToolGroup());
     this.root.append(bar);
     this.layoutToolGroups();
     this.watchIconDpr();
@@ -785,7 +769,7 @@ export class UI {
         this.layoutToolGroups();
         this.watchIconDpr();
       },
-      { once: true, signal: sessionSignal() },
+      { once: true },
     );
   }
 
@@ -1184,7 +1168,7 @@ export class UI {
       this.net.send({ t: 'worldStats', ...rangeField(this.wsRange) });
       // fresh numbers while it's open (the server counts them at most every 30 s)
       if (!this.wsTimer)
-        this.wsTimer = sessionInterval(() => {
+        this.wsTimer = setInterval(() => {
           if (!this.isWorldOpen()) {
             this.closeWorld();
             return;
@@ -1339,7 +1323,7 @@ export class UI {
 
   /** The dialogs' keys (keys.ts: the one table, with the map's keys from input.ts). */
   private addShortcuts(): void {
-    sessionShortcuts(
+    addShortcuts(
       {
         key: 'escape',
         whileTyping: true, // (in the mayor's name field: closes the dialog)
@@ -1369,10 +1353,11 @@ export class UI {
       this.refreshAlerts();
     });
     // a Moon base's supplies run down by the clock, not by messages
-    sessionInterval(() => {
+    setInterval(() => {
       if (this.state.myMoonBase) this.refreshAlerts();
     }, 15_000);
     this.state.on('stats', () => {
+      this.rciBox.classList.toggle('hidden', !this.state.hasCity);
       this.refreshGlobeUnlocked();
       this.refreshStats();
       this.refreshTools();
@@ -1382,6 +1367,7 @@ export class UI {
     });
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
+    this.state.on('world', () => this.newWorld());
     this.state.on('me', () => {
       this.refreshName();
       this.refreshClaimButtons();
@@ -1394,15 +1380,13 @@ export class UI {
       this.refreshWelcome();
     });
     this.state.on('leaderboard', () => this.refreshLeaderboard());
-    sessionInterval(() => {
+    setInterval(() => {
       this.miniDirty = true;
       this.scheduleMini();
     }, NIGHT_REFRESH_MS); // the corner map's night shade moves with the sun
     this.state.on('time', () => this.refreshTime());
     this.state.on('tool', () => this.refreshTools());
     this.state.on('claims', () => {
-      this.rciBox.classList.toggle('hidden', this.state.ownedChunkCount() === 0);
-      this.refreshGlobeUnlocked();
       this.refreshClaimButtons();
       this.refreshWelcome();
       this.miniDirty = true;
@@ -1448,25 +1432,32 @@ export class UI {
    *  while none shows. */
   private refreshDock(): void {
     const s = this.state.stats,
-      city = this.hasCity();
-    // (another world's page: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
+      city = this.state.hasCity;
+    // (on another world: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
     this.root.classList.toggle('has-city', city);
     // research shows once the city has reached the university (it can only watch before that)
     const uni = s?.unlocked?.includes('university') ?? false;
     // space stays a secret until the city builds a spaceport (or has flown, or has a base on the Moon)
     const space = (s?.built?.spaceport ?? 0) > 0 || !!this.state.myMoonBase || this.state.hasMoonBase() || !!this.state.space?.done.length;
-    // (the Moon's page: my base, once it stands, in place of my city and its budget)
-    const landed = !!this.moon?.bar.landed();
+    // (where bases are: my base, once it stands, in place of my city and its budget, and the bases' stats)
+    const bases = this.state.here.def.home === 'base',
+      landed = this.moon.bar.landed();
     for (const [on, ...els] of [
-      [ON_MOON ? landed : city, this.homeBtn, this.homeItem],
+      [!bases && city, this.homeBtn],
+      [landed, this.myBaseBtn],
+      [landed || (!bases && city), this.homeItem],
       [city, this.msBtn, this.msItem],
       [uni, this.researchBtn, this.researchItem],
-      [city, this.budgetBtn, this.budgetItem],
+      [!bases && city, this.budgetBtn, this.budgetItem],
       [landed, this.baseBtn, this.baseItem],
       [space, this.missionsBtn, this.missionsItem],
+      [!bases, this.worldBtn, this.worldItem],
+      [bases, this.moonStatsBtn, this.moonStatsItem],
     ] as const)
-      for (const e of els) e?.classList.toggle('hidden', !on);
+      for (const e of els) e.classList.toggle('hidden', !on);
     if (landed) this.refreshBaseBtn();
+    const home = landed ? 'My base' : 'My city';
+    if (this.homeItem.textContent !== home) this.homeItem.replaceChildren(uiIcon(landed ? 'base' : 'city', 1), home);
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
@@ -1477,42 +1468,36 @@ export class UI {
     const b = this.state.myMoonBase;
     const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset);
     for (const e of [this.baseBtn, this.baseItem]) {
-      if (!e) continue;
       e.classList.toggle('mb-warn', v.level === 'warn');
       e.classList.toggle('mb-bad', v.level === 'bad');
       e.title = `Your Moon base: ${v.text.replace(/^\P{L}+/u, '')} (H)`;
     }
   }
-  /** My city has a plot on the Earth: on the Earth's page, by the claims; on another world's (whose plots are that
-   *  world's), by its stats (sent there too). */
-  private hasCity(): boolean {
-    return ON_EARTH ? this.state.ownedChunkCount() > 0 : (this.state.stats?.chunks ?? 0) > 0;
+  /** G: my base, with its world on the screen, else my city (wherever we are). */
+  goHome(): void {
+    if (this.moon.bar.landed()) goToWorld('moon', true);
+    else if (this.state.hasCity) goToWorld('earth', true);
   }
-  /** The dock's My city: on the Earth's page, fly there; on another world's, back to the Earth, at my city (as the
-   *  world switch goes). */
-  private goToMyCity(): void {
-    if (ON_EARTH) this.actions.goToMyCity();
-    else goToWorld('earth', true);
+  /** Go to a tile, on whichever world. */
+  private goToPlace({ world, x, y }: Place, zoom = 2): void {
+    goToWorld(world, false, { x: x + 0.5, y: y + 0.5, zoom });
   }
-  /** Fly to a tile on the Earth (my city's news, the World panel's cities): on another world's page, go back there. */
+  /** ... on the Earth (my city's news, the World panel's cities). */
   private goToEarthTile(x: number, y: number, zoom = 2): void {
-    if (ON_EARTH) {
-      this.actions.flyToTile(x + 0.5, y + 0.5, zoom, 700);
-      if (zoom >= 2) this.renderer.flashTile(x, y);
-    } else goToWorld('earth', false, { x: x + 0.5, y: y + 0.5, zoom });
+    this.goToPlace({ world: 'earth', x, y }, zoom);
   }
   /** Mark the dock button whose dialog is open. */
   private watchDock(): void {
-    const pairs: [HTMLButtonElement, HTMLElement | undefined][] = [
-      [this.worldBtn, ON_MOON ? this.moon?.stats.root : this.leaderboard],
+    const pairs: [HTMLButtonElement, HTMLElement][] = [
+      [this.worldBtn, this.leaderboard],
+      [this.moonStatsBtn, this.moon.stats.root],
       [this.msBtn, this.milestones],
       [this.researchBtn, this.research],
       [this.budgetBtn, this.budgetPanel],
-      [this.baseBtn, this.moon?.base.root],
-      [this.missionsBtn, this.launchPanel?.root],
+      [this.baseBtn, this.moon.base.root],
+      [this.missionsBtn, this.launchPanel.root],
     ];
     for (const [btn, panel] of pairs) {
-      if (!panel) continue;
       const sync = (): void => {
         const open = this.panels.isOpen(panel);
         btn.classList.toggle('on', open);
@@ -1529,8 +1514,6 @@ export class UI {
     const s = this.state.stats,
       out: Alert[] = [];
     const n = (k: number, one: string, many: string): string => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`;
-    // (another world's page: my city's trouble is on the Earth's, to go back to)
-    const toEarth = { label: 'Earth ›', run: () => goToWorld('earth', true) };
     const fires = s?.fires ?? 0;
     if (fires > 0)
       out.push({
@@ -1539,7 +1522,7 @@ export class UI {
         short: String(fires),
         text: `${n(fires, 'fire', 'fires')} burning in your city`,
         level: 'bad',
-        act: ON_EARTH ? { label: 'Go there ›', run: () => this.nextFire() } : toEarth,
+        act: { label: 'Go there ›', run: () => this.nextFire() },
       });
     const unpowered = s?.unpowered ?? 0;
     if (unpowered > 0)
@@ -1549,7 +1532,7 @@ export class UI {
         short: String(unpowered),
         text: `${n(unpowered, 'building has', 'buildings have')} no power`,
         level: 'warn',
-        act: ON_EARTH ? { label: 'Go there ›', run: () => this.nextUnpowered() } : toEarth,
+        act: { label: 'Go there ›', run: () => this.nextUnpowered() },
       });
     if (s?.lifelineAvailable)
       out.push({
@@ -1557,36 +1540,41 @@ export class UI {
         icon: '🛟',
         text: 'Your city is nearly broke: an emergency loan is available',
         level: 'warn',
-        act: ON_EARTH ? { label: 'Lifeline ›', run: () => this.toggleLifeline() } : toEarth,
+        act: { label: 'Lifeline ›', run: () => this.toggleLifeline() },
       });
-    const canAbandon = this.hasCity() && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
+    const canAbandon = this.state.hasCity && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
     if (canAbandon)
       out.push({
         id: 'abandon',
         icon: '🏳',
         text: 'Your city is broke and already used its lifeline: you can abandon it and start over',
         level: 'bad',
-        act: ON_EARTH ? { label: 'Abandon…', run: () => this.toggleMayor('abandon') } : toEarth,
+        act: { label: 'Abandon…', run: () => this.toggleMayor('abandon') },
       });
     const b = this.state.myMoonBase;
-    if (b && (ON_EARTH || ON_MOON)) {
-      const toMoon = ON_EARTH
-        ? { label: 'Moon ›', run: () => goToWorld('moon', true) }
-        : this.moonBaseToggle
-          ? { label: 'Base ›', run: this.moonBaseToggle }
-          : undefined;
+    if (b) {
       const m = b.inFlight[0];
-      // (the Moon's page asks for the plot itself)
-      if (ON_EARTH && m && this.state.moonLanderWaiting())
-        out.push({ id: 'moon-site', icon: '🌙', text: `Lander ${m.n} is orbiting the Moon: pick its plot`, level: 'warn', act: toMoon });
+      // (there, the "Land here" button asks for it)
+      if (m && this.state.moonLanderWaiting() && !this.state.baseHere)
+        out.push({
+          id: 'moon-site',
+          icon: '🌙',
+          text: `Lander ${m.n} is orbiting the Moon: pick its plot`,
+          level: 'warn',
+          act: { label: 'Go there ›', run: () => goToWorld('moon', true) },
+        });
       const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
       if (v.level === 'bad' || v.level === 'warn')
-        out.push({ id: 'moon-base', icon: '🌙', text: `Moon base: ${v.text.replace(/^\P{L}+/u, '')}`, level: v.level, act: toMoon });
+        out.push({
+          id: 'moon-base',
+          icon: '🌙',
+          text: `Moon base: ${v.text.replace(/^\P{L}+/u, '')}`,
+          level: v.level,
+          act: { label: 'Base ›', run: () => this.moon.base.toggle() },
+        });
     }
     this.alerts.set(out);
   }
-  /** the Moon's page: opens my base's panel */
-  private moonBaseToggle: (() => void) | null = null;
 
   private refreshStats(): void {
     const s = this.state.stats;
@@ -1617,9 +1605,9 @@ export class UI {
     if (!s?.lifelineAvailable && this.lifelinePanel) this.panels.close(this.lifelinePanel);
     this.budgetText.classList.toggle('bad', net < 0);
     this.budgetText.classList.toggle('hidden', !s);
-    if (!this.hasCity() && this.budgetPanel) this.panels.close(this.budgetPanel);
+    if (!this.state.hasCity && this.budgetPanel) this.panels.close(this.budgetPanel);
     // milestones are a city's: none to show before the first plot
-    if (!this.hasCity()) this.panels.close(this.milestones);
+    if (!this.state.hasCity) this.panels.close(this.milestones);
     this.refreshDock();
     this.refreshBudget();
     const neighbours = s?.neighbours ?? 0,
@@ -1836,9 +1824,6 @@ export class UI {
     );
     this.panels.register(this.discordInvite);
     this.root.append(this.discordInvite);
-    // (once a page: moving to another world in it is no visit)
-    if (visitCounted) return;
-    visitCounted = true;
     let visits = 0,
       asked = false;
     try {
@@ -2079,12 +2064,12 @@ export class UI {
 
   /** My city is big enough to retire as a monument (the server checks again). */
   private canRetire(): boolean {
-    return (this.state.stats?.population ?? 0) >= MONUMENT_MIN_POP && this.state.ownedChunkCount() > 0;
+    return (this.state.stats?.population ?? 0) >= MONUMENT_MIN_POP && this.state.hasCity;
   }
 
   /** The "Start over" part of the mayor dialog: only with a city, and worded for a broke city or a healthy one. */
   private refreshMayorStart(): void {
-    const owned = this.state.ownedChunkCount(),
+    const owned = this.state.cityPlots,
       s = this.state.stats,
       city = this.state.cityName || 'your city';
     this.mayorStart.classList.toggle('hidden', owned === 0);
@@ -2141,7 +2126,7 @@ export class UI {
   flightFollower: { follow(id: string): void; locked(): boolean } | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
-    const btns = OVERLAY_MODES.filter((m) => m !== 'wind' || ON_EARTH).map((m) => {
+    const btns = OVERLAY_MODES.map((m) => {
       const info = OVERLAY_INFO[m];
       const b = el(
         'button',
@@ -2213,7 +2198,7 @@ export class UI {
   }
   /** The next map view (V). */
   private cycleOverlay(): void {
-    const modes = OVERLAY_MODES.filter((m) => (m !== 'routes' || this.routesView) && (m !== 'wind' || ON_EARTH));
+    const modes = OVERLAY_MODES.filter((m) => (m !== 'routes' || this.routesView) && (m !== 'wind' || this.state.here.def.weather));
     const i = modes.indexOf(this.renderer.overlay.mode);
     this.autoOverlay = null;
     this.setOverlay(modes[(i + 1) % modes.length]);
@@ -2226,7 +2211,7 @@ export class UI {
     this.overlayTileMode = tile;
     // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
     // clouds there need my weather satellite); following a craft, neither
-    const focus = this.globeOpen ? this.globeFocus : PAGE_WORLD;
+    const focus = this.globeOpen ? this.globeFocus : this.state.here.world;
     this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
     this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
     this.overlayToggle.classList.toggle('hidden', !tile);
@@ -2241,8 +2226,7 @@ export class UI {
   /** The globe view is there before your first city, and after that comes with an observatory: a city that has one
    *  standing sees the 🌐 Globe button. */
   get globeUnlocked(): boolean {
-    // (another world's page: always, a Moon base's plot is no city with or without an observatory)
-    return !ON_EARTH || this.state.ownedChunkCount() === 0 || (this.state.stats?.built?.observatory ?? 0) > 0;
+    return !this.state.hasCity || this.state.spaceOpen;
   }
   private globeWasUnlocked = false;
   /** The globe button comes and goes with the first city and the observatory. */
@@ -2262,7 +2246,7 @@ export class UI {
     this.refreshOverlayMode();
   }
   /** What the globe looks at: a body, or null while it follows a craft. */
-  private globeFocus: BodyId | null = PAGE_WORLD;
+  private globeFocus: BodyId | null = null;
   setGlobeFocus(body: BodyId | null): void {
     if (body === this.globeFocus) return;
     this.globeFocus = body;
@@ -2295,6 +2279,10 @@ export class UI {
     this.globeBtn.title = on ? 'Back to the flat map' : 'See the world as a globe';
     this.overlayTileMode = null;
     this.refreshOverlayMode();
+  }
+  /** In a lander's cockpit, its own controls are at the bottom: no dock there (style.css). */
+  setCockpit(on: boolean): void {
+    this.root.classList.toggle('in-cockpit', on);
   }
   private refreshWeatherBtn(): void {
     const on = this.renderer.weather.enabled;
@@ -2354,51 +2342,45 @@ export class UI {
   }
 
   // ---------- Moon bases (moonui.ts) ----------
-  /** the spaceport's Launch panel (the Earth's page) */
-  private launchPanel: LaunchPanel | null = null;
-  /** a Moon module's dialog (the Moon's page) */
-  private modulePanel: ModulePanel | null = null;
-  /** the Moon's page: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
-  private moon: { bar: MoonToolbar; base: BasePanel; stats: MoonStats } | null = null;
+  /** the spaceport's missions */
+  private launchPanel!: LaunchPanel;
+  /** a Moon module's dialog */
+  private modulePanel!: ModulePanel;
+  /** the Moon: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
+  private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
-    // the Spaceport's missions: from every world's page (the dock's Missions)
+    const toast = (msg: string, kind: ToastKind): HTMLElement => this.toast(msg, kind);
     this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels, {
       canFollow: () => !!this.flightFollower,
       locked: () => this.flightFollower?.locked() ?? false,
       follow: (id) => this.flightFollower?.follow(id),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
-      mayor: () => earthIdentity(this.net),
-      toast: (msg, kind) => this.toast(msg, kind),
+      mayor: () => this.net.identity,
+      toast,
     });
-    this.root.append(this.launchPanel.root);
-    if (ON_MOON) {
-      const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
-      const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, (msg, kind) => this.toast(msg, kind)));
-      const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
-        this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
-        mods.open(placedKind(m), m.x, m.y);
-      });
-      // (the Moon stats' Visit: to a base's middle, mine to its modules')
-      const stats = new MoonStats(
-        this.state,
-        this.panels,
-        () => this.net.send({ t: 'moonBases' }),
-        (b) => {
-          const at = (b.ownerId === this.state.me?.id && baseCentre(this.state.myMoonBase ?? null)) || basePlotCentre(b);
-          this.actions.flyToTile(at.x, at.y, Math.max(this.renderer.cam.zoom, 2));
-        },
-      );
-      this.moon = { bar, base, stats };
-      bar.openBase = () => base.toggle();
-      this.moonBaseToggle = () => base.toggle();
-      const hud = new MoonHud(this.state, () => base.toggle());
-      this.dateStat.after(...hud.stats);
-      this.root.append(bar.root, base.root, mods.root, hud.box, stats.root);
-      this.backBtn.after(bar.landBtn);
-      bar.refresh();
-      // (the dock's My base and Base once the base stands; Base's mark as it fares)
-      this.state.on('moon', () => this.refreshDock());
-    }
+    const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
+    const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
+    const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
+      if (this.state.baseHere) this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
+      mods.open(placedKind(m), m.x, m.y);
+    });
+    // (the Moon stats' Visit: to a base's middle, mine to its modules')
+    const stats = new MoonStats(
+      this.state,
+      this.panels,
+      () => this.net.send({ t: 'moonBases' }),
+      (b) => {
+        const at = (b.ownerId === this.state.me?.id && baseCentre(this.state.myMoonBase ?? null)) || basePlotCentre(b);
+        this.actions.flyToTile(at.x, at.y, Math.max(this.renderer.cam.zoom, 2));
+      },
+    );
+    this.moon = { bar, base, stats };
+    bar.openBase = () => base.toggle();
+    const hud = new MoonHud(this.state, () => base.toggle());
+    this.dateStat.after(...hud.stats);
+    this.root.append(this.launchPanel.root, bar.root, base.root, mods.root, hud.box, stats.root);
+    this.backBtn.after(bar.landBtn);
+    bar.refresh();
   }
 
   // ---------- budget ----------
@@ -2425,9 +2407,8 @@ export class UI {
     const past = window.matchMedia('(max-width: 760px)').matches ? 1 : 2;
     const cols: { y: BudgetYear; head: string }[] = [
       ...b.years.slice(-past).map((y) => ({ y, head: String(y.year) })),
-      // the clock's year (a city without land never gets its book stamped); another world's page has that world's
-      // clock: the book's year there (its city has land, or there's no dock to open this by)
-      { y: b.current, head: `${ON_EARTH ? this.state.time.year : b.current.year} so far` },
+      // the clock's year (a city without land never gets its book stamped)
+      { y: b.current, head: `${this.state.time.year} so far` },
     ];
     const money = (n: number, sign: 1 | -1 = 1): HTMLElement => {
       const v = n * sign;
@@ -2485,7 +2466,7 @@ export class UI {
     this.researchBell = new PushBell(
       'research',
       'Research notifications',
-      () => earthIdentity(this.net),
+      () => this.net.identity,
       (msg, kind) => this.toast(msg, kind),
     );
     this.research = el(
@@ -2672,7 +2653,7 @@ export class UI {
       this.panels.close(this.energyPanel);
       return;
     }
-    if (this.state.ownedChunkCount() === 0) return;
+    if (!this.state.hasCity) return;
     this.energyAsked = ''; // fresh history each time it opens
     this.panels.open(this.energyPanel);
     this.refreshEnergy();
@@ -2889,7 +2870,7 @@ export class UI {
     // opened from the top bar: my own university on top, to set its funding (its query answer fills it in)
     if (!this.researchUni) {
       const mine = [...this.renderer.customs.ofKind('university')].find((b) =>
-        this.state.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK)),
+        this.state.here.ownsChunk(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK)),
       );
       if (mine) this.net.send({ t: 'query', x: mine.x + 1, y: mine.y + 1 });
     }
@@ -3192,8 +3173,7 @@ export class UI {
   }
 
   private refreshClaimButtons(): void {
-    const owned = this.state.ownedChunkCount();
-    this.cityBtn.classList.toggle('hidden', owned === 0);
+    const owned = this.state.cityPlots;
     this.plots.textContent = `${owned}/${MAX_CHUNKS_PER_PLAYER}`;
     this.plots.classList.toggle('bad', owned >= MAX_CHUNKS_PER_PLAYER);
     this.plotsStat.classList.toggle('hidden', !this.state.me);
@@ -3212,12 +3192,12 @@ export class UI {
       const minLand = minLandToClaim(owned);
       const tiles = this.renderer.map.getChunk(cx, cy);
       const land = tiles ? chunkLandCount(tiles) : Infinity;
-      if (this.state.canClaim(cx, cy) && land < minLand) {
+      if (this.state.here.canClaim(cx, cy) && land < minLand) {
         if (owned === 0) {
           showFind = true;
           findTitle = `Too little land here for a first plot: it needs at least ${minLand.toLocaleString('en-US')} land tiles, this one has ${land.toLocaleString('en-US')}. Find a random free plot with plenty of land somewhere in the world.`;
         }
-      } else if (this.state.canClaim(cx, cy)) {
+      } else if (this.state.here.canClaim(cx, cy)) {
         showClaim = true;
         const cost = claimCost(owned);
         this.claimBtn.textContent = owned === 0 ? 'Claim this plot (free)' : `Claim plot #${owned + 1} (${fmtMoney(cost)})`;
@@ -3235,8 +3215,7 @@ export class UI {
   }
 
   private refreshWelcome(): void {
-    if (this.root.classList.contains('visitor')) return; // (another world: a Moon base's plot is no city founded)
-    const owned = this.state.ownedChunkCount();
+    const owned = this.state.cityPlots;
     let welcomed = false;
     try {
       welcomed = localStorage.getItem(WELCOMED_KEY) === '1';
@@ -3262,7 +3241,7 @@ export class UI {
       this.hide(this.welcome);
       return;
     }
-    if (!this.state.me) return; // wait for welcome from server
+    if (!this.state.me || !this.state.stats) return; // wait for the server to say what I have
     this.sawNoPlots = true;
     const show = (!welcomed || owned === 0) && !this.welcomeDismissed && this.welcomeMode !== 'pick';
     this.welcome.classList.toggle('hidden', !show);
@@ -3292,7 +3271,7 @@ export class UI {
         const { cx, cy } = chunkOf(x, y);
         this.actions.flyToChunk(cx, cy, 1, 900);
         this.welcomeMode = 'idle';
-        const claim = this.state.claimAt(cx, cy);
+        const claim = this.state.here.claimAt(cx, cy);
         if (claim) {
           this.setWelcomeStatus(`The plot at your location belongs to ${claim.ownerName}. Try a plot next to it, or "Find a random free plot".`, true);
         } else {
@@ -3355,7 +3334,7 @@ export class UI {
   }
 
   private refreshWorldPop(): void {
-    const { total, cities } = this.state.worldPopulation();
+    const { total, cities } = this.state.here.population();
     this.worldPop.textContent = fmtCompact(total);
     this.worldPop.parentElement!.title = `World population: ${total.toLocaleString('en-US')} people in ${cities} ${cities === 1 ? 'city' : 'cities'}`;
   }
@@ -3396,15 +3375,13 @@ export class UI {
       this.lbMe.textContent = 'Not ranked yet — build something!';
       this.lbMe.classList.add('muted');
     }
-    const w = this.state.worldPopulation();
+    const w = this.state.here.population();
     this.lbWorld.textContent = `🌍 World population: ${w.total.toLocaleString('en-US')} in ${w.cities} ${w.cities === 1 ? 'city' : 'cities'}`;
-    this.lbWorld.classList.toggle('hidden', !ON_EARTH); // (this world's plots: another world's page has the Moon's)
   }
 
-  /** A city's Visit in the World panel: fly to its plot on the Earth (from another world's page, go back there). */
+  /** A city's Visit in the World panel: go to its plot. */
   private visitChunk(cx: number, cy: number): void {
-    if (ON_EARTH) this.actions.flyToChunk(cx, cy, 1, 900);
-    else this.goToEarthTile(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 1);
+    this.goToEarthTile(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 1);
   }
 
   private monumentRow(m: MonumentEntry, rank: number): HTMLElement {
@@ -3468,7 +3445,7 @@ export class UI {
   /** Burning tiles (world coords) in the viewer's own loaded chunks, in a stable order. */
   burningTiles(): { x: number; y: number }[] {
     const out: { x: number; y: number }[] = [];
-    const mine = this.state.myChunks().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
+    const mine = this.state.here.myChunks().sort((a, b) => a.cy - b.cy || a.cx - b.cx);
     for (const c of mine) {
       const tiles = this.renderer.map.getChunk(c.cx, c.cy);
       if (!tiles) continue;
@@ -3484,12 +3461,12 @@ export class UI {
     const fires = this.burningTiles();
     if (!fires.length) {
       // the stats say fires>0 but none of the burning chunks are loaded: go home and let the chunks stream in
-      if (!this.actions.goToMyCity()) this.toast('No burning tiles in view — fly to your city first.', 'info');
+      goToWorld('earth', true);
       return false;
     }
     const f = fires[this.fireCycle % fires.length];
     this.fireCycle++;
-    this.goToTile(f.x, f.y);
+    this.goToEarthTile(f.x, f.y);
     return true;
   }
 
@@ -3497,19 +3474,13 @@ export class UI {
   nextUnpowered(): boolean {
     const all = this.state.stats?.unpoweredAt ?? [];
     if (!all.length) {
-      if (!this.actions.goToMyCity()) this.toast('No buildings without power — fly to your city first.', 'info');
+      goToWorld('earth', true);
       return false;
     }
     const b = all[this.powerCycle % all.length];
     this.powerCycle++;
-    this.goToTile(b.x, b.y);
+    this.goToEarthTile(b.x, b.y);
     return true;
-  }
-
-  /** Fly to a tile at zoom 2 and flash a marker there. */
-  goToTile(x: number, y: number): void {
-    this.actions.flyToTile(x + 0.5, y + 0.5, 2, 700);
-    this.renderer.flashTile(x, y);
   }
 
   // ---------- toasts ----------
@@ -3614,7 +3585,7 @@ export class UI {
     this.touchBar.classList.remove('hidden');
   }
 
-  toast(msg: string, kind: ToastKind = 'info', ms = TOAST_MS, at?: ToastAt, big = false): HTMLElement {
+  toast(msg: string, kind: ToastKind = 'info', ms = TOAST_MS, at?: Place, big = false): HTMLElement {
     const now = performance.now();
     const last = this.lastToast;
     if (last && last.msg === msg && last.kind === kind && now - last.at < TOAST_DEDUP_MS && last.el.isConnected) {
@@ -3633,7 +3604,7 @@ export class UI {
       t.setAttribute('role', 'button');
       t.title = `Click to go to tile ${at.x}, ${at.y}`;
       t.onclick = () => {
-        this.goToTile(at.x, at.y);
+        this.goToPlace(at);
         this.dismissToast(t);
       };
     }
@@ -3668,8 +3639,8 @@ export class UI {
       return;
     }
     // a Moon base's module opens its dialog: what it does; on my base, its workers, switches and a lander's flight home
-    const mod = ON_MOON ? this.renderer.customs.at(info.x, info.y) : undefined;
-    if (mod && this.modulePanel?.open(mod.kind, mod.x, mod.y, this.ownerLine(info))) {
+    const mod = this.renderer.customs.at(info.x, info.y);
+    if (mod && this.modulePanel.open(mod.kind, mod.x, mod.y, this.ownerLine(info))) {
       this.hideQuery();
       return;
     }
@@ -3685,12 +3656,12 @@ export class UI {
       this.setOverlay('none');
       this.autoOverlay = null;
     }
-    const q = this.query;
+    const q = this.query,
+      here = this.state.here.def;
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: `Tile ${info.x}, ${info.y}  #${info.tile}` }),
-      // (the Moon's bases have no power to speak of, and their plots are the Moon bases' own: see the claims)
-      ...(ON_MOON ? [] : [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? '⚡ Powered' : '⚡ Unpowered' })]),
+      ...(here.grid ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? '⚡ Powered' : '⚡ Unpowered' })] : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),
       ...(info.zonePop !== undefined
         ? [
@@ -3715,22 +3686,11 @@ export class UI {
             }),
           ]
         : []),
-      ...(info.elev !== undefined
-        ? [
-            el('div', {
-              class: 'qrow',
-              text: ON_MOON
-                ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} the Moon's mean radius` // (no sea)
-                : ON_MARS
-                  ? `⛰ ${Math.abs(info.elev).toLocaleString('en-US')} m ${info.elev < 0 ? 'below' : 'above'} Mars' datum` // (MOLA's areoid)
-                  : info.elev < 0
-                    ? `🌊 ${(-info.elev).toLocaleString('en-US')} m below sea level`
-                    : `⛰ Elevation: ${info.elev.toLocaleString('en-US')} m`,
-            }),
-          ]
-        : []),
+      ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
-      ...this.weatherRow(info.x, info.y),
+      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y)].map((r) =>
+        el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
+      ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
@@ -3742,15 +3702,13 @@ export class UI {
       };
       q.append(el('div', { class: 'qrow qactions' }, rename));
     }
-    // a power line on the Moon: what it's for
-    if (ON_MOON && id >= POWERBASE && id <= LASTPOWER)
-      q.append(el('div', { class: 'qrow', text: '⚡ Carries power between modules that don’t touch. The bulldozer puts it back in the cargo' }));
+    if (here.wire && id >= POWERBASE && id <= LASTPOWER) q.append(el('div', { class: 'qrow', text: here.wire }));
     // my spaceport: its Missions dialog (what's under way, and what to launch, is all there)
-    if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
+    if (info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
       const go = el('button', { class: 'btn primary', type: 'button' }, '🚀 Missions');
       go.onclick = () => {
         this.hideQuery();
-        this.launchPanel?.toggle();
+        this.launchPanel.toggle();
       };
       q.append(el('div', { class: 'qrow qactions' }, go));
       this.actions.askMoonBase();
@@ -3758,13 +3716,12 @@ export class UI {
     this.placeQuery();
   }
 
-  /** Whose land a queried tile is (on the Moon: a base's plot, as the claims show it). */
+  /** Whose land a queried tile is. */
   private ownerLine(info: QueryInfo): string {
-    if (ON_MOON) {
-      const c = this.state.claims.get(chunkKey(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK)));
-      return c ? `${c.cityName} — ${c.ownerName}` : 'No base here';
-    }
-    return info.owner ? `Owner: ${info.owner.cityName ? `${info.owner.cityName} — ` : ''}${info.owner.name}` : 'Unclaimed land';
+    const { here } = this.state,
+      c = here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK));
+    const who = c ? { name: c.ownerName, cityName: c.cityName } : info.owner;
+    return who ? here.def.owned(`${who.cityName ? `${who.cityName} — ` : ''}${who.name}`) : here.def.free;
   }
 
   /** A university: the science it makes, and (for its own mayor) the funding to choose from. */
@@ -3825,11 +3782,10 @@ export class UI {
   /** On a wind turbine or wind farm: what the wind lets it make right now (windShare, the wind the server reads there),
    *  or that it is too calm, and from what wind it turns (`told`: the plant's output is shown already, by plantRow). */
   private turbineRow(x: number, y: number, id: number, told = false): HTMLElement[] {
-    if (ON_MOON || ON_MARS) return [];
     const offshore = id >= OFFSHOREBASE && id <= LASTOFFSHORE,
       farm = id >= WINDBASE && id <= LASTWIND;
     const peak = offshore ? OFFSHORE_PEAK : farm ? WIND_PEAK : this.renderer.customs.at(x, y)?.kind === 'windturbine' ? WIND_TURBINE_PEAK : 0;
-    const wind = peak ? this.renderer.weather.windAt(x, y) : null;
+    const wind = peak ? this.renderer.sky.windAt(x, y) : null;
     if (wind === null) return [];
     const share = windShare(wind, offshore);
     const kmh = Math.round(wind * 3.6),
@@ -3844,12 +3800,9 @@ export class UI {
     ];
   }
 
-  /** The weather at a tile right now, in words: sky, rain or snow, temperature. (On the Moon or Mars: its day or
-   *  night and the ground's temperature.) */
-  private weatherRow(x: number, y: number): HTMLElement[] {
-    if (ON_MOON) return this.moonSurfaceRow(x, y);
-    if (ON_MARS) return this.marsSurfaceRow(x, y);
-    const wx = this.renderer.weather;
+  /** The weather at a tile right now, in words: sky, rain or snow, temperature (nothing where there is none). */
+  private weatherRows(x: number, y: number): Row[] {
+    const wx = this.renderer.sky;
     const w = wx.at(x, y);
     if (w.temp === null) return [];
     const mmh = precipMmH(w.precip);
@@ -3874,41 +3827,7 @@ export class UI {
     const kmh = Math.round(Math.hypot(w.windU, w.windV) * 3.6);
     const cm = Math.round(w.snowDepth * 100);
     const extra = [cm >= 1 ? `${cm} cm of snow on the ground` : '', kmh >= 5 ? `wind ${kmh} km/h` : ''].filter(Boolean).join(', ');
-    return [
-      el('div', { class: 'qrow', text: `${sky}, ${c} °C`, title: `Real weather here at ${when}: NOAA GFS forecast` }),
-      ...(extra ? [el('div', { class: 'qrow muted', text: extra })] : []),
-    ];
-  }
-
-  /** The Moon's surface at a tile right now: lunar day or night, the ground's temperature, and
-   *  how long until the sun rises or sets (lunarSurface: a model after the LRO Diviner measurements). */
-  private moonSurfaceRow(x: number, y: number): HTMLElement[] {
-    const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
-    const m = lunarSurface(lat, lon, sunNow());
-    const c = Math.round(m.tempC);
-    const days = m.daysToChange < 1 ? `${Math.max(1, Math.round(m.daysToChange * 24))} hours` : `${Math.round(m.daysToChange)} days`;
-    const text = m.sunUp ? `☀ Lunar day, ${c} °C` : `🌑 Lunar night, ${c} °C`;
-    return [
-      el('div', { class: 'qrow', text, title: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)' }),
-      el('div', { class: 'qrow muted', text: `${m.sunUp ? 'Sunset' : 'Sunrise'} in ${days} (a lunar day is 29.5 Earth days)` }),
-    ];
-  }
-
-  /** Mars' surface at a tile right now: day or night, a rough temperature of the ground, and the local solar time. */
-  private marsSurfaceRow(x: number, y: number): HTMLElement[] {
-    const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
-    const m = marsSurface(lat, lon, sunNow());
-    const c = Math.round(m.tempC);
-    const hh = Math.floor(m.hour),
-      mm = Math.floor((m.hour - hh) * 60);
-    return [
-      el('div', {
-        class: 'qrow',
-        text: m.sunUp ? `☀ Martian day, ${c} °C` : `🌑 Martian night, ${c} °C`,
-        title: 'The ground’s temperature: a rough model after the rovers’ measurements (no dust storms)',
-      }),
-      el('div', { class: 'qrow muted', text: `Local time ${hh}:${String(mm).padStart(2, '0')} (a sol is 24 h 40 min)` }),
-    ];
+    return [{ text: `${sky}, ${c} °C`, title: `Real weather here at ${when}: NOAA GFS forecast` }, ...(extra ? [{ text: extra, muted: true }] : [])];
   }
 
   /** Where a plane or ship is going, where from, and what it carries (cargo is cosmetic, the same for everyone). */
@@ -3917,7 +3836,7 @@ export class UI {
     this.queryPending = false;
     const city = (x: number, y: number): { text: string; color: string } => {
       const { cx, cy } = chunkOf(((Math.round(x) % WORLD_W) + WORLD_W) % WORLD_W, Math.round(y));
-      const c = this.state.claims.get(chunkKey(cx, cy));
+      const c = this.state.here.claims.get(chunkKey(cx, cy));
       return c ? { text: c.cityName ? `${c.cityName} (${c.ownerName})` : c.ownerName, color: c.color } : { text: 'Unknown port', color: '' };
     };
     const row = (label: string, p: { text: string; color: string }) => {
@@ -4020,12 +3939,12 @@ export class UI {
     const sx = cssW / WORLD_W,
       sy = cssH / WORLD_H;
     // claimed chunks as tiny dots
-    for (const cl of this.state.claims.values()) {
+    for (const cl of this.state.here.claims.values()) {
       g.fillStyle = withAlpha(cl.color, 0.9);
       g.fillRect(cl.cx * CHUNK * sx, cl.cy * CHUNK * sy, Math.max(1.5, CHUNK * sx), Math.max(1.5, CHUNK * sy));
     }
     // own city
-    const mine = this.state.myCentroid();
+    const mine = this.state.here.myCentroid();
     if (mine) {
       g.fillStyle = '#fff';
       g.strokeStyle = '#000';
@@ -4064,6 +3983,7 @@ export class UI {
   onUnclaim(prev: ClaimInfo): void {
     if (this.state.me && prev.ownerId === this.state.me.id && Date.now() - this.abandonedAt > 30_000) {
       this.toast(`Your plot ${prev.cx},${prev.cy} was released after inactivity. Anyone can now claim it with what you built there.`, 'error', TOAST_MS, {
+        world: this.state.here.world,
         x: prev.cx * CHUNK + CHUNK / 2,
         y: prev.cy * CHUNK + CHUNK / 2,
       });

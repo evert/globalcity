@@ -45,11 +45,34 @@ What a message may do:
 `{t:'watch', world}` changes the world a socket watches, without a new connection. The answer is `{t:'watching', world,
 claims}`, then that world's buildings (and the Earth's disasters, airports, ships and Santa; the Moon's bases). Everything
 of a map after `watching` is of the new world: chunk and tile messages don't name theirs. The subscription and the view
-start empty, and so does what isn't sent (no `disasters` message: there are none). A world this server lacks, or the Earth for an onlooker, changes nothing: `watching` names the world still
-watched. An onlooker becomes a mayor by saying `hello` again, for the Earth.
+start empty, and so does what isn't sent (no `disasters` message: there are none). A world this server lacks, or the
+Earth for an onlooker, changes nothing: `watching` names the world still watched. An onlooker becomes a mayor by saying `hello` again, for the Earth.
 
 A hello still names the world to start on (`world`), and who comes there (`earth`, or `id` and `token`), so older clients,
-which reconnect to change worlds, work as before.
+which reconnect to change worlds, work as before. For their sake a welcome off the Earth still says `visitor` and has an
+empty token, and a toast that is about a place has it twice: `place` with its world, for any page, and `at`, only sent
+while the socket watches that world.
+
+## The client
+
+Everything is built once (`client/src/main.ts`) and lasts as long as the page: the connection, the state, the map, the
+renderer, the interface, the space view. Going to another world changes what they show.
+
+- `Net` (`net.ts`): the one connection. `watch(world)` asks for another world; what still comes of the old map is dropped
+  until the answer. An onlooker going to the Earth says `hello` instead. After a lost connection the hello names the world
+  watched last.
+- `AppState` (`state.ts`): the game, the same wherever we look: my mayor, stats, inbox, research, my Moon base, the
+  flights, the date.
+- `WorldView` (`worldview.ts`, `state.here`): the world on the screen, with its claims and who is looking round. Replaced
+  whole at `watching` (`dispatch.ts`), where the map is cleared too; then the renderer subscribes again.
+- `WORLD_DEFS` (`worlddefs.ts`): what is different about each world: what a mayor can have there, what lands there, its
+  weather, its power, its words. The rest asks `state.here.def`, or what is there (`baseHere`, `hasCity`, `canLookAt`,
+  `spaceOpen`), and not which world it is. What names one: the Moon's own building rules (`actions.ts`, `predict.ts`,
+  `moonui.ts`) and how each craft lands (`journey.ts`).
+- Going places: `goToWorld(world, home, at)` (`address.ts`), whether or not it is the world on the screen. Links, toasts,
+  alerts, My city, My base and G all use it. `main.ts` flies there through space, or opens the flat map there.
+- A followed craft (`journey.ts`) has the next world watched some seconds before its camera comes down, under the space
+  view, so its map is there in time.
 
 ## Saves
 
@@ -60,7 +83,7 @@ where they are, so an older server can still run on the save.
 
 ## Steps
 
-1. The server (this).
-2. The client: one connection for the page's life, with `watch` instead of reconnecting; one identity; the state of each
-   world kept apart from the state of the game.
-3. The interface: the same panels on every world, shown by what is selected rather than by which page it is.
+1. The server. Done.
+2. The client: one connection, with `watch` instead of reconnecting; the state of the world on the screen kept apart from
+   the state of the game. Done.
+3. The interface: the same panels on every world, shown by what is there and in focus. Done.
