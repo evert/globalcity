@@ -2447,7 +2447,7 @@ a.btn {
   height: 32px;
   object-fit: contain;
   image-rendering: pixelated;
-  background: #8d8a84;
+  background: #9b9892; /* the regolith (art/prototype/moon/toolicons.py) */
   border-radius: 4px;
 }
 
