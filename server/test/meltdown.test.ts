@@ -41,9 +41,16 @@ describe('nuclear meltdown', () => {
 
   it('melts down when an earthquake brings the plant down', async () => {
     await plant(s.cx, s.cy);
-    // nothing else stands on the bare desert, so the earthquake strikes the plant
+    // nothing else stands on the bare desert, so the earthquake strikes the plant; a strike may be a spark (15%), which
+    // does nothing to a plant that can't burn: then another one
     const t0 = A.toasts.length;
-    A.sendRaw({ t: 'devDisaster', kind: Disaster.Earthquake });
+    for (let k = 0; k < 12 && plants(s.cx, s.cy) === 1; k++) {
+      const t1 = A.toasts.length;
+      A.sendRaw({ t: 'devDisaster', kind: Disaster.Earthquake });
+      await A.toastAfter(t1, /devDisaster Earthquake: started/);
+      await A.sync();
+      await new Promise((r) => setTimeout(r, 150)); // (its tiles)
+    }
     const t = await A.toastAfter(t0, /☢️ A nuclear plant melted down in/);
     expect(t.kind).toBe('error');
     await waitFor(() => seen(A).some((d) => d.kind === Disaster.Meltdown && d.ownerId === A.id), 'the meltdown in the disasters list');
