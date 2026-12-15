@@ -19,12 +19,18 @@ import {
   LAB_SCIENCE_PER_RESEARCHER,
   LIFE_STEP_MS,
   moduleMinWorkers,
+  cantHire,
   tankVent,
+  canisterVent,
+  CANISTER_HOLDS,
+  CANISTER_KG,
   WATER_RESERVE_DAYS,
   RICH_BONUS,
   roverDriven,
   roverTiles,
+  type CanisterHolds,
   type FuelCellMode,
+  type LifeStocks,
   type MoonBaseInfo,
   type SurveyFind,
   type SurveyInfo,
@@ -57,13 +63,11 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
       return { icon: '✅', text: 'Running', level: 'ok' };
     case 'unstaffed': {
       const min = moduleMinWorkers(m.id);
-      if (min > 1 && m.workers > 0)
-        return m.inLander
-          ? { icon: '⚠', text: `Needs ${min} workers to run: of its ${m.workers}, some live in the lander and can’t work`, level: 'warn' }
-          : { icon: '⚠', text: `Needs ${min} workers to run: ${m.workers} assigned`, level: 'warn' };
-      return m.inLander
-        ? { icon: '⚠', text: 'No workers: they live in the lander, and can’t work', level: 'warn' }
-        : { icon: '⚠', text: min > 1 ? `No workers: it needs ${min} to run` : 'No workers: assign crew', level: 'warn' };
+      // (given work ahead: they start when they land)
+      if (m.workers >= Math.max(1, min))
+        return { icon: '⏳', text: m.workers === 1 ? 'Its worker is on the way' : 'Its workers are on the way', level: 'idle' };
+      if (m.workers > 0) return { icon: '⚠', text: `Needs ${min} workers to run: ${m.workers} assigned`, level: 'warn' };
+      return { icon: '⚠', text: min > 1 ? `No workers: it needs ${min} to run` : 'No workers: assign crew', level: 'warn' };
     }
     case 'shed':
       return { icon: '⚠', text: 'Shut down: not enough power', level: 'bad' };
@@ -110,30 +114,13 @@ export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleIn
   return { text: `${people(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
 }
 
-/** The base's crew with no work: why + can or can't add one. Only the crew in the habitats can work; the rest (in a
- *  lander, or on the way) can be given work ahead, and start when a habitat with power houses them. */
-export function freeCrewLine(life: Pick<MoonLife, 'crew' | 'free' | 'idle' | 'housed' | 'inLander'>): { text: string; none: boolean } {
-  const waiting = Math.max(0, life.free - life.idle);
-  const lander = Math.min(waiting, life.inLander),
-    coming = waiting - lander;
-  const where = life.inLander ? 'in the habitats' : 'at the base';
-  const later = [
-    lander ? `${lander} in the lander: they start once a habitat with power has room` : '',
-    coming ? `${coming} still on the way: they start when they land` : '',
-  ].filter(Boolean);
-  if (life.idle > 0) return { text: [`Free crew: ${life.idle} of ${life.housed} ${where}`, ...later].join('. '), none: false };
-  if (waiting > 0) return { text: [`No free crew ${where}`, ...later.map((t) => `Work can be given ahead to ${t}`)].join('. '), none: false };
-  if (life.inLander)
-    return {
-      text: `No free crew: all ${life.crew} have work, but ${life.inLander} live in the lander and can’t work until a habitat with power has room`,
-      none: true,
-    };
-  return {
-    text: life.crew
-      ? `No free crew: all ${life.crew} have work. Take someone off another module, or fly more crew up`
-      : 'No free crew: nobody is at the base yet',
-    none: true,
-  };
+/** Why `more` crew can't be given work at module `m` (its + in the dialog, or a seat further on), or null if they
+ *  can: the server's rule (lunarlife.ts cantHire), said at once. Only the crew the habitats with power house work;
+ *  crew on their way can be given work ahead, as far as there's room for them. */
+export function cantAddWorker(m: Pick<MoonModuleInfo, 'hire'>, life: Pick<MoonLife, 'crew' | 'coming' | 'free' | 'room' | 'modules'>, more = 1): string | null {
+  if (life.free >= more || (m.hire && more === 1)) return null;
+  const jobs = life.modules.reduce((t, q) => t + q.workers, 0);
+  return cantHire(jobs + more, life.crew + life.coming, life.room) ?? 'Everyone has a job: take someone off another module first';
 }
 
 /** The crew living in the landers (the habitats with power have no room for them), in words: what it means, and what
@@ -194,7 +181,7 @@ export function moduleNow(
     return { icon: '☀', text: `Making ${kw(SOLAR_KW)}${all}: ${use}`, level: 'ok' };
   }
   if (m.state !== 'running') return null;
-  const working = Math.max(0, m.workers - (m.inLander ?? 0));
+  const working = m.workers;
   const tiny = 1e-6;
   const { stocks: st, caps, rates } = life;
   switch (m.id) {
@@ -257,60 +244,73 @@ export function moduleNow(
 export function fuelCellNow(
   m: Pick<MoonModuleInfo, 'state' | 'mode' | 'workers'>,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'modules'>,
-): { text: string; on: boolean } {
+): { text: string; sub?: string; on: boolean } {
   const mode = m.mode ?? 'auto',
     name = FC_MODE_NAMES[mode];
   const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
   if (life.crew <= 0) return idle('Nobody is at the base');
-  const { power: p, stocks: st, caps } = life;
+  const { power: p, stocks: st } = life;
+  // (full: the stores, which splitting fills; what supply canisters hold is on top, and only runs down)
+  const caps = storeCaps(life);
   const tiny = 1e-6;
   const splits = mode !== 'power',
     burns = mode !== 'hydrogen';
-  // (empty tanks at night leave the habitats without power, so the crew sits in the lander and the plant has no one:
-  // the tanks are the reason to say)
-  // (its worker lives in the lander, the habitats without power: why that is is the reason to give, as if at work)
-  if (m.state === 'unstaffed' && !m.workers) return idle('It has no workers');
-  if (m.state !== 'running' && m.state !== 'unstaffed') return idle();
-  // (the plants at work that can do it: with more than one, the base's figure is theirs together)
-  const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
-  const who = (no: FuelCellMode): string => (plants(no) > 1 ? 'the plants are ' : '');
-  const storing = splits && p.split > tiny,
-    giving = burns && p.fuelCell > tiny;
   // (as lifeFlows: a step's breathing comes off first, and the water reserve is kept back from splitting)
   const stepDays = LIFE_STEP_MS / 86_400_000;
   const breath = life.crew * CREW_O2_KG_DAY * stepDays;
+  const empty = st.hydrogen <= tiny ? 'The tanks are empty' : st.oxygen <= breath + tiny ? 'No oxygen left to burn' : '';
+  if (m.state === 'unstaffed') {
+    if (m.workers) return idle('Its worker is on the way');
+    // (by night the habitats may have no power, so the crew lives in the lander and none can work here: what the
+    // plant couldn't do anyway is the reason to say)
+    if (!life.sunUp && burns && empty) return idle(empty);
+    if (!life.sunUp && !burns) return idle('No spare sunlight at night');
+    return idle('It has no workers');
+  }
+  if (m.state !== 'running') return idle();
+  // (the plants at work that can do it: with more than one, the base's figure is theirs together)
+  const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
+  const all = (no: FuelCellMode): string => (plants(no) > 1 ? ` (${plants(no)} plants)` : '');
+  const storing = splits && p.split > tiny,
+    giving = burns && p.fuelCell > tiny;
   const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
   const h2Full = st.hydrogen >= caps.hydrogen - tiny;
   // (full oxygen tanks still take what the crew breathes: splitting tops that up)
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
   const sunDown = !life.sunUp;
-  const why = sunDown ? 'the sun is down' : 'the solar arrays fall short';
+  const why = sunDown ? 'night' : 'not enough sun';
   // (what goes through the plants, kg an hour, as fuelCellRates works it out: water split, hydrogen burnt, water back)
   const splitKg = kgh(p.split / SPLIT_KWH_PER_KG),
     burnH2 = p.fuelCell / FC_KWH_PER_KG_H2,
     burnKg = kgh(burnH2),
     backKg = kgh(burnH2 * 9 * FC_WATER_RETURN);
+  // (two lines: what it does and why, then what goes in and comes out an hour)
   if (storing && giving)
     return {
-      text: `${name}: the plants are giving ${kw(p.fuelCell)} on one grid (burning ${burnKg} of hydrogen an hour) and splitting ${splitKg} of water an hour with ${kw(p.split)} on another`,
+      text: `${name}: making ${kw(p.fuelCell)} on one grid, splitting water with ${kw(p.split)} of spare sun on another`,
+      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back · ${splitKg} water/h split`,
       on: true,
     };
   if (giving)
     return {
-      text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}: burning ${burnKg} of hydrogen an hour and giving back ${backKg} of water`,
+      text: `${name}: making ${kw(p.fuelCell)}${all('hydrogen')}, ${why}`,
+      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back`,
       on: true,
     };
   if (storing) {
-    const text = !h2Full
-      ? `${who('power')}splitting ${splitKg} of water an hour into hydrogen and oxygen (${kw(p.split)} of spare sunlight)${o2Full ? '; the oxygen tanks are full, the rest is vented' : ''}`
-      : o2Full
-        ? `the tanks are full; ${kw(p.split)} of spare sunlight splits ${splitKg} of water an hour to top up the oxygen the crew breathes`
-        : `${who('power')}splitting ${splitKg} of water an hour (${kw(p.split)} of spare sunlight) for oxygen; the hydrogen tanks are full`;
-    return { text: `${name}: ${text}`, on: true };
+    const spare = `${kw(p.split)} of spare sun${all('power')}`;
+    if (!h2Full)
+      return {
+        text: `${name}: splitting water with ${spare}`,
+        sub: `${splitKg} water/h in · hydrogen and oxygen out${o2Full ? ' · oxygen tanks full, the extra is vented' : ''}`,
+        on: true,
+      };
+    return o2Full
+      ? { text: `${name}: tanks full, topping up oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out`, on: true }
+      : { text: `${name}: splitting water for oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out · hydrogen tanks full`, on: true };
   }
   const short = p.load > p.solar + tiny || life.modules.some((q) => q.state === 'shed');
   const spare = p.waste > tiny;
-  const empty = st.hydrogen <= tiny ? 'The tanks are empty' : st.oxygen <= breath + tiny ? 'No oxygen left to burn' : '';
   if (burns && short) return idle(empty);
   if (splits && sunDown) return idle(mode === 'auto' ? 'Nothing is short, and no sunlight to store at night' : 'No spare sunlight at night');
   if (splits && spare) {
@@ -414,7 +414,7 @@ export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
 };
 const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
-export function stockFill(k: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
+export function stockFill(k: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
   return `${fmtAmount(life.stocks[k])} of ${kgOf(life.caps[k])}`;
 }
 /** What switching a tank that holds `holds` to something else does to it, said before the mayor switches: what the
@@ -429,4 +429,107 @@ export function tankSwitchLine(holds: TankHolds, life: Pick<MoonLife, 'stocks' |
  *  3,000 kg". */
 export function tankStatus(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
   return { icon: TANK_NAMES[holds].icon, text: `Holds ${holds}: the base has ${stockFill(holds, life)}`, level: 'ok' };
+}
+
+// ---- supply canisters ----
+/** What a supply canister holds, in its dialog and the Base panel. */
+export const CANISTER_NAMES: Record<CanisterHolds, { icon: string; name: string }> = {
+  water: { icon: '💧', name: 'water' },
+  oxygen: { icon: '🫧', name: 'oxygen' },
+  hydrogen: { icon: '🔋', name: 'hydrogen' },
+  food: { icon: '🥫', name: 'food' },
+};
+/** The base's supply canisters of each stock: how many, and the kg they hold when full. */
+export function canistersOf(modules: readonly Pick<MoonModuleInfo, 'id' | 'contents'>[]): Record<CanisterHolds, { n: number; kg: number }> {
+  const out = Object.fromEntries(CANISTER_HOLDS.map((k) => [k, { n: 0, kg: 0 }])) as Record<CanisterHolds, { n: number; kg: number }>;
+  for (const m of modules)
+    if (m.id === 'canister' && m.contents) {
+      out[m.contents].n++;
+      out[m.contents].kg += CANISTER_KG[m.contents];
+    }
+  return out;
+}
+/** What the base's stores hold, its supply canisters aside (life.caps counts them): what production fills. */
+export function storeCaps(life: Pick<MoonLife, 'caps' | 'modules'>): LifeStocks {
+  const c = canistersOf(life.modules);
+  const out = { ...life.caps };
+  for (const k of CANISTER_HOLDS) out[k] = Math.max(0, out[k] - c[k].kg);
+  return out;
+}
+/** A supply canister's state, for the top of its dialog: what of the base's stock is in canisters, all told. */
+export function canisterStatus(
+  contents: CanisterHolds,
+  life: Pick<MoonLife, 'stocks' | 'caps' | 'modules'>,
+): { icon: string; text: string; level: StatusLevel } {
+  const c = canistersOf(life.modules)[contents];
+  const inCans = Math.max(0, Math.min(c.kg, life.stocks[contents] - storeCaps(life)[contents]));
+  return {
+    icon: CANISTER_NAMES[contents].icon,
+    text: `${kgOf(inCans)} of ${contents} left` + (c.n > 1 ? ` in ${c.n} canisters` : ''),
+    level: 'ok',
+  };
+}
+/** How a supply canister runs down (the base uses canisters first; an empty one is taken away). */
+export function canisterLine(): string {
+  return 'Used up first, then removed';
+}
+/** What taking a supply canister up vents (canisterVent), said before: kg, and in words. */
+export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
+  const vents = canisterVent(life.stocks, life.caps, contents);
+  if (vents > 1e-6) return { text: `Bulldozing it loses ${kgOf(vents)} of ${contents}`, vents };
+  return { text: 'Bulldozing it loses nothing: the stores have room', vents: 0 };
+}
+
+// ---- the Base panel's module list ----
+/** Modules the Base panel lists as one row for all of them ("Solar array × 10"): those with nothing of their own to
+ *  do or set (no workers, no switches, nothing held, nothing parked). Just the solar arrays. */
+export const ROW_GROUPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['solar']);
+
+/** What keeps a module from its work that its mayor can fix: no power where it stands, shut down for power, or
+ *  switched off (not off for the night, as set, nor a base on standby: its modules are on). Null: nothing. */
+export function moduleTrouble(m: Pick<MoonModuleInfo, 'state' | 'on'>): 'dark' | 'shed' | 'off' | null {
+  if (m.state === 'dark' || m.state === 'shed') return m.state;
+  return m.state === 'off' && !m.on ? 'off' : null;
+}
+const TROUBLE_WORDS = { dark: 'unpowered', shed: 'shut down', off: 'switched off' } as const;
+
+/** A row of the Base panel's module list. */
+export interface ModuleRow {
+  /** the one a click opens: the first with trouble, else the first */
+  open: MoonModuleInfo;
+  /** the modules it stands for, in the base's order (just one, but for ROW_GROUPED) */
+  members: MoonModuleInfo[];
+  /** of a row of more than one, those with trouble: "1 unpowered, 2 switched off"; '' when none */
+  trouble: string;
+  /** of them, those with no trouble */
+  working: number;
+}
+
+/** The Base panel's module rows, in the base's order: a row each, but the ROW_GROUPED modules of a kind in one, where
+ *  the first of them stands. */
+export function moduleRows(mods: readonly MoonModuleInfo[]): ModuleRow[] {
+  const rows: ModuleRow[] = [];
+  const grouped = new Map<ModuleId, ModuleRow>();
+  for (const m of mods) {
+    const row = ROW_GROUPED.has(m.id) ? grouped.get(m.id) : undefined;
+    if (row) {
+      row.members.push(m);
+      continue;
+    }
+    const r: ModuleRow = { open: m, members: [m], trouble: '', working: 0 };
+    rows.push(r);
+    if (ROW_GROUPED.has(m.id)) grouped.set(m.id, r);
+  }
+  for (const r of rows) {
+    const bad = r.members.filter((m) => moduleTrouble(m));
+    r.open = bad[0] ?? r.members[0];
+    r.working = r.members.length - bad.length;
+    if (r.members.length > 1)
+      r.trouble = (['dark', 'shed', 'off'] as const)
+        .map((k) => [bad.filter((m) => moduleTrouble(m) === k).length, TROUBLE_WORDS[k]] as const)
+        .filter(([c]) => c > 0)
+        .map(([c, w]) => `${c} ${w}`)
+        .join(', ');
+  }
+  return rows;
 }

@@ -4,6 +4,7 @@ import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import {
   arrivesAt,
+  placedKind,
   awaitingSite,
   budgetTotals,
   MONUMENT_MIN_POP,
@@ -2305,10 +2306,10 @@ export class UI {
     this.root.append(this.launchPanel.root);
     if (ON_MOON) {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
-      const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels));
+      const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, (msg, kind) => this.toast(msg, kind)));
       const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
         this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
-        mods.open(`moon_${m.id}`, m.x, m.y);
+        mods.open(placedKind(m), m.x, m.y);
       });
       // (the Moon stats' Visit: to a base's middle, mine to its modules')
       const stats = new MoonStats(

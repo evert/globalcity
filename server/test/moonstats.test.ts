@@ -39,11 +39,13 @@ function setup() {
       {
         id: 'b1',
         ...{ ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, missions: [], stock: {}, crew: 4 },
-        stocks: { water: 500, oxygen: 500, hydrogen: 0, food: 500, he3: 0 },
+        // (all in the habitat's stores: more would go into supply canisters, which this world can't place)
+        stocks: { water: 500, oxygen: 100, hydrogen: 0, food: 500, he3: 0 },
         // (on a pad: one leaving the bare ground would take its module off the map, which this one doesn't have)
         landers: [{ pad: '1,1', n: 2 }],
         switches: { [key(mods[0])]: { on: true, night: true, workers: 3 }, [key(mods[1])]: { on: true, night: true, workers: 1 } },
-        lifeAt: T0,
+        // (by day: by night the habitat on the sun alone houses no one, and their work would be freed on load)
+        lifeAt: daylight(),
       },
     ]),
   );

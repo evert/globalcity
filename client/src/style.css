@@ -2534,6 +2534,12 @@ a.btn {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
 }
+.mb-panel .mb-verdict-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.75;
+}
 .mb-panel .mb-verdict.ok {
   border-left: 3px solid #6fcf7f;
 }
@@ -2586,6 +2592,12 @@ a.btn {
 }
 .mb-panel .mb-open .mb-name {
   font-weight: 600;
+}
+/* (the solar arrays' one row: "Solar array × 10") */
+.mb-panel .mb-open .mb-count {
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
 }
 .mb-panel .mb-state {
   font-size: 12px;

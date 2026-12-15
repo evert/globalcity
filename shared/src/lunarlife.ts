@@ -8,6 +8,8 @@
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
 import {
+  CANISTER_HOLDS,
+  CANISTER_KG,
   HABITAT_ROOM,
   LAB_RESEARCHERS_MAX,
   MODULES,
@@ -15,6 +17,7 @@ import {
   moduleKw,
   moduleMinWorkers,
   TANK_KG,
+  type CanisterHolds,
   type FuelCellMode,
   type ModuleId,
   type SupplyId,
@@ -97,6 +100,8 @@ export interface LifeModule {
   mode?: FuelCellMode;
   /** a storage tank's contents; absent: water */
   holds?: TankHolds;
+  /** a supply canister's contents (always given for one) */
+  contents?: CanisterHolds;
   /** a mine standing on or beside a rich patch of what it digs (rover.ts): RICH_BONUS more */
   rich?: boolean;
 }
@@ -114,8 +119,8 @@ export interface LifeBase {
   seats?: number;
 }
 
-/** Who works first when not everyone given work can (crew in a lander, or still on the way): the most needed first.
- *  Taking work away goes the other way (moonbases.ts fitWorkers). */
+/** Who works first when not everyone given work can (some still on the way): the most needed first. Taking work away
+ *  goes the other way (moonbases.ts fitWorkers). */
 export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
@@ -138,6 +143,19 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
   }
   return out;
 }
+/** Why `jobs` (one more than now) can't all be given at a base, or null if they can: the workforce is the crew there
+ *  and on their way, as far as the habitats with power have `room` for them (crew living in a lander don't work, and
+ *  get no work). Taking work away is always fine. The server refuses with it (moonbases.ts setSwitch), and the
+ *  module's dialog says it first. */
+export function cantHire(jobs: number, crew: number, room: number): string | null {
+  if (jobs <= Math.min(crew, room)) return null;
+  if (crew <= 0) return 'There’s no crew at the base';
+  if (jobs > crew) return 'Everyone has a job: take someone off another module first';
+  return room <= 0
+    ? 'No one can work: the crew lives in the lander until a habitat with power houses them'
+    : `The habitats with power house ${room}, and all of them have a job: take someone off another module first. Crew in the lander can’t work`;
+}
+
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
@@ -150,8 +168,10 @@ export function supplyKg(id: SupplyId, units: number): Partial<LifeStocks> {
 /** Power a tonne of fuel cell charge gives in the plant, kWh. */
 export const CHARGE_KWH_PER_TONNE = (1000 / 9) * FC_KWH_PER_KG_H2;
 
-/** What a base can hold. */
-export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
+/** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
+ *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,
+ *  and a stock over the stores' caps only runs down, as ever, so the canisters empty first and are never refilled. */
+export function lifeCaps(modules: readonly LifeModule[], canisters = true): LifeStocks {
   const n = (id: ModuleId) => modules.filter((m) => m.id === id).length;
   const hab = n('habitat'),
     fc = n('fuelcell');
@@ -164,7 +184,51 @@ export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
     he3: n('he3mine') * HE3_MINE_STORE_KG,
   };
   for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] += TANK_KG[m.holds ?? 'water'];
+  if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
+}
+
+/** What taking up a supply canister of `holds` vents, kg: its share of the stock, as far as the base's other stores
+ *  and canisters can't hold it. `caps`: the base's now, the canister's share in them (lifeCaps). */
+export function canisterVent(stocks: LifeStocks, caps: LifeStocks, holds: CanisterHolds): number {
+  return Math.max(0, Math.min(CANISTER_KG[holds], stocks[holds] - (caps[holds] - CANISTER_KG[holds])));
+}
+
+/** How a base's supply canisters should change for its stocks now (moonbases.ts stow): for each stock, the canisters
+ *  to put down for what its stores and canisters can't hold (one for each CANISTER_KG or part of it, as far as `room`
+ *  canisters go, the stocks in CANISTER_HOLDS' order), what's left over (vented), and the canisters no longer needed:
+ *  empty, the stock fitting the rest (stock <= caps - a canister's size). `caps`: with the canisters (lifeCaps);
+ *  `have`: the canisters of each there now. */
+export function canisterChange(
+  stocks: LifeStocks,
+  caps: LifeStocks,
+  have: Partial<Record<CanisterHolds, number>>,
+  room: number,
+): { add: Record<CanisterHolds, number>; remove: Record<CanisterHolds, number>; vent: Record<CanisterHolds, number> } {
+  const zero = (): Record<CanisterHolds, number> => ({ water: 0, oxygen: 0, hydrogen: 0, food: 0 });
+  const add = zero(),
+    remove = zero(),
+    vent = zero();
+  const tiny = 1e-6;
+  let left = Math.max(0, room);
+  for (const k of CANISTER_HOLDS) {
+    const size = CANISTER_KG[k];
+    const over = stocks[k] - caps[k];
+    if (over > tiny) {
+      add[k] = Math.min(left, Math.ceil(over / size - tiny));
+      left -= add[k];
+      vent[k] = Math.max(0, over - add[k] * size);
+      continue;
+    }
+    let n = have[k] ?? 0,
+      cap = caps[k];
+    while (n > 0 && stocks[k] <= cap - size + tiny) {
+      remove[k]++;
+      n--;
+      cap -= size;
+    }
+  }
+  return { add, remove, vent };
 }
 
 /** What a storage tank holding `holds` vents when it's switched to something else or taken up, kg: what of the
@@ -210,10 +274,11 @@ export interface LifeFlows {
  *  its own power: its solar arrays and fuel cell plants feed only the modules on it. The stores (water, oxygen,
  *  hydrogen, food) are the whole base's, shared in grid order. */
 export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): LifeFlows {
-  // Crew can't work from a lander: first the base as if all the crew could work, for which habitats have power (the
-  // habitats are shed last, so the crew's work only takes their power on a grid that can't carry them anyway); then,
-  // if fewer are housed than work, with only those at work (least needed first to stop, STAFF_ORDER). Less work only
-  // frees power, so the habitats that ran still run.
+  // Only the crew the habitats house works: the server keeps the base's jobs within them (moonbases.ts fitWorkers),
+  // but between its checks a habitat can lose power partway through a stretch of steps. So: first the base as if all
+  // the crew could work, for which habitats have power (the habitats are shed last, so the crew's work only takes
+  // their power on a grid that can't carry them anyway); then, if fewer are housed than work, with only those at work
+  // (least needed first to stop, STAFF_ORDER). Less work only frees power, so the habitats that ran still run.
   const all = flowsWith(base, stocks, sunUp, workersAt(base));
   return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sunUp, workersAt(base, all.housed)) : all;
 }
@@ -246,7 +311,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
   // and what splitting could take (the water above the reserve, while either tank has room: what the other can't take
   // is vented)
-  const cap = lifeCaps(mods);
+  const cap = lifeCaps(mods, false);
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
@@ -398,7 +463,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     lander: number | null = null;
   const end = gridFloor(to);
   if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, roverHours, lander };
-  const cap = lifeCaps(base.modules);
+  const cap = lifeCaps(base.modules, false);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(base, s, t, cap);
     s = r.s;
@@ -416,7 +481,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
 export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeStocks {
   const t = gridFloor(ms);
   if (base.crew <= 0) return { ...NO_STOCKS };
-  const cap = lifeCaps(base.modules);
+  const cap = lifeCaps(base.modules, false);
   const a = step(base, stocks, t, cap).s;
   const b = step(base, a, t + LIFE_STEP_MS, cap).s;
   const r = { ...NO_STOCKS };

@@ -1,7 +1,7 @@
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES } from './discover.ts';
-import { MODULES, MOONBASE_MILESTONE, type ModuleId } from './lunar.ts';
+import { CANISTER_HOLDS, canisterKind, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -68,6 +68,8 @@ export type ToolId =
   | 'moon_he3mine'
   | 'moon_fuelcell'
   | 'moon_tank'
+  | 'moon_canister'
+  | `moon_canister_${CanisterHolds}`
   | 'moon_dish'
   | 'moon_garage'
   | 'moon_pad'
@@ -179,11 +181,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
-function moduleTools(): Record<`moon_${ModuleId}`, ToolDef> {
-  const out = {} as Record<`moon_${ModuleId}`, ToolDef>;
+function moduleTools(): Record<`moon_${ModuleId}` | `moon_canister_${CanisterHolds}`, ToolDef> {
+  const out = {} as Record<`moon_${ModuleId}` | `moon_canister_${CanisterHolds}`, ToolDef>;
+  // (a 1x1 is placed where it's clicked: footprintOrigin)
+  const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : 3);
   for (const m of Object.values(MODULES)) {
     const id = `moon_${m.id}` as const;
-    out[id] = { id, name: m.name, cost: 0, size: m.w === 4 && m.h === 4 ? 4 : 3, w: m.w, h: m.h, custom: id, hotkey: '', icon: T.CUSTOMCENTRE };
+    out[id] = { id, name: m.name, cost: 0, size: size(m.w, m.h), w: m.w, h: m.h, custom: id, hotkey: '', icon: T.CUSTOMCENTRE };
+  }
+  // (a supply canister of each contents: the server puts them down, moonbases.ts stow; never the toolbar's)
+  for (const holds of CANISTER_HOLDS) {
+    const id = canisterKind(holds);
+    out[id] = { ...out.moon_canister, id, custom: id };
   }
   return out;
 }
@@ -593,6 +602,9 @@ function moduleBuildings(): Record<string, CustomDef> {
       ...(night[m.id] ? { nightFrames: night[m.id], nightFrameMs: 700 } : {}),
       ...(work[m.id] ? { workFrames: work[m.id], workFrameMs: 200 } : {}),
     };
+  // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
+  for (const holds of CANISTER_HOLDS) out[canisterKind(holds)] = { ...out.moon_canister, image: `/assets/buildings/${canisterKind(holds)}.png` };
+  out.moon_canister = { ...out.moon_canister, image: `/assets/buildings/${canisterKind('water')}.png` };
   return out;
 }
 

@@ -89,7 +89,11 @@ placed where nothing powered it was refused, and so was taking up cable or a mod
 habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
-crew arrive with no work (crew still on their way can be given work ahead). The hydroponics bay and lab take 1 to 3
+crew arrive with no work (crew still on their way can be given work ahead, as far as the habitats with power have
+room for them: Habitats, below). Never more jobs than workers: with everyone at work, the + in a module's dialog
+stays clickable but says at once "Everyone has a job: take someone off another module first" (an error toast, as the
+server's refusal), and the server refuses it the same way (`cantHire` in lunarlife.ts, for both); taking a
+worker off always works. The dialog has no free-crew line (Dec 14: not needed). The hydroponics bay and lab take 1 to 3
 workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
 fuel cell plant take one. No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
@@ -166,25 +170,33 @@ plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)"
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
 lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
-centre and the garage what they do. The fuel cell plant says the kilograms too: "splitting 5.5 kg of water an hour
-into hydrogen and oxygen (30 kW of spare sunlight)", "burning 0.28 kg of hydrogen an hour and giving back 2.4 kg of
-water". Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
+centre and the garage what they do. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
+why, "Auto: making 12 kW, not enough sun", then what goes in and comes out, "0.67 kg hydrogen/h in · 5.7 kg water/h
+back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in · hydrogen and oxygen out"). Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
 
 **Habitats (Dec 14).** Before, crew with no habitat just lived in the lander, with no downside. Now:
 
 - **The crew lives in the habitats with power:** those that run, neither shut down for power nor linked to nothing
   that makes power, 10 each (`HABITAT_ROOM`), filled in the order they stand. The rest live in the parked landers.
-- **Crew in a lander can't work.** Of the work given, only as much is done as the habitats house, the least needed
-  stopping first: helium 3 mines, labs, hydroponics, ice mines, the control centre, the fuel cell plants last
-  (`STAFF_ORDER`; the server takes work away in the same order when crew leave). The rover garage's driver stops
-  before them all (Dec 14). Their modules show "No workers".
+- **Crew in a lander aren't workers** (Dec 14, later). The workforce is the crew the habitats with power house, and
+  the crew on their way as far as there's room for them (`MoonBases.workforce`: the habitats' room as the base
+  stands, with those on their way there too). No work can be given beyond it: "No one can work: the crew lives in
+  the lander until a habitat with power houses them", or "The habitats with power house 10, and all of them have a
+  job: ...". When crew move into a lander (a habitat's power taken, the night, a habitat taken up) their work is
+  freed at once (`fitWorkers`, after each stretch of life and each change to the base), the least needed first:
+  the rover garage's driver, helium 3 mines (a whole shift of 3), labs, hydroponics, ice mines, the control centre,
+  the fuel cell plants last (`STAFF_ORDER` backwards), and the mayor is told ("Some of your Moon crew moved into the
+  lander ... 3 jobs were freed"). Saves from before free such work on load. (Before, crew in a lander could hold
+  work and just not do it: their modules said "they live in the lander, and can't work", gone with the per-module
+  `inLander` count.) Between the server's checks, partway through a stretch of steps, `lifeFlows` still lets only
+  the housed crew work.
 - **It's live:** a habitat on the sun alone goes dark at sunset; its crew moves into the lander and stops work until
   sunrise. The forecast says when that will happen (`toLander`), and the corner box, top bar and Base panel say how
   many live in the lander and what to do ("4 crew living in the lander: they can't work. Place a habitat with
   power").
-- **Work can still be given** to crew in a lander, as to crew on their way: they start once a habitat with power has
-  room. (So a fuel cell plant at night can get its worker: the worker starts the plant, and its habitat has power
-  again. Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.)
+- **A fuel cell plant by night can still get its worker** with no one free, when staffing it gives a habitat the
+  power to house them (the server works the room out with the work as it would be; `MoonModuleInfo.hire` tells the
+  dialog). Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.
 - **A habitat the crew lives in can't be taken up** unless they all fit elsewhere: in the other habitats with power,
   or in the parked landers' seats (they move in, and stop work). Refused: "6 crew live here. Make room in another
   habitat, or land a lander for them first". An empty one goes (they fill in order), and so does one with no power,
@@ -275,6 +287,49 @@ water, with room to spare. Against what else a mayor could pack:
 
 They don't change the art by contents (one sprite: a white pressure vessel on a footing, art/prototype/moon/moonbase.py
 `tank`): a module's switches are its owner's, the map draws the kind.
+
+### Supply canisters (Dec 14)
+
+A lander's cargo and its crew's kit used to go into the stocks whatever the stores could hold (the first lander lands
+before anything stands), and the life steps keep a stock over its caps without ever lowering it, so a base could hold
+1,946 kg of oxygen "of 1,322". Now what the stores can't hold goes into **supply canisters** (`MODULES.canister`): 1×1,
+never packed or placed by hand (the toolbar doesn't offer them), no power, no workers. Each holds one stock, water,
+oxygen, hydrogen or food, and its kind says which (`moon_canister_water` and so on: the map draws one picture a kind,
+so each is drawn in its colours: a little white pressure vessel with a blue band for water, all white for oxygen, an
+orange band for hydrogen, and a wooden crate for food). Fuel cell charge lands as hydrogen and oxygen, as ever, so its
+surplus fills canisters of both.
+
+**Sizes** (`CANISTER_KG`): 250 kg of water, oxygen or food, 30 kg of hydrogen: a storage tank's to the tile (a tank is
+four tiles), so a tank is never the worse store. A tonne of charge over the caps is 4 hydrogen and 4 oxygen
+canisters. At most `CANISTERS_MAX`, 40 a base (10 t of water).
+
+**Placing** (`moonbases.ts stow`, the rule in `canisterChange`): after a lander touches down, each stock over the
+caps (with the canisters) gets a canister for each 250 kg or part of it, on open ground (no module, no power line,
+not the plot's edge row) nearest the pad it landed on, or the lander module for the first, ring by ring round it,
+each ring from its south-west corner in rows. What doesn't fit (the 40, or no open ground left) is vented, and the
+touchdown's second toast says so; the canisters put down are told too. Taking up a habitat or a fuel cell plant does
+the same with what its stores held, where it stood (the bulldozer's toast says so). On load, a base over its caps from
+before this gets its canisters the same way, by its pad with a lander on it, else the lander module, else any pad: a
+base in line changes nothing, so it's safe to run every start.
+
+**Running down:** the life steps fill only the stores (`lifeCaps(modules, false)`): what canisters hold is cargo the
+stores had no room for, and a stock over the stores' caps only falls, as before. So the canisters empty first and are
+never refilled: an ice mine adds nothing to the water while there are water canisters. Once the stock fits the caps
+without a canister (stock ≤ caps − its size) it's empty, and it goes by itself, the furthest from the pad first, after
+the base's life catches up (each step of the tick), or as soon as a store with room is placed or a tank switched; no
+toast. `lifeCaps` (with the canisters) is what the base shows: the corner box, the fuel cell plant's tanks, a tank's
+buttons and the Base panel all say "x of y" with them, so y is never below x. The fuel cell plant's "the tanks are
+full" goes by the stores alone (`storeCaps` in moonwork.ts).
+
+**Taking one up** with the bulldozer vents its share, what the base's other stores and canisters can't hold
+(`canisterVent`, as `tankVent` for a tank), with the same toast; its dialog says so before. A canister isn't cargo: it
+doesn't go back to the base's stock.
+
+They don't count as modules in the Moon stats, don't conduct power (one going mustn't cut a grid in two: each is a
+grid of its own), and the rover drives round them as round any module (they're in the plot's buildings both the
+server and the pages route round). The Base panel lists them a row a stock ("18 supply canisters of oxygen, 4,343 kg
+in them"); a click on one on the map opens its dialog: what's in the canisters of its stock, the stock with them, that
+the base uses them first and when the last goes, and what taking it up vents.
 
 ### Crew
 
@@ -494,8 +549,9 @@ Each step:
   fits in neither the habitats still running nor the parked landers' seats, the base has run out of power. A habitat
   on a grid with nothing that makes power isn't shut down for power: it just doesn't work, and doesn't count (as one
   not yet placed).
-- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work: the step is worked
-  out again with only the housed crew at work (the least needed stop first). Less work only frees power, so the
+- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work (the server frees
+  their work, `fitWorkers`; within a stretch of steps the step is worked out again with only the housed crew at
+  work, the least needed stopping first). Less work only frees power, so the
   habitats that ran still do. (The first pass has everyone at work, so a fuel cell plant's worker can bring back its
   habitat's power.)
 - **Spare solar** splits water, keeping two days of the crew's drinking water back. It goes on while either tank has
@@ -551,6 +607,8 @@ in play.
    the top bar, and the supplies, power and forecast in a box in the corner. A module's state, switches and (a
    lander's) flight home are in its query, a click on it on the map; the map dims a module that isn't running, with
    a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
+   Dec 14: its solar arrays share one row ("Solar array × 10", what they make together, any trouble; a click opens the
+   first in trouble, else the first), as nothing is done to one; every other module keeps a row of its own.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_
