@@ -851,7 +851,7 @@ export class BasePanel {
         ? { ...sun, text: `⚠ ${r.trouble} · ${sun.text}`, level: 'bad' }
         : sun
       : m.id === 'pad'
-        ? { icon: '', text: m.lander === 'parked' ? 'A lander stands on it' : m.lander === 'coming' ? 'A lander is on its way' : 'Free', level: 'idle' }
+        ? { icon: '', text: m.lander === 'parked' ? 'Lander parked' : m.lander === 'coming' ? 'Lander coming in' : 'Free', level: 'idle' }
         : m.id === 'tank'
           ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
           : def.kw || def.workers
@@ -1289,12 +1289,12 @@ export class ModulePanel {
         ? (moduleNow(m, life) ?? { icon: '🌑', text: 'Dark: lunar night', level: 'idle' })
         : m.id === 'pad'
           ? m.lander === 'parked'
-            ? { icon: '🚀', text: 'A lander stands on it', level: 'ok' }
+            ? { icon: '🚀', text: 'Lander parked', level: 'ok' }
             : m.lander === 'coming'
-              ? { icon: '🛬', text: 'A lander is on its way to it', level: 'ok' }
-              : { icon: '🛬', text: 'Free: the next lander lands here', level: 'idle' }
+              ? { icon: '🛬', text: 'Lander coming in', level: 'ok' }
+              : { icon: '🛬', text: 'Free', level: 'idle' }
           : m.id === 'lander'
-            ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
+            ? { icon: '🚀', text: `Parked · seats ${LANDER_SEATS}`, level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds ?? 'water', life)
               : m.id === 'canister' && m.contents

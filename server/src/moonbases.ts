@@ -1251,7 +1251,7 @@ export class MoonBases {
         : mod.id === 'lander'
           ? b.landers.find((x) => x.pad === null)
           : undefined;
-    if (!l) return mod?.id === 'pad' ? 'No lander stands on this pad' : 'That isn’t a lander';
+    if (!l) return mod?.id === 'pad' ? 'No lander on this pad' : 'That isn’t a lander';
     this.live(b, now);
     // (the crew living in the landers, with no room in a habitat with power: the ones the others can't seat go on it)
     const { inLander } = this.flowsNow(b, now).f;
@@ -1294,8 +1294,9 @@ export class MoonBases {
     if (tool === 'bulldozer') {
       const at = Number.isInteger(x) && Number.isInteger(y) ? world.buildings.at(x, y) : undefined;
       const mod = at ? moduleOfKind(at.kind) : null;
-      if (at && mod === 'pad' && [...b.landers.map((l) => l.pad), ...b.missions.map((m) => m.pad)].includes(key(at.x, at.y)))
-        return { ok: false, msg: 'A lander stands on this pad, or is on its way to it', kind: 'info' };
+      if (at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y))) return { ok: false, msg: 'There’s a lander on this pad', kind: 'info' };
+      if (at && mod === 'pad' && b.missions.some((m) => m.pad === key(at.x, at.y)))
+        return { ok: false, msg: 'A lander is coming in to this pad', kind: 'info' };
       if (at && mod === 'habitat') {
         const why = this.cantClear(b, key(at.x, at.y), now);
         if (why) return { ok: false, msg: why, kind: 'info' };
