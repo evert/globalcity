@@ -128,6 +128,8 @@ const QUERY_PER_SEC = 0.5;
 /** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
 const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
+/** a socket's asks for the Moon bases' list (the Moon stats, which also hear every change): at most one this often */
+const MOON_BASES_MS = 2_000;
 
 /** The address a socket comes from: Cloudflare's header when cloudflared (on this machine) passes it on, else the peer. */
 function clientAddr(req: http.IncomingMessage): string {
@@ -170,6 +172,8 @@ interface Client {
    *  the Earth's (its numbers, the dock's panels, launches: the Earth's Net, cityMessage), and on the Moon they build
    *  their city's base (moonbases.ts) */
   earthling?: PlayerRecord;
+  /** when it last asked for the Moon bases (sendMoonBases) */
+  moonBasesAt?: number;
 }
 
 /** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
@@ -1014,7 +1018,8 @@ export class Net {
         // (looking is watching)
         if (inWorld(msg.x, msg.y, this.world.W, this.world.H))
           this.send(client, { t: 'query', info: { ...queryTile(this.buildCtx, msg.x, msg.y), elev: this.sim.elevation.at(msg.x, msg.y) } });
-      } else if (client.earthling && this.earth?.cityMessage(client, client.earthling, msg)) return;
+      } else if (msg.t === 'moonBases') this.sendMoonBases(client);
+      else if (client.earthling && this.earth?.cityMessage(client, client.earthling, msg)) return;
       else if (client.earthling && this.moonBases && this.worldId === 'moon') this.onMoonMessage(client, client.earthling, msg);
       return;
     }
@@ -1257,6 +1262,9 @@ export class Net {
       case 'moonBase':
       case 'launch':
         if (this.moonBases) this.onMoonMessage(client, p, msg);
+        return true;
+      case 'moonBases':
+        this.sendMoonBases(client);
         return true;
       case 'inboxSeen': {
         // (never past now: a client's clock can't mark news that hasn't come yet as read)
@@ -1590,6 +1598,13 @@ export class Net {
     const l = this.moonBases!.launches;
     const splashdowns = this.moonBases!.splashes.current(this.moonBases!.now());
     return { t: 'moonBases', bases, missions, flights: l?.list() ?? [], splashdowns, now: Date.now() };
+  }
+  /** The bases' list, asked for (the Moon stats): at most every MOON_BASES_MS a socket. */
+  private sendMoonBases(client: Client): void {
+    const now = Date.now();
+    if (!this.moonBases || now - (client.moonBasesAt ?? 0) < MOON_BASES_MS) return;
+    client.moonBasesAt = now;
+    this.send(client, this.moonBasesMsg());
   }
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
@@ -1997,6 +2012,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'abandon' };
     case 'moonBase':
       return { t: 'moonBase' };
+    case 'moonBases':
+      return { t: 'moonBases' };
     case 'launch': {
       // the mission, and a lander's manifest counts, checked in full by the Moon bases (lunar.ts checkManifest)
       const kind = m.kind === undefined ? 'lander' : isMissionKind(m.kind) ? m.kind : null;

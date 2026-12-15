@@ -1,5 +1,5 @@
 // Moon bases (lunar.ts) in the game's own UI. On the Earth's page: the spaceport's Launch panel (pack the cargo, send
-// the lander). On the Moon's page: a toolbar like the Earth's with what has landed, a "Go to base" button, and
+// the lander). On the Moon's page: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
   arrivesAt,
@@ -1319,13 +1319,13 @@ export function paintPowerLine(c: HTMLCanvasElement, css: number): void {
 /** How many can work in a module of a kind. */
 const workersText = (n: number): string => (n === 0 ? '' : n === 1 ? '1 worker' : `1 to ${n} workers`);
 
-/** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's base buttons. */
+/** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
+ *  base and its panel are the dock's: My base, Base.) */
 export class MoonToolbar {
   readonly root: HTMLElement;
-  readonly goBtn: HTMLButtonElement;
   readonly landBtn: HTMLButtonElement;
-  /** opens the base's panel; its colour says how the base is doing */
-  readonly baseBtn: HTMLButtonElement;
+  /** opens the base's panel (H, once landed) */
+  openBase: () => void = () => {};
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
 
   constructor(
@@ -1335,9 +1335,6 @@ export class MoonToolbar {
     private readonly icons: ToolIcons,
   ) {
     this.root = el('div', { id: 'moonToolbar', class: 'hidden' });
-    this.goBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Fly to your Moon base (G)' }, 'Go to base');
-    this.goBtn.onclick = () => this.goToBase();
-    this.baseBtn = el('button', { class: 'btn hidden', type: 'button', title: 'Your base and its modules (H)' }, '🌙 Base');
     this.landBtn = el('button', { class: 'btn primary hidden', type: 'button', title: 'Land on the plot in the middle of the view' }, '🌙 Land here');
     this.landBtn.onclick = () => {
       const { cx, cy } = this.renderer.centerChunk();
@@ -1375,10 +1372,16 @@ export class MoonToolbar {
       (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
         if (e.key.toLowerCase() === 'g') this.goToBase();
-        else if (e.key.toLowerCase() === 'h' && !this.baseBtn.classList.contains('hidden')) this.baseBtn.click();
+        else if (e.key.toLowerCase() === 'h' && this.landed()) this.openBase();
       },
       { signal: sessionSignal() },
     );
+  }
+
+  /** My base has landed: it stands on its plot. */
+  landed(): boolean {
+    const b = this.state.myMoonBase;
+    return !!b && b.cx !== null;
   }
 
   goToBase(): void {
@@ -1394,13 +1397,7 @@ export class MoonToolbar {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
-    const landed = !!b && b.cx !== null;
-    this.root.classList.toggle('hidden', !landed);
-    this.goBtn.classList.toggle('hidden', !landed);
-    this.baseBtn.classList.toggle('hidden', !landed);
-    const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset);
-    this.baseBtn.className = `btn mb-base ${v.level}${landed ? '' : ' hidden'}`;
-    this.baseBtn.title = `${v.text} (H)`;
+    this.root.classList.toggle('hidden', !this.landed());
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');

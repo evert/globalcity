@@ -104,6 +104,15 @@ describe('my city on another world’s page', () => {
     expect(m.built.find((b) => b.seq === 1)?.ok ?? false, 'refused').toBe(false);
   });
 
+  it('the Moon stats: anyone asks for the Moon bases as they are now, from any page', async () => {
+    const v = await TestClient.connect('Moon watcher', { world: 'moon' });
+    for (const c of [a, m, v]) {
+      const n = c.log.length;
+      c.send({ t: 'moonBases' });
+      await waitFor(() => last(c, 'moonBases', n), 'the bases');
+    }
+  });
+
   it('a visitor without a city gets none of it', async () => {
     const v = await TestClient.connect('Just looking', { world: 'moon' });
     expect(v.welcome!.stats.chunks).toBe(0);

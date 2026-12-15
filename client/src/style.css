@@ -550,12 +550,17 @@ a {
 }
 
 /* leaderboard */
-#world {
+#world,
+#moonStats {
   width: min(620px, calc(100vw - 32px));
   height: min(680px, calc(100vh - 80px));
   display: flex;
   flex-direction: column;
 } /* fixed height: switching tabs doesn't move it */
+#moonStats {
+  height: auto;
+  max-height: min(680px, calc(100vh - 80px));
+} /* (no tabs: as tall as its bases) */
 #world .lb-rows {
   overflow-y: auto;
   scrollbar-width: thin;
@@ -608,6 +613,31 @@ a {
 .mon-view .lb-head,
 .mon-view .lb-row {
   grid-template-columns: 28px 14px 1fr 92px 48px 96px 58px;
+}
+/* the Moon stats' bases (moonstats.ts): swatch, base, crew, modules, status, Visit */
+.moon-bases .lb-head,
+.moon-bases .lb-row {
+  grid-template-columns: 14px minmax(0, 1fr) 48px 60px 120px 58px;
+}
+.lb-row .status,
+.lb-head .status {
+  padding-left: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb-row .status {
+  font-size: 12px;
+}
+.lb-row .status.ok {
+  color: #9be28f;
+}
+.lb-row .status.bad {
+  color: #ff8a7a;
+  font-weight: 600;
+}
+.lb-row .status.idle {
+  color: var(--muted);
 }
 .lb-row .date,
 .lb-head .date {
@@ -1311,6 +1341,11 @@ a {
     grid-template-columns: 20px 10px minmax(0, 1fr) 70px 80px 44px;
     gap: 4px;
   }
+  .moon-bases .lb-head,
+  .moon-bases .lb-row {
+    grid-template-columns: 10px minmax(0, 1fr) 36px 88px 44px;
+    gap: 4px;
+  }
   #miniwrap {
     bottom: 70px;
   }
@@ -1861,7 +1896,8 @@ a.btn {
   background: rgba(255, 255, 255, 0.06);
   border-radius: 4px;
 }
-#world .ws-view {
+#world .ws-view,
+#moonStats .ws-view {
   overflow-y: auto;
   scrollbar-width: thin;
   min-height: 0;
@@ -1872,7 +1908,8 @@ a.btn {
 #world .ws-view.hidden {
   display: none;
 }
-#world h3 {
+#world h3,
+#moonStats h3 {
   margin: 16px 0 6px;
   font-size: 13px;
   text-transform: uppercase;
@@ -2729,14 +2766,17 @@ a.btn {
 #modulePanel .mb-go {
   padding: 9px 12px;
 }
-/* the Moon page's base button: how the base is doing; "Land here" on a plot in the dark */
+/* "Land here" on a plot in the dark; the Moon page's Base (the dock's and ☰'s, UI.refreshBaseBtn): how the base is
+   doing */
 .btn.mb-dark {
   background: #4a3b2a;
 }
-.btn.mb-base.warn {
+.dock-btn.mb-warn,
+#topMenu .btn.mb-warn {
   box-shadow: inset 0 -2px 0 #f2c94c;
 }
-.btn.mb-base.bad {
+.dock-btn.mb-bad,
+#topMenu .btn.mb-bad {
   box-shadow: inset 0 -2px 0 #ff6b5c;
   animation: mb-pulse 1.6s ease-in-out infinite;
 }
