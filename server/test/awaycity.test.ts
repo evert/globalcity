@@ -15,7 +15,7 @@ describe('my city on another world’s page', () => {
   let a: TestClient, m: TestClient, site: { cx: number; cy: number; x: number; y: number };
 
   beforeAll(async () => {
-    await resetServer({ missionSpeed: 100_000 });
+    await resetServer({ missionSpeed: 100_000, launchFails: false }); // (a launch can fail by chance: not here)
     a = await TestClient.connect('Faraway');
     site = await settle(a, [at('inland')], 13, 9);
     a.send({ t: 'renameCity', name: 'Homeport' });
