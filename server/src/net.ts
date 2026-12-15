@@ -46,6 +46,7 @@ import {
   type ClaimInfo,
   type ClientMsg,
   type CityEnergy,
+  type Place,
   type ServerMsg,
   type InboxItem,
   type ToolId,
@@ -743,8 +744,16 @@ export class Net {
     if (client.ws.readyState === WebSocket.OPEN) client.ws.send(JSON.stringify(msg));
   }
 
-  private toast(client: Client, msg: string, kind: 'info' | 'error' | 'success', at?: { x: number; y: number }, big = false): void {
-    this.send(client, { t: 'toast', msg, kind, ...(at ? { at } : {}), ...(big ? { big } : {}) });
+  /** Tell one socket; `place`: where it happened, whichever world they look at. */
+  private toast(client: Client, msg: string, kind: 'info' | 'error' | 'success', place?: Place, big = false): void {
+    this.send(client, {
+      t: 'toast',
+      msg,
+      kind,
+      ...(place ? { place } : {}),
+      ...(place?.world === client.world ? { at: { x: place.x, y: place.y } } : {}), // (pages from before `place`: ServerMsg)
+      ...(big ? { big } : {}),
+    });
   }
 
   /** Dev-only messages (DEV_HOOKS=1). Returns true if `raw` was handled. */
@@ -823,7 +832,11 @@ export class Net {
     if (m.t === 'devIgnite') {
       if (isInt(m.x) && isInt(m.y) && inWorld(m.x, m.y, this.earth.world.W, this.earth.world.H)) {
         const lit = this.sim.ignite(m.x, m.y);
-        this.toast(client, lit ? `devIgnite: fire started at ${m.x},${m.y}` : `devIgnite: ${m.x},${m.y} is not burnable`, 'info', { x: m.x, y: m.y });
+        this.toast(client, lit ? `devIgnite: fire started at ${m.x},${m.y}` : `devIgnite: ${m.x},${m.y} is not burnable`, 'info', {
+          world: 'earth',
+          x: m.x,
+          y: m.y,
+        });
         log(`devIgnite ${m.x},${m.y} by ${client.player?.name}: ${lit ? 'ignited' : 'not burnable'}`);
       }
       return true;
@@ -1350,9 +1363,7 @@ export class Net {
     if (p) this.keep(p, t);
     for (const c of this.clients) {
       if (!c.player) continue;
-      // (`at`, where to fly to: a tile on the Earth, for those who have its map)
-      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId)
-        this.toast(c, t.msg, t.kind, c.world === 'earth' ? t.at : undefined, t.big);
+      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big);
     }
   }
 
@@ -1476,8 +1487,8 @@ export class Net {
   }
 
   /** The welcome: who the player is (an onlooker is nobody), their stats, the world they look at and its claims (the
-   *  Moon's: the bases' plots). `visitor`: no city can be built there. Its page gets no token: it keeps an identity
-   *  of its own beside the Earth's. */
+   *  Moon's: the bases' plots). `visitor`: no city can be built there. The token only on the Earth: a page from before
+   *  'watch' kept an identity of its own for another world. */
   private welcomeMsg(client: Client, map: WorldMap): ServerMsg {
     const p = client.player;
     const onEarth = map === this.earth;
@@ -1493,13 +1504,11 @@ export class Net {
       online: this.onlineCount(),
       time: { ...this.players.time },
       releaseIdleCities: settings.releaseIdleCities,
-      ...(onEarth
-        ? {
-            ...(DISASTER_TRIGGER ? { testDisasters: true } : {}),
-            ...(config.routeCheck ? { routeCheck: true } : {}),
-            bodiesSeen: p?.bodiesSeen ?? [],
-          }
-        : { visitor: true }),
+      ...(DISASTER_TRIGGER ? { testDisasters: true } : {}),
+      ...(config.routeCheck ? { routeCheck: true } : {}),
+      ...(p ? { bodiesSeen: p.bodiesSeen ?? [] } : {}),
+      // (what pages from before 'watch' go by: they reconnect to change worlds)
+      ...(onEarth ? {} : { visitor: true }),
     };
   }
   private worldInfo({ id, world }: WorldMap): Extract<ServerMsg, { t: 'welcome' }>['world'] {
@@ -1658,7 +1667,7 @@ export class Net {
       if (seq !== undefined) this.refuseBuild(client, seq);
       return;
     }
-    if (r.msg) this.toast(client, r.msg, 'info', { x, y });
+    if (r.msg) this.toast(client, r.msg, 'info', { world: moon ? 'moon' : 'earth', x, y });
     this.sendStatsIfChanged(client);
     // acknowledged after the tiles flush that carries the change, so the client has the real tiles by then
     if (seq !== undefined) client.acks.push({ seq, ok: true });

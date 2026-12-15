@@ -20,6 +20,8 @@ describe('bodies found in space', () => {
     await a.sync();
     const again = await TestClient.connect('Astronomer', { resume: { id: a.welcome!.player.id, token: a.welcome!.player.token } });
     expect(again.welcome!.bodiesSeen).toEqual(['mars', 'io', 'titan']);
+    const moon = await TestClient.connect('Astronomer', { world: 'moon', resume: { id: a.welcome!.player.id, token: a.welcome!.player.token } });
+    expect(moon.welcome!.bodiesSeen, 'whichever world they look at').toEqual(['mars', 'io', 'titan']);
   });
 
   it('ignores a list that isn’t one', async () => {
