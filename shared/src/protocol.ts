@@ -135,7 +135,7 @@ export interface PlayerStats {
    *  how hard each expectation bites now (0..1); only from FACILITY_WARN_AHEAD before the first one (old servers: absent) */
   facilities?: { school: number; park: number; schoolStrength: number; parkStrength: number };
   policeStations: number; // powered police stations
-  specials: { stadium: number; seaport: number; airport: number }; // powered, counted for demand boosts
+  specials: { stadium: number; seaport: number; airport: number }; // powered, counted for demand boosts (seaport: industry taxes)
   traffic: number; // 0..1 average road density in the city
   /** share of the city's short trips on bike lanes made by bike right now (BIKE_SHARE in today's weather; absent from
    *  old servers) */

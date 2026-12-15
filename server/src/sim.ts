@@ -3,7 +3,7 @@
 // Rules are a readable simplification of Micropolis (power scan, zone growth, RCI valves, taxes),
 // plus cross-border power trading, fire (doFire/fireZone), rail-link demand,
 // abandonment (idle cities' plots are released, buildings intact, for others to claim), traffic (makeTraffic),
-// special buildings (stadium/seaport/airport demand, police vs crime) and ambient animation flags
+// special buildings (stadium/airport demand, seaport industry taxes, police vs crime) and ambient animation flags
 // (coal/industrial smoke, stadium games, airport radar, nuclear swirl; the client cycles ANIMBIT tiles).
 
 import { settings } from './settings.ts';
@@ -84,7 +84,7 @@ import {
   TRAFFIC_RAIL_SHARE,
   TRAFFIC_RAIL_REACH,
   STADIUM_RES_BOOST,
-  SEAPORT_IND_BOOST,
+  SEAPORT_IND_TAX_BOOST,
   AIRPORT_COM_BOOST,
   POLICE_RANGE,
   LTRFBASE,
@@ -1768,8 +1768,8 @@ export class Sim {
     let id = clamp((c.R / 8 - c.I * 2 + 4) / 16, -1, 1);
     if (c.I < 6) id = Math.max(id, 0.3);
     // Rail links (commercial, half of it residential).
-    // Special buildings (powered; one of each counts): a stadium draws residents, a seaport near water
-    // attracts industry, an airport attracts commerce.
+    // Special buildings (powered; one of each counts): a stadium draws residents, an airport attracts commerce.
+    // (A seaport near water doesn't add demand: it makes industry pay more tax, see the budget below.)
     const rail = p.stats.railDemand;
     r = clamp(r + rail / 2 + (c.stadium > 0 ? STADIUM_RES_BOOST : 0), -1, 1);
     // homes without a school or a park nearby put people off moving in (facilities.ts)
@@ -1785,7 +1785,7 @@ export class Sim {
     // a spaceport's aerospace jobs: industry and commerce
     const space = c.spaceport > 0;
     cd = clamp(cd + rail + (connected ? AIRPORT_COM_BOOST : 0) + (space ? SPACEPORT_COM_BOOST : 0) + (c.museum > 0 ? MUSEUM_COM_BOOST : 0), -1, 1);
-    id = clamp(id + (c.seaport > 0 ? SEAPORT_IND_BOOST : 0) + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0) + (space ? SPACEPORT_IND_BOOST : 0), -1, 1);
+    id = clamp(id + (c.university > 0 ? UNIVERSITY_IND_BOOST : 0) + (space ? SPACEPORT_IND_BOOST : 0), -1, 1);
     // Smoothed: the bars (and growth, which reads them next tick) drift towards the target instead of jumping.
     // A city with nobody living or working in it yet starts at its target, so a new mayor sees demand at once.
     const was = p.stats.demand,
@@ -1796,8 +1796,15 @@ export class Sim {
     // 4. Budget: this step's share (1/12) of the per-12-steps taxes and upkeep, and the power scan's trade, through the
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
+    //    The first seaport near water makes industry pay SEAPORT_IND_TAX_BOOST more (its exports).
+    const portTax = c.seaport > 0 ? c.I * 8 * SEAPORT_IND_TAX_BOOST : 0;
     const yearlyTaxes =
-      (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) * (1 - CRIME_TAX_LOSS * bite) * (1 + (this.space?.taxBonus(p.id) ?? 0));
+      (c.R + jobs + portTax) *
+      TAX_RATE *
+      TAX_MULT *
+      (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) *
+      (1 - CRIME_TAX_LOSS * bite) *
+      (1 + (this.space?.taxBonus(p.id) ?? 0));
     const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);

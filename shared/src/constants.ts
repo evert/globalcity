@@ -226,7 +226,7 @@ export const UNIVERSITY_IND_BOOST = 0.1;
 export const CHRISTMAS_TREE_RANGE = 6; // a powered Christmas tree raises land value within this Chebyshev range
 export const SCHOOL_RANGE = 16; // a powered school raises land value within this Chebyshev range (and covers homes: facilities.ts)
 export const STADIUM_RES_BOOST = 0.15; // residential demand per powered stadium (cap 1 stadium counts)
-export const SEAPORT_IND_BOOST = 0.2; // industrial demand per powered seaport (needs water within 6 tiles)
+export const SEAPORT_IND_TAX_BOOST = 0.2; // industry pays this much more tax with a powered seaport (needs water within 6 tiles; one counts)
 export const AIRPORT_COM_BOOST = 0.2; // commercial demand per powered airport
 export const POLICE_RANGE = 14; // Chebyshev tiles covered by a powered police station
 export const CRIME_PER_POP = 1 / 60_000; // city crime level (crime.ts) before a city hall and police: min(1, population * CRIME_PER_POP); moderate (0.25) at 15,000 people, high (0.5) at 30,000
@@ -248,13 +248,13 @@ export const FIRE_STATION_RANGE = 12; // Chebyshev distance from the station cen
 export const WILDFIRE_SURGE_MS = 60_000;
 export const WILDFIRE_SPREAD_P = 3 / 16;
 export const WILDFIRE_BURNOUT_P = 1 / 12;
-// The world clock never stops, so outbreaks are rare in real time (~1 per 40 real minutes for a 30-zone
+// The world clock never stops, so outbreaks are rare in real time (~1 per 105 real minutes for a 30-zone
 // city) and only happen while the owner is online (lastSeen within FIRE_OWNER_ONLINE_MS), so nobody
 // comes back to a city that burnt down while they slept.
 export const FIRE_OUTBREAK_BASE_P = 0.0008; // per city per tick at ~30 zones; scales with sqrt(zones/30)
 export const FIRE_OWNER_ONLINE_MS = 60_000;
 /** Chance that an outbreak inside a powered fire station's range never starts (it is put out at once). */
-export const FIRE_PREVENTED_P = 0.75;
+export const FIRE_PREVENTED_P = 0.95;
 
 // Time: the simulation takes a step every TICK_MS (slowed from 2 s on 2026-10-28: the game felt easy past the
 // early stage). Growth, traffic, fires, taxes and upkeep all run per step. The calendar is slower: a game month
