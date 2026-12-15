@@ -36,6 +36,7 @@ import { OLD_EARTH_SAVE } from './persist.ts';
 import { Game, hasWorld, readWorldInfo } from './game.ts';
 import { MoonBases } from './moonbases.ts';
 import { Launches } from './launches.ts';
+import { moonReset } from './moonreset.ts';
 import type { Net } from './net.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
@@ -122,6 +123,8 @@ let moonBases: MoonBases | null = null;
 let launches: Launches | null = null;
 function startMoonBases(): void {
   const moon = games.find((g) => g.id === 'moon');
+  // (first: bases from before Moon survival go, once, before MoonBases and its migrations see them)
+  moonReset({ saveDir, earth, moon: moon ?? null, notify });
   moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null);
   moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
   const nets = (): Net[] => games.filter((g) => g.id === 'earth' || g.id === 'moon').map((g) => g.net);
