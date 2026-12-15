@@ -90,7 +90,6 @@ export interface TestConfig {
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
   newMayorLimit: boolean;
-  playWorlds: WorldId[];
 }
 
 /** Send one dev message on a socket of its own (no 'hello') and wait for its reply. */
@@ -207,10 +206,7 @@ export class TestClient {
   constructor(readonly name: string) {}
 
   /** Connect and say hello (as a new mayor, or as `resume`'s); resolves on 'welcome'. */
-  static async connect(
-    name: string,
-    opts: { v?: string; resume?: { id: string; token: string }; userAgent?: string; world?: WorldId; earth?: { id: string; token: string } } = {},
-  ): Promise<TestClient> {
+  static async connect(name: string, opts: Parameters<TestClient['open']>[0] = {}): Promise<TestClient> {
     const c = new TestClient(name);
     await c.open(opts);
     return c;
@@ -222,8 +218,10 @@ export class TestClient {
     userAgent?: string;
     world?: WorldId;
     earth?: { id: string; token: string };
+    /** another server than the worker's (worldsave.test.ts) */
+    url?: string;
   }): Promise<void> {
-    this.ws = new WebSocket(wsUrl(), opts.userAgent ? { headers: { 'user-agent': opts.userAgent } } : {});
+    this.ws = new WebSocket(opts.url ?? wsUrl(), opts.userAgent ? { headers: { 'user-agent': opts.userAgent } } : {});
     this.ws.binaryType = 'arraybuffer';
     open.add(this);
     await new Promise<void>((res, rej) => {

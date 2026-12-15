@@ -176,6 +176,7 @@ export class Admin {
             at: new Date(r.createdAt).toISOString(),
             app: r.app,
             topic: r.topic,
+            missions: !!r.missions,
             mayor: p ? p.name : null,
             city: p?.cityName || null,
             id: r.playerId ? r.playerId.slice(0, 8) : null,

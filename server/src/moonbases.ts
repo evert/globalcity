@@ -224,13 +224,32 @@ interface BaseRec {
 }
 
 /** What the bases tell the rest of the server. */
+/** A mission's news as a push notification: its title (the text is the toast's), its flight, what it opens. */
+export interface MissionPush {
+  title: string;
+  flight: string;
+  url?: string;
+}
+/** The Moon's page, and the Earth's map at a tile (a push's link). */
+const MOON_PAGE = '/?world=moon';
+export const mapLink = (at: { x: number; y: number }): string => `/#x=${at.x}&y=${at.y}&z=1`;
+
 export interface MoonBaseHooks {
   /** the public list changed (a launch, a landing, a base's milestone, a base's city gone) */
   changed(): void;
   /** this mayor's own base changed (send them 'myMoonBase') */
   changedFor(ownerId: string): void;
-  /** news for everyone (except `except`), or for one mayor */
-  toast(t: { playerId: string; except?: string; msg: string; kind: 'info' | 'success' | 'error'; big?: boolean; at?: { x: number; y: number } }): void;
+  /** news for everyone (except `except`), or for one mayor; `push`: also a push notification to that mayor's devices
+   *  signed up for their missions (notify.ts missionNotice) */
+  toast(t: {
+    playerId: string;
+    except?: string;
+    msg: string;
+    kind: 'info' | 'success' | 'error';
+    big?: boolean;
+    at?: { x: number; y: number };
+    push?: MissionPush;
+  }): void;
   /** science for the world's pool, credited to mayor `ownerId` (a research lab's work, a mission that made it) */
   science(ownerId: string, amount: number): void;
 }
@@ -282,12 +301,12 @@ export class MoonBases {
 
   /**
    * file: where they are saved; earth: the Earth's world and mayors; moon: the Moon's world (null on a server without
-   * one: no launches) and whose plots are taken there; rand: the dice (the rovers' ways and finds; seeded in tests).
+   * one: no launches); rand: the dice (the rovers' ways and finds; seeded in tests).
    */
   constructor(
     private readonly file: string,
     private readonly earth: { world: World; players: Players },
-    private readonly moon: { world: World; players: Players } | null,
+    private readonly moon: { world: World } | null,
     private readonly rand: () => number = Math.random,
     /** every flight (spaceflights.ts; by default one of its own, beside `file`) */
     readonly flights: SpaceFlights = new SpaceFlights(path.join(path.dirname(file), 'flights.json')),
@@ -492,7 +511,7 @@ export class MoonBases {
   private plotFree(cx: number, cy: number): boolean {
     const w = this.moon?.world;
     if (!w || !Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cy < 0 || cx >= w.CX || cy >= w.CY) return false;
-    return !this.baseAt(cx, cy) && !this.moon!.players.ownerOf(cx, cy);
+    return !this.baseAt(cx, cy);
   }
 
   // ---- the base's modules ----
@@ -932,6 +951,7 @@ export class MoonBases {
         kind: 'success',
         big: true,
         msg: '🌙 Your lander is orbiting the Moon. Pick a free plot on the Moon’s page to land on.',
+        push: { title: 'Pick a landing plot', flight: f.id, url: MOON_PAGE },
       });
       this.hooks.changedFor(b.ownerId);
     }
@@ -987,6 +1007,7 @@ export class MoonBases {
         msg: first
           ? `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.${news}`
           : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
+        push: { title: 'Touchdown!', flight: m.id, url: MOON_PAGE },
       });
       const canned = stowed.added
         ? `📦 ${stowed.added === 1 ? 'A supply canister' : `${stowed.added} supply canisters`} put down by the lander: your stores are full.`
@@ -1035,6 +1056,7 @@ export class MoonBases {
         big: true,
         msg: `🌊 Splashdown! ${crew === 0 ? 'Your lander is' : crew === 1 ? 'Your astronaut is' : `Your ${crew} crew are`} back from the Moon.${he3News}`,
         ...(at ? { at } : {}),
+        push: { title: 'Splashdown!', flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
       });
     }
     if (crew > 0 && b.ownerId) {
@@ -1058,7 +1080,7 @@ export class MoonBases {
     this.fitWorkers(b); // (the work given ahead to its crew)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
     const lost = crew ? `${crew} crew and the cargo were lost` : 'No one was aboard, but the cargo was lost';
-    this.tell(b, `💥 Your lander crashed landing without a pad. ${lost}.`);
+    this.tell(b, `💥 Your lander crashed landing without a pad. ${lost}.`, { title: 'Lander lost', flight: m.id, url: MOON_PAGE });
     this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `💥 ${cityOf(b.cityName, b.mayor)}'s lander crashed on the Moon` });
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -1384,8 +1406,8 @@ export class MoonBases {
     this.hooks.changed();
   }
 
-  private tell(b: BaseRec, msg: string): void {
-    if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: msg.startsWith('✅') ? 'success' : 'error', big: true, msg });
+  private tell(b: BaseRec, msg: string, push?: MissionPush): void {
+    if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: msg.startsWith('✅') ? 'success' : 'error', big: true, msg, ...(push ? { push } : {}) });
   }
 
   /** p switches their base's module at (x, y) on or off, sets whether it runs at night, its workers, or (a fuel cell

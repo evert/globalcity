@@ -1,4 +1,6 @@
-// Web Push sign-up (server/src/notify.ts): the 🔔 in Research, for news of research breakthroughs.
+// Web Push sign-up (server/src/notify.ts): the 🔔 in Research, for news of research breakthroughs, and the 🔔 in Missions'
+// Active tab, for news of my own missions (pushbell.ts draws them). Both share the browser's one subscription; the
+// server knows what it is for.
 // In the Android app (a Trusted Web Activity with notification delegation) Chrome asks for Android's notification
 // permission and the push arrives as an ordinary notification from the app.
 
@@ -11,6 +13,14 @@ export type PushState =
   | 'denied'
   | 'off'
   | 'on';
+
+/** What a device can be told of, each signed up for and off on its own. */
+export type PushTopic = 'research' | 'missions';
+/** The mayor signing up (their id and key). */
+export type PushPlayer = { id?: string; token?: string };
+const playerOf = (p?: PushPlayer): object => (p?.id && p.token ? { player: { id: p.id, token: p.token } } : {});
+const post = (url: string, body: object): Promise<Response> =>
+  fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 /** The key push subscriptions must be made with (it comes with the world reset time). */
 export async function fetchVapidKey(): Promise<string | null> {
@@ -54,21 +64,21 @@ const sameKey = (sub: PushSubscription, vapidKey: string): boolean => {
   return b64url(new Uint8Array(k)) === vapidKey.replace(/=+$/, '');
 };
 
-export async function pushState(vapidKey: string): Promise<PushState> {
+/** Is this device told of `topic` (the missions: this mayor's)? */
+export async function pushState(vapidKey: string, topic: PushTopic, player?: PushPlayer): Promise<PushState> {
   if (!supported()) return isIos() && !standalone() ? 'ios-install' : 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   const reg = await registration();
   if (!reg) return 'unsupported';
   const sub = await reg.pushManager.getSubscription().catch(() => null);
-  return sub && Notification.permission === 'granted' && sameKey(sub, vapidKey) ? 'on' : 'off';
+  if (!sub || Notification.permission !== 'granted' || !sameKey(sub, vapidKey)) return 'off';
+  const r = await post('/api/notify/state', { endpoint: sub.endpoint, ...playerOf(player) });
+  if (!r.ok) throw new Error('Could not check notifications.');
+  return ((await r.json()) as Partial<Record<PushTopic, boolean>>)[topic] ? 'on' : 'off';
 }
 
 /** Ask for permission, subscribe and tell the server. Returns the new state, or throws with a message to show. */
-export async function enablePush(
-  vapidKey: string,
-  topic: 'research' | 'world-reset' = 'research',
-  player?: { id?: string; token?: string },
-): Promise<PushState> {
+export async function enablePush(vapidKey: string, topic: PushTopic, player?: PushPlayer): Promise<PushState> {
   const reg = await registration();
   if (!reg) return 'unsupported';
   const perm = await Notification.requestPermission();
@@ -84,26 +94,20 @@ export async function enablePush(
   } catch {
     throw new Error('This browser could not sign up for notifications. Please try again later.');
   }
-  const r = await fetch('/api/notify', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    // with the mayor's id and key the sign-up is theirs (the admin's list names them)
-    body: JSON.stringify({ ...sub.toJSON(), app: appKind(), topic, ...(player?.id && player.token ? { player: { id: player.id, token: player.token } } : {}) }),
-  });
+  // with the mayor's id and key the sign-up is theirs (the admin's list names them; the missions are that mayor's)
+  const r = await post('/api/notify', { ...sub.toJSON(), app: appKind(), topic, ...playerOf(player) });
   if (!r.ok) throw new Error('The server could not save your sign-up. Please try again later.');
   return 'on';
 }
 
-export async function disablePush(): Promise<PushState> {
+/** Sign off from `topic`: the browser's subscription goes with the last of them. Throws with a message to show. */
+export async function disablePush(topic: PushTopic): Promise<PushState> {
   const reg = await registration();
   const sub = await reg?.pushManager.getSubscription();
   if (sub) {
-    await fetch('/api/notify/remove', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ endpoint: sub.endpoint }),
-    }).catch(() => undefined);
-    await sub.unsubscribe().catch(() => false);
+    const r = await post('/api/notify/remove', { endpoint: sub.endpoint, topic }).catch(() => null);
+    if (!r?.ok) throw new Error('Could not turn notifications off. Try again later.');
+    if (!((await r.json()) as { left?: boolean }).left) await sub.unsubscribe().catch(() => false);
   }
   return 'off';
 }

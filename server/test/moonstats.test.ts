@@ -53,7 +53,7 @@ function setup() {
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science: techById('he3')!.cost, dirty: false } as unknown as Players;
   const moonWorld = { buildings: { list: () => mods, resized: () => [] }, get: () => 0, W, H, CX: 16, CY: 8 } as unknown as World;
-  const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
+  const mb = new MoonBases(file, { world, players }, { world: moonWorld });
   mb.launches = { hasDone: () => true } as unknown as Launches;
   tickFlights(mb);
   let science = 0;

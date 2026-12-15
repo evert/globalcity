@@ -54,7 +54,7 @@ function oldSave() {
   );
   const earth = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science: 0, dirty: false } as unknown as Players;
-  const mb = new MoonBases(file, { world: earth, players }, { world, players: { ownerOf: () => null } as unknown as Players });
+  const mb = new MoonBases(file, { world: earth, players }, { world });
   mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
   mb.hooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   const build = (id: ModuleId | 'bulldozer', at: [number, number]) => mb.build(p, id === 'bulldozer' ? 'bulldozer' : moduleTool(id), ...at, T0);

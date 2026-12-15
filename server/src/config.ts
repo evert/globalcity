@@ -14,9 +14,6 @@
 //                          (for homes) or homes (for shops and industry) within ROUTE_BUDGET along it
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
 //   UNPOWERED_WARN_STEPS   steps a building goes without power before it counts as unpowered (default UNPOWERED_WARN_STEPS)
-//   PLAY_WORLDS            the worlds besides the Earth that are played (comma-separated ids, worlds.ts: "moon,mars"):
-//                          each a game of its own beside the Earth's (its own mayors, simulation and save, DATA_DIR/<id>);
-//                          a dev feature for now. Default none: every other world is only looked at
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
@@ -33,8 +30,6 @@ import {
   MONUMENT_MIN_POP,
   STEPS_PER_MONTH,
   UNPOWERED_WARN_STEPS,
-  isWorldId,
-  type WorldId,
 } from '@globalcity/shared';
 
 export interface Config {
@@ -60,8 +55,6 @@ export interface Config {
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
   newMayorLimit: boolean;
-  /** the worlds besides the Earth that are played (the others are only looked at) */
-  playWorlds: WorldId[];
 }
 
 const envMonth = (): number | null => {
@@ -74,11 +67,6 @@ const envZeroOk = (name: string, dflt: number): number => {
   const v = process.env[name];
   return v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : dflt;
 };
-const envWorlds = (name: string): WorldId[] =>
-  (process.env[name] ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(isWorldId);
 
 /** The settings as the environment gives them. */
 export function configFromEnv(): Config {
@@ -101,17 +89,11 @@ export function configFromEnv(): Config {
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),
     newMayorLimit: process.env.NEW_MAYOR_LIMIT !== '0',
-    playWorlds: envWorlds('PLAY_WORLDS'),
   };
 }
 
 /** The live settings: read them where they are used, never copy them into a constant. */
 export const config: Config = configFromEnv();
-
-/** May world `id` be played (the Earth always; another while PLAY_WORLDS has it)? Otherwise it is only looked at. */
-export function canPlay(id: WorldId): boolean {
-  return id === 'earth' || config.playWorlds.includes(id);
-}
 
 /** Back to the environment's settings (devReset). */
 export function resetConfig(): void {
@@ -129,9 +111,6 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
     } else if (k === 'routeCheck' || k === 'newMayorLimit' || k === 'launchFails') {
       if (typeof v !== 'boolean') return `${k} must be true or false`;
       next[k] = v;
-    } else if (k === 'playWorlds') {
-      if (!Array.isArray(v) || !v.every(isWorldId)) return 'playWorlds must be a list of world ids';
-      next.playWorlds = [...new Set(v)];
     } else if (k === 'bareCrashOdds') {
       if (typeof v !== 'number' || !(v >= 0 && v <= 1)) return 'bareCrashOdds must be in [0, 1]';
       next.bareCrashOdds = v;

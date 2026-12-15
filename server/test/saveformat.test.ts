@@ -19,7 +19,7 @@ function open(dir: string): { world: World; persist: Persist } {
   const world = new World();
   const persist = new Persist(world, new Players(world, new Places()), dir, OLD_EARTH_SAVE);
   persist.loadState();
-  persist.loadChunks();
+  persist.loadMap();
   return { world, persist };
 }
 const tile = (w: World, i: number): number => withoutLook(w.chunkView(1, 0)[i]);

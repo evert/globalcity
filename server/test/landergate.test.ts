@@ -27,7 +27,7 @@ function setup(science: number, withBase: boolean, base: object = {}, pads = 1) 
   const players = { players: new Map([[p.id, p]]), science } as unknown as Players;
   const placed = withBase && pads ? [{ kind: 'moon_pad', ...PAD }] : [];
   const moonWorld = { buildings: { list: () => placed, resized: () => [] } } as unknown as World;
-  const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
+  const mb = new MoonBases(file, { world, players }, { world: moonWorld });
   const done = new Set<string>();
   mb.launches = { hasDone: (_id: string, k: string) => done.has(k) } as unknown as Launches;
   return { mb, p, done };

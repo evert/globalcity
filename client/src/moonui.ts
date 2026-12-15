@@ -37,6 +37,8 @@ import {
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
+  flightMsAt,
+  marsKm,
   FIRST_LANDING_SCIENCE,
   MISSION_KINDS,
   missionLock,
@@ -77,6 +79,8 @@ import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
 import type { Panels } from './panels.ts';
+import { PushBell } from './pushbell.ts';
+import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
 import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
@@ -162,6 +166,9 @@ export interface FlightFinder {
   follow(id: string): void;
   /** to tile (x, y) of the Earth's flat map (a capsule at sea) */
   toSea(x: number, y: number): void;
+  /** the mayor whose missions these are (for the 🔔), and how to tell them something went wrong */
+  mayor(): PushPlayer;
+  toast(msg: string, kind: 'error'): void;
 }
 type LaunchTab = 'missions' | 'active';
 
@@ -175,6 +182,8 @@ export class LaunchPanel {
   private readonly activeCount: HTMLElement;
   /** the Active tab's cards: kept (their cards come and go each second), so a click on one lands as they do */
   private readonly activeList: HTMLElement;
+  /** the Active tab's 🔔: push notifications of all my missions, those to come too */
+  private readonly bell: PushBell;
   /** the tab showing: Missions, but Active after a launch (to watch it go) */
   private tab: LaunchTab = 'missions';
   /** what each Active card does when clicked, by its craft's id */
@@ -214,6 +223,12 @@ export class LaunchPanel {
       this.tabBtns.set(t, b);
       tabs.append(b);
     }
+    this.bell = new PushBell(
+      'missions',
+      'Mission notifications',
+      () => this.finder.mayor(),
+      (msg, kind) => this.finder.toast(msg, kind),
+    );
     this.activeList = el('div', { class: 'mb-active' });
     this.activeList.addEventListener('pointerdown', (e) => (this.pressed = cardOf(e.target)?.dataset.follow ?? null));
     this.activeList.addEventListener('click', (e) => {
@@ -237,6 +252,7 @@ export class LaunchPanel {
       // (Active, once nothing is under way any more: back to the missions)
       if (this.tab === 'active' && !this.activeCards().length) this.tab = 'missions';
       this.render();
+      if (this.tab === 'active') void this.bell.refresh();
       this.timer ??= sessionInterval(() => {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
@@ -268,7 +284,7 @@ export class LaunchPanel {
     const active = this.activeCards();
     this.activeCount.textContent = String(active.length);
     this.activeCount.classList.toggle('hidden', !active.length);
-    this.foot.classList.toggle('hidden', this.tab === 'active');
+    this.foot.classList.remove('hidden');
     if (this.tab === 'active') {
       // (the card with the keyboard's focus keeps it as the cards are drawn anew)
       const focused = this.activeList.contains(document.activeElement) ? cardOf(document.activeElement)?.dataset.follow : undefined;
@@ -276,8 +292,12 @@ export class LaunchPanel {
         ...(active.length ? active : [el('p', { class: 'muted', text: 'Nothing under way. Launch a mission from the Missions tab.' })]),
       );
       if (focused) this.activeList.querySelector<HTMLElement>(`[data-follow="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-      this.body.replaceChildren(this.activeList);
-      this.foot.replaceChildren();
+      if (this.activeList.parentElement !== this.body) this.body.replaceChildren(this.activeList);
+      // (left in place while it shows: a press on the 🔔 lands, and it keeps the keyboard's focus)
+      if (this.bell.root.parentElement !== this.foot) {
+        this.foot.replaceChildren(this.bell.root);
+        void this.bell.refresh();
+      }
       this.body.scrollTop = scroll;
       return;
     }
@@ -435,7 +455,8 @@ export class LaunchPanel {
   private missionAbout(k: MissionKind): HTMLElement[] {
     const m = MISSIONS[k];
     const fail = this.state.space?.failChance ?? 0;
-    const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
+    const facts = [m.where, `${fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)} to get there`];
+    if (k === 'mars') facts.splice(1, 0, `${Math.round(marsKm(this.now()) / 1e6)} million km away`);
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
     // repeatable one's, every flight)
@@ -481,7 +502,7 @@ export class LaunchPanel {
     if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite && !m.repeatable)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(m.price)}`);
     go.disabled = !!why;
-    go.title = why ?? `${m.name}: ${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`;
+    go.title = why ?? `${m.name}: ${fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)} to get there`;
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
       if (k !== 'lander' && this.actions.launchMission(k)) {

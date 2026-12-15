@@ -14,7 +14,7 @@
 import { AU_KM, heliocentric } from './sky.ts';
 import { applyFrame, bodyFrame } from './solar.ts';
 import type { FlightInfo } from './missions.ts';
-import { MARS_CLIMB, orbitAt, type OrbitPlan } from './orbits.ts';
+import { marsClimb, orbitAt, type OrbitPlan } from './orbits.ts';
 import { arcPoint, hermite, makeTrack, trackAt, trackPath, type Arc, type Track } from './flightplan.ts';
 
 type Vec3 = readonly number[];
@@ -43,7 +43,7 @@ export const earthAt = (ms: number): number[] => heliocentric('earth', ms).map((
 export const marsAt = (ms: number): number[] => heliocentric('mars', ms).map((v) => v * AU_KM);
 
 /** When the Mars probe's cruise starts: its climb done (server ms). */
-export const marsCruiseStart = (f: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number => f.launchAt + (f.arriveAt - f.launchAt) * MARS_CLIMB;
+export const marsCruiseStart = (f: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number => f.launchAt + (f.arriveAt - f.launchAt) * marsClimb(f.launchAt);
 
 /** A Mars probe's way, worked out once (marsTransfer). */
 export interface MarsTransfer {

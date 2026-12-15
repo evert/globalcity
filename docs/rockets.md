@@ -45,10 +45,10 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | ------------------------ | ----------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Probe                    | —                                         | $240,000 | 120,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
 | Weather satellite        | probe, Weather satellites research        | $400,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
-| Communications satellite | probe, Communications satellites research | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
+| Communications satellite | probe, Communications satellites research | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
 | Crewed orbit             | probe                                     | $800,000 | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
 | Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
-| Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
+| Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days from 157M km (Dec 15), stays     | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
 
 **Rules**
 
@@ -115,7 +115,8 @@ How the amounts were first sized:
 
 **The Mars probe (Dec 13).** The first mission past the Moon (until Dec 15 after the Space probes research too, now gone):
 
-- **Flight: 30 days** at the real pace, 3 real days at the server's 10x. A real Hohmann transfer takes about 7 months
+- **Flight: 30 days** at the real pace, 3 real days at the server's 10x, from 157 million km away; since Dec 15 it goes
+  with how far Mars is at launch (`flightMsAt`): 2 real days at 101 million km (Feb 2027), 7 at 361 (May 2028). A real Hohmann transfer takes about 7 months
   (Mariner 4: 228 days), 21 real days at 10x: too long to wait. A month is 9 times a lander's flight, so it
   feels like a long voyage, and a player still sees it get there within the week.
 - **One way, once a city.** It stays in Mars orbit and works there, as the satellites do (`satellite: true`, one per
@@ -131,12 +132,12 @@ How the amounts were first sized:
 **Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
 one before as always. The probe and crewed orbit need only the spaceport (Space missions).
 
-| Technology                |    Science | Gates                         | History                                                                                     |
-| ------------------------- | ---------: | ----------------------------- | ------------------------------------------------------------------------------------------- |
-| Weather satellites        |  2,627,470 | the weather satellite         | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
-| Communications satellites |  4,638,073 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
-| Helium 3 mining           |  8,156,628 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3                |
-| Fusion power              | 14,314,100 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in    |
+| Technology                |    Science | Gates                         | History                                                                                  |
+| ------------------------- | ---------: | ----------------------------- | ---------------------------------------------------------------------------------------- |
+| Weather satellites        |  2,627,470 | the weather satellite         | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                  |
+| Communications satellites |  4,638,073 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies       |
+| Helium 3 mining           |  8,156,628 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3             |
+| Fusion power              | 14,314,100 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.
@@ -184,6 +185,18 @@ in real time, since the game's clock runs far too fast for them:
 - A solar storm is told to every player online, with a sunward glow on the space view while it lasts, and its
   losses are listed in the news.
 - The rates are first guesses, to tune by play.
+
+**Push notifications (Dec 15).** The 🔔 in Missions' Active tab signs this device up for its mayor's own missions, all
+of them, those to come too (`notify.ts`, topic `missions`; `client/src/pushbell.ts`, shared with Research's 🔔). It and
+the research news are signed up for and off apart, on the browser's one subscription: `missions_for` in notify.db is the
+mayor whose missions the device hears of. The text is the mayor's toast, under a title of its own (`missionNotice`);
+playing or not, as the research news.
+
+- Told: a failed launch, orbit reached (probe, satellites, crew, Mars), splashdown, the first lander waiting in lunar
+  orbit for a plot ("Pick a landing plot"), touchdown, a crash, a satellite lost to a hazard.
+- Not told: the launch itself, the probe burning up as planned, an empty lander home with no helium 3 (no toast either).
+- Each once: they come with the flights' steps, which are kept with the flight (`spaceflights.ts`). A flight's newer
+  notification replaces its last one on the device.
 
 **In the space view** (`shared/src/orbits.ts`, `client/src/globe.ts`): every flight climbs from its city's spaceport as
 the landers' rocket, engine lit, on a dashed path: into low orbit, a polar orbit for the weather satellite, and on up

@@ -121,8 +121,8 @@ import type { Minimap, SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
-import { fetchVapidKey, pushState, enablePush, disablePush, type PushState } from './push.ts';
-import type { Net } from './net.ts';
+import { PushBell } from './pushbell.ts';
+import { earthIdentity, type Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS, sunNow } from './night.ts';
@@ -295,6 +295,9 @@ export function fmtDate(year: number, month: number): string {
   return `${MONTHS[((month % 12) + 12) % 12]} ${year}`;
 }
 
+/** The touch bar's button: what tool `id` does. */
+const touchVerb = (id: ToolId): string => (id === 'bulldozer' ? 'Bulldoze' : 'Build');
+
 export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
@@ -384,6 +387,8 @@ export class UI {
   private missionsItem!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
+  /** the 🔔: a push notification when a technology is researched */
+  private researchBell!: PushBell;
   /** the World panel: tabs for the world stats, the top cities and the monuments */
   private leaderboard!: HTMLElement;
   private lbRows!: HTMLElement;
@@ -502,6 +507,10 @@ export class UI {
     this.refreshAll();
     this.measureOverlay();
     window.addEventListener('resize', () => this.measureOverlay(), { signal: sessionSignal() });
+    // (a toolbar comes and goes: hidden in space, and till there is a city or a base)
+    const bars = new ResizeObserver(() => this.measureOverlay());
+    for (const e of this.root.querySelectorAll('#toolbar, #moonToolbar')) bars.observe(e);
+    sessionSignal().addEventListener('abort', () => bars.disconnect());
   }
 
   // ---------- construction ----------
@@ -704,9 +713,9 @@ export class UI {
   /** Tell the renderer how much of the left / top edge the fixed UI covers, so chunk labels stay readable; and the
    *  page how much of the top and bottom (--overlay-top, --overlay-bottom), to keep toasts and bars clear of it. */
   measureOverlay(): void {
-    const toolbar = this.root.querySelector<HTMLElement>('#toolbar'),
-      topbar = this.root.querySelector<HTMLElement>('#topbar');
-    const tb = toolbar?.getBoundingClientRect(),
+    const topbar = this.root.querySelector<HTMLElement>('#topbar');
+    // (the one showing: the Moon's page has its own)
+    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
     const left = tb && tb.width > 0 && tb.top < window.innerHeight / 2 && tb.right < window.innerWidth / 2 ? tb.right : 0;
@@ -1475,7 +1484,7 @@ export class UI {
     }
   }
   /** My city has a plot on the Earth: on the Earth's page, by the claims; on another world's (whose plots are that
-   *  world's), by its stats (the Earth's Net sends them there). */
+   *  world's), by its stats (sent there too). */
   private hasCity(): boolean {
     return ON_EARTH ? this.state.ownedChunkCount() > 0 : (this.state.stats?.chunks ?? 0) > 0;
   }
@@ -2358,6 +2367,8 @@ export class UI {
       locked: () => this.flightFollower?.locked() ?? false,
       follow: (id) => this.flightFollower?.follow(id),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
+      mayor: () => earthIdentity(this.net),
+      toast: (msg, kind) => this.toast(msg, kind),
     });
     this.root.append(this.launchPanel.root);
     if (ON_MOON) {
@@ -2471,7 +2482,12 @@ export class UI {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.panels.close(this.research);
     this.researchBody = el('div', { class: 'ms-rows' });
-    this.researchNotify = el('div', { class: 'rs-notify hidden' });
+    this.researchBell = new PushBell(
+      'research',
+      'Research notifications',
+      () => earthIdentity(this.net),
+      (msg, kind) => this.toast(msg, kind),
+    );
     this.research = el(
       'div',
       { id: 'research', class: 'panel card hidden' },
@@ -2481,7 +2497,7 @@ export class UI {
         class: 'muted',
         text: 'Every city with a university contributes to global research.',
       }),
-      this.researchNotify,
+      this.researchBell.root,
       this.researchBody,
     );
     this.panels.register(this.research, { onClose: () => (this.researchUni = null) });
@@ -2878,43 +2894,9 @@ export class UI {
       if (mine) this.net.send({ t: 'query', x: mine.x + 1, y: mine.y + 1 });
     }
     this.refreshResearch();
-    void this.refreshResearchNotify();
+    void this.researchBell.refresh();
   }
 
-  // ---------- research: the 🔔, a push notification when a technology is researched ----------
-  private researchNotify!: HTMLElement;
-  private vapidKey: string | null = null;
-  private async refreshResearchNotify(state?: PushState): Promise<void> {
-    this.vapidKey ??= await fetchVapidKey();
-    if (!this.vapidKey) return this.researchNotify.classList.add('hidden');
-    state ??= await pushState(this.vapidKey);
-    const box = this.researchNotify;
-    box.classList.toggle('hidden', state === 'unsupported');
-    const note = (text: string): HTMLElement => el('span', { class: 'muted', text });
-    if (state === 'ios-install') box.replaceChildren(note('🔔 To hear of breakthroughs on an iPhone or iPad, add GlobalCity to your home screen first.'));
-    else if (state === 'denied')
-      box.replaceChildren(note("🔕 Notifications are blocked for this site: allow them in your browser's settings to hear of breakthroughs."));
-    else if (state === 'on') {
-      const off = el('button', { class: 'btn ghost small', text: 'Turn off' });
-      off.onclick = async () => {
-        off.disabled = true;
-        await this.refreshResearchNotify(await disablePush());
-      };
-      box.replaceChildren(el('span', { text: '🔔 This device is notified of every breakthrough' }), off);
-    } else if (state === 'off') {
-      const on = el('button', { class: 'btn small', text: '🔔 Notify me when research completes' });
-      on.onclick = async () => {
-        on.disabled = true;
-        try {
-          await this.refreshResearchNotify(await enablePush(this.vapidKey!, 'research', this.net.identity));
-        } catch (e) {
-          this.toast((e as Error).message || 'Notifications could not be turned on.', 'error');
-          await this.refreshResearchNotify();
-        }
-      };
-      box.replaceChildren(on);
-    }
-  }
   private refreshResearch(): void {
     if (!this.research || this.research.classList.contains('hidden')) return;
     const sci = this.state.science;
@@ -3602,7 +3584,7 @@ export class UI {
     cancel.addEventListener('click', () => this.onTouchCancel());
     this.touchBar = el('div', { id: 'touchbar', class: 'hidden' }, this.touchWhat, build, cancel);
   }
-  /** Touch aimed a build tool at a tile (null = hide). Tap the same tile again or press Build. */
+  /** Touch aimed a build tool at a tile (null = hide). Tap the same tile again or press its button. */
   setTouchTarget(tile: { x: number; y: number } | null): void {
     this.touchTile = tile;
     if (!tile) {
@@ -3610,7 +3592,8 @@ export class UI {
       return;
     }
     const t = TOOLS[this.state.tool];
-    this.touchWhat.textContent = `${t.name} here${t.cost ? ` · ${fmtMoney(t.cost)}` : ''} — tap again or`;
+    this.touchWhat.textContent = `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchBuild.textContent = touchVerb(t.id);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');
   }
@@ -3626,6 +3609,7 @@ export class UI {
     const what = zone ? `${plan.count} zone${plan.count === 1 ? '' : 's'}` : `${plan.count} tile${plan.count === 1 ? '' : 's'}`;
     // the server can charge more (bridges, clearing trees), so the cost is an estimate
     this.touchWhat.textContent = plan.count ? `${t.name} · ${what}${plan.cost ? ` · about ${fmtMoney(plan.cost)}` : ''}` : 'Only on your own plots';
+    this.touchBuild.textContent = touchVerb(t.id);
     this.touchBuild.disabled = plan.count === 0;
     this.touchBar.classList.remove('hidden');
   }

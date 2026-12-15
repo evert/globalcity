@@ -125,6 +125,9 @@ export interface BuildCtx {
   plantAt?: (x: number, y: number) => QueryInfo['power'] | null;
 }
 
+/** For the query tool: also another world than the Earth, where no city has plots (`players` null). */
+export type QueryCtx = Omit<BuildCtx, 'players'> & { players: Players | null };
+
 /** How many custom-layer buildings of `kind` stand in p's plots. */
 export function countCustom(world: World, p: PlayerRecord, kind: string): number {
   return countCustomIn(world, p.chunks, kind);
@@ -176,7 +179,7 @@ export function applyBuild(ctx: BuildCtx, p: PlayerRecord, toolId: ToolId, x: nu
 // Query tool
 // ---------------------------------------------------------------------------
 
-export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
+export function queryTile(ctx: QueryCtx, x: number, y: number): QueryInfo {
   const { world, players } = ctx;
   const v = world.get(x, y);
   let name: string;
@@ -210,7 +213,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
     }
   }
   const c = chunkOf(x, y);
-  const owner = players.ownerOf(c.cx, c.cy);
+  const owner = players?.ownerOf(c.cx, c.cy);
   const info: QueryInfo = { x, y, tile: v, name, powered };
   if (custom?.kind === 'university') {
     const funding = custom.funding ?? 1;
@@ -220,7 +223,7 @@ export function queryTile(ctx: BuildCtx, x: number, y: number): QueryInfo {
       costPerYear: gameYearAmount(RESEARCH_COST * funding),
     };
   }
-  if (owner) info.owner = players.publicOf(owner);
+  if (owner) info.owner = players!.publicOf(owner);
   const power = zone ? ctx.plantAt?.(zone.cx, zone.cy) : null;
   if (power) info.power = power;
   if (zonePopN !== undefined) {

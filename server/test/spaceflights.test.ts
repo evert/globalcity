@@ -73,13 +73,7 @@ function boot(dir: string) {
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT, W: 1024 } as unknown as World;
   const moonWorld = new World(512, 256);
   const flights = new SpaceFlights(path.join(dir, 'flights.json'));
-  const mb = new MoonBases(
-    path.join(dir, 'moonbases.json'),
-    { world, players },
-    { world: moonWorld, players: { ownerOf: () => null } as unknown as Players },
-    Math.random,
-    flights,
-  );
+  const mb = new MoonBases(path.join(dir, 'moonbases.json'), { world, players }, { world: moonWorld }, Math.random, flights);
   const l = new Launches(path.join(dir, 'launches.json'), players, () => 0.999, flights);
   const toasts: string[] = [];
   const hooks = { changed: () => {}, changedFor: () => {}, toast: (t: { msg: string }) => void toasts.push(t.msg), science: () => {} };

@@ -43,7 +43,7 @@ function setup(science: number, he3AtBase: number) {
   const players = { players: new Map([[p.id, p]]), science, dirty: false } as unknown as Players;
   const pads = [{ kind: 'moon_pad', x: 3 * CHUNK + 10, y: 3 * CHUNK + 10 }];
   const moonWorld = { buildings: { list: () => pads, resized: () => [] }, get: () => 0, W: 1024, H: 512, CX: 16, CY: 8 } as unknown as World;
-  const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
+  const mb = new MoonBases(file, { world, players }, { world: moonWorld });
   mb.launches = { hasDone: () => true } as unknown as Launches;
   tickFlights(mb);
   const toasts: string[] = [];

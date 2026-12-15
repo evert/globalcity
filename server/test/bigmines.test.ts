@@ -26,7 +26,7 @@ function lay(w: World, id: ModuleId, x: number, y: number, size = MODULES[id].w)
 }
 
 /** A save from before the mines grew: an ice mine with room round it (3 at work), a helium 3 mine hemmed in by solar
-  *  arrays (2 at work), a habitat with an array of its own; the buildings as that save lists them (no sizes). `era` 5:
+ *  arrays (2 at work), a habitat with an array of its own; the buildings as that save lists them (no sizes). `era` 5:
  *  a save from when the mines were 5x5, which gives their sizes, its helium 3 mine with a shift of 3 and, unless
  *  `hemmed` is false, a solar array either side of it. */
 function oldSave(era: 3 | 5 = 3, hemmed = true) {
@@ -77,7 +77,7 @@ function oldSave(era: 3 | 5 = 3, hemmed = true) {
   const boot = () => {
     const earth = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
     const players = { players: new Map([[p.id, p]]), science: 1e15, dirty: false } as unknown as Players;
-    const mb = new MoonBases(file, { world: earth, players }, { world, players: { ownerOf: () => null } as unknown as Players });
+    const mb = new MoonBases(file, { world: earth, players }, { world });
     mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
     return mb;
   };

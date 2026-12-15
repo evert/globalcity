@@ -7,8 +7,10 @@ import {
   EARTH_KM,
   MARS_ORBIT_KM,
   MISSIONS,
+  MISSION_SPEED,
   PARK_ALT_KM,
   earthAt,
+  flightMsAt,
   marsAt,
   marsCruiseStart,
   marsCruiseView,
@@ -25,9 +27,24 @@ const clock = (t: number): number => t;
 const P = [0, 1, 0];
 const pad = [0.5, 0.6, Math.sqrt(1 - 0.25 - 0.36)];
 
-for (const speed of [1, 10, 2000]) {
-  describe(`at ${speed}x`, () => {
-    const launchAt = Date.UTC(2026, 11, 14);
+describe('how long it takes', () => {
+  const days = (iso: string): number => flightMsAt('mars', Date.parse(iso)) / 86_400_000 / MISSION_SPEED;
+  it('goes with how far Mars is at launch; the other missions always take the same', () => {
+    expect(days('2026-12-15T15:00:00Z')).toBeCloseTo(3, 1);
+    expect(days('2027-02-19T00:00:00Z')).toBeCloseTo(1.9, 1);
+    expect(days('2028-05-11T00:00:00Z')).toBeCloseTo(6.9, 1);
+    for (const k of ['probe', 'comms', 'lander'] as const) expect(flightMsAt(k, Date.parse('2028-05-11'))).toBe(MISSIONS[k].flightMs);
+  });
+});
+
+for (const [speed, launchAt] of [
+  [1, Date.UTC(2026, 11, 14)],
+  [10, Date.UTC(2026, 11, 14)],
+  [10, Date.UTC(2027, 1, 19)], // (Mars at its closest)
+  [10, Date.UTC(2028, 4, 11)], // (and its furthest, behind the sun)
+  [2000, Date.UTC(2026, 11, 14)],
+]) {
+  describe(`at ${speed}x, ${new Date(launchAt).toISOString().slice(0, 10)}`, () => {
     const f: FlightInfo = {
       id: 'mars-1',
       kind: 'mars',
@@ -37,7 +54,7 @@ for (const speed of [1, 10, 2000]) {
       color: '#f00',
       crew: 0,
       launchAt,
-      arriveAt: launchAt + MISSIONS.mars.flightMs / speed,
+      arriveAt: launchAt + flightMsAt('mars', launchAt) / speed,
       leaveAt: null,
       endAt: null,
     };
@@ -89,7 +106,7 @@ for (const speed of [1, 10, 2000]) {
     it('bends smoothly, with no loops, and never jumps as time goes by', () => {
       for (let d = 0; d < 26; d++) {
         const at = launchAt + d * 30 * 86_400_000;
-        const g = { ...f, launchAt: at, arriveAt: at + f.arriveAt - f.launchAt };
+        const g = { ...f, launchAt: at, arriveAt: at + flightMsAt('mars', at) / speed };
         const tg = marsTransfer(g, orbitPlan(g, P, pad), clock);
         const s0 = marsCruiseStart(g);
         for (const k of [0.01, 0.5, 0.99]) {

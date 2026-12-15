@@ -1,4 +1,5 @@
-// Persistence: edited chunks as raw little-endian tile files (tile kind + flags; looks follow from the map) and players/claims as state.json.
+// Persistence: a world's edited chunks as raw little-endian tile files (tile kind + flags; looks follow from the map) and
+// its custom buildings (buildings.json); beside the Earth's, the game's players/claims (state.json).
 // Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown. The simulation changes state.json
 // every tick (time, funds, stats): that alone (Players.progress) is written at most every STATE_PROGRESS_MS, so a crash
 // loses at most that much; what mayors do (Players.dirty: claims, builds, names) is written within 10 s.
@@ -40,11 +41,12 @@ export class Persist {
   private pruneTimer: NodeJS.Timeout | null = null;
   private stateWrittenAt = 0;
 
-  /** `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: OLD_EARTH_SAVE;
+  /** `players`: the mayors kept in this save (the Earth's: the game sets them, again after a devReset; null: another
+   *  world's, which has none). `unstamped`: the world a save without world.txt is of (the Earth's saves from before the stamp: OLD_EARTH_SAVE;
    *  another world's: its own size) */
   constructor(
     private readonly world: World,
-    private readonly players: Players,
+    public players: Players | null,
     saveDir: string,
     unstamped: string,
   ) {
@@ -71,12 +73,9 @@ export class Persist {
     }
   }
 
-  /** Overlay every saved chunk file onto the world (either format, by its size). Returns the number loaded. */
-  loadChunks(): number {
-    return loadChunkFiles(this.world, this.chunksDir);
-  }
-
-  loadState(): boolean {
+  /** The world as saved: its custom buildings, and every saved chunk file overlaid (either format, by its size).
+   *  Returns the number of chunks loaded. */
+  loadMap(): number {
     if (fs.existsSync(this.buildingsFile)) {
       try {
         this.world.buildings.load(JSON.parse(fs.readFileSync(this.buildingsFile, 'utf8')));
@@ -84,7 +83,12 @@ export class Persist {
         warn(`Could not load ${this.buildingsFile}: ${(e as Error).message}`);
       }
     }
-    if (!fs.existsSync(this.stateFile)) return false;
+    return loadChunkFiles(this.world, this.chunksDir);
+  }
+
+  /** The players and claims. False when there were none saved. */
+  loadState(): boolean {
+    if (!this.players || !fs.existsSync(this.stateFile)) return false;
     try {
       const state = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as StateFile;
       if (state.version !== 1 || !Array.isArray(state.players) || !Array.isArray(state.claims)) throw new Error('bad shape');
@@ -110,11 +114,12 @@ export class Persist {
       this.world.buildings.dirty = false;
     }
     let state = false;
-    const progress = this.players.progress && (!lazy || now - this.stateWrittenAt >= STATE_PROGRESS_MS);
-    if (this.players.dirty || progress) {
-      atomicWrite(this.stateFile, JSON.stringify(this.players.serialize()));
-      this.players.dirty = false;
-      this.players.progress = false;
+    const p = this.players;
+    const progress = p?.progress && (!lazy || now - this.stateWrittenAt >= STATE_PROGRESS_MS);
+    if (p && (p.dirty || progress)) {
+      atomicWrite(this.stateFile, JSON.stringify(p.serialize()));
+      p.dirty = false;
+      p.progress = false;
       this.stateWrittenAt = now;
       state = true;
     }
@@ -124,8 +129,9 @@ export class Persist {
   /** Delete the save (chunk files, state.json, buildings.json), leaving the directory as a fresh boot finds it (devReset). */
   wipe(): void {
     for (const name of fs.readdirSync(this.chunksDir)) fs.rmSync(path.join(this.chunksDir, name), { force: true });
-    fs.rmSync(this.stateFile, { force: true });
+    if (this.players) fs.rmSync(this.stateFile, { force: true });
     fs.rmSync(this.buildingsFile, { force: true });
+    this.stateWrittenAt = 0;
   }
 
   start(): void {
@@ -137,9 +143,10 @@ export class Persist {
         warn('Save failed:', e);
       }
     }, FLUSH_INTERVAL_MS);
+    if (!this.players) return;
     const prune = (): void => {
       try {
-        const n = this.players.prune();
+        const n = this.players?.prune() ?? 0;
         if (n > 0) log(`Forgot ${n} mayor(s) away too long with nothing to keep`);
       } catch (e) {
         warn('Prune failed:', e);
