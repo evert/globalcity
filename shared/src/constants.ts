@@ -199,8 +199,8 @@ export const COAL_FIXED_SHARE = 1 / 3;
 /** The Emissions dialog ranks cities by what they emitted over this many game years. */
 export const EMISSIONS_TOP_YEARS = 5;
 export const UPKEEP_WIND_TURBINE = 2.5; // a quarter of a farm's
-export const UPKEEP_OFFSHORE = 30;
-export const UPKEEP_SOLAR = 15;
+export const UPKEEP_OFFSHORE = 20; // (Dec 15; was 30: $10 a typical MW a year, dearer than wind on land, cheaper than coal)
+export const UPKEEP_SOLAR = 10; // (Dec 15; was 15: $10 a typical MW a year, as offshore)
 export const UPKEEP_TIDAL = 40; // a tidal power plant (discover.ts: the Moon)
 export const UPKEEP_FUSION = 1000; // a fusion power plant (helium3.ts), its helium 3 not counted
 export const UPKEEP_SPACEPORT = 2000; // the spaceport (discover.ts: the Moon)
