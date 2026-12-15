@@ -43,12 +43,12 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 
 | Mission                  | Needs                                     |    Price | Science | Flight                                   | What it brings                                                                           |
 | ------------------------ | ----------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Probe                    | —                                         | $300,000 | 120,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
-| Weather satellite        | probe, Weather satellites research        | $500,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
-| Communications satellite | probe, Communications satellites research | $800,000 | 240,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
-| Crewed orbit             | probe                                     |    $1.0M | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
-| Moon base lander         | crewed orbit                              |    $3.0M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
-| Mars probe               | probe (Mars found)                        |    $2.5M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
+| Probe                    | —                                         | $240,000 | 120,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
+| Weather satellite        | probe, Weather satellites research        | $400,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
+| Communications satellite | probe, Communications satellites research | $640,000 | 240,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
+| Crewed orbit             | probe                                     | $800,000 | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
+| Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
+| Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
 
 **Rules**
 

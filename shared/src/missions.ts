@@ -75,7 +75,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: null,
     tech: null,
     science: 120_000,
-    price: 300_000,
+    price: 240_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
     stayMs: 3 * DAY,
@@ -95,7 +95,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'probe',
     tech: 'weathersat',
     science: 180_000,
-    price: 500_000,
+    price: 400_000,
     legs: ['climbPolar'],
     flightMs: 15 * MIN,
     stayMs: null,
@@ -115,7 +115,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'probe',
     tech: 'commsat',
     science: 240_000,
-    price: 800_000,
+    price: 640_000,
     legs: ['climb', 'gto', 'geo'],
     // the climb, then half the transfer orbit (10.6 h round) to its top
     flightMs: 10 * MIN + 5.3 * H,
@@ -136,7 +136,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'probe',
     tech: null, // (the Space probes research is gone, Dec 15: Mars found and the probe flown are enough)
     science: 400_000,
-    price: 2_500_000,
+    price: 2_000_000,
     legs: ['climb'],
     // A real transfer to Mars takes about 7 months (Mariner 4: 228 days). A month here: at the server's pace (10x)
     // that's 3 real days, a long voyage that a player still sees through.
@@ -158,7 +158,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'probe',
     tech: null,
     science: 300_000,
-    price: 1_000_000,
+    price: 800_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
     stayMs: DAY,

@@ -154,7 +154,7 @@ describe('launches', () => {
     expect(l.cantLaunch(p, 'probe')).toBe('Your spaceport needs power');
     site.why = null;
     p.funds = 1000;
-    expect(l.launch(p, 'probe', T0)).toMatch(/costs \$300,000/);
+    expect(l.launch(p, 'probe', T0)).toMatch(/costs \$240,000/);
     expect(l.list()).toHaveLength(0);
   });
 

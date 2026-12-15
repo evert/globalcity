@@ -14,7 +14,7 @@ import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 
 /** What a launch costs. */
-export const LAUNCH_COST = 3_000_000;
+export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
 /** Tonnes a lander carries (its crew, up to LANDER_SEATS, come on top). Launches are limited by their cost and the
  *  base's free landing pads: each pad holds one lander (docs/moon-survival.md). */
 export const PAYLOAD_PER_LAUNCH = 30;
