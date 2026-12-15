@@ -75,6 +75,7 @@ import type { Actions } from './actions.ts';
 import type { Renderer } from './renderer.ts';
 import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
+import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
 import {
@@ -130,8 +131,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
-/** a module's picture, small */
-const thumb = (id: ModuleId, kind = moduleKind(id)): HTMLImageElement => el('img', { class: 'mb-thumb', src: CUSTOM_BUILDINGS[kind]?.image ?? '', alt: '' });
+/** a module's picture, small: its toolbar icon (a supply canister: its sprite) */
+function thumb(id: ModuleId, kind = moduleKind(id)): HTMLElement {
+  if (!hasMoonToolIcon(id)) return el('img', { class: 'mb-thumb', src: CUSTOM_BUILDINGS[kind]?.image ?? '', alt: '' });
+  const c = el('canvas', { class: 'mb-thumb', 'aria-hidden': 'true' });
+  paintMoonToolIcon(c, id);
+  return c;
+}
 
 /** What each supply is for: how long a packed unit of it keeps a lander's full crew. */
 const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
@@ -543,7 +549,7 @@ export class LaunchPanel {
       this.row(
         (() => {
           const c = el('canvas', { class: 'mb-thumb mb-pl' });
-          paintPowerLine(c, 32);
+          paintMoonToolIcon(c, 'wire');
           return c;
         })(),
         CABLE.name,
@@ -1583,50 +1589,6 @@ export class ModulePanel {
 function sect(title: string, note = ''): HTMLElement {
   return el('div', { class: 'mb-sect' }, el('h3', { text: title }), ...(note ? [el('span', { class: 'muted small', text: note })] : []));
 }
-/** The power line's icon (the Moon's toolbar, the launch panel): a pole with its crossarm, insulators and the wires
- *  sagging away either side, on the Moon's grey ground; 16 art pixels, drawn crisp at any size. */
-const POWER_LINE_ART = [
-  '................',
-  '................',
-  '..i....ii....i..',
-  '.aaaaaaaaaaaaaa.',
-  'w.....pPPp.....w',
-  '.w....pPPp....w.',
-  '..w...pPPp...w..',
-  '...ww.pPPp.ww...',
-  '.....wpPPpw.....',
-  '......pPPp......',
-  '......pPPp......',
-  '......pPPp......',
-  '......pPPp......',
-  '......pPPp......',
-  '.....ssssss.....',
-  '................',
-];
-const POWER_LINE_INK: Record<string, string> = {
-  i: '#e8ecf2', // insulators
-  a: '#6b5236', // crossarm
-  p: '#9a7a50', // pole, lit side
-  P: '#5e4529', // pole, shade
-  w: '#1d222c', // wires
-  s: '#6f6f6f', // its shadow on the ground
-};
-export function paintPowerLine(c: HTMLCanvasElement, css: number): void {
-  const px = Math.max(1, Math.floor((css * Math.min(4, Math.max(1, window.devicePixelRatio || 1))) / 16));
-  c.width = c.height = 16 * px;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#8c8c8c'; // regolith
-  g.fillRect(0, 0, c.width, c.height);
-  POWER_LINE_ART.forEach((row, y) => {
-    for (let x = 0; x < 16; x++) {
-      const ink = POWER_LINE_INK[row[x]];
-      if (!ink) continue;
-      g.fillStyle = ink;
-      g.fillRect(x * px, y * px, px, px);
-    }
-  });
-}
-
 /** How many can work in a module of a kind. */
 const workersText = (n: number, min = 1): string =>
   n === 0 ? '' : n === 1 ? '1 worker' : min > 1 ? `${min} to ${n} workers, ${min} to run` : `1 to ${n} workers`;
@@ -1655,9 +1617,11 @@ export class MoonToolbar {
     // (supply canisters aren't placed: the base fills them with landed supplies its stores can't hold)
     for (const id of ['query', 'bulldozer', 'wire', ...MODULE_IDS.filter((m) => m !== 'canister').map(moduleTool)] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
-      if (id === 'wire') paintPowerLine(icon, 32);
-      else this.icons.paint(icon, id, 32, { maxAspect: 1 });
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
+      // (the Moon's own icons, on regolith: the query tool's is the Earth's)
+      const own = mod ?? id;
+      if (hasMoonToolIcon(own)) paintMoonToolIcon(icon, own);
+      else this.icons.paint(icon, id, 32, { maxAspect: 1 });
       const title = mod
         ? `${MODULES[mod].name}: ${MODULES[mod].blurb}`
         : id === 'wire'
