@@ -240,7 +240,7 @@ water, with room to spare. Against what else a mayor could pack:
 - **Draws nothing:** pressurised gas at the base's temperature needs no cryocooler, and the water is kept from
   freezing by the base's waste heat (not modelled). So tanks never shed, never go dark, and run at night.
 
-They don't change the art by contents (one sprite: a white pressure vessel on saddles, art/prototype/moon/moonbase.py
+They don't change the art by contents (one sprite: a white pressure vessel on a footing, art/prototype/moon/moonbase.py
 `tank`): a module's switches are its owner's, the map draws the kind.
 
 ### Crew

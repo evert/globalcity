@@ -88,7 +88,7 @@
     "w": 2,
     "h": 2,
     "game": "/assets/buildings/moon_tank.png",
-    "idea": "A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point."
+    "idea": "A white pressure vessel standing on a footing, two steel bands round it, a relief valve with a red handwheel on top, a filling pipe with a yellow coupling."
   },
   "moon_fuelcell": {
     "name": "Fuel cell plant",
