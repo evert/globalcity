@@ -211,6 +211,12 @@ re-entry (about 30 seconds at the server's 10x) the capsule floats down under th
 orbit and landers from the Moon alike, for everyone. Its place comes from the flight's own times, so it floats from the
 splashdown on without waiting for the server's next tick.
 
+**Landing on the Moon's map** (`shared/src/lunar.ts` `landersNow`, `client/src/landings.ts`): the last 35% of a
+lander's descent (about 28 s at the server's pace) shows on the Moon's flat map for everyone, on its engine, with dust
+near the ground. The server sends where it will stand as `FlightInfo.land`: the middle of its pad, or, with no pad,
+where it would be put down now (it moves if something is built there). The first lander of a base lands at once, so it
+has no descent to show. `MoonBaseInfo.parked` gives the landers on pads, so other mayors see them stay.
+
 ## Helium 3 and fusion power (Dec 13)
 
 The Moon base's helium 3 mine and the landers that fly its helium 3 home are in docs/moon-survival.md. On the Earth

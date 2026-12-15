@@ -563,6 +563,42 @@ export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null &
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
 export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);
 
+// ---- the last of the way down, on the Moon's map ----
+/** Where a lander stands on the pad at `pad` (top-left tiles, both): in its middle. */
+export const onPad = (pad: { x: number; y: number }): { x: number; y: number } => ({ x: pad.x + 1, y: pad.y + 1 });
+/** The share of a lander's descent from lunar orbit the Moon's map shows, its end: about 28 s of its 79 at the server's
+ *  pace (the rest of it is flown far off to the side, slowing from orbit). */
+export const LANDING_SHOWN = 0.35;
+/** Where lander `f` comes down on the Moon (its top-left tile), from when the map shows it and when it touches down (ms
+ *  epoch, the server's); null for one flying home, or with no place to land yet. */
+export function landerDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'land'>): { x: number; y: number; from: number; at: number } | null {
+  if (f.kind !== 'lander' || f.home || !f.land) return null;
+  const descent = ((f.arriveAt - f.launchAt) * (FLIGHT_H.land - FLIGHT_H.descent)) / FLIGHT_H.land;
+  return { ...f.land, from: f.arriveAt - descent * LANDING_SHOWN, at: f.arriveAt };
+}
+/** A lander to draw on the Moon's map: its spot (top-left tile), its share of the way down the map shows (1: down), and
+ *  how long since its touchdown (ms; below 0: still to come). */
+export interface LanderNow {
+  id: string;
+  x: number;
+  y: number;
+  down: number;
+  age: number;
+}
+/** The landers coming down on the Moon at `now`, and those whose time has come, standing there till the server's next
+ *  tick lands them (they then stand on the map as the base's own). */
+export function landersNow(flights: readonly FlightInfo[], now: number): LanderNow[] {
+  return flights.flatMap((f) => {
+    const d = landerDown(f);
+    return d && now >= d.from ? [{ id: f.id, x: d.x, y: d.y, down: Math.min(1, (now - d.from) / Math.max(1, d.at - d.from)), age: now - d.at }] : [];
+  });
+}
+/** When the next lander comes into view after `now` (ms epoch), or null. */
+export function nextLanding(flights: readonly FlightInfo[], now: number): number | null {
+  const from = flights.map((f) => landerDown(f)?.from ?? -Infinity).filter((t) => t > now);
+  return from.length ? Math.min(...from) : null;
+}
+
 /** A base as everyone sees it (on the Moon's page: its plot and what has landed). */
 export interface MoonBaseInfo {
   id: string;
@@ -587,6 +623,8 @@ export interface MoonBaseInfo {
    *  aside; landers parked */
   modules?: number;
   landers?: number;
+  /** where landers stand on its pads (each one's top-left tile), for the other mayors' maps */
+  parked?: { x: number; y: number }[];
   /** all told: helium 3 its mines dug, and that landers brought home, kg; its research labs' science */
   he3Mined?: number;
   he3Home?: number;
