@@ -1673,7 +1673,7 @@ export class Net {
       if (why) this.toast(client, why, 'error');
     } else if (msg.t === 'moonSwitch' && this.worldId === 'moon') {
       const why = msg.holds !== undefined ? mb.setTank(p, msg.x, msg.y, msg.holds) : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode);
-      if (why) this.toast(client, why, 'info');
+      if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome' && this.worldId === 'moon') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
       this.toast(client, why ?? `🚀 A lander lifted off for the Earth${msg.crew ? ` with ${msg.crew} crew` : ''}.`, why ? 'error' : 'success');

@@ -89,7 +89,11 @@ placed where nothing powered it was refused, and so was taking up cable or a mod
 habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
-crew arrive with no work (crew still on their way can be given work ahead). The hydroponics bay and lab take 1 to 3
+crew arrive with no work (crew still on their way can be given work ahead, as far as the habitats with power have
+room for them: Habitats, below). Never more jobs than workers: with everyone at work, the + in a module's dialog
+stays clickable but says at once "Everyone has a job: take someone off another module first" (an error toast, as the
+server's refusal), and the server refuses it the same way (`cantHire` in lunarlife.ts, for both); taking a
+worker off always works. The dialog has no free-crew line (Dec 14: not needed). The hydroponics bay and lab take 1 to 3
 workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
 fuel cell plant take one. No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
@@ -143,17 +147,25 @@ water". Problems (no workers, under a mine's 3, no power, shut down, off) still 
 
 - **The crew lives in the habitats with power:** those that run, neither shut down for power nor linked to nothing
   that makes power, 10 each (`HABITAT_ROOM`), filled in the order they stand. The rest live in the parked landers.
-- **Crew in a lander can't work.** Of the work given, only as much is done as the habitats house, the least needed
-  stopping first: helium 3 mines, labs, hydroponics, ice mines, the control centre, the fuel cell plants last
-  (`STAFF_ORDER`; the server takes work away in the same order when crew leave). The rover garage's driver stops
-  before them all (Dec 14). Their modules show "No workers".
+- **Crew in a lander aren't workers** (Dec 14, later). The workforce is the crew the habitats with power house, and
+  the crew on their way as far as there's room for them (`MoonBases.workforce`: the habitats' room as the base
+  stands, with those on their way there too). No work can be given beyond it: "No one can work: the crew lives in
+  the lander until a habitat with power houses them", or "The habitats with power house 10, and all of them have a
+  job: ...". When crew move into a lander (a habitat's power taken, the night, a habitat taken up) their work is
+  freed at once (`fitWorkers`, after each stretch of life and each change to the base), the least needed first:
+  the rover garage's driver, helium 3 mines (a whole shift of 3), labs, hydroponics, ice mines, the control centre,
+  the fuel cell plants last (`STAFF_ORDER` backwards), and the mayor is told ("Some of your Moon crew moved into the
+  lander ... 3 jobs were freed"). Saves from before free such work on load. (Before, crew in a lander could hold
+  work and just not do it: their modules said "they live in the lander, and can't work", gone with the per-module
+  `inLander` count.) Between the server's checks, partway through a stretch of steps, `lifeFlows` still lets only
+  the housed crew work.
 - **It's live:** a habitat on the sun alone goes dark at sunset; its crew moves into the lander and stops work until
   sunrise. The forecast says when that will happen (`toLander`), and the corner box, top bar and Base panel say how
   many live in the lander and what to do ("4 crew living in the lander: they can't work. Place a habitat with
   power").
-- **Work can still be given** to crew in a lander, as to crew on their way: they start once a habitat with power has
-  room. (So a fuel cell plant at night can get its worker: the worker starts the plant, and its habitat has power
-  again. Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.)
+- **A fuel cell plant by night can still get its worker** with no one free, when staffing it gives a habitat the
+  power to house them (the server works the room out with the work as it would be; `MoonModuleInfo.hire` tells the
+  dialog). Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.
 - **A habitat the crew lives in can't be taken up** unless they all fit elsewhere: in the other habitats with power,
   or in the parked landers' seats (they move in, and stop work). Refused: "6 crew live here. Make room in another
   habitat, or land a lander for them first". An empty one goes (they fill in order), and so does one with no power,
@@ -506,8 +518,9 @@ Each step:
   fits in neither the habitats still running nor the parked landers' seats, the base has run out of power. A habitat
   on a grid with nothing that makes power isn't shut down for power: it just doesn't work, and doesn't count (as one
   not yet placed).
-- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work: the step is worked
-  out again with only the housed crew at work (the least needed stop first). Less work only frees power, so the
+- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work (the server frees
+  their work, `fitWorkers`; within a stretch of steps the step is worked out again with only the housed crew at
+  work, the least needed stopping first). Less work only frees power, so the
   habitats that ran still do. (The first pass has everyone at work, so a fuel cell plant's worker can bring back its
   habitat's power.)
 - **Spare solar** splits water, keeping two days of the crew's drinking water back. It goes on while either tank has

@@ -166,7 +166,8 @@ describe('the rover', () => {
 
   it('parks at night, unless its garage is switched to run at night', () => {
     const { mb, p, mine, drive, garage } = base(NIGHT_T, () => 0.999);
-    expect(drive()).toBeNull();
+    // (on the sun alone, the habitat houses no one at night: the crew lives in the lander, and gets no work)
+    expect(drive()).toMatch(/^No one can work/);
     expect(garage().state).not.toBe('running');
     mb.tick(NIGHT_T + H);
     expect(mine(NIGHT_T + H).rover!.driven).toBe(0);
@@ -249,13 +250,16 @@ describe('after the ice', () => {
   it('parks at night, and drives again at sunrise', () => {
     const sunset = nextSunChange(lat, lon, DAY_T).at;
     const t0 = sunset - 2 * H;
-    const { mb, mine } = found(t0);
+    const { mb, mine, garage, drive } = found(t0);
     mb.tick(sunset + H);
     const night = mine(sunset + H).rover!;
     expect(night.out).toBe(false);
     expect(night.driven).toBeLessThanOrEqual(2 * H + ROVER_STRETCH_MS);
     expect(night.driven).toBeGreaterThanOrEqual(2 * H - ROVER_STRETCH_MS);
+    // (the habitat on the sun alone: by night its crew lives in the lander, and the driver's work is freed)
+    expect(garage(sunset + H).workers).toBe(0);
     const dawn = nextSunChange(lat, lon, sunset + H).at;
+    expect(drive(dawn)).toBeNull();
     mb.tick(dawn + 2 * H);
     const day = mine(dawn + 2 * H).rover!;
     expect(day.out, 'out again by day').toBe(true);
