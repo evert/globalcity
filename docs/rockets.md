@@ -203,38 +203,30 @@ it fuels the fusion power plant (`helium3.ts`, `sim.ts` `he3Step`).
 **The fusion power plant** (tool `fusion`, a 6×6 custom building, hotkey 8) comes with the Fusion power research:
 until then its button is hidden, even while the world researches it (a space tech: a secret until it's in).
 
-| Plant   | Size | Cost     | Power               | Upkeep a game year | Fuel                                              |
-| ------- | ---- | -------- | ------------------- | -----------------: | ------------------------------------------------- |
-| Nuclear | 4×4  | $50,000  | 1.2 GW              |             $9,000 | none                                              |
-| Fusion  | 6×6  | $400,000 | 3 GW, while fuelled |            $30,000 | 1 kg of helium 3 a real day ($10,400 a game year) |
+| Plant   | Size | Cost     | Power               | Upkeep a game year | Fuel                                       |
+| ------- | ---- | -------- | ------------------- | -----------------: | ------------------------------------------ |
+| Nuclear | 4×4  | $50,000  | 1.2 GW              |             $9,000 | none                                       |
+| Fusion  | 6×6  | $400,000 | 3 GW, while fuelled |            $30,000 | 1 kg of helium 3 a real day, from its base |
 
 - 3 GW is two and a half nuclear plants on a little over twice the ground. Clean, steady, no weather; no meltdowns.
 - **It burns helium 3** from its city's stock, `FUSION_BURN_KG_DAY` = 1 kg a real day per plant, whatever the
   grid draws. That is about right: deuterium and helium 3 give about 70 GWh a kilogram, and 3 GW for a day is
-  72 GWh. Without helium 3 it makes nothing (the toast says so, once); with part of a step's burn, that part.
+  72 GWh. With part of a step's burn, that part; then it stops.
   The burn is in real time, as the mine's output is: the game's clock runs too fast for it.
+- **Only its own city's.** A city's helium 3 comes from its own Moon base, flown home by its landers; no money or
+  helium 3 moves between cities. (A world market for it, where cities short of it bought from cities with more,
+  was taken out on Dec 14.)
+- **Out of helium 3, it stops** until a lander brings more: it makes no power, and the city's zones go without
+  if nothing else carries them. The toast says so, once: "Your fusion plant is out of helium 3, so it makes no
+  power. Fly some home from your Moon base." A frozen city doesn't burn: its plants run on while it has some.
 - One full Moon mine (1.5 kg a day) keeps one and a half plants going.
 - The city's stock holds 200 kg at most (`HE3_CITY_MAX_KG`), about 6 months of one plant.
 
-**The world market.** A city without enough helium 3 for its fusion plants buys it, each step, from cities with
-more than they keep, at a fixed `HE3_PRICE` of $500,000 a kg, as power is traded on a grid: no deals to make.
-
-- A city keeps a week of its own plants' burn (`HE3_KEEP_DAYS`, 7 kg a plant) and sells only what it has beyond
-  that. A city with a Moon mine and no fusion plant sells all of it.
-- Buyers get what they are short of for the step's burn, no more (no stockpiling from others); when there's too
-  little for all, buyers share it in proportion to their need, and sellers sell in proportion to their spare. A
-  buyer must be able to pay.
-- The money is booked with the power trade: sellers' earnings under "power sold", buyers' costs under "power
-  bought" (the budget's lines need no new columns).
-- A frozen city neither buys, sells nor burns; its plants run on as they were, while it has some.
-- The price: a plant's fuel ($500,000 a real day) costs a third of its upkeep. A lander ($3M) flying home a month of
-  one mine's output (45 kg) carries $22.5M of it, which pays for the base.
-- Toasts: "Buying helium 3 for your fusion plants from other cities, $500,000 a kg" and "Selling helium 3 to
-  cities with fusion plants, ..." as a city starts.
-
 **Where it shows.** Only once a city has helium 3 or a fusion plant (`PlayerStats.he3`): the Energy panel lists
-Fusion among the plants and adds a Helium 3 line (stock, how long it lasts, buying or selling a day); the plant's
-query shows its output and the same line. The Energy chart has a Fusion colour.
+Fusion among the plants and adds a Helium 3 line (the stock and how long it lasts); the plant's query shows its
+output and the same line. The Energy chart has a Fusion colour. Out of helium 3, the plant's query shows its 0%
+and "Out of helium 3: fly some home from your Moon base" in red, and so does the Energy panel's Helium 3 line; its
+Fusion row is tagged "no helium 3" instead of "clean".
 
 **The art** is drawn by script, `art/prototype/space/fusion.py`, in the Micropolis colours: the round reactor hall
 (the tokamak inside, its magnet ring seen through the roof lights) on a podium, the long turbine hall to the south,

@@ -17,14 +17,14 @@ const CX = 3,
 const W = 1024,
   H = 512;
 
-/** A base on plot (CX, CY) with two crew, a helium 3 mine and a lab side by side with solar arrays (one grid), the
- *  a habitat for them, the first lander standing beside them and another parked, and supplies for days. */
+/** A base on plot (CX, CY) with four crew, a helium 3 mine (its shift of three) and a lab side by side with solar
+ *  arrays (one grid), a habitat for them, the first lander standing beside them and another parked, and supplies for days. */
 function setup() {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'moonstats-')), 'moonbases.json');
   const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', stats: {}, chunks: ['0,0'] } as unknown as PlayerRecord;
   const x0 = CX * CHUNK + 1,
     y0 = CY * CHUNK + 1;
-  const row: ModuleId[] = ['he3mine', 'lab', 'solar', 'solar', 'solar', 'habitat']; // (the habitat houses the crew: from the lander no one works)
+  const row: ModuleId[] = ['he3mine', 'lab', 'solar', 'solar', 'solar', 'solar', 'habitat']; // (the habitat houses the crew: from the lander no one works)
   const mods: { kind: string; x: number; y: number }[] = [];
   let x = x0;
   for (const id of row) {
@@ -38,18 +38,18 @@ function setup() {
     JSON.stringify([
       {
         id: 'b1',
-        ...{ ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, missions: [], stock: {}, crew: 2 },
+        ...{ ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, missions: [], stock: {}, crew: 4 },
         stocks: { water: 500, oxygen: 500, hydrogen: 0, food: 500, he3: 0 },
         // (on a pad: one leaving the bare ground would take its module off the map, which this one doesn't have)
         landers: [{ pad: '1,1', n: 2 }],
-        switches: { [key(mods[0])]: { on: true, night: true, workers: 1 }, [key(mods[1])]: { on: true, night: true, workers: 1 } },
+        switches: { [key(mods[0])]: { on: true, night: true, workers: 3 }, [key(mods[1])]: { on: true, night: true, workers: 1 } },
         lifeAt: T0,
       },
     ]),
   );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science: techById('he3')!.cost, dirty: false } as unknown as Players;
-  const moonWorld = { buildings: { list: () => mods }, get: () => 0, W, H, CX: 16, CY: 8 } as unknown as World;
+  const moonWorld = { buildings: { list: () => mods, resized: () => [] }, get: () => 0, W, H, CX: 16, CY: 8 } as unknown as World;
   const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
   mb.launches = { hasDone: () => true } as unknown as Launches;
   let science = 0;
@@ -67,7 +67,7 @@ function daylight(): number {
 describe('the Moon stats', () => {
   it('count a base’s modules and parked landers (not the parked lander as a module)', () => {
     const { mb } = setup();
-    expect(mb.list().bases[0]).toMatchObject({ modules: 6, landers: 1, he3Mined: 0, he3Home: 0, science: 0 });
+    expect(mb.list().bases[0]).toMatchObject({ modules: 7, landers: 1, he3Mined: 0, he3Home: 0, science: 0 });
   });
 
   it('add up the helium 3 dug and the labs’ science as the base lives', () => {

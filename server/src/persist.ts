@@ -106,7 +106,7 @@ export class Persist {
       this.formatWritten = true;
     }
     if (this.world.buildings.dirty) {
-      atomicWrite(this.buildingsFile, JSON.stringify(this.world.buildings.list()));
+      atomicWrite(this.buildingsFile, JSON.stringify(this.world.buildings.saveList()));
       this.world.buildings.dirty = false;
     }
     let state = false;

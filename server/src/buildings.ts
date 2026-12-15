@@ -53,6 +53,20 @@ export class Buildings {
     return [...this.byAnchor.values()].map(({ kind, x, y, funding }) => (funding === undefined ? { kind, x, y } : { kind, x, y, funding }));
   }
 
+  /** The list as saved: a building of a kind that was resized (CustomDef.oldSize) keeps its size, so one from an older
+   *  save (none given: the old size) can be told from a new one. */
+  saveList(): (CustomBuilding & { w?: number; h?: number })[] {
+    return [...this.byAnchor.values()].map((b) => {
+      const { w, h, ...rest } = b;
+      return CUSTOM_BUILDINGS[b.kind]?.oldSize ? { ...rest, w, h } : rest;
+    });
+  }
+
+  /** Buildings whose size isn't their kind's now (placed before it was resized), for their world to grow or take up. */
+  resized(): PlacedBuilding[] {
+    return [...this.byAnchor.values()].filter((b) => b.w !== CUSTOM_BUILDINGS[b.kind].w || b.h !== CUSTOM_BUILDINGS[b.kind].h);
+  }
+
   /** Forget every building, without telling anyone (devReset: the world is back as it was at boot). */
   clear(): void {
     this.byAnchor.clear();
@@ -60,13 +74,18 @@ export class Buildings {
     this.dirty = false;
   }
 
-  load(list: CustomBuilding[]): void {
+  /** `list`: as saved (saveList). A building of a resized kind is the size it was saved with, or with none, its
+   *  kind's old size. */
+  load(list: (CustomBuilding & { w?: number; h?: number })[]): void {
     for (const b of list)
       if (CUSTOM_BUILDINGS[b.kind] && Number.isInteger(b.x) && Number.isInteger(b.y)) {
         const def = CUSTOM_BUILDINGS[b.kind];
+        const old = def.oldSize;
+        const size = !old ? def : b.w === old.w && b.h === old.h ? old : b.w === def.w && b.h === def.h ? def : b.w === undefined ? old : def;
         const key = b.y * this.w + b.x;
-        this.byAnchor.set(key, { ...b, w: def.w, h: def.h });
-        for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) this.cover.set((b.y + dy) * this.w + b.x + dx, key);
+        const { kind, x, y, funding } = b;
+        this.byAnchor.set(key, { ...(funding === undefined ? { kind, x, y } : { kind, x, y, funding }), w: size.w, h: size.h });
+        for (let dy = 0; dy < size.h; dy++) for (let dx = 0; dx < size.w; dx++) this.cover.set((b.y + dy) * this.w + b.x + dx, key);
       }
   }
 }

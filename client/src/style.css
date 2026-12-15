@@ -2321,6 +2321,15 @@ a.btn {
   filter: none;
   opacity: 1;
 }
+/* a mine's nine seats, three to a row: the top row is the shift it needs to run */
+.mb-panel .mb-seats.rows {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+}
+.mb-panel .mb-seat.need:not(.on) {
+  border-color: #d9a441;
+  opacity: 0.6;
+}
 #launchPanel .mb-pack {
   display: grid;
   grid-template-columns: 32px 1fr auto auto;
@@ -2662,6 +2671,17 @@ a.btn {
 }
 #modulePanel .mb-line {
   margin: 6px 0;
+}
+/* a rover garage's last finds (rover.ts SurveyFind) */
+#modulePanel .mb-finds {
+  margin: 2px 0 8px;
+  padding: 0 0 0 10px;
+  list-style: none;
+  font-size: 12px;
+  border-left: 2px solid #3a3f4b;
+}
+#modulePanel .mb-finds li {
+  padding: 1px 0;
 }
 #modulePanel .mb-crew {
   margin: 10px 0 6px;
