@@ -73,10 +73,6 @@ const HAB_WATER_KG = 500,
   HAB_O2_KG = 100;
 /** Water kept back from splitting: this many days of the crew's drinking. */
 export const WATER_RESERVE_DAYS = 2;
-/** A plant on auto splits water only while the base's water is at least this share of its stores (lifeCaps without
- *  the supply canisters, which only run down): below it the ice mine catches up (Dec 14). Make hydrogen splits on, down
- *  to the reserve. */
-export const AUTO_SPLIT_WATER_SHARE = 0.5;
 
 export type Resource = 'oxygen' | 'water' | 'food' | 'power';
 export const RESOURCE_NAMES: Record<Resource, string> = { oxygen: 'Oxygen', water: 'Water', food: 'Food', power: 'Power' };
@@ -315,9 +311,8 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
   mods.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
   // and what splitting could take (the water above the reserve, while either tank has room: what the other can't take
-  // is vented). A plant on auto splits only while the water stores are at least half full.
+  // is vented)
   const cap = lifeCaps(mods, false);
-  const autoSplits = stocks.water >= cap.water * AUTO_SPLIT_WATER_SHARE;
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
@@ -333,9 +328,6 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
     const solar = sunUp ? on.filter((i) => mods[i].id === 'solar').length * SOLAR_KW : 0;
     // (the plants at work, each as its mode lets it: burning for power, splitting water, or both)
     const plants = (no: FuelCellMode) => on.filter((i) => mods[i].id === 'fuelcell' && run[i] && mods[i].mode !== no).length;
-    const splitters = on.filter(
-      (i) => mods[i].id === 'fuelcell' && run[i] && (mods[i].mode === 'hydrogen' || (autoSplits && (mods[i].mode ?? 'auto') === 'auto')),
-    ).length;
     const sources = on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell');
     const fcMax = Math.min(plants('hydrogen') * FC_OUT_KW, fcLeft);
     const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i]) : 0), 0);
@@ -357,7 +349,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
       fcLeft -= deficit;
     } else {
       // spare solar: split water, as far as the plants and the shared stores allow
-      const split = Math.min(-deficit, splitters * FC_IN_KW, splitLeft);
+      const split = Math.min(-deficit, plants('power') * FC_IN_KW, splitLeft);
       f.splitKw += split;
       splitLeft -= split;
       f.wasteKw += -deficit - split;

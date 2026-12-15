@@ -624,9 +624,9 @@ export interface MoonBaseInfo {
   /** what its rover found after the ice (rover.ts): samples, rich patches (marked on the map), its last finds */
   survey?: SurveyInfo;
 }
-/** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun while the water stores are at least
- *  half full, makes power when short: day and night), only make hydrogen (it never burns, to fill the tanks), or only
- *  make power (it never splits, to keep the water). */
+/** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
+ *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
+ *  water). */
 export type FuelCellMode = 'auto' | 'hydrogen' | 'power';
 export const FUEL_CELL_MODES: readonly FuelCellMode[] = ['auto', 'hydrogen', 'power'];
 export const isFuelCellMode = (v: unknown): v is FuelCellMode => FUEL_CELL_MODES.includes(v as FuelCellMode);

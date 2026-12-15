@@ -239,13 +239,7 @@ has to make its own soon (hydroponics, the ice mine, the fuel cell plant splitti
 `mode`: `auto`, `hydrogen` or `power`; a save without one is auto):
 
 - **Auto** (the default): as above, splitting with spare sun and making power whenever its grid is short, day or night.
-  It splits only while the base's water stores are **at least half full** (`AUTO_SPLIT_WATER_SHARE`, Dec 14): below
-  half it leaves the water for the ice mine to catch up, and still burns hydrogen when the sun falls short. Half is of
-  the real stores (habitats, fuel cell plants, water tanks: `lifeCaps(modules, false)`), not the supply canisters,
-  which only run down. Its status then says "Auto: idle. Water under half full: saving it", with the water and the
-  level it splits again at under it.
-- **Make hydrogen:** only splits water, never burns: to fill the tanks. It splits even under half, down to the
-  drinking reserve (`WATER_RESERVE_DAYS`). At night (or short of sun) it gives no power.
+- **Make hydrogen:** only splits water, never burns: to fill the tanks. At night (or short of sun) it gives no power.
 - **Make power:** only burns hydrogen and oxygen into power, never splits: to keep the water. Spare sun goes to waste.
 
 Per plant, at full rate: splitting takes 30 kW (`FC_IN_KW`), about 5.5 kg of water an hour, which gives about 0.6 kg
