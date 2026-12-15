@@ -21,6 +21,10 @@ import {
   HE3_MINE_STORE_KG,
   MODULES,
   SHED_ORDER,
+  TANK_KG,
+  FC_KWH_PER_KG_H2,
+  tankVent,
+  type TankHolds,
   type LifeBase,
   type LifeStocks,
   type ModuleId,
@@ -495,5 +499,39 @@ describe('rates', () => {
     const night = lifeRates(b, plus(lifeCaps(b.modules), { water: -500 }), nextSunChange(0, 0, SUNRISE).at + DAY);
     expect(night.hydrogen).toBeCloseTo(-5 / 18, 9); // the habitat's 5 kW
     expect(night.water).toBeCloseTo((5 / 18) * 9 * 0.95 - (4 * 0.5) / 24, 9);
+  });
+});
+
+describe('storage tanks', () => {
+  const tank = (holds?: TankHolds) => ({ ...newLifeModule('tank'), ...(holds ? { holds } : {}) });
+
+  it('add to the stock each one holds: water unless set', () => {
+    const plain = lifeCaps(mods('habitat', 'fuelcell'));
+    const caps = lifeCaps([...mods('habitat', 'fuelcell'), tank(), tank('oxygen'), tank('hydrogen'), tank('hydrogen')]);
+    expect(caps.water - plain.water).toBe(TANK_KG.water);
+    expect(caps.oxygen - plain.oxygen).toBeCloseTo(TANK_KG.oxygen, 9);
+    expect(caps.hydrogen - plain.hydrogen).toBeCloseTo(2 * TANK_KG.hydrogen, 9);
+    expect(caps.food).toBe(plain.food);
+    // (a tank of hydrogen is about 2,000 kWh in the fuel cells)
+    expect(TANK_KG.hydrogen * FC_KWH_PER_KG_H2).toBe(2160);
+    expect(MODULES.tank).toMatchObject({ w: 2, h: 2, tonnes: 2.5, packable: true, unique: false, kw: 0, workers: 0 });
+  });
+
+  it('a tank on its own is a store: no power, no work, and the base runs with it', () => {
+    const b = base(2, 'habitat', 'solar', 'solar');
+    b.modules = [...b.modules, tank('oxygen')];
+    const f = lifeFlows(b, lifeCaps(b.modules), true);
+    expect(f.loadKw).toBe(MODULES.habitat.kw);
+    expect(f.running).toContain(3);
+  });
+
+  it('vents what the other stores can’t hold of what it held', () => {
+    const ms = [...mods('habitat'), tank('water')];
+    const caps = lifeCaps(ms); // 500 kg of water in the habitat, 1,000 in the tank
+    expect(tankVent({ ...NO_STOCKS, water: 1200 }, caps, 'water'), '700 kg over the habitat’s 500').toBe(700);
+    expect(tankVent({ ...NO_STOCKS, water: 400 }, caps, 'water'), 'the habitat holds it all').toBe(0);
+    expect(tankVent({ ...NO_STOCKS, water: 1500 }, caps, 'water'), 'full').toBe(1000);
+    // (cargo over the caps: only the tank's share goes, the rest keeps as ever)
+    expect(tankVent({ ...NO_STOCKS, water: 2500 }, caps, 'water')).toBe(1000);
   });
 });

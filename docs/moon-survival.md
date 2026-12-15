@@ -163,6 +163,41 @@ solar power to split. So the round trip keeps about 37%, and every kilowatt the 
 2.7 kW of extra solar by day. That is the game's main tension: **the night's load decides how big the base must be by
 day.** Modules can be switched off for the night (below), and choosing what stays on is most of the play.
 
+### Storage tanks (Dec 14)
+
+A module for storage only (`MODULES.tank`): 2×2, 2.5 t, packable, as many as fit, no workers and no power. Each tank
+holds one of the base's stocks, picked by its mayor in its dialog (💧 Water, 🫧 Oxygen, 🔋 Hydrogen, each button with
+how full that stock is across the base): `TANK_KG`, 1,000 kg of water, 1,000 kg of oxygen or 120 kg of hydrogen
+(about 2,160 kWh in the fuel cells). It's stored like the plant's mode (`switches[key].holds`, the `moonSwitch`
+message's `holds`; absent: water, so a new tank holds water). `lifeCaps` adds each placed tank to its stock; tanks
+still in the cargo add nothing.
+
+**Switching** moves the tank's room to the new stock at once; nothing is moved with it. What the base's other stores
+can't hold of what it held is vented (`tankVent`: the stock above the caps without this tank, no more than the tank's
+size), and the dialog says so before the click: "Switching vents 400 kg of water: the base's other stores can't hold
+it", or that nothing would go. A toast confirms what went. **Taking one up** vents the same way (the bulldozer's toast
+says so), so a tank can't be lifted and set down again to keep both. Gas in a vessel can't be poured into another
+stock, so this is the honest answer, and simple.
+
+Why these numbers: the vessel is sized for hydrogen, the hard one. 120 kg of hydrogen at 350 bar is about 5 m³, and
+a composite vessel carries about 5% of its weight in hydrogen, so 2.4 t; the same vessel holds a tonne of oxygen or
+water, with room to spare. Against what else a mayor could pack:
+
+- **Night power:** two tanks, hydrogen and oxygen, weigh 5 t, a fuel cell plant's weight, and hold about 2,160 kWh
+  with a tonne of oxygen to burn it (it needs about 960 kg), against the plant's 2,500 kWh and 1,500 kg of water. But
+  they need no worker (a worker is a habitat's room, food and air), and they don't split or burn: only plants do, at
+  30 kW and 15 kW each. Tanks stretch the plants a base has; they don't replace them.
+- **Air:** the habitats hold 100 kg of oxygen each and the plants only a tenth more than their hydrogen burns. One
+  oxygen tank keeps a crew of 10 breathing for about 4 months (0.84 kg a day each), filled by the plants' splitting
+  on sunny days.
+- **Water:** a tank of water is about 3 days of a full ice mine (10 of one miner), a buffer for the plants'
+  splitting, for a quarter of a habitat's weight and twice its water.
+- **Draws nothing:** pressurised gas at the base's temperature needs no cryocooler, and the water is kept from
+  freezing by the base's waste heat (not modelled). So tanks never shed, never go dark, and run at night.
+
+They don't change the art by contents (one sprite: a white pressure vessel on saddles, art/prototype/moon/moonbase.py
+`tank`): a module's switches are its owner's, the map draws the kind.
+
 ### Crew
 
 Real figures (NASA's life support baseline), per person per day: 0.84 kg of oxygen, about 3.5 kg of water of which a
@@ -187,6 +222,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
 | Ice mine        | 3×3       |      7 |     1 |          5 kW | About 100 kg of water a day                                               |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
+| Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick  |
 | Helium 3 mine   | 3×3       |     20 |   1–3 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 50 kg      |
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
 | Rover garage    | 3×2       |      4 |     0 |          1 kW | (as today)                                                                |
@@ -313,7 +349,8 @@ Each step:
 **Crew kit:** each crew member brings 7 days of oxygen, water and food of their own, on top of the cargo.
 
 **Storage:** a habitat holds 500 kg of water, 1,000 kg of food and 100 kg of oxygen; a fuel cell plant 1,500 kg of
-water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth.
+water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth; a storage tank 1,000 kg of water,
+1,000 kg of oxygen or 120 kg of hydrogen, whichever it's set to (below).
 
 **A first base fits on one lander:** habitat, fuel cell plant, ice mine, three solar arrays and a pad come to 29.5 t.
 With a crew of 4 it gets through its first night with about a fifth of its hydrogen left (the test in

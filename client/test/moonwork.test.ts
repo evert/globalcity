@@ -17,7 +17,19 @@ import {
   type ModuleId,
   type MoonModuleInfo,
 } from '@globalcity/shared';
-import { freeCrewLine, fuelCellNow, fuelCellRates, landerLine, moduleStatus, rateMark, workLine } from '../src/moonwork.ts';
+import {
+  freeCrewLine,
+  fuelCellNow,
+  fuelCellRates,
+  landerLine,
+  moduleStatus,
+  rateMark,
+  stockFill,
+  TANK_NAMES,
+  tankStatus,
+  tankSwitchLine,
+  workLine,
+} from '../src/moonwork.ts';
 
 const mod = (o: Partial<MoonModuleInfo>): MoonModuleInfo => ({ id: 'lab', x: 0, y: 0, on: true, night: false, state: 'running', workers: 0, ...o });
 
@@ -178,5 +190,33 @@ describe('a Moon module dialog', () => {
       expect(now(base(plant(), plant('power')), {}, true).text).toBe('Auto: storing 15 kW of spare sunlight as hydrogen');
       expect(now(base(plant(), plant()), {}, true).text).toBe('Auto: the plants are storing 15 kW of spare sunlight as hydrogen');
     });
+  });
+});
+
+describe('a storage tank’s dialog', () => {
+  const life = (stocks: Partial<LifeStocks>, ms: LifeModule[]) => ({
+    stocks: { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: 0, ...stocks },
+    caps: lifeCaps(ms),
+  });
+  // a habitat (500 kg of water, 100 kg of oxygen) and a tank of water
+  const ms = [newLifeModule('habitat'), newLifeModule('tank')];
+
+  it('says what it holds, and how full the base’s stock is', () => {
+    expect(tankStatus('water', life({ water: 1200 }, ms))).toEqual({ icon: '💧', text: 'Holds water: the base has 1,200 of 1,500 kg', level: 'ok' });
+    expect(stockFill('oxygen', life({ oxygen: 25.5 }, ms))).toBe('26 of 100 kg');
+    expect(stockFill('hydrogen', life({}, ms))).toBe('0 of 0 kg');
+    expect(TANK_NAMES.oxygen).toEqual({ icon: '🫧', name: 'Oxygen' });
+  });
+
+  it('says what switching would vent, before it’s switched', () => {
+    expect(tankSwitchLine('water', life({ water: 1200 }, ms))).toEqual({
+      text: 'Switching vents 700 kg of water: the base’s other stores can’t hold it',
+      vents: 700,
+    });
+    expect(tankSwitchLine('water', life({ water: 400 }, ms))).toEqual({
+      text: 'Switching vents nothing: the base’s other stores have room for its 400 kg of water',
+      vents: 0,
+    });
+    expect(tankSwitchLine('water', life({}, ms)).text).toBe('The base has no water: switching vents nothing');
   });
 });

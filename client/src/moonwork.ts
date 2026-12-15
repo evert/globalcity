@@ -15,8 +15,10 @@ import {
   LAB_RESEARCHERS_MAX,
   LAB_SCIENCE_PER_RESEARCHER,
   LIFE_STEP_MS,
+  tankVent,
   WATER_RESERVE_DAYS,
   type FuelCellMode,
+  type TankHolds,
   type LifeStock,
   type ModuleId,
   type MoonLife,
@@ -218,4 +220,30 @@ export function rateMark(k: LifeStock, kgPerHour: number | undefined): { up: boo
   const a = Math.abs(kgPerHour);
   const amount = k === 'hydrogen' ? `${fmtAmount(a * FC_KWH_PER_KG_H2)} kWh` : a < 0.1 ? `${fmtAmount(a * 1000)} g` : `${fmtAmount(a)} kg`;
   return { up: kgPerHour > 0, text: `${kgPerHour > 0 ? '+' : '−'}${amount} an hour` };
+}
+
+// ---- a storage tank ----
+/** What a tank can hold, as its dialog's buttons name it. */
+export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
+  water: { icon: '💧', name: 'Water' },
+  oxygen: { icon: '🫧', name: 'Oxygen' },
+  hydrogen: { icon: '🔋', name: 'Hydrogen' },
+};
+const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
+/** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
+export function stockFill(k: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
+  return `${fmtAmount(life.stocks[k])} of ${kgOf(life.caps[k])}`;
+}
+/** What switching a tank that holds `holds` to something else does to it, said before the mayor switches: what the
+ *  base's other stores can't take is vented (tankVent). `vents`: kg. */
+export function tankSwitchLine(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
+  const vents = tankVent(life.stocks, life.caps, holds);
+  if (vents > 1e-6) return { text: `Switching vents ${kgOf(vents)} of ${holds}: the base’s other stores can’t hold it`, vents };
+  if (life.stocks[holds] <= 1e-6) return { text: `The base has no ${holds}: switching vents nothing`, vents: 0 };
+  return { text: `Switching vents nothing: the base’s other stores have room for its ${kgOf(life.stocks[holds])} of ${holds}`, vents: 0 };
+}
+/** A tank's state, for the top of its dialog and its row in the Base panel: "Holds water: the base has 2,400 of
+ *  3,000 kg". */
+export function tankStatus(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
+  return { icon: TANK_NAMES[holds].icon, text: `Holds ${holds}: the base has ${stockFill(holds, life)}`, level: 'ok' };
 }

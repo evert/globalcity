@@ -3012,3 +3012,28 @@ body.scenic canvas {
 .mb-rate.down {
   color: var(--bad);
 }
+/* a storage tank's contents: three buttons, each with how full the base's stock is */
+#modulePanel .mb-holds .mb-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+#modulePanel .mb-holds .mb-holds-fill {
+  font-size: 0.8em;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+#modulePanel .mb-holds .mb-bar {
+  display: block;
+  height: 4px;
+  margin: 0;
+}
+#modulePanel .mb-holds .mb-fill {
+  display: block;
+}
+@media (max-width: 480px) {
+  #modulePanel .mb-holds .mb-holds-ico {
+    display: block;
+  }
+}
