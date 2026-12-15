@@ -6,41 +6,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { BUDGET_YEARS_SENT, type WorldId } from '@globalcity/shared';
-import { bootWorld, BASE_VERSION, type World } from './world.ts';
-import { Players, seasonMonth } from './players.ts';
+import type { World } from './world.ts';
+import { WorldMap } from './worldmap.ts';
+import { Players } from './players.ts';
 import { Places } from './places.ts';
-import { Persist } from './persist.ts';
+import type { Persist } from './persist.ts';
 import { Sim, type SimOptions, type TickResult } from './sim.ts';
 import { Net } from './net.ts';
-import { MapTiles } from './maptiles.ts';
-import { Elevation } from './elevation.ts';
+import type { MapTiles } from './maptiles.ts';
 import { History } from './history.ts';
 import type { Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
-import { log, warn, timed } from './util.ts';
-
-/** A world's description (base.json): its size, format version, and generatedAt, which identifies it. */
-export interface WorldInfo {
-  w?: unknown;
-  h?: unknown;
-  version?: unknown;
-  generatedAt?: unknown;
-}
-
-/** A world directory's base.json, or {} without one. */
-export function readWorldInfo(dir: string): WorldInfo {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(dir, 'base.json'), 'utf8'));
-  } catch {
-    return {};
-  }
-}
-
-/** Is there a generated world in `dir` (a base.json with its size, and base.bin)? */
-export function hasWorld(dir: string): boolean {
-  const info = readWorldInfo(dir);
-  return typeof info.w === 'number' && typeof info.h === 'number' && fs.existsSync(path.join(dir, 'base.bin'));
-}
+import { log, warn } from './util.ts';
 
 export interface GameOptions {
   id: WorldId;
@@ -67,10 +44,11 @@ export interface GameOptions {
 
 export class Game {
   readonly id: WorldId;
+  readonly map: WorldMap;
   readonly world: World;
   readonly places: Places;
   players: Players;
-  persist: Persist;
+  readonly persist: Persist;
   sim: Sim;
   readonly net: Net;
   readonly mapTiles: MapTiles;
@@ -78,46 +56,29 @@ export class Game {
   /** booted from a save (its state, or any saved chunk): devReset refuses then */
   readonly hadSave: boolean;
   private readonly simOptions: SimOptions;
-  private readonly info: WorldInfo;
 
   constructor(private readonly opts: GameOptions) {
     const { id, worldDir, saveDir } = opts;
     this.id = id;
-    this.info = readWorldInfo(worldDir);
-    const info = this.info;
-    // a base.json without a version is a version 1 world (the `main` branch's): bootWorld converts it; without a
-    // base.json at all, bootWorld makes a fallback world of the configured size
-    const version = typeof info.version === 'number' ? info.version : fs.existsSync(path.join(worldDir, 'base.json')) ? 1 : BASE_VERSION;
-    const size = typeof info.w === 'number' && typeof info.h === 'number' ? { w: info.w, h: info.h } : undefined;
-    this.world = bootWorld(path.join(worldDir, 'base.bin'), version, size);
-    const world = this.world;
-    fs.mkdirSync(saveDir, { recursive: true });
+    this.map = new WorldMap({ id, dir: worldDir, saveDir, unstamped: opts.unstamped, ice: opts.ice });
+    const world = (this.world = this.map.world);
+    this.mapTiles = this.map.mapTiles;
+    this.persist = this.map.persist;
     this.places = new Places();
     this.places.load(path.join(worldDir, 'places.json'));
-    this.players = new Players(world, this.places);
-    this.persist = this.newPersist();
+    this.players = this.persist.players = new Players(world, this.places);
     const hadState = this.persist.loadState();
-    const chunks = timed(`${id}: saved chunks`, () => this.persist.loadChunks());
-    this.hadSave = hadState || chunks > 0;
+    this.hadSave = hadState || this.map.savedChunks > 0;
     const t = this.players.time;
     log(
-      `${id}: ${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'fresh'}; ${chunks} saved chunk(s); clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
+      `${id}: ${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'fresh'}; ${this.map.savedChunks} saved chunk(s); clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
     );
 
-    // seasonal ice (ice.bin): the water freezes and thaws with the real month (or SEASON_MONTH)
-    if (opts.ice) {
-      const f = path.join(worldDir, 'ice.bin');
-      if (world.loadIce(f)) {
-        const n = timed('Seasonal ice', () => world.applyIceMonth(seasonMonth()).size);
-        log(`Seasonal ice: month ${seasonMonth() + 1}, ${n} chunk(s) differ from the generated ice`);
-      } else warn(`${f} not found: the ice stays as generated all year (regenerate the world)`);
-    }
-    this.mapTiles = timed(`${id}: map tiles`, () => new MapTiles(world, this.mapWorldId()));
     this.history = new History(path.join(saveDir, 'history.db'));
     this.simOptions = {
       randomFires: !opts.devHooks,
       hazards: this.loadHazards(),
-      elevation: new Elevation(path.join(worldDir, 'elevation.bin'), world.W, world.H),
+      elevation: this.map.elevation,
       weather: opts.weather,
       history: this.history,
     };
@@ -141,12 +102,6 @@ export class Game {
     });
   }
 
-  /** Names the landscape for the map images: the world, the generated landscape, and the month of its ice. */
-  private mapWorldId(): string {
-    const gen = this.info.generatedAt !== undefined ? String(this.info.generatedAt) : 'fallback';
-    return (this.id === 'earth' ? '' : `${this.id}|`) + gen + (this.world.iceMonths ? `|ice${this.world.iceMonth + 1}` : '');
-  }
-
   /** Which disasters can strike where (a byte per chunk, from the world generator), or undefined without. */
   private loadHazards(): Uint8Array | undefined {
     const f = path.join(this.opts.worldDir, 'hazards.bin');
@@ -160,10 +115,6 @@ export class Game {
     return h;
   }
 
-  private newPersist(): Persist {
-    return new Persist(this.world, this.players, this.opts.saveDir, this.opts.unstamped);
-  }
-
   private newSim(): Sim {
     const sim = new Sim(this.world, this.players, this.simOptions);
     this.simOptions.shippingWater = sim.shipping.water;
@@ -175,7 +126,7 @@ export class Game {
     try {
       const result: TickResult = this.sim.tick();
       this.net.afterTick(result);
-      if (this.world.iceMonths && seasonMonth() !== this.world.iceMonth) this.newIceMonth();
+      this.newIceMonth();
     } catch (e) {
       warn(`${this.id}: tick #${this.sim.tickCount} failed:`, e);
     }
@@ -184,11 +135,11 @@ export class Game {
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
   private newIceMonth(): void {
     const t = performance.now();
-    const chunks = this.world.applyIceMonth(seasonMonth());
-    this.mapTiles.rebuildAll(this.mapWorldId());
+    const chunks = this.map.newIceMonth();
+    if (!chunks) return;
     this.sim.shipping.refreshWater();
     this.net.resendChunks(chunks);
-    log(`Seasonal ice: month ${seasonMonth() + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
+    log(`Seasonal ice: month ${this.world.iceMonth + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
   }
 
   /** Start saving every few seconds. */
@@ -198,9 +149,7 @@ export class Game {
 
   /** The final save (shutdown). */
   flush(): void {
-    this.persist.stop();
-    const r = this.persist.flush();
-    log(`Saved the ${this.id}: ${r.chunks} chunk(s)${r.state ? ' and state.json' : ''}`);
+    this.map.flush();
   }
 
   /**
@@ -209,12 +158,9 @@ export class Game {
    * over) and a new sim (no fires, disasters, rail networks, ports or airports), and every socket on it closed.
    */
   reset(): number {
-    this.persist.stop();
-    const chunks = this.world.resetToBoot();
-    this.persist.wipe();
+    const chunks = this.map.reset();
     this.history.clear();
-    this.players = new Players(this.world, this.places);
-    this.persist = this.newPersist();
+    this.players = this.persist.players = new Players(this.world, this.places);
     this.sim = this.newSim();
     this.net.resetGame(this.players, this.sim);
     this.persist.start();
@@ -227,7 +173,6 @@ export class Game {
 
   /** For the boot log. */
   describe(root: string): string {
-    const dir = this.opts.worldDir.startsWith(root + path.sep) ? path.relative(root, this.opts.worldDir) : this.opts.worldDir;
-    return `${this.world.W} x ${this.world.H} tiles, ${this.world.CX} x ${this.world.CY} chunks (${dir}), ${this.players.players.size} mayor(s)`;
+    return `${this.map.describe(root)}, ${this.players.players.size} mayor(s)`;
   }
 }

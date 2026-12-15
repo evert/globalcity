@@ -42,7 +42,7 @@ function open(dir: string): { world: World; players: Players; persist: Persist }
   const players = new Players(world, new Places());
   const persist = new Persist(world, players, dir, SIZE);
   persist.loadState();
-  persist.loadChunks();
+  persist.loadMap();
   return { world, players, persist };
 }
 
