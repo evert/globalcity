@@ -210,7 +210,7 @@ export class LaunchPanel {
               class: 'mb-sub muted',
               text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff. ${this.landerScience()}`,
             }),
-            this.site(),
+            ...this.site(),
             ...this.cargo(),
           ]),
     );
@@ -424,23 +424,28 @@ export class LaunchPanel {
     );
   }
 
-  /** Where the lander goes. */
-  private site(): HTMLElement {
+  /** Where the lander goes (with no pad and no lander at the base: beside it, bare), and, packing the first, that the
+   *  ones after it each need a free pad (none at all: the launch is refused, moonbases.ts noPad). */
+  private site(): HTMLElement[] {
     const b = this.state.myMoonBase;
-    if (b && b.cx !== null && !(b.life?.padsFree ?? 0))
-      return el('p', {
-        class: 'mb-why',
-        text: `⚠ No free landing pad at your base. This lander will land beside it, and ${Math.round(BARE_CRASH_ODDS * 4)} in 4 of those landings crash.`,
-      });
+    if (b && b.cx !== null && !b.life?.pads && !b.life?.landers && !b.inFlight.length)
+      return [
+        el('p', {
+          class: 'mb-why',
+          text: `⚠ No landing pad at your base. This lander will land beside it, and ${Math.round(BARE_CRASH_ODDS * 4)} in 4 of those landings crash.`,
+        }),
+      ];
     if (b && b.cx !== null)
-      return el('p', {
-        class: 'mb-site muted',
-        text: `Lands on a free pad at your base (plot ${b.cx},${b.cy}): ${b.life?.padsFree ?? 0} free · ${b.crew} crew there`,
-      });
-    return el('p', {
-      class: 'mb-site muted',
-      text: 'Your first lander orbits the Moon until you pick a plot on the Moon’s page.',
-    });
+      return [
+        el('p', {
+          class: 'mb-site muted',
+          text: `Lands on a free pad at your base (plot ${b.cx},${b.cy}): ${b.life?.padsFree ?? 0} free · ${b.crew} crew there`,
+        }),
+      ];
+    return [
+      el('p', { class: 'mb-site muted', text: 'Your first lander orbits the Moon until you pick a plot on the Moon’s page.' }),
+      ...(b || this.pack.pad ? [] : [el('p', { class: 'mb-site muted', text: 'Each lander after it needs a free landing pad: pack one.' })]),
+    ];
   }
 
   private hasControl(): boolean {
@@ -961,7 +966,11 @@ export class MoonHud {
       `${life.padsFree}/${life.pads}`,
       life.padsFree
         ? `${life.padsFree} free landing pad${life.padsFree === 1 ? '' : 's'} of ${life.pads}`
-        : `No free landing pad. The next lander will land beside the base, and 1 in ${Math.round(1 / BARE_CRASH_ODDS)} of those crash`,
+        : life.pads
+          ? 'No free landing pad: no lander can fly here till one is free. Place another pad, or fly a lander home'
+          : life.landers || b.inFlight.length
+            ? 'No landing pad: no other lander can fly here till you place one'
+            : `No landing pad. The next lander will land beside the base, and 1 in ${Math.round(1 / BARE_CRASH_ODDS)} of those crash`,
       life.padsFree ? '' : 'warn',
     );
     const left = fmtDuration(life.sunChange.at - now);

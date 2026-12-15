@@ -94,6 +94,11 @@ function setup(stock: Manifest, t: number, rand: () => number = Math.random, ext
   const drive = (now = t) => mb.setSwitch(p, garage(now).x, garage(now).y, undefined, undefined, 1, undefined, now);
   return { mb, p, file, build, mine, garage, drive, toasts, big, players, changes: () => changed, science: () => science };
 }
+/** A free landing pad on the plot (40..43 x 40..43): a lander needs one to fly to the base. */
+function padUp(s: Pick<ReturnType<typeof setup>, 'mb' | 'p' | 'build'>): void {
+  expect(s.mb.devCargo(s.p, { pad: 1 })).toBe(true);
+  expect(s.build('pad', T(41, 41)).ok, 'the pad').toBe(true);
+}
 /** A habitat, two solar arrays and the garage, all touching (habitat 9..11 x 9..11, solar 12..15 x 9..10, garage
  *  16..18 x 9..10). */
 function base(t: number, rand?: () => number) {
@@ -116,7 +121,9 @@ describe('the ice mine waits for ice', () => {
   });
 
   it('can’t be packed, nor placed, until the base has found ice', () => {
-    const { mb, p, mine, build } = setup({ habitat: 1 }, DAY_T);
+    const s = setup({ habitat: 1 }, DAY_T);
+    const { mb, p, mine, build } = s;
+    padUp(s);
     expect(mine().ice).toBeUndefined();
     expect(mb.launch(p, { icemine: 1 }, 0, DAY_T)).toBe(ICE_LOCK);
     expect(mb.launch(p, { solar: 1 }, 0, DAY_T), 'the rest flies').toBeNull();
@@ -132,6 +139,7 @@ describe('the ice mine waits for ice', () => {
     const flying = setup({}, DAY_T, Math.random, { missions: [{ manifest: { icemine: 1 }, crew: 0, launchAt: DAY_T, landAt: DAY_T + H, n: 2 }] });
     expect(flying.mine().ice, 'on its way').toEqual({ at: 0 });
     const { p, mb } = flying;
+    padUp(flying);
     expect(mb.launch(p, { icemine: 1 }, 0, DAY_T), 'more can be packed').toBeNull();
     expect(setup({ habitat: 1 }, DAY_T).mine().ice, 'none').toBeUndefined();
   });
@@ -177,7 +185,7 @@ describe('the rover', () => {
   });
 
   it('a forced find: ice on its way, the ice mine unlocked, the news, and the rover drives on', () => {
-    const { mb, p, mine, drive, toasts, changes } = base(DAY_T, () => 0);
+    const { mb, p, mine, drive, toasts, changes, build } = base(DAY_T, () => 0);
     drive();
     const seen = changes();
     mb.tick(DAY_T + ROVER_STRETCH_MS);
@@ -195,6 +203,7 @@ describe('the rover', () => {
     expect(toasts.join('\n')).toMatch(/Your rover found ice! The ice mine is unlocked/);
     expect(changes(), 'everyone sees the find').toBeGreaterThan(seen);
     expect(mb.list().bases[0].ice).toEqual(b.ice);
+    padUp({ mb, p, build: (id, at) => build(id, at, DAY_T + ROVER_STRETCH_MS) });
     expect(mb.launch(p, { icemine: 1 }, 0, DAY_T + ROVER_STRETCH_MS), 'it can be packed now').toBeNull();
     // and it drives on, surveying; the find stays where it was
     mb.tick(DAY_T + 5 * H);
