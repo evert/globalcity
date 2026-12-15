@@ -163,7 +163,8 @@ one before as always. The probe and crewed orbit need only the spaceport (Space 
 milestone that unlocks nothing for now. A spaceport built before (when Mars brought it) stays: a building standing
 without its unlock is grandfathered (sim.ts puts its tool in the city's unlocked list), and build.ts and the toolbar
 accept that as the unlock, so it can be rebuilt too. The Milestones panel and the discovery's toast leave the
-spaceport out until the world has researched Space missions.
+spaceport out until the world has researched Space missions. It is fire-proof, like the nuclear and fusion plants
+(Dec 15, `Sim.ignite`): a fire never catches on it.
 
 **The weather on the globe.** The 🌦 Weather button shows the real weather (the hour's clouds, NOAA's forecast) on
 the zoomed-out flat map for everyone. On the globe, the clouds are the weather satellite's: only its city's mayor sees
