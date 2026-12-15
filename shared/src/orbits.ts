@@ -10,7 +10,7 @@
 // are the server's (ms epoch), each step of the flight already at the server's pace; the orbits themselves go round
 // at their real periods.
 import { EARTH_KM } from './lunar.ts';
-import { MISSIONS, type FlightInfo, type MissionKind } from './missions.ts';
+import { flightMsAt, MISSIONS, type FlightInfo, type MissionKind } from './missions.ts';
 
 export type Vec3 = readonly number[];
 
@@ -27,7 +27,7 @@ export const CLIMB_RAD = 0.35;
 export const PARK_ALT_KM = 300;
 /** The climb's share of the Mars probe's flight: ten minutes at the real pace, as the other climbs (the rest, the
  *  cruise to Mars: marsflight.ts). */
-export const MARS_CLIMB = (10 * 60_000) / MISSIONS.mars.flightMs;
+export const marsClimb = (launchAt: number): number => (10 * 60_000) / flightMsAt('mars', launchAt);
 /** The climb's share of the communications satellite's way up (the rest: the transfer, half an ellipse). */
 const COMMS_CLIMB = 10 / (10 + 5.3 * 60);
 /** How far round the Earth the way down goes, the burn out of orbit to the splashdown (radians, ~5,500 km). */
@@ -249,7 +249,7 @@ export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | '
   if (t < f.arriveAt) {
     const k = clamp01((t - f.launchAt) / Math.max(1, f.arriveAt - f.launchAt));
     // (the Mars probe: only its climb is round the Earth, its parking orbit reached at the end of it)
-    if (f.kind === 'mars') return climb(Math.min(1, k / MARS_CLIMB), plan.r - EARTH_KM, plan.inc);
+    if (f.kind === 'mars') return climb(Math.min(1, k / marsClimb(f.launchAt)), plan.r - EARTH_KM, plan.inc);
     if (f.kind !== 'comms') return climb(k, plan.r - EARTH_KM, plan.inc);
     if (k < COMMS_CLIMB) return climb(k / COMMS_CLIMB, PARK_ALT_KM, plan.inc);
     // the transfer: its plane levels out to the equator on the way up; the burns at each end

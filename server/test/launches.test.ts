@@ -15,6 +15,7 @@ import {
   FAIL_MIN,
   FLOAT_MS,
   MISSIONS,
+  flightMsAt,
   TECHS,
   failChance,
   flightStage,
@@ -278,7 +279,7 @@ describe('launches', () => {
     expect(p.funds).toBe(funds - MISSIONS.mars.price);
     expect(MISSIONS.mars.price, 'dearer than crewed orbit').toBeGreaterThan(MISSIONS.crewed.price);
     const f = l.list().find((x) => x.kind === 'mars')!;
-    expect(f.arriveAt - f.launchAt).toBe(pace(MISSIONS.mars.flightMs));
+    expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('mars', T0 + DAY)));
     expect(f.leaveAt, 'one way').toBeNull();
     expect(l.cantLaunch(p, 'crewed'), 'another flight under way: no matter').toBeNull();
     const before = science.length;

@@ -12,6 +12,7 @@
 // at Mars and works there, out of the hazards' reach, and discovers Mars for its city when it gets there.
 import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById } from './science.ts';
+import { AU_KM, heliocentric } from './sky.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
@@ -36,7 +37,7 @@ export interface MissionDef {
   /** what a launch costs ($) */
   price: number;
   legs: readonly LegId[];
-  /** launch to arrival (orbit, or the Moon's surface), at the real pace (ms) */
+  /** launch to arrival (orbit, or the Moon's surface), at the real pace (ms); to Mars, from MARS_REF_KM away: flightMsAt */
   flightMs: number;
   /** how long it stays there before it's over (re-entry, or the flight home), at the real pace (ms); null: it stays */
   stayMs: number | null;
@@ -139,7 +140,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     price: 2_000_000,
     legs: ['climb'],
     // A real transfer to Mars takes about 7 months (Mariner 4: 228 days). A month here: at the server's pace (10x)
-    // that's 3 real days, a long voyage that a player still sees through.
+    // that's 3 real days, a long voyage that a player still sees through. From MARS_REF_KM away: flightMsAt has
+    // today's.
     flightMs: 30 * DAY,
     stayMs: null,
     homeMs: 0,
@@ -196,6 +198,17 @@ export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
  *  (A Moon landing mission came before the landers and added it, till Dec 14.) */
 export const FIRST_LANDING_SCIENCE = 300_000; // (Dec 15; was 360,000 plus the lander's own 360,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
+
+/** How far Mars is when its probe takes MISSIONS.mars.flightMs (km): as on Dec 15 2026. */
+export const MARS_REF_KM = 157_000_000;
+/** How far Mars is from the Earth at `ms` (km): 55 to 400 million. */
+export function marsKm(ms: number): number {
+  const e = heliocentric('earth', ms),
+    m = heliocentric('mars', ms);
+  return Math.hypot(m[0] - e[0], m[1] - e[1], m[2] - e[2]) * AU_KM;
+}
+/** Mission k's way there launched at `ms`, at the real pace (ms): to Mars longer the further it is. */
+export const flightMsAt = (k: MissionKind, ms: number): number => (k === 'mars' ? (MISSIONS.mars.flightMs * marsKm(ms)) / MARS_REF_KM : MISSIONS[k].flightMs);
 
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
 export function missionWaitsFor(k: MissionKind, pool: number): string | null {

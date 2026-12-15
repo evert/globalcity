@@ -15,6 +15,7 @@ import {
   MISSIONS,
   STORM_EVERY_DAYS,
   failChance,
+  flightMsAt,
   LAUNCH_KINDS,
   isLaunchKind,
   isMissionKind,
@@ -191,7 +192,7 @@ export class Launches {
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
     // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
-    const arriveAt = now + Math.max(pace(m.flightMs), config.liftoffMs);
+    const arriveAt = now + Math.max(pace(flightMsAt(kind, now)), config.liftoffMs);
     const leaveAt = m.stayMs === null ? null : arriveAt + pace(m.stayMs);
     const f: FlightRec = {
       id: crypto.randomUUID(),
