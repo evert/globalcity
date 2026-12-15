@@ -19,7 +19,7 @@ import {
   NO_STOCKS,
   HE3_KG_DAY,
   ICE_KG_DAY,
-  HE3_MINE_STORE_KG,
+  HE3_STORE_KG,
   RICH_BONUS,
   touches,
   MODULES,
@@ -394,16 +394,17 @@ describe('the helium 3 mine', () => {
     b.modules[1].workers = 4;
     expect(MODULES.he3mine.tech).toBe('he3');
     expect(lifeFlows(b, NO_STOCKS, true).loadKw, '8 kW a worker').toBe(5 + 32);
-    expect(lifeCaps(b.modules).he3).toBe(HE3_MINE_STORE_KG);
-    // (its tanks: a lunar month of a full shift's digging)
-    expect(HE3_MINE_STORE_KG / (MODULES.he3mine.workers * HE3_KG_DAY)).toBeCloseTo(33.3, 1);
+    expect(lifeCaps(b.modules).he3).toBe(HE3_STORE_KG);
+    expect(lifeCaps([...b.modules, b.modules[1]]).he3, 'the base’s, however many mines').toBe(HE3_STORE_KG);
+    // (its tanks: under a week of a full shift's digging)
+    expect(HE3_STORE_KG / (MODULES.he3mine.workers * HE3_KG_DAY)).toBeCloseTo(5.6, 1);
     const start = plus(crewKit(4), { food: 200, water: 200 });
     const day = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
     expect(day.ranOut).toBeNull();
     expect(day.stocks.he3).toBeCloseTo(4 * HE3_KG_DAY, 6);
     // a long while: never more than the tanks hold (nothing at the base uses it)
-    const full = advanceLife(b, { ...start, he3: HE3_MINE_STORE_KG - 0.1 }, SUNRISE, SUNRISE + DAY);
-    expect(full.stocks.he3).toBe(HE3_MINE_STORE_KG);
+    const full = advanceLife(b, { ...start, he3: HE3_STORE_KG - 0.1 }, SUNRISE, SUNRISE + DAY);
+    expect(full.stocks.he3).toBe(HE3_STORE_KG);
   });
 
   it('on a helium 3-rich patch (rover.ts) digs RICH_BONUS more', () => {

@@ -45,9 +45,10 @@ export const ICE_KG_DAY = 100;
 export const HYDRO_FEEDS = 4;
 /** A helium 3 mine, kg of helium 3 a day for each worker there (fusion.ts: a fusion plant burns FUSION_BURN_KG_DAY)... */
 export const HE3_KG_DAY = 0.5;
-/** ... and what each mine's tanks hold, kg: the base's helium 3 waits there for a lander home (moonbases.ts). A full
- *  shift of 9 fills them in about 33 days, a lunar month, as 3 did 50 kg when the mine took no more. */
-export const HE3_MINE_STORE_KG = 150;
+/** ... and what a base can hold of it, kg, however many mines it has: its helium 3 waits there for a lander home
+ *  (moonbases.ts). Small on purpose (Dec 14): a full shift of 9 fills it in under a week of sun, so the landers home
+ *  have to keep coming. */
+export const HE3_STORE_KG = 25;
 /** A mine on a rich patch its base's rover found (rover.ts Deposit: an ice mine on an ice-rich one, a helium 3 mine on
  *  a helium 3-rich one) digs this much more. */
 export const RICH_BONUS = 0.5;
@@ -181,7 +182,7 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true): Life
     oxygen: hab * HAB_O2_KG + h2 * 8 * 1.1,
     hydrogen: h2,
     food: hab * HAB_FOOD_KG,
-    he3: n('he3mine') * HE3_MINE_STORE_KG,
+    he3: n('he3mine') > 0 ? HE3_STORE_KG : 0,
   };
   for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] += TANK_KG[m.holds ?? 'water'];
   if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
