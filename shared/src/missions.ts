@@ -114,7 +114,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: 'Your city is better connected: 10% more tax income',
     needs: 'probe',
     tech: 'commsat',
-    science: 240_000,
+    science: 0, // (Dec 15: its 10% more tax is its reward; was 240,000)
     price: 640_000,
     legs: ['climb', 'gto', 'geo'],
     // the climb, then half the transfer orbit (10.6 h round) to its top

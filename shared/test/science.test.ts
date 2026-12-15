@@ -70,13 +70,15 @@ describe('research costs', () => {
   });
 
   it('missions add science, more up the chain; since Dec 14 (20×) far cheaper than a university, on purpose', () => {
-    const chain = ['probe', 'weather', 'comms', 'crewed'] as const;
+    const chain = ['probe', 'weather', 'crewed'] as const;
     const sci = chain.map((k) => MISSIONS[k].science);
     expect(sci).toEqual([...sci].sort((a, b) => a - b));
-    // a city's first Moon landing adds FIRST_LANDING_SCIENCE, and the landers themselves none (Dec 15)
+    // a city's first Moon landing adds FIRST_LANDING_SCIENCE, and the landers themselves none; the communications
+    // satellite none either: its tax bonus is its reward (Dec 15)
     expect(MISSIONS.lander.science).toBe(0);
+    expect(MISSIONS.comms.science).toBe(0);
     expect(FIRST_LANDING_SCIENCE).toBe(300_000);
-    expect(chain.reduce((n, k) => n + MISSIONS[k].science, FIRST_LANDING_SCIENCE)).toBe(1_140_000);
+    expect(chain.reduce((n, k) => n + MISSIONS[k].science, FIRST_LANDING_SCIENCE)).toBe(900_000);
     // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
     const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
     // (a spaceport is the city's way to push the world's research: its crewed orbits, the mission that repeats for
