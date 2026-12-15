@@ -18,13 +18,13 @@ const W = 1024,
   H = 512;
 
 /** A base on plot (CX, CY) with two crew, a helium 3 mine and a lab side by side with solar arrays (one grid), the
- *  first lander standing beside them and another parked, and supplies for days. */
+ *  a habitat for them, the first lander standing beside them and another parked, and supplies for days. */
 function setup() {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'moonstats-')), 'moonbases.json');
   const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', stats: {}, chunks: ['0,0'] } as unknown as PlayerRecord;
   const x0 = CX * CHUNK + 1,
     y0 = CY * CHUNK + 1;
-  const row: ModuleId[] = ['he3mine', 'lab', 'solar', 'solar', 'solar'];
+  const row: ModuleId[] = ['he3mine', 'lab', 'solar', 'solar', 'solar', 'habitat']; // (the habitat houses the crew: from the lander no one works)
   const mods: { kind: string; x: number; y: number }[] = [];
   let x = x0;
   for (const id of row) {
@@ -67,7 +67,7 @@ function daylight(): number {
 describe('the Moon stats', () => {
   it('count a base’s modules and parked landers (not the parked lander as a module)', () => {
     const { mb } = setup();
-    expect(mb.list().bases[0]).toMatchObject({ modules: 5, landers: 1, he3Mined: 0, he3Home: 0, science: 0 });
+    expect(mb.list().bases[0]).toMatchObject({ modules: 6, landers: 1, he3Mined: 0, he3Home: 0, science: 0 });
   });
 
   it('add up the helium 3 dug and the labs’ science as the base lives', () => {

@@ -151,19 +151,22 @@ const kw = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)} kW`
  *  is idle are lifeFlows' own: no spare sunlight, no water above the drinking reserve, full tanks, nothing short,
  *  empty tanks; when none of them fits (say the spare sunlight is on another grid), it just says idle. */
 export function fuelCellNow(
-  m: Pick<MoonModuleInfo, 'state' | 'mode'>,
+  m: Pick<MoonModuleInfo, 'state' | 'mode' | 'workers'>,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'modules'>,
 ): { text: string; on: boolean } {
   const mode = m.mode ?? 'auto',
     name = FC_MODE_NAMES[mode];
   const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
   if (life.crew <= 0) return idle('Nobody is at the base');
-  if (m.state === 'unstaffed') return idle('It has no workers');
-  if (m.state !== 'running') return idle();
   const { power: p, stocks: st, caps } = life;
   const tiny = 1e-6;
   const splits = mode !== 'power',
     burns = mode !== 'hydrogen';
+  // (empty tanks at night leave the habitats without power, so the crew sits in the lander and the plant has no one:
+  // the tanks are the reason to say)
+  // (its worker lives in the lander, the habitats without power: why that is is the reason to give, as if at work)
+  if (m.state === 'unstaffed' && !m.workers) return idle('It has no workers');
+  if (m.state !== 'running' && m.state !== 'unstaffed') return idle();
   // (the plants at work that can do it: with more than one, the base's figure is theirs together)
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
   const who = (no: FuelCellMode): string => (plants(no) > 1 ? 'the plants are ' : '');
