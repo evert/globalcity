@@ -804,7 +804,7 @@ export class MoonBases {
     const b = this.baseOf(p.id);
     const needs = MISSIONS.lander.needs;
     if (this.launches && needs && !this.launches.hasDone(p.id, needs)) return `First fly the ${missionLower(needs)}`;
-    // the Moon base research, base or not (bases from before it go with the Moon reset)
+    // research a lander waits for (none now: the Moon base research went Dec 15)
     const tech = missionWaitsFor('lander', this.earth.players.science);
     if (tech) return needsResearch(tech);
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';

@@ -30,8 +30,8 @@ Decided Dec 10 2026, and changed Dec 13:
    and both satellites.
 4. **Two satellites**, as planned on Dec 10: weather and communications. They don't wear out, but space hazards can
    destroy them. A city has at most one of each. The lunar orbiter is dropped.
-5. **Crewed orbit opens the base.** After its splashdown the city can launch Moon base landers, once the world has
-   the Moon base research. No grandfathering (Dec 13): a city with a base from before the missions needs both too,
+5. **Crewed orbit opens the base.** After its splashdown the city can launch Moon base landers (until Dec 15 only
+   once the world had the Moon base research too; that research is gone). No grandfathering (Dec 13): a city with a base from before the missions needs both too,
    and those bases go with the Moon reset. (Until Dec 14 a Moon landing mission came in between: two astronauts
    landed, walked for a day and flew home. It left nothing on the Moon to look at, so it is gone, and the first
    lander is the city's first Moon landing.)
@@ -47,13 +47,13 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Weather satellite        | probe, Weather satellites research        | $500,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
 | Communications satellite | probe, Communications satellites research | $800,000 | 240,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
 | Crewed orbit             | probe                                     |    $1.0M | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
-| Moon base lander         | crewed orbit, Moon base research          |    $3.0M | 360,000 | as moon-survival.md                      | The base's cargo and crew; the city's first adds 360,000 more                            |
+| Moon base lander         | crewed orbit                              |    $3.0M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
 | Mars probe               | probe, Space probes research              |    $2.5M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
 
 **Rules**
 
 - Every mission needs a powered spaceport and the Space missions research, as the landers do; the satellites and the
-  landers each need their own research too.
+  satellites each need their own research too (the landers' went Dec 15).
 - Missions fly at the same time, one of each kind: a mission that depends on another waits until that one is done.
   (A flight counts as under way on its way up, or with crew aboard.)
 
@@ -79,7 +79,7 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
   (not one that crashes). A failed launch adds nothing.
 - Once a city: a satellite that replaces one lost to a hazard adds nothing. The landers and crewed orbit repeat: crewed
   orbit can be flown again (Dec 14), one at a time, its 300,000 science every splashdown.
-- `MissionDef.science`, growing up the chain: 120,000, 180,000, 240,000, 300,000, 360,000 for each lander and
+- `MissionDef.science`, growing up the chain: 120,000, 180,000, 240,000, 300,000, none for the landers (Dec 15) and
   400,000 for the Mars probe. The toast of a mission that made it says how much ("+120,000 science for the world's
   research"), and so does the
   mission's facts line in the panel.
@@ -87,6 +87,9 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
   more, 36,000 in all: the Moon landing mission's science, which it took over when that mission went. The one-go
   part of the chain stays at 60,000, so the research isn't left short. `Launches.landed` keeps it once a city (the
   city's done missions get `lander`).
+- **Dec 15:** the first landing adds `FIRST_LANDING_SCIENCE` = 300,000 and nothing else (the lander's own 360,000
+  and the 360,000 bonus went: a few landings unlocked everything). The Moon base research went too: landers need only
+  the crewed orbit.
 - **Only the first lander (Dec 14, later).** The landers after a city's first add no science: it's the crewed orbit
   that repeats for science. The panel says the first landing's science and nothing once it has landed.
 
