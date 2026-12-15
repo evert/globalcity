@@ -2,7 +2,8 @@
 // bare ground, on the engine alone (no parachutes: there's no air). The lander is the parked one's own sprite
 // (moon_lander.png), so it ends just as it then stands there. In the oblique view it comes down from up-right, as
 // the rocket on the Earth climbs, its shadow closing in under it along the ground; low down its flame blows dust out
-// over the ground, in straight streaks and not in clouds, as it flies with no air.
+// over the ground, in straight streaks and not in clouds, as it flies with no air. One leaving for home lifts off the
+// same way, backwards.
 import { landersNow, nextLanding, type FlightInfo, type LanderNow } from '@globalcity/shared';
 
 /** The landers on their way to the Moon, and the server's clock. */
@@ -13,9 +14,9 @@ export class LandingLayer {
     this.flights = flights;
     this.offset = serverOffset;
   }
-  /** Those coming down now, or just down. */
-  now(): LanderNow[] {
-    return this.flights.length ? landersNow(this.flights, Date.now() + this.offset) : [];
+  /** Those coming down at `at` (ms, this page's clock), just down, or lifting off. */
+  now(at = Date.now()): LanderNow[] {
+    return this.flights.length ? landersNow(this.flights, at + this.offset) : [];
   }
   /** ms till the next one comes into view, or null. */
   nextIn(): number | null {
@@ -75,7 +76,7 @@ export function drawLanding(g: CanvasRenderingContext2D, img: HTMLImageElement, 
     g.fillRect(Math.round(x + ax * s), Math.round(y + ay * s), size, size);
   };
   if (lit) {
-    if (up <= 0) return;
+    if (up <= 0 && !l.up) return;
     // the flame, out of the bell the way it points (down-left), never past the ground under it
     const n = Math.min(up + 1, 7 + (Math.floor(t / 70) % 3));
     for (let i = 0; i < n; i++) {
@@ -99,7 +100,7 @@ export function drawLanding(g: CanvasRenderingContext2D, img: HTMLImageElement, 
   g.drawImage(shadow, x + Math.round(up * 0.6) * s, y, w, h);
   g.globalAlpha = 1;
   // the dust: grains streaking out flat over the ground from under the engine, more and further the lower it is
-  const blow = up > 0 ? Math.max(0, 1 - up / DUST_PX) : Math.max(0, 1 - l.age / SETTLE_MS);
+  const blow = up > 0 || l.up ? Math.max(0, 1 - up / DUST_PX) : Math.max(0, 1 - l.age / SETTLE_MS);
   if (blow > 0)
     for (let n = 0; n < 60; n++) {
       const cycle = 420 + 260 * hash(n, 1),

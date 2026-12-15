@@ -42,6 +42,8 @@ export interface FlightRec {
   n?: number;
   /** what it carries out */
   manifest?: Manifest;
+  /** flying home: where on the Moon it lifted off from (the lander's top-left tile) */
+  liftoff?: { x: number; y: number };
   /** helium 3 aboard flying home, kg */
   he3?: number;
   /** the pad it will land on (its key); absent for the first lander, which lands bare */
@@ -72,7 +74,8 @@ export interface FlightSteps {
   left?(f: FlightRec, now: number): void;
   /** its flight is over (splashdown): it's gone (dropped before this) */
   ended?(f: FlightRec, now: number): void;
-  /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down) */
+  /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down
+   *  or lifted off from) */
   describe(f: FlightRec): { cityName: string; mayor: string; color: string; cx?: number | null; cy?: number | null; land?: { x: number; y: number } };
 }
 
