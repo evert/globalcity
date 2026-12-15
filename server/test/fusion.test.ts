@@ -5,7 +5,7 @@ import { FUSION_POWER, HE3_CITY_MAX_KG, techById } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Places } from '../src/places.ts';
 import { Players } from '../src/players.ts';
-import { TestClient, resetServer, settle, waitFor } from './support/client.ts';
+import { TestClient, resetServer, configure, settle, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('fusion power on helium 3', () => {
@@ -100,6 +100,18 @@ describe('fusion power on helium 3', () => {
     for (let i = 1; i < seen.length; i++) expect(seen[i], `never back up: ${seen.join(', ')}`).toBeLessThanOrEqual(seen[i - 1]);
     expect(seen.filter((mw) => mw > 0 && mw < FUSION_POWER).length, 'at most one part step').toBeLessThanOrEqual(1);
     expect(a.stats!.he3).toEqual({ kg: 0, plants: 1, fuel: 0 });
+  });
+
+  it('burns on while its mayor is away and the city frozen', async () => {
+    await setHe3(a, 2);
+    await configure({ cityFreezeMs: 1 }); // (a sends nothing more: its city freezes)
+    try {
+      const before = a.stats!.he3!.kg;
+      await waitFor(() => a.stats!.he3!.kg < before - 1e-6 || null, 'burnt while frozen');
+      expect(fusion(a)?.mw ?? FUSION_POWER, 'still fuelled').toBe(FUSION_POWER);
+    } finally {
+      await configure({ cityFreezeMs: 15 * 60_000 });
+    }
   });
 
   it('a stock is bounded', async () => {

@@ -48,7 +48,8 @@ Decided Dec 11 2026.
 15. **The payoff is science:** a staffed research lab adds to the world's research pool, and to its city's science.
     Exports and tourism come later.
 16. **The Moon is reset** when this goes live: all bases and landers are cleared. Earned Moon base milestones and
-    built Moon rock museums stay. Landers in flight then are removed and their launch refunded.
+    built Moon rock museums stay. Landers in flight then are removed and their launch refunded. (Dec 14: every
+    launch a base had is refunded, landed or not: "The Moon reset", below.)
 
 Decided later on Dec 11:
 
@@ -600,6 +601,25 @@ rover to find ice, so a real first lander packs a garage and water instead, and 
 None for now: all the questions of Dec 11 are answered above. The numbers in the tables are first proposals, to tune
 in play.
 
+## The Moon reset
+
+The bases from before Moon survival (the `main` branch's: no crew or stocks, a mission kept per launch) can't be
+carried over, so the first boot of this code on such a save clears them (`server/src/moonreset.ts`, called in
+`index.ts` before `MoonBases` loads the bases, so none of its migrations sees the old ones):
+
+- **Gone:** every base record, everything standing on its plot on the Moon (modules, the lander; the plot goes back to
+  its untouched landscape, `World.restoreChunk`), landers on their way, and the base's stock.
+- **Kept:** the Moon's world and its terrain; on the Earth, research, milestones (the Moon base milestone and any Moon
+  rock museum), spaceports and the other missions (`launches.ts`; `main` had none).
+- **Refunded:** each base's launches at what they cost on `main` ($3,000,000 each, never changed; nothing else was
+  paid), booked as a gift (the budget's Gifts line, as the admin's grants). A base whose city is gone (abandoned,
+  retired, a monument) gets nothing; the log and the record say so.
+- **Told:** one inbox item, the same text as a toast on the mayor's next visit, and a web push to their own sign-ups.
+
+It runs once. `DATA_DIR/moon-reset.json` records what it did (each base, its launches and refund, or why none) and
+marks it done; the old bases are kept as `DATA_DIR/moonbases-before-reset.json`. A boot that finds the marker, or
+bases in today's format (every base saved since has `launches`), or none, changes nothing.
+
 ## Later
 
 - A small reactor (NASA's Fission Surface Power is about 40 kW for about 6 t): steady power day and night, heavy, and
@@ -640,4 +660,4 @@ in play.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_
-7. The Moon reset (refunds), then deploy.
+7. The Moon reset (refunds), then deploy. _(the reset done Dec 14: "The Moon reset", above)_

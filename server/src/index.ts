@@ -37,6 +37,7 @@ import { Game, hasWorld, readWorldInfo } from './game.ts';
 import { MoonBases } from './moonbases.ts';
 import { Launches } from './launches.ts';
 import { SpaceFlights } from './spaceflights.ts';
+import { moonReset } from './moonreset.ts';
 import type { Net } from './net.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
@@ -125,6 +126,8 @@ let launches: Launches | null = null;
 let flights: SpaceFlights | null = null;
 function startMoonBases(): void {
   const moon = games.find((g) => g.id === 'moon');
+  // (first: bases from before Moon survival go, once, before the flights store, MoonBases and their migrations see them)
+  moonReset({ saveDir, earth, moon: moon ?? null, notify });
   flights = new SpaceFlights(path.join(saveDir, 'flights.json'));
   moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null, Math.random, flights);
   moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
