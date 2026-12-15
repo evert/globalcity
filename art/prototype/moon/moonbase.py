@@ -215,9 +215,10 @@ def pit(im, cx, cy, rx, ry, levels, step=4, drop=3, seed='pit'):
     return out
 
 
-def conveyor(im, pts, h=3, legs=5):
+def conveyor(im, pts, h=3, legs=5, phase=None, top=LIGHT):
     """A belt raised h px on legs, along ground points pts: grey with dark rollers, its shadow east. h may be a pair
-    (h0, h1): a belt that climbs from h0 at the first point to h1 at the last."""
+    (h0, h1): a belt that climbs from h0 at the first point to h1 at the last. phase: a moving belt's frame (its
+    loads, every fourth pixel, move a pixel a frame from the first point to the last); top: its belt's colour."""
     path = []
     for (a, b), (c, d) in zip(pts, pts[1:]):
         n = max(abs(c - a), abs(d - b))
@@ -234,7 +235,8 @@ def conveyor(im, pts, h=3, legs=5):
             line(im, [(x, y), (x + hs[i], y - hs[i])], DARK)
     for i, (x, y) in enumerate(path):
         x, y = round(x) + hs[i], round(y) - hs[i]
-        px(im, x, y, LIGHT if i % 3 else DARK)
+        if phase is None: px(im, x, y, LIGHT if i % 3 else DARK)
+        else: px(im, x, y, DARK if (i - phase) % 4 == 0 else top)
         px(im, x + 1, y, MID)
         px(im, x, y + 1, DARK)
 
@@ -326,12 +328,15 @@ def icemine():
     return im, [{p: WIN for p in wins} | {(door[0] - 1, door[1] + 1): WARM_}]
 
 
-def he3mine():
+def he3mine(frame=None):
     """The helium 3 mine, 8x8, and mostly field. Helium 3 sits at 10 to 20 parts per billion in the top few metres
     of regolith, so a real mine is a wide field scraped in strips with a comparatively small plant beside it. The
     field is flat ground, drawn square to the map like a road or a farm's field: only its low berms, the spoil and
     the machines on it rise (up-right). It runs the plot's width to the north and down the west side; the plant
-    stands in the south-east corner."""
+    stands in the south-east corner. frame: one of WORK_FRAMES while it works (the game shows them in turn while
+    it runs): the wheel turns a quarter of a bucket a frame, the belts move, the kiln's glow pulses, dust flies
+    where it digs; None, the still image (as frame 0, no dust)."""
+    working, frame = frame is not None, frame or 0
     im = canvas(8, 8)
     FX0, FX1, FY0, P = 3, 124, 18, 8                    # the field's west and east ends, its first berm, the pitch
     N, NW, WX1 = 7, 5, 36                               # strips across the plot, more down the west side to WX1
@@ -420,18 +425,22 @@ def he3mine():
             dx, dy = x - HUB[0], y - HUB[1]
             e, z = dx + dy, -dy                         # (back to the wheel's own plane)
             d, ang = math.hypot(e, z), math.atan2(z, e)
-            bucket = (ang / (2 * math.pi) * NB) % 1 < 0.45
+            bucket = (ang / (2 * math.pi) * NB - frame / 4) % 1 < 0.45
             if R - 1.1 < d <= R + 0.45: px(im, x, y, YELLOW if z - e > 1 else ORANGE)
             elif R + 0.45 < d <= R + 1.6 and bucket: px(im, x, y, MID if z - e > 1 else DARK)
     for a in range(0, 360, 90):                         # its spokes
-        t = math.radians(a + 22)
+        t = math.radians(a + 22 + frame * 360 / NB / 4)
         for k in range(1, R - 1): px(im, *wheel_px(k * math.cos(t), k * math.sin(t)), ORANGE)
     px(im, *HUB, DARK); px(im, HUB[0] - 1, HUB[1], YELLOW)
+    # dust thrown where the buckets bite the face, falling straight back (no air to hold it)
+    for k in range(3 if working else 0):
+        e, z = R + 1 + (frame + k * 3) % 4, (frame * 2 + k * 5) % 6 - 6
+        if rnd(frame, k, 'dust') % 4: px(im, *wheel_px(e * 0.7, z), LIGHT if k else MID)
     # the bench conveyor along the strip behind it, and the collector belt south across the field to the plant
     BX = 44
     line(im, [(X - 2, Y + 5), (X - 4, gy + 3)], MID)                       # its discharge chute
-    conveyor(im, [(X - 6, gy + 6), (BX, gy + 6)], h=2, legs=6)
-    conveyor(im, [(BX, gy + 6), (BX, 82)], h=2, legs=6)
+    conveyor(im, [(X - 6, gy + 6), (BX, gy + 6)], h=3, legs=6, phase=frame, top=WHITE)
+    conveyor(im, [(BX, gy + 6), (BX, 82)], h=3, legs=6, phase=frame, top=WHITE)
 
     # the plant, south-east: the feed hopper (a block whose mouth takes the belt), the kiln (a long drum that heats
     # the dust till the gas comes out: its middle glows), radiators, the gas separator, the gas store
@@ -439,13 +448,18 @@ def he3mine():
     mouth = (X + 6, Y + 3)
     block(im, X, Y, W_, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(3, 3))
     rect(im, X + 4, Y + 2, X + 8, Y + 5, BLACK); line(im, [(X + 4, Y + 1), (X + 8, Y + 1)], WHITE)
-    conveyor(im, [(BX, 82), (mouth[0] - H, mouth[1] + H)], h=(2, H), legs=5)
+    conveyor(im, [(BX, 82), (mouth[0] - H, mouth[1] + H)], h=(3, H), legs=5, phase=frame, top=WHITE)
     for u in range(W_): px(im, *south_px(X, Y, W_, D, H, 1, u, 1), YELLOW)
     wins = [south_px(X, Y, W_, D, H, 1, u, 5) for u in (3, 6, 9)]
     for p in wins: px(im, *p, BLACK)
     KX0, KX1, KY = 64, 102, 94
+    heat = (2, 2, 1, 1, 0, 0, 1, 1)[frame % 8] if working else 1         # its glow, pulsing as the burners cycle
+    glow = set()                                         # (its lit top glows at night)
     def hot(x, th, shade):
-        if not (KX0 + 9 <= x <= KX0 + 19 and 0.5 < th < 2.6): return None
+        if not (KX0 + 10 - heat <= x <= KX0 + 18 + heat and 0.5 < th < 2.6): return None
+        if shade in (WHITE, LIGHT): glow.add((round(x + 5 * math.sin(th)), round(KY - 5 * math.cos(th) - 5 * math.sin(th))))
+        if heat == 2 and shade in (WHITE, LIGHT): return YELLOW
+        if heat == 0 and shade == WHITE: return ORANGE
         return YELLOW if shade == WHITE else ORANGE if shade in (LIGHT, MID) else RED
     vault(im, KX0, KX1, KY, 5, glass=hot, ribs=0)
     for x in (KX0 + 3, KX0 + 24):                                          # its tyres, where rollers turn it
@@ -474,9 +488,12 @@ def he3mine():
     heap(im, 18, 112, 9, 5, 'spent')
     person(im, 40, 118); person(im, BX - 6, 62)
     bootprints(im, [(36, 122), (56, 122), (80, 124)], 'he3')
-    glow = [(KX0 + 15, KY - 8), (KX0 + 17, KY - 8)]
     lit = {**{p: WIN for p in wins}, **{p: (255, 160, 60, 255) for p in glow}}
     return im, [{**lit, top: BEAC}, dict(lit)]
+
+
+WORK_FRAMES = 8
+he3mine.work = WORK_FRAMES
 
 
 def dish():
@@ -748,7 +765,8 @@ if __name__ == '__main__':
     made = {}
     for slug, w, h, title, idea, fn in SPECS:
         im, night = fn()
-        made[slug] = (save_moon(im, slug, w, h, title, idea, night), w, h)
+        work = [fn(f)[0] for f in range(fn.work)] if hasattr(fn, 'work') else None
+        made[slug] = (save_moon(im, slug, w, h, title, idea, night, work), w, h)
     track = track_tiles()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)

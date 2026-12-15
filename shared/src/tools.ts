@@ -506,6 +506,8 @@ export function milestoneForCentre(id: number): MilestoneBuilding | null {
 }
 
 // ---- Custom-building layer ----
+/** A custom building's strip of frames while it works (CustomDef.workFrames): its image's path, -work.png. */
+export const workImage = (def: CustomDef): string => def.image.replace(/\.png$/, '-work.png');
 /** Buildings drawn as one image over a w x h footprint. image: path under client/public. */
 export interface CustomDef {
   name: string;
@@ -519,6 +521,11 @@ export interface CustomDef {
    *  for `nightFrameMs` */
   nightFrames?: number;
   nightFrameMs?: number;
+  /** moving while it works: <image>-work.png is `workFrames` whole images side by side, each shown for
+   *  `workFrameMs`, drawn in place of the image while the building works (workImage). Only a Moon module of the
+   *  page's own base says it does, while it runs; the rest, and one that's stopped, show the image, still. */
+  workFrames?: number;
+  workFrameMs?: number;
   /** a footprint row that is real rail (trains run through it); it stays when the building is removed */
   railRow?: number;
   /** needs no power (a park): no unpowered bolt, and its night lights (lamps) are on regardless */
@@ -572,6 +579,8 @@ function moduleBuildings(): Record<string, CustomDef> {
     fuelcell: 1,
     pad: 1,
   };
+  // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES)
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {
@@ -582,6 +591,7 @@ function moduleBuildings(): Record<string, CustomDef> {
       noPower: true,
       ...(m.oldSizes ? { oldSizes: m.oldSizes } : {}),
       ...(night[m.id] ? { nightFrames: night[m.id], nightFrameMs: 700 } : {}),
+      ...(work[m.id] ? { workFrames: work[m.id], workFrameMs: 200 } : {}),
     };
   return out;
 }

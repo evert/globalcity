@@ -149,6 +149,15 @@ few metres of regolith, so a real mine is overwhelmingly a vast scraped field wi
 - **Weight stays 20 t:** the extra is ground, scraped, not machinery; the kiln and the gas plant are the heavy part.
 - **Old saves:** 5×5 helium 3 mines (and any 3×3 left) grow to 8×8 as above (`oldSizes: [3×3, 5×5]`); the ice mine
   stays 5×5 and its 3×3s still grow to 5×5.
+- **It moves while it runs:** the bucket wheel turns, the belts carry their loads to the plant, the kiln's glow
+  pulses and dust flies where the buckets bite: 8 frames of 200 ms (`moon_he3mine-work.png`, made with the still by
+  moonbase.py). The renderer draws a custom building's work frames (`CustomDef.workFrames`, `workFrameMs`) in place
+  of its image only for a module of the page's own base whose state is `running`: one that's off, unstaffed, shut
+  down or dark stands still (greyed), and other mayors' bases, whose modules' states the page doesn't get, show the
+  still image. Any module can have work frames the same way (the fuel cell plant, the garage) by adding them to the
+  art and to `moduleBuildings`' list.
+- **Night:** the kiln's hot middle glows; a module of my base that's stopped (greyed by day) has its night lights off,
+  so a mine off for the night doesn't show a lit kiln.
 
 **What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
 falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's

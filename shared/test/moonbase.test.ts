@@ -1,5 +1,6 @@
 // The Moon base kit (lunar.ts): its modules, packing a lander, and the flight there.
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import {
   flightHomeAt,
   HOME_H,
@@ -28,6 +29,7 @@ import {
   lunarPlan,
   lunarTime,
   moonFromEarthKm,
+  workImage,
 } from '../src/index.ts';
 
 const H = 3_600_000;
@@ -49,6 +51,24 @@ describe('the kit', () => {
       expect(moduleOfKind(t.custom!)).toBe(id);
     }
     expect(moduleOfKind('spaceport')).toBeNull();
+  });
+
+  it('its art fills its footprint; one that moves while it runs has a strip of whole frames of that size', () => {
+    // (a PNG's size: big-endian at bytes 16 and 20)
+    const size = (url: string): [number, number] => {
+      const png = fs.readFileSync(new URL(`../../client/public${url}`, import.meta.url));
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    const moving = [];
+    for (const id of MODULE_IDS) {
+      const def = CUSTOM_BUILDINGS[`moon_${id}`];
+      expect(size(def.image), id).toEqual([def.w * 16, def.h * 16]);
+      if (!def.workFrames) continue;
+      moving.push(id);
+      expect(def.workFrameMs).toBeGreaterThan(0);
+      expect(size(workImage(def)), `${id}'s work frames`).toEqual([def.workFrames * def.w * 16, def.h * 16]);
+    }
+    expect(moving).toEqual(['he3mine']);
   });
 
   it('the core base takes two landers', () => {
