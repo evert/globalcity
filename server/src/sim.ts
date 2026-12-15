@@ -236,9 +236,7 @@ import {
   FUSION_POWER,
   UPKEEP_FUSION,
   FUSION_BURN_KG_DAY,
-  HE3_PRICE,
   HE3_CITY_MAX_KG,
-  he3Keep,
   UPKEEP_SPACEPORT,
   SPACEPORT_IND_BOOST,
   SPACEPORT_COM_BOOST,
@@ -494,12 +492,8 @@ export class Sim {
   private readonly tradeNet = new Map<string, number>();
   /** last announced trade partner sets (sorted ids joined), so toasts only fire on change */
   private readonly tradePartners = new Map<string, { buy: string; sell: string }>();
-  /** helium 3 (he3Step): each city's fusion plants' share of their burn this tick (0: no power), its $ net on the
-   *  world market this tick (booked with the power trade), and whether it was buying or selling last tick (its news
-   *  only on a change) */
+  /** helium 3 (he3Step): each city's fusion plants' share of their burn this tick (0: no power) */
   private readonly fusionFuel = new Map<string, number>();
-  private readonly he3Net = new Map<string, number>();
-  private readonly he3Trading = new Map<string, 'buy' | 'sell'>();
   private lastHe3At = 0;
   /** cities told their fusion plants ran out (told again only after they had some) */
   private readonly he3Out = new Set<string>();
@@ -1781,10 +1775,8 @@ export class Sim {
     const yearlyTaxes =
       (c.R + jobs) * TAX_RATE * TAX_MULT * (c.hall > 0 ? 1 + CITYHALL_TAX_BONUS : 1) * (1 - CRIME_TAX_LOSS * bite) * (1 + (this.space?.taxBonus(p.id) ?? 0));
     const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
-    // (helium 3 bought and sold on the world market is booked with the power trade)
-    const trade = (this.tradeNet.get(p.id) ?? 0) + (this.he3Net.get(p.id) ?? 0);
+    const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);
-    this.he3Net.delete(p.id);
     let moved = earn(p, 'taxes', yearlyTaxes / 12);
     for (const k of ['roads', 'rail', 'power', 'services', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
     moved += trade > 0 ? earn(p, 'powerSold', trade) : trade < 0 ? -spend(p, 'powerBought', -trade) : 0;
@@ -2401,11 +2393,10 @@ export class Sim {
   }
 
   /**
-   * Helium 3, before the power scan: each city's fusion plants burn FUSION_BURN_KG_DAY a real day each from its stock
-   * (PlayerRecord.he3), and make power only as far as they got it (fusionFuel). Cities short of it buy on the world
-   * market at HE3_PRICE from cities with more than they keep for their own plants (he3Keep), shared out in proportion,
-   * as power is traded on a grid; a buyer must be able to pay. A frozen city neither burns nor trades: its plants run
-   * on while it has some, as it was. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
+   * Helium 3, before the power scan: each city's fusion plants burn FUSION_BURN_KG_DAY a real day each from its own
+   * stock (PlayerRecord.he3, flown home from its Moon base), and make power only as far as they got it (fusionFuel):
+   * none once it's gone. There is no trade in it. A frozen city doesn't burn: its plants run on while it has some, as
+   * it was. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
    */
   private he3Step(cities: PlayerRecord[], now: number): void {
     const dt = this.lastHe3At > 0 ? Math.min(60_000, Math.max(0, now - this.lastHe3At)) : 0; // (after a long pause: a minute's)
@@ -2418,36 +2409,12 @@ export class Sim {
     }
     this.fusionFuel.clear();
     const burnEach = (FUSION_BURN_KG_DAY * dt) / 86_400_000;
-    const live = cities.filter((p) => !this.frozen.has(p.id));
-    for (const p of cities) if (this.frozen.has(p.id)) this.fusionFuel.set(p.id, (p.he3 ?? 0) > 0 ? 1 : 0);
-    // the market: what the buyers lack for this step's burn, what the sellers have beyond what they keep
-    const count = (p: PlayerRecord): number => plants.get(p.id) ?? 0;
-    const need = (p: PlayerRecord): number => count(p) * burnEach;
-    const buyers = live.filter((p) => need(p) > (p.he3 ?? 0) + 1e-12);
-    const sellers = live.filter((p) => (p.he3 ?? 0) > he3Keep(count(p)) + need(p));
-    const short = buyers.map((p) => Math.min(need(p) - (p.he3 ?? 0), Math.max(0, p.funds) / HE3_PRICE));
-    const spare = sellers.map((p) => (p.he3 ?? 0) - he3Keep(count(p)) - need(p));
-    const want = short.reduce((a, b) => a + b, 0),
-      have = spare.reduce((a, b) => a + b, 0);
-    const traded = Math.min(want, have);
-    const rates = new Map<string, { buy: number; sell: number }>();
-    if (traded > 0) {
-      buyers.forEach((p, k) => {
-        const kg = (traded * short[k]) / want;
-        p.he3 = (p.he3 ?? 0) + kg;
-        this.he3Net.set(p.id, (this.he3Net.get(p.id) ?? 0) - kg * HE3_PRICE);
-        rates.set(p.id, { buy: kg, sell: 0 });
-      });
-      sellers.forEach((p, k) => {
-        const kg = (traded * spare[k]) / have;
-        p.he3 = (p.he3 ?? 0) - kg;
-        this.he3Net.set(p.id, (this.he3Net.get(p.id) ?? 0) + kg * HE3_PRICE);
-        rates.set(p.id, { buy: 0, sell: kg });
-      });
-    }
-    // the burn, and each city's stats
-    for (const p of live) {
-      const n = count(p),
+    for (const p of cities) {
+      if (this.frozen.has(p.id)) {
+        this.fusionFuel.set(p.id, (p.he3 ?? 0) > 0 ? 1 : 0);
+        continue;
+      }
+      const n = plants.get(p.id) ?? 0,
         burn = n * burnEach,
         had = p.he3 ?? 0;
       const fuel = n === 0 ? 0 : burn > 0 ? Math.min(1, had / burn) : had > 0 ? 1 : 0;
@@ -2455,41 +2422,15 @@ export class Sim {
       const left = Math.min(HE3_CITY_MAX_KG, Math.max(0, had - burn));
       p.he3 = left < 1e-9 ? 0 : left;
       if (had !== p.he3) this.players.dirty = true;
-      const r = rates.get(p.id) ?? { buy: 0, sell: 0 },
-        perDay = dt > 0 ? 86_400_000 / dt : 0;
-      if (n > 0 || p.he3 > 0)
-        p.stats.he3 = {
-          kg: Math.round(p.he3 * 1e6) / 1e6,
-          plants: n,
-          fuel: round4(fuel),
-          buyKgDay: round4(r.buy * perDay),
-          sellKgDay: round4(r.sell * perDay),
-        };
-      else p.stats.he3 = undefined;
-      // news as it starts buying or selling, and when its plants run dry
-      const doing = r.buy > 0 ? 'buy' : r.sell > 0 ? 'sell' : undefined;
-      if (doing !== this.he3Trading.get(p.id)) {
-        if (doing) {
-          this.he3Trading.set(p.id, doing);
-          const price = `$${HE3_PRICE.toLocaleString('en-US')} a kg`;
-          this.toasts.push({
-            playerId: p.id,
-            kind: 'info',
-            passing: true,
-            msg:
-              doing === 'buy'
-                ? `Buying helium 3 for your fusion plants from other cities, ${price}`
-                : `Selling helium 3 to cities with fusion plants, ${price}`,
-          });
-        } else this.he3Trading.delete(p.id);
-      }
+      p.stats.he3 = n > 0 || p.he3 > 0 ? { kg: Math.round(p.he3 * 1e6) / 1e6, plants: n, fuel: round4(fuel) } : undefined;
+      // news when its plants run dry (again only after they had some)
       if (n > 0 && burn > 0 && had === 0) {
         if (!this.he3Out.has(p.id)) {
           this.he3Out.add(p.id);
           this.toasts.push({
             playerId: p.id,
             kind: 'error',
-            msg: `⚛ Your fusion ${n === 1 ? 'plant has' : 'plants have'} no helium 3, so ${n === 1 ? 'it makes' : 'they make'} no power. Fly some home from a Moon base, or buy it from a city that has more than it needs.`,
+            msg: `⚛ Your fusion ${n === 1 ? 'plant is' : 'plants are'} out of helium 3, so ${n === 1 ? 'it makes' : 'they make'} no power. Fly some home from your Moon base.`,
           });
         }
       } else if (fuel > 0) this.he3Out.delete(p.id);

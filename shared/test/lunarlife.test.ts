@@ -18,8 +18,12 @@ import {
   LAB_RESEARCHERS_MAX,
   NO_STOCKS,
   HE3_KG_DAY,
+  ICE_KG_DAY,
   HE3_MINE_STORE_KG,
+  RICH_BONUS,
+  touches,
   MODULES,
+  moduleMinWorkers,
   SHED_ORDER,
   TANK_KG,
   FC_KWH_PER_KG_H2,
@@ -41,17 +45,20 @@ import {
 
 const DAY = 86_400_000;
 const mods = (...ids: ModuleId[]) => ids.map(newLifeModule);
-/** A base with its crew put to work one to a module, as far as they go: the fuel cell plants first, then the control
- *  centre, the ice mines, hydroponics and labs (the mayor's choice in the game). */
+/** A base with its crew put to work, as few to a module as run it (one; a mine's shift of three), as far as they go:
+ *  the fuel cell plants first, then the control centre, the ice mines, hydroponics and labs (the mayor's choice in
+ *  the game). */
 const base = (crew: number, ...ids: ModuleId[]): LifeBase => {
   const modules = mods(...ids);
   let left = crew;
   for (const id of ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab'] as ModuleId[])
-    for (const m of modules)
-      if (m.id === id && left > 0) {
-        m.workers = 1;
-        left--;
+    for (const m of modules) {
+      const n = Math.max(1, moduleMinWorkers(id));
+      if (m.id === id && left >= n) {
+        m.workers = n;
+        left -= n;
       }
+    }
   return { lat: 0, lon: 0, crew, modules };
 };
 const plus = (a: LifeStocks, b: Partial<LifeStocks>): LifeStocks => ({
@@ -66,8 +73,9 @@ const SUNRISE = (() => {
   return c.at;
 })();
 
-/** A first base that fits on one 30 t lander: habitat, fuel cell plant, ice mine, three solar arrays, a pad. */
-const STARTER: ModuleId[] = ['habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar', 'pad'];
+/** A first base: habitat, fuel cell plant, ice mine (it comes on a later lander, once the rover finds ice), four
+ *  solar arrays (the mine's shift of three draws 15 kW), a pad. */
+const STARTER: ModuleId[] = ['habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar', 'solar', 'pad'];
 
 describe('the clock', () => {
   it('starts the tests at sunrise', () => {
@@ -152,17 +160,50 @@ describe('flows', () => {
   });
 
   it('more workers make more, and draw more power; never more workers than crew', () => {
-    const b = base(0, 'habitat', 'icemine', 'solar', 'solar', 'solar');
-    b.crew = 3;
+    const b = base(0, 'habitat', 'icemine', ...Array<ModuleId>(5).fill('solar'), 'tank', 'tank');
+    b.crew = 5;
+    b.modules[1].workers = 5;
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw).toBe(5 + 25);
+    const day = advanceLife(b, plus(crewKit(5), {}), SUNRISE, SUNRISE + DAY);
     b.modules[1].workers = 3;
-    expect(lifeFlows(b, NO_STOCKS, true).loadKw).toBe(5 + 15);
-    const day = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
-    b.modules[1].workers = 1;
-    const one = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
-    expect(day.stocks.water - one.stocks.water).toBeCloseTo(200, 0);
-    b.crew = 2;
-    b.modules[1].workers = 3;
-    expect(lifeFlows(b, NO_STOCKS, true).loadKw, 'only 2 there').toBe(5 + 10);
+    const three = advanceLife(b, plus(crewKit(5), {}), SUNRISE, SUNRISE + DAY);
+    expect(day.stocks.water - three.stocks.water).toBeCloseTo(2 * ICE_KG_DAY, 0);
+    b.crew = 4;
+    b.modules[1].workers = 5;
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw, 'only 4 there').toBe(5 + 20);
+  });
+
+  it('a mine runs with a shift of 3 or more, up to 9: with fewer it stops, and its crew go on to other work', () => {
+    expect([MODULES.icemine.workers, moduleMinWorkers('icemine'), MODULES.he3mine.workers, moduleMinWorkers('he3mine')]).toEqual([9, 3, 9, 3]);
+    expect([moduleMinWorkers('lab'), moduleMinWorkers('control'), moduleMinWorkers('solar')]).toEqual([1, 1, 0]);
+    const b = base(0, 'habitat', 'icemine', 'lab', ...Array<ModuleId>(10).fill('solar'), 'tank', 'tank');
+    b.crew = 12;
+    const at = (mine: number, lab: number, crew = 12) => {
+      b.modules[1].workers = mine;
+      b.modules[2].workers = lab;
+      b.crew = crew;
+      return lifeFlows(b, NO_STOCKS, true);
+    };
+    for (const w of [1, 2]) {
+      const f = at(w, 0);
+      expect(f.unstaffed, `${w}: not enough to run`).toContain(1);
+      expect(f.workers[1]).toBe(0);
+      expect(f.loadKw, 'it draws nothing').toBe(5);
+    }
+    expect(at(3, 0).running).toContain(1);
+    expect(at(9, 0)).toMatchObject({ loadKw: 5 + 45, workers: [0, 9, 0, ...Array(12).fill(0)] });
+    // 9 make three times what the old most (3) did
+    const nine = advanceLife({ ...b, crew: 12 }, plus(crewKit(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
+    at(3, 0);
+    const three = advanceLife({ ...b, crew: 12 }, plus(crewKit(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
+    b.modules[1].workers = 9;
+    expect(nine.stocks.water - three.stocks.water).toBeCloseTo(6 * ICE_KG_DAY, 0);
+    // the crew falls short (two live in a lander, say): the mine's three can't all work, so none do, and the two
+    // there go to the lab further down the list
+    at(3, 3);
+    const short = b;
+    expect(workersAt(short, 2), 'the mine stops; the lab gets the two').toEqual([0, 0, 2, ...Array(12).fill(0)]);
+    expect(workersAt(short, 4)).toEqual([0, 3, 1, ...Array(12).fill(0)]);
   });
 
   it('switches modules off for the night by their setting', () => {
@@ -245,7 +286,7 @@ describe('the forecast', () => {
 });
 
 describe('power grids', () => {
-  const on = (id: Parameters<typeof newLifeModule>[0], grid: number) => ({ ...newLifeModule(id), grid, workers: id === 'lab' || id === 'icemine' ? 1 : 0 });
+  const on = (id: Parameters<typeof newLifeModule>[0], grid: number) => ({ ...newLifeModule(id), grid, workers: id === 'lab' ? 1 : id === 'icemine' ? 3 : 0 });
   it('each grid powers only its own modules', () => {
     const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 1), on('lab', 2), on('icemine', 2)] };
     const f = lifeFlows(b, lifeCaps(b.modules), true);
@@ -282,9 +323,9 @@ describe('power grids', () => {
     expect(dry.powerOut).toBe(true);
   });
   it('sheds the habitats last, after every other module', () => {
-    const b = base(4, 'habitat', 'habitat', 'fuelcell', 'control', 'icemine');
+    const b = base(5, 'habitat', 'habitat', 'fuelcell', 'control', 'icemine');
     b.modules.forEach((m) => (m.night = true));
-    // 5 + 5 + 2 + 5 = 17 kW at night, the plant gives 15: the ice mine goes, not a habitat
+    // 5 + 5 + 2 + 15 = 27 kW at night, the plant gives 15: the ice mine goes, not a habitat
     const f = lifeFlows(b, lifeCaps(b.modules), false);
     expect(f.shed.map((i) => b.modules[i].id)).toEqual(['icemine']);
     expect(f.powerOut).toBe(false);
@@ -341,32 +382,44 @@ describe('fuel cell charge', () => {
     expect(kg.hydrogen! + kg.oxygen!).toBeCloseTo(1000, 6);
     expect(kg.oxygen! / kg.hydrogen!).toBeCloseTo(8, 6);
     expect(CHARGE_KWH_PER_TONNE).toBeCloseTo(2000, 6);
-    expect(supplyKg('water', 2)).toEqual({ water: 2000 });
+    expect(supplyKg('water', 1), 'water by the 100 kg').toEqual({ water: 100 });
   });
 });
 
 describe('the helium 3 mine', () => {
   it('fills the base’s helium 3 stock by its workers, by day, up to what its tanks hold', () => {
-    const b = base(0, 'habitat', 'he3mine', 'solar', 'solar', 'solar');
-    b.crew = 3;
-    b.modules[1].workers = 2;
+    const b = base(0, 'habitat', 'he3mine', 'solar', 'solar', 'solar', 'solar');
+    b.crew = 4;
+    b.modules[1].workers = 4;
     expect(MODULES.he3mine.tech).toBe('he3');
-    expect(lifeFlows(b, NO_STOCKS, true).loadKw, '8 kW a worker').toBe(5 + 16);
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw, '8 kW a worker').toBe(5 + 32);
     expect(lifeCaps(b.modules).he3).toBe(HE3_MINE_STORE_KG);
-    const start = plus(crewKit(3), { food: 200, water: 200 });
+    // (its tanks: a lunar month of a full shift's digging)
+    expect(HE3_MINE_STORE_KG / (MODULES.he3mine.workers * HE3_KG_DAY)).toBeCloseTo(33.3, 1);
+    const start = plus(crewKit(4), { food: 200, water: 200 });
     const day = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
     expect(day.ranOut).toBeNull();
-    expect(day.stocks.he3).toBeCloseTo(2 * HE3_KG_DAY, 6);
+    expect(day.stocks.he3).toBeCloseTo(4 * HE3_KG_DAY, 6);
     // a long while: never more than the tanks hold (nothing at the base uses it)
     const full = advanceLife(b, { ...start, he3: HE3_MINE_STORE_KG - 0.1 }, SUNRISE, SUNRISE + DAY);
     expect(full.stocks.he3).toBe(HE3_MINE_STORE_KG);
   });
 
+  it('on a helium 3-rich patch (rover.ts) digs RICH_BONUS more', () => {
+    const b = base(0, 'habitat', 'he3mine', 'solar', 'solar', 'solar');
+    b.crew = 3;
+    b.modules[1].workers = 2;
+    const start = plus(crewKit(3), { food: 200, water: 200 });
+    const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY).stocks.he3;
+    const rich = { ...b, modules: b.modules.map((m) => (m.id === 'he3mine' ? { ...m, rich: true } : m)) };
+    expect(advanceLife(rich, start, SUNRISE, SUNRISE + DAY).stocks.he3).toBeCloseTo(plain * (1 + RICH_BONUS), 6);
+  });
+
   it('is the first to shed when power falls short, and idles at night by default', () => {
     expect(SHED_ORDER[0]).toBe('he3mine');
     const b = base(0, 'habitat', 'he3mine', 'solar');
-    b.crew = 1;
-    b.modules[1].workers = 1;
+    b.crew = 3;
+    b.modules[1].workers = 3;
     const f = lifeFlows(b, NO_STOCKS, false);
     expect(f.running.map((i) => b.modules[i].id)).not.toContain('he3mine');
   });
@@ -575,8 +628,8 @@ describe('supply canisters', () => {
   });
 
   it('only run down: production fills the stores, not them', () => {
-    // an ice mine at work, the water over the habitat's 500 in a canister: it makes nothing till the water is below
-    const b = base(2, 'habitat', 'icemine', 'solar', 'solar', 'solar', 'solar');
+    // an ice mine at work (its shift of three), the water over the habitat's 500 in a canister: it makes nothing till the water is below
+    const b = base(3, 'habitat', 'icemine', 'solar', 'solar', 'solar', 'solar');
     b.modules = [...b.modules, can('water')];
     const s = { ...NO_STOCKS, water: 600, oxygen: 100, food: 100 };
     const r = advanceLife(b, s, SUNRISE + DAY, SUNRISE + DAY + 6 * 3_600_000);
@@ -612,5 +665,36 @@ describe('supply canisters', () => {
     expect(left(0)).toBe(3);
     // (in line: nothing to do)
     expect(canisterChange({ ...NO_STOCKS, water: 400 }, caps, {}, 10).add.water).toBe(0);
+  });
+});
+
+describe('a rich patch (rover.ts)', () => {
+  it('an ice mine on or beside one digs RICH_BONUS more; the rest of the base as ever', () => {
+    const b = base(4, 'habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar');
+    b.modules[2].workers = 3; // (the fewest a mine runs with)
+    const start = plus(crewKit(4), { food: 200, water: 100 });
+    const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
+    const rich = advanceLife({ ...b, modules: b.modules.map((m) => (m.id === 'icemine' ? { ...m, rich: true } : m)) }, start, SUNRISE, SUNRISE + DAY);
+    expect(rich.stocks.water + rich.stocks.hydrogen * 9 - (plain.stocks.water + plain.stocks.hydrogen * 9)).toBeCloseTo(3 * ICE_KG_DAY * RICH_BONUS, 0);
+    expect(rich.stocks.food).toBeCloseTo(plain.stocks.food, 6);
+  });
+
+  it('touches a footprint standing on it or beside it, corners too, and nothing further', () => {
+    const m = { x: 10, y: 20, w: 3, h: 3 };
+    for (const [x, y] of [
+      [10, 20],
+      [12, 22],
+      [9, 19],
+      [13, 23],
+      [13, 21],
+    ])
+      expect(touches(m, { x, y }), `${x},${y}`).toBe(true);
+    for (const [x, y] of [
+      [8, 20],
+      [14, 21],
+      [11, 24],
+      [11, 18],
+    ])
+      expect(touches(m, { x, y }), `${x},${y}`).toBe(false);
   });
 });

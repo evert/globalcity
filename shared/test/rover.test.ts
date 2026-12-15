@@ -1,16 +1,20 @@
 // The rover's way over its base's plot (rover.ts): the same from the same seed, inside the plot's margin, never under a
-// module, out of its garage's door; its way home; and the odds of finding ice.
+// module, out of its garage's door and back by the trip's end; trips one after another for as long as it drives; and
+// the odds of finding ice.
 import { describe, it, expect } from 'vitest';
 import {
   CHUNK,
   ICE_STRETCHES,
+  ICE_SURE_MS,
+  ROVER_CYCLE_MS,
   ROVER_MARGIN,
-  ROVER_MAX_MS,
   ROVER_STRETCH_MS,
+  ROVER_TRIP_MS,
+  ROVER_TRIP_TILES,
   RoverRoute,
   iceOdds,
   roverDriven,
-  roverTiles,
+  roverTrip,
   type RoverBlock,
 } from '../src/index.ts';
 
@@ -24,7 +28,7 @@ const BLOCKS: RoverBlock[] = [GARAGE, { x: X0 + 24, y: Y0 + 29, w: 3, h: 3 }, { 
 const route = (seed: number, blocks = BLOCKS) => new RoverRoute(seed, GARAGE.x, GARAGE.y, CX, CY, blocks);
 const under = (x: number, y: number, blocks = BLOCKS) => blocks.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
 const inPlot = (x: number, y: number) => x >= X0 + ROVER_MARGIN && x < X0 + CHUNK - ROVER_MARGIN && y >= Y0 + ROVER_MARGIN && y < Y0 + CHUNK - ROVER_MARGIN;
-const ALL = roverTiles(ROVER_MAX_MS);
+const ALL = ROVER_TRIP_TILES;
 
 describe('the rover’s way', () => {
   it('leaves by the garage’s door, west of its south-west tile', () => {
@@ -43,7 +47,7 @@ describe('the rover’s way', () => {
     expect(late.at(250)).toEqual(a.at(250));
   });
 
-  it('stays inside the plot’s margin and never drives under a module, for as long as it can drive', () => {
+  it('stays inside the plot’s margin and never drives under a module, all its trip', () => {
     for (const seed of [1, 2, 3, 99, 12345]) {
       const r = route(seed);
       for (let d = 0; d <= ALL; d += 0.5) {
@@ -61,7 +65,7 @@ describe('the rover’s way', () => {
     const r = route(5);
     const seen = new Set<string>();
     let prev = r.at(0);
-    for (let d = 0.25; d <= 2400; d += 0.25) {
+    for (let d = 0.25; d <= r.length(); d += 0.25) {
       const p = r.at(d);
       // (a quarter tile further on: along a row or a column, or round a corner)
       expect(Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y)).toBeCloseTo(0.25, 6);
@@ -90,22 +94,65 @@ describe('the rover’s way', () => {
     }
   });
 
-  it('finds its way home round the modules', () => {
-    const r = route(11);
-    const from = r.tileAt(800);
-    const home = r.home(from.x, from.y);
-    expect(home.pts[0]).toEqual(from);
-    expect(home.pts[home.pts.length - 1]).toEqual({ x: GARAGE.x - 1, y: GARAGE.y + 1 });
-    let n = 0;
-    for (let k = 1; k < home.pts.length; k++) {
-      const a = home.pts[k - 1],
-        b = home.pts[k];
-      expect(a.x === b.x || a.y === b.y, 'along a row or a column').toBe(true);
-      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-      for (let i = 0; i <= len; i++) expect(under(a.x + Math.sign(b.x - a.x) * i, a.y + Math.sign(b.y - a.y) * i)).toBe(false);
-      n += len;
+  it('is back at its door by the end of its trip, by the shortest way round the modules', () => {
+    for (const seed of [1, 7, 11, 99, 4242]) {
+      const r = route(seed);
+      const len = r.length();
+      expect(len, `seed ${seed}: the trip fills most of its time`).toBeGreaterThan(ROVER_TRIP_TILES * 0.9);
+      expect(len).toBeLessThanOrEqual(ROVER_TRIP_TILES);
+      expect(r.at(len)).toMatchObject({ x: GARAGE.x - 1, y: GARAGE.y + 1 });
+      expect(r.at(ROVER_TRIP_TILES + 100), 'and waits there').toMatchObject({ x: GARAGE.x - 1, y: GARAGE.y + 1 });
+      expect(r.home(len - 1)).toBe(false);
+      expect(r.home(len)).toBe(true);
+      expect(r.home(0), 'setting out').toBe(false);
     }
-    expect(n).toBe(home.tiles);
+    // (a short trip: out, and home in time)
+    const short = new RoverRoute(3, GARAGE.x, GARAGE.y, CX, CY, BLOCKS, 60);
+    expect(short.length()).toBeLessThanOrEqual(60);
+    expect(short.at(short.length())).toMatchObject({ x: GARAGE.x - 1, y: GARAGE.y + 1 });
+  });
+});
+
+describe('trips', () => {
+  it('cut the driving into trips, each on its own way, one after the other', () => {
+    expect(roverTrip(9, 0)).toEqual({ seed: roverTrip(9, ROVER_TRIP_MS - 1).seed, tiles: 0 });
+    const a = roverTrip(9, ROVER_TRIP_MS / 2),
+      b = roverTrip(9, ROVER_TRIP_MS * 1.5);
+    expect(a.tiles).toBeCloseTo(ROVER_TRIP_TILES / 2);
+    expect(b.tiles).toBeCloseTo(ROVER_TRIP_TILES / 2);
+    expect(b.seed).not.toBe(a.seed);
+    // (a hundred trips: as many ways)
+    expect(new Set(Array.from({ length: 100 }, (_, k) => roverTrip(9, k * ROVER_TRIP_MS).seed)).size).toBe(100);
+    // the ways come round again after the cycle: the server can take it off the driving time
+    expect(roverTrip(9, ROVER_CYCLE_MS + 1234)).toEqual(roverTrip(9, 1234));
+  });
+
+  it('a rover that has driven for months is worked out as quickly as a new one: one trip’s way', () => {
+    const at = (driven: number) => {
+      const t = roverTrip(77, driven);
+      return route(t.seed).at(t.tiles);
+    };
+    const t0 = performance.now();
+    for (let k = 0; k < 50; k++) at(k * 3_600_000 * 24 * 30 + 1_234_567);
+    const late = performance.now() - t0;
+    // every point of a year of driving, sampled: on the plot, never under a module
+    for (let ms = 0; ms < 365 * 86_400_000; ms += 86_400_000 / 7) {
+      const p = at(ms);
+      expect(inPlot(Math.round(p.x), Math.round(p.y))).toBe(true);
+      expect(under(Math.round(p.x), Math.round(p.y))).toBe(false);
+    }
+    expect(late, 'fifty trips, months apart, in well under a second').toBeLessThan(1000);
+  });
+
+  it('drives on from one trip into the next without a jump: both at the door', () => {
+    for (const seed of [3, 30, 300]) {
+      const end = roverTrip(seed, ROVER_TRIP_MS - 1),
+        start = roverTrip(seed, ROVER_TRIP_MS);
+      const p = route(end.seed).at(end.tiles),
+        q = route(start.seed).at(start.tiles);
+      expect(p.x).toBeCloseTo(q.x, 2);
+      expect(p.y).toBeCloseTo(q.y, 2);
+    }
   });
 });
 
@@ -113,7 +160,7 @@ describe('finding ice', () => {
   it('more likely every stretch, and certain by the last', () => {
     expect(iceOdds(1)).toBeCloseTo(1 / ICE_STRETCHES);
     expect(iceOdds(ICE_STRETCHES)).toBe(1);
-    expect(ROVER_MAX_MS).toBe(ICE_STRETCHES * ROVER_STRETCH_MS);
+    expect(ICE_SURE_MS).toBe(ICE_STRETCHES * ROVER_STRETCH_MS);
   });
 
   it('half the rovers find it within two hours, nine in ten within three', () => {
@@ -135,6 +182,6 @@ describe('finding ice', () => {
     const r = { x: 0, y: 0, seed: 1, driven: 600_000, at: 1_000_000, out: true };
     expect(roverDriven(r, 1_300_000)).toBe(900_000);
     expect(roverDriven({ ...r, out: false }, 1_300_000)).toBe(600_000);
-    expect(roverDriven(r, 1e12), 'no further than it ever drives').toBe(ROVER_MAX_MS);
+    expect(roverDriven(r, 1e12), 'for as long as it drives').toBe(600_000 + 1e12 - 1_000_000);
   });
 });

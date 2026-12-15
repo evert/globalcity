@@ -13,7 +13,9 @@ import {
   HABITAT_ROOM,
   LAB_RESEARCHERS_MAX,
   MODULES,
+  SUPPLIES,
   moduleKw,
+  moduleMinWorkers,
   TANK_KG,
   type CanisterHolds,
   type FuelCellMode,
@@ -43,8 +45,12 @@ export const ICE_KG_DAY = 100;
 export const HYDRO_FEEDS = 4;
 /** A helium 3 mine, kg of helium 3 a day for each worker there (fusion.ts: a fusion plant burns FUSION_BURN_KG_DAY)... */
 export const HE3_KG_DAY = 0.5;
-/** ... and what each mine's tanks hold, kg: the base's helium 3 waits there for a lander home (moonbases.ts). */
-export const HE3_MINE_STORE_KG = 50;
+/** ... and what each mine's tanks hold, kg: the base's helium 3 waits there for a lander home (moonbases.ts). A full
+ *  shift of 9 fills them in about 33 days, a lunar month, as 3 did 50 kg when the mine took no more. */
+export const HE3_MINE_STORE_KG = 150;
+/** A mine on a rich patch its base's rover found (rover.ts Deposit: an ice mine on an ice-rich one, a helium 3 mine on
+ *  a helium 3-rich one) digs this much more. */
+export const RICH_BONUS = 0.5;
 
 // ---- the fuel cell plant ----
 // Splitting a kilogram of water takes about 5.5 kWh and gives 1/9 kg of hydrogen and 8/9 kg of oxygen; a fuel cell
@@ -96,6 +102,8 @@ export interface LifeModule {
   holds?: TankHolds;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
+  /** a mine standing on or beside a rich patch of what it digs (rover.ts): RICH_BONUS more */
+  rich?: boolean;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -120,14 +128,17 @@ const staffRank = (id: ModuleId): number => {
 };
 
 /** The crew at work on each module: as the mayor put them, as far as `crew` goes (the base's crew; lifeFlows: those
- *  the working habitats house), the most needed modules first (STAFF_ORDER, then the modules' order). */
+ *  the working habitats house), the most needed modules first (STAFF_ORDER, then the modules' order). A module that
+ *  would get fewer than it runs with (moduleMinWorkers: a mine's shift of 3) gets none, and those crew go on to the
+ *  next. */
 export function workersAt(base: LifeBase, crew = base.crew): number[] {
   const out = base.modules.map(() => 0);
   const order = base.modules.map((_, i) => i).sort((a, b) => staffRank(base.modules[a].id) - staffRank(base.modules[b].id) || a - b);
   let left = crew;
   for (const i of order) {
     const m = base.modules[i];
-    out[i] = Math.max(0, Math.min(m.workers, MODULES[m.id].workers, left));
+    const n = Math.max(0, Math.min(m.workers, MODULES[m.id].workers, left));
+    out[i] = n >= moduleMinWorkers(m.id) ? n : 0;
     left -= out[i];
   }
   return out;
@@ -135,10 +146,10 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
 
-/** What `tonnes` of supply `id` adds to a base's stocks, kg: fuel cell charge is hydrogen and the oxygen to burn it
- *  (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
-export function supplyKg(id: SupplyId, tonnes: number): Partial<LifeStocks> {
-  const kg = tonnes * 1000;
+/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stocks, kg: fuel cell charge is
+ *  hydrogen and the oxygen to burn it (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
+export function supplyKg(id: SupplyId, units: number): Partial<LifeStocks> {
+  const kg = units * SUPPLIES[id].tonnes * 1000;
   return id === 'charge' ? { hydrogen: kg / 9, oxygen: (kg * 8) / 9 } : { [id]: kg };
 }
 /** Power a tonne of fuel cell charge gives in the plant, kWh. */
@@ -219,7 +230,7 @@ export interface LifeFlows {
   sunUp: boolean;
   /** modules that run (indexes into the base's modules) */
   running: number[];
-  /** switched on (for this time of day) but not running: no one works there */
+  /** switched on (for this time of day) but not running: no one works there (or fewer than it runs with) */
   unstaffed: number[];
   /** switched on but shut down: not enough power */
   shed: number[];
@@ -397,14 +408,16 @@ function step(
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
   const count = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] : 0), 0);
+  // (a mine on a rich patch digs more)
+  const dug = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] * (base.modules[i].rich ? 1 + RICH_BONUS : 1) : 0), 0);
   const n = { ...s };
   // made
   // (what a full store can't take is lost: water left in the mine, hydrogen vented; a store already over its cap,
   // say from cargo, keeps what it has)
   const add = (k: LifeStock, kg: number) => (n[k] = Math.max(n[k], Math.min(cap[k], n[k] + kg)));
-  add('water', (count('icemine') * ICE_KG_DAY * STEP_H) / 24);
+  add('water', (dug('icemine') * ICE_KG_DAY * STEP_H) / 24);
   add('food', (count('hydroponics') * HYDRO_FEEDS * CREW_FOOD_KG_DAY * STEP_H) / 24);
-  add('he3', (count('he3mine') * HE3_KG_DAY * STEP_H) / 24);
+  add('he3', (dug('he3mine') * HE3_KG_DAY * STEP_H) / 24);
   const split = (f.splitKw * STEP_H) / SPLIT_KWH_PER_KG; // kg of water
   n.water -= split;
   add('hydrogen', split / 9);

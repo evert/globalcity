@@ -45,8 +45,9 @@ const PAD = T(9, 9);
 const PAD_KEY = PAD.join(',');
 const FLIGHT = Math.round(FLIGHT_MS / Math.max(1e-6, config.missionSpeed));
 
-/** A base of 4 crew with `stock` waiting, `stocks` in store and a lander on its way to the pad with `cargo`; a habitat
- *  with its array and the pad placed. `world`: the Moon's (a restart keeps it). */
+/** A base of 4 crew with `stock` waiting, `stocks` in store and a lander on its way to the pad with `cargo` (supplies
+ *  by the 100 kg: more of them than a lander may take now, for bigger sums); a habitat with its array and the pad
+ *  placed. `world`: the Moon's (a restart keeps it). */
 function setup(stock: Manifest, stocks: Partial<LifeStocks>, cargo: Manifest | null = null, world = new World(512, 256), file = '') {
   file ||= path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mooncans-')), 'moonbases.json');
   const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, chunks: ['0,0'] } as unknown as PlayerRecord;
@@ -92,7 +93,7 @@ const fromPad = (m: { x: number; y: number }): number => Math.max(PAD[0] - m.x, 
 
 describe('supply canisters', () => {
   it('take what a lander brings that the stores can’t hold, beside its pad', () => {
-    const { mb, life, cans, count, toasts } = base({}, {}, { water: 1, oxygen: 1 });
+    const { mb, life, cans, count, toasts } = base({}, {}, { water: 10, oxygen: 10 });
     mb.tick(DAY_T + H);
     const l = life(DAY_T + H);
     expect(count('water', DAY_T + H), '600 kg over the habitat’s 500').toBe(3);
@@ -131,7 +132,7 @@ describe('supply canisters', () => {
   });
 
   it('go when a store with room for them is placed', () => {
-    const { mb, build, count, life } = base({ tank: 1 }, {}, { water: 1 });
+    const { mb, build, count, life } = base({ tank: 1 }, {}, { water: 10 });
     mb.tick(DAY_T + H);
     expect(count('water', DAY_T + H)).toBe(3);
     expect(build('tank', T(20, 3), DAY_T + H).ok).toBe(true);
@@ -140,7 +141,7 @@ describe('supply canisters', () => {
   });
 
   it('vent their share when taken up, and say so first', () => {
-    const { mb, build, cans, life } = base({}, {}, { oxygen: 1 });
+    const { mb, build, cans, life } = base({}, {}, { oxygen: 10 });
     mb.tick(DAY_T + H);
     const now = DAY_T + H;
     expect(cans(now)).toHaveLength(4);
@@ -165,7 +166,7 @@ describe('supply canisters', () => {
   });
 
   it('stop at CANISTERS_MAX: the rest is vented', () => {
-    const { mb, count, life, toasts } = base({}, {}, { water: 30 });
+    const { mb, count, life, toasts } = base({}, {}, { water: 300 });
     mb.tick(DAY_T + H);
     expect(count('water', DAY_T + H)).toBe(CANISTERS_MAX);
     expect(life(DAY_T + H).stocks.water).toBeCloseTo(500 + CANISTERS_MAX * CANISTER_KG.water, 6);
@@ -173,7 +174,7 @@ describe('supply canisters', () => {
   });
 
   it('go only on open ground: with none left the rest is vented', () => {
-    const { mb, world, count, life, toasts } = base({}, {}, { food: 2 });
+    const { mb, world, count, life, toasts } = base({}, {}, { food: 20 });
     // power lines over all the plot's open ground but two tiles
     let left = 2;
     for (let dy = 0; dy < CHUNK; dy++)

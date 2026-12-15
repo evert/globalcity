@@ -1,12 +1,14 @@
-// Fusion power (helium3.ts, sim.ts he3Step): a fusion plant makes its 3 GW only while its city has helium 3, and
-// burns it as it runs. Cities short of it buy it on the world market from cities with more than they keep for their
-// own plants; a seller never sells what it keeps.
+// Fusion power (helium3.ts, sim.ts he3Step): a fusion plant makes its 3 GW only while its own city has helium 3, and
+// burns it as it runs. There is no trade in it: a city without any gets none from others, and its plants stop.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { FUSION_POWER, HE3_CITY_MAX_KG, he3Keep, techById } from '@globalcity/shared';
+import { FUSION_POWER, HE3_CITY_MAX_KG, techById } from '@globalcity/shared';
+import { World } from '../src/world.ts';
+import { Places } from '../src/places.ts';
+import { Players } from '../src/players.ts';
 import { TestClient, resetServer, settle, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
-describe('fusion power and the helium 3 market', () => {
+describe('fusion power on helium 3', () => {
   let a: TestClient, b: TestClient;
   const fusion = (c: TestClient) => c.stats!.powerSources?.find((x) => x.kind === 'fusion');
   /** Set c's helium 3 and wait for the sim to have seen it. */
@@ -52,12 +54,14 @@ describe('fusion power and the helium 3 market', () => {
     await a.waitTicks(2);
     expect(fusion(a)?.count).toBe(1);
     expect(fusion(a)?.mw).toBe(0);
-    expect(a.stats!.he3).toMatchObject({ kg: 0, plants: 1, fuel: 0 });
-    expect(a.hasToast(/fusion plant has no helium 3/)).toBe(true);
+    expect(a.stats!.he3).toEqual({ kg: 0, plants: 1, fuel: 0 });
+    expect(a.hasToast(/fusion plant is out of helium 3.*Fly some home from your Moon base/)).toBe(true);
+    const s = (a as TestClient & { spot: { x: number; y: number } }).spot;
+    const q = await a.query(s.x + 5, s.y + 6);
+    expect(q.power).toMatchObject({ now: 0, max: FUSION_POWER, he3: { kg: 0, plants: 1, fuel: 0 } });
   });
 
   it('with helium 3 it makes its full power and burns it', async () => {
-    await setHe3(b, 0); // nobody sells yet
     await setHe3(a, 2);
     expect(fusion(a)?.mw).toBe(FUSION_POWER);
     expect(a.stats!.he3!.fuel).toBe(1);
@@ -67,30 +71,55 @@ describe('fusion power and the helium 3 market', () => {
     expect(a.stats!.he3!.kg).toBeGreaterThan(1.99); // (a kg lasts a day)
   });
 
-  it('a city keeps what its own plants need: it sells nothing below that', async () => {
+  it('no helium 3 or money moves between cities: one without any stays without', async () => {
     await setHe3(a, 0);
-    await setHe3(b, he3Keep(1)); // b's own week of burn: nothing to spare
-    await a.waitTicks(3);
-    expect(fusion(a)?.mw, 'a gets none').toBe(0);
-    expect(b.stats!.he3!.sellKgDay).toBe(0);
+    await setHe3(b, 50); // plenty to spare, beside b's own plant
+    const funds = { a: a.stats!.funds, b: b.stats!.funds };
+    await a.waitTicks(6);
+    expect(a.stats!.he3!.kg, 'a gets none').toBe(0);
+    expect(fusion(a)?.mw, 'so a makes nothing').toBe(0);
     expect(fusion(b)?.mw, 'b runs on its own').toBe(FUSION_POWER);
+    expect(b.stats!.he3!.kg, 'b only burns its own').toBeGreaterThan(49.99);
+    expect(b.stats!.he3!.kg).toBeLessThan(50);
+    // (the cities are far apart: no power trade either, so nothing at all is booked between them)
+    expect(a.stats!.budget!.current.powerBought).toBe(0);
+    expect(b.stats!.budget!.current.powerSold).toBe(0);
+    expect(a.stats!.funds - funds.a, 'a pays nobody').toBeGreaterThan(-1_000_000);
+    expect(b.stats!.funds - funds.b, 'b earns nothing from a').toBeLessThan(1_000_000);
+    expect(a.hasToast(/buying|bought/i) || b.hasToast(/selling|sold/i)).toBe(false);
   });
 
-  it('cities short of helium 3 buy it from cities with more than they keep', async () => {
-    await setHe3(b, he3Keep(1) + 3);
-    await waitFor(() => (a.stats?.he3?.buyKgDay ?? 0) > 0, 'a buys', 20_000);
-    await a.waitTicks(2);
-    expect(fusion(a)?.mw, 'bought fuel runs a').toBe(FUSION_POWER);
-    expect(a.stats!.he3!.buyKgDay).toBeCloseTo(1, 1); // one plant's burn, a day
-    expect(b.stats!.he3!.sellKgDay).toBeGreaterThan(0);
-    expect(b.stats!.he3!.kg, 'b keeps its own').toBeGreaterThan(he3Keep(1));
-    expect(a.hasToast(/Buying helium 3/)).toBe(true);
-    expect(b.hasToast(/Selling helium 3/)).toBe(true);
+  it('running dry stops it once, without flickering', async () => {
+    await setHe3(a, 0.00003); // about 2.6 s of one plant's burn: a few ticks
+    const seen: number[] = [];
+    for (let i = 0; i < 14; i++) {
+      await a.waitTicks(1);
+      seen.push(fusion(a)?.mw ?? -1);
+    }
+    expect(seen.at(-1), 'stopped').toBe(0);
+    for (let i = 1; i < seen.length; i++) expect(seen[i], `never back up: ${seen.join(', ')}`).toBeLessThanOrEqual(seen[i - 1]);
+    expect(seen.filter((mw) => mw > 0 && mw < FUSION_POWER).length, 'at most one part step').toBeLessThanOrEqual(1);
+    expect(a.stats!.he3).toEqual({ kg: 0, plants: 1, fuel: 0 });
   });
 
   it('a stock is bounded', async () => {
     a.sendRaw({ t: 'devHe3', kg: HE3_CITY_MAX_KG + 1 });
     await a.waitTicks(1);
     expect(a.stats!.he3!.kg).toBeLessThanOrEqual(HE3_CITY_MAX_KG);
+  });
+});
+
+describe('helium 3 in old saves', () => {
+  it('drops what the old world market kept in a city stats', () => {
+    const players = new Players(new World(), new Places());
+    const p = players.create('Trader');
+    p.he3 = 12;
+    const state = JSON.parse(JSON.stringify(players.serialize()));
+    state.players[0].stats.he3 = { kg: 12, plants: 1, fuel: 1, buyKgDay: 0.5, sellKgDay: 0 };
+    const again = new Players(new World(), new Places());
+    again.load(state);
+    const q = again.players.get(p.id)!;
+    expect(q.he3).toBe(12);
+    expect(q.stats.he3).toEqual({ kg: 12, plants: 1, fuel: 1 });
   });
 });

@@ -929,6 +929,11 @@ export class Players {
       const legacy = raw as Partial<PlayerRecord>;
       const stats = { ...emptyStats(raw.funds), ...raw.stats };
       delete (stats as { neighbourDemand?: unknown }).neighbourDemand; // old saves: neighbour demand is gone
+      if (stats.he3) {
+        // old saves: the helium 3 market is gone
+        const { kg, plants, fuel } = stats.he3;
+        stats.he3 = { kg, plants, fuel };
+      }
       stats.specials = { ...emptyStats(0).specials, ...raw.stats?.specials };
       stats.unlocked = Array.isArray(raw.stats?.unlocked) ? raw.stats.unlocked : [];
       stats.built = { ...raw.stats?.built };

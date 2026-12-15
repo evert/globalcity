@@ -85,7 +85,7 @@ import {
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
-import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HE3_PRICE, fmtHe3, type He3Stats } from '@globalcity/shared';
+import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
 import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
@@ -3804,9 +3804,9 @@ export class UI {
       ...(p.he3
         ? [
             el('div', {
-              class: `qrow ${p.he3.kg > 0 || p.he3.buyKgDay > 0 ? '' : 'bad'}`,
+              class: `qrow ${he3Out(p.he3) ? 'bad' : ''}`,
               title: `Each fusion plant burns ${fmtHe3(FUSION_BURN_KG_DAY)} of helium 3 a day, and makes nothing without it`,
-              text: `⚛ Helium 3: ${he3Text(p.he3)}`,
+              text: `⚛ ${he3Out(p.he3) ? HE3_OUT : `Helium 3: ${he3Text(p.he3)}`}`,
             }),
           ]
         : []),
@@ -4071,17 +4071,14 @@ export function fitTopbar(bar: HTMLElement): void {
   if (bar.scrollWidth > bar.clientWidth) bar.classList.add('tight');
 }
 
-/** A city's helium 3 in words: its stock, how long it lasts its fusion plants, and what it buys or sells. */
+/** A city's helium 3 in words: its stock, and how long it lasts its fusion plants. */
 function he3Text(h: He3Stats): string {
   const burn = h.plants * FUSION_BURN_KG_DAY;
-  const parts = [`${fmtHe3(h.kg)} in stock`];
-  if (burn > 0 && h.kg > 0) parts.push(`lasts ${fmtDays(h.kg / burn)} at ${fmtHe3(burn)} a day`);
-  else if (burn > 0 && h.buyKgDay <= 0) parts.push('none left: no fusion power');
-  const price = `$${HE3_PRICE.toLocaleString('en-US')} a kg`;
-  if (h.buyKgDay > 0) parts.push(`buying ${fmtHe3(h.buyKgDay)} a day at ${price}`);
-  if (h.sellKgDay > 0) parts.push(`selling ${fmtHe3(h.sellKgDay)} a day at ${price}`);
-  return parts.join(', ');
+  return `${fmtHe3(h.kg)} in stock${burn > 0 ? `, lasts ${fmtDays(h.kg / burn)} at ${fmtHe3(burn)} a day` : ''}`;
 }
+/** Its fusion plants have none left, so they make no power: only its Moon base's landers bring more. */
+const he3Out = (h: He3Stats): boolean => h.plants > 0 && h.kg <= 0;
+const HE3_OUT = 'Out of helium 3: fly some home from your Moon base';
 
 const fmtDays = (d: number): string =>
   d >= 2 ? `${Math.floor(d)} days` : d >= 1 / 24 ? `${Math.round(d * 24)} h` : `${Math.max(1, Math.round(d * 1440))} min`;
@@ -4123,13 +4120,22 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
       text: short ? `⚠ ${fmtPower(dem - all)} short: some zones have no power` : all > 0 ? `${fmtPower(all - dem)} spare` : 'No power plants',
     }),
   );
+  const out = !!e.he3 && he3Out(e.he3);
   const rows = sources.map((x) => {
     const d = SOURCE[x.kind],
       most = x.max ?? d.peak * x.count; // (old servers: farms only)
+    const stopped = x.kind === 'fusion' && out;
     return el(
       'tr',
-      {},
-      el('td', {}, `${d.name} `, el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? 'clean' : 'CO₂' })),
+      stopped ? { title: HE3_OUT } : {},
+      el(
+        'td',
+        {},
+        `${d.name} `,
+        stopped
+          ? el('span', { class: 'en-tag bad', text: 'no helium 3' })
+          : el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? 'clean' : 'CO₂' }),
+      ),
       el('td', { class: 'num', text: String(x.count) }),
       el('td', {
         class: 'num',
@@ -4166,13 +4172,13 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
       )
     : null;
   const last = e.lastYear;
-  const list: [string, string][] = [];
+  const list: [string, string, string?][] = [];
   if (sup > 0) list.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
   list.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
-  if (e.he3) list.push(['Helium 3', he3Text(e.he3)]);
+  if (e.he3) list.push(out ? ['Helium 3', HE3_OUT, 'bad'] : ['Helium 3', he3Text(e.he3)]);
   const coalCo2 = e.coalCo2 ?? 0;
   if (coalCo2 > 0) list.push(['CO₂', `${fmtMt(coalCo2)} a year from coal`]);
   if (last) list.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
-  const facts = el('dl', { class: 'en-facts' }, ...list.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+  const facts = el('dl', { class: 'en-facts' }, ...list.flatMap(([k, v, c]) => [el('dt', { text: k }), el('dd', { text: v, ...(c ? { class: c } : {}) })]));
   return { meter, table, facts };
 }

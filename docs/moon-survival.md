@@ -89,11 +89,54 @@ placed where nothing powered it was refused, and so was taking up cable or a mod
 habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
-crew arrive with no work (crew still on their way can be given work ahead). The ice mine, hydroponics bay and lab take
-1 to 3 workers, and their output and power both scale with them; the control centre and fuel cell plant take one. No
+crew arrive with no work (crew still on their way can be given work ahead). The hydroponics bay and lab take 1 to 3
+workers, the mines 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
+fuel cell plant take one. No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
 30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
 launches with 6 crew can (one fuel cell plant per worker, one ice miner, three farmers, hydroponics off at night).
+
+**The mines (Dec 14, later).** The ice mine "looked weird" at 3×3, and a mine is a big thing: both mines are now 5×5,
+a dig and its plant, run by a shift.
+
+- **Footprint 5×5** for the ice mine (a pit dug in benches, an excavator, a feed hopper and conveyor to the plant that
+  bakes the water out of the regolith, a tailings heap, two water tanks) and the helium 3 mine (a field scraped in
+  strips, a bucket-wheel digger, a conveyor, the kiln, a gas separator, radiators, gas spheres).
+- **Staff: 3 to 9.** A mine runs with a shift of at least 3 (`ModuleDef.minWorkers`, `moduleMinWorkers`); with 1 or 2
+  it stops, and says "Needs 3 workers to run: 2 assigned" (its state is `unstaffed`, so the map chip, the dialog and the
+  Base panel agree). The mayor can still give it 1 or 2 (the stepper goes one at a time): they wait there, given work,
+  not free. The dialog shows 9 seats, three to a row, the top row marked as the shift it needs.
+- **Output and power stay per worker:** 100 kg of water and 5 kW, or 0.5 kg of helium 3 and 8 kW, a worker. So 9 make
+  three times the old most: 900 kg of water a day for 45 kW, or 4.5 kg of helium 3 a day for 72 kW. A full shift
+  needs 5 to 8 solar arrays of its own, and is off at night unless switched.
+- **Weight:** the ice mine is 12 t (it was 7 t at 3×3): nearly three times the ground, but most of the extra is pit,
+  not machinery, so not three times the plant; one excavator and a bigger oven. It still fits on a lander (30 t) with
+  18 t to spare, and it can't come on the first one anyway (it waits for ice). The helium 3 mine stays 20 t (its kiln
+  and gas plant were always the heavy part).
+- **The helium 3 mine's tanks** grow with it: 150 kg (`HE3_MINE_STORE_KG`, was 50), so a full shift still fills them in
+  about 33 days, a lunar month, as 3 workers filled 50 kg before: the time between landers home stays the same. A
+  full store still fits a city's 200 kg (`HE3_CITY_MAX_KG`).
+- **Crew short:** who works goes down `STAFF_ORDER` as before, but a mine that would get fewer than 3 gets none, and
+  those crew go on to the next module (`workersAt`): a mine stops rather than runs on 2, and food or research doesn't
+  stand idle for it. When crew leave the base for good (`fitWorkers`, the least needed first), a mine they'd leave
+  with fewer than 3 loses its whole shift: those freed are free crew, for the mayor to put elsewhere.
+- **Old saves:** a save lists its buildings without sizes; a resized kind (`CustomDef.oldSize`) read from one is its
+  old size (server/src/buildings.ts), and saves since give the mines' sizes. At boot (`growOldModules`) each 3×3 mine
+  is taken up and placed again as 5×5 by the build rules, over its old ground: at its old top-left corner if it fits
+  (its switches and workers stay), else centred on it or any other 5×5 over it (they move with it). If none fits (a
+  neighbour in the way), it goes back into its base's stock, to be placed again, and its workers are freed. The Moon's
+  save is flushed straight after, with the bases'.
+
+**What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
+falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
+doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life the server sends), as the fuel cell
+plant's did: an ice mine "Digging 300 kg of water a day (12.5 kg an hour)", and when the base's water still falls, who
+takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
+stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
+lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
+centre and the garage what they do. The fuel cell plant says the kilograms too: "splitting 5.5 kg of water an hour
+into hydrogen and oxygen (30 kW of spare sunlight)", "burning 0.28 kg of hydrogen an hour and giving back 2.4 kg of
+water". Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
 
 **Habitats (Dec 14).** Before, crew with no habitat just lived in the lander, with no downside. Now:
 
@@ -137,8 +180,9 @@ tanks are the only store. A base short of power sheds load, the habitats last; w
 crew moves into those still running (10 a habitat), then into the parked landers (4 seats each), where they can't
 work. When they fit in neither, it has run out of power: that counts as running out (life support stops).
 
-**Water, oxygen and food can also be flown in** as cargo, by the tonne. Food is light (a tonne feeds a crew of 10 for
-about 55 days); water is heavy for what it does, so a base that mines its own is far better off.
+**Water, oxygen and food can also be flown in** as cargo, but only **100 kg of each a lander** (Dec 14): enough for
+a crew of 10 for about 5 days of food, 20 of water or 12 of oxygen. Supplies from the Earth only bridge a gap; a base
+has to make its own soon (hydroponics, the ice mine, the fuel cell plant splitting water).
 
 ### Night: the fuel cell plant
 
@@ -192,7 +236,7 @@ water, with room to spare. Against what else a mayor could pack:
 - **Air:** the habitats hold 100 kg of oxygen each and the plants only a tenth more than their hydrogen burns. One
   oxygen tank keeps a crew of 10 breathing for about 4 months (0.84 kg a day each), filled by the plants' splitting
   on sunny days.
-- **Water:** a tank of water is about 3 days of a full ice mine (10 of one miner), a buffer for the plants'
+- **Water:** a tank of water is about 3 days of an ice mine's shift of 3 (10 of one miner), a buffer for the plants'
   splitting, for a quarter of a habitat's weight and twice its water.
 - **Draws nothing:** pressurised gas at the base's temperature needs no cryocooler, and the water is kept from
   freezing by the base's waste heat (not modelled). So tanks never shed, never go dark, and run at night.
@@ -265,17 +309,17 @@ The existing modules, with what they do now. Power and output are first proposal
 | Control centre  | 3×3       |      8 |     1 |          2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
 | Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city     |
 | Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
-| Ice mine        | 3×3       |      7 |   1–3 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
+| Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
 | Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick  |
-| Helium 3 mine   | 3×3       |     20 |   1–3 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 50 kg      |
+| Helium 3 mine   | 5×5       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 150 kg     |
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
 | Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice            |
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
 | Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                               |
 
 A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a control centre, with the
-rest switched off. It needs about 1,250 kg of water to fill, about 12 days of one ice mine.
+rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
 
 Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
 mine by day and shut them down at dusk.
@@ -289,7 +333,7 @@ The lander module stops being unique: a base can have as many as it has pads, pl
   in flight at a time, and crashes 1 time in 4 (`BARE_CRASH_ODDS`, setting `bareCrashOdds`).
 - The **first lander** lands bare on the chosen plot, safely, as today, and must carry crew. No other lander can fly
   until it has landed.
-- A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food) by the tonne. Crew
+- A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food: 100 kg of each at most). Crew
   can only fly if the base's habitats (placed, waiting or on their way) have room for them.
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
@@ -311,7 +355,7 @@ worth for each worker, with no cap.)
 ## Ice and the rover (Dec 14)
 
 The ice is there on every plot, but a base doesn't know where until its rover finds some, and until then it can't
-pack or place an ice mine: water comes from the Earth, by the tonne.
+pack or place an ice mine: water comes from the Earth, 100 kg a lander.
 
 - **Locked per base.** Until its rover has found ice, the Launch panel shows the ice mine with a lock ("🔒 Find ice
   first: send out a rover") and the server refuses it on a launch and on the map (`ICE_LOCK`), as the research locks
@@ -323,45 +367,84 @@ pack or place an ice mine: water comes from the Earth, by the tonne.
   garage is shed early when power runs short.
 - **How long.** Each 10-minute stretch it drives (the life steps: `ROVER_STRETCH_MS`) rolls for ice, the k-th with
   the chance k/72 (`iceOdds`): half the rovers find it within 1 h 40 min of driving, nine in ten within 2 h 50 min,
-  and every one by 12 h (`ROVER_MAX_MS`). Driving time is on the real clock, like the rest of the base's life (only
+  and every one by 12 h (`ICE_SURE_MS`). Driving time is on the real clock, like the rest of the base's life (only
   flights go `MISSION_SPEED` times faster): a short quest of a morning's play, not a grind. The dice are the server's
   (`MoonBases`' injected `rand`, so tests can force a find or hold one off).
-- **Its way** (`rover.ts` `RoverRoute`): out of the hangar's west door, then a wandering line of straight runs along
-  the rows and columns of its plot, now near where it is, now across the plot, 2 tiles in from the plot's edge and
-  never under a module, at 1,200 tiles an hour (a tile every 3 s). It's worked out from a saved seed, the garage's
-  place and the modules on the plot, so the server only says how long it has driven and whether it's out
-  (`MoonBaseInfo.rover`): every page draws it in the same place, and the server finds the spot it found ice at the
-  same way. Nothing grows with time: a base saves its seed, its driving time (at most `ROVER_MAX_MS`) and one find.
+- **Its way** (`rover.ts` `RoverRoute`): trips of 2 hours of driving (`ROVER_TRIP_MS`), one after another. Each
+  leaves by the hangar's west door, drives a wandering line of straight runs along the rows and columns of its plot,
+  now near where it is, now across the plot, 2 tiles in from the plot's edge and never under a module, at 1,200 tiles
+  an hour (a tile every 3 s), and is back at the door by the trip's end: it only sets off on a leg it can still drive
+  home from in time (a distance map from the door, worked out once a trip), then comes home by the shortest way round
+  the modules and waits out what's left of the trip (a few minutes) in the garage. Each trip is worked out from its
+  own seed, a hash of the saved seed and the trip's number (`roverTrip`), the garage's place and the modules on the
+  plot, so the server only says how long it has driven and whether it's out (`MoonBaseInfo.rover`): every page draws
+  it in the same place, working out one trip's way at most (a few hundred corners) however long it has driven, and
+  the server finds the spot it found ice at the same way.
 - **The find.** It marks the tile with a scuffed patch of ice and an orange survey flag (drawn under the modules: an
-  ice mine placed there covers it), the mayor hears "🧊 Your rover found ice! The ice mine is unlocked", everyone
-  else a line of news, and the rover drives home round the modules by the shortest way and parks. It doesn't go out
-  again.
+  ice mine placed there covers it), the mayor hears "🧊 Your rover found ice! The ice mine is unlocked", and everyone
+  else a line of news. The find is saved with how long the rover had driven (`IceFind.driven`), for the "Ice found
+  after 1 h 20 min of driving" line.
+- **It keeps surveying** (Dec 14, later): after the find the rover drives on, trip after trip, whenever its garage
+  runs with its driver: by day, or at night with its night switch on. It never goes home for good; it stops where it
+  is when the garage loses its driver or its power, or at nightfall, and goes on from there when it runs again
+  (greyed while it stands, as a parked one is). Take the driver off to put them to other work.
+- **What it finds after the ice** (`rover.ts`, `MoonBases.find`): each 10-minute stretch it drives after the ice it
+  finds something with the chance 1 in 12 (`FIND_ODDS`): about one find every two hours of driving.
+  - **Rock samples**, mostly: science for the world's research, credited to the mayor through the same hook as the
+    labs (`hooks.science`, times `RESEARCH_SPEED`). Anorthosite (250, 45% of samples), a basalt sample (400, 35%),
+    orange glass beads (900, 15%, rare) and a meteorite fragment (2,000, 5%, rare): about 490 a sample, so a driver
+    on the rover adds roughly 200 to 240 science an hour, a third of a researcher in a lab (720). Each is a toast to
+    the mayor ("🪨 Your rover found orange glass beads: +900 science"); a rare one is big news ("A rare find!").
+  - **Rich patches**, a fifth of the finds while there's room (`DEPOSIT_SHARE`): an **ice-rich patch**, or a
+    **helium 3-rich patch** once Helium 3 mining is researched (till then the rover can't tell it from rock, and it
+    counts as a sample). The rover marks the tile it's on; an ice mine (or a helium 3 mine) on it or beside it,
+    corners too (`touches`), digs half as much again (`RICH_BONUS`, in `lunarlife.ts` `step`: `LifeModule.rich`,
+    set by `MoonBases.lifeBase`). The mine's dialog says "🧊 On an ice-rich patch: +50%" and its output counts it.
+    Big news for the mayor ("🧊 Your rover found an ice-rich patch: an ice mine on it or beside it digs 50%
+    faster"). At most 6 a base (`DEPOSITS_MAX`), 3 of a kind (`DEPOSITS_PER_KIND`, so the helium 3 ones still have
+    room after the research), none within 4 tiles of another of its kind; after that it finds only samples.
+  - **On the map**, under the modules like the ice: the ice-rich patch is a wider scuffed patch with ice glinting in
+    three places and a blue flag; the helium 3-rich one dark dust with core holes, their pale spoil heaped beside
+    them, and a yellow flag (`moon-icerich.png`, `moon-he3rich.png`, `art/prototype/moon/rover.py`). Everyone sees
+    them (`MoonBaseInfo.survey.deposits`).
+  - Not chosen: lava tube entrances (they'd want a building to use them) and Apollo-era hardware (only six sites, all
+    on the near side): samples and rich patches feed what a base already does, research and its mines.
+- **Where the finds show:** the garage's dialog lists the totals ("97 samples (+41,050 science) · 6 rich patches")
+  and the last five finds; the Base panel has the totals in a line; the Moon stats dialog adds "rover science" to the
+  totals once a rover has found a sample.
+- **Bounded:** a base saves its rover's seed, its driving time and whether it's out, one ice find, and what it found
+  after (`BaseRec.survey`): the samples as a running count and science total, at most 6 rich patches and the last
+  5 finds. Nothing grows with time. The trips' seeds come round after 4,096 trips (`ROVER_CYCLE_TRIPS`, 341 days
+  of driving), and once ice is found the server takes that cycle off the driving time (`ROVER_CYCLE_MS`), so the
+  saved number stays below it and the rover drives on the same way.
 - **Old saves:** a base that already has an ice mine, placed, landed or on its way, counts as having found its ice.
 - **Seen by all:** the rover is a small pixel sprite in the modules' oblique view (`moon-rover.png`, facing east or
   west, never front-on; `art/prototype/moon/rover.py`), drawn over the map by every page, moving an art pixel at a
-  time. Parked, it stands at its garage's door (the garage's art no longer has one drawn in).
-- **Where it shows:** the garage's dialog has its state (out, with the tiles driven; parked, and why; or where it
-  found ice, with a Go there button); the Base panel says how the search goes, and the corner box till ice is found.
+  time. In its garage (between trips, or before it first sets out), it stands at its door (the garage's art no longer
+  has one drawn in).
+- **Where it shows:** the garage's dialog has its state (out looking for ice, with the tiles driven; out surveying;
+  parked, and why) and, once found, where it found ice, with a Go there button; the Base panel says how the search
+  goes and, after the find, both the find and what the rover is doing; the corner box till ice is found.
 
 So the first lander can't bring an ice mine: a starter base drinks what it brings (and what the fuel cells give
 back) until its rover has found ice, and a garage is worth packing early.
 
 ## Helium 3 (Dec 13)
 
-The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it, and cities without a base
-buy it on a world market from cities that have more than they need (docs/rockets.md, "Helium 3 and fusion
-power").
+The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md, "Helium 3
+and fusion power"). A city's plants run only on what its own base flies home: there is no trade in it.
 
-- **The helium 3 mine** (3×3, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
+- **The helium 3 mine** (5×5, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
   in a kiln to free the gas.
-- **Workers and power,** like the ice mine: 1 to 3 workers, 8 kW each (heating the dust takes a lot), off at night
+- **Workers and power,** like the ice mine: 3 to 9 workers, 8 kW each (heating the dust takes a lot), off at night
   unless switched, and the first module shed when power falls short.
-- **Output:** 0.5 kg a day per worker (`HE3_KG_DAY`), 1.5 kg for a full mine. A real mine would need to dig tens of
-  thousands of tonnes of dust a day for that; the rate is set for the game, so that one full mine keeps about one and
-  a half fusion plants going.
-- **The base's stock** (`LifeStocks.he3`) is bounded by its mines' tanks, 50 kg each (`HE3_MINE_STORE_KG`, about a
-  month of a full mine): beyond that the mine makes nothing. Nothing at the base uses it.
+- **Output:** 0.5 kg a day per worker (`HE3_KG_DAY`), 1.5 kg for a shift of 3 and 4.5 kg for a full mine of 9. A real
+  mine would need to dig tens of thousands of tonnes of dust a day for that; the rate is set for the game, so that a
+  shift of 3 keeps about one and a half fusion plants going.
+- **The base's stock** (`LifeStocks.he3`) is bounded by its mines' tanks, 150 kg each (`HE3_MINE_STORE_KG`, about a
+  month of a full mine): beyond that the mine makes nothing. Nothing at the base uses it. (150 kg since the mines
+  grew to 9 workers: 50 before.)
 - **Landers fly it home.** Every lander that leaves the base (sent home, an evacuation) takes all of the base's helium
   3 with it; it's light, so it fits beside any crew. At splashdown it goes into the city's stock on the Earth
   (`PlayerRecord.he3`), up to 200 kg (`HE3_CITY_MAX_KG`); the rest is lost, and the splashdown's news says so.
@@ -437,9 +520,10 @@ Each step:
 water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth; a storage tank 1,000 kg of water,
 1,000 kg of oxygen or 120 kg of hydrogen, whichever it's set to (below).
 
-**A first base fits on one lander:** habitat, fuel cell plant, ice mine, three solar arrays and a pad come to 29.5 t.
-With a crew of 4 it gets through its first night with about a fifth of its hydrogen left (the test in
-`shared/test/lunarlife.test.ts`). It needs food: the crew kit lasts a week. (Dec 14: the ice mine now waits for the
+**A first base fits on one lander:** habitat, fuel cell plant, ice mine, three solar arrays and a pad came to 29.5 t.
+With a crew of 4 it got through its first night with about a fifth of its hydrogen left (the test in
+`shared/test/lunarlife.test.ts`; since the mines grew, the 12 t mine and its shift of 3 at 15 kW need a fourth array,
+and it's a two-launch base). It needs food: the crew kit lasts a week. (Dec 14: the ice mine now waits for the
 rover to find ice, so a real first lander packs a garage and water instead, and the mine comes on a later launch.)
 
 ## Open questions
@@ -480,5 +564,5 @@ in play.
    a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
-6. The fuel cell plant's art (3×2).
+6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_
 7. The Moon reset (refunds), then deploy.

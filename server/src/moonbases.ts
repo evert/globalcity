@@ -73,17 +73,31 @@ import {
   tankVent,
   TANK_HOLDS,
   moduleKind,
+  moduleMinWorkers,
   moduleOfKind,
   moduleTool,
   newLifeModule,
   tileToLonLat,
   lunarSurface,
   ICE_LOCK,
-  ROVER_MAX_MS,
   ROVER_STRETCH_MS,
   RoverRoute,
   iceOdds,
-  roverTiles,
+  roverTrip,
+  ROVER_CYCLE_MS,
+  DEPOSIT_MINE,
+  DEPOSIT_NAMES,
+  DEPOSIT_SHARE,
+  DEPOSIT_SPACING,
+  DEPOSITS_MAX,
+  DEPOSITS_PER_KIND,
+  FIND_ODDS,
+  RICH_BONUS,
+  SURVEY_LOG_MAX,
+  sampleAt,
+  touches,
+  type DepositKind,
+  type SurveyInfo,
   type BuildPlayer,
   type BuildResult,
   type CanisterHolds,
@@ -194,9 +208,12 @@ interface BaseRec {
   science?: number;
   /** ice found (rover.ts): the ice mine is unlocked. Absent: not yet */
   ice?: IceFind;
-  /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt, and whether it's out
-   *  driving from lifeAt on */
+  /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt (below
+   *  ROVER_CYCLE_MS once ice is found), and whether it's out driving from lifeAt on */
   rover?: { seed: number; driven: number; out: boolean };
+  /** what its rover found after the ice (rover.ts SurveyInfo): totals, at most DEPOSITS_MAX rich patches and the last
+   *  SURVEY_LOG_MAX finds */
+  survey?: SurveyInfo;
 }
 
 /** What the bases tell the rest of the server. */
@@ -281,6 +298,7 @@ export class MoonBases {
         }
     // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
+    this.growOldModules();
     // (bases from before supply canisters holding more than their stores do, the surplus of cargo: it goes into
     // canisters by the pad now; a base in line changes nothing)
     let stowed = false;
@@ -289,6 +307,50 @@ export class MoonBases {
       if (r.added || Object.keys(r.vented).length) stowed = true;
     }
     if (stowed) this.save();
+  }
+
+  /** Modules placed before their kind grew (the mines, 3×3 till they were 5×5; Buildings keeps the size a save gives
+   *  them): each grows to its new size where a new one could be placed over it, its top-left corner kept if it can
+   *  be (its switches and workers go with it); where it can't, it's taken up into its base's stock, to be placed
+   *  again. Runs once: what it leaves is the new size. */
+  private growOldModules(): void {
+    const w = this.moon?.world;
+    if (!w) return;
+    let changed = false;
+    for (const old of w.buildings.resized()) {
+      const id = moduleOfKind(old.kind);
+      if (!id) continue;
+      const def = MODULES[id];
+      const b = this.baseAt(Math.floor((old.x + 1) / CHUNK), Math.floor((old.y + 1) / CHUNK));
+      const k = key(old.x, old.y);
+      clearFootprint(w, { cx: old.x + 1, cy: old.y + 1, w: old.w, h: old.h }, () => DIRT);
+      // (the new footprints that cover the old one: the same corner first, then centred on it, then the rest)
+      const spots: [number, number][] = [[0, 0]];
+      const cx = Math.floor((def.w - old.w) / 2),
+        cy = Math.floor((def.h - old.h) / 2);
+      spots.push([-cx, -cy]);
+      for (let dy = 0; dy <= def.h - old.h; dy++) for (let dx = 0; dx <= def.w - old.w; dx++) spots.push([-dx, -dy]);
+      const at = b
+        ? spots
+            .map(([dx, dy]) => ({ x: old.x + dx, y: old.y + dy }))
+            .find((p) => applyBuildRules(w, this.builder(b), moduleTool(id), p.x + 1, p.y + 1, { moonBase: true }).ok)
+        : undefined;
+      changed = true;
+      if (!b) {
+        log(`moon: a ${def.name.toLowerCase()} on no base at ${k} taken up`);
+        continue;
+      }
+      const sw = b.switches[k];
+      delete b.switches[k];
+      if (at) {
+        if (sw) b.switches[key(at.x, at.y)] = sw;
+        log(`moon base ${b.cityName}: its ${def.name.toLowerCase()} at ${k} grew to ${def.w}×${def.h} at ${key(at.x, at.y)}`);
+      } else {
+        b.stock = addManifest(b.stock, { [id]: 1 });
+        log(`moon base ${b.cityName}: its ${def.name.toLowerCase()} at ${k} had no room to grow to ${def.w}×${def.h}: taken up into its stock`);
+      }
+    }
+    if (changed) this.save();
   }
 
   /** A base as saved by an older server, brought up to date: landed missions dropped, no crew. */
@@ -352,11 +414,14 @@ export class MoonBases {
     const mid = (v: number | null) => (v ?? 0) * CHUNK + CHUNK / 2;
     const { lat, lon } = w ? tileToLonLat(mid(b.cx), mid(b.cy), w.W, w.H) : { lat: 0, lon: 0 };
     const grid = this.grids(b, placed);
+    // (a mine on or beside a rich patch of what it digs: rover.ts)
+    const rich = (p: (typeof placed)[number]) => !!b.survey?.deposits.some((d) => DEPOSIT_MINE[d.kind] === p.id && touches(p, d));
     const modules: LifeModule[] = placed.map((p, i) => ({
       ...newLifeModule(p.id),
       ...b.switches[p.key],
       grid: grid[i],
       ...(p.contents ? { contents: p.contents } : {}),
+      ...(rich(p) ? { rich: true } : {}),
     }));
     return { lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) };
   }
@@ -420,14 +485,16 @@ export class MoonBases {
     return this.placed(b).reduce((n, p) => n + (b.switches[p.key]?.workers ?? 0), 0);
   }
   /** Fewer crew than jobs (some flew home or were lost): the rest leave their work, the least needed first (the
-   *  other way round from who works first, lunarlife.ts STAFF_ORDER). */
+   *  other way round from who works first, lunarlife.ts STAFF_ORDER). A module left with fewer than it runs with (a
+   *  mine's shift of 3) stops: all its crew leave it, free for other work. */
   private fitWorkers(b: BaseRec): void {
     let over = this.assigned(b) - this.crewToCome(b);
     for (const id of [...STAFF_ORDER].reverse())
       for (const p of this.placed(b)) {
         const sw = b.switches[p.key];
         if (over <= 0 || p.id !== id || !sw?.workers) continue;
-        const n = Math.min(over, sw.workers);
+        const left = sw.workers - Math.min(over, sw.workers);
+        const n = left < moduleMinWorkers(p.id) ? sw.workers : sw.workers - left;
         sw.workers -= n;
         if (!sw.workers) delete sw.workers;
         over -= n;
@@ -847,8 +914,9 @@ export class MoonBases {
     }
     if (gridFloor(now) <= b.lifeAt) return;
     const lb = this.lifeBase(b);
-    // (the garage its rover drives from, while it still looks for ice)
-    const garage = b.rover && !b.ice ? this.roverGarage(b) : null;
+    const from = b.lifeAt;
+    // (the garage its rover drives from)
+    const garage = b.rover ? this.roverGarage(b) : null;
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
     // (helium 3 only grows here: what the mines dug)
     b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
@@ -860,7 +928,7 @@ export class MoonBases {
     const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
     if (sci > 0) b.science = (b.science ?? 0) + sci;
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
-    if (garage) this.survey(b, garage, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS);
+    if (garage) this.survey(b, garage, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS, from);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     if (this.roverNow(b, now)) this.hooks.changed();
     this.save();
@@ -882,33 +950,41 @@ export class MoonBases {
     }
     return first;
   }
-  /** Whether its rover is out driving from now on (a garage running with its driver, no ice found yet, the crew not
-   *  stranded), brought up to date; true when that changed what everyone sees (rover.ts RoverInfo). */
+  /** Whether its rover is out driving from now on (a garage running with its driver, the crew not stranded), brought
+   *  up to date; true when that changed what everyone sees (rover.ts RoverInfo). */
   private roverNow(b: BaseRec, now: number): boolean {
     const garage = b.cx === null ? null : this.roverGarage(b, now);
     if (!garage && !b.rover) return false;
     b.rover ??= { seed: Math.floor(this.rand() * 2 ** 31), driven: 0, out: false };
-    const out = !!garage?.running && !b.ice && !b.emergency && b.crew > 0;
+    const out = !!garage?.running && !b.emergency && b.crew > 0;
     const was = b.rover.out;
     b.rover.out = out;
     return was !== out;
   }
-  /** `ms` more driven from `garage`: each stretch it may find ice (rover.ts iceOdds), and by ROVER_MAX_MS it has. */
-  private survey(b: BaseRec, garage: { x: number; y: number }, ms: number): void {
+  /** `ms` more driven from `garage`: till it has found ice, each stretch it may (rover.ts iceOdds), and by
+   *  ICE_SURE_MS it has. After that it just drives on. */
+  private survey(b: BaseRec, garage: { x: number; y: number }, ms: number, from = b.lifeAt): void {
     const r = b.rover;
-    if (b.ice || !r || ms <= 0 || b.cx === null || b.cy === null) return;
+    if (!r || ms <= 0 || b.cx === null || b.cy === null) return;
+    const before = r.driven;
     const k0 = Math.floor(r.driven / ROVER_STRETCH_MS);
-    r.driven = Math.min(ROVER_MAX_MS, r.driven + ms);
+    r.driven += ms;
     const k1 = Math.floor(r.driven / ROVER_STRETCH_MS);
+    if (b.ice) {
+      // each stretch it may find something (when: as if it drove from `from` on, as it does but at night)
+      for (let k = k0 + 1; k <= k1; k++) this.find(b, garage, k * ROVER_STRETCH_MS, Math.min(b.lifeAt, from + k * ROVER_STRETCH_MS - before));
+      // (the trips come round again: the time saved stays bounded, and the rover drives on the same way)
+      if (r.driven >= ROVER_CYCLE_MS) r.driven %= ROVER_CYCLE_MS;
+      return;
+    }
     for (let k = k0 + 1; k <= k1; k++) {
       if (this.rand() >= iceOdds(k)) continue;
-      r.driven = k * ROVER_STRETCH_MS;
+      const driven = k * ROVER_STRETCH_MS;
       // where it is then: the same way every page draws it
-      const route = new RoverRoute(r.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b));
-      const at = route.tileAt(roverTiles(r.driven));
-      b.ice = { ...at, at: b.lifeAt };
-      r.out = false;
-      log(`Moon base ${b.cityName}: its rover found ice at ${at.x},${at.y} after ${Math.round(r.driven / 60_000)} min of driving`);
+      const trip = roverTrip(r.seed, driven);
+      const at = new RoverRoute(trip.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b)).tileAt(trip.tiles);
+      b.ice = { ...at, at: b.lifeAt, driven };
+      log(`Moon base ${b.cityName}: its rover found ice at ${at.x},${at.y} after ${Math.round(driven / 60_000)} min of driving`);
       if (b.ownerId)
         this.hooks.toast({
           playerId: b.ownerId,
@@ -919,6 +995,61 @@ export class MoonBases {
       this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `🧊 ${cityOf(b.cityName, b.mayor)}'s rover found ice on the Moon` });
       this.hooks.changed();
       return;
+    }
+  }
+
+  /** A stretch surveyed after the ice, `driven` into its driving: now and then a find (rover.ts FIND_ODDS), mostly a
+   *  rock sample for the world's research, sometimes a rich patch for a mine, marked where the rover is. */
+  private find(b: BaseRec, garage: { x: number; y: number }, driven: number, when: number): void {
+    const r = b.rover;
+    if (!r || b.cx === null || b.cy === null || this.rand() >= FIND_ODDS) return;
+    const trip = roverTrip(r.seed, driven);
+    const route = new RoverRoute(trip.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b));
+    // (back in its garage between trips: nothing to find)
+    if (route.home(trip.tiles)) return;
+    const s = (b.survey ??= { samples: 0, science: 0, deposits: [], log: [] });
+    const note = (f: SurveyInfo['log'][number]) => (s.log = [f, ...s.log].slice(0, SURVEY_LOG_MAX));
+    // a rich patch: the helium 3 kind only once its research is known (till then it's rock to the rover), none beside
+    // another of its kind, and no more of a kind than DEPOSITS_PER_KIND
+    if (s.deposits.length < DEPOSITS_MAX && this.rand() < DEPOSIT_SHARE) {
+      const kind: DepositKind = this.rand() < 0.5 ? 'ice' : 'he3';
+      const at = route.tileAt(trip.tiles);
+      const tech = MODULES.he3mine.tech;
+      const known = kind === 'ice' || !tech || hasTech(tech, this.earth.players.science);
+      const near = s.deposits.some((d) => d.kind === kind && Math.abs(d.x - at.x) <= DEPOSIT_SPACING && Math.abs(d.y - at.y) <= DEPOSIT_SPACING);
+      const room = s.deposits.filter((d) => d.kind === kind).length < DEPOSITS_PER_KIND;
+      if (known && !near && room) {
+        s.deposits.push({ kind, ...at, at: when });
+        const name = DEPOSIT_NAMES[kind];
+        const what = `${kind === 'ice' ? 'an' : 'a'} ${name}`;
+        note({ kind, what, at: when });
+        const pct = `${Math.round(RICH_BONUS * 100)}%`;
+        const mine = kind === 'ice' ? 'an ice mine' : 'a helium 3 mine';
+        log(`Moon base ${b.cityName}: its rover found ${name} at ${at.x},${at.y}`);
+        if (b.ownerId)
+          this.hooks.toast({
+            playerId: b.ownerId,
+            kind: 'success',
+            big: true,
+            msg: `${kind === 'ice' ? '🧊' : '⚛'} Your rover found ${what}: ${mine} on it or beside it digs ${pct} faster`,
+          });
+        this.hooks.changed();
+        return;
+      }
+    }
+    const k = sampleAt(this.rand());
+    const sci = k.science * config.researchSpeed;
+    s.samples++;
+    s.science += sci;
+    note({ kind: 'sample', what: k.name, science: sci, at: when });
+    if (b.ownerId) {
+      this.hooks.science(b.ownerId, sci);
+      this.hooks.toast({
+        playerId: b.ownerId,
+        kind: k.rare ? 'success' : 'info',
+        ...(k.rare ? { big: true } : {}),
+        msg: `🪨 Your rover found ${k.name}: +${Math.round(sci).toLocaleString('en-US')} science${k.rare ? '. A rare find!' : ''}`,
+      });
     }
   }
 
@@ -1309,6 +1440,7 @@ export class MoonBases {
       he3Home: b.he3Home ?? 0,
       science: Math.round(b.science ?? 0),
       ...(b.ice ? { ice: { ...b.ice } } : {}),
+      ...(b.survey ? { survey: { ...b.survey, deposits: b.survey.deposits.map((d) => ({ ...d })), log: b.survey.log.map((f) => ({ ...f })) } } : {}),
       ...(() => {
         const r = this.roverInfo(b);
         return r ? { rover: r } : {};
@@ -1395,7 +1527,8 @@ export class MoonBases {
     const housed = Math.min(b.crew, room);
     return {
       crew: b.crew,
-      idle: Math.max(0, housed - f.workers.reduce((n, w) => n + w, 0)),
+      // (those given no work: crew given work in a mine short of its shift wait there, as do those given work ahead)
+      idle: Math.max(0, housed - lb.modules.reduce((n, m) => n + m.workers, 0)),
       free: Math.max(0, this.crewToCome(b) - lb.modules.reduce((n, m) => n + m.workers, 0)),
       // (the habitats that work: one with no power houses no one)
       room,
@@ -1428,6 +1561,7 @@ export class MoonBases {
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
         if (m.contents) info.contents = m.contents;
+        if (m.rich) info.rich = true;
         if (lander) info.lander = lander;
         return info;
       }),
