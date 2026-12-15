@@ -180,8 +180,9 @@ export class MoonStats {
     );
     name.style.color = b.color;
     const st = this.status(b, now);
+    // (none till the Moon's map is open to me: my city's lander has reached it)
     const visit =
-      b.cx !== null
+      b.cx !== null && this.state.canLookAt('moon')
         ? visitButton(`Fly to ${mine ? 'your base' : `${city}’s base`}`, () => {
             this.visit(b);
             this.panels.close(this.root);
