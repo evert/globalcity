@@ -3,9 +3,7 @@ import type { BudgetYear, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry
 import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import {
-  arrivesAt,
   placedKind,
-  awaitingSite,
   budgetTotals,
   MONUMENT_MIN_POP,
   ABANDON_MAX_FUNDS,
@@ -87,8 +85,8 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, isWorldId, missionLower, type BodyId } from '@globalcity/shared';
-import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
+import { MOONBASE_MILESTONE, flightStage, isWorldId, type BodyId } from '@globalcity/shared';
+import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
@@ -1345,7 +1343,6 @@ export class UI {
       this.refreshResearch();
     });
     this.state.on('moon', () => {
-      this.refreshMoonStatus();
       this.refreshWeatherShown();
       this.refreshDock();
       this.refreshAlerts();
@@ -3733,18 +3730,16 @@ export class UI {
     // a power line on the Moon: what it's for
     if (ON_MOON && id >= POWERBASE && id <= LASTPOWER)
       q.append(el('div', { class: 'qrow', text: '⚡ Carries power between modules that don’t touch. The bulldozer puts it back in the cargo' }));
-    // my spaceport: the launches to the Moon (lunar.ts), packed and sent from its Launch panel
+    // my spaceport: its Missions dialog (what's under way, and what to launch, is all there)
     if (ON_EARTH && info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
-      const status = el('div', { class: 'qrow', text: this.moonStatus() });
       const go = el('button', { class: 'btn primary', type: 'button' }, '🚀 Missions');
       go.onclick = () => {
         this.hideQuery();
         this.launchPanel?.toggle();
       };
-      q.append(status, el('div', { class: 'qrow qactions' }, go));
+      q.append(el('div', { class: 'qrow qactions' }, go));
       this.actions.askMoonBase();
-      this.queryMoonStatus = status;
-    } else this.queryMoonStatus = null;
+    }
     this.placeQuery();
   }
 
@@ -3755,48 +3750,6 @@ export class UI {
       return c ? `${c.cityName} — ${c.ownerName}` : 'No base here';
     }
     return info.owner ? `Owner: ${info.owner.cityName ? `${info.owner.cityName} — ` : ''}${info.owner.name}` : 'Unclaimed land';
-  }
-
-  /** The spaceport query's Moon line, kept up to date while it shows. */
-  private queryMoonStatus: HTMLElement | null = null;
-  private moonStatus(): string {
-    const b = this.state.myMoonBase,
-      why = this.state.cantLaunch;
-    if (b?.inFlight[0]) {
-      const now = Date.now() + this.state.serverOffset,
-        m = b.inFlight[0];
-      if (awaitingSite(m, now)) return `🌙 Lander ${m.n} is orbiting the Moon. Pick its plot on the Moon’s page`;
-      return m.cx === null
-        ? `🚀 Lander ${m.n} reaches the Moon in ${fmtDuration(arrivesAt(m) - now)}`
-        : `🚀 Lander ${m.n} lands in ${fmtDuration(m.arriveAt - now)}`;
-    }
-    if (b?.homeward.length) {
-      const h = b.homeward[0],
-        now = Date.now() + this.state.serverOffset;
-      return `🌊 ${h.crew ? `${h.crew} crew` : 'A lander'} coming home from the Moon, splashdown in ${fmtDuration(h.arriveAt - now)}${why ? ` · ${why}` : ''}`;
-    }
-    if (b) {
-      const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
-      const how = v.level === 'bad' || v.level === 'warn' ? v.text : `🌙 Your Moon base has ${b.crew} crew`;
-      return `${how}${why ? ` · ${why}` : ' · ready to launch'}`;
-    }
-    const sp = this.state.space,
-      me = this.state.me?.id,
-      now = Date.now() + this.state.serverOffset;
-    const f = this.state.flights.find((x) => x.ownerId === me && x.kind !== 'lander' && (flightStage(x, now) === 'up' || MISSIONS[x.kind].crew > 0));
-    if (f) return `${MISSIONS[f.kind].emoji} Your ${missionLower(f.kind)} is under way`;
-    if (MISSIONS.lander.needs && sp?.done.includes(MISSIONS.lander.needs))
-      return why ? `🌙 ${why}` : `🌙 Ready to launch a lander to the Moon (${fmtMoney(LAUNCH_COST)})`;
-    const next = MISSION_KINDS.find((k) => k !== 'lander' && !MISSIONS[k].satellite && !sp?.done.includes(k));
-    if (!next) return '';
-    const cant = sp?.cant[next];
-    return cant
-      ? `${MISSIONS[next].emoji} Next mission: ${missionLower(next)} · ${cant}`
-      : `${MISSIONS[next].emoji} Next mission: ${missionLower(next)} (${fmtMoney(MISSIONS[next].price)})`;
-  }
-  /** The Moon bases changed: the spaceport's query line follows. */
-  refreshMoonStatus(): void {
-    if (this.queryMoonStatus?.isConnected) this.queryMoonStatus.textContent = this.moonStatus();
   }
 
   /** A university: the science it makes, and (for its own mayor) the funding to choose from. */
