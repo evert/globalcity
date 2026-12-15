@@ -90,17 +90,6 @@ export const TECHS: readonly TechDef[] = (() => {
       hiddenUntil: 'spaceflight',
     },
     {
-      id: 'moonbase',
-      name: 'Moon base',
-      year: null,
-      first: 'Not built yet. The US Army’s Project Horizon planned one for 12 people in 1959; it stayed on paper',
-      tools: [],
-      icon: 'spaceport',
-      unlocks: 'Landers that build a base on the Moon',
-      news: 'Cities that have flown a crewed orbit can now send landers to build a base there.',
-      hiddenUntil: 'spaceflight',
-    },
-    {
       id: 'spaceprobes',
       name: 'Space probes',
       year: 1965,

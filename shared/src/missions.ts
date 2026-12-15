@@ -177,8 +177,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Your Moon base',
     does: 'Carries modules, supplies and crew to your Moon base',
     needs: 'crewed',
-    tech: 'moonbase',
-    science: 360_000,
+    tech: null, // (the Moon base research is gone, Dec 15: landers fly once the crewed orbit has)
+    science: 0, // (its city's first touchdown adds FIRST_LANDING_SCIENCE, Dec 15: none for the lander itself)
     price: LAUNCH_COST,
     legs: ['climb', 'tli', 'loi', 'descent'],
     flightMs: FLIGHT_MS,
@@ -194,7 +194,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 /** The first Moon base lander a city lands adds this much science on top of its own: its city's first Moon landing.
  *  (A Moon landing mission came before the landers and added it, till Dec 14.) */
-export const FIRST_LANDING_SCIENCE = 360_000;
+export const FIRST_LANDING_SCIENCE = 300_000; // (Dec 15; was 360,000 plus the lander's own 360,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */

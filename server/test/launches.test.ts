@@ -140,12 +140,12 @@ describe('launches', () => {
     expect(l.hasDone(p.id, 'lander')).toBe(true);
   });
 
-  it('says the Moon base waits for research after crewed orbit, when it does', () => {
+  it('says landers can fly after crewed orbit (no research of their own since Dec 15)', () => {
     const { l, p, toasts, players } = setup();
-    players.science = techById('commsat')!.cost;
+    players.science = techById('spaceflight')!.cost;
     l.devDone(p, ['probe']);
     fly(l, p, 'crewed', T0);
-    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. Landers to build a Moon base wait for the Moon base research\./);
+    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. You can now launch landers to build a Moon base from your spaceport\./);
   });
 
   it('shares the spaceport’s checks, and wants the money', () => {
@@ -267,7 +267,7 @@ describe('launches', () => {
 
   it('flies a probe to Mars: after the probe, the Space probes research and finding Mars; it stays, adds science', () => {
     const { l, p, players, toasts, science, found } = setup();
-    players.science = techById('moonbase')!.cost;
+    players.science = techById('commsat')!.cost;
     expect(l.cantLaunch(p, 'mars'), 'the probe first').toBe('First fly the probe');
     fly(l, p, 'probe', T0);
     expect(l.cantLaunch(p, 'mars')).toBe('Needs Space probes research');
