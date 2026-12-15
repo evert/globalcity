@@ -611,8 +611,8 @@ async function boot(): Promise<void> {
       view.poke();
       scheduleHash();
     };
-    // following a craft (or at the sun): no flat map to switch to, so no Globe switch
-    globe.onFocus = (world) => ui.setGlobeSwitch(world);
+    // the corner's switches follow what the globe looks at (Globe: a world with a flat map; Weather: the Earth)
+    globe.onFocus = (body) => ui.setGlobeFocus(body);
     state.on('presence', () => globe.invalidate());
     renderer.on('camera', () => view.poke());
     renderer.on('camera', () => sky.poke());

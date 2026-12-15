@@ -87,7 +87,7 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, isWorldId, missionLower, type BodyId } from '@globalcity/shared';
 import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
@@ -2199,8 +2199,11 @@ export class UI {
     const tile = this.renderer.isTileMode();
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
-    this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && !this.hasWeatherSat()));
-    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !this.globeOnWorld);
+    // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
+    // clouds there need my weather satellite); following a craft, neither
+    const focus = this.globeOpen ? this.globeFocus : PAGE_WORLD;
+    this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
+    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
@@ -2228,11 +2231,11 @@ export class UI {
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
-  /** The globe looks at a planet or a moon, which the flat map shows; not at a craft it follows (or the sun). */
-  private globeOnWorld = true;
-  setGlobeSwitch(world: boolean): void {
-    if (world === this.globeOnWorld) return;
-    this.globeOnWorld = world;
+  /** What the globe looks at: a body, or null while it follows a craft. */
+  private globeFocus: BodyId | null = PAGE_WORLD;
+  setGlobeFocus(body: BodyId | null): void {
+    if (body === this.globeFocus) return;
+    this.globeFocus = body;
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
