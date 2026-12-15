@@ -336,7 +336,7 @@ def he3mine(frame=None):
     field is flat ground, drawn square to the map like a road or a farm's field: only its low berms, the spoil and
     the machines on it rise (up-right). It runs the plot's width to the north and down the west side; the plant
     stands in the south-east corner. frame: one of WORK_FRAMES while it works (the game shows them in turn while
-    it runs): the wheel turns a quarter of a bucket a frame, the belts move, the kiln's glow pulses, dust flies
+    it runs): the wheel turns a quarter of a bucket a frame, the belts move, dust flies
     where it digs; None, the still image (as frame 0, no dust)."""
     working, frame = frame is not None, frame or 0
     im = canvas(8, 8)
@@ -455,7 +455,7 @@ def he3mine(frame=None):
     wins = [south_px(X, Y, W_, D, H, 1, u, 5) for u in (3, 6, 9)]
     for p in wins: px(im, *p, BLACK)
     KX0, KX1, KY = 64, 102, 94
-    heat = (2, 2, 1, 1, 0, 0, 1, 1)[frame % 8] if working else 1         # its glow, pulsing as the burners cycle
+    heat = 1                                             # its glow: steady (a pulse read as a blinking light)
     glow = set()                                         # (its lit top glows at night)
     def hot(x, th, shade):
         if not (KX0 + 10 - heat <= x <= KX0 + 18 + heat and 0.5 < th < 2.6): return None
@@ -469,10 +469,12 @@ def he3mine(frame=None):
             th = math.pi * th10 / 32
             h, g = 5 * math.sin(th), KY + 10 - 5 * math.cos(th)
             px(im, round(x + h), round(g - h), DARK if th > 1.6 else MID)
-    for k in range(3):                                                     # radiators on edge, east
-        x0, y0 = 105 + k * 6, 92 + k * 2
-        _civ.shade_poly(im, [(x0 + 1, y0 + 1), (x0 + 6, y0 + 1), (x0 + 11, y0 - 2), (x0 + 6, y0 - 2)])
-        panel(im, x0, y0, 5, 6, frame=LIGHT, cell=WHITE, grid=LIGHT)
+    # the radiator bank east of the kiln, shedding its heat: one low box of fins, north-south, dark gaps between them
+    RX, RY, RW, RD, RH = 110, 89, 13, 7, 4
+    block(im, RX, RY, RW, RD, RH, roof=WHITE, west=LIGHT, south=MID, skew=1, sh=(3, 2))
+    for u in range(1, RW - 1, 2):
+        line(im, [(RX + u, RY + 1), (RX + u, RY + RD - 1)], MID)                  # the gaps, seen from above
+        for v in range(RH - 1): px(im, *south_px(RX, RY, RW, RD, RH, 1, u, v), DARK)   # and their ends
     # the separator column south of the kiln, piped on to the gas store: three spheres on legs, yellow-banded
     SX, SY = 88, 112
     line(im, [(KX0 + 20, KY + 6), (SX - 2, SY - 2)], LIGHT)
