@@ -76,6 +76,7 @@ import {
   fuelCellNow,
   fuelCellRates,
   landerLine,
+  moduleNow,
   moduleStatus,
   rateMark,
   roverStatus,
@@ -1072,6 +1073,13 @@ export class ModulePanel {
     );
   }
 
+  /** A garage's rover in a few words, for its status line (none: not a garage, or its rover is another's). */
+  private roverShort(m: MoonModuleInfo, life: MoonLife): string | undefined {
+    const b = this.state.myMoonBase;
+    if (m.id !== 'garage' || !b || (b.rover && (b.rover.x !== m.x || b.rover.y !== m.y))) return undefined;
+    return roverStatus(b, life, Date.now() + this.state.serverOffset).short;
+  }
+
   /** A rover garage's rover (rover.ts): out looking for ice, parked and why, or the ice it found. */
   private rover(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     const b = this.state.myMoonBase;
@@ -1172,9 +1180,7 @@ export class ModulePanel {
     const def = MODULES[m.id];
     const v =
       m.id === 'solar'
-        ? life.sunUp
-          ? { icon: '☀', text: `Making ${kw(SOLAR_KW)}`, level: 'ok' }
-          : { icon: '🌑', text: 'Dark: lunar night', level: 'idle' }
+        ? (moduleNow(m, life) ?? { icon: '🌑', text: 'Dark: lunar night', level: 'idle' })
         : m.id === 'pad'
           ? m.lander === 'parked'
             ? { icon: '🚀', text: 'A lander stands on it', level: 'ok' }
@@ -1191,9 +1197,8 @@ export class ModulePanel {
                     const now = fuelCellNow(m, life);
                     return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
                   })()
-                : def.kw || def.workers
-                  ? moduleStatus(m, life)
-                  : null;
+                : // (running: what it makes now, and why the base's stock still falls; else why it doesn't run)
+                  (moduleNow(m, life, this.roverShort(m, life)) ?? (def.kw || def.workers ? moduleStatus(m, life) : null));
     const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;

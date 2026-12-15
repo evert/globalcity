@@ -127,6 +127,17 @@ a dig and its plant, run by a shift.
   neighbour in the way), it goes back into its base's stock, to be placed again, and its workers are freed. The Moon's
   save is flushed straight after, with the bases'.
 
+**What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
+falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
+doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life the server sends), as the fuel cell
+plant's did: an ice mine "Digging 300 kg of water a day (12.5 kg an hour)", and when the base's water still falls, who
+takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
+stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
+lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
+centre and the garage what they do. The fuel cell plant says the kilograms too: "splitting 5.5 kg of water an hour
+into hydrogen and oxygen (30 kW of spare sunlight)", "burning 0.28 kg of hydrogen an hour and giving back 2.4 kg of
+water". Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
+
 **Habitats (Dec 14).** Before, crew with no habitat just lived in the lander, with no downside. Now:
 
 - **The crew lives in the habitats with power:** those that run, neither shut down for power nor linked to nothing

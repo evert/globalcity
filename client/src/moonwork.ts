@@ -1,8 +1,11 @@
 // A Moon module's workers and state, in words, for its dialog (moonui.ts ModulePanel): pure, no page, so the tests
 // can read it.
 import {
+  CREW_FOOD_KG_DAY,
   CREW_O2_KG_DAY,
   CREW_WATER_KG_DAY,
+  HABITAT_ROOM,
+  SOLAR_KW,
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
@@ -162,6 +165,85 @@ export function fuelCellRates(): {
 
 const FC_MODE_NAMES: Record<FuelCellMode, string> = { auto: 'Auto', hydrogen: 'Make hydrogen', power: 'Make power' };
 const kw = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)} kW`;
+/** An amount by the hour, in kg: "0.28 kg", "5.5 kg", "12.5 kg", "140 kg". */
+const kgh = (v: number): string => `${v >= 100 ? n(Math.round(v)) : String(+v.toFixed(v < 1 ? 2 : 1))} kg`;
+
+/** What a module that runs is doing now, in plain words with numbers, for the top of its dialog (fuelCellNow is the
+ *  fuel cell plant's; tankStatus a tank's): what it makes or does, and when the base's stock of it still falls, or
+ *  can't take more, why. Null for a module that isn't running (moduleStatus says why: no workers, no power, off) or
+ *  that has nothing more to say. `rover`: a garage's rover, in a few words (roverStatus's short). */
+export function moduleNow(
+  m: MoonModuleInfo,
+  life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'rates' | 'modules'>,
+  rover?: string,
+): { icon: string; text: string; level: StatusLevel } | null {
+  if (m.id === 'solar') {
+    if (!life.sunUp) return null;
+    const arrays = life.modules.filter((q) => q.id === 'solar').length;
+    const waste = life.power.waste;
+    const use =
+      waste > 0.05
+        ? `${kw(waste)} of it goes unused`
+        : `all of it is used${life.power.split > 0.05 ? `, ${kw(life.power.split)} stored by the fuel cells` : ''}`;
+    const all = arrays > 1 ? `. The base’s ${arrays} arrays make ${kw(life.power.solar)}` : '';
+    return { icon: '☀', text: `Making ${kw(SOLAR_KW)}${all}: ${use}`, level: 'ok' };
+  }
+  if (m.state !== 'running') return null;
+  const working = Math.max(0, m.workers - (m.inLander ?? 0));
+  const tiny = 1e-6;
+  const { stocks: st, caps, rates } = life;
+  switch (m.id) {
+    case 'icemine': {
+      const made = (working * ICE_KG_DAY) / 24;
+      const text = `Digging ${n(working * ICE_KG_DAY)} kg of water a day (${kgh(made)} an hour)`;
+      if (st.water >= caps.water - tiny) return { icon: '⛏', text: `${text}, but the base’s water stores are full: the rest is lost`, level: 'warn' };
+      const r = rates?.water ?? 0;
+      if (r < -RATE_EPS) {
+        // (the biggest user: the fuel cell plants splitting it, or the crew drinking it)
+        const split = life.power.split / SPLIT_KWH_PER_KG,
+          drink = (life.crew * CREW_WATER_KG_DAY) / 24;
+        const plants = life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running').length;
+        const who =
+          split >= drink
+            ? `${plants > 1 ? 'the fuel cell plants split' : 'the fuel cell plant splits'} ${kgh(split)} an hour`
+            : `the crew drinks ${kgh(drink)} an hour`;
+        return { icon: '⛏', text: `${text}, but the base’s water falls ${kgh(-r)} an hour: ${who}`, level: 'warn' };
+      }
+      return { icon: '⛏', text, level: 'ok' };
+    }
+    case 'he3mine': {
+      const text = `Digging ${fmtHe3(working * HE3_KG_DAY)} of helium 3 a day`;
+      if (st.he3 >= caps.he3 - tiny)
+        return { icon: '⚛', text: `${text}, but its tanks are full (${fmtHe3(caps.he3)}): it digs nothing more till a lander takes it home`, level: 'warn' };
+      return { icon: '⚛', text: `${text}. Stored: ${fmtHe3(st.he3)} of ${fmtHe3(caps.he3)}; the next lander home takes it`, level: 'ok' };
+    }
+    case 'hydroponics': {
+      const feeds = working * HYDRO_FEEDS;
+      const text = `Growing food for ${people(feeds, 'crew member')} (${kgh((feeds * CREW_FOOD_KG_DAY) / 24)} an hour)`;
+      if (st.food >= caps.food - tiny) return { icon: '🌱', text: `${text}, but the food stores are full: the rest is lost`, level: 'warn' };
+      const r = rates?.food ?? 0;
+      if (r < -RATE_EPS)
+        return {
+          icon: '🌱',
+          text: `${text}, but the base’s food falls ${kgh(-r)} an hour: its ${people(life.crew, 'crew member')} eat ${kgh((life.crew * CREW_FOOD_KG_DAY) / 24)} an hour`,
+          level: 'warn',
+        };
+      return { icon: '🌱', text, level: 'ok' };
+    }
+    case 'lab':
+      return { icon: '🔬', text: `${labScience(working, life.modules)} for the world’s research`, level: 'ok' };
+    case 'habitat':
+      return m.crew
+        ? { icon: '🏠', text: `Home to ${people(m.crew, 'crew member')}, room for ${HABITAT_ROOM}`, level: 'ok' }
+        : { icon: '🏠', text: `No one lives here: room for ${HABITAT_ROOM}`, level: 'idle' };
+    case 'control':
+      return { icon: '📡', text: 'Keeping the link to Earth open: landers can be guided in to the pads', level: 'ok' };
+    case 'garage':
+      return rover ? { icon: '🚙', text: rover, level: 'ok' } : null;
+    default:
+      return null;
+  }
+}
 
 /** What a fuel cell plant is doing right now, in a line under its mode picker, and whether it's at work (`on`).
  *  The power figures are the whole base's, so with more than one plant at it, it says "the plants". The reasons it
@@ -198,14 +280,27 @@ export function fuelCellNow(
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
   const sunDown = !life.sunUp;
   const why = sunDown ? 'the sun is down' : 'the solar arrays fall short';
-  if (storing && giving) return { text: `${name}: the plants are giving ${kw(p.fuelCell)} on one grid and storing ${kw(p.split)} on another`, on: true };
-  if (giving) return { text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}`, on: true };
+  // (what goes through the plants, kg an hour, as fuelCellRates works it out: water split, hydrogen burnt, water back)
+  const splitKg = kgh(p.split / SPLIT_KWH_PER_KG),
+    burnH2 = p.fuelCell / FC_KWH_PER_KG_H2,
+    burnKg = kgh(burnH2),
+    backKg = kgh(burnH2 * 9 * FC_WATER_RETURN);
+  if (storing && giving)
+    return {
+      text: `${name}: the plants are giving ${kw(p.fuelCell)} on one grid (burning ${burnKg} of hydrogen an hour) and splitting ${splitKg} of water an hour with ${kw(p.split)} on another`,
+      on: true,
+    };
+  if (giving)
+    return {
+      text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}: burning ${burnKg} of hydrogen an hour and giving back ${backKg} of water`,
+      on: true,
+    };
   if (storing) {
     const text = !h2Full
-      ? `${who('power')}storing ${kw(p.split)} of spare sunlight as hydrogen${o2Full ? '; the oxygen tanks are full, the rest is vented' : ''}`
+      ? `${who('power')}splitting ${splitKg} of water an hour into hydrogen and oxygen (${kw(p.split)} of spare sunlight)${o2Full ? '; the oxygen tanks are full, the rest is vented' : ''}`
       : o2Full
-        ? `the tanks are full; ${kw(p.split)} of spare sunlight tops up the oxygen the crew breathes`
-        : `${who('power')}storing ${kw(p.split)} of spare sunlight as oxygen; the hydrogen tanks are full`;
+        ? `the tanks are full; ${kw(p.split)} of spare sunlight splits ${splitKg} of water an hour to top up the oxygen the crew breathes`
+        : `${who('power')}splitting ${splitKg} of water an hour (${kw(p.split)} of spare sunlight) for oxygen; the hydrogen tanks are full`;
     return { text: `${name}: ${text}`, on: true };
   }
   const short = p.load > p.solar + tiny || life.modules.some((q) => q.state === 'shed');
