@@ -1388,9 +1388,9 @@ export class GlobeView {
     const locked = !!this.host.spaceLocked?.(false);
     // far out (the Earth and the Moon a few px apart) the landers are lost in the dots: left out, by how far out we
     // are, not by what is on the screen (turning the view never hides them; out by another planet, no arrows pointing
-    // home); what goes round the Earth, while the Earth is big enough to tell them from it
+    // home), the one we follow too; what goes round the Earth, while the Earth is big enough to tell them from it
     const toEarth = earth ? len(sub(earth.pos, this.cam.pos)) : Infinity;
-    const landersFar = this.focus.kind === 'body' && (MOON_DIST_KM * this.cam.f) / toEarth < 40,
+    const landersFar = (MOON_DIST_KM * this.cam.f) / toEarth < 40,
       earthSmall = (EARTH_KM * this.cam.f) / toEarth < 25;
     g.save();
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
