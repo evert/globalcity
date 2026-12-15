@@ -485,6 +485,18 @@ async function boot(): Promise<void> {
         scheduleHash();
         return true;
       };
+      // the Missions dialog's Active tab: a flight followed in space, the globe opened for it (with an observatory)
+      ui.flightFollower = {
+        locked: () => spaceLocked(false),
+        follow: (id) => {
+          if (spaceLocked(true)) return;
+          if (!globe.isShown) {
+            globe.show(renderer.cam.x, renderer.cam.y);
+            globeShown(true);
+          }
+          globe.follow(id);
+        },
+      };
       renderer.onUserZoom = (zoom, glide) => {
         if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
         // over to the globe at the flat map's scale (it starts out as the flat map's own picture), gliding on from there

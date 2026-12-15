@@ -69,6 +69,9 @@ import {
   type ModuleId,
   type ToolId,
   ICE_LOCK,
+  floating,
+  FLOAT_MS,
+  type SplashInfo,
 } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
@@ -149,11 +152,35 @@ const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
 
-/** The spaceport's Launch panel (the dock's Missions, on every world's page). */
+/** What the Missions dialog's Active tab needs of the page: following a flight in space, and the Earth's map. */
+export interface FlightFinder {
+  /** is there a space view to follow flights in (WebGL)? */
+  canFollow(): boolean;
+  /** is space closed to us (no observatory yet)? */
+  locked(): boolean;
+  /** follow flight `id` in the space view, as a double-click on it there does */
+  follow(id: string): void;
+  /** to tile (x, y) of the Earth's flat map (a capsule at sea) */
+  toSea(x: number, y: number): void;
+}
+type LaunchTab = 'missions' | 'active';
+
+/** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, and a tab for my
+ *  city's flights under way, each a click from following it in space. */
 export class LaunchPanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
   private readonly foot: HTMLElement;
+  private readonly tabBtns = new Map<LaunchTab, HTMLButtonElement>();
+  private readonly activeCount: HTMLElement;
+  /** the Active tab's cards: kept (their cards come and go each second), so a click on one lands as they do */
+  private readonly activeList: HTMLElement;
+  /** the tab showing: Missions, but Active after a launch (to watch it go) */
+  private tab: LaunchTab = 'missions';
+  /** what each Active card does when clicked, by its craft's id */
+  private goes = new Map<string, () => void>();
+  /** the card pressed (it may be drawn anew before the press ends) */
+  private pressed: string | null = null;
   /** the cargo of the next lander */
   private pack: Manifest = {};
   private crew = 0;
@@ -165,12 +192,41 @@ export class LaunchPanel {
     private readonly state: AppState,
     private readonly actions: Actions,
     private readonly panels: Panels,
+    private readonly finder: FlightFinder,
   ) {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.panels.close(this.root);
     this.body = el('div', { class: 'mb-body' });
     this.foot = el('div', { class: 'mb-foot' });
-    this.root = el('div', { id: 'launchPanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: '🚀 Spaceport' }), this.body, this.foot);
+    this.activeCount = el('span', { class: 'mb-tab-n hidden' });
+    const tabs = el('div', { class: 'world-tabs mb-tabs', role: 'tablist' });
+    for (const [t, label] of [
+      ['missions', '🚀 Missions'],
+      ['active', '🛰️ Active'],
+    ] as const) {
+      const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, label, ...(t === 'active' ? [this.activeCount] : []));
+      b.onclick = () => {
+        if (this.tab === t) return;
+        this.tab = t;
+        this.body.scrollTop = 0;
+        this.render();
+      };
+      this.tabBtns.set(t, b);
+      tabs.append(b);
+    }
+    this.activeList = el('div', { class: 'mb-active' });
+    this.activeList.addEventListener('pointerdown', (e) => (this.pressed = cardOf(e.target)?.dataset.follow ?? null));
+    this.activeList.addEventListener('click', (e) => {
+      const id = cardOf(e.target)?.dataset.follow ?? (e.target === this.activeList ? this.pressed : null);
+      if (id) this.goTo(id);
+    });
+    this.activeList.addEventListener('keydown', (e) => {
+      const id = e.key === 'Enter' || e.key === ' ' ? cardOf(e.target)?.dataset.follow : undefined;
+      if (!id) return;
+      e.preventDefault();
+      this.goTo(id);
+    });
+    this.root = el('div', { id: 'launchPanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: '🚀 Spaceport' }), tabs, this.body, this.foot);
     this.panels.register(this.root);
     state.on('moon', () => this.render());
   }
@@ -178,12 +234,15 @@ export class LaunchPanel {
   toggle(): void {
     if (this.panels.toggle(this.root)) {
       this.actions.askMoonBase();
+      // (Active, once nothing is under way any more: back to the missions)
+      if (this.tab === 'active' && !this.activeCards().length) this.tab = 'missions';
       this.render();
       this.timer ??= sessionInterval(() => {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length || this.myFlights().length) this.render();
+        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length || this.myFlights().length || this.myCapsules().length)
+          this.render();
       }, 1000);
     }
   }
@@ -196,18 +255,34 @@ export class LaunchPanel {
     if (this.root.classList.contains('hidden')) return;
     const b = this.state.myMoonBase;
     const scroll = this.body.scrollTop;
+    for (const [t, btn] of this.tabBtns) {
+      btn.classList.toggle('selected', t === this.tab);
+      btn.setAttribute('aria-selected', String(t === this.tab));
+    }
     if (b === undefined) {
       this.body.replaceChildren(el('p', { class: 'muted', text: 'Asking mission control…' }));
       this.foot.replaceChildren();
+      this.foot.classList.add('hidden');
+      return;
+    }
+    const active = this.activeCards();
+    this.activeCount.textContent = String(active.length);
+    this.activeCount.classList.toggle('hidden', !active.length);
+    this.foot.classList.toggle('hidden', this.tab === 'active');
+    if (this.tab === 'active') {
+      // (the card with the keyboard's focus keeps it as the cards are drawn anew)
+      const focused = this.activeList.contains(document.activeElement) ? cardOf(document.activeElement)?.dataset.follow : undefined;
+      this.activeList.replaceChildren(
+        ...(active.length ? active : [el('p', { class: 'muted', text: 'Nothing under way. Launch a mission from the Missions tab.' })]),
+      );
+      if (focused) this.activeList.querySelector<HTMLElement>(`[data-follow="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+      this.body.replaceChildren(this.activeList);
+      this.foot.replaceChildren();
+      this.body.scrollTop = scroll;
       return;
     }
     const k = this.picked();
     this.body.replaceChildren(
-      // (a satellite in orbit: its row below says so already)
-      ...this.myFlights()
-        .filter((f) => !(MISSIONS[f.kind].satellite && flightStage(f, this.now()) === 'there'))
-        .map((f) => this.flightCard(f)),
-      ...(b ? [...b.inFlight, ...b.homeward].map((m) => this.flight(m)) : []),
       this.missionList(k),
       ...(k !== 'lander' || !this.landerOpen()
         ? this.missionAbout(k)
@@ -224,7 +299,70 @@ export class LaunchPanel {
     this.body.scrollTop = scroll;
   }
 
-  /** My flights under way, and my satellites at work (my landers: my base's, below). */
+  /** The Active tab's cards: my flights under way and my satellites at work, my landers on their way to the Moon or
+   *  home, and my capsules at sea. */
+  private activeCards(): HTMLElement[] {
+    const now = this.now(),
+      b = this.state.myMoonBase;
+    this.goes = new Map();
+    return [
+      ...this.myFlights()
+        .filter((f) => flightStage(f, now) !== 'over')
+        .map((f) => this.followable(this.flightCard(f), f.id, 'space')),
+      ...(b ? [...b.inFlight, ...b.homeward].map((m) => this.followable(this.flight(m), m.id, 'space')) : []),
+      ...this.myCapsules().map((s) => this.followable(this.capsule(s), s.id, 'sea', () => this.finder.toSea(s.x, s.y))),
+    ];
+  }
+  /** My crews' capsules floating at sea (on the Earth's map), waiting for the ship. */
+  private myCapsules(): SplashInfo[] {
+    const id = this.state.me?.id,
+      now = this.now();
+    return id ? this.state.splashdowns.filter((s) => s.ownerId === id && floating(s, now)) : [];
+  }
+  /** An Active card that shows its craft when clicked: followed in space (or why it can't be: no observatory), or on
+   *  the map (a capsule at sea). */
+  private followable(card: HTMLElement, id: string, where: 'space' | 'sea', go?: () => void): HTMLElement {
+    if (where === 'space' && !this.finder.canFollow()) return card;
+    if (where === 'space' && this.finder.locked()) {
+      card.append(el('div', { class: 'mb-follow-lock small', text: '🔭 Build an observatory to follow it in space' }));
+      return card;
+    }
+    card.dataset.follow = id;
+    card.classList.add('go');
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    const what = where === 'sea' ? 'Show it on the map' : 'Follow it in space';
+    card.title = what;
+    card.append(el('div', { class: 'mb-follow small', text: `${what} ›` }));
+    this.goes.set(id, go ?? (() => this.finder.follow(id)));
+    return card;
+  }
+  /** Show the craft of an Active card: the dialog gets out of the way first (on a phone it covers the view). */
+  private goTo(id: string): void {
+    const go = this.goes.get(id);
+    if (!go) return;
+    this.panels.close(this.root, false);
+    go();
+  }
+  /** One of my capsules at sea. */
+  private capsule(s: SplashInfo): HTMLElement {
+    const now = this.now();
+    const pct = Math.max(0, Math.min(100, ((now - s.at) / FLOAT_MS) * 100));
+    return el(
+      'div',
+      { class: 'mb-flight home' },
+      el(
+        'div',
+        { class: 'mb-flight-head' },
+        el('strong', { text: 'Capsule at sea' }),
+        el('span', { class: 'muted', text: `picked up in ${fmtDuration(s.at + FLOAT_MS - now)}` }),
+      ),
+      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      el('div', { class: 'muted small', text: 'Splashed down. A ship is on its way' }),
+    );
+  }
+
+  /** My flights under way, and my satellites at work (my landers: my base's). */
   private myFlights(): FlightInfo[] {
     const id = this.state.me?.id;
     return id ? this.state.flights.filter((f) => f.ownerId === id && f.kind !== 'lander') : [];
@@ -347,7 +485,10 @@ export class LaunchPanel {
     go.title = why ?? `${m.name}: ${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`;
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
-      if (k !== 'lander' && this.actions.launchMission(k)) this.panels.close(this.root);
+      if (k !== 'lander' && this.actions.launchMission(k)) {
+        this.tab = 'active';
+        this.panels.close(this.root);
+      }
     };
     out.push(el('div', { class: 'mb-row' }, go));
     return out;
@@ -365,6 +506,11 @@ export class LaunchPanel {
     if (stage === 'up') {
       head = f.kind === 'mars' ? 'on the way to Mars' : 'climbing to orbit';
       line = f.kind === 'mars' ? `reaches Mars in ${fmtDuration(f.arriveAt - now)}` : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
+    } else if (stage === 'there' && m.satellite) {
+      // (at work for good: a full bar)
+      from = to = f.arriveAt;
+      head = f.kind === 'mars' ? 'round Mars, at work' : 'in orbit, at work';
+      line = `${f.kind === 'mars' ? 'at Mars' : 'up'} for ${fmtDuration(now - f.arriveAt)}`;
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;
@@ -644,6 +790,7 @@ export class LaunchPanel {
       if (this.actions.launch(this.pack, this.crew)) {
         this.pack = {};
         this.crew = 0;
+        this.tab = 'active';
         this.panels.close(this.root);
       }
     };
@@ -659,6 +806,11 @@ export class LaunchPanel {
     this.pack = next;
     this.render();
   }
+}
+
+/** The Active card an event happened in. */
+function cardOf(t: EventTarget | null): HTMLElement | null {
+  return t instanceof Element ? t.closest<HTMLElement>('[data-follow]') : null;
 }
 
 /** The middle of my base: of its modules, or of its plot while it has none. */

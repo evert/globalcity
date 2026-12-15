@@ -495,6 +495,20 @@ export class GlobeView {
     this.setFocus({ kind: 'body', id }, true);
   }
 
+  /** Follow a flight, as a double-click on it does (the Missions dialog's Active tab): the camera flies to it, its card
+   *  up; followed already, into it (a lander: the cockpit). Space closed to us: setFocus says why. */
+  follow(key: string): void {
+    if (!this.shown) return;
+    if (this.inCockpit) {
+      if (this.focus.kind === 'flight' && this.focus.key === key) return;
+      this.inCockpit = false;
+      this.cockpit.hide();
+    }
+    if (this.focus.kind === 'flight' && this.focus.key === key && !this.fly) return this.enterCockpit();
+    this.setFocus({ kind: 'flight', key });
+    this.select({ kind: 'flight', key });
+  }
+
   /** The body the camera turns round (null: following a flight, or flying). */
   focusBody(): BodyId | null {
     return this.focus.kind === 'body' && !this.fly ? this.focus.id : null;
@@ -2652,11 +2666,7 @@ export class GlobeView {
         this.cockpit.hide();
       }
       if (craft && this.focus.kind === 'flight' && this.focus.key === craft && !this.fly) return this.enterCockpit();
-      if (craft) {
-        this.setFocus({ kind: 'flight', key: craft });
-        this.select({ kind: 'flight', key: craft });
-        return;
-      }
+      if (craft) return this.follow(craft);
       // a body: fly there (this world, the camera round it: a double-click on its ground opens the flat map there)
       const body = this.bodyAt(e.clientX, e.clientY, touch);
       const onFocus = body && this.focus.kind === 'body' && this.focus.id === body;

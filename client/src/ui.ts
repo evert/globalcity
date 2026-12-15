@@ -2114,6 +2114,8 @@ export class UI {
   private globeBtn!: HTMLButtonElement;
   /** switch between the globe and the flat map (set by main.ts); returns whether the globe is now showing */
   onGlobeToggle: (() => boolean) | null = null;
+  /** follow a flight in the space view, as a double-click on it there does (set by main.ts where there is one) */
+  flightFollower: { follow(id: string): void; locked(): boolean } | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
     const btns = OVERLAY_MODES.filter((m) => m !== 'wind' || ON_EARTH).map((m) => {
@@ -2302,7 +2304,12 @@ export class UI {
   private moon: { bar: MoonToolbar; base: BasePanel; stats: MoonStats } | null = null;
   private buildMoon(): void {
     // the Spaceport's missions: from every world's page (the dock's Missions)
-    this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels);
+    this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels, {
+      canFollow: () => !!this.flightFollower,
+      locked: () => this.flightFollower?.locked() ?? false,
+      follow: (id) => this.flightFollower?.follow(id),
+      toSea: (x, y) => this.goToEarthTile(x, y, 2),
+    });
     this.root.append(this.launchPanel.root);
     if (ON_MOON) {
       const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
