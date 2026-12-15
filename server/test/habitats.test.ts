@@ -36,7 +36,7 @@ function setup(crew: number, landers: number, stock: Manifest, t: number) {
       {
         id: 'b1',
         ...{ ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, missions: [], stock, crew },
-        stocks: { water: 500, oxygen: 300, hydrogen: 0, food: 500, he3: 0 },
+        stocks: { water: 400, oxygen: 300, hydrogen: 0, food: 500, he3: 0 },
         landers: Array.from({ length: landers }, (_, i) => ({ pad: null, n: i + 1 })),
         lifeAt: t,
       },
@@ -76,6 +76,9 @@ describe('habitats', () => {
     expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'running', workers: 2 });
     expect(life().modules.find((m) => m.id === 'icemine')!.inLander).toBeUndefined();
     expect(life().modules.find((m) => m.id === 'habitat')!.crew).toBe(4);
+    // (the stocks' rates, kg an hour: the crew eats and drinks, the ice mine's 2 workers dig, nothing splits water)
+    expect(life().rates.food).toBeCloseTo((-4 * 1.8) / 24, 9);
+    expect(life().rates.water).toBeCloseTo((2 * 100 - 4 * 0.5) / 24, 9);
   });
 
   it('a habitat the crew lives in goes only if they fit in the other habitats with power, or the landers', () => {
@@ -155,5 +158,6 @@ describe('habitats', () => {
     mb.tick(NIGHT_T);
     // (4 flew home on the lander; 2 wait for rescue)
     expect(mb.mine(p, NIGHT_T)).toMatchObject({ crew: 2, stranded: { resource: 'power' } });
+    expect(Object.values(mb.mine(p, NIGHT_T)!.life!.rates), 'frozen while they wait').toEqual([0, 0, 0, 0, 0]);
   });
 });

@@ -575,6 +575,8 @@ export interface MoonLife {
   padsFree: number;
   stocks: LifeStocks;
   caps: LifeStocks;
+  /** how each stock is changing now, kg an hour (below 0: going down); all 0 in standby or while stranded */
+  rates: LifeStocks;
   sunUp: boolean;
   sunChange: { sunUp: boolean; at: number };
   /** as it's set up now, the first thing to run out within a lunar day, and when */

@@ -12,6 +12,7 @@ import {
   ICE_KG_DAY,
   LAB_RESEARCHERS_MAX,
   LAB_SCIENCE_PER_RESEARCHER,
+  type LifeStock,
   type ModuleId,
   type MoonLife,
   type MoonModuleInfo,
@@ -139,3 +140,14 @@ export function fuelCellRates(): {
 
 /** A small amount, readably: 0.83, 5.5, 12. */
 export const fmtAmount = (v: number): string => (v >= 10 ? n(Math.round(v)) : String(+v.toFixed(v < 1 ? 2 : 1)));
+
+/** Below this a stock counts as steady, kg an hour (a gram). */
+export const RATE_EPS = 1e-3;
+/** A stock's rate (MoonLife.rates), for the small + or − beside it: rising or falling, and by how much ("−1.2 kg an
+ *  hour"; the fuel cells' hydrogen as power, "+36 kWh an hour"). Null when it's steady, or full and not changing. */
+export function rateMark(k: LifeStock, kgPerHour: number | undefined): { up: boolean; text: string } | null {
+  if (kgPerHour === undefined || !Number.isFinite(kgPerHour) || Math.abs(kgPerHour) < RATE_EPS) return null;
+  const a = Math.abs(kgPerHour);
+  const amount = k === 'hydrogen' ? `${fmtAmount(a * FC_KWH_PER_KG_H2)} kWh` : a < 0.1 ? `${fmtAmount(a * 1000)} g` : `${fmtAmount(a)} kg`;
+  return { up: kgPerHour > 0, text: `${kgPerHour > 0 ? '+' : '−'}${amount} an hour` };
+}

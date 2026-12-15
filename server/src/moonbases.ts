@@ -56,6 +56,7 @@ import {
   workersAt,
   habitatCrew,
   lifeFlows,
+  lifeRates,
   STAFF_ORDER,
   supplyKg,
   forecastLife,
@@ -1094,6 +1095,8 @@ export class MoonBases {
       padsFree: this.freePads(b).length,
       stocks: { ...b.stocks },
       caps: lifeCaps(lb.modules),
+      // (a stranded crew's base is frozen: nothing changes)
+      rates: b.crew > 0 && !b.emergency ? lifeRates(lb, b.stocks, Math.max(now, b.lifeAt)) : { ...NO_STOCKS },
       sunUp: f.sunUp,
       sunChange: fc.sunChange,
       runsOut: b.crew > 0 && !b.emergency ? fc.runsOut : null,

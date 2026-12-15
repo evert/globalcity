@@ -2806,9 +2806,12 @@ body.scenic canvas {
 }
 #moonHud .mb-hud-row {
   display: grid;
-  grid-template-columns: 18px 1fr 62px;
+  grid-template-columns: 18px 1fr 62px 7px;
   align-items: center;
   gap: 6px;
+}
+#moonHud .mb-hud-row .mb-rate {
+  margin-left: -3px;
 }
 #moonHud .mb-hud-ico {
   font-size: 12px;
@@ -2947,4 +2950,18 @@ body.scenic canvas {
 /* crew living in the lander, with no room in a habitat with power: they can't work */
 #moonHud .mb-hud-lander {
   color: #ff9f7a;
+}
+/* a stock's rate beside it: a green + while it rises, a red − while it falls (the rate in its tooltip) */
+.mb-rate {
+  display: inline-block;
+  min-width: 0.6em;
+  font-weight: 700;
+  text-align: center;
+  cursor: default;
+}
+.mb-rate.up {
+  color: var(--good);
+}
+.mb-rate.down {
+  color: var(--bad);
 }

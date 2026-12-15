@@ -66,7 +66,7 @@ import type { Panels } from './panels.ts';
 import type { ToolIcons } from './icons.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
-import { fmtAmount, freeCrewLine, fuelCellRates, landerLine, moduleStatus, workLine, workOutput } from './moonwork.ts';
+import { fmtAmount, freeCrewLine, fuelCellRates, landerLine, moduleStatus, rateMark, workLine, workOutput } from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -873,7 +873,7 @@ export class MoonHud {
     const row = (k: keyof LifeStocks, name: string, text: string, warn: boolean): HTMLElement =>
       el(
         'div',
-        { class: 'mb-hud-row', title: name },
+        { class: 'mb-hud-row', title: withRate(life, k, name) },
         el('span', { class: 'mb-hud-ico', text: SUPPLY_ICON[k] }),
         el(
           'div',
@@ -881,6 +881,7 @@ export class MoonHud {
           el('div', { class: `mb-fill${warn ? ' warn' : ''}`, style: `width:${cap[k] > 0 ? Math.min(100, (st[k] / cap[k]) * 100).toFixed(1) : 0}%` }),
         ),
         el('span', { class: 'mb-hud-val', text }),
+        rateEl(life, k),
       );
     const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
     const p = life.power;
@@ -927,6 +928,18 @@ function stat(ico: string, title: string): { root: HTMLElement; ico: HTMLElement
   };
 }
 const kwh = (h2: number): string => `${Math.round(h2 * FC_KWH_PER_KG_H2).toLocaleString('en-US')} kWh`;
+
+/** A stock's small green + or red − (rising or falling), its rate in the tooltip; an empty slot when it's steady. */
+function rateEl(life: MoonLife, k: keyof LifeStocks): HTMLElement {
+  const r = rateMark(k, life.rates?.[k]);
+  if (!r) return el('span', { class: 'mb-rate' });
+  return el('span', { class: `mb-rate ${r.up ? 'up' : 'down'}`, title: r.text, 'aria-label': r.text }, r.up ? '+' : '−');
+}
+/** "Water: 1,019 kg of 2,000 kg", and its rate if it's changing */
+const withRate = (life: MoonLife, k: keyof LifeStocks, text: string): string => {
+  const r = rateMark(k, life.rates?.[k]);
+  return r ? `${text}, ${r.text}` : text;
+};
 
 /** A Moon module's dialog, opened by clicking it with the query tool (as a university opens the Research panel on the
  *  Earth): what it is and what it's doing; on my own base its workers, power switches, stores and a lander's flight
@@ -1154,8 +1167,8 @@ export class ModulePanel {
 
   /** What it holds: a habitat's crew, a fuel cell plant's charge, a helium 3 mine's tanks. */
   private stores(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
-    const bar = (have: number, cap: number, text: string): HTMLElement[] => [
-      el('p', { class: 'mb-line', text }),
+    const bar = (have: number, cap: number, text: string, k?: keyof LifeStocks): HTMLElement[] => [
+      k ? el('p', { class: 'mb-line', title: withRate(life, k, text) }, text, ' ', rateEl(life, k)) : el('p', { class: 'mb-line', text }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${cap > 0 ? Math.min(100, (have / cap) * 100).toFixed(1) : 0}%` })),
     ];
     if (m.id === 'habitat') {
@@ -1191,15 +1204,15 @@ export class ModulePanel {
         cap = life.caps;
       return [
         sect('Tanks', 'the whole base’s'),
-        ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`),
-        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`),
-        ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`),
+        ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`, 'hydrogen'),
+        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`, 'oxygen'),
+        ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`, 'water'),
       ];
     }
     if (m.id === 'he3mine')
       return [
         sect('Stored'),
-        ...bar(life.stocks.he3, life.caps.he3, `⚛ ${fmtHe3(life.stocks.he3)} of helium 3, of ${fmtHe3(life.caps.he3)}`),
+        ...bar(life.stocks.he3, life.caps.he3, `⚛ ${fmtHe3(life.stocks.he3)} of helium 3, of ${fmtHe3(life.caps.he3)}`, 'he3'),
         el('p', { class: 'muted small', text: 'The next lander home flies it to your city' }),
       ];
     return [];

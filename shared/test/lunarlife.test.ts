@@ -6,6 +6,7 @@ import {
   forecastLife,
   lifeCaps,
   lifeFlows,
+  lifeRates,
   habitatCrew,
   workersAt,
   supplyKg,
@@ -445,5 +446,40 @@ describe('living in the lander', () => {
     expect(fc.runsOut).toBeNull();
     expect(fc.toLander).toBe(fc.sunChange.at);
     expect(forecastLife(b, plus(crewKit(2), { food: 100 }), fc.sunChange.at).toLander, 'already there: no warning ahead').toBeNull();
+  });
+});
+
+describe('rates', () => {
+  it('say how each stock changes now, kg an hour: the same step the base lives by', () => {
+    const b = base(4, ...STARTER);
+    const s = plus(crewKit(4), { food: 300, water: 600 });
+    const day = lifeRates(b, s, SUNRISE + 2 * 3_600_000);
+    // the crew eats 4 × 1.8 kg a day; nothing grows food
+    expect(day.food).toBeCloseTo((-4 * 1.8) / 24, 9);
+    // by day spare sun splits water: hydrogen and oxygen up (the ice mine digs more water than that takes)
+    expect(day.hydrogen).toBeGreaterThan(0);
+    expect(day.oxygen).toBeGreaterThan(0);
+    expect(day.he3).toBe(0);
+    const t = SUNRISE + 2 * 3_600_000;
+    const r1 = advanceLife(b, s, t, t + LIFE_STEP_MS),
+      r2 = advanceLife(b, r1.stocks, t + LIFE_STEP_MS, t + 2 * LIFE_STEP_MS);
+    for (const k of ['water', 'oxygen', 'hydrogen', 'food'] as const) expect(day[k] * (LIFE_STEP_MS / 3_600_000)).toBeCloseTo(r2.stocks[k] - r1.stocks[k], 9);
+  });
+
+  it('are 0 for a full store, and in standby', () => {
+    const b = base(4, ...STARTER);
+    const full = lifeCaps(b.modules);
+    // (tanks full by day: nothing burns, no more hydrogen goes in; what the crew breathes is split back)
+    const day = lifeRates(b, full, SUNRISE + DAY);
+    expect(day.hydrogen).toBe(0);
+    expect(day.oxygen).toBeCloseTo(0, 9);
+    expect(Object.values(lifeRates(base(0, ...STARTER), full, SUNRISE + DAY))).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('at night the fuel cells burn hydrogen and give water back', () => {
+    const b = base(4, ...STARTER);
+    const night = lifeRates(b, plus(lifeCaps(b.modules), { water: -500 }), nextSunChange(0, 0, SUNRISE).at + DAY);
+    expect(night.hydrogen).toBeCloseTo(-5 / 18, 9); // the habitat's 5 kW
+    expect(night.water).toBeCloseTo((5 / 18) * 9 * 0.95 - (4 * 0.5) / 24, 9);
   });
 });

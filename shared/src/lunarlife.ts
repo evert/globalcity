@@ -365,6 +365,20 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   return { stocks: s, at: end, ranOut: null, labHours, lander };
 }
 
+/** How each stock is changing at `ms`, kg an hour (up, or down if below 0): a step of the base as it runs. A full
+ *  store that can't take more, or a base in standby, changes by 0. (The step after the one at `ms`: a store filled
+ *  right to the top, say by cargo, first settles to where the step leaves a full one, made then used.) */
+export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeStocks {
+  const t = gridFloor(ms);
+  if (base.crew <= 0) return { ...NO_STOCKS };
+  const cap = lifeCaps(base.modules);
+  const a = step(base, stocks, t, cap).s;
+  const b = step(base, a, t + LIFE_STEP_MS, cap).s;
+  const r = { ...NO_STOCKS };
+  for (const k of Object.keys(r) as LifeStock[]) r[k] = (b[k] - a[k]) / STEP_H;
+  return r;
+}
+
 export interface LifeForecast {
   /** the first thing to run out within the horizon, and when */
   runsOut: { resource: Resource; at: number } | null;

@@ -276,6 +276,13 @@ Most players look in rarely, so the base's panel should answer one question at a
 - Crew and seats: crew / room in the habitats with power, crew living in the landers, parked landers × 4 seats,
   landers on their way.
 
+**Rates (Dec 14).** Each stock's net change now, kg an hour (`MoonLife.rates`), from the same step the base lives by
+(`lifeRates`: the step after now, so a store filled right to the top by cargo first settles; a full store that can't
+take more changes by 0; a base in standby or a stranded one, frozen, by 0). The corner box, a fuel cell plant's Tanks
+and a helium 3 mine's store show a small green + beside a stock that is rising and a red − beside one that is
+falling (nothing under a gram an hour), with the rate in the tooltip: "−1.2 kg an hour", the hydrogen as power ("−5
+kWh an hour"), small amounts in grams.
+
 ## Simulation
 
 `shared/src/lunarlife.ts` works a base out in fixed steps of 10 minutes, on a grid from the epoch, so a base

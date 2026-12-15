@@ -2,7 +2,7 @@
 // crew free to add, and a fuel cell plant's two ways.
 import { describe, expect, it } from 'vitest';
 import { FC_IN_KW, FC_KWH_PER_KG_H2, FC_OUT_KW, ICE_KG_DAY, SPLIT_KWH_PER_KG, type MoonModuleInfo } from '@globalcity/shared';
-import { freeCrewLine, fuelCellRates, landerLine, moduleStatus, workLine } from '../src/moonwork.ts';
+import { freeCrewLine, fuelCellRates, landerLine, moduleStatus, rateMark, workLine } from '../src/moonwork.ts';
 
 const mod = (o: Partial<MoonModuleInfo>): MoonModuleInfo => ({ id: 'lab', x: 0, y: 0, on: true, night: false, state: 'running', workers: 0, ...o });
 
@@ -67,5 +67,15 @@ describe('a Moon module dialog', () => {
     expect(r.split.oxygen / r.split.hydrogen).toBeCloseTo(8);
     expect(r.burn.hydrogen * FC_KWH_PER_KG_H2).toBeCloseTo(FC_OUT_KW);
     expect(r.burn.water).toBeLessThan(r.burn.hydrogen * 9);
+  });
+
+  it('marks a stock rising or falling, with its rate; nothing when it’s steady', () => {
+    expect(rateMark('water', -1.234)).toEqual({ up: false, text: '−1.2 kg an hour' });
+    expect(rateMark('food', 0.3)).toEqual({ up: true, text: '+0.3 kg an hour' });
+    expect(rateMark('he3', 1.5 / 24)).toEqual({ up: true, text: '+63 g an hour' });
+    expect(rateMark('hydrogen', -5 / FC_KWH_PER_KG_H2)).toEqual({ up: false, text: '−5 kWh an hour' });
+    expect(rateMark('oxygen', 0)).toBeNull();
+    expect(rateMark('oxygen', 0.0004), 'under a gram an hour').toBeNull();
+    expect(rateMark('oxygen', undefined), 'an older server').toBeNull();
   });
 });
