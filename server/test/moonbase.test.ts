@@ -78,7 +78,7 @@ describe('a Moon base', () => {
       m.sendRaw({ t: 'launch', ...msg });
       await m.toastAfter(n, re);
     };
-    await refused({ manifest: { control: 2 } }, /only gets one control centre/);
+    await refused({ manifest: { control: 1 } }, /control can't be packed/); // (disabled till it does something)
     await refused({ manifest: { solar: 21 } }, /Too heavy/);
     await refused({ manifest: { lander: 1 } }, /can't be packed/);
     await refused({ manifest: { solar: 1 }, crew: 2 }, /needs a habitat/);
@@ -189,19 +189,21 @@ describe('a Moon base', () => {
     await a.sync();
     const { food, hydrogen } = (await mine(m)).base!.life!.stocks;
     const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { food: 1, charge: 1, lab: 1, control: 1, hydroponics: 1 } });
+    m.send({ t: 'launch', manifest: { food: 1, charge: 1, lab: 1, hydroponics: 1 } });
     await m.toastAfter(n, /Liftoff/);
     expect((await mine(m)).base!.life!.padsFree, 'the pad is taken').toBe(0);
-    expect((await m.build('bulldozer', ...T(21, 4))).toasts.map((t) => t.msg).join(), 'a pad a lander is coming to').toMatch(/A lander is coming in to this pad/);
+    expect((await m.build('bulldozer', ...T(21, 4))).toasts.map((t) => t.msg).join(), 'a pad a lander is coming to').toMatch(
+      /A lander is coming in to this pad/,
+    );
     await m.toastAfter(n, /Touchdown/, 15_000);
     const b = (await mine(m)).base!;
-    expect(b).toMatchObject({ launches: 2, stock: { lab: 1, control: 1, hydroponics: 1 } });
+    expect(b).toMatchObject({ launches: 2, stock: { lab: 1, hydroponics: 1 } });
     expect(b.life).toMatchObject({ landers: 2, padsFree: 0 });
     expect(b.life!.stocks.food).toBeGreaterThan(food + 90); // (100 kg, the most a lander carries)
     expect(b.life!.stocks.hydrogen, 'the fuel cell charge: 111 kg of hydrogen').toBeGreaterThan(hydrogen + 100);
     expect((await mine(m)).cantLaunch, 'no free pad: the next would land beside the base').toBeNull();
     expect((await m.build('moon_lab', ...T(3, 8))).ok).toBe(true);
-    expect((await m.build('moon_control', ...T(6, 8))).ok).toBe(true);
+    expect((await mine(m)).base!.complete, 'not yet').toBeFalsy();
     const nm = m.toasts.length;
     expect((await m.build('moon_hydroponics', ...T(9, 8))).ok).toBe(true);
     await m.toastAfter(nm, /Your Moon base is complete!/);
@@ -271,25 +273,29 @@ describe('a Moon base', () => {
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'fuelcell')?.mode === 'auto' || null, 'back to auto');
   });
 
-  it('puts the crew to work where the mayor says, no more than there are', async () => {
+  it('puts the crew to work where the mayor says, no more jobs than workers', async () => {
+    // (whatever the time of day there: full tanks, so the fuel cell plant can carry the habitat through a night)
+    await moonSkip(0, true);
     const mods = (await mine(m)).base!.life!.modules;
     const at = (id: string) => mods.find((x) => x.id === id)!;
-    // (no one has work yet; by night, with no one in the fuel cell plant, the habitat is dark and they're in the lander)
+    // (no one has work yet; by night, with no one in the fuel cell plant, the habitat is dark and they're in the
+    // lander: none can work, but the plant can get its worker, which gives the habitat power)
     const life = (await mine(m)).base!.life!;
-    expect(life).toMatchObject({ crew: 4, free: 4, idle: life.housed });
+    expect(life).toMatchObject({ crew: 4, free: life.housed, idle: life.housed });
+    expect(life.housed === 4 || life.modules.find((x) => x.id === 'fuelcell')!.hire).toBe(true);
     expect(at('lab').state, 'nobody works there yet').toBe('unstaffed');
     const n = m.toasts.length;
-    m.send({ t: 'moonSwitch', x: at('control').x, y: at('control').y, workers: 2 });
+    m.send({ t: 'moonSwitch', x: at('fuelcell').x, y: at('fuelcell').y, workers: 2 });
     await m.toastAfter(n, /takes one worker/);
+    m.send({ t: 'moonSwitch', x: at('fuelcell').x, y: at('fuelcell').y, workers: 1 });
     m.send({ t: 'moonSwitch', x: at('icemine').x, y: at('icemine').y, workers: 3 });
-    for (const id of ['fuelcell', 'control']) m.send({ t: 'moonSwitch', x: at(id).x, y: at(id).y, workers: 1 });
     m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 1 });
-    await m.toastAfter(n, /All 4 crew already have work/);
+    await m.toastAfter(n, /Everyone has a job: take someone off another module first/);
+    // (taking one off always works; then there's room for another)
     m.send({ t: 'moonSwitch', x: at('icemine').x, y: at('icemine').y, workers: 1 });
-    m.send({ t: 'moonSwitch', x: at('control').x, y: at('control').y, workers: 1 }); // (refused above: 3 + 1 at work then)
-    m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 1 });
-    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.workers === 1 || null, 'the lab has its worker');
-    expect((await mine(m)).base!.life!.idle).toBe(0);
+    m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 2 });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.workers === 2 || null, 'the lab has its workers');
+    expect((await mine(m)).base!.life).toMatchObject({ housed: 4, idle: 0, free: 0 });
     // (one in the ice mine: one runs it)
     const ice = (await mine(m)).base!.life!.modules.find((x) => x.id === 'icemine')!;
     expect(ice).toMatchObject({ workers: 1 });
@@ -312,8 +318,7 @@ describe('a Moon base', () => {
   it('lives on the real clock, and its lab does science', async () => {
     // (whatever the time of day there: full tanks carry it through a night)
     await moonSkip(0, true);
-    // four crew (put to work above): the fuel cell plant, the control centre, the ice mine and the lab; the
-    // hydroponics off
+    // four crew (put to work above): the fuel cell plant, the ice mine and the lab (two); the hydroponics off
     const hydro = (await mine(m)).base!.life!.modules.find((x) => x.id === 'hydroponics')!;
     m.send({ t: 'moonSwitch', x: hydro.x, y: hydro.y, on: false });
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.state === 'running' || null, 'the lab is staffed');
@@ -352,7 +357,7 @@ describe('a Moon base', () => {
   it('when something runs out the crew flies home on the landers', async () => {
     const n = m.toasts.length;
     expect((await mine(m)).base!.life, 'one lander left: 4 seats for 4 crew').toMatchObject({ landers: 1, crew: 4 });
-    // nothing makes food, and the lab and control centre eat power: something runs out within a lunar day
+    // nothing makes food, and the lab eats power: something runs out within a lunar day
     for (let d = 0; d < 40 && (await mine(m)).base!.crew > 0; d++) await moonSkip(24 * 30);
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ crew: 0, stranded: null, lost: 0 });

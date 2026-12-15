@@ -1,10 +1,12 @@
 // Custom-building layer: buildings of any width x height drawn as one image over their footprint (the
 // world only holds generic fill tiles there). The server sends the full list on connect and every
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
-import { CUSTOM_BUILDINGS, type CustomBuilding } from '@globalcity/shared';
+import { CUSTOM_BUILDINGS, workImage, type CustomBuilding } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 
+/** The images key of a custom building's frames while it works (CustomDef.workFrames). */
+export const workKey = (kind: string): string => `${kind}:work`;
 /** The images key of the spaceports' rocket sprite (rockets.ts). */
 export const ROCKET_IMAGE = 'rocket';
 /** The images key of the offshore wind farms' turning rotor: OFFSHORE_ROTOR_FRAMES 64 px frames side by side, drawn
@@ -26,6 +28,12 @@ export class CustomLayer {
       img.onload = () => this.onChange();
       img.src = versioned(def.image);
       this.images.set(kind, img);
+      if (def.workFrames) {
+        const work = new Image();
+        work.onload = () => this.onChange();
+        work.src = versioned(workImage(def));
+        this.images.set(workKey(kind), work);
+      }
     }
     // the spaceports' rocket (rockets.ts)
     const rocket = new Image();

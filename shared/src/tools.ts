@@ -515,6 +515,8 @@ export function milestoneForCentre(id: number): MilestoneBuilding | null {
 }
 
 // ---- Custom-building layer ----
+/** A custom building's strip of frames while it works (CustomDef.workFrames): its image's path, -work.png. */
+export const workImage = (def: CustomDef): string => def.image.replace(/\.png$/, '-work.png');
 /** Buildings drawn as one image over a w x h footprint. image: path under client/public. */
 export interface CustomDef {
   name: string;
@@ -528,6 +530,11 @@ export interface CustomDef {
    *  for `nightFrameMs` */
   nightFrames?: number;
   nightFrameMs?: number;
+  /** moving while it works: <image>-work.png is `workFrames` whole images side by side, each shown for
+   *  `workFrameMs`, drawn in place of the image while the building works (workImage). Only a Moon module of the
+   *  page's own base says it does, while it runs; the rest, and one that's stopped, show the image, still. */
+  workFrames?: number;
+  workFrameMs?: number;
   /** a footprint row that is real rail (trains run through it); it stays when the building is removed */
   railRow?: number;
   /** needs no power (a park): no unpowered bolt, and its night lights (lamps) are on regardless */
@@ -535,9 +542,10 @@ export interface CustomDef {
   /** drawn in the colours of the biome it stands in (shared/src/biomeart.ts): true, its lawn like the park tiles';
    *  'ground', on bare ground, which becomes the biome's ground like a bare land tile (wind turbines, solar) */
   biomeArt?: boolean | 'ground';
-  /** the footprint it had before it was resized (a Moon mine's): saved ones without a size of their own are this
-   *  size (server/src/buildings.ts), till their world grows them or takes them up (moonbases.ts) */
-  oldSize?: { w: number; h: number };
+  /** the footprints it had before it was resized (a Moon mine's), oldest first: saved ones without a size of their
+   *  own are the first, ones saved with an old size keep it (server/src/buildings.ts), till their world grows them
+   *  or takes them up (moonbases.ts) */
+  oldSizes?: readonly { w: number; h: number }[];
 }
 /** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
 export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
@@ -580,6 +588,8 @@ function moduleBuildings(): Record<string, CustomDef> {
     fuelcell: 1,
     pad: 1,
   };
+  // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES)
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {
@@ -588,8 +598,9 @@ function moduleBuildings(): Record<string, CustomDef> {
       h: m.h,
       image: `/assets/buildings/moon_${m.id}.png`,
       noPower: true,
-      ...(m.oldSize ? { oldSize: m.oldSize } : {}),
+      ...(m.oldSizes ? { oldSizes: m.oldSizes } : {}),
       ...(night[m.id] ? { nightFrames: night[m.id], nightFrameMs: 700 } : {}),
+      ...(work[m.id] ? { workFrames: work[m.id], workFrameMs: 200 } : {}),
     };
   // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
   for (const holds of CANISTER_HOLDS) out[canisterKind(holds)] = { ...out.moon_canister, image: `/assets/buildings/${canisterKind(holds)}.png` };

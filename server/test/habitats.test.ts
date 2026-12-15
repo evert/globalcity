@@ -26,8 +26,9 @@ const sunrise = (() => {
 const DAY_T = sunrise + 3 * 86_400_000;
 const NIGHT_T = nextSunChange(lat, lon, sunrise).at + 3 * 86_400_000;
 
-/** A base of `crew` with `landers` parked, its modules waiting to be placed, its stocks for a while, at `t`. */
-function setup(crew: number, landers: number, stock: Manifest, t: number) {
+/** A base of `crew` with `landers` parked (and `coming` crew on their way), its modules waiting to be placed, its
+ *  stocks for a while, at `t`. */
+function setup(crew: number, landers: number, stock: Manifest, t: number, coming = 0) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'habitats-')), 'moonbases.json');
   const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, chunks: ['0,0'] } as unknown as PlayerRecord;
   fs.writeFileSync(
@@ -35,7 +36,8 @@ function setup(crew: number, landers: number, stock: Manifest, t: number) {
     JSON.stringify([
       {
         id: 'b1',
-        ...{ ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, missions: [], stock, crew },
+        ...{ ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, stock, crew },
+        missions: coming ? [{ manifest: {}, crew: coming, launchAt: t, landAt: t, n: landers + 1, bare: true }] : [],
         stocks: { water: 400, oxygen: 300, hydrogen: 0, food: 500, he3: 0 },
         landers: Array.from({ length: landers }, (_, i) => ({ pad: null, n: i + 1 })),
         lifeAt: t,
@@ -44,13 +46,19 @@ function setup(crew: number, landers: number, stock: Manifest, t: number) {
   );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science: 0, dirty: false } as unknown as Players;
-  const mb = new MoonBases(file, { world, players }, { world: new World(512, 256), players: {} as Players });
-  mb.launches = { hasDone: () => true } as unknown as Launches;
-  mb.hooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
+  const moon = { world: new World(512, 256), players: {} as Players };
+  const toasts: string[] = [];
+  const open = (): MoonBases => {
+    const mb = new MoonBases(file, { world, players }, moon);
+    mb.launches = { hasDone: () => true } as unknown as Launches;
+    mb.hooks = { changed: () => {}, changedFor: () => {}, toast: (m) => void toasts.push(m.msg), science: () => {} };
+    return mb;
+  };
+  const mb = open();
   const build = (id: Parameters<typeof moduleTool>[0] | 'bulldozer', at: [number, number], now = t) =>
     mb.build(p, id === 'bulldozer' ? 'bulldozer' : moduleTool(id), ...at, now);
   const life = (now = t) => mb.mine(p, now)!.life!;
-  return { mb, p, build, life };
+  return { mb, p, build, life, toasts, file, open };
 }
 
 describe('habitats', () => {
@@ -60,21 +68,24 @@ describe('habitats', () => {
     expect(DAY_T % LIFE_STEP_MS).toBe(0);
   });
 
-  it('crew with no habitat live in the lander, and can’t work', () => {
+  it('crew with no habitat live in the lander, and get no work', () => {
     const { mb, p, build, life } = setup(4, 1, { icemine: 1, solar: 2, habitat: 1 }, DAY_T);
     // the ice mine 2..6 x 2..6 with the arrays below it, touching
     expect(build('icemine', T(3, 3)).ok).toBe(true);
     expect(build('solar', T(3, 8)).ok).toBe(true);
     expect(build('solar', T(5, 8)).ok).toBe(true);
     const mine = life().modules.find((m) => m.id === 'icemine')!;
-    expect(mb.setSwitch(p, mine.x, mine.y, undefined, undefined, 3, undefined, DAY_T), 'work can be given ahead').toBeNull();
-    expect(life()).toMatchObject({ crew: 4, room: 0, housed: 0, inLander: 4, idle: 0, free: 1 });
-    expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'unstaffed', workers: 3, inLander: 3 });
-    // a habitat where the arrays reach it, beside the mine: they move in, and go to work
+    expect(mb.setSwitch(p, mine.x, mine.y, undefined, undefined, 3, undefined, DAY_T)).toBe(
+      'No one can work: the crew lives in the lander until a habitat with power houses them',
+    );
+    expect(life()).toMatchObject({ crew: 4, room: 0, housed: 0, inLander: 4, idle: 0, free: 0 });
+    expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'unstaffed', workers: 0 });
+    // a habitat where the arrays reach it, beside the mine: they move in, and can go to work
     expect(build('habitat', T(8, 3)).ok).toBe(true);
-    expect(life()).toMatchObject({ room: 10, housed: 4, inLander: 0, idle: 1 });
+    expect(life()).toMatchObject({ room: 10, housed: 4, inLander: 0, idle: 4, free: 4 });
+    expect(mb.setSwitch(p, mine.x, mine.y, undefined, undefined, 3, undefined, DAY_T)).toBeNull();
+    expect(life()).toMatchObject({ idle: 1, free: 1 });
     expect(life().modules.find((m) => m.id === 'icemine')).toMatchObject({ state: 'running', workers: 3 });
-    expect(life().modules.find((m) => m.id === 'icemine')!.inLander).toBeUndefined();
     expect(life().modules.find((m) => m.id === 'habitat')!.crew).toBe(4);
     // (the stocks' rates, kg an hour: the crew eats and drinks, the ice mine's 3 workers dig, nothing splits water)
     expect(life().rates.food).toBeCloseTo((-4 * 1.8) / 24, 9);
@@ -129,7 +140,7 @@ describe('habitats', () => {
   });
 
   it('at night a habitat on the sun alone sends its crew to the lander: no work, but no crisis while it seats them', () => {
-    const { mb, p, build, life } = setup(4, 1, { habitat: 1, solar: 1, icemine: 1 }, DAY_T);
+    const { mb, p, build, life, toasts } = setup(4, 1, { habitat: 1, solar: 1, icemine: 1 }, DAY_T);
     expect(build('habitat', T(3, 3)).ok).toBe(true);
     expect(build('solar', T(3, 6)).ok).toBe(true);
     expect(build('icemine', T(6, 3)).ok).toBe(true);
@@ -139,10 +150,11 @@ describe('habitats', () => {
     mb.tick(NIGHT_T);
     const night = mb.mine(p, NIGHT_T)!;
     expect(night).toMatchObject({ crew: 4, stranded: null });
-    expect(night.life).toMatchObject({ room: 0, housed: 0, inLander: 4, toLander: null });
+    expect(night.life).toMatchObject({ room: 0, housed: 0, inLander: 4, toLander: null, free: 0 });
     expect(night.life!.modules.find((m) => m.id === 'habitat')!.state).toBe('shed');
-    // (the ice mine draws power too, and is shut down first)
-    expect(night.life!.modules.find((m) => m.id === 'icemine')!.state).toMatch(/^(unstaffed|shed)$/);
+    // (crew in a lander get no work: the ice mine's is freed, and the mayor told)
+    expect(night.life!.modules.find((m) => m.id === 'icemine')).toMatchObject({ workers: 0 });
+    expect(toasts.join()).toMatch(/moved into the lander.*3 jobs were freed/);
     // the lander they live in flies home only with them aboard
     expect(mb.sendHome(p, 0, undefined, NIGHT_T)).toBe(
       '4 crew live in the lander, with no room in a habitat with power. Take 4 of them home on it, or make room in a habitat first',
@@ -159,5 +171,92 @@ describe('habitats', () => {
     // (4 flew home on the lander; 2 wait for rescue)
     expect(mb.mine(p, NIGHT_T)).toMatchObject({ crew: 2, stranded: { resource: 'power' } });
     expect(Object.values(mb.mine(p, NIGHT_T)!.life!.rates), 'frozen while they wait').toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('never more jobs than crew: with everyone at work, one comes off before another goes on', () => {
+    const { mb, p, build, life } = setup(4, 1, { habitat: 1, solar: 2, icemine: 1, lab: 1 }, DAY_T);
+    // habitat 2..4 x 2..4, the ice mine 5..9 x 2..6 beside it, the lab 10..12 x 2..4 beside that, the arrays below
+    expect(build('habitat', T(3, 3)).ok).toBe(true);
+    expect(build('icemine', T(6, 3)).ok).toBe(true);
+    expect(build('lab', T(11, 3)).ok).toBe(true);
+    expect(build('solar', T(3, 6)).ok).toBe(true);
+    expect(build('solar', T(3, 8)).ok).toBe(true);
+    const at = (id: string) => life().modules.find((m) => m.id === id)!;
+    const work = (id: string, n: number) => mb.setSwitch(p, at(id).x, at(id).y, undefined, undefined, n, undefined, DAY_T);
+    expect(work('icemine', 3)).toBeNull();
+    expect(work('lab', 1)).toBeNull();
+    expect(life()).toMatchObject({ crew: 4, housed: 4, idle: 0, free: 0 });
+    expect(work('lab', 2)).toBe('Everyone has a job: take someone off another module first');
+    expect(at('lab').workers).toBe(1);
+    // taking one off always works; then there's one free
+    expect(work('icemine', 2)).toBeNull();
+    expect(life()).toMatchObject({ free: 1 });
+    expect(work('lab', 2)).toBeNull();
+    expect(work('lab', 3)).toBe('Everyone has a job: take someone off another module first');
+    expect(work('lab', 0)).toBeNull();
+  });
+
+  it('crew on their way can be given work ahead, as far as the habitats have room for them', () => {
+    const { mb, p, build, life } = setup(8, 1, { habitat: 1, solar: 2, he3mine: 1, lab: 1 }, DAY_T, 4);
+    // habitat 2..4 x 2..4, the helium 3 mine 5..12 x 2..9 beside it, the lab beside that, the arrays below
+    expect(build('habitat', T(3, 3)).ok).toBe(true);
+    expect(build('he3mine', T(6, 3)).ok).toBe(true);
+    expect(build('lab', T(14, 3)).ok).toBe(true);
+    expect(build('solar', T(3, 6)).ok).toBe(true);
+    expect(build('solar', T(3, 8)).ok).toBe(true);
+    const mine = () => life().modules.find((m) => m.id === 'he3mine')!;
+    const work = (n: number) => mb.setSwitch(p, mine().x, mine().y, undefined, undefined, n, undefined, DAY_T);
+    // 8 there and 4 coming, room for 10: 10 jobs at most
+    expect(life()).toMatchObject({ crew: 8, coming: 4, room: 10, housed: 8, free: 10 });
+    expect(work(9)).toBeNull();
+    expect(life()).toMatchObject({ idle: 0, free: 1 });
+    expect(mine().workers).toBe(9);
+    // (one more there, and the 2 left of those coming would live in the lander: they get none)
+    const lab = life().modules.find((m) => m.id === 'lab')!;
+    expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 1, undefined, DAY_T)).toBeNull();
+    expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 2, undefined, DAY_T)).toBe(
+      'The habitats with power house 10, and all of them have a job: take someone off another module first. Crew in the lander can’t work',
+    );
+    expect(life().free).toBe(0);
+  });
+
+  it('a habitat’s power taken: the work of the crew who move into the lander is freed', () => {
+    const { mb, p, build, life, toasts, open } = setup(4, 1, { habitat: 1, solar: 1, icemine: 1 }, DAY_T);
+    expect(build('habitat', T(3, 3)).ok).toBe(true);
+    expect(build('solar', T(3, 6)).ok).toBe(true);
+    expect(build('icemine', T(6, 3)).ok).toBe(true);
+    const mine = () => life().modules.find((m) => m.id === 'icemine')!;
+    expect(mb.setSwitch(p, mine().x, mine().y, undefined, undefined, 3, undefined, DAY_T)).toBeNull();
+    expect(build('bulldozer', T(3, 6)).ok).toBe(true);
+    expect(life()).toMatchObject({ room: 0, inLander: 4, free: 0 });
+    expect(mine().workers).toBe(0);
+    expect(toasts.join()).toMatch(/3 jobs were freed/);
+    // a save from before (work kept by crew in a lander): freed on load
+    const b = (mb as unknown as { bases: Map<string, { switches: Record<string, { workers?: number }> }> }).bases.get('b1')!;
+    b.switches[`${mine().x},${mine().y}`].workers = 3;
+    (mb as unknown as { save(): void }).save();
+    expect(
+      open()
+        .mine(p, DAY_T)!
+        .life!.modules.find((m) => m.id === 'icemine'),
+    ).toMatchObject({ workers: 0 });
+  });
+
+  it('by night a fuel cell plant can get its worker from the lander, when that gives their habitat power', () => {
+    const { mb, p, build, life } = setup(4, 1, { habitat: 1, fuelcell: 1, lab: 1 }, NIGHT_T);
+    const b = (mb as unknown as { bases: Map<string, { stocks: { hydrogen: number } }> }).bases.get('b1')!;
+    b.stocks.hydrogen = 50;
+    // habitat 2..4 x 2..4, the fuel cell plant 5..7 x 2..3 beside it, the lab below the habitat
+    expect(build('habitat', T(3, 3)).ok).toBe(true);
+    expect(build('fuelcell', T(6, 3)).ok).toBe(true);
+    expect(build('lab', T(3, 6)).ok).toBe(true);
+    expect(life(NIGHT_T)).toMatchObject({ room: 0, inLander: 4, free: 0 });
+    const at = (id: string) => life(NIGHT_T).modules.find((m) => m.id === id)!;
+    expect(at('fuelcell').hire).toBe(true);
+    expect(at('lab').hire).toBeUndefined();
+    expect(mb.setSwitch(p, at('lab').x, at('lab').y, undefined, undefined, 1, undefined, NIGHT_T)).toMatch(/^No one can work/);
+    expect(mb.setSwitch(p, at('fuelcell').x, at('fuelcell').y, undefined, undefined, 1, undefined, NIGHT_T)).toBeNull();
+    expect(life(NIGHT_T)).toMatchObject({ room: 10, housed: 4, free: 3 });
+    expect(at('fuelcell')).toMatchObject({ state: 'running', workers: 1 });
   });
 });

@@ -7,7 +7,8 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_lab          3x3  research lab: two modules and a tunnel, a sample bay, a robot arm
   moon_hydroponics  4x2  hydroponics bay: a long glass tunnel, green inside
   moon_icemine      5x5  ice mine: a benched pit, an excavator, a hopper and conveyor, the plant, tailings, water tanks
-  moon_he3mine      5x5  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln, a separator, gas spheres
+  moon_he3mine      8x8  helium 3 mine: mostly a flat field scraped in strips, a bucket-wheel digger, a belt to
+                         the plant in a corner: a kiln, radiators, a separator, gas spheres
   moon_tank         2x2  storage tank: a white pressure vessel standing on a footing, steel bands, a relief valve
   moon_canister_*   1x1  supply canister: a squat white drum, the storage tank in small, banded by what it holds (water blue,
                          oxygen white, hydrogen orange), or a wooden crate of food
@@ -216,23 +217,28 @@ def pit(im, cx, cy, rx, ry, levels, step=4, drop=3, seed='pit'):
     return out
 
 
-def conveyor(im, pts, h=3, legs=5):
-    """A belt raised h px on legs, along ground points pts: grey with dark rollers, its shadow east."""
+def conveyor(im, pts, h=3, legs=5, phase=None, top=LIGHT):
+    """A belt raised h px on legs, along ground points pts: grey with dark rollers, its shadow east. h may be a pair
+    (h0, h1): a belt that climbs from h0 at the first point to h1 at the last. phase: a moving belt's frame (its
+    loads, every fourth pixel, move a pixel a frame from the first point to the last); top: its belt's colour."""
     path = []
     for (a, b), (c, d) in zip(pts, pts[1:]):
         n = max(abs(c - a), abs(d - b))
         path += [(a + (c - a) * k / n, b + (d - b) * k / n) for k in range(n)]
     path.append(pts[-1])
+    h0, h1 = h if isinstance(h, tuple) else (h, h)
+    hs = [round(h0 + (h1 - h0) * i / max(1, len(path) - 1)) for i in range(len(path))]
     for i, (x, y) in enumerate(path):
         x, y = round(x), round(y)
         deep(im, x + 2, y + 1)
     for i, (x, y) in enumerate(path):
         x, y = round(x), round(y)
         if i % legs == 0:
-            line(im, [(x, y), (x + h, y - h)], DARK)
+            line(im, [(x, y), (x + hs[i], y - hs[i])], DARK)
     for i, (x, y) in enumerate(path):
-        x, y = round(x) + h, round(y) - h
-        px(im, x, y, LIGHT if i % 3 else DARK)
+        x, y = round(x) + hs[i], round(y) - hs[i]
+        if phase is None: px(im, x, y, LIGHT if i % 3 else DARK)
+        else: px(im, x, y, DARK if (i - phase) % 4 == 0 else top)
         px(im, x + 1, y, MID)
         px(im, x, y + 1, DARK)
 
@@ -324,74 +330,174 @@ def icemine():
     return im, [{p: WIN for p in wins} | {(door[0] - 1, door[1] + 1): WARM_}]
 
 
-def he3mine():
-    im = canvas(5, 5)
-    # the field: the top layer of regolith scraped off in long strips to the north (helium 3 sits in the dust), low
-    # berms of what was pushed aside between them, the freshest strip darkest
-    for y in range(2, 34):
-        for x in range(30 - y // 2, 80 - y // 2):
-            if x >= 80: continue
-            if y % 6 == 0: px(im, x, y, LIGHT if rnd(x, y, 'berm') % 3 else MID)
-            elif y % 6 == 1: px(im, x, y, KEY_DEEP)
-            elif y >= 26: px(im, x, y, KEY_DEEP if rnd(x, y, 'he3f') % 3 else DARK)
-            elif rnd(x, y, 'he3f') % 3: px(im, x, y, KEY_SHADE)
-    # the bucket-wheel digger: an orange body on tracks, its boom out to a big wheel biting into the strip ahead
-    dx, dy = 48, 26
-    rect(im, dx - 4, dy + 5, dx + 7, dy + 6, BLACK)
-    block(im, dx, dy - 1, 8, 5, 5, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=(2, 2), edge=False)
-    px(im, dx + 1, dy, BLACK); px(im, dx + 2, dy, BLACK)
-    line(im, [(dx + 7, dy - 1), (dx + 16, dy - 9)], YELLOW)
-    line(im, [(dx + 7, dy), (dx + 16, dy - 8)], ORANGE)
-    WH = (dx + 19, dy - 11)
-    for a in range(0, 360, 15):
-        t = math.radians(a)
-        px(im, WH[0] + round(5 * math.cos(t)), WH[1] + round(5 * math.sin(t)), DARK if a % 45 else YELLOW)
-    for a in range(0, 360, 45):
-        t = math.radians(a)
-        line(im, [WH, (WH[0] + round(4 * math.cos(t)), WH[1] + round(4 * math.sin(t)))], ORANGE)
-    px(im, *WH, YELLOW)
-    # the conveyor from the digger down to the plant's hopper
-    conveyor(im, [(44, 34), (32, 44)], h=4, legs=4)
-    # the plant: a hopper block, the kiln (a long drum that heats the dust till the gas comes out: its middle glows),
-    # the gas separator (a tall column)
-    X, Y, W_, D, H = 10, 42, 12, 10, 12
+def he3mine(frame=None):
+    """The helium 3 mine, 8x8, and mostly field. Helium 3 sits at 10 to 20 parts per billion in the top few metres
+    of regolith, so a real mine is a wide field scraped in strips with a comparatively small plant beside it. The
+    field is flat ground, drawn square to the map like a road or a farm's field: only its low berms, the spoil and
+    the machines on it rise (up-right). It runs the plot's width to the north and down the west side; the plant
+    stands in the south-east corner. frame: one of WORK_FRAMES while it works (the game shows them in turn while
+    it runs): the wheel turns a quarter of a bucket a frame, the belts move, dust flies
+    where it digs; None, the still image (as frame 0, no dust)."""
+    working, frame = frame is not None, frame or 0
+    im = canvas(8, 8)
+    FX0, FX1, FY0, P = 3, 124, 18, 8                    # the field's west and east ends, its first berm, the pitch
+    N, NW, WX1 = 7, 5, 36                               # strips across the plot, more down the west side to WX1
+    DX = 70                                             # the digger's west end: the strip it digs is scraped to here
+    berm_y = lambda k: FY0 + P * k
+
+    def berm(x0, x1, yb, seed):
+        """A low berm of what was pushed aside, along ground row yb: a lit crest a pixel up-right, the face below
+        it, its shadow on the strip to the south; a gap here and there where a clod fell."""
+        for x in range(x0, x1 + 1):
+            r = rnd(x, yb, seed)
+            if r % 13 == 0: continue
+            px(im, x + 1, yb - 1, LIGHT if r % 5 else MID)
+            px(im, x, yb, MID if r % 7 else DARK)
+            if r % 3: deep(im, x + 1, yb + 1)
+        deep(im, x1 + 2, yb); deep(im, x1 + 2, yb - 1)  # the east end's shadow
+
+    def floor(x0, x1, y0, y1, tone, seed):
+        """A strip's scraped floor, a flat band: tone 3 freshly dug (darkest), 2 dug, with the scraper's tread
+        lines along it, 1 filled back in with spent dust (just its tread lines, little tipped loads in a row)."""
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                tread = y in (y0 + 1, y1 - 1) and (x + 2 * y) % 5 < 3
+                if tone == 3: c = KEY_DEEP
+                elif tone == 2: c = KEY_DEEP if tread else KEY_SHADE
+                else: c = KEY_SHADE if y in (y0 + 1, y1 - 1) and (x + 2 * y) % 7 else None
+                if c: px(im, x, y, c)
+                if tone > 1 and rnd(x, y, seed) % 97 == 0: px(im, x, y, MID)
+        if tone == 1:
+            for x in range(x0 + 2 + rnd(x0, y0, seed) % 9, x1 - 3, 15):
+                ty = y0 + 1 + rnd(x, y0, seed) % 3
+                px(im, x, ty, MID); px(im, x + 1, ty, LIGHT); px(im, x + 1, ty - 1, LIGHT); px(im, x + 2, ty, MID)
+                deep(im, x + 3, ty); deep(im, x + 2, ty + 1)
+
+    # the strips, north to south: the one being dug (scraped from the west to the digger), the freshest, then older
+    # ones; the oldest, down the west side, filled back in
+    for s in range(N + NW):
+        yb = berm_y(s)
+        x1 = FX1 if s < N else WX1
+        if s == 0: floor(FX0, DX + 2, yb + 2, yb + P - 2, 3, 'he3s0')
+        else: floor(FX0, x1, yb + 2, yb + P - 2, 2 if s < 4 else 1, f'he3s{s}')
+    for k in range(N + NW + 1):
+        x1 = DX + 2 if k == 0 else FX1 if k <= N else WX1
+        if k < 5: berm(FX0, x1, berm_y(k), f'he3b{k}')
+        else:                                           # (spread flat again over the filled strips: a faint line)
+            for x in range(FX0, x1 + 1):
+                r = rnd(x, k, 'he3flat')
+                if r % 4: px(im, x, berm_y(k), MID if r % 3 else LIGHT)
+    # survey stakes at the field's corners and along the strip still to dig: yellow-topped posts
+    for (x, y) in [(FX0 - 1, berm_y(0) - 2), (FX1 + 1, berm_y(0) - 2), (FX1 + 1, berm_y(N) + 2), (FX0 - 1, berm_y(N + NW) + 2), (DX + 36, berm_y(0) - 2)]:
+        px(im, x, y, MID); px(im, x + 1, y - 1, MID); px(im, x + 2, y - 2, YELLOW); deep(im, x + 1, y + 1)
+
+    # the bucket-wheel digger at the end of the strip it digs, heading east: crawler tracks, an orange house, a
+    # counterweight boom west, a mast with stays, the wheel boom east to the wheel biting into the strip ahead
+    gy = berm_y(0) + 6                                  # the ground row of its south side
+    TW, TD = 15, 6
+    _civ.shade_poly(im, [(DX + 2, gy + 2), (DX + TW + 4, gy + 2), (DX + TW + 9, gy - 3), (DX + 7, gy - 3)])
+    block(im, DX + 1, gy - TD, TW, TD, 1, roof=DARK, west=DARK, south=BLACK, skew=1, sh=None, edge=False, base_line=None)
+    for x in range(DX, DX + TW, 2): px(im, x, gy, DARK)
+    X, W, D, H = DX + 6, 10, 5, 5                       # the house: its roof (on the tracks, 1 px up)
+    Y = gy - TD + 1 - H - 1
+    line(im, [(X + 1, Y + 1), (X - 6, Y - 1)], DARK)                       # the counterweight boom, its weight
+    block(im, X - 7, Y - 3, 3, 2, 2, roof=MID, west=LIGHT, south=DARK, skew=1, sh=None, edge=False)
+    block(im, X, Y, W, D, H, roof=ORANGE, west=YELLOW, south=ORANGE, skew=1, sh=None, edge=False, base_line=DARK)
+    line(im, [(X, Y), (X + W - 1, Y)], YELLOW)
+    for u in (1, 2): px(im, *south_px(X, Y, W, D, H, 1, u, 1), BLACK)      # the cab's window
+    # the wheel: upright in the boom's east-west plane, radius R, its foot on the ground of the strip ahead. A point
+    # (east e, up z) of its plane sits at (e + z, -z) from its foot's ground point on screen, as an upright panel's.
+    R = 7
+    WG = (X + W + 5, gy - 2)                            # the ground point under its hub
+    HUB = (WG[0] + R, WG[1] - R)
+    def wheel_px(e, z): return (HUB[0] + round(e + z), HUB[1] - round(z))
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).polygon([(WG[0] + R * math.cos(t) + 3, WG[1] + 1 - R * 0.35 * (1 + math.sin(t))) for t in [math.radians(a) for a in range(0, 360, 10)]], fill=255)
+    _civ.shade_mask(im, m)                              # its shadow, on the ground east of its foot
+    # the mast, its stays to both booms' ends, the wheel boom
+    MT = (X + 6, Y - 6)
+    line(im, [(X + 4, Y + 2), MT], LIGHT); line(im, [(X + 5, Y + 2), (MT[0] + 1, MT[1])], MID)
+    line(im, [MT, (X - 5, Y - 3)], DARK)
+    line(im, [MT, (HUB[0] - 3, HUB[1] - 3)], DARK)
+    line(im, [(X + W - 2, Y + 1), (HUB[0] - 1, HUB[1])], YELLOW)
+    line(im, [(X + W - 2, Y + 2), (HUB[0] - 1, HUB[1] + 1)], ORANGE)
+    NB = 8                                              # buckets round the rim
+    for y in range(HUB[1] - R - 3, HUB[1] + R + 4):
+        for x in range(HUB[0] - 2 * R - 3, HUB[0] + 2 * R + 4):
+            dx, dy = x - HUB[0], y - HUB[1]
+            e, z = dx + dy, -dy                         # (back to the wheel's own plane)
+            d, ang = math.hypot(e, z), math.atan2(z, e)
+            bucket = (ang / (2 * math.pi) * NB - frame / 4) % 1 < 0.45
+            if R - 1.1 < d <= R + 0.45: px(im, x, y, YELLOW if z - e > 1 else ORANGE)
+            elif R + 0.45 < d <= R + 1.6 and bucket: px(im, x, y, MID if z - e > 1 else DARK)
+    for a in range(0, 360, 90):                         # its spokes
+        t = math.radians(a + 22 + frame * 360 / NB / 4)
+        for k in range(1, R - 1): px(im, *wheel_px(k * math.cos(t), k * math.sin(t)), ORANGE)
+    px(im, *HUB, DARK); px(im, HUB[0] - 1, HUB[1], YELLOW)
+    # dust thrown where the buckets bite the face, falling straight back (no air to hold it)
+    for k in range(3 if working else 0):
+        e, z = R + 1 + (frame + k * 3) % 4, (frame * 2 + k * 5) % 6 - 6
+        if rnd(frame, k, 'dust') % 4: px(im, *wheel_px(e * 0.7, z), LIGHT if k else MID)
+    # the bench conveyor along the strip behind it, and the collector belt south across the field to the plant
+    BX = 44
+    line(im, [(X - 2, Y + 5), (X - 4, gy + 3)], MID)                       # its discharge chute
+    conveyor(im, [(X - 6, gy + 6), (BX, gy + 6)], h=3, legs=6, phase=frame, top=WHITE)
+    conveyor(im, [(BX, gy + 6), (BX, 82)], h=3, legs=6, phase=frame, top=WHITE)
+
+    # the plant, south-east: the feed hopper (a block whose mouth takes the belt), the kiln (a long drum that heats
+    # the dust till the gas comes out: its middle glows), radiators, the gas separator, the gas store
+    X, Y, W_, D, H = 52, 86, 12, 10, 12
+    mouth = (X + 6, Y + 3)
     block(im, X, Y, W_, D, H, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(3, 3))
-    rect(im, X + 4, Y + 2, X + 8, Y + 5, BLACK); line(im, [(X + 4, Y + 1), (X + 8, Y + 1)], WHITE)  # the hopper's mouth
+    rect(im, X + 4, Y + 2, X + 8, Y + 5, BLACK); line(im, [(X + 4, Y + 1), (X + 8, Y + 1)], WHITE)
+    conveyor(im, [(BX, 82), (mouth[0] - H, mouth[1] + H)], h=(3, H), legs=5, phase=frame, top=WHITE)
     for u in range(W_): px(im, *south_px(X, Y, W_, D, H, 1, u, 1), YELLOW)
     wins = [south_px(X, Y, W_, D, H, 1, u, 5) for u in (3, 6, 9)]
     for p in wins: px(im, *p, BLACK)
+    KX0, KX1, KY = 64, 102, 94
+    heat = 1                                             # its glow: steady (a pulse read as a blinking light)
+    glow = set()                                         # (its lit top glows at night)
     def hot(x, th, shade):
-        if not (31 <= x <= 41 and 0.5 < th < 2.6): return None
+        if not (KX0 + 10 - heat <= x <= KX0 + 18 + heat and 0.5 < th < 2.6): return None
+        if shade in (WHITE, LIGHT): glow.add((round(x + 5 * math.sin(th)), round(KY - 5 * math.cos(th) - 5 * math.sin(th))))
+        if heat == 2 and shade in (WHITE, LIGHT): return YELLOW
+        if heat == 0 and shade == WHITE: return ORANGE
         return YELLOW if shade == WHITE else ORANGE if shade in (LIGHT, MID) else RED
-    vault(im, 22, 50, 60, 5, glass=hot, ribs=0)
-    for x in (25, 46):                                                 # its tyres, where rollers turn it
+    vault(im, KX0, KX1, KY, 5, glass=hot, ribs=0)
+    for x in (KX0 + 3, KX0 + 24):                                          # its tyres, where rollers turn it
         for th10 in range(4, 28):
             th = math.pi * th10 / 32
-            h, gy = 5 * math.sin(th), 60 - 5 * math.cos(th)
-            px(im, round(x + h), round(gy - h), DARK if th > 1.6 else MID)
-    # radiators: white panels standing on edge to the east, shedding the kiln's heat
-    for k in range(3):
-        x0, y0 = 58 + k * 6, 50 + k * 2
-        _civ.shade_poly(im, [(x0 + 1, y0 + 1), (x0 + 7, y0 + 1), (x0 + 13, y0 - 2), (x0 + 7, y0 - 2)])
-        panel(im, x0, y0, 6, 7, frame=LIGHT, cell=WHITE, grid=LIGHT)
-    cylinder(im, 54, 62, 3, 11, top=LIGHT, rim=WHITE, shadow=4)        # the separator column
-    for k in (3, 7): px(im, 54 - 2 + k, 62 - k, DARK)
-    # spent dust tipped out to the north-west, a grey heap
-    heap(im, 10, 28, 9, 6, 'spent')
-    # the gas store: three white spheres on legs, yellow-banded, helium 3 waiting for a lander home
-    spheres = [(46, 72), (56, 74), (66, 72)]
+            h, g = 5 * math.sin(th), KY + 10 - 5 * math.cos(th)
+            px(im, round(x + h), round(g - h), DARK if th > 1.6 else MID)
+    # the radiator bank east of the kiln, shedding its heat: one low box of fins, north-south, dark gaps between them
+    RX, RY, RW, RD, RH = 110, 89, 13, 7, 4
+    block(im, RX, RY, RW, RD, RH, roof=WHITE, west=LIGHT, south=MID, skew=1, sh=(3, 2))
+    for u in range(1, RW - 1, 2):
+        line(im, [(RX + u, RY + 1), (RX + u, RY + RD - 1)], MID)                  # the gaps, seen from above
+        for v in range(RH - 1): px(im, *south_px(RX, RY, RW, RD, RH, 1, u, v), DARK)   # and their ends
+    # the separator column south of the kiln, piped on to the gas store: three spheres on legs, yellow-banded
+    SX, SY = 88, 112
+    line(im, [(KX0 + 20, KY + 6), (SX - 2, SY - 2)], LIGHT)
+    cylinder(im, SX, SY, 3, 11, top=LIGHT, rim=WHITE, shadow=4)
+    for k in (3, 7): px(im, SX - 2 + k, SY - k, DARK)
+    line(im, [(SX + 4, SY + 1), (100, SY + 1)], LIGHT)
+    spheres = [(100, 118), (110, 120), (120, 118)]
     for (x, y) in spheres:
         line(im, [(x - 3, y + 3), (x - 1, y + 1)], DARK); line(im, [(x + 3, y + 3), (x + 4, y + 2)], DARK)
     for (x, y) in spheres:
         dome(im, x + 1, y - 2, 4, base=LIGHT, lit=WHITE, mid=LIGHT, dark=MID)
         for u in range(-3, 5): px(im, x + 1 + u, y - 1, YELLOW if u < 3 else ORANGE)
-    line(im, [(36, 66), (44, 70)], LIGHT)
-    top = beacon_mast(im, 74, 76, 10, top=RED)
-    person(im, 6, 70); person(im, 40, 38)
-    bootprints(im, [(7, 73), (22, 74), (40, 76)], 'he3')
-    glow = [(36 + 1, 60 - 8), (38 + 1, 60 - 8)]
+    top = beacon_mast(im, 114, 108, 10, top=RED)
+    # spent dust: tipped on the worked-out ground south-west, to be spread back over the strips
+    heap(im, 18, 112, 9, 5, 'spent')
+    person(im, 40, 118); person(im, BX - 6, 62)
+    bootprints(im, [(36, 122), (56, 122), (80, 124)], 'he3')
     lit = {**{p: WIN for p in wins}, **{p: (255, 160, 60, 255) for p in glow}}
     return im, [{**lit, top: BEAC}, dict(lit)]
+
+
+WORK_FRAMES = 8
+he3mine.work = WORK_FRAMES
 
 
 def dish():
@@ -650,7 +756,7 @@ SPECS = [
     ('lab', 3, 3, 'Research lab', 'Two modules and a tunnel, a little telescope dome, glovebox hatches, a robot arm, sample cases.', lab),
     ('hydroponics', 4, 2, 'Hydroponics bay', 'A long glass tunnel with rows of green inside, its service module and water tank at the west end.', hydroponics),
     ('icemine', 5, 5, 'Ice mine', 'An open pit dug in benches with ice in its floor, an orange excavator, a feed hopper and conveyor to the plant that bakes the water out, a tailings heap, two blue-banded water tanks.', icemine),
-    ('he3mine', 5, 5, 'Helium 3 mine', 'A field scraped in strips, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres.', he3mine),
+    ('he3mine', 8, 8, 'Helium 3 mine', 'A wide field scraped in strips with low berms between, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres.', he3mine),
     ('tank', 2, 2, 'Storage tank', 'A white pressure vessel standing on a footing, two steel bands round it, a relief valve with a red handwheel on top, a filling pipe with a yellow coupling.', tank),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),
@@ -723,7 +829,8 @@ if __name__ == '__main__':
     made = {}
     for slug, w, h, title, idea, fn in SPECS:
         im, night = fn()
-        made[slug] = (save_moon(im, slug, w, h, title, idea, night), w, h)
+        work = [fn(f)[0] for f in range(fn.work)] if hasattr(fn, 'work') else None
+        made[slug] = (save_moon(im, slug, w, h, title, idea, night, work), w, h)
     track = track_tiles()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)

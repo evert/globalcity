@@ -119,9 +119,9 @@ export interface LifeBase {
   seats?: number;
 }
 
-/** Who works first when not everyone given work can (crew in a lander, or still on the way): the most needed first.
- *  Taking work away goes the other way (moonbases.ts fitWorkers). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'control', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
+/** Who works first when not everyone given work can (some still on the way): the most needed first. Taking work away
+ *  goes the other way (moonbases.ts fitWorkers). */
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
   return k < 0 ? STAFF_ORDER.length : k;
@@ -143,8 +143,21 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
   }
   return out;
 }
+/** Why `jobs` (one more than now) can't all be given at a base, or null if they can: the workforce is the crew there
+ *  and on their way, as far as the habitats with power have `room` for them (crew living in a lander don't work, and
+ *  get no work). Taking work away is always fine. The server refuses with it (moonbases.ts setSwitch), and the
+ *  module's dialog says it first. */
+export function cantHire(jobs: number, crew: number, room: number): string | null {
+  if (jobs <= Math.min(crew, room)) return null;
+  if (crew <= 0) return 'There’s no crew at the base';
+  if (jobs > crew) return 'Everyone has a job: take someone off another module first';
+  return room <= 0
+    ? 'No one can work: the crew lives in the lander until a habitat with power houses them'
+    : `The habitats with power house ${room}, and all of them have a job: take someone off another module first. Crew in the lander can’t work`;
+}
+
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
-export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics', 'control'];
+export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
 
 /** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stocks, kg: fuel cell charge is
  *  hydrogen and the oxygen to burn it (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
@@ -261,10 +274,11 @@ export interface LifeFlows {
  *  its own power: its solar arrays and fuel cell plants feed only the modules on it. The stores (water, oxygen,
  *  hydrogen, food) are the whole base's, shared in grid order. */
 export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): LifeFlows {
-  // Crew can't work from a lander: first the base as if all the crew could work, for which habitats have power (the
-  // habitats are shed last, so the crew's work only takes their power on a grid that can't carry them anyway); then,
-  // if fewer are housed than work, with only those at work (least needed first to stop, STAFF_ORDER). Less work only
-  // frees power, so the habitats that ran still run.
+  // Only the crew the habitats house works: the server keeps the base's jobs within them (moonbases.ts fitWorkers),
+  // but between its checks a habitat can lose power partway through a stretch of steps. So: first the base as if all
+  // the crew could work, for which habitats have power (the habitats are shed last, so the crew's work only takes
+  // their power on a grid that can't carry them anyway); then, if fewer are housed than work, with only those at work
+  // (least needed first to stop, STAFF_ORDER). Less work only frees power, so the habitats that ran still run.
   const all = flowsWith(base, stocks, sunUp, workersAt(base));
   return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sunUp, workersAt(base, all.housed)) : all;
 }

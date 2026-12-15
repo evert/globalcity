@@ -89,9 +89,13 @@ placed where nothing powered it was refused, and so was taking up cable or a mod
 habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
-crew arrive with no work (crew still on their way can be given work ahead). The hydroponics bay and lab take 1 to 3
-workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the control centre and
-fuel cell plant take one. No
+crew arrive with no work (crew still on their way can be given work ahead, as far as the habitats with power have
+room for them: Habitats, below). Never more jobs than workers: with everyone at work, the + in a module's dialog
+stays clickable but says at once "Everyone has a job: take someone off another module first" (an error toast, as the
+server's refusal), and the server refuses it the same way (`cantHire` in lunarlife.ts, for both); taking a
+worker off always works. The dialog has no free-crew line (Dec 14: not needed). The hydroponics bay and lab take 1 to 3
+workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), and their output and power both scale with them; the
+fuel cell plant takes one (the control centre took one too, till it was disabled Dec 14, below). No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
 30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
 launches with 6 crew can (one fuel cell plant per worker, one ice miner, three farmers, hydroponics off at night).
@@ -101,7 +105,8 @@ a dig and its plant, run by a shift.
 
 - **Footprint 5×5** for the ice mine (a pit dug in benches, an excavator, a feed hopper and conveyor to the plant that
   bakes the water out of the regolith, a tailings heap, two water tanks) and the helium 3 mine (a field scraped in
-  strips, a bucket-wheel digger, a conveyor, the kiln, a gas separator, radiators, gas spheres).
+  strips, a bucket-wheel digger, a conveyor, the kiln, a gas separator, radiators, gas spheres). The helium 3 mine
+  has since grown to 8×8 (below).
 - **Staff:** the ice mine takes 1 to 3 again (Dec 14, later still: one miner runs it), the helium 3 mine 3 to 9.
   The helium 3 mine runs with a shift of at least 3 (`ModuleDef.minWorkers`, `moduleMinWorkers`); with 1 or 2
   it stops, and says "Needs 3 workers to run: 2 assigned" (its state is `unstaffed`, so the map chip, the dialog and the
@@ -121,12 +126,42 @@ a dig and its plant, run by a shift.
   those crew go on to the next module (`workersAt`): a mine stops rather than runs on 2, and food or research doesn't
   stand idle for it. When crew leave the base for good (`fitWorkers`, the least needed first), a mine they'd leave
   with fewer than 3 loses its whole shift: those freed are free crew, for the mayor to put elsewhere.
-- **Old saves:** a save lists its buildings without sizes; a resized kind (`CustomDef.oldSize`) read from one is its
-  old size (server/src/buildings.ts), and saves since give the mines' sizes. At boot (`growOldModules`) each 3×3 mine
-  is taken up and placed again as 5×5 by the build rules, over its old ground: at its old top-left corner if it fits
-  (its switches and workers stay), else centred on it or any other 5×5 over it (they move with it). If none fits (a
-  neighbour in the way), it goes back into its base's stock, to be placed again, and its workers are freed. The Moon's
-  save is flushed straight after, with the bases'.
+- **Old saves:** a save lists its buildings without sizes; a resized kind (`CustomDef.oldSizes`, oldest first) read
+  from one is its first old size (server/src/buildings.ts), and saves since give the mines' sizes. At boot
+  (`growOldModules`) each mine smaller than its kind is now is taken up and placed again at its new size by the build
+  rules, over its old ground: at its old top-left corner if it fits (its switches and workers stay), else centred on
+  it or any other footprint over it (they move with it). If none fits (a neighbour in the way), it goes back into its
+  base's stock, to be placed again, and its workers are freed. The Moon's save is flushed straight after, with the
+  bases'.
+
+**The helium 3 mine, 8×8 (Dec 14, night).** At 5×5 its strip field was drawn as a slab tilted up-right at 45°, as if
+it stood up off the ground, and it was a small part of the mine. Helium 3 is 10 to 20 parts per billion of the top
+few metres of regolith, so a real mine is overwhelmingly a vast scraped field with a comparatively small plant.
+
+- **Footprint 8×8** (`MODULES.he3mine`): the field is about twice as wide and twice as deep as before (about 120 by
+  65 px, from about 55 by 32) and runs the plot's width to the north and down its west side; the plant (feed hopper,
+  kiln, radiators, separator, gas spheres) stays the size it was, in the south-east corner. 8×8 is 64 of a plot's
+  4,096 tiles, and the build rules and the rover (which drives round modules, `freeGrid`) take any size.
+- **Flat field:** the strips are ground marks square to the map, like roads and parks in the originals: long strips
+  along the rows with a low berm between each (a lit crest a pixel up-right, its face and its shadow), the strip being
+  dug darkest, then the dug ones, then the oldest filled back in with the spent dust (lighter, small tipped loads).
+  Only the berms, the spoil and the machines rise up-right.
+- **The digger** works the north strip heading east: crawler tracks, an orange house, a counterweight boom and mast
+  with stays, the bucket wheel upright in the boom's plane, so a ring leaning up-right like the radiator panels. Its
+  bench belt runs west along the next strip to a collector belt that crosses the field south and climbs into the
+  plant's hopper.
+- **Weight stays 20 t:** the extra is ground, scraped, not machinery; the kiln and the gas plant are the heavy part.
+- **Old saves:** 5×5 helium 3 mines (and any 3×3 left) grow to 8×8 as above (`oldSizes: [3×3, 5×5]`); the ice mine
+  stays 5×5 and its 3×3s still grow to 5×5.
+- **It moves while it runs:** the bucket wheel turns, the belts carry their loads to the plant, the kiln's glow
+  pulses and dust flies where the buckets bite: 8 frames of 200 ms (`moon_he3mine-work.png`, made with the still by
+  moonbase.py). The renderer draws a custom building's work frames (`CustomDef.workFrames`, `workFrameMs`) in place
+  of its image only for a module of the page's own base whose state is `running`: one that's off, unstaffed, shut
+  down or dark stands still (greyed), and other mayors' bases, whose modules' states the page doesn't get, show the
+  still image. Any module can have work frames the same way (the fuel cell plant, the garage) by adding them to the
+  art and to `moduleBuildings`' list.
+- **Night:** the kiln's hot middle glows; a module of my base that's stopped (greyed by day) has its night lights off,
+  so a mine off for the night doesn't show a lit kiln.
 
 **What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
 falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
@@ -134,8 +169,8 @@ doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life t
 plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)", and when the base's water still falls, who
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
-lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
-centre and the garage what they do. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
+lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the
+garage what it does, and a control centre that it's idle. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
 why, "Auto: making 12 kW, not enough sun", then what goes in and comes out, "0.67 kg hydrogen/h in · 5.7 kg water/h
 back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in · hydrogen and oxygen out"). Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
 
@@ -143,17 +178,25 @@ back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in �
 
 - **The crew lives in the habitats with power:** those that run, neither shut down for power nor linked to nothing
   that makes power, 10 each (`HABITAT_ROOM`), filled in the order they stand. The rest live in the parked landers.
-- **Crew in a lander can't work.** Of the work given, only as much is done as the habitats house, the least needed
-  stopping first: helium 3 mines, labs, hydroponics, ice mines, the control centre, the fuel cell plants last
-  (`STAFF_ORDER`; the server takes work away in the same order when crew leave). The rover garage's driver stops
-  before them all (Dec 14). Their modules show "No workers".
+- **Crew in a lander aren't workers** (Dec 14, later). The workforce is the crew the habitats with power house, and
+  the crew on their way as far as there's room for them (`MoonBases.workforce`: the habitats' room as the base
+  stands, with those on their way there too). No work can be given beyond it: "No one can work: the crew lives in
+  the lander until a habitat with power houses them", or "The habitats with power house 10, and all of them have a
+  job: ...". When crew move into a lander (a habitat's power taken, the night, a habitat taken up) their work is
+  freed at once (`fitWorkers`, after each stretch of life and each change to the base), the least needed first:
+  the rover garage's driver, helium 3 mines (a whole shift of 3), labs, hydroponics, ice mines, the fuel cell
+  plants last (`STAFF_ORDER` backwards), and the mayor is told ("Some of your Moon crew moved into the
+  lander ... 3 jobs were freed"). Saves from before free such work on load. (Before, crew in a lander could hold
+  work and just not do it: their modules said "they live in the lander, and can't work", gone with the per-module
+  `inLander` count.) Between the server's checks, partway through a stretch of steps, `lifeFlows` still lets only
+  the housed crew work.
 - **It's live:** a habitat on the sun alone goes dark at sunset; its crew moves into the lander and stops work until
   sunrise. The forecast says when that will happen (`toLander`), and the corner box, top bar and Base panel say how
   many live in the lander and what to do ("4 crew living in the lander: they can't work. Place a habitat with
   power").
-- **Work can still be given** to crew in a lander, as to crew on their way: they start once a habitat with power has
-  room. (So a fuel cell plant at night can get its worker: the worker starts the plant, and its habitat has power
-  again. Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.)
+- **A fuel cell plant by night can still get its worker** with no one free, when staffing it gives a habitat the
+  power to house them (the server works the room out with the work as it would be; `MoonModuleInfo.hire` tells the
+  dialog). Refusing it would leave a base whose plant feeds its habitat stuck in the lander, tanks full.
 - **A habitat the crew lives in can't be taken up** unless they all fit elsewhere: in the other habitats with power,
   or in the parked landers' seats (they move in, and stop work). Refused: "6 crew live here. Make room in another
   habitat, or land a lander for them first". An empty one goes (they fill in order), and so does one with no power,
@@ -307,20 +350,26 @@ The existing modules, with what they do now. Power and output are first proposal
 | --------------- | --------- | -----: | ----: | ------------: | ------------------------------------------------------------------------- |
 | Lander          | 2×2       |      — |     — |             0 | Lifeboat: 4 seats. On a pad, or bare (the first)                          |
 | Habitat         | 3×3       |     10 |     0 |          5 kW | Houses up to 10 crew. Heating at night is most of its load                |
-| Control centre  | 3×3       |      8 |     1 |          2 kW | One per base. Without it staffed, no launches can be guided in to a pad   |
+| Control centre  | 3×3       |      8 |     0 |             0 | **Disabled Dec 14** till it does something: can't be packed (below)       |
 | Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city     |
 | Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew. Grow lights: dark at night unless left on                |
 | Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
 | Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick  |
-| Helium 3 mine   | 5×5       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 150 kg     |
+| Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 150 kg     |
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
 | Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice            |
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
 | Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                               |
 
-A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a control centre, with the
-rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
+A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a
+little more, with the rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
+
+**The control centre is disabled (Dec 14)** until it does something: it can't be packed, and the core base (the
+Moon base milestone) is a habitat, a research lab, a hydroponics bay and a solar array without it; a base that has
+the milestone keeps it. One placed before stays on the map, idle ("Not in use yet"): no worker (its worker is freed
+on load), no power. One still waiting at a base or on a lander on its way is dropped on load, and one taken up is
+gone. Its code and art stay, to come back when it gets a job.
 
 Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
 mine by day and shut them down at dusk.
@@ -435,7 +484,7 @@ back) until its rover has found ice, and a garage is worth packing early.
 The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md, "Helium 3
 and fusion power"). A city's plants run only on what its own base flies home: there is no trade in it.
 
-- **The helium 3 mine** (5×5, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
+- **The helium 3 mine** (8×8, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
   in a kiln to free the gas.
 - **Workers and power:** 3 to 9 workers, 8 kW each (heating the dust takes a lot), off at night
@@ -497,17 +546,18 @@ Each step:
 
 - **Sunlight** from the real sun at the base (`lunarSurface`). Sunrise and sunset are found by scanning the sun
   (`nextSunChange`): `lunarSurface`'s own days-to-sunrise is off by up to a day.
-- **Staff:** the crew goes to the modules the mayor gave it work in, the most needed first: fuel cell plant, control
-  centre, ice mine, hydroponics, lab, helium 3 mine, rover garage (`STAFF_ORDER`). Modules left without anyone don't
+- **Staff:** the crew goes to the modules the mayor gave it work in, the most needed first: fuel cell plant, ice
+  mine, hydroponics, lab, helium 3 mine, rover garage (`STAFF_ORDER`). Modules left without anyone don't
   run.
 - **The rover** drives in every step its garage runs with its driver (`LifeResult.roverHours`, one rover a base).
 - **Power:** if the solar arrays and fuel cells can't carry the load, modules shut down in order (helium 3 mine,
-  garage, dish, lab, ice mine, hydroponics, control centre), then habitats. If a habitat is shut down and the crew
+  garage, dish, lab, ice mine, hydroponics), then habitats. If a habitat is shut down and the crew
   fits in neither the habitats still running nor the parked landers' seats, the base has run out of power. A habitat
   on a grid with nothing that makes power isn't shut down for power: it just doesn't work, and doesn't count (as one
   not yet placed).
-- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work: the step is worked
-  out again with only the housed crew at work (the least needed stop first). Less work only frees power, so the
+- **Housing:** the crew the running habitats can't house lives in the landers, and doesn't work (the server frees
+  their work, `fitWorkers`; within a stretch of steps the step is worked out again with only the housed crew at
+  work, the least needed stopping first). Less work only frees power, so the
   habitats that ran still do. (The first pass has everyone at work, so a fuel cell plant's worker can bring back its
   habitat's power.)
 - **Spare solar** splits water, keeping two days of the crew's drinking water back. It goes on while either tank has

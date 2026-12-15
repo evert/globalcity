@@ -1,5 +1,6 @@
 // The Moon base kit (lunar.ts): its modules, packing a lander, and the flight there.
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import {
   flightHomeAt,
   HOME_H,
@@ -28,6 +29,7 @@ import {
   lunarPlan,
   lunarTime,
   moonFromEarthKm,
+  workImage,
 } from '../src/index.ts';
 
 const H = 3_600_000;
@@ -51,15 +53,34 @@ describe('the kit', () => {
     expect(moduleOfKind('spaceport')).toBeNull();
   });
 
-  it('the core base takes two landers', () => {
+  it('its art fills its footprint; one that moves while it runs has a strip of whole frames of that size', () => {
+    // (a PNG's size: big-endian at bytes 16 and 20)
+    const size = (url: string): [number, number] => {
+      const png = fs.readFileSync(new URL(`../../client/public${url}`, import.meta.url));
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    const moving = [];
+    for (const id of MODULE_IDS) {
+      const def = CUSTOM_BUILDINGS[`moon_${id}`];
+      expect(size(def.image), id).toEqual([def.w * 16, def.h * 16]);
+      if (!def.workFrames) continue;
+      moving.push(id);
+      expect(def.workFrameMs).toBeGreaterThan(0);
+      expect(size(workImage(def)), `${id}'s work frames`).toEqual([def.workFrames * def.w * 16, def.h * 16]);
+    }
+    expect(moving).toEqual(['he3mine']);
+  });
+
+  it('the core base fits one lander, and leaves out the control centre (disabled till it does something)', () => {
     const core = Object.fromEntries(CORE_MODULES.map((m) => [m, 1]));
-    expect(manifestTonnes(core)).toBeGreaterThan(PAYLOAD_PER_LAUNCH);
-    expect(manifestTonnes(core)).toBeLessThanOrEqual(2 * PAYLOAD_PER_LAUNCH);
+    expect(CORE_MODULES).not.toContain('control');
+    expect(checkManifest(core, 1, false)).toBeNull();
+    expect(manifestTonnes(core)).toBeLessThanOrEqual(PAYLOAD_PER_LAUNCH);
   });
 });
 
 describe('packing a lander', () => {
-  it('takes up to 30 t of packable modules and supplies, the control centre once per base', () => {
+  it('takes up to 30 t of packable modules and supplies, never a control centre', () => {
     expect(checkManifest({ habitat: 1, solar: 4 }, 0, false)).toBeNull();
     expect(checkManifest({ habitat: 1, food: 1, water: 1, oxygen: 1, charge: 3 }, 4, false)).toBeNull();
     expect(checkManifest({ habitat: 1, water: 2 }, 4, false), '100 kg of water a lander').toMatch(/at most 100 kg of water/);
@@ -67,8 +88,7 @@ describe('packing a lander', () => {
     expect(checkManifest({}, 0, false)).toMatch(/Pack something/);
     expect(checkManifest({}, 4, false), 'just the crew').toBeNull();
     expect(checkManifest({}, 5, false)).toMatch(/seats 4/);
-    expect(checkManifest({ control: 2 }, 0, false)).toMatch(/only gets one control centre/);
-    expect(checkManifest({ control: 1 }, 0, true)).toMatch(/only gets one control centre/);
+    expect(checkManifest({ control: 1 }, 0, false), 'disabled till it does something').toMatch(/control can't be packed/);
     expect(checkManifest({ habitat: 2, dish: 2 }, 0, true), 'most modules: as many as fit').toBeNull();
     expect(checkManifest({ solar: 21 }, 0, false)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
     expect(checkManifest({ charge: 31 }, 0, false)).toMatch(/this is 31 t/);

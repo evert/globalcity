@@ -84,7 +84,7 @@ import {
   canisterVentLine,
   CANISTER_NAMES,
   fmtAmount,
-  freeCrewLine,
+  cantAddWorker,
   fuelCellNow,
   fuelCellRates,
   landerLine,
@@ -803,7 +803,7 @@ export class BasePanel {
     parts.push(
       el('p', {
         class: 'muted small',
-        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, control centre, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
+        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
       }),
     );
     this.body.replaceChildren(...parts);
@@ -854,9 +854,11 @@ export class BasePanel {
         ? { icon: '', text: m.lander === 'parked' ? 'Lander parked' : m.lander === 'coming' ? 'Lander coming in' : 'Free', level: 'idle' }
         : m.id === 'tank'
           ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
-          : def.kw || def.workers
-            ? moduleStatus(m, life)
-            : { icon: '', text: '', level: 'idle' };
+          : m.id === 'control'
+            ? { icon: '', text: 'Not in use yet', level: 'idle' }
+            : def.kw || def.workers
+              ? moduleStatus(m, life)
+              : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
@@ -1069,6 +1071,8 @@ export class ModulePanel {
     private readonly state: AppState,
     private readonly actions: Actions,
     private readonly panels: Panels,
+    /** a refusal, as the server's are shown (ui.ts toast) */
+    private readonly toast: (msg: string, kind: 'error') => void,
   ) {
     const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
     close.onclick = () => this.panels.close(this.root);
@@ -1335,9 +1339,12 @@ export class ModulePanel {
     const w = m.workers;
     // (a mine runs with a shift of `min` or more: those seats are marked)
     const min = moduleMinWorkers(m.id);
-    // (the crew with nothing to do can be put here; the server checks)
-    const top = Math.min(most, w + life.free);
-    const set = (n: number): void => void this.actions.moonSwitch(m.x, m.y, { workers: n });
+    // (more than the free crew allows: said at once, as the server would refuse it. Fewer is always fine)
+    const set = (n: number): void => {
+      const why = n > w ? cantAddWorker(m, life, n - w) : null;
+      if (why) this.toast(why, 'error');
+      else this.actions.moonSwitch(m.x, m.y, { workers: n });
+    };
     const seats = el('span', { class: `mb-seats${most > 5 ? ' rows' : ''}` });
     for (let i = 0; i < most; i++) {
       const n = w === i + 1 ? i : i + 1;
@@ -1352,26 +1359,17 @@ export class ModulePanel {
         },
         '🧑‍🚀',
       );
-      s.disabled = n > top;
       s.onclick = () => set(n);
       seats.append(s);
     }
     const minus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One worker fewer' }, '−');
     const plus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One worker more' }, '+');
     minus.disabled = w <= 0;
-    plus.disabled = w >= top;
-    plus.title =
-      w >= most
-        ? 'It’s full'
-        : life.free <= 0
-          ? 'Everyone already has work'
-          : life.idle <= 0
-            ? 'Work given ahead: they start once a habitat with power has room for them'
-            : '';
+    plus.disabled = w >= most;
+    plus.title = w >= most ? 'It’s full' : '';
     minus.onclick = () => set(w - 1);
     plus.onclick = () => set(w + 1);
     const made = workLine(m.id, w, life.modules, m.rich);
-    const free = freeCrewLine(life);
     return [
       sect('Workers', `${w} of ${most}${min > 1 ? `, ${min} to run` : ''}`),
       el(
@@ -1395,15 +1393,6 @@ export class ModulePanel {
             }),
           ]
         : []),
-      ...(m.inLander
-        ? [
-            el('p', {
-              class: 'mb-free none',
-              text: `🚀 ${m.inLander === w ? (w === 1 ? 'Its worker lives' : 'They all live') : `${m.inLander} of them live`} in the lander, and can’t work. ${landerLine(life)?.fix ?? 'Place a habitat with power'}`,
-            }),
-          ]
-        : []),
-      el('p', { class: `mb-free${free.none ? ' none' : ''}`, text: `👷 ${free.text}` }),
     ];
   }
 

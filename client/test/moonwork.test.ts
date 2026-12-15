@@ -23,7 +23,7 @@ import {
   canisterStatus,
   canisterVentLine,
   storeCaps,
-  freeCrewLine,
+  cantAddWorker,
   fuelCellNow,
   fuelCellRates,
   landerLine,
@@ -54,7 +54,8 @@ describe('a Moon module dialog', () => {
     const mine = (o: Partial<MoonModuleInfo>) => moduleStatus(mod({ id: 'he3mine', state: 'unstaffed', ...o }), { sunUp: true });
     expect(mine({ workers: 2 })).toEqual({ icon: '⚠', text: 'Needs 3 workers to run: 2 assigned', level: 'warn' });
     expect(mine({ workers: 0 }).text).toBe('No workers: it needs 3 to run');
-    expect(mine({ workers: 3, inLander: 3 }).text).toBe('Needs 3 workers to run: of its 3, some live in the lander and can’t work');
+    expect(mine({ workers: 3 }), 'given work ahead').toEqual({ icon: '⏳', text: 'Its workers are on the way', level: 'idle' });
+    expect(moduleStatus(mod({ state: 'unstaffed', workers: 1 }), { sunUp: true }).text).toBe('Its worker is on the way');
   });
 
   it('says what its workers make, in all and each', () => {
@@ -70,26 +71,25 @@ describe('a Moon module dialog', () => {
     expect(workLine('lab', 1, [mod({ workers: 1 })]).text).toBe('1 worker → 720 science an hour');
   });
 
-  it('says why no one more can be added', () => {
-    const life = { crew: 6, free: 1, idle: 1, housed: 6, inLander: 0 };
-    expect(freeCrewLine(life)).toEqual({ text: 'Free crew: 1 of 6 at the base', none: false });
-    expect(freeCrewLine({ ...life, crew: 2, free: 3, housed: 2 }).text).toBe('Free crew: 1 of 2 at the base. 2 still on the way: they start when they land');
-    expect(freeCrewLine({ ...life, free: 0, idle: 0 }).none).toBe(true);
-  });
-
-  it('counts only the crew in the habitats as free: the crew in the lander can’t work', () => {
-    // 6 crew, a habitat with power for 4 of them: 2 in the lander, with no work given
-    const life = { crew: 6, free: 3, idle: 1, housed: 4, inLander: 2 };
-    expect(freeCrewLine(life).text).toBe('Free crew: 1 of 4 in the habitats. 2 in the lander: they start once a habitat with power has room');
-    expect(freeCrewLine({ ...life, free: 2, idle: 0 })).toEqual({
-      text: 'No free crew in the habitats. Work can be given ahead to 2 in the lander: they start once a habitat with power has room',
-      none: false,
-    });
-    expect(freeCrewLine({ ...life, free: 0, idle: 0 })).toEqual({
-      text: 'No free crew: all 6 have work, but 2 live in the lander and can’t work until a habitat with power has room',
-      none: true,
-    });
-    expect(moduleStatus(mod({ state: 'unstaffed', workers: 1, inLander: 1 }), { sunUp: false }).text).toMatch(/live in the lander/);
+  it('says why no one more can be given work: never more jobs than workers', () => {
+    // 6 crew, room for 10: 5 jobs given
+    const life = { crew: 6, coming: 0, free: 1, room: 10, modules: [mod({ workers: 2 }), mod({ id: 'icemine', workers: 3 })] };
+    expect(cantAddWorker(mod({}), life)).toBeNull();
+    expect(cantAddWorker(mod({}), life, 2), 'a seat two on').toBe('Everyone has a job: take someone off another module first');
+    const full = { ...life, free: 0, modules: [mod({ workers: 3 }), mod({ id: 'icemine', workers: 3 })] };
+    expect(cantAddWorker(mod({}), full)).toBe('Everyone has a job: take someone off another module first');
+    // crew on their way can be given work ahead
+    expect(cantAddWorker(mod({}), { ...full, coming: 4, free: 4 })).toBeNull();
+    // only the crew the habitats with power house work: none in a lander
+    expect(cantAddWorker(mod({}), { ...full, crew: 12, room: 6 })).toBe(
+      'The habitats with power house 6, and all of them have a job: take someone off another module first. Crew in the lander can’t work',
+    );
+    expect(cantAddWorker(mod({}), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBe(
+      'No one can work: the crew lives in the lander until a habitat with power houses them',
+    );
+    expect(cantAddWorker(mod({}), { crew: 0, coming: 0, free: 0, room: 0, modules: [] })).toBe('There’s no crew at the base');
+    // a fuel cell plant by night whose worker would give a habitat power: they can
+    expect(cantAddWorker(mod({ id: 'fuelcell', hire: true }), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBeNull();
   });
 
   it('says why the crew lives in the lander, and what to do', () => {
@@ -177,15 +177,17 @@ describe('a Moon module dialog', () => {
 
     it('says why it is idle', () => {
       expect(now(base(plant()), { water: 3 * 0.5 * 2 }, true), 'water at the reserve').toEqual({ text: 'Auto: idle. No water to split', on: false });
-      expect(now(base(plant()), { hydrogen: 0 }, false).text).toBe('Auto: idle. The tanks are empty');
-      expect(now(base(plant('power')), { hydrogen: 0 }, false).text).toBe('Make power: idle. The tanks are empty');
-      expect(now(base(plant('power')), { oxygen: 0 }, false).text).toBe('Make power: idle. No oxygen left to burn');
-      expect(now(base(plant('hydrogen')), {}, false).text).toBe('Make hydrogen: idle. No spare sunlight at night');
+      // (by night with empty tanks the habitats have no power: the crew lives in the lander, and the plant's work is freed)
+      expect(now(base(plant('auto', 0)), { hydrogen: 0 }, false).text).toBe('Auto: idle. The tanks are empty');
+      expect(now(base(plant('power', 0)), { hydrogen: 0 }, false).text).toBe('Make power: idle. The tanks are empty');
+      expect(now(base(plant('power', 0)), { oxygen: 0 }, false).text).toBe('Make power: idle. No oxygen left to burn');
+      expect(now(base(plant('hydrogen', 0)), {}, false).text).toBe('Make hydrogen: idle. No spare sunlight at night');
       expect(now(base(plant('power')), {}, true).text).toBe('Make power: idle. Nothing is short, so the spare sunlight goes to waste');
       // (an Auto plant makes up what the one array falls short; this one only splits)
       const short = [place('habitat'), place('solar'), plant('hydrogen'), plant(), place('icemine', { workers: 3 })];
       expect(now(short, {}, true, 5).text).toBe('Make hydrogen: idle. No spare sunlight: the solar arrays fall short');
       expect(now(base(plant('auto', 0)), {}, true).text).toBe('Auto: idle. It has no workers');
+      expect(now(base(plant('auto', 0)), {}, false).text, 'by night, tanks not empty').toBe('Auto: idle. It has no workers');
       expect(now(base(plant()), {}, true, 0).text).toBe('Auto: idle. Nobody is at the base');
     });
 
@@ -305,15 +307,19 @@ describe('what a running module is doing now', () => {
     });
   });
 
-  it('hydroponics, a lab, a habitat, the control centre, a garage', () => {
-    const l = life([place('habitat'), place('hydroponics', 3), place('lab', 2), place('control', 1), place('garage', 1), ...arrays(4)], { crew: 7 });
+  it('hydroponics, a lab, a habitat, the control centre (idle), a garage', () => {
+    const l = life([place('habitat'), place('hydroponics', 3), place('lab', 2), place('control'), place('garage', 1), ...arrays(4)], { crew: 6 });
     expect(at('hydroponics', l)).toEqual({ icon: '🌱', text: 'Growing food for 12 crew members (0.9 kg an hour)', level: 'ok' });
     expect(at('hydroponics', life([place('habitat'), place('hydroponics', 1), ...arrays(2)], { rates: { food: -0.15 } }))!.text).toBe(
       'Growing food for 4 crew members (0.3 kg an hour), but the base’s food falls 0.15 kg an hour: its 6 crew members eat 0.45 kg an hour',
     );
     expect(at('lab', l)).toEqual({ icon: '🔬', text: '1,440 science an hour for the world’s research', level: 'ok' });
-    expect(at('habitat', l)).toEqual({ icon: '🏠', text: 'Home to 7 crew members, room for 10', level: 'ok' });
-    expect(at('control', l)!.text).toMatch(/^Keeping the link to Earth open/);
+    expect(at('habitat', l)).toEqual({ icon: '🏠', text: 'Home to 6 crew members, room for 10', level: 'ok' });
+    expect(at('control', l), 'disabled till it does something').toEqual({
+      icon: '📡',
+      text: 'Idle: it does nothing for now, and taken up it’s gone',
+      level: 'idle',
+    });
     expect(at('garage', l, 'Rover looking for ice · 40 tiles')).toEqual({ icon: '🚙', text: 'Rover looking for ice · 40 tiles', level: 'ok' });
     expect(at('garage', l), 'no rover to tell of').toBeNull();
   });
