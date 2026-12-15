@@ -6,6 +6,8 @@ import {
   forecastLife,
   lifeCaps,
   lifeFlows,
+  habitatCrew,
+  workersAt,
   supplyKg,
   CHARGE_KWH_PER_TONNE,
   lunarSurface,
@@ -343,5 +345,105 @@ describe('the helium 3 mine', () => {
 
   it('no mine, no room for it: a base without one holds none', () => {
     expect(lifeCaps(mods(...STARTER)).he3).toBe(0);
+  });
+});
+
+describe('living in the lander', () => {
+  /** a base with `crew`, its modules given `workers` each (as the mayor set them) */
+  const staffed = (crew: number, ...ms: [ModuleId, number][]): LifeBase => ({
+    lat: 0,
+    lon: 0,
+    crew,
+    modules: ms.map(([id, w]) => Object.assign(newLifeModule(id), { workers: w })),
+  });
+  const ids = (b: LifeBase, is: number[]) => is.map((i) => b.modules[i].id);
+
+  it('the crew the habitats with power can’t house lives in the lander, and doesn’t work: the least needed stop first', () => {
+    // 12 crew, room for 10; all 12 given work
+    const b = staffed(
+      12,
+      ['habitat', 0],
+      ['lab', 3],
+      ['icemine', 3],
+      ['hydroponics', 3],
+      ['fuelcell', 1],
+      ['control', 1],
+      ...Array.from({ length: 6 }, (): [ModuleId, number] => ['solar', 0]),
+    );
+    const f = lifeFlows(b, lifeCaps(b.modules), true);
+    expect(f).toMatchObject({ room: 10, housed: 10, inLander: 2, powerOut: false });
+    expect(f.workers.reduce((a, w) => a + w, 0)).toBe(10);
+    // (fuel cell plant, control centre, ice mine, hydroponics, then the lab: two of its three stop)
+    expect(f.workers).toEqual([0, 2, 3, 3, 1, 1, ...Array(6).fill(0)]);
+    expect(workersAt(b), 'as far as the crew goes, all 12').toEqual([0, 3, 3, 3, 1, 1, ...Array(6).fill(0)]);
+  });
+
+  it('with no habitat, or none with power, no one works: the modules have no workers', () => {
+    const b = staffed(4, ['icemine', 3], ['fuelcell', 1], ['solar', 0], ['solar', 0]);
+    const f = lifeFlows(b, lifeCaps(b.modules), true);
+    expect(f).toMatchObject({ room: 0, housed: 0, inLander: 4, powerOut: false });
+    expect(ids(b, f.unstaffed).sort()).toEqual(['fuelcell', 'icemine']);
+    // a habitat on a grid of its own, nothing to power it: the same
+    const dark = { ...b, modules: [...b.modules.map((m) => ({ ...m, grid: 1 })), { ...newLifeModule('habitat'), grid: 2 }] };
+    expect(lifeFlows(dark, lifeCaps(dark.modules), true)).toMatchObject({ housed: 0, inLander: 4, workers: [0, 0, 0, 0, 0] });
+    // placed where the arrays reach it: they move in and go to work
+    const lit = { ...b, modules: [...b.modules, newLifeModule('habitat')] };
+    const f2 = lifeFlows(lit, lifeCaps(lit.modules), true);
+    expect(f2).toMatchObject({ housed: 4, inLander: 0, unstaffed: [] });
+    expect(f2.workers).toEqual([3, 1, 0, 0, 0]);
+  });
+
+  it('is live: a habitat dark at night sends its crew to the lander, and they work again at sunrise', () => {
+    // the habitat on the solar arrays alone; the lab day and night, on a charged plant of its own
+    const b = staffed(3, ['habitat', 0], ['solar', 0], ['solar', 0], ['lab', 2], ['fuelcell', 1]);
+    b.modules.forEach((m, i) => (m.grid = i < 3 ? 1 : 2));
+    b.modules[3].night = true;
+    b.seats = 4;
+    const s = plus(crewKit(3), { food: 100, hydrogen: 100, oxygen: 900 });
+    expect(lifeFlows(b, s, true)).toMatchObject({ housed: 3, workers: [0, 0, 0, 2, 1] });
+    const night = lifeFlows(b, s, false);
+    expect(night).toMatchObject({ shed: [0], housed: 0, inLander: 3, powerOut: false, workers: [0, 0, 0, 0, 0] });
+    expect(ids(b, night.unstaffed).sort()).toEqual(['fuelcell', 'lab']);
+    // a day either side of sunset: the lab works only while the habitat has power
+    const sunset = nextSunChange(0, 0, SUNRISE).at;
+    const r = advanceLife(b, s, sunset - DAY, sunset + DAY);
+    expect(r.ranOut).toBeNull();
+    expect(r.lander).toBe(sunset);
+    expect(r.labHours).toBeCloseTo(2 * 24, 5);
+  });
+
+  it('the power runs out only when the crew fits in neither the habitats still running nor the landers', () => {
+    // one habitat on a plant with empty tanks, at night: shut down for power
+    const b = staffed(4, ['habitat', 0], ['fuelcell', 1], ['solar', 0]);
+    expect(lifeFlows(b, NO_STOCKS, false), 'no lander to go to').toMatchObject({ shed: [0], inLander: 4, powerOut: true });
+    expect(lifeFlows({ ...b, seats: 4 }, NO_STOCKS, false), 'a lander seats them').toMatchObject({ inLander: 4, powerOut: false });
+    expect(lifeFlows({ ...b, crew: 5, seats: 4 }, NO_STOCKS, false), 'one too many').toMatchObject({ powerOut: true });
+    // and so a starter base that lands at night with empty fuel cells waits in its lander for the sun
+    const r = advanceLife({ ...b, seats: 4 }, plus(crewKit(4), { water: 200 }), SUNRISE - 3 * DAY, SUNRISE + DAY);
+    expect(r.ranOut).toBeNull();
+  });
+
+  it('a fuel cell plant’s worker brings its habitat’s power back, even from the lander', () => {
+    // a habitat on a plant alone, charged, at night: no one works there till someone's given the plant
+    const b = staffed(3, ['habitat', 0], ['fuelcell', 0]);
+    const s = { ...NO_STOCKS, hydrogen: 50, oxygen: 500, water: 100, food: 50 };
+    expect(lifeFlows(b, s, false)).toMatchObject({ shed: [0], housed: 0 });
+    b.modules[1].workers = 1;
+    expect(lifeFlows(b, s, false)).toMatchObject({ shed: [], housed: 3, workers: [0, 1], fuelCellKw: 5 });
+  });
+
+  it('fills the habitats with power in order', () => {
+    const b = staffed(14, ['habitat', 0], ['habitat', 0], ['habitat', 0], ['solar', 0], ['solar', 0]);
+    b.modules[0].grid = 1; // (on its own, dark)
+    const f = lifeFlows(b, NO_STOCKS, true);
+    expect(habitatCrew(b, f)).toEqual([0, 10, 4, 0, 0]);
+  });
+
+  it('the forecast says when the crew will move into the lander', () => {
+    const b = { ...staffed(2, ['habitat', 0], ['solar', 0]), seats: 4 };
+    const fc = forecastLife(b, plus(crewKit(2), { food: 100, oxygen: 60, water: 30 }), SUNRISE + DAY);
+    expect(fc.runsOut).toBeNull();
+    expect(fc.toLander).toBe(fc.sunChange.at);
+    expect(forecastLife(b, plus(crewKit(2), { food: 100 }), fc.sunChange.at).toLander, 'already there: no warning ahead').toBeNull();
   });
 });

@@ -139,7 +139,7 @@ describe('a Moon base', () => {
     expect(hab.toasts.map((t) => t.msg).join()).toMatch(/Not powered yet\. Link it to a solar array/);
     const unlit = (await mine(m)).base!;
     expect(unlit.life!.modules.find((x) => x.id === 'habitat')).toMatchObject({ state: 'dark' });
-    expect(unlit.life, 'it houses no one, and nothing runs out for it').toMatchObject({ crew: 4, room: 0 });
+    expect(unlit.life, 'it houses no one: they live in the lander, and nothing runs out for it').toMatchObject({ crew: 4, room: 0, inLander: 4 });
     expect(unlit.life!.runsOut?.resource).not.toBe('power');
     expect(unlit.stranded).toBeNull();
     for (const x of [3, 5, 7]) expect((await m.build('moon_solar', ...T(x, 6))).ok).toBe(true);
@@ -154,6 +154,9 @@ describe('a Moon base', () => {
     const state = b.life!.modules.find((x) => x.id === 'habitat')!.state;
     expect(state).toMatch(/^(running|shed)$/);
     expect(b.life!.room).toBe(state === 'running' ? 10 : 0);
+    // (and the crew lives in the lander till it has power: whatever the time of day, it has somewhere to live)
+    expect(b.life).toMatchObject(state === 'running' ? { housed: 4, inLander: 0 } : { housed: 0, inLander: 4 });
+    expect(b.stranded).toBeNull();
     expect((await mine(m)).cantLaunch).toBeNull();
   });
 
@@ -264,7 +267,9 @@ describe('a Moon base', () => {
   it('puts the crew to work where the mayor says, no more than there are', async () => {
     const mods = (await mine(m)).base!.life!.modules;
     const at = (id: string) => mods.find((x) => x.id === id)!;
-    expect((await mine(m)).base!.life).toMatchObject({ crew: 4, idle: 4 });
+    // (no one has work yet; by night, with no one in the fuel cell plant, the habitat is dark and they're in the lander)
+    const life = (await mine(m)).base!.life!;
+    expect(life).toMatchObject({ crew: 4, free: 4, idle: life.housed });
     expect(at('lab').state, 'nobody works there yet').toBe('unstaffed');
     const n = m.toasts.length;
     m.send({ t: 'moonSwitch', x: at('control').x, y: at('control').y, workers: 2 });
@@ -353,6 +358,10 @@ describe('a Moon base', () => {
       await m.toastAfter(n, /Touchdown/, 15_000);
       if (manifest.pad && (await mine(m)).base!.life!.pads < 2) expect((await m.build('moon_pad', ...T(26, 3))).ok).toBe(true);
     }
+    // (no one runs the fuel cell plant: by night the habitat has no power, and the crew lives in the landers, which
+    // then can't fly home without them. By day the habitat houses them all)
+    for (let h = 0; h < 40 && !(await mine(m)).base!.life!.sunUp; h++) await moonSkip(12);
+    expect((await mine(m)).base!.life).toMatchObject({ sunUp: true, housed: 8, inLander: 0 });
     const n = m.toasts.length;
     m.send({ t: 'moonSendHome', crew: 0 });
     await m.toastAfter(n, /lifted off/);
@@ -365,6 +374,12 @@ describe('a Moon base', () => {
 
   it('crew with no seat home wait for rescue, and are lost when none comes', async () => {
     await eightCrewFourSeats();
+    // (the habitat they live in stays: the lander seats only 4 of them)
+    const hab = (await mine(m)).base!.life!.modules.find((x) => x.id === 'habitat')!;
+    expect(hab).toMatchObject({ state: 'running', crew: 8 });
+    expect((await m.build('bulldozer', hab.x + 1, hab.y + 1)).toasts.map((t) => t.msg).join()).toMatch(
+      /8 crew live here\. Make room in another habitat, or land a lander for them first/,
+    );
     const n = m.toasts.length;
     await strand();
     await m.toastAfter(n, /4 crew have no seat home/);

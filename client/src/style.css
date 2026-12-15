@@ -2944,3 +2944,7 @@ body.scenic canvas {
     line-height: 1.25;
   }
 }
+/* crew living in the lander, with no room in a habitat with power: they can't work */
+#moonHud .mb-hud-lander {
+  color: #ff9f7a;
+}

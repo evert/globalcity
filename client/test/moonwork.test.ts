@@ -2,7 +2,7 @@
 // crew free to add, and a fuel cell plant's two ways.
 import { describe, expect, it } from 'vitest';
 import { FC_IN_KW, FC_KWH_PER_KG_H2, FC_OUT_KW, ICE_KG_DAY, SPLIT_KWH_PER_KG, type MoonModuleInfo } from '@globalcity/shared';
-import { freeCrewLine, fuelCellRates, moduleStatus, workLine } from '../src/moonwork.ts';
+import { freeCrewLine, fuelCellRates, landerLine, moduleStatus, workLine } from '../src/moonwork.ts';
 
 const mod = (o: Partial<MoonModuleInfo>): MoonModuleInfo => ({ id: 'lab', x: 0, y: 0, on: true, night: false, state: 'running', workers: 0, ...o });
 
@@ -22,9 +22,42 @@ describe('a Moon module dialog', () => {
   });
 
   it('says why no one more can be added', () => {
-    expect(freeCrewLine({ crew: 6, free: 1, idle: 1 })).toEqual({ text: 'Free crew: 1 of 6 at the base', none: false });
-    expect(freeCrewLine({ crew: 2, free: 3, idle: 1 }).text).toBe('Free crew: 3 of 2 at the base (2 still on the way)');
-    expect(freeCrewLine({ crew: 6, free: 0, idle: 0 }).none).toBe(true);
+    const life = { crew: 6, free: 1, idle: 1, housed: 6, inLander: 0 };
+    expect(freeCrewLine(life)).toEqual({ text: 'Free crew: 1 of 6 at the base', none: false });
+    expect(freeCrewLine({ ...life, crew: 2, free: 3, housed: 2 }).text).toBe('Free crew: 1 of 2 at the base. 2 still on the way: they start when they land');
+    expect(freeCrewLine({ ...life, free: 0, idle: 0 }).none).toBe(true);
+  });
+
+  it('counts only the crew in the habitats as free: the crew in the lander can’t work', () => {
+    // 6 crew, a habitat with power for 4 of them: 2 in the lander, with no work given
+    const life = { crew: 6, free: 3, idle: 1, housed: 4, inLander: 2 };
+    expect(freeCrewLine(life).text).toBe('Free crew: 1 of 4 in the habitats. 2 in the lander: they start once a habitat with power has room');
+    expect(freeCrewLine({ ...life, free: 2, idle: 0 })).toEqual({
+      text: 'No free crew in the habitats. Work can be given ahead to 2 in the lander: they start once a habitat with power has room',
+      none: false,
+    });
+    expect(freeCrewLine({ ...life, free: 0, idle: 0 })).toEqual({
+      text: 'No free crew: all 6 have work, but 2 live in the lander and can’t work until a habitat with power has room',
+      none: true,
+    });
+    expect(moduleStatus(mod({ state: 'unstaffed', workers: 1, inLander: 1 }), { sunUp: false }).text).toMatch(/live in the lander/);
+  });
+
+  it('says why the crew lives in the lander, and what to do', () => {
+    const hab = (state: MoonModuleInfo['state']) => mod({ id: 'habitat', state });
+    expect(landerLine({ inLander: 0, landers: 1, modules: [], sunUp: true })).toBeNull();
+    expect(landerLine({ inLander: 4, landers: 1, modules: [], sunUp: true })).toEqual({
+      text: '4 crew living in the lander: they can’t work',
+      fix: 'Place a habitat with power',
+    });
+    expect(landerLine({ inLander: 4, landers: 2, modules: [hab('dark')], sunUp: true })!.fix).toMatch(/power line/);
+    const shed = { inLander: 4, landers: 2, modules: [hab('running'), hab('shed')] };
+    expect(landerLine({ ...shed, sunUp: true })!.fix).toMatch(/short of power: .* add solar arrays/);
+    expect(landerLine({ ...shed, sunUp: false })!.fix).toMatch(/short of power for the night: .* fuel cell charge/);
+    expect(landerLine({ inLander: 2, landers: 2, modules: [hab('running')], sunUp: true })).toEqual({
+      text: '2 crew living in the landers: they can’t work',
+      fix: 'The habitats are full: place another, with power',
+    });
   });
 
   it('works out a fuel cell plant both ways from the rules', () => {

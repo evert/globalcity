@@ -38,7 +38,9 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
     case 'running':
       return { icon: '✅', text: 'Running', level: 'ok' };
     case 'unstaffed':
-      return { icon: '⚠', text: 'No workers: assign crew', level: 'warn' };
+      return m.inLander
+        ? { icon: '⚠', text: 'No workers: they live in the lander, and can’t work', level: 'warn' }
+        : { icon: '⚠', text: 'No workers: assign crew', level: 'warn' };
     case 'shed':
       return { icon: '⚠', text: 'Shut down: not enough power', level: 'bad' };
     case 'dark':
@@ -77,13 +79,23 @@ export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleIn
   return { text: `${people(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
 }
 
-/** The base's crew with no work: why + can or can't add one. */
-export function freeCrewLine(life: Pick<MoonLife, 'crew' | 'free' | 'idle'>): { text: string; none: boolean } {
-  const coming = Math.max(0, life.free - life.idle);
-  if (life.free > 0)
+/** The base's crew with no work: why + can or can't add one. Only the crew in the habitats can work; the rest (in a
+ *  lander, or on the way) can be given work ahead, and start when a habitat with power houses them. */
+export function freeCrewLine(life: Pick<MoonLife, 'crew' | 'free' | 'idle' | 'housed' | 'inLander'>): { text: string; none: boolean } {
+  const waiting = Math.max(0, life.free - life.idle);
+  const lander = Math.min(waiting, life.inLander),
+    coming = waiting - lander;
+  const where = life.inLander ? 'in the habitats' : 'at the base';
+  const later = [
+    lander ? `${lander} in the lander: they start once a habitat with power has room` : '',
+    coming ? `${coming} still on the way: they start when they land` : '',
+  ].filter(Boolean);
+  if (life.idle > 0) return { text: [`Free crew: ${life.idle} of ${life.housed} ${where}`, ...later].join('. '), none: false };
+  if (waiting > 0) return { text: [`No free crew ${where}`, ...later.map((t) => `Work can be given ahead to ${t}`)].join('. '), none: false };
+  if (life.inLander)
     return {
-      text: `Free crew: ${life.free} of ${life.crew} at the base${coming ? ` (${coming} still on the way)` : ''}`,
-      none: false,
+      text: `No free crew: all ${life.crew} have work, but ${life.inLander} live in the lander and can’t work until a habitat with power has room`,
+      none: true,
     };
   return {
     text: life.crew
@@ -91,6 +103,24 @@ export function freeCrewLine(life: Pick<MoonLife, 'crew' | 'free' | 'idle'>): { 
       : 'No free crew: nobody is at the base yet',
     none: true,
   };
+}
+
+/** The crew living in the landers (the habitats with power have no room for them), in words: what it means, and what
+ *  to do about it. Null when they all live in habitats. */
+export function landerLine(life: Pick<MoonLife, 'inLander' | 'landers' | 'modules' | 'sunUp'>): { text: string; fix: string } | null {
+  const crew = life.inLander;
+  if (crew <= 0) return null;
+  const habs = life.modules.filter((m) => m.id === 'habitat');
+  const fix = habs.some((m) => m.state === 'shed')
+    ? life.sunUp
+      ? 'The habitats are short of power: switch modules off, or add solar arrays'
+      : 'The habitats are short of power for the night: switch modules off, or send fuel cell charge'
+    : habs.some((m) => m.state === 'dark')
+      ? 'Link a habitat to a solar array or fuel cell plant with a power line'
+      : habs.length
+        ? 'The habitats are full: place another, with power'
+        : 'Place a habitat with power';
+  return { text: `${crew} crew living in the lander${life.landers > 1 ? 's' : ''}: they can’t work`, fix };
 }
 
 /** A fuel cell plant at full tilt, each way, kg an hour: by day spare power splits water into hydrogen and oxygen (1 to
