@@ -1261,8 +1261,8 @@ export class ModulePanel {
       sect('The base’s ' + CANISTER_NAMES[k].name, 'all stores and canisters'),
       el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${stockFill(k, life)}` }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
-      el('p', { class: 'mb-line', text: `📦 ${canisterLine(k, life)}` }),
-      el('p', { class: 'muted small', text: 'Landed supplies the base’s stores had no room for. Pack storage tanks or habitats for more room' }),
+      el('p', { class: 'mb-line', text: `📦 ${canisterLine()}` }),
+      el('p', { class: 'muted small', text: 'Supplies that didn’t fit the stores. Storage tanks add room' }),
       el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` }),
     ];
   }

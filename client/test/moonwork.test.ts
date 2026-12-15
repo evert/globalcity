@@ -369,12 +369,9 @@ describe('a supply canister’s dialog', () => {
 
   it('says what’s in the canisters, how they run down, and what taking one up vents', () => {
     expect(storeCaps(life(724)).oxygen).toBeCloseTo(100, 9);
-    expect(canisterStatus('oxygen', life(724))).toEqual({ icon: '🫧', text: 'Holds oxygen: 624 kg in the 3 canisters of oxygen, of 750 kg', level: 'ok' });
-    expect(canisterLine('oxygen', life(724))).toMatch(/one by one as they empty, the last when the oxygen is down to 100 kg/);
-    expect(canisterVentLine('oxygen', life(724))).toEqual({
-      text: 'Taking it up with the bulldozer vents 124 kg of oxygen: the base’s stores can’t hold it',
-      vents: 124,
-    });
+    expect(canisterStatus('oxygen', life(724))).toEqual({ icon: '🫧', text: '624 kg of oxygen left in 3 canisters', level: 'ok' });
+    expect(canisterLine()).toBe('Used up first, then removed');
+    expect(canisterVentLine('oxygen', life(724))).toEqual({ text: 'Bulldozing it loses 124 kg of oxygen', vents: 124 });
   });
 
   it('leaves the fuel cell plant’s tanks full while the stores are', () => {
