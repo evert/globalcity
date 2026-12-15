@@ -1346,6 +1346,7 @@ export class UI {
     });
     this.state.on('moon', () => {
       this.refreshMoonStatus();
+      this.refreshWeatherShown();
       this.refreshDock();
       this.refreshAlerts();
     });
@@ -2198,7 +2199,7 @@ export class UI {
     const tile = this.renderer.isTileMode();
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
-    this.weatherBtn.classList.toggle('hidden', tile);
+    this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && !this.hasWeatherSat()));
     this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked);
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
@@ -2227,7 +2228,25 @@ export class UI {
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
+  /** The globe is open (setGlobeShown). */
+  private globeOpen = false;
+  /** My weather satellite is at work: the globe's clouds need one (main.ts setGlobeClouds), so without it the Weather
+   *  switch does nothing there and isn't shown. */
+  private hasWeatherSat(): boolean {
+    const me = this.state.me?.id,
+      now = Date.now() + this.state.serverOffset;
+    return this.state.flights.some((f) => f.ownerId === me && f.kind === 'weather' && flightStage(f, now) === 'there');
+  }
+  /** The Weather switch on the globe comes and goes with my weather satellite (it reaches orbit by the clock). */
+  private refreshWeatherShown(): void {
+    if (!this.globeOpen) return;
+    const want = !this.hasWeatherSat();
+    if (this.weatherBtn.classList.contains('hidden') === want) return;
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+  }
   setGlobeShown(on: boolean): void {
+    this.globeOpen = on;
     this.root.classList.toggle('in-space', on); // (no tools, demand or minimap out there: style.css)
     // a toggle, like Weather beside it: lit while the globe is open, pressed again for the flat map
     this.globeBtn.classList.toggle('active', on);
