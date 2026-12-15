@@ -87,7 +87,7 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, missionLower } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, LAUNCH_COST, MISSIONS, MISSION_KINDS, flightStage, isWorldId, missionLower, type BodyId } from '@globalcity/shared';
 import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
@@ -1346,6 +1346,7 @@ export class UI {
     });
     this.state.on('moon', () => {
       this.refreshMoonStatus();
+      this.refreshWeatherShown();
       this.refreshDock();
       this.refreshAlerts();
     });
@@ -1720,16 +1721,20 @@ export class UI {
           reached = u.pop === undefined || peak >= u.pop,
           next = nextMilestone(peak);
         const isNext = !reached && (!next || next.pop > u.pop!);
-        btn.classList.toggle('hidden', !unlocked || !this.researched(id) || !(reached || isNext));
-        btn.classList.toggle('locked', !reached);
+        // the spaceport, its population reached but the Moon not found yet: shown locked, saying how to find it
+        const toFind = !unlocked && id === 'spaceport' && u.pop !== undefined && reached;
+        btn.classList.toggle('hidden', !(unlocked || toFind) || !this.researched(id) || !(reached || isNext));
+        btn.classList.toggle('locked', !reached || toFind);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = !reached ? `🔒 ${fmtCompact(u.pop!)} pop` : built ? 'Built' : priceLabel(id);
-        btn.title = !reached
-          ? `${TOOLS[id].name}: unlocks at ${u.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`
-          : built
-            ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-            : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
+        if (cost) cost.textContent = toFind ? '🔒 Find the Moon' : !reached ? `🔒 ${fmtCompact(u.pop!)} pop` : built ? 'Built' : priceLabel(id);
+        btn.title = toFind
+          ? `${TOOLS[id].name}: unlocks when your city discovers the Moon. With an observatory, open the 🌐 Globe and double-click the Moon.`
+          : !reached
+            ? `${TOOLS[id].name}: unlocks at ${u.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`
+            : built
+              ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+              : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
         continue;
       }
       if (id === 'grandcentral') {
@@ -2200,8 +2205,11 @@ export class UI {
     const tile = this.renderer.isTileMode();
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
-    this.weatherBtn.classList.toggle('hidden', tile);
-    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked);
+    // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
+    // clouds there need my weather satellite); following a craft, neither
+    const focus = this.globeOpen ? this.globeFocus : PAGE_WORLD;
+    this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
+    this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
     this.overlayToggle.classList.toggle('hidden', !tile);
     this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
     this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
@@ -2229,7 +2237,33 @@ export class UI {
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
+  /** What the globe looks at: a body, or null while it follows a craft. */
+  private globeFocus: BodyId | null = PAGE_WORLD;
+  setGlobeFocus(body: BodyId | null): void {
+    if (body === this.globeFocus) return;
+    this.globeFocus = body;
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+  }
+  /** The globe is open (setGlobeShown). */
+  private globeOpen = false;
+  /** My weather satellite is at work: the globe's clouds need one (main.ts setGlobeClouds), so without it the Weather
+   *  switch does nothing there and isn't shown. */
+  private hasWeatherSat(): boolean {
+    const me = this.state.me?.id,
+      now = Date.now() + this.state.serverOffset;
+    return this.state.flights.some((f) => f.ownerId === me && f.kind === 'weather' && flightStage(f, now) === 'there');
+  }
+  /** The Weather switch on the globe comes and goes with my weather satellite (it reaches orbit by the clock). */
+  private refreshWeatherShown(): void {
+    if (!this.globeOpen) return;
+    const want = !this.hasWeatherSat();
+    if (this.weatherBtn.classList.contains('hidden') === want) return;
+    this.overlayTileMode = null;
+    this.refreshOverlayMode();
+  }
   setGlobeShown(on: boolean): void {
+    this.globeOpen = on;
     this.root.classList.toggle('in-space', on); // (no tools, demand or minimap out there: style.css)
     // a toggle, like Weather beside it: lit while the globe is open, pressed again for the flat map
     this.globeBtn.classList.toggle('active', on);

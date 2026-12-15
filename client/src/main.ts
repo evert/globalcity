@@ -623,6 +623,8 @@ async function boot(): Promise<void> {
       view.poke();
       scheduleHash();
     };
+    // the corner's switches follow what the globe looks at (Globe: a world with a flat map; Weather: the Earth)
+    globe.onFocus = (body) => ui.setGlobeFocus(body);
     state.on('presence', () => globe.invalidate());
     renderer.on('camera', () => view.poke());
     renderer.on('camera', () => sky.poke());

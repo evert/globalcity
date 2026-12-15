@@ -1,5 +1,4 @@
-// Moon base landers need crewed orbit and the Moon base research, base or not: a city with a base from before
-// the research gets no landers (no grandfathering; those bases go with the Moon reset). A landed base needs a free
+// Moon base landers need crewed orbit, base or not (the Moon base research they also needed went Dec 15). A landed base needs a free
 // landing pad for the next, unless it has no pad and no lander: then one comes down beside it.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -35,26 +34,22 @@ function setup(science: number, withBase: boolean, base: object = {}, pads = 1) 
 }
 
 describe('Moon base landers', () => {
-  const before = techById('moonbase')!.cost - 1;
   it('need crewed orbit, base or not', () => {
     for (const base of [false, true]) {
-      const { mb, p } = setup(techById('moonbase')!.cost, base);
+      const { mb, p } = setup(techById('spaceflight')!.cost, base);
       expect(mb.cantLaunch(p)).toBe('First fly the crewed orbit');
     }
   });
-  it('need the Moon base research, base or not', () => {
+  it('need no research of their own once spaceflight is in (Dec 15), base or not', () => {
     for (const base of [false, true]) {
-      const { mb, p, done } = setup(before, base);
+      const { mb, p, done } = setup(techById('spaceflight')!.cost, base);
       done.add('crewed');
-      expect(mb.cantLaunch(p), base ? 'a base from before the research' : 'no base').toBe('Needs Moon base research');
+      expect(mb.cantLaunch(p), base ? 'a base' : 'no base').toBeNull();
     }
-    const { mb, p, done } = setup(techById('moonbase')!.cost, true);
-    done.add('crewed');
-    expect(mb.cantLaunch(p)).toBeNull();
   });
   it('need a free landing pad at a landed base, unless it has no pad and no lander', () => {
     const why = (base: object, pads: number): string | null => {
-      const { mb, p, done } = setup(techById('moonbase')!.cost, true, base, pads);
+      const { mb, p, done } = setup(techById('spaceflight')!.cost, true, base, pads);
       done.add('crewed');
       return mb.cantLaunch(p);
     };

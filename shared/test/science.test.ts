@@ -45,7 +45,7 @@ describe('research costs', () => {
 
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
     const at = TECHS.findIndex((t) => t.id === 'spaceflight');
-    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'moonbase', 'spaceprobes', 'he3', 'fusion']);
+    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'spaceprobes', 'he3', 'fusion']);
     const flight = techById('spaceflight')!;
     for (const t of TECHS.slice(at + 1)) {
       // (the fusion plant is the one building: its own icon)
@@ -55,7 +55,7 @@ describe('research costs', () => {
       expect(techShown(t, flight.cost)).toBe(true);
     }
     expect(techTitle(techById('weathersat')!)).toBe('Weather satellites (1960)');
-    expect(techTitle(techById('moonbase')!), 'none built yet: no year').toBe('Moon base');
+    expect(techTitle(techById('he3')!), 'none mined yet: no year').toBe(techById('he3')!.name);
   });
 
   it('gates the satellites and the landers, not the rest of the chain', () => {
@@ -66,16 +66,17 @@ describe('research costs', () => {
     expect(needsResearch(missionWaitsFor('weather', open)!)).toBe('Needs Weather satellites research');
     expect(missionWaitsFor('weather', cost('weathersat'))).toBeNull();
     expect(missionWaitsFor('comms', cost('weathersat'))).toBe('Communications satellites');
-    expect(missionWaitsFor('lander', cost('commsat'))).toBe('Moon base');
-    expect(missionWaitsFor('lander', cost('moonbase'))).toBeNull();
+    expect(missionWaitsFor('lander', open), 'landers: no research of their own (Dec 15)').toBeNull();
   });
 
   it('missions add science, more up the chain; since Dec 14 (20×) far cheaper than a university, on purpose', () => {
-    const chain = ['probe', 'weather', 'comms', 'crewed', 'lander'] as const;
+    const chain = ['probe', 'weather', 'comms', 'crewed'] as const;
     const sci = chain.map((k) => MISSIONS[k].science);
     expect(sci).toEqual([...sci].sort((a, b) => a - b));
-    // a city's first lander makes up for the Moon landing mission, gone Dec 14: the one-go chain still adds 1,200,000
-    expect(chain.reduce((n, k) => n + (k === 'lander' ? FIRST_LANDING_SCIENCE : MISSIONS[k].science), 0)).toBe(1_200_000);
+    // a city's first Moon landing adds FIRST_LANDING_SCIENCE, and the landers themselves none (Dec 15)
+    expect(MISSIONS.lander.science).toBe(0);
+    expect(FIRST_LANDING_SCIENCE).toBe(300_000);
+    expect(chain.reduce((n, k) => n + MISSIONS[k].science, FIRST_LANDING_SCIENCE)).toBe(1_140_000);
     // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
     const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
     // (a spaceport is the city's way to push the world's research: its crewed orbits, the mission that repeats for

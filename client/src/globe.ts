@@ -334,6 +334,8 @@ export class GlobeView {
   presence: PresenceTracker | null = null;
   /** called whenever what we look at or point to on the globe may have changed (main.ts reports it) */
   onView: (() => void) | null = null;
+  /** The focus changed: the body it's on, or null while it follows a craft (the corner's switches follow it). */
+  onFocus: ((body: BodyId | null) => void) | null = null;
   private viewAt = 0;
   /** the mouse over the view, CSS px, or null */
   private hover: { x: number; y: number } | null = null;
@@ -624,6 +626,7 @@ export class GlobeView {
     if (!c) {
       // (the flight it followed is over: back round this world)
       this.focus = { kind: 'body', id: PAGE_WORLD };
+      queueMicrotask(() => this.onFocus?.(PAGE_WORLD));
       this.inCockpit = false;
       this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[PAGE_WORLD].r);
       c = this.camFor(this.focus, now);
@@ -671,6 +674,7 @@ export class GlobeView {
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.distTo = null;
     this.focus = f;
+    this.onFocus?.(f.kind === 'body' ? f.id : null);
     this.spinning = false;
     const { w, h } = this.host.cssSize();
     const side = Math.min(w, h);
