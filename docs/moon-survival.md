@@ -596,6 +596,10 @@ in play.
 - `shared/src/lunarlife.ts` (new): the rates and the pure step function (stocks at a time, next event), with tests.
 - `server/src/moonbases.ts`: crew, stocks, switches and staffing on `BaseRec`; pads reserved by missions; the event
   timer; evacuation, emergency, rescue, loss; abandoned cities' crews come home; the reset.
+- `server/src/spaceflights.ts` (Dec 14): the landers in flight, out to a base and home from it, are kept with every
+  other mission's flight in one store (`flights.json`), which brings each touchdown and splashdown to moonbases.ts in
+  its time. Saves from before it kept them on the base (`missions`, `homeward`): they are taken into the store as the
+  bases load. In the space view a lander shows to everyone, with no name beside it; a click shows its card.
 - `client/src/moonui.ts`: the base panel (stocks, forecast, switches, staff), packing crew and cargo, stranded bases,
   hops.
 - Web push: a service worker subscription and a server sender (new), for the warnings.

@@ -61,7 +61,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 (the Moon) and marsflight.ts (Mars), and drawn from that plan; where the craft is comes from the same plan, so it is
 always on its path. Each path is a smooth arc from where it really starts to where it really ends:
 
-- Out to the Moon: from the city's spaceport (`MissionInfo.pad`), round the parking orbit, then the coast, in the plane
+- Out to the Moon: from the city's spaceport (`FlightInfo.pad`), round the parking orbit, then the coast, in the plane
   through the pad and the Moon where it will be, swinging into lunar orbit.
 - Home: off the Moon where it is then, the long way round, to come down into the sea at the splash spot where that is
   as it lands, the entry following on from the coast in the same plane, never turning back.
@@ -190,6 +190,15 @@ real period as a small sprite (probe, satellite, crew capsule) named in its city
 the fire of re-entry and down under parachutes; a crewed orbit circles in the plane through its spaceport and its
 splashdown spot, so it comes down there.
 
+Every flight, the landers and the rest alike (Dec 14), is drawn by one path (`globe.ts drawFlights`): a click on one
+shows its card (what it is doing, how high or how far, when its next step comes, its mayor), a double-click follows
+it with the camera, and a lander on its way out can be entered (the cockpit). Who sees what:
+
+- The landers, out and home, show to everyone (as the space view lets them get there: following one leaves the Earth,
+  so it needs an observatory, as the rest of space does). No name beside them: their card says whose they are.
+- The other flights show through an observatory only, as the rest of space; named on their way up or down, and while
+  the mouse is on one once it is there.
+
 **Splashdown** (`shared/src/splash.ts`): crew splash down in the open sea nearest their spaceport (picked from the
 flight's id when it launches). The capsule floats there for ten minutes, on the flat map and up close in the space
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown
@@ -248,17 +257,28 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
 ## The code
 
 - `shared/src/missions.ts`: `MISSIONS` (price, needs, times, crew, satellite or not), `failChance`, the hazards'
-  rates, `FlightInfo` and `flightStage` for the clients, `SpaceProgram` for a mayor's own.
+  rates, `FlightInfo` (every flight's one shape, the landers' too) and `flightStage` for the clients, `SpaceProgram`
+  for a mayor's own.
+- `server/src/spaceflights.ts` (`SpaceFlights`, Dec 14): every flight in space, the landers out and home and the
+  other missions, in one store saved in `flights.json`, with the times of each flight's steps (a failed climb, lunar
+  orbit, arrival, the end of its stay, splashdown). Each step is its mission's: `FlightSteps`, from launches.ts and
+  moonbases.ts. It re-times landers on their way out when MISSION_SPEED changed, and lists every flight for
+  everyone (ServerMsg `moonBases`, `flights`).
 - `server/src/launches.ts` (`Launches`): every mission but the landers. It checks a launch (the common checks are
-  `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, steps each flight
-  through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
-  `launches.json`.
+  `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, does what each step
+  of its flights brings (orbit, science, the probe's re-entry, splashdown), keeps each city's missions done, and rolls
+  the hazards. What each city has flown is saved in `launches.json`.
 - `server/src/moonbases.ts`: a city needs its crewed orbit done and the Moon base research to launch a lander, base or
   not (bases from before the missions go with the Moon reset), and its city's first lander to land adds its science
-  and `FIRST_LANDING_SCIENCE` (the ones after it, none).
+  and `FIRST_LANDING_SCIENCE` (the ones after it, none). Its landers fly through the store; it does their touchdown,
+  crash or splashdown.
 - Old saves (Dec 14): `launches.json` loads without the Moon landing. Its flights under way are dropped (no refund),
   and a `landing` among a mayor's done missions becomes `lander`, so a city that flew it doesn't get its science
   twice. Its lander is open, since it flew crewed orbit before.
+- Saves from before the store (Dec 14): the landers in `moonbases.json` (each base's `missions` and `homeward`) and the
+  other flights in `launches.json` are taken into `flights.json` as they load, and the old files saved without them.
+  The store takes a flight once, by its id (the landers get one from their base and launch time), so a restart, or a
+  crash between the saves, brings no second copy (spaceflights.test.ts).
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).
