@@ -591,12 +591,12 @@ describe('storage tanks', () => {
 
 describe('a rich patch (rover.ts)', () => {
   it('an ice mine on or beside one digs RICH_BONUS more; the rest of the base as ever', () => {
-    const b = base(3, 'habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar');
-    b.modules[2].workers = 2;
-    const start = plus(crewKit(3), { food: 200, water: 100 });
+    const b = base(4, 'habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar');
+    b.modules[2].workers = 3; // (the fewest a mine runs with)
+    const start = plus(crewKit(4), { food: 200, water: 100 });
     const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
     const rich = advanceLife({ ...b, modules: b.modules.map((m) => (m.id === 'icemine' ? { ...m, rich: true } : m)) }, start, SUNRISE, SUNRISE + DAY);
-    expect(rich.stocks.water + rich.stocks.hydrogen * 9 - (plain.stocks.water + plain.stocks.hydrogen * 9)).toBeCloseTo(2 * ICE_KG_DAY * RICH_BONUS, 0);
+    expect(rich.stocks.water + rich.stocks.hydrogen * 9 - (plain.stocks.water + plain.stocks.hydrogen * 9)).toBeCloseTo(3 * ICE_KG_DAY * RICH_BONUS, 0);
     expect(rich.stocks.food).toBeCloseTo(plain.stocks.food, 6);
   });
 

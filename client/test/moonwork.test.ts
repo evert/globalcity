@@ -367,6 +367,6 @@ describe('the rover', () => {
   });
   it('a mine on a rich patch makes half as much again', () => {
     expect(workLine('icemine', 4, [], true).text).toBe('4 workers → 600 kg of water a day');
-    expect(workLine('icemine', 2, []).text).toBe('2 workers → 200 kg of water a day');
+    expect(workLine('icemine', 4, []).text).toBe('4 workers → 400 kg of water a day');
   });
 });
