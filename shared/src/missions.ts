@@ -321,7 +321,8 @@ export interface FlightInfo {
   cx?: number | null;
   cy?: number | null;
   /** where on the Moon it comes down (the lander's top-left tile, 2x2): the middle of its pad, or with none (`bare`)
-   *  the free ground it would be put on now; absent till its base has a plot */
+   *  the free ground it would be put on now; absent till its base has a plot. Flying home: where it lifted off from
+   *  (absent when not known: it left before that was kept) */
   land?: { x: number; y: number };
 }
 

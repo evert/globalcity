@@ -576,19 +576,32 @@ export function landerDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'a
   const descent = ((f.arriveAt - f.launchAt) * (FLIGHT_H.land - FLIGHT_H.descent)) / FLIGHT_H.land;
   return { ...f.land, from: f.arriveAt - descent * LANDING_SHOWN, at: f.arriveAt };
 }
+/** Where lander `f`, flying home, lifted off from the Moon (its top-left tile), and when, and till when the map shows it
+ *  climb (as long as it shows one come down); null for one flying out, or whose spot isn't known. */
+export function landerUp(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'land'>): { x: number; y: number; from: number; at: number } | null {
+  if (f.kind !== 'lander' || !f.home || !f.land) return null;
+  const ascent = ((f.arriveAt - f.launchAt) * (FLIGHT_H.land - FLIGHT_H.descent)) / HOME_H;
+  return { ...f.land, from: f.launchAt, at: f.launchAt + ascent * LANDING_SHOWN };
+}
 /** A lander to draw on the Moon's map: its spot (top-left tile), its share of the way down the map shows (1: down), and
- *  how long since its touchdown (ms; below 0: still to come). */
+ *  how long since its touchdown (ms; below 0: still to come); `up`: lifting off for home, the way down backwards. */
 export interface LanderNow {
   id: string;
   x: number;
   y: number;
   down: number;
   age: number;
+  up?: true;
 }
-/** The landers coming down on the Moon at `now`, and those whose time has come, standing there till the server's next
+/** The landers coming down on the Moon or lifting off from it at `now`, and those whose time has come, standing there till the server's next
  *  tick lands them (they then stand on the map as the base's own). */
 export function landersNow(flights: readonly FlightInfo[], now: number): LanderNow[] {
   return flights.flatMap((f) => {
+    const u = landerUp(f);
+    if (u)
+      return now >= u.from && now < u.at
+        ? [{ id: f.id, x: u.x, y: u.y, down: 1 - (now - u.from) / (u.at - u.from), age: now - u.from, up: true as const }]
+        : [];
     const d = landerDown(f);
     return d && now >= d.from ? [{ id: f.id, x: d.x, y: d.y, down: Math.min(1, (now - d.from) / Math.max(1, d.at - d.from)), age: now - d.at }] : [];
   });

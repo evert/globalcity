@@ -2,7 +2,8 @@
 // bare ground, on the engine alone (no parachutes: there's no air). The lander is the parked one's own sprite
 // (moon_lander.png), so it ends just as it then stands there. In the oblique view it comes down from up-right, as
 // the rocket on the Earth climbs, its shadow closing in under it along the ground; low down its flame blows dust out
-// over the ground, in straight streaks and not in clouds, as it flies with no air.
+// over the ground, in straight streaks and not in clouds, as it flies with no air. One leaving for home lifts off the
+// same way, backwards.
 import { landersNow, nextLanding, type FlightInfo, type LanderNow } from '@globalcity/shared';
 
 /** The landers on their way to the Moon, and the server's clock. */
@@ -13,9 +14,9 @@ export class LandingLayer {
     this.flights = flights;
     this.offset = serverOffset;
   }
-  /** Those coming down now, or just down. */
-  now(): LanderNow[] {
-    return this.flights.length ? landersNow(this.flights, Date.now() + this.offset) : [];
+  /** Those coming down at `at` (ms, this page's clock), just down, or lifting off. */
+  now(at = Date.now()): LanderNow[] {
+    return this.flights.length ? landersNow(this.flights, at + this.offset) : [];
   }
   /** ms till the next one comes into view, or null. */
   nextIn(): number | null {
@@ -38,9 +39,10 @@ const FLAME = ['#ffffff', '#ffff00', '#ffff00', '#ff7f00', '#ff7f00', '#ff0000']
 const DUST = ['#d8d4cc', '#bfbfbf', '#7f7f7f'];
 
 /** moon_lander.png in two: the lander itself (its solid pixels), and its shadow on the ground (the see-through ones). */
-let parts: { of: HTMLImageElement; craft: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
-function partsOf(img: HTMLImageElement): NonNullable<typeof parts> {
-  if (parts?.of === img) return parts;
+const parts = new WeakMap<HTMLImageElement, { craft: HTMLCanvasElement; shadow: HTMLCanvasElement }>();
+function partsOf(img: HTMLImageElement): { craft: HTMLCanvasElement; shadow: HTMLCanvasElement } {
+  const had = parts.get(img);
+  if (had) return had;
   const cut = (solid: boolean): HTMLCanvasElement => {
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
@@ -52,7 +54,9 @@ function partsOf(img: HTMLImageElement): NonNullable<typeof parts> {
     g.putImageData(px, 0, 0);
     return c;
   };
-  return (parts = { of: img, craft: cut(true), shadow: cut(false) });
+  const cutOut = { craft: cut(true), shadow: cut(false) };
+  parts.set(img, cutOut);
+  return cutOut;
 }
 /** A small hash in 0..1, for the dust's grains. */
 const hash = (a: number, b: number): number => {
@@ -63,11 +67,32 @@ const hash = (a: number, b: number): number => {
 /** How high lander `l` is (art px): fast at first, slower and slower, set down gently. */
 const heightOf = (l: LanderNow): number => Math.round(HIGH_PX * (1 - l.down) ** 1.7);
 
+/** How far lander `l` is drawn from its spot (tiles): up and to the right. */
+export const landingOffset = (l: LanderNow): { x: number; y: number } => ({ x: heightOf(l) / 16, y: -heightOf(l) / 16 });
+/** The lander alone, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out map, and in the
+ *  space view on the way to or from there. */
+export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number): void {
+  const { craft } = partsOf(img);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(craft, Math.round(x - (craft.width * s) / 2), Math.round(y - (craft.height * s) / 2), craft.width * s, craft.height * s);
+}
+
 /**
  * Lander `l` over its spot, whose top-left corner is at (x, y) (device px), `s` device px to an art pixel; `t`: ms, for
- * the flame and the dust. `lit`: only what shines (drawn after the night shade: the flame); else the rest.
+ * the flame and the dust. `lit`: only what shines (drawn after the night shade: the flame); else the rest. `followed`:
+ * from the space view or on to it, so it doesn't fade in or out.
  */
-export function drawLanding(g: CanvasRenderingContext2D, img: HTMLImageElement, l: LanderNow, x: number, y: number, s: number, t: number, lit: boolean): void {
+export function drawLanding(
+  g: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  l: LanderNow,
+  x: number,
+  y: number,
+  s: number,
+  t: number,
+  lit: boolean,
+  followed = false,
+): void {
   const up = heightOf(l);
   const size = Math.max(1, Math.round(s));
   const dot = (ax: number, ay: number, c: string): void => {
@@ -75,7 +100,7 @@ export function drawLanding(g: CanvasRenderingContext2D, img: HTMLImageElement, 
     g.fillRect(Math.round(x + ax * s), Math.round(y + ay * s), size, size);
   };
   if (lit) {
-    if (up <= 0) return;
+    if (up <= 0 && !l.up) return;
     // the flame, out of the bell the way it points (down-left), never past the ground under it
     const n = Math.min(up + 1, 7 + (Math.floor(t / 70) % 3));
     for (let i = 0; i < n; i++) {
@@ -93,13 +118,13 @@ export function drawLanding(g: CanvasRenderingContext2D, img: HTMLImageElement, 
   const w = img.naturalWidth * s,
     h = img.naturalHeight * s;
   g.imageSmoothingEnabled = false;
-  const fade = Math.min(1, l.down / 0.05);
+  const fade = followed ? 1 : Math.min(1, l.down / 0.05);
   // the shadow, from the east as the light is from the west, darker as it closes in
   g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
   g.drawImage(shadow, x + Math.round(up * 0.6) * s, y, w, h);
   g.globalAlpha = 1;
   // the dust: grains streaking out flat over the ground from under the engine, more and further the lower it is
-  const blow = up > 0 ? Math.max(0, 1 - up / DUST_PX) : Math.max(0, 1 - l.age / SETTLE_MS);
+  const blow = up > 0 || l.up ? Math.max(0, 1 - up / DUST_PX) : Math.max(0, 1 - l.age / SETTLE_MS);
   if (blow > 0)
     for (let n = 0; n < 60; n++) {
       const cycle = 420 + 260 * hash(n, 1),

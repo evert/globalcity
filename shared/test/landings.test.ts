@@ -1,7 +1,19 @@
 // A lander's last way down on the Moon's map (lunar.ts landerDown, landersNow): only for one with a place to land, at
 // the end of its descent, and standing there from its touchdown till the server lands it.
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_H, FLIGHT_MS, LANDING_SHOWN, landerDown, landersNow, missionFlight, nextLanding, onPad, type FlightInfo } from '../src/index.ts';
+import {
+  FLIGHT_H,
+  FLIGHT_MS,
+  HOME_MS,
+  LANDING_SHOWN,
+  landerDown,
+  landerUp,
+  landersNow,
+  missionFlight,
+  nextLanding,
+  onPad,
+  type FlightInfo,
+} from '../src/index.ts';
 
 const T = Date.UTC(2026, 11, 15);
 const lander = (o: Partial<FlightInfo> = {}, speed = 10): FlightInfo => ({
@@ -51,5 +63,25 @@ describe('a lander coming down on the Moon’s map', () => {
     for (const f of others) expect(landerDown(f)).toBeNull();
     expect(landersNow(others, T + FLIGHT_MS / 10 + 1)).toEqual([]);
     expect(nextLanding(others, T)).toBeNull();
+  });
+});
+
+describe('a lander lifting off the Moon for home', () => {
+  const home = (o: Partial<FlightInfo> = {}): FlightInfo => lander({ home: true, arriveAt: T + HOME_MS / 10, ...o });
+  it('climbs from where it stood, the way down backwards, as long as one comes down', () => {
+    const f = home(),
+      u = landerUp(f)!;
+    expect(u).toMatchObject({ x: 201, y: 261, from: T });
+    const d = landerDown(lander())!;
+    expect(u.at - u.from).toBeCloseTo(d.at - d.from, 0);
+    expect(missionFlight(f, u.at).phase).toBe('ascent');
+    expect(landersNow([f], T)).toMatchObject([{ id: 'l', x: 201, y: 261, down: 1, up: true }]);
+    expect(landersNow([f], (u.from + u.at) / 2)[0].down).toBeCloseTo(0.5, 6);
+    expect(landersNow([f], u.at)).toEqual([]);
+    expect(landersNow([f], f.arriveAt + 5000)).toEqual([]);
+  });
+  it('isn’t shown when where it stood isn’t known, nor flying out', () => {
+    expect(landerUp(home({ land: undefined }))).toBeNull();
+    expect(landerUp(lander())).toBeNull();
   });
 });

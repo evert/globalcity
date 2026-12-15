@@ -35,6 +35,7 @@ export * from './rover.ts';
 export * from './solar.ts';
 export * from './missions.ts';
 export * from './splash.ts';
+export * from './journey.ts';
 export * from './orbits.ts';
 export * from './flightplan.ts';
 export * from './helium3.ts';

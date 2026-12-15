@@ -1,0 +1,56 @@
+// A flight followed all the way (docs/rockets.md): which view shows it at any time. It starts and ends on a world's
+// flat map, where the map draws it: lifting off from its city's spaceport, coming down to the sea under its parachutes,
+// coming down to its base on the Moon or lifting off from it. The rest of the way it is in space. The client's
+// journey.ts moves the camera over from one to the other by this.
+import { CHUNK } from './constants.ts';
+import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
+import { LIFTOFF_MS, type FlightInfo } from './missions.ts';
+import { capsuleDown } from './splash.ts';
+
+/** A part of a flight that a flat map shows: whose, going up or coming down, where (tiles: a rocket's, its spaceport's
+ *  middle tile; else the middle of where it stands or floats), and from when till when (ms epoch, the server's: up, out of
+ *  sight; down, on the ground, where it then stays). */
+export interface GroundLeg {
+  world: 'earth' | 'moon';
+  way: 'up' | 'down';
+  x: number;
+  y: number;
+  from: number;
+  to: number;
+}
+
+/** Flight `f`'s parts on the flat maps, in order. */
+export function groundLegs(f: FlightInfo): GroundLeg[] {
+  const out: GroundLeg[] = [];
+  if (f.pad && !f.home) out.push({ world: 'earth', way: 'up', ...f.pad, from: f.launchAt, to: f.launchAt + LIFTOFF_MS });
+  // (a lander stands on two tiles by two, a capsule floats on one)
+  const up = landerUp(f);
+  if (up) out.push({ world: 'moon', way: 'up', x: up.x + 1, y: up.y + 1, from: up.from, to: up.at });
+  const down = landerDown(f);
+  if (down) out.push({ world: 'moon', way: 'down', x: down.x + 1, y: down.y + 1, from: down.from, to: down.at });
+  const sea = capsuleDown(f);
+  if (sea) out.push({ world: 'earth', way: 'down', x: sea.x + 0.5, y: sea.y + 0.5, from: sea.opens, to: sea.at });
+  return out;
+}
+
+/** The part of flight `f` a flat map shows at `now`, or null: it's in space. (Down, it stays: that part doesn't end.) */
+export function groundLegAt(f: FlightInfo, now: number): GroundLeg | null {
+  return groundLegs(f).find((l) => now >= l.from && (l.way === 'down' || now < l.to)) ?? null;
+}
+
+/** The next part of flight `f` a flat map will show after `now`, or null: it stays in space (or burns up there). */
+export function nextGroundLeg(f: FlightInfo, now: number): GroundLeg | null {
+  return groundLegs(f).find((l) => now < l.from) ?? null;
+}
+
+/** Where flight `f`, as last heard of and gone from the list at `now`, came down: the place it was coming down to, or
+ *  for a base's first lander (it waits in lunar orbit and touches down at once when its mayor picks a plot) the middle
+ *  of that plot; null for one that didn't come down (lost, or its stay in space over). */
+export function cameDownAt(f: FlightInfo, bases: readonly Pick<MoonBaseInfo, 'ownerId' | 'cx' | 'cy'>[], now: number): GroundLeg | null {
+  const leg = groundLegAt(f, now);
+  if (leg?.way === 'down') return leg;
+  if (f.kind !== 'lander' || f.home || f.land || f.ownerId === null) return null;
+  const b = bases.find((x) => x.ownerId === f.ownerId);
+  if (!b || b.cx === null || b.cy === null) return null;
+  return { world: 'moon', way: 'down', x: (b.cx + 0.5) * CHUNK, y: (b.cy + 0.5) * CHUNK, from: now, to: now };
+}

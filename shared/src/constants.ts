@@ -7,6 +7,9 @@ export const CHUNK = 64; // tiles per chunk side; a chunk is also the unit playe
 /** The generated Earth's size: the default for worlds that don't say (and what the world generator makes). */
 export const EARTH_W = 16384, // 8192 before the world reset
   EARTH_H = 8192;
+/** The generated Moon's size, for the other worlds' pages (its own takes it from its server). */
+export const MOON_W = 4096,
+  MOON_H = 2048;
 /** World sizes must be a multiple of this (a zoomed-out map region, shared/src/maptiles.ts). */
 export const WORLD_SIZE_STEP = 256;
 export let WORLD_W = EARTH_W; // tiles across

@@ -1088,9 +1088,10 @@ export class MoonBases {
   }
 
   /** Where lander `f`, on its way out, comes down (its top-left tile): the middle of its pad, or with no pad the free
-   *  ground it would be put on now. */
+   *  ground it would be put on now; flying home, where it lifted off from. */
   private landSpot(b: BaseRec, f: FlightRec): { x: number; y: number } | null {
-    if (f.home || b.cx === null) return null;
+    if (f.home) return f.liftoff ?? null;
+    if (b.cx === null) return null;
     if (!f.landPad) return f.bare ? (this.roomForLander(b)?.at ?? null) : null;
     const [x, y] = f.landPad.split(',').map(Number);
     return onPad({ x, y });
@@ -1343,6 +1344,11 @@ export class MoonBases {
     const he3 = b.stocks.he3;
     b.stocks.he3 = 0;
     const flight = this.tripOf(b, HOME_MS, now);
+    // where it stands: in the middle of its pad, or the lander module on the bare ground
+    const landers = l.pad === null && this.moon ? this.placed(b).filter((p) => p.id === 'lander') : [];
+    const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
+    const [px, py] = (l.pad ?? '').split(',').map(Number);
+    const liftoff = l.pad !== null ? onPad({ x: px, y: py }) : at && { x: at.x, y: at.y };
     this.flights.add({
       id: crypto.randomUUID(),
       kind: 'lander',
@@ -1358,11 +1364,9 @@ export class MoonBases {
       crew,
       ...(he3 > 0 ? { he3 } : {}),
       ...(splash ? { splash } : {}),
+      ...(liftoff ? { liftoff } : {}),
     });
-    if (l.pad !== null || !this.moon) return;
-    const landers = this.placed(b).filter((p) => p.id === 'lander');
-    const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
-    if (at) clearFootprint(this.moon.world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
+    if (at && this.moon) clearFootprint(this.moon.world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
   }
 
   /** A stranded crew's base, a step on: back to normal if it can run again (a lander brought what ran out, the sun

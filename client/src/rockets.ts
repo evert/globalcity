@@ -1,7 +1,7 @@
 // Rockets at spaceports (discover.ts: the Moon): one stands on each pad and now and then lifts off, flies out of sight
 // and, a while later, a new one stands there again. The schedule is the wall clock's (each pad its own offset), so
 // every player sees the same launch at the same moment; nothing about it is in the simulation.
-import { PAD_ASCENT_MS, PAD_IGNITE_MS, type CustomBuilding } from '@globalcity/shared';
+import { PAD_ASCENT_MS, PAD_IGNITE_MS, TILE_PX, TOOLS, type CustomBuilding } from '@globalcity/shared';
 
 /** A launch from each pad this often. */
 export const LAUNCH_EVERY_MS = 30 * 60_000;
@@ -18,6 +18,8 @@ export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
  *  an upright thing leans up-right at 45 degrees (the rocket is drawn so), so straight up is one right for one up. */
 const CLIMB_PX = 1600,
   DRIFT = 1;
+/** ...in tiles. */
+export const CLIMB_TILES = CLIMB_PX / TILE_PX;
 
 /** After the ascent its smoke lingers this long, its puffs popping away one by one. */
 const LINGER_MS = 30_000;
@@ -46,14 +48,23 @@ function missionT(bx: number, by: number, now: number): number | null {
   return null;
 }
 
+/** Where the middle of a real launch's rocket is `t` ms after its ignition, from the spaceport whose middle tile is
+ *  `pad` (FlightInfo.pad), in tiles. */
+export function launchedRocketAt(pad: { x: number; y: number }, t: number): { x: number; y: number } {
+  const climb = climbAt(t);
+  const half = Math.floor(TOOLS.spaceport.w! / 2);
+  return { x: pad.x - half + (PAD.x + climb * DRIFT + ROCKET.baseY / 2) / TILE_PX, y: pad.y - half + (PAD.y - climb - ROCKET.baseY / 2) / TILE_PX };
+}
+/** How high (art px) a rocket is `t` ms after ignition (speeding up). */
+const climbAt = (t: number): number => CLIMB_PX * Math.max(0, Math.min(1, (t - IGNITE_MS) / ASCENT_MS)) ** 2;
+
 /** Where pad (bx, by) is in its schedule at `now` (`t`: ms since ignition); a real launch goes first. */
 export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
   const offset = padOffset(bx, by);
   const t = missionT(bx, by, now) ?? (now + offset) % LAUNCH_EVERY_MS;
   if (t < IGNITE_MS) return { kind: 'firing', t };
   if (t < IGNITE_MS + ASCENT_MS) {
-    const f = (t - IGNITE_MS) / ASCENT_MS;
-    return { kind: 'rising', climb: CLIMB_PX * f * f, t }; // (speeding up)
+    return { kind: 'rising', climb: climbAt(t), t };
   }
   if (t < IGNITE_MS + ASCENT_MS + EMPTY_MS) return { kind: 'gone', t };
   return { kind: 'pad' };
@@ -219,4 +230,14 @@ export function drawRocket(
     by = y0 + (PAD.y - climb) * s;
   const frame = p.kind === 'pad' ? 0 : 1 + (Math.floor(now / 80) % 2);
   g.drawImage(img, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
+}
+
+/** The rocket alone, flying, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out
+ *  map. */
+export function drawRocketFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, now: number): void {
+  const fw = img.naturalWidth / ROCKET.frames,
+    fh = img.naturalHeight;
+  g.imageSmoothingEnabled = false;
+  const frame = 1 + (Math.floor(now / 80) % 2);
+  g.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - (ROCKET.baseX + ROCKET.baseY / 2) * s), Math.round(y - (ROCKET.baseY / 2) * s), fw * s, fh * s);
 }

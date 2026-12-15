@@ -60,12 +60,12 @@ describe('a capsule under its parachutes', () => {
       const d = capsuleDown(f)!,
         s = splashOf(f);
       expect(capsulesNow([f], [], d.opens - 1)).toEqual([]);
-      expect(capsulesNow([f], [], d.opens)).toEqual([{ ...SPOT, age: d.opens - d.at, down: 0 }]);
+      expect(capsulesNow([f], [], d.opens)).toEqual([{ ...SPOT, age: d.opens - d.at, down: 0, id: f.id }]);
       const mid = capsulesNow([f], [], (d.opens + d.at) / 2)[0];
       expect(mid.down).toBeCloseTo(0.5, 6);
       // its time has come, the server's list still without it (it looks every few seconds): floating already
-      expect(capsulesNow([f], [], d.at)).toEqual([{ ...SPOT, age: 0, down: 1 }]);
-      expect(capsulesNow([f], [], d.at + 4000)).toEqual([{ ...SPOT, age: 4000, down: 1 }]);
+      expect(capsulesNow([f], [], d.at)).toEqual([{ ...SPOT, age: 0, down: 1, id: f.id }]);
+      expect(capsulesNow([f], [], d.at + 4000)).toEqual([{ ...SPOT, age: 4000, down: 1, id: f.id }]);
       // then the list has it, the flight gone; or both for a moment
       for (const flights of [[], [f]]) expect(capsulesNow(flights, [s], d.at + 5000)).toEqual([{ ...SPOT, age: 5000, down: 1 }]);
       expect(capsulesNow([f], [s], d.at + FLOAT_MS)).toEqual([]);

@@ -105,6 +105,11 @@ class WorldMap {
     return Math.min(levels - 1, Math.max(finest, 0, Math.round(Math.log2(size.w / Math.max(1, around)))));
   }
 
+  /** All it asked for is here. */
+  get idle(): boolean {
+    return this.tiles.idle;
+  }
+
   /** Its textures for a ball `around` device px round, composing and uploading what changed. */
   textures(around: number): BodyTextures {
     this.tiles.maybeRefresh();
@@ -329,6 +334,11 @@ export class SpaceMaps {
   /** A game world's maps for a ball `radius` device px across. */
   worldTextures(id: WorldId, radius: number): BodyTextures {
     return this.world(id).textures(2 * Math.PI * radius);
+  }
+
+  /** All that a world's maps asked for is here. */
+  worldIdle(id: WorldId): boolean {
+    return this.world(id).idle;
   }
 
   /** The part of a world on the screen in the flat map's detail (WorldMap.detail). */

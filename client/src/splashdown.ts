@@ -21,8 +21,8 @@ export class SplashLayer {
     this.offset = serverOffset;
   }
   /** Those coming down under their parachutes or floating now. */
-  now(): CapsuleNow[] {
-    return this.list.length || this.flights.length ? capsulesNow(this.flights, this.list, Date.now() + this.offset) : [];
+  now(at = Date.now()): CapsuleNow[] {
+    return this.list.length || this.flights.length ? capsulesNow(this.flights, this.list, at + this.offset) : [];
   }
   /** ms till the next one's parachutes open, or null. */
   nextIn(): number | null {
@@ -158,11 +158,14 @@ function aloft(down: number, t: number): { x: number; up: number } {
   return { x: Math.round(up * WIND + Math.sin(t / 900) * 1.6 * Math.min(1, up / 40)), up: Math.round(up) };
 }
 
+/** How far a capsule `down` (0..1) of the way under its parachutes is drawn from its spot (tiles), its swing aside. */
+export const capsuleOffset = (down: number): { x: number; y: number } => ({ x: (OPEN_PX * (1 - down) * WIND) / 16, y: (-OPEN_PX * (1 - down)) / 16 });
+
 /**
  * A capsule coming down under its parachutes to (x, y) (device px: its spot's middle), `art` device px to an art pixel,
- * `down` (0..1) of the way; `t`: ms, for its swing.
+ * `down` (0..1) of the way; `t`: ms, for its swing. `followed`: from the space view, so it doesn't fade in.
  */
-export function drawCapsuleDown(g: CanvasRenderingContext2D, x: number, y: number, art: number, down: number, t: number): void {
+export function drawCapsuleDown(g: CanvasRenderingContext2D, x: number, y: number, art: number, down: number, t: number, followed = false): void {
   const at = aloft(down, t);
   // its shadow on the water, where it will come down: small and broken from high up, closing to the capsule's own
   const near = down * down;
@@ -173,7 +176,7 @@ export function drawCapsuleDown(g: CanvasRenderingContext2D, x: number, y: numbe
       for (let i = -9; i <= 9; i++) if ((i / rx) ** 2 + (j / ry) ** 2 <= 1 && (near > 0.8 || (i + j) % 2 === 0)) dot(i, j + 1, SHADE);
   };
   scene(g, x, y, art, shadow);
-  g.globalAlpha = Math.min(1, down / 0.04);
+  g.globalAlpha = followed ? 1 : Math.min(1, down / 0.04);
   scene(g, x + at.x * art, y - at.up * art, art, (dot) => {
     chutes(dot, 0, -CAPSULE_AT.y - 1, Math.min(1, down / FILL) ** 0.6);
     picture(dot, CAPSULE, CAPSULE_AT);

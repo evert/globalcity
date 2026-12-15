@@ -6,7 +6,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, FLIGHT_MS, HOME_MS, TRACKED_TRIP, moduleTool, nextSunChange, tileToLonLat, PWRBIT, type Manifest } from '@globalcity/shared';
+import { CHUNK, FLIGHT_MS, HOME_MS, TRACKED_TRIP, landerUp, moduleTool, nextSunChange, tileToLonLat, PWRBIT, type Manifest } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { SpaceFlights } from '../src/spaceflights.ts';
 import { World } from '../src/world.ts';
@@ -61,7 +61,8 @@ function setup(stock: Manifest) {
   );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science: 1e15, dirty: false } as unknown as Players;
-  const mb = new MoonBases(file, { world, players }, { world: new World(512, 256) }, () => 0.5);
+  const moon = { world: new World(512, 256) };
+  const mb = new MoonBases(file, { world, players }, moon, () => 0.5);
   mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
   tickFlights(mb);
   mb.hooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
@@ -75,7 +76,7 @@ function setup(stock: Manifest) {
     expect(build(id, at).ok, id).toBe(true);
   const mine = () => mb.mine(p, DAY_T)!;
   const landers = () => mb.flights.all().filter((f) => f.kind === 'lander');
-  return { mb, p, file, build, mine, landers };
+  return { mb, p, file, world, players, moon, build, mine, landers };
 }
 
 describe('the radio dish tracks the landers', () => {
@@ -130,6 +131,20 @@ describe('the radio dish tracks the landers', () => {
     expect(plain.mb.sendHome(plain.p, 2, undefined, DAY_T)).toBeNull();
     const [k] = plain.landers();
     expect(k.arriveAt - k.launchAt).toBe(time(HOME_MS));
+  });
+
+  it('a lander flying home is seen lifting off from its pad', () => {
+    const s = setup({});
+    const [x, y] = T(40, 40);
+    const rec = JSON.parse(fs.readFileSync(s.file, 'utf8')) as { landers: unknown[] }[];
+    rec[0].landers = [{ pad: `${x},${y}`, n: 1 }];
+    fs.writeFileSync(s.file, JSON.stringify(rec));
+    const again = new MoonBases(s.file, { world: s.world, players: s.players }, s.moon, () => 0.5);
+    again.hooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
+    expect(again.sendHome(s.p, 1, undefined, DAY_T)).toBeNull();
+    const f = again.flights.list().find((g) => g.home)!;
+    expect(f.land).toEqual({ x: x + 1, y: y + 1 });
+    expect(landerUp(f)).toMatchObject({ x: x + 1, y: y + 1, from: DAY_T });
   });
 
   it('a base gets one dish: packed once, placed once', () => {

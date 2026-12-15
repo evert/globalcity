@@ -43,6 +43,8 @@ export interface InputHooks {
   onQueryClick(cssX: number, cssY: number): void;
   /** a plane or ship was clicked (query tool, or anywhere on the world map) */
   onVehicleClick(v: NonNullable<ReturnType<Renderer['pickVehicle']>>, cssX: number, cssY: number): void;
+  /** is a craft of a flight here? `follow`: double-clicked, the camera follows it */
+  onCraft(cssX: number, cssY: number, follow: boolean): boolean;
   /** right-click in query mode: turn off the map view (overlay); false when none was on */
   onClearOverlay(): boolean;
   /** called on any gesture that should dismiss popovers */
@@ -235,7 +237,7 @@ export class Input {
         my = (a.y + b.y) / 2;
       this.renderer.zoomAround(mx, my, this.pinch.zoom * (dist / this.pinch.dist));
       // pan by half the moved pointer's delta (midpoint movement)
-      this.renderer.panBy(dx / 2, dy / 2);
+      if (!this.renderer.tracking) this.renderer.panBy(dx / 2, dy / 2); // (pinched round a craft followed: it stays there)
       return;
     }
     if (this.mode === 'maybe-click') {
@@ -333,7 +335,8 @@ export class Input {
       const t = this.tileAt(e.clientX, e.clientY);
       if (inWorld(t.x, t.y)) {
         if (this.state.tool === 'query' || p.button !== 0) {
-          if (this.actions.query(t.x, t.y)) this.hooks.onQueryClick(e.clientX, e.clientY);
+          // (not the ground behind a craft: its dialog would come up over it)
+          if (!this.hooks.onCraft(e.clientX, e.clientY, false) && this.actions.query(t.x, t.y)) this.hooks.onQueryClick(e.clientX, e.clientY);
         } else if (p.type === 'touch') {
           // Two-tap placement: the finger hides the tile, so the first tap only aims the footprint
           // cursor; tapping the same tile again (or the Build button) commits.
@@ -608,6 +611,8 @@ export class Input {
 
   private onDblClick = (e: MouseEvent): void => {
     e.preventDefault();
+    // a rocket, a lander or a capsule on its way: the camera stays with it
+    if ((this.state.tool === 'query' || !this.renderer.isTileMode()) && this.hooks.onCraft(e.clientX, e.clientY, true)) return this.hooks.onInteract();
     if (this.renderer.isTileMode()) return;
     const t = this.renderer.screenToTile(e.clientX, e.clientY);
     if (!inWorld(Math.floor(t.x), Math.floor(t.y))) return;
