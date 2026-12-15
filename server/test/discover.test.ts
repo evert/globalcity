@@ -103,6 +103,7 @@ describe('discovering a world in the Earth’s sky', () => {
 // nothing for now. The discovery's news leaves the spaceport out until the world has researched space missions.
 describe('the spaceport comes with the Moon, not Mars', () => {
   let a: TestClient, b: TestClient;
+  let site: { x: number; y: number };
   const ready = async (c: TestClient) => {
     const site = await settle(c, [at('inland')], 9, 9);
     c.sendRaw({ t: 'devFunds', amount: 5_000_000 });
@@ -137,10 +138,17 @@ describe('the spaceport comes with the Moon, not Mars', () => {
   });
 
   it('the Moon does: the spaceport, with its research and population', async () => {
-    const site = await ready(a);
+    site = await ready(a);
     expect((await a.build('spaceport', site.x + 1, site.y + 1)).ok).toBe(true);
     const n = b.toasts.length;
     b.sendRaw({ t: 'bodiesSeen', ids: ['moon'] });
     await b.toastAfter(n, /You can build a tidal power plant and a spaceport now/);
+  });
+
+  it('a fire never catches on it', async () => {
+    const n = a.toasts.length;
+    a.sendRaw({ t: 'devIgnite', x: site.x + 4, y: site.y + 4 });
+    await a.toastAfter(n, /not burnable/);
+    expect((await a.query(site.x + 1, site.y + 1)).name).toMatch(/spaceport/i);
   });
 });

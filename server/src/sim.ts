@@ -1931,15 +1931,16 @@ export class Sim {
    * Set tile (x,y) on fire if it is burnable. A tile of a multi-tile building takes the whole
    * building with it (Micropolis fireZone): the footprint turns to rubble, the hit tile burns.
    * Returns false for water, dirt, rubble, fire, a nuclear plant (fire-proof: a fire never melts it down, only an
-   * earthquake or a tornado, or bad luck, disasters.ts), a fusion plant (fire-proof too) and anything else without
-   * BURNBIT.
+   * earthquake or a tornado, or bad luck, disasters.ts), a fusion plant or a spaceport (fire-proof too) and anything
+   * else without BURNBIT.
    */
   ignite(x: number, y: number): boolean {
     if (!inWorld(x, y, this.world.W, this.world.H)) return false;
     const w = this.world;
     const v = w.get(x, y);
     if ((v & BURNBIT) === 0 || isFireTile(v) || isNuclearTile(v)) return false;
-    if (isBuildingTile(v) && w.buildings.at(x, y)?.kind === 'fusion') return false;
+    const kind = isBuildingTile(v) ? w.buildings.at(x, y)?.kind : undefined;
+    if (kind === 'fusion' || kind === 'spaceport') return false;
     const i = y * this.world.W + x;
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
@@ -2468,6 +2469,12 @@ export class Sim {
     if (now - this.sun.at >= 60_000) this.sun = { at: now, sub: subsolarPoint(now) };
     return this.sun.sub;
   }
+  /** The sun's height at a tile now, degrees (below 0: night). */
+  sunAt(x: number, y: number): number {
+    const lat = 90 - (y / this.world.H) * 180,
+      lon = (x / this.world.W) * 360 - 180;
+    return this.weather?.override?.sun ?? sunElevation(lat, lon, this.subsolar(Date.now()));
+  }
 
   /** What the plant centred at tile i makes right now, MW: coal and nuclear always the same, wind and solar from the
    *  weather there (weatherpower.ts), tidal from the Moon (tides.ts). */
@@ -2495,10 +2502,7 @@ export class Sim {
       return Math.round(TIDAL_PEAK * tideShare(lat, lon, Date.now()));
     }
     if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'solar') {
-      const lat = 90 - (y / this.world.H) * 180,
-        lon = (x / this.world.W) * 360 - 180;
-      const sun = this.weather?.override?.sun ?? sunElevation(lat, lon, this.subsolar(Date.now()));
-      return Math.round(SOLAR_PEAK * solarShare(sun, w ? w.cloud : TYPICAL_CLOUD));
+      return Math.round(SOLAR_PEAK * solarShare(this.sunAt(x, y), w ? w.cloud : TYPICAL_CLOUD));
     }
     return 0;
   }

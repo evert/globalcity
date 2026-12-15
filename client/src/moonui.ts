@@ -724,7 +724,7 @@ export class LaunchPanel {
           return c;
         })(),
         CABLE.name,
-        'Connects modules that don’t touch. Packed by the tile',
+        'Connects modules that don’t touch',
         `${Math.round(CABLE.tonnesPerTile * 1000)} kg`,
         this.stepper(
           cable,
