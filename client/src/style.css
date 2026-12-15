@@ -1504,7 +1504,7 @@ a {
 .rs-summary {
   font-weight: 600;
 }
-.rs-notify {
+.push-bell {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2270,6 +2270,19 @@ a.btn {
 }
 #launchPanel .mb-tab-n.hidden,
 #launchPanel .mb-foot.hidden {
+  display: none;
+}
+/* (the Active tab's 🔔, along the bottom) */
+#launchPanel .push-bell {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  margin: 0;
+  font-size: 13px;
+}
+#launchPanel .push-bell .btn {
+  flex: none;
+}
+#launchPanel .mb-foot:has(.push-bell.hidden) {
   display: none;
 }
 #launchPanel .mb-active {
