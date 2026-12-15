@@ -58,7 +58,10 @@ function oldSave() {
   mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
   mb.hooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   const build = (id: ModuleId | 'bulldozer', at: [number, number]) => mb.build(p, id === 'bulldozer' ? 'bulldozer' : moduleTool(id), ...at, T0);
-  const rec = () => (mb as unknown as { baseOf(id: string): { missions: { manifest: object }[]; complete?: boolean } }).baseOf(p.id);
+  const rec = () =>
+    (mb as unknown as { baseOf(id: string): { missions: { manifest: object }[]; complete?: boolean; switches: Record<string, { workers?: number }> } }).baseOf(
+      p.id,
+    );
   return { mb, p, ctl, build, rec };
 }
 
@@ -70,7 +73,7 @@ describe('the control centre, disabled', () => {
     expect(rec().missions[0].manifest, 'and the one on its way').toEqual({ food: 1 });
     const c = b.life!.modules.find((m) => m.id === 'control')!;
     expect(c, 'still on the map').toMatchObject({ x: ctl[0], y: ctl[1], workers: 0 });
-    expect(b.life!.free, 'all 4 crew free').toBe(4);
+    expect(rec().switches[`${ctl[0]},${ctl[1]}`].workers, 'its worker freed').toBeUndefined();
     expect(b.life!.power.load, 'it draws nothing').toBe(0);
     expect(mb.setSwitch(p, ctl[0], ctl[1], undefined, undefined, 1, undefined, T0)).toMatch(/No one works in the control centre/);
     expect(build('control', T(20, 20)).msg).toMatch(/No control centre at the base/);

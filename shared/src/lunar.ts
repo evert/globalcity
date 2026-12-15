@@ -639,10 +639,11 @@ export interface MoonModuleInfo {
   state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
-  /** crew given work there (some may be in a lander, or on their way: they don't work yet) */
+  /** crew given work there (some may still be on their way: they start when they land) */
   workers: number;
-  /** of those, the ones living in a lander (no room in a habitat with power): they can't work */
-  inLander?: number;
+  /** with no crew free, one more can still be given work here: staffing it (a fuel cell plant by night) gives a
+   *  habitat the power to house them */
+  hire?: boolean;
   /** a habitat's: the crew living in it */
   crew?: number;
   /** a fuel cell plant's mode (always given for one) */
@@ -659,8 +660,10 @@ export interface MoonLife {
   crew: number;
   /** crew in the habitats with no work (crew in a lander can't work) */
   idle: number;
-  /** crew, there or on their way, not yet given work (work can be given ahead: crew in a lander or on the way starts
-   *  when a habitat with power houses them) */
+  /** crew on their way (they can be given work ahead, as far as the habitats with power have room for them) */
+  coming: number;
+  /** crew who can still be given work: the crew there and on their way, as far as the habitats with power house
+   *  them (lunarlife.ts cantHire), less the jobs given */
   free: number;
   /** crew the habitats with power house (HABITAT_ROOM each) */
   room: number;

@@ -25,7 +25,7 @@ function lay(w: World, id: ModuleId, x: number, y: number, size = MODULES[id].w)
 }
 
 /** A save from before the mines grew: an ice mine with room round it (3 at work), a helium 3 mine hemmed in by solar
- *  arrays (2 at work), a habitat; the buildings as that save lists them (no sizes). */
+ *  arrays (2 at work), a habitat with an array of its own; the buildings as that save lists them (no sizes). */
 function oldSave() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bigmines-'));
   const file = path.join(dir, 'moonbases.json');
@@ -43,12 +43,15 @@ function oldSave() {
     { kind: moduleKind('habitat'), x: hab[0], y: hab[1] },
     { kind: moduleKind('solar'), x: left[0], y: left[1] },
     { kind: moduleKind('solar'), x: right[0], y: right[1] },
+    // (the habitat's power: its crew can work)
+    { kind: moduleKind('solar'), x: hab[0], y: hab[1] + 3 },
   ];
   lay(world, 'icemine', ...ice, 3);
   lay(world, 'he3mine', ...he3, 3);
   lay(world, 'habitat', ...hab);
   lay(world, 'solar', ...left);
   lay(world, 'solar', ...right);
+  lay(world, 'solar', hab[0], hab[1] + 3);
   world.buildings.load(list);
   const key = (at: readonly [number, number]) => `${at[0]},${at[1]}`;
   fs.writeFileSync(
