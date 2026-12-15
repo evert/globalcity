@@ -89,6 +89,7 @@ import {
   fuelCellRates,
   landerLine,
   moduleNow,
+  moduleRows,
   moduleStatus,
   rateMark,
   findIcon,
@@ -102,6 +103,7 @@ import {
   tankSwitchLine,
   workLine,
   workOutput,
+  type ModuleRow,
 } from './moonwork.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
@@ -796,7 +798,8 @@ export class BasePanel {
     parts.push(sect('Modules', 'click one to manage it'));
     const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: 'Nothing built yet. Place modules from the toolbar.' }));
-    parts.push(el('div', { class: 'mb-mods' }, ...mods.map((m) => this.moduleRow(m, life)), ...this.canisterRows(life)));
+    // (the solar arrays in one row: moonwork.ts moduleRows)
+    parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
     parts.push(
       el('p', {
         class: 'muted small',
@@ -829,33 +832,46 @@ export class BasePanel {
     });
   }
 
-  /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. */
-  private moduleRow(m: MoonModuleInfo, life: MoonLife): HTMLElement {
+  /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. The
+   *  solar arrays: all in one row, "Solar array × 10", with what they make together and any trouble (a click opens the
+   *  first with trouble, else the first). */
+  private moduleRow(r: ModuleRow, life: MoonLife): HTMLElement {
+    const m = r.open,
+      n = r.members.length;
     const def = MODULES[m.id];
     // (solar arrays and pads need no power or crew: what they do instead)
-    const st =
+    const sun =
       m.id === 'solar'
         ? life.sunUp
-          ? { icon: '☀', text: `Making ${kw(SOLAR_KW)}`, level: 'ok' }
+          ? { icon: '☀', text: `Making ${kw(SOLAR_KW * r.working)}`, level: 'ok' }
           : { icon: '🌑', text: 'Dark: lunar night', level: 'idle' }
-        : m.id === 'pad'
-          ? { icon: '', text: m.lander === 'parked' ? 'A lander stands on it' : m.lander === 'coming' ? 'A lander is on its way' : 'Free', level: 'idle' }
-          : m.id === 'tank'
-            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
-            : def.kw || def.workers
-              ? moduleStatus(m, life)
-              : { icon: '', text: '', level: 'idle' };
+        : null;
+    const st = sun
+      ? r.trouble
+        ? { ...sun, text: `⚠ ${r.trouble} · ${sun.text}`, level: 'bad' }
+        : sun
+      : m.id === 'pad'
+        ? { icon: '', text: m.lander === 'parked' ? 'Lander parked' : m.lander === 'coming' ? 'Lander coming in' : 'Free', level: 'idle' }
+        : m.id === 'tank'
+          ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
+          : def.kw || def.workers
+            ? moduleStatus(m, life)
+            : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
     const name = el(
       'button',
-      { class: 'mb-open', type: 'button', title: `${def.name}: ${def.blurb}. Click for its dialog` },
+      {
+        class: 'mb-open',
+        type: 'button',
+        title: `${def.name}: ${def.blurb}. Click for ${n === 1 ? 'its dialog' : r.trouble ? 'the dialog of the first in trouble' : 'the first one’s dialog'}`,
+      },
       thumb(m.id),
       el(
         'span',
         { class: 'mb-what' },
-        el('span', { class: 'mb-name', text: def.name }),
+        el('span', { class: 'mb-name' }, def.name, ...(n > 1 ? [el('span', { class: 'mb-count', text: ` × ${n}` })] : [])),
         el('span', { class: `mb-state ${st.level}`, text: [st.text, draw].filter(Boolean).join(' · ') }),
         ...(made ? [el('span', { class: 'mb-state mb-out', text: made })] : []),
       ),
@@ -1247,8 +1263,8 @@ export class ModulePanel {
       sect('The base’s ' + CANISTER_NAMES[k].name, 'all stores and canisters'),
       el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${stockFill(k, life)}` }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
-      el('p', { class: 'mb-line', text: `📦 ${canisterLine(k, life)}` }),
-      el('p', { class: 'muted small', text: 'Landed supplies the base’s stores had no room for. Pack storage tanks or habitats for more room' }),
+      el('p', { class: 'mb-line', text: `📦 ${canisterLine()}` }),
+      el('p', { class: 'muted small', text: 'Supplies that didn’t fit the stores. Storage tanks add room' }),
       el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` }),
     ];
   }
@@ -1275,12 +1291,12 @@ export class ModulePanel {
         ? (moduleNow(m, life) ?? { icon: '🌑', text: 'Dark: lunar night', level: 'idle' })
         : m.id === 'pad'
           ? m.lander === 'parked'
-            ? { icon: '🚀', text: 'A lander stands on it', level: 'ok' }
+            ? { icon: '🚀', text: 'Lander parked', level: 'ok' }
             : m.lander === 'coming'
-              ? { icon: '🛬', text: 'A lander is on its way to it', level: 'ok' }
-              : { icon: '🛬', text: 'Free: the next lander lands here', level: 'idle' }
+              ? { icon: '🛬', text: 'Lander coming in', level: 'ok' }
+              : { icon: '🛬', text: 'Free', level: 'idle' }
           : m.id === 'lander'
-            ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
+            ? { icon: '🚀', text: `Parked · seats ${LANDER_SEATS}`, level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds ?? 'water', life)
               : m.id === 'canister' && m.contents
@@ -1289,11 +1305,19 @@ export class ModulePanel {
                   ? // (running: what it's doing now, storing or giving power, or why it's idle)
                     (() => {
                       const now = fuelCellNow(m, life);
-                      return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                      return { icon: now.on ? '✅' : '⏸', text: now.text, sub: now.sub, level: now.on ? 'ok' : 'idle' };
                     })()
                   : // (running: what it makes now, and why the base's stock still falls; else why it doesn't run)
                     (moduleNow(m, life, this.roverShort(m, life)) ?? (def.kw || def.workers ? moduleStatus(m, life) : null));
-    const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
+    // (the fuel cell plant's has a second line in the box: what goes in and comes out an hour)
+    const sub = v && 'sub' in v ? v.sub : undefined;
+    const out: HTMLElement[] = v
+      ? [
+          sub
+            ? el('p', { class: `mb-verdict ${v.level}` }, el('span', { text: `${v.icon} ${v.text}` }), el('span', { class: 'mb-verdict-sub', text: sub }))
+            : el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` }),
+        ]
+      : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;
       out.push(

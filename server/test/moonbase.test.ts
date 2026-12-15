@@ -192,7 +192,7 @@ describe('a Moon base', () => {
     m.send({ t: 'launch', manifest: { food: 1, charge: 1, lab: 1, control: 1, hydroponics: 1 } });
     await m.toastAfter(n, /Liftoff/);
     expect((await mine(m)).base!.life!.padsFree, 'the pad is taken').toBe(0);
-    expect((await m.build('bulldozer', ...T(21, 4))).toasts.map((t) => t.msg).join(), 'a pad a lander is coming to').toMatch(/on its way to it/);
+    expect((await m.build('bulldozer', ...T(21, 4))).toasts.map((t) => t.msg).join(), 'a pad a lander is coming to').toMatch(/A lander is coming in to this pad/);
     await m.toastAfter(n, /Touchdown/, 15_000);
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ launches: 2, stock: { lab: 1, control: 1, hydroponics: 1 } });

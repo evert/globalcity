@@ -190,7 +190,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     tonnes: 0,
     unique: false,
     packable: false,
-    blurb: 'Supplies that landed with no room in the base’s stores. It empties first, then it’s gone',
+    blurb: 'Supplies that didn’t fit the stores. Used up first, then removed',
   }),
   dish: mod({
     id: 'dish',

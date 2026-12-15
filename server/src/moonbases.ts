@@ -243,7 +243,7 @@ const ventedText = (v: Partial<Record<CanisterHolds, number>>): string => {
   return parts.length ? `Vented ${parts.join(', ').replace(/, (?=[^,]*$)/, ' and ')}` : '';
 };
 /** Why supplies were vented rather than put in canisters. */
-const NO_ROOM = `no room for more supply canisters at the base (${CANISTERS_MAX} at most, on open ground)`;
+const NO_ROOM = `no room for more canisters (${CANISTERS_MAX} at most)`;
 /** A footprint on a plot (a module's: where new supply canisters go next to). */
 interface Rect {
   x: number;
@@ -864,7 +864,7 @@ export class MoonBases {
           : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
       });
       const canned = stowed.added
-        ? `📦 Supplies your stores can’t hold are in ${stowed.added === 1 ? 'a supply canister' : `${stowed.added} supply canisters`} by the lander: they empty first, then go.`
+        ? `📦 ${stowed.added === 1 ? 'A supply canister' : `${stowed.added} supply canisters`} put down by the lander: your stores are full.`
         : '';
       const vented = ventedText(stowed.vented);
       if (canned || vented)
@@ -1306,7 +1306,7 @@ export class MoonBases {
         : mod.id === 'lander'
           ? b.landers.find((x) => x.pad === null)
           : undefined;
-    if (!l) return mod?.id === 'pad' ? 'No lander stands on this pad' : 'That isn’t a lander';
+    if (!l) return mod?.id === 'pad' ? 'No lander on this pad' : 'That isn’t a lander';
     this.live(b, now);
     // (the crew living in the landers, with no room in a habitat with power: the ones the others can't seat go on it)
     const { inLander } = this.flowsNow(b, now).f;
@@ -1349,8 +1349,9 @@ export class MoonBases {
     if (tool === 'bulldozer') {
       const at = Number.isInteger(x) && Number.isInteger(y) ? world.buildings.at(x, y) : undefined;
       const mod = at ? moduleOfKind(at.kind) : null;
-      if (at && mod === 'pad' && [...b.landers.map((l) => l.pad), ...b.missions.map((m) => m.pad)].includes(key(at.x, at.y)))
-        return { ok: false, msg: 'A lander stands on this pad, or is on its way to it', kind: 'info' };
+      if (at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y))) return { ok: false, msg: 'There’s a lander on this pad', kind: 'info' };
+      if (at && mod === 'pad' && b.missions.some((m) => m.pad === key(at.x, at.y)))
+        return { ok: false, msg: 'A lander is coming in to this pad', kind: 'info' };
       if (at && mod === 'habitat') {
         const why = this.cantClear(b, key(at.x, at.y), now);
         if (why) return { ok: false, msg: why, kind: 'info' };

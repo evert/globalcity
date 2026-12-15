@@ -105,7 +105,7 @@ describe('supply canisters', () => {
     expect(l.stocks.water).toBeCloseTo(1100, 0);
     expect(l.caps.water).toBe(500 + 3 * CANISTER_KG.water);
     expect(l.caps.oxygen).toBeCloseTo(100 + 4 * CANISTER_KG.oxygen, 9);
-    expect(toasts.some((t) => /in 7 supply canisters by the lander/.test(t))).toBe(true);
+    expect(toasts.some((t) => /7 supply canisters put down by the lander/.test(t))).toBe(true);
     expect(toasts.some((t) => /Vented/.test(t))).toBe(false);
     // (not modules in the Moon stats, nor cargo to place)
     expect(mb.list().bases[0].modules).toBe(3);
@@ -170,7 +170,7 @@ describe('supply canisters', () => {
     mb.tick(DAY_T + H);
     expect(count('water', DAY_T + H)).toBe(CANISTERS_MAX);
     expect(life(DAY_T + H).stocks.water).toBeCloseTo(500 + CANISTERS_MAX * CANISTER_KG.water, 6);
-    expect(toasts.find((t) => /Vented/.test(t))).toMatch(/Vented 19,\d\d\d kg of water: no room for more supply canisters/);
+    expect(toasts.find((t) => /Vented/.test(t))).toMatch(/Vented 19,\d\d\d kg of water: no room for more canisters/);
   });
 
   it('go only on open ground: with none left the rest is vented', () => {

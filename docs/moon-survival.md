@@ -139,9 +139,9 @@ plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)"
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
 lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
-centre and the garage what they do. The fuel cell plant says the kilograms too: "splitting 5.5 kg of water an hour
-into hydrogen and oxygen (30 kW of spare sunlight)", "burning 0.28 kg of hydrogen an hour and giving back 2.4 kg of
-water". Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
+centre and the garage what they do. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
+why, "Auto: making 12 kW, not enough sun", then what goes in and comes out, "0.67 kg hydrogen/h in · 5.7 kg water/h
+back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in · hydrogen and oxygen out"). Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
 
 **Habitats (Dec 14).** Before, crew with no habitat just lived in the lander, with no downside. Now:
 
@@ -576,6 +576,8 @@ in play.
    the top bar, and the supplies, power and forecast in a box in the corner. A module's state, switches and (a
    lander's) flight home are in its query, a click on it on the map; the map dims a module that isn't running, with
    a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
+   Dec 14: its solar arrays share one row ("Solar array × 10", what they make together, any trouble; a click opens the
+   first in trouble, else the first), as nothing is done to one; every other module keeps a row of its own.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_

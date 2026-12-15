@@ -244,7 +244,7 @@ export function moduleNow(
 export function fuelCellNow(
   m: Pick<MoonModuleInfo, 'state' | 'mode' | 'workers'>,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'modules'>,
-): { text: string; on: boolean } {
+): { text: string; sub?: string; on: boolean } {
   const mode = m.mode ?? 'auto',
     name = FC_MODE_NAMES[mode];
   const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
@@ -270,7 +270,7 @@ export function fuelCellNow(
   if (m.state !== 'running') return idle();
   // (the plants at work that can do it: with more than one, the base's figure is theirs together)
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
-  const who = (no: FuelCellMode): string => (plants(no) > 1 ? 'the plants are ' : '');
+  const all = (no: FuelCellMode): string => (plants(no) > 1 ? ` (${plants(no)} plants)` : '');
   const storing = splits && p.split > tiny,
     giving = burns && p.fuelCell > tiny;
   const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
@@ -278,29 +278,36 @@ export function fuelCellNow(
   // (full oxygen tanks still take what the crew breathes: splitting tops that up)
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
   const sunDown = !life.sunUp;
-  const why = sunDown ? 'the sun is down' : 'the solar arrays fall short';
+  const why = sunDown ? 'night' : 'not enough sun';
   // (what goes through the plants, kg an hour, as fuelCellRates works it out: water split, hydrogen burnt, water back)
   const splitKg = kgh(p.split / SPLIT_KWH_PER_KG),
     burnH2 = p.fuelCell / FC_KWH_PER_KG_H2,
     burnKg = kgh(burnH2),
     backKg = kgh(burnH2 * 9 * FC_WATER_RETURN);
+  // (two lines: what it does and why, then what goes in and comes out an hour)
   if (storing && giving)
     return {
-      text: `${name}: the plants are giving ${kw(p.fuelCell)} on one grid (burning ${burnKg} of hydrogen an hour) and splitting ${splitKg} of water an hour with ${kw(p.split)} on another`,
+      text: `${name}: making ${kw(p.fuelCell)} on one grid, splitting water with ${kw(p.split)} of spare sun on another`,
+      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back · ${splitKg} water/h split`,
       on: true,
     };
   if (giving)
     return {
-      text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}: burning ${burnKg} of hydrogen an hour and giving back ${backKg} of water`,
+      text: `${name}: making ${kw(p.fuelCell)}${all('hydrogen')}, ${why}`,
+      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back`,
       on: true,
     };
   if (storing) {
-    const text = !h2Full
-      ? `${who('power')}splitting ${splitKg} of water an hour into hydrogen and oxygen (${kw(p.split)} of spare sunlight)${o2Full ? '; the oxygen tanks are full, the rest is vented' : ''}`
-      : o2Full
-        ? `the tanks are full; ${kw(p.split)} of spare sunlight splits ${splitKg} of water an hour to top up the oxygen the crew breathes`
-        : `${who('power')}splitting ${splitKg} of water an hour (${kw(p.split)} of spare sunlight) for oxygen; the hydrogen tanks are full`;
-    return { text: `${name}: ${text}`, on: true };
+    const spare = `${kw(p.split)} of spare sun${all('power')}`;
+    if (!h2Full)
+      return {
+        text: `${name}: splitting water with ${spare}`,
+        sub: `${splitKg} water/h in · hydrogen and oxygen out${o2Full ? ' · oxygen tanks full, the extra is vented' : ''}`,
+        on: true,
+      };
+    return o2Full
+      ? { text: `${name}: tanks full, topping up oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out`, on: true }
+      : { text: `${name}: splitting water for oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out · hydrogen tanks full`, on: true };
   }
   const short = p.load > p.solar + tiny || life.modules.some((q) => q.state === 'shed');
   const spare = p.waste > tiny;
@@ -456,25 +463,73 @@ export function canisterStatus(
 ): { icon: string; text: string; level: StatusLevel } {
   const c = canistersOf(life.modules)[contents];
   const inCans = Math.max(0, Math.min(c.kg, life.stocks[contents] - storeCaps(life)[contents]));
-  const all = c.n === 1 ? 'it' : `the ${c.n} canisters of ${contents}`;
   return {
     icon: CANISTER_NAMES[contents].icon,
-    text: `Holds ${contents}: ${kgOf(inCans)} in ${all}, of ${kgOf(c.kg)}`,
+    text: `${kgOf(inCans)} of ${contents} left` + (c.n > 1 ? ` in ${c.n} canisters` : ''),
     level: 'ok',
   };
 }
-/** How a supply canister runs down: the base uses its contents first, and the canisters of a stock go one by one as
- *  they empty, the last once the stores hold it all. */
-export function canisterLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps' | 'modules'>): string {
-  const store = storeCaps(life)[contents];
-  const c = canistersOf(life.modules)[contents];
-  return c.n > 1
-    ? `The base uses what’s in its canisters first. They go one by one as they empty, the last when the ${contents} is down to ${kgOf(store)}: what its stores hold`
-    : `The base uses what’s in it first. Empty, it goes: when the ${contents} is down to ${kgOf(store)}, what its stores hold`;
+/** How a supply canister runs down (the base uses canisters first; an empty one is taken away). */
+export function canisterLine(): string {
+  return 'Used up first, then removed';
 }
 /** What taking a supply canister up vents (canisterVent), said before: kg, and in words. */
 export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
   const vents = canisterVent(life.stocks, life.caps, contents);
-  if (vents > 1e-6) return { text: `Taking it up with the bulldozer vents ${kgOf(vents)} of ${contents}: the base’s stores can’t hold it`, vents };
-  return { text: 'Taking it up vents nothing: the base’s other stores have room for what it holds', vents: 0 };
+  if (vents > 1e-6) return { text: `Bulldozing it loses ${kgOf(vents)} of ${contents}`, vents };
+  return { text: 'Bulldozing it loses nothing: the stores have room', vents: 0 };
+}
+
+// ---- the Base panel's module list ----
+/** Modules the Base panel lists as one row for all of them ("Solar array × 10"): those with nothing of their own to
+ *  do or set (no workers, no switches, nothing held, nothing parked). Just the solar arrays. */
+export const ROW_GROUPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['solar']);
+
+/** What keeps a module from its work that its mayor can fix: no power where it stands, shut down for power, or
+ *  switched off (not off for the night, as set, nor a base on standby: its modules are on). Null: nothing. */
+export function moduleTrouble(m: Pick<MoonModuleInfo, 'state' | 'on'>): 'dark' | 'shed' | 'off' | null {
+  if (m.state === 'dark' || m.state === 'shed') return m.state;
+  return m.state === 'off' && !m.on ? 'off' : null;
+}
+const TROUBLE_WORDS = { dark: 'unpowered', shed: 'shut down', off: 'switched off' } as const;
+
+/** A row of the Base panel's module list. */
+export interface ModuleRow {
+  /** the one a click opens: the first with trouble, else the first */
+  open: MoonModuleInfo;
+  /** the modules it stands for, in the base's order (just one, but for ROW_GROUPED) */
+  members: MoonModuleInfo[];
+  /** of a row of more than one, those with trouble: "1 unpowered, 2 switched off"; '' when none */
+  trouble: string;
+  /** of them, those with no trouble */
+  working: number;
+}
+
+/** The Base panel's module rows, in the base's order: a row each, but the ROW_GROUPED modules of a kind in one, where
+ *  the first of them stands. */
+export function moduleRows(mods: readonly MoonModuleInfo[]): ModuleRow[] {
+  const rows: ModuleRow[] = [];
+  const grouped = new Map<ModuleId, ModuleRow>();
+  for (const m of mods) {
+    const row = ROW_GROUPED.has(m.id) ? grouped.get(m.id) : undefined;
+    if (row) {
+      row.members.push(m);
+      continue;
+    }
+    const r: ModuleRow = { open: m, members: [m], trouble: '', working: 0 };
+    rows.push(r);
+    if (ROW_GROUPED.has(m.id)) grouped.set(m.id, r);
+  }
+  for (const r of rows) {
+    const bad = r.members.filter((m) => moduleTrouble(m));
+    r.open = bad[0] ?? r.members[0];
+    r.working = r.members.length - bad.length;
+    if (r.members.length > 1)
+      r.trouble = (['dark', 'shed', 'off'] as const)
+        .map((k) => [bad.filter((m) => moduleTrouble(m) === k).length, TROUBLE_WORDS[k]] as const)
+        .filter(([c]) => c > 0)
+        .map(([c, w]) => `${c} ${w}`)
+        .join(', ');
+  }
+  return rows;
 }
