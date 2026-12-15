@@ -65,6 +65,11 @@ export interface ModuleDef {
   kw: number;
   /** the most crew that can work there (0: it runs without; 1: it needs one; more: each one adds output) */
   workers: number;
+  /** the fewest it runs with (moduleMinWorkers); absent: one, for a module that takes workers */
+  minWorkers?: number;
+  /** the footprint it had before it was resized: a save from then gives buildings no size of their own, so its
+   *  ones are this size (moonbases.ts grows them in place, or takes them back up) */
+  oldSize?: { w: number; h: number };
   /** whether it keeps running at night unless switched (a new module's night setting) */
   nightOn: boolean;
   /** the world's research it needs to be packed (science.ts TECHS id); absent: none */
@@ -79,6 +84,8 @@ export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v
  *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
 export const TANK_KG: Record<TankHolds, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
+/** The fewest workers a module of `id` runs with (0: it takes none). */
+export const moduleMinWorkers = (id: ModuleId): number => (MODULES[id].workers ? (MODULES[id].minWorkers ?? 1) : 0);
 /** A module's draw with `workers` at work there, kW. */
 export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
 export const MODULES: Record<ModuleId, ModuleDef> = {
@@ -110,30 +117,35 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     workers: 3,
     blurb: 'Grows food. Each worker feeds 4 crew',
   }),
+  // the mines: a dig and its plant, run by a shift of three or more (docs/moon-survival.md, The mines)
   icemine: mod({
     id: 'icemine',
     name: 'Ice mine',
-    w: 3,
-    h: 3,
-    tonnes: 7,
+    w: 5,
+    h: 5,
+    oldSize: { w: 3, h: 3 },
+    tonnes: 12,
     unique: false,
     packable: true,
     kw: 5,
-    workers: 3,
+    workers: 9,
+    minWorkers: 3,
     nightOn: false,
-    blurb: 'Digs ice out of the ground for water',
+    blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
   }),
   // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts)
   he3mine: mod({
     id: 'he3mine',
     name: 'Helium 3 mine',
-    w: 3,
-    h: 3,
+    w: 5,
+    h: 5,
+    oldSize: { w: 3, h: 3 },
     tonnes: 20,
     unique: false,
     packable: true,
     kw: 8,
-    workers: 3,
+    workers: 9,
+    minWorkers: 3,
     nightOn: false,
     tech: 'he3',
     blurb: 'Heats moon dust to free helium 3, fuel for fusion plants. Landers fly it home',

@@ -55,7 +55,7 @@ for y in range(9, 12): TRACK.add((12, y)); TRACK.add((16, y))
 for x in range(20, 24): TRACK.add((x, 11))
 for y in range(4, 9): TRACK.add((20, y))
 for x in range(5, 8): TRACK.add((x, 5))
-TRACK -= {(x + dx, y + dy) for (n, x, y) in BASE for dx in range(4) for dy in range(4)
+TRACK -= {(x + dx, y + dy) for (n, x, y) in BASE for dx in range(5) for dy in range(5)
           if dx < load(n).width // T and dy < load(n).height // T}
 
 track = load('moon_track')

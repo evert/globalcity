@@ -139,7 +139,7 @@ describe('a Moon base', () => {
     expect((await m.build('moon_dish', ...T(20, 4))).toasts.map((t) => t.msg).join(), 'none landed').toMatch(/No radio dish/);
     expect((await m.build('moon_habitat', ...T(-3, 4))).ok, 'outside the plot').toBe(false);
     expect((await m.build('road', ...T(4, 4))).ok, 'a road').toBe(false);
-    // (all touching: they share power. Habitat 2..4 x 2..4, fuel cells 5..7 x 2..3, ice mine 8..10 x 2..4, solar below)
+    // (all touching: they share power. Habitat 2..4 x 2..4, fuel cells 5..7 x 2..3, ice mine 8..12 x 2..6, solar below)
     // (as on the Earth, it goes down before its power: with the crew there, it just doesn't work yet)
     const hab = await m.build('moon_habitat', ...T(3, 3));
     expect(hab.ok, 'nothing to power it yet, but placed').toBe(true);
@@ -209,16 +209,14 @@ describe('a Moon base', () => {
   });
 
   it('power reaches a module apart from the base only by cable, laid from what landed', async () => {
-    a.sendRaw({ t: 'devMoonCargo', cargo: { dish: 1, cable: 8 } }); // (as if landed: a launch would add a lander)
-    await until(async () => (await mine(m)).base!.stock.cable === 8, 'the cable landed');
-    // the dish 15..17 x 12..14, apart; the ice mine ends at 10,4: cable from 11,4 along to 16 and down to 11
+    a.sendRaw({ t: 'devMoonCargo', cargo: { dish: 1, cable: 6 } }); // (as if landed: a launch would add a lander)
+    await until(async () => (await mine(m)).base!.stock.cable === 6, 'the cable landed');
+    // the dish 15..17 x 12..14, apart; the ice mine ends at 12,4: cable from 13,4 along to 16 and down to 11
     expect((await m.build('moon_dish', ...T(16, 13))).ok).toBe(true);
     const dish = () => mine(m).then((r) => r.base!.life!.modules.find((x) => x.id === 'dish')!);
     expect((await dish()).state, 'nothing linked to it').toBe('dark');
     expect((await m.build('wire', ...T(16, 13))).ok, 'not on a module').toBe(false);
     const run: [number, number][] = [
-      [11, 4],
-      [12, 4],
       [13, 4],
       [14, 4],
       [15, 4],
@@ -228,15 +226,15 @@ describe('a Moon base', () => {
     for (const t of run) expect((await m.build('wire', ...T(...t))).ok).toBe(true);
     expect((await dish()).state, 'not there yet').toBe('dark');
     expect((await m.build('wire', ...T(16, 6))).ok).toBe(true);
-    expect((await m.build('wire', ...T(16, 7))).toasts.map((t) => t.msg).join(), 'all 8 laid').toMatch(/No power line left/);
+    expect((await m.build('wire', ...T(16, 7))).toasts.map((t) => t.msg).join(), 'all 6 laid').toMatch(/No power line left/);
     // 16,6 to 16,11 is still apart: lift the last piece and lay it where it closes the gap? no: bring the dish up
     expect((await m.build('bulldozer', ...T(16, 13))).ok).toBe(true);
     expect((await m.build('moon_dish', ...T(16, 8))).ok, 'right below the cable').toBe(true);
     expect((await dish()).state).not.toBe('dark');
-    expect((await m.build('bulldozer', ...T(12, 4))).ok, 'taken up').toBe(true);
+    expect((await m.build('bulldozer', ...T(14, 4))).ok, 'taken up').toBe(true);
     expect((await mine(m)).base!.stock.cable).toBe(1);
     expect((await dish()).state, 'cut off').toBe('dark');
-    expect((await m.build('wire', ...T(12, 4))).ok).toBe(true);
+    expect((await m.build('wire', ...T(14, 4))).ok).toBe(true);
   });
 
   it('switches modules, but not the habitat', async () => {
@@ -292,6 +290,12 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 1 });
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.workers === 1 || null, 'the lab has its worker');
     expect((await mine(m)).base!.life!.idle).toBe(0);
+    // (one in the ice mine: it needs a shift of 3, so it doesn't run, and its worker waits there)
+    const ice = (await mine(m)).base!.life!.modules.find((x) => x.id === 'icemine')!;
+    expect(ice).toMatchObject({ workers: 1 });
+    expect(ice.state).toMatch(/^(unstaffed|off)$/);
+    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, workers: 10 });
+    await m.toastAfter(n, /takes up to 9 workers/);
   });
 
   it('sends a lander home to free its pad: it flies home, and splashes down', async () => {
@@ -332,7 +336,7 @@ describe('a Moon base', () => {
     // (the tanks filled above, and the fuel cell plant staffed: the habitats run by night too)
     expect(await habs()).toEqual(['running', 'running']);
     expect((await mine(m)).base!.life!.room).toBe(20);
-    const cut = await m.build('bulldozer', ...T(12, 4));
+    const cut = await m.build('bulldozer', ...T(14, 4));
     expect(cut.ok, 'allowed, as on the Earth').toBe(true);
     expect(cut.toasts.map((t) => t.msg).join()).toMatch(/2 modules have no power now/);
     expect((await habs()).sort()).toEqual(['dark', 'running']);
@@ -340,7 +344,7 @@ describe('a Moon base', () => {
     expect(b.life).toMatchObject({ crew: 4, room: 10 });
     expect(b.stranded).toBeNull();
     expect(b.life!.runsOut?.resource).not.toBe('power');
-    expect((await m.build('wire', ...T(12, 4))).ok).toBe(true);
+    expect((await m.build('wire', ...T(14, 4))).ok).toBe(true);
     expect(await habs()).toEqual(['running', 'running']);
     // (back into the cargo: the base as it was, for the night ahead)
     expect((await m.build('bulldozer', ...T(16, 11))).ok).toBe(true);

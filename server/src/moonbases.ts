@@ -66,6 +66,7 @@ import {
   tankVent,
   TANK_HOLDS,
   moduleKind,
+  moduleMinWorkers,
   moduleOfKind,
   moduleTool,
   newLifeModule,
@@ -253,6 +254,51 @@ export class MoonBases {
         }
     // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
+    this.growOldModules();
+  }
+
+  /** Modules placed before their kind grew (the mines, 3×3 till they were 5×5; Buildings keeps the size a save gives
+   *  them): each grows to its new size where a new one could be placed over it, its top-left corner kept if it can
+   *  be (its switches and workers go with it); where it can't, it's taken up into its base's stock, to be placed
+   *  again. Runs once: what it leaves is the new size. */
+  private growOldModules(): void {
+    const w = this.moon?.world;
+    if (!w) return;
+    let changed = false;
+    for (const old of w.buildings.resized()) {
+      const id = moduleOfKind(old.kind);
+      if (!id) continue;
+      const def = MODULES[id];
+      const b = this.baseAt(Math.floor((old.x + 1) / CHUNK), Math.floor((old.y + 1) / CHUNK));
+      const k = key(old.x, old.y);
+      clearFootprint(w, { cx: old.x + 1, cy: old.y + 1, w: old.w, h: old.h }, () => DIRT);
+      // (the new footprints that cover the old one: the same corner first, then centred on it, then the rest)
+      const spots: [number, number][] = [[0, 0]];
+      const cx = Math.floor((def.w - old.w) / 2),
+        cy = Math.floor((def.h - old.h) / 2);
+      spots.push([-cx, -cy]);
+      for (let dy = 0; dy <= def.h - old.h; dy++) for (let dx = 0; dx <= def.w - old.w; dx++) spots.push([-dx, -dy]);
+      const at = b
+        ? spots
+            .map(([dx, dy]) => ({ x: old.x + dx, y: old.y + dy }))
+            .find((p) => applyBuildRules(w, this.builder(b), moduleTool(id), p.x + 1, p.y + 1, { moonBase: true }).ok)
+        : undefined;
+      changed = true;
+      if (!b) {
+        log(`moon: a ${def.name.toLowerCase()} on no base at ${k} taken up`);
+        continue;
+      }
+      const sw = b.switches[k];
+      delete b.switches[k];
+      if (at) {
+        if (sw) b.switches[key(at.x, at.y)] = sw;
+        log(`moon base ${b.cityName}: its ${def.name.toLowerCase()} at ${k} grew to ${def.w}×${def.h} at ${key(at.x, at.y)}`);
+      } else {
+        b.stock = addManifest(b.stock, { [id]: 1 });
+        log(`moon base ${b.cityName}: its ${def.name.toLowerCase()} at ${k} had no room to grow to ${def.w}×${def.h}: taken up into its stock`);
+      }
+    }
+    if (changed) this.save();
   }
 
   /** A base as saved by an older server, brought up to date: landed missions dropped, no crew. */
@@ -374,14 +420,16 @@ export class MoonBases {
     return this.placed(b).reduce((n, p) => n + (b.switches[p.key]?.workers ?? 0), 0);
   }
   /** Fewer crew than jobs (some flew home or were lost): the rest leave their work, the least needed first (the
-   *  other way round from who works first, lunarlife.ts STAFF_ORDER). */
+   *  other way round from who works first, lunarlife.ts STAFF_ORDER). A module left with fewer than it runs with (a
+   *  mine's shift of 3) stops: all its crew leave it, free for other work. */
   private fitWorkers(b: BaseRec): void {
     let over = this.assigned(b) - this.crewToCome(b);
     for (const id of [...STAFF_ORDER].reverse())
       for (const p of this.placed(b)) {
         const sw = b.switches[p.key];
         if (over <= 0 || p.id !== id || !sw?.workers) continue;
-        const n = Math.min(over, sw.workers);
+        const left = sw.workers - Math.min(over, sw.workers);
+        const n = left < moduleMinWorkers(p.id) ? sw.workers : sw.workers - left;
         sw.workers -= n;
         if (!sw.workers) delete sw.workers;
         over -= n;
@@ -1248,7 +1296,8 @@ export class MoonBases {
     const housed = Math.min(b.crew, room);
     return {
       crew: b.crew,
-      idle: Math.max(0, housed - f.workers.reduce((n, w) => n + w, 0)),
+      // (those given no work: crew given work in a mine short of its shift wait there, as do those given work ahead)
+      idle: Math.max(0, housed - lb.modules.reduce((n, m) => n + m.workers, 0)),
       free: Math.max(0, this.crewToCome(b) - lb.modules.reduce((n, m) => n + m.workers, 0)),
       // (the habitats that work: one with no power houses no one)
       room,

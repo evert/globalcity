@@ -40,11 +40,22 @@ describe('a Moon module dialog', () => {
     expect(moduleStatus(mod({ state: 'shed' }), { sunUp: true })).toMatchObject({ text: 'Shut down: not enough power', level: 'bad' });
     expect(moduleStatus(mod({ state: 'off' }), { sunUp: false }).text, 'on, but not at night').toBe('Off for the lunar night');
     expect(moduleStatus(mod({ state: 'off', on: false }), { sunUp: false }).text).toBe('Switched off');
+    // a mine short of its shift of three
+    const mine = (o: Partial<MoonModuleInfo>) => moduleStatus(mod({ id: 'icemine', state: 'unstaffed', ...o }), { sunUp: true });
+    expect(mine({ workers: 2 })).toEqual({ icon: '⚠', text: 'Needs 3 workers to run: 2 assigned', level: 'warn' });
+    expect(mine({ workers: 0 }).text).toBe('No workers: it needs 3 to run');
+    expect(mine({ workers: 3, inLander: 3 }).text).toBe('Needs 3 workers to run: of its 3, some live in the lander and can’t work');
   });
 
   it('says what its workers make, in all and each', () => {
-    expect(workLine('icemine', 2, [])).toEqual({ text: `2 workers → ${2 * ICE_KG_DAY} kg of water a day`, sub: `${ICE_KG_DAY} kg a day each` });
-    expect(workLine('icemine', 0, []).sub, 'none: what one would make').toBe(`1 worker → ${ICE_KG_DAY} kg of water a day`);
+    expect(workLine('icemine', 4, [])).toEqual({ text: `4 workers → ${4 * ICE_KG_DAY} kg of water a day`, sub: `${ICE_KG_DAY} kg a day each` });
+    expect(workLine('icemine', 0, []).sub, 'none: what the shift it needs would make').toBe(`3 workers → ${3 * ICE_KG_DAY} kg of water a day`);
+    expect(workLine('icemine', 2, []), 'too few to run').toEqual({
+      text: 'Needs 3 workers to run: with 2 it makes nothing',
+      sub: `3 workers → ${3 * ICE_KG_DAY} kg of water a day`,
+    });
+    expect(workLine('he3mine', 9, []).text).toBe('9 workers → 4.5 kg of helium 3 a day');
+    expect(workLine('lab', 0, []).sub, 'one runs a lab').toMatch(/^1 worker → /);
     expect(workLine('lab', 1, [mod({ workers: 1 })]).text).toBe('1 worker → 720 science an hour');
   });
 
@@ -140,9 +151,9 @@ describe('a Moon module dialog', () => {
     it('in Auto, stores spare sunlight by day and gives power at night', () => {
       expect(now(base(plant()), {}, true)).toEqual({ text: 'Auto: storing 15 kW of spare sunlight as hydrogen', on: true });
       expect(now(base(plant()), {}, false)).toEqual({ text: 'Auto: giving 5 kW from the fuel cells, the sun is down', on: true });
-      // (one array, and an ice mine with two at work: 15 kW for 10)
-      const short = [place('habitat'), place('solar'), plant(), place('icemine', { workers: 2 })];
-      expect(now(short, {}, true).text).toBe('Auto: giving 5 kW from the fuel cells, the solar arrays fall short');
+      // (one array, and an ice mine with its shift of three at work: 20 kW for 10)
+      const short = [place('habitat'), place('solar'), plant(), place('icemine', { workers: 3 })];
+      expect(now(short, {}, true, 4).text).toBe('Auto: giving 10 kW from the fuel cells, the solar arrays fall short');
     });
 
     it('says why it is idle', () => {
@@ -153,8 +164,8 @@ describe('a Moon module dialog', () => {
       expect(now(base(plant('hydrogen')), {}, false).text).toBe('Make hydrogen: idle. No spare sunlight at night');
       expect(now(base(plant('power')), {}, true).text).toBe('Make power: idle. Nothing is short, so the spare sunlight goes to waste');
       // (an Auto plant makes up what the one array falls short; this one only splits)
-      const short = [place('habitat'), place('solar'), plant('hydrogen'), plant(), place('icemine', { workers: 2 })];
-      expect(now(short, {}, true, 4).text).toBe('Make hydrogen: idle. No spare sunlight: the solar arrays fall short');
+      const short = [place('habitat'), place('solar'), plant('hydrogen'), plant(), place('icemine', { workers: 3 })];
+      expect(now(short, {}, true, 5).text).toBe('Make hydrogen: idle. No spare sunlight: the solar arrays fall short');
       expect(now(base(plant('auto', 0)), {}, true).text).toBe('Auto: idle. It has no workers');
       expect(now(base(plant()), {}, true, 0).text).toBe('Auto: idle. Nobody is at the base');
     });

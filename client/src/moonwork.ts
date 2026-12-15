@@ -15,6 +15,7 @@ import {
   LAB_RESEARCHERS_MAX,
   LAB_SCIENCE_PER_RESEARCHER,
   LIFE_STEP_MS,
+  moduleMinWorkers,
   tankVent,
   WATER_RESERVE_DAYS,
   roverDriven,
@@ -48,10 +49,16 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
   switch (m.state) {
     case 'running':
       return { icon: '✅', text: 'Running', level: 'ok' };
-    case 'unstaffed':
+    case 'unstaffed': {
+      const min = moduleMinWorkers(m.id);
+      if (min > 1 && m.workers > 0)
+        return m.inLander
+          ? { icon: '⚠', text: `Needs ${min} workers to run: of its ${m.workers}, some live in the lander and can’t work`, level: 'warn' }
+          : { icon: '⚠', text: `Needs ${min} workers to run: ${m.workers} assigned`, level: 'warn' };
       return m.inLander
         ? { icon: '⚠', text: 'No workers: they live in the lander, and can’t work', level: 'warn' }
-        : { icon: '⚠', text: 'No workers: assign crew', level: 'warn' };
+        : { icon: '⚠', text: min > 1 ? `No workers: it needs ${min} to run` : 'No workers: assign crew', level: 'warn' };
+    }
     case 'shed':
       return { icon: '⚠', text: 'Shut down: not enough power', level: 'bad' };
     case 'dark':
@@ -85,10 +92,13 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
   }
 }
 
-/** The line under the workers: "2 workers → 200 kg of water a day" (or what one would make, with none). */
+/** The line under the workers: "4 workers → 400 kg of water a day" (or, with too few to run it, what the fewest it
+ *  runs with would make). */
 export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[]): { text: string; sub: string } {
-  const out = workOutput(id, Math.max(1, w), modules);
-  if (w === 0) return { text: 'Nobody works here, so it makes nothing', sub: out.total ? `1 worker → ${out.total}` : '' };
+  const min = Math.max(1, moduleMinWorkers(id));
+  const out = workOutput(id, Math.max(min, w), modules);
+  if (w === 0) return { text: 'Nobody works here, so it makes nothing', sub: out.total ? `${people(min)} → ${out.total}` : '' };
+  if (w < min) return { text: `Needs ${min} workers to run: with ${w} it makes nothing`, sub: `${people(min)} → ${out.total}` };
   return { text: `${people(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
 }
 

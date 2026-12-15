@@ -20,7 +20,7 @@ function setup(science: number, withBase: boolean) {
     );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science } as unknown as Players;
-  const moonWorld = { buildings: { list: () => [] } } as unknown as World;
+  const moonWorld = { buildings: { list: () => [], resized: () => [] } } as unknown as World;
   const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
   const done = new Set<string>();
   mb.launches = { hasDone: (_id: string, k: string) => done.has(k) } as unknown as Launches;

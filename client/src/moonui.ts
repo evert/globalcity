@@ -9,6 +9,7 @@ import {
   LAUNCH_COST,
   MISSION_SPEED,
   MODULES,
+  moduleMinWorkers,
   moduleKw,
   MODULE_IDS,
   FC_KWH_PER_KG_H2,
@@ -541,7 +542,11 @@ export class LaunchPanel {
       // (one waiting on research is kept out of sight: the helium 3 mine)
       if (!m.packable || (m.tech && !hasTech(m.tech, this.state.science?.pool ?? 0))) continue;
       const n = this.pack[id] ?? 0;
-      const about = [m.blurb, id === 'solar' ? `${SOLAR_KW} kW by day` : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '', workersText(m.workers)]
+      const about = [
+        m.blurb,
+        id === 'solar' ? `${SOLAR_KW} kW by day` : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '',
+        workersText(m.workers, moduleMinWorkers(id)),
+      ]
         .filter(Boolean)
         .join(' · ');
       // (the ice mine waits for the base's rover to find ice: rover.ts)
@@ -1152,7 +1157,7 @@ export class ModulePanel {
   private notMine(id: ModuleId, whose: string): HTMLElement[] {
     const def = MODULES[id];
     const facts = [
-      def.workers ? `👷 ${workersText(def.workers)}` : '',
+      def.workers ? `👷 ${workersText(def.workers, moduleMinWorkers(id))}` : '',
       id === 'solar' ? `☀ Makes ${kw(SOLAR_KW)} in sunlight` : def.kw ? `⚡ Draws ${kw(def.kw)}${def.workers > 1 ? ' a worker' : ''}` : '',
       def.tonnes ? `📦 Weighs ${tonnes(def.tonnes)} packed` : '',
     ].filter(Boolean);
@@ -1207,18 +1212,21 @@ export class ModulePanel {
     const most = MODULES[m.id].workers;
     if (!most) return [];
     const w = m.workers;
+    // (a mine runs with a shift of `min` or more: those seats are marked)
+    const min = moduleMinWorkers(m.id);
     // (the crew with nothing to do can be put here; the server checks)
     const top = Math.min(most, w + life.free);
     const set = (n: number): void => void this.actions.moonSwitch(m.x, m.y, { workers: n });
-    const seats = el('span', { class: 'mb-seats' });
+    const seats = el('span', { class: `mb-seats${most > 5 ? ' rows' : ''}` });
     for (let i = 0; i < most; i++) {
       const n = w === i + 1 ? i : i + 1;
+      const need = min > 1 && i < min;
       const s = el(
         'button',
         {
-          class: `mb-seat${i < w ? ' on' : ''}`,
+          class: `mb-seat${i < w ? ' on' : ''}${need ? ' need' : ''}`,
           type: 'button',
-          title: n < w ? `${n} worker${n === 1 ? '' : 's'}` : `${n} workers`,
+          title: `${n < w ? `${n} worker${n === 1 ? '' : 's'}` : `${n} workers`}${need ? ` (${min} are needed to run it)` : ''}`,
           'aria-label': `${n} worker${n === 1 ? '' : 's'}`,
         },
         '🧑‍🚀',
@@ -1244,16 +1252,17 @@ export class ModulePanel {
     const made = workLine(m.id, w, life.modules);
     const free = freeCrewLine(life);
     return [
-      sect('Workers', `${w} of ${most}`),
+      sect('Workers', `${w} of ${most}${min > 1 ? `, ${min} to run` : ''}`),
       el(
         'div',
         { class: 'mb-crew' },
         seats,
         el('span', { class: 'mb-step big' }, minus, el('span', { class: `mb-n${w ? ' on' : ''}`, text: String(w) }), plus),
       ),
+      ...(min > 1 ? [el('p', { class: 'muted small', text: `The top row is the shift it needs: with fewer than ${min} it stops` })] : []),
       el('p', {
         class: `mb-made${w ? (m.state === 'running' ? '' : ' idle') : ' none'}`,
-        text: w && m.state !== 'running' ? `${made.text}, when it runs` : made.text,
+        text: w >= Math.max(1, min) && m.state !== 'running' ? `${made.text}, when it runs` : made.text,
       }),
       ...(made.sub ? [el('p', { class: 'muted small', text: made.sub })] : []),
       ...(m.inLander
@@ -1366,7 +1375,7 @@ export class ModulePanel {
     const each = def.workers > 1 ? ` (${kw(def.kw)} a worker)` : '';
     const draw = el('p', {
       class: 'mb-line',
-      text: `⚡ Draws ${kw(moduleKw(m.id, Math.max(1, m.workers)))}${m.state === 'running' ? '' : ' when running'}${each}`,
+      text: `⚡ Draws ${kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id), m.workers)))}${m.state === 'running' ? '' : ' when running'}${each}`,
     });
     if (m.id === 'habitat') return [sect('Power', 'always on'), draw];
     const on = el(
@@ -1491,7 +1500,8 @@ export function paintPowerLine(c: HTMLCanvasElement, css: number): void {
 }
 
 /** How many can work in a module of a kind. */
-const workersText = (n: number): string => (n === 0 ? '' : n === 1 ? '1 worker' : `1 to ${n} workers`);
+const workersText = (n: number, min = 1): string =>
+  n === 0 ? '' : n === 1 ? '1 worker' : min > 1 ? `${min} to ${n} workers, ${min} to run` : `1 to ${n} workers`;
 
 /** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
  *  base and its panel are the dock's: My base, Base.) */
