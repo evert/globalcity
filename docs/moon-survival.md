@@ -47,9 +47,10 @@ Decided Dec 11 2026.
     and the rover", below.)
 15. **The payoff is science:** a staffed research lab adds to the world's research pool, and to its city's science.
     Exports and tourism come later.
-16. **The Moon is reset** when this goes live: all bases and landers are cleared. Earned Moon base milestones and
-    built Moon rock museums stay. Landers in flight then are removed and their launch refunded. (Dec 14: every
-    launch a base had is refunded, landed or not: "The Moon reset", below.)
+16. **The Moon is reset** when this goes live: all bases and landers are cleared. ~~Earned Moon base milestones and
+    built Moon rock museums stay.~~ Landers in flight then are removed and their launch refunded. (Dec 14: every
+    launch a base had is refunded, landed or not; and the milestone goes too, every Moon rock museum becoming a
+    park: "The Moon reset", below.)
 
 Decided later on Dec 11:
 
@@ -609,14 +610,20 @@ carried over, so the first boot of this code on such a save clears them (`server
 
 - **Gone:** every base record, everything standing on its plot on the Moon (modules, the lander; the plot goes back to
   its untouched landscape, `World.restoreChunk`), landers on their way, and the base's stock.
-- **Kept:** the Moon's world and its terrain; on the Earth, research, milestones (the Moon base milestone and any Moon
-  rock museum), spaceports and the other missions (`launches.ts`; `main` had none).
+- **Taken back, from every city (monuments too):** the Moon base milestone (`moonBase`, and a grandfathered museum),
+  and with it every Moon rock museum on the Earth: taken out of the buildings and its 4×4 laid as a park, tile by
+  tile as the Park tool lays a dragged box (mostly lawn). Both come back with a new base.
+- **Kept:** the Moon's world and its terrain; on the Earth, research, the other milestones, spaceports and the other
+  missions (`launches.ts`; `main` had none).
 - **Refunded:** each base's launches at what they cost on `main` ($3,000,000 each, never changed; nothing else was
   paid), booked as a gift (the budget's Gifts line, as the admin's grants). A base whose city is gone (abandoned,
   retired, a monument) gets nothing; the log and the record say so.
-- **Told:** one inbox item, the same text as a toast on the mayor's next visit, and a web push to their own sign-ups.
+- **Told:** one inbox item, the same text as a toast on the mayor's next visit, and a web push to their own sign-ups:
+  the refund (and a line if their museum is now a park); with no base, the museum, or else the milestone. A
+  monument has no mayor to tell.
 
-It runs once. `DATA_DIR/moon-reset.json` records what it did (each base, its launches and refund, or why none) and
+It runs once. `DATA_DIR/moon-reset.json` records what it did (each base, its launches and refund, or why none; each
+city, its museums, milestone, refund and what its mayor was told) and
 marks it done; the old bases are kept as `DATA_DIR/moonbases-before-reset.json`. A boot that finds the marker, or
 bases in today's format (every base saved since has `launches`), or none, changes nothing.
 
