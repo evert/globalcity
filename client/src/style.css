@@ -946,7 +946,6 @@ a {
 #ui:not([data-home='city']) #rci,
 #ui:not([data-home='city']) #claimBtn,
 #ui:not([data-home='city']) #findBtn,
-#ui:not([data-home='city']) #cityBtn,
 #ui:not([data-home='city']) #plots,
 #ui:not([data-home='city']) #nameBtn,
 #ui:not([data-home='city']) #cityNameBtn,
@@ -1164,12 +1163,7 @@ a {
 }
 
 /* the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats, each once it means
-   something. Its My city stands in for the top bar's Go to my city, which stays for phones (no dock there). */
-@media (min-width: 761px) {
-  #cityBtn {
-    display: none;
-  }
-}
+   something. Phones have them under ☰ instead. */
 #dock {
   position: fixed;
   left: 0;

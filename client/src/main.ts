@@ -429,7 +429,7 @@ async function boot(): Promise<void> {
       if (glide) globe.glideToZoom(glide.to);
       globeShown(true);
     };
-    // anything that flies the flat map into a city (Go to my city, a link) closes the globe
+    // anything that flies the flat map into a city (My city, a link) closes the globe
     renderer.on('camera', () => {
       if (globe.isShown && renderer.isTileMode() && state.canLookAt() && !journey.quiet) {
         journey.letGo();

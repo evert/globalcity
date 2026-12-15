@@ -316,10 +316,9 @@ export class UI {
   private offline!: HTMLElement;
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
-  private cityBtn!: HTMLButtonElement;
   /** the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats */
   private dock!: HTMLElement;
-  /** the dock's first button: fly to my city (the top bar's Go to my city does it on phones, which have no dock) */
+  /** the dock's first button: fly to my city (☰'s homeItem on phones, which have no dock) */
   private homeBtn!: HTMLButtonElement;
   private worldBtn!: HTMLButtonElement;
   /** on the Moon: my base and the Moon's stats in their place */
@@ -380,7 +379,8 @@ export class UI {
   private researchItem!: HTMLButtonElement;
   private msItem!: HTMLButtonElement;
   private budgetItem!: HTMLButtonElement;
-  private myBaseItem!: HTMLButtonElement;
+  /** ☰'s first: My city or My base, whichever the dock has (refreshDock) */
+  private homeItem!: HTMLButtonElement;
   private baseItem!: HTMLButtonElement;
   private missionsItem!: HTMLButtonElement;
   private worldItem!: HTMLButtonElement;
@@ -538,8 +538,6 @@ export class UI {
     this.claimBtn.onclick = () => this.claimCenter();
     this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: 'Find a random free plot somewhere in the world' }, 'Find free plot');
     this.findBtn.onclick = () => this.findRandom();
-    this.cityBtn = el('button', { class: 'btn hidden', id: 'cityBtn', title: 'Fly to your city (G)' }, 'Go to my city');
-    this.cityBtn.onclick = () => goToWorld('earth', true);
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
     const dockBtn = (id: string, ico: UiIcon, label: string, title: string, run: () => void): HTMLButtonElement => {
       const b = el('button', { class: 'dock-btn hidden', id, type: 'button', title }, uiIcon(ico, 1.5), el('span', { class: 'dock-label' }, label));
@@ -615,8 +613,7 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
-      // (My base too: My city is in the top bar, as Go to my city)
-      (this.myBaseItem = item('base', 'My base', () => goToWorld('moon', true))),
+      (this.homeItem = item('city', 'My city', () => this.goHome())),
       (this.msItem = item('milestones', 'Milestones', () => this.toggleMilestones())),
       (this.researchItem = item('research', 'Research', () => this.toggleResearch())),
       (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
@@ -668,7 +665,6 @@ export class UI {
       this.plotsStat,
       this.claimBtn,
       this.findBtn,
-      this.cityBtn,
       el('div', { class: 'spacer' }),
       this.status,
       this.cityNameBtn,
@@ -1450,7 +1446,8 @@ export class UI {
       landed = this.moon.bar.landed();
     for (const [on, ...els] of [
       [!bases && city, this.homeBtn],
-      [landed, this.myBaseBtn, this.myBaseItem],
+      [landed, this.myBaseBtn],
+      [landed || (!bases && city), this.homeItem],
       [city, this.msBtn, this.msItem],
       [uni, this.researchBtn, this.researchItem],
       [!bases && city, this.budgetBtn, this.budgetItem],
@@ -1461,6 +1458,8 @@ export class UI {
     ] as const)
       for (const e of els) e.classList.toggle('hidden', !on);
     if (landed) this.refreshBaseBtn();
+    const home = landed ? 'My base' : 'My city';
+    if (this.homeItem.textContent !== home) this.homeItem.replaceChildren(uiIcon(landed ? 'base' : 'city', 1), home);
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
@@ -3181,7 +3180,6 @@ export class UI {
 
   private refreshClaimButtons(): void {
     const owned = this.state.cityPlots;
-    this.cityBtn.classList.toggle('hidden', owned === 0);
     this.plots.textContent = `${owned}/${MAX_CHUNKS_PER_PLAYER}`;
     this.plots.classList.toggle('bad', owned >= MAX_CHUNKS_PER_PLAYER);
     this.plotsStat.classList.toggle('hidden', !this.state.me);
