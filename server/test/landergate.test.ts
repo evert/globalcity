@@ -1,26 +1,33 @@
 // Moon base landers need crewed orbit and the Moon base research, base or not: a city with a base from before
-// the research gets no landers (no grandfathering; those bases go with the Moon reset).
+// the research gets no landers (no grandfathering; those bases go with the Moon reset). A landed base needs a free
+// landing pad for the next, unless it has no pad and no lander: then one comes down beside it.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PWRBIT, techById } from '@globalcity/shared';
+import { CHUNK, PWRBIT, techById } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import type { Launches } from '../src/launches.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
 import type { World } from '../src/world.ts';
 
-function setup(science: number, withBase: boolean) {
+const PAD = { x: 3 * CHUNK + 10, y: 3 * CHUNK + 10 };
+
+/** `base`: more of the base's save (an old save's base has its first lander, bare); `pads`: placed on its plot. */
+function setup(science: number, withBase: boolean, base: object = {}, pads = 1) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'landergate-')), 'moonbases.json');
   const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, chunks: ['0,0'] } as unknown as PlayerRecord;
   if (withBase)
     fs.writeFileSync(
       file,
-      JSON.stringify([{ id: 'b1', ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: 3, cy: 3, missions: [], stock: {}, crew: 2 }]),
+      JSON.stringify([
+        { id: 'b1', ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: 3, cy: 3, missions: [], stock: {}, crew: 2, ...base },
+      ]),
     );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science } as unknown as Players;
-  const moonWorld = { buildings: { list: () => [], resized: () => [] } } as unknown as World;
+  const placed = withBase && pads ? [{ kind: 'moon_pad', ...PAD }] : [];
+  const moonWorld = { buildings: { list: () => placed, resized: () => [] } } as unknown as World;
   const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
   const done = new Set<string>();
   mb.launches = { hasDone: (_id: string, k: string) => done.has(k) } as unknown as Launches;
@@ -44,5 +51,20 @@ describe('Moon base landers', () => {
     const { mb, p, done } = setup(techById('moonbase')!.cost, true);
     done.add('crewed');
     expect(mb.cantLaunch(p)).toBeNull();
+  });
+  it('need a free landing pad at a landed base, unless it has no pad and no lander', () => {
+    const why = (base: object, pads: number): string | null => {
+      const { mb, p, done } = setup(techById('moonbase')!.cost, true, base, pads);
+      done.add('crewed');
+      return mb.cantLaunch(p);
+    };
+    expect(why({}, 1), 'a free pad').toBeNull();
+    expect(why({ landers: [{ pad: `${PAD.x},${PAD.y}` }] }, 1)).toBe('Every landing pad is taken: place another pad, or fly a lander home');
+    expect(why({ landers: [], missions: [{ manifest: {}, crew: 0, launchAt: 0, landAt: 1, pad: `${PAD.x},${PAD.y}` }] }, 1), 'one on its way to it').toMatch(
+      /Every landing pad is taken/,
+    );
+    expect(why({}, 0), 'no pad, a lander parked').toBe('Your base has no landing pad: fly a lander home first, and pack a pad on the next');
+    expect(why({ stock: { pad: 1 } }, 0), 'and a pad in its cargo').toBe('Place your landing pad first: a lander needs a free one');
+    expect(why({ landers: [] }, 0), 'no pad and no lander: it comes down beside the base').toBeNull();
   });
 });

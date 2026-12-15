@@ -1,0 +1,55 @@
+// The Moon toolbar's icons: one 32x32 picture a tool on the Moon's regolith, in a strip drawn by
+// art/prototype/moon/toolicons.py. Drawn at one art px per CSS px of the 32 px button, so they stay crisp at 1x, 2x
+// and 3x, where the Earth's toolbar scales each building's map sprite down on dirt (icons.ts).
+import type { ModuleId } from '@globalcity/shared';
+import { versioned } from './assets.ts';
+import { iconDpr } from './icons.ts';
+
+/** In the strip's order (ORDER in art/prototype/moon/toolicons.py). */
+const NAMES = [
+  'bulldozer',
+  'wire',
+  'lander',
+  'habitat',
+  'control',
+  'lab',
+  'hydroponics',
+  'icemine',
+  'he3mine',
+  'fuelcell',
+  'tank',
+  'dish',
+  'garage',
+  'pad',
+  'solar',
+] as const satisfies readonly ('bulldozer' | 'wire' | ModuleId)[];
+export type MoonToolIcon = (typeof NAMES)[number];
+const ART = 32;
+
+export const hasMoonToolIcon = (name: string): name is MoonToolIcon => (NAMES as readonly string[]).includes(name);
+
+let sheet: HTMLImageElement | null = null;
+const sheetImage = (): HTMLImageElement => (sheet ??= Object.assign(new Image(), { src: versioned('/assets/ui/moon-tools.png') }));
+
+/** Size `c` to `css` CSS px at the current pixel density and draw icon `name` into it: whole device px per art px,
+ *  then a smooth step down the rest of the way at a fractional density (as ToolIcons.paint does). */
+export function paintMoonToolIcon(c: HTMLCanvasElement, name: MoonToolIcon, css = ART): void {
+  const box = Math.round(css * iconDpr());
+  c.width = c.height = box;
+  const img = sheetImage();
+  if (!(img.complete && img.naturalWidth)) {
+    img.addEventListener('load', () => paintMoonToolIcon(c, name, css), { once: true });
+    return;
+  }
+  const s = box / ART,
+    k = Math.max(1, Math.ceil(s - 1e-6));
+  const up = document.createElement('canvas');
+  up.width = up.height = ART * k;
+  const ug = up.getContext('2d')!;
+  ug.imageSmoothingEnabled = false;
+  ug.drawImage(img, NAMES.indexOf(name) * ART, 0, ART, ART, 0, 0, up.width, up.height);
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = s !== k;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(up, 0, 0, box, box);
+}

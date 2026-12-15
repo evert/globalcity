@@ -147,7 +147,7 @@ interface MissionRec {
   arrived?: boolean;
   /** the pad it will land on (its key, padKey); absent for the first lander, which lands bare */
   pad?: string;
-  /** a later lander with no free pad when it flew: it lands on the bare ground beside the base, and may crash */
+  /** a later lander to a base with no pad and no lander: it lands on the bare ground beside the base, and may crash */
   bare?: boolean;
   /** its city's spaceport (tile) it lifted off from, for its path in the space view; absent in old saves */
   spaceport?: { x: number; y: number };
@@ -639,6 +639,16 @@ export class MoonBases {
       });
   }
 
+  /** Why no lander can fly to landed base b: every pad taken (Dec 14: the mayor has to bring more), or no pad at all
+   *  while landers stand there or are on their way. With no pad and no lander, one may come down beside the base. */
+  private noPad(b: BaseRec): string | null {
+    if (this.freePads(b).length > 0) return null;
+    if (this.placed(b).some((p) => p.id === 'pad')) return 'Every landing pad is taken: place another pad, or fly a lander home';
+    if (!b.landers.length && !this.out(b).length) return null;
+    return (b.stock.pad ?? 0) > 0
+      ? 'Place your landing pad first: a lander needs a free one'
+      : 'Your base has no landing pad: fly a lander home first, and pack a pad on the next';
+  }
   /** Pads on the plot that no lander stands on or is on its way to. */
   private freePads(b: BaseRec): string[] {
     const taken = new Set([...b.landers.map((l) => l.pad), ...this.out(b).map((m) => m.landPad)]);
@@ -783,7 +793,8 @@ export class MoonBases {
     const tech = missionWaitsFor('lander', this.earth.players.science);
     if (tech) return needsResearch(tech);
     if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
-    if (b && this.freePads(b).length === 0 && this.out(b).some((m) => m.bare)) return 'With no free pad, only one lander at a time can land beside your base';
+    const pad = b && b.cx !== null ? this.noPad(b) : null;
+    if (pad) return pad;
     if (p.funds < LAUNCH_COST) return `A launch costs $${LAUNCH_COST.toLocaleString('en-US')}`;
     return null;
   }

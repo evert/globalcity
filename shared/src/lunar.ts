@@ -20,8 +20,8 @@ export const LAUNCH_COST = 3_000_000;
 export const PAYLOAD_PER_LAUNCH = 30;
 /** Crew a lander seats, coming and going (a parked lander is the base's lifeboat). */
 export const LANDER_SEATS = 4;
-/** A lander with no free pad to land on comes down on the bare ground beside its base, and this many of those crash
- *  (the first lander, which brings the base, lands bare but safely). */
+/** A lander to a base with no pad and no lander comes down on the bare ground beside it, and this many of those crash
+ *  (the first lander, which brings the base, lands bare but safely). Any other base needs a free pad to launch to. */
 export const BARE_CRASH_ODDS = 0.25;
 /** Crew a habitat houses. */
 export const HABITAT_ROOM = 10;
