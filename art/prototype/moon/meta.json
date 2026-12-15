@@ -78,10 +78,10 @@
   },
   "moon_he3mine": {
     "name": "Helium 3 mine",
-    "w": 5,
-    "h": 5,
+    "w": 8,
+    "h": 8,
     "game": "/assets/buildings/moon_he3mine.png",
-    "idea": "A field scraped in strips, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres."
+    "idea": "A wide field scraped in strips with low berms between, a bucket-wheel digger, a conveyor to the plant, a long kiln glowing in the middle, a gas separator column, radiators, spent dust, yellow-banded gas spheres."
   },
   "moon_tank": {
     "name": "Storage tank",

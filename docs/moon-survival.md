@@ -101,7 +101,8 @@ a dig and its plant, run by a shift.
 
 - **Footprint 5×5** for the ice mine (a pit dug in benches, an excavator, a feed hopper and conveyor to the plant that
   bakes the water out of the regolith, a tailings heap, two water tanks) and the helium 3 mine (a field scraped in
-  strips, a bucket-wheel digger, a conveyor, the kiln, a gas separator, radiators, gas spheres).
+  strips, a bucket-wheel digger, a conveyor, the kiln, a gas separator, radiators, gas spheres). The helium 3 mine
+  has since grown to 8×8 (below).
 - **Staff:** the ice mine takes 1 to 3 again (Dec 14, later still: one miner runs it), the helium 3 mine 3 to 9.
   The helium 3 mine runs with a shift of at least 3 (`ModuleDef.minWorkers`, `moduleMinWorkers`); with 1 or 2
   it stops, and says "Needs 3 workers to run: 2 assigned" (its state is `unstaffed`, so the map chip, the dialog and the
@@ -121,12 +122,33 @@ a dig and its plant, run by a shift.
   those crew go on to the next module (`workersAt`): a mine stops rather than runs on 2, and food or research doesn't
   stand idle for it. When crew leave the base for good (`fitWorkers`, the least needed first), a mine they'd leave
   with fewer than 3 loses its whole shift: those freed are free crew, for the mayor to put elsewhere.
-- **Old saves:** a save lists its buildings without sizes; a resized kind (`CustomDef.oldSize`) read from one is its
-  old size (server/src/buildings.ts), and saves since give the mines' sizes. At boot (`growOldModules`) each 3×3 mine
-  is taken up and placed again as 5×5 by the build rules, over its old ground: at its old top-left corner if it fits
-  (its switches and workers stay), else centred on it or any other 5×5 over it (they move with it). If none fits (a
-  neighbour in the way), it goes back into its base's stock, to be placed again, and its workers are freed. The Moon's
-  save is flushed straight after, with the bases'.
+- **Old saves:** a save lists its buildings without sizes; a resized kind (`CustomDef.oldSizes`, oldest first) read
+  from one is its first old size (server/src/buildings.ts), and saves since give the mines' sizes. At boot
+  (`growOldModules`) each mine smaller than its kind is now is taken up and placed again at its new size by the build
+  rules, over its old ground: at its old top-left corner if it fits (its switches and workers stay), else centred on
+  it or any other footprint over it (they move with it). If none fits (a neighbour in the way), it goes back into its
+  base's stock, to be placed again, and its workers are freed. The Moon's save is flushed straight after, with the
+  bases'.
+
+**The helium 3 mine, 8×8 (Dec 14, night).** At 5×5 its strip field was drawn as a slab tilted up-right at 45°, as if
+it stood up off the ground, and it was a small part of the mine. Helium 3 is 10 to 20 parts per billion of the top
+few metres of regolith, so a real mine is overwhelmingly a vast scraped field with a comparatively small plant.
+
+- **Footprint 8×8** (`MODULES.he3mine`): the field is about twice as wide and twice as deep as before (about 120 by
+  65 px, from about 55 by 32) and runs the plot's width to the north and down its west side; the plant (feed hopper,
+  kiln, radiators, separator, gas spheres) stays the size it was, in the south-east corner. 8×8 is 64 of a plot's
+  4,096 tiles, and the build rules and the rover (which drives round modules, `freeGrid`) take any size.
+- **Flat field:** the strips are ground marks square to the map, like roads and parks in the originals: long strips
+  along the rows with a low berm between each (a lit crest a pixel up-right, its face and its shadow), the strip being
+  dug darkest, then the dug ones, then the oldest filled back in with the spent dust (lighter, small tipped loads).
+  Only the berms, the spoil and the machines rise up-right.
+- **The digger** works the north strip heading east: crawler tracks, an orange house, a counterweight boom and mast
+  with stays, the bucket wheel upright in the boom's plane, so a ring leaning up-right like the radiator panels. Its
+  bench belt runs west along the next strip to a collector belt that crosses the field south and climbs into the
+  plant's hopper.
+- **Weight stays 20 t:** the extra is ground, scraped, not machinery; the kiln and the gas plant are the heavy part.
+- **Old saves:** 5×5 helium 3 mines (and any 3×3 left) grow to 8×8 as above (`oldSizes: [3×3, 5×5]`); the ice mine
+  stays 5×5 and its 3×3s still grow to 5×5.
 
 **What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
 falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
@@ -270,7 +292,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
 | Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick  |
-| Helium 3 mine   | 5×5       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 150 kg     |
+| Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 150 kg     |
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
 | Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice            |
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
@@ -392,7 +414,7 @@ back) until its rover has found ice, and a garage is worth packing early.
 The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md, "Helium 3
 and fusion power"). A city's plants run only on what its own base flies home: there is no trade in it.
 
-- **The helium 3 mine** (5×5, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
+- **The helium 3 mine** (8×8, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
   in a kiln to free the gas.
 - **Workers and power:** 3 to 9 workers, 8 kW each (heating the dust takes a lot), off at night

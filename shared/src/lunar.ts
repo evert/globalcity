@@ -67,9 +67,10 @@ export interface ModuleDef {
   workers: number;
   /** the fewest it runs with (moduleMinWorkers); absent: one, for a module that takes workers */
   minWorkers?: number;
-  /** the footprint it had before it was resized: a save from then gives buildings no size of their own, so its
-   *  ones are this size (moonbases.ts grows them in place, or takes them back up) */
-  oldSize?: { w: number; h: number };
+  /** the footprints it had before it was resized, oldest first: a save from before the first gives buildings no
+   *  size of their own, so its ones are the first; saves since give theirs (moonbases.ts grows them in place, or
+   *  takes them back up) */
+  oldSizes?: readonly { w: number; h: number }[];
   /** whether it keeps running at night unless switched (a new module's night setting) */
   nightOn: boolean;
   /** the world's research it needs to be packed (science.ts TECHS id); absent: none */
@@ -124,7 +125,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     name: 'Ice mine',
     w: 5,
     h: 5,
-    oldSize: { w: 3, h: 3 },
+    oldSizes: [{ w: 3, h: 3 }],
     tonnes: 12,
     unique: false,
     packable: true,
@@ -133,13 +134,17 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     nightOn: false,
     blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
   }),
-  // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts)
+  // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts). Mostly
+  // field: helium 3 is a few parts per billion of the topsoil, so the dig is a wide scraped field and the plant small
   he3mine: mod({
     id: 'he3mine',
     name: 'Helium 3 mine',
-    w: 5,
-    h: 5,
-    oldSize: { w: 3, h: 3 },
+    w: 8,
+    h: 8,
+    oldSizes: [
+      { w: 3, h: 3 },
+      { w: 5, h: 5 },
+    ],
     tonnes: 20,
     unique: false,
     packable: true,

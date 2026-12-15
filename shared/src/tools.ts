@@ -526,9 +526,10 @@ export interface CustomDef {
   /** drawn in the colours of the biome it stands in (shared/src/biomeart.ts): true, its lawn like the park tiles';
    *  'ground', on bare ground, which becomes the biome's ground like a bare land tile (wind turbines, solar) */
   biomeArt?: boolean | 'ground';
-  /** the footprint it had before it was resized (a Moon mine's): saved ones without a size of their own are this
-   *  size (server/src/buildings.ts), till their world grows them or takes them up (moonbases.ts) */
-  oldSize?: { w: number; h: number };
+  /** the footprints it had before it was resized (a Moon mine's), oldest first: saved ones without a size of their
+   *  own are the first, ones saved with an old size keep it (server/src/buildings.ts), till their world grows them
+   *  or takes them up (moonbases.ts) */
+  oldSizes?: readonly { w: number; h: number }[];
 }
 /** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
 export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
@@ -579,7 +580,7 @@ function moduleBuildings(): Record<string, CustomDef> {
       h: m.h,
       image: `/assets/buildings/moon_${m.id}.png`,
       noPower: true,
-      ...(m.oldSize ? { oldSize: m.oldSize } : {}),
+      ...(m.oldSizes ? { oldSizes: m.oldSizes } : {}),
       ...(night[m.id] ? { nightFrames: night[m.id], nightFrameMs: 700 } : {}),
     };
   return out;
