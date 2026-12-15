@@ -280,25 +280,39 @@ pack or place an ice mine: water comes from the Earth, by the tonne.
   garage is shed early when power runs short.
 - **How long.** Each 10-minute stretch it drives (the life steps: `ROVER_STRETCH_MS`) rolls for ice, the k-th with
   the chance k/72 (`iceOdds`): half the rovers find it within 1 h 40 min of driving, nine in ten within 2 h 50 min,
-  and every one by 12 h (`ROVER_MAX_MS`). Driving time is on the real clock, like the rest of the base's life (only
+  and every one by 12 h (`ICE_SURE_MS`). Driving time is on the real clock, like the rest of the base's life (only
   flights go `MISSION_SPEED` times faster): a short quest of a morning's play, not a grind. The dice are the server's
   (`MoonBases`' injected `rand`, so tests can force a find or hold one off).
-- **Its way** (`rover.ts` `RoverRoute`): out of the hangar's west door, then a wandering line of straight runs along
-  the rows and columns of its plot, now near where it is, now across the plot, 2 tiles in from the plot's edge and
-  never under a module, at 1,200 tiles an hour (a tile every 3 s). It's worked out from a saved seed, the garage's
-  place and the modules on the plot, so the server only says how long it has driven and whether it's out
-  (`MoonBaseInfo.rover`): every page draws it in the same place, and the server finds the spot it found ice at the
-  same way. Nothing grows with time: a base saves its seed, its driving time (at most `ROVER_MAX_MS`) and one find.
+- **Its way** (`rover.ts` `RoverRoute`): trips of 2 hours of driving (`ROVER_TRIP_MS`), one after another. Each
+  leaves by the hangar's west door, drives a wandering line of straight runs along the rows and columns of its plot,
+  now near where it is, now across the plot, 2 tiles in from the plot's edge and never under a module, at 1,200 tiles
+  an hour (a tile every 3 s), and is back at the door by the trip's end: it only sets off on a leg it can still drive
+  home from in time (a distance map from the door, worked out once a trip), then comes home by the shortest way round
+  the modules and waits out what's left of the trip (a few minutes) in the garage. Each trip is worked out from its
+  own seed, a hash of the saved seed and the trip's number (`roverTrip`), the garage's place and the modules on the
+  plot, so the server only says how long it has driven and whether it's out (`MoonBaseInfo.rover`): every page draws
+  it in the same place, working out one trip's way at most (a few hundred corners) however long it has driven, and
+  the server finds the spot it found ice at the same way.
 - **The find.** It marks the tile with a scuffed patch of ice and an orange survey flag (drawn under the modules: an
-  ice mine placed there covers it), the mayor hears "🧊 Your rover found ice! The ice mine is unlocked", everyone
-  else a line of news, and the rover drives home round the modules by the shortest way and parks. It doesn't go out
-  again.
+  ice mine placed there covers it), the mayor hears "🧊 Your rover found ice! The ice mine is unlocked", and everyone
+  else a line of news. The find is saved with how long the rover had driven (`IceFind.driven`), for the "Ice found
+  after 1 h 20 min of driving" line.
+- **It keeps surveying** (Dec 14, later): after the find the rover drives on, trip after trip, whenever its garage
+  runs with its driver: by day, or at night with its night switch on. It never goes home for good; it stops where it
+  is when the garage loses its driver or its power, or at nightfall, and goes on from there when it runs again
+  (greyed while it stands, as a parked one is). Take the driver off to put them to other work.
+- **Bounded:** a base saves its rover's seed, its driving time and whether it's out, and one ice find: nothing grows
+  with time. The trips' seeds come round after 4,096 trips (`ROVER_CYCLE_TRIPS`, 341 days of driving), and once ice
+  is found the server takes that cycle off the driving time (`ROVER_CYCLE_MS`), so the saved number stays below it
+  and the rover drives on the same way.
 - **Old saves:** a base that already has an ice mine, placed, landed or on its way, counts as having found its ice.
 - **Seen by all:** the rover is a small pixel sprite in the modules' oblique view (`moon-rover.png`, facing east or
   west, never front-on; `art/prototype/moon/rover.py`), drawn over the map by every page, moving an art pixel at a
-  time. Parked, it stands at its garage's door (the garage's art no longer has one drawn in).
-- **Where it shows:** the garage's dialog has its state (out, with the tiles driven; parked, and why; or where it
-  found ice, with a Go there button); the Base panel says how the search goes, and the corner box till ice is found.
+  time. In its garage (between trips, or before it first sets out), it stands at its door (the garage's art no longer
+  has one drawn in).
+- **Where it shows:** the garage's dialog has its state (out looking for ice, with the tiles driven; out surveying;
+  parked, and why) and, once found, where it found ice, with a Go there button; the Base panel says how the search
+  goes and, after the find, both the find and what the rover is doing; the corner box till ice is found.
 
 So the first lander can't bring an ice mine: a starter base drinks what it brings (and what the fuel cells give
 back) until its rover has found ice, and a garage is worth packing early.

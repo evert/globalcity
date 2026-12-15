@@ -182,7 +182,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 1,
     workers: 1,
     nightOn: false,
-    blurb: 'Its rover drives out over the plot looking for ice. Needs a driver',
+    blurb: 'Its rover surveys the plot, first of all for ice. Needs a driver',
   }),
   pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
   solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),

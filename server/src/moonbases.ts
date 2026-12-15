@@ -72,11 +72,11 @@ import {
   tileToLonLat,
   lunarSurface,
   ICE_LOCK,
-  ROVER_MAX_MS,
   ROVER_STRETCH_MS,
   RoverRoute,
   iceOdds,
-  roverTiles,
+  roverTrip,
+  ROVER_CYCLE_MS,
   type BuildPlayer,
   type BuildResult,
   type ClaimInfo,
@@ -186,8 +186,8 @@ interface BaseRec {
   science?: number;
   /** ice found (rover.ts): the ice mine is unlocked. Absent: not yet */
   ice?: IceFind;
-  /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt, and whether it's out
-   *  driving from lifeAt on */
+  /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt (below
+   *  ROVER_CYCLE_MS once ice is found), and whether it's out driving from lifeAt on */
   rover?: { seed: number; driven: number; out: boolean };
 }
 
@@ -714,8 +714,8 @@ export class MoonBases {
     }
     if (gridFloor(now) <= b.lifeAt) return;
     const lb = this.lifeBase(b);
-    // (the garage its rover drives from, while it still looks for ice)
-    const garage = b.rover && !b.ice ? this.roverGarage(b) : null;
+    // (the garage its rover drives from)
+    const garage = b.rover ? this.roverGarage(b) : null;
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
     // (helium 3 only grows here: what the mines dug)
     b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
@@ -747,33 +747,36 @@ export class MoonBases {
     }
     return first;
   }
-  /** Whether its rover is out driving from now on (a garage running with its driver, no ice found yet, the crew not
-   *  stranded), brought up to date; true when that changed what everyone sees (rover.ts RoverInfo). */
+  /** Whether its rover is out driving from now on (a garage running with its driver, the crew not stranded), brought
+   *  up to date; true when that changed what everyone sees (rover.ts RoverInfo). */
   private roverNow(b: BaseRec, now: number): boolean {
     const garage = b.cx === null ? null : this.roverGarage(b, now);
     if (!garage && !b.rover) return false;
     b.rover ??= { seed: Math.floor(this.rand() * 2 ** 31), driven: 0, out: false };
-    const out = !!garage?.running && !b.ice && !b.emergency && b.crew > 0;
+    const out = !!garage?.running && !b.emergency && b.crew > 0;
     const was = b.rover.out;
     b.rover.out = out;
     return was !== out;
   }
-  /** `ms` more driven from `garage`: each stretch it may find ice (rover.ts iceOdds), and by ROVER_MAX_MS it has. */
+  /** `ms` more driven from `garage`: till it has found ice, each stretch it may (rover.ts iceOdds), and by
+   *  ICE_SURE_MS it has. After that it just drives on. */
   private survey(b: BaseRec, garage: { x: number; y: number }, ms: number): void {
     const r = b.rover;
-    if (b.ice || !r || ms <= 0 || b.cx === null || b.cy === null) return;
+    if (!r || ms <= 0 || b.cx === null || b.cy === null) return;
     const k0 = Math.floor(r.driven / ROVER_STRETCH_MS);
-    r.driven = Math.min(ROVER_MAX_MS, r.driven + ms);
+    r.driven += ms;
+    // (the trips come round again: the time saved stays bounded, and the rover drives on the same way)
+    if (b.ice && r.driven >= ROVER_CYCLE_MS) r.driven %= ROVER_CYCLE_MS;
+    if (b.ice) return;
     const k1 = Math.floor(r.driven / ROVER_STRETCH_MS);
     for (let k = k0 + 1; k <= k1; k++) {
       if (this.rand() >= iceOdds(k)) continue;
-      r.driven = k * ROVER_STRETCH_MS;
+      const driven = k * ROVER_STRETCH_MS;
       // where it is then: the same way every page draws it
-      const route = new RoverRoute(r.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b));
-      const at = route.tileAt(roverTiles(r.driven));
-      b.ice = { ...at, at: b.lifeAt };
-      r.out = false;
-      log(`Moon base ${b.cityName}: its rover found ice at ${at.x},${at.y} after ${Math.round(r.driven / 60_000)} min of driving`);
+      const trip = roverTrip(r.seed, driven);
+      const at = new RoverRoute(trip.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b)).tileAt(trip.tiles);
+      b.ice = { ...at, at: b.lifeAt, driven };
+      log(`Moon base ${b.cityName}: its rover found ice at ${at.x},${at.y} after ${Math.round(driven / 60_000)} min of driving`);
       if (b.ownerId)
         this.hooks.toast({
           playerId: b.ownerId,

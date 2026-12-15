@@ -233,8 +233,17 @@ const hm = (ms: number): string => {
   return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 };
 
-/** The base's search for ice (rover.ts), in a line: found, the rover out, or why it's parked, and its colour. `short`
- *  for the corner box. */
+/** Where the base's ice search stands once it found ice (rover.ts IceFind): after how long a drive. */
+export function iceStatus(b: Pick<MoonBaseInfo, 'ice'>): { icon: string; text: string } {
+  const d = b.ice?.driven;
+  return {
+    icon: '🧊',
+    text: d ? `Ice found after ${hm(d)} of driving (${n(Math.round(roverTiles(d)))} tiles): the ice mine is unlocked` : 'Ice found: the ice mine is unlocked',
+  };
+}
+
+/** The base's rover (rover.ts), in a line: out looking for ice or surveying the plot, or why it's parked (or, with
+ *  no garage, the ice found or the need of one), and its colour. `short` for the corner box. */
 export function roverStatus(
   b: Pick<MoonBaseInfo, 'ice' | 'rover'>,
   life: Pick<MoonLife, 'modules' | 'sunUp'>,
@@ -243,14 +252,8 @@ export function roverStatus(
   const r = b.rover;
   const driven = r ? roverDriven(r, now) : 0;
   const tiles = n(Math.round(roverTiles(driven)));
-  if (b.ice)
-    return {
-      icon: '🧊',
-      text: r && driven > 0 ? `Ice found after ${hm(driven)} of driving (${tiles} tiles): the ice mine is unlocked` : 'Ice found: the ice mine is unlocked',
-      short: 'Ice found',
-      level: 'ok',
-    };
   const g = r && life.modules.find((m) => m.id === 'garage' && m.x === r.x && m.y === r.y);
+  if (b.ice && (!r || !g)) return { ...iceStatus(b), short: 'Ice found', level: 'ok' };
   if (!r || !g)
     return {
       icon: '🧊',
@@ -258,14 +261,12 @@ export function roverStatus(
       short: 'Find ice: place a rover garage',
       level: 'warn',
     };
-  const so = driven > 0 ? ` (${tiles} tiles so far)` : '';
+  const looking = !b.ice;
+  const so = looking && driven > 0 ? ` (${tiles} tiles so far)` : '';
   if (r.out)
-    return {
-      icon: '🚙',
-      text: `The rover is out looking for ice: ${tiles} tiles in ${hm(driven)}`,
-      short: `Rover looking for ice · ${tiles} tiles`,
-      level: 'ok',
-    };
+    return looking
+      ? { icon: '🚙', text: `The rover is out looking for ice: ${tiles} tiles in ${hm(driven)}`, short: `Rover looking for ice · ${tiles} tiles`, level: 'ok' }
+      : { icon: '🚙', text: 'The rover is out surveying the plot', short: 'Rover surveying', level: 'ok' };
   const why =
     g.state === 'unstaffed' || !g.workers
       ? 'the garage needs a driver'
@@ -278,7 +279,8 @@ export function roverStatus(
               ? 'it waits for the lunar day'
               : 'the garage is switched off'
             : 'setting out';
-  return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: why === 'setting out' ? 'ok' : 'warn' };
+  // (once ice is found a parked rover is the mayor's choice, not a worry)
+  return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: looking && why !== 'setting out' ? 'warn' : 'ok' };
 }
 
 // ---- a storage tank ----

@@ -77,6 +77,7 @@ import {
   landerLine,
   moduleStatus,
   rateMark,
+  iceStatus,
   roverStatus,
   stockFill,
   TANK_NAMES,
@@ -732,8 +733,12 @@ export class BasePanel {
       }),
     );
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: `🕯 In memory of the ${b.lost} crew lost here.` }));
-    // the search for ice (rover.ts): till it's found, and the news once
+    // the search for ice (rover.ts) and the rover: the find, and the rover while a garage stands
     const rv = roverStatus(b, life, now);
+    if (b.ice && !rv.text.startsWith('Ice found')) {
+      const ice = iceStatus(b);
+      parts.push(el('p', { class: 'mb-rover ok', text: `${ice.icon} ${ice.text}` }));
+    }
     parts.push(el('p', { class: `mb-rover ${rv.level}`, text: `${rv.icon} ${rv.text}` }));
     // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
     const dark = life.modules.filter((m) => m.state === 'dark');
@@ -1067,7 +1072,7 @@ export class ModulePanel {
     );
   }
 
-  /** A rover garage's rover (rover.ts): out looking for ice, parked and why, or the ice it found. */
+  /** A rover garage's rover (rover.ts): out looking for ice or surveying, parked and why, and the ice it found. */
   private rover(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     const b = this.state.myMoonBase;
     if (m.id !== 'garage' || !b) return [];
@@ -1077,17 +1082,24 @@ export class ModulePanel {
     if (r && (r.x !== m.x || r.y !== m.y)) return [sect('Rover'), el('p', { class: 'mb-line', text: '🅿 Parked: the base’s rover drives from another garage' })];
     const st = roverStatus(b, life, now);
     const out: HTMLElement[] = [
-      sect('Rover', b.ice ? 'survey done' : 'looking for ice'),
+      sect('Rover', b.ice ? 'surveying' : 'looking for ice'),
       el('p', { class: `mb-verdict ${st.level}`, text: `${st.icon} ${st.text}` }),
     ];
     if (b.ice) {
+      const ice = iceStatus(b);
+      out.push(el('p', { class: 'mb-line', text: `${ice.icon} ${ice.text}` }));
       if (b.ice.x !== undefined && b.ice.y !== undefined) {
         const go = el('button', { class: 'btn small', type: 'button', title: 'Fly to where it found ice' }, 'Go there ›');
         const { x, y } = b.ice as { x: number; y: number };
         go.onclick = () => this.actions.flyToTile(x + 0.5, y + 0.5, 3);
         out.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-line', text: '🚩 Its flag marks the spot. Pack an ice mine on your next launch.' }), go));
       }
-      if (m.workers) out.push(el('p', { class: 'muted small', text: 'Its driver can go to other work now.' }));
+      out.push(
+        el('p', {
+          class: 'muted small',
+          text: 'With a driver and power it goes on surveying the plot by day (or at night, switched to run then), a trip of two hours at a time. Take its driver off to put them to other work.',
+        }),
+      );
     } else
       out.push(
         el('p', {

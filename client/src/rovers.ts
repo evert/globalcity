@@ -1,9 +1,10 @@
-// The Moon's rovers on the map (shared/src/rover.ts): each base's, out on its survey or driving home with news of
-// ice, parked at its garage's door otherwise, and the ice they found. Every page works out where a rover is from the
+// The Moon's rovers on the map (shared/src/rover.ts): each base's, out on its survey (a trip out of its garage and
+// back, then the next), stopped where it was when its garage stops, parked at its garage's door between trips, and
+// the ice they found. Every page works out where a rover is from the
 // base's public list (its seed, how long it has driven, whether it's out) and the modules on its plot, so all players
 // see it in the same place without the server sending positions. Drawn by the renderer over the modules (the ice
 // under them: an ice mine placed there covers it).
-import { CHUNK, ROVER_TILES_PER_H, RoverRoute, roverDriven, roverTiles, type MoonBaseInfo, type RoverPos } from '@globalcity/shared';
+import { CHUNK, ROVER_TILES_PER_H, RoverRoute, ROVER_TRIP_MS, roverDriven, roverTrip, type MoonBaseInfo, type RoverPos } from '@globalcity/shared';
 import type { CustomLayer } from './custom.ts';
 
 /** The images (custom.ts loads them): the rover facing east then west, ROVER_W x ROVER_H art pixels each; the ice,
@@ -36,33 +37,32 @@ export interface RoverView {
 }
 
 export class RoverLayer {
-  /** each base's rover's way, as its plot stood when it was worked out (by base id) */
+  /** each base's rover's trip, as its plot stood when it was worked out (by base id) */
   private readonly routes = new Map<string, { key: string; route: RoverRoute }>();
 
   constructor(private readonly customs: CustomLayer) {}
 
-  /** The way of base `b`'s rover round the modules standing on its plot now. */
-  private route(b: MoonBaseInfo): RoverRoute | null {
+  /** The way of base `b`'s rover on trip `seed` (rover.ts roverTrip) round the modules standing on its plot now. */
+  private route(b: MoonBaseInfo, seed: number): RoverRoute | null {
     const r = b.rover;
     if (!r || b.cx === null || b.cy === null) return null;
     const x0 = b.cx * CHUNK,
       y0 = b.cy * CHUNK;
     const blocks = [...this.customs.within(x0, y0, x0 + CHUNK, y0 + CHUNK)].map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h }));
-    const key = `${r.seed}|${r.x},${r.y}|${blocks.map((m) => `${m.x},${m.y},${m.w},${m.h}`).join(';')}`;
+    const key = `${seed}|${r.x},${r.y}|${blocks.map((m) => `${m.x},${m.y},${m.w},${m.h}`).join(';')}`;
     let c = this.routes.get(b.id);
-    if (c?.key !== key) this.routes.set(b.id, (c = { key, route: new RoverRoute(r.seed, r.x, r.y, b.cx, b.cy, blocks) }));
+    if (c?.key !== key) this.routes.set(b.id, (c = { key, route: new RoverRoute(seed, r.x, r.y, b.cx, b.cy, blocks) }));
     return c.route;
   }
 
-  /** Where base `b`'s rover is at `now` (the server's clock): out on its way, or driving home from where it found
-   *  ice; null: parked in its garage. */
+  /** Where base `b`'s rover is at `now` (the server's clock): out on its trip, or stopped on it; null: in its garage
+   *  (it hasn't set out, or is back from a trip). */
   where(b: MoonBaseInfo, now: number): RoverPos | null {
     const r = b.rover;
     if (!r) return null;
-    const ice = b.ice;
-    if (r.out && !ice) return this.route(b)?.at(roverTiles(roverDriven(r, now))) ?? null;
-    if (ice?.x === undefined || ice.y === undefined || now < ice.at) return null;
-    return this.route(b)?.homeAt(ice.x, ice.y, roverTiles(now - ice.at)) ?? null;
+    const trip = roverTrip(r.seed, roverDriven(r, now));
+    const route = trip.tiles > 0 ? this.route(b, trip.seed) : null;
+    return route && !route.home(trip.tiles) ? route.at(trip.tiles) : null;
   }
 
   /** Forget the bases gone from the list. */
@@ -83,8 +83,8 @@ export class RoverLayer {
     }
   }
 
-  /** The rovers: out, or on their way home, or parked by their garages' doors (`dim`: a garage of my base that isn't
-   *  running, its rover greyed with it). Returns ms till one moves a pixel on (Infinity: none moving in view). */
+  /** The rovers: out, or stopped out on the plot, or parked by their garages' doors (`dim`: a garage of my base that
+   *  isn't running, its rover greyed with it). Returns ms till one moves a pixel on (Infinity: none moving in view). */
   drawRovers(
     g: CanvasRenderingContext2D,
     bases: readonly MoonBaseInfo[],
@@ -107,14 +107,16 @@ export class RoverLayer {
       if (!b.rover || b.cx === null || b.cy === null) continue;
       if ((b.cx + 1) * CHUNK < v.x0 || b.cx * CHUNK > v.x1 || (b.cy + 1) * CHUNK < v.y0 || b.cy * CHUNK > v.y1) continue;
       const p = this.where(b, now);
+      // (back from a trip, waiting to set out on the next: drawn again then)
+      if (!p && b.rover.out) next = Math.min(next, ROVER_TRIP_MS - (roverDriven(b.rover, now) % ROVER_TRIP_MS));
       if (!p) continue;
       away.add(`${b.rover.x},${b.rover.y}`);
       // its middle over the tile's middle, to the art pixel
       const ax = Math.round((p.x + 0.5) * 16) - MID_X,
         ay = Math.round((p.y + 0.5) * 16) - MID_Y;
       if (ax + ROVER_W < v.x0 * 16 || ax > v.x1 * 16 || ay + ROVER_H < v.y0 * 16 || ay > v.y1 * 16) continue;
-      draw(img, p.facing > 0 ? 0 : 1, ax, ay);
-      next = Math.min(next, ROVER_PIXEL_MS);
+      draw(b.rover.out ? img : (dim(b.rover.x, b.rover.y) ?? img), p.facing > 0 ? 0 : 1, ax, ay);
+      if (b.rover.out) next = Math.min(next, ROVER_PIXEL_MS);
     }
     // the rest parked, facing out of the door
     for (const m of this.customs.within(Math.floor(v.x0) - 1, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1) + 1)) {

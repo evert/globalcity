@@ -1,6 +1,7 @@
 // The rover and the ice (rover.ts, moonbases.ts): a base can't pack or place an ice mine until its rover has found ice.
 // The rover garage, placed with power and given a driver, sends its rover out by day; every stretch it drives it may
-// find ice (the dice injected here, to force a find or hold it off), and by ROVER_MAX_MS it has. Bases from before the
+// find ice (the dice injected here, to force a find or hold it off), and by ICE_SURE_MS it has. Then it drives on,
+// surveying, for as long as it has a driver and power, its saved state no bigger however long. Bases from before the
 // rovers that have an ice mine have found their ice.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -9,8 +10,9 @@ import path from 'node:path';
 import {
   CHUNK,
   ICE_LOCK,
+  ICE_SURE_MS,
+  ROVER_CYCLE_MS,
   ROVER_MARGIN,
-  ROVER_MAX_MS,
   ROVER_STRETCH_MS,
   moduleTool,
   nextSunChange,
@@ -158,14 +160,14 @@ describe('the rover', () => {
     expect(mine(NIGHT_T + H).rover!.out).toBe(false);
   });
 
-  it('a forced find: ice on its way, the ice mine unlocked, the news, the rover home', () => {
+  it('a forced find: ice on its way, the ice mine unlocked, the news, and the rover drives on', () => {
     const { mb, p, mine, drive, toasts, changes } = base(DAY_T, () => 0);
     drive();
     const seen = changes();
     mb.tick(DAY_T + ROVER_STRETCH_MS);
     const b = mine(DAY_T + ROVER_STRETCH_MS);
-    expect(b.ice).toMatchObject({ at: DAY_T + ROVER_STRETCH_MS });
-    expect(b.rover).toMatchObject({ out: false, driven: ROVER_STRETCH_MS });
+    expect(b.ice).toMatchObject({ at: DAY_T + ROVER_STRETCH_MS, driven: ROVER_STRETCH_MS });
+    expect(b.rover).toMatchObject({ out: true, driven: ROVER_STRETCH_MS });
     // on the plot, inside its margin, not under a module
     const { x, y } = b.ice as { x: number; y: number };
     expect(x - CX * CHUNK).toBeGreaterThanOrEqual(ROVER_MARGIN);
@@ -178,20 +180,21 @@ describe('the rover', () => {
     expect(changes(), 'everyone sees the find').toBeGreaterThan(seen);
     expect(mb.list().bases[0].ice).toEqual(b.ice);
     expect(mb.launch(p, { icemine: 1 }, 0, DAY_T + ROVER_STRETCH_MS), 'it can be packed now').toBeNull();
-    // and it drives no more
-    mb.tick(DAY_T + 2 * H);
-    expect(mine(DAY_T + 2 * H).rover!.driven).toBe(ROVER_STRETCH_MS);
+    // and it drives on, surveying; the find stays where it was
+    mb.tick(DAY_T + 5 * H);
+    expect(mine(DAY_T + 5 * H).rover).toMatchObject({ out: true, driven: 5 * H });
+    expect(mine(DAY_T + 5 * H).ice).toEqual(b.ice);
   });
 
-  it('always finds ice by ROVER_MAX_MS of driving; the driving is saved', () => {
+  it('always finds ice by ICE_SURE_MS of driving; the driving is saved', () => {
     const { mb, mine, drive, file } = base(DAY_T, () => 0.9999);
     drive();
-    mb.tick(DAY_T + ROVER_MAX_MS - ROVER_STRETCH_MS);
-    expect(mine(DAY_T + ROVER_MAX_MS - ROVER_STRETCH_MS).ice).toBeUndefined();
+    mb.tick(DAY_T + ICE_SURE_MS - ROVER_STRETCH_MS);
+    expect(mine(DAY_T + ICE_SURE_MS - ROVER_STRETCH_MS).ice).toBeUndefined();
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'))[0];
-    expect(saved.rover).toMatchObject({ driven: ROVER_MAX_MS - ROVER_STRETCH_MS, out: true });
-    mb.tick(DAY_T + ROVER_MAX_MS);
-    expect(mine(DAY_T + ROVER_MAX_MS).ice).toMatchObject({ at: DAY_T + ROVER_MAX_MS });
+    expect(saved.rover).toMatchObject({ driven: ICE_SURE_MS - ROVER_STRETCH_MS, out: true });
+    mb.tick(DAY_T + ICE_SURE_MS);
+    expect(mine(DAY_T + ICE_SURE_MS).ice).toMatchObject({ at: DAY_T + ICE_SURE_MS });
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0].ice).toBeTruthy();
   });
 
@@ -201,5 +204,63 @@ describe('the rover', () => {
     expect(mb.list().bases[0].rover).toMatchObject({ x: T(16, 9)[0], y: T(16, 9)[1], out: true, at: DAY_T });
     expect(mb.list().bases[0].ice).toBeUndefined();
     expect(setup({}, DAY_T).mb.list().bases[0].rover).toBeUndefined();
+  });
+});
+
+describe('after the ice', () => {
+  /** A base whose rover found ice in its first stretch, its driver at work. */
+  function found(t: number) {
+    const s = base(t, () => 0);
+    s.drive();
+    s.mb.tick(t + ROVER_STRETCH_MS);
+    expect(s.mine(t + ROVER_STRETCH_MS).ice).toBeTruthy();
+    return s;
+  }
+
+  it('parks without its driver, and sets out again with one', () => {
+    const { mb, p, mine, garage, drive } = found(DAY_T);
+    const t1 = DAY_T + H;
+    mb.tick(t1);
+    expect(mb.setSwitch(p, garage(t1).x, garage(t1).y, undefined, undefined, 0, undefined, t1)).toBeNull();
+    expect(mine(t1).rover).toMatchObject({ out: false, driven: H });
+    mb.tick(t1 + 2 * H);
+    expect(mine(t1 + 2 * H).rover!.driven, 'parked').toBe(H);
+    expect(drive(t1 + 2 * H)).toBeNull();
+    expect(mine(t1 + 2 * H).rover!.out).toBe(true);
+    mb.tick(t1 + 3 * H);
+    expect(mine(t1 + 3 * H).rover!.driven).toBe(2 * H);
+  });
+
+  it('parks at night, and drives again at sunrise', () => {
+    const sunset = nextSunChange(lat, lon, DAY_T).at;
+    const t0 = sunset - 2 * H;
+    const { mb, mine } = found(t0);
+    mb.tick(sunset + H);
+    const night = mine(sunset + H).rover!;
+    expect(night.out).toBe(false);
+    expect(night.driven).toBeLessThanOrEqual(2 * H + ROVER_STRETCH_MS);
+    expect(night.driven).toBeGreaterThanOrEqual(2 * H - ROVER_STRETCH_MS);
+    const dawn = nextSunChange(lat, lon, sunset + H).at;
+    mb.tick(dawn + 2 * H);
+    const day = mine(dawn + 2 * H).rover!;
+    expect(day.out, 'out again by day').toBe(true);
+    expect(day.driven - night.driven).toBeGreaterThanOrEqual(2 * H - ROVER_STRETCH_MS);
+  });
+
+  it('drives on for months: its saved state stays small, its driving time below the cycle', () => {
+    const { mb, mine, file } = found(DAY_T);
+    const size = () => fs.readFileSync(file, 'utf8').length;
+    // (a base that has the power to drive day and night: its driving pushed on as if it had driven for a year)
+    const rec = (mb as unknown as { bases: Map<string, { rover: { driven: number } }> }).bases.get('b1')!;
+    rec.rover.driven = ROVER_CYCLE_MS - H / 2;
+    mb.tick(DAY_T + 2 * H);
+    const r = mine(DAY_T + 2 * H).rover!;
+    expect(r.driven, 'came round').toBeLessThan(ROVER_CYCLE_MS);
+    expect(r.driven).toBe(2 * H - ROVER_STRETCH_MS - H / 2);
+    expect(r.out).toBe(true);
+    const before = size();
+    for (let d = 1; d <= 20; d++) mb.tick(DAY_T + 2 * H + d * 30 * 60_000);
+    expect(size(), 'nothing piles up in the save').toBeLessThanOrEqual(before + 16);
+    expect(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8'))[0].rover).sort()).toEqual(['driven', 'out', 'seed']);
   });
 });
