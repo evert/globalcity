@@ -145,6 +145,10 @@ const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * 
 const LANDER_CELL = 42,
   LANDER_HEADINGS = 32,
   LANDER_LENGTHS = 3;
+/** A craft's sheet in flight, laid out as lander-flight.png: cells `cell` px, a column per heading (LANDER_HEADINGS,
+ *  counter-clockwise from its nose right), a row per share of its length showing (`lengths`), then the same with its
+ *  engine lit; how far its nose, tail and flame reach from its middle along it, and its half width (its px). */
+type FlightSheet = { img: HTMLImageElement; cell: number; lengths: readonly number[]; nose: number; tail: number; flame: number; half: number };
 /** satellite.png (art/prototype/space/satellite_sheet.py): cells this size (px), a column per heading (counter-clockwise
  *  from its dish up), a row per view: side-on, its dish partly towards or away from us, its panels partly towards or
  *  away from us, end-on with its dish away from us, end-on with its dish towards us. */
@@ -1397,8 +1401,10 @@ export class GlobeView {
       // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
       const following = this.focus.kind === 'lander' && this.focus.key === key;
       const k = following ? Math.max(2, Math.min(8, Math.round(2 * Math.sqrt((1.5 * EARTH_KM) / this.dist)))) : 2;
-      this.drawRocket(g, dpr, at, W(fl.next(0.02)), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key);
-      if (!picked) this.nameBeside(g, dpr, key, x, y, LANDER_CELL * 0.42 * k * dpr, label, tint, undefined, { dist: lp.dist });
+      // (home: what is left of the stack, the command and service module, not the whole rocket)
+      const sheet = m.home ? this.homewardSheet : this.rocketSheet;
+      this.drawRocket(g, dpr, at, W(fl.next(0.02)), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
+      if (!picked) this.nameBeside(g, dpr, key, x, y, sheet.cell * 0.42 * k * dpr, label, tint, undefined, { dist: lp.dist });
       this.landerHits.push({ x: lp.x, y: lp.y, r: 6 * k, key, m, at });
     }
     g.restore();
@@ -1566,8 +1572,9 @@ export class GlobeView {
     if (waiting) this.invalidate();
   }
 
-  /** The spaceport's rocket (lander-flight.png) at `at` (km from the sun), its nose towards `ahead`, shorter as it
-   *  flies towards or away from us, its engine lit or not, at `k` times its pixels. False when it is out of sight. */
+  /** The spaceport's rocket (lander-flight.png; or another craft's `sheet`, laid out alike) at `at` (km from the sun),
+   *  its nose towards `ahead`, shorter as it flies towards or away from us, its engine lit or not, at `k` times its
+   *  pixels. False when it is out of sight. */
   private drawRocket(
     g: CanvasRenderingContext2D,
     dpr: number,
@@ -1577,6 +1584,7 @@ export class GlobeView {
     k: number,
     tint: string,
     key?: string,
+    sheet: FlightSheet = this.rocketSheet,
   ): boolean {
     const lp = this.place(at);
     if (!lp) return false;
@@ -1591,13 +1599,14 @@ export class GlobeView {
     const x = lp.x * dpr,
       y = lp.y * dpr;
     // (what it covers, for the names: the nose and the tail, its flame too, on the line it points along)
-    const f = [1, 0.74, 0.5][row % LANDER_LENGTHS] * k * dpr,
+    const f = sheet.lengths[row % LANDER_LENGTHS] * k * dpr,
       cx = Math.cos(angle),
-      cy = -Math.sin(angle);
-    this.solid(x + cx * 13 * f, y + cy * 13 * f, x - cx * (burning ? 19 : 14) * f, y - cy * (burning ? 19 : 14) * f, 3 * k * dpr, key);
-    const img = this.landerImg;
+      cy = -Math.sin(angle),
+      tail = burning ? sheet.flame : sheet.tail;
+    this.solid(x + cx * sheet.nose * f, y + cy * sheet.nose * f, x - cx * tail * f, y - cy * tail * f, sheet.half * k * dpr, key);
+    const img = sheet.img;
     if (img.complete && img.naturalWidth) {
-      const cell = LANDER_CELL,
+      const cell = sheet.cell,
         s = cell * k * dpr;
       g.imageSmoothingEnabled = false;
       g.drawImage(img, col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
@@ -1981,7 +1990,26 @@ export class GlobeView {
     this.invalidate();
   }
   /** the rocket on its way, every heading (lander-flight.png, art/prototype/moon/rocket/rocket_sheet.py) */
-  private readonly landerImg = Object.assign(new Image(), { src: versioned('/assets/lander-flight.png') });
+  private readonly rocketSheet: FlightSheet = {
+    img: Object.assign(new Image(), { src: versioned('/assets/lander-flight.png') }),
+    cell: LANDER_CELL,
+    lengths: [1, 0.74, 0.5],
+    nose: 13,
+    tail: 14,
+    flame: 19,
+    half: 3,
+  };
+  /** the crew on their way home from the Moon, the command and service module, every heading (homeward.png,
+   *  art/prototype/space/homeward_sheet.py: capsule.ts HOMEWARD) */
+  private readonly homewardSheet: FlightSheet = {
+    img: Object.assign(new Image(), { src: versioned('/assets/homeward.png') }),
+    cell: 37,
+    lengths: [1, 0.9, 0.8],
+    nose: 10,
+    tail: 10,
+    flame: 17,
+    half: 4.5,
+  };
   /** the weather and communications satellites, every heading and side (satellite.png, art/prototype/space/satellite_sheet.py) */
   private readonly satelliteImg = Object.assign(new Image(), { src: versioned('/assets/satellite.png') });
 

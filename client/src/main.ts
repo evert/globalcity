@@ -5,7 +5,7 @@
 // space is going there (GlobeHost.arrived): the space view stays as it is, round what is now this world, and the
 // address follows (?world=..., pushed: Back goes back).
 import type { BodyId, ChunkFrame, ServerMsg, WorldId } from '@globalcity/shared';
-import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, BODY, CHUNK, FLIGHT_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, BODY, CHUNK, FLIGHT_MS, HOME_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
 import type { MissionInfo } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
@@ -33,7 +33,8 @@ import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
 
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
- *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it). */
+ *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
+ *  their way home (in the burn out of the Moon's orbit, coasting, nearing the Earth). */
 const DEMO_LANDERS: MissionInfo[] =
   import.meta.env.DEV && new URLSearchParams(location.search).has('demoLanders')
     ? [
@@ -42,18 +43,21 @@ const DEMO_LANDERS: MissionInfo[] =
         ['Midway Falls', 24],
         ['Lunaville', 66],
         ['Tranquil Bay', 88],
-      ].map(([name, h], i) => {
+        ['Homer Falls', 4.17, true],
+        ['Return City', 30, true],
+        ['Splash Harbour', 72, true],
+      ].map(([name, h, home], i) => {
         const launchAt = Date.now() - (h as number) * 3_600_000;
         return {
           cityName: name as string,
           mayor: 'Demo',
           ownerId: `demo-${i}`,
           n: 1,
-          crew: 0,
+          crew: home ? 3 : 0,
           bare: false,
-          home: false,
+          home: !!home,
           launchAt,
-          landAt: launchAt + FLIGHT_MS,
+          landAt: launchAt + (home ? HOME_MS : FLIGHT_MS),
           cx: 10,
           cy: 10,
         };
