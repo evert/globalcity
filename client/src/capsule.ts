@@ -73,6 +73,31 @@ export const SPACECRAFT: Pixels = {
   palette: { k: OUT, d: DARK, g: GREY, w: WHITE },
 };
 
+/** The crew coming home from the Moon: what is left of the stack, the command and service module (as Apollo's), nose
+ *  ahead (to the right): its engine bell, the service module's cylinder, the bright cone of the capsule. Lit from above.
+ *  The globe draws it from homeward.png, turned to every heading: that sheet is made from these rows (and
+ *  HOMEWARD_FLAME's) by art/prototype/space/homeward_sheet.py, so run it again after changing them. */
+export const HOMEWARD: Pixels = {
+  rows: [
+    '.....kkkkkkkkk.....',
+    '.....kwwwwwwdwkk...',
+    'kkkkkkwwwwwwdwwwk..',
+    'kggggdggggggdwwwwk.',
+    'kdddddggggggdwwwwwk',
+    'kdddddggggggdggggk.',
+    'kkkkkkggggggdgggk..',
+    '.....kddddddddkk...',
+    '.....kkkkkkkkk.....',
+  ],
+  palette: { k: OUT, w: WHITE, g: GREY, d: DARK },
+};
+
+/** HOMEWARD's engine firing (the burn out of the Moon's orbit, home): the flame behind its bell, rows as HOMEWARD's. */
+export const HOMEWARD_FLAME: Pixels = {
+  rows: ['.......', '.......', '.......', '..rooyy', 'rrooyyf', '..rooyy', '.......', '.......', '.......'],
+  palette: { f: '#fff5b0', y: '#ffd84a', o: ORANGE, r: RED },
+};
+
 /**
  * `pic` drawn with its middle at (x, y) (device px), each of its pixels `px` device px square, turned by `angle`
  * (radians, anticlockwise on the screen) in whole pixels: each screen pixel takes the picture's pixel under it.
