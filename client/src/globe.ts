@@ -353,6 +353,8 @@ export class GlobeView {
   presence: PresenceTracker | null = null;
   /** called whenever what we look at or point to on the globe may have changed (main.ts reports it) */
   onView: (() => void) | null = null;
+  /** Into a lander's cockpit, or out of it (however that comes). */
+  onCockpit: ((on: boolean) => void) | null = null;
   /** The focus changed: the body it's on, or null while it follows a craft (the corner's switches follow it). */
   onFocus: ((body: BodyId | null) => void) | null = null;
   private viewAt = 0;
@@ -384,7 +386,16 @@ export class GlobeView {
   /** following a lander from inside it: the panel over the view, where it looks, and how far the view is turned from
    *  there (radians: round, and up or down) */
   private readonly cockpit: Cockpit;
-  private inCockpit = false;
+  private inside = false;
+  private get inCockpit(): boolean {
+    return this.inside;
+  }
+  private set inCockpit(on: boolean) {
+    if (on === this.inside) return;
+    this.inside = on;
+    if (!on) this.cockpit.hide();
+    this.onCockpit?.(on);
+  }
   private look: CockpitLook = 'ahead';
   private lookYaw = 0;
   private lookPitch = 0;
@@ -517,7 +528,6 @@ export class GlobeView {
   flyTo(id: BodyId): void {
     if (!this.shown) return;
     this.inCockpit = false;
-    this.cockpit.hide();
     if (!this.fly) this.draw(); // (just opened: from where it is, for the flight to have a start)
     this.setFocus({ kind: 'body', id }, true);
   }
@@ -549,11 +559,7 @@ export class GlobeView {
    *  up; followed already, into it (a lander: the cockpit). Space closed to us: setFocus says why. */
   follow(key: string): void {
     if (!this.shown) return;
-    if (this.inCockpit) {
-      if (this.focus.kind === 'flight' && this.focus.key === key) return;
-      this.inCockpit = false;
-      this.cockpit.hide();
-    }
+    if (this.inCockpit && this.focus.kind === 'flight' && this.focus.key === key) return;
     if (this.focus.kind === 'flight' && this.focus.key === key && !this.fly) return this.enterCockpit();
     this.setFocus({ kind: 'flight', key });
     this.select({ kind: 'flight', key });
@@ -640,7 +646,6 @@ export class GlobeView {
     this.picked = null;
     this.card.style.display = 'none';
     this.inCockpit = false;
-    this.cockpit.hide();
     this.ground = this.held = null;
     if (this.focus.kind === 'flight') this.host.followed?.(null);
   }
@@ -806,7 +811,6 @@ export class GlobeView {
       const near = (['earth', 'moon'] as const).map((id) => this.sys.get(id)!).sort((a, b) => len(sub(a.pos, c.target)) - len(sub(b.pos, c.target)))[0];
       this.held = { key: f.key, body: near.def.id, cam: { ...c, target: sub(c.target, near.pos) } };
       this.inCockpit = false;
-      this.cockpit.hide();
       this.fly = null;
     }
     const { body, cam } = this.held!;
@@ -821,6 +825,7 @@ export class GlobeView {
     // (beyond this world, and its rockets on their way out: with an observatory)
     if (!open && !(f.kind === 'body' && f.id === this.home) && this.host.spaceLocked?.(true)) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
+    this.inCockpit = false;
     this.distTo = null;
     this.ground = this.held = null;
     this.focus = f;
@@ -1517,7 +1522,6 @@ export class GlobeView {
     if (!this.inCockpit) return;
     if (this.camNow) this.fly = { from: { ...this.camNow }, at: performance.now() };
     this.inCockpit = false;
-    this.cockpit.hide();
     this.invalidate();
   }
   /** A button on the panel pressed. */
@@ -1534,7 +1538,10 @@ export class GlobeView {
   private drawCockpit(w: number, h: number): void {
     const key = this.focus.kind === 'flight' ? this.focus.key : null;
     const l = key && this.craftInside(key);
-    if (!l) return this.cockpit.hide();
+    if (!l) {
+      this.inCockpit = false;
+      return;
+    }
     const { feed } = l;
     if (!this.cockpit.isShown) this.cockpit.show();
     this.cockpit.draw(
@@ -2875,7 +2882,6 @@ export class GlobeView {
       if (this.inCockpit) {
         if (!craft || (this.focus.kind === 'flight' && this.focus.key === craft)) return; // (else only the panel's buttons)
         this.inCockpit = false;
-        this.cockpit.hide();
       }
       if (craft && this.focus.kind === 'flight' && this.focus.key === craft && !this.fly) return this.enterCockpit();
       if (craft) return this.follow(craft);

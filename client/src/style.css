@@ -1220,9 +1220,16 @@ a {
   font-size: 11px;
   line-height: 1.2;
 }
+/* a lander's cockpit (UI.setCockpit): its panel is at the bottom (--cockpit-panel high: cockpit.ts), toasts above it */
+.in-cockpit #dock {
+  display: none;
+}
+#ui.in-cockpit #toasts {
+  bottom: calc(var(--cockpit-panel, 0px) + 8px);
+}
 /* toasts stand above the dock */
 @media (min-width: 761px) {
-  #ui:has(#dock:not(.hidden)) #toasts {
+  #ui:not(.in-cockpit):has(#dock:not(.hidden)) #toasts {
     bottom: 84px;
   }
 }

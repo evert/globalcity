@@ -2286,6 +2286,10 @@ export class UI {
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
+  /** In a lander's cockpit, its own controls are at the bottom: no dock there (style.css). */
+  setCockpit(on: boolean): void {
+    this.root.classList.toggle('in-cockpit', on);
+  }
   private refreshWeatherBtn(): void {
     const on = this.renderer.weather.enabled;
     this.weatherBtn.classList.toggle('active', on);
