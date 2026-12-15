@@ -96,7 +96,7 @@ describe('missions', () => {
   it('puts a weather satellite to work, which everyone sees, and which warns of storms', async () => {
     const n = a.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'weather' });
-    await a.toastAfter(n, /weather satellite is in place/, 15_000);
+    await a.toastAfter(n, /weather satellite is in orbit/, 15_000);
     await waitFor(() => lastBases(a)?.flights.some((f) => f.kind === 'weather' && f.ownerId === a.id), 'in the flights');
     expect((await mine(a)).space!.cant.weather).toMatch(/already has a weather satellite/);
     const t = a.toasts.length;

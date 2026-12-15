@@ -257,8 +257,8 @@ export class Launches {
       this.all(f, `📻 ${this.cityOf(id)}'s probe is in orbit`);
     } else if (m.satellite) {
       const sci = this.succeeded(id, f.kind);
-      this.own(f, `${m.name} in orbit`, `${m.emoji} Your ${missionLower(f.kind)} is in place. ${m.does}.${sci}`);
-      this.all(f, `${m.emoji} ${this.cityOf(id)}'s ${missionLower(f.kind)} is in place`);
+      this.own(f, `${m.name} in orbit`, `${m.emoji} Your ${missionLower(f.kind)} is in orbit. ${m.does}.${sci}`);
+      this.all(f, `${m.emoji} ${this.cityOf(id)}'s ${missionLower(f.kind)} is in orbit`);
     } else if (f.kind === 'crewed') {
       this.own(f, 'Crew in orbit', `👩‍🚀 Your astronauts are in orbit!`, 'success', false);
       this.all(f, `👩‍🚀 ${this.cityOf(id)}'s astronauts are in orbit`);

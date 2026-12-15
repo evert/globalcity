@@ -123,8 +123,8 @@ describe('the missions’ pushes', () => {
     fly('mars', T0 + 2 * DAY);
     expect(all.map((s) => s.replace(/ \+[\d,]+ science.*$/, ''))).toEqual([
       'Probe in orbit | Your probe is in orbit and beeping! Crewed flight and the satellites are unlocked at your spaceport.',
-      expect.stringMatching(/^Weather satellite in orbit \| Your weather satellite is in place\. Clouds on your globe/),
-      expect.stringMatching(/^Communications satellite in orbit \| Your communications satellite is in place\. /),
+      expect.stringMatching(/^Weather satellite in orbit \| Your weather satellite is in orbit\. Clouds on your globe/),
+      expect.stringMatching(/^Communications satellite in orbit \| Your communications satellite is in orbit\. /),
       'Crew in orbit | Your astronauts are in orbit!',
       'Splashdown! | Your astronauts are home. You can now launch landers to build a Moon base from your spaceport.',
       'Your probe is at Mars | Your probe reached Mars and is at work in orbit, sending back pictures.',
