@@ -12,7 +12,7 @@
 // drawn in the space view, is flightplan.ts's.
 import type { MissionKind } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
-import type { IceFind, RoverInfo } from './rover.ts';
+import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 3_000_000;
@@ -194,7 +194,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 1,
     workers: 1,
     nightOn: false,
-    blurb: 'Its rover drives out over the plot looking for ice. Needs a driver',
+    blurb: 'Its rover surveys the plot, first of all for ice. Needs a driver',
   }),
   pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
   solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),
@@ -576,6 +576,8 @@ export interface MoonBaseInfo {
   ice?: IceFind;
   /** its rover, while a rover garage stands there */
   rover?: RoverInfo;
+  /** what its rover found after the ice (rover.ts): samples, rich patches (marked on the map), its last finds */
+  survey?: SurveyInfo;
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
@@ -607,6 +609,8 @@ export interface MoonModuleInfo {
   mode?: FuelCellMode;
   /** a storage tank's contents (always given for one) */
   holds?: TankHolds;
+  /** a mine on a rich patch of what it digs (rover.ts Deposit): it digs RICH_BONUS more */
+  rich?: boolean;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {

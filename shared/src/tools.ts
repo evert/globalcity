@@ -568,6 +568,7 @@ function moduleBuildings(): Record<string, CustomDef> {
     icemine: 1,
     he3mine: 2,
     garage: 1,
+    fuelcell: 1,
     pad: 1,
   };
   const out: Record<string, CustomDef> = {};

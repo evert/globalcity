@@ -44,6 +44,9 @@ export const HE3_KG_DAY = 0.5;
 /** ... and what each mine's tanks hold, kg: the base's helium 3 waits there for a lander home (moonbases.ts). A full
  *  shift of 9 fills them in about 33 days, a lunar month, as 3 did 50 kg when the mine took no more. */
 export const HE3_MINE_STORE_KG = 150;
+/** A mine on a rich patch its base's rover found (rover.ts Deposit: an ice mine on an ice-rich one, a helium 3 mine on
+ *  a helium 3-rich one) digs this much more. */
+export const RICH_BONUS = 0.5;
 
 // ---- the fuel cell plant ----
 // Splitting a kilogram of water takes about 5.5 kWh and gives 1/9 kg of hydrogen and 8/9 kg of oxygen; a fuel cell
@@ -93,6 +96,8 @@ export interface LifeModule {
   mode?: FuelCellMode;
   /** a storage tank's contents; absent: water */
   holds?: TankHolds;
+  /** a mine standing on or beside a rich patch of what it digs (rover.ts): RICH_BONUS more */
+  rich?: boolean;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -351,14 +356,16 @@ function step(
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
   const count = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] : 0), 0);
+  // (a mine on a rich patch digs more)
+  const dug = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] * (base.modules[i].rich ? 1 + RICH_BONUS : 1) : 0), 0);
   const n = { ...s };
   // made
   // (what a full store can't take is lost: water left in the mine, hydrogen vented; a store already over its cap,
   // say from cargo, keeps what it has)
   const add = (k: LifeStock, kg: number) => (n[k] = Math.max(n[k], Math.min(cap[k], n[k] + kg)));
-  add('water', (count('icemine') * ICE_KG_DAY * STEP_H) / 24);
+  add('water', (dug('icemine') * ICE_KG_DAY * STEP_H) / 24);
   add('food', (count('hydroponics') * HYDRO_FEEDS * CREW_FOOD_KG_DAY * STEP_H) / 24);
-  add('he3', (count('he3mine') * HE3_KG_DAY * STEP_H) / 24);
+  add('he3', (dug('he3mine') * HE3_KG_DAY * STEP_H) / 24);
   const split = (f.splitKw * STEP_H) / SPLIT_KWH_PER_KG; // kg of water
   n.water -= split;
   add('hydrogen', split / 9);

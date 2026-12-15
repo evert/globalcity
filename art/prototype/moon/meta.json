@@ -89,5 +89,12 @@
     "h": 2,
     "game": "/assets/buildings/moon_tank.png",
     "idea": "A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point."
+  },
+  "moon_fuelcell": {
+    "name": "Fuel cell plant",
+    "w": 3,
+    "h": 2,
+    "game": "/assets/buildings/moon_fuelcell.png",
+    "idea": "A white cabinet with two ribbed fuel cell stacks, a radiator panel, the electrolyser with its status light, piped to a big hydrogen sphere and a small oxygen one."
   }
 }

@@ -26,7 +26,9 @@ import {
   moduleNow,
   moduleStatus,
   rateMark,
+  roverStatus,
   stockFill,
+  surveyLine,
   TANK_NAMES,
   tankStatus,
   tankSwitchLine,
@@ -345,5 +347,26 @@ describe('a storage tank’s dialog', () => {
       vents: 0,
     });
     expect(tankSwitchLine('water', life({}, ms)).text).toBe('The base has no water: switching vents nothing');
+  });
+});
+
+describe('the rover', () => {
+  const garage = mod({ id: 'garage', x: 5, y: 6, workers: 1 });
+  const rover = { x: 5, y: 6, seed: 1, driven: 3_600_000, at: 0, out: true };
+  it('says what it does, and what it found after the ice', () => {
+    expect(roverStatus({ rover }, { modules: [garage], sunUp: true }, 0).text).toMatch(/out looking for ice: 1,200 tiles in 1 h/);
+    const ice = { x: 1, y: 2, at: 0, driven: 600_000 };
+    expect(roverStatus({ rover, ice }, { modules: [garage], sunUp: true }, 0)).toMatchObject({ text: 'The rover is out surveying the plot', level: 'ok' });
+    const parked = roverStatus({ rover: { ...rover, out: false }, ice }, { modules: [{ ...garage, state: 'unstaffed', workers: 0 }], sunUp: true }, 0);
+    expect(parked).toMatchObject({ text: 'The rover is parked: the garage needs a driver', level: 'ok' });
+    expect(surveyLine(undefined)).toBe('');
+    expect(surveyLine({ samples: 0, science: 0, deposits: [], log: [] })).toBe('');
+    expect(surveyLine({ samples: 12, science: 5400, deposits: [{ kind: 'ice', x: 1, y: 1, at: 0 }], log: [] })).toBe(
+      '12 samples (+5,400 science) · 1 rich patch',
+    );
+  });
+  it('a mine on a rich patch makes half as much again', () => {
+    expect(workLine('icemine', 4, [], true).text).toBe('4 workers → 600 kg of water a day');
+    expect(workLine('icemine', 2, []).text).toBe('2 workers → 200 kg of water a day');
   });
 });

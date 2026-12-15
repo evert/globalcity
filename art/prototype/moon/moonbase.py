@@ -11,6 +11,7 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_tank         2x2  storage tank: a white pressure vessel lying on two saddles, a relief valve and a hose reel
   moon_dish         3x3  radio dish
   moon_garage       3x2  rover garage: a hangar vault, its rover's charging post (rover.py draws the rover)
+  moon_fuelcell     3x2  fuel cell plant: a cabinet with ribbed stacks, a radiator, an electrolyser, hydrogen and oxygen spheres
   moon_pad          4x4  landing pad: a sintered disc, markings, a blast berm, edge lights
   moon_solar        2x2  solar array: rows of tilted panels, as on the Earth's solar farm
   moon_track        a strip of 16 tiles 16x16, one per set of N/E/S/W neighbours (bit 1 N, 2 E, 4 S, 8 W)
@@ -446,6 +447,62 @@ def garage():
     return im, [{lamp: WARM_, (13, 16): (120, 255, 120, 255)}]
 
 
+def fuelcell():
+    """A fuel cell plant: a low white cabinet with two ribbed fuel cell stacks on it, a radiator panel on legs to the
+    east, the electrolyser with its status light, and pipes to two spheres: hydrogen (big) and oxygen. 3x2."""
+    im = canvas(3, 2)
+
+    def ball(gx, gy, r, L):
+        """A sphere on two legs over the ground point (gx, gy), raised L px, its shadow to the east."""
+        cx, cy = gx + L + r, gy - L - r
+        m = Image.new('L', im.size, 0)
+        ImageDraw.Draw(m).ellipse([cx - r + 2, cy - r + L + 3, cx + r + 2, cy + r + L + 1], fill=255)
+        _civ.shade_mask(im, m)
+        for dx in (-(r // 2), r // 2):
+            top = cy + int(math.sqrt(r * r - dx * dx))
+            line(im, [(cx + dx, top), (cx + dx - L - 1, top + L + 1)], DARK)
+        sphere(im, cx, cy, r)
+    # the radiator: an upright white panel facing south, raised on two legs, its tubes running up
+    RX, RY, RW, RH, RL = 32, 13, 8, 7, 2
+    _civ.shade_poly(im, [(RX + 1, RY + 1), (RX + RW + 1, RY + 1), (RX + RW + RH - 1, RY - 3), (RX + RH - 1, RY - 3)])
+    for u in (1, RW - 2): line(im, [(RX + u, RY), (RX + u + RL - 1, RY - RL + 1)], DARK)
+    for v in range(RH):
+        for u in range(RW):
+            edge = v in (0, RH - 1) or u in (0, RW - 1)
+            px(im, RX + RL + u + v, RY - RL - v, MID if edge else LIGHT if u % 3 == 0 else WHITE)
+    # the housing: a low white cabinet, a door and two windows; on it two long stacks, ribbed with their plates
+    X, Y, W, D, H = 13, 6, 17, 9, 4
+    block(im, X, Y, W, D, H, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(2, 2))
+    wins = [south_px(X, Y, W, D, H, 1, u, 1) for u in (8, 11)]
+    for p in wins: px(im, *p, BLACK)
+    door = south_px(X, Y, W, D, H, 1, 4, 1)
+    rect(im, door[0] - 1, door[1], door[0], door[1] + 2, DARK)
+    lamp = (door[0], door[1] - 1)
+    SW, SD, SH = 11, 2, 2
+    for sy in (Y, Y + 4):
+        sx = X + 4
+        block(im, sx, sy, SW, SD, SH, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(1, 1), edge=False, base_line=DARK)
+        for u in range(1, SW - 1, 2):
+            line(im, [(sx + u, sy), (sx + u, sy + SD - 1)], MID)
+            for v in range(SH): px(im, *south_px(sx, sy, SW, SD, SH, 1, u, v), DARK)
+        line(im, [(sx + SW - 1, sy), (sx + SW - 1, sy + SD - 1)], DARK)
+    line(im, [(X + W, Y + 5), (RX + RL + 1, Y + 5)], LIGHT)       # coolant out to the radiator
+    # pipes to the spheres, a blue collar on the oxygen's, a red one on the hydrogen's
+    line(im, [(19, 20), (19, 25), (22, 25)], LIGHT); px(im, 21, 25, BLUE)
+    line(im, [(26, 20), (32, 20)], LIGHT); px(im, 31, 20, RED)
+    ball(21, 30, 3, 2)                                  # oxygen
+    ball(30, 30, 6, 2)                                  # hydrogen
+    # the electrolyser, its status light, its pipe up to the housing
+    EX, EY = 7, 21
+    block(im, EX, EY, 6, 4, 3, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(1, 1))
+    status = south_px(EX, EY, 6, 4, 3, 1, 4, 1); px(im, *status, GRASS)
+    line(im, [(13, 19), (13, 22)], LIGHT)
+    person(im, 2, 28)
+    lit = {p: WIN for p in wins}
+    lit.update({lamp: WARM_, status: (120, 255, 120, 255)})
+    return im, [lit]
+
+
 def pad():
     im = canvas(4, 4)
     CX, CY, R = 30, 33, 24
@@ -603,6 +660,7 @@ SPECS = [
     ('tank', 2, 2, 'Storage tank', 'A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point.', tank),
     ('dish', 3, 3, 'Radio dish', 'A big white dish on its mount with a receiver hut.', dish),
     ('garage', 3, 2, 'Rover garage', 'A hangar vault with its door in the west end, a charging post for its rover (drawn by the map).', garage),
+    ('fuelcell', 3, 2, 'Fuel cell plant', 'A white cabinet with two ribbed fuel cell stacks, a radiator panel, the electrolyser with its status light, piped to a big hydrogen sphere and a small oxygen one.', fuelcell),
     ('pad', 4, 4, 'Landing pad', 'A sintered disc with a ring and cross, edge lights and a blast berm round the north-east.', pad),
     ('solar', 2, 2, 'Solar array', 'Four rows of tilted panels, like the solar farm on Earth.', solar),
 ]
@@ -615,7 +673,7 @@ if __name__ == '__main__':
     track = track_tiles()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
-    order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'pad', 'solar', 'tank']
+    order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'fuelcell', 'pad', 'solar', 'tank']
     pos, x, y, rowh = {}, 8, 8, 0
     for s in order:
         img = made[s][0]

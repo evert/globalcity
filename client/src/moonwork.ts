@@ -21,10 +21,13 @@ import {
   moduleMinWorkers,
   tankVent,
   WATER_RESERVE_DAYS,
+  RICH_BONUS,
   roverDriven,
   roverTiles,
   type FuelCellMode,
   type MoonBaseInfo,
+  type SurveyFind,
+  type SurveyInfo,
   type TankHolds,
   type LifeStock,
   type ModuleId,
@@ -73,13 +76,15 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
   }
 }
 
-/** What `w` workers make in a module of `id`, all together and each (each: '' for a module one worker runs). */
-export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[]): { total: string; each: string } {
+/** What `w` workers make in a module of `id`, all together and each (each: '' for a module one worker runs); `rich`:
+ *  a mine on a rich patch (rover.ts), RICH_BONUS more. */
+export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { total: string; each: string } {
+  const k = rich ? 1 + RICH_BONUS : 1;
   switch (id) {
     case 'icemine':
-      return { total: `${n(ICE_KG_DAY * w)} kg of water a day`, each: `${n(ICE_KG_DAY)} kg a day each` };
+      return { total: `${n(Math.round(ICE_KG_DAY * k * w))} kg of water a day`, each: `${n(Math.round(ICE_KG_DAY * k))} kg a day each` };
     case 'he3mine':
-      return { total: `${fmtHe3(HE3_KG_DAY * w)} of helium 3 a day`, each: `${fmtHe3(HE3_KG_DAY)} a day each` };
+      return { total: `${fmtHe3(HE3_KG_DAY * k * w)} of helium 3 a day`, each: `${fmtHe3(HE3_KG_DAY * k)} a day each` };
     case 'hydroponics':
       return { total: `food for ${people(HYDRO_FEEDS * w, 'crew member')}`, each: `each feeds ${HYDRO_FEEDS}` };
     case 'lab':
@@ -96,10 +101,10 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
 }
 
 /** The line under the workers: "4 workers → 400 kg of water a day" (or, with too few to run it, what the fewest it
- *  runs with would make). */
-export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[]): { text: string; sub: string } {
+ *  runs with would make). `rich`: on a rich patch its base's rover found. */
+export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { text: string; sub: string } {
   const min = Math.max(1, moduleMinWorkers(id));
-  const out = workOutput(id, Math.max(min, w), modules);
+  const out = workOutput(id, Math.max(min, w), modules, rich);
   if (w === 0) return { text: 'Nobody works here, so it makes nothing', sub: out.total ? `${people(min)} → ${out.total}` : '' };
   if (w < min) return { text: `Needs ${min} workers to run: with ${w} it makes nothing`, sub: `${people(min)} → ${out.total}` };
   return { text: `${people(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
@@ -338,8 +343,17 @@ const hm = (ms: number): string => {
   return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 };
 
-/** The base's search for ice (rover.ts), in a line: found, the rover out, or why it's parked, and its colour. `short`
- *  for the corner box. */
+/** Where the base's ice search stands once it found ice (rover.ts IceFind): after how long a drive. */
+export function iceStatus(b: Pick<MoonBaseInfo, 'ice'>): { icon: string; text: string } {
+  const d = b.ice?.driven;
+  return {
+    icon: '🧊',
+    text: d ? `Ice found after ${hm(d)} of driving (${n(Math.round(roverTiles(d)))} tiles): the ice mine is unlocked` : 'Ice found: the ice mine is unlocked',
+  };
+}
+
+/** The base's rover (rover.ts), in a line: out looking for ice or surveying the plot, or why it's parked (or, with
+ *  no garage, the ice found or the need of one), and its colour. `short` for the corner box. */
 export function roverStatus(
   b: Pick<MoonBaseInfo, 'ice' | 'rover'>,
   life: Pick<MoonLife, 'modules' | 'sunUp'>,
@@ -348,14 +362,8 @@ export function roverStatus(
   const r = b.rover;
   const driven = r ? roverDriven(r, now) : 0;
   const tiles = n(Math.round(roverTiles(driven)));
-  if (b.ice)
-    return {
-      icon: '🧊',
-      text: r && driven > 0 ? `Ice found after ${hm(driven)} of driving (${tiles} tiles): the ice mine is unlocked` : 'Ice found: the ice mine is unlocked',
-      short: 'Ice found',
-      level: 'ok',
-    };
   const g = r && life.modules.find((m) => m.id === 'garage' && m.x === r.x && m.y === r.y);
+  if (b.ice && (!r || !g)) return { ...iceStatus(b), short: 'Ice found', level: 'ok' };
   if (!r || !g)
     return {
       icon: '🧊',
@@ -363,14 +371,12 @@ export function roverStatus(
       short: 'Find ice: place a rover garage',
       level: 'warn',
     };
-  const so = driven > 0 ? ` (${tiles} tiles so far)` : '';
+  const looking = !b.ice;
+  const so = looking && driven > 0 ? ` (${tiles} tiles so far)` : '';
   if (r.out)
-    return {
-      icon: '🚙',
-      text: `The rover is out looking for ice: ${tiles} tiles in ${hm(driven)}`,
-      short: `Rover looking for ice · ${tiles} tiles`,
-      level: 'ok',
-    };
+    return looking
+      ? { icon: '🚙', text: `The rover is out looking for ice: ${tiles} tiles in ${hm(driven)}`, short: `Rover looking for ice · ${tiles} tiles`, level: 'ok' }
+      : { icon: '🚙', text: 'The rover is out surveying the plot', short: 'Rover surveying', level: 'ok' };
   const why =
     g.state === 'unstaffed' || !g.workers
       ? 'the garage needs a driver'
@@ -383,8 +389,21 @@ export function roverStatus(
               ? 'it waits for the lunar day'
               : 'the garage is switched off'
             : 'setting out';
-  return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: why === 'setting out' ? 'ok' : 'warn' };
+  // (once ice is found a parked rover is the mayor's choice, not a worry)
+  return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: looking && why !== 'setting out' ? 'warn' : 'ok' };
 }
+
+/** What the rover found after the ice (rover.ts SurveyInfo), in a line: "12 samples (+5,400 science) · 2 rich
+ *  patches"; '' before its first find. */
+export function surveyLine(s: SurveyInfo | undefined): string {
+  if (!s || (!s.samples && !s.deposits.length)) return '';
+  const parts: string[] = [];
+  if (s.samples) parts.push(`${n(s.samples)} sample${s.samples === 1 ? '' : 's'} (+${n(Math.round(s.science))} science)`);
+  if (s.deposits.length) parts.push(`${s.deposits.length} rich patch${s.deposits.length === 1 ? '' : 'es'}`);
+  return parts.join(' · ');
+}
+/** A find's icon (SurveyFind.kind). */
+export const findIcon = (k: SurveyFind['kind']): string => (k === 'ice' ? '🧊' : k === 'he3' ? '⚛' : '🪨');
 
 // ---- a storage tank ----
 /** What a tank can hold, as its dialog's buttons name it. */
