@@ -84,7 +84,7 @@ describe('missions', () => {
     await until(async () => (await mine(a)).space!.cant.comms === null, 'researched');
     m = await mine(a);
     for (const k of ['weather', 'comms', 'crewed'] as const) expect(m.space!.cant[k], k).toBeNull();
-    expect(m.space!.research).toEqual({ mars: 'Space probes' });
+    expect(m.space!.research ?? {}).toEqual({});
   });
 
   it('refuses a lander without crewed orbit', async () => {
@@ -105,11 +105,9 @@ describe('missions', () => {
     expect(a.toastText(t)).toMatch(/weather satellite gave warning, so it does half the damage/);
   });
 
-  it('sends a probe to Mars with the Space probes research, once its city has found Mars', async () => {
+  it('sends a probe to Mars once its city has found Mars (no research of its own since Dec 15)', async () => {
     const b = await TestClient.connect('Stargazer');
-    expect((await mine(a)).space!.cant.mars).toBe('Needs Space probes research');
-    a.sendRaw({ t: 'devScience', amount: techById('spaceprobes')!.cost - techById('commsat')!.cost });
-    await until(async () => (await mine(a)).space!.cant.mars === FIND_MARS_FIRST, 'researched; Mars still to find');
+    await until(async () => (await mine(a)).space!.cant.mars === FIND_MARS_FIRST, 'Mars still to find');
     expect(missionLock('mars', (await mine(a)).space!)).toEqual({ text: '🔒 Find Mars', why: FIND_MARS_FIRST });
     const d = a.toasts.length,
       db = b.toasts.length;

@@ -90,17 +90,6 @@ export const TECHS: readonly TechDef[] = (() => {
       hiddenUntil: 'spaceflight',
     },
     {
-      id: 'spaceprobes',
-      name: 'Space probes',
-      year: 1965,
-      first: 'Mariner 4 flies past Mars and sends back the first close pictures of another planet',
-      tools: [],
-      icon: 'spaceport',
-      unlocks: 'A probe to Mars, launched from a spaceport',
-      news: 'Spaceports can now send a probe to Mars.',
-      hiddenUntil: 'spaceflight',
-    },
-    {
       id: 'he3',
       name: 'Helium 3 mining',
       year: null,

@@ -134,7 +134,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: 'Mars orbit',
     does: 'A probe flies to Mars, the planet your observatory found, and stays there in orbit, sending back pictures',
     needs: 'probe',
-    tech: 'spaceprobes',
+    tech: null, // (the Space probes research is gone, Dec 15: Mars found and the probe flown are enough)
     science: 400_000,
     price: 2_500_000,
     legs: ['climb'],

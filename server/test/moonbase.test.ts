@@ -51,10 +51,10 @@ describe('a Moon base', () => {
     a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed'] });
     // no research of its own (the Moon base research went Dec 15): the crewed orbit is enough
     await until(async () => (await mine(a)).cantLaunch === null, 'ready to launch');
-    expect((await mine(a)).space?.research).toEqual({ weather: 'Weather satellites', comms: 'Communications satellites', mars: 'Space probes' });
+    expect((await mine(a)).space?.research).toEqual({ weather: 'Weather satellites', comms: 'Communications satellites' });
     a.sendRaw({ t: 'devScience', amount: techById('commsat')!.cost - techById(MOON_TECH)!.cost });
     await until(async () => !(await mine(a)).space?.research?.comms, 'the satellites researched');
-    expect((await mine(a)).space?.research).toEqual({ mars: 'Space probes' });
+    expect((await mine(a)).space?.research ?? {}).toEqual({});
   });
 
   it('the Moon’s page knows the Earth mayor, who launches from it', async () => {

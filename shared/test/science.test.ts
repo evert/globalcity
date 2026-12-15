@@ -45,7 +45,7 @@ describe('research costs', () => {
 
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
     const at = TECHS.findIndex((t) => t.id === 'spaceflight');
-    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'spaceprobes', 'he3', 'fusion']);
+    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion']);
     const flight = techById('spaceflight')!;
     for (const t of TECHS.slice(at + 1)) {
       // (the fusion plant is the one building: its own icon)

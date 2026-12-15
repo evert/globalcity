@@ -48,7 +48,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Communications satellite | probe, Communications satellites research | $800,000 | 240,000 | 5 h 28 min to geostationary orbit, stays | 10% more tax income (`COMMS_INCOME_BONUS`)                                               |
 | Crewed orbit             | probe                                     |    $1.0M | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
 | Moon base lander         | crewed orbit                              |    $3.0M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
-| Mars probe               | probe, Space probes research              |    $2.5M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
+| Mars probe               | probe (Mars found)                        |    $2.5M | 400,000 | 30 days to Mars orbit, stays             | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
 
 **Rules**
 
@@ -112,7 +112,7 @@ How the amounts were first sized:
 - The amounts grow with the price, so a city sees more for the bigger missions; the lander stays at 18,000 because
   of the cap, and its first landing's extra comes once.
 
-**The Mars probe (Dec 13).** The first mission past the Moon, after the Space probes research:
+**The Mars probe (Dec 13).** The first mission past the Moon (until Dec 15 after the Space probes research too, now gone):
 
 - **Flight: 30 days** at the real pace, 3 real days at the server's 10x. A real Hohmann transfer takes about 7 months
   (Mariner 4: 228 days), 21 real days at 10x: too long to wait. A month is 9 times a lander's flight, so it
@@ -132,12 +132,10 @@ one before as always. The probe and crewed orbit need only the spaceport (Space 
 
 | Technology                |    Science | Gates                         | History                                                                                     |
 | ------------------------- | ---------: | ----------------------------- | ------------------------------------------------------------------------------------------- |
-| Weather satellites        |  1,148,916 | the weather satellite         | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
-| Communications satellites |  2,010,603 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
-| Moon base                 |  3,518,555 | the Moon base landers         | none built: no year. Project Horizon (US Army, 1959) planned one for 12; it stayed on paper |
-| Space probes              |  6,157,472 | the Mars probe                | Mariner 4 (1965): the first fly-by of Mars, and the first close pictures of another planet  |
-| Helium 3 mining           | 10,775,576 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3                |
-| Fusion power              | 18,857,257 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in    |
+| Weather satellites        |  2,627,470 | the weather satellite         | TIROS-1 (1960), Cape Canaveral: the first pictures of clouds from orbit                     |
+| Communications satellites |  4,638,073 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies          |
+| Helium 3 mining           |  8,156,628 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3                |
+| Fusion power              | 14,314,100 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in    |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.
@@ -152,8 +150,8 @@ one before as always. The probe and crewed orbit need only the spaceport (Space 
   only to mayors whose city has discovered the Moon (which unlocks the spaceport) or has a spaceport: the toast, the
   inbox, the news of a mayor who was away, and the push notification (only sign-ups linked to such a mayor). Others
   hear nothing of it. Space missions itself still shows in the Research panel as the research under way.
-- Space probes takes 17.8 more days with 20 funded universities after the Moon base, 7.1 with 50; Helium 3 mining
-  31 more (12.4 with 50), Fusion power 54.5 more (21.7 with 50): about 3.5 real months from Space missions with 20.
+- Dec 15: the Moon base and Space probes research went (landers need only the crewed orbit, the Mars probe only the
+  probe and Mars found), so Helium 3 mining and Fusion power moved up two places: the costs above are the new ones.
 - A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
   before it is done; the server refuses it with "Needs Weather satellites research" (`SpaceProgram.research` has
   the names). Landers need the Moon base research even for a city with a base already (no grandfathering).
