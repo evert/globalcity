@@ -48,6 +48,9 @@ export interface FlightRec {
   landPad?: string;
   /** no free pad when it flew: it lands on the bare ground beside the base, and may crash */
   bare?: boolean;
+  /** the share of the usual time it takes, fixed at launch (a lander tracked by its base's radio dish: lunar.ts
+   *  TRACKED_TRIP); absent: all of it */
+  trip?: number;
   // ---- what has happened to it so far, so each step's effects come once ----
   /** in orbit round where it's going (a lander: lunar orbit) */
   near?: boolean;
@@ -144,16 +147,17 @@ export class SpaceFlights {
   }
 
   /** Landers on their way out keep their launch time and take today's flight time (FLIGHT_MS: MISSION_SPEED may have
-   *  changed since they flew). */
+   *  changed since they flew), times the share it got at launch (`trip`). */
   private retime(): void {
-    const flight = Math.round(FLIGHT_MS / Math.max(1e-6, config.missionSpeed));
     let any = false;
-    for (const f of this.flights)
+    for (const f of this.flights) {
+      const flight = Math.round((FLIGHT_MS * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed));
       if (f.kind === 'lander' && !f.home && f.arriveAt - f.launchAt !== flight) {
         log(`flights: lander launched ${new Date(f.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
         f.arriveAt = f.launchAt + flight;
         any = true;
       }
+    }
     if (any) this.save();
   }
 

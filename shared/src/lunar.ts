@@ -204,11 +204,11 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     w: 3,
     h: 3,
     tonnes: 5,
-    unique: false,
+    unique: true,
     packable: true,
     kw: 1,
     nightOn: false,
-    blurb: 'A radio telescope',
+    blurb: 'Tracking station: flights to and from the base take 10% less time',
   }),
   garage: mod({
     id: 'garage',
@@ -292,9 +292,9 @@ export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   return out;
 }
 
-/** Why manifest `m` with `crew` aboard can't fly to a base that has (or has on its way) a control centre already
- *  (`hasControl`), or null when it can. */
-export function checkManifest(m: unknown, crew: number, hasControl: boolean): string | null {
+/** Why manifest `m` with `crew` aboard can't fly to a base, or null when it can. `has`: whether the base has a module
+ *  already (placed, landed or on its way), for the ones a base gets just one of. */
+export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => boolean = () => false): string | null {
   if (!m || typeof m !== 'object') return 'Pack something first';
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
@@ -311,7 +311,7 @@ export function checkManifest(m: unknown, crew: number, hasControl: boolean): st
   if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy. A lander carries ${PAYLOAD_PER_LAUNCH} t, this is ${tonnes} t`;
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
-    if (man[id]! > 1 || hasControl) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
+    if (man[id]! > 1 || has(id)) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
   }
   return null;
 }
@@ -330,6 +330,9 @@ const H = 3_600_000;
 export const FLIGHT_H = { tli: 2.73, loi: 75.83, descent: 79.83, land: 80.05 } as const;
 /** Launch to touchdown, at the real pace. */
 export const FLIGHT_MS = FLIGHT_H.land * H;
+/** A tracking station (Dec 14): a lander launched to a base whose radio dish runs then, or flying home from one,
+ *  takes this share of the time (better tracking: a tighter transfer). Fixed at launch (moonbases.ts). */
+export const TRACKED_TRIP = 0.9;
 /** Launches fly this many times faster than Apollo 11 (the server's default; MISSION_SPEED can change it). */
 export const MISSION_SPEED = 10;
 
@@ -675,6 +678,10 @@ export interface MyMoonBase extends MoonBaseInfo {
   inFlight: FlightInfo[];
   /** landers flying home from it */
   homeward: FlightInfo[];
+  /** the modules it gets one of (MODULES unique) it has: placed, landed or on their way */
+  uniques: ModuleId[];
+  /** its radio dish runs now: a lander launched to or from it now takes TRACKED_TRIP of the time */
+  tracking: boolean;
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

@@ -6,6 +6,7 @@ import {
   awaitingSite,
   chunkKey,
   FLIGHT_MS,
+  TRACKED_TRIP,
   LAUNCH_COST,
   MISSION_SPEED,
   MODULES,
@@ -213,7 +214,7 @@ export class LaunchPanel {
         : [
             el('p', {
               class: 'mb-sub muted',
-              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff. ${this.landerScience()}`,
+              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${this.landsIn()}. ${this.landerScience()}`,
             }),
             ...this.site(),
             ...this.cargo(),
@@ -453,9 +454,15 @@ export class LaunchPanel {
     ];
   }
 
-  private hasControl(): boolean {
-    const b = this.state.myMoonBase ?? null;
-    return !!b && ((b.stock.control ?? 0) > 0 || !!b.life?.modules.some((x) => x.id === 'control'));
+  /** My base has module `id` (one of those it gets just one of): placed, landed or on its way. */
+  private has(id: ModuleId): boolean {
+    return !!this.state.myMoonBase?.uniques.includes(id);
+  }
+  /** How long after liftoff a lander launched now touches down: shorter while my base's radio dish tracks it. */
+  private landsIn(): string {
+    const tracked = !!this.state.myMoonBase?.tracking;
+    const t = fmtDuration((FLIGHT_MS * (tracked ? TRACKED_TRIP : 1)) / MISSION_SPEED);
+    return tracked ? `${t} after liftoff (${Math.round((1 - TRACKED_TRIP) * 100)}% sooner: your base’s radio dish tracks it)` : `${t} after liftoff`;
   }
 
   /** a − n + control */
@@ -483,7 +490,6 @@ export class LaunchPanel {
 
   /** The crew, supplies and modules to pack. */
   private cargo(): HTMLElement[] {
-    const hasControl = this.hasControl();
     const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.pack);
     const fits = (t: number): boolean => t <= left + 1e-9;
     const out: HTMLElement[] = [];
@@ -582,7 +588,7 @@ export class LaunchPanel {
       const iceLocked = id === 'icemine' && !this.state.myMoonBase?.ice;
       const ctl = iceLocked
         ? el('span', { class: 'mb-step muted mb-lock', text: '🔒', title: ICE_LOCK })
-        : m.unique && hasControl
+        : m.unique && this.has(id)
           ? el('span', { class: 'mb-step muted', text: 'already there' })
           : this.stepper(n, m.name, { less: n > 0, more: !(m.unique && n >= 1) && fits(m.tonnes) }, (k) => this.setPack(id, k));
       const r = this.row(
@@ -591,7 +597,7 @@ export class LaunchPanel {
         iceLocked ? `🔒 ${ICE_LOCK}` : about,
         tonnes(m.tonnes),
         ctl,
-        m.unique && hasControl ? ' sent' : iceLocked ? ' sent' : '',
+        m.unique && this.has(id) ? ' sent' : iceLocked ? ' sent' : '',
       );
       r.title = iceLocked
         ? `${m.name}: ${ICE_LOCK}. A rover garage with power and a driver sends its rover out to look.`
@@ -626,12 +632,14 @@ export class LaunchPanel {
     ];
     const why = this.state.cantLaunch;
     const bad =
-      checkManifest(this.pack, this.crew, this.hasControl()) ?? (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ?? this.crewProblem();
+      checkManifest(this.pack, this.crew, (id) => this.has(id)) ??
+      (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ??
+      this.crewProblem();
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(LAUNCH_COST)}`);
     go.disabled = !!why || !!bad;
-    go.title = why ?? bad ?? `The lander touches down ${fmtDuration(FLIGHT_MS / MISSION_SPEED)} after liftoff`;
+    go.title = why ?? bad ?? `The lander touches down ${this.landsIn()}`;
     go.onclick = () => {
       if (this.actions.launch(this.pack, this.crew)) {
         this.pack = {};
@@ -1334,6 +1342,17 @@ export class ModulePanel {
             : el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` }),
         ]
       : [];
+    // (a tracking station: its time is fixed as a lander launches)
+    if (m.id === 'dish')
+      out.push(
+        el('p', {
+          class: 'muted small',
+          text:
+            m.state === 'running'
+              ? 'A lander’s flight time is set at liftoff: one already on its way keeps it if the dish stops.'
+              : `Not tracking: landers launched now take the usual time. Running, it shortens their flights by ${Math.round((1 - TRACKED_TRIP) * 100)}%.`,
+        }),
+      );
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;
       out.push(

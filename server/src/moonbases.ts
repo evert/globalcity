@@ -42,6 +42,7 @@ import {
   scienceNews,
   FLIGHT_MS,
   HOME_MS,
+  TRACKED_TRIP,
   NO_STOCKS,
   RESOURCE_NAMES,
   SUPPLY_IDS,
@@ -664,8 +665,22 @@ export class MoonBases {
   private hasIceMine(b: BaseRec): boolean {
     return this.placed(b).some((p) => p.id === 'icemine') || (b.stock.icemine ?? 0) > 0 || this.out(b).some((m) => (m.manifest?.icemine ?? 0) > 0);
   }
-  private hasControl(b: BaseRec): boolean {
-    return this.placed(b).some((p) => p.id === 'control') || (b.stock.control ?? 0) > 0 || this.out(b).some((m) => (m.manifest?.control ?? 0) > 0);
+  /** A module `id` placed, waiting on the Moon, or on its way (for the ones a base gets one of: MODULES unique). */
+  private has(b: BaseRec, id: ModuleId): boolean {
+    return this.placed(b).some((p) => p.id === id) || (b.stock[id] ?? 0) > 0 || this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0);
+  }
+  /** Whether the base's radio dish runs now: a tracking station, so a lander launched to or from it now takes
+   *  TRACKED_TRIP of the time. */
+  private tracking(b: BaseRec, now: number): boolean {
+    if (b.cx === null) return false;
+    const { lb, f } = this.flowsNow(b, now);
+    return lb.modules.some((m, i) => m.id === 'dish' && f.running.includes(i));
+  }
+  /** A lander's flight time from base `b` (or to it) launched now, ms at today's MISSION_SPEED, and the share of the
+   *  usual it takes (TRACKED_TRIP with the base's dish running; fixed for the flight). */
+  private tripOf(b: BaseRec, usual: number, now: number): { ms: number; trip?: number } {
+    const trip = this.tracking(b, now) ? TRACKED_TRIP : undefined;
+    return { ms: Math.round((usual * (trip ?? 1)) / Math.max(1e-6, config.missionSpeed)), ...(trip ? { trip } : {}) };
   }
 
   // ---- supply canisters ----
@@ -805,7 +820,7 @@ export class MoonBases {
     const why = this.cantLaunch(p);
     if (why) return why;
     let b = this.baseOf(p.id);
-    const bad = checkManifest(manifest, crew, b ? this.hasControl(b) : false);
+    const bad = checkManifest(manifest, crew, (id) => !!b && this.has(b, id));
     if (bad) return bad;
     const man = manifest as Manifest;
     // a module that waits on research (the helium 3 mine) can't be packed yet
@@ -835,7 +850,7 @@ export class MoonBases {
     }
     spend(p, 'construction', LAUNCH_COST);
     this.earth.players.dirty = true;
-    const flight = FLIGHT_MS / Math.max(1e-6, config.missionSpeed);
+    const flight = this.tripOf(b, FLIGHT_MS, now);
     const n = ++b.launches;
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
     const bare = b.cx !== null && !pad;
@@ -846,9 +861,10 @@ export class MoonBases {
       ownerId: p.id,
       base: b.id,
       launchAt: now,
-      arriveAt: Math.round(now + flight),
+      arriveAt: now + flight.ms,
       leaveAt: null,
       endAt: null,
+      ...(flight.trip ? { trip: flight.trip } : {}),
       n,
       manifest: { ...man },
       ...(crew ? { crew } : {}),
@@ -1260,6 +1276,7 @@ export class MoonBases {
     // it takes all the base's helium 3 home (light: it fits beside any crew)
     const he3 = b.stocks.he3;
     b.stocks.he3 = 0;
+    const flight = this.tripOf(b, HOME_MS, now);
     this.flights.add({
       id: crypto.randomUUID(),
       kind: 'lander',
@@ -1267,9 +1284,10 @@ export class MoonBases {
       base: b.id,
       home: true,
       launchAt: now,
-      arriveAt: Math.round(now + HOME_MS / Math.max(1e-6, config.missionSpeed)),
+      arriveAt: now + flight.ms,
       leaveAt: null,
       endAt: null,
+      ...(flight.trip ? { trip: flight.trip } : {}),
       n: l.n ?? 0,
       crew,
       ...(he3 > 0 ? { he3 } : {}),
@@ -1517,6 +1535,8 @@ export class MoonBases {
       return { ok: false, msg: 'Supply canisters aren’t placed: the base fills them with landed supplies its stores can’t hold', kind: 'info' };
     if (!(b.stock[mod] ?? 0)) return { ok: false, msg: `No ${MODULES[mod].name.toLowerCase()} at the base. Send one on a launch`, kind: 'info' };
     if (mod === 'icemine' && !b.ice) return { ok: false, msg: ICE_LOCK, kind: 'info' };
+    if (MODULES[mod].unique && this.placed(b).some((q) => q.id === mod))
+      return { ok: false, msg: `The base only gets one ${MODULES[mod].name.toLowerCase()}`, kind: 'info' };
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
@@ -1721,6 +1741,8 @@ export class MoonBases {
       stock: { ...b.stock },
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
+      uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.has(b, id)),
+      tracking: this.tracking(b, now),
       life: this.life(b, now),
     };
   }
@@ -1760,7 +1782,7 @@ export class MoonBases {
   /** devMoonCargo: `cargo` added to p's base's unplaced cargo (tests, and unsticking a test base). */
   devCargo(p: PlayerRecord, cargo: unknown): boolean {
     const b = this.baseOf(p.id);
-    if (!b || b.cx === null || checkManifest(cargo, 0, false)) return false;
+    if (!b || b.cx === null || checkManifest(cargo, 0)) return false;
     b.stock = addManifest(b.stock, cargo as Manifest);
     // (an ice mine sent this way: as a base from before the rovers, its ice found)
     if ((cargo as Manifest).icemine && !b.ice) {

@@ -26,6 +26,7 @@ import {
   CANISTER_KG,
   WATER_RESERVE_DAYS,
   RICH_BONUS,
+  TRACKED_TRIP,
   roverDriven,
   roverTiles,
   type CanisterHolds,
@@ -230,6 +231,8 @@ export function moduleNow(
         : { icon: '🏠', text: `No one lives here: room for ${HABITAT_ROOM}`, level: 'idle' };
     case 'garage':
       return rover ? { icon: '🚙', text: rover, level: 'ok' } : null;
+    case 'dish':
+      return { icon: '📡', text: `Tracking: landers launched to or from the base now take ${Math.round((1 - TRACKED_TRIP) * 100)}% less time`, level: 'ok' };
     default:
       return null;
   }
