@@ -46,6 +46,8 @@ export interface InputHooks {
   onCraft(cssX: number, cssY: number, follow: boolean): boolean;
   /** right-click in query mode: turn off the map view (overlay); false when none was on */
   onClearOverlay(): boolean;
+  /** G: to what is mine */
+  onHome(): void;
   /** called on any gesture that should dismiss popovers */
   onInteract(): void;
   /** touch: a build tool was aimed at a tile (null = cleared); the UI shows a confirm bar */
@@ -664,7 +666,7 @@ export class Input {
       ...['+', '='].map((key): Shortcut => ({ key, run: () => this.renderer.zoomStep(1) })),
       ...['-', '_'].map((key): Shortcut => ({ key, run: () => this.renderer.zoomStep(-1) })),
       { key: 'h', run: () => this.renderer.showWorld() },
-      { key: 'g', run: () => this.actions.goToMyCity() },
+      { key: 'g', run: () => this.hooks.onHome() },
     );
   }
 

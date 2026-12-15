@@ -31,13 +31,6 @@ export class Actions {
     this.renderer.flyTo(x, y, zoom, ms);
   }
 
-  goToMyCity(): boolean {
-    const c = this.state.here.myCentroid();
-    if (!c) return false;
-    this.renderer.flyTo(c.cx * CHUNK, c.cy * CHUNK, Math.max(this.renderer.cam.zoom, 1) > 1 ? this.renderer.cam.zoom : 1, 800);
-    return true;
-  }
-
   claim(cx: number, cy: number): boolean {
     return this.net.send({ t: 'claim', cx, cy });
   }

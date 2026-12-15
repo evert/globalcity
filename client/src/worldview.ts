@@ -2,9 +2,12 @@
 // these at a time, replaced whole as the page goes to another world, so nothing of one world shows on the next. What
 // is the same wherever we look (the mayor, the date, the Moon bases, ...) is AppState's, which holds this as `here`.
 import type { ClaimInfo, PlayerPublic, Presence, WorldId } from '@globalcity/shared';
+import { WORLD_DEFS, type WorldDef } from './worlddefs.ts';
 import { CHUNKS_X, CHUNKS_Y, MAX_CHUNKS_PER_PLAYER, chunkKey } from '@globalcity/shared';
 
 export class WorldView {
+  /** what is different about it */
+  readonly def: WorldDef;
   /** whose plots are whose: the cities' on the Earth, the bases' on the Moon */
   readonly claims = new Map<string, ClaimInfo>();
   /** latest presence frame (other online players looking at this world), replaced wholesale */
@@ -14,7 +17,9 @@ export class WorldView {
   constructor(
     readonly world: WorldId,
     private readonly game: { me: PlayerPublic | null },
-  ) {}
+  ) {
+    this.def = WORLD_DEFS[world];
+  }
 
   claimAt(cx: number, cy: number): ClaimInfo | undefined {
     return this.claims.get(chunkKey(cx, cy));

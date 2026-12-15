@@ -57,7 +57,7 @@ import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleIn
 import { MODULES } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
-import { ON_MOON, mapBase } from './pageworld.ts';
+import { mapBase } from './address.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -409,13 +409,13 @@ export class Renderer extends Emitter<RendererEvents> {
   /** scratch canvas the zoomed-out map's night lights are drawn into before the night mask is applied */
   private lightsLayer: HTMLCanvasElement | null = null;
   /** real-time day and night (the actual sun over the actual Earth) */
-  readonly night = new NightLayer();
+  readonly night: NightLayer;
   /** the real weather, the Earth's (weather.ts; the globe shares it) */
   readonly weather: WeatherLayer;
   /** the weather over the map on the screen: clouds over it, overcast and rain or snow zoomed in. Away from the Earth
    *  there is none (one that never starts). */
   get sky(): WeatherLayer {
-    return this.state.here.world === 'earth' ? this.weather : (this.noWeather ??= new WeatherLayer());
+    return this.state.here.def.weather ? this.weather : (this.noWeather ??= new WeatherLayer());
   }
   private noWeather: WeatherLayer | null = null;
   /** lit windows for the zoomed-in view at night (derived from the tile art once the sheet loads) */
@@ -446,6 +446,7 @@ export class Renderer extends Emitter<RendererEvents> {
     super();
     this.animated = opts.animated ?? true;
     this.weather = opts.weather ?? new WeatherLayer();
+    this.night = new NightLayer(state.here.world);
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;
@@ -956,7 +957,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.customs.set([]);
     this.overlay.invalidate();
     this.sprites?.clear();
-    this.night.clear();
+    this.night.setWorld(this.state.here.world);
     this.mapTiles.close();
     Object.assign(this.minimap, proceduralMinimap());
     this.openMap();
@@ -1498,13 +1499,13 @@ export class Renderer extends Emitter<RendererEvents> {
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
     // (on the Moon: the ice the rovers found, under the modules)
-    const rovers = ON_MOON ? this.moonRoverBases() : null;
+    const rovers = this.state.here.def.home === 'base' ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
-    const landings = ON_MOON ? this.landingLayer.now(this.wall) : [];
+    const landings = this.landingLayer.now(this.wall);
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
-      const life = ON_MOON ? (this.state.myMoonBase?.life ?? null) : null;
+      const life = this.state.baseHere?.life ?? null;
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const img = this.customs.ready(b.kind);
@@ -1611,7 +1612,7 @@ export class Renderer extends Emitter<RendererEvents> {
         });
         let blinkMs = Infinity;
         // (a module of my base that's stopped, greyed by day (drawModuleState), has its lights off: no kiln aglow)
-        const life = ON_MOON ? (this.state.myMoonBase?.life ?? null) : null;
+        const life = this.state.baseHere?.life ?? null;
         const stopped = new Set(life?.modules.filter((m) => m.state !== 'running' && (MODULES[m.id].kw || MODULES[m.id].workers)).map((m) => `${m.x},${m.y}`));
         for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
           const def = CUSTOM_BUILDINGS[b.kind];

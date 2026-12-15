@@ -9,7 +9,6 @@ import { DESCEND_MS, type GlobeView } from './globe.ts';
 import { landingOffset } from './landings.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
-import { PAGE_WORLD } from './pageworld.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 
@@ -39,7 +38,6 @@ const REST_MS = 3000;
 export interface JourneyHost {
   state: AppState;
   renderer: Renderer;
-  flatLocked(): boolean;
   globeShown(on: boolean): void;
   flights(): { list: readonly FlightInfo[]; offset: number };
   /** is space closed to us (no observatory)? `tell`: say so */
@@ -79,6 +77,10 @@ export class Journey {
     return this.f !== null;
   }
 
+  /** the world on the screen */
+  private get here(): WorldId {
+    return this.host.state.here.world;
+  }
   private get now(): number {
     return Date.now() + this.host.flights().offset;
   }
@@ -90,8 +92,8 @@ export class Journey {
       f = this.host.flights().list.find((x) => x.id === id);
     if (!f) return;
     const leg = groundLegAt(f, this.now);
-    if (!this.globe.isShown && leg && leg.world === PAGE_WORLD && !s.flatLocked()) return this.onMap(f, leg);
-    if (this.globe.isShown && leg && leg.world === PAGE_WORLD && this.host.spaceLocked(false)) {
+    if (!this.globe.isShown && leg && leg.world === this.here && s.state.canLookAt()) return this.onMap(f, leg);
+    if (this.globe.isShown && leg && leg.world === this.here && this.host.spaceLocked(false)) {
       const v = this.globe.viewReport();
       this.globe.hide();
       s.renderer.setCamera(v.x, v.y, v.zoom);
@@ -115,7 +117,7 @@ export class Journey {
       bestD = Math.max(16, 1.6 * r.tilePx());
     for (const f of this.host.flights().list) {
       const leg = groundLegAt(f, now);
-      if (!leg || leg.world !== PAGE_WORLD || now >= leg.to) continue;
+      if (!leg || leg.world !== this.here || now >= leg.to) continue;
       // (zoomed out only the capsules show)
       if (!r.isTileMode() && lookOf(leg) !== 'capsule') continue;
       const p = craftAt(f, leg, now);
@@ -172,7 +174,7 @@ export class Journey {
     this.f = this.down = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    if (this.coming && this.coming !== PAGE_WORLD) this.host.stay();
+    if (this.coming && this.coming !== this.here) this.host.stay();
     this.coming = null;
     const r = this.host.renderer;
     r.untrack();
@@ -197,8 +199,7 @@ export class Journey {
   }
   /** Can we go down to a landing's flat map (the Moon's opens once our own lander has got there)? */
   private openTo(leg: GroundLeg): boolean {
-    const s = this.host;
-    return leg.world === PAGE_WORLD ? !s.flatLocked() : leg.world === 'earth' || s.state.moonReached();
+    return this.host.state.canLookAt(leg.world);
   }
 
   private tick(): void {
@@ -256,7 +257,7 @@ export class Journey {
     // the flat map's turn: once it shows the craft; from inside the craft, once it is down
     const shown = leg.from + (leg.way === 'up' ? 0 : Math.min(SHOWN_AFTER_MS, (leg.to - leg.from) * SHOWN_AFTER));
     const left = (this.globe.cockpitOn ? leg.to + DESCEND_MS : shown) - now;
-    if (leg.world !== PAGE_WORLD) {
+    if (leg.world !== this.here) {
       if (left < DESCEND_MS + READY_MS + MOVE_MS && this.coming !== leg.world) this.host.watch((this.coming = leg.world));
       return;
     }

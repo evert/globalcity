@@ -2,7 +2,6 @@
 // in this browser and with the mayor on the server, for their
 // other devices: the welcome brings the server's list, merged in here, and what only this browser knew goes up.
 import type { BodyId } from '@globalcity/shared';
-import { PAGE_WORLD } from './pageworld.ts';
 
 const KEY = 'gc.bodiesSeen';
 
@@ -27,8 +26,8 @@ let send: ((ids: string[]) => void) | null = null;
 /** the server keeps them (it said which it had) */
 let synced = false;
 
-/** Found already? The Earth and this page's world always are: we live there. */
-export const hasSeen = (id: BodyId): boolean => id === 'earth' || id === PAGE_WORLD || seen.has(id);
+/** Found already? The Earth always is: we live there. */
+export const hasSeen = (id: BodyId): boolean => id === 'earth' || seen.has(id);
 
 /** Clicked in space: found, for good. True when it is new. */
 export function see(id: BodyId): boolean {

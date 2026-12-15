@@ -63,6 +63,7 @@ import { TileMap } from './map.ts';
 import { Net } from './net.ts';
 import { ViewReporter, VIEW_INTERVAL_MS } from './presence.ts';
 import { Renderer } from './renderer.ts';
+import { setWorldGoer } from './address.ts';
 import { AppState, claimLabel } from './state.ts';
 import { NEIGHBOUR_HELP, UI } from './ui.ts';
 import { SpriteEngine, type SpriteView } from './sprites.ts';
@@ -510,6 +511,11 @@ export async function runSelfTest(): Promise<void> {
   const net = new Net('ws://127.0.0.1:1/never'); // never connected; sends are dropped
   const actions = new Actions(state, net, r);
   const ui = new UI(state, net, r, actions, sheet, minimap);
+  setWorldGoer((_w, _home, at) => {
+    if (!at) return;
+    r.flyTo(at.x, at.y, at.zoom, 700);
+    r.flashTile(Math.floor(at.x), Math.floor(at.y));
+  });
   const targets: DispatchTargets = { state, map, renderer: r, ui };
   net.on('msg', (m) => handleServerMsg(m, targets));
   const q = <T extends Element>(sel: string): T | null => document.querySelector<T>(sel);

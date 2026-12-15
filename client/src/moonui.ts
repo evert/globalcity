@@ -84,7 +84,7 @@ import { PushBell } from './pushbell.ts';
 import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
 import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
-import { ON_MOON, worldLink } from './pageworld.ts';
+import { goToWorld, worldLink } from './address.ts';
 import {
   canisterLine,
   canistersOf,
@@ -815,7 +815,9 @@ export class LaunchPanel {
       }
     };
     // (to the Moon's page, but from it)
-    out.push(el('div', { class: 'mb-row' }, go, ...(ON_MOON ? [] : [worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')])));
+    out.push(
+      el('div', { class: 'mb-row' }, go, ...(this.state.baseHere ? [] : [worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')])),
+    );
     return out;
   }
 
@@ -1128,7 +1130,7 @@ export class MoonHud {
   }
 
   render(): void {
-    const b = this.state.here.world === 'moon' ? this.state.myMoonBase : null;
+    const b = this.state.baseHere;
     const life = b?.life ?? null;
     for (const s of this.stats) s.classList.toggle('hidden', !life);
     this.box.classList.toggle('hidden', !life);
@@ -1378,7 +1380,7 @@ export class ModulePanel {
       if (b.ice.x !== undefined && b.ice.y !== undefined) {
         const go = el('button', { class: 'btn small', type: 'button', title: 'Fly to where it found ice' }, 'Go there ›');
         const { x, y } = b.ice as { x: number; y: number };
-        go.onclick = () => this.actions.flyToTile(x + 0.5, y + 0.5, 3);
+        go.onclick = () => goToWorld('moon', false, { x: x + 0.5, y: y + 0.5, zoom: 3 });
         const mined = life.modules.some((q) => q.id === 'icemine') || (b.stock.icemine ?? 0) > 0;
         const flag = `🚩 Its flag marks the spot.${mined ? '' : ' Pack an ice mine on your next launch.'}`;
         out.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-line', text: flag }), go));
@@ -1836,37 +1838,23 @@ export class MoonToolbar {
     state.on('claims', () => this.refresh());
     renderer.on('camera', () => this.refreshLand());
     state.on('world', () => this.refresh());
-    // (before the map's own G and H: my city, the whole world)
-    addShortcuts(
-      { key: 'g', priority: 1, run: () => this.here() && this.landed() && this.goToBase() },
-      { key: 'h', priority: 1, run: () => this.here() && this.landed() && this.openBase() },
-    );
+    // (before the map's own H, the whole world)
+    addShortcuts({ key: 'h', priority: 1, run: () => this.landed() && this.openBase() });
   }
 
-  /** The Moon is on the screen. */
-  private here(): boolean {
-    return this.state.here.world === 'moon';
-  }
-
-  /** My base has landed: it stands on its plot. */
+  /** My base stands on the plot it landed on, and its world is on the screen. */
   landed(): boolean {
-    const b = this.state.myMoonBase;
-    return !!b && b.cx !== null;
-  }
-
-  goToBase(): void {
-    const at = baseCentre(this.state.myMoonBase ?? null);
-    if (at) this.actions.flyToTile(at.x, at.y, Math.max(this.renderer.cam.zoom, 2));
+    return (this.state.baseHere?.cx ?? null) !== null;
   }
 
   refresh(): void {
-    this.root.classList.toggle('hidden', !this.here() || !this.landed());
+    this.root.classList.toggle('hidden', !this.landed());
     this.refreshLand();
-    if (!this.here()) return;
-    const b = this.state.myMoonBase;
+    const b = this.state.baseHere;
+    if (!b) return;
     // the last of a module placed: back to looking (its tool would only show where it can't go)
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
-    if ((sel && !(b?.stock[sel] ?? 0)) || (this.state.tool === 'wire' && !(b?.stock.cable ?? 0))) {
+    if ((sel && !(b.stock[sel] ?? 0)) || (this.state.tool === 'wire' && !(b.stock.cable ?? 0))) {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
@@ -1874,7 +1862,7 @@ export class MoonToolbar {
       btn.classList.toggle('selected', this.state.tool === id);
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
       if (!mod && id !== 'wire') continue;
-      const n = (mod ? b?.stock[mod] : b?.stock.cable) ?? 0;
+      const n = (mod ? b.stock[mod] : b.stock.cable) ?? 0;
       btn.classList.toggle('hidden', n <= 0);
       btn.querySelector('.cost')!.textContent = mod ? `${n} landed` : `${n} tiles left`;
       btn.querySelector('.mb-count')!.textContent = String(n);
@@ -1887,7 +1875,7 @@ export class MoonToolbar {
   private refreshLand(): void {
     const { cx, cy } = this.renderer.centerChunk();
     const free = !this.state.here.claims.get(chunkKey(cx, cy));
-    const show = this.here() && this.state.moonLanderWaiting() && free && this.renderer.isTileMode();
+    const show = !!this.state.baseHere && this.state.moonLanderWaiting() && free && this.renderer.isTileMode();
     this.landBtn.classList.toggle('hidden', !show);
     if (!show || this.landAt === chunkKey(cx, cy)) return;
     this.landAt = chunkKey(cx, cy);

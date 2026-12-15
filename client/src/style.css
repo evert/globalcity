@@ -940,30 +940,32 @@ a {
 #menuBtn {
   display: none;
 }
-/* another world's page (UI.enterVisitorMode): none of the Earth's building, claiming, founding or running a city (its
-   tools, demand, plots, overlays, the mayor's dialog); this world's plots are no city's (the world population) */
-.visitor #toolbar,
-.visitor #rci,
-.visitor #claimBtn,
-.visitor #findBtn,
-.visitor #cityBtn,
-.visitor #plots,
-.visitor #nameBtn,
-.visitor #cityNameBtn,
-.visitor .world-pop,
-.visitor #welcome,
-.visitor #discordInvite,
-.visitor #testDisastersBtn,
-.visitor #overlays .ov-toggle:not(.globe-btn),
+/* a world where no city can be (worlddefs.ts home): none of the building, claiming, founding or running a city (its
+   tools, demand, plots, map views, the mayor's dialog); the plots there are no city's (the world population) */
+#ui:not([data-home='city']) #toolbar,
+#ui:not([data-home='city']) #rci,
+#ui:not([data-home='city']) #claimBtn,
+#ui:not([data-home='city']) #findBtn,
+#ui:not([data-home='city']) #cityBtn,
+#ui:not([data-home='city']) #plots,
+#ui:not([data-home='city']) #nameBtn,
+#ui:not([data-home='city']) #cityNameBtn,
+#ui:not([data-home='city']) .world-pop,
+#ui:not([data-home='city']) .lb-world,
+#ui:not([data-home='city']) #welcome,
+#ui:not([data-home='city']) #discordInvite,
+#ui:not([data-home='city']) #testDisastersBtn,
+#ui:not([data-home='city']) #overlays .ov-toggle:not(.globe-btn),
 /* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
-.visitor:not(.has-city) #fundsStat,
-.visitor:not(.has-city) #popStat,
-.visitor:not(.has-city) #dock,
-.visitor:not(.has-city) #menuBtn {
+#ui:not([data-home='city'], .has-city) #fundsStat,
+#ui:not([data-home='city'], .has-city) #popStat,
+#ui:not([data-home='city'], .has-city) #dock,
+#ui:not([data-home='city'], .has-city) #menuBtn {
   display: none !important;
 }
 /* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
 .in-space #toolbar,
+.in-space #moonToolbar,
 .in-space .tool-flyout,
 .in-space #rci,
 .in-space #miniwrap {
@@ -973,8 +975,8 @@ a {
    base's): my city's population, and then its funds, can wait for the Earth's (or the Budget) */
 #topbar.compact .brand,
 #topbar.compact .world-pop,
-.visitor #topbar.compact #popStat,
-.visitor #topbar.tight #fundsStat,
+#ui:not([data-home='city']) #topbar.compact #popStat,
+#ui:not([data-home='city']) #topbar.tight #fundsStat,
 #topbar.tight .discord-label,
 #topbar.tight .btn.city {
   display: none;

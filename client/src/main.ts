@@ -8,11 +8,10 @@ import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, CHUNK, FLI
 import { setMissionLaunches } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
-import { addressOf, hashFor, readHash, type HashView } from './address.ts';
+import { addressOf, hashFor, readHash, setWorldGoer, worldOf, type HashView, type WorldSpot } from './address.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { ON_EARTH, ON_MOON, PAGE_WORLD, setPageWorld, setWorldGoer, worldOf, type WorldSpot } from './pageworld.ts';
 import { baseCentre, fmtDuration } from './moonui.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
@@ -130,11 +129,10 @@ async function boot(): Promise<void> {
   const welcome = demo ? null : await connect(net, held);
   const [sheet, spriteAssets] = await assets;
   welcome?.release();
-  setPageWorld(welcome?.world ?? net.world);
   if (welcome) configureWorld(welcome.w, welcome.h);
 
   // ---- one of everything ----
-  const state = new AppState(PAGE_WORLD);
+  const state = new AppState(welcome?.world);
   const map = new TileMap();
   const minimap = proceduralMinimap();
   const weather = new WeatherLayer();
@@ -154,17 +152,13 @@ async function boot(): Promise<void> {
   let spaceHintAt = -Infinity;
   /** Is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (say why). */
   const spaceLocked = (tell: boolean): boolean => {
-    // (another world: open, its plot is no city with or without an observatory)
-    if (!ON_EARTH || (state.stats?.built?.observatory ?? 0) > 0) return false;
+    if (state.spaceOpen) return false;
     if (tell && performance.now() - spaceHintAt > 4000) {
       spaceHintAt = performance.now();
       ui.toast('🔭 Build an observatory to see beyond the Earth', 'info');
     }
     return true;
   };
-  /** The Moon's surface (its flat map) opens to a mayor once their city's lander reaches the Moon: till then there is
-   *  its globe only, with the landers on their way. */
-  const flatLocked = (): boolean => ON_MOON && !state.moonReached();
   let lockHintAt = -Infinity;
   const lockHint = (): void => {
     if (performance.now() - lockHintAt < 4000) return;
@@ -188,8 +182,9 @@ async function boot(): Promise<void> {
   const globe: GlobeView = new GlobeView(
     canvas,
     {
+      here: () => state.here.world,
       flatLocked: () => {
-        if (!flatLocked()) return false;
+        if (state.canLookAt()) return false;
         lockHint();
         return true;
       },
@@ -208,7 +203,7 @@ async function boot(): Promise<void> {
         if (!isWorldId(id)) return; // (Jupiter, the sun...: only to look at)
         const push = noPushFor !== id;
         noPushFor = null;
-        if (id === PAGE_WORLD) stayHere(); // (back before the page got there)
+        if (id === state.here.world) stayHere(); // (back before the page got there)
         else if (id === 'earth' || state.worlds.includes(id)) travel({ world: id, push }); // (else one this server doesn't have)
       },
     },
@@ -230,7 +225,6 @@ async function boot(): Promise<void> {
   const journey = new Journey(globe, {
     state,
     renderer,
-    flatLocked,
     globeShown,
     flights: flightsNow,
     spaceLocked,
@@ -243,10 +237,10 @@ async function boot(): Promise<void> {
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
   const writeHash = (): void => {
     hashTimer = null;
-    const h = hashFor(PAGE_WORLD, renderer.cam, globe.isShown ? globe : null);
+    const h = hashFor(state.here.world, renderer.cam, globe.isShown ? globe : null);
     if (h === null || net.asked) return; // (on the way somewhere: once there)
     // (and the world: the address may still say the one a flight back was going to, before it turned round)
-    const to = addressOf(PAGE_WORLD, h);
+    const to = addressOf(state.here.world, h);
     if (to !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(history.state, '', to);
   };
   /** (a moment after the view stops moving: not every frame of a drag or a turn) */
@@ -256,9 +250,9 @@ async function boot(): Promise<void> {
   };
   /** Show a view from the address. */
   const showHashView = (v: HashView): void => {
-    if (v.kind === 'flat' && !flatLocked()) return showFlat({ x: v.x, y: v.y, zoom: v.z });
+    if (v.kind === 'flat' && state.canLookAt()) return showFlat({ x: v.x, y: v.y, zoom: v.z });
     if (!globe.supported) return;
-    if (v.kind === 'body' && v.id !== PAGE_WORLD && !isWorldId(v.id) && !spaceLocked(false)) globe.showBody(v.id);
+    if (v.kind === 'body' && v.id !== state.here.world && !isWorldId(v.id) && !spaceLocked(false)) globe.showBody(v.id);
     else if (v.kind === 'globe') globe.show(v.x, v.y, v.z);
     else if (v.kind === 'flat') globe.show(v.x, v.y); // (the Moon's surface not open to us yet)
     else globe.show(renderer.cam.x, renderer.cam.y);
@@ -285,30 +279,32 @@ async function boot(): Promise<void> {
   /** Stay on (or come back to) the world on the screen. */
   const stayHere = (): void => {
     trip = null;
-    if (net.asked) net.watch(PAGE_WORLD);
+    if (net.asked) net.watch(state.here.world);
   };
   net.on('stayed', () => (trip = null));
   /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. `home`, `at`
-   *  (the world switch, a place in the news): straight there. */
+   *  (the world switch, a place in the news): straight there, to that place. */
   const goTo = (w: WorldId, push: boolean, home = false, at?: WorldSpot): void => {
     journey.letGo();
     if (!push) noPushFor = w;
-    if ((home || at) && w !== PAGE_WORLD) {
-      if (globe.isShown) {
-        globe.hide();
-        globeShown(false);
+    if (home || at) {
+      if (w !== state.here.world) {
+        if (globe.isShown) {
+          globe.hide();
+          globeShown(false);
+        }
+        return travel({ world: w, push, home, at });
       }
-      travel({ world: w, push, home, at });
-      return;
-    }
-    if (at) {
-      // (already there)
+      stayHere();
+      const spot = at ?? homeHere();
+      if (!spot) return;
       if (globe.isShown) globe.hide();
       globeShown(false);
-      renderer.flyTo(at.x, at.y, at.zoom, 700);
+      renderer.flyTo(spot.x, spot.y, at ? at.zoom : Math.max(renderer.cam.zoom, spot.zoom), 700);
+      flashAt(at);
       return;
     }
-    if (w === PAGE_WORLD) {
+    if (w === state.here.world) {
       stayHere();
       if (!globe.isShown || globe.focusBody() === w) return;
     }
@@ -322,7 +318,7 @@ async function boot(): Promise<void> {
   setWorldGoer((w, home, at) => goTo(w, true, home, at));
   window.addEventListener('popstate', () => {
     const w = worldOf(location.search);
-    if (w !== PAGE_WORLD || net.asked || noPushFor) goTo(w, false); // (or on the way back to another, in space)
+    if (w !== state.here.world || net.asked || noPushFor) goTo(w, false); // (or on the way back to another, in space)
   });
 
   /** waiting to hear about my base before the view of the Moon can be decided */
@@ -331,30 +327,34 @@ async function boot(): Promise<void> {
    *  is, else all of it. */
   const lookRound = (t: Trip | null): void => {
     whenHeard = null;
-    if (ON_MOON && state.me && state.myMoonBase === undefined) {
+    if (state.homeUnheard) {
       whenHeard = () => lookRound(t);
       return;
     }
     const mine = t?.home ? homeHere() : null;
-    ui.setFlatLocked(flatLocked());
-    if (flatLocked()) {
+    ui.setFlatLocked(!state.canLookAt());
+    if (!state.canLookAt()) {
       if (globe.supported && !globe.isShown) {
         globe.show(WORLD_W / 2, WORLD_H / 2); // (facing the near side)
         globeShown(true);
       }
-    } else if (t?.at ?? mine) showFlat((t?.at ?? mine)!);
-    else if (globe.isShown) {
+    } else if (t?.at ?? mine) {
+      showFlat((t?.at ?? mine)!);
+      flashAt(t?.at);
+    } else if (globe.isShown) {
       const v = globe.viewReport(); // (the flat map under it, as zooming in would find it)
       renderer.setCamera(v.x, v.y, v.zoom);
     }
   };
+  /** Show which tile we came for, zoomed in on it. */
+  const flashAt = (at?: WorldSpot): void => {
+    if (at && at.zoom >= 2) renderer.flashTile(Math.floor(at.x), Math.floor(at.y));
+  };
   /** My own place on this world: my base on the Moon, my city on the Earth. */
   const homeHere = (): WorldSpot | null => {
-    if (ON_MOON) {
-      const at = baseCentre(state.myMoonBase ?? null);
-      return at && { ...at, zoom: 2 };
-    }
-    const c = state.here.myCentroid();
+    const base = baseCentre(state.baseHere),
+      c = state.here.myCentroid();
+    if (base) return { ...base, zoom: 2 };
     return c && { x: c.cx * CHUNK, y: c.cy * CHUNK, zoom: 1 };
   };
   state.on('world', ({ world }) => {
@@ -401,7 +401,7 @@ async function boot(): Promise<void> {
   if (globe.supported) {
     ui.onGlobeToggle = () => {
       journey.letGo();
-      if (globe.isShown && flatLocked()) {
+      if (globe.isShown && !state.canLookAt()) {
         lockHint();
         return true;
       }
@@ -431,7 +431,7 @@ async function boot(): Promise<void> {
     };
     // anything that flies the flat map into a city (Go to my city, a link) closes the globe
     renderer.on('camera', () => {
-      if (globe.isShown && renderer.isTileMode() && !flatLocked() && !journey.quiet) {
+      if (globe.isShown && renderer.isTileMode() && state.canLookAt() && !journey.quiet) {
         journey.letGo();
         globe.hide();
         globeShown(false);
@@ -440,7 +440,7 @@ async function boot(): Promise<void> {
   }
   // scenic mode (a hidden shortcut, Shift+Alt+S): no UI, the camera drifting over the cities; on the flat map only
   const scenic = new Scenic(renderer, state, () => {
-    if (flatLocked()) return false;
+    if (!state.canLookAt()) return false;
     journey.letGo();
     if (globe.isShown) {
       globe.hide();
@@ -467,16 +467,17 @@ async function boot(): Promise<void> {
   });
   /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon. */
   const showDescents = (): void => {
-    if (ON_EARTH) renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
-    if (ON_MOON) renderer.landingLayer.set(state.flights, state.serverOffset);
+    const { arrivals } = state.here.def;
+    if (arrivals === 'splashdowns') renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
+    if (arrivals === 'landings') renderer.landingLayer.set(state.flights, state.serverOffset);
     renderer.wakeForDescents();
     renderer.invalidate();
   };
   state.on('moon', () => {
     showDescents();
     globe.invalidate();
-    ui.setFlatLocked(flatLocked());
-    if (state.myMoonBase !== undefined) whenHeard?.();
+    ui.setFlatLocked(!state.canLookAt());
+    if (!state.homeUnheard) whenHeard?.();
   });
 
   // ---- input ----
@@ -484,6 +485,7 @@ async function boot(): Promise<void> {
     onQueryClick: (x, y) => ui.queryPendingAt(x, y),
     onVehicleClick: (v, x, y) => ui.showVehicle(v, x, y),
     onClearOverlay: () => ui.clearOverlay(),
+    onHome: () => ui.goHome(),
     onInteract: () => ui.hideQuery(),
     onCraft: (x, y, follow) => journey.pick(x, y, follow),
     onTouchTarget: (t) => ui.setTouchTarget(t),
@@ -571,11 +573,9 @@ async function boot(): Promise<void> {
   const firstLook = (): void => {
     whenHeard = null;
     if (linked) showHashView(linked);
-    else if (globe.supported && !flatLocked() && !state.here.myChunks().length && !renderer.isTileMode()) {
-      // without a city: the globe, turning slowly, facing our own part of the Earth (by the timezone); elsewhere
-      // longitude 0 (the Moon's near side)
-      const lon = ON_EARTH ? (-new Date().getTimezoneOffset() / 60) * 15 : 0;
-      globe.show(((lon + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
+    else if (globe.supported && state.canLookAt() && !state.here.myChunks().length && !renderer.isTileMode()) {
+      // with nothing of mine here: the globe, turning slowly
+      globe.show(((state.here.def.facing() + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)
       globe.spin();
       globeShown(true);
       chooseView('globe');
@@ -589,7 +589,7 @@ async function boot(): Promise<void> {
       else if (location.hash.startsWith('#demo-social')) demoSocial(targets, location.hash.endsWith('-overview'));
       else demoLeaderboard(targets);
     });
-  } else if (ON_MOON && state.me && state.myMoonBase === undefined) whenHeard = firstLook;
+  } else if (state.homeUnheard) whenHeard = firstLook;
   else firstLook();
   // for debugging in the console
   (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe, input, journey };

@@ -2,7 +2,6 @@
 // so synthetic messages take exactly the same path as real ones.
 import { syncSeen } from './bodiesseen.ts';
 import { CHUNK, WORLD_W, WORLD_H, configureWorld, type ServerMsg } from '@globalcity/shared';
-import { setPageWorld } from './pageworld.ts';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
 import { setReleaseIdleCities, type AppState } from './state.ts';
@@ -38,7 +37,6 @@ function watching({ world, claims }: Extract<ServerMsg, { t: 'welcome' | 'watchi
     location.reload();
     return;
   }
-  setPageWorld(id);
   configureWorld(world.w, world.h);
   map.clear();
   state.lookAt(id, claims); // (and the renderer, the UI and main.ts with it: the 'world' event)

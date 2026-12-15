@@ -4,6 +4,7 @@ import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic
 import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
+import { WORLD_DEFS } from './worlddefs.ts';
 import {
   awaitingSite,
   isMissionKind,
@@ -189,6 +190,23 @@ export class AppState extends Emitter<StateEvents> {
     if (!b) return false;
     return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
   }
+  /** Is world `w`'s flat map open to me? The one where bases are, once my lander has reached it: till then there is its
+   *  globe only, with the landers on their way. */
+  canLookAt(w: WorldId = this.here.world): boolean {
+    return WORLD_DEFS[w].home !== 'base' || this.moonReached();
+  }
+  /** What I have on the world on the screen isn't known yet (my base: asked for as we get there). */
+  get homeUnheard(): boolean {
+    return this.here.def.home === 'base' && !!this.me && this.myMoonBase === undefined;
+  }
+  /** My base, while its world is on the screen. */
+  get baseHere(): MyMoonBase | null {
+    return (this.here.def.home === 'base' && this.myMoonBase) || null;
+  }
+  /** Space beyond the world on the screen: from the Earth, with an observatory in my city. */
+  get spaceOpen(): boolean {
+    return this.here.def.home !== 'city' || (this.stats?.built?.observatory ?? 0) > 0;
+  }
   /** My city has a base standing on the Moon (on the Moon's page: my base; on the Earth's: the public list). */
   hasMoonBase(): boolean {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;
@@ -258,7 +276,7 @@ export class AppState extends Emitter<StateEvents> {
   /** `me.cityName` follows the first of my city's claims that carries a name (the server names the city on the first
    *  claim); a Moon base's claim has the base's. */
   private syncCityFromClaims(): void {
-    if (!this.me || this.here.world !== 'earth') return;
+    if (!this.me || this.here.def.home !== 'city') return;
     const city = this.here.myChunks().map(claimCity).find(Boolean);
     if (city) this.setCityName(city);
   }

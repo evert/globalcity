@@ -235,6 +235,45 @@ describe('the world on the screen', () => {
   });
 });
 
+describe('what the world on the screen has', () => {
+  const at = (id: WorldId) => {
+    const s = new AppState(id);
+    s.setMe({ id: 'me', name: 'Ada', color: '#fff', cityName: 'Homeport' });
+    return s;
+  };
+  const base = (cx: number | null) => ({ cx, cy: cx, inFlight: [] }) as never;
+
+  it('my base, once it is known, and its map once my lander is there', () => {
+    const s = at('moon');
+    expect([s.homeUnheard, s.canLookAt(), s.baseHere]).toEqual([true, false, null]);
+    s.setMyMoonBase(base(null), null, null, Date.now());
+    expect([s.homeUnheard, s.canLookAt()]).toEqual([false, false]);
+    s.setMyMoonBase(base(3), null, null, Date.now());
+    expect([s.canLookAt(), s.baseHere?.cx]).toEqual([true, 3]);
+    s.lookAt('earth', []);
+    expect([s.canLookAt(), s.canLookAt('moon'), s.canLookAt('mars'), s.baseHere]).toEqual([true, true, true, null]);
+  });
+
+  it('space beyond it: from the Earth, with an observatory', () => {
+    const s = at('earth');
+    expect(s.spaceOpen).toBe(false);
+    s.setStats({ chunks: 1, built: { observatory: 1 } } as unknown as PlayerStats);
+    expect(s.spaceOpen).toBe(true);
+    expect(at('mars').spaceOpen).toBe(true);
+  });
+
+  it('its land, in its own words', () => {
+    const { def } = at('earth').here;
+    expect([def.owned('Homeport — Ada'), def.elevation(-12), def.elevation(1234)]).toEqual([
+      'Owner: Homeport — Ada',
+      '🌊 12 m below sea level',
+      '⛰ Elevation: 1,234 m',
+    ]);
+    expect(at('moon').here.def.elevation(-12)).toBe("⛰ 12 m below the Moon's mean radius");
+    expect(at('mars').here.def.surface(10, 10)[0].text).toMatch(/^.+ Martian (day|night), -?\d+ °C$/);
+  });
+});
+
 describe('the address', () => {
   it('names the world, and keeps the rest of the query', () => {
     expect(addressOf('moon', '', { pathname: '/', search: '' })).toBe('/?world=moon');
