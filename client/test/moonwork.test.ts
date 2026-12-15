@@ -161,18 +161,18 @@ describe('a Moon module dialog', () => {
 
     it('in Auto, stores spare sunlight by day and gives power at night', () => {
       expect(now(base(plant()), {}, true)).toEqual({
-        text: 'Auto: splitting 2.7 kg of water an hour into hydrogen and oxygen (15 kW of spare sunlight)',
+        text: 'Auto: splitting water with 15 kW of spare sun',
+        sub: '2.7 kg water/h in · hydrogen and oxygen out',
         on: true,
       });
       expect(now(base(plant()), {}, false)).toEqual({
-        text: 'Auto: giving 5 kW from the fuel cells, the sun is down: burning 0.28 kg of hydrogen an hour and giving back 2.4 kg of water',
+        text: 'Auto: making 5 kW, night',
+        sub: '0.28 kg hydrogen/h in · 2.4 kg water/h back',
         on: true,
       });
       // (one array, and an ice mine with its shift of three at work: 20 kW for 10)
       const short = [place('habitat'), place('solar'), plant(), place('icemine', { workers: 3 })];
-      expect(now(short, {}, true, 4).text).toBe(
-        'Auto: giving 10 kW from the fuel cells, the solar arrays fall short: burning 0.56 kg of hydrogen an hour and giving back 4.8 kg of water',
-      );
+      expect(now(short, {}, true, 4)).toMatchObject({ text: 'Auto: making 10 kW, not enough sun', sub: '0.56 kg hydrogen/h in · 4.8 kg water/h back' });
     });
 
     it('says why it is idle', () => {
@@ -191,17 +191,18 @@ describe('a Moon module dialog', () => {
 
     it('tells full tanks apart', () => {
       const caps = lifeCaps(base(plant()));
-      expect(now(base(plant()), { hydrogen: caps.hydrogen }, true).text).toBe(
-        'Auto: splitting 2.7 kg of water an hour (15 kW of spare sunlight) for oxygen; the hydrogen tanks are full',
-      );
+      expect(now(base(plant()), { hydrogen: caps.hydrogen }, true)).toMatchObject({
+        text: 'Auto: splitting water for oxygen with 15 kW of spare sun',
+        sub: '2.7 kg water/h in · oxygen out · hydrogen tanks full',
+      });
       // (full oxygen tanks still take what the crew breathes)
       const full = now(base(plant()), { hydrogen: caps.hydrogen, oxygen: caps.oxygen }, true);
-      expect(full.text).toMatch(
-        /^Auto: the tanks are full; [\d.]+ kW of spare sunlight splits [\d.]+ kg of water an hour to top up the oxygen the crew breathes$/,
-      );
+      expect(full.text).toMatch(/^Auto: tanks full, topping up oxygen with [\d.]+ kW of spare sun$/);
+      expect(full.sub).toMatch(/^[\d.]+ kg water\/h in · oxygen out$/);
       // (oxygen over the tanks' size, say from cargo: the hydrogen isn't full, so it keeps splitting and vents the oxygen)
       expect(now(base(plant()), { oxygen: caps.oxygen + 500 }, true)).toEqual({
-        text: 'Auto: splitting 2.7 kg of water an hour into hydrogen and oxygen (15 kW of spare sunlight); the oxygen tanks are full, the rest is vented',
+        text: 'Auto: splitting water with 15 kW of spare sun',
+        sub: '2.7 kg water/h in · hydrogen and oxygen out · oxygen tanks full, the extra is vented',
         on: true,
       });
       expect(now(base(plant('hydrogen')), { oxygen: caps.oxygen + 500, hydrogen: caps.hydrogen }, true).text).toBe('Make hydrogen: idle. The tanks are full');
@@ -218,11 +219,11 @@ describe('a Moon module dialog', () => {
       expect(fuelCellNow(m, life)).toEqual({ text: 'Auto: idle. The tanks are full and nothing is short', on: false });
     });
 
-    it('says "the plants" for the base’s figures when more than one is at it', () => {
-      expect(now(base(plant(), plant()), {}, false).text).toMatch(/^Auto: the plants are giving 5 kW from the fuel cells, the sun is down: burning /);
+    it('says how many plants the base’s figures are for when more than one is at it', () => {
+      expect(now(base(plant(), plant()), {}, false).text).toBe('Auto: making 5 kW (2 plants), night');
       // (one makes power only: the other stores alone)
-      expect(now(base(plant(), plant('power')), {}, true).text).toMatch(/^Auto: splitting 2.7 kg of water an hour/);
-      expect(now(base(plant(), plant()), {}, true).text).toMatch(/^Auto: the plants are splitting 2.7 kg of water an hour/);
+      expect(now(base(plant(), plant('power')), {}, true).text).toBe('Auto: splitting water with 15 kW of spare sun');
+      expect(now(base(plant(), plant()), {}, true).text).toBe('Auto: splitting water with 15 kW of spare sun (2 plants)');
     });
   });
 });

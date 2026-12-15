@@ -135,9 +135,9 @@ plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)"
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
 lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
-centre and the garage what they do. The fuel cell plant says the kilograms too: "splitting 5.5 kg of water an hour
-into hydrogen and oxygen (30 kW of spare sunlight)", "burning 0.28 kg of hydrogen an hour and giving back 2.4 kg of
-water". Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
+centre and the garage what they do. The fuel cell plant's box has two lines (Dec 14, the mayor's pick of four): what it does and
+why, "Auto: making 12 kW, not enough sun", then what goes in and comes out, "0.67 kg hydrogen/h in · 5.7 kg water/h
+back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in · hydrogen and oxygen out"). Problems (no workers, under a mine's 3, no power, shut down, off) still take over, as before.
 
 **Habitats (Dec 14).** Before, crew with no habitat just lived in the lander, with no downside. Now:
 

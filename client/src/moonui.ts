@@ -1303,11 +1303,19 @@ export class ModulePanel {
                   ? // (running: what it's doing now, storing or giving power, or why it's idle)
                     (() => {
                       const now = fuelCellNow(m, life);
-                      return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                      return { icon: now.on ? '✅' : '⏸', text: now.text, sub: now.sub, level: now.on ? 'ok' : 'idle' };
                     })()
                   : // (running: what it makes now, and why the base's stock still falls; else why it doesn't run)
                     (moduleNow(m, life, this.roverShort(m, life)) ?? (def.kw || def.workers ? moduleStatus(m, life) : null));
-    const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
+    // (the fuel cell plant's has a second line in the box: what goes in and comes out an hour)
+    const sub = v && 'sub' in v ? v.sub : undefined;
+    const out: HTMLElement[] = v
+      ? [
+          sub
+            ? el('p', { class: `mb-verdict ${v.level}` }, el('span', { text: `${v.icon} ${v.text}` }), el('span', { class: 'mb-verdict-sub', text: sub }))
+            : el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` }),
+        ]
+      : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;
       out.push(

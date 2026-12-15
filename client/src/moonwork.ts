@@ -262,7 +262,7 @@ export function moduleNow(
 export function fuelCellNow(
   m: Pick<MoonModuleInfo, 'state' | 'mode' | 'workers'>,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'modules'>,
-): { text: string; on: boolean } {
+): { text: string; sub?: string; on: boolean } {
   const mode = m.mode ?? 'auto',
     name = FC_MODE_NAMES[mode];
   const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
@@ -280,7 +280,7 @@ export function fuelCellNow(
   if (m.state !== 'running' && m.state !== 'unstaffed') return idle();
   // (the plants at work that can do it: with more than one, the base's figure is theirs together)
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
-  const who = (no: FuelCellMode): string => (plants(no) > 1 ? 'the plants are ' : '');
+  const all = (no: FuelCellMode): string => (plants(no) > 1 ? ` (${plants(no)} plants)` : '');
   const storing = splits && p.split > tiny,
     giving = burns && p.fuelCell > tiny;
   // (as lifeFlows: a step's breathing comes off first, and the water reserve is kept back from splitting)
@@ -291,29 +291,36 @@ export function fuelCellNow(
   // (full oxygen tanks still take what the crew breathes: splitting tops that up)
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
   const sunDown = !life.sunUp;
-  const why = sunDown ? 'the sun is down' : 'the solar arrays fall short';
+  const why = sunDown ? 'night' : 'not enough sun';
   // (what goes through the plants, kg an hour, as fuelCellRates works it out: water split, hydrogen burnt, water back)
   const splitKg = kgh(p.split / SPLIT_KWH_PER_KG),
     burnH2 = p.fuelCell / FC_KWH_PER_KG_H2,
     burnKg = kgh(burnH2),
     backKg = kgh(burnH2 * 9 * FC_WATER_RETURN);
+  // (two lines: what it does and why, then what goes in and comes out an hour)
   if (storing && giving)
     return {
-      text: `${name}: the plants are giving ${kw(p.fuelCell)} on one grid (burning ${burnKg} of hydrogen an hour) and splitting ${splitKg} of water an hour with ${kw(p.split)} on another`,
+      text: `${name}: making ${kw(p.fuelCell)} on one grid, splitting water with ${kw(p.split)} of spare sun on another`,
+      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back · ${splitKg} water/h split`,
       on: true,
     };
   if (giving)
     return {
-      text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}: burning ${burnKg} of hydrogen an hour and giving back ${backKg} of water`,
+      text: `${name}: making ${kw(p.fuelCell)}${all('hydrogen')}, ${why}`,
+      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back`,
       on: true,
     };
   if (storing) {
-    const text = !h2Full
-      ? `${who('power')}splitting ${splitKg} of water an hour into hydrogen and oxygen (${kw(p.split)} of spare sunlight)${o2Full ? '; the oxygen tanks are full, the rest is vented' : ''}`
-      : o2Full
-        ? `the tanks are full; ${kw(p.split)} of spare sunlight splits ${splitKg} of water an hour to top up the oxygen the crew breathes`
-        : `${who('power')}splitting ${splitKg} of water an hour (${kw(p.split)} of spare sunlight) for oxygen; the hydrogen tanks are full`;
-    return { text: `${name}: ${text}`, on: true };
+    const spare = `${kw(p.split)} of spare sun${all('power')}`;
+    if (!h2Full)
+      return {
+        text: `${name}: splitting water with ${spare}`,
+        sub: `${splitKg} water/h in · hydrogen and oxygen out${o2Full ? ' · oxygen tanks full, the extra is vented' : ''}`,
+        on: true,
+      };
+    return o2Full
+      ? { text: `${name}: tanks full, topping up oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out`, on: true }
+      : { text: `${name}: splitting water for oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out · hydrogen tanks full`, on: true };
   }
   const short = p.load > p.solar + tiny || life.modules.some((q) => q.state === 'shed');
   const spare = p.waste > tiny;
