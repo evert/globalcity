@@ -119,9 +119,8 @@ a dig and its plant, run by a shift.
   not machinery, so not three times the plant; one excavator and a bigger oven. It still fits on a lander (30 t) with
   18 t to spare, and it can't come on the first one anyway (it waits for ice). The helium 3 mine stays 20 t (its kiln
   and gas plant were always the heavy part).
-- **The helium 3 mine's tanks** grow with it: 150 kg (`HE3_MINE_STORE_KG`, was 50), so a full shift still fills them in
-  about 33 days, a lunar month, as 3 workers filled 50 kg before: the time between landers home stays the same. A
-  full store still fits a city's 200 kg (`HE3_CITY_MAX_KG`).
+- **The helium 3 store** is 25 kg for the whole base, however many mines (`HE3_STORE_KG`, Dec 14; it was 150 kg a
+  mine): a full shift fills it in under a week of sun, so the landers home have to keep coming.
 - **Crew short:** who works goes down `STAFF_ORDER` as before, but a mine that would get fewer than 3 gets none, and
   those crew go on to the next module (`workersAt`): a mine stops rather than runs on 2, and food or research doesn't
   stand idle for it. When crew leave the base for good (`fitWorkers`, the least needed first), a mine they'd leave
@@ -356,7 +355,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice  |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh |
 | Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick  |
-| Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Holds 150 kg     |
+| Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Base holds 25 kg |
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | (as today; a later use: calls home lift the crew)                         |
 | Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice            |
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                          |
@@ -492,9 +491,9 @@ and fusion power"). A city's plants run only on what its own base flies home: th
 - **Output:** 0.5 kg a day per worker (`HE3_KG_DAY`), 1.5 kg for a shift of 3 and 4.5 kg for a full mine of 9. A real
   mine would need to dig tens of thousands of tonnes of dust a day for that; the rate is set for the game, so that a
   shift of 3 keeps about one and a half fusion plants going.
-- **The base's stock** (`LifeStocks.he3`) is bounded by its mines' tanks, 150 kg each (`HE3_MINE_STORE_KG`, about a
-  month of a full mine): beyond that the mine makes nothing. Nothing at the base uses it. (150 kg since the mines
-  grew to 9 workers: 50 before.)
+- **The base's stock** (`LifeStocks.he3`) is bounded at 25 kg (`HE3_STORE_KG`, the whole base's): beyond that the
+  mines make nothing. Nothing at the base uses it. (50 kg a mine at first, 150 kg a mine when the mines grew to 9
+  workers, 25 kg a base since Dec 14.)
 - **Landers fly it home.** Every lander that leaves the base (sent home, an evacuation) takes all of the base's helium
   3 with it; it's light, so it fits beside any crew. At splashdown it goes into the city's stock on the Earth
   (`PlayerRecord.he3`), up to 200 kg (`HE3_CITY_MAX_KG`); the rest is lost, and the splashdown's news says so.

@@ -297,13 +297,13 @@ describe('what a running module is doing now', () => {
     const l = life([place('habitat'), place('he3mine', 3), ...arrays(3)], { crew: 3 });
     expect(at('he3mine', l)).toEqual({
       icon: '⚛',
-      text: 'Digging 1.5 kg of helium 3 a day. Stored: 12 kg of 150 kg; the next lander home takes it',
+      text: 'Digging 1.5 kg of helium 3 a day. Stored: 12 kg of 25 kg; the next lander home takes it',
       level: 'ok',
     });
-    const full = { ...l.life, stocks: { ...l.life.stocks, he3: 150 } };
+    const full = { ...l.life, stocks: { ...l.life.stocks, he3: 25 } };
     expect(moduleNow(l.infos[1], full)).toMatchObject({
       level: 'warn',
-      text: 'Digging 1.5 kg of helium 3 a day, but its tanks are full (150 kg): it digs nothing more till a lander takes it home',
+      text: 'Digging 1.5 kg of helium 3 a day, but its tanks are full (25 kg): it digs nothing more till a lander takes it home',
     });
   });
 
