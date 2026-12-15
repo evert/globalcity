@@ -94,8 +94,8 @@ export class MoonStats {
       ),
       wsTile(
         n(crew),
-        'crew on the Moon',
-        `${plural(crew, 'astronaut', 'astronauts')} living at the bases${crewOut ? `, ${n(crewOut)} on the way there` : ''}${crewHome ? `, ${n(crewHome)} flying home` : ''}`,
+        'population',
+        `${plural(crew, 'person', 'people')} living at the bases${crewOut ? `, ${n(crewOut)} on the way there` : ''}${crewHome ? `, ${n(crewHome)} flying home` : ''}`,
       ),
       ...(full
         ? [wsTile(n(parked), parked === 1 ? 'lander parked' : 'landers parked', `Landers standing at the bases, each a lifeboat of ${LANDER_SEATS} seats`)]
@@ -122,7 +122,7 @@ export class MoonStats {
             'science from the labs',
             `${n(Math.round(science))} science the bases’ research labs have added to the world’s research`,
           ),
-          ...(lost ? [wsTile(n(lost), 'crew lost', 'Astronauts lost on the Moon. Memorials stand at their bases')] : []),
+          ...(lost ? [wsTile(n(lost), lost === 1 ? 'person lost' : 'people lost', 'People lost on the Moon. Memorials stand at their bases')] : []),
         ),
       );
     }
@@ -150,7 +150,7 @@ export class MoonStats {
         { class: 'lb-head' },
         el('span', { class: 'sw' }),
         el('span', { class: 'name', text: 'Base' }),
-        el('span', { class: 'pop', text: 'Crew' }),
+        el('span', { class: 'pop', text: 'Population' }),
         el('span', { class: 'chunks', text: 'Modules' }),
         el('span', { class: 'status', text: 'Status' }),
         el('span', { class: 'visit' }),
@@ -192,7 +192,7 @@ export class MoonStats {
   private status(b: MoonBaseInfo, now: number): { text: string; title: string; level: 'ok' | 'warn' | 'bad' | 'idle' } {
     const extra = [
       b.complete ? 'The Moon base milestone: its core base stands' : '',
-      b.lost ? `${plural(b.lost, 'crew member', 'crew')} lost here` : '',
+      b.lost ? `${plural(b.lost, 'person', 'people')} lost here` : '',
       b.launches ? `${plural(b.launches, 'launch', 'launches')} all told` : '',
     ].filter(Boolean);
     const title = (s: string) => [s, ...extra].join('. ');
@@ -200,7 +200,7 @@ export class MoonStats {
       return {
         text: '🚨 Stranded',
         title: title(
-          `Out of ${RESOURCE_NAMES[b.stranded.resource].toLowerCase()}: ${b.crew} crew wait for a lander, for ${fmtDuration(b.stranded.until - now)} more`,
+          `Out of ${RESOURCE_NAMES[b.stranded.resource].toLowerCase()}: ${plural(b.crew, 'person waits', 'people wait')} for a lander, for ${fmtDuration(b.stranded.until - now)} more`,
         ),
         level: 'bad',
       };
@@ -212,8 +212,8 @@ export class MoonStats {
     }
     if (!b.ownerId) return { text: 'Monument', title: title('Its city is gone: the base stands as it was left'), level: 'idle' };
     const done = b.complete ? ' 🏛' : '';
-    if (b.crew > 0) return { text: `Crewed${done}`, title: title(`${plural(b.crew, 'astronaut', 'astronauts')} living there`), level: 'ok' };
-    return { text: `Standby${done}`, title: title('No crew there now'), level: 'idle' };
+    if (b.crew > 0) return { text: `Inhabited${done}`, title: title(`${plural(b.crew, 'person', 'people')} living there`), level: 'ok' };
+    return { text: `Standby${done}`, title: title('Nobody there now'), level: 'idle' };
   }
 }
 
