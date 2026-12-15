@@ -191,13 +191,11 @@ export class LaunchPanel {
     const needs = MISSIONS.lander.needs;
     return (!needs || this.done(needs)) && !this.state.space?.research?.lander;
   }
-  /** What a lander's touchdown adds to the world's research: more for my city's first (FIRST_LANDING_SCIENCE). */
+  /** What a lander's touchdown adds to the world's research: only my city's first adds any ('' once it's landed). */
   private landerScience(): string {
-    const each = MISSIONS.lander.science;
-    const n = (x: number): string => x.toLocaleString('en-US');
     return this.done('lander')
-      ? `Each landing adds ${n(each)} science to the world’s research.`
-      : `Your city’s first landing adds ${n(each + FIRST_LANDING_SCIENCE)} science to the world’s research, and each one after it ${n(each)}.`;
+      ? ''
+      : `Your city’s first landing adds ${(MISSIONS.lander.science + FIRST_LANDING_SCIENCE).toLocaleString('en-US')} science to the world’s research.`;
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -258,11 +256,11 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const facts = [m.where, `${fmtDuration(m.flightMs / MISSION_SPEED)} to get there`];
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
-    // its science for the world's research: the first time it makes it (a lander's, every time it lands; a repeatable
-    // one's, every flight)
+    // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
+    // repeatable one's, every flight)
     const sci = m.science.toLocaleString('en-US');
     const science =
-      m.science <= 0
+      m.science <= 0 || (k === 'lander' && !this.landerScience())
         ? []
         : [
             el('p', {

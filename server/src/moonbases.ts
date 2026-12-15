@@ -569,8 +569,9 @@ export class MoonBases {
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     if (b.ownerId) {
-      // every lander that lands adds its science (missions.ts), credited to its mayor; their city's first, more
-      const sci = MISSIONS.lander.science + (this.launches?.landed(b.ownerId) ? FIRST_LANDING_SCIENCE : 0);
+      // a city's first lander to land adds its science (missions.ts) and FIRST_LANDING_SCIENCE, credited to its mayor;
+      // the landers after it add none (Dec 14: the crewed orbit is the one to repeat for science)
+      const sci = this.launches?.landed(b.ownerId) ? MISSIONS.lander.science + FIRST_LANDING_SCIENCE : 0;
       if (sci > 0) this.hooks.science(b.ownerId, sci);
       const news = sci > 0 ? ` ${scienceNews(sci)}.` : '';
       this.hooks.toast({

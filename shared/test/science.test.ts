@@ -78,8 +78,8 @@ describe('research costs', () => {
     expect(chain.reduce((n, k) => n + (k === 'lander' ? FIRST_LANDING_SCIENCE : MISSIONS[k].science), 0)).toBe(1_200_000);
     // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
     const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
-    // (a spaceport is the city's way to push the world's research: its landers buy science at a tenth of a
-    // university's price or less)
-    expect(MISSIONS.lander.price / MISSIONS.lander.science, 'the landers repeat').toBeLessThan(perSci / 10);
+    // (a spaceport is the city's way to push the world's research: its crewed orbits, the mission that repeats for
+    // science since Dec 14, buy it at a tenth of a university's price or less)
+    expect(MISSIONS.crewed.price / MISSIONS.crewed.science, 'the crewed orbits repeat').toBeLessThan(perSci / 10);
   });
 });

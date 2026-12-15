@@ -87,6 +87,8 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
   more, 36,000 in all: the Moon landing mission's science, which it took over when that mission went. The one-go
   part of the chain stays at 60,000, so the research isn't left short. `Launches.landed` keeps it once a city (the
   city's done missions get `lander`).
+- **Only the first lander (Dec 14, later).** The landers after a city's first add no science: it's the crewed orbit
+  that repeats for science. The panel says the first landing's science and nothing once it has landed.
 
 **Scaled 20× (Dec 14).** Next to the research costs (Space missions 1.5M, Helium 3 25M) the amounts below made
 missions a rounding error, so every mission's science and the first landing's extra went up 20×. The reasoning below
@@ -260,8 +262,8 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   through arrival, stay, flight home and splashdown, keeps each city's missions done, and rolls the hazards. Saved in
   `launches.json`.
 - `server/src/moonbases.ts`: a city needs its crewed orbit done and the Moon base research to launch a lander, base or
-  not (bases from before the missions go with the Moon reset), and each lander that lands adds its science (the
-  city's first, `FIRST_LANDING_SCIENCE` more).
+  not (bases from before the missions go with the Moon reset), and its city's first lander to land adds its science
+  and `FIRST_LANDING_SCIENCE` (the ones after it, none).
 - Old saves (Dec 14): `launches.json` loads without the Moon landing. Its flights under way are dropped (no refund),
   and a `landing` among a mayor's done missions becomes `lander`, so a city that flew it doesn't get its science
   twice. Its lander is open, since it flew crewed orbit before.
