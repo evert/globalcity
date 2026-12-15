@@ -62,7 +62,7 @@ export interface LaunchSite {
   now(): number;
   /** p's spaceport, where crew from it splash down, and the capsules at sea */
   padOf?(p: PlayerRecord): { x: number; y: number } | null;
-  splashFor?(pad: { x: number; y: number }, seed: string): { x: number; y: number } | null;
+  splashFor?(pad: { x: number; y: number }, seed: string, at: number): { x: number; y: number } | null;
   splashes?: Splashdowns;
   /** the Earth's width (tiles), for a spaceport's longitude */
   earthWidth?(): number;
@@ -207,7 +207,7 @@ export class Launches {
     const pad = this.site?.padOf?.(p);
     if (pad) f.pad = pad;
     if (kind === 'comms') this.placeInRing(f);
-    const splash = pad && m.crew > 0 ? this.site?.splashFor?.(pad, f.id) : null;
+    const splash = pad && m.crew > 0 && f.endAt !== null ? this.site?.splashFor?.(pad, f.id, f.endAt) : null;
     if (splash) f.splash = splash;
     this.store.add(f);
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);

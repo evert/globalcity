@@ -806,12 +806,12 @@ export class MoonBases {
     const sp = this.spaceport(p);
     return sp && { x: sp.x, y: sp.y };
   }
-  /** Where a flight from spaceport `pad` splashes down (the open sea nearest it), picked by `seed`. */
   earthWidth(): number {
     return this.earth.world.W;
   }
-  splashFor(pad: { x: number; y: number }, seed: string): { x: number; y: number } | null {
-    return this.splashes.spot(this.earth.world, pad, seed);
+  /** Where a flight from spaceport `pad` splashes down at `at` (the open sea nearest it, off the ice), picked by `seed`. */
+  splashFor(pad: { x: number; y: number }, seed: string, at: number): { x: number; y: number } | null {
+    return this.splashes.spot(this.earth.world, pad, seed, at);
   }
 
   /** Why p can't launch anything now (launches.ts asks too), or null when they can. */
@@ -1339,11 +1339,11 @@ export class MoonBases {
     b.landers = b.landers.filter((x) => x !== l);
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     const pad = owner && this.padOf(owner);
-    const splash = (pad && this.splashFor(pad, `${b.id}:${now}`)) ?? undefined;
     // it takes all the base's helium 3 home (light: it fits beside any crew)
     const he3 = b.stocks.he3;
     b.stocks.he3 = 0;
     const flight = this.tripOf(b, HOME_MS, now);
+    const splash = (pad && this.splashFor(pad, `${b.id}:${now}`, now + flight.ms)) ?? undefined;
     // where it stands: in the middle of its pad, or the lander module on the bare ground
     const landers = l.pad === null && this.moon ? this.placed(b).filter((p) => p.id === 'lander') : [];
     const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];

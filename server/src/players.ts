@@ -371,9 +371,9 @@ export function unlockedOf(p: PlayerRecord): string[] {
   ];
 }
 
-/** The calendar month for seasonal buildings (0 = January, UTC). SEASON_MONTH=1..12 pretends another month (tests, config.ts). */
-export function seasonMonth(): number {
-  return config.seasonMonth !== null ? config.seasonMonth - 1 : new Date().getUTCMonth();
+/** The calendar month (at `at`) for seasonal buildings and ice (0 = January, UTC). SEASON_MONTH=1..12 pretends another month (tests, config.ts). */
+export function seasonMonth(at = Date.now()): number {
+  return config.seasonMonth !== null ? config.seasonMonth - 1 : new Date(at).getUTCMonth();
 }
 
 /** Recompute the milestone part of a player's stats from their record. */

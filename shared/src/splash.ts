@@ -94,7 +94,8 @@ export interface SeaMap {
   sat: Int32Array;
 }
 
-/** The sea map of a world W x H tiles: a block counts as water when nine tiles spread over it are. */
+/** The sea map of a world W x H tiles: a block counts as water when nine tiles spread over it are (`isWater`: open
+ *  water, not ice). */
 export function seaMap(W: number, H: number, isWater: (x: number, y: number) => boolean): SeaMap {
   const B = SEA_BLOCK,
     bw = Math.floor(W / B),

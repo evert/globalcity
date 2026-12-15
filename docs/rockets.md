@@ -215,7 +215,7 @@ it with the camera, and a lander on its way out can be entered (the cockpit). Wh
   the mouse is on one once it is there.
 
 **Splashdown** (`shared/src/splash.ts`): crew splash down in the open sea nearest their spaceport (picked from the
-flight's id when it launches). The capsule floats there for ten minutes, on the flat map and up close in the space
+flight's id when it launches), clear of the ice of the month they come down in. The capsule floats there for ten minutes, on the flat map and up close in the space
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown
 toast flies there.
 
