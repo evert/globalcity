@@ -60,7 +60,7 @@ const MIN = 60_000,
   DAY = 24 * H;
 
 /** A communications satellite's productivity: the city's tax income goes up by this share. */
-export const COMMS_INCOME_BONUS = 0.1;
+export const COMMS_INCOME_BONUS = 0.05; // (was 0.1 till Dec 15)
 
 /** A solar storm destroys each satellite with this chance (the geostationary ring, out of the Earth's shelter, more). */
 export const STORM_LOSS = 0.1;
@@ -112,10 +112,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     name: 'Communications satellite',
     emoji: '📡',
     where: 'Geostationary orbit, 35,786 km up',
-    does: 'Your city is better connected: 10% more tax income',
+    does: `Your city is better connected: ${COMMS_INCOME_BONUS * 100}% more tax income`,
     needs: 'probe',
     tech: 'commsat',
-    science: 0, // (Dec 15: its 10% more tax is its reward; was 240,000)
+    science: 0, // (Dec 15: its extra tax is its reward; was 240,000)
     price: 640_000,
     legs: ['climb', 'gto', 'geo'],
     // the climb, then half the transfer orbit (10.6 h round) to its top
