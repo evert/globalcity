@@ -1,9 +1,8 @@
-// An Earth mayor on another world's page (the Moon's here: test servers have no Mars) still has their city there, as
-// on the Earth's: its stats in the welcome and as they change, the world's research, their rank, their news, and the
-// dock's panels answered by the Earth's Net (net.ts cityMessage). They launch from there too; their city is built and
-// run only from the Earth's page.
+// One game, whichever world's page a mayor is on (docs/one-simulation.md; the Moon's here: test servers have no Mars):
+// their city's stats, the research, their rank, their news and every answer are the same there as on the Earth's page,
+// and what they ask for their city means the same. Only a place is the watched world's: a road goes on the map they see.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { TECHS, MOON_TECH, chunkKey, type ServerMsg } from '@globalcity/shared';
+import { TECHS, MOON_TECH, Disaster, chunkKey, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, settle, sleep } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -78,30 +77,79 @@ describe('my city on another world’s page', () => {
     }
   });
 
-  it('but builds, claims and runs the city only from the Earth’s page', async () => {
+  it('names the city and the mayor from there, and is told why there is no lifeline or monument', async () => {
     const mine = () => [...a.claims.values()].find((c) => c.ownerId === a.id)!;
-    await waitFor(() => mine().cityName === 'Homeport', 'my city’s name');
-    const before = { chunks: a.stats!.chunks, debt: a.stats!.debt ?? 0 };
-    const near = await a.findFree(site.cx, site.cy);
-    m.send({ t: 'renameCity', name: 'Taken' });
-    m.send({ t: 'rename', name: 'Nobody' });
-    if (near) m.send({ t: 'claim', cx: near.cx, cy: near.cy });
+    m.send({ t: 'renameCity', name: 'Moonport' });
+    m.send({ t: 'rename', name: 'Farther' });
+    await waitFor(() => mine().cityName === 'Moonport' && mine().ownerName === 'Farther', 'both names, on the Earth’s page');
+    let k = m.toasts.length;
     m.send({ t: 'lifeline' });
-    m.send({ t: 'abandon' });
+    await m.toastAfter(k, /A lifeline is only for cities with less than/);
+    k = m.toasts.length;
     m.send({ t: 'monument' });
+    await m.toastAfter(k, /can become a monument/);
+    m.send({ t: 'renameCity', name: 'Homeport' });
+    m.send({ t: 'rename', name: 'Faraway' });
+    await waitFor(() => mine().cityName === 'Homeport' && mine().ownerName === 'Faraway', 'the old names again');
+  });
+
+  it('but a place is the Moon’s there: nothing is built, claimed or funded on the Earth', async () => {
+    const before = a.stats!.chunks;
+    const near = await a.findFree(site.cx, site.cy);
+    if (near) m.send({ t: 'claim', cx: near.cx, cy: near.cy });
     m.send({ t: 'fund', x: site.x, y: site.y, funding: 0 });
+    const n = m.log.length;
+    m.send({ t: 'findFree', cx: site.cx, cy: site.cy });
     // a road on the Earth's coordinates: the Moon's page builds on the Moon, never the Earth
     const road = { x: site.x + 4, y: site.y + 8 };
     const tile = (await a.query(road.x, road.y)).tile;
     m.send({ t: 'build', tool: 'road', x: road.x, y: road.y, seq: 1 });
     await m.sync();
-    await sleep(600);
     await a.sync();
-    expect(mine()).toMatchObject({ cityName: 'Homeport', ownerName: 'Faraway' });
-    expect(a.stats!.chunks).toBe(before.chunks);
-    expect(a.stats!.debt ?? 0).toBe(before.debt);
+    expect(a.stats!.chunks).toBe(before);
+    expect(near && a.claims.has(chunkKey(near.cx, near.cy)), 'the plot is still free').toBeFalsy();
+    expect(last(m, 'freeSpot', n)).toBeUndefined();
     expect((await a.query(road.x, road.y)).tile, 'the Earth’s tile as it was').toBe(tile);
-    expect(m.built.find((b) => b.seq === 1)?.ok ?? false, 'refused').toBe(false);
+    expect(m.built.find((b) => b.seq === 1)?.ok, 'refused').toBe(false);
+    expect((await m.query(10, 10)).owner, 'nobody’s city is on the Moon').toBeUndefined();
+  });
+
+  it('hears the same news: a new city, a grant of science, its own city’s troubles', async () => {
+    const [na, nm] = [a.toasts.length, m.toasts.length];
+    const b = await TestClient.connect('Newcomer');
+    await settle(b, [at('inland')], 3, 3);
+    const onEarth = await a.toastAfter(na, /A new city/);
+    const onMoon = await m.toastAfter(nm, /A new city/);
+    expect(onMoon.msg).toBe(onEarth.msg);
+    expect(onEarth.at, 'a click away on the Earth’s map').toBeDefined();
+    expect(onMoon.at, 'which the Moon’s page hasn’t').toBeUndefined();
+    const n = m.log.length;
+    a.sendRaw({ t: 'devDisaster', kind: Disaster.Earthquake });
+    const quake = await a.toastAfter(na, /earthquake/i);
+    await m.toastAfter(nm, new RegExp(quake.msg.slice(0, 20).replace(/[^\w ]/g, '.')));
+    await m.waitTicks(1);
+    for (const t of ['disasters', 'airports', 'shipping', 'santa', 'claim', 'unclaim', 'building'] as const)
+      expect(last(m, t, n), `${t}: the Earth’s map`).toBeUndefined();
+    await b.close();
+  });
+
+  it('gets the same answers to the same questions', async () => {
+    const strip = (x: unknown): string => JSON.stringify(x, (k, v) => (k === 'now' || k === 'online' ? undefined : v));
+    const ask = async (c: TestClient, msg: Parameters<TestClient['send']>[0], t: ServerMsg['t']): Promise<string> => {
+      const n = c.log.length;
+      c.send(msg);
+      return strip(await waitFor(() => last(c, t, n), t));
+    };
+    for (const [msg, t] of [
+      [{ t: 'leaderboard' }, 'leaderboard'],
+      [{ t: 'worldStats' }, 'worldStats'],
+      [{ t: 'moonBase' }, 'myMoonBase'],
+    ] as const) {
+      // (asked again if a tick came between: the city lives on)
+      let same = false;
+      for (let k = 0; k < 10 && !same; k++) same = (await ask(a, msg, t)) === (await ask(m, msg, t));
+      expect(same, t).toBe(true);
+    }
   });
 
   it('the Moon stats: anyone asks for the Moon bases as they are now, from any page', async () => {
@@ -128,7 +176,7 @@ describe('my city on another world’s page', () => {
   it('counts as online everywhere, and plays their city on, whichever world’s page they are on', async () => {
     const b = await TestClient.connect('Neighbour');
     expect(b.welcome!.online, 'two mayors, one of them on both pages').toBe(2);
-    const online = (c: TestClient, n: number): Promise<unknown> => waitFor(() => last(c, 'time')?.online === n, `${n} online for ${c.name}`);
+    const online = (c: TestClient, k: number): Promise<unknown> => waitFor(() => last(c, 'time')?.online === k, `${k} online for ${c.name}`);
     await a.close(); // (only on the Moon's page now)
     await b.waitTicks(1);
     expect(last(b, 'time')!.online, 'seen from the Earth').toBe(2);
@@ -141,7 +189,17 @@ describe('my city on another world’s page', () => {
     await waitFor(() => idle() === 2, 'two days away');
     m.sendRaw({ t: 'ping' });
     await waitFor(() => idle() === 0, 'back, on the Moon’s page');
-    await m.close();
-    await online(b, 1);
+  });
+
+  it('gives the city up from there as well, and starts over still looking at the Moon', async () => {
+    const b = await TestClient.connect('Heir');
+    const n = m.welcomes;
+    m.send({ t: 'abandon' });
+    await waitFor(() => m.welcomes > n, 'the welcome again');
+    expect(m.welcome!.world.id).toBe('moon');
+    expect(m.welcome!.stats.chunks).toBe(0);
+    expect(m.hasToast(/You left Homeport/)).toBe(true);
+    await waitFor(() => b.unclaims.includes(chunkKey(site.cx, site.cy)), 'the plot free again, on the Earth');
+    await b.close();
   });
 });

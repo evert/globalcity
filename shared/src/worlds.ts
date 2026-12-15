@@ -7,7 +7,7 @@
 // <ID>_DIR setting).
 
 export type WorldId = 'earth' | 'moon' | 'mars';
-/** Every world, the Earth (the front: the one whose network layer takes every socket) first. */
+/** Every world, the Earth first. */
 export const WORLD_IDS: readonly WorldId[] = ['earth', 'moon', 'mars'];
 export const isWorldId = (v: unknown): v is WorldId => (WORLD_IDS as readonly unknown[]).includes(v);
 /** What players see a world called. */

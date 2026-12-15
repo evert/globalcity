@@ -157,6 +157,7 @@ describe('a save across restarts', () => {
     await closeAll();
     await stop();
     expect(fs.readdirSync(path.join(dataDir, 'moon', 'chunks')).length).toBeGreaterThan(0);
+    expect(fs.existsSync(moonState), 'the Moon has no players or clock of its own').toBe(false);
     fs.writeFileSync(moonState, OLD_MOON_STATE);
   });
 
@@ -179,6 +180,7 @@ describe('a save across restarts', () => {
     expect(m.buildings, 'what stands on the Moon').toEqual(before.moon);
     expect(m.welcome!.claims).toMatchObject([{ cx: PX, cy: PY }]);
     expect(months(m.welcome!.time), 'one calendar, not the old Moon clock').toBeGreaterThanOrEqual(before.time);
+    expect(fs.readFileSync(moonState, 'utf8'), 'an older server can still run on the save').toBe(OLD_MOON_STATE);
     await closeAll();
   });
 

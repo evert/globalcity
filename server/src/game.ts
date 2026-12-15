@@ -1,178 +1,222 @@
-// One world's game (worlds.ts): its landscape, mayors, save, simulation, network layer, map images and history. The
-// server holds one per world it has (index.ts), all set up the same way here; only the Earth's (the front: its Net
-// listens, has the admin and hands the other worlds' sockets over) gets the Earth's extras: the real weather,
-// seasonal ice and notification sign-ups.
+// The game (docs/one-simulation.md): its worlds' maps (worldmap.ts), the mayors, the simulation of their cities on the
+// Earth, their Moon bases, launches and flights, the history, and the network layer. One calendar, one save.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, type WorldId } from '@globalcity/shared';
-import type { World } from './world.ts';
-import { WorldMap } from './worldmap.ts';
+import { BUDGET_YEARS_SENT, COMMS_INCOME_BONUS, type WorldId } from '@globalcity/shared';
+import type { WorldMap } from './worldmap.ts';
 import { Players } from './players.ts';
 import { Places } from './places.ts';
-import type { Persist } from './persist.ts';
-import { Sim, type SimOptions, type TickResult } from './sim.ts';
+import { Sim, type SimOptions } from './sim.ts';
 import { Net } from './net.ts';
-import type { MapTiles } from './maptiles.ts';
 import { History } from './history.ts';
-import type { Notify } from './notify.ts';
+import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
+import { Launches } from './launches.ts';
+import { SpaceFlights } from './spaceflights.ts';
+import { moonReset } from './moonreset.ts';
+import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
+import { resetConfig } from './config.ts';
 import { log, warn } from './util.ts';
 
 export interface GameOptions {
-  id: WorldId;
-  /** the generated world (docs/world-format.md) */
-  worldDir: string;
-  /** its save */
+  /** every world there is a landscape for, the Earth first (a world made later: addMap) */
+  maps: WorldMap[];
+  /** the save (the Earth's map is in it too) */
   saveDir: string;
-  /** the world a save without world.txt is of (Persist) */
-  unstamped: string;
   clientDist: string;
   root: string;
   devHooks: boolean;
-  /** the front world (the Earth): its Net listens, has the admin, and hands sockets for the other worlds over */
-  front?: boolean;
-  /** seasonal ice (ice.bin), the Earth's */
-  ice?: boolean;
-  /** the real weather, the Earth's */
-  weather?: Weather;
-  /** world reset notification sign-ups (the front's) */
-  notify?: Notify;
-  /** devReset (the front's Net, dev hooks only): every game back to a fresh boot, or why not */
-  devReset?: () => string | null;
+  weather: Weather;
+  /** push notification sign-ups */
+  notify: Notify;
 }
 
 export class Game {
-  readonly id: WorldId;
-  readonly map: WorldMap;
-  readonly world: World;
-  readonly places: Places;
-  players: Players;
-  readonly persist: Persist;
-  sim: Sim;
+  /** every world of the game, the Earth first */
+  readonly maps = new Map<WorldId, WorldMap>();
+  /** where the cities are */
+  readonly earth: WorldMap;
   readonly net: Net;
-  readonly mapTiles: MapTiles;
   readonly history: History;
-  /** booted from a save (its state, or any saved chunk): devReset refuses then */
-  readonly hadSave: boolean;
+  // (new ones after a devReset)
+  players: Players;
+  sim: Sim;
+  /** the Moon bases: built on the Moon, kept with the save */
+  moonBases: MoonBases | null = null;
+  /** the other missions: probe, satellites, the Mars probe, crewed orbit */
+  launches: Launches | null = null;
+  /** every flight, the landers' and the other missions' */
+  flights: SpaceFlights | null = null;
+  private readonly places = new Places();
   private readonly simOptions: SimOptions;
+  /** the parts of the save it booted from (the players, worlds built on): devReset refuses then */
+  private readonly saved = new Set<WorldId>();
+  private started = false;
 
   constructor(private readonly opts: GameOptions) {
-    const { id, worldDir, saveDir } = opts;
-    this.id = id;
-    this.map = new WorldMap({ id, dir: worldDir, saveDir, unstamped: opts.unstamped, ice: opts.ice });
-    const world = (this.world = this.map.world);
-    this.mapTiles = this.map.mapTiles;
-    this.persist = this.map.persist;
-    this.places = new Places();
-    this.places.load(path.join(worldDir, 'places.json'));
-    this.players = this.persist.players = new Players(world, this.places);
-    const hadState = this.persist.loadState();
-    this.hadSave = hadState || this.map.savedChunks > 0;
+    const { saveDir, devHooks, weather, notify } = opts;
+    for (const m of opts.maps) this.maps.set(m.id, m);
+    this.earth = opts.maps[0];
+    const { world, dir, elevation, persist } = this.earth;
+    this.places.load(path.join(dir, 'places.json'));
+    this.players = persist.players = new Players(world, this.places);
+    const hadState = persist.loadState();
+    if (hadState) this.saved.add('earth');
+    for (const m of this.maps.values()) if (m.savedChunks > 0) this.saved.add(m.id);
     const t = this.players.time;
     log(
-      `${id}: ${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'fresh'}; ${this.map.savedChunks} saved chunk(s); clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
+      `${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'A fresh game'}; clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
     );
-
     this.history = new History(path.join(saveDir, 'history.db'));
-    this.simOptions = {
-      randomFires: !opts.devHooks,
-      hazards: this.loadHazards(),
-      elevation: this.map.elevation,
-      weather: opts.weather,
-      history: this.history,
-    };
+    this.simOptions = { randomFires: !devHooks, hazards: this.loadHazards(), elevation, weather, history: this.history };
     // the books a save still holds (from before history.db) go there; the save keeps the last few years
     const carried = this.history.importBudgets(this.players.players.values(), BUDGET_YEARS_SENT);
     if (carried) {
-      log(`${id}: history: ${carried} year(s) of city budgets carried over to history.db`);
+      log(`history: ${carried} year(s) of city budgets carried over to history.db`);
       this.players.dirty = true;
     }
     this.sim = this.newSim();
-    this.net = new Net(world, this.players, this.sim, opts.clientDist, opts.root, {
-      devHooks: opts.devHooks,
-      dataDir: saveDir,
-      mapTiles: this.mapTiles,
-      worldId: id,
-      front: opts.front,
-      notify: opts.notify,
-      weather: opts.weather,
-      history: this.history,
-      devReset: opts.devReset,
-    });
+    this.net = new Net(this, opts.clientDist, opts.root, { devHooks, dataDir: saveDir, notify, weather });
+    notify.identify = (id, token) => this.players.verify(id, token)?.id ?? null;
+    this.startSpace();
   }
 
   /** Which disasters can strike where (a byte per chunk, from the world generator), or undefined without. */
   private loadHazards(): Uint8Array | undefined {
-    const f = path.join(this.opts.worldDir, 'hazards.bin');
+    const { dir, world } = this.earth;
+    const f = path.join(dir, 'hazards.bin');
     if (!fs.existsSync(f)) {
-      warn(`${f} not found: no natural disasters on the ${this.id} (regenerate the world)`);
+      warn(`${f} not found: no natural disasters (regenerate the world)`);
       return undefined;
     }
     const h = new Uint8Array(fs.readFileSync(f));
-    const n = this.world.CX * this.world.CY;
+    const n = world.CX * world.CY;
     if (h.length !== n) throw new Error(`${f} has ${h.length} bytes, expected ${n} (a byte per chunk)`);
     return h;
   }
 
   private newSim(): Sim {
-    const sim = new Sim(this.world, this.players, this.simOptions);
+    const sim = new Sim(this.earth.world, this.players, this.simOptions);
     this.simOptions.shippingWater = sim.shipping.water;
     return sim;
   }
 
-  /** One simulation step, and what came of it to the clients; a failure is logged and the next tick tries again. */
+  /** The Moon bases, launches and flights, from the save (again after a devReset, and when the Moon is made later). */
+  private startSpace(): void {
+    const { saveDir, notify } = this.opts;
+    const { players, sim, net } = this;
+    const earth = { world: this.earth.world, players, persist: this.earth.persist };
+    const moon = this.maps.get('moon') ?? null;
+    // (first: bases from before Moon survival go, once, before the flights store, MoonBases and their migrations see them)
+    moonReset({ saveDir, earth, moon, notify });
+    const flights = (this.flights = new SpaceFlights(path.join(saveDir, 'flights.json')));
+    const bases = (this.moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon, Math.random, flights));
+    moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
+    const hooks: MoonBaseHooks = {
+      changed: () => net.moonBasesChanged(),
+      changedFor: (id) => net.moonBaseChangedFor(id),
+      toast: ({ push, ...t }) => {
+        net.deliverToast(t);
+        // (each flight's steps come once, restarts and all: spaceflights.ts)
+        if (push && t.playerId !== '*') void notify.sendMission(t.playerId, missionNotice(t.msg, push)).catch((e: unknown) => warn('mission push:', e));
+      },
+      science: (id, amount) => {
+        const p = players.players.get(id);
+        if (p) sim.creditScience(p, amount);
+      },
+    };
+    bases.hooks = hooks;
+    flights.changed = hooks.changed;
+    const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
+    launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world) };
+    launches.site = bases;
+    launches.placeOldInRing(); // (satellites from before their places were picked)
+    bases.launches = launches;
+    sim.space = { taxBonus: (id) => (launches.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => launches.working(id, 'weather') };
+    players.cityEnded = (p, m) => {
+      bases.cityEnded(p, m);
+      launches.cityEnded(p);
+    };
+  }
+
+  /** A world whose landscape was made while the server runs. */
+  addMap(map: WorldMap): void {
+    this.maps.set(map.id, map);
+    this.net.addMap(map);
+    if (map.savedChunks > 0) this.saved.add(map.id);
+    if (this.started) map.persist.start();
+    if (map.id === 'moon') this.startSpace();
+  }
+
+  /** One step of the game, and what came of it to the clients; a failing simulation step is logged and the next tick
+   *  tries again. */
   tick(): void {
     try {
-      const result: TickResult = this.sim.tick();
-      this.net.afterTick(result);
+      this.net.afterTick(this.sim.tick());
       this.newIceMonth();
     } catch (e) {
-      warn(`${this.id}: tick #${this.sim.tickCount} failed:`, e);
+      warn(`tick #${this.sim.tickCount} failed:`, e);
     }
+    // (the flights' steps first, a lander's touchdown before its base's life goes on; the time the Moon's: devMoon)
+    if (this.moonBases) this.flights?.tick(this.moonBases.now());
+    this.moonBases?.tick();
+    this.launches?.tick();
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
   private newIceMonth(): void {
     const t = performance.now();
-    const chunks = this.map.newIceMonth();
+    const chunks = this.earth.newIceMonth();
     if (!chunks) return;
     this.sim.shipping.refreshWater();
-    this.net.resendChunks(chunks);
-    log(`Seasonal ice: month ${this.world.iceMonth + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
+    this.net.resendChunks(this.earth, chunks);
+    log(`Seasonal ice: month ${this.earth.world.iceMonth + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
+  }
+
+  /** The zoomed-out maps catch up with what was built. */
+  refreshMaps(): void {
+    for (const m of this.maps.values()) m.mapTiles.refresh();
   }
 
   /** Start saving every few seconds. */
   start(): void {
-    this.persist.start();
+    this.started = true;
+    for (const m of this.maps.values()) m.persist.start();
   }
 
   /** The final save (shutdown). */
   flush(): void {
-    this.map.flush();
+    for (const m of this.maps.values())
+      try {
+        m.flush();
+      } catch (e) {
+        warn(`Final save of the ${m.id} failed:`, e);
+      }
   }
 
   /**
-   * devReset: this game as it was when the server booted on an empty save, keeping the generated world in memory:
-   * built chunks restored, custom buildings gone, the save and history deleted, new players (the clock starts
-   * over) and a new sim (no fires, disasters, rail networks, ports or airports), and every socket on it closed.
+   * devReset (DEV_HOOKS only, for the tests): the game as it was when the server booted on an empty save, keeping the
+   * generated worlds in memory: built chunks restored, custom buildings gone, the save and history deleted, new players
+   * (the clock starts over) and a new sim, every socket closed, the settings back to the environment's, no weather
+   * override and no notification sign-ups. Returns why not on a server that booted from a save, so a dev server's
+   * cities can't be wiped by a stray message.
    */
-  reset(): number {
-    const chunks = this.map.reset();
+  devReset(): string | null {
+    if (this.saved.size) return `this server booted from a save (${[...this.saved].join(', ')}); devReset only resets servers that started on an empty one`;
+    for (const m of this.maps.values()) log(`devReset: ${m.id}: ${m.reset()} chunk(s) restored`);
     this.history.clear();
-    this.players = this.persist.players = new Players(this.world, this.places);
+    this.players = this.earth.persist.players = new Players(this.earth.world, this.places);
     this.sim = this.newSim();
-    this.net.resetGame(this.players, this.sim);
-    this.persist.start();
-    return chunks;
-  }
-
-  close(): void {
-    this.net.close();
-  }
-
-  /** For the boot log. */
-  describe(root: string): string {
-    return `${this.map.describe(root)}, ${this.players.players.size} mayor(s)`;
+    this.net.reset();
+    for (const m of this.maps.values()) m.persist.start();
+    this.moonBases?.reset();
+    this.launches?.reset();
+    this.flights?.reset();
+    this.startSpace(); // (with the new players)
+    resetConfig();
+    this.opts.weather.override = null;
+    this.opts.notify.resetForTests();
+    return null;
   }
 }

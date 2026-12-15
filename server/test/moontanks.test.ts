@@ -40,7 +40,7 @@ function setup(stock: Manifest, stocks: Partial<LifeStocks>) {
   );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science: 0, dirty: false } as unknown as Players;
-  const mb = new MoonBases(file, { world, players }, { world: new World(512, 256), players: {} as Players });
+  const mb = new MoonBases(file, { world, players }, { world: new World(512, 256) });
   mb.launches = { hasDone: () => true } as unknown as Launches;
   const toasts: string[] = [];
   mb.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => toasts.push(t.msg), science: () => {} };

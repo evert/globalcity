@@ -301,12 +301,12 @@ export class MoonBases {
 
   /**
    * file: where they are saved; earth: the Earth's world and mayors; moon: the Moon's world (null on a server without
-   * one: no launches) and whose plots are taken there; rand: the dice (the rovers' ways and finds; seeded in tests).
+   * one: no launches); rand: the dice (the rovers' ways and finds; seeded in tests).
    */
   constructor(
     private readonly file: string,
     private readonly earth: { world: World; players: Players },
-    private readonly moon: { world: World; players: Players } | null,
+    private readonly moon: { world: World } | null,
     private readonly rand: () => number = Math.random,
     /** every flight (spaceflights.ts; by default one of its own, beside `file`) */
     readonly flights: SpaceFlights = new SpaceFlights(path.join(path.dirname(file), 'flights.json')),
@@ -511,7 +511,7 @@ export class MoonBases {
   private plotFree(cx: number, cy: number): boolean {
     const w = this.moon?.world;
     if (!w || !Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cy < 0 || cx >= w.CX || cy >= w.CY) return false;
-    return !this.baseAt(cx, cy) && !this.moon!.players.ownerOf(cx, cy);
+    return !this.baseAt(cx, cy);
   }
 
   // ---- the base's modules ----
