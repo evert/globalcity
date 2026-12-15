@@ -45,7 +45,7 @@ What a message may do:
 `{t:'watch', world}` changes the world a socket watches, without a new connection. The answer is `{t:'watching', world,
 claims}`, then that world's buildings (and the Earth's disasters, airports, ships and Santa; the Moon's bases). Everything
 of a map after `watching` is of the new world: chunk and tile messages don't name theirs. The subscription and the view
-start empty. A world this server lacks, or the Earth for an onlooker, changes nothing: `watching` names the world still
+start empty, and so does what isn't sent (no `disasters` message: there are none). A world this server lacks, or the Earth for an onlooker, changes nothing: `watching` names the world still
 watched. An onlooker becomes a mayor by saying `hello` again, for the Earth.
 
 A hello still names the world to start on (`world`), and who comes there (`earth`, or `id` and `token`), so older clients,

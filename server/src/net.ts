@@ -1182,10 +1182,10 @@ export class Net {
       active.set(
         world,
         // (one more than anyone is told of: one may be the receiver itself)
-        there.slice(0, PRESENCE_MAX + 1).map(({ player: p, view: v }) => ({
-          ...{ id: p.id, name: p.name, cityName: p.cityName, color: p.color, x: v.x, y: v.y, zoom: v.zoom },
-          ...(v.cx !== undefined && v.cy !== undefined ? { cx: v.cx, cy: v.cy } : {}),
-        })),
+        there.slice(0, PRESENCE_MAX + 1).map(({ player: { id, name, cityName, color }, view: { x, y, zoom, cx, cy } }) => {
+          const at = { id, name, cityName, color, x, y, zoom };
+          return cx !== undefined && cy !== undefined ? Object.assign(at, { cx, cy }) : at;
+        }),
       );
     for (const c of this.clients) {
       if (!c.world || !c.player || c.ws.readyState !== WebSocket.OPEN) continue;
