@@ -234,16 +234,9 @@ export class Launches {
 
   /** Flight `f`'s rocket failed on its climb (the crew safe): it's gone. */
   private failed(f: FlightRec, _now: number): void {
-    const m = MISSIONS[f.kind];
     this.hooks.changedFor(f.ownerId!);
     log(`${this.cityOf(f.ownerId!)}'s ${missionLower(f.kind)} failed on its climb`);
-    this.own(
-      f,
-      m.crew
-        ? `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. The escape tower pulled the crew clear, and they're safe. Try again when you're ready.`
-        : `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. Try again when you're ready.`,
-      'error',
-    );
+    this.own(f, `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. Try again when you're ready.`, 'error');
     this.all(f, `💥 ${this.cityOf(f.ownerId!)}'s rocket failed on its way up`);
   }
 

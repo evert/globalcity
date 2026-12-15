@@ -178,7 +178,8 @@ describe('launches', () => {
     dice.v = 0;
     expect(l.launch(p, 'crewed', T0 + 10 * DAY)).toBeNull();
     l.tick(T0 + 10 * DAY + pace(FAIL_AFTER_MS));
-    expect(toasts.join()).toMatch(/escape tower pulled the crew clear/);
+    expect(toasts.join()).toMatch(/rocket failed on the way up\. Try again/);
+    expect(toasts.join()).not.toMatch(/escape|safe/);
     expect(l.hasDone(p.id, 'crewed')).toBe(false);
     expect(failChance(100)).toBe(FAIL_MIN);
   });

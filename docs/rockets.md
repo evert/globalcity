@@ -25,7 +25,7 @@ Decided Dec 10 2026, and changed Dec 13:
 1. **Per city.** Each city works through the chain itself. A fresh start begins it again.
 2. **Fixed prices, a small chance of failure.** A launch fails on its climb with a chance that starts at 20% and
    drops by 5 points for each of the city's launches that made it, down to 5%. A failure costs the money and leaves
-   the mission still to do. Crew always get away safely (the launch escape tower).
+   the mission still to do. The news never mentions the crew.
 3. **The probe is temporary.** It beeps in orbit for a few days, then burns up. Reaching orbit unlocks crewed flight
    and both satellites.
 4. **Two satellites**, as planned on Dec 10: weather and communications. They don't wear out, but space hazards can
