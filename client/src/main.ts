@@ -542,8 +542,9 @@ async function boot(): Promise<void> {
       return [...at].map((t) => t - state.serverOffset);
     });
     state.on('moon', () => {
-      // (the capsules at sea are on the Earth's map)
-      if (ON_EARTH) renderer.splashLayer.set(state.splashdowns, state.serverOffset);
+      // (the capsules coming down and at sea are on the Earth's map)
+      if (ON_EARTH) renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
+      renderer.wakeForDescents();
       renderer.invalidate();
       globe.invalidate();
       ui.setFlatLocked(flatLocked());

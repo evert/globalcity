@@ -1,6 +1,10 @@
 // Where crews come home (docs/rockets.md): a capsule splashes down at sea near its city's spaceport, and floats there a
 // while till it is picked up. The server picks the spot once (it has the world's water), from the flight's id, so the
-// toast, the space view and the flat map all agree; then it keeps the splashdown in a short list for everyone.
+// toast, the space view and the flat map all agree; then it keeps the splashdown in a short list for everyone. The last
+// of the way down, under its parachutes (capsuleDown), is worked out from the flight itself.
+import { ENTRY_H, HOME_H } from './lunar.ts';
+import type { FlightInfo } from './missions.ts';
+import { ENTRY_STEPS } from './orbits.ts';
 
 /** A capsule floats this long after its splashdown (real ms, whatever the missions' pace), then it's picked up. */
 export const FLOAT_MS = 10 * 60_000;
@@ -17,6 +21,62 @@ export interface SplashInfo {
 }
 /** Is it still floating at `now`? */
 export const floating = (s: Pick<SplashInfo, 'at'>, now: number): boolean => now >= s.at && now < s.at + FLOAT_MS;
+
+/** A capsule under its parachutes: where it comes down (tile), when they open and when it splashes down (ms epoch, the
+ *  server's). */
+export interface CapsuleDown {
+  x: number;
+  y: number;
+  opens: number;
+  at: number;
+}
+/** Flight `f`'s way down under parachutes, as the space view has it (orbits.ts ENTRY_STEPS: the last third of the
+ *  re-entry, about half a minute at the server's pace): crew from orbit, or a lander flying home from the Moon. Null
+ *  for a flight that doesn't come down at sea, or whose splashdown spot isn't known. */
+export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt' | 'splash'>): CapsuleDown | null {
+  if (!f.splash) return null;
+  let at: number, entry: number;
+  if (f.kind === 'lander') {
+    if (!f.home) return null;
+    at = f.arriveAt;
+    entry = ((f.arriveAt - f.launchAt) * ENTRY_H) / HOME_H;
+  } else {
+    if (f.leaveAt === null || f.endAt === null) return null;
+    at = f.endAt;
+    entry = f.endAt - f.leaveAt;
+  }
+  return { x: f.splash.x, y: f.splash.y, opens: at - entry * (1 - ENTRY_STEPS.chutes), at };
+}
+
+/** A capsule to draw on the flat map: its spot (tile), how long since its splashdown (ms; below 0: still to come), and
+ *  its share of the way down under its parachutes (0 as they open, 1 at sea). */
+export interface CapsuleNow {
+  x: number;
+  y: number;
+  age: number;
+  down: number;
+}
+/** The capsules over the sea or floating on it at `now`: those coming down, and those down (`splashes`, the server's
+ *  list). One whose time has come floats right away, though the server's list only has it at its next tick. */
+export function capsulesNow(flights: readonly FlightInfo[], splashes: readonly SplashInfo[], now: number): CapsuleNow[] {
+  const out: CapsuleNow[] = splashes.filter((s) => floating(s, now)).map((s) => ({ x: s.x, y: s.y, age: now - s.at, down: 1 }));
+  for (const f of flights) {
+    const d = capsuleDown(f);
+    if (!d || now < d.opens || now >= d.at + FLOAT_MS) continue;
+    if (splashes.some((s) => s.at === d.at && s.x === d.x && s.y === d.y)) continue;
+    out.push({ x: d.x, y: d.y, age: now - d.at, down: Math.min(1, (now - d.opens) / Math.max(1, d.at - d.opens)) });
+  }
+  return out;
+}
+/** When the next capsule's parachutes open after `now` (ms epoch), or null: till then there is nothing new to draw. */
+export function nextChutes(flights: readonly FlightInfo[], now: number): number | null {
+  let next: number | null = null;
+  for (const f of flights) {
+    const at = capsuleDown(f)?.opens;
+    if (at !== undefined && at > now && (next === null || at < next)) next = at;
+  }
+  return next;
+}
 
 /** The open sea is looked for in blocks of this many tiles square... */
 export const SEA_BLOCK = 8;

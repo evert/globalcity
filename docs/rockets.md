@@ -206,6 +206,11 @@ flight's id when it launches). The capsule floats there for ten minutes, on the 
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown
 toast flies there.
 
+On the flat map the last of the way down shows too (Dec 15, `capsuleDown`, `splashdown.ts`): for the last third of the
+re-entry (about 30 seconds at the server's 10x) the capsule floats down under three parachutes to its spot, crew from
+orbit and landers from the Moon alike, for everyone. Its place comes from the flight's own times, so it floats from the
+splashdown on without waiting for the server's next tick.
+
 ## Helium 3 and fusion power (Dec 13)
 
 The Moon base's helium 3 mine and the landers that fly its helium 3 home are in docs/moon-survival.md. On the Earth

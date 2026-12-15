@@ -53,6 +53,19 @@ export const AT_SEA: Pixels = {
   palette: { k: '#000000', h: '#ffffff', w: '#bfbfbf', g: '#7f7f7f', d: '#3f3f3f', f: '#ffffff', l: '#9999ff', s: '#4c4cc0' },
 };
 
+/** AT_SEA's capsule on its way down to the sea, under CHUTES' parachutes (the flat map zoomed out). */
+export const TO_SEA: Pixels = {
+  rows: [
+    ...CHUTES.rows.slice(0, 8).map((r) => r.replaceAll('w', 'W').replaceAll('k', 'K')),
+    ...AT_SEA.rows.slice(0, 6).map((r) => `...${r}...`),
+    '....kkkkkkk....',
+  ],
+  palette: { ...AT_SEA.palette, K: OUT, W: WHITE, o: ORANGE },
+};
+/** TO_SEA drawn with its middle at (x, y), `up` px over AT_SEA drawn there: its capsule just where AT_SEA's is. */
+export const drawToSea = (g: CanvasRenderingContext2D, x: number, y: number, px: number, up: number): void =>
+  drawPixels(g, TO_SEA, x - px / 2, y - 4.5 * px - up, px);
+
 /** The probe: a ball with four aerials, as Sputnik. */
 export const PROBE: Pixels = {
   rows: ['k......k', '.k....k.', '..kkkk..', '..kwgk..', '..kggk..', '..kkkk..', '.k....k.', 'k......k'],
