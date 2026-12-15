@@ -33,6 +33,76 @@ export const ROVER_MARGIN = 2;
 export const roverTiles = (ms: number): number => (Math.max(0, ms) / 3_600_000) * ROVER_TILES_PER_H;
 /** Tiles in a trip. */
 export const ROVER_TRIP_TILES = roverTiles(ROVER_TRIP_MS);
+// ---- what it finds after the ice ----
+/** The rover's surveying, once ice is found: every stretch it drives it may find something (FIND_ODDS), a rock
+ *  sample for the world's research mostly, now and then a rich patch for a mine (DEPOSIT_SHARE of the finds, while
+ *  the base has room for one: DEPOSITS_MAX marked, DEPOSITS_PER_KIND of a kind). About one find every two hours of
+ *  driving. */
+export const FIND_ODDS = 1 / 12;
+export const DEPOSIT_SHARE = 0.2;
+export const DEPOSITS_MAX = 6;
+/** ... at most half of them of a kind: room is kept for the helium 3-rich ones, which it can only tell once Helium 3
+ *  mining is researched. */
+export const DEPOSITS_PER_KIND = DEPOSITS_MAX / 2;
+/** A rich patch keeps this far (tiles, either way) from another of its kind: one nearer is just rock. */
+export const DEPOSIT_SPACING = 4;
+/** The finds the mayor's rover lists (the last few, newest first). */
+export const SURVEY_LOG_MAX = 5;
+export type DepositKind = 'ice' | 'he3';
+export const DEPOSIT_NAMES: Record<DepositKind, string> = { ice: 'ice-rich patch', he3: 'helium 3-rich patch' };
+/** Which mine digs a rich patch of each kind. */
+export const DEPOSIT_MINE = { ice: 'icemine', he3: 'he3mine' } as const;
+/** A rich patch: the tile its marker stands on; a mine on it or beside it digs RICH_BONUS more (lunarlife.ts). */
+export interface Deposit {
+  kind: DepositKind;
+  x: number;
+  y: number;
+  at: number;
+}
+/** The rock samples, as likely as their weight; science each (times the server's research speed, as the labs'). The
+ *  rarer ones are worth more; on average a sample gives about 490 science, so a rover's driver adds roughly a third of
+ *  what a researcher in a lab does (720 an hour): about 240 an hour. */
+export interface SampleKind {
+  name: string;
+  science: number;
+  weight: number;
+  /** rare: bigger news */
+  rare?: boolean;
+}
+export const SAMPLES: readonly SampleKind[] = [
+  { name: 'anorthosite', science: 250, weight: 45 },
+  { name: 'a basalt sample', science: 400, weight: 35 },
+  { name: 'orange glass beads', science: 900, weight: 15, rare: true },
+  { name: 'a meteorite fragment', science: 2000, weight: 5, rare: true },
+];
+/** The sample at `u` (0 to 1) along the weights. */
+export function sampleAt(u: number): SampleKind {
+  const all = SAMPLES.reduce((t, k) => t + k.weight, 0);
+  let left = u * all;
+  for (const k of SAMPLES) if ((left -= k.weight) < 0) return k;
+  return SAMPLES[SAMPLES.length - 1];
+}
+/** One of its last finds (SurveyInfo.log). */
+export interface SurveyFind {
+  kind: 'sample' | DepositKind;
+  /** "orange glass beads", "an ice-rich patch" */
+  what: string;
+  /** a sample's science */
+  science?: number;
+  at: number;
+}
+/** What a base's rover found after the ice: a running total of the samples and their science (nothing kept of each),
+ *  the rich patches (at most DEPOSITS_MAX) and the last SURVEY_LOG_MAX finds. */
+export interface SurveyInfo {
+  samples: number;
+  science: number;
+  deposits: Deposit[];
+  log: SurveyFind[];
+}
+/** Does a module's footprint stand on or beside (edges and corners) tile (x, y)? */
+export const touches = (m: { x: number; y: number; w: number; h: number }, d: { x: number; y: number }): boolean =>
+  d.x >= m.x - 1 && d.x <= m.x + m.w && d.y >= m.y - 1 && d.y <= m.y + m.h;
+
 /** Why the ice mine can't be packed or placed until the base has found ice (the Launch panel shows it with a 🔒). */
 export const ICE_LOCK = 'Find ice first: send out a rover';
 

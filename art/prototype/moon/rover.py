@@ -10,6 +10,11 @@ middle. The garage (moonbase.py) no longer has a rover drawn at its door: the ma
 moon-ice.png: one tile, where a rover found ice: a scuffed patch with ice glinting in it, tyre tracks, and a survey
 stake with an orange flag. Drawn under the modules, so an ice mine placed on it covers it.
 
+moon-icerich.png, moon-he3rich.png: one tile each, the rich patches the rover marks after the ice (a mine on or beside
+one digs more). The ice-rich one: a wider scuffed patch with ice glinting in three places and a blue flag on its
+stake; the helium 3-rich one: a patch of dark dust (the titanium-rich dark regolith holds the most) with core holes
+drilled in it, their spoil heaped pale beside them, and a yellow flag. Both drawn under the modules, like the ice.
+
 Run from anywhere: python3 art/prototype/moon/rover.py
 """
 import os
@@ -78,20 +83,63 @@ def ice_tile():
     im.putpixel((14, 10), KEY_SHADE)
     return im
 
+def stake(im, flag):
+    """The survey stake at the patch's east end, leaning up-right like every height, its flag streaming east."""
+    for s in range(6):
+        im.putpixel((12 + s // 3, 9 - s), WHITE if s % 2 == 0 else LIGHT)
+    for (x, y) in [(14, 3), (15, 3), (14, 4), (15, 4), (15, 5)]: im.putpixel((x, y), flag)
+    im.putpixel((13, 10), KEY_SHADE)
+    im.putpixel((14, 10), KEY_SHADE)
+
+
+def patch(im, seed, x0=1, x1=14, y0=5, y1=15, density=140):
+    cx, cy, rx, ry = (x0 + x1 - 1) / 2, (y0 + y1 - 1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+            if d < 1 and rnd(x, y, seed) % 100 < (1 - d) * density: deep(im, x, y)
+
+
+def icerich_tile():
+    im = Image.new('RGB', (16, 16), KEY)
+    patch(im, 'icerich', 0, 14, 4, 15, 120)
+    # ice glinting in three crusts, lit on their west side
+    for (ox, oy) in [(2, 7), (6, 10), (9, 6)]:
+        for (dx, dy, c) in [(0, 0, WHITE), (1, 0, WATER), (2, 0, WATER), (0, 1, WATER), (1, 1, WHITE), (2, 1, WATER), (1, -1, WHITE)]:
+            im.putpixel((ox + dx, oy + dy), c)
+    stake(im, BLUE)
+    return im
+
+
+def he3rich_tile():
+    im = Image.new('RGB', (16, 16), KEY)
+    patch(im, 'he3rich', 0, 14, 5, 15, 90)
+    # the core holes drilled across the patch: each a black pit ringed with the pale spoil thrown out of it, heaped
+    # highest (white) on its east side
+    for (x, y) in [(2, 9), (6, 7), (10, 10), (4, 12), (8, 13)]:
+        im.putpixel((x, y), BLACK)
+        for (dx, dy, c) in [(-1, 0, LIGHT), (1, 0, WHITE), (0, -1, LIGHT), (1, -1, WHITE), (0, 1, MID)]:
+            im.putpixel((x + dx, y + dy), c)
+    stake(im, YELLOW)
+    return im
+
+
 if __name__ == '__main__':
     sheet = Image.new('RGB', (RW * 2, RH), KEY)
     sheet.paste(paint(ROVER_E), (0, 0))
     sheet.paste(paint(ROVER_W), (RW, 0))
     rover = finish(sheet)
     ice = finish(ice_tile())
-    for name, im in (('moon-rover', rover), ('moon-ice', ice)):
+    icerich = finish(icerich_tile())
+    he3rich = finish(he3rich_tile())
+    for name, im in (('moon-rover', rover), ('moon-ice', ice), ('moon-icerich', icerich), ('moon-he3rich', he3rich)):
         im.save(os.path.join(HERE, f'{name}.png'))
         im.resize((im.width * 8, im.height * 8), Image.NEAREST).save(os.path.join(HERE, f'{name}@8x.png'))
         im.save(os.path.join(MOON_BUILDINGS, f'{name}.png'))
     # a preview: both on regolith beside the garage, at 6x
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
     garage = Image.open(os.path.join(HERE, 'moon_garage.png')).convert('RGBA')
-    pv = Image.new('RGBA', (96, 48), REG + (255,))
+    pv = Image.new('RGBA', (136, 48), REG + (255,))
     for yy in range(pv.height):
         for xx in range(pv.width):
             if rnd(xx, yy, 'reg') % 37 == 0: pv.putpixel((xx, yy), SPECK + (255,))
@@ -99,5 +147,7 @@ if __name__ == '__main__':
     pv.alpha_composite(rover.crop((0, 0, RW, RH)), (56, 6))
     pv.alpha_composite(rover.crop((RW, 0, RW * 2, RH)), (56, 26))
     pv.alpha_composite(ice, (76, 20))
+    pv.alpha_composite(icerich, (96, 20))
+    pv.alpha_composite(he3rich, (116, 20))
     pv.convert('RGB').resize((pv.width * 6, pv.height * 6), Image.NEAREST).save(os.path.join(HERE, 'rover-preview@6x.png'))
-    print('wrote moon-rover.png, moon-ice.png and rover-preview@6x.png')
+    print('wrote moon-rover.png, moon-ice.png, moon-icerich.png, moon-he3rich.png and rover-preview@6x.png')

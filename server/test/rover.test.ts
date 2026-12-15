@@ -10,8 +10,13 @@ import path from 'node:path';
 import {
   CHUNK,
   ICE_LOCK,
+  DEPOSITS_MAX,
+  ICE_KG_DAY,
   ICE_SURE_MS,
+  RICH_BONUS,
   ROVER_CYCLE_MS,
+  SAMPLES,
+  SURVEY_LOG_MAX,
   ROVER_MARGIN,
   ROVER_STRETCH_MS,
   moduleTool,
@@ -71,13 +76,23 @@ function setup(stock: Manifest, t: number, rand: () => number = Math.random, ext
   const mb = new MoonBases(file, { world, players }, { world: new World(512, 256), players: { ownerOf: () => null } as unknown as Players }, rand);
   mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
   const toasts: string[] = [];
-  let changed = 0;
-  mb.hooks = { changed: () => void changed++, changedFor: () => {}, toast: (x) => void toasts.push(x.msg), science: () => {} };
+  const big: string[] = [];
+  let changed = 0,
+    science = 0;
+  mb.hooks = {
+    changed: () => void changed++,
+    changedFor: () => {},
+    toast: (x) => {
+      toasts.push(x.msg);
+      if (x.big) big.push(x.msg);
+    },
+    science: (_id, n) => void (science += n),
+  };
   const build = (id: Parameters<typeof moduleTool>[0], at: [number, number], now = t) => mb.build(p, moduleTool(id), ...at, now);
   const mine = (now = t) => mb.mine(p, now)!;
   const garage = (now = t) => mine(now).life!.modules.find((m) => m.id === 'garage')!;
   const drive = (now = t) => mb.setSwitch(p, garage(now).x, garage(now).y, undefined, undefined, 1, undefined, now);
-  return { mb, p, file, build, mine, garage, drive, toasts, changes: () => changed };
+  return { mb, p, file, build, mine, garage, drive, toasts, big, players, changes: () => changed, science: () => science };
 }
 /** A habitat, two solar arrays and the garage, all touching (habitat 9..11 x 9..11, solar 12..15 x 9..10, garage
  *  16..18 x 9..10). */
@@ -262,5 +277,118 @@ describe('after the ice', () => {
     for (let d = 1; d <= 20; d++) mb.tick(DAY_T + 2 * H + d * 30 * 60_000);
     expect(size(), 'nothing piles up in the save').toBeLessThanOrEqual(before + 16);
     expect(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8'))[0].rover).sort()).toEqual(['driven', 'out', 'seed']);
+  });
+});
+
+describe('what it finds after the ice', () => {
+  /** A base whose rover found ice in its first stretch; then the dice from `q`, and `dflt` once it's empty. */
+  function scripted(dflt: number) {
+    const q: number[] = [];
+    const s = base(DAY_T, () => (q.length ? q.shift()! : dflt));
+    q.push(0); // (the ice, first stretch)
+    s.drive();
+    s.mb.tick(DAY_T + ROVER_STRETCH_MS);
+    expect(s.mine(DAY_T + ROVER_STRETCH_MS).ice).toBeTruthy();
+    return { ...s, q };
+  }
+  const T2 = DAY_T + 2 * ROVER_STRETCH_MS;
+
+  it('a rock sample: science to the world’s research, credited to the mayor, with the news', () => {
+    const { mb, mine, q, science, toasts, big } = scripted(0.999);
+    // a find, no rich patch, the rarest sample
+    q.push(0, 0.9, 0.99);
+    mb.tick(T2);
+    const sv = mine(T2).survey!;
+    const meteorite = SAMPLES.find((k) => k.name === 'a meteorite fragment')!;
+    expect(sv).toMatchObject({ samples: 1, science: meteorite.science, deposits: [] });
+    expect(sv.log).toEqual([{ kind: 'sample', what: meteorite.name, science: meteorite.science, at: T2 }]);
+    expect(science()).toBe(meteorite.science);
+    expect(toasts.at(-1)).toBe('🪨 Your rover found a meteorite fragment: +2,000 science. A rare find!');
+    expect(big.at(-1), 'rare: bigger news').toBe(toasts.at(-1));
+    // the next stretch nothing (the dice say no); then an anorthosite, small news
+    q.push(0.999, 0, 0.9, 0);
+    mb.tick(T2 + 2 * ROVER_STRETCH_MS);
+    const after = mine(T2 + 2 * ROVER_STRETCH_MS).survey!;
+    expect(after.samples).toBe(2);
+    expect(after.log[0]).toMatchObject({ what: 'anorthosite', science: 250 });
+    expect(toasts.at(-1)).toBe('🪨 Your rover found anorthosite: +250 science');
+    expect(big.at(-1)).not.toBe(toasts.at(-1));
+    expect(mb.list().bases[0].survey?.samples, 'everyone sees it').toBe(2);
+  });
+
+  it('a lab researcher’s science, a third of it: the odds times the samples', () => {
+    const all = SAMPLES.reduce((t, k) => t + k.weight, 0);
+    const avg = SAMPLES.reduce((t, k) => t + (k.science * k.weight) / all, 0);
+    // (a find every 12 stretches, six stretches an hour)
+    const hourly = (6 / 12) * avg;
+    expect(hourly / 720).toBeGreaterThan(0.25);
+    expect(hourly / 720).toBeLessThan(0.4);
+  });
+
+  it('an ice-rich patch: marked, the news, and an ice mine beside it digs more', () => {
+    const { mb, p, mine, q, toasts, build } = scripted(0.999);
+    q.push(0, 0, 0.1); // a find, a rich patch, of ice
+    mb.tick(T2);
+    const b = mine(T2);
+    const d = b.survey!.deposits[0];
+    expect(d).toMatchObject({ kind: 'ice', at: T2 });
+    expect(b.survey!.log[0]).toMatchObject({ kind: 'ice', what: 'an ice-rich patch' });
+    expect(toasts.at(-1)).toBe('🧊 Your rover found an ice-rich patch: an ice mine on it or beside it digs 50% faster');
+    expect(mb.list().bases[0].survey?.deposits, 'on everyone’s map').toEqual([d]);
+    // an ice mine (3x3) placed touching it: the footprint's corner by the patch
+    expect(mb.devCargo(p, { icemine: 1 })).toBe(true);
+    let placed = false;
+    for (const [ox, oy] of [
+      [1, 1],
+      [-3, -3],
+      [1, -3],
+      [-3, 1],
+      [0, 0],
+      [-2, -2],
+    ])
+      if (!placed && build('icemine', [d.x + ox + 1, d.y + oy + 1], T2).ok) placed = true;
+    expect(placed, 'an ice mine beside the patch').toBe(true);
+    const m = mine(T2).life!.modules.find((x) => x.id === 'icemine')!;
+    expect(m.rich).toBe(true);
+    expect(Math.max(Math.abs(m.x + 1 - d.x), Math.abs(m.y + 1 - d.y)), 'on or beside it').toBeLessThanOrEqual(2);
+    expect(RICH_BONUS * ICE_KG_DAY).toBe(50);
+  });
+
+  it('a helium 3-rich patch only once Helium 3 mining is known: till then it’s rock', () => {
+    const { mb, mine, q, players } = scripted(0.999);
+    (players as unknown as { science: number }).science = 0;
+    q.push(0, 0, 0.9, 0); // a find, a rich patch, of helium 3: not known, so a sample (anorthosite)
+    mb.tick(T2);
+    expect(mine(T2).survey).toMatchObject({ samples: 1, deposits: [] });
+    (players as unknown as { science: number }).science = 1e15;
+    q.push(0, 0, 0.9);
+    mb.tick(T2 + ROVER_STRETCH_MS);
+    expect(mine(T2 + ROVER_STRETCH_MS).survey!.deposits.map((d) => d.kind)).toEqual(['he3']);
+  });
+
+  it('the caps hold however long it drives: rich patches, the log; samples only a running total', () => {
+    // the dice: a find, a rich patch, of ice then of helium 3, and a sample's (a find mostly; after the patches, out
+    // of step: some stretches nothing)
+    const { mb, mine, file, q } = scripted(0);
+    for (let k = 0; k < 400; k++) q.push(0, 0, k % 2 ? 0.9 : 0.1, 0.5);
+    let size = 0;
+    for (let h = 1; h <= 12; h++) {
+      mb.tick(DAY_T + h * H);
+      const sv = mine(DAY_T + h * H).survey!;
+      expect(sv.deposits.length).toBeLessThanOrEqual(DEPOSITS_MAX);
+      expect(sv.log.length).toBeLessThanOrEqual(SURVEY_LOG_MAX);
+      if (h === 6) size = fs.readFileSync(file, 'utf8').length;
+    }
+    const sv = mine(DAY_T + 12 * H).survey!;
+    expect(sv.deposits.length).toBe(DEPOSITS_MAX);
+    expect(sv.deposits.filter((d) => d.kind === 'ice').length, 'half of each kind').toBe(DEPOSITS_MAX / 2);
+    // (no two of a kind side by side)
+    for (const a of sv.deposits)
+      for (const b of sv.deposits) if (a !== b && a.kind === b.kind) expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThan(4);
+    expect(sv.samples).toBeGreaterThan(10);
+    expect(sv.log.every((f) => f.kind === 'sample')).toBe(true);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))[0].survey;
+    expect(Object.keys(saved).sort()).toEqual(['deposits', 'log', 'samples', 'science']);
+    expect(fs.readFileSync(file, 'utf8').length, 'the save doesn’t grow with the finds').toBeLessThanOrEqual(size + 64);
   });
 });

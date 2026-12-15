@@ -109,6 +109,7 @@ export class MoonStats {
     const parts: HTMLElement[] = [top];
     if (full) {
       const science = sum(all, (b) => b.science);
+      const rover = sum(all, (b) => b.survey?.science);
       parts.push(
         el('h3', { text: 'All told' }),
         el(
@@ -122,6 +123,10 @@ export class MoonStats {
             'science from the labs',
             `${n(Math.round(science))} science the bases’ research labs have added to the world’s research`,
           ),
+          // (the rovers' rock samples: rover.ts, once a base has one)
+          ...(rover > 0
+            ? [wsTile(fmtCompact(Math.round(rover)), 'rover science', `${n(Math.round(rover))} science from the rock samples the bases’ rovers found`)]
+            : []),
           ...(lost ? [wsTile(n(lost), 'crew lost', 'Astronauts lost on the Moon. Memorials stand at their bases')] : []),
         ),
       );

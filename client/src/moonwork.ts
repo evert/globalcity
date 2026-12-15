@@ -17,10 +17,13 @@ import {
   LIFE_STEP_MS,
   tankVent,
   WATER_RESERVE_DAYS,
+  RICH_BONUS,
   roverDriven,
   roverTiles,
   type FuelCellMode,
   type MoonBaseInfo,
+  type SurveyFind,
+  type SurveyInfo,
   type TankHolds,
   type LifeStock,
   type ModuleId,
@@ -63,13 +66,15 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
   }
 }
 
-/** What `w` workers make in a module of `id`, all together and each (each: '' for a module one worker runs). */
-export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[]): { total: string; each: string } {
+/** What `w` workers make in a module of `id`, all together and each (each: '' for a module one worker runs); `rich`:
+ *  a mine on a rich patch (rover.ts), RICH_BONUS more. */
+export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { total: string; each: string } {
+  const k = rich ? 1 + RICH_BONUS : 1;
   switch (id) {
     case 'icemine':
-      return { total: `${n(ICE_KG_DAY * w)} kg of water a day`, each: `${n(ICE_KG_DAY)} kg a day each` };
+      return { total: `${n(Math.round(ICE_KG_DAY * k * w))} kg of water a day`, each: `${n(Math.round(ICE_KG_DAY * k))} kg a day each` };
     case 'he3mine':
-      return { total: `${fmtHe3(HE3_KG_DAY * w)} of helium 3 a day`, each: `${fmtHe3(HE3_KG_DAY)} a day each` };
+      return { total: `${fmtHe3(HE3_KG_DAY * k * w)} of helium 3 a day`, each: `${fmtHe3(HE3_KG_DAY * k)} a day each` };
     case 'hydroponics':
       return { total: `food for ${people(HYDRO_FEEDS * w, 'crew member')}`, each: `each feeds ${HYDRO_FEEDS}` };
     case 'lab':
@@ -86,8 +91,8 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
 }
 
 /** The line under the workers: "2 workers → 200 kg of water a day" (or what one would make, with none). */
-export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[]): { text: string; sub: string } {
-  const out = workOutput(id, Math.max(1, w), modules);
+export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { text: string; sub: string } {
+  const out = workOutput(id, Math.max(1, w), modules, rich);
   if (w === 0) return { text: 'Nobody works here, so it makes nothing', sub: out.total ? `1 worker → ${out.total}` : '' };
   return { text: `${people(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
 }
@@ -282,6 +287,18 @@ export function roverStatus(
   // (once ice is found a parked rover is the mayor's choice, not a worry)
   return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: looking && why !== 'setting out' ? 'warn' : 'ok' };
 }
+
+/** What the rover found after the ice (rover.ts SurveyInfo), in a line: "12 samples (+5,400 science) · 2 rich
+ *  patches"; '' before its first find. */
+export function surveyLine(s: SurveyInfo | undefined): string {
+  if (!s || (!s.samples && !s.deposits.length)) return '';
+  const parts: string[] = [];
+  if (s.samples) parts.push(`${n(s.samples)} sample${s.samples === 1 ? '' : 's'} (+${n(Math.round(s.science))} science)`);
+  if (s.deposits.length) parts.push(`${s.deposits.length} rich patch${s.deposits.length === 1 ? '' : 'es'}`);
+  return parts.join(' · ');
+}
+/** A find's icon (SurveyFind.kind). */
+export const findIcon = (k: SurveyFind['kind']): string => (k === 'ice' ? '🧊' : k === 'he3' ? '⚛' : '🪨');
 
 // ---- a storage tank ----
 /** What a tank can hold, as its dialog's buttons name it. */

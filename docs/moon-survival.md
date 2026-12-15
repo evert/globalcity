@@ -301,10 +301,35 @@ pack or place an ice mine: water comes from the Earth, by the tonne.
   runs with its driver: by day, or at night with its night switch on. It never goes home for good; it stops where it
   is when the garage loses its driver or its power, or at nightfall, and goes on from there when it runs again
   (greyed while it stands, as a parked one is). Take the driver off to put them to other work.
-- **Bounded:** a base saves its rover's seed, its driving time and whether it's out, and one ice find: nothing grows
-  with time. The trips' seeds come round after 4,096 trips (`ROVER_CYCLE_TRIPS`, 341 days of driving), and once ice
-  is found the server takes that cycle off the driving time (`ROVER_CYCLE_MS`), so the saved number stays below it
-  and the rover drives on the same way.
+- **What it finds after the ice** (`rover.ts`, `MoonBases.find`): each 10-minute stretch it drives after the ice it
+  finds something with the chance 1 in 12 (`FIND_ODDS`): about one find every two hours of driving.
+  - **Rock samples**, mostly: science for the world's research, credited to the mayor through the same hook as the
+    labs (`hooks.science`, times `RESEARCH_SPEED`). Anorthosite (250, 45% of samples), a basalt sample (400, 35%),
+    orange glass beads (900, 15%, rare) and a meteorite fragment (2,000, 5%, rare): about 490 a sample, so a driver
+    on the rover adds roughly 200 to 240 science an hour, a third of a researcher in a lab (720). Each is a toast to
+    the mayor ("🪨 Your rover found orange glass beads: +900 science"); a rare one is big news ("A rare find!").
+  - **Rich patches**, a fifth of the finds while there's room (`DEPOSIT_SHARE`): an **ice-rich patch**, or a
+    **helium 3-rich patch** once Helium 3 mining is researched (till then the rover can't tell it from rock, and it
+    counts as a sample). The rover marks the tile it's on; an ice mine (or a helium 3 mine) on it or beside it,
+    corners too (`touches`), digs half as much again (`RICH_BONUS`, in `lunarlife.ts` `step`: `LifeModule.rich`,
+    set by `MoonBases.lifeBase`). The mine's dialog says "🧊 On an ice-rich patch: +50%" and its output counts it.
+    Big news for the mayor ("🧊 Your rover found an ice-rich patch: an ice mine on it or beside it digs 50%
+    faster"). At most 6 a base (`DEPOSITS_MAX`), 3 of a kind (`DEPOSITS_PER_KIND`, so the helium 3 ones still have
+    room after the research), none within 4 tiles of another of its kind; after that it finds only samples.
+  - **On the map**, under the modules like the ice: the ice-rich patch is a wider scuffed patch with ice glinting in
+    three places and a blue flag; the helium 3-rich one dark dust with core holes, their pale spoil heaped beside
+    them, and a yellow flag (`moon-icerich.png`, `moon-he3rich.png`, `art/prototype/moon/rover.py`). Everyone sees
+    them (`MoonBaseInfo.survey.deposits`).
+  - Not chosen: lava tube entrances (they'd want a building to use them) and Apollo-era hardware (only six sites, all
+    on the near side): samples and rich patches feed what a base already does, research and its mines.
+- **Where the finds show:** the garage's dialog lists the totals ("97 samples (+41,050 science) · 6 rich patches")
+  and the last five finds; the Base panel has the totals in a line; the Moon stats dialog adds "rover science" to the
+  totals once a rover has found a sample.
+- **Bounded:** a base saves its rover's seed, its driving time and whether it's out, one ice find, and what it found
+  after (`BaseRec.survey`): the samples as a running count and science total, at most 6 rich patches and the last
+  5 finds. Nothing grows with time. The trips' seeds come round after 4,096 trips (`ROVER_CYCLE_TRIPS`, 341 days
+  of driving), and once ice is found the server takes that cycle off the driving time (`ROVER_CYCLE_MS`), so the
+  saved number stays below it and the rover drives on the same way.
 - **Old saves:** a base that already has an ice mine, placed, landed or on its way, counts as having found its ice.
 - **Seen by all:** the rover is a small pixel sprite in the modules' oblique view (`moon-rover.png`, facing east or
   west, never front-on; `art/prototype/moon/rover.py`), drawn over the map by every page, moving an art pixel at a

@@ -4,13 +4,25 @@
 // base's public list (its seed, how long it has driven, whether it's out) and the modules on its plot, so all players
 // see it in the same place without the server sending positions. Drawn by the renderer over the modules (the ice
 // under them: an ice mine placed there covers it).
-import { CHUNK, ROVER_TILES_PER_H, RoverRoute, ROVER_TRIP_MS, roverDriven, roverTrip, type MoonBaseInfo, type RoverPos } from '@globalcity/shared';
+import {
+  CHUNK,
+  ROVER_TILES_PER_H,
+  RoverRoute,
+  ROVER_TRIP_MS,
+  roverDriven,
+  roverTrip,
+  type DepositKind,
+  type MoonBaseInfo,
+  type RoverPos,
+} from '@globalcity/shared';
 import type { CustomLayer } from './custom.ts';
 
 /** The images (custom.ts loads them): the rover facing east then west, ROVER_W x ROVER_H art pixels each; the ice,
  *  one tile (art/prototype/moon/rover.py). */
 export const ROVER_IMAGE = 'moon-rover';
 export const ICE_IMAGE = 'moon-ice';
+/** the rich patches the rover marks after the ice (rover.ts Deposit), a tile each */
+export const DEPOSIT_IMAGES: Record<DepositKind, string> = { ice: 'moon-icerich', he3: 'moon-he3rich' };
 const ROVER_W = 14,
   ROVER_H = 10;
 /** the rover's middle in its frame (art pixels): over the middle of the tile it's on */
@@ -72,14 +84,16 @@ export class RoverLayer {
     for (const id of this.routes.keys()) if (!ids.has(id)) this.routes.delete(id);
   }
 
-  /** The ice the rovers found, a tile each, under the modules. */
+  /** The ice the rovers found and the rich patches they marked, a tile each, under the modules. */
   drawIce(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[], v: RoverView): void {
-    const img = this.customs.ready(ICE_IMAGE);
-    if (!img) return;
+    const mark = (name: string, x: number | undefined, y: number | undefined): void => {
+      const img = this.customs.ready(name);
+      if (!img || x === undefined || y === undefined || x + 1 < v.x0 || x > v.x1 || y + 1 < v.y0 || y > v.y1) return;
+      g.drawImage(img, Math.round(v.dx(x)), Math.round(v.dy(y)), Math.round(v.tile), Math.round(v.tile));
+    };
     for (const b of bases) {
-      const ice = b.ice;
-      if (ice?.x === undefined || ice.y === undefined || ice.x + 1 < v.x0 || ice.x > v.x1 || ice.y + 1 < v.y0 || ice.y > v.y1) continue;
-      g.drawImage(img, Math.round(v.dx(ice.x)), Math.round(v.dy(ice.y)), Math.round(v.tile), Math.round(v.tile));
+      mark(ICE_IMAGE, b.ice?.x, b.ice?.y);
+      for (const d of b.survey?.deposits ?? []) mark(DEPOSIT_IMAGES[d.kind], d.x, d.y);
     }
   }
 

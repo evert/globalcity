@@ -39,6 +39,8 @@ import {
   MISSION_KINDS,
   missionLock,
   hasTech,
+  DEPOSITS_MAX,
+  RICH_BONUS,
   flightStage,
   type FlightInfo,
   type MissionKind,
@@ -77,8 +79,10 @@ import {
   landerLine,
   moduleStatus,
   rateMark,
+  findIcon,
   iceStatus,
   roverStatus,
+  surveyLine,
   stockFill,
   TANK_NAMES,
   tankStatus,
@@ -740,6 +744,8 @@ export class BasePanel {
       parts.push(el('p', { class: 'mb-rover ok', text: `${ice.icon} ${ice.text}` }));
     }
     parts.push(el('p', { class: `mb-rover ${rv.level}`, text: `${rv.icon} ${rv.text}` }));
+    const finds = surveyLine(b.survey);
+    if (finds) parts.push(el('p', { class: 'mb-rover ok', text: `🪨 Rover finds: ${finds}` }));
     // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
     const dark = life.modules.filter((m) => m.state === 'dark');
     if (dark.length) {
@@ -801,7 +807,7 @@ export class BasePanel {
               : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
-    const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules).total : '';
+    const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
     const name = el(
       'button',
       { class: 'mb-open', type: 'button', title: `${def.name}: ${def.blurb}. Click for its dialog` },
@@ -1086,18 +1092,36 @@ export class ModulePanel {
       el('p', { class: `mb-verdict ${st.level}`, text: `${st.icon} ${st.text}` }),
     ];
     if (b.ice) {
+      // what it found since: the totals and its last finds
+      const sv = b.survey;
+      out.push(el('p', { class: 'mb-line', text: `🪨 ${surveyLine(sv) || 'Nothing found yet since the ice'}` }));
+      if (sv?.log.length)
+        out.push(
+          el(
+            'ul',
+            { class: 'mb-finds' },
+            ...sv.log.map((f) =>
+              el('li', {
+                text: `${findIcon(f.kind)} ${f.what[0].toUpperCase()}${f.what.slice(1)}${f.science ? `: +${Math.round(f.science).toLocaleString('en-US')} science` : ''}`,
+                title: `${fmtDuration(Math.max(0, now - f.at))} ago`,
+              }),
+            ),
+          ),
+        );
       const ice = iceStatus(b);
       out.push(el('p', { class: 'mb-line', text: `${ice.icon} ${ice.text}` }));
       if (b.ice.x !== undefined && b.ice.y !== undefined) {
         const go = el('button', { class: 'btn small', type: 'button', title: 'Fly to where it found ice' }, 'Go there ›');
         const { x, y } = b.ice as { x: number; y: number };
         go.onclick = () => this.actions.flyToTile(x + 0.5, y + 0.5, 3);
-        out.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-line', text: '🚩 Its flag marks the spot. Pack an ice mine on your next launch.' }), go));
+        const mined = life.modules.some((q) => q.id === 'icemine') || (b.stock.icemine ?? 0) > 0;
+        const flag = `🚩 Its flag marks the spot.${mined ? '' : ' Pack an ice mine on your next launch.'}`;
+        out.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-line', text: flag }), go));
       }
       out.push(
         el('p', {
           class: 'muted small',
-          text: 'With a driver and power it goes on surveying the plot by day (or at night, switched to run then), a trip of two hours at a time. Take its driver off to put them to other work.',
+          text: `With a driver and power it goes on surveying the plot by day (or at night, switched to run then), a trip of two hours at a time, and finds something about every two hours: rock samples for the world’s research, now and then a rich patch (at most ${DEPOSITS_MAX}) where a mine digs ${Math.round(RICH_BONUS * 100)}% more${MODULES.he3mine.tech && !hasTech(MODULES.he3mine.tech, this.state.science?.pool ?? 0) ? '. Helium 3-rich patches it can tell once Helium 3 mining is researched' : ''}.`,
         }),
       );
     } else
@@ -1253,7 +1277,7 @@ export class ModulePanel {
             : '';
     minus.onclick = () => set(w - 1);
     plus.onclick = () => set(w + 1);
-    const made = workLine(m.id, w, life.modules);
+    const made = workLine(m.id, w, life.modules, m.rich);
     const free = freeCrewLine(life);
     return [
       sect('Workers', `${w} of ${most}`),
@@ -1268,6 +1292,15 @@ export class ModulePanel {
         text: w && m.state !== 'running' ? `${made.text}, when it runs` : made.text,
       }),
       ...(made.sub ? [el('p', { class: 'muted small', text: made.sub })] : []),
+      // (on a rich patch its rover found: rover.ts)
+      ...(m.rich
+        ? [
+            el('p', {
+              class: 'mb-line',
+              text: `${m.id === 'he3mine' ? '⚛ On a helium 3-rich patch' : '🧊 On an ice-rich patch'}: +${Math.round(RICH_BONUS * 100)}%`,
+            }),
+          ]
+        : []),
       ...(m.inLander
         ? [
             el('p', {

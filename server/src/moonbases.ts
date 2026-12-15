@@ -77,6 +77,19 @@ import {
   iceOdds,
   roverTrip,
   ROVER_CYCLE_MS,
+  DEPOSIT_MINE,
+  DEPOSIT_NAMES,
+  DEPOSIT_SHARE,
+  DEPOSIT_SPACING,
+  DEPOSITS_MAX,
+  DEPOSITS_PER_KIND,
+  FIND_ODDS,
+  RICH_BONUS,
+  SURVEY_LOG_MAX,
+  sampleAt,
+  touches,
+  type DepositKind,
+  type SurveyInfo,
   type BuildPlayer,
   type BuildResult,
   type ClaimInfo,
@@ -189,6 +202,9 @@ interface BaseRec {
   /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt (below
    *  ROVER_CYCLE_MS once ice is found), and whether it's out driving from lifeAt on */
   rover?: { seed: number; driven: number; out: boolean };
+  /** what its rover found after the ice (rover.ts SurveyInfo): totals, at most DEPOSITS_MAX rich patches and the last
+   *  SURVEY_LOG_MAX finds */
+  survey?: SurveyInfo;
 }
 
 /** What the bases tell the rest of the server. */
@@ -312,7 +328,9 @@ export class MoonBases {
     const mid = (v: number | null) => (v ?? 0) * CHUNK + CHUNK / 2;
     const { lat, lon } = w ? tileToLonLat(mid(b.cx), mid(b.cy), w.W, w.H) : { lat: 0, lon: 0 };
     const grid = this.grids(b, placed);
-    const modules: LifeModule[] = placed.map((p, i) => ({ ...newLifeModule(p.id), ...b.switches[p.key], grid: grid[i] }));
+    // (a mine on or beside a rich patch of what it digs: rover.ts)
+    const rich = (p: (typeof placed)[number]) => !!b.survey?.deposits.some((d) => DEPOSIT_MINE[d.kind] === p.id && touches(p, d));
+    const modules: LifeModule[] = placed.map((p, i) => ({ ...newLifeModule(p.id), ...b.switches[p.key], grid: grid[i], ...(rich(p) ? { rich: true } : {}) }));
     return { lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) };
   }
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
@@ -714,6 +732,7 @@ export class MoonBases {
     }
     if (gridFloor(now) <= b.lifeAt) return;
     const lb = this.lifeBase(b);
+    const from = b.lifeAt;
     // (the garage its rover drives from)
     const garage = b.rover ? this.roverGarage(b) : null;
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
@@ -725,7 +744,7 @@ export class MoonBases {
     const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
     if (sci > 0) b.science = (b.science ?? 0) + sci;
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
-    if (garage) this.survey(b, garage, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS);
+    if (garage) this.survey(b, garage, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS, from);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     if (this.roverNow(b, now)) this.hooks.changed();
     this.save();
@@ -760,15 +779,20 @@ export class MoonBases {
   }
   /** `ms` more driven from `garage`: till it has found ice, each stretch it may (rover.ts iceOdds), and by
    *  ICE_SURE_MS it has. After that it just drives on. */
-  private survey(b: BaseRec, garage: { x: number; y: number }, ms: number): void {
+  private survey(b: BaseRec, garage: { x: number; y: number }, ms: number, from = b.lifeAt): void {
     const r = b.rover;
     if (!r || ms <= 0 || b.cx === null || b.cy === null) return;
+    const before = r.driven;
     const k0 = Math.floor(r.driven / ROVER_STRETCH_MS);
     r.driven += ms;
-    // (the trips come round again: the time saved stays bounded, and the rover drives on the same way)
-    if (b.ice && r.driven >= ROVER_CYCLE_MS) r.driven %= ROVER_CYCLE_MS;
-    if (b.ice) return;
     const k1 = Math.floor(r.driven / ROVER_STRETCH_MS);
+    if (b.ice) {
+      // each stretch it may find something (when: as if it drove from `from` on, as it does but at night)
+      for (let k = k0 + 1; k <= k1; k++) this.find(b, garage, k * ROVER_STRETCH_MS, Math.min(b.lifeAt, from + k * ROVER_STRETCH_MS - before));
+      // (the trips come round again: the time saved stays bounded, and the rover drives on the same way)
+      if (r.driven >= ROVER_CYCLE_MS) r.driven %= ROVER_CYCLE_MS;
+      return;
+    }
     for (let k = k0 + 1; k <= k1; k++) {
       if (this.rand() >= iceOdds(k)) continue;
       const driven = k * ROVER_STRETCH_MS;
@@ -787,6 +811,61 @@ export class MoonBases {
       this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `🧊 ${cityOf(b.cityName, b.mayor)}'s rover found ice on the Moon` });
       this.hooks.changed();
       return;
+    }
+  }
+
+  /** A stretch surveyed after the ice, `driven` into its driving: now and then a find (rover.ts FIND_ODDS), mostly a
+   *  rock sample for the world's research, sometimes a rich patch for a mine, marked where the rover is. */
+  private find(b: BaseRec, garage: { x: number; y: number }, driven: number, when: number): void {
+    const r = b.rover;
+    if (!r || b.cx === null || b.cy === null || this.rand() >= FIND_ODDS) return;
+    const trip = roverTrip(r.seed, driven);
+    const route = new RoverRoute(trip.seed, garage.x, garage.y, b.cx, b.cy, this.placed(b));
+    // (back in its garage between trips: nothing to find)
+    if (route.home(trip.tiles)) return;
+    const s = (b.survey ??= { samples: 0, science: 0, deposits: [], log: [] });
+    const note = (f: SurveyInfo['log'][number]) => (s.log = [f, ...s.log].slice(0, SURVEY_LOG_MAX));
+    // a rich patch: the helium 3 kind only once its research is known (till then it's rock to the rover), none beside
+    // another of its kind, and no more of a kind than DEPOSITS_PER_KIND
+    if (s.deposits.length < DEPOSITS_MAX && this.rand() < DEPOSIT_SHARE) {
+      const kind: DepositKind = this.rand() < 0.5 ? 'ice' : 'he3';
+      const at = route.tileAt(trip.tiles);
+      const tech = MODULES.he3mine.tech;
+      const known = kind === 'ice' || !tech || hasTech(tech, this.earth.players.science);
+      const near = s.deposits.some((d) => d.kind === kind && Math.abs(d.x - at.x) <= DEPOSIT_SPACING && Math.abs(d.y - at.y) <= DEPOSIT_SPACING);
+      const room = s.deposits.filter((d) => d.kind === kind).length < DEPOSITS_PER_KIND;
+      if (known && !near && room) {
+        s.deposits.push({ kind, ...at, at: when });
+        const name = DEPOSIT_NAMES[kind];
+        const what = `${kind === 'ice' ? 'an' : 'a'} ${name}`;
+        note({ kind, what, at: when });
+        const pct = `${Math.round(RICH_BONUS * 100)}%`;
+        const mine = kind === 'ice' ? 'an ice mine' : 'a helium 3 mine';
+        log(`Moon base ${b.cityName}: its rover found ${name} at ${at.x},${at.y}`);
+        if (b.ownerId)
+          this.hooks.toast({
+            playerId: b.ownerId,
+            kind: 'success',
+            big: true,
+            msg: `${kind === 'ice' ? '🧊' : '⚛'} Your rover found ${what}: ${mine} on it or beside it digs ${pct} faster`,
+          });
+        this.hooks.changed();
+        return;
+      }
+    }
+    const k = sampleAt(this.rand());
+    const sci = k.science * config.researchSpeed;
+    s.samples++;
+    s.science += sci;
+    note({ kind: 'sample', what: k.name, science: sci, at: when });
+    if (b.ownerId) {
+      this.hooks.science(b.ownerId, sci);
+      this.hooks.toast({
+        playerId: b.ownerId,
+        kind: k.rare ? 'success' : 'info',
+        ...(k.rare ? { big: true } : {}),
+        msg: `🪨 Your rover found ${k.name}: +${Math.round(sci).toLocaleString('en-US')} science${k.rare ? '. A rare find!' : ''}`,
+      });
     }
   }
 
@@ -1165,6 +1244,7 @@ export class MoonBases {
       he3Home: b.he3Home ?? 0,
       science: Math.round(b.science ?? 0),
       ...(b.ice ? { ice: { ...b.ice } } : {}),
+      ...(b.survey ? { survey: { ...b.survey, deposits: b.survey.deposits.map((d) => ({ ...d })), log: b.survey.log.map((f) => ({ ...f })) } } : {}),
       ...(() => {
         const r = this.roverInfo(b);
         return r ? { rover: r } : {};
@@ -1283,6 +1363,7 @@ export class MoonBases {
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
+        if (m.rich) info.rich = true;
         if (lander) info.lander = lander;
         return info;
       }),

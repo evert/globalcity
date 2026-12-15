@@ -19,6 +19,9 @@ import {
   NO_STOCKS,
   HE3_KG_DAY,
   HE3_MINE_STORE_KG,
+  ICE_KG_DAY,
+  RICH_BONUS,
+  touches,
   MODULES,
   SHED_ORDER,
   TANK_KG,
@@ -353,6 +356,16 @@ describe('the helium 3 mine', () => {
     expect(full.stocks.he3).toBe(HE3_MINE_STORE_KG);
   });
 
+  it('on a helium 3-rich patch (rover.ts) digs RICH_BONUS more', () => {
+    const b = base(0, 'habitat', 'he3mine', 'solar', 'solar', 'solar');
+    b.crew = 3;
+    b.modules[1].workers = 2;
+    const start = plus(crewKit(3), { food: 200, water: 200 });
+    const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY).stocks.he3;
+    const rich = { ...b, modules: b.modules.map((m) => (m.id === 'he3mine' ? { ...m, rich: true } : m)) };
+    expect(advanceLife(rich, start, SUNRISE, SUNRISE + DAY).stocks.he3).toBeCloseTo(plain * (1 + RICH_BONUS), 6);
+  });
+
   it('is the first to shed when power falls short, and idles at night by default', () => {
     expect(SHED_ORDER[0]).toBe('he3mine');
     const b = base(0, 'habitat', 'he3mine', 'solar');
@@ -533,5 +546,36 @@ describe('storage tanks', () => {
     expect(tankVent({ ...NO_STOCKS, water: 1500 }, caps, 'water'), 'full').toBe(1000);
     // (cargo over the caps: only the tank's share goes, the rest keeps as ever)
     expect(tankVent({ ...NO_STOCKS, water: 2500 }, caps, 'water')).toBe(1000);
+  });
+});
+
+describe('a rich patch (rover.ts)', () => {
+  it('an ice mine on or beside one digs RICH_BONUS more; the rest of the base as ever', () => {
+    const b = base(3, 'habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar');
+    b.modules[2].workers = 2;
+    const start = plus(crewKit(3), { food: 200, water: 100 });
+    const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
+    const rich = advanceLife({ ...b, modules: b.modules.map((m) => (m.id === 'icemine' ? { ...m, rich: true } : m)) }, start, SUNRISE, SUNRISE + DAY);
+    expect(rich.stocks.water + rich.stocks.hydrogen * 9 - (plain.stocks.water + plain.stocks.hydrogen * 9)).toBeCloseTo(2 * ICE_KG_DAY * RICH_BONUS, 0);
+    expect(rich.stocks.food).toBeCloseTo(plain.stocks.food, 6);
+  });
+
+  it('touches a footprint standing on it or beside it, corners too, and nothing further', () => {
+    const m = { x: 10, y: 20, w: 3, h: 3 };
+    for (const [x, y] of [
+      [10, 20],
+      [12, 22],
+      [9, 19],
+      [13, 23],
+      [13, 21],
+    ])
+      expect(touches(m, { x, y }), `${x},${y}`).toBe(true);
+    for (const [x, y] of [
+      [8, 20],
+      [14, 21],
+      [11, 24],
+      [11, 18],
+    ])
+      expect(touches(m, { x, y }), `${x},${y}`).toBe(false);
   });
 });
