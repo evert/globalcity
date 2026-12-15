@@ -521,6 +521,13 @@ export interface MoonBaseInfo {
   stranded: { resource: Resource; until: number } | null;
   /** crew it has lost, all told (a memorial stands there) */
   lost: number;
+  /** (the Moon stats; absent from older servers) modules standing there, its parked landers aside; landers parked */
+  modules?: number;
+  landers?: number;
+  /** all told: helium 3 its mines dug, and that landers brought home, kg; its research labs' science */
+  he3Mined?: number;
+  he3Home?: number;
+  science?: number;
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the

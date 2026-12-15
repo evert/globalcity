@@ -15,7 +15,7 @@ describe('my city on another world’s page', () => {
   let a: TestClient, m: TestClient, site: { cx: number; cy: number; x: number; y: number };
 
   beforeAll(async () => {
-    await resetServer({ missionSpeed: 100_000 });
+    await resetServer({ missionSpeed: 100_000, launchFails: false }); // (a launch can fail by chance: not here)
     a = await TestClient.connect('Faraway');
     site = await settle(a, [at('inland')], 13, 9);
     a.send({ t: 'renameCity', name: 'Homeport' });
@@ -102,6 +102,15 @@ describe('my city on another world’s page', () => {
     expect(a.stats!.debt ?? 0).toBe(before.debt);
     expect((await a.query(road.x, road.y)).tile, 'the Earth’s tile as it was').toBe(tile);
     expect(m.built.find((b) => b.seq === 1)?.ok ?? false, 'refused').toBe(false);
+  });
+
+  it('the Moon stats: anyone asks for the Moon bases as they are now, from any page', async () => {
+    const v = await TestClient.connect('Moon watcher', { world: 'moon' });
+    for (const c of [a, m, v]) {
+      const n = c.log.length;
+      c.send({ t: 'moonBases' });
+      await waitFor(() => last(c, 'moonBases', n), 'the bases');
+    }
   });
 
   it('a visitor without a city gets none of it', async () => {

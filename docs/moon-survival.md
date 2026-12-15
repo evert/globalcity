@@ -305,8 +305,8 @@ Each step:
   out again with only the housed crew at work (the least needed stop first). Less work only frees power, so the
   habitats that ran still do. (The first pass has everyone at work, so a fuel cell plant's worker can bring back its
   habitat's power.)
-- **Spare solar** splits water, keeping two days of the crew's drinking water back. A full hydrogen tank vents what
-  it can't take; the oxygen keeps coming as long as there's room for it.
+- **Spare solar** splits water, keeping two days of the crew's drinking water back. It goes on while either tank has
+  room: what the other can't take is vented (full oxygen tanks don't stop the hydrogen, and the other way round).
 - **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.
 - Then the crew breathes, drinks and eats. The first stock to go below zero has run out, and the step stops there.
 

@@ -167,6 +167,11 @@ interface BaseRec {
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
   lost: number;
+  /** all told (the Moon stats; absent in old saves): helium 3 its mines dug, and that landers brought home, kg; its
+   *  research labs' science */
+  he3Mined?: number;
+  he3Home?: number;
+  science?: number;
 }
 
 /** What the bases tell the rest of the server. */
@@ -591,6 +596,7 @@ export class MoonBases {
     // its helium 3 into the city's stock on the Earth, as far as there's room
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     let he3News = '';
+    if (h.he3) b.he3Home = (b.he3Home ?? 0) + h.he3;
     if (h.he3 && owner) {
       const had = owner.he3 ?? 0;
       const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
@@ -677,10 +683,14 @@ export class MoonBases {
     if (gridFloor(now) <= b.lifeAt) return;
     const lb = this.lifeBase(b);
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
+    // (helium 3 only grows here: what the mines dug)
+    b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
     // (each researcher's hours: the lab's science grows with the crew working there)
-    if (r.labHours > 0 && b.ownerId) this.hooks.science(b.ownerId, r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed);
+    const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
+    if (sci > 0) b.science = (b.science ?? 0) + sci;
+    if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -1007,6 +1017,11 @@ export class MoonBases {
       crew: b.crew,
       stranded: b.emergency ? { resource: b.emergency.resource, until: b.emergency.until } : null,
       lost: b.lost,
+      modules: this.placed(b).filter((p) => p.id !== 'lander').length,
+      landers: b.landers.length,
+      he3Mined: b.he3Mined ?? 0,
+      he3Home: b.he3Home ?? 0,
+      science: Math.round(b.science ?? 0),
     };
   }
   private missionInfo(b: BaseRec, m: MissionRec): MissionInfo {

@@ -139,6 +139,65 @@ ICONS = {
         '.....wwwwww.....',
         '................',
     ],
+    # Moon stats (the Moon's page, for World stats): the Moon's near side, lit from the top left like the tiles, its
+    # dark seas on the light highlands and a bright young crater low down; the outline 4-way, a clean circle as the Earth
+    'moon': [
+        '................',
+        '.....WWWWLL.....',
+        '...WWLLLLLLMM...',
+        '..WLLMMLLLLLMM..',
+        '..WLMMMLLLLLMD..',
+        '.WLLMMLLLMMLLMD.',
+        '.WLLLLLLMMMLLMD.',
+        '.WLLLLLLLMLLMMD.',
+        '.WLMMLLLLLLLMMD.',
+        '.LLMMLLLLLLMMDD.',
+        '.LLLLLLLWMLMMDD.',
+        '..LLLLLLMMMMDD..',
+        '..MLLLLLLMMDDD..',
+        '...MMLLMMMDDD...',
+        '.....MMMDDDD....',
+        '................',
+    ],
+    # My base (the Moon's page, for My city): a habitat dome with its airlock door, and a red flag on a mast
+    'base': [
+        '................',
+        '................',
+        '...........Drr..',
+        '...........Drr..',
+        '......WWWW.D....',
+        '....WWLLLLLDM...',
+        '...WLLLLLLLLMM..',
+        '..WLLLLLLLLLLMD.',
+        '..WLLLLLLLLLLMD.',
+        '.WLLLLLLLLLLLLMD',
+        '.WLLLLLLLLLLLMMD',
+        '.WLLLLDDDLLLLMMD',
+        '.WLLLLDKDLLLMMMD',
+        '.MMMMMMMMMMMMMMD',
+        '................',
+        '................',
+    ],
+    # Base (the Moon's page, for Budget: the base's panel): its control centre in the oblique view, a dish on the roof
+    # and a mast with a red light
+    'control': [
+        '................',
+        '...........r....',
+        '....WWW....M....',
+        '...WLLLM...M....',
+        '....DDD....M....',
+        '.....M.....M....',
+        '...WWWMWWWWMWW..',
+        '..WLLLLLLLLLLWD.',
+        '..LLLLLLLLLLLMD.',
+        '..LbbLbbLbbLLMD.',
+        '..LLLLLLLLLLLMD.',
+        '..LbbLbbLbbLLMD.',
+        '..LLLLLLLLLLLM..',
+        '..MMMMMMMMMMMD..',
+        '................',
+        '................',
+    ],
     # the menu button (phones)
     'menu': [
         '................',
@@ -159,7 +218,7 @@ ICONS = {
         '................',
     ],
 }
-NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu']
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 
@@ -167,7 +226,7 @@ PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 # icons drawn with only a drop shadow (down and right) instead of a whole outline
 SHADOW_ONLY = {'menu'}
 # icons outlined only where a clear pixel touches a shape side-on (not diagonally): a thinner, rounder outline
-OUTLINE_4 = {'world'}
+OUTLINE_4 = {'world', 'moon'}
 
 
 def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False) -> Image.Image:
