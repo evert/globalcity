@@ -152,22 +152,22 @@ describe('flows', () => {
 
   it('more workers make more, and draw more power; never more workers than crew', () => {
     const b = base(0, 'habitat', 'icemine', ...Array<ModuleId>(5).fill('solar'), 'tank', 'tank');
-    b.crew = 5;
-    b.modules[1].workers = 5;
-    expect(lifeFlows(b, NO_STOCKS, true).loadKw).toBe(5 + 25);
-    const day = advanceLife(b, plus(crewKit(5), {}), SUNRISE, SUNRISE + DAY);
+    b.crew = 3;
     b.modules[1].workers = 3;
-    const three = advanceLife(b, plus(crewKit(5), {}), SUNRISE, SUNRISE + DAY);
-    expect(day.stocks.water - three.stocks.water).toBeCloseTo(2 * ICE_KG_DAY, 0);
-    b.crew = 4;
-    b.modules[1].workers = 5;
-    expect(lifeFlows(b, NO_STOCKS, true).loadKw, 'only 4 there').toBe(5 + 20);
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw).toBe(5 + 15);
+    const day = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
+    b.modules[1].workers = 1;
+    const one = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
+    expect(day.stocks.water - one.stocks.water).toBeCloseTo(2 * ICE_KG_DAY, 0);
+    b.crew = 2;
+    b.modules[1].workers = 3;
+    expect(lifeFlows(b, NO_STOCKS, true).loadKw, 'only 2 there').toBe(5 + 10);
   });
 
   it('a mine runs with a shift of 3 or more, up to 9: with fewer it stops, and its crew go on to other work', () => {
-    expect([MODULES.icemine.workers, moduleMinWorkers('icemine'), MODULES.he3mine.workers, moduleMinWorkers('he3mine')]).toEqual([9, 3, 9, 3]);
+    expect([MODULES.icemine.workers, moduleMinWorkers('icemine'), MODULES.he3mine.workers, moduleMinWorkers('he3mine')]).toEqual([3, 1, 9, 3]);
     expect([moduleMinWorkers('lab'), moduleMinWorkers('control'), moduleMinWorkers('solar')]).toEqual([1, 1, 0]);
-    const b = base(0, 'habitat', 'icemine', 'lab', ...Array<ModuleId>(10).fill('solar'), 'tank', 'tank');
+    const b = base(0, 'habitat', 'he3mine', 'lab', ...Array<ModuleId>(10).fill('solar'), 'tank', 'tank');
     b.crew = 12;
     const at = (mine: number, lab: number, crew = 12) => {
       b.modules[1].workers = mine;
@@ -182,19 +182,20 @@ describe('flows', () => {
       expect(f.loadKw, 'it draws nothing').toBe(5);
     }
     expect(at(3, 0).running).toContain(1);
-    expect(at(9, 0)).toMatchObject({ loadKw: 5 + 45, workers: [0, 9, 0, ...Array(12).fill(0)] });
+    expect(at(9, 0)).toMatchObject({ loadKw: 5 + 72, workers: [0, 9, 0, ...Array(12).fill(0)] });
     // 9 make three times what the old most (3) did
     const nine = advanceLife({ ...b, crew: 12 }, plus(crewKit(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
     at(3, 0);
     const three = advanceLife({ ...b, crew: 12 }, plus(crewKit(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
     b.modules[1].workers = 9;
-    expect(nine.stocks.water - three.stocks.water).toBeCloseTo(6 * ICE_KG_DAY, 0);
-    // the crew falls short (two live in a lander, say): the mine's three can't all work, so none do, and the two
-    // there go to the lab further down the list
+    expect(nine.stocks.he3 - three.stocks.he3).toBeCloseTo(6 * HE3_KG_DAY, 1);
+    // the crew falls short (some live in a lander, say): the lab, before the mine in STAFF_ORDER, takes its three,
+    // and the one left can't run the mine, so it stands
     at(3, 3);
     const short = b;
-    expect(workersAt(short, 2), 'the mine stops; the lab gets the two').toEqual([0, 0, 2, ...Array(12).fill(0)]);
-    expect(workersAt(short, 4)).toEqual([0, 3, 1, ...Array(12).fill(0)]);
+    expect(workersAt(short, 2)).toEqual([0, 0, 2, ...Array(12).fill(0)]);
+    expect(workersAt(short, 4), 'the mine stops').toEqual([0, 0, 3, ...Array(12).fill(0)]);
+    expect(workersAt(short, 6)).toEqual([0, 3, 3, ...Array(12).fill(0)]);
   });
 
   it('switches modules off for the night by their setting', () => {

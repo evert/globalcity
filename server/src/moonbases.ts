@@ -271,6 +271,19 @@ export class MoonBases {
     // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
     this.growOldModules();
+    this.capWorkers();
+  }
+
+  /** Workers over what a module takes now (the ice mine went back to 3, Dec 14) are freed, to be put to work again. */
+  private capWorkers(): void {
+    for (const b of this.bases.values())
+      for (const p of this.placed(b)) {
+        const sw = b.switches[p.key];
+        if (sw?.workers && sw.workers > MODULES[p.id].workers) {
+          log(`moon base ${b.cityName}: its ${MODULES[p.id].name.toLowerCase()} at ${p.key} keeps ${MODULES[p.id].workers} of ${sw.workers} workers`);
+          sw.workers = MODULES[p.id].workers;
+        }
+      }
   }
 
   /** Modules placed before their kind grew (the mines, 3×3 till they were 5×5; Buildings keeps the size a save gives

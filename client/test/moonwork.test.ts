@@ -45,18 +45,19 @@ describe('a Moon module dialog', () => {
     expect(moduleStatus(mod({ state: 'off' }), { sunUp: false }).text, 'on, but not at night').toBe('Off for the lunar night');
     expect(moduleStatus(mod({ state: 'off', on: false }), { sunUp: false }).text).toBe('Switched off');
     // a mine short of its shift of three
-    const mine = (o: Partial<MoonModuleInfo>) => moduleStatus(mod({ id: 'icemine', state: 'unstaffed', ...o }), { sunUp: true });
+    const mine = (o: Partial<MoonModuleInfo>) => moduleStatus(mod({ id: 'he3mine', state: 'unstaffed', ...o }), { sunUp: true });
     expect(mine({ workers: 2 })).toEqual({ icon: '⚠', text: 'Needs 3 workers to run: 2 assigned', level: 'warn' });
     expect(mine({ workers: 0 }).text).toBe('No workers: it needs 3 to run');
     expect(mine({ workers: 3, inLander: 3 }).text).toBe('Needs 3 workers to run: of its 3, some live in the lander and can’t work');
   });
 
   it('says what its workers make, in all and each', () => {
-    expect(workLine('icemine', 4, [])).toEqual({ text: `4 workers → ${4 * ICE_KG_DAY} kg of water a day`, sub: `${ICE_KG_DAY} kg a day each` });
-    expect(workLine('icemine', 0, []).sub, 'none: what the shift it needs would make').toBe(`3 workers → ${3 * ICE_KG_DAY} kg of water a day`);
-    expect(workLine('icemine', 2, []), 'too few to run').toEqual({
+    expect(workLine('icemine', 3, [])).toEqual({ text: `3 workers → ${3 * ICE_KG_DAY} kg of water a day`, sub: `${ICE_KG_DAY} kg a day each` });
+    expect(workLine('icemine', 0, []).sub, 'none: what one would make').toBe(`1 worker → ${ICE_KG_DAY} kg of water a day`);
+    expect(workLine('he3mine', 0, []).sub, 'none: what the shift it needs would make').toBe('3 workers → 1.5 kg of helium 3 a day');
+    expect(workLine('he3mine', 2, []), 'too few to run').toEqual({
       text: 'Needs 3 workers to run: with 2 it makes nothing',
-      sub: `3 workers → ${3 * ICE_KG_DAY} kg of water a day`,
+      sub: '3 workers → 1.5 kg of helium 3 a day',
     });
     expect(workLine('he3mine', 9, []).text).toBe('9 workers → 4.5 kg of helium 3 a day');
     expect(workLine('lab', 0, []).sub, 'one runs a lab').toMatch(/^1 worker → /);
@@ -276,10 +277,10 @@ describe('what a running module is doing now', () => {
     expect(moduleNow(full.infos[2], { ...full.life, stocks: { ...full.life.stocks, water: full.life.caps.water } })!.text).toMatch(
       /but the base’s water stores are full: the rest is lost$/,
     );
-    // problems are moduleStatus's: under 3 workers it isn't running, and moduleNow has nothing to say
-    const two = life(ice(2));
-    expect(two.infos[2].state).toBe('unstaffed');
-    expect(at('icemine', two)).toBeNull();
+    // problems are moduleStatus's: with nobody there it isn't running, and moduleNow has nothing to say
+    const none = life(ice(0));
+    expect(none.infos[2].state).toBe('unstaffed');
+    expect(at('icemine', none)).toBeNull();
     expect(at('icemine', life(ice(3), { sunUp: false })), 'off at night').toBeNull();
   });
 
@@ -366,7 +367,7 @@ describe('the rover', () => {
     );
   });
   it('a mine on a rich patch makes half as much again', () => {
-    expect(workLine('icemine', 4, [], true).text).toBe('4 workers → 600 kg of water a day');
-    expect(workLine('icemine', 4, []).text).toBe('4 workers → 400 kg of water a day');
+    expect(workLine('icemine', 2, [], true).text).toBe('2 workers → 300 kg of water a day');
+    expect(workLine('icemine', 2, []).text).toBe('2 workers → 200 kg of water a day');
   });
 });

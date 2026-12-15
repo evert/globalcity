@@ -290,12 +290,11 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSwitch', x: at('lab').x, y: at('lab').y, workers: 1 });
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.workers === 1 || null, 'the lab has its worker');
     expect((await mine(m)).base!.life!.idle).toBe(0);
-    // (one in the ice mine: it needs a shift of 3, so it doesn't run, and its worker waits there)
+    // (one in the ice mine: one runs it)
     const ice = (await mine(m)).base!.life!.modules.find((x) => x.id === 'icemine')!;
     expect(ice).toMatchObject({ workers: 1 });
-    expect(ice.state).toMatch(/^(unstaffed|off)$/);
-    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, workers: 10 });
-    await m.toastAfter(n, /takes up to 9 workers/);
+    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, workers: 4 });
+    await m.toastAfter(n, /takes up to 3 workers/);
   });
 
   it('sends a lander home to free its pad: it flies home, and splashes down', async () => {

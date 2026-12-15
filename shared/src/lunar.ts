@@ -117,7 +117,8 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     workers: 3,
     blurb: 'Grows food. Each worker feeds 4 crew',
   }),
-  // the mines: a dig and its plant, run by a shift of three or more (docs/moon-survival.md, The mines)
+  // the mines: a dig and its plant; the ice mine runs with 1 to 3, the helium 3 mine with a shift of 3 to 9
+  // (docs/moon-survival.md, The mines)
   icemine: mod({
     id: 'icemine',
     name: 'Ice mine',
@@ -128,8 +129,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     unique: false,
     packable: true,
     kw: 5,
-    workers: 9,
-    minWorkers: 3,
+    workers: 3,
     nightOn: false,
     blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
   }),
