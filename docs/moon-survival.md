@@ -131,7 +131,7 @@ a dig and its plant, run by a shift.
 **What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
 falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
 doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life the server sends), as the fuel cell
-plant's did: an ice mine "Digging 300 kg of water a day (12.5 kg an hour)", and when the base's water still falls, who
+plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)", and when the base's water still falls, who
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
 lab its science; a habitat who lives there; a solar array what the arrays make and what goes unused; the control
