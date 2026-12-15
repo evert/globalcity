@@ -1,5 +1,5 @@
-// A city whose mayor goes quiet freezes (no growth/decline, no budget); a neighbour keeps drawing power
-// from its plant; the city resumes when the mayor is back.
+// A city whose mayor goes quiet freezes (no growth/decline, no taxes or upkeep); a neighbour keeps buying power
+// from its plant, which the frozen city is paid for (idlepower.test.ts); the city resumes when the mayor is back.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, isWater, type PlayerStats } from '@globalcity/shared';
 import { TestClient, resetServer, TICK } from './support/client.ts';
@@ -72,8 +72,7 @@ describe('frozen cities', () => {
       B.send({ t: 'ping' });
       await B.waitTicks(0);
     }
-    const frozenStats = JSON.stringify(A.stats),
-      msgs = A.statsCount;
+    const frozenStats = JSON.stringify(A.stats);
     for (let k = 0; k < 8; k++) {
       B.send({ t: 'ping' });
       await B.waitTicks(0); // (counted in server ticks: a slow machine can't make this pass)
@@ -83,18 +82,26 @@ describe('frozen cities', () => {
     const changed = Object.keys(b)
       .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
       .map((k) => `${k} ${JSON.stringify(a[k])} -> ${JSON.stringify(b[k])}`);
-    expect(A.statsCount - msgs, 'stats messages to the frozen city').toBe(0);
-    expect(changed, 'the frozen city changed').toEqual([]);
+    // nothing changes in it but the power it sells to B (its energy runs on), and the money for it
+    const POWER_KEYS = new Set(['funds', 'budget', 'powerExported', 'powerTradeNet', 'lastIncome']);
+    expect(
+      changed.filter((c) => !POWER_KEYS.has(c.split(' ')[0])),
+      'the frozen city changed',
+    ).toEqual([]);
     expect((B.stats as PlayerStats).powerImported, 'the neighbour keeps power while A is frozen').toBeGreaterThan(0);
+    expect((A.stats as PlayerStats).powerExported, 'sold by A').toBe((B.stats as PlayerStats).powerImported);
+    expect(A.stats!.funds, 'A is paid for it').toBeGreaterThan(a.funds as number);
   });
 
   it('resumes the city when its mayor is back', async () => {
-    const m0 = A.statsCount;
-    for (let k = 0; k < 10 && A.statsCount === m0; k++) {
+    // (stats came while it was frozen too, for the power it sold: the taxes show it runs again)
+    const taxes = (): string => JSON.stringify([A.stats!.budget!.current.year, A.stats!.budget!.current.taxes]);
+    const t0 = taxes();
+    for (let k = 0; k < 10 && taxes() === t0; k++) {
       A.send({ t: 'ping' });
       B.send({ t: 'ping' });
       await B.waitTicks(0);
     }
-    expect(A.statsCount, 'the city resumed').toBeGreaterThan(m0);
+    expect(taxes(), 'the city resumed').not.toBe(t0);
   });
 });

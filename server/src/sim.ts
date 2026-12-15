@@ -865,7 +865,8 @@ export class Sim {
     this.fadeFallout(now);
     this.lap('fallout');
     // Cities whose mayor is away are frozen: they skip growth, traffic and the budget entirely
-    // (cheap, and an unattended city can't decline or go bankrupt). Their plants still feed the grid.
+    // (cheap, and an unattended city can't decline or go bankrupt). Their energy runs on (powerScan): their plants
+    // power their own zones and sell the surplus to neighbours, paid; they never buy.
     this.frozen.clear();
     for (const p of this.players.players.values()) {
       if (p.chunks.length > 0 && (p.monument || now - p.lastSeen >= config.cityFreezeMs)) this.frozen.add(p.id); // monuments stay frozen for good
@@ -895,8 +896,15 @@ export class Sim {
         claimsChanged.push(...this.players.claimInfosOf(p));
       }
     }
-    // universities in cities whose mayor is away keep researching for the world (unpaid: a frozen city keeps no
-    // budget), as their power plants keep feeding the grid; a monument's don't: a retired city takes no part in research
+    // a frozen city's month closes too (cityStep's does it for a running one): what it made is its power sold
+    if (newMonth)
+      for (const p of withLand)
+        if (this.frozen.has(p.id) && !p.monument) {
+          p.stats.lastIncome = p.yearIncome;
+          p.yearIncome = 0;
+        }
+    // universities in cities whose mayor is away keep researching for the world (unpaid: a frozen city pays no
+    // upkeep), as their power plants keep running; a monument's don't: a retired city takes no part in research
     for (const b of this.world.buildings.list()) {
       if (b.kind !== 'university') continue;
       const owner = this.players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
@@ -917,7 +925,8 @@ export class Sim {
           const closed = closeYear(p, t.year - 1);
           this.history?.recordYear(p.id, closed, p.funds);
         }
-    // every city's month for the graphs (history.db), frozen ones too: they just stay flat, earning nothing
+    // every city's month for the graphs (history.db), frozen ones too: they stay flat, earning only the power they
+    // sold (a monument nothing)
     if (newMonth && this.history) {
       const rows = [];
       for (const p of this.players.players.values())
@@ -926,7 +935,7 @@ export class Sim {
             mayor: p.id,
             population: p.stats.population,
             funds: p.funds,
-            income: this.frozen.has(p.id) ? 0 : p.stats.lastIncome,
+            income: p.monument ? 0 : p.stats.lastIncome,
             supply: p.stats.powerSupply,
             demand: p.stats.powerDemand,
             sources: p.stats.powerSources ?? [],
@@ -935,8 +944,8 @@ export class Sim {
           });
       this.history.recordMonth(t.year + t.month / 12, rows);
     }
-    // The budget in the stats, for every unfrozen city with land (a city with only roads doesn't run cityStep yet).
-    for (const p of this.players.players.values()) if (p.chunks.length > 0 && !this.frozen.has(p.id)) p.stats.budget = budgetStats(p, t.year);
+    // The budget in the stats, for every city with land but monuments (a frozen city's has the power it sold).
+    for (const p of this.players.players.values()) if (p.chunks.length > 0 && !p.monument) p.stats.budget = budgetStats(p, t.year);
     this.lap('cities');
     this.trafficStep(cities);
     this.lap('traffic');
@@ -1162,6 +1171,9 @@ export class Sim {
   //    cities share grids). Per grid, each city's own plants cover its own zones first; cities
   //    with a surplus sell to cities with a deficit at POWER_PRICE_PER_UNIT per zone-unit per
   //    month (importers must be able to pay). Unmet zones are randomly browned out.
+  //    A frozen city (its mayor away) takes part as well, but never buys: its zones beyond its own
+  //    supply go without, so it can't lose money while nobody watches; what it sells it is paid here.
+  //    A monument's zones are left as they were; its plants feed the grid, unpaid.
   // -------------------------------------------------------------------------
   private powerScan(cities: PlayerRecord[], seedCities: PlayerRecord[] = cities): PowerScan {
     const tiles = this.world.tiles;
@@ -1176,7 +1188,10 @@ export class Sim {
     const brownout = new Set<number>();
     const queue = this.queue;
     const book: TradeBook = { net: new Map(), spent: new Map(), buyFrom: new Map(), sellTo: new Map() };
-    for (const p of cities) {
+    // the cities settled here: the running ones and the frozen ones with a mayor (not monuments)
+    const idle = seedCities.filter((p) => this.frozen.has(p.id) && !p.monument);
+    const settled = idle.length > 0 ? [...cities, ...idle] : cities;
+    for (const p of settled) {
       p.stats.powerImported = 0;
       p.stats.powerExported = 0;
       p.stats.powerTradeNet = 0;
@@ -1231,14 +1246,15 @@ export class Sim {
       this.settleGrid(plants, zones, brownout, book);
     };
 
-    // Seed fills from every plant in every active city (frozen ones too: their plants keep feeding neighbours).
+    // Seed fills from every plant in every active city (frozen ones and monuments too).
     for (const p of seedCities) {
       this.forEachChunkTile(p, (i) => {
         if (this.isPlant(i, tiles[i]) && !grid.has(i)) fill(i);
       });
     }
-    // Apply PWRBIT to active cities' tiles (only changed tiles are written -> broadcast).
-    for (const p of cities) {
+    // Apply PWRBIT to the settled cities' tiles (only changed tiles are written -> broadcast): a frozen city's zones
+    // browned out look unpowered. (A pass over its plots, as the seeding above already makes.)
+    for (const p of settled) {
       this.forEachChunkTile(p, (i, x, y) => {
         const v = tiles[i];
         const want = (v & CONDBIT) !== 0 && grid.has(i) && !brownout.has(i);
@@ -1246,18 +1262,21 @@ export class Sim {
       });
     }
     // each city's coal load this tick (dispatch, settleGrid); cities without a coal plant on a grid drop out
-    for (const p of cities) {
-      if (this.frozen.has(p.id)) continue;
+    for (const p of settled) {
       const u = this.coalUseNext.get(p.id);
       if (u && u.cap > 0) this.coalLoad.set(p.id, u.out / u.cap);
       else this.coalLoad.delete(p.id);
     }
     this.coalUseNext.clear();
     // Hand each city its net from power trading (cityStep books it with the month's taxes and upkeep) and
-    // announce new trade relationships.
-    for (const p of cities) {
+    // announce new trade relationships. A frozen city (no cityStep) is paid for what it sold here, and isn't told:
+    // its partners are noted quietly (it only sells), so a returning mayor hears only of what changes from then on.
+    for (const p of settled) {
       const net = book.net.get(p.id) ?? 0;
-      this.tradeNet.set(p.id, net);
+      const away = this.frozen.has(p.id);
+      if (away) {
+        if (net > 0) p.yearIncome += earn(p, 'powerSold', net);
+      } else this.tradeNet.set(p.id, net);
       if (net !== 0) p.stats.powerTradeNet = Math.round(net);
       const buy = sortedKey(book.buyFrom.get(p.id));
       const sell = sortedKey(book.sellTo.get(p.id));
@@ -1268,7 +1287,7 @@ export class Sim {
       }
       if (buy !== prev.buy) {
         prev.buy = buy;
-        if (buy)
+        if (buy && !away)
           this.toasts.push({
             playerId: p.id,
             kind: 'info',
@@ -1278,7 +1297,7 @@ export class Sim {
       }
       if (sell !== prev.sell) {
         prev.sell = sell;
-        if (sell)
+        if (sell && !away)
           this.toasts.push({
             playerId: p.id,
             kind: 'info',
@@ -1314,13 +1333,13 @@ export class Sim {
     }
     for (const i of zones) {
       const c = cityOf(i);
-      if (c && this.frozen.has(c.p.id)) continue; // frozen city: its zones neither draw power nor pay
+      if (c?.p.monument) continue; // a monument's zones neither draw power nor pay
       if (c) c.zones.push(i);
       else brownout.add(i); // zone on unclaimed land: nobody to bill
     }
     const cs = [...byId.values()];
     const exporters = cs.filter((c) => c.supply > c.zones.length);
-    const importers = cs.filter((c) => c.supply < c.zones.length);
+    const importers = cs.filter((c) => c.supply < c.zones.length && !this.frozen.has(c.p.id)); // (a frozen city never buys)
     const surplus = exporters.map((c) => c.supply - c.zones.length);
     const deficit = importers.map((c) => c.zones.length - c.supply);
     const traded = Math.min(sum(surplus), sum(deficit));
@@ -1343,7 +1362,7 @@ export class Sim {
         exporters.forEach((c, k) => {
           if (sold[k] <= 0) return;
           c.sold = sold[k];
-          if (this.frozen.has(c.p.id)) return; // a frozen exporter's power is used, but its books stay as they were
+          if (c.p.monument) return; // a monument's power is used, but it keeps no books
           book.net.set(c.p.id, (book.net.get(c.p.id) ?? 0) + sold[k] * POWER_PRICE_PER_UNIT);
           c.p.stats.powerExported += sold[k];
           for (const imp of importers) {
@@ -1355,19 +1374,24 @@ export class Sim {
       }
     }
     // Dispatch: what each city's plants deliver (its own zones and what it sells) comes from wind, sun and nuclear
-    // first; coal makes the rest, burning (and emitting) only that much (coalLoad, a frozen city's kept as it was).
+    // first; coal makes the rest, burning (and emitting) only that much (coalLoad, a monument's kept as it was).
     for (const c of cs) {
-      if (this.frozen.has(c.p.id) || c.coalCap <= 0) continue;
+      if (c.p.monument || c.coalCap <= 0) continue;
       const delivered = Math.min(c.supply, c.zones.length) + c.sold;
       const u = this.coalUseNext.get(c.p.id) ?? { cap: 0, out: 0 };
       u.cap += c.coalCap;
       u.out += Math.min(c.coalCap, Math.max(0, delivered - c.clean));
       this.coalUseNext.set(c.p.id, u);
     }
-    // Brownout: zones beyond own supply + bought units lose power this tick (random pick, as Micropolis).
+    // Brownout: zones beyond own supply + bought units lose power this tick (random pick, as Micropolis). In a frozen
+    // city the same ones do, tick after tick (the last found), so its plots don't flicker to be sent and saved.
     for (const c of cs) {
       const powered = Math.min(c.supply, c.zones.length) + c.bought;
       const z = c.zones;
+      if (this.frozen.has(c.p.id)) {
+        for (let k = powered; k < z.length; k++) brownout.add(z[k]);
+        continue;
+      }
       for (let excess = z.length - powered; excess > 0; excess--) {
         const k = randInt(z.length - 1);
         brownout.add(z[k]);
@@ -2083,7 +2107,7 @@ export class Sim {
   }
 
   /** each city's coal load (0..1): what its coal plants burn of what they could, from the last power scan (dispatch,
-   *  settleGrid); a frozen city keeps its last. A city not yet measured counts at COAL_REF_LOAD. */
+   *  settleGrid), a frozen city's too; a monument keeps its last. A city not yet measured counts at COAL_REF_LOAD. */
   private readonly coalLoad = new Map<string, number>();
   private readonly coalUseNext = new Map<string, { cap: number; out: number }>();
   coalLoadOf(p: PlayerRecord | string): number {

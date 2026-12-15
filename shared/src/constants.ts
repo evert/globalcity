@@ -94,8 +94,10 @@ export const UPKEEP_STATION = 100; // fire or police station per year
 export const UPKEEP_COAL = 150; // per plant per year
 export const UPKEEP_NUCLEAR = 300;
 // A city whose mayor has been away this long is frozen: no growth or decline, no traffic, no taxes or
-// upkeep, and fire can't spread into it. Its power plants keep supplying neighbours. It resumes exactly
-// where it was when the mayor returns (any message, incl. the client's 20 s ping, counts as presence).
+// upkeep, and fire can't spread into it. Its energy runs on: its plants power its own zones first and sell
+// the surplus to neighbours, paid as power sold; it never buys, so zones its plants can't cover go dark
+// (no money is lost while the mayor is away). It resumes where it was when the mayor returns (any
+// message, incl. the client's 20 s ping, counts as presence).
 export const CITY_FREEZE_MS = 15 * 60_000;
 /**
  * Power is counted in units of one zone's need, shown as megawatts: 1 unit = 1 MW. That puts the plants close to

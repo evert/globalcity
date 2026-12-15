@@ -1,8 +1,9 @@
 // History: what cities did over time, for graphs, in an SQLite database in the save directory (<save>/history.db):
 // it only grows, and keeping it out of state.json keeps every save as small as the world is now.
 //
-//   city_month  a row per city per game month: population, funds, the month's income (frozen cities: 0), and the power
-//               its plants made and its zones used, what each kind of plant made (MW), and its CO2 a year by source
+//   city_month  a row per city per game month: population, funds, the month's income (a frozen city's: the power it
+//               sold; a monument's 0), and the power its plants made and its zones used (a frozen city's as when it
+//               froze), what each kind of plant made (MW), and its CO2 a year by source
 //               (megatonnes: coal, industry, car trips), its crime and traffic, and the share of homes with a school and
 //               with a park (null in rows from before they were kept; school and park also before they were judged)
 //   city_year   a row per city per completed game year: every budget line (INCOME_LINES, EXPENSE_LINES, a column
