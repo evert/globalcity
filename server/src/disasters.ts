@@ -72,6 +72,10 @@ const TORNADO_STEPS = 36,
   TORNADO_SPEED = 1.6,
   TORNADO_HIT_P = 0.7;
 const QUAKE_SHAKE_MS = 12_000;
+/** A blizzard brings lines down this far round its middle (tiles, the least and how much more it can be): wider than
+ *  an earthquake (10-17), within the snow the map draws (48), never all over a big city. */
+const BLIZZARD_RADIUS = 28,
+  BLIZZARD_RADIUS_MORE = 13;
 
 const rand = Math.random;
 const randInt = (n: number): number => Math.floor(rand() * n);
@@ -105,6 +109,8 @@ interface Run {
   rise?: number;
   /** blizzard / storm: hits left to make */
   hits?: number;
+  /** blizzard: how far from its middle it brings lines down (tiles) */
+  radius?: number;
   /** its city's weather satellite gave warning: half the damage (WARNED_SHARE) */
   warned?: boolean;
 }
@@ -319,9 +325,11 @@ export class Disasters {
         break;
       }
       case Disaster.Blizzard: {
-        // snow and ice bring power lines down over the next minute
-        at = pick(built);
+        // snow and ice bring power lines down over the next minute, in the part of the city it strikes (round one
+        // of its lines, so that there is something to bring down)
+        at = pick((v) => isWire(v) && !isOverWater(v)) ?? pick(built);
         if (at === null) return false;
+        run.radius = BLIZZARD_RADIUS + randInt(BLIZZARD_RADIUS_MORE);
         run.hits = share(15 + Math.min(45, Math.floor(tiles.length / 600)));
         run.until = now + 2 * 60_000;
         break;
@@ -479,11 +487,15 @@ export class Disasters {
       return;
     }
     if (r.kind === Disaster.Blizzard && (r.hits ?? 0) > 0) {
-      // power lines (and sometimes rail) come down
-      const tiles = this.cityTiles(r.p).filter((i) => {
-        const v = this.world.tiles[i];
-        return isWire(v) && !isOverWater(v);
-      });
+      // power lines come down, where the snow falls
+      const tiles: number[] = [],
+        R = r.radius!;
+      for (let y = r.y - R; y <= r.y + R; y++)
+        for (let x = r.x - R; x <= r.x + R; x++) {
+          if ((x - r.x) ** 2 + (y - r.y) ** 2 > R * R || !this.inCity(r.p, x, y)) continue;
+          const v = this.world.get(x, y);
+          if (isWire(v) && !isOverWater(v)) tiles.push(y * this.world.W + x);
+        }
       for (let k = 0; k < 3 && r.hits! > 0; k++, r.hits!--) {
         if (!tiles.length) {
           r.hits = 0;
