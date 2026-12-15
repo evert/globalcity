@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, LIFE_STEP_MS, PWRBIT, lunarSurface, moduleTool, nextSunChange, tileToLonLat, type Manifest } from '@globalcity/shared';
+import { CHUNK, LIFE_STEP_MS, PWRBIT, SOLAR_NIGHT, lunarSurface, moduleTool, nextSunChange, tileToLonLat, type Manifest } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
@@ -68,6 +68,11 @@ describe('habitats', () => {
     expect(lunarSurface(lat, lon, DAY_T).sunUp).toBe(true);
     expect(lunarSurface(lat, lon, NIGHT_T).sunUp).toBe(false);
     expect(DAY_T % LIFE_STEP_MS).toBe(0);
+  });
+
+  it('a solar array placed at night comes with a warning', () => {
+    expect(setup(4, 1, { solar: 1 }, NIGHT_T).build('solar', T(3, 3))).toMatchObject({ ok: true, msg: SOLAR_NIGHT });
+    expect(setup(4, 1, { solar: 1 }, DAY_T).build('solar', T(3, 3)).msg).toBeUndefined();
   });
 
   it('crew with no habitat live in the lander, and get no work', () => {

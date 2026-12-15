@@ -3,7 +3,7 @@
 // sun high in a clear sky, a quarter of that under overcast, and nothing at night. Coal doesn't care. Snow on the
 // roads is in the city's stats (it makes the traffic heavier). Coal burns only for what wind and sun leave over.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { SOLAR_PEAK, WIND_TURBINE_PEAK, COAL_POWER, COAL_REF_LOAD, coalMt, solarShare, windShare } from '@globalcity/shared';
+import { SOLAR_PEAK, WIND_TURBINE_PEAK, COAL_POWER, COAL_REF_LOAD, SOLAR_NIGHT, coalMt, solarShare, windShare } from '@globalcity/shared';
 import { TestClient, resetServer, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -40,8 +40,15 @@ describe('power from the weather', () => {
   });
 
   it('a solar farm follows the sun and the clouds', async () => {
+    await weather({ sun: -5 });
+    const dark = await c.build('solar', X + 6, Y + 1);
+    expect(dark.ok, 'built at night all the same').toBe(true);
+    expect(dark.toasts.map((t) => t.msg)).toEqual([SOLAR_NIGHT]);
+    await c.build('bulldozer', X + 7, Y + 2);
+    await weather({ sun: 60 });
     const r = await c.build('solar', X + 6, Y + 1);
-    expect(r.toasts.filter((t) => t.kind === 'error')).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.toasts).toEqual([]);
     expect(c.kind(X + 7, Y + 2), 'the custom building stands').toBeGreaterThan(0);
     const wind = { wind: 0 }; // the wind farm makes nothing, so the supply is the sun's alone
     expect(await weather({ ...wind, sun: 60, cloud: 0 }), 'noon-ish, clear').toBe(Math.round(SOLAR_PEAK * solarShare(60, 0)));

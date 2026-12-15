@@ -47,6 +47,7 @@ import {
   TRACKED_TRIP,
   NO_STOCKS,
   RESOURCE_NAMES,
+  SOLAR_NIGHT,
   SUPPLY_IDS,
   arrivesAt,
   advanceLife,
@@ -1618,6 +1619,7 @@ export class MoonBases {
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
     const at = world.buildings.at(x, y);
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: `Not powered yet. ${LINK_IT(1)}` };
+    if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };
     return r;
   }
 

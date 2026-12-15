@@ -22,6 +22,7 @@ import {
   type WorldId,
   WORLD_IDS,
   SCIENCE_TOP,
+  SOLAR_NIGHT,
   researchedTechs,
   isMilestoneTool,
   MILESTONE_BUILDINGS,
@@ -1658,7 +1659,8 @@ export class Net {
       if (seq !== undefined) this.refuseBuild(client, seq);
       return;
     }
-    if (r.msg) this.toast(client, r.msg, 'info', { x, y });
+    const msg = r.msg ?? (!moon && tool === 'solar' && this.sim.sunAt(x, y) <= 0 ? SOLAR_NIGHT : undefined);
+    if (msg) this.toast(client, msg, 'info', { x, y });
     this.sendStatsIfChanged(client);
     // acknowledged after the tiles flush that carries the change, so the client has the real tiles by then
     if (seq !== undefined) client.acks.push({ seq, ok: true });

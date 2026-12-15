@@ -2469,6 +2469,12 @@ export class Sim {
     if (now - this.sun.at >= 60_000) this.sun = { at: now, sub: subsolarPoint(now) };
     return this.sun.sub;
   }
+  /** The sun's height at a tile now, degrees (below 0: night). */
+  sunAt(x: number, y: number): number {
+    const lat = 90 - (y / this.world.H) * 180,
+      lon = (x / this.world.W) * 360 - 180;
+    return this.weather?.override?.sun ?? sunElevation(lat, lon, this.subsolar(Date.now()));
+  }
 
   /** What the plant centred at tile i makes right now, MW: coal and nuclear always the same, wind and solar from the
    *  weather there (weatherpower.ts), tidal from the Moon (tides.ts). */
@@ -2496,10 +2502,7 @@ export class Sim {
       return Math.round(TIDAL_PEAK * tideShare(lat, lon, Date.now()));
     }
     if (id === CUSTOMCENTRE && this.world.buildings.at(x, y)?.kind === 'solar') {
-      const lat = 90 - (y / this.world.H) * 180,
-        lon = (x / this.world.W) * 360 - 180;
-      const sun = this.weather?.override?.sun ?? sunElevation(lat, lon, this.subsolar(Date.now()));
-      return Math.round(SOLAR_PEAK * solarShare(sun, w ? w.cloud : TYPICAL_CLOUD));
+      return Math.round(SOLAR_PEAK * solarShare(this.sunAt(x, y), w ? w.cloud : TYPICAL_CLOUD));
     }
     return 0;
   }
