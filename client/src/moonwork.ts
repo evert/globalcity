@@ -25,6 +25,7 @@ import {
   CANISTER_HOLDS,
   CANISTER_KG,
   WATER_RESERVE_DAYS,
+  AUTO_SPLIT_WATER_SHARE,
   RICH_BONUS,
   roverDriven,
   roverTiles,
@@ -237,8 +238,9 @@ export function moduleNow(
 
 /** What a fuel cell plant is doing right now, in a line under its mode picker, and whether it's at work (`on`).
  *  The power figures are the whole base's, so with more than one plant at it, it says "the plants". The reasons it
- *  is idle are lifeFlows' own: no spare sunlight, no water above the drinking reserve, full tanks, nothing short,
- *  empty tanks; when none of them fits (say the spare sunlight is on another grid), it just says idle. */
+ *  is idle are lifeFlows' own: no spare sunlight, no water above the drinking reserve, full tanks, Auto's water stores
+ *  under half full (AUTO_SPLIT_WATER_SHARE), nothing short, empty tanks; when none of them fits (say the spare
+ *  sunlight is on another grid), it just says idle. */
 export function fuelCellNow(
   m: Pick<MoonModuleInfo, 'state' | 'mode' | 'workers'>,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'modules'>,
@@ -269,7 +271,14 @@ export function fuelCellNow(
   // (the plants at work that can do it: with more than one, the base's figure is theirs together)
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
   const all = (no: FuelCellMode): string => (plants(no) > 1 ? ` (${plants(no)} plants)` : '');
-  const storing = splits && p.split > tiny,
+  // (Auto splits only while the water stores, the canisters aside, are at least half full: lifeFlows)
+  const half = caps.water * AUTO_SPLIT_WATER_SHARE,
+    autoSaves = st.water < half,
+    saving = mode === 'auto' && autoSaves;
+  const splitters = life.modules.filter(
+    (q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode === 'hydrogen' || ((q.mode ?? 'auto') === 'auto' && !autoSaves)),
+  ).length;
+  const storing = splits && !saving && p.split > tiny,
     giving = burns && p.fuelCell > tiny;
   const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
   const h2Full = st.hydrogen >= caps.hydrogen - tiny;
@@ -296,7 +305,7 @@ export function fuelCellNow(
       on: true,
     };
   if (storing) {
-    const spare = `${kw(p.split)} of spare sun${all('power')}`;
+    const spare = `${kw(p.split)} of spare sun${splitters > 1 ? ` (${splitters} plants)` : ''}`;
     if (!h2Full)
       return {
         text: `${name}: splitting water with ${spare}`,
@@ -311,10 +320,13 @@ export function fuelCellNow(
   const spare = p.waste > tiny;
   if (burns && short) return idle(empty);
   if (splits && sunDown) return idle(mode === 'auto' ? 'Nothing is short, and no sunlight to store at night' : 'No spare sunlight at night');
-  if (splits && spare) {
+  // (saving water, the sun a Make hydrogen plant splits with is sun this one would share)
+  if (splits && (spare || (saving && p.split > tiny))) {
     if (noWater) return idle('No water to split');
     // (no room in either tank, after this step's breathing: say oxygen from cargo over the tanks' size)
     if (h2Full && st.oxygen >= caps.oxygen + breath - tiny) return idle(mode === 'auto' ? 'The tanks are full and nothing is short' : 'The tanks are full');
+    if (saving)
+      return { ...idle('Water under half full: saving it'), sub: `${fmtAmount(st.water)} of ${kgOf(caps.water)} water · splits again at ${kgOf(half)}` };
     return idle();
   }
   if (splits) return idle(short ? 'No spare sunlight: the solar arrays fall short' : 'No spare sunlight: the base uses it all');

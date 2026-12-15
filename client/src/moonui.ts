@@ -1216,8 +1216,12 @@ export class ModulePanel {
       el(
         'div',
         { class: 'mb-switches mb-modes', role: 'group', 'aria-label': 'Mode' },
-        btn('auto', '◐ Auto', 'Stores spare sun as hydrogen, and makes power when the base runs short: by day and by night'),
-        btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
+        btn(
+          'auto',
+          '◐ Auto',
+          'Stores spare sun as hydrogen while the water stores are at least half full, and makes power when the base runs short: by day and by night',
+        ),
+        btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, even with the water under half, and never burns them'),
         btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
       ),
     );

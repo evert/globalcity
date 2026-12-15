@@ -75,6 +75,8 @@ const SUNRISE = (() => {
 /** A first base: habitat, fuel cell plant, ice mine (it comes on a later lander, once the rover finds ice), four
  *  solar arrays (the mine's shift of three draws 15 kW), a pad. */
 const STARTER: ModuleId[] = ['habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar', 'solar', 'pad'];
+/** Its water stores half full (of 2,000 kg): on auto its plant splits water, and so makes oxygen, only from there. */
+const HALF_WATER = 1000;
 
 describe('the clock', () => {
   it('starts the tests at sunrise', () => {
@@ -92,7 +94,8 @@ describe('a base', () => {
 
   it('comes out the same advanced in pieces as in one go', () => {
     const b = base(4, ...STARTER);
-    const s0 = plus(crewKit(4), { food: 300 });
+    // (just under half full: the plant starts splitting partway)
+    const s0 = plus(crewKit(4), { food: 300, water: HALF_WATER - 100 });
     const whole = advanceLife(b, s0, SUNRISE, SUNRISE + 20 * DAY);
     let s = s0,
       t = SUNRISE;
@@ -122,7 +125,7 @@ describe('a base', () => {
 
   it('a starter base lives through a whole lunar day and night', () => {
     const b = base(4, ...STARTER);
-    const s0 = plus(crewKit(4), { food: 500 });
+    const s0 = plus(crewKit(4), { food: 500, water: HALF_WATER });
     let s = s0,
       t = SUNRISE,
       lowest = Infinity;
@@ -142,7 +145,7 @@ describe('a base', () => {
   it('the same base with the lab and hydroponics left on all night runs dry', () => {
     const b = base(6, ...STARTER, 'lab', 'hydroponics', 'solar', 'solar');
     b.modules.forEach((m) => (m.night = true));
-    const r = advanceLife(b, plus(crewKit(6), { food: 800 }), SUNRISE, SUNRISE + 30 * DAY);
+    const r = advanceLife(b, plus(crewKit(6), { food: 800, water: HALF_WATER }), SUNRISE, SUNRISE + 30 * DAY);
     // the plant puts out 15 kW at most: the lab is shut down at once, then the hydroponics when the tanks run low
     const night = SUNRISE + 16 * DAY;
     expect(r.ranOut).toBe('power');
@@ -375,6 +378,34 @@ describe('fuel cell plant modes', () => {
     b.modules[2].mode = 'hydrogen';
     expect(lifeFlows(b, stocks, false).powerOut, 'neither burns').toBe(true);
   });
+  // (a habitat's 500 kg and the plant's 1,500: half full is 1,000 kg)
+  it('auto splits only while the water stores are at least half full, and still burns under half', () => {
+    expect(lifeCaps(plant('auto', 2).modules, false).water).toBe(2000);
+    expect(lifeFlows(plant('auto', 2), { ...stocks, water: 999 }, true)).toMatchObject({ splitKw: 0, wasteKw: 15 });
+    expect(lifeFlows(plant('auto', 2), { ...stocks, water: 1000 }, true)).toMatchObject({ splitKw: 15, wasteKw: 0 });
+    expect(lifeFlows(plant('auto', 2), { ...stocks, water: 300 }, false)).toMatchObject({ splitKw: 0, fuelCellKw: 5, powerOut: false });
+    // (half of the stores alone: a water canister's 250 kg on top doesn't raise the bar)
+    const b = plant('auto', 2);
+    const can = { ...b, modules: [...b.modules, { ...newLifeModule('canister'), contents: 'water' as const }] };
+    expect(lifeFlows(can, { ...stocks, water: 1000 }, true).splitKw).toBe(15);
+  });
+  it('make hydrogen splits under half too, down to the drinking reserve', () => {
+    expect(lifeFlows(plant('hydrogen', 2), { ...stocks, water: 300 }, true)).toMatchObject({ splitKw: 15, wasteKw: 0 });
+    expect(lifeFlows(plant('hydrogen', 2), { ...stocks, water: 4 }, true).splitKw).toBe(0);
+  });
+  it('auto lets the ice mine fill the water to half, then splits again', () => {
+    // (a mine's shift of three digs 12.5 kg an hour; 25 kW of sun to spare)
+    const b = base(4, 'habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar', 'solar', 'solar');
+    const s0 = plus(crewKit(4), { water: 900, oxygen: 50, hydrogen: 20, food: 100 });
+    const start = SUNRISE + DAY;
+    const early = advanceLife(b, s0, start, start + 4 * 3_600_000);
+    expect(early.stocks.hydrogen, 'under half: nothing split').toBe(s0.hydrogen);
+    expect(early.stocks.water).toBeGreaterThan(s0.water);
+    const later = advanceLife(b, early.stocks, start + 4 * 3_600_000, start + DAY);
+    expect(later.stocks.hydrogen, 'over half: splitting again').toBeGreaterThan(s0.hydrogen);
+    expect(later.stocks.water).toBeGreaterThanOrEqual(999);
+    expect(later.stocks.water).toBeLessThan(1010);
+  });
 });
 
 describe('fuel cell charge', () => {
@@ -534,7 +565,7 @@ describe('living in the lander', () => {
 describe('rates', () => {
   it('say how each stock changes now, kg an hour: the same step the base lives by', () => {
     const b = base(4, ...STARTER);
-    const s = plus(crewKit(4), { food: 300, water: 600 });
+    const s = plus(crewKit(4), { food: 300, water: HALF_WATER });
     const day = lifeRates(b, s, SUNRISE + 2 * 3_600_000);
     // the crew eats 4 × 1.8 kg a day; nothing grows food
     expect(day.food).toBeCloseTo((-4 * 1.8) / 24, 9);
