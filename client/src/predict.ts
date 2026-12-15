@@ -49,7 +49,7 @@ export interface PredictState {
 
 /** The map as the build rules see it: writes go to a scratch layer, kept only if the whole build works out. */
 class ScratchWorld implements BuildWorld {
-  /** the page's world (configureWorld) */
+  /** the world on the screen (configureWorld) */
   get W(): number {
     return WORLD_W;
   }
@@ -142,7 +142,7 @@ export class Predictor {
    * null when the client can't tell (tiles it doesn't have). Kept until the map, the funds or the pending builds
    * change, as the hover box asks on every frame.
    */
-  /** this page builds a Moon base (lunar.ts): only its modules */
+  /** a Moon base is built here (lunar.ts): only its modules */
   moonBase = false;
   private withBase(opts: BuildOpts): BuildOpts {
     return this.moonBase ? { ...opts, moonBase: true } : opts;

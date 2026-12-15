@@ -55,7 +55,7 @@ export class Actions {
     return this.net.send({ t: 'moonBase' });
   }
 
-  /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (the Moon's page). */
+  /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */
   landOnMoon(cx: number, cy: number): boolean {
     return this.net.send({ t: 'moonSite', cx, cy });
   }

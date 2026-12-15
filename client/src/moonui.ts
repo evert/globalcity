@@ -1,5 +1,5 @@
 // Moon bases (lunar.ts) in the game's own UI. On the Earth's page: the spaceport's Launch panel (pack the cargo, send
-// the lander). On the Moon's page: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
+// the lander). On the Moon: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
   arrivesAt,
@@ -814,7 +814,7 @@ export class LaunchPanel {
         this.panels.close(this.root);
       }
     };
-    // (to the Moon's page, but from it)
+    // (to the Moon, but from it)
     out.push(
       el('div', { class: 'mb-row' }, go, ...(this.state.baseHere ? [] : [worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')])),
     );
@@ -890,7 +890,7 @@ export function baseVerdict(
   return { text: `⚠ ${what} out in ${fmtDuration(left)}${after}`, level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
 }
 
-/** The Moon's page: my base's panel (its life: stocks, power, crew, the modules' switches). */
+/** On the Moon: my base's panel (its life: stocks, power, crew, the modules' switches). */
 export class BasePanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
@@ -1106,7 +1106,7 @@ export class BasePanel {
 
 const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋', he3: '⚛' };
 
-/** The Moon's page, for a base's mayor: the base at a glance, always showing. Crew, landers, pads and the sun in the
+/** On the Moon, for a base's mayor: the base at a glance, always showing. Crew, landers, pads and the sun in the
  *  top bar; the supplies, power and how it's going in a box in the corner (a click there opens the Base panel). */
 export class MoonHud {
   readonly stats: HTMLElement[];
@@ -1786,7 +1786,7 @@ function sect(title: string, note = ''): HTMLElement {
 const workersText = (n: number, min = 1): string =>
   n === 0 ? '' : n === 1 ? '1 worker' : min > 1 ? `${min} to ${n} workers, ${min} to run` : `1 to ${n} workers`;
 
-/** The Moon's page, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
+/** On the Moon, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
  *  base and its panel are the dock's: My base, Base.) */
 export class MoonToolbar {
   readonly root: HTMLElement;

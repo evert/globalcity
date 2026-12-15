@@ -201,8 +201,6 @@ const WELCOMED_KEY = 'globalcity.welcomed';
 /** how many times this browser has opened the game, and whether it has been invited to the Discord yet */
 const VISITS_KEY = 'globalcity.visits';
 const DISCORD_ASKED_KEY = 'globalcity.discordAsked';
-/** this page has counted its visit (the UI is built again for each world the page moves to) */
-let visitCounted = false;
 /** The Discord invite (main had it off while its world reset countdown linked the Discord instead). */
 const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
@@ -367,7 +365,7 @@ export class UI {
   private mayorMonumentBtn!: HTMLButtonElement;
   private mayorConfirmBtn!: HTMLButtonElement;
   private budgetBtn!: HTMLButtonElement;
-  /** the Moon's page: the dock's Base (my base's panel, in the Budget's place) */
+  /** on the Moon: the dock's Base (my base's panel, in the Budget's place) */
   private baseBtn!: HTMLButtonElement;
   private budgetPanel!: HTMLElement;
   private budgetTable!: HTMLElement;
@@ -560,7 +558,7 @@ export class UI {
       () => this.toggleResearch(),
     );
     this.budgetBtn = dockBtn('budgetBtn', 'budget', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
-    // (the Moon's page: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
+    // (on the Moon: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
     this.baseBtn = dockBtn('baseBtn', 'control', 'Base', 'Your Moon base: its supplies, power, crew and modules (H)', () => this.moon.base.toggle());
     this.missionsBtn = dockBtn('missionsBtn', 'missions', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel.toggle());
     this.dock = el(
@@ -704,7 +702,7 @@ export class UI {
    *  page how much of the top and bottom (--overlay-top, --overlay-bottom), to keep toasts and bars clear of it. */
   measureOverlay(): void {
     const topbar = this.root.querySelector<HTMLElement>('#topbar');
-    // (the one showing: the Moon's page has its own)
+    // (the one showing: the Moon has its own)
     const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
@@ -1435,7 +1433,7 @@ export class UI {
   private refreshDock(): void {
     const s = this.state.stats,
       city = this.state.hasCity;
-    // (another world's page: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
+    // (on another world: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
     this.root.classList.toggle('has-city', city);
     // research shows once the city has reached the university (it can only watch before that)
     const uni = s?.unlocked?.includes('university') ?? false;
@@ -1826,9 +1824,6 @@ export class UI {
     );
     this.panels.register(this.discordInvite);
     this.root.append(this.discordInvite);
-    // (once a page: moving to another world in it is no visit)
-    if (visitCounted) return;
-    visitCounted = true;
     let visits = 0,
       asked = false;
     try {
@@ -2412,8 +2407,7 @@ export class UI {
     const past = window.matchMedia('(max-width: 760px)').matches ? 1 : 2;
     const cols: { y: BudgetYear; head: string }[] = [
       ...b.years.slice(-past).map((y) => ({ y, head: String(y.year) })),
-      // the clock's year (a city without land never gets its book stamped); another world's page has that world's
-      // clock: the book's year there (its city has land, or there's no dock to open this by)
+      // the clock's year (a city without land never gets its book stamped)
       { y: b.current, head: `${this.state.time.year} so far` },
     ];
     const money = (n: number, sign: 1 | -1 = 1): HTMLElement => {

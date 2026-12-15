@@ -184,7 +184,7 @@ export class AppState extends Emitter<StateEvents> {
   splashdowns: SplashInfo[] = [];
   serverOffset = 0;
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
-   *  (Till then the Moon's page shows only the globe.) */
+   *  (Till then the Moon is only seen from space.) */
   moonReached(): boolean {
     const b = this.myMoonBase;
     if (!b) return false;
@@ -207,7 +207,7 @@ export class AppState extends Emitter<StateEvents> {
   get spaceOpen(): boolean {
     return this.here.def.home !== 'city' || (this.stats?.built?.observatory ?? 0) > 0;
   }
-  /** My city has a base standing on the Moon (on the Moon's page: my base; on the Earth's: the public list). */
+  /** My city has a base standing on the Moon (my base once heard, else the public list). */
   hasMoonBase(): boolean {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;
     const id = this.me?.id;

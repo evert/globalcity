@@ -1,4 +1,4 @@
-// The Moon's page: the Moon stats (the dock's, where the Earth's page has the World stats): every base on the Moon
+// The Moon stats (the dock's on the Moon, where the Earth has the World stats): every base on the Moon
 // and what they have done together, from the bases' public list (the 'moonBases' message; asked for afresh while it
 // shows). Laid out as the World panel's stats (statsui.ts): figure tiles, then the bases as its list rows.
 import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_NAMES, type MoonBaseInfo } from '@globalcity/shared';

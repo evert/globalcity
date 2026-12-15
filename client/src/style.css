@@ -229,7 +229,7 @@ a {
   font-size: 12px;
 }
 
-/* toolbar (on the Moon's page: an Earth mayor's base, moonui.ts) */
+/* toolbar (on the Moon: an Earth mayor's base, moonui.ts) */
 #toolbar,
 #moonToolbar {
   position: fixed;
@@ -970,7 +970,7 @@ a {
 .in-space #miniwrap {
   display: none !important;
 }
-/* a window too narrow for the whole top bar (fitTopbar); another world's page has its own numbers there too (the Moon
+/* a window too narrow for the whole top bar (fitTopbar); another world has its own numbers there too (the Moon
    base's): my city's population, and then its funds, can wait for the Earth's (or the Budget) */
 #topbar.compact .brand,
 #topbar.compact .world-pop,
@@ -2984,7 +2984,7 @@ body.scenic canvas {
     width: 200px;
   }
 }
-/* a module's query on the Moon's page */
+/* a module's query on the Moon */
 #query .mb-q-switch,
 #query .mb-q-home {
   display: flex;

@@ -1,4 +1,4 @@
-// Space: the solar system round this page's world, in 3D (WebGL, spacegl.ts). It opens on this world as a globe (the
+// Space: the solar system round the world on the screen ("this world"), in 3D (WebGL, spacegl.ts). It opens on this world as a globe (the
 // zoomed-out map's own images wrapped round a ball, in the flat map's colours, with the real snow, the real night,
 // city lights on the night side and the real clouds); drag to turn it, scroll or pinch to zoom; zooming in far enough,
 // or double-clicking a spot, hands over to the flat map there. Zoom out and the rest is there where it really is

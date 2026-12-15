@@ -74,7 +74,7 @@ export function goToWorld(w: WorldId, home = false, at?: WorldSpot): void {
   if (goer) goer(w, home, at);
   else location.href = `${worldUrl(w)}${at ? `#x=${Math.round(at.x)}&y=${Math.round(at.y)}&z=${at.zoom}` : ''}`;
 }
-/** A link to a world's page that goes there in this page (a middle click or a new tab still opens its address). */
+/** A link to a world that goes there in this page (a middle click or a new tab still opens its address). */
 export function worldLink(a: HTMLAnchorElement, w: WorldId): HTMLAnchorElement {
   a.href = worldUrl(w);
   a.addEventListener('click', (e) => {
