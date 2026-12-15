@@ -24,6 +24,15 @@ import {
   TANK_KG,
   FC_KWH_PER_KG_H2,
   tankVent,
+  canisterVent,
+  canisterChange,
+  CANISTER_KG,
+  CANISTERS_MAX,
+  canisterKind,
+  canisterOfKind,
+  moduleOfKind,
+  placedKind,
+  type CanisterHolds,
   type TankHolds,
   type LifeBase,
   type LifeStocks,
@@ -533,5 +542,75 @@ describe('storage tanks', () => {
     expect(tankVent({ ...NO_STOCKS, water: 1500 }, caps, 'water'), 'full').toBe(1000);
     // (cargo over the caps: only the tank's share goes, the rest keeps as ever)
     expect(tankVent({ ...NO_STOCKS, water: 2500 }, caps, 'water')).toBe(1000);
+  });
+});
+
+describe('supply canisters', () => {
+  const can = (contents: CanisterHolds) => ({ ...newLifeModule('canister'), contents });
+
+  it('are 1x1, never packed, and add their size to their stock in lifeCaps; the life steps leave them out', () => {
+    expect(MODULES.canister).toMatchObject({ w: 1, h: 1, tonnes: 0, packable: false, unique: false, kw: 0, workers: 0 });
+    const ms = [...mods('habitat'), can('water'), can('oxygen'), can('oxygen'), can('hydrogen'), can('food')];
+    const plain = lifeCaps(mods('habitat'));
+    const caps = lifeCaps(ms);
+    expect(caps.water - plain.water).toBe(CANISTER_KG.water);
+    expect(caps.oxygen - plain.oxygen).toBeCloseTo(2 * CANISTER_KG.oxygen, 9);
+    expect(caps.hydrogen - plain.hydrogen).toBe(CANISTER_KG.hydrogen);
+    expect(caps.food - plain.food).toBe(CANISTER_KG.food);
+    expect(lifeCaps(ms, false)).toEqual(plain);
+    // (a tank's worth to the tile: a quarter of a tank, so a tank is never the worse store)
+    expect(CANISTER_KG.water * 4).toBe(TANK_KG.water);
+    expect(CANISTER_KG.hydrogen * 4).toBe(TANK_KG.hydrogen);
+    expect(CANISTERS_MAX).toBe(40);
+  });
+
+  it('have a kind for each contents, all of them the canister module', () => {
+    expect(canisterKind('food')).toBe('moon_canister_food');
+    expect(moduleOfKind('moon_canister_food')).toBe('canister');
+    expect(canisterOfKind('moon_canister_oxygen')).toBe('oxygen');
+    expect(canisterOfKind('moon_canister_he3')).toBeNull();
+    expect(canisterOfKind('moon_tank')).toBeNull();
+    expect(placedKind({ id: 'canister', contents: 'hydrogen' })).toBe('moon_canister_hydrogen');
+    expect(placedKind({ id: 'tank' })).toBe('moon_tank');
+  });
+
+  it('only run down: production fills the stores, not them', () => {
+    // an ice mine at work, the water over the habitat's 500 in a canister: it makes nothing till the water is below
+    const b = base(2, 'habitat', 'icemine', 'solar', 'solar', 'solar', 'solar');
+    b.modules = [...b.modules, can('water')];
+    const s = { ...NO_STOCKS, water: 600, oxygen: 100, food: 100 };
+    const r = advanceLife(b, s, SUNRISE + DAY, SUNRISE + DAY + 6 * 3_600_000);
+    expect(r.stocks.water).toBeLessThan(600);
+    expect(lifeRates(b, { ...s, water: 400 }, SUNRISE + DAY).water, 'below the stores: the mine fills them').toBeGreaterThan(0);
+  });
+
+  it('vent their share when taken up: what the other stores and canisters can’t hold', () => {
+    const caps = lifeCaps([...mods('habitat'), can('water'), can('water')]); // 500 + 2 x 250
+    expect(canisterVent({ ...NO_STOCKS, water: 900 }, caps, 'water')).toBe(150);
+    expect(canisterVent({ ...NO_STOCKS, water: 1000 }, caps, 'water')).toBe(250);
+    expect(canisterVent({ ...NO_STOCKS, water: 700 }, caps, 'water')).toBe(0);
+  });
+
+  it('change with the stocks: one for each canister’s worth or part over the caps, as room allows; empty ones go', () => {
+    const caps = lifeCaps(mods('habitat')); // water 500, oxygen 100, food 1,000
+    const over = canisterChange({ ...NO_STOCKS, water: 1001, oxygen: 100, food: 1250 }, caps, {}, 10);
+    expect(over.add).toEqual({ water: 3, oxygen: 0, hydrogen: 0, food: 1 });
+    expect(over.vent).toEqual({ water: 0, oxygen: 0, hydrogen: 0, food: 0 });
+    // (room for two: water first, the rest vented)
+    const tight = canisterChange({ ...NO_STOCKS, water: 1001, food: 1250 }, caps, {}, 2);
+    expect(tight.add).toMatchObject({ water: 2, food: 0 });
+    expect(tight.vent.water).toBeCloseTo(1, 9);
+    expect(tight.vent.food).toBe(250);
+    // three water canisters: the stock falls, and they go one by one
+    const with3 = lifeCaps([...mods('habitat'), can('water'), can('water'), can('water')]);
+    const left = (water: number) => canisterChange({ ...NO_STOCKS, water }, with3, { water: 3 }, 0).remove.water;
+    expect(left(1100)).toBe(0);
+    expect(left(1000)).toBe(1);
+    expect(left(760)).toBe(1);
+    expect(left(750)).toBe(2);
+    expect(left(500)).toBe(3);
+    expect(left(0)).toBe(3);
+    // (in line: nothing to do)
+    expect(canisterChange({ ...NO_STOCKS, water: 400 }, caps, {}, 10).add.water).toBe(0);
   });
 });

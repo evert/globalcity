@@ -44,6 +44,7 @@ export type ModuleId =
   | 'he3mine'
   | 'fuelcell'
   | 'tank'
+  | 'canister'
   | 'dish'
   | 'garage'
   | 'pad'
@@ -78,6 +79,15 @@ export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v
 /** A storage tank's size, kg of what it holds (lunarlife.ts lifeCaps): one vessel, a tonne of water or of oxygen, or
  *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
 export const TANK_KG: Record<TankHolds, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
+/** What a supply canister holds (moonbases.ts stow): one of the base's stocks, as it landed. */
+export type CanisterHolds = 'water' | 'oxygen' | 'hydrogen' | 'food';
+export const CANISTER_HOLDS: readonly CanisterHolds[] = ['water', 'oxygen', 'hydrogen', 'food'];
+export const isCanisterHolds = (v: unknown): v is CanisterHolds => CANISTER_HOLDS.includes(v as CanisterHolds);
+/** A supply canister's size, kg: a storage tank's to the tile (a quarter of one), so a tank is never worse; food, a
+ *  crate of the same weight (docs/moon-survival.md, Supply canisters). */
+export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 250, hydrogen: 30, food: 250 };
+/** The most supply canisters a base has: what more would hold is vented. */
+export const CANISTERS_MAX = 40;
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
 /** A module's draw with `workers` at work there, kW. */
 export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
@@ -159,6 +169,17 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     blurb: `Holds ${TANK_KG.water.toLocaleString('en-US')} kg of water, ${TANK_KG.oxygen.toLocaleString('en-US')} kg of oxygen or ${TANK_KG.hydrogen} kg of hydrogen: you pick which`,
   }),
+  // (never packed: the base puts supplies its stores can't hold into them as they land, moonbases.ts stow)
+  canister: mod({
+    id: 'canister',
+    name: 'Supply canister',
+    w: 1,
+    h: 1,
+    tonnes: 0,
+    unique: false,
+    packable: false,
+    blurb: 'Supplies that landed with no room in the base’s stores. It empties first, then it’s gone',
+  }),
   dish: mod({
     id: 'dish',
     name: 'Radio dish',
@@ -209,11 +230,23 @@ const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTi
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
-/** The module a custom-building kind is, if it is one. */
+/** The module a custom-building kind is, if it is one (a supply canister's kind says what it holds). */
 export const moduleOfKind = (kind: string): ModuleId | null => {
+  if (canisterOfKind(kind)) return 'canister';
   const id = kind.startsWith('moon_') ? kind.slice(5) : '';
   return isModuleId(id) ? id : null;
 };
+/** A supply canister holding `holds`: its kind in the custom-building layer, one for each, so the map draws each in
+ *  its colours. */
+export const canisterKind = (holds: CanisterHolds): `moon_canister_${CanisterHolds}` => `moon_canister_${holds}`;
+/** What the supply canister of custom-building kind `kind` holds, or null if it's none. */
+export const canisterOfKind = (kind: string): CanisterHolds | null => {
+  const h = kind.startsWith('moon_canister_') ? kind.slice(14) : '';
+  return isCanisterHolds(h) ? h : null;
+};
+/** A placed module's kind in the custom-building layer: a canister's by what it holds. */
+export const placedKind = (m: { id: ModuleId; contents?: CanisterHolds }): string =>
+  m.id === 'canister' && m.contents ? canisterKind(m.contents) : moduleKind(m.id);
 /** What a base needs placed for the Moon base milestone. */
 export const CORE_MODULES: readonly ModuleId[] = ['habitat', 'control', 'lab', 'hydroponics', 'solar'];
 
@@ -553,7 +586,8 @@ export interface MoonBaseInfo {
   stranded: { resource: Resource; until: number } | null;
   /** crew it has lost, all told (a memorial stands there) */
   lost: number;
-  /** (the Moon stats; absent from older servers) modules standing there, its parked landers aside; landers parked */
+  /** (the Moon stats; absent from older servers) modules standing there, its parked landers and supply canisters
+   *  aside; landers parked */
   modules?: number;
   landers?: number;
   /** all told: helium 3 its mines dug, and that landers brought home, kg; its research labs' science */
@@ -595,6 +629,8 @@ export interface MoonModuleInfo {
   mode?: FuelCellMode;
   /** a storage tank's contents (always given for one) */
   holds?: TankHolds;
+  /** a supply canister's contents (always given for one) */
+  contents?: CanisterHolds;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {

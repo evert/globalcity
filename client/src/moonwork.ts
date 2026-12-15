@@ -16,10 +16,15 @@ import {
   LAB_SCIENCE_PER_RESEARCHER,
   LIFE_STEP_MS,
   tankVent,
+  canisterVent,
+  CANISTER_HOLDS,
+  CANISTER_KG,
   WATER_RESERVE_DAYS,
   roverDriven,
   roverTiles,
+  type CanisterHolds,
   type FuelCellMode,
+  type LifeStocks,
   type MoonBaseInfo,
   type TankHolds,
   type LifeStock,
@@ -165,7 +170,9 @@ export function fuelCellNow(
     name = FC_MODE_NAMES[mode];
   const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
   if (life.crew <= 0) return idle('Nobody is at the base');
-  const { power: p, stocks: st, caps } = life;
+  const { power: p, stocks: st } = life;
+  // (full: the stores, which splitting fills; what supply canisters hold is on top, and only runs down)
+  const caps = storeCaps(life);
   const tiny = 1e-6;
   const splits = mode !== 'power',
     burns = mode !== 'hydrogen';
@@ -290,7 +297,7 @@ export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
 };
 const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
-export function stockFill(k: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
+export function stockFill(k: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
   return `${fmtAmount(life.stocks[k])} of ${kgOf(life.caps[k])}`;
 }
 /** What switching a tank that holds `holds` to something else does to it, said before the mayor switches: what the
@@ -305,4 +312,59 @@ export function tankSwitchLine(holds: TankHolds, life: Pick<MoonLife, 'stocks' |
  *  3,000 kg". */
 export function tankStatus(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
   return { icon: TANK_NAMES[holds].icon, text: `Holds ${holds}: the base has ${stockFill(holds, life)}`, level: 'ok' };
+}
+
+// ---- supply canisters ----
+/** What a supply canister holds, in its dialog and the Base panel. */
+export const CANISTER_NAMES: Record<CanisterHolds, { icon: string; name: string }> = {
+  water: { icon: '💧', name: 'water' },
+  oxygen: { icon: '🫧', name: 'oxygen' },
+  hydrogen: { icon: '🔋', name: 'hydrogen' },
+  food: { icon: '🥫', name: 'food' },
+};
+/** The base's supply canisters of each stock: how many, and the kg they hold when full. */
+export function canistersOf(modules: readonly Pick<MoonModuleInfo, 'id' | 'contents'>[]): Record<CanisterHolds, { n: number; kg: number }> {
+  const out = Object.fromEntries(CANISTER_HOLDS.map((k) => [k, { n: 0, kg: 0 }])) as Record<CanisterHolds, { n: number; kg: number }>;
+  for (const m of modules)
+    if (m.id === 'canister' && m.contents) {
+      out[m.contents].n++;
+      out[m.contents].kg += CANISTER_KG[m.contents];
+    }
+  return out;
+}
+/** What the base's stores hold, its supply canisters aside (life.caps counts them): what production fills. */
+export function storeCaps(life: Pick<MoonLife, 'caps' | 'modules'>): LifeStocks {
+  const c = canistersOf(life.modules);
+  const out = { ...life.caps };
+  for (const k of CANISTER_HOLDS) out[k] = Math.max(0, out[k] - c[k].kg);
+  return out;
+}
+/** A supply canister's state, for the top of its dialog: what of the base's stock is in canisters, all told. */
+export function canisterStatus(
+  contents: CanisterHolds,
+  life: Pick<MoonLife, 'stocks' | 'caps' | 'modules'>,
+): { icon: string; text: string; level: StatusLevel } {
+  const c = canistersOf(life.modules)[contents];
+  const inCans = Math.max(0, Math.min(c.kg, life.stocks[contents] - storeCaps(life)[contents]));
+  const all = c.n === 1 ? 'it' : `the ${c.n} canisters of ${contents}`;
+  return {
+    icon: CANISTER_NAMES[contents].icon,
+    text: `Holds ${contents}: ${kgOf(inCans)} in ${all}, of ${kgOf(c.kg)}`,
+    level: 'ok',
+  };
+}
+/** How a supply canister runs down: the base uses its contents first, and the canisters of a stock go one by one as
+ *  they empty, the last once the stores hold it all. */
+export function canisterLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps' | 'modules'>): string {
+  const store = storeCaps(life)[contents];
+  const c = canistersOf(life.modules)[contents];
+  return c.n > 1
+    ? `The base uses what’s in its canisters first. They go one by one as they empty, the last when the ${contents} is down to ${kgOf(store)}: what its stores hold`
+    : `The base uses what’s in it first. Empty, it goes: when the ${contents} is down to ${kgOf(store)}, what its stores hold`;
+}
+/** What taking a supply canister up vents (canisterVent), said before: kg, and in words. */
+export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
+  const vents = canisterVent(life.stocks, life.caps, contents);
+  if (vents > 1e-6) return { text: `Taking it up with the bulldozer vents ${kgOf(vents)} of ${contents}: the base’s stores can’t hold it`, vents };
+  return { text: 'Taking it up vents nothing: the base’s other stores have room for what it holds', vents: 0 };
 }

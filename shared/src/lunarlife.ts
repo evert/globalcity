@@ -7,7 +7,20 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
-import { HABITAT_ROOM, LAB_RESEARCHERS_MAX, MODULES, moduleKw, TANK_KG, type FuelCellMode, type ModuleId, type SupplyId, type TankHolds } from './lunar.ts';
+import {
+  CANISTER_HOLDS,
+  CANISTER_KG,
+  HABITAT_ROOM,
+  LAB_RESEARCHERS_MAX,
+  MODULES,
+  moduleKw,
+  TANK_KG,
+  type CanisterHolds,
+  type FuelCellMode,
+  type ModuleId,
+  type SupplyId,
+  type TankHolds,
+} from './lunar.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -81,6 +94,8 @@ export interface LifeModule {
   mode?: FuelCellMode;
   /** a storage tank's contents; absent: water */
   holds?: TankHolds;
+  /** a supply canister's contents (always given for one) */
+  contents?: CanisterHolds;
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -129,8 +144,10 @@ export function supplyKg(id: SupplyId, tonnes: number): Partial<LifeStocks> {
 /** Power a tonne of fuel cell charge gives in the plant, kWh. */
 export const CHARGE_KWH_PER_TONNE = (1000 / 9) * FC_KWH_PER_KG_H2;
 
-/** What a base can hold. */
-export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
+/** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
+ *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,
+ *  and a stock over the stores' caps only runs down, as ever, so the canisters empty first and are never refilled. */
+export function lifeCaps(modules: readonly LifeModule[], canisters = true): LifeStocks {
   const n = (id: ModuleId) => modules.filter((m) => m.id === id).length;
   const hab = n('habitat'),
     fc = n('fuelcell');
@@ -143,7 +160,51 @@ export function lifeCaps(modules: readonly LifeModule[]): LifeStocks {
     he3: n('he3mine') * HE3_MINE_STORE_KG,
   };
   for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] += TANK_KG[m.holds ?? 'water'];
+  if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
+}
+
+/** What taking up a supply canister of `holds` vents, kg: its share of the stock, as far as the base's other stores
+ *  and canisters can't hold it. `caps`: the base's now, the canister's share in them (lifeCaps). */
+export function canisterVent(stocks: LifeStocks, caps: LifeStocks, holds: CanisterHolds): number {
+  return Math.max(0, Math.min(CANISTER_KG[holds], stocks[holds] - (caps[holds] - CANISTER_KG[holds])));
+}
+
+/** How a base's supply canisters should change for its stocks now (moonbases.ts stow): for each stock, the canisters
+ *  to put down for what its stores and canisters can't hold (one for each CANISTER_KG or part of it, as far as `room`
+ *  canisters go, the stocks in CANISTER_HOLDS' order), what's left over (vented), and the canisters no longer needed:
+ *  empty, the stock fitting the rest (stock <= caps - a canister's size). `caps`: with the canisters (lifeCaps);
+ *  `have`: the canisters of each there now. */
+export function canisterChange(
+  stocks: LifeStocks,
+  caps: LifeStocks,
+  have: Partial<Record<CanisterHolds, number>>,
+  room: number,
+): { add: Record<CanisterHolds, number>; remove: Record<CanisterHolds, number>; vent: Record<CanisterHolds, number> } {
+  const zero = (): Record<CanisterHolds, number> => ({ water: 0, oxygen: 0, hydrogen: 0, food: 0 });
+  const add = zero(),
+    remove = zero(),
+    vent = zero();
+  const tiny = 1e-6;
+  let left = Math.max(0, room);
+  for (const k of CANISTER_HOLDS) {
+    const size = CANISTER_KG[k];
+    const over = stocks[k] - caps[k];
+    if (over > tiny) {
+      add[k] = Math.min(left, Math.ceil(over / size - tiny));
+      left -= add[k];
+      vent[k] = Math.max(0, over - add[k] * size);
+      continue;
+    }
+    let n = have[k] ?? 0,
+      cap = caps[k];
+    while (n > 0 && stocks[k] <= cap - size + tiny) {
+      remove[k]++;
+      n--;
+      cap -= size;
+    }
+  }
+  return { add, remove, vent };
 }
 
 /** What a storage tank holding `holds` vents when it's switched to something else or taken up, kg: what of the
@@ -225,7 +286,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
   // and what splitting could take (the water above the reserve, while either tank has room: what the other can't take
   // is vented)
-  const cap = lifeCaps(mods);
+  const cap = lifeCaps(mods, false);
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
@@ -375,7 +436,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     lander: number | null = null;
   const end = gridFloor(to);
   if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, roverHours, lander };
-  const cap = lifeCaps(base.modules);
+  const cap = lifeCaps(base.modules, false);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(base, s, t, cap);
     s = r.s;
@@ -393,7 +454,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
 export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeStocks {
   const t = gridFloor(ms);
   if (base.crew <= 0) return { ...NO_STOCKS };
-  const cap = lifeCaps(base.modules);
+  const cap = lifeCaps(base.modules, false);
   const a = step(base, stocks, t, cap).s;
   const b = step(base, a, t + LIFE_STEP_MS, cap).s;
   const r = { ...NO_STOCKS };

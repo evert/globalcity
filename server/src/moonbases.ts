@@ -16,6 +16,13 @@ import {
   CUSTOMFILL,
   CUSTOMCENTRE,
   DIRT,
+  CANISTER_HOLDS,
+  CANISTERS_MAX,
+  canisterChange,
+  canisterKind,
+  canisterOfKind,
+  canisterVent,
+  isDirt,
   PWRBIT,
   HABITAT_ROOM,
   LANDER_SEATS,
@@ -79,6 +86,7 @@ import {
   roverTiles,
   type BuildPlayer,
   type BuildResult,
+  type CanisterHolds,
   type ClaimInfo,
   type FuelCellMode,
   type IceFind,
@@ -209,9 +217,29 @@ const cityOf = (cityName: string, mayor: string): string => cityName || `${mayor
 /** A module that needs power, switched on, on a grid with nothing that makes power (`lit`: the grids that have):
  *  dark by day or night, and in standby too (the layout is wrong, whatever the time). */
 const isDark = (m: LifeModule, lit: ReadonlySet<number | undefined>): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
-/** A tank's contents vented (the toasts): "Vented 400 kg of water". */
-const ventText = (kg: number, holds: TankHolds): string =>
-  `Vented ${kg < 10 ? +kg.toFixed(1) : Math.round(kg).toLocaleString('en-US')} kg of ${holds}: the base’s other stores couldn’t hold it`;
+/** A tank's or a supply canister's contents vented (the toasts): "Vented 400 kg of water". */
+const ventText = (kg: number, holds: CanisterHolds): string => `Vented ${fmtKg(kg)} of ${holds}: the base’s other stores couldn’t hold it`;
+const fmtKg = (kg: number): string => `${kg < 10 ? +kg.toFixed(1) : Math.round(kg).toLocaleString('en-US')} kg`;
+/** Supplies vented for want of room, by stock (stow): "Vented 400 kg of water and 50 kg of food". */
+const ventedText = (v: Partial<Record<CanisterHolds, number>>): string => {
+  const parts = CANISTER_HOLDS.filter((k) => (v[k] ?? 0) > 1e-6).map((k) => `${fmtKg(v[k]!)} of ${k}`);
+  return parts.length ? `Vented ${parts.join(', ').replace(/, (?=[^,]*$)/, ' and ')}` : '';
+};
+/** Why supplies were vented rather than put in canisters. */
+const NO_ROOM = `no room for more supply canisters at the base (${CANISTERS_MAX} at most, on open ground)`;
+/** A footprint on a plot (a module's: where new supply canisters go next to). */
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** A placed module: its key (its top-left tile), kind, footprint, and a supply canister's contents. */
+interface Placed extends Rect {
+  key: string;
+  id: ModuleId;
+  contents?: CanisterHolds;
+}
 /** What to do about modules with no power (the build toasts). */
 const LINK_IT = (n: number): string => `Link ${n === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line`;
 
@@ -253,6 +281,14 @@ export class MoonBases {
         }
     // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
+    // (bases from before supply canisters holding more than their stores do, the surplus of cargo: it goes into
+    // canisters by the pad now; a base in line changes nothing)
+    let stowed = false;
+    for (const b of this.bases.values()) {
+      const r = this.stow(b);
+      if (r.added || Object.keys(r.vented).length) stowed = true;
+    }
+    if (stowed) this.save();
   }
 
   /** A base as saved by an older server, brought up to date: landed missions dropped, no crew. */
@@ -295,13 +331,17 @@ export class MoonBases {
   // ---- the base's modules ----
 
   /** The modules placed on the base's plot, with their keys (their top-left tiles). */
-  private placed(b: BaseRec): { key: string; id: ModuleId; x: number; y: number; w: number; h: number }[] {
+  private placed(b: BaseRec): Placed[] {
     if (!this.moon || b.cx === null || b.cy === null) return [];
-    const out: { key: string; id: ModuleId; x: number; y: number; w: number; h: number }[] = [];
+    const out: Placed[] = [];
     for (const pb of this.moon.world.buildings.list()) {
       const id = moduleOfKind(pb.kind);
-      if (!id || Math.floor((pb.x + 1) / CHUNK) !== b.cx || Math.floor((pb.y + 1) / CHUNK) !== b.cy) continue;
-      out.push({ key: key(pb.x, pb.y), id, x: pb.x, y: pb.y, w: MODULES[id].w, h: MODULES[id].h });
+      if (!id) continue;
+      const { w, h } = MODULES[id];
+      // (the plot it stands on: its hot-spot tile's, (1, 1) in; a 1x1's own)
+      if (Math.floor((pb.x + Math.min(1, w - 1)) / CHUNK) !== b.cx || Math.floor((pb.y + Math.min(1, h - 1)) / CHUNK) !== b.cy) continue;
+      const contents = canisterOfKind(pb.kind);
+      out.push({ key: key(pb.x, pb.y), id, x: pb.x, y: pb.y, w, h, ...(contents ? { contents } : {}) });
     }
     return out.sort((p, q) => p.y - q.y || p.x - q.x);
   }
@@ -312,12 +352,18 @@ export class MoonBases {
     const mid = (v: number | null) => (v ?? 0) * CHUNK + CHUNK / 2;
     const { lat, lon } = w ? tileToLonLat(mid(b.cx), mid(b.cy), w.W, w.H) : { lat: 0, lon: 0 };
     const grid = this.grids(b, placed);
-    const modules: LifeModule[] = placed.map((p, i) => ({ ...newLifeModule(p.id), ...b.switches[p.key], grid: grid[i] }));
+    const modules: LifeModule[] = placed.map((p, i) => ({
+      ...newLifeModule(p.id),
+      ...b.switches[p.key],
+      grid: grid[i],
+      ...(p.contents ? { contents: p.contents } : {}),
+    }));
     return { lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) };
   }
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
-   *  cable links them (side by side, not corner to corner, as on the Earth). */
-  private grids(b: BaseRec, placed: readonly { x: number; y: number; w: number; h: number }[]): number[] {
+   *  cable links them (side by side, not corner to corner, as on the Earth). A supply canister links nothing (it comes
+   *  and goes by itself: it mustn't cut power when it goes), and is a grid of its own. */
+  private grids(b: BaseRec, placed: readonly Placed[]): number[] {
     const w = this.moon?.world;
     if (!w || b.cx === null || b.cy === null) return placed.map(() => 0);
     const x0 = b.cx * CHUNK,
@@ -332,7 +378,7 @@ export class MoonBases {
         if (v & CONDBIT && id !== CUSTOMFILL && id !== CUSTOMCENTRE) up[dy * CHUNK + dx] = dy * CHUNK + dx;
       }
     for (const p of placed)
-      for (let dy = 0; dy < p.h; dy++)
+      for (let dy = 0; dy < (p.id === 'canister' ? 0 : p.h); dy++)
         for (let dx = 0; dx < p.w; dx++) {
           const tx = p.x + dx - x0,
             ty = p.y + dy - y0;
@@ -347,10 +393,10 @@ export class MoonBases {
       if (i % CHUNK < CHUNK - 1 && up[i + 1] >= 0) up[root(i + 1)] = root(i);
       if (i + CHUNK < up.length && up[i + CHUNK] >= 0) up[root(i + CHUNK)] = root(i);
     }
-    return placed.map((p) => {
+    return placed.map((p, i) => {
       const tx = p.x - x0,
         ty = p.y - y0;
-      return tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? root(ty * CHUNK + tx) : -1 - placed.indexOf(p);
+      return p.id !== 'canister' && tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? root(ty * CHUNK + tx) : -1 - i;
     });
   }
   /** The placed modules that need power but are on a grid with nothing that makes power (switched off ones aside):
@@ -405,6 +451,80 @@ export class MoonBases {
   }
   private hasControl(b: BaseRec): boolean {
     return this.placed(b).some((p) => p.id === 'control') || (b.stock.control ?? 0) > 0 || b.missions.some((m) => (m.manifest.control ?? 0) > 0);
+  }
+
+  // ---- supply canisters ----
+
+  /**
+   * The base's supply canisters brought in line with its stocks (lunarlife.ts canisterChange): what its stores and
+   * canisters can't hold goes into new canisters on the open ground nearest `near` (the pad a lander came down on, a
+   * module taken up), filling outwards, as far as CANISTERS_MAX and the plot's room go; the rest is vented. Canisters
+   * no longer needed (the stock fits without them: they're empty) go. Returns the canisters put down and the kg
+   * vented, by stock.
+   */
+  private stow(b: BaseRec, near?: Rect): { added: number; vented: Partial<Record<CanisterHolds, number>> } {
+    const none = { added: 0, vented: {} };
+    if (!this.moon || b.cx === null || b.cy === null) return none;
+    const placed = this.placed(b);
+    const cans = placed.filter((p) => p.id === 'canister');
+    const have: Partial<Record<CanisterHolds, number>> = {};
+    for (const c of cans) have[c.contents!] = (have[c.contents!] ?? 0) + 1;
+    // (the caps need no power grids: lifeBase's modules without them)
+    const caps = lifeCaps(placed.map((p) => ({ ...newLifeModule(p.id), ...b.switches[p.key], ...(p.contents ? { contents: p.contents } : {}) })));
+    let ch = canisterChange(b.stocks, caps, have, Infinity);
+    const need = CANISTER_HOLDS.reduce((n, k) => n + ch.add[k], 0);
+    const at = near ?? this.stowAt(b, placed);
+    const tiles = need > 0 ? this.openGround(b, at, Math.min(need, Math.max(0, CANISTERS_MAX - cans.length))) : [];
+    if (need > 0) ch = canisterChange(b.stocks, caps, have, tiles.length);
+    // (the empty ones: the furthest from where they'd be put down first)
+    const far = (p: Rect): number => Math.hypot(p.x - (at.x + at.w / 2), p.y - (at.y + at.h / 2));
+    const world = this.moon.world;
+    for (const k of CANISTER_HOLDS) {
+      const mine = cans.filter((c) => c.contents === k).sort((p, q) => far(q) - far(p));
+      for (const c of mine.slice(0, ch.remove[k])) clearFootprint(world, { cx: c.x + 1, cy: c.y + 1, w: 1, h: 1 }, () => DIRT);
+    }
+    let t = 0;
+    for (const k of CANISTER_HOLDS)
+      for (let i = 0; i < ch.add[k]; i++, t++) {
+        const r = applyBuildRules(world, this.builder(b), canisterKind(k), tiles[t].x, tiles[t].y, { moonBase: true });
+        if (!r.ok) warn(`Moon base ${b.id}: no canister at ${tiles[t].x},${tiles[t].y}: ${r.msg}`);
+      }
+    const vented: Partial<Record<CanisterHolds, number>> = {};
+    for (const k of CANISTER_HOLDS)
+      if (ch.vent[k] > 0) {
+        b.stocks[k] -= ch.vent[k];
+        vented[k] = ch.vent[k];
+      }
+    const removed = CANISTER_HOLDS.reduce((n, k) => n + ch.remove[k], 0);
+    if (t || removed || Object.keys(vented).length)
+      log(`Moon base ${b.cityName}: ${t} supply canisters put down, ${removed} empty ones gone${Object.keys(vented).length ? `; ${ventedText(vented)}` : ''}`);
+    return { added: t, vented };
+  }
+  /** Where a base's supply canisters go when nothing says: by the pad a lander stands on, else the lander module, else
+   *  any pad, else the plot's middle. */
+  private stowAt(b: BaseRec, placed: readonly Placed[]): Rect {
+    const parked = new Set(b.landers.map((l) => l.pad));
+    const mid = { x: (b.cx ?? 0) * CHUNK + CHUNK / 2, y: (b.cy ?? 0) * CHUNK + CHUNK / 2, w: 1, h: 1 };
+    return placed.find((p) => p.id === 'pad' && parked.has(p.key)) ?? placed.find((p) => p.id === 'lander') ?? placed.find((p) => p.id === 'pad') ?? mid;
+  }
+  /** Up to `n` tiles of open ground on the base's plot (no module, no power line; not its edge), the nearest `at`
+   *  first: ring by ring round it, each ring from its south-west (in rows, as unloaded off a lander). */
+  private openGround(b: BaseRec, at: Rect, n: number): { x: number; y: number }[] {
+    if (!this.moon || b.cx === null || b.cy === null || n <= 0) return [];
+    const w = this.moon.world;
+    const out: { x: number; y: number; d: number }[] = [];
+    for (let dy = 1; dy < CHUNK - 1; dy++)
+      for (let dx = 1; dx < CHUNK - 1; dx++) {
+        const x = b.cx * CHUNK + dx,
+          y = b.cy * CHUNK + dy;
+        if (w.buildings.at(x, y) || !isDirt(w.get(x, y))) continue;
+        const d = Math.max(at.x - x, x - (at.x + at.w - 1), at.y - y, y - (at.y + at.h - 1));
+        out.push({ x, y, d });
+      }
+    return out
+      .sort((p, q) => p.d - q.d || q.y - p.y || p.x - q.x)
+      .slice(0, n)
+      .map(({ x, y }) => ({ x, y }));
   }
 
   // ---- launches ----
@@ -595,6 +715,9 @@ export class MoonBases {
     const modules = { ...m.manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
     b.stock = addManifest(b.stock, modules);
+    // (what the stores can't hold goes into supply canisters by the pad, or by the lander module: the first lander's)
+    const near = this.placed(b).find((p) => (m.pad !== undefined ? p.key === m.pad : p.id === 'lander'));
+    const stowed = this.stow(b, near);
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     if (b.ownerId) {
@@ -611,6 +734,16 @@ export class MoonBases {
           ? `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.${news}`
           : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
       });
+      const canned = stowed.added
+        ? `📦 Supplies your stores can’t hold are in ${stowed.added === 1 ? 'a supply canister' : `${stowed.added} supply canisters`} by the lander: they empty first, then go.`
+        : '';
+      const vented = ventedText(stowed.vented);
+      if (canned || vented)
+        this.hooks.toast({
+          playerId: b.ownerId,
+          kind: 'info',
+          msg: [canned, vented ? `💨 ${vented}: ${NO_ROOM}.` : ''].filter(Boolean).join(' '),
+        });
       this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌙 ${cityOf(b.cityName, b.mayor)}'s lander touched down on the Moon` });
     }
     if (b.emergency) this.relieve(b, now);
@@ -721,6 +854,8 @@ export class MoonBases {
     b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
+    // (supply canisters emptied: they go)
+    if (lb.modules.some((m) => m.id === 'canister')) this.stow(b);
     // (each researcher's hours: the lab's science grows with the crew working there)
     const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
     if (sci > 0) b.science = (b.science ?? 0) + sci;
@@ -940,6 +1075,7 @@ export class MoonBases {
     if (holds === was) return null;
     const vented = this.ventTank(b, mod.key);
     b.switches[mod.key] = { on: sw?.on ?? true, night: sw?.night ?? MODULES.tank.nightOn, ...(holds !== 'water' ? { holds } : {}) };
+    this.stow(b, mod); // (room for what supply canisters hold: they go)
     this.save();
     this.hooks.changedFor(p.id);
     if (vented) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}` });
@@ -1023,23 +1159,31 @@ export class MoonBases {
       const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
       // (as on the Earth, anything can be taken up: what it cuts off just has no power, and the mayor is told)
       const dark = this.darkModules(b);
-      // (a tank's contents: what the other stores can't take is vented, as when it's switched)
-      const holds = at && mod === 'tank' ? (b.switches[key(at.x, at.y)]?.holds ?? 'water') : null;
-      const vent = holds && at ? tankVent(b.stocks, lifeCaps(this.lifeBase(b).modules), holds) : 0;
+      // (a tank's or a supply canister's contents: what the other stores can't take is vented, as when it's switched)
+      const contents = at ? canisterOfKind(at.kind) : null;
+      const holds = at && mod === 'tank' ? (b.switches[key(at.x, at.y)]?.holds ?? 'water') : contents;
+      const caps = holds ? lifeCaps(this.lifeBase(b).modules) : null;
+      const vent = !holds || !caps ? 0 : contents ? canisterVent(b.stocks, caps, contents) : tankVent(b.stocks, caps, holds as TankHolds);
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, { moonBase: true });
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
         if (mod && at) {
-          b.stock = addManifest(b.stock, { [mod]: 1 });
+          // (a canister isn't cargo: it's gone)
+          if (mod !== 'canister') b.stock = addManifest(b.stock, { [mod]: 1 });
           delete b.switches[key(at.x, at.y)];
         }
         if (holds && vent) b.stocks[holds] -= vent;
+        // (a store taken up: what's left over goes into supply canisters where it stood)
+        const stowed = at && mod !== 'canister' ? this.stow(b, at) : { added: 0, vented: {} };
         if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a garage, and its rover, gone)
         this.save();
         this.hooks.changedFor(p.id);
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
+        const spilt = ventedText(stowed.vented);
         const msg = [
           holds && vent ? `💨 ${ventText(vent, holds)}` : '',
+          stowed.added ? `📦 What its stores held is in ${stowed.added === 1 ? 'a supply canister' : `${stowed.added} supply canisters`} where it stood` : '',
+          spilt ? `💨 ${spilt}: ${NO_ROOM}` : '',
           cut ? `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${LINK_IT(cut)}` : '',
         ]
           .filter(Boolean)
@@ -1059,11 +1203,14 @@ export class MoonBases {
     }
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
     if (!mod || mod === 'lander') return { ok: false, msg: 'Only the base’s modules can be built on the Moon', kind: 'info' };
+    if (mod === 'canister')
+      return { ok: false, msg: 'Supply canisters aren’t placed: the base fills them with landed supplies its stores can’t hold', kind: 'info' };
     if (!(b.stock[mod] ?? 0)) return { ok: false, msg: `No ${MODULES[mod].name.toLowerCase()} at the base. Send one on a launch`, kind: 'info' };
     if (mod === 'icemine' && !b.ice) return { ok: false, msg: ICE_LOCK, kind: 'info' };
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
+    this.stow(b); // (a new store: supply canisters it has room for go)
     this.checkMilestone(b, p);
     if (this.roverNow(b, now) || mod === 'garage') this.hooks.changed(); // (a rover to draw)
     this.save();
@@ -1156,7 +1303,7 @@ export class MoonBases {
       crew: b.crew,
       stranded: b.emergency ? { resource: b.emergency.resource, until: b.emergency.until } : null,
       lost: b.lost,
-      modules: this.placed(b).filter((p) => p.id !== 'lander').length,
+      modules: this.placed(b).filter((p) => p.id !== 'lander' && p.id !== 'canister').length,
       landers: b.landers.length,
       he3Mined: b.he3Mined ?? 0,
       he3Home: b.he3Home ?? 0,
@@ -1280,6 +1427,7 @@ export class MoonBases {
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
+        if (m.contents) info.contents = m.contents;
         if (lander) info.lander = lander;
         return info;
       }),
@@ -1349,7 +1497,7 @@ export class MoonBases {
   devFill(): void {
     for (const b of this.bases.values()) {
       if (b.cx === null || b.crew === 0) continue;
-      const cap = lifeCaps(this.lifeBase(b).modules);
+      const cap = lifeCaps(this.lifeBase(b).modules, false);
       for (const k of Object.keys(cap) as (keyof LifeStocks)[]) b.stocks[k] = Math.max(b.stocks[k], cap[k]);
       if (b.ownerId) this.hooks.changedFor(b.ownerId);
     }

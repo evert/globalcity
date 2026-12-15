@@ -48,6 +48,11 @@ import {
   missionFlight,
   moduleTool,
   moduleOfKind,
+  moduleKind,
+  canisterKind,
+  canisterOfKind,
+  CANISTER_HOLDS,
+  CUSTOM_BUILDINGS,
   TOOLS,
   type Manifest,
   type MissionInfo,
@@ -70,6 +75,11 @@ import type { ToolIcons } from './icons.ts';
 import { ON_MOON, worldLink } from './pageworld.ts';
 import { sessionInterval, sessionSignal } from './session.ts';
 import {
+  canisterLine,
+  canistersOf,
+  canisterStatus,
+  canisterVentLine,
+  CANISTER_NAMES,
   fmtAmount,
   freeCrewLine,
   fuelCellNow,
@@ -79,6 +89,7 @@ import {
   rateMark,
   roverStatus,
   stockFill,
+  storeCaps,
   TANK_NAMES,
   tankStatus,
   tankSwitchLine,
@@ -111,7 +122,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
 /** a module's picture, small */
-const thumb = (id: ModuleId): HTMLImageElement => el('img', { class: 'mb-thumb', src: `/assets/buildings/moon_${id}.png`, alt: '' });
+const thumb = (id: ModuleId, kind = moduleKind(id)): HTMLImageElement => el('img', { class: 'mb-thumb', src: CUSTOM_BUILDINGS[kind]?.image ?? '', alt: '' });
 
 /** What a tonne of each supply is for: how long it keeps a lander's full crew. */
 const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
@@ -766,9 +777,9 @@ export class BasePanel {
 
     // the modules (their supplies and power: the corner box; all of a module's controls: its dialog)
     parts.push(sect('Modules', 'click one to manage it'));
-    const mods = life.modules.filter((m) => m.id !== 'lander');
+    const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: 'Nothing built yet. Place modules from the toolbar.' }));
-    parts.push(el('div', { class: 'mb-mods' }, ...mods.map((m) => this.moduleRow(m, life))));
+    parts.push(el('div', { class: 'mb-mods' }, ...mods.map((m) => this.moduleRow(m, life)), ...this.canisterRows(life)));
     parts.push(
       el('p', {
         class: 'muted small',
@@ -776,6 +787,29 @@ export class BasePanel {
       }),
     );
     this.body.replaceChildren(...parts);
+  }
+
+  /** The supply canisters, a row for each stock they hold: how many, what's in them (a click opens the first). */
+  private canisterRows(life: MoonLife): HTMLElement[] {
+    const c = canistersOf(life.modules);
+    const store = storeCaps(life);
+    return CANISTER_HOLDS.filter((k) => c[k].n > 0).map((k) => {
+      const first = life.modules.find((m) => m.id === 'canister' && m.contents === k)!;
+      const inCans = Math.max(0, Math.min(c[k].kg, life.stocks[k] - store[k]));
+      const name = el(
+        'button',
+        { class: 'mb-open', type: 'button', title: `${MODULES.canister.name}s: ${MODULES.canister.blurb}. Click for the first one’s dialog` },
+        thumb('canister', canisterKind(k)),
+        el(
+          'span',
+          { class: 'mb-what' },
+          el('span', { class: 'mb-name', text: `${c[k].n} supply canister${c[k].n === 1 ? '' : 's'} of ${k}` }),
+          el('span', { class: 'mb-state ok', text: `${CANISTER_NAMES[k].icon} ${kg(inCans)} in them: used first, then they go` }),
+        ),
+      );
+      name.onclick = () => this.openModule(first);
+      return el('div', { class: 'mb-mod running' }, name);
+    });
   }
 
   /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. */
@@ -991,7 +1025,7 @@ export class ModulePanel {
   private readonly sub: HTMLElement;
   private readonly body: HTMLElement;
   /** the module shown: its kind, top-left tile, and whose base it's on (someone else's) */
-  private at: { id: ModuleId; x: number; y: number; whose: string } | null = null;
+  private at: { id: ModuleId; kind: string; x: number; y: number; whose: string } | null = null;
   /** crew picked for a parked lander's flight home */
   private homeCrew = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -1027,7 +1061,7 @@ export class ModulePanel {
     const id = moduleOfKind(kind);
     if (!id) return false;
     if (this.at?.x !== x || this.at.y !== y) this.homeCrew = 0;
-    this.at = { id, x, y, whose };
+    this.at = { id, kind, x, y, whose };
     this.panels.open(this.root);
     this.render();
     // (the countdowns; the server sends the base again as its life goes on)
@@ -1044,8 +1078,10 @@ export class ModulePanel {
     const at = this.at;
     if (!at || this.root.classList.contains('hidden')) return;
     const def = MODULES[at.id];
-    this.pic.src = `/assets/buildings/moon_${at.id}.png`;
-    this.title.textContent = def.name;
+    this.pic.src = CUSTOM_BUILDINGS[at.kind]?.image ?? '';
+    // (a supply canister: by what it holds)
+    const holds = canisterOfKind(at.kind);
+    this.title.textContent = holds ? `${def.name}: ${CANISTER_NAMES[holds].name}` : def.name;
     this.sub.textContent = def.blurb;
     const life = this.state.myMoonBase?.life;
     const m = life?.modules.find((q) => q.x === at.x && q.y === at.y && q.id === at.id);
@@ -1059,6 +1095,7 @@ export class ModulePanel {
       // (a fuel cell plant's mode, Auto / Make hydrogen / Make power, under its state)
       ...(m.id === 'fuelcell' ? [this.modeSlot] : []),
       ...this.tank(m, life),
+      ...this.canister(m, life),
       ...this.workers(m, life),
       ...this.power(m, life),
       ...this.stores(m, life),
@@ -1148,6 +1185,23 @@ export class ModulePanel {
     ];
   }
 
+  /** A supply canister: how the base's stock stands, that it empties first and then goes, and what taking it up
+   *  would vent, said before. */
+  private canister(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    if (m.id !== 'canister' || !m.contents) return [];
+    const k = m.contents;
+    const pct = life.caps[k] > 0 ? Math.min(100, (life.stocks[k] / life.caps[k]) * 100) : 0;
+    const vent = canisterVentLine(k, life);
+    return [
+      sect('The base’s ' + CANISTER_NAMES[k].name, 'all stores and canisters'),
+      el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${stockFill(k, life)}` }),
+      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+      el('p', { class: 'mb-line', text: `📦 ${canisterLine(k, life)}` }),
+      el('p', { class: 'muted small', text: 'Landed supplies the base’s stores had no room for. Pack storage tanks or habitats for more room' }),
+      el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` }),
+    ];
+  }
+
   /** Someone else's module: whose, and what one is. */
   private notMine(id: ModuleId, whose: string): HTMLElement[] {
     const def = MODULES[id];
@@ -1180,15 +1234,17 @@ export class ModulePanel {
             ? { icon: '🚀', text: `Parked: seats ${LANDER_SEATS} crew home`, level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds ?? 'water', life)
-              : m.id === 'fuelcell' && m.state === 'running'
-                ? // (running: what it's doing now, storing or giving power, or why it's idle)
-                  (() => {
-                    const now = fuelCellNow(m, life);
-                    return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
-                  })()
-                : def.kw || def.workers
-                  ? moduleStatus(m, life)
-                  : null;
+              : m.id === 'canister' && m.contents
+                ? canisterStatus(m.contents, life)
+                : m.id === 'fuelcell' && m.state === 'running'
+                  ? // (running: what it's doing now, storing or giving power, or why it's idle)
+                    (() => {
+                      const now = fuelCellNow(m, life);
+                      return { icon: now.on ? '✅' : '⏸', text: now.text, level: now.on ? 'ok' : 'idle' };
+                    })()
+                  : def.kw || def.workers
+                    ? moduleStatus(m, life)
+                    : null;
     const out: HTMLElement[] = v ? [el('p', { class: `mb-verdict ${v.level}`, text: `${v.icon} ${v.text}` })] : [];
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
       const sun = life.sunChange;
@@ -1514,7 +1570,8 @@ export class MoonToolbar {
       const { cx, cy } = this.renderer.centerChunk();
       this.actions.landOnMoon(cx, cy);
     };
-    for (const id of ['query', 'bulldozer', 'wire', ...MODULE_IDS.map(moduleTool)] as ToolId[]) {
+    // (supply canisters aren't placed: the base fills them with landed supplies its stores can't hold)
+    for (const id of ['query', 'bulldozer', 'wire', ...MODULE_IDS.filter((m) => m !== 'canister').map(moduleTool)] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
       if (id === 'wire') paintPowerLine(icon, 32);
       else this.icons.paint(icon, id, 32, { maxAspect: 1 });

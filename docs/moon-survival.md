@@ -200,6 +200,49 @@ water, with room to spare. Against what else a mayor could pack:
 They don't change the art by contents (one sprite: a white pressure vessel on saddles, art/prototype/moon/moonbase.py
 `tank`): a module's switches are its owner's, the map draws the kind.
 
+### Supply canisters (Dec 14)
+
+A lander's cargo and its crew's kit used to go into the stocks whatever the stores could hold (the first lander lands
+before anything stands), and the life steps keep a stock over its caps without ever lowering it, so a base could hold
+1,946 kg of oxygen "of 1,322". Now what the stores can't hold goes into **supply canisters** (`MODULES.canister`): 1×1,
+never packed or placed by hand (the toolbar doesn't offer them), no power, no workers. Each holds one stock, water,
+oxygen, hydrogen or food, and its kind says which (`moon_canister_water` and so on: the map draws one picture a kind,
+so each is drawn in its colours: a little white pressure vessel with a blue band for water, all white for oxygen, an
+orange band for hydrogen, and a wooden crate for food). Fuel cell charge lands as hydrogen and oxygen, as ever, so its
+surplus fills canisters of both.
+
+**Sizes** (`CANISTER_KG`): 250 kg of water, oxygen or food, 30 kg of hydrogen: a storage tank's to the tile (a tank is
+four tiles), so a tank is never the worse store. A tonne of charge over the caps is 4 hydrogen and 4 oxygen
+canisters. At most `CANISTERS_MAX`, 40 a base (10 t of water).
+
+**Placing** (`moonbases.ts stow`, the rule in `canisterChange`): after a lander touches down, each stock over the
+caps (with the canisters) gets a canister for each 250 kg or part of it, on open ground (no module, no power line,
+not the plot's edge row) nearest the pad it landed on, or the lander module for the first, ring by ring round it,
+each ring from its south-west corner in rows. What doesn't fit (the 40, or no open ground left) is vented, and the
+touchdown's second toast says so; the canisters put down are told too. Taking up a habitat or a fuel cell plant does
+the same with what its stores held, where it stood (the bulldozer's toast says so). On load, a base over its caps from
+before this gets its canisters the same way, by its pad with a lander on it, else the lander module, else any pad: a
+base in line changes nothing, so it's safe to run every start.
+
+**Running down:** the life steps fill only the stores (`lifeCaps(modules, false)`): what canisters hold is cargo the
+stores had no room for, and a stock over the stores' caps only falls, as before. So the canisters empty first and are
+never refilled: an ice mine adds nothing to the water while there are water canisters. Once the stock fits the caps
+without a canister (stock ≤ caps − its size) it's empty, and it goes by itself, the furthest from the pad first, after
+the base's life catches up (each step of the tick), or as soon as a store with room is placed or a tank switched; no
+toast. `lifeCaps` (with the canisters) is what the base shows: the corner box, the fuel cell plant's tanks, a tank's
+buttons and the Base panel all say "x of y" with them, so y is never below x. The fuel cell plant's "the tanks are
+full" goes by the stores alone (`storeCaps` in moonwork.ts).
+
+**Taking one up** with the bulldozer vents its share, what the base's other stores and canisters can't hold
+(`canisterVent`, as `tankVent` for a tank), with the same toast; its dialog says so before. A canister isn't cargo: it
+doesn't go back to the base's stock.
+
+They don't count as modules in the Moon stats, don't conduct power (one going mustn't cut a grid in two: each is a
+grid of its own), and the rover drives round them as round any module (they're in the plot's buildings both the
+server and the pages route round). The Base panel lists them a row a stock ("18 supply canisters of oxygen, 4,343 kg
+in them"); a click on one on the map opens its dialog: what's in the canisters of its stock, the stock with them, that
+the base uses them first and when the last goes, and what taking it up vents.
+
 ### Crew
 
 Real figures (NASA's life support baseline), per person per day: 0.84 kg of oxygen, about 3.5 kg of water of which a

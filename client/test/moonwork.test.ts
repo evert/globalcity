@@ -18,6 +18,10 @@ import {
   type MoonModuleInfo,
 } from '@globalcity/shared';
 import {
+  canisterLine,
+  canisterStatus,
+  canisterVentLine,
+  storeCaps,
   freeCrewLine,
   fuelCellNow,
   fuelCellRates,
@@ -218,5 +222,34 @@ describe('a storage tank’s dialog', () => {
       vents: 0,
     });
     expect(tankSwitchLine('water', life({}, ms)).text).toBe('The base has no water: switching vents nothing');
+  });
+});
+
+describe('a supply canister’s dialog', () => {
+  const can = (contents: 'water' | 'oxygen') => ({ ...newLifeModule('canister'), contents });
+  // a habitat (100 kg of oxygen) and three canisters of oxygen (750 kg)
+  const ms = [newLifeModule('habitat'), can('oxygen'), can('oxygen'), can('oxygen')];
+  const life = (oxygen: number) => ({
+    stocks: { water: 0, oxygen, hydrogen: 0, food: 0, he3: 0 },
+    caps: lifeCaps(ms),
+    modules: ms.map((m, i) => Object.assign({ x: i, y: 0, state: 'running' as const }, m)),
+  });
+
+  it('says what’s in the canisters, how they run down, and what taking one up vents', () => {
+    expect(storeCaps(life(724)).oxygen).toBeCloseTo(100, 9);
+    expect(canisterStatus('oxygen', life(724))).toEqual({ icon: '🫧', text: 'Holds oxygen: 624 kg in the 3 canisters of oxygen, of 750 kg', level: 'ok' });
+    expect(canisterLine('oxygen', life(724))).toMatch(/one by one as they empty, the last when the oxygen is down to 100 kg/);
+    expect(canisterVentLine('oxygen', life(724))).toEqual({
+      text: 'Taking it up with the bulldozer vents 124 kg of oxygen: the base’s stores can’t hold it',
+      vents: 124,
+    });
+  });
+
+  it('leaves the fuel cell plant’s tanks full while the stores are', () => {
+    // (the oxygen over the stores' caps is the canisters': splitting can't add to it, so the tanks are full)
+    const l = { ...life(724), crew: 2, sunUp: true, power: { load: 5, solar: 20, fuelCell: 0, split: 0, waste: 15 } };
+    l.stocks.hydrogen = 0;
+    const fc: MoonModuleInfo = { id: 'fuelcell', x: 9, y: 0, on: true, night: true, state: 'running', workers: 1, mode: 'auto' };
+    expect(fuelCellNow(fc, { ...l, stocks: { ...l.stocks, water: 400 }, caps: { ...l.caps, hydrogen: 0 } }).text).toMatch(/tanks are full/);
   });
 });

@@ -242,7 +242,8 @@ export function clearFootprint(
   z: { cx: number; cy: number; w: number; h: number },
   tile: (dx: number, dy: number) => number,
 ): void {
-  const b = isCustomTile(world.get(z.cx, z.cy)) ? world.buildings.at(z.cx, z.cy) : undefined;
+  // (looked up at the footprint's top-left tile: (cx, cy) lies outside a 1x1's, a Moon base's supply canister)
+  const b = isCustomTile(world.get(z.cx - 1, z.cy - 1)) ? world.buildings.at(z.cx - 1, z.cy - 1) : undefined;
   const keepRow = b ? CUSTOM_BUILDINGS[b.kind]?.railRow : undefined; // a station's track outlives the station
   for (let dy = 0; dy < z.h; dy++)
     for (let dx = 0; dx < z.w; dx++) {

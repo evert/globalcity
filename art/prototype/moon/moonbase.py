@@ -9,6 +9,8 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_icemine      3x3  ice mine: a pit, a digger, a conveyor, the plant and its water and oxygen tanks
   moon_he3mine      3x3  helium 3 mine: a scraped field, a bucket-wheel digger, a kiln that heats the dust, gas tanks
   moon_tank         2x2  storage tank: a white pressure vessel lying on two saddles, a relief valve and a hose reel
+  moon_canister_*   1x1  supply canister: a little banded pressure vessel (water blue, oxygen white, hydrogen orange), or a
+                         crate of food
   moon_dish         3x3  radio dish
   moon_garage       3x2  rover garage: a hangar vault, its rover's charging post (rover.py draws the rover)
   moon_pad          4x4  landing pad: a sintered disc, markings, a blast berm, edge lights
@@ -476,6 +478,70 @@ SPECS = [
     ('solar', 2, 2, 'Solar array', 'Four rows of tilted panels, like the solar farm on Earth.', solar),
 ]
 
+def banded_vessel(im, x0, x1, yc, R, lift, cap, band, band_body, body=(WHITE, LIGHT, MID, DARK)):
+    """capsule()'s pressure vessel lying east-west, with a band round it: the points from x band[0] to band[1] (along
+    the axis) in band_body's shades instead of body's. Returns the axis's height."""
+    zc = lift + R
+    best = {}
+    xs = [x0 - cap + i * 0.2 for i in range(int((x1 - x0 + 2 * cap) * 5) + 1)]
+    steps = 12 * R
+    for x in xs:
+        e = (x - x0) / cap if x < x0 else (x - x1) / cap if x > x1 else 0.0
+        if abs(e) >= 1: continue
+        r = R * math.sqrt(1 - e * e)
+        for i in range(steps * 2):
+            th = math.pi * i / steps
+            cy, sz = math.cos(th), math.sin(th)
+            y, z = yc + r * cy, zc + r * sz
+            nx, ny, nz = e * R / cap, cy * r / R, sz * r / R
+            P = (round(x + z), round(y - z))
+            d = -x + y + z
+            if P in best and best[P][0] >= d: continue
+            n = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
+            best[P] = (d, (-0.8 * nx - 0.2 * ny + 0.55 * nz) / n, x)
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).polygon([(x0 - cap + 3, yc + 2), (x0 + 2, yc - R + 2), (x1 + zc + 2, yc - R + 2), (x1 + cap + zc + 2, yc + 1),
+                               (x1 + zc + 1, yc + R + 1), (x0 + 3, yc + R + 1)], fill=255)
+    _civ.shade_mask(im, m)
+    for P, (d, v, x) in best.items():
+        k = 0 if v > 0.45 else 1 if v > 0.12 else 2 if v > -0.15 else 3
+        px(im, *P, (band_body if band[0] <= x <= band[1] else body)[k])
+    return zc
+
+
+def bottle(band_body):
+    """A supply canister of gas or water: a little white pressure vessel lying on two saddles, as a storage tank in
+    small, a broad band round it in the colour of what it holds (none: all white), a valve at its east end. 1x1."""
+    def draw():
+        im = canvas(1, 1)
+        X0, X1, YC, R, LIFT, CAP = 3, 7, 11, 3, 1, 2
+        for sx in (X0, X1 - 1):
+            block(im, sx + LIFT, YC - R - LIFT, 2, 2 * R + 1, LIFT, roof=MID, west=LIGHT, south=DARK, skew=1, sh=None, edge=False)
+        zc = banded_vessel(im, X0, X1, YC, R, LIFT, CAP, (2.6, 5.4) if band_body else (0, -1), band_body)
+        px(im, X1 + zc + R - 1, YC - zc - R + 1, DARK)
+        return im, None
+    return draw
+
+
+def crate():
+    """A supply crate of food: a wooden box on the ground, planks on its lid, slats on its side. 1x1."""
+    im = canvas(1, 1)
+    X, Y, W, D, H = 7, 3, 8, 5, 6
+    block(im, X, Y, W, D, H, roof=SAND, west=DIRT, south=SAND, skew=1, sh=(2, 1), edge=False)
+    for v in (1, 3): line(im, [south_px(X, Y, W, D, H, 1, 0, v), south_px(X, Y, W, D, H, 1, W - 1, v)], DARK)
+    for u in (2, 5): line(im, [(X + u, Y), (X + u, Y + D - 1)], DARK)
+    return im, None
+
+
+CANISTER_SPECS = [
+    ('canister_water', 1, 1, 'Supply canister: water', 'A little white pressure vessel on two saddles, a storage tank in small, with a broad blue band.', bottle((WATER, BLUE, BLUE, DARK))),
+    ('canister_oxygen', 1, 1, 'Supply canister: oxygen', 'A little white pressure vessel on two saddles, a storage tank in small, all white.', bottle(None)),
+    ('canister_hydrogen', 1, 1, 'Supply canister: hydrogen', 'A little white pressure vessel on two saddles, a storage tank in small, with a broad orange band.', bottle((YELLOW, ORANGE, ORANGE, DARK))),
+    ('canister_food', 1, 1, 'Supply canister: food', 'A wooden supply crate, planks on its lid, slats on its side.', crate),
+]
+SPECS += CANISTER_SPECS
+
+
 if __name__ == '__main__':
     made = {}
     for slug, w, h, title, idea, fn in SPECS:
@@ -485,6 +551,7 @@ if __name__ == '__main__':
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
     order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'pad', 'solar', 'tank']
+    order += [c[0] for c in CANISTER_SPECS]
     pos, x, y, rowh = {}, 8, 8, 0
     for s in order:
         img = made[s][0]

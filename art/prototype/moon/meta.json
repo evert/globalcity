@@ -89,5 +89,33 @@
     "h": 2,
     "game": "/assets/buildings/moon_tank.png",
     "idea": "A white pressure vessel lying on two saddles, a relief valve with a red handwheel, a hose at the filling point."
+  },
+  "moon_canister_water": {
+    "name": "Supply canister: water",
+    "w": 1,
+    "h": 1,
+    "game": "/assets/buildings/moon_canister_water.png",
+    "idea": "A little white pressure vessel on two saddles, a storage tank in small, with a broad blue band."
+  },
+  "moon_canister_oxygen": {
+    "name": "Supply canister: oxygen",
+    "w": 1,
+    "h": 1,
+    "game": "/assets/buildings/moon_canister_oxygen.png",
+    "idea": "A little white pressure vessel on two saddles, a storage tank in small, all white."
+  },
+  "moon_canister_hydrogen": {
+    "name": "Supply canister: hydrogen",
+    "w": 1,
+    "h": 1,
+    "game": "/assets/buildings/moon_canister_hydrogen.png",
+    "idea": "A little white pressure vessel on two saddles, a storage tank in small, with a broad orange band."
+  },
+  "moon_canister_food": {
+    "name": "Supply canister: food",
+    "w": 1,
+    "h": 1,
+    "game": "/assets/buildings/moon_canister_food.png",
+    "idea": "A wooden supply crate, planks on its lid, slats on its side."
   }
 }
