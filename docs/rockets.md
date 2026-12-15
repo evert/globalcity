@@ -46,7 +46,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Probe                    | —                                         | $240,000 | 120,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
 | Weather satellite        | probe, Weather satellites research        | $400,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
 | Communications satellite | probe, Communications satellites research | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
-| Crewed orbit             | probe                                     | $800,000 | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for more science                                      |
+| Crewed orbit             | probe                                     | $800,000 | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 10% less science                                  |
 | Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
 | Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days from 157M km (Dec 15), stays     | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
 
@@ -78,7 +78,8 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
 - When: the probe and the satellites once in orbit, crewed orbit at splashdown, a Moon base lander at each touchdown
   (not one that crashes). A failed launch adds nothing.
 - Once a city: a satellite that replaces one lost to a hazard adds nothing. The landers and crewed orbit repeat: crewed
-  orbit can be flown again (Dec 14), one at a time, its 300,000 science every splashdown.
+  orbit can be flown again (Dec 14), one at a time, for 10% less science each time (Dec 15, `missionScience`):
+  300,000, 270,000, 243,000, counted per city.
 - `MissionDef.science`, growing up the chain: 120,000, 180,000, none for the communications satellite (Dec 15: its
   tax bonus is its reward), 300,000, none for the landers (Dec 15) and
   400,000 for the Mars probe. The toast of a mission that made it says how much ("+120,000 science for the world's

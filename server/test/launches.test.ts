@@ -93,7 +93,7 @@ describe('launches', () => {
   });
 
   it('fly the chain: a probe first, then crewed orbit, which opens the Moon base', () => {
-    const { l, toasts, p, science } = setup();
+    const { l, toasts, p, science, file } = setup();
     expect(l.cantLaunch(p, 'crewed')).toMatch(/First fly the probe/);
     expect(l.cantLaunch(p, 'weather')).toMatch(/First fly the probe/);
     const funds = p.funds;
@@ -126,13 +126,23 @@ describe('launches', () => {
     expect(l.hasDone(p.id, 'crewed')).toBe(true);
     expect(MISSIONS.lander.needs).toBe('crewed');
 
-    // crewed orbit flies again, for its science each time; what it opened is said only the first time
+    // crewed orbit flies again, for 10% less science each time; what it opened is said only the first time
     expect(l.cantLaunch(p, 'crewed'), 'again').toBeNull();
     const before = science.length;
     const n = toasts.length;
-    fly(l, p, 'crewed', c.endAt!);
-    expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.crewed.science }]);
-    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+300,000 science/);
+    const t = fly(l, p, 'crewed', c.endAt!);
+    expect(science.slice(before)).toEqual([{ id: p.id, n: 270_000 }]);
+    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+270,000 science/);
+    // (counted across a restart; a save from before the count has it as flown once; a new city starts over)
+    const again = setup(file);
+    expect(again.l.nextScience(p.id, 'crewed')).toBe(243_000);
+    fly(again.l, again.p, 'crewed', t);
+    expect(again.science).toEqual([{ id: p.id, n: 243_000 }]);
+    const { flown: _, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify(old));
+    expect(setup(file).l.nextScience(p.id, 'crewed')).toBe(270_000);
+    again.l.cityEnded(again.p);
+    expect(again.l.nextScience(p.id, 'crewed')).toBe(300_000);
     expect(toasts.slice(n).join()).not.toMatch(/launch landers/);
 
     // a lander's first touchdown is the city's first Moon landing: once (moonbases.ts adds its science)

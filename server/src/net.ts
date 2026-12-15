@@ -1602,6 +1602,7 @@ export class Net {
             }),
           ),
           failChance: l.failChance(p.id),
+          crewedScience: l.nextScience(p.id, 'crewed'),
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, space, now: Date.now() };

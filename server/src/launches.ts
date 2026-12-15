@@ -15,6 +15,7 @@ import {
   MISSIONS,
   STORM_EVERY_DAYS,
   failChance,
+  missionScience,
   flightMsAt,
   LAUNCH_KINDS,
   isLaunchKind,
@@ -50,6 +51,8 @@ interface SaveFile {
   done: Record<string, MissionKind[]>;
   /** each mayor's launches that made it (failChance) */
   madeIt: Record<string, number>;
+  /** how often each mayor's missions made it, by kind (missionScience; absent in saves from before Dec 15) */
+  flown?: Record<string, Partial<Record<MissionKind, number>>>;
   /** the last day's debris roll (ms epoch) */
   rolledAt: number;
   /** when the next solar storm comes (ms epoch) */
@@ -73,6 +76,7 @@ const lossNews: Record<'debris' | 'storm', string> = { debris: '☄️ Debris de
 export class Launches {
   private done = new Map<string, Set<MissionKind>>();
   private madeIt = new Map<string, number>();
+  private flown = new Map<string, Partial<Record<MissionKind, number>>>();
   private rolledAt = 0;
   private stormAt = 0;
   hooks: MoonBaseHooks & {
@@ -113,6 +117,7 @@ export class Launches {
         for (const [id, ks] of Object.entries(f.done ?? {}))
           this.done.set(id, new Set(ks.map((k) => ((k as string) === 'landing' ? 'lander' : k)).filter(isMissionKind)));
         for (const [id, n] of Object.entries(f.madeIt ?? {})) this.madeIt.set(id, n);
+        for (const [id, n] of Object.entries(f.flown ?? {})) this.flown.set(id, n);
         this.rolledAt = f.rolledAt ?? 0;
         this.stormAt = f.stormAt ?? 0;
       }
@@ -125,6 +130,7 @@ export class Launches {
     const f: SaveFile = {
       done: Object.fromEntries([...this.done].map(([id, s]) => [id, [...s]])),
       madeIt: Object.fromEntries(this.madeIt),
+      flown: Object.fromEntries(this.flown),
       rolledAt: this.rolledAt,
       stormAt: this.stormAt,
     };
@@ -137,6 +143,13 @@ export class Launches {
   /** Has mayor `id` done mission `kind` (a satellite: ever had one reach its orbit; the landers: one landed)? */
   hasDone(id: string, kind: MissionKind): boolean {
     return !!this.done.get(id)?.has(kind);
+  }
+  /** The science mayor `id`'s next mission `kind` adds. (One done before they were counted counts as one.) */
+  nextScience(id: string, kind: MissionKind): number {
+    return missionScience(kind, this.timesFlown(id, kind));
+  }
+  private timesFlown(id: string, kind: MissionKind): number {
+    return this.flown.get(id)?.[kind] ?? (this.hasDone(id, kind) ? 1 : 0);
   }
   /** The missions mayor `id` has done. */
   doneBy(id: string): MissionKind[] {
@@ -324,14 +337,14 @@ export class Launches {
     return true;
   }
 
-  /** Mayor `id`'s mission `kind` made it: done, and the first time (a repeatable one's, every time), its science into
-   *  the world's research, credited to them (a satellite that replaces one lost adds none). Returns the news of it for
+  /** Mayor `id`'s mission `kind` made it: done, and the first time (a repeatable one's, every time, less each time), its science
+   *  into the world's research, credited to them (a satellite that replaces one lost adds none). Returns the news of it for
    *  their toast (" +6,000 ..."). */
   private succeeded(id: string, kind: MissionKind): string {
-    const first = !this.hasDone(id, kind);
+    const n = this.nextScience(id, kind);
+    this.flown.set(id, { ...this.flown.get(id), [kind]: this.timesFlown(id, kind) + 1 });
     this.markDone(id, kind);
-    const n = MISSIONS[kind].science;
-    if ((!first && !MISSIONS[kind].repeatable) || n <= 0) return '';
+    if (n <= 0) return '';
     this.hooks.science(id, n);
     return ` ${scienceNews(n)}.`;
   }
@@ -417,7 +430,7 @@ export class Launches {
   /** p's city is gone: its flights and its missions with it. */
   cityEnded(p: PlayerRecord): void {
     const gone = this.store.dropWhere((s) => s.kind !== 'lander' && s.ownerId === p.id);
-    const had = this.done.delete(p.id) || this.madeIt.delete(p.id);
+    const had = [this.done, this.madeIt, this.flown].map((m) => m.delete(p.id)).some(Boolean);
     if (!gone && !had) return;
     this.save();
     this.hooks.changed();
@@ -439,6 +452,7 @@ export class Launches {
     this.store.dropWhere((f) => f.kind !== 'lander');
     this.done.clear();
     this.madeIt.clear();
+    this.flown.clear();
     this.rolledAt = this.stormAt = 0;
     fs.rmSync(this.file, { force: true });
   }

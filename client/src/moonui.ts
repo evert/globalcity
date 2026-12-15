@@ -25,6 +25,7 @@ import {
   CREW_O2_KG_DAY,
   CREW_FOOD_KG_DAY,
   SOLAR_KW,
+  REPEAT_SCIENCE,
   fmtHe3,
   type SupplyId,
   type MyMoonBase,
@@ -459,7 +460,7 @@ export class LaunchPanel {
     if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
     // repeatable one's, every flight)
-    const sci = m.science.toLocaleString('en-US');
+    const sci = (k === 'crewed' ? (this.state.space?.crewedScience ?? m.science) : m.science).toLocaleString('en-US');
     const science =
       m.science <= 0 || (k === 'lander' && !this.landerScience())
         ? []
@@ -470,7 +471,7 @@ export class LaunchPanel {
                 k === 'lander'
                   ? `🔬 ${this.landerScience()}`
                   : m.repeatable
-                    ? `🔬 +${sci} science for the world’s research, each flight`
+                    ? `🔬 +${sci} science for the world’s research, ${Math.round((1 - REPEAT_SCIENCE) * 100)}% less each flight`
                     : this.done(k)
                       ? `🔬 ${sci} science earned for the world’s research`
                       : `🔬 +${sci} science for the world’s research`,

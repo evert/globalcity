@@ -47,7 +47,7 @@ export interface MissionDef {
   crew: number;
   /** stays in place once there and works (one per city) */
   satellite: boolean;
-  /** may be flown again once done, its science every time (crewed orbit) */
+  /** may be flown again once done, for less science each time (crewed orbit; missionScience) */
   repeatable?: true;
   /** in Earth orbit (debris can hit a satellite there), how high (km), and how exposed it is to solar storms */
   earthOrbit: boolean;
@@ -236,6 +236,13 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
 }
 /** Why the Mars probe can't fly yet: its city hasn't found Mars through its observatory. */
 export const FIND_MARS_FIRST = 'First find Mars in the sky with your observatory';
+/** A mission flown again adds this share of the science its city's last one did. */
+export const REPEAT_SCIENCE = 0.9;
+/** The science a city's next mission `k` adds, after `flown` that made it (none again for one that isn't repeatable). */
+export function missionScience(k: MissionKind, flown: number): number {
+  const m = MISSIONS[k];
+  return flown > 0 && !m.repeatable ? 0 : Math.round(m.science * REPEAT_SCIENCE ** flown);
+}
 /** "+120,000 science for the world's research", for a mission's news. */
 export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')} science for the world's research`;
 
@@ -360,4 +367,6 @@ export interface SpaceProgram {
   research: Partial<Record<MissionKind, string>>;
   /** the chance its next launch fails (0..1) */
   failChance: number;
+  /** the science its next crewed orbit adds (missionScience) */
+  crewedScience: number;
 }
