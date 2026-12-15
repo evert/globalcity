@@ -217,6 +217,13 @@ near the ground. The server sends where it will stand as `FlightInfo.land`: the 
 where it would be put down now (it moves if something is built there). The first lander of a base lands at once, so it
 has no descent to show. `MoonBaseInfo.parked` gives the landers on pads, so other mayors see them stay.
 
+A flight can be followed all the way (Dec 15): double-click its craft anywhere it is drawn (the pad, the climb, space,
+coming down), or pick it in the Missions dialog. The flat map goes up with it, space takes over at the same place and
+scale, and the flat map where it comes down takes over as it shows there; for the other world that page is connected to
+20 s ahead and opened in place. The camera stays where it came down. Dragging the map, going elsewhere or Escape lets
+go; zooming doesn't. In the cockpit the flat map waits for the touchdown. Without an observatory it ends as the rocket
+leaves the map.
+
 ## Helium 3 and fusion power (Dec 13)
 
 The Moon base's helium 3 mine and the landers that fly its helium 3 home are in docs/moon-survival.md. On the Earth
@@ -296,6 +303,8 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   The store takes a flight once, by its id (the landers get one from their base and launch time), so a restart, or a
   crash between the saves, brings no second copy (spaceflights.test.ts).
 - `server/src/sim.ts` (tax bonus) and `server/src/disasters.ts` (warnings) ask `sim.space`, set by `index.ts`.
+- `shared/src/journey.ts` (`groundLegs`): when each flight shows on a flat map (its climb, its way down) and where.
+  `client/src/journey.ts` (`Journey`): the flight followed, over the flat map, space and the change of world.
 - `client/src/spacetex.ts` draws the globe's clouds only with a weather satellite at work (`setGlobeClouds`).
 - Dev hook: `{t:'devSpace', done: [...]}` marks missions flown (tests, test servers).
 

@@ -69,13 +69,13 @@ import { onReducedMotionChange, reducedMotion } from './motion.ts';
 import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts';
 import type { SpriteEngine } from './sprites.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
-import { LANDING_REACH_TILES, LandingLayer, drawLanding } from './landings.ts';
+import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
 import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, workKey } from './custom.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
-import { drawRocket, rocketRedrawIn } from './rockets.ts';
+import { CLIMB_TILES, drawRocket, drawRocketFar, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
@@ -116,6 +116,34 @@ const hash01 = (n: number): number => {
 };
 export const TILE_MODE_ZOOM = 0.5;
 export const MAX_ZOOM = 3;
+
+/** A craft the camera stays with (journey.ts). */
+export interface CameraTrack {
+  id: string;
+  look: 'rocket' | 'lander' | 'capsule';
+  /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
+  at(now: number): { x: number; y: number };
+  /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
+   *  there) the map shows it there, and on the way in between between the two */
+  under(): { x: number; y: number };
+  minZoom: number;
+  /** the player moved the map, or flew somewhere else */
+  letGo(): void;
+}
+/** A zoom of the map while it follows a craft; `hold`: the player's own zooming waits till it is done. */
+interface TrackGlide {
+  from: number;
+  to: number;
+  t0: number;
+  ms: number;
+  ease: (t: number) => number;
+  hold: boolean;
+  done?: () => void;
+}
+/** The camera gets to a craft it starts to follow in this long; and how often, as it follows one, it asks for the map
+ *  it comes over (ms). */
+const TRACK_MS = 700,
+  TRACK_SETTLE_MS = 200;
 /** Pixels per tile a chunk canvas is drawn at: the sprite size, or half of it when that is all the screen shows
  *  (zoomed out to the tile view's limit on a standard-density screen), which is a quarter of the pixels. */
 const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_PX / 2 + 1e-6 ? TILE_PX / 2 : TILE_PX);
@@ -574,7 +602,102 @@ export class Renderer extends Emitter<RendererEvents> {
     }, SETTLE_MS);
   }
 
+  // ---------- following a craft ----------
+  private track: CameraTrack | null = null;
+  private trackFrom: { dx: number; dy: number; t0: number } | null = null;
+  private trackGlide: TrackGlide | null = null;
+  private trackSettled = 0;
+  get tracking(): boolean {
+    return this.track !== null;
+  }
+  /** Keep the camera on a craft (gliding to it from where it is), zooming to `zoom`. */
+  trackCraft(t: CameraTrack, zoom: number, ms = TRACK_MS): void {
+    this.fly = this.zoomGlide = null;
+    this.track = t;
+    const p = this.trackedAt(Date.now())!,
+      now = performance.now();
+    this.trackFrom = { dx: this.cam.x - p.x, dy: this.cam.y - p.y, t0: now };
+    this.trackZoom(zoom, ms, (k) => 1 - (1 - k) ** 2);
+  }
+  /** Zoom on the craft followed. */
+  trackZoom(to: number, ms: number, ease: (t: number) => number, hold = false, done?: () => void): void {
+    this.trackGlide = { from: this.cam.zoom, to: clamp(to, this.minZoom(), MAX_ZOOM), t0: performance.now(), ms, ease, hold, done };
+    this.invalidate();
+  }
+  /** Follow no craft: the camera stays where it is. */
+  untrack(): void {
+    this.track = this.trackFrom = this.trackGlide = null;
+  }
+  private letGo(): void {
+    const t = this.track;
+    this.untrack();
+    t?.letGo();
+  }
+  /** Where the craft followed shows at the zoom now (tiles). */
+  private trackedAt(now: number): { x: number; y: number } | null {
+    const t = this.track;
+    if (!t) return null;
+    const p = t.at(now);
+    const k = t.minZoom < TILE_MODE_ZOOM ? clamp(Math.log(this.cam.zoom / t.minZoom) / Math.log(TILE_MODE_ZOOM / t.minZoom), 0, 1) : 1;
+    if (k >= 1) return p;
+    const u = t.under(),
+      e = k * k * (3 - 2 * k);
+    // (the short way round, over the date line)
+    const dx = ((((u.x - p.x) % WORLD_W) + WORLD_W * 1.5) % WORLD_W) - WORLD_W / 2;
+    return { x: p.x + dx * (1 - e), y: p.y + (u.y - p.y) * (1 - e) };
+  }
+  private stepTrack(now: number): void {
+    if (!this.track) return;
+    const z = this.trackGlide;
+    let done: (() => void) | undefined;
+    if (z) {
+      const t = clamp((now - z.t0) / z.ms, 0, 1);
+      // (the zoom first: where the craft shows goes by it)
+      this.cam = { ...this.cam, zoom: z.from * (z.to / z.from) ** z.ease(t) };
+      if (t >= 1) {
+        this.trackGlide = null;
+        done = z.done;
+      } else this.invalidate();
+    }
+    const p = this.trackedAt(this.wall)!;
+    const f = this.trackFrom;
+    const k = f ? 1 - clamp((now - f.t0) / TRACK_MS, 0, 1) : 0;
+    if (k <= 0) this.trackFrom = null;
+    const e = k * k * (3 - 2 * k);
+    const before = this.cam;
+    this.setCamera(p.x + (f ? f.dx * e : 0), p.y + (f ? f.dy * e : 0), this.cam.zoom);
+    if (z && before.x === this.cam.x && before.y === this.cam.y) this.emit('camera', this.cam);
+    // (it doesn't settle while it moves: the map it comes over is asked for as it goes)
+    if (this.isTileMode() && now - this.trackSettled > TRACK_SETTLE_MS) {
+      this.trackSettled = now;
+      this.emit('settle', this.cam);
+    }
+    this.invalidateMoving();
+    done?.();
+  }
+  /** The craft followed, on the zoomed-out map. */
+  private drawTracked(g: CanvasRenderingContext2D): void {
+    const t = this.track,
+      p = this.trackedAt(this.wall);
+    if (!t || !p) return;
+    const x = this.dx(p.x),
+      y = this.dy(p.y);
+    // (as big as zoomed in just before it changes over, twice that at the space view's scale, which is what it has)
+    const s = this.dpr * Math.max(0.5, Math.min(1, 1 - (0.5 * Math.log(this.cam.zoom / t.minZoom)) / Math.log(TILE_MODE_ZOOM / t.minZoom)));
+    if (t.look === 'rocket') {
+      const img = this.customs.ready(ROCKET_IMAGE);
+      if (img) drawRocketFar(g, img, x, y, s, this.wall);
+    } else if (t.look === 'lander') {
+      const img = this.customs.ready('moon_lander');
+      if (img) drawLanderFar(g, img, x, y, s);
+    } else {
+      const px = Math.max(1, Math.round(2 * this.dpr));
+      drawToSea(g, x, y, px, 0);
+    }
+  }
+
   panBy(dxCss: number, dyCss: number): void {
+    this.letGo();
     this.fly = null;
     const tp = this.tilePx();
     this.setCamera(this.cam.x - dxCss / tp, this.cam.y - dyCss / tp, this.cam.zoom);
@@ -604,6 +727,13 @@ export class Renderer extends Emitter<RendererEvents> {
     this.zoomAt(cssX, cssY, zoom);
   }
   private zoomAt(cssX: number, cssY: number, zoom: number, glide?: { to: number }): void {
+    if (this.track) {
+      // (round the craft, and no further out than the flat map goes while it shows it)
+      if (this.trackGlide?.hold) return;
+      this.trackGlide = null;
+      this.setCamera(this.cam.x, this.cam.y, Math.max(this.track.minZoom, zoom));
+      return;
+    }
     this.fly = null;
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
     const before = this.screenToTile(cssX, cssY);
@@ -655,6 +785,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   flyTo(x: number, y: number, zoom: number, ms = 700): void {
+    this.letGo();
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
     this.fly = { from: { ...this.cam }, to: { x, y, zoom }, t0: performance.now(), ms };
     this.invalidate();
@@ -671,6 +802,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   /** Fit the whole world in the window. */
   showWorld(): void {
+    this.letGo();
     this.fly = null;
     this.setCamera(WORLD_W / 2, WORLD_H / 2, this.fitZoom());
   }
@@ -789,6 +921,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.disposed = true;
     if (this.descentTimer) clearTimeout(this.descentTimer);
     this.fly = null;
+    this.untrack();
   }
 
   // ---------- frame scheduling ----------
@@ -958,6 +1091,8 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   // ---------- rendering ----------
+  /** this frame's time (Date.now()): the craft, and the camera that stays with one, at the same moment */
+  private wall = Date.now();
   render(now = performance.now()): void {
     if (this.disposed) return;
     const t0 = perfNow();
@@ -968,8 +1103,10 @@ export class Renderer extends Emitter<RendererEvents> {
       clearTimeout(this.movingTimer);
       this.movingTimer = null;
     }
+    this.wall = Date.now();
     this.stepFly(now);
     this.stepZoomGlide(now);
+    this.stepTrack(now);
     const g = this.ctx;
     const shake = this.quakeShake();
     g.setTransform(1, 0, 0, 1, shake.x, shake.y);
@@ -987,6 +1124,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.renderTiles(g, now);
     } else this.renderOverview(g);
     this.renderFlights(g);
+    if (this.track && !this.isTileMode()) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
       this.renderPresence(g, now);
@@ -1069,7 +1207,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const flights = this.flightLayer.interCity ? this.flightLayer.flights() : [];
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
-    const capsules = this.splashLayer.now();
+    const capsules = this.splashLayer.now(this.wall);
     if (!flights.length && !ships.length && !sleigh && !capsules.length) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
@@ -1098,9 +1236,10 @@ export class Renderer extends Emitter<RendererEvents> {
       visible++;
       if (tile) {
         const art = (this.tilePx() * d) / TILE_PX;
-        if (c.down < 1) drawCapsuleDown(g, at.x, at.y, art, c.down, performance.now());
+        if (c.down < 1) drawCapsuleDown(g, at.x, at.y, art, c.down, performance.now(), c.id !== undefined && c.id === this.track?.id);
         else drawSplashdown(g, at.x, at.y, art, c.age, (sx, sy, vx, vy) => this.sprites?.drawShipAt(g, sx, sy, vx, vy, this.tilePx() * d * 3));
       } else {
+        if (c.id !== undefined && c.id === this.track?.id) continue; // (drawTracked)
         const px = Math.max(1, Math.round(2 * d));
         if (c.down < 1) {
           const up = Math.round(CAPSULE_FAR_PX * (1 - c.down)) * px;
@@ -1322,7 +1461,7 @@ export class Renderer extends Emitter<RendererEvents> {
     // (on the Moon: the ice the rovers found, under the modules)
     const rovers = ON_MOON ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
-    const landings = ON_MOON ? this.landingLayer.now() : [];
+    const landings = ON_MOON ? this.landingLayer.now(this.wall) : [];
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1359,7 +1498,7 @@ export class Renderer extends Emitter<RendererEvents> {
         if (img && b.kind === 'spaceport') {
           // its rocket, standing on the pad (the launch is drawn after the night shade: it shines)
           const rocket = this.customs.ready(ROCKET_IMAGE);
-          if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, Date.now(), false);
+          if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, this.wall, false);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
         // (a pad's lander coming down now is drawn over it, not its ghost)
@@ -1467,14 +1606,14 @@ export class Renderer extends Emitter<RendererEvents> {
       const v = this.viewRect(),
         rocket = this.customs.ready(ROCKET_IMAGE),
         img = this.customs.ready('spaceport');
-      // (a rocket climbs far above its pad: look for pads up to a screen below the view)
+      // (a rocket climbs far up and away from its pad: look for pads that far below the view and to its left)
       if (rocket && img)
-        for (const b of this.customs.within(Math.floor(v.x0) - 8, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1 + (v.y1 - v.y0)))) {
+        for (const b of this.customs.within(Math.floor(v.x0) - 8 - CLIMB_TILES, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1) + CLIMB_TILES)) {
           if (b.kind !== 'spaceport') continue;
           const x0 = this.dx(b.x),
             x1 = this.dx(b.x + b.w);
           const night = this.nightAtChunk(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) >= LIGHTS_ON;
-          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, Date.now(), true, night);
+          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
       // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
@@ -2151,7 +2290,7 @@ export class Renderer extends Emitter<RendererEvents> {
     let seen = false;
     for (const l of landings) {
       if (!near(l, LANDING_REACH_TILES)) continue;
-      drawLanding(g, img, l, this.dx(l.x), this.dy(l.y), s, performance.now(), lit);
+      drawLanding(g, img, l, this.dx(l.x), this.dy(l.y), s, performance.now(), lit, l.id === this.track?.id);
       seen = true;
     }
     if (seen) this.invalidateMoving();

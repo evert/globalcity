@@ -142,6 +142,11 @@ export class MapTileLayer {
     return this.manifest !== null;
   }
 
+  /** Nothing of it on its way. */
+  get idle(): boolean {
+    return this.manifest !== null && !this.inflight.size && !this.queue.length;
+  }
+
   /** Fetch the manifest if the last one is older than MANIFEST_MS (call while the map is on screen). */
   maybeRefresh(now = Date.now()): void {
     if (this.manifestInflight || now - this.fetchedAt < MANIFEST_MS) return;
@@ -233,7 +238,7 @@ export class MapTileLayer {
 
   /**
    * Draw `kind` for the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels) at `level`. Missing regions are
-   * filled from the nearest coarser level that is loaded. Returns how many regions are still loading.
+   * filled from the nearest coarser level that is loaded, and the next finer one. Returns how many regions are still loading.
    */
   draw(g: CanvasRenderingContext2D, kind: MapKind, level: number, view: MapView, rx0: number, ry0: number, rx1: number, ry1: number): number {
     if (!this.manifest) return 0;
@@ -289,6 +294,19 @@ export class MapTileLayer {
             sh = Math.max(1, (h << level) >> L);
           g.drawImage(kind === 'day' ? this.withSnow(e, L, ax, ay) : e.img, sx, sy, sw, sh, dx0, dy0, dw, dh);
           break;
+        }
+        // and over that the finer level's, where it is loaded (zooming out)
+        for (let i = 0; level > 0 && i < 4; i++) {
+          const L = level - 1,
+            fx = rx * 2 + (i & 1),
+            fy = ry * 2 + (i >> 1);
+          const e = this.bitmaps.get(`${kind}/${L}/${fx}/${fy}`);
+          if (!e) continue;
+          const x0 = view.x(fx * (MAP_REGION << L)),
+            y0 = view.y(fy * (MAP_REGION << L));
+          const x1 = view.x(fx * (MAP_REGION << L) + (e.img.width << L)),
+            y1 = view.y(fy * (MAP_REGION << L) + (e.img.height << L));
+          g.drawImage(kind === 'day' ? this.withSnow(e, L, fx, fy) : e.img, x0, y0, x1 - x0, y1 - y0);
         }
       }
     return missing;

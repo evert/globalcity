@@ -31,6 +31,8 @@ import { GlobeView } from './globe.ts';
 import { setSeenSender } from './bodiesseen.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
+import { Journey } from './journey.ts';
+import { addShortcuts } from './keys.ts';
 
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
@@ -191,14 +193,9 @@ async function boot(): Promise<void> {
       spaceLocked,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       discovered: (name) => cur?.ui.toast(`🔭 You discovered ${name}!`, 'success'),
-      flights: () => {
-        const list = cur?.state.flights ?? [];
-        return {
-          list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list,
-          offset: cur?.state.serverOffset ?? 0,
-          splashdowns: cur?.state.splashdowns ?? [],
-        };
-      },
+      flights: () => flightsNow(),
+      followed: (key) => journey.followed(key),
+      landed: (key) => journey.landed(key),
       arrived: (id) => {
         if (!isWorldId(id)) return; // (Jupiter, the sun...: only to look at)
         if (id === PAGE_WORLD) {
@@ -214,6 +211,25 @@ async function boot(): Promise<void> {
     },
     weather,
   );
+
+  /** every flight, the server's clock less ours, and the capsules at sea */
+  const flightsNow = (): { list: readonly FlightInfo[]; offset: number; splashdowns: AppState['splashdowns'] } => {
+    const list = cur?.state.flights ?? [];
+    return {
+      list: DEMO_LANDERS.length ? [...list, ...DEMO_LANDERS] : list,
+      offset: cur?.state.serverOffset ?? 0,
+      splashdowns: cur?.state.splashdowns ?? [],
+    };
+  };
+  // a flight followed, over every view and world it goes through
+  const journey = new Journey(globe, {
+    session: () => cur,
+    flights: flightsNow,
+    spaceLocked,
+    openWorld: (w, gate) => openWorld(w, { push: true, gate }),
+    cancelOpen: () => cancelPending(),
+  });
+  addShortcuts({ key: 'escape', run: () => journey.escape() });
 
   // ---- the address: where the view is, kept up to date as it settles ----
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -248,6 +264,7 @@ async function boot(): Promise<void> {
   /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. */
   const goTo = (w: WorldId, push: boolean, home = false, at?: WorldSpot): void => {
     const s = cur;
+    journey.letGo();
     if (!push) noPushFor = w;
     if ((home || at) && w !== PAGE_WORLD) {
       // the world switch: straight there, to my own place on it (startWorld: arriveHome), or to the place asked for
@@ -297,7 +314,9 @@ async function boot(): Promise<void> {
   window.addEventListener('hashchange', () => {
     const s = cur;
     const v = readHash();
-    if (s && v) showHashView(s, v);
+    if (!s || !v) return;
+    journey.letGo();
+    showHashView(s, v);
   });
   /** Show a view from the address. */
   const showHashView = (s: WorldSession, v: HashView): void => {
@@ -318,7 +337,7 @@ async function boot(): Promise<void> {
   };
 
   /** Connect to world `w` and, once it has welcomed us, move the page there (first: the page's first world). */
-  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean; home?: boolean; at?: WorldSpot } = {}): Promise<void> => {
+  const openWorld = async (w: WorldId, opts: { first?: boolean; push?: boolean; home?: boolean; at?: WorldSpot; gate?: Promise<void> } = {}): Promise<void> => {
     cancelPending();
     const my = ++gen;
     // Connect first, while the assets load: the world's size comes with the welcome, and nothing that depends on it
@@ -345,6 +364,11 @@ async function boot(): Promise<void> {
       pendingNet = net;
     }
     const [[sheet, spriteAssets], sized] = await Promise.all([assets, size]);
+    // (connected ahead of time, following a flight there: till it is time, and its flights are heard of)
+    if (opts.gate) {
+      await opts.gate;
+      for (let i = 0; i < 40 && my === gen && !early.some((e) => 'msg' in e && e.msg.t === 'moonBases'); i++) await new Promise((r) => setTimeout(r, 50));
+    }
     if (my !== gen) {
       net.close(); // (superseded: another world was asked for meanwhile, or back to this one)
       return;
@@ -369,6 +393,7 @@ async function boot(): Promise<void> {
     globe.pageChanged();
     for (const off of offEarly) off();
     cur = startWorld(w, net, sheet, spriteAssets, early, !!opts.first);
+    cur.ui.setGlobeFocus(globe.focusBody());
     if (opts.at) arriveAt(cur, opts.at);
     else if (opts.home) arriveHome(cur);
   };
@@ -470,6 +495,7 @@ async function boot(): Promise<void> {
     } else renderer.showWorld();
     if (globe.supported) {
       ui.onGlobeToggle = () => {
+        journey.letGo();
         if (globe.isShown && flatLocked()) {
           lockHint();
           return true;
@@ -488,14 +514,7 @@ async function boot(): Promise<void> {
       // the Missions dialog's Active tab: a flight followed in space, the globe opened for it (with an observatory)
       ui.flightFollower = {
         locked: () => spaceLocked(false),
-        follow: (id) => {
-          if (spaceLocked(true)) return;
-          if (!globe.isShown) {
-            globe.show(renderer.cam.x, renderer.cam.y);
-            globeShown(true);
-          }
-          globe.follow(id);
-        },
+        follow: (id) => journey.follow(id),
       };
       renderer.onUserZoom = (zoom, glide) => {
         if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
@@ -508,7 +527,8 @@ async function boot(): Promise<void> {
       ui.setGlobeShown(globe.isShown);
       // anything that flies the flat map into a city (Go to my city, a link) closes the globe
       renderer.on('camera', () => {
-        if (globe.isShown && renderer.isTileMode() && !flatLocked()) {
+        if (globe.isShown && renderer.isTileMode() && !flatLocked() && !journey.quiet) {
+          journey.letGo();
           globe.hide();
           globeShown(false);
         }
@@ -517,6 +537,7 @@ async function boot(): Promise<void> {
     // scenic mode (a hidden shortcut, Shift+Alt+S): no UI, the camera drifting over the cities; on the flat map only
     const scenic = new Scenic(renderer, state, () => {
       if (flatLocked()) return false;
+      journey.letGo();
       if (globe.isShown) {
         globe.hide();
         globeShown(false);
@@ -577,6 +598,7 @@ async function boot(): Promise<void> {
       onVehicleClick: (v, x, y) => ui.showVehicle(v, x, y),
       onClearOverlay: () => ui.clearOverlay(),
       onInteract: () => ui.hideQuery(),
+      onCraft: (x, y, follow) => journey.pick(x, y, follow),
       onTouchTarget: (t) => ui.setTouchTarget(t),
       onTouchPlan: (p) => ui.setTouchPlan(p),
     });

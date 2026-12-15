@@ -49,8 +49,10 @@ export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | '
 }
 
 /** A capsule to draw on the flat map: its spot (tile), how long since its splashdown (ms; below 0: still to come), and
- *  its share of the way down under its parachutes (0 as they open, 1 at sea). */
+ *  its share of the way down under its parachutes (0 as they open, 1 at sea); `id`: its flight's, till the server has
+ *  it down. */
 export interface CapsuleNow {
+  id?: string;
   x: number;
   y: number;
   age: number;
@@ -64,7 +66,7 @@ export function capsulesNow(flights: readonly FlightInfo[], splashes: readonly S
     const d = capsuleDown(f);
     if (!d || now < d.opens || now >= d.at + FLOAT_MS) continue;
     if (splashes.some((s) => s.at === d.at && s.x === d.x && s.y === d.y)) continue;
-    out.push({ x: d.x, y: d.y, age: now - d.at, down: Math.min(1, (now - d.opens) / Math.max(1, d.at - d.opens)) });
+    out.push({ id: f.id, x: d.x, y: d.y, age: now - d.at, down: Math.min(1, (now - d.opens) / Math.max(1, d.at - d.opens)) });
   }
   return out;
 }

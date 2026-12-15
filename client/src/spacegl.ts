@@ -322,6 +322,11 @@ export class SpaceGL {
     if (t) this.gl.deleteTexture(t);
   }
 
+  /** Made ready to draw (the first frame would wait for it). */
+  warm(): void {
+    if (!this.prog) this.init();
+  }
+
   /** Clear, then draw the bodies in the order given (back to front). `f`: the focal length in CSS px. */
   draw(list: readonly DrawBody[], W: number, H: number, dpr: number, f: number): boolean {
     const gl = this.gl;
