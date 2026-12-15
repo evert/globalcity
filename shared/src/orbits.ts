@@ -10,7 +10,7 @@
 // are the server's (ms epoch), each step of the flight already at the server's pace; the orbits themselves go round
 // at their real periods.
 import { EARTH_KM } from './lunar.ts';
-import { MISSIONS, type FlightInfo, type FlightKind } from './missions.ts';
+import { MISSIONS, type FlightInfo, type MissionKind } from './missions.ts';
 
 export type Vec3 = readonly number[];
 
@@ -20,7 +20,7 @@ export const EARTH_MU = 398_600;
  *  as the space station's, the communications satellite on the equator (it climbs in a tilted orbit, as steep as its
  *  spaceport is far from the equator, and levels out on the way up). A spaceport further from the equator than this
  *  launches as steep as it must. */
-export const ORBIT_INC: Partial<Record<FlightKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0, mars: 28.5 };
+export const ORBIT_INC: Partial<Record<MissionKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0, mars: 28.5 };
 /** How far round the Earth the climb goes, its pull and the speed it gains bending it over (radians, ~2,200 km). */
 export const CLIMB_RAD = 0.35;
 /** The communications satellite and the Mars probe climb to a parking orbit this high (km) before the transfer. */

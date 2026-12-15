@@ -35,8 +35,8 @@ import {
 const H = 3_600_000;
 // a flight at the real pace (its plan: flightplan.ts), and where it is at flight hour h
 const LAUNCH = Date.UTC(2026, 6, 20);
-const out = lunarPlan({ launchAt: LAUNCH, landAt: LAUNCH + FLIGHT_MS, home: false }, { pole: [0, 1, 0], pad: [1, 0, 0], clock: (t) => t });
-const home = lunarPlan({ launchAt: LAUNCH, landAt: LAUNCH + HOME_MS, home: true }, { pole: [0, 1, 0], splash: [0, 0, 1], clock: (t) => t });
+const out = lunarPlan({ launchAt: LAUNCH, arriveAt: LAUNCH + FLIGHT_MS, home: false }, { pole: [0, 1, 0], pad: [1, 0, 0], clock: (t) => t });
+const home = lunarPlan({ launchAt: LAUNCH, arriveAt: LAUNCH + HOME_MS, home: true }, { pole: [0, 1, 0], splash: [0, 0, 1], clock: (t) => t });
 const moonAt = (plan: typeof out, h: number): number[] => moonFromEarthKm(lunarTime(plan, h));
 const at = (plan: typeof out, h: number): number[] => lunarAt(plan, h, moonAt(plan, h));
 const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -130,7 +130,7 @@ describe('the flight', () => {
   });
 
   it('a sped-up flight is the same flight, faster', () => {
-    const m = { launchAt: 1000, landAt: 1000 + FLIGHT_MS / 1000 };
+    const m = { launchAt: 1000, arriveAt: 1000 + FLIGHT_MS / 1000 };
     expect(missionFlight(m, 1000 + FLIGHT_MS / 2000)).toEqual(flightAt(FLIGHT_MS / 2));
   });
 

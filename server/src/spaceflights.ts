@@ -1,0 +1,243 @@
+// Every flight in space (docs/rockets.md): the Moon base landers out to their bases and home again, the probe, the
+// weather and communications satellites (at work too, as long as they last), crewed orbit and the Mars probe. One
+// store, kept with the Earth's save (flights.json), with the times each flight's steps come at: the failed climb, the
+// arrival in orbit round where it's going (a lander: lunar orbit), the arrival there, the end of its stay and the end
+// of its flight. What a step does is its mission's (FlightSteps): moonbases.ts for the landers (a touchdown, a
+// splashdown with crew and helium 3, a crash), launches.ts for the rest (orbit, science, milestones, splashdown).
+// Everyone sees every flight in one shape (FlightInfo, ServerMsg 'moonBases').
+//
+// Saves from before the store (Dec 14) had the landers in moonbases.json (each base's missions and homeward) and the
+// other flights in launches.json: those modules hand them over as they load (adopt), and save without them.
+import fs from 'node:fs';
+import { FAIL_AFTER_MS, FLIGHT_MS, MISSIONS, arrivesAt, type FlightInfo, type Manifest, type MissionKind } from '@globalcity/shared';
+import { atomicWrite } from './persist.ts';
+import { config } from './config.ts';
+import { log, warn } from './util.ts';
+
+/** A flight as kept. Times as FlightInfo's (ms epoch, at the server's pace when it flew). */
+export interface FlightRec {
+  id: string;
+  kind: MissionKind;
+  /** its city's mayor; null: a lander flying home from a base whose city is gone */
+  ownerId: string | null;
+  launchAt: number;
+  arriveAt: number;
+  leaveAt: number | null;
+  endAt: number | null;
+  /** it fails on its climb (rolled at launch, kept from everyone till it happens) */
+  fails?: boolean;
+  /** its city's spaceport (tile), where crew splash down (splash.ts) */
+  pad?: { x: number; y: number };
+  splash?: { x: number; y: number };
+  /** a communications satellite's place in the geostationary ring (longitude, degrees: geoSlot) */
+  slot?: number;
+  /** crew aboard (absent: none, or as many as its mission flies: MISSIONS crew) */
+  crew?: number;
+  // ---- a Moon base lander's (moonbases.ts) ----
+  /** its base's id */
+  base?: string;
+  /** flying home from its base, to splash down at arriveAt */
+  home?: boolean;
+  /** its base's launch number, 1 for the first (flying home: the launch it came on; 0 unknown) */
+  n?: number;
+  /** what it carries out */
+  manifest?: Manifest;
+  /** helium 3 aboard flying home, kg */
+  he3?: number;
+  /** the pad it will land on (its key); absent for the first lander, which lands bare */
+  landPad?: string;
+  /** no free pad when it flew: it lands on the bare ground beside the base, and may crash */
+  bare?: boolean;
+  // ---- what has happened to it so far, so each step's effects come once ----
+  /** in orbit round where it's going (a lander: lunar orbit) */
+  near?: boolean;
+  arrived?: boolean;
+  left?: boolean;
+}
+
+/** What a mission does at each step of its flights. A step that ends a flight drops it (SpaceFlights.drop) before
+ *  its effects, so that they see the flight gone. */
+export interface FlightSteps {
+  /** its climb failed: it's gone (dropped before this) */
+  failed?(f: FlightRec, now: number): void;
+  /** in orbit round where it's going, on its way to arriving there (a lander: lunar orbit) */
+  near?(f: FlightRec, now: number): void;
+  /** it got there. False: not yet (a base's first lander waits in lunar orbit for its mayor to pick a plot), asked
+   *  again each tick. A flight that ends there (a lander down) is dropped by the step itself. */
+  arrived?(f: FlightRec, now: number): boolean | void;
+  /** its stay is over (a probe re-enters; crew fire their engine for home) */
+  left?(f: FlightRec, now: number): void;
+  /** its flight is over (splashdown): it's gone (dropped before this) */
+  ended?(f: FlightRec, now: number): void;
+  /** its city as everyone sees it now (and a lander's base's plot) */
+  describe(f: FlightRec): { cityName: string; mayor: string; color: string; cx?: number | null; cy?: number | null };
+}
+
+export class SpaceFlights {
+  private flights: FlightRec[] = [];
+  private readonly steps = new Map<MissionKind, FlightSteps>();
+  /** the list changed by a step (everyone hears: ServerMsg 'moonBases') */
+  changed: () => void = () => {};
+
+  /** file: where they are saved. */
+  constructor(private readonly file: string) {
+    try {
+      if (fs.existsSync(file)) {
+        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { flights?: FlightRec[] };
+        this.flights = f.flights ?? [];
+      }
+    } catch (e) {
+      warn(`Could not load ${file}: ${(e as Error).message}`);
+    }
+    this.retime();
+  }
+
+  /** Mission `kinds` take their flights' steps from `s`. */
+  on(kinds: readonly MissionKind[], s: FlightSteps): void {
+    for (const k of kinds) this.steps.set(k, s);
+  }
+
+  save(): void {
+    atomicWrite(this.file, JSON.stringify({ flights: this.flights }));
+  }
+
+  /** Every flight, in the order they flew. */
+  all(): readonly FlightRec[] {
+    return this.flights;
+  }
+  has(f: FlightRec): boolean {
+    return this.flights.includes(f);
+  }
+
+  /** A flight lifts off. */
+  add(f: FlightRec): void {
+    this.flights.push(f);
+    this.save();
+  }
+  /** Flight `f` is over (or lost). */
+  drop(f: FlightRec): void {
+    const n = this.flights.length;
+    this.flights = this.flights.filter((x) => x !== f);
+    if (this.flights.length !== n) this.save();
+  }
+  /** The flights `which` picks are over (a city gone). Returns how many. */
+  dropWhere(which: (f: FlightRec) => boolean): number {
+    const n = this.flights.length;
+    this.flights = this.flights.filter((x) => !which(x));
+    if (this.flights.length !== n) this.save();
+    return n - this.flights.length;
+  }
+
+  /** Flights from an older save's file (moonbases.json, launches.json): taken in unless the store has them already
+   *  (by id: the older file is saved without them after, and a crash between the two saves is no harm). Returns how
+   *  many were new. */
+  adopt(list: readonly FlightRec[]): number {
+    const have = new Set(this.flights.map((f) => f.id));
+    const add = list.filter((f) => !have.has(f.id));
+    if (!add.length) return 0;
+    this.flights.push(...add);
+    this.flights.sort((a, b) => a.launchAt - b.launchAt);
+    log(`flights: ${add.length} taken over from an older save`);
+    this.retime();
+    this.save();
+    return add.length;
+  }
+
+  /** Landers on their way out keep their launch time and take today's flight time (FLIGHT_MS: MISSION_SPEED may have
+   *  changed since they flew). */
+  private retime(): void {
+    const flight = Math.round(FLIGHT_MS / Math.max(1e-6, config.missionSpeed));
+    let any = false;
+    for (const f of this.flights)
+      if (f.kind === 'lander' && !f.home && f.arriveAt - f.launchAt !== flight) {
+        log(`flights: lander launched ${new Date(f.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
+        f.arriveAt = f.launchAt + flight;
+        any = true;
+      }
+    if (any) this.save();
+  }
+
+  /** Each flight's steps as their times come (a mission with no steps here, none). True when any came. */
+  tick(now: number): boolean {
+    let changed = false;
+    for (const f of [...this.flights]) {
+      const s = this.steps.get(f.kind);
+      if (!s || !this.has(f)) continue;
+      if (f.fails) {
+        if (now < f.launchAt + FAIL_AFTER_MS / Math.max(1e-6, config.missionSpeed)) continue;
+        this.drop(f);
+        s.failed?.(f, now);
+        changed = true;
+        continue;
+      }
+      if (!f.near && !f.arrived && f.kind === 'lander' && !f.home && now >= arrivesAt(f)) {
+        f.near = true;
+        changed = true;
+        s.near?.(f, now);
+      }
+      if (!f.arrived && now >= f.arriveAt) {
+        if (s.arrived?.(f, now) === false) continue;
+        changed = true;
+        if (!this.has(f)) continue;
+        f.arrived = true;
+      }
+      if (f.arrived && !f.left && f.leaveAt !== null && now >= f.leaveAt) {
+        f.left = true;
+        changed = true;
+        s.left?.(f, now);
+        if (!this.has(f)) continue;
+      }
+      if (f.left && f.endAt !== null && now >= f.endAt) {
+        this.drop(f);
+        s.ended?.(f, now);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.save();
+      this.changed();
+    }
+    return changed;
+  }
+
+  /** Flight `f` as everyone sees it. */
+  info(f: FlightRec): FlightInfo {
+    const d = this.steps.get(f.kind)?.describe(f) ?? { cityName: '', mayor: '', color: '#ffffff' };
+    return {
+      id: f.id,
+      kind: f.kind,
+      ownerId: f.ownerId,
+      cityName: d.cityName,
+      mayor: d.mayor,
+      color: d.color,
+      launchAt: f.launchAt,
+      arriveAt: f.arriveAt,
+      leaveAt: f.leaveAt,
+      endAt: f.endAt,
+      crew: f.crew ?? (f.kind === 'lander' ? 0 : MISSIONS[f.kind].crew),
+      ...(f.pad ? { pad: f.pad } : {}),
+      ...(f.splash ? { splash: f.splash } : {}),
+      ...(f.slot !== undefined ? { slot: f.slot } : {}),
+      ...(f.kind === 'lander'
+        ? {
+            home: !!f.home,
+            n: f.n ?? (f.home ? 0 : 1),
+            bare: !!f.bare,
+            cx: d.cx ?? null,
+            cy: d.cy ?? null,
+            ...(f.he3 ? { he3: f.he3 } : {}),
+          }
+        : {}),
+    };
+  }
+  /** Every flight under way, and every satellite at work. */
+  list(): FlightInfo[] {
+    return this.flights.map((f) => this.info(f));
+  }
+
+  /** devReset: none. */
+  reset(): void {
+    this.flights = [];
+    fs.rmSync(this.file, { force: true });
+  }
+}

@@ -14,20 +14,8 @@
 //
 // Times are the server's (ms epoch), each flight at the server's pace; the worlds go round at their real pace, on the
 // sky's clock (`clock`: the page's sunAt, the identity on the server and in tests).
-import {
-  ENTRY_H,
-  FLIGHT_BURN_H,
-  FLIGHT_H,
-  EARTH_KM,
-  HOME_H,
-  LUNAR_ORBIT_KM,
-  MOON_R_KM,
-  PARKING_ORBIT_KM,
-  coastHour,
-  kmFromPad,
-  kmRoundMoon,
-  type MissionInfo,
-} from './lunar.ts';
+import { ENTRY_H, FLIGHT_BURN_H, FLIGHT_H, EARTH_KM, HOME_H, LUNAR_ORBIT_KM, MOON_R_KM, PARKING_ORBIT_KM, coastHour, kmFromPad, kmRoundMoon } from './lunar.ts';
+import type { FlightInfo } from './missions.ts';
 import { entryAt } from './orbits.ts';
 import { moonFromEarthKm } from './sky.ts';
 
@@ -266,9 +254,9 @@ const COAST_END_HOME = FLIGHT_H.land - FLIGHT_H.tli;
  * the Moon as it leaves and the splashdown spot as it will be at splashdown, round the far side of the Earth to it
  * (the way round that keeps the coast near half an ellipse), and down through the air on the same way round.
  */
-export function lunarPlan(m: Pick<MissionInfo, 'launchAt' | 'landAt' | 'home'>, from: LunarPlanFrom): LunarPlan {
-  const home = m.home;
-  const msPerH = (m.landAt - m.launchAt) / (home ? HOME_H : FLIGHT_H.land);
+export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>, from: LunarPlanFrom): LunarPlan {
+  const home = !!m.home;
+  const msPerH = (m.arriveAt - m.launchAt) / (home ? HOME_H : FLIGHT_H.land);
   // (server ms at flight hour `hx` of the flight out: flying home, its timeline backwards)
   const timeAt = (hx: number): number => m.launchAt + (home ? FLIGHT_H.land - hx : hx) * msPerH;
   const moon = (t: number): number[] => moonFromEarthKm(from.clock(t));

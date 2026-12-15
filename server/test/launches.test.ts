@@ -20,7 +20,7 @@ import {
   flightStage,
   techById,
   GEO_SLOT_SEP,
-  type FlightKind,
+  type LaunchKind,
 } from '@globalcity/shared';
 import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
@@ -45,6 +45,12 @@ function setup(file?: string) {
   const players = { players: new Map([[p.id, p]]), dirty: false, science: TECHS.at(-1)!.cost } as unknown as Players;
   const dice = { v: 0.999 };
   const l = new Launches(file, players, () => dice.v);
+  // (as the server ticks: the flights' steps, then the hazards)
+  const hazards = l.tick.bind(l);
+  l.tick = (now) => {
+    l.store.tick(now!);
+    hazards(now);
+  };
   const toasts: string[] = [];
   const science: { id: string; n: number }[] = [];
   const found: string[] = [];
@@ -62,7 +68,7 @@ function setup(file?: string) {
 }
 const pace = (ms: number): number => Math.round(ms / config.missionSpeed);
 /** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
-function fly(l: Launches, p: PlayerRecord, k: FlightKind, at: number): number {
+function fly(l: Launches, p: PlayerRecord, k: LaunchKind, at: number): number {
   expect(l.launch(p, k, at)).toBeNull();
   const f = l.list().find((x) => x.kind === k)!;
   for (const t of [f.arriveAt, f.leaveAt, f.endAt]) if (t !== null) l.tick(t);

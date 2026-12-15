@@ -36,6 +36,7 @@ import { OLD_EARTH_SAVE } from './persist.ts';
 import { Game, hasWorld, readWorldInfo } from './game.ts';
 import { MoonBases } from './moonbases.ts';
 import { Launches } from './launches.ts';
+import { SpaceFlights } from './spaceflights.ts';
 import type { Net } from './net.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
@@ -120,9 +121,12 @@ for (const g of games.slice(1)) {
 let moonBases: MoonBases | null = null;
 /** The other missions (launches.ts): probe, satellites, the Mars probe, crewed orbit. */
 let launches: Launches | null = null;
+/** Every flight, the landers' and the other missions' (spaceflights.ts). */
+let flights: SpaceFlights | null = null;
 function startMoonBases(): void {
   const moon = games.find((g) => g.id === 'moon');
-  moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null);
+  flights = new SpaceFlights(path.join(saveDir, 'flights.json'));
+  moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon ?? null, Math.random, flights);
   moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
   const nets = (): Net[] => games.filter((g) => g.id === 'earth' || g.id === 'moon').map((g) => g.net);
   moonBases.hooks = {
@@ -134,7 +138,8 @@ function startMoonBases(): void {
       if (p) earth.sim.creditScience(p, amount);
     },
   };
-  launches = new Launches(path.join(saveDir, 'launches.json'), earth.players);
+  flights.changed = moonBases.hooks.changed;
+  launches = new Launches(path.join(saveDir, 'launches.json'), earth.players, Math.random, flights);
   launches.hooks = { ...moonBases.hooks, discover: (id, world) => earth.net.discoverByMission(id, world) };
   launches.site = moonBases;
   launches.placeOldInRing(); // (satellites from before their places were picked)
@@ -160,6 +165,7 @@ function devReset(): string | null {
   for (const g of games) log(`devReset: ${g.id}: ${g.reset()} chunk(s) restored`);
   moonBases?.reset();
   launches?.reset();
+  flights?.reset();
   startMoonBases(); // (the Earth's new players)
   resetConfig();
   weather.override = null;
@@ -184,6 +190,8 @@ const tickTimer = setInterval(() => {
   const t = performance.now();
   // each world's tick on its own: a failing one is logged, the others go on, and the next tick tries again
   for (const g of games) g.tick();
+  // (the flights' steps first, a lander's touchdown before its base's life goes on; the time the Moon's: devMoon)
+  if (moonBases && flights) flights.tick(moonBases.now());
   moonBases?.tick();
   launches?.tick();
   const dt = performance.now() - t;

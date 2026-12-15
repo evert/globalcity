@@ -9,7 +9,7 @@
 // 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster. Where it goes, the path
 // drawn in the space view, is flightplan.ts's.
-import type { MissionKind } from './missions.ts';
+import type { FlightInfo } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 
@@ -514,16 +514,16 @@ function heldInOrbit(h: number): number {
   if (h < FLIGHT_H.descent) return h;
   return h - (Math.floor((h - FLIGHT_H.descent) / LUNAR_ORBIT_H) + 1) * LUNAR_ORBIT_H;
 }
-type Flight = Pick<MissionInfo, 'launchAt' | 'landAt'> & { cx?: number | null; home?: boolean };
+type Flight = Pick<FlightInfo, 'launchAt' | 'arriveAt'> & { cx?: number | null; home?: boolean };
 /** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit; one flying home:
  *  hours since its liftoff from the Moon). */
 export const missionHours = (m: Flight, now: number): number => {
-  const h = (((now - m.launchAt) / Math.max(1, m.landAt - m.launchAt)) * (m.home ? HOME_MS : FLIGHT_MS)) / H;
+  const h = (((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * (m.home ? HOME_MS : FLIGHT_MS)) / H;
   return m.cx === null && !m.home ? heldInOrbit(h) : h;
 };
 /** When (ms epoch, this mission's own clock) it reaches flight hour `h`. */
-export const missionTimeAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'> & { home?: boolean }, h: number): number =>
-  m.launchAt + ((h * H) / (m.home ? HOME_MS : FLIGHT_MS)) * (m.landAt - m.launchAt);
+export const missionTimeAt = (m: Pick<FlightInfo, 'launchAt' | 'arriveAt'> & { home?: boolean }, h: number): number =>
+  m.launchAt + ((h * H) / (m.home ? HOME_MS : FLIGHT_MS)) * (m.arriveAt - m.launchAt);
 
 // ---- the flight home ----
 // A lander leaving its base flies the flight out's timeline backwards, as a trajectory can be flown: off the Moon (the
@@ -553,39 +553,10 @@ export function flightHomeAt(ms: number): FlightState {
   return { ...out, phase };
 }
 /** When a mission reaches the Moon (lunar orbit insertion): from then on its mayor can pick the plot it lands on. */
-export const arrivesAt = (m: Pick<MissionInfo, 'launchAt' | 'landAt'>): number => missionTimeAt(m, FLIGHT_H.loi);
+export const arrivesAt = (m: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number => missionTimeAt(m, FLIGHT_H.loi);
 /** Is this lander waiting in lunar orbit for its mayor to pick a plot? */
 export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null && now >= arrivesAt(m);
 
-/** A launch as everyone sees it (the server's list of missions, ServerMsg 'missions'). */
-export interface MissionInfo {
-  /** a Moon base lander unless said (missions.ts) */
-  kind?: MissionKind;
-  /** the base's city and mayor */
-  cityName: string;
-  mayor: string;
-  ownerId: string | null;
-  /** 1 for the first launch, then counting */
-  n: number;
-  /** crew aboard */
-  crew: number;
-  /** flying home: helium 3 aboard, kg (absent: none) */
-  he3?: number;
-  /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
-  bare: boolean;
-  /** flying home from the base (cx, cy) with `crew` aboard, to splash down at sea at landAt (flightHomeAt) */
-  home: boolean;
-  /** ms epoch; landAt - launchAt is FLIGHT_MS / MISSION_SPEED (the server's) */
-  launchAt: number;
-  landAt: number;
-  /** the base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
-  cx: number | null;
-  cy: number | null;
-  /** flying home: where on the Earth it splashes down (tile, splash.ts), when known */
-  splash?: { x: number; y: number };
-  /** flying out: its city's spaceport (tile), where it lifts off from, when known */
-  pad?: { x: number; y: number };
-}
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
 export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);
 
@@ -700,10 +671,10 @@ export interface MoonLife {
 export interface MyMoonBase extends MoonBaseInfo {
   /** landed, not yet placed */
   stock: Manifest;
-  /** landers on their way */
-  inFlight: MissionInfo[];
+  /** landers on their way (missions.ts FlightInfo, kind 'lander') */
+  inFlight: FlightInfo[];
   /** landers flying home from it */
-  homeward: MissionInfo[];
+  homeward: FlightInfo[];
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

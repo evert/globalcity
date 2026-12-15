@@ -77,7 +77,7 @@ function offPath(p: V, path: readonly V[]): number {
 interface Case {
   plan: LunarPlan;
   launchAt: number;
-  landAt: number;
+  arriveAt: number;
   speed: number;
   pad: number[] | null;
   splash: number[] | null;
@@ -91,10 +91,10 @@ function cases(home: boolean): Case[] {
   for (let i = 0; i < 60; i++) {
     const speed = [1, 10, 2000][i % 3];
     const launchAt = Math.round(year + r() * 365 * 86_400_000);
-    const landAt = launchAt + Math.round((home ? HOME_MS : FLIGHT_MS) / speed);
+    const arriveAt = launchAt + Math.round((home ? HOME_MS : FLIGHT_MS) / speed);
     let spot: number[] | null = randomUnit(r);
     // (when it matters: the Moon at the coast's Moon end)
-    const tMoon = launchAt + ((home ? FLIGHT_H.land - FLIGHT_H.loi : FLIGHT_H.loi) * (landAt - launchAt)) / (home ? HOME_H : FLIGHT_H.land);
+    const tMoon = launchAt + ((home ? FLIGHT_H.land - FLIGHT_H.loi : FLIGHT_H.loi) * (arriveAt - launchAt)) / (home ? HOME_H : FLIGHT_H.land);
     const m = norm(moon(tMoon));
     if (i % 10 === 4) spot = m;
     if (i % 10 === 5) spot = m.map((v) => -v);
@@ -102,7 +102,7 @@ function cases(home: boolean): Case[] {
     if (i % 10 === 7) spot = null;
     const pad = home ? null : spot,
       splash = home ? spot : null;
-    out.push({ plan: lunarPlan({ launchAt, landAt, home }, { pole: P, pad, splash, clock }), launchAt, landAt, speed, pad, splash });
+    out.push({ plan: lunarPlan({ launchAt, arriveAt, home }, { pole: P, pad, splash, clock }), launchAt, arriveAt, speed, pad, splash });
   }
   return out;
 }
@@ -156,7 +156,7 @@ for (const home of [false, true]) {
     it(home ? 'lifts off from the Moon and splashes down at its spot' : 'lifts off from its spaceport and lands on the Moon', () => {
       for (const c of all) {
         const start = craftAt(c, c.launchAt).p,
-          end = craftAt(c, c.landAt).p;
+          end = craftAt(c, c.arriveAt).p;
         if (home) {
           expect(Math.abs(len(sub(start, moon(c.launchAt))) - MOON_R_KM)).toBeLessThan(1);
           expect(Math.abs(len(end) - EARTH_KM)).toBeLessThan(1);
@@ -164,7 +164,7 @@ for (const home of [false, true]) {
         } else {
           expect(Math.abs(len(start) - EARTH_KM)).toBeLessThan(1);
           if (c.pad) expect(len(sub(norm(start), c.pad)) * EARTH_KM).toBeLessThan(1);
-          expect(Math.abs(len(sub(end, moon(c.landAt))) - MOON_R_KM)).toBeLessThan(1);
+          expect(Math.abs(len(sub(end, moon(c.arriveAt))) - MOON_R_KM)).toBeLessThan(1);
         }
       }
     });
@@ -181,7 +181,7 @@ for (const home of [false, true]) {
     it('never jumps: from one moment to the next no faster than its fastest burn', () => {
       for (const c of all) {
         const n = 4000,
-          dt = (c.landAt - c.launchAt) / n;
+          dt = (c.arriveAt - c.launchAt) / n;
         let last = craftAt(c, c.launchAt).p;
         for (let i = 1; i <= n; i++) {
           const p = craftAt(c, c.launchAt + i * dt).p;
@@ -197,7 +197,7 @@ for (const home of [false, true]) {
       for (const c of all) {
         const n = 2000;
         for (let i = 0; i <= n; i++) {
-          const t = c.launchAt + ((c.landAt - c.launchAt) * i) / n;
+          const t = c.launchAt + ((c.arriveAt - c.launchAt) * i) / n;
           const { h, p } = craftAt(c, t);
           if (home && lunarEntry(c.plan, h)) continue;
           if (!home && h < FLIGHT_H.tli) continue;
@@ -210,7 +210,7 @@ for (const home of [false, true]) {
     it('is always on the path drawn, which never jumps as time goes by', () => {
       for (const c of all) {
         for (let k = 1; k < 40; k++) {
-          const t = c.launchAt + ((c.landAt - c.launchAt) * k) / 40;
+          const t = c.launchAt + ((c.arriveAt - c.launchAt) * k) / 40;
           const { h, p } = craftAt(c, t);
           if (!lunarCoasting(c.plan, h)) continue;
           const v = lunarCoastPath(c.plan, t, moon(t));

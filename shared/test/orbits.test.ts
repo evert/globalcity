@@ -16,7 +16,7 @@ import {
   splashSpot,
   transferAt,
   type FlightInfo,
-  type FlightKind,
+  type LaunchKind,
 } from '../src/index.ts';
 
 const P = [0, 1, 0];
@@ -30,7 +30,7 @@ const at = (lat: number, lon: number): number[] => {
 const angle = (a: readonly number[], b: readonly number[]): number =>
   Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (len(a) * len(b)))));
 
-function flight(kind: FlightKind, speed = 10): FlightInfo {
+function flight(kind: LaunchKind, speed = 10): FlightInfo {
   const m = MISSIONS[kind],
     launchAt = 1_000_000;
   const arriveAt = launchAt + m.flightMs / speed;
@@ -40,7 +40,9 @@ function flight(kind: FlightKind, speed = 10): FlightInfo {
     kind,
     ownerId: 'o',
     cityName: 'Toronto',
+    mayor: 'Mayor',
     color: '#f00',
+    crew: m.crew,
     launchAt,
     arriveAt,
     leaveAt,

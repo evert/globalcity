@@ -4,17 +4,19 @@
 // from everyone till it happens). The probe beeps a few days and re-enters; crew come home and splash down; the
 // satellites stay and work, till a space hazard destroys one: debris strikes in Earth orbit, rolled once a real day for
 // each, and solar storms now and then that put every satellite at risk at once. Kept with the Earth's save
-// (launches.json); a city's go with it when it ends. The spaceport, research and money checks are the Moon bases'
-// (moonbases.ts cantFly), as the landers share them.
+// (launches.json: what each city has flown, and the hazards' clock); the flights themselves are in the one store of
+// flights (spaceflights.ts), which brings each step in its time to this module. A city's go with it when it ends.
+// The spaceport, research and money checks are the Moon bases' (moonbases.ts cantFly), as the landers share them.
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   DEBRIS_PER_DAY,
-  FAIL_AFTER_MS,
   MISSIONS,
   STORM_EVERY_DAYS,
   failChance,
-  isFlightKind,
+  LAUNCH_KINDS,
+  isLaunchKind,
   isMissionKind,
   missionLower,
   missionWaitsFor,
@@ -24,13 +26,14 @@ import {
   geoSlot,
   scienceNews,
   type FlightInfo,
-  type FlightKind,
+  type LaunchKind,
   type MissionKind,
   type SatelliteKind,
 } from '@globalcity/shared';
 import { spend, type Players, type PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
+import { SpaceFlights, type FlightRec } from './spaceflights.ts';
 import type { Splashdowns } from './splash.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
@@ -39,27 +42,9 @@ const DAY = 86_400_000;
 /** Days of debris rolls made up after the server was down (beyond that, the time is let go). */
 const CATCH_UP_DAYS = 30;
 
-interface FlightRec {
-  id: string;
-  ownerId: string;
-  kind: FlightKind;
-  launchAt: number;
-  arriveAt: number;
-  leaveAt: number | null;
-  endAt: number | null;
-  /** it fails on its climb (rolled at launch) */
-  fails?: boolean;
-  /** its city's spaceport (tile), and where crew splash down (splash.ts) */
-  pad?: { x: number; y: number };
-  splash?: { x: number; y: number };
-  /** a communications satellite's place in the geostationary ring (longitude, degrees: geoSlot) */
-  slot?: number;
-  /** what has happened to it so far, so each step's news goes out once */
-  arrived?: boolean;
-  left?: boolean;
-}
 interface SaveFile {
-  flights: FlightRec[];
+  /** (saves from before the one store of flights, Dec 14: the flights, taken over by it) */
+  flights?: FlightRec[];
   /** each mayor's missions done (a satellite: one that reached its orbit, ever; the landers: one landed) */
   done: Record<string, MissionKind[]>;
   /** each mayor's launches that made it (failChance) */
@@ -85,7 +70,6 @@ export interface LaunchSite {
 const lossNews: Record<'debris' | 'storm', string> = { debris: '☄️ Debris destroyed', storm: '☀️ The solar storm destroyed' };
 
 export class Launches {
-  private flights: FlightRec[] = [];
   private done = new Map<string, Set<MissionKind>>();
   private madeIt = new Map<string, number>();
   private rolledAt = 0;
@@ -98,18 +82,33 @@ export class Launches {
   /** the Moon bases: the checks every launch shares */
   site: LaunchSite | null = null;
 
-  /** file: where they are saved; players: the Earth's mayors; rand: the dice (failures, hazards; seeded in tests). */
+  /** file: where they are saved; players: the Earth's mayors; rand: the dice (failures, hazards; seeded in tests);
+   *  store: every flight (spaceflights.ts; by default one of its own, beside `file`). */
   constructor(
     private readonly file: string,
     private readonly players: Players,
     private readonly rand: () => number = Math.random,
+    readonly store: SpaceFlights = new SpaceFlights(path.join(path.dirname(file), 'flights.json')),
   ) {
+    store.on(LAUNCH_KINDS, {
+      failed: (f, now) => this.failed(f, now),
+      arrived: (f) => this.arrived(f),
+      left: (f) => this.left(f),
+      ended: (f) => this.ended(f),
+      describe: (f) => {
+        const o = f.ownerId ? this.players.players.get(f.ownerId) : undefined;
+        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff' };
+      },
+    });
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<SaveFile>;
-        // (the Moon landing is gone, Dec 14: its flights go, and a mayor who flew it has had the first touchdown's
-        // science, as one whose lander has landed)
-        this.flights = (f.flights ?? []).filter((x) => isFlightKind(x.kind));
+        // (flights saved here before the one store: it takes them over. The Moon landing is gone, Dec 14: its
+        // flights go, and a mayor who flew it has had the first touchdown's science, as one whose lander has landed)
+        if (f.flights) {
+          store.adopt(f.flights.filter((x) => isLaunchKind(x.kind)));
+          this.save();
+        }
         for (const [id, ks] of Object.entries(f.done ?? {}))
           this.done.set(id, new Set(ks.map((k) => ((k as string) === 'landing' ? 'lander' : k)).filter(isMissionKind)));
         for (const [id, n] of Object.entries(f.madeIt ?? {})) this.madeIt.set(id, n);
@@ -123,7 +122,6 @@ export class Launches {
 
   private save(): void {
     const f: SaveFile = {
-      flights: this.flights,
       done: Object.fromEntries([...this.done].map(([id, s]) => [id, [...s]])),
       madeIt: Object.fromEntries(this.madeIt),
       rolledAt: this.rolledAt,
@@ -147,6 +145,10 @@ export class Launches {
   failChance(id: string): number {
     return failChance(this.madeIt.get(id) ?? 0);
   }
+  /** The flights this module flies (all but the landers). */
+  private get flights(): FlightRec[] {
+    return this.store.all().filter((f) => f.kind !== 'lander');
+  }
   /** Mayor `id` has a satellite of this kind at work. */
   working(id: string, kind: SatelliteKind): boolean {
     return this.flights.some((f) => f.ownerId === id && f.kind === kind && f.arrived);
@@ -154,7 +156,7 @@ export class Launches {
   /** Mayor `id`'s flight of this kind in progress, if any: one still on its way up, or with crew aboard (a satellite
    *  at work or a probe beeping in orbit doesn't count). Other kinds may fly at the same time: what depends on a
    *  mission waits for it to be done anyway. */
-  private flying(id: string, kind: FlightKind): FlightRec | undefined {
+  private flying(id: string, kind: LaunchKind): FlightRec | undefined {
     return this.flights.find((f) => f.ownerId === id && f.kind === kind && (!f.arrived || MISSIONS[f.kind].crew > 0));
   }
 
@@ -164,7 +166,7 @@ export class Launches {
   }
 
   /** Why p can't launch mission `kind` now, or null when they can. */
-  cantLaunch(p: PlayerRecord, kind: FlightKind): string | null {
+  cantLaunch(p: PlayerRecord, kind: LaunchKind): string | null {
     const common = this.site?.cantFly(p);
     if (common) return common;
     const m = MISSIONS[kind];
@@ -181,7 +183,7 @@ export class Launches {
   }
 
   /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. */
-  launch(p: PlayerRecord, kind: FlightKind, now = this.now()): string | null {
+  launch(p: PlayerRecord, kind: LaunchKind, now = this.now()): string | null {
     const why = this.cantLaunch(p, kind);
     if (why) return why;
     const m = MISSIONS[kind];
@@ -206,8 +208,7 @@ export class Launches {
     if (kind === 'comms') this.placeInRing(f);
     const splash = pad && m.crew > 0 ? this.site?.splashFor?.(pad, f.id) : null;
     if (splash) f.splash = splash;
-    this.flights.push(f);
-    this.save();
+    this.store.add(f);
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: `🚀 ${this.cityOf(p.id)} launches ${a(missionLower(kind))}` });
     this.hooks.changed();
@@ -215,87 +216,93 @@ export class Launches {
     return null;
   }
 
-  /** Failures, arrivals, departures for home, splashdowns and the hazards, as their times come. */
+  /** The hazards as their times come (the flights' own steps are the store's: spaceflights.ts). */
   tick(now = this.now()): void {
-    let changed = false;
-    for (const f of [...this.flights]) {
-      const m = MISSIONS[f.kind];
-      const own = (msg: string, kind: 'info' | 'success' | 'error' = 'success', big = true): void => this.hooks.toast({ playerId: f.ownerId, kind, big, msg });
-      const all = (msg: string): void => this.hooks.toast({ playerId: '*', except: f.ownerId, kind: 'info', msg });
-      if (f.fails) {
-        if (now < f.launchAt + FAIL_AFTER_MS / Math.max(1e-6, config.missionSpeed)) continue;
-        this.drop(f);
-        log(`${this.cityOf(f.ownerId)}'s ${missionLower(f.kind)} failed on its climb`);
-        own(
-          m.crew
-            ? `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. The escape tower pulled the crew clear, and they're safe. Try again when you're ready.`
-            : `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. Try again when you're ready.`,
-          'error',
-        );
-        all(`💥 ${this.cityOf(f.ownerId)}'s rocket failed on its way up`);
-        changed = true;
-        continue;
-      }
-      if (!f.arrived && now >= f.arriveAt) {
-        f.arrived = true;
-        changed = true;
-        this.madeIt.set(f.ownerId, (this.madeIt.get(f.ownerId) ?? 0) + 1);
-        if (f.kind === 'mars') {
-          // at work in Mars orbit (its city found Mars before it could fly; a probe from before that rule finds it now)
-          const sci = this.succeeded(f.ownerId, 'mars');
-          own(`${m.emoji} Your probe reached Mars and is at work in orbit, sending back pictures.${sci}`);
-          if (!this.hooks.discover?.(f.ownerId, 'mars')) all(`${m.emoji} ${this.cityOf(f.ownerId)}'s probe reached Mars`);
-        } else if (f.kind === 'probe') {
-          const sci = this.succeeded(f.ownerId, 'probe');
-          own(`📻 Your probe is in orbit and beeping! ${this.afterProbe()}${sci}`);
-          all(`📻 ${this.cityOf(f.ownerId)}'s probe is in orbit`);
-        } else if (m.satellite) {
-          const sci = this.succeeded(f.ownerId, f.kind);
-          own(`${m.emoji} Your ${missionLower(f.kind)} is in place. ${m.does}.${sci}`);
-          all(`${m.emoji} ${this.cityOf(f.ownerId)}'s ${missionLower(f.kind)} is in place`);
-        } else if (f.kind === 'crewed') {
-          own(`👩‍🚀 Your astronauts are in orbit!`, 'success', false);
-          all(`👩‍🚀 ${this.cityOf(f.ownerId)}'s astronauts are in orbit`);
-        }
-      }
-      if (f.arrived && !f.left && f.leaveAt !== null && now >= f.leaveAt) {
-        f.left = true;
-        changed = true;
-        if (f.kind === 'probe') {
-          this.drop(f);
-          own('📻 Your probe re-entered the atmosphere and burned up, as planned.', 'info', false);
-          continue;
-        }
-      }
-      if (f.left && f.endAt !== null && now >= f.endAt) {
-        this.drop(f);
-        changed = true;
-        const first = !this.hasDone(f.ownerId, f.kind);
-        const sci = this.succeeded(f.ownerId, f.kind);
-        const at = f.splash;
-        if (at) {
-          const o = this.players.players.get(f.ownerId);
-          this.site?.splashes?.add({ id: f.id, ownerId: f.ownerId, cityName: o?.cityName ?? '', color: o?.color ?? '#ffffff', x: at.x, y: at.y, at: f.endAt });
-        }
-        const toast = (msg: string, mine: boolean): void =>
-          this.hooks.toast({
-            playerId: mine ? f.ownerId : '*',
-            ...(mine ? { big: true } : { except: f.ownerId }),
-            kind: mine ? 'success' : 'info',
-            msg,
-            ...(at ? { at } : {}),
-          });
-        // (what the first crew opens, said once)
-        toast(`🌊 Splashdown! Your astronauts are home.${first ? ` ${this.afterCrewed()}` : ''}${sci}`, true);
-        toast(`🌊 ${this.cityOf(f.ownerId)}'s astronauts splashed down`, false);
-        this.hooks.changedFor(f.ownerId);
-      }
-    }
-    changed = this.hazards(now) || changed;
-    if (changed) {
+    if (this.hazards(now)) {
       this.save();
       this.hooks.changed();
     }
+  }
+
+  /** News of flight `f` for its mayor, and for everyone else. */
+  private own(f: FlightRec, msg: string, kind: 'info' | 'success' | 'error' = 'success', big = true): void {
+    this.hooks.toast({ playerId: f.ownerId!, kind, big, msg });
+  }
+  private all(f: FlightRec, msg: string): void {
+    this.hooks.toast({ playerId: '*', except: f.ownerId!, kind: 'info', msg });
+  }
+
+  /** Flight `f`'s rocket failed on its climb (the crew safe): it's gone. */
+  private failed(f: FlightRec, _now: number): void {
+    const m = MISSIONS[f.kind];
+    this.hooks.changedFor(f.ownerId!);
+    log(`${this.cityOf(f.ownerId!)}'s ${missionLower(f.kind)} failed on its climb`);
+    this.own(
+      f,
+      m.crew
+        ? `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. The escape tower pulled the crew clear, and they're safe. Try again when you're ready.`
+        : `💥 Your ${missionLower(f.kind)}'s rocket failed on the way up. Try again when you're ready.`,
+      'error',
+    );
+    this.all(f, `💥 ${this.cityOf(f.ownerId!)}'s rocket failed on its way up`);
+  }
+
+  /** Flight `f` is in orbit (or at Mars): it made it. */
+  private arrived(f: FlightRec): void {
+    const m = MISSIONS[f.kind];
+    const id = f.ownerId!;
+    this.madeIt.set(id, (this.madeIt.get(id) ?? 0) + 1);
+    if (f.kind === 'mars') {
+      // at work in Mars orbit (its city found Mars before it could fly; a probe from before that rule finds it now)
+      const sci = this.succeeded(id, 'mars');
+      this.own(f, `${m.emoji} Your probe reached Mars and is at work in orbit, sending back pictures.${sci}`);
+      if (!this.hooks.discover?.(id, 'mars')) this.all(f, `${m.emoji} ${this.cityOf(id)}'s probe reached Mars`);
+    } else if (f.kind === 'probe') {
+      const sci = this.succeeded(id, 'probe');
+      this.own(f, `📻 Your probe is in orbit and beeping! ${this.afterProbe()}${sci}`);
+      this.all(f, `📻 ${this.cityOf(id)}'s probe is in orbit`);
+    } else if (m.satellite) {
+      const sci = this.succeeded(id, f.kind);
+      this.own(f, `${m.emoji} Your ${missionLower(f.kind)} is in place. ${m.does}.${sci}`);
+      this.all(f, `${m.emoji} ${this.cityOf(id)}'s ${missionLower(f.kind)} is in place`);
+    } else if (f.kind === 'crewed') {
+      this.own(f, `👩‍🚀 Your astronauts are in orbit!`, 'success', false);
+      this.all(f, `👩‍🚀 ${this.cityOf(id)}'s astronauts are in orbit`);
+    }
+    this.save();
+  }
+
+  /** Flight `f`'s stay is over: the probe re-enters and burns up (its flight ends with it), crew head for home. */
+  private left(f: FlightRec): void {
+    if (f.kind !== 'probe') return;
+    this.store.drop(f);
+    this.hooks.changedFor(f.ownerId!);
+    this.own(f, '📻 Your probe re-entered the atmosphere and burned up, as planned.', 'info', false);
+  }
+
+  /** Crew flight `f` splashes down: they're home. */
+  private ended(f: FlightRec): void {
+    const id = f.ownerId!;
+    this.hooks.changedFor(id);
+    const first = !this.hasDone(id, f.kind);
+    const sci = this.succeeded(id, f.kind);
+    this.save();
+    const at = f.splash;
+    if (at) {
+      const o = this.players.players.get(id);
+      this.site?.splashes?.add({ id: f.id, ownerId: id, cityName: o?.cityName ?? '', color: o?.color ?? '#ffffff', x: at.x, y: at.y, at: f.endAt! });
+    }
+    const toast = (msg: string, mine: boolean): void =>
+      this.hooks.toast({
+        playerId: mine ? id : '*',
+        ...(mine ? { big: true } : { except: id }),
+        kind: mine ? 'success' : 'info',
+        msg,
+        ...(at ? { at } : {}),
+      });
+    // (what the first crew opens, said once)
+    toast(`🌊 Splashdown! Your astronauts are home.${first ? ` ${this.afterCrewed()}` : ''}${sci}`, true);
+    toast(`🌊 ${this.cityOf(id)}'s astronauts splashed down`, false);
   }
 
   /** What the probe opens, for its news: crewed flight, and the satellites the world has the research for. */
@@ -357,13 +364,13 @@ export class Launches {
         any ||= f.slot !== undefined;
       }
     if (any) {
-      this.save();
+      this.store.save();
       this.hooks.changed();
     }
   }
   private drop(f: FlightRec): void {
-    this.flights = this.flights.filter((x) => x !== f);
-    this.hooks.changedFor(f.ownerId);
+    this.store.drop(f);
+    this.hooks.changedFor(f.ownerId!);
   }
 
   /** The day's debris rolls and any solar storm due. True when a satellite was lost. */
@@ -399,8 +406,8 @@ export class Launches {
     return now + Math.round(-Math.log(1 - this.rand()) * STORM_EVERY_DAYS * DAY);
   }
 
-  private cityOf(id: string): string {
-    const o = this.players.players.get(id);
+  private cityOf(id: string | null): string {
+    const o = id ? this.players.players.get(id) : undefined;
     return o?.cityName || `${o?.name ?? 'a mayor'}'s city`;
   }
 
@@ -409,39 +416,22 @@ export class Launches {
     this.drop(s);
     const name = missionLower(s.kind);
     log(`${lossNews[by]} ${this.cityOf(s.ownerId)}'s ${name}`);
-    this.hooks.toast({ playerId: s.ownerId, kind: 'error', big: true, msg: `${lossNews[by]} your ${name}. Launch a new one from your spaceport.` });
-    this.hooks.toast({ playerId: '*', except: s.ownerId, kind: 'info', msg: `${lossNews[by]} ${this.cityOf(s.ownerId)}'s ${name}` });
+    this.own(s, `${lossNews[by]} your ${name}. Launch a new one from your spaceport.`, 'error');
+    this.all(s, `${lossNews[by]} ${this.cityOf(s.ownerId)}'s ${name}`);
   }
 
   /** p's city is gone: its flights and its missions with it. */
   cityEnded(p: PlayerRecord): void {
-    const n = this.flights.length;
-    this.flights = this.flights.filter((s) => s.ownerId !== p.id);
+    const gone = this.store.dropWhere((s) => s.kind !== 'lander' && s.ownerId === p.id);
     const had = this.done.delete(p.id) || this.madeIt.delete(p.id);
-    if (this.flights.length === n && !had) return;
+    if (!gone && !had) return;
     this.save();
     this.hooks.changed();
   }
 
-  /** Every flight under way, and every satellite at work. */
+  /** Every flight of this module's under way, and every satellite at work. */
   list(): FlightInfo[] {
-    return this.flights.map((f) => {
-      const o = this.players.players.get(f.ownerId);
-      return {
-        id: f.id,
-        kind: f.kind,
-        ownerId: f.ownerId,
-        cityName: o?.cityName ?? '',
-        color: o?.color ?? '#ffffff',
-        launchAt: f.launchAt,
-        arriveAt: f.arriveAt,
-        leaveAt: f.leaveAt,
-        endAt: f.endAt,
-        ...(f.pad ? { pad: f.pad } : {}),
-        ...(f.splash ? { splash: f.splash } : {}),
-        ...(f.slot !== undefined ? { slot: f.slot } : {}),
-      };
-    });
+    return this.flights.map((f) => this.store.info(f));
   }
 
   /** devSpace: p has flown these missions (tests, and a test server's cities). */
@@ -452,7 +442,7 @@ export class Launches {
 
   /** devReset: none. */
   reset(): void {
-    this.flights = [];
+    this.store.dropWhere((f) => f.kind !== 'lander');
     this.done.clear();
     this.madeIt.clear();
     this.rolledAt = this.stormAt = 0;
