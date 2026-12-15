@@ -24,11 +24,11 @@ maps in it. The world a player looks at only decides which map updates their soc
 
 Who hears what:
 
-| audience           | messages                                                                                                                      |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| everyone           | the date and online count, the client version, settings, announcements, the Moon bases and flights                            |
-| a mayor            | stats, toasts, inbox, my Moon base; the top list and research                                                                 |
-| a world's watchers | tiles, chunks, buildings, claims (on the Moon: the base plots), presence; on the Earth also disasters, airports, ships, Santa |
+| audience           | messages                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| everyone           | the date and online count, the client version, settings, announcements, the Moon bases and flights                                          |
+| a mayor            | stats, toasts, inbox, my Moon base; the top list and research                                                                               |
+| a world's watchers | tiles, chunks, buildings, claims (on the Moon: the base plots), presence (mayors only); on the Earth also disasters, airports, ships, Santa |
 
 What a message may do:
 

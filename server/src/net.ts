@@ -981,6 +981,9 @@ export class Net {
       case 'moonBases':
         this.sendMoonBases(client);
         return;
+      case 'watch':
+        this.onWatch(client, msg.world);
+        return;
     }
     if (!p) return;
     // a place on the watched world: cities are on the Earth, their bases on the Moon
@@ -1235,7 +1238,8 @@ export class Net {
   }
 
   private onHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
-    if (client.world) return;
+    if (client.player) return; // (an onlooker may become a mayor: a hello for the Earth, without a new connection)
+    if (client.world) this.leaveMap(client);
     // the world it names, if this server has it, else the Earth
     const map = (msg.world && this.game.maps.get(msg.world)) ?? this.earth;
     // whose page it is: another world's says so in `earth` (it has an id and token of its own, from older servers)
@@ -1266,6 +1270,30 @@ export class Net {
     const ann = this.admin.active();
     if (ann) this.sendAnnouncement(client, ann);
     if (p) log(`${p.name} (${p.id.slice(0, 8)}) connected, on the ${map.id}; online=${this.onlineCount()}`);
+  }
+
+  /** Watch another world from now on, as hello does with the world it names, on the same connection. */
+  private onWatch(client: Client, id: WorldId): void {
+    const next = this.game.maps.get(id);
+    // (on the Earth everyone is a mayor: an onlooker says hello)
+    const can = !!next && (!!client.player || next !== this.earth);
+    if (can) {
+      this.leaveMap(client);
+      client.world = id;
+    }
+    const map = this.mapOf(client)!;
+    this.send(client, { t: 'watching', world: this.worldInfo(map), claims: this.claimsOn(map) });
+    if (!can) return;
+    this.sendMap(client, map);
+    if (client.player) this.discovered(client, client.player, [id]);
+  }
+
+  /** Stop watching a world: what it was still to be told of it goes first (tiles, then the acks of its builds). */
+  private leaveMap(client: Client): void {
+    if (client.acks.length) this.flushTiles();
+    client.subs = new Set();
+    client.view = null;
+    client.presenceEmpty = false; // (told who is on the next one, nobody too)
   }
 
   /** What a mayor hears as they connect, whichever world they look at: their rank, the research, their news. */
@@ -1968,6 +1996,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.kind) ? { t: 'testDisaster', kind: m.kind, ...(isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : {}) } : null;
     case 'inboxSeen':
       return isNum(m.time) ? { t: 'inboxSeen', time: m.time } : null;
+    case 'watch':
+      return isWorldId(m.world) ? { t: 'watch', world: m.world } : null;
     case 'ping':
       return { t: 'ping' };
     default:
