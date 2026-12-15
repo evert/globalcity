@@ -102,21 +102,21 @@
     "w": 1,
     "h": 1,
     "game": "/assets/buildings/moon_canister_water.png",
-    "idea": "A squat white drum standing on the ground, a storage tank in small, with a broad blue band and a red valve on the lid."
+    "idea": "A white drum standing on end, a storage tank in small: a flat lid with a red valve, a broad blue band round the wall."
   },
   "moon_canister_oxygen": {
     "name": "Supply canister: oxygen",
     "w": 1,
     "h": 1,
     "game": "/assets/buildings/moon_canister_oxygen.png",
-    "idea": "A squat white drum standing on the ground, a storage tank in small, all white, a red valve on the lid."
+    "idea": "A white drum standing on end, a storage tank in small: a flat lid with a red valve, the wall all white."
   },
   "moon_canister_hydrogen": {
     "name": "Supply canister: hydrogen",
     "w": 1,
     "h": 1,
     "game": "/assets/buildings/moon_canister_hydrogen.png",
-    "idea": "A squat white drum standing on the ground, a storage tank in small, with a broad orange band and a red valve on the lid."
+    "idea": "A white drum standing on end, a storage tank in small: a flat lid with a red valve, a broad orange band round the wall."
   },
   "moon_canister_food": {
     "name": "Supply canister: food",

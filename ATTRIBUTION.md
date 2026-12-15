@@ -39,6 +39,8 @@ GlobalCity is licensed under the GNU General Public License, version 3 or (at yo
   GlobalCity's own tiles. Tiles 960-975 are the city hall, original pixel art drawn for GlobalCity in the
   Micropolis palette and style (`art/prototype/civic/city_hall.py`), released under the same GPL-3.0-or-later
   licence as the rest of GlobalCity.
+- `client/public/assets/ui/moon-tools.png`, the Moon toolbar's icons (`art/prototype/moon/toolicons.py`): its
+  bulldozer is the Micropolis rubble tile in the Moon's greys; the rest is GlobalCity's own art.
 
 ## micropolisJS
 

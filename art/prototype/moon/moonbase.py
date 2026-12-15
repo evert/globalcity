@@ -10,8 +10,8 @@ track tiles, on see-through ground so they stand on the Moon's own regolith.
   moon_he3mine      8x8  helium 3 mine: mostly a flat field scraped in strips, a bucket-wheel digger, a belt to
                          the plant in a corner: a kiln, radiators, a separator, gas spheres
   moon_tank         2x2  storage tank: a white pressure vessel standing on a footing, steel bands, a relief valve
-  moon_canister_*   1x1  supply canister: a squat white drum, the storage tank in small, banded by what it holds (water blue,
-                         oxygen white, hydrogen orange), or a wooden crate of food
+  moon_canister_*   1x1  supply canister: a white drum on end, flat lid, the storage tank in small, banded by what it holds
+                         (water blue, oxygen white, hydrogen orange), or a wooden crate of food
   moon_dish         3x3  radio dish
   moon_garage       3x2  rover garage: a hangar vault, its rover's charging post (rover.py draws the rover)
   moon_fuelcell     3x2  fuel cell plant: a cabinet with ribbed stacks, a radiator, an electrolyser, hydrogen and oxygen spheres
@@ -802,36 +802,40 @@ SPECS = [
 ]
 
 def drum(band_body):
-    """A supply canister of gas or water: a squat white drum standing on the ground, the storage tank in small (lying
-    on its side it read as a shapeless blob). Discs stacked up-right as in tank(), shaded by the bearing of the wall,
-    a steel chime at the foot and a hoop under the lid, a broad band in the colour of what it holds (none: all
-    white), a flat lid with a dark edge to the shaded side, a valve with a red handwheel. 1x1."""
+    """A supply canister of gas or water: a white drum standing on end, the storage tank in small. Its lid is a flat
+    ellipse (long axis north-west to south-east, as an upright cylinder's top lies in this view), the wall that lid
+    swept down-left a px per px of height, so it shows as an upright cylinder and not a ball. The lid white with a
+    light rim, the wall a shade down (lit north-west, dark south-east, a white line on the lit edge), a darker chime
+    at the foot, a broad band round the wall in the colour of what it holds (none: all white), a valve with a red
+    handwheel on the lid. 1x1."""
+    LID = ['###...', '####..', '.####.', '..####', '...###']    # top-left at (9, 1)
+    H = 6                                                      # the wall's height in px
+    SHADES = [0, 1, 1, 1, 1, 1, 2, 2, 3, 3]                    # each diagonal line of the wall (x + y), north-west first
+    BODY, CHIME = (WHITE, LIGHT, MID, DARK), (LIGHT, MID, DARK, DARK)
+    RINGS = {0: CHIME, 2: band_body or BODY, 3: band_body or BODY}   # the wall's rows, 0 at the foot
     def draw():
         im = canvas(1, 1)
-        CX, CY, R, H = 4, 10, 4, 5                     # the ground centre, radius, height
-        BODY = (WHITE, LIGHT, MID, DARK)
-        STEEL = (LIGHT, MID, DARK, DARK)
-        rings = {0: STEEL, H - 1: STEEL}
-        if band_body: rings.update({t: band_body for t in (1, 2, 3)})
-        disc = [(dx, dy) for dy in range(-R, R + 1) for dx in range(-R, R + 1) if dx * dx + dy * dy <= (R + 0.5) ** 2]
+        lid = {(9 + x, 1 + y) for y, r in enumerate(LID) for x, ch in enumerate(r) if ch == '#'}
+        near = {}                                              # each line's lowest lid px: where the wall hangs from
+        for x, y in lid: near[x + y] = min(near.get(x + y, (99, 0, 0)), (x - y, x, y))
+        w0 = min(near)
+        wall = {}
+        for w, (_, x, y) in near.items():
+            for i in range(H): wall[(x - (H - i), y + (H - i))] = (SHADES[w - w0], i)
         # the shadow: the whole drum dropped east
         m = Image.new('L', im.size, 0)
-        dm = ImageDraw.Draw(m)
-        for t in range(0, H + 1):
-            dm.ellipse([CX + t - R + 2, CY - t - R + 2, CX + t + R + 2, CY - t + R + 1], fill=255)
+        for x, y in set(wall) | lid:
+            if x + 2 < 16: m.putpixel((x + 2, y + 1), 255)
         _civ.shade_mask(im, m)
-        for t in range(H):
-            for dx, dy in disc:
-                v = (-dx * 0.85 - dy * 0.35) / (R + 0.5)
-                k = 0 if v > 0.45 else 1 if v > -0.1 else 2 if v > -0.6 else 3
-                px(im, CX + t + dx, CY - t + dy, rings.get(t, BODY)[k])
-        # the lid: white, a light edge to the lit side, a dark one to the shaded
-        hx, hy = CX + H, CY - H
-        inside = lambda x, y: x * x + y * y <= (R + 0.5) ** 2
-        for dx, dy in disc:
-            edge = not all(inside(dx + a, dy + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            px(im, hx + dx, hy + dy, (LIGHT if dx + dy < 0 else DARK) if edge else WHITE)
-        px(im, hx + 1, hy - 1, DARK); px(im, hx + 2, hy - 2, RED)
+        for (x, y), (k, i) in wall.items(): px(im, x, y, RINGS.get(i, BODY)[k])
+        px(im, 7, 10, DARK)                                    # (a stray mid in the dark foot)
+        for x, y in lid:
+            k = SHADES[x + y - w0]
+            if (x - 1, y) not in lid or (x, y + 1) not in lid: c = LIGHT if k <= 2 else MID   # the near rim
+            elif (x + 1, y) not in lid or (x, y - 1) not in lid: c = WHITE if k <= 2 else LIGHT  # the far rim
+            else: c = WHITE
+            px(im, x, y, c)
+        px(im, 12, 2, DARK); px(im, 13, 1, RED)                # the valve
         return im, None
     return draw
 
@@ -853,9 +857,9 @@ def crate():
 
 
 CANISTER_SPECS = [
-    ('canister_water', 1, 1, 'Supply canister: water', 'A squat white drum standing on the ground, a storage tank in small, with a broad blue band and a red valve on the lid.', drum((WATER, BLUE, BLUE, DARK))),
-    ('canister_oxygen', 1, 1, 'Supply canister: oxygen', 'A squat white drum standing on the ground, a storage tank in small, all white, a red valve on the lid.', drum(None)),
-    ('canister_hydrogen', 1, 1, 'Supply canister: hydrogen', 'A squat white drum standing on the ground, a storage tank in small, with a broad orange band and a red valve on the lid.', drum((YELLOW, ORANGE, ORANGE, DARK))),
+    ('canister_water', 1, 1, 'Supply canister: water', 'A white drum standing on end, a storage tank in small: a flat lid with a red valve, a broad blue band round the wall.', drum((WATER, BLUE, BLUE, DARK))),
+    ('canister_oxygen', 1, 1, 'Supply canister: oxygen', 'A white drum standing on end, a storage tank in small: a flat lid with a red valve, the wall all white.', drum(None)),
+    ('canister_hydrogen', 1, 1, 'Supply canister: hydrogen', 'A white drum standing on end, a storage tank in small: a flat lid with a red valve, a broad orange band round the wall.', drum((YELLOW, ORANGE, ORANGE, DARK))),
     ('canister_food', 1, 1, 'Supply canister: food', 'A wooden supply crate, planks on its lid, slats on its sides.', crate),
 ]
 SPECS += CANISTER_SPECS

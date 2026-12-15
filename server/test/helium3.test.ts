@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HE3_CITY_MAX_KG, HOME_MS, PWRBIT, techById } from '@globalcity/shared';
+import { CHUNK, HE3_CITY_MAX_KG, HOME_MS, PWRBIT, techById } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { config } from '../src/config.ts';
 import type { Launches } from '../src/launches.ts';
@@ -25,7 +25,7 @@ function setup(science: number, he3AtBase: number) {
     stats: { funds: 50_000_000 },
     chunks: ['0,0'],
   } as unknown as PlayerRecord;
-  // a base in standby (no crew: its stocks stay as they are) with a lander on its pad
+  // a base in standby (no crew: its stocks stay as they are) with a lander on its pad, and a free pad
   fs.writeFileSync(
     file,
     JSON.stringify([
@@ -40,7 +40,8 @@ function setup(science: number, he3AtBase: number) {
   );
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science, dirty: false } as unknown as Players;
-  const moonWorld = { buildings: { list: () => [], resized: () => [] }, get: () => 0, W: 1024, H: 512, CX: 16, CY: 8 } as unknown as World;
+  const pads = [{ kind: 'moon_pad', x: 3 * CHUNK + 10, y: 3 * CHUNK + 10 }];
+  const moonWorld = { buildings: { list: () => pads, resized: () => [] }, get: () => 0, W: 1024, H: 512, CX: 16, CY: 8 } as unknown as World;
   const mb = new MoonBases(file, { world, players }, { world: moonWorld, players: {} as Players });
   mb.launches = { hasDone: () => true } as unknown as Launches;
   const toasts: string[] = [];

@@ -132,7 +132,7 @@ describe('a Moon base', () => {
     expect(b.life).toMatchObject({ crew: 4, landers: 1, pads: 0, padsFree: 0 });
     expect(b.life!.stocks.oxygen, 'the crew kit: a week of air').toBeCloseTo(4 * 7 * 0.84, 5);
     expect(m.log.some((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander')).toBe(true);
-    expect((await mine(m)).cantLaunch, 'no pad yet: the next would land beside the base').toBeNull();
+    expect((await mine(m)).cantLaunch, 'a pad in stock: place it first').toMatch(/Place your landing pad first/);
   });
 
   it('places the modules on its plot only, from what landed; then they run', async () => {
@@ -201,7 +201,7 @@ describe('a Moon base', () => {
     expect(b.life).toMatchObject({ landers: 2, padsFree: 0 });
     expect(b.life!.stocks.food).toBeGreaterThan(food + 90); // (100 kg, the most a lander carries)
     expect(b.life!.stocks.hydrogen, 'the fuel cell charge: 111 kg of hydrogen').toBeGreaterThan(hydrogen + 100);
-    expect((await mine(m)).cantLaunch, 'no free pad: the next would land beside the base').toBeNull();
+    expect((await mine(m)).cantLaunch, 'its one pad taken: no lander can fly').toMatch(/Every landing pad is taken/);
     expect((await m.build('moon_lab', ...T(3, 8))).ok).toBe(true);
     expect((await mine(m)).base!.complete, 'not yet').toBeFalsy();
     const nm = m.toasts.length;
@@ -417,27 +417,58 @@ describe('a Moon base', () => {
     expect((await mine(m)).base).toMatchObject({ stranded: null, lost: 4 });
   });
 
-  it('with no free pad a lander comes down beside the base, and some crash', async () => {
-    for (const p of (await mine(m)).base!.life!.modules.filter((x) => x.id === 'pad')) await m.build('bulldozer', p.x + 1, p.y + 1);
-    const b = (await mine(m)).base!;
-    expect(b.life!.padsFree, 'the free pads taken up').toBe(0);
-    const { landers } = b.life!;
+  it('no lander flies while every pad is taken; with no pad and no lander one comes down beside the base, and some crash', async () => {
+    const pads = async () => (await mine(m)).base!.life!.modules.filter((x) => x.id === 'pad');
+    const refused = async (re: RegExp): Promise<void> => {
+      expect((await mine(m)).cantLaunch).toMatch(re);
+      const n = m.toasts.length;
+      m.send({ t: 'launch', manifest: { water: 1 } });
+      await m.toastAfter(n, re);
+    };
+    // the free pad taken up: the one left has a lander on it
+    for (const p of await pads()) await m.build('bulldozer', p.x + 1, p.y + 1);
+    expect((await mine(m)).base!.life).toMatchObject({ pads: 1, padsFree: 0, landers: 1 });
+    await refused(/Every landing pad is taken: place another pad, or fly a lander home/);
+    // another pad placed: it can fly
+    expect((await m.build('moon_pad', ...T(26, 3))).ok).toBe(true);
+    expect((await mine(m)).cantLaunch).toBeNull();
+    expect((await m.build('bulldozer', ...T(27, 4))).ok).toBe(true);
+    await refused(/Every landing pad is taken/);
+    // a lander flown home: its pad is free
     let n = m.toasts.length;
+    const { crew } = (await mine(m)).base!;
+    m.send({ t: 'moonSendHome', crew });
+    await m.toastAfter(n, /lifted off/);
+    expect((await mine(m)).base!.life).toMatchObject({ pads: 1, padsFree: 1, landers: 0, crew: 0 });
+    expect((await mine(m)).cantLaunch).toBeNull();
+
+    // no pad and no lander: one comes down beside the base
+    for (const p of await pads()) expect((await m.build('bulldozer', p.x + 1, p.y + 1)).ok).toBe(true);
+    expect((await mine(m)).base!.life).toMatchObject({ pads: 0, landers: 0 });
+    expect((await mine(m)).cantLaunch).toBeNull();
+    n = m.toasts.length;
     m.send({ t: 'launch', manifest: { water: 1 } });
     await m.toastAfter(n, /Liftoff/);
     expect((await mine(m)).base!.inFlight[0]).toMatchObject({ bare: true });
-    expect((await mine(m)).cantLaunch, 'one at a time').toMatch(/only one lander at a time/);
+    // (one at a time: the pads are in the stock)
+    expect((await mine(m)).cantLaunch, 'one on its way').toMatch(/Place your landing pad first/);
     await m.toastAfter(n, /down beside your base/, 15_000);
-    expect((await mine(m)).base!.life!.landers).toBe(landers + 1);
+    expect((await mine(m)).base!.life!.landers).toBe(1);
     expect(m.log.filter((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander').length, 'it stands on the plot').toBeGreaterThan(1);
+    expect((await mine(m)).cantLaunch, 'one parked').toMatch(/Place your landing pad first/);
 
+    // flown home again, and the next crashes
+    n = m.toasts.length;
+    m.send({ t: 'moonSendHome', crew: 0 });
+    await m.toastAfter(n, /lifted off/);
     await configure({ bareCrashOdds: 1 });
-    const { crew, lost } = (await mine(m)).base!;
+    const { lost } = (await mine(m)).base!;
     n = m.toasts.length;
     m.send({ t: 'launch', manifest: { food: 1 }, crew: 1 });
     await m.toastAfter(n, /crashed/, 15_000);
-    expect((await mine(m)).base).toMatchObject({ crew, lost: lost + 1, inFlight: [] });
-    expect((await mine(m)).base!.life!.landers).toBe(landers + 1);
+    expect((await mine(m)).base).toMatchObject({ crew: 0, lost: lost + 1, inFlight: [] });
+    expect((await mine(m)).base!.life!.landers).toBe(0);
+    expect((await mine(m)).cantLaunch, 'still none there').toBeNull();
     await configure({ bareCrashOdds: 0 });
   });
 
