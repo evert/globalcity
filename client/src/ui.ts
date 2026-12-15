@@ -1721,16 +1721,20 @@ export class UI {
           reached = u.pop === undefined || peak >= u.pop,
           next = nextMilestone(peak);
         const isNext = !reached && (!next || next.pop > u.pop!);
-        btn.classList.toggle('hidden', !unlocked || !this.researched(id) || !(reached || isNext));
-        btn.classList.toggle('locked', !reached);
+        // the spaceport, its population reached but the Moon not found yet: shown locked, saying how to find it
+        const toFind = !unlocked && id === 'spaceport' && u.pop !== undefined && reached;
+        btn.classList.toggle('hidden', !(unlocked || toFind) || !this.researched(id) || !(reached || isNext));
+        btn.classList.toggle('locked', !reached || toFind);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = !reached ? `🔒 ${fmtCompact(u.pop!)} pop` : built ? 'Built' : priceLabel(id);
-        btn.title = !reached
-          ? `${TOOLS[id].name}: unlocks at ${u.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`
-          : built
-            ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-            : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
+        if (cost) cost.textContent = toFind ? '🔒 Find the Moon' : !reached ? `🔒 ${fmtCompact(u.pop!)} pop` : built ? 'Built' : priceLabel(id);
+        btn.title = toFind
+          ? `${TOOLS[id].name}: unlocks when your city discovers the Moon. With an observatory, open the 🌐 Globe and double-click the Moon.`
+          : !reached
+            ? `${TOOLS[id].name}: unlocks at ${u.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`
+            : built
+              ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+              : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
         continue;
       }
       if (id === 'grandcentral') {
