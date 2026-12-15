@@ -386,6 +386,9 @@ export type ClientMsg =
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
   | { t: 'inboxSeen'; time: number }
+  /** watch another world on this connection (answered with 'watching'): my map messages are of that world from then on.
+   *  Not the Earth for a page without a mayor: it says hello again, as a new one */
+  | { t: 'watch'; world: WorldId }
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -412,6 +415,10 @@ export type ServerMsg =
       /** the bodies of the solar system this mayor has found in space (solar.ts ids; absent from old servers) */
       bodiesSeen?: string[];
     }
+  /** the answer to 'watch': the world asked for is watched now, nothing of it subscribed yet; what follows of a map
+   *  (chunks and tiles don't say which) is of this world, its buildings first. Another world than asked for: it can't be
+   *  watched, and nothing changed */
+  | { t: 'watching'; world: { w: number; h: number; chunk: number; id?: WorldId }; claims: ClaimInfo[] }
   | { t: 'settings'; releaseIdleCities: boolean } // an admin changed a setting the client shows (server/src/settings.ts)
   | { t: 'tiles'; u: number[] } // flat triples: x, y, value
   /** answer to a 'build' with a seq: ok = applied, sent after the 'tiles' that carry its changes; not ok = refused or dropped */

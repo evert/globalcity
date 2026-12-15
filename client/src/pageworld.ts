@@ -1,7 +1,7 @@
 // The world this page shows (worlds.ts): ?world=moon or ?world=mars in the address; the Earth without. The page moves
 // between the worlds without loading again (main.ts: flying to another world in space is going there), so these are
-// live: setPageWorld changes them all. Away from the Earth: no weather, that world's sun, its own surface row, and the
-// player is a visitor unless the server plays that world (PLAY_WORLDS, server/src/config.ts).
+// live: setPageWorld changes them all. Away from the Earth: no weather, that world's sun, its own surface row, and no
+// city of one's own to build.
 import { isWorldId, type WorldId } from '@globalcity/shared';
 
 /** The world in an address's query (?world=...), the Earth without. */

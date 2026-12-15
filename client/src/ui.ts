@@ -1484,7 +1484,7 @@ export class UI {
     }
   }
   /** My city has a plot on the Earth: on the Earth's page, by the claims; on another world's (whose plots are that
-   *  world's), by its stats (the Earth's Net sends them there). */
+   *  world's), by its stats (sent there too). */
   private hasCity(): boolean {
     return ON_EARTH ? this.state.ownedChunkCount() > 0 : (this.state.stats?.chunks ?? 0) > 0;
   }

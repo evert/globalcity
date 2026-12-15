@@ -256,4 +256,19 @@ describe('features', () => {
     );
     expect(lb.entries.find((e) => e.id === B.id)?.online, 'B still online').toBe(true);
   });
+
+  it('... and that they are online again, on another world’s page too', async () => {
+    const who = { id: A.id, token: A.welcome!.player.token };
+    const shows = (n: number, on: boolean): Promise<unknown> =>
+      waitFor(
+        () => B.log.slice(n).find((m) => m.t === 'leaderboard' && m.entries.some((e) => e.id === A.id && !!e.online === on)),
+        `a leaderboard with A ${on ? 'online' : 'offline'}`,
+      );
+    let n = B.log.length;
+    const moon = await TestClient.connect('Exporter-A on the Moon', { world: 'moon', earth: who });
+    await shows(n, true);
+    n = B.log.length;
+    await moon.close();
+    await shows(n, false);
+  });
 });
