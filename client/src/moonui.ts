@@ -120,7 +120,7 @@ const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)}
 /** a module's picture, small */
 const thumb = (id: ModuleId): HTMLImageElement => el('img', { class: 'mb-thumb', src: `/assets/buildings/moon_${id}.png`, alt: '' });
 
-/** What a tonne of each supply is for: how long it keeps a lander's full crew. */
+/** What each supply is for: how long a packed unit of it keeps a lander's full crew. */
 const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
   water: { icon: '💧', perDay: CREW_WATER_KG_DAY },
   oxygen: { icon: '🫧', perDay: CREW_O2_KG_DAY },
@@ -513,8 +513,8 @@ export class LaunchPanel {
           id === 'charge'
             ? `${Math.round(CHARGE_KWH_PER_TONNE).toLocaleString('en-US')} kWh for the fuel cell plant`
             : `${crewFor} crew for ${Math.round(days)} days`,
-          tonnes(sup.tonnes),
-          this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) }, (k) => this.setPack(id, k)),
+          sup.tonnes < 1 ? `${Math.round(sup.tonnes * 1000)} kg` : tonnes(sup.tonnes),
+          this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < (sup.max ?? 99) }, (k) => this.setPack(id, k)),
         ),
       );
     }

@@ -180,8 +180,9 @@ tanks are the only store. A base short of power sheds load, the habitats last; w
 crew moves into those still running (10 a habitat), then into the parked landers (4 seats each), where they can't
 work. When they fit in neither, it has run out of power: that counts as running out (life support stops).
 
-**Water, oxygen and food can also be flown in** as cargo, by the tonne. Food is light (a tonne feeds a crew of 10 for
-about 55 days); water is heavy for what it does, so a base that mines its own is far better off.
+**Water, oxygen and food can also be flown in** as cargo, but only **100 kg of each a lander** (Dec 14): enough for
+a crew of 10 for about 5 days of food, 20 of water or 12 of oxygen. Supplies from the Earth only bridge a gap; a base
+has to make its own soon (hydroponics, the ice mine, the fuel cell plant splitting water).
 
 ### Night: the fuel cell plant
 
@@ -289,7 +290,7 @@ The lander module stops being unique: a base can have as many as it has pads, pl
   in flight at a time, and crashes 1 time in 4 (`BARE_CRASH_ODDS`, setting `bareCrashOdds`).
 - The **first lander** lands bare on the chosen plot, safely, as today, and must carry crew. No other lander can fly
   until it has landed.
-- A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food) by the tonne. Crew
+- A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food: 100 kg of each at most). Crew
   can only fly if the base's habitats (placed, waiting or on their way) have room for them.
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
@@ -311,7 +312,7 @@ worth for each worker, with no cap.)
 ## Ice and the rover (Dec 14)
 
 The ice is there on every plot, but a base doesn't know where until its rover finds some, and until then it can't
-pack or place an ice mine: water comes from the Earth, by the tonne.
+pack or place an ice mine: water comes from the Earth, 100 kg a lander.
 
 - **Locked per base.** Until its rover has found ice, the Launch panel shows the ice mine with a lock ("🔒 Find ice
   first: send out a rover") and the server refuses it on a launch and on the map (`ICE_LOCK`), as the research locks
@@ -387,9 +388,8 @@ back) until its rover has found ice, and a garage is worth packing early.
 
 ## Helium 3 (Dec 13)
 
-The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it, and cities without a base
-buy it on a world market from cities that have more than they need (docs/rockets.md, "Helium 3 and fusion
-power").
+The Moon's dust holds helium 3 from the solar wind; fusion plants on the Earth burn it (docs/rockets.md, "Helium 3
+and fusion power"). A city's plants run only on what its own base flies home: there is no trade in it.
 
 - **The helium 3 mine** (5×5, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
