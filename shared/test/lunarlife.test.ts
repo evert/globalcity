@@ -2,7 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   advanceLife,
-  crewKit,
+  CREW_FOOD_KG_DAY,
+  CREW_O2_KG_DAY,
+  CREW_WATER_KG_DAY,
   forecastLife,
   lifeCaps,
   lifeFlows,
@@ -44,6 +46,13 @@ import {
 } from '../src/index.ts';
 
 const DAY = 86_400_000;
+/** A week of oxygen, water and food for `crew`. */
+const week = (crew: number): LifeStocks => ({
+  ...NO_STOCKS,
+  water: 7 * crew * CREW_WATER_KG_DAY,
+  oxygen: 7 * crew * CREW_O2_KG_DAY,
+  food: 7 * crew * CREW_FOOD_KG_DAY,
+});
 const mods = (...ids: ModuleId[]) => ids.map(newLifeModule);
 /** A base with its crew put to work, as few to a module as run it (one; a mine's shift of three), as far as they go:
  *  the fuel cell plants first, then the ice mines, hydroponics, labs and garages (the mayor's choice in the game). */
@@ -92,7 +101,7 @@ describe('a base', () => {
 
   it('comes out the same advanced in pieces as in one go', () => {
     const b = base(4, ...STARTER);
-    const s0 = plus(crewKit(4), { food: 300 });
+    const s0 = plus(week(4), { food: 300 });
     const whole = advanceLife(b, s0, SUNRISE, SUNRISE + 20 * DAY);
     let s = s0,
       t = SUNRISE;
@@ -107,22 +116,22 @@ describe('a base', () => {
 
   it('without a fuel cell plant runs out of power at sunset', () => {
     const b = base(4, 'habitat', 'solar');
-    const r = advanceLife(b, plus(crewKit(4), { oxygen: 50, water: 50, food: 200 }), SUNRISE, SUNRISE + 20 * DAY);
+    const r = advanceLife(b, plus(week(4), { oxygen: 50, water: 50, food: 200 }), SUNRISE, SUNRISE + 20 * DAY);
     expect(r.ranOut).toBe('power');
     expect(lunarSurface(0, 0, r.at - LIFE_STEP_MS).sunUp).toBe(false);
     expect(r.at - SUNRISE).toBeGreaterThan(13 * DAY);
     expect(r.at - SUNRISE).toBeLessThan(16 * DAY);
   });
 
-  it('without making oxygen runs out of it when the crew kit does', () => {
-    const r = advanceLife(base(4, 'habitat', 'solar'), plus(crewKit(4), { water: 100, food: 200 }), SUNRISE, SUNRISE + 14 * DAY);
+  it('without making oxygen runs out of it when its week of it is up', () => {
+    const r = advanceLife(base(4, 'habitat', 'solar'), plus(week(4), { water: 100, food: 200 }), SUNRISE, SUNRISE + 14 * DAY);
     expect(r.ranOut).toBe('oxygen');
     expect((r.at - SUNRISE) / DAY).toBeCloseTo(7, 1);
   });
 
   it('a starter base lives through a whole lunar day and night', () => {
     const b = base(4, ...STARTER);
-    const s0 = plus(crewKit(4), { food: 500 });
+    const s0 = plus(week(4), { food: 500 });
     let s = s0,
       t = SUNRISE,
       lowest = Infinity;
@@ -142,7 +151,7 @@ describe('a base', () => {
   it('the same base with the lab and hydroponics left on all night runs dry', () => {
     const b = base(6, ...STARTER, 'lab', 'hydroponics', 'solar', 'solar');
     b.modules.forEach((m) => (m.night = true));
-    const r = advanceLife(b, plus(crewKit(6), { food: 800 }), SUNRISE, SUNRISE + 30 * DAY);
+    const r = advanceLife(b, plus(week(6), { food: 800 }), SUNRISE, SUNRISE + 30 * DAY);
     // the plant puts out 15 kW at most: the lab is shut down at once, then the hydroponics when the tanks run low
     const night = SUNRISE + 16 * DAY;
     expect(r.ranOut).toBe('power');
@@ -163,9 +172,9 @@ describe('flows', () => {
     b.crew = 3;
     b.modules[1].workers = 3;
     expect(lifeFlows(b, NO_STOCKS, true).loadKw).toBe(5 + 15);
-    const day = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
+    const day = advanceLife(b, plus(week(3), {}), SUNRISE, SUNRISE + DAY);
     b.modules[1].workers = 1;
-    const one = advanceLife(b, plus(crewKit(3), {}), SUNRISE, SUNRISE + DAY);
+    const one = advanceLife(b, plus(week(3), {}), SUNRISE, SUNRISE + DAY);
     expect(day.stocks.water - one.stocks.water).toBeCloseTo(2 * ICE_KG_DAY, 0);
     b.crew = 2;
     b.modules[1].workers = 3;
@@ -192,9 +201,9 @@ describe('flows', () => {
     expect(at(3, 0).running).toContain(1);
     expect(at(9, 0)).toMatchObject({ loadKw: 5 + 72, workers: [0, 9, 0, ...Array(12).fill(0)] });
     // 9 make three times what the old most (3) did
-    const nine = advanceLife({ ...b, crew: 12 }, plus(crewKit(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
+    const nine = advanceLife({ ...b, crew: 12 }, plus(week(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
     at(3, 0);
-    const three = advanceLife({ ...b, crew: 12 }, plus(crewKit(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
+    const three = advanceLife({ ...b, crew: 12 }, plus(week(12), { food: 100 }), SUNRISE, SUNRISE + DAY);
     b.modules[1].workers = 9;
     expect(nine.stocks.he3 - three.stocks.he3).toBeCloseTo(6 * HE3_KG_DAY, 1);
     // the crew falls short (some live in a lander, say): the lab, before the mine in STAFF_ORDER, takes its three,
@@ -253,14 +262,14 @@ describe('flows', () => {
 describe('the forecast', () => {
   it('says what runs out first, and when the sun sets', () => {
     const b = base(4, 'habitat', 'solar');
-    const fc = forecastLife(b, plus(crewKit(4), { oxygen: 200, water: 100, food: 200 }), SUNRISE + DAY);
+    const fc = forecastLife(b, plus(week(4), { oxygen: 200, water: 100, food: 200 }), SUNRISE + DAY);
     expect(fc.runsOut?.resource).toBe('power');
     expect(fc.sunChange.sunUp).toBe(false);
     expect(Math.abs(fc.sunChange.at - fc.runsOut!.at)).toBeLessThan(LIFE_STEP_MS * 2);
   });
 
   it("counts the lab's hours", () => {
-    const r = advanceLife(base(2, 'habitat', 'fuelcell', 'lab', 'solar', 'solar'), plus(crewKit(2), { food: 100 }), SUNRISE, SUNRISE + DAY);
+    const r = advanceLife(base(2, 'habitat', 'fuelcell', 'lab', 'solar', 'solar'), plus(week(2), { food: 100 }), SUNRISE, SUNRISE + DAY);
     expect(r.labHours).toBeCloseTo(24, 5);
   });
 
@@ -275,7 +284,7 @@ describe('the forecast', () => {
         modules: mods('habitat', 'habitat', ...staff.map(() => 'lab' as const), ...Array<ModuleId>(8).fill('solar')),
       };
       b.modules.filter((m) => m.id === 'lab').forEach((m, i) => (m.workers = staff[i]));
-      return advanceLife(b, plus(crewKit(crew), { food: 100 }), SUNRISE, SUNRISE + 2 * 3_600_000).labHours;
+      return advanceLife(b, plus(week(crew), { food: 100 }), SUNRISE, SUNRISE + 2 * 3_600_000).labHours;
     };
     expect(hours(1)).toBeCloseTo(2, 5);
     expect(hours(3), 'three researchers do three times the work').toBeCloseTo(6, 5);
@@ -302,7 +311,7 @@ describe('power grids', () => {
     expect(f.running).toEqual([1, 2]);
     expect(f.powerOut).toBe(false);
     // (as with no habitat placed yet: the crew stays in the lander, and lives on its stocks)
-    const r = advanceLife(b, plus(crewKit(4), { food: 100 }), SUNRISE, SUNRISE + 3 * DAY);
+    const r = advanceLife(b, plus(week(4), { food: 100 }), SUNRISE, SUNRISE + 3 * DAY);
     expect(r.ranOut).toBeNull();
     const one = { ...b, modules: b.modules.map((m) => ({ ...m, grid: 1 })) };
     expect(lifeFlows(one, lifeCaps(one.modules), true).running).toEqual([0, 1, 2]);
@@ -398,7 +407,7 @@ describe('the helium 3 mine', () => {
     expect(lifeCaps([...b.modules, b.modules[1]]).he3, 'the base’s, however many mines').toBe(HE3_STORE_KG);
     // (its tanks: under a week of a full shift's digging)
     expect(HE3_STORE_KG / (MODULES.he3mine.workers * HE3_KG_DAY)).toBeCloseTo(5.6, 1);
-    const start = plus(crewKit(4), { food: 200, water: 200 });
+    const start = plus(week(4), { food: 200, water: 200 });
     const day = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
     expect(day.ranOut).toBeNull();
     expect(day.stocks.he3).toBeCloseTo(4 * HE3_KG_DAY, 6);
@@ -411,7 +420,7 @@ describe('the helium 3 mine', () => {
     const b = base(0, 'habitat', 'he3mine', 'solar', 'solar', 'solar');
     b.crew = 3;
     b.modules[1].workers = 2;
-    const start = plus(crewKit(3), { food: 200, water: 200 });
+    const start = plus(week(3), { food: 200, water: 200 });
     const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY).stocks.he3;
     const rich = { ...b, modules: b.modules.map((m) => (m.id === 'he3mine' ? { ...m, rich: true } : m)) };
     expect(advanceLife(rich, start, SUNRISE, SUNRISE + DAY).stocks.he3).toBeCloseTo(plain * (1 + RICH_BONUS), 6);
@@ -482,7 +491,7 @@ describe('living in the lander', () => {
     b.modules.forEach((m, i) => (m.grid = i < 3 ? 1 : 2));
     b.modules[3].night = true;
     b.seats = 4;
-    const s = plus(crewKit(3), { food: 100, hydrogen: 100, oxygen: 900 });
+    const s = plus(week(3), { food: 100, hydrogen: 100, oxygen: 900 });
     expect(lifeFlows(b, s, true)).toMatchObject({ housed: 3, workers: [0, 0, 0, 2, 1] });
     const night = lifeFlows(b, s, false);
     expect(night).toMatchObject({ shed: [0], housed: 0, inLander: 3, powerOut: false, workers: [0, 0, 0, 0, 0] });
@@ -502,7 +511,7 @@ describe('living in the lander', () => {
     expect(lifeFlows({ ...b, seats: 4 }, NO_STOCKS, false), 'a lander seats them').toMatchObject({ inLander: 4, powerOut: false });
     expect(lifeFlows({ ...b, crew: 5, seats: 4 }, NO_STOCKS, false), 'one too many').toMatchObject({ powerOut: true });
     // and so a starter base that lands at night with empty fuel cells waits in its lander for the sun
-    const r = advanceLife({ ...b, seats: 4 }, plus(crewKit(4), { water: 200 }), SUNRISE - 3 * DAY, SUNRISE + DAY);
+    const r = advanceLife({ ...b, seats: 4 }, plus(week(4), { water: 200 }), SUNRISE - 3 * DAY, SUNRISE + DAY);
     expect(r.ranOut).toBeNull();
   });
 
@@ -524,17 +533,17 @@ describe('living in the lander', () => {
 
   it('the forecast says when the crew will move into the lander', () => {
     const b = { ...staffed(2, ['habitat', 0], ['solar', 0]), seats: 4 };
-    const fc = forecastLife(b, plus(crewKit(2), { food: 100, oxygen: 60, water: 30 }), SUNRISE + DAY);
+    const fc = forecastLife(b, plus(week(2), { food: 100, oxygen: 60, water: 30 }), SUNRISE + DAY);
     expect(fc.runsOut).toBeNull();
     expect(fc.toLander).toBe(fc.sunChange.at);
-    expect(forecastLife(b, plus(crewKit(2), { food: 100 }), fc.sunChange.at).toLander, 'already there: no warning ahead').toBeNull();
+    expect(forecastLife(b, plus(week(2), { food: 100 }), fc.sunChange.at).toLander, 'already there: no warning ahead').toBeNull();
   });
 });
 
 describe('rates', () => {
   it('say how each stock changes now, kg an hour: the same step the base lives by', () => {
     const b = base(4, ...STARTER);
-    const s = plus(crewKit(4), { food: 300, water: 600 });
+    const s = plus(week(4), { food: 300, water: 600 });
     const day = lifeRates(b, s, SUNRISE + 2 * 3_600_000);
     // the crew eats 4 × 1.8 kg a day; nothing grows food
     expect(day.food).toBeCloseTo((-4 * 1.8) / 24, 9);
@@ -674,7 +683,7 @@ describe('a rich patch (rover.ts)', () => {
   it('an ice mine on or beside one digs RICH_BONUS more; the rest of the base as ever', () => {
     const b = base(4, 'habitat', 'fuelcell', 'icemine', 'solar', 'solar', 'solar');
     b.modules[2].workers = 3; // (the fewest a mine runs with)
-    const start = plus(crewKit(4), { food: 200, water: 100 });
+    const start = plus(week(4), { food: 200, water: 100 });
     const plain = advanceLife(b, start, SUNRISE, SUNRISE + DAY);
     const rich = advanceLife({ ...b, modules: b.modules.map((m) => (m.id === 'icemine' ? { ...m, rich: true } : m)) }, start, SUNRISE, SUNRISE + DAY);
     expect(rich.stocks.water + rich.stocks.hydrogen * 9 - (plain.stocks.water + plain.stocks.hydrogen * 9)).toBeCloseTo(3 * ICE_KG_DAY * RICH_BONUS, 0);

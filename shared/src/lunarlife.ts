@@ -33,8 +33,6 @@ const STEP_H = LIFE_STEP_MS / 3_600_000;
 export const CREW_O2_KG_DAY = 0.84;
 export const CREW_WATER_KG_DAY = 0.5;
 export const CREW_FOOD_KG_DAY = 1.8;
-/** Days of oxygen, water and food each crew member brings along, on top of the lander's cargo. */
-export const CREW_KIT_DAYS = 7;
 
 // ---- the modules' output ----
 /** A solar array in sunlight, kW. */
@@ -513,10 +511,4 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
     now,
     toLander: now.inLander > 0 ? null : r.lander,
   };
-}
-
-/** What `crew` people bring along: CREW_KIT_DAYS of oxygen, water and food. */
-export function crewKit(crew: number): LifeStocks {
-  const d = crew * CREW_KIT_DAYS;
-  return { water: d * CREW_WATER_KG_DAY, oxygen: d * CREW_O2_KG_DAY, hydrogen: 0, food: d * CREW_FOOD_KG_DAY, he3: 0 };
 }

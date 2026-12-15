@@ -24,7 +24,6 @@ import {
   CREW_WATER_KG_DAY,
   CREW_O2_KG_DAY,
   CREW_FOOD_KG_DAY,
-  CREW_KIT_DAYS,
   SOLAR_KW,
   fmtHe3,
   type SupplyId,
@@ -689,14 +688,7 @@ export class LaunchPanel {
 
     // supplies
     const crewFor = Math.max(1, this.crew || LANDER_SEATS);
-    out.push(
-      el(
-        'div',
-        { class: 'mb-sect' },
-        el('h3', { text: 'Supplies' }),
-        el('span', { class: 'muted small', text: `each crew member brings ${CREW_KIT_DAYS} days of supplies` }),
-      ),
-    );
+    out.push(el('div', { class: 'mb-sect' }, el('h3', { text: 'Supplies' })));
     for (const id of SUPPLY_IDS) {
       const sup = SUPPLIES[id];
       const n = this.pack[id] ?? 0;

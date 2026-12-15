@@ -67,7 +67,6 @@ import {
   chunkKey,
   clearFootprint,
   countCustomIn,
-  crewKit,
   habitatCrew,
   lifeFlows,
   lifeRates,
@@ -983,8 +982,6 @@ export class MoonBases {
     b.landers.push({ pad: m.landPad ?? null, ...(m.n ? { n: m.n } : {}) });
     const crew = m.crew ?? 0;
     b.crew += crew;
-    const kit = crewKit(crew);
-    for (const k of Object.keys(kit) as (keyof LifeStocks)[]) b.stocks[k] += kit[k];
     const manifest = m.manifest ?? {};
     for (const s of SUPPLY_IDS) for (const [k, kg] of Object.entries(supplyKg(s, manifest[s] ?? 0))) b.stocks[k as keyof LifeStocks] += kg;
     const modules = { ...manifest };

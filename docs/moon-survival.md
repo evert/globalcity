@@ -294,7 +294,7 @@ They don't change the art by contents (one sprite: a white pressure vessel on a 
 
 ### Supply canisters (Dec 14)
 
-A lander's cargo and its crew's kit used to go into the stocks whatever the stores could hold (the first lander lands
+A lander's cargo used to go into the stocks whatever the stores could hold (the first lander lands
 before anything stands), and the life steps keep a stock over its caps without ever lowering it, so a base could hold
 1,946 kg of oxygen "of 1,322". Now what the stores can't hold goes into **supply canisters** (`MODULES.canister`): 1×1,
 never packed or placed by hand (the toolbar doesn't offer them), no power, no workers. Each holds one stock, water,
@@ -585,7 +585,8 @@ Each step:
 - **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.
 - Then the crew breathes, drinks and eats. The first stock to go below zero has run out, and the step stops there.
 
-**Crew kit:** each crew member brings 7 days of oxygen, water and food of their own, on top of the cargo.
+**Crew supplies:** crew bring nothing of their own (Dec 15; it was 7 days of oxygen, water and food each): what they
+breathe, drink and eat is what's packed.
 
 **Storage:** a habitat holds 500 kg of water, 1,000 kg of food and 100 kg of oxygen; a fuel cell plant 1,500 kg of
 water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth; a storage tank 1,000 kg of water,
@@ -594,7 +595,7 @@ water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth; a
 **A first base fits on one lander:** habitat, fuel cell plant, ice mine, three solar arrays and a pad came to 29.5 t.
 With a crew of 4 it got through its first night with about a fifth of its hydrogen left (the test in
 `shared/test/lunarlife.test.ts`; since the mines grew, the 12 t mine and its shift of 3 at 15 kW need a fourth array,
-and it's a two-launch base). It needs food: the crew kit lasts a week. (Dec 14: the ice mine now waits for the
+and it's a two-launch base). It needs oxygen, water and food packed. (Dec 14: the ice mine now waits for the
 rover to find ice, so a real first lander packs a garage and water instead, and the mine comes on a later launch.)
 
 ## Open questions

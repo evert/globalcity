@@ -87,7 +87,7 @@ describe('a Moon base', () => {
     // launched from the Earth's page, with no plot yet: a starter base and its crew (26.5 t)
     const funds = a.stats!.funds;
     const na = a.toasts.length;
-    a.send({ t: 'launch', manifest: { habitat: 1, fuelcell: 1, garage: 1, solar: 3, pad: 1 }, crew: 4 });
+    a.send({ t: 'launch', manifest: { habitat: 1, fuelcell: 1, garage: 1, solar: 3, pad: 1, water: 1, oxygen: 1, food: 1 }, crew: 4 });
     await a.toastAfter(na, /Liftoff/);
     await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
@@ -122,7 +122,7 @@ describe('a Moon base', () => {
     await until(async () => (await mine(m)).base!.stock.icemine === 1, 'the ice mine landed');
     expect((await mine(m)).base!.ice).toEqual({ at: 0 });
     expect(b.life).toMatchObject({ crew: 4, landers: 1, pads: 0, padsFree: 0 });
-    expect(b.life!.stocks.oxygen, 'the crew kit: a week of air').toBeCloseTo(4 * 7 * 0.84, 5);
+    expect(b.life!.stocks.oxygen, 'just the cargo').toBeCloseTo(100, 5);
     expect(m.log.some((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander')).toBe(true);
     expect((await mine(m)).cantLaunch, 'a pad in stock: place it first').toMatch(/Place your landing pad first/);
   });
@@ -361,7 +361,10 @@ describe('a Moon base', () => {
 
   /** Two landers of 4 crew each to the base, then one sent home empty: 8 crew, 4 seats. */
   async function eightCrewFourSeats(): Promise<void> {
-    for (const manifest of [{ pad: 1, food: 1, water: 1 }, {}]) {
+    for (const manifest of [
+      { pad: 1, food: 1, water: 1, oxygen: 1 },
+      { food: 1, water: 1, oxygen: 1 },
+    ]) {
       const n = m.toasts.length;
       m.send({ t: 'launch', manifest, crew: 4 });
       await m.toastAfter(n, /Touchdown/, 15_000);
@@ -369,7 +372,7 @@ describe('a Moon base', () => {
     }
     // (no one runs the fuel cell plant: by night the habitat has no power, and the crew lives in the landers, which
     // then can't fly home without them. By day the habitat houses them all)
-    for (let h = 0; h < 40 && !(await mine(m)).base!.life!.sunUp; h++) await moonSkip(12);
+    for (let h = 0; h < 40 && !(await mine(m)).base!.life!.sunUp; h++) await moonSkip(12, true);
     expect((await mine(m)).base!.life).toMatchObject({ sunUp: true, housed: 8, inLander: 0 });
     const n = m.toasts.length;
     m.send({ t: 'moonSendHome', crew: 0 });
