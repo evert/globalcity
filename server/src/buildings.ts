@@ -53,12 +53,12 @@ export class Buildings {
     return [...this.byAnchor.values()].map(({ kind, x, y, funding }) => (funding === undefined ? { kind, x, y } : { kind, x, y, funding }));
   }
 
-  /** The list as saved: a building of a kind that was resized (CustomDef.oldSize) keeps its size, so one from an older
-   *  save (none given: the old size) can be told from a new one. */
+  /** The list as saved: a building of a kind that was resized (CustomDef.oldSizes) keeps its size, so one from an
+   *  older save (none given: the first old size) can be told from a new one. */
   saveList(): (CustomBuilding & { w?: number; h?: number })[] {
     return [...this.byAnchor.values()].map((b) => {
       const { w, h, ...rest } = b;
-      return CUSTOM_BUILDINGS[b.kind]?.oldSize ? { ...rest, w, h } : rest;
+      return CUSTOM_BUILDINGS[b.kind]?.oldSizes ? { ...rest, w, h } : rest;
     });
   }
 
@@ -74,14 +74,14 @@ export class Buildings {
     this.dirty = false;
   }
 
-  /** `list`: as saved (saveList). A building of a resized kind is the size it was saved with, or with none, its
-   *  kind's old size. */
+  /** `list`: as saved (saveList). A building of a resized kind is the size it was saved with (its kind's size now
+   *  or one of its old ones), or with none, its kind's first old size. */
   load(list: (CustomBuilding & { w?: number; h?: number })[]): void {
     for (const b of list)
       if (CUSTOM_BUILDINGS[b.kind] && Number.isInteger(b.x) && Number.isInteger(b.y)) {
         const def = CUSTOM_BUILDINGS[b.kind];
-        const old = def.oldSize;
-        const size = !old ? def : b.w === old.w && b.h === old.h ? old : b.w === def.w && b.h === def.h ? def : b.w === undefined ? old : def;
+        const olds = def.oldSizes;
+        const size = !olds ? def : (olds.find((o) => b.w === o.w && b.h === o.h) ?? (b.w === undefined ? olds[0] : def));
         const key = b.y * this.w + b.x;
         const { kind, x, y, funding } = b;
         this.byAnchor.set(key, { ...(funding === undefined ? { kind, x, y } : { kind, x, y, funding }), w: size.w, h: size.h });

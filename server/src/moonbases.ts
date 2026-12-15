@@ -340,10 +340,10 @@ export class MoonBases {
         }
   }
 
-  /** Modules placed before their kind grew (the mines, 3×3 till they were 5×5; Buildings keeps the size a save gives
-   *  them): each grows to its new size where a new one could be placed over it, its top-left corner kept if it can
-   *  be (its switches and workers go with it); where it can't, it's taken up into its base's stock, to be placed
-   *  again. Runs once: what it leaves is the new size. */
+  /** Modules placed before their kind grew (the mines, 3×3 till they were 5×5, the helium 3 mine 8×8 since;
+   *  Buildings keeps the size a save gives them): each grows to its new size where a new one could be placed over
+   *  it, its top-left corner kept if it can be (its switches and workers go with it); where it can't, it's taken up
+   *  into its base's stock, to be placed again. Runs once: what it leaves is the new size. */
   private growOldModules(): void {
     const w = this.moon?.world;
     if (!w) return;

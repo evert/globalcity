@@ -72,7 +72,7 @@ import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { SplashLayer, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
-import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE } from './custom.ts';
+import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, workKey } from './custom.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawRocket, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
@@ -1300,7 +1300,17 @@ export class Renderer extends Emitter<RendererEvents> {
           x1 = this.dx(b.x + b.w),
           y1 = this.dy(b.y + b.h);
         const def = CUSTOM_BUILDINGS[b.kind];
-        if (img && def?.frames && def.frameMs) {
+        const mod = mods?.get(`${b.x},${b.y}`);
+        // at work (a module of my base that runs): its work frames (CustomDef.workFrames), each on its own frame
+        const wn = def?.workFrames ?? 0,
+          wms = def?.workFrameMs ?? 0;
+        const work = img && wn && wms && mod?.state === 'running' ? this.customs.ready(workKey(b.kind)) : null;
+        if (work) {
+          const fw = work.naturalWidth / wn;
+          const f = (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
+          g.drawImage(work, f * fw, 0, fw, work.naturalHeight, x0, y0, x1 - x0, y1 - y0);
+          customAnimMs = Math.min(customAnimMs, wms - (Date.now() % wms) + 5);
+        } else if (img && def?.frames && def.frameMs) {
           // animated building: a strip of frames, all players see the same frame (wall clock); many of one kind
           // (wind turbines) each start on their own frame, so a field of them doesn't move in lockstep
           const fw = img.naturalWidth / def.frames;
@@ -1317,7 +1327,6 @@ export class Renderer extends Emitter<RendererEvents> {
           if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, Date.now(), false);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
-        const mod = mods?.get(`${b.x},${b.y}`);
         if (mod) this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
@@ -1384,10 +1393,14 @@ export class Renderer extends Emitter<RendererEvents> {
           if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
         });
         let blinkMs = Infinity;
+        // (a module of my base that's stopped, greyed by day (drawModuleState), has its lights off: no kiln aglow)
+        const life = ON_MOON ? (this.state.myMoonBase?.life ?? null) : null;
+        const stopped = new Set(life?.modules.filter((m) => m.state !== 'running' && (MODULES[m.id].kw || MODULES[m.id].workers)).map((m) => `${m.x},${m.y}`));
         for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
           const def = CUSTOM_BUILDINGS[b.kind];
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
+          if (stopped.has(`${b.x},${b.y}`)) continue;
           const frames = lights.forCustom(def.image, def.nightFrames ?? 1);
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due

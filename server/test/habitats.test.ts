@@ -198,10 +198,10 @@ describe('habitats', () => {
 
   it('crew on their way can be given work ahead, as far as the habitats have room for them', () => {
     const { mb, p, build, life } = setup(8, 1, { habitat: 1, solar: 2, he3mine: 1, lab: 1 }, DAY_T, 4);
-    // habitat 2..4 x 2..4, the helium 3 mine 5..9 x 2..6 beside it, the lab beside that, the arrays below
+    // habitat 2..4 x 2..4, the helium 3 mine 5..12 x 2..9 beside it, the lab beside that, the arrays below
     expect(build('habitat', T(3, 3)).ok).toBe(true);
     expect(build('he3mine', T(6, 3)).ok).toBe(true);
-    expect(build('lab', T(11, 3)).ok).toBe(true);
+    expect(build('lab', T(14, 3)).ok).toBe(true);
     expect(build('solar', T(3, 6)).ok).toBe(true);
     expect(build('solar', T(3, 8)).ok).toBe(true);
     const mine = () => life().modules.find((m) => m.id === 'he3mine')!;

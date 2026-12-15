@@ -41,9 +41,10 @@ def finish(im):
     return out
 
 
-def save_moon(im, slug, w, h, title, idea, night=None):
+def save_moon(im, slug, w, h, title, idea, night=None, work=None):
     """Prototype PNG, @4x preview, the game copy in client/public/assets/buildings (moon_<slug>.png), meta.json and,
-    given night frames ({(x, y): rgba} each), the night overlay strip."""
+    given night frames ({(x, y): rgba} each), the night overlay strip; given work frames (whole images), the strip
+    the game shows in turn while the module runs (moon_<slug>-work.png, CustomDef.workFrames)."""
     out = finish(im)
     name = f'moon_{slug}'
     out.save(os.path.join(HERE, f'{name}.png'))
@@ -61,6 +62,12 @@ def save_moon(im, slug, w, h, title, idea, night=None):
                 if 0 <= x < W and 0 <= y < H: strip.putpixel((f * W + x, y), c)
         strip.save(os.path.join(HERE, f'{name}-night.png'))
         strip.save(os.path.join(MOON_BUILDINGS, f'{name}-night.png'))
+    if work:
+        W = w * 16
+        strip = Image.new('RGBA', (W * len(work), h * 16), (0, 0, 0, 0))
+        for f, fim in enumerate(work): strip.paste(finish(fim), (f * W, 0))
+        strip.save(os.path.join(HERE, f'{name}-work.png'))
+        strip.save(os.path.join(MOON_BUILDINGS, f'{name}-work.png'))
     return out
 
 
