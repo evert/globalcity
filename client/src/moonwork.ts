@@ -151,7 +151,7 @@ export function fuelCellNow(
   if (giving) return { text: `${name}: ${who('hydrogen')}giving ${kw(p.fuelCell)} from the fuel cells, ${why}`, on: true };
   if (storing) {
     const text = !h2Full
-      ? `${who('power')}storing ${kw(p.split)} of spare sunlight as hydrogen`
+      ? `${who('power')}storing ${kw(p.split)} of spare sunlight as hydrogen${o2Full ? '; the oxygen tanks are full, the rest is vented' : ''}`
       : o2Full
         ? `the tanks are full; ${kw(p.split)} of spare sunlight tops up the oxygen the crew breathes`
         : `${who('power')}storing ${kw(p.split)} of spare sunlight as oxygen; the hydrogen tanks are full`;
@@ -164,11 +164,8 @@ export function fuelCellNow(
   if (splits && sunDown) return idle(mode === 'auto' ? 'Nothing is short, and no sunlight to store at night' : 'No spare sunlight at night');
   if (splits && spare) {
     if (noWater) return idle('No water to split');
-    // (no room for the oxygen, after this step's breathing: say from cargo over the tanks' size)
-    if (st.oxygen >= caps.oxygen + breath - tiny)
-      return idle(
-        !h2Full ? 'The oxygen tanks are full, so no water is split' : mode === 'auto' ? 'The tanks are full and nothing is short' : 'The tanks are full',
-      );
+    // (no room in either tank, after this step's breathing: say oxygen from cargo over the tanks' size)
+    if (h2Full && st.oxygen >= caps.oxygen + breath - tiny) return idle(mode === 'auto' ? 'The tanks are full and nothing is short' : 'The tanks are full');
     return idle();
   }
   if (splits) return idle(short ? 'No spare sunlight: the solar arrays fall short' : 'No spare sunlight: the base uses it all');

@@ -177,6 +177,20 @@ describe('flows', () => {
     expect(dry.splitKw).toBe(0);
     expect(dry.wasteKw).toBe(15);
   });
+
+  it('keeps splitting while either tank has room: the other vents what it can’t take', () => {
+    const b = base(4, 'habitat', 'fuelcell', 'solar', 'solar');
+    const caps = lifeCaps(b.modules);
+    // (oxygen over the tanks' size, say from cargo: the hydrogen still fills, and the oxygen stays at what it was)
+    const o2Full = { ...NO_STOCKS, water: 1000, oxygen: caps.oxygen + 500, hydrogen: 10 };
+    expect(lifeFlows(b, o2Full, true).splitKw).toBe(15);
+    const r = advanceLife(b, o2Full, SUNRISE + DAY, SUNRISE + DAY + 3_600_000); // (by day)
+    expect(r.stocks.hydrogen).toBeGreaterThan(10);
+    expect(r.stocks.oxygen).toBeLessThanOrEqual(o2Full.oxygen);
+    // (both full: nothing to split into)
+    const bothFull = { ...NO_STOCKS, water: 1000, oxygen: caps.oxygen + 500, hydrogen: caps.hydrogen };
+    expect(lifeFlows(b, bothFull, true).splitKw).toBe(0);
+  });
 });
 
 describe('the forecast', () => {

@@ -263,8 +263,8 @@ Each step:
   ice mine, hydroponics, control centre), then habitats. If a habitat is shut down and the crew doesn't fit in the
   habitats still running, the base has run out of power. A habitat on a grid with nothing that makes power isn't shut
   down for power: it just doesn't work, and doesn't count (as one not yet placed).
-- **Spare solar** splits water, keeping two days of the crew's drinking water back. A full hydrogen tank vents what
-  it can't take; the oxygen keeps coming as long as there's room for it.
+- **Spare solar** splits water, keeping two days of the crew's drinking water back. It goes on while either tank has
+  room: what the other can't take is vented (full oxygen tanks don't stop the hydrogen, and the other way round).
 - **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.
 - Then the crew breathes, drinks and eats. The first stock to go below zero has run out, and the step stops there.
 

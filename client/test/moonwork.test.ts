@@ -110,10 +110,10 @@ describe('a Moon module dialog', () => {
       // (full oxygen tanks still take what the crew breathes)
       const full = now(base(plant()), { hydrogen: caps.hydrogen, oxygen: caps.oxygen }, true);
       expect(full.text).toMatch(/^Auto: the tanks are full; [\d.]+ kW of spare sunlight tops up the oxygen the crew breathes$/);
-      // (oxygen over the tanks' size, say from cargo: no water is split, though the hydrogen isn't full)
+      // (oxygen over the tanks' size, say from cargo: the hydrogen isn't full, so it keeps splitting and vents the oxygen)
       expect(now(base(plant()), { oxygen: caps.oxygen + 500 }, true)).toEqual({
-        text: 'Auto: idle. The oxygen tanks are full, so no water is split',
-        on: false,
+        text: 'Auto: storing 15 kW of spare sunlight as hydrogen; the oxygen tanks are full, the rest is vented',
+        on: true,
       });
       expect(now(base(plant('hydrogen')), { oxygen: caps.oxygen + 500, hydrogen: caps.hydrogen }, true).text).toBe('Make hydrogen: idle. The tanks are full');
       // (and when nothing goes in at all)
