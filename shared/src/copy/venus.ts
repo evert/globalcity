@@ -12,8 +12,8 @@ export const venus = {
     },
     sensors: {
       name: 'Heat sensors',
-      news: 'Science from the mission led to heat sensors that stop most fires before they start.',
-      does: 'Most fires never start',
+      news: 'Science from the mission led to heat sensors that stop random fires near your fire stations.',
+      does: 'No random fires within reach',
     },
     helicopters: {
       name: 'Firefighter helicopters',

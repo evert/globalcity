@@ -33,8 +33,8 @@ export const VENUS_LANDERS: readonly VenusLander[] = [
 export const CLADDING_SPREAD = 0.5;
 /** Fire stations go on working as a wildfire surges, with the gear (lander 2). */
 export const wildfireGear = (level: number): boolean => level >= 2;
-/** Fires are put out before they start (FIRE_PREVENTED_P) all over a city with the sensors (lander 3), as in range of
- *  a fire station. */
+/** With the sensors (lander 3) no fire starts by itself in range of the city's powered fire stations, where without them
+ *  most don't (FIRE_PREVENTED_P). */
 export const fireSensors = (level: number): boolean => level >= 3;
 /** How far a city's fire stations reach (tiles): further with the pumps (lander 4). */
 export const fireStationRange = (level: number): number => FIRE_STATION_RANGE + (level >= 4 ? 2 : 0);
@@ -52,8 +52,9 @@ export function fireBoons(level: number): { station: string[]; city: string[] } 
       ...(fireStationRange(level) > FIRE_STATION_RANGE ? [helicopters.reach(fireStationRange(level))] : []),
       ...(fireHelicopters(level) ? [helicopters.does] : []),
       ...(wildfireGear(level) ? [gear.does] : []),
+      ...(fireSensors(level) ? [sensors.does] : []),
     ],
-    city: [...(level > 0 ? [cladding.does] : []), ...(fireSensors(level) ? [sensors.does] : [])],
+    city: level > 0 ? [cladding.does] : [],
   };
 }
 

@@ -1,8 +1,8 @@
-// What the Venus landers teach a city's fire service, in a simulation of its own with the dice loaded: the sensors
-// (lander 3) catch outbreaks far from any station, and a station's reach grows from 12 tiles to 14 (lander 4).
+// What the Venus landers teach a city's fire service, in a simulation of its own with the dice loaded: with the
+// sensors (lander 3) none breaks out in reach of a station, and a station's reach grows from 12 tiles to 14 (lander 4).
 // (The gear, lander 2, against a wildfire: wildfire.test.ts.)
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FIRE, FIRE_PREVENTED_P, FIRE_SPREAD_P, FIRE_STATION_RANGE, LASTFIRE, LOMASK, type ToolId } from '@globalcity/shared';
+import { FIRE, FIRE_SPREAD_P, FIRE_STATION_RANGE, LASTFIRE, LOMASK, type ToolId } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Players, type PlayerRecord } from '../src/players.ts';
 import { Places } from '../src/places.ts';
@@ -50,27 +50,50 @@ function city(landers: number) {
 const roll = (r: number) => vi.spyOn(Math, 'random').mockReturnValue(r);
 afterEach(() => void vi.restoreAllMocks());
 
-describe('the sensors (lander 3)', () => {
-  // the only thing to burn: a park far out of the station's reach
-  const PX = SX + 40,
-    PY = SY + 40;
-  const outbreak = (landers: number, r: number): boolean => {
+describe('the sensors (lander 3), in reach of a fire station', () => {
+  /** A city with a station at work (or, `cut`, one that has lost its power), then nothing to burn in it but a park `d`
+   *  tiles from there (or `what`, built there instead). */
+  const near = (landers: number, d: number, what: ToolId = 'park', cut = false) => {
     const c = city(landers);
     c.sim.tick(); // (the station gets its power, and its reach)
+    expect(c.inside.stations).toHaveLength(1);
+    if (cut) {
+      for (let y = Y; y < Y + 5; y++) for (let x = X; x < SX - 1; x++) c.world.set(x, y, 0);
+      c.sim.tick();
+      expect(c.inside.stations).toHaveLength(0);
+    }
     for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) c.world.set(x, y, 0);
-    c.build('park', PX, PY);
-    roll(r);
-    c.inside.outbreak(c.p);
-    return c.burning(PX, PY);
+    const x = SX + d;
+    c.build(what, x, SY);
+    /** Did one of `n` outbreaks on this roll burn anything there? (each picks whatever there is to burn) */
+    const burns = (r: number, n = 20): boolean => {
+      roll(r);
+      for (let k = 0; k < n; k++) c.inside.outbreak(c.p);
+      for (let i = x - 4; i < x + 5; i++) for (let j = SY - 4; j < SY + 5; j++) if (c.burning(i, j)) return true;
+      return false;
+    };
+    return { ...c, burns };
   };
+  const ROLLS = [0.95, 0.97, 0.99, 0.999999];
 
-  it('catch most outbreaks anywhere in the city', () => {
-    expect(outbreak(2, 0), 'two landers: no station near, it breaks out').toBe(true);
-    expect(outbreak(3, 0), 'three: caught').toBe(false);
-    expect(outbreak(3, FIRE_PREVENTED_P - 0.01)).toBe(false);
+  it('let none start, whatever the dice', () => {
+    for (const r of ROLLS) expect(near(3, FIRE_STATION_RANGE).burns(r), `${r}`).toBe(false);
+    for (const r of ROLLS) expect(near(4, FIRE_STATION_RANGE + 2).burns(r), `${r}, four landers`).toBe(false);
   });
-  it('but not every one', () => {
-    expect(outbreak(3, FIRE_PREVENTED_P)).toBe(true);
+  it('let one start just out of reach, or with two landers', () => {
+    expect(near(3, FIRE_STATION_RANGE + 1).burns(0.999999)).toBe(true);
+    expect(near(2, FIRE_STATION_RANGE).burns(0.999999)).toBe(true);
+  });
+  it('do nothing out of reach: one starts there on any roll, as without landers', () => {
+    for (const n of [0, 3]) for (const r of [0, 0.5, ...ROLLS]) expect(near(n, FIRE_STATION_RANGE + 1).burns(r), `${n} landers, ${r}`).toBe(true);
+  });
+  it('cover a building that stands partly in reach', () => {
+    // (its left column is the last in reach; the highest roll picks its bottom right tile)
+    expect(near(3, FIRE_STATION_RANGE + 1, 'residential').burns(0.999999)).toBe(false);
+    expect(near(3, FIRE_STATION_RANGE + 2, 'residential').burns(0.999999)).toBe(true);
+  });
+  it('need the station to have power', () => {
+    expect(near(3, FIRE_STATION_RANGE, 'park', true).burns(0.5)).toBe(true);
   });
 });
 

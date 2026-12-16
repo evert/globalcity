@@ -115,7 +115,7 @@ it('what the landers bring is told after them, not before', () => {
 
 it("a fire station's card has what its city's landers brought by now", () => {
   const all = [0, 1, 2, 3, 4].map(fireBoons);
-  expect(all.map((b) => b.city.length)).toEqual([0, 1, 1, 2, 2]);
-  expect(all.map((b) => b.station.length)).toEqual([0, 0, 1, 1, 3]);
+  expect(all.map((b) => b.city.length)).toEqual([0, 1, 1, 1, 1]);
+  expect(all.map((b) => b.station.length)).toEqual([0, 0, 1, 2, 4]);
   expect(all[4].station[0]).toContain(String(fireStationRange(4)));
 });

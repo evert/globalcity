@@ -2002,10 +2002,20 @@ export class Sim {
     const i = pool[randInt(pool.length - 1)];
     const x = i % this.world.W,
       y = (i - x) / this.world.W;
-    // Inside a powered fire station's range most outbreaks are caught before they start (all over a city with the
-    // Venus landers' sensors).
-    const caught = fireSensors(p.fireLevel ?? 0) || this.stations.some((s) => chebyshev(s.i, x, y, this.world.W) <= s.range);
-    if (caught && chance(FIRE_PREVENTED_P)) return;
+    // Inside a powered fire station's range most outbreaks are caught before they start. With the Venus landers' sensors
+    // none starts at all in range of the city's own (nor takes a building that stands partly in range); they are all in
+    // the list by now, found in this step of the city.
+    const sensors = fireSensors(p.fireLevel ?? 0);
+    const z = sensors && isBuildingTile(tiles[i]) ? findZoneCenter(this.world, x, y) : null;
+    const near = (s: FireStation): boolean => {
+      if (!z) return chebyshev(s.i, x, y, this.world.W) <= s.range;
+      const sx = s.i % this.world.W,
+        sy = (s.i - sx) / this.world.W;
+      return chebyshev(s.i, clamp(sx, z.cx - 1, z.cx + z.w - 2), clamp(sy, z.cy - 1, z.cy + z.h - 2), this.world.W) <= s.range;
+    };
+    const inReach = this.stations.filter(near);
+    if (sensors && inReach.some((s) => this.ownerAt(s.i) === p)) return;
+    if (inReach.length > 0 && chance(FIRE_PREVENTED_P)) return;
     if (this.ignite(x, y)) this.toasts.push({ playerId: p.id, kind: 'error', msg: copy.cityEvents.outbreak.fireBlazeBrokeOutIn, at: { x, y } });
   }
 

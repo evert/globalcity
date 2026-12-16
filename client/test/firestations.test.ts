@@ -72,7 +72,7 @@ describe('a fire station’s card', () => {
     expect([1, 2, 3, 4].map((n) => on(n, true).length)).toEqual([1, 2, 3, 5]);
   });
   it('without power has only what holds all over the city at work, the rest under a heading', () => {
-    expect([1, 2, 3, 4].map((n) => on(n, false).length)).toEqual([1, 1, 2, 2]);
+    expect([1, 2, 3, 4].map((n) => on(n, false).length)).toEqual([1, 1, 1, 1]);
     expect(fireStationRows(1, false), 'nothing of its own to wait for power').toEqual(fireStationRows(1, true));
     expect(
       fireStationRows(4, false)

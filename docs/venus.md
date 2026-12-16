@@ -38,12 +38,12 @@ the picture changes, never the saved tiles:
 Other mayors' Venus missions are there for anyone to see, in space and on the Venus map, and their news goes to everyone
 online, Venus found or not (Dec 16): coming across them by luck is part of the fun.
 
-| #   | Lasts       | After                                                    | Its city's                                                                                   |
-| --- | ----------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 1   | 32 minutes  | what Venera 13 was built for                             | fire spreads half as often (`CLADDING_SPREAD`)                                               |
-| 2   | 127 minutes | what it lasted (1982)                                    | fire stations work in a wildfire's first minute too (`wildfireGear`)                         |
-| 3   | 52 hours    | NASA's silicon carbide chips in Venus air, 521 h, at 10x | 95% of the fires that would break out never start, fire station near or not (`fireSensors`)  |
-| 4   | 144 hours   | the same, 60 days, at 10x                                | fire stations reach 14 tiles, not 12 (`fireStationRange`), and each has a helicopter (below) |
+| #   | Lasts       | After                                                    | Its city's                                                                                              |
+| --- | ----------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | 32 minutes  | what Venera 13 was built for                             | fire spreads half as often (`CLADDING_SPREAD`)                                                          |
+| 2   | 127 minutes | what it lasted (1982)                                    | fire stations work in a wildfire's first minute too (`wildfireGear`)                                    |
+| 3   | 52 hours    | NASA's silicon carbide chips in Venus air, 521 h, at 10x | no fire breaks out by itself in reach of the city's powered fire stations, where 5% did (`fireSensors`) |
+| 4   | 144 hours   | the same, 60 days, at 10x                                | fire stations reach 14 tiles, not 12 (`fireStationRange`), and each has a helicopter (below)            |
 
 **The fire level (Dec 16).** How many landers have done their work is a number on the mayor's record, `fireLevel` (0 to 4,
 `players.ts`), not counted from the flights each time: one place for the server's fires, the next lander, the panel and
