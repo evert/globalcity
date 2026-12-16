@@ -46,6 +46,7 @@ import {
   MELTDOWN_RANDOM_MS,
   MELTDOWN_UNIVERSITY_FACTOR,
   TICK_MS,
+  copy,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -254,7 +255,7 @@ export class Disasters {
     const tiles = this.cityTiles(p);
     if (!tiles.length) return false;
     const info = DISASTERS[kind];
-    const city = p.cityName || 'your city';
+    const city = p.cityName || copy.disasterEvents.start.yourCity;
     const run: Run = { id: this.nextId++, kind, p, x: 0, y: 0, until: now + 60_000, steps: 0 };
     if (WEATHER_KINDS.has(kind) && this.hooks.warned?.(p.id)) run.warned = true;
     const share = (n: number): number => (run.warned ? Math.ceil(n * WARNED_SHARE) : n);
@@ -346,14 +347,14 @@ export class Disasters {
     this.runs.push(run);
     this.version++;
     const where = { x: run.x, y: run.y };
-    const warning = run.warned ? ' Your weather satellite gave warning, so it does half the damage.' : '';
+    const warning = run.warned ? copy.disasterEvents.start.yourWeatherSatelliteGaveWarning : '';
     this.toasts.push({ playerId: p.id, kind: 'error', msg: `${info.emoji} ${info.verb} ${city}!${warning}`, at: where, big: true });
     // the news for everyone else playing (click to fly there and watch)
     this.toasts.push({
       playerId: '*',
       except: p.id,
       kind: 'info',
-      msg: `${info.emoji} ${info.verb} ${p.cityName || `${p.name}'s city`}.`,
+      msg: copy.disasterEvents.start.sCity(info.emoji, info.verb, p.cityName, p.name),
       at: where,
       big: true,
     });
@@ -405,7 +406,7 @@ export class Disasters {
     this.toasts.push({
       playerId: p.id,
       kind: 'error',
-      msg: `${info.emoji} ${info.verb} ${p.cityName || 'your city'}! Radiation covers the land around it for hours: nothing can be built there, and the people living and working beside it leave.`,
+      msg: copy.disasterEvents.meltdown.yourCity(info.emoji, info.verb, p.cityName),
       at: where,
       big: true,
     });
@@ -413,7 +414,7 @@ export class Disasters {
       playerId: '*',
       except: p.id,
       kind: 'info',
-      msg: `${info.emoji} ${info.verb} ${p.cityName || `${p.name}'s city`}.`,
+      msg: copy.disasterEvents.meltdown.sCity(info.emoji, info.verb, p.cityName, p.name),
       at: where,
       big: true,
     });

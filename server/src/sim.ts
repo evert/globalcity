@@ -244,6 +244,7 @@ import {
   type WorldId,
   RADTILE,
   RADIATION_REACH,
+  copy,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo } from '@globalcity/shared';
@@ -309,7 +310,7 @@ export const milestoneNews = (p: PlayerRecord, what: string): SimToast => ({
   playerId: '*',
   except: p.id,
   kind: 'info',
-  msg: `🏛 ${p.cityName || `${p.name}'s city`} (${p.name}) ${what}`,
+  msg: copy.cityEvents.milestoneNews.msg.sCity(p.cityName, p.name, what),
 });
 /** Chebyshev distance between tile index i and (x,y). */
 const chebyshev = (i: number, x: number, y: number, w: number): number => {
@@ -757,9 +758,9 @@ export class Sim {
         this.toasts.push({
           playerId: p.id,
           kind: 'success',
-          msg: `🔬 Your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research. You can build the observatory!`,
+          msg: copy.cityEvents.creditScience.yourUniversitiesHavePutScience(SCIENCE_MILESTONE.need),
         });
-      if (!p.monument) this.announceMilestone(p, `put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research`);
+      if (!p.monument) this.announceMilestone(p, copy.cityEvents.creditScience.putScienceIntoWorldsResearch(SCIENCE_MILESTONE.need));
     }
   }
 
@@ -840,9 +841,7 @@ export class Sim {
         this.clearReleased(released);
         this.lastIdle.delete(p.id);
         this.lastPop.delete(p.id);
-        p.notice = small
-          ? `Your plot was released because fewer than ${SMALL_CITY_MAX_ITEMS} things were built there and you were away for over an hour. Claim a new plot anywhere to start again (your old one too, if nobody has taken it).`
-          : `Your city was released after ${idle} days without a visit: whoever claims its plots gets everything built there. Claim a plot anywhere to start again (your old ones too, if nobody has taken them).`;
+        p.notice = small ? copy.cityEvents.tick.yourPlotWasReleasedBecause(SMALL_CITY_MAX_ITEMS) : copy.cityEvents.tick.yourCityWasReleasedAfter(idle);
         addToInbox(p, { msg: p.notice, kind: 'info' }); // (and kept, after it is shown)
         log(
           small
@@ -1073,15 +1072,17 @@ export class Sim {
       this.toasts.push({
         playerId: p.id,
         kind: 'success',
-        msg: `🚆 Your rail reaches ${[...linked]
-          .map((id) => {
-            const q = this.players.players.get(id);
-            return q?.cityName || q?.name || 'a neighbour';
-          })
-          .sort()
-          .join(', ')}! You can build Grand Central.`,
+        msg: copy.cityEvents.neighbourhoodStep.yourRailReaches(
+          [...linked]
+            .map((id) => {
+              const q = this.players.players.get(id);
+              return q?.cityName || q?.name || 'a neighbour';
+            })
+            .sort()
+            .join(', '),
+        ),
       });
-      this.announceMilestone(p, 'linked its rail to another city');
+      this.announceMilestone(p, copy.cityEvents.neighbourhoodStep.linkedItsRailAnotherCity);
     }
   }
 
@@ -1288,7 +1289,7 @@ export class Sim {
             playerId: p.id,
             kind: 'info',
             passing: true,
-            msg: `Buying ${fmtPower(p.stats.powerImported)} of power from ${this.names(book.buyFrom.get(p.id)!)}`,
+            msg: copy.cityEvents.powerScan.buyingPowerFrom(fmtPower(p.stats.powerImported), this.names(book.buyFrom.get(p.id)!)),
           });
       }
       if (sell !== prev.sell) {
@@ -1298,7 +1299,7 @@ export class Sim {
             playerId: p.id,
             kind: 'info',
             passing: true,
-            msg: `Selling ${fmtPower(p.stats.powerExported)} of power to ${this.names(book.sellTo.get(p.id)!)}`,
+            msg: copy.cityEvents.powerScan.sellingPower(fmtPower(p.stats.powerExported), this.names(book.sellTo.get(p.id)!)),
           });
       }
     }
@@ -1399,7 +1400,7 @@ export class Sim {
 
   private names(ids: Set<string>): string {
     return [...ids]
-      .map((id) => this.players.players.get(id)?.name ?? 'a neighbour')
+      .map((id) => this.players.players.get(id)?.name ?? copy.cityEvents.names.neighbour)
       .sort()
       .join(', ');
   }
@@ -1808,7 +1809,7 @@ export class Sim {
     for (const k of ['roads', 'rail', 'power', 'services', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
     moved += trade > 0 ? earn(p, 'powerSold', trade) : trade < 0 ? -spend(p, 'powerBought', -trade) : 0;
     const { repaid, cleared } = repayLifeline(p, (yearlyTaxes - yearlyUpkeep) / 12 + trade);
-    if (cleared) this.toasts.push({ playerId: p.id, kind: 'success', msg: 'Lifeline repaid in full. Well done, mayor!' });
+    if (cleared) this.toasts.push({ playerId: p.id, kind: 'success', msg: copy.cityEvents.cityStep.lifelineRepaidInFull });
     // the sidebar's figure: what the city made over the last game month
     p.yearIncome += moved - repaid;
     if (newMonth) {
@@ -1873,9 +1874,9 @@ export class Sim {
       this.toasts.push({
         playerId: p.id,
         kind: 'success',
-        msg: isSeasonal(b) ? `🎄 It's ${m.seasonName}! ${m.news}` : `🏛 ${m.pop.toLocaleString('en-US')} people! ${m.news}`,
+        msg: isSeasonal(b) ? copy.cityEvents.cityStep.its(m.seasonName, m.news) : copy.cityEvents.cityStep.people(m.pop, m.news),
       });
-      if (!isSeasonal(b)) this.announceMilestone(p, `reached ${m.pop.toLocaleString('en-US')} people`);
+      if (!isSeasonal(b)) this.announceMilestone(p, copy.cityEvents.cityStep.reachedPeople(m.pop));
     }
 
     // 6. Random fire outbreak: p = BASE * sqrt(zones/30), capped; bigger cities burn more often.
@@ -1982,7 +1983,7 @@ export class Sim {
       y = (i - x) / this.world.W;
     // Inside a powered fire station's range most outbreaks are caught before they start.
     if (this.stations.some((s) => chebyshev(s, x, y, this.world.W) <= FIRE_STATION_RANGE) && chance(FIRE_PREVENTED_P)) return;
-    if (this.ignite(x, y)) this.toasts.push({ playerId: p.id, kind: 'error', msg: 'Fire! A blaze broke out in your city', at: { x, y } });
+    if (this.ignite(x, y)) this.toasts.push({ playerId: p.id, kind: 'error', msg: copy.cityEvents.outbreak.fireBlazeBrokeOutIn, at: { x, y } });
   }
 
   /**
@@ -2074,7 +2075,7 @@ export class Sim {
       const p = this.players.players.get(id);
       if (!p) continue;
       p.stats.fires = 0;
-      this.toasts.push({ playerId: id, kind: 'success', msg: 'The fire is out.', passing: true });
+      this.toasts.push({ playerId: id, kind: 'success', msg: copy.cityEvents.fireStep.fireOut, passing: true });
     }
   }
 
@@ -2354,31 +2355,23 @@ export class Sim {
       this.toasts.push({ playerId: p.id, kind: 'info', msg });
     };
     const pct = (share: number): string => `${Math.round(share * 100)}%`;
-    const PARK_TEXT = `a park, woods or water within ${PARK_REACH} tiles`,
-      SCHOOL_TEXT = `a powered school near home (an elementary school within ${SCHOOL_RANGE} tiles, or a university within ${UNIVERSITY_SCHOOL_RANGE})`;
-    if (peak < PARKS_FROM)
-      say(
-        'facilities:parks-soon',
-        `🌳 From ${PARKS_FROM.toLocaleString('en-US')} people your residents will expect ${PARK_TEXT} of home. Homes without one get cheaper buildings, and fewer people want to move in. See 🏫 Facilities in the map views.`,
-      );
-    else say('facilities:parks', `🌳 Your residents now expect ${PARK_TEXT} of home: ${pct(park)} of homes have one. See 🏫 Facilities in the map views.`);
+    const PARK_TEXT = copy.cityEvents.facilityNews.park(PARK_REACH),
+      SCHOOL_TEXT = copy.cityEvents.facilityNews.poweredSchoolNearHome(SCHOOL_RANGE, UNIVERSITY_SCHOOL_RANGE);
+    if (peak < PARKS_FROM) say('facilities:parks-soon', copy.cityEvents.facilityNews.parkSoon(PARKS_FROM, PARK_TEXT));
+    else say('facilities:parks', copy.cityEvents.facilityNews.yourResidentsNowExpectHome(PARK_TEXT, pct(park)));
     if (peak >= SCHOOLS_FROM - FACILITY_WARN_AHEAD && peak < SCHOOLS_FROM)
-      say(
-        'facilities:schools-soon',
-        `🏫 From ${SCHOOLS_FROM.toLocaleString('en-US')} people your residents will expect ${SCHOOL_TEXT}. Homes without one stop growing past medium height, and fewer people want to move in.`,
-      );
-    else if (peak >= SCHOOLS_FROM)
-      say('facilities:schools', `🏫 Your residents now expect ${SCHOOL_TEXT}: ${pct(school)} of homes have one. See 🏫 Facilities in the map views.`);
+      say('facilities:schools-soon', copy.cityEvents.facilityNews.schoolSoon(SCHOOLS_FROM, SCHOOL_TEXT));
+    else if (peak >= SCHOOLS_FROM) say('facilities:schools', copy.cityEvents.facilityNews.yourResidentsNowExpect(SCHOOL_TEXT, pct(school)));
     if (!newMonth || peak < PARKS_FROM) return;
     p.facilityMonths = (p.facilityMonths ?? 0) + 1;
     if (p.facilityMonths % FACILITY_NAG_MONTHS !== 0) return;
     // the worse of the two, if residents feel it
     const gaps = [
       { what: 'school', share: school, strength: schoolStrength },
-      { what: 'park, woods or water', share: park, strength: parkStrength },
+      { what: copy.cityEvents.facilityNews.parkWoodsOrWater, share: park, strength: parkStrength },
     ].filter((g) => g.strength > 0 && g.share < FACILITY_NAG_BELOW);
     const worst = gaps.sort((a, b) => a.share - b.share)[0];
-    if (worst) this.toasts.push({ playerId: p.id, kind: 'info', msg: `Residents complain: ${inTen(1 - worst.share)} homes have no ${worst.what} nearby.` });
+    if (worst) this.toasts.push({ playerId: p.id, kind: 'info', msg: copy.cityEvents.facilityNews.residentsComplain(inTen(1 - worst.share), worst.what) });
   }
 
   /** Word for the mayor, once, when crime first bites (crime.ts). */
@@ -2389,7 +2382,7 @@ export class Sim {
     this.toasts.push({
       playerId: p.id,
       kind: 'info',
-      msg: '👮 Crime is hurting your city: fewer people want to move in, some taxes go unpaid, and lots outside police cover lose land value. Police stations near homes and a city hall bring it down. See 👮 Crime in the map views.',
+      msg: copy.cityEvents.crimeNews.crimeHurtingYourCity,
     });
   }
 
@@ -2456,7 +2449,7 @@ export class Sim {
           this.toasts.push({
             playerId: p.id,
             kind: 'error',
-            msg: `⚛ Your fusion ${n === 1 ? 'plant is' : 'plants are'} out of helium 3, so ${n === 1 ? 'it makes' : 'they make'} no power. Fly some home from your Moon base.`,
+            msg: copy.cityEvents.he3Step.yourFusionPlantPlantsOut(n),
           });
         }
       } else if (fuel > 0) this.he3Out.delete(p.id);

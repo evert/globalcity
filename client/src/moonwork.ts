@@ -40,20 +40,21 @@ import {
   type ModuleId,
   type MoonLife,
   type MoonModuleInfo,
+  copy,
 } from '@globalcity/shared';
 
 /** The status colours (.mb-verdict) */
 export type StatusLevel = 'ok' | 'warn' | 'bad' | 'idle';
 
 const n = (v: number): string => v.toLocaleString('en-US');
-const people = (w: number, one = 'worker'): string => `${w} ${one}${w === 1 ? '' : 's'}`;
+const { workers, crewMembers } = copy.moonModules.workOutput;
 
 /** A lab's science with `w` researchers: "1,440 science an hour", and a word when the base's labs have more
  *  researchers than count (LAB_RESEARCHERS_MAX). */
 export function labScience(w: number, modules: readonly MoonModuleInfo[]): string {
   const all = modules.reduce((t, q) => t + (q.id === 'lab' ? q.workers : 0), 0);
-  const text = `${n(w * LAB_SCIENCE_PER_RESEARCHER)} science an hour`;
-  return all > LAB_RESEARCHERS_MAX ? `${text}, but only ${LAB_RESEARCHERS_MAX} researchers count at a base` : text;
+  const text = copy.moonModules.labScience.scienceHour(w * LAB_SCIENCE_PER_RESEARCHER);
+  return all > LAB_RESEARCHERS_MAX ? copy.moonModules.labScience.butOnlyResearchersCountAt(text, LAB_RESEARCHERS_MAX) : text;
 }
 
 /** What a module is doing, in a line for the top of its dialog (and, without the icon, its row in the Base panel),
@@ -61,23 +62,27 @@ export function labScience(w: number, modules: readonly MoonModuleInfo[]): strin
 export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): { icon: string; text: string; level: StatusLevel } {
   switch (m.state) {
     case 'running':
-      return { icon: '✅', text: 'Running', level: 'ok' };
+      return { icon: '✅', text: copy.moonModules.moduleStatus.running, level: 'ok' };
     case 'unstaffed': {
       const min = moduleMinWorkers(m.id);
       // (given work ahead: they start when they land)
       if (m.workers >= Math.max(1, min))
-        return { icon: '⏳', text: m.workers === 1 ? 'Its worker is on the way' : 'Its workers are on the way', level: 'idle' };
-      if (m.workers > 0) return { icon: '⚠', text: `Needs ${min} workers to run: ${m.workers} assigned`, level: 'warn' };
-      return { icon: '⚠', text: min > 1 ? `No workers: it needs ${min} to run` : 'No workers: assign crew', level: 'warn' };
+        return {
+          icon: '⏳',
+          text: m.workers === 1 ? copy.moonModules.moduleStatus.itsWorkerOnWay : copy.moonModules.moduleStatus.itsWorkersOnWay,
+          level: 'idle',
+        };
+      if (m.workers > 0) return { icon: '⚠', text: copy.moonModules.moduleStatus.needsWorkersRun(min, m.workers), level: 'warn' };
+      return { icon: '⚠', text: min > 1 ? copy.moonModules.moduleStatus.noWorkers(min) : copy.moonModules.moduleStatus.noWorkersAssign, level: 'warn' };
     }
     case 'shed':
-      return { icon: '⚠', text: 'Shut down: not enough power', level: 'bad' };
+      return { icon: '⚠', text: copy.moonModules.moduleStatus.shutDown, level: 'bad' };
     case 'dark':
-      return { icon: '⚠', text: 'No power: lay a power line to a solar array', level: 'bad' };
+      return { icon: '⚠', text: copy.moonModules.moduleStatus.noPower, level: 'bad' };
     case 'off':
       return m.on && !m.night && !life.sunUp
-        ? { icon: '🌑', text: 'Off for the lunar night', level: 'idle' }
-        : { icon: '⏸', text: 'Switched off', level: 'idle' };
+        ? { icon: '🌑', text: copy.moonModules.moduleStatus.offForLunarNight, level: 'idle' }
+        : { icon: '⏸', text: copy.moonModules.moduleStatus.switchedOff, level: 'idle' };
   }
 }
 
@@ -87,17 +92,20 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
   const k = rich ? 1 + RICH_BONUS : 1;
   switch (id) {
     case 'icemine':
-      return { total: `${n(Math.round(ICE_KG_DAY * k * w))} kg of water a day`, each: `${n(Math.round(ICE_KG_DAY * k))} kg a day each` };
+      return {
+        total: copy.moonModules.workOutput.kgWaterDay(Math.round(ICE_KG_DAY * k * w)),
+        each: copy.moonModules.workOutput.kgDayEach(Math.round(ICE_KG_DAY * k)),
+      };
     case 'he3mine':
-      return { total: `${fmtHe3(HE3_KG_DAY * k * w)} of helium 3 a day`, each: `${fmtHe3(HE3_KG_DAY * k)} a day each` };
+      return { total: copy.moonModules.workOutput.helium3Day(fmtHe3(HE3_KG_DAY * k * w)), each: copy.moonModules.workOutput.dayEach(fmtHe3(HE3_KG_DAY * k)) };
     case 'hydroponics':
-      return { total: `food for ${people(HYDRO_FEEDS * w, 'crew member')}`, each: `each feeds ${HYDRO_FEEDS}` };
+      return { total: copy.moonModules.workOutput.foodFor(crewMembers(HYDRO_FEEDS * w)), each: copy.moonModules.workOutput.eachFeeds(HYDRO_FEEDS) };
     case 'lab':
-      return { total: labScience(w, modules), each: `${n(LAB_SCIENCE_PER_RESEARCHER)} an hour each` };
+      return { total: labScience(w, modules), each: copy.moonModules.workOutput.hourEach(LAB_SCIENCE_PER_RESEARCHER) };
     case 'fuelcell':
-      return { total: 'runs the plant', each: '' };
+      return { total: copy.moonModules.workOutput.runsPlant, each: '' };
     case 'garage':
-      return { total: 'drives the rover', each: '' };
+      return { total: copy.moonModules.workOutput.drivesRover, each: '' };
     default:
       return { total: '', each: '' };
   }
@@ -108,9 +116,9 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
 export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { text: string; sub: string } {
   const min = Math.max(1, moduleMinWorkers(id));
   const out = workOutput(id, Math.max(min, w), modules, rich);
-  if (w === 0) return { text: 'Nobody works here, so it makes nothing', sub: out.total ? `${people(min)} → ${out.total}` : '' };
-  if (w < min) return { text: `Needs ${min} workers to run: with ${w} it makes nothing`, sub: `${people(min)} → ${out.total}` };
-  return { text: `${people(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
+  if (w === 0) return { text: copy.moonModules.workLine.nobodyWorksHere, sub: out.total ? `${workers(min)} → ${out.total}` : '' };
+  if (w < min) return { text: copy.moonModules.workLine.needsWorkersRun(min, w), sub: `${workers(min)} → ${out.total}` };
+  return { text: `${workers(w)} → ${out.total}`, sub: w > 1 ? out.each : '' };
 }
 
 /** Why `more` crew can't be given work at module `m` (its + in the dialog, or a seat further on), or null if they
@@ -119,7 +127,7 @@ export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleIn
 export function cantAddWorker(m: Pick<MoonModuleInfo, 'hire'>, life: Pick<MoonLife, 'crew' | 'coming' | 'free' | 'room' | 'modules'>, more = 1): string | null {
   if (life.free >= more || (m.hire && more === 1)) return null;
   const jobs = life.modules.reduce((t, q) => t + q.workers, 0);
-  return cantHire(jobs + more, life.crew + life.coming, life.room) ?? 'Everyone has a job: take someone off another module first';
+  return cantHire(jobs + more, life.crew + life.coming, life.room) ?? copy.moonModules.cantAddWorker.everyoneHasJob;
 }
 
 /** The crew living in the landers (the habitats with power have no room for them), in words: what it means, and what
@@ -130,14 +138,14 @@ export function landerLine(life: Pick<MoonLife, 'inLander' | 'landers' | 'module
   const habs = life.modules.filter((m) => m.id === 'habitat');
   const fix = habs.some((m) => m.state === 'shed')
     ? life.sunUp
-      ? 'The habitats are short of power: switch modules off, or add solar arrays'
-      : 'The habitats are short of power for the night: switch modules off, or send fuel cell charge'
+      ? copy.moonModules.landerLine.habitatsShortPower
+      : copy.moonModules.landerLine.habitatsShortPowerForNight
     : habs.some((m) => m.state === 'dark')
-      ? 'Link a habitat to a solar array or fuel cell plant with a power line'
+      ? copy.moonModules.landerLine.linkHabitatSolarArrayOr
       : habs.length
-        ? 'The habitats are full: place another, with power'
-        : 'Place a habitat with power';
-  return { text: `${crew} crew living in the lander${life.landers > 1 ? 's' : ''}: they can’t work`, fix };
+        ? copy.moonModules.landerLine.habitatsFull
+        : copy.moonModules.landerLine.placeHabitatWithPower;
+  return { text: copy.moonModules.landerLine.crewLivingInLanderS(crew, life.landers), fix };
 }
 
 /** A fuel cell plant at full tilt, each way, kg an hour: by day spare power splits water into hydrogen and oxygen (1 to
@@ -154,7 +162,11 @@ export function fuelCellRates(): {
   };
 }
 
-const FC_MODE_NAMES: Record<FuelCellMode, string> = { auto: 'Auto', hydrogen: 'Make hydrogen', power: 'Make power' };
+const FC_MODE_NAMES: Record<FuelCellMode, string> = {
+  auto: copy.moonModules.fcModeNames.auto,
+  hydrogen: copy.moonModules.fcModeNames.hydrogen,
+  power: copy.moonModules.fcModeNames.power,
+};
 const kw = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)} kW`;
 /** An amount by the hour, in kg: "0.28 kg", "5.5 kg", "12.5 kg", "140 kg". */
 const kgh = (v: number): string => `${v >= 100 ? n(Math.round(v)) : String(+v.toFixed(v < 1 ? 2 : 1))} kg`;
@@ -173,14 +185,12 @@ export function moduleNow(
     const arrays = life.modules.filter((q) => q.id === 'solar').length;
     const waste = life.power.waste;
     const use =
-      waste > 0.05
-        ? `${kw(waste)} of it goes unused`
-        : `all of it is used${life.power.split > 0.05 ? `, ${kw(life.power.split)} stored by the fuel cells` : ''}`;
-    const all = arrays > 1 ? `. The base’s ${arrays} arrays make ${kw(life.power.solar)}` : '';
-    return { icon: '☀', text: `Making ${kw(SOLAR_KW)}${all}: ${use}`, level: 'ok' };
+      waste > 0.05 ? copy.moonModules.moduleNow.itGoesUnused(kw(waste)) : copy.moonModules.moduleNow.allItUsed(life.power.split, kw(life.power.split));
+    const all = arrays > 1 ? copy.moonModules.moduleNow.basesArraysMake(arrays, kw(life.power.solar)) : '';
+    return { icon: '☀', text: copy.moonModules.moduleNow.making(kw(SOLAR_KW), all, use), level: 'ok' };
   }
   // (disabled till it does something: lunar.ts)
-  if (m.id === 'control') return { icon: '📡', text: 'Idle: it does nothing for now, and taken up it’s gone', level: 'idle' };
+  if (m.id === 'control') return { icon: '📡', text: copy.moonModules.moduleNow.idleItDoesNothingFor, level: 'idle' };
   if (m.state !== 'running') return null;
   const working = m.workers;
   const tiny = 1e-6;
@@ -188,8 +198,8 @@ export function moduleNow(
   switch (m.id) {
     case 'icemine': {
       const made = (working * ICE_KG_DAY) / 24;
-      const text = `Digging ${n(working * ICE_KG_DAY)} kg of ice (water) a day (${kgh(made)} an hour)`;
-      if (st.water >= caps.water - tiny) return { icon: '⛏', text: `${text}, but the base’s water stores are full: the rest is lost`, level: 'warn' };
+      const text = copy.moonModules.moduleNow.diggingKgIce(working * ICE_KG_DAY, kgh(made));
+      if (st.water >= caps.water - tiny) return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' };
       const r = rates?.water ?? 0;
       if (r < -RATE_EPS) {
         // (the biggest user: the fuel cell plants splitting it, or the crew drinking it)
@@ -197,42 +207,39 @@ export function moduleNow(
           drink = (life.crew * CREW_WATER_KG_DAY) / 24;
         const plants = life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running').length;
         const who =
-          split >= drink
-            ? `${plants > 1 ? 'the fuel cell plants split' : 'the fuel cell plant splits'} ${kgh(split)} an hour`
-            : `the crew drinks ${kgh(drink)} an hour`;
-        return { icon: '⛏', text: `${text}, but the base’s water falls ${kgh(-r)} an hour: ${who}`, level: 'warn' };
+          split >= drink ? copy.moonModules.moduleNow.fuelCellPlantsSplitFuel(plants, kgh(split)) : copy.moonModules.moduleNow.crewDrinksHour(kgh(drink));
+        return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterFallsHour(text, kgh(-r), who), level: 'warn' };
       }
       return { icon: '⛏', text, level: 'ok' };
     }
     case 'he3mine': {
-      const text = `Digging ${fmtHe3(working * HE3_KG_DAY)} of helium 3 a day`;
-      if (st.he3 >= caps.he3 - tiny)
-        return { icon: '⚛', text: `${text}, but its tanks are full (${fmtHe3(caps.he3)}): it digs nothing more till a lander takes it home`, level: 'warn' };
-      return { icon: '⚛', text: `${text}. Stored: ${fmtHe3(st.he3)} of ${fmtHe3(caps.he3)}; the next lander home takes it`, level: 'ok' };
+      const text = copy.moonModules.moduleNow.diggingHelium3Day(fmtHe3(working * HE3_KG_DAY));
+      if (st.he3 >= caps.he3 - tiny) return { icon: '⚛', text: copy.moonModules.moduleNow.butItsTanksFull(text, fmtHe3(caps.he3)), level: 'warn' };
+      return { icon: '⚛', text: copy.moonModules.moduleNow.storedNextLanderHomeTakes(text, fmtHe3(st.he3), fmtHe3(caps.he3)), level: 'ok' };
     }
     case 'hydroponics': {
       const feeds = working * HYDRO_FEEDS;
-      const text = `Growing food for ${people(feeds, 'crew member')} (${kgh((feeds * CREW_FOOD_KG_DAY) / 24)} an hour)`;
-      if (st.food >= caps.food - tiny) return { icon: '🌱', text: `${text}, but the food stores are full: the rest is lost`, level: 'warn' };
+      const text = copy.moonModules.moduleNow.growingFoodFor(crewMembers(feeds), kgh((feeds * CREW_FOOD_KG_DAY) / 24));
+      if (st.food >= caps.food - tiny) return { icon: '🌱', text: copy.moonModules.moduleNow.butFoodStoresFull(text), level: 'warn' };
       const r = rates?.food ?? 0;
       if (r < -RATE_EPS)
         return {
           icon: '🌱',
-          text: `${text}, but the base’s food falls ${kgh(-r)} an hour: its ${people(life.crew, 'crew member')} eat ${kgh((life.crew * CREW_FOOD_KG_DAY) / 24)} an hour`,
+          text: copy.moonModules.moduleNow.butBasesFoodFallsHour(text, kgh(-r), crewMembers(life.crew), kgh((life.crew * CREW_FOOD_KG_DAY) / 24)),
           level: 'warn',
         };
       return { icon: '🌱', text, level: 'ok' };
     }
     case 'lab':
-      return { icon: '🔬', text: `${labScience(working, life.modules)} for the world’s research`, level: 'ok' };
+      return { icon: '🔬', text: copy.moonModules.moduleNow.forWorldsResearch(labScience(working, life.modules)), level: 'ok' };
     case 'habitat':
       return m.crew
-        ? { icon: '🏠', text: `Home to ${people(m.crew, 'crew member')}, room for ${HABITAT_ROOM}`, level: 'ok' }
-        : { icon: '🏠', text: `No one lives here: room for ${HABITAT_ROOM}`, level: 'idle' };
+        ? { icon: '🏠', text: copy.moonModules.moduleNow.home(crewMembers(m.crew), HABITAT_ROOM), level: 'ok' }
+        : { icon: '🏠', text: copy.moonModules.moduleNow.noOneLivesHere(HABITAT_ROOM), level: 'idle' };
     case 'garage':
       return rover ? { icon: '🚙', text: rover, level: 'ok' } : null;
     case 'dish':
-      return { icon: '📡', text: `Tracking: landers launched to or from the base now take ${Math.round((1 - TRACKED_TRIP) * 100)}% less time`, level: 'ok' };
+      return { icon: '📡', text: copy.moonModules.moduleNow.trackingLandersLaunchedOrFrom(Math.round((1 - TRACKED_TRIP) * 100)), level: 'ok' };
     default:
       return null;
   }
@@ -248,8 +255,8 @@ export function fuelCellNow(
 ): { text: string; sub?: string; on: boolean } {
   const mode = m.mode ?? 'auto',
     name = FC_MODE_NAMES[mode];
-  const idle = (why = ''): { text: string; on: boolean } => ({ text: `${name}: idle${why ? `. ${why}` : ''}`, on: false });
-  if (life.crew <= 0) return idle('Nobody is at the base');
+  const idle = (why = ''): { text: string; on: boolean } => ({ text: copy.moonModules.fuelCellNow.idle(name, why), on: false });
+  if (life.crew <= 0) return idle(copy.moonModules.fuelCellNow.nobodyAtBase);
   const { power: p, stocks: st } = life;
   // (full: the stores, which splitting fills; what supply canisters hold is on top, and only runs down)
   const caps = storeCaps(life);
@@ -259,19 +266,19 @@ export function fuelCellNow(
   // (as lifeFlows: a step's breathing comes off first, and the water reserve is kept back from splitting)
   const stepDays = LIFE_STEP_MS / 86_400_000;
   const breath = life.crew * CREW_O2_KG_DAY * stepDays;
-  const empty = st.hydrogen <= tiny ? 'The tanks are empty' : st.oxygen <= breath + tiny ? 'No oxygen left to burn' : '';
+  const empty = st.hydrogen <= tiny ? copy.moonModules.fuelCellNow.tanksEmpty : st.oxygen <= breath + tiny ? copy.moonModules.fuelCellNow.noOxygenLeftBurn : '';
   if (m.state === 'unstaffed') {
-    if (m.workers) return idle('Its worker is on the way');
+    if (m.workers) return idle(copy.moonModules.fuelCellNow.itsWorkerOnWay);
     // (by night the habitats may have no power, so the crew lives in the lander and none can work here: what the
     // plant couldn't do anyway is the reason to say)
     if (!life.sunUp && burns && empty) return idle(empty);
-    if (!life.sunUp && !burns) return idle('No spare sunlight at night');
-    return idle('It has no workers');
+    if (!life.sunUp && !burns) return idle(copy.moonModules.fuelCellNow.noSpareSunlightAtNight);
+    return idle(copy.moonModules.fuelCellNow.itHasNoWorkers);
   }
   if (m.state !== 'running') return idle();
   // (the plants at work that can do it: with more than one, the base's figure is theirs together)
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
-  const all = (no: FuelCellMode): string => (plants(no) > 1 ? ` (${plants(no)} plants)` : '');
+  const all = (no: FuelCellMode): string => (plants(no) > 1 ? copy.moonModules.fuelCellNow.plants(plants(no)) : '');
   const storing = splits && p.split > tiny,
     giving = burns && p.fuelCell > tiny;
   const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
@@ -279,7 +286,7 @@ export function fuelCellNow(
   // (full oxygen tanks still take what the crew breathes: splitting tops that up)
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
   const sunDown = !life.sunUp;
-  const why = sunDown ? 'night' : 'not enough sun';
+  const why = sunDown ? 'night' : copy.moonModules.fuelCellNow.notEnoughSun;
   // (what goes through the plants, kg an hour, as fuelCellRates works it out: water split, hydrogen burnt, water back)
   const splitKg = kgh(p.split / SPLIT_KWH_PER_KG),
     burnH2 = p.fuelCell / FC_KWH_PER_KG_H2,
@@ -288,40 +295,45 @@ export function fuelCellNow(
   // (two lines: what it does and why, then what goes in and comes out an hour)
   if (storing && giving)
     return {
-      text: `${name}: making ${kw(p.fuelCell)} on one grid, splitting water with ${kw(p.split)} of spare sun on another`,
-      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back · ${splitKg} water/h split`,
+      text: copy.moonModules.fuelCellNow.makingOnOneGrid(name, kw(p.fuelCell), kw(p.split)),
+      sub: copy.moonModules.fuelCellNow.hydrogenHInWaterH(burnKg, backKg, splitKg),
       on: true,
     };
   if (giving)
     return {
-      text: `${name}: making ${kw(p.fuelCell)}${all('hydrogen')}, ${why}`,
-      sub: `${burnKg} hydrogen/h in · ${backKg} water/h back`,
+      text: copy.moonModules.fuelCellNow.making(name, kw(p.fuelCell), all('hydrogen'), why),
+      sub: copy.moonModules.fuelCellNow.hydrogenHInWaterH2(burnKg, backKg),
       on: true,
     };
   if (storing) {
-    const spare = `${kw(p.split)} of spare sun${all('power')}`;
+    const spare = copy.moonModules.fuelCellNow.spareSun(kw(p.split), all('power'));
     if (!h2Full)
       return {
-        text: `${name}: splitting water with ${spare}`,
-        sub: `${splitKg} water/h in · hydrogen and oxygen out${o2Full ? ' · oxygen tanks full, the extra is vented' : ''}`,
+        text: copy.moonModules.fuelCellNow.splittingWaterWith(name, spare),
+        sub: copy.moonModules.fuelCellNow.waterHInHydrogenAnd(splitKg, o2Full),
         on: true,
       };
     return o2Full
-      ? { text: `${name}: tanks full, topping up oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out`, on: true }
-      : { text: `${name}: splitting water for oxygen with ${spare}`, sub: `${splitKg} water/h in · oxygen out · hydrogen tanks full`, on: true };
+      ? { text: copy.moonModules.fuelCellNow.tanksFull(name, spare), sub: copy.moonModules.fuelCellNow.waterHInOxygenOut(splitKg), on: true }
+      : {
+          text: copy.moonModules.fuelCellNow.splittingWaterForOxygenWith(name, spare),
+          sub: copy.moonModules.fuelCellNow.waterInOxygenOutHydrogenFull(splitKg),
+          on: true,
+        };
   }
   const short = p.load > p.solar + tiny || life.modules.some((q) => q.state === 'shed');
   const spare = p.waste > tiny;
   if (burns && short) return idle(empty);
-  if (splits && sunDown) return idle(mode === 'auto' ? 'Nothing is short, and no sunlight to store at night' : 'No spare sunlight at night');
+  if (splits && sunDown) return idle(mode === 'auto' ? copy.moonModules.fuelCellNow.nothingShortAtNight : copy.moonModules.fuelCellNow.noSpareSunlightAtNight);
   if (splits && spare) {
-    if (noWater) return idle('No water to split');
+    if (noWater) return idle(copy.moonModules.fuelCellNow.noWaterSplit);
     // (no room in either tank, after this step's breathing: say oxygen from cargo over the tanks' size)
-    if (h2Full && st.oxygen >= caps.oxygen + breath - tiny) return idle(mode === 'auto' ? 'The tanks are full and nothing is short' : 'The tanks are full');
+    if (h2Full && st.oxygen >= caps.oxygen + breath - tiny)
+      return idle(mode === 'auto' ? copy.moonModules.fuelCellNow.tanksFullAndNothingShort : copy.moonModules.fuelCellNow.tanksAreFull);
     return idle();
   }
-  if (splits) return idle(short ? 'No spare sunlight: the solar arrays fall short' : 'No spare sunlight: the base uses it all');
-  return idle(spare ? 'Nothing is short, so the spare sunlight goes to waste' : 'Nothing is short');
+  if (splits) return idle(short ? copy.moonModules.fuelCellNow.noSpareSunlight : copy.moonModules.fuelCellNow.noSpareSunlightAllUsed);
+  return idle(spare ? copy.moonModules.fuelCellNow.nothingShortSunWasted : copy.moonModules.fuelCellNow.nothingIsShort);
 }
 
 /** A small amount, readably: 0.83, 5.5, 12. */
@@ -335,7 +347,7 @@ export function rateMark(k: LifeStock, kgPerHour: number | undefined): { up: boo
   if (kgPerHour === undefined || !Number.isFinite(kgPerHour) || Math.abs(kgPerHour) < RATE_EPS) return null;
   const a = Math.abs(kgPerHour);
   const amount = k === 'hydrogen' ? `${fmtAmount(a * FC_KWH_PER_KG_H2)} kWh` : a < 0.1 ? `${fmtAmount(a * 1000)} g` : `${fmtAmount(a)} kg`;
-  return { up: kgPerHour > 0, text: `${kgPerHour > 0 ? '+' : '−'}${amount} an hour` };
+  return { up: kgPerHour > 0, text: copy.moonModules.rateMark.hour(kgPerHour, amount) };
 }
 
 /** "1 h 20 min", "45 min" */
@@ -349,7 +361,7 @@ export function iceStatus(b: Pick<MoonBaseInfo, 'ice'>): { icon: string; text: s
   const d = b.ice?.driven;
   return {
     icon: '🧊',
-    text: d ? `Ice found after ${hm(d)} of driving (${n(Math.round(roverTiles(d)))} tiles): the ice mine is unlocked` : 'Ice found: the ice mine is unlocked',
+    text: d ? copy.moonModules.iceStatus.iceFoundAfterDriving(hm(d), Math.round(roverTiles(d))) : copy.moonModules.iceStatus.iceFound,
   };
 }
 
@@ -364,34 +376,44 @@ export function roverStatus(
   const driven = r ? roverDriven(r, now) : 0;
   const tiles = n(Math.round(roverTiles(driven)));
   const g = r && life.modules.find((m) => m.id === 'garage' && m.x === r.x && m.y === r.y);
-  if (b.ice && (!r || !g)) return { ...iceStatus(b), short: 'Ice found', level: 'ok' };
+  if (b.ice && (!r || !g)) return { ...iceStatus(b), short: copy.moonModules.roverStatus.iceFound, level: 'ok' };
   if (!r || !g)
     return {
       icon: '🧊',
-      text: 'No ice found yet: place a rover garage, with power and a driver, to look for it',
-      short: 'Find ice: place a rover garage',
+      text: copy.moonModules.roverStatus.noIceFoundYet,
+      short: copy.moonModules.roverStatus.findIce,
       level: 'warn',
     };
   const looking = !b.ice;
-  const so = looking && driven > 0 ? ` (${tiles} tiles so far)` : '';
+  const so = looking && driven > 0 ? copy.moonModules.roverStatus.tilesSoFar(tiles) : '';
   if (r.out)
     return looking
-      ? { icon: '🚙', text: `The rover is out looking for ice: ${tiles} tiles in ${hm(driven)}`, short: `Rover looking for ice · ${tiles} tiles`, level: 'ok' }
-      : { icon: '🚙', text: 'The rover is out surveying the plot', short: 'Rover surveying', level: 'ok' };
+      ? {
+          icon: '🚙',
+          text: copy.moonModules.roverStatus.roverOutLookingForIce(tiles, hm(driven)),
+          short: copy.moonModules.roverStatus.roverLookingForIceTiles(tiles),
+          level: 'ok',
+        }
+      : { icon: '🚙', text: copy.moonModules.roverStatus.roverOutSurveyingPlot, short: copy.moonModules.roverStatus.roverSurveying, level: 'ok' };
   const why =
     g.state === 'unstaffed' || !g.workers
-      ? 'the garage needs a driver'
+      ? copy.moonModules.roverStatus.garageNeedsDriver
       : g.state === 'dark'
-        ? 'the garage has no power'
+        ? copy.moonModules.roverStatus.garageHasNoPower
         : g.state === 'shed'
-          ? 'not enough power'
+          ? copy.moonModules.roverStatus.notEnoughPower
           : g.state === 'off'
             ? g.on && !g.night && !life.sunUp
-              ? 'it waits for the lunar day'
-              : 'the garage is switched off'
-            : 'setting out';
+              ? copy.moonModules.roverStatus.itWaitsForLunarDay
+              : copy.moonModules.roverStatus.garageSwitchedOff
+            : copy.moonModules.roverStatus.settingOut;
   // (once ice is found a parked rover is the mayor's choice, not a worry)
-  return { icon: '🅿', text: `The rover is parked: ${why}${so}`, short: `Rover parked: ${why}`, level: looking && why !== 'setting out' ? 'warn' : 'ok' };
+  return {
+    icon: '🅿',
+    text: copy.moonModules.roverStatus.roverParked(why, so),
+    short: copy.moonModules.roverStatus.roverParkedShort(why),
+    level: looking && why !== 'setting out' ? 'warn' : 'ok',
+  };
 }
 
 /** What the rover found after the ice (rover.ts SurveyInfo), in a line: "12 samples (+5,400 science) · 2 rich
@@ -399,8 +421,8 @@ export function roverStatus(
 export function surveyLine(s: SurveyInfo | undefined): string {
   if (!s || (!s.samples && !s.deposits.length)) return '';
   const parts: string[] = [];
-  if (s.samples) parts.push(`${n(s.samples)} sample${s.samples === 1 ? '' : 's'} (+${n(Math.round(s.science))} science)`);
-  if (s.deposits.length) parts.push(`${s.deposits.length} rich patch${s.deposits.length === 1 ? '' : 'es'}`);
+  if (s.samples) parts.push(copy.moonModules.surveyLine.sampleS(s.samples, Math.round(s.science)));
+  if (s.deposits.length) parts.push(copy.moonModules.surveyLine.richPatchEs(s.deposits.length));
   return parts.join(' · ');
 }
 /** A find's icon (SurveyFind.kind). */
@@ -409,9 +431,9 @@ export const findIcon = (k: SurveyFind['kind']): string => (k === 'ice' ? '🧊'
 // ---- a storage tank ----
 /** What a tank can hold, as its dialog's buttons name it. */
 export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
-  water: { icon: '💧', name: 'Water' },
-  oxygen: { icon: '🫧', name: 'Oxygen' },
-  hydrogen: { icon: '🔋', name: 'Hydrogen' },
+  water: { icon: '💧', name: copy.moonModules.tankNames.water.name },
+  oxygen: { icon: '🫧', name: copy.moonModules.tankNames.oxygen.name },
+  hydrogen: { icon: '🔋', name: copy.moonModules.tankNames.hydrogen.name },
 };
 const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
@@ -422,23 +444,23 @@ export function stockFill(k: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'cap
  *  base's other stores can't take is vented (tankVent). `vents`: kg. */
 export function tankSwitchLine(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
   const vents = tankVent(life.stocks, life.caps, holds);
-  if (vents > 1e-6) return { text: `Switching vents ${kgOf(vents)} of ${holds}: the base’s other stores can’t hold it`, vents };
-  if (life.stocks[holds] <= 1e-6) return { text: `The base has no ${holds}: switching vents nothing`, vents: 0 };
-  return { text: `Switching vents nothing: the base’s other stores have room for its ${kgOf(life.stocks[holds])} of ${holds}`, vents: 0 };
+  if (vents > 1e-6) return { text: copy.moonModules.tankSwitchLine.switchingVents(kgOf(vents), holds), vents };
+  if (life.stocks[holds] <= 1e-6) return { text: copy.moonModules.tankSwitchLine.baseHasNo(holds), vents: 0 };
+  return { text: copy.moonModules.tankSwitchLine.switchingVentsNothing(kgOf(life.stocks[holds]), holds), vents: 0 };
 }
 /** A tank's state, for the top of its dialog and its row in the Base panel: "Holds water: the base has 2,400 of
  *  3,000 kg". */
 export function tankStatus(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
-  return { icon: TANK_NAMES[holds].icon, text: `Holds ${holds}: the base has ${stockFill(holds, life)}`, level: 'ok' };
+  return { icon: TANK_NAMES[holds].icon, text: copy.moonModules.tankStatus.holdsBaseHas(holds, stockFill(holds, life)), level: 'ok' };
 }
 
 // ---- supply canisters ----
 /** What a supply canister holds, in its dialog and the Base panel. */
 export const CANISTER_NAMES: Record<CanisterHolds, { icon: string; name: string }> = {
-  water: { icon: '💧', name: 'water' },
-  oxygen: { icon: '🫧', name: 'oxygen' },
-  hydrogen: { icon: '🔋', name: 'hydrogen' },
-  food: { icon: '🥫', name: 'food' },
+  water: { icon: '💧', name: copy.moonModules.canisterNames.water.name },
+  oxygen: { icon: '🫧', name: copy.moonModules.canisterNames.oxygen.name },
+  hydrogen: { icon: '🔋', name: copy.moonModules.canisterNames.hydrogen.name },
+  food: { icon: '🥫', name: copy.moonModules.canisterNames.food.name },
 };
 /** The base's supply canisters of each stock: how many, and the kg they hold when full. */
 export function canistersOf(modules: readonly Pick<MoonModuleInfo, 'id' | 'contents'>[]): Record<CanisterHolds, { n: number; kg: number }> {
@@ -466,19 +488,19 @@ export function canisterStatus(
   const inCans = Math.max(0, Math.min(c.kg, life.stocks[contents] - storeCaps(life)[contents]));
   return {
     icon: CANISTER_NAMES[contents].icon,
-    text: `${kgOf(inCans)} of ${contents} left` + (c.n > 1 ? ` in ${c.n} canisters` : ''),
+    text: copy.moonModules.canisterStatus.leftInCanisters(kgOf(inCans), contents, c.n),
     level: 'ok',
   };
 }
 /** How a supply canister runs down (the base uses canisters first; an empty one is taken away). */
 export function canisterLine(): string {
-  return 'Used up first, then removed';
+  return copy.moonModules.canisterLine.usedUpFirst;
 }
 /** What taking a supply canister up vents (canisterVent), said before: kg, and in words. */
 export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
   const vents = canisterVent(life.stocks, life.caps, contents);
-  if (vents > 1e-6) return { text: `Bulldozing it loses ${kgOf(vents)} of ${contents}`, vents };
-  return { text: 'Bulldozing it loses nothing: the stores have room', vents: 0 };
+  if (vents > 1e-6) return { text: copy.moonModules.canisterVentLine.bulldozingItLoses(kgOf(vents), contents), vents };
+  return { text: copy.moonModules.canisterVentLine.bulldozingItLosesNothing, vents: 0 };
 }
 
 // ---- the Base panel's module list ----
@@ -492,7 +514,7 @@ export function moduleTrouble(m: Pick<MoonModuleInfo, 'state' | 'on'>): 'dark' |
   if (m.state === 'dark' || m.state === 'shed') return m.state;
   return m.state === 'off' && !m.on ? 'off' : null;
 }
-const TROUBLE_WORDS = { dark: 'unpowered', shed: 'shut down', off: 'switched off' } as const;
+const TROUBLE_WORDS = { dark: copy.moonModules.troubleWords.dark, shed: copy.moonModules.troubleWords.shed, off: copy.moonModules.troubleWords.off } as const;
 
 /** A row of the Base panel's module list. */
 export interface ModuleRow {

@@ -75,6 +75,7 @@ import {
   floating,
   FLOAT_MS,
   type SplashInfo,
+  copy,
 } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
@@ -204,15 +205,15 @@ export class LaunchPanel {
     private readonly panels: Panels,
     private readonly finder: FlightFinder,
   ) {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.moonPanel.launchPanel.close }, '×');
     close.onclick = () => this.panels.close(this.root);
     this.body = el('div', { class: 'mb-body' });
     this.foot = el('div', { class: 'mb-foot' });
     this.activeCount = el('span', { class: 'mb-tab-n hidden' });
     const tabs = el('div', { class: 'world-tabs mb-tabs', role: 'tablist' });
     for (const [t, label] of [
-      ['missions', '🚀 Missions'],
-      ['active', '🛰️ Active'],
+      ['missions', copy.moonPanel.launchPanel.missions],
+      ['active', copy.moonPanel.launchPanel.active],
     ] as const) {
       const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, label, ...(t === 'active' ? [this.activeCount] : []));
       b.onclick = () => {
@@ -226,7 +227,7 @@ export class LaunchPanel {
     }
     this.bell = new PushBell(
       'missions',
-      'Mission notifications',
+      copy.moonPanel.launchPanel.missionNotifications,
       () => this.finder.mayor(),
       (msg, kind) => this.finder.toast(msg, kind),
     );
@@ -242,7 +243,15 @@ export class LaunchPanel {
       e.preventDefault();
       this.goTo(id);
     });
-    this.root = el('div', { id: 'launchPanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: '🚀 Spaceport' }), tabs, this.body, this.foot);
+    this.root = el(
+      'div',
+      { id: 'launchPanel', class: 'panel card mb-panel hidden' },
+      close,
+      el('h2', { text: copy.moonPanel.launchPanel.spaceport }),
+      tabs,
+      this.body,
+      this.foot,
+    );
     this.panels.register(this.root);
     state.on('moon', () => this.render());
   }
@@ -277,7 +286,7 @@ export class LaunchPanel {
       btn.setAttribute('aria-selected', String(t === this.tab));
     }
     if (b === undefined) {
-      this.body.replaceChildren(el('p', { class: 'muted', text: 'Asking mission control…' }));
+      this.body.replaceChildren(el('p', { class: 'muted', text: copy.moonPanel.launchPanel.askingMissionControl }));
       this.foot.replaceChildren();
       this.foot.classList.add('hidden');
       return;
@@ -289,9 +298,7 @@ export class LaunchPanel {
     if (this.tab === 'active') {
       // (the card with the keyboard's focus keeps it as the cards are drawn anew)
       const focused = this.activeList.contains(document.activeElement) ? cardOf(document.activeElement)?.dataset.follow : undefined;
-      this.activeList.replaceChildren(
-        ...(active.length ? active : [el('p', { class: 'muted', text: 'Nothing under way. Launch a mission from the Missions tab.' })]),
-      );
+      this.activeList.replaceChildren(...(active.length ? active : [el('p', { class: 'muted', text: copy.moonPanel.launchPanel.nothingUnderWay })]));
       if (focused) this.activeList.querySelector<HTMLElement>(`[data-follow="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
       if (this.activeList.parentElement !== this.body) this.body.replaceChildren(this.activeList);
       // (left in place while it shows: a press on the 🔔 lands, and it keeps the keyboard's focus)
@@ -310,7 +317,7 @@ export class LaunchPanel {
         : [
             el('p', {
               class: 'mb-sub muted',
-              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} and seats ${LANDER_SEATS} crew. It lands ${this.landsIn()}. ${this.landerScience()}`,
+              text: copy.moonPanel.launchPanel.landerCarriesAndSeatsCrew(tonnes(PAYLOAD_PER_LAUNCH), LANDER_SEATS, this.landsIn(), this.landerScience()),
             }),
             ...this.site(),
             ...this.cargo(),
@@ -345,14 +352,14 @@ export class LaunchPanel {
   private followable(card: HTMLElement, id: string, where: 'space' | 'sea', go?: () => void): HTMLElement {
     if (where === 'space' && !this.finder.canFollow()) return card;
     if (where === 'space' && this.finder.locked()) {
-      card.append(el('div', { class: 'mb-follow-lock small', text: '🔭 Build an observatory to follow it in space' }));
+      card.append(el('div', { class: 'mb-follow-lock small', text: copy.moonPanel.followable.buildObservatoryFollowItIn }));
       return card;
     }
     card.dataset.follow = id;
     card.classList.add('go');
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    const what = where === 'sea' ? 'Show it on the map' : 'Follow it in space';
+    const what = where === 'sea' ? copy.moonPanel.followable.showItOnMap : copy.moonPanel.followable.followItInSpace;
     card.title = what;
     card.append(el('div', { class: 'mb-follow small', text: `${what} ›` }));
     this.goes.set(id, go ?? (() => this.finder.follow(id)));
@@ -375,11 +382,11 @@ export class LaunchPanel {
       el(
         'div',
         { class: 'mb-flight-head' },
-        el('strong', { text: 'Capsule at sea' }),
-        el('span', { class: 'muted', text: `picked up in ${fmtDuration(s.at + FLOAT_MS - now)}` }),
+        el('strong', { text: copy.moonPanel.capsule.capsuleAtSea }),
+        el('span', { class: 'muted', text: copy.moonPanel.capsule.pickedUpIn(fmtDuration(s.at + FLOAT_MS - now)) }),
       ),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
-      el('div', { class: 'muted small', text: 'Splashed down. A ship is on its way' }),
+      el('div', { class: 'muted small', text: copy.moonPanel.capsule.splashedDown }),
     );
   }
 
@@ -395,9 +402,7 @@ export class LaunchPanel {
   }
   /** What a lander's touchdown adds to the world's research: only my city's first adds any ('' once it's landed). */
   private landerScience(): string {
-    return this.done('lander')
-      ? ''
-      : `Your city’s first landing adds ${(MISSIONS.lander.science + FIRST_LANDING_SCIENCE).toLocaleString('en-US')} science to the world’s research.`;
+    return this.done('lander') ? '' : copy.moonPanel.landerScience.yourCitysFirstLandingAdds(MISSIONS.lander.science + FIRST_LANDING_SCIENCE);
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -413,12 +418,12 @@ export class LaunchPanel {
   private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
     const mine = this.myFlights().find((f) => f.kind === k);
-    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: 'In orbit', cls: 'ok' };
-    if (mine) return { text: 'Under way', cls: 'go' };
+    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: copy.moonPanel.status.inOrbit, cls: 'ok' };
+    if (mine) return { text: copy.moonPanel.status.underWay, cls: 'go' };
     if (k === 'lander') {
       const b = this.state.myMoonBase;
-      if (b?.inFlight.length) return { text: 'Under way', cls: 'go' };
-    } else if (this.done(k) && !m.satellite && !m.repeatable) return { text: '✓ Done', cls: 'ok' };
+      if (b?.inFlight.length) return { text: copy.moonPanel.status.underWay, cls: 'go' };
+    } else if (this.done(k) && !m.satellite && !m.repeatable) return { text: copy.moonPanel.status.done, cls: 'ok' };
     const lock = missionLock(k, this.state.space ?? null);
     if (lock) return { text: lock.text, cls: 'locked', why: lock.why };
     return { text: money(m.price), cls: '' };
@@ -426,7 +431,7 @@ export class LaunchPanel {
 
   /** The missions, in the order they unlock. */
   private missionList(picked: MissionKind): HTMLElement {
-    const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': 'Missions' });
+    const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': copy.moonPanel.missionList.missions });
     for (const k of MISSION_KINDS) {
       const m = MISSIONS[k];
       const st = this.status(k);
@@ -456,9 +461,10 @@ export class LaunchPanel {
   private missionAbout(k: MissionKind): HTMLElement[] {
     const m = MISSIONS[k];
     const fail = this.state.space?.failChance ?? 0;
-    const facts = [m.where, `${fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)} to get there`];
-    if (k === 'mars') facts.splice(1, 0, `${Math.round(marsKm(this.now()) / 1e6)} million km away`);
-    if (m.stayMs !== null && m.homeMs) facts.push(`back ${fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)} after liftoff`);
+    const facts = [m.where, copy.moonPanel.missionAbout.getThere(fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED))];
+    if (k === 'mars') facts.splice(1, 0, copy.moonPanel.missionAbout.millionKmAway(Math.round(marsKm(this.now()) / 1e6)));
+    if (m.stayMs !== null && m.homeMs)
+      facts.push(copy.moonPanel.missionAbout.backAfterLiftoff(fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)));
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
     // repeatable one's, every flight)
     const sci = (k === 'crewed' ? (this.state.space?.crewedScience ?? m.science) : m.science).toLocaleString('en-US');
@@ -472,10 +478,10 @@ export class LaunchPanel {
                 k === 'lander'
                   ? `🔬 ${this.landerScience()}`
                   : m.repeatable
-                    ? `🔬 +${sci} science for the world’s research, ${Math.round((1 - REPEAT_SCIENCE) * 100)}% less each flight`
+                    ? copy.moonPanel.missionAbout.scienceForWorldsResearch(sci, Math.round((1 - REPEAT_SCIENCE) * 100))
                     : this.done(k)
-                      ? `🔬 ${sci} science earned for the world’s research`
-                      : `🔬 +${sci} science for the world’s research`,
+                      ? copy.moonPanel.missionAbout.scienceEarnedForWorldsResearch(sci)
+                      : copy.moonPanel.missionAbout.scienceForResearch(sci),
             }),
           ];
     return [
@@ -488,7 +494,7 @@ export class LaunchPanel {
         : [
             el('p', {
               class: 'muted small',
-              text: `About ${Math.round(fail * 100)}% of launches fail on the way up${m.crew ? ' (the crew gets away safely)' : ''}. Your crews get better with each launch that makes it.`,
+              text: copy.moonPanel.missionAbout.aboutLaunchesFailOnWay(Math.round(fail * 100), m.crew),
             }),
           ]),
     ];
@@ -497,13 +503,13 @@ export class LaunchPanel {
   /** What stops mission k, and its Launch button. */
   private missionFooter(k: MissionKind): HTMLElement[] {
     const m = MISSIONS[k];
-    const why = this.state.space ? this.state.space.cant[k] : 'Asking mission control…';
+    const why = this.state.space ? this.state.space.cant[k] : copy.moonPanel.missionFooter.askingMissionControl;
     const out: HTMLElement[] = [];
     const mine = this.myFlights().find((f) => f.kind === k);
     if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite && !m.repeatable)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
-    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(m.price)}`);
+    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.missionFooter.launch(money(m.price)));
     go.disabled = !!why;
-    go.title = why ?? `${m.name}: ${fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)} to get there`;
+    go.title = why ?? copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED));
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
       if (k !== 'lander' && this.actions.launchMission(k)) {
@@ -525,23 +531,26 @@ export class LaunchPanel {
       head: string,
       line: string;
     if (stage === 'up') {
-      head = f.kind === 'mars' ? 'on the way to Mars' : 'climbing to orbit';
-      line = f.kind === 'mars' ? `reaches Mars in ${fmtDuration(f.arriveAt - now)}` : `in orbit in ${fmtDuration(f.arriveAt - now)}`;
+      head = f.kind === 'mars' ? copy.moonPanel.flightCard.onWayMars : copy.moonPanel.flightCard.climbingOrbit;
+      line =
+        f.kind === 'mars'
+          ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
+          : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: a full bar)
       from = to = f.arriveAt;
-      head = f.kind === 'mars' ? 'round Mars, at work' : 'in orbit, at work';
-      line = `${f.kind === 'mars' ? 'at Mars' : 'up'} for ${fmtDuration(now - f.arriveAt)}`;
+      head = f.kind === 'mars' ? copy.moonPanel.flightCard.roundMars : copy.moonPanel.flightCard.inOrbitAtWork;
+      line = copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;
-      head = f.kind === 'probe' ? 'in orbit, beeping' : 'in orbit';
-      line = f.kind === 'probe' ? `burns up in ${fmtDuration(to - now)}` : `leaves for home in ${fmtDuration(to - now)}`;
+      head = f.kind === 'probe' ? copy.moonPanel.flightCard.inOrbitBeeping : copy.moonPanel.flightCard.inOrbitOnly;
+      line = f.kind === 'probe' ? copy.moonPanel.flightCard.burnsUpIn(fmtDuration(to - now)) : copy.moonPanel.flightCard.leavesForHomeIn(fmtDuration(to - now));
     } else {
       from = f.leaveAt ?? f.arriveAt;
       to = f.endAt ?? from;
-      head = 'coming home';
-      line = `splashdown in ${fmtDuration(to - now)}`;
+      head = copy.moonPanel.flightCard.comingHome;
+      line = copy.moonPanel.flightCard.splashdownIn(fmtDuration(to - now));
     }
     const pct = Math.max(0, Math.min(100, ((now - from) / Math.max(1, to - from)) * 100));
     return el(
@@ -549,7 +558,7 @@ export class LaunchPanel {
       { class: `mb-flight${stage === 'home' ? ' home' : ''}` },
       el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name}` }), el('span', { class: 'muted', text: line })),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
-      el('div', { class: 'muted small', text: `${head[0].toUpperCase()}${head.slice(1)}${m.crew ? ` · ${m.crew} crew aboard` : ''}` }),
+      el('div', { class: 'muted small', text: copy.moonPanel.flightCard.crewAboard(head[0].toUpperCase(), head.slice(1), m.crew) }),
     );
   }
 
@@ -566,13 +575,13 @@ export class LaunchPanel {
         el(
           'div',
           { class: 'mb-flight-head' },
-          el('strong', { text: `${m.n ? `Lander ${m.n}` : 'Lander'} · ${PHASE_NAMES[f.phase]}` }),
-          el('span', { class: 'muted', text: `splashdown in ${fmtDuration(m.arriveAt - now)}` }),
+          el('strong', { text: copy.moonPanel.flight.landerLander(m.n, PHASE_NAMES[f.phase]) }),
+          el('span', { class: 'muted', text: copy.moonPanel.flight.splashdownIn(fmtDuration(m.arriveAt - now)) }),
         ),
         el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
         el('div', {
           class: 'muted small',
-          text: `${m.crew ? `${m.crew} crew aboard` : 'Empty'} · ${Math.round(f.km).toLocaleString('en-US')} km from the Earth · ${f.kmS.toFixed(2)} km/s`,
+          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, Math.round(f.km), f.kmS.toFixed(2)),
         }),
       );
     return el(
@@ -581,18 +590,20 @@ export class LaunchPanel {
       el(
         'div',
         { class: 'mb-flight-head' },
-        el('strong', { text: `Lander ${m.n} · ${PHASE_NAMES[f.phase]}` }),
+        el('strong', { text: copy.moonPanel.flight.lander(m.n, PHASE_NAMES[f.phase]) }),
         el('span', {
           class: 'muted',
-          text: waiting ? 'waiting' : m.cx === null ? `at the Moon in ${fmtDuration(arrivesAt(m) - now)}` : `lands in ${fmtDuration(m.arriveAt - now)}`,
+          text: waiting
+            ? copy.moonPanel.flight.waiting
+            : m.cx === null
+              ? copy.moonPanel.flight.atMoonIn(fmtDuration(arrivesAt(m) - now))
+              : copy.moonPanel.flight.landsIn(fmtDuration(m.arriveAt - now)),
         }),
       ),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
       el('div', {
         class: 'muted small',
-        text: waiting
-          ? 'Orbiting the Moon. Pick a free plot on the Moon’s page to land on'
-          : `${Math.round(f.km).toLocaleString('en-US')} km from the Earth · ${f.kmS.toFixed(2)} km/s${m.crew ? ` · ${m.crew} crew aboard` : ''}`,
+        text: waiting ? copy.moonPanel.flight.orbitingMoon : copy.moonPanel.flight.kmFromEarthKmS(Math.round(f.km), f.kmS.toFixed(2), m.crew),
       }),
     );
   }
@@ -605,19 +616,19 @@ export class LaunchPanel {
       return [
         el('p', {
           class: 'mb-why',
-          text: `⚠ No landing pad at your base. This lander will land beside it, and ${Math.round(BARE_CRASH_ODDS * 4)} in 4 of those landings crash.`,
+          text: copy.moonPanel.site.noLandingPadAtYour(Math.round(BARE_CRASH_ODDS * 4)),
         }),
       ];
     if (b && b.cx !== null)
       return [
         el('p', {
           class: 'mb-site muted',
-          text: `Lands on a free pad at your base (plot ${b.cx},${b.cy}): ${b.life?.padsFree ?? 0} free · ${b.crew} crew there`,
+          text: copy.moonPanel.site.landsOnFreePadAt(b.cx, b.cy, b.life?.padsFree ?? 0, b.crew),
         }),
       ];
     return [
-      el('p', { class: 'mb-site muted', text: 'Your first lander orbits the Moon until you pick a plot on the Moon’s page.' }),
-      ...(b || this.pack.pad ? [] : [el('p', { class: 'mb-site muted', text: 'Each lander after it needs a free landing pad: pack one.' })]),
+      el('p', { class: 'mb-site muted', text: copy.moonPanel.site.yourFirstLanderOrbitsMoon }),
+      ...(b || this.pack.pad ? [] : [el('p', { class: 'mb-site muted', text: copy.moonPanel.site.eachLanderAfterItNeeds })]),
     ];
   }
 
@@ -629,13 +640,13 @@ export class LaunchPanel {
   private landsIn(): string {
     const tracked = !!this.state.myMoonBase?.tracking;
     const t = fmtDuration((FLIGHT_MS * (tracked ? TRACKED_TRIP : 1)) / MISSION_SPEED);
-    return tracked ? `${t} after liftoff (${Math.round((1 - TRACKED_TRIP) * 100)}% sooner: your base’s radio dish tracks it)` : `${t} after liftoff`;
+    return tracked ? copy.moonPanel.landsIn.afterLiftoffTracked(t, Math.round((1 - TRACKED_TRIP) * 100)) : copy.moonPanel.landsIn.afterLiftoff(t);
   }
 
   /** a − n + control */
   private stepper(n: number, what: string, can: { less: boolean; more: boolean }, set: (n: number) => void, step = 1): HTMLElement {
-    const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': `${what}: ${step} less` }, '−');
-    const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': `${what}: ${step} more` }, '+');
+    const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': copy.moonPanel.stepper.less(what, step) }, '−');
+    const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': copy.moonPanel.stepper.more(what, step) }, '+');
     minus.disabled = !can.less;
     plus.disabled = !can.more;
     minus.onclick = () => set(Math.max(0, n - step));
@@ -664,7 +675,7 @@ export class LaunchPanel {
     // (no ready-made loads: working out what a base needs is the game)
     const presets = el('div', { class: 'mb-presets' });
     if (manifestTonnes(this.pack, this.crew)) {
-      const clear = el('button', { class: 'btn ghost', type: 'button' }, 'Clear');
+      const clear = el('button', { class: 'btn ghost', type: 'button' }, copy.moonPanel.cargo.clear);
       clear.onclick = () => ((this.pack = {}), (this.crew = 0), this.render());
       presets.append(clear);
     }
@@ -672,26 +683,45 @@ export class LaunchPanel {
     // crew: the seats (those too heavy to fill off)
     const seats = el('span', { class: 'mb-seats' });
     for (let i = 0; i < LANDER_SEATS; i++) {
-      const s = el('button', { class: `mb-seat${i < this.crew ? ' on' : ''}`, type: 'button', title: `${i + 1} crew`, 'aria-label': `${i + 1} crew` }, '🧑‍🚀');
+      const s = el(
+        'button',
+        {
+          class: `mb-seat${i < this.crew ? ' on' : ''}`,
+          type: 'button',
+          title: copy.moonPanel.cargo.crew(i + 1),
+          'aria-label': copy.moonPanel.cargo.crew(i + 1),
+        },
+        '🧑‍🚀',
+      );
       s.disabled = !fits((i + 1 - this.crew) * CREW_TONNES);
       s.onclick = () => ((this.crew = this.crew === i + 1 ? i : i + 1), this.render());
       seats.append(s);
     }
     out.push(
-      el('div', { class: 'mb-sect' }, el('h3', { text: 'Crew' }), el('span', { class: 'muted small', text: `${Math.round(CREW_TONNES * 1000)} kg each` })),
+      el(
+        'div',
+        { class: 'mb-sect' },
+        el('h3', { text: copy.moonPanel.cargo.crewTitle }),
+        el('span', { class: 'muted small', text: copy.moonPanel.cargo.kgEach(Math.round(CREW_TONNES * 1000)) }),
+      ),
       el(
         'div',
         { class: 'mb-crew' },
         seats,
-        el('span', { class: 'muted', text: `${this.crew} of ${LANDER_SEATS}` }),
-        this.stepper(this.crew, 'Crew', { less: this.crew > 0, more: fits(CREW_TONNES) && this.crew < LANDER_SEATS }, (n) => ((this.crew = n), this.render())),
+        el('span', { class: 'muted', text: copy.moonPanel.cargo.of(this.crew, LANDER_SEATS) }),
+        this.stepper(
+          this.crew,
+          copy.moonPanel.cargo.crewTitle,
+          { less: this.crew > 0, more: fits(CREW_TONNES) && this.crew < LANDER_SEATS },
+          (n) => ((this.crew = n), this.render()),
+        ),
       ),
     );
     if (presets.childElementCount) out.splice(0, 0, presets);
 
     // supplies
     const crewFor = Math.max(1, this.crew || LANDER_SEATS);
-    out.push(el('div', { class: 'mb-sect' }, el('h3', { text: 'Supplies' })));
+    out.push(el('div', { class: 'mb-sect' }, el('h3', { text: copy.moonPanel.cargo.supplies })));
     for (const id of SUPPLY_IDS) {
       const sup = SUPPLIES[id];
       const n = this.pack[id] ?? 0;
@@ -701,8 +731,8 @@ export class LaunchPanel {
           el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
           sup.name,
           id === 'charge'
-            ? `${Math.round(CHARGE_KWH_PER_TONNE).toLocaleString('en-US')} kWh for the fuel cell plant`
-            : `${crewFor} crew for ${Math.round(days)} days`,
+            ? copy.moonPanel.cargo.kwhForFuelCellPlant(Math.round(CHARGE_KWH_PER_TONNE))
+            : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
           sup.tonnes < 1 ? `${Math.round(sup.tonnes * 1000)} kg` : tonnes(sup.tonnes),
           this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < (sup.max ?? 99) }, (k) => this.setPack(id, k)),
         ),
@@ -719,7 +749,7 @@ export class LaunchPanel {
           return c;
         })(),
         CABLE.name,
-        'Connects modules that don’t touch',
+        copy.moonPanel.cargo.connectsModulesThatDontTouch,
         `${Math.round(CABLE.tonnesPerTile * 1000)} kg`,
         this.stepper(
           cable,
@@ -732,7 +762,14 @@ export class LaunchPanel {
     );
 
     // modules
-    out.push(el('div', { class: 'mb-sect' }, el('h3', { text: 'Modules' }), el('span', { class: 'muted small', text: 'you place them after landing' })));
+    out.push(
+      el(
+        'div',
+        { class: 'mb-sect' },
+        el('h3', { text: copy.moonPanel.cargo.modules }),
+        el('span', { class: 'muted small', text: copy.moonPanel.cargo.youPlaceThemAfterLanding }),
+      ),
+    );
     for (const id of MODULE_IDS) {
       const m = MODULES[id];
       // (one waiting on research is kept out of sight: the helium 3 mine)
@@ -740,7 +777,7 @@ export class LaunchPanel {
       const n = this.pack[id] ?? 0;
       const about = [
         m.blurb,
-        id === 'solar' ? `${SOLAR_KW} kW by day` : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '',
+        id === 'solar' ? copy.moonPanel.cargo.kwByDay(SOLAR_KW) : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '',
         workersText(m.workers, moduleMinWorkers(id)),
       ]
         .filter(Boolean)
@@ -750,7 +787,7 @@ export class LaunchPanel {
       const ctl = iceLocked
         ? el('span', { class: 'mb-step muted mb-lock', text: '🔒', title: ICE_LOCK })
         : m.unique && this.has(id)
-          ? el('span', { class: 'mb-step muted', text: 'already there' })
+          ? el('span', { class: 'mb-step muted', text: copy.moonPanel.cargo.alreadyThere })
           : this.stepper(n, m.name, { less: n > 0, more: !(m.unique && n >= 1) && fits(m.tonnes) }, (k) => this.setPack(id, k));
       const r = this.row(
         thumb(id),
@@ -760,9 +797,7 @@ export class LaunchPanel {
         ctl,
         m.unique && this.has(id) ? ' sent' : iceLocked ? ' sent' : '',
       );
-      r.title = iceLocked
-        ? `${m.name}: ${ICE_LOCK}. A rover garage with power and a driver sends its rover out to look.`
-        : `${m.name}: ${m.blurb}. ${m.w}×${m.h} tiles.`;
+      r.title = iceLocked ? copy.moonPanel.cargo.roverGarageWithPowerAnd(m.name, ICE_LOCK) : copy.moonPanel.cargo.tiles(m.name, m.blurb, m.w, m.h);
       out.push(r);
     }
     return out;
@@ -775,7 +810,7 @@ export class LaunchPanel {
     const habitats = (b?.life?.modules.filter((x) => x.id === 'habitat').length ?? 0) + (b?.stock.habitat ?? 0) + (this.pack.habitat ?? 0);
     const room = habitats * HABITAT_ROOM;
     if ((b?.crew ?? 0) + this.crew <= room) return null;
-    return room === 0 ? 'The crew needs a habitat. Pack one' : `Your habitats have room for ${room}. Pack another for more crew`;
+    return room === 0 ? copy.moonPanel.crewProblem.crewNeedsHabitat : copy.moonPanel.crewProblem.yourHabitatsHaveRoomFor(room);
   }
 
   /** The payload, what stops the launch, and the Launch button. */
@@ -786,7 +821,7 @@ export class LaunchPanel {
       el(
         'div',
         { class: 'mb-load' },
-        el('span', { text: 'Payload' }),
+        el('span', { text: copy.moonPanel.footer.payload }),
         el('span', { class: full ? 'warn' : '', text: `${tonnes(t)} / ${tonnes(PAYLOAD_PER_LAUNCH)}` }),
       ),
       el('div', { class: 'mb-bar big' }, el('div', { class: `mb-fill${full ? ' warn' : ''}`, style: `width:${((t / PAYLOAD_PER_LAUNCH) * 100).toFixed(1)}%` })),
@@ -798,9 +833,9 @@ export class LaunchPanel {
       this.crewProblem();
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
-    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, `🚀 Launch · ${money(LAUNCH_COST)}`);
+    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.footer.launch(money(LAUNCH_COST)));
     go.disabled = !!why || !!bad;
-    go.title = why ?? bad ?? `The lander touches down ${this.landsIn()}`;
+    go.title = why ?? bad ?? copy.moonPanel.footer.landerTouchesDown(this.landsIn());
     go.onclick = () => {
       if (this.actions.launch(this.pack, this.crew)) {
         this.pack = {};
@@ -811,7 +846,12 @@ export class LaunchPanel {
     };
     // (to the Moon, but from it)
     out.push(
-      el('div', { class: 'mb-row' }, go, ...(this.state.baseHere ? [] : [worldLink(el('a', { class: 'btn', title: 'The Moon’s page' }, '🌙 Moon'), 'moon')])),
+      el(
+        'div',
+        { class: 'mb-row' },
+        go,
+        ...(this.state.baseHere ? [] : [worldLink(el('a', { class: 'btn', title: copy.moonPanel.footer.moonsPage }, copy.moonPanel.footer.moon), 'moon')]),
+      ),
     );
     return out;
   }
@@ -852,7 +892,7 @@ const kg = (n: number): string => (n >= 10_000 ? `${(n / 1000).toFixed(1)} t` : 
 const kw = (n: number): string => `${Number.isInteger(n) ? n : n.toFixed(1)} kW`;
 
 /** "2 modules without power" */
-const unpowered = (n: number): string => `${n} module${n === 1 ? '' : 's'} without power`;
+const unpowered = (n: number): string => copy.moonPanel.unpowered.moduleSWithoutPower(n);
 
 /** How the base is doing, in a line: the panel's headline and the top bar button's badge. */
 export function baseVerdict(
@@ -862,27 +902,30 @@ export function baseVerdict(
 ): { text: string; level: 'ok' | 'warn' | 'bad' | 'idle' } {
   if (stranded)
     return {
-      text: `🚨 Out of ${RESOURCE_NAMES[stranded.resource].toLowerCase()}. Stranded crew need a lander within ${fmtDuration(stranded.until - now)}`,
+      text: copy.moonPanel.baseVerdict.out(RESOURCE_NAMES[stranded.resource].toLowerCase(), fmtDuration(stranded.until - now)),
       level: 'bad',
     };
-  if (!life) return { text: 'Not landed yet', level: 'idle' };
-  if (life.crew === 0) return { text: 'On standby, no crew', level: 'idle' };
+  if (!life) return { text: copy.moonPanel.baseVerdict.notLandedYet, level: 'idle' };
+  if (life.crew === 0) return { text: copy.moonPanel.baseVerdict.onStandby, level: 'idle' };
   const r = life.runsOut;
   if (!r) {
     // (no crisis, but crew living in a lander can't work: now, or when the habitats run short of power)
     const lander = landerLine(life);
     if (lander) return { text: `⚠ ${lander.text}`, level: 'warn' };
     if (life.toLander !== null && life.toLander !== undefined)
-      return { text: `⚠ In ${fmtDuration(life.toLander - now)} the habitats run short of power, and the crew moves into the lander`, level: 'warn' };
-    return { text: '✅ Nothing runs out in the next lunar day', level: 'ok' };
+      return { text: copy.moonPanel.baseVerdict.inHabitatsRunShortPower(fmtDuration(life.toLander - now)), level: 'warn' };
+    return { text: copy.moonPanel.baseVerdict.nothingRunsOutInNext, level: 'ok' };
   }
   const left = r.at - now;
   const seats = life.landers * LANDER_SEATS;
   // (only the bad news: crew that won't have a seat home)
-  const after = seats >= life.crew ? '' : `, and ${life.crew - seats} crew won’t have a seat home`;
+  const after = seats >= life.crew ? '' : copy.moonPanel.baseVerdict.andCrewWontHaveSeat(life.crew - seats);
   // (power running out with a fuel cell plant at the base: it's the fuel cells' store running dry)
-  const what = r.resource === 'power' && life.modules.some((m) => m.id === 'fuelcell') ? 'Fuel cells run' : `${RESOURCE_NAMES[r.resource]} runs`;
-  return { text: `⚠ ${what} out in ${fmtDuration(left)}${after}`, level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
+  const what =
+    r.resource === 'power' && life.modules.some((m) => m.id === 'fuelcell')
+      ? copy.moonPanel.baseVerdict.fuelCellsRun
+      : copy.moonPanel.baseVerdict.runs(RESOURCE_NAMES[r.resource]);
+  return { text: copy.moonPanel.baseVerdict.outIn(what, fmtDuration(left), after), level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
 }
 
 /** On the Moon: my base's panel (its life: stocks, power, crew, the modules' switches). */
@@ -898,10 +941,10 @@ export class BasePanel {
     /** fly to a module and open its dialog */
     private readonly openModule: (m: MoonModuleInfo) => void,
   ) {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.moonPanel.basePanel.close }, '×');
     close.onclick = () => this.panels.close(this.root);
     this.body = el('div', { class: 'mb-body' });
-    this.root = el('div', { id: 'basePanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: '🌙 Moon base' }), this.body);
+    this.root = el('div', { id: 'basePanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: copy.moonPanel.basePanel.moonBase }), this.body);
     this.panels.register(this.root);
     state.on('moon', () => this.render());
   }
@@ -929,7 +972,9 @@ export class BasePanel {
     const b = this.state.myMoonBase;
     const life = b?.life ?? null;
     if (!b || !life) {
-      this.body.replaceChildren(el('p', { class: 'muted', text: b === undefined ? 'Asking mission control…' : 'Your base isn’t on the Moon yet.' }));
+      this.body.replaceChildren(
+        el('p', { class: 'muted', text: b === undefined ? copy.moonPanel.basePanel.askingMissionControl : copy.moonPanel.basePanel.yourBaseIsntOnMoon }),
+      );
       return;
     }
     const now = this.now();
@@ -939,10 +984,10 @@ export class BasePanel {
     parts.push(
       el('p', {
         class: 'muted',
-        text: `${life.sunUp ? '☀ Lunar day' : '🌑 Lunar night'} · ${sun.sunUp ? 'sunrise' : 'sunset'} in ${fmtDuration(sun.at - now)}`,
+        text: copy.moonPanel.basePanel.lunarDayLunarNightSunrise(life.sunUp, sun.sunUp, fmtDuration(sun.at - now)),
       }),
     );
-    if (b.lost > 0) parts.push(el('p', { class: 'muted', text: `🕯 In memory of the ${b.lost} crew lost here.` }));
+    if (b.lost > 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.inMemoryCrewLostHere(b.lost) }));
     // the search for ice (rover.ts) and the rover: the find, and the rover while a garage stands
     const rv = roverStatus(b, life, now);
     if (b.ice && !rv.text.startsWith('Ice found')) {
@@ -951,11 +996,11 @@ export class BasePanel {
     }
     parts.push(el('p', { class: `mb-rover ${rv.level}`, text: `${rv.icon} ${rv.text}` }));
     const finds = surveyLine(b.survey);
-    if (finds) parts.push(el('p', { class: 'mb-rover ok', text: `🪨 Rover finds: ${finds}` }));
+    if (finds) parts.push(el('p', { class: 'mb-rover ok', text: copy.moonPanel.basePanel.roverFinds(finds) }));
     // (as the Earth's top bar says of buildings with no power: they don't work until a power line reaches them)
     const dark = life.modules.filter((m) => m.state === 'dark');
     if (dark.length) {
-      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the first of them and open it' }, 'Go there ›');
+      const go = el('button', { class: 'btn small', type: 'button', title: copy.moonPanel.basePanel.goFirstThemAndOpen }, copy.moonPanel.basePanel.goThere);
       go.onclick = () => this.openModule(dark[0]);
       parts.push(
         el(
@@ -963,7 +1008,7 @@ export class BasePanel {
           { class: 'mb-dark' },
           el('p', {
             class: 'mb-why',
-            text: `⚡ ${unpowered(dark.length)}. ${dark.length === 1 ? 'It doesn’t' : 'They don’t'} work until a power line links ${dark.length === 1 ? 'it' : 'them'} to a solar array or fuel cell plant.`,
+            text: copy.moonPanel.basePanel.itDoesntTheyDontWork(unpowered(dark.length), dark.length),
           }),
           go,
         ),
@@ -974,7 +1019,7 @@ export class BasePanel {
     const lander = landerLine(life);
     if (lander) {
       const hab = life.modules.find((m) => m.id === 'habitat' && m.state !== 'running');
-      const go = el('button', { class: 'btn small', type: 'button', title: 'Go to the habitat and open it' }, 'Go there ›');
+      const go = el('button', { class: 'btn small', type: 'button', title: copy.moonPanel.basePanel.goHabitatAndOpenIt }, copy.moonPanel.basePanel.goThere);
       if (hab) go.onclick = () => this.openModule(hab);
       // (the headline says it when nothing worse is coming: then just what to do)
       const text = v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`;
@@ -982,15 +1027,15 @@ export class BasePanel {
     }
 
     // the modules (their supplies and power: the corner box; all of a module's controls: its dialog)
-    parts.push(sect('Modules', 'click one to manage it'));
+    parts.push(sect(copy.moonPanel.basePanel.modules, copy.moonPanel.basePanel.clickOneManageIt));
     const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');
-    if (mods.length === 0) parts.push(el('p', { class: 'muted', text: 'Nothing built yet. Place modules from the toolbar.' }));
+    if (mods.length === 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.nothingBuiltYet }));
     // (the solar arrays in one row: moonwork.ts moduleRows)
     parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
     parts.push(
       el('p', {
         class: 'muted small',
-        text: 'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
+        text: copy.moonPanel.basePanel.whenPowerRunsShort,
       }),
     );
     this.body.replaceChildren(...parts);
@@ -1005,13 +1050,13 @@ export class BasePanel {
       const inCans = Math.max(0, Math.min(c[k].kg, life.stocks[k] - store[k]));
       const name = el(
         'button',
-        { class: 'mb-open', type: 'button', title: `${MODULES.canister.name}s: ${MODULES.canister.blurb}. Click for the first one’s dialog` },
+        { class: 'mb-open', type: 'button', title: copy.moonPanel.canisterRows.clickForFirstOnesDialog(MODULES.canister.name, MODULES.canister.blurb) },
         thumb('canister', canisterKind(k)),
         el(
           'span',
           { class: 'mb-what' },
-          el('span', { class: 'mb-name', text: `${c[k].n} supply canister${c[k].n === 1 ? '' : 's'} of ${k}` }),
-          el('span', { class: 'mb-state ok', text: `${CANISTER_NAMES[k].icon} ${kg(inCans)} in them: used first, then they go` }),
+          el('span', { class: 'mb-name', text: copy.moonPanel.canisterRows.supplyCanisterS(c[k].n, k) }),
+          el('span', { class: 'mb-state ok', text: copy.moonPanel.canisterRows.inThem(CANISTER_NAMES[k].icon, kg(inCans)) }),
         ),
       );
       name.onclick = () => this.openModule(first);
@@ -1030,19 +1075,28 @@ export class BasePanel {
     const sun =
       m.id === 'solar'
         ? life.sunUp
-          ? { icon: '☀', text: `Making ${kw(SOLAR_KW * r.working)}`, level: 'ok' }
-          : { icon: '🌑', text: 'Dark: lunar night', level: 'idle' }
+          ? { icon: '☀', text: copy.moonPanel.moduleRow.making(kw(SOLAR_KW * r.working)), level: 'ok' }
+          : { icon: '🌑', text: copy.moonPanel.moduleRow.darkLunarNight, level: 'idle' }
         : null;
     const st = sun
       ? r.trouble
         ? { ...sun, text: `⚠ ${r.trouble} · ${sun.text}`, level: 'bad' }
         : sun
       : m.id === 'pad'
-        ? { icon: '', text: m.lander === 'parked' ? 'Lander parked' : m.lander === 'coming' ? 'Lander coming in' : 'Free', level: 'idle' }
+        ? {
+            icon: '',
+            text:
+              m.lander === 'parked'
+                ? copy.moonPanel.moduleRow.landerParked
+                : m.lander === 'coming'
+                  ? copy.moonPanel.moduleRow.landerComingIn
+                  : copy.moonPanel.moduleRow.free,
+            level: 'idle',
+          }
         : m.id === 'tank'
           ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
           : m.id === 'control'
-            ? { icon: '', text: 'Not in use yet', level: 'idle' }
+            ? { icon: '', text: copy.moonPanel.moduleRow.notInUseYet, level: 'idle' }
             : def.kw || def.workers
               ? moduleStatus(m, life)
               : { icon: '', text: '', level: 'idle' };
@@ -1054,7 +1108,7 @@ export class BasePanel {
       {
         class: 'mb-open',
         type: 'button',
-        title: `${def.name}: ${def.blurb}. Click for ${n === 1 ? 'its dialog' : r.trouble ? 'the dialog of the first in trouble' : 'the first one’s dialog'}`,
+        title: copy.moonPanel.moduleRow.clickForItsDialogDialog(def.name, def.blurb, n, r.trouble),
       },
       thumb(m.id),
       el(
@@ -1069,14 +1123,23 @@ export class BasePanel {
     const row = el('div', { class: `mb-mod ${m.state}` }, name);
     const ctl = el('div', { class: 'mb-switch' });
     if (def.workers) {
-      const w = el('span', { class: `mb-work${m.workers ? '' : ' none'}`, title: `${m.workers} of ${def.workers} at work` }, `👷 ${m.workers}/${def.workers}`);
+      const w = el(
+        'span',
+        { class: `mb-work${m.workers ? '' : ' none'}`, title: copy.moonPanel.moduleRow.atWork(m.workers, def.workers) },
+        `👷 ${m.workers}/${def.workers}`,
+      );
       ctl.append(w);
     }
     if (def.kw > 0 && m.id !== 'habitat') {
       const on = el(
         'button',
-        { class: `btn small${m.on ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(m.on), title: m.on ? 'Switch it off' : 'Switch it on' },
-        m.on ? 'On' : 'Off',
+        {
+          class: `btn small${m.on ? ' primary' : ''}`,
+          type: 'button',
+          'aria-pressed': String(m.on),
+          title: m.on ? copy.moonPanel.moduleRow.switchItOff : copy.moonPanel.moduleRow.switchItOn,
+        },
+        m.on ? copy.moonPanel.moduleRow.on : copy.moonPanel.moduleRow.off,
       );
       on.onclick = () => this.actions.moonSwitch(m.x, m.y, { on: !m.on });
       const night = el(
@@ -1085,8 +1148,8 @@ export class BasePanel {
           class: `btn small mb-nightbtn${m.night ? ' active' : ''}`,
           type: 'button',
           'aria-pressed': String(m.night),
-          'aria-label': 'Runs at night',
-          title: m.night ? 'Runs at night: click to switch it off at night' : 'Off at night: click to keep it running at night',
+          'aria-label': copy.moonPanel.moduleRow.runsAtNight,
+          title: m.night ? copy.moonPanel.moduleRow.runsAtNightHelp : copy.moonPanel.moduleRow.offAtNight,
         },
         '🌙',
       );
@@ -1106,17 +1169,17 @@ const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '
 export class MoonHud {
   readonly stats: HTMLElement[];
   readonly box: HTMLElement;
-  private readonly crew = stat('🧑‍🚀', 'Crew, of the room in the habitats');
-  private readonly landers = stat('🚀', 'Landers parked (seats home)');
-  private readonly pads = stat('🛬', 'Landing pads free, of those built');
-  private readonly sun = stat('☀', 'The lunar day');
+  private readonly crew = stat('🧑‍🚀', copy.moonPanel.moonHud.crewRoomInHabitats);
+  private readonly landers = stat('🚀', copy.moonPanel.moonHud.landersParked);
+  private readonly pads = stat('🛬', copy.moonPanel.moonHud.landingPadsFree);
+  private readonly sun = stat('☀', copy.moonPanel.moonHud.lunarDay);
 
   constructor(
     private readonly state: AppState,
     open: () => void,
   ) {
     this.stats = [this.crew.root, this.landers.root, this.pads.root, this.sun.root];
-    this.box = el('div', { id: 'moonHud', class: 'panel mb-hud hidden', role: 'button', tabindex: '0', title: 'Your base: open its panel (H)' });
+    this.box = el('div', { id: 'moonHud', class: 'panel mb-hud hidden', role: 'button', tabindex: '0', title: copy.moonPanel.moonHud.yourBase });
     this.box.onclick = open;
     state.on('moon', () => this.render());
     state.on('world', () => this.render());
@@ -1136,29 +1199,29 @@ export class MoonHud {
     const dark = life.modules.filter((m) => m.state === 'dark').length;
     const lander = landerLine(life);
     this.crew.set(
-      `${life.crew}/${life.room}${life.inLander ? ` · ${life.inLander} in lander` : life.idle ? ` · ${life.idle} idle` : ''}`,
-      `${life.crew} crew, room for ${life.room} in the habitats with power${lander ? `. ${lander.text}. ${lander.fix}` : ''}${life.idle ? `. ${life.idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      copy.moonPanel.moonHud.inLanderIdle(life.crew, life.room, life.inLander, life.idle),
+      copy.moonPanel.moonHud.crewRoomForInHabitats(life.crew, life.room, lander, life.idle, homeward),
       life.inLander ? 'bad' : life.crew === 0 || life.idle > 0 ? 'warn' : '',
     );
     this.landers.set(
       String(life.landers),
-      `${life.landers} lander${life.landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < life.crew ? ` (${life.crew - seats} short)` : ''}. Click a lander to fly it home.`,
+      copy.moonPanel.moonHud.landerSParked(life.landers, seats, life.crew, life.crew - seats),
       seats < life.crew ? 'bad' : '',
     );
     this.pads.set(
       `${life.padsFree}/${life.pads}`,
       life.padsFree
-        ? `${life.padsFree} free landing pad${life.padsFree === 1 ? '' : 's'} of ${life.pads}`
+        ? copy.moonPanel.moonHud.freeLandingPadS(life.padsFree, life.pads)
         : life.pads
-          ? 'No free landing pad: no lander can fly here till one is free. Place another pad, or fly a lander home'
+          ? copy.moonPanel.moonHud.noFreeLandingPad
           : life.landers || b.inFlight.length
-            ? 'No landing pad: no other lander can fly here till you place one'
-            : `No landing pad. The next lander will land beside the base, and 1 in ${Math.round(1 / BARE_CRASH_ODDS)} of those crash`,
+            ? copy.moonPanel.moonHud.noLandingPad
+            : copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / BARE_CRASH_ODDS)),
       life.padsFree ? '' : 'warn',
     );
     const left = fmtDuration(life.sunChange.at - now);
     this.sun.ico.textContent = life.sunUp ? '☀' : '🌑';
-    this.sun.set(left, life.sunUp ? `Lunar day, sunset in ${left}` : `Lunar night, sunrise in ${left}`, '');
+    this.sun.set(left, life.sunUp ? copy.moonPanel.moonHud.lunarDaySunset(left) : copy.moonPanel.moonHud.lunarNight(left), '');
 
     const v = baseVerdict(life, b.stranded, now);
     const st = life.stocks,
@@ -1179,18 +1242,25 @@ export class MoonHud {
       );
     const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
     const p = life.power;
-    const made = life.sunUp ? `☀ ${kw(p.solar)} made` : p.fuelCell > 0 ? `🔋 ${kw(p.fuelCell)} from fuel cells` : '🌑 no sun';
+    const made = life.sunUp
+      ? copy.moonPanel.moonHud.made(kw(p.solar))
+      : p.fuelCell > 0
+        ? copy.moonPanel.moonHud.fromFuelCells(kw(p.fuelCell))
+        : copy.moonPanel.moonHud.noSun;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
-      row('water', `Water: ${kg(st.water)} of ${kg(cap.water)}`, kg(st.water), out === 'water' || low('water')),
-      row('oxygen', `Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`, kg(st.oxygen), out === 'oxygen' || low('oxygen')),
-      row('food', `Food: ${kg(st.food)} of ${kg(cap.food)}`, kg(st.food), out === 'food' || low('food')),
-      row('hydrogen', `Fuel cells: ${kwh(st.hydrogen)} of ${kwh(cap.hydrogen)}`, kwh(st.hydrogen), out === 'power' || (!life.sunUp && low('hydrogen'))),
+      row('water', copy.moonPanel.moonHud.water(kg(st.water), kg(cap.water)), kg(st.water), out === 'water' || low('water')),
+      row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen')),
+      row('food', copy.moonPanel.moonHud.food(kg(st.food), kg(cap.food)), kg(st.food), out === 'food' || low('food')),
+      row(
+        'hydrogen',
+        copy.moonPanel.moonHud.fuelCells(kwh(st.hydrogen), kwh(cap.hydrogen)),
+        kwh(st.hydrogen),
+        out === 'power' || (!life.sunUp && low('hydrogen')),
+      ),
       // (once the base mines it)
-      ...(cap.he3 > 0 || st.he3 > 0
-        ? [row('he3', `Helium 3: ${fmtHe3(st.he3)} of ${fmtHe3(cap.he3)}. The next lander home takes it all`, fmtHe3(st.he3), false)]
-        : []),
-      el('div', { class: 'mb-hud-power', text: `⚡ ${kw(p.load)} used · ${made}` }),
+      ...(cap.he3 > 0 || st.he3 > 0 ? [row('he3', copy.moonPanel.moonHud.helium3(fmtHe3(st.he3), fmtHe3(cap.he3)), fmtHe3(st.he3), false)] : []),
+      el('div', { class: 'mb-hud-power', text: copy.moonPanel.moonHud.used(kw(p.load), made) }),
       // (the search for ice, till it's found)
       ...(b.ice
         ? []
@@ -1200,13 +1270,13 @@ export class MoonHud {
           })()),
       // (the verdict says it when nothing worse is coming: then just what to do)
       ...(lander ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`}` })] : []),
-      ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: `👷 ${life.idle} crew idle` })] : []),
+      ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.moonHud.crewIdle(life.idle) })] : []),
       ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
         el('div', {
           class: 'mb-hud-home',
-          title: `${PHASE_NAMES[missionFlight(h, now).phase]}: splashdown at sea in ${fmtDuration(h.arriveAt - now)}`,
-          text: `🌊 ${h.crew ? `${h.crew} crew` : h.he3 ? 'Lander' : 'Empty lander'}${h.he3 ? ` with ${fmtHe3(h.he3)} of helium 3` : ''} home in ${fmtDuration(h.arriveAt - now)}`,
+          title: copy.moonPanel.moonHud.splashdownAtSeaIn(PHASE_NAMES[missionFlight(h, now).phase], fmtDuration(h.arriveAt - now)),
+          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, h.he3, fmtHe3(h.he3 ?? 0), fmtDuration(h.arriveAt - now)),
         }),
       ),
     );
@@ -1266,7 +1336,7 @@ export class ModulePanel {
     /** a refusal, as the server's are shown (ui.ts toast) */
     private readonly toast: (msg: string, kind: 'error') => void,
   ) {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.moonPanel.modulePanel.close }, '×');
     close.onclick = () => this.panels.close(this.root);
     this.pic = el('img', { class: 'mb-thumb big', alt: '' });
     this.title = el('span');
@@ -1347,16 +1417,17 @@ export class ModulePanel {
     const now = Date.now() + this.state.serverOffset;
     const r = b.rover;
     // (a base's one rover drives from its first garage with a driver; the others keep theirs parked)
-    if (r && (r.x !== m.x || r.y !== m.y)) return [sect('Rover'), el('p', { class: 'mb-line', text: '🅿 Parked: the base’s rover drives from another garage' })];
+    if (r && (r.x !== m.x || r.y !== m.y))
+      return [sect(copy.moonPanel.rover.rover), el('p', { class: 'mb-line', text: copy.moonPanel.rover.parkedBasesRoverDrivesFrom })];
     const st = roverStatus(b, life, now);
     const out: HTMLElement[] = [
-      sect('Rover', b.ice ? 'surveying' : 'looking for ice'),
+      sect(copy.moonPanel.rover.rover, b.ice ? copy.moonPanel.rover.surveying : copy.moonPanel.rover.lookingForIce),
       el('p', { class: `mb-verdict ${st.level}`, text: `${st.icon} ${st.text}` }),
     ];
     if (b.ice) {
       // what it found since: the totals and its last finds
       const sv = b.survey;
-      out.push(el('p', { class: 'mb-line', text: `🪨 ${surveyLine(sv) || 'Nothing found yet since the ice'}` }));
+      out.push(el('p', { class: 'mb-line', text: `🪨 ${surveyLine(sv) || copy.moonPanel.basePanel.nothingFoundSinceIce}` }));
       if (sv?.log.length)
         out.push(
           el(
@@ -1364,8 +1435,8 @@ export class ModulePanel {
             { class: 'mb-finds' },
             ...sv.log.map((f) =>
               el('li', {
-                text: `${findIcon(f.kind)} ${f.what[0].toUpperCase()}${f.what.slice(1)}${f.science ? `: +${Math.round(f.science).toLocaleString('en-US')} science` : ''}`,
-                title: `${fmtDuration(Math.max(0, now - f.at))} ago`,
+                text: copy.moonPanel.rover.science(findIcon(f.kind), f.what[0].toUpperCase(), f.what.slice(1), f.science, Math.round(f.science ?? 0)),
+                title: copy.moonPanel.rover.ago(fmtDuration(Math.max(0, now - f.at))),
               }),
             ),
           ),
@@ -1373,24 +1444,28 @@ export class ModulePanel {
       const ice = iceStatus(b);
       out.push(el('p', { class: 'mb-line', text: `${ice.icon} ${ice.text}` }));
       if (b.ice.x !== undefined && b.ice.y !== undefined) {
-        const go = el('button', { class: 'btn small', type: 'button', title: 'Fly to where it found ice' }, 'Go there ›');
+        const go = el('button', { class: 'btn small', type: 'button', title: copy.moonPanel.rover.flyWhereItFoundIce }, copy.moonPanel.rover.goThere);
         const { x, y } = b.ice as { x: number; y: number };
         go.onclick = () => goToWorld('moon', false, { x: x + 0.5, y: y + 0.5, zoom: 3 });
         const mined = life.modules.some((q) => q.id === 'icemine') || (b.stock.icemine ?? 0) > 0;
-        const flag = `🚩 Its flag marks the spot.${mined ? '' : ' Pack an ice mine on your next launch.'}`;
+        const flag = copy.moonPanel.rover.itsFlagMarksSpot(mined);
         out.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-line', text: flag }), go));
       }
       out.push(
         el('p', {
           class: 'muted small',
-          text: `With a driver and power it goes on surveying the plot by day (or at night, switched to run then), a trip of two hours at a time, and finds something about every two hours: rock samples for the world’s research, now and then a rich patch (at most ${DEPOSITS_MAX}) where a mine digs ${Math.round(RICH_BONUS * 100)}% more${MODULES.he3mine.tech && !hasTech(MODULES.he3mine.tech, this.state.science?.pool ?? 0) ? '. Helium 3-rich patches it can tell once Helium 3 mining is researched' : ''}.`,
+          text: copy.moonPanel.rover.surveyingHelp(
+            DEPOSITS_MAX,
+            Math.round(RICH_BONUS * 100),
+            !!MODULES.he3mine.tech && !hasTech(MODULES.he3mine.tech, this.state.science?.pool ?? 0),
+          ),
         }),
       );
     } else
       out.push(
         el('p', {
           class: 'muted small',
-          text: 'With a driver and power it drives out over the plot by day (switch it to run at night to keep going on the fuel cells). Every stretch it may find ice, and the more it has seen the likelier: most rovers find it within two or three hours.',
+          text: copy.moonPanel.rover.lookingForIceHelp,
         }),
       );
     return out;
@@ -1407,10 +1482,10 @@ export class ModulePanel {
     this.modeSlot.replaceChildren(
       el(
         'div',
-        { class: 'mb-switches mb-modes', role: 'group', 'aria-label': 'Mode' },
-        btn('auto', '◐ Auto', 'Stores spare sun as hydrogen, and makes power when the base runs short: by day and by night'),
-        btn('hydrogen', '☀ Make hydrogen', 'Only splits water into hydrogen and oxygen, never burns them'),
-        btn('power', '🔋 Make power', 'Only burns hydrogen and oxygen into power, never splits water'),
+        { class: 'mb-switches mb-modes', role: 'group', 'aria-label': copy.moonPanel.mode.mode },
+        btn('auto', copy.moonPanel.mode.auto, copy.moonPanel.mode.storesSpareSunAsHydrogen),
+        btn('hydrogen', copy.moonPanel.mode.makeHydrogen, copy.moonPanel.mode.onlySplitsWaterIntoHydrogen),
+        btn('power', copy.moonPanel.mode.makePower, copy.moonPanel.mode.onlyBurnsHydrogenAndOxygen),
       ),
     );
   }
@@ -1430,7 +1505,7 @@ export class ModulePanel {
           class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
           type: 'button',
           'aria-pressed': String(v === holds),
-          title: v === holds ? `It holds ${v}` : `Hold ${v} instead. ${sw.text}`,
+          title: v === holds ? copy.moonPanel.tank.itHolds(v) : copy.moonPanel.tank.holdInstead(v, sw.text),
         },
         el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
         el('span', { class: 'mb-holds-fill', text: stockFill(v, life) }),
@@ -1440,8 +1515,8 @@ export class ModulePanel {
       return b;
     };
     return [
-      sect('Holds', 'the base’s stocks, all stores'),
-      el('div', { class: 'mb-switches mb-modes mb-holds', role: 'group', 'aria-label': 'Holds' }, ...TANK_HOLDS.map(btn)),
+      sect(copy.moonPanel.tank.holds, copy.moonPanel.tank.basesStocks),
+      el('div', { class: 'mb-switches mb-modes mb-holds', role: 'group', 'aria-label': copy.moonPanel.tank.holds }, ...TANK_HOLDS.map(btn)),
       el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` }),
     ];
   }
@@ -1454,11 +1529,11 @@ export class ModulePanel {
     const pct = life.caps[k] > 0 ? Math.min(100, (life.stocks[k] / life.caps[k]) * 100) : 0;
     const vent = canisterVentLine(k, life);
     return [
-      sect('The base’s ' + CANISTER_NAMES[k].name, 'all stores and canisters'),
+      sect(copy.moonPanel.canister.bases(CANISTER_NAMES[k].name), copy.moonPanel.canister.allStoresAndCanisters),
       el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${stockFill(k, life)}` }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
       el('p', { class: 'mb-line', text: `📦 ${canisterLine()}` }),
-      el('p', { class: 'muted small', text: 'Supplies that didn’t fit the stores. Storage tanks add room' }),
+      el('p', { class: 'muted small', text: copy.moonPanel.canister.suppliesThatDidntFitStores }),
       el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` }),
     ];
   }
@@ -1468,12 +1543,12 @@ export class ModulePanel {
     const def = MODULES[id];
     const facts = [
       def.workers ? `👷 ${workersText(def.workers, moduleMinWorkers(id))}` : '',
-      id === 'solar' ? `☀ Makes ${kw(SOLAR_KW)} in sunlight` : def.kw ? `⚡ Draws ${kw(def.kw)}${def.workers > 1 ? ' a worker' : ''}` : '',
-      def.tonnes ? `📦 Weighs ${tonnes(def.tonnes)} packed` : '',
+      id === 'solar' ? copy.moonPanel.notMine.makesInSunlight(kw(SOLAR_KW)) : def.kw ? copy.moonPanel.notMine.drawsWorker(kw(def.kw), def.workers) : '',
+      def.tonnes ? copy.moonPanel.notMine.weighsPacked(tonnes(def.tonnes)) : '',
     ].filter(Boolean);
     return [
-      el('p', { class: 'mb-verdict idle', text: whose || 'On someone else’s base' }),
-      ...(facts.length ? [sect('About'), ...facts.map((t) => el('p', { class: 'mb-line', text: t }))] : []),
+      el('p', { class: 'mb-verdict idle', text: whose || copy.moonPanel.notMine.onSomeoneElsesBase }),
+      ...(facts.length ? [sect(copy.moonPanel.notMine.about), ...facts.map((t) => el('p', { class: 'mb-line', text: t }))] : []),
     ];
   }
 
@@ -1482,15 +1557,15 @@ export class ModulePanel {
     const def = MODULES[m.id];
     const v =
       m.id === 'solar'
-        ? (moduleNow(m, life) ?? { icon: '🌑', text: 'Dark: lunar night', level: 'idle' })
+        ? (moduleNow(m, life) ?? { icon: '🌑', text: copy.moonPanel.status.darkLunarNight, level: 'idle' })
         : m.id === 'pad'
           ? m.lander === 'parked'
-            ? { icon: '🚀', text: 'Lander parked', level: 'ok' }
+            ? { icon: '🚀', text: copy.moonPanel.status.landerParked, level: 'ok' }
             : m.lander === 'coming'
-              ? { icon: '🛬', text: 'Lander coming in', level: 'ok' }
-              : { icon: '🛬', text: 'Free', level: 'idle' }
+              ? { icon: '🛬', text: copy.moonPanel.status.landerComingIn, level: 'ok' }
+              : { icon: '🛬', text: copy.moonPanel.status.free, level: 'idle' }
           : m.id === 'lander'
-            ? { icon: '🚀', text: `Parked · seats ${LANDER_SEATS}`, level: 'ok' }
+            ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(LANDER_SEATS), level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds ?? 'water', life)
               : m.id === 'canister' && m.contents
@@ -1517,10 +1592,7 @@ export class ModulePanel {
       out.push(
         el('p', {
           class: 'muted small',
-          text:
-            m.state === 'running'
-              ? 'A lander’s flight time is set at liftoff: one already on its way keeps it if the dish stops.'
-              : `Not tracking: landers launched now take the usual time. Running, it shortens their flights by ${Math.round((1 - TRACKED_TRIP) * 100)}%.`,
+          text: m.state === 'running' ? copy.moonPanel.status.landersFlightTimeSetAt : copy.moonPanel.status.notTracking(Math.round((1 - TRACKED_TRIP) * 100)),
         }),
       );
     if (m.id === 'solar' || (def.kw > 0 && m.id !== 'habitat')) {
@@ -1528,7 +1600,7 @@ export class ModulePanel {
       out.push(
         el('p', {
           class: 'muted small',
-          text: `${life.sunUp ? '☀ Lunar day' : '🌑 Lunar night'} · ${sun.sunUp ? 'sunrise' : 'sunset'} in ${fmtDuration(sun.at - Date.now() - this.state.serverOffset)}`,
+          text: copy.moonPanel.status.lunarDayLunarNightSunrise(life.sunUp, sun.sunUp, fmtDuration(sun.at - Date.now() - this.state.serverOffset)),
         }),
       );
     }
@@ -1557,34 +1629,34 @@ export class ModulePanel {
         {
           class: `mb-seat${i < w ? ' on' : ''}${need ? ' need' : ''}`,
           type: 'button',
-          title: `${n < w ? `${n} worker${n === 1 ? '' : 's'}` : `${n} workers`}${need ? ` (${min} are needed to run it)` : ''}`,
-          'aria-label': `${n} worker${n === 1 ? '' : 's'}`,
+          title: copy.moonPanel.workers.workerSWorkers(n, w, need, min),
+          'aria-label': copy.moonPanel.workers.workerS(n),
         },
         '🧑‍🚀',
       );
       s.onclick = () => set(n);
       seats.append(s);
     }
-    const minus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One worker fewer' }, '−');
-    const plus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One worker more' }, '+');
+    const minus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.workers.oneWorkerFewer }, '−');
+    const plus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.workers.oneWorkerMore }, '+');
     minus.disabled = w <= 0;
     plus.disabled = w >= most;
-    plus.title = w >= most ? 'It’s full' : '';
+    plus.title = w >= most ? copy.moonPanel.workers.itsFull : '';
     minus.onclick = () => set(w - 1);
     plus.onclick = () => set(w + 1);
     const made = workLine(m.id, w, life.modules, m.rich);
     return [
-      sect('Workers', `${w} of ${most}${min > 1 ? `, ${min} to run` : ''}`),
+      sect(copy.moonPanel.workers.workers, copy.moonPanel.workers.run(w, most, min)),
       el(
         'div',
         { class: 'mb-crew' },
         seats,
         el('span', { class: 'mb-step big' }, minus, el('span', { class: `mb-n${w ? ' on' : ''}`, text: String(w) }), plus),
       ),
-      ...(min > 1 ? [el('p', { class: 'muted small', text: `The top row is the shift it needs: with fewer than ${min} it stops` })] : []),
+      ...(min > 1 ? [el('p', { class: 'muted small', text: copy.moonPanel.workers.topRowShiftItNeeds(min) })] : []),
       el('p', {
         class: `mb-made${w ? (m.state === 'running' ? '' : ' idle') : ' none'}`,
-        text: w >= Math.max(1, min) && m.state !== 'running' ? `${made.text}, when it runs` : made.text,
+        text: w >= Math.max(1, min) && m.state !== 'running' ? copy.moonPanel.workers.whenItRuns(made.text) : made.text,
       }),
       ...(made.sub ? [el('p', { class: 'muted small', text: made.sub })] : []),
       // (on a rich patch its rover found: rover.ts)
@@ -1592,7 +1664,7 @@ export class ModulePanel {
         ? [
             el('p', {
               class: 'mb-line',
-              text: `${m.id === 'he3mine' ? '⚛ On a helium 3-rich patch' : '🧊 On an ice-rich patch'}: +${Math.round(RICH_BONUS * 100)}%`,
+              text: (m.id === 'he3mine' ? copy.moonPanel.power.onHelium3RichPatch : copy.moonPanel.power.onIceRichPatch)(Math.round(RICH_BONUS * 100)),
             }),
           ]
         : []),
@@ -1609,25 +1681,19 @@ export class ModulePanel {
       const here = m.crew ?? 0;
       const lander = landerLine(life);
       return [
-        sect('Crew', `room for ${HABITAT_ROOM}`),
-        ...bar(
-          here,
-          HABITAT_ROOM,
-          m.state === 'running'
-            ? `🧑‍🚀 ${here ? `${here} crew live here` : 'No one lives here'}, room for ${HABITAT_ROOM}`
-            : '🧑‍🚀 No one lives here: a habitat without power houses no one',
-        ),
+        sect(copy.moonPanel.stores.crew, copy.moonPanel.stores.roomFor(HABITAT_ROOM)),
+        ...bar(here, HABITAT_ROOM, m.state === 'running' ? copy.moonPanel.stores.crewLiveHereNoOne(here, HABITAT_ROOM) : copy.moonPanel.stores.noOneLivesHere),
         el('p', {
           class: 'mb-line',
-          text: `🏠 The base: ${life.housed} of ${life.crew} crew in the habitats with power, room for ${life.room}`,
+          text: copy.moonPanel.stores.base(life.housed, life.crew, life.room),
         }),
         ...(lander ? [el('p', { class: 'mb-free none', text: `🚀 ${lander.text}. ${lander.fix}` })] : []),
-        ...(life.idle ? [el('p', { class: 'muted small', text: `${life.idle} without work: click a module to give them some` })] : []),
+        ...(life.idle ? [el('p', { class: 'muted small', text: copy.moonPanel.stores.withoutWork(life.idle) })] : []),
         ...(here
           ? [
               el('p', {
                 class: 'muted small',
-                text: 'It can’t be moved while its crew has nowhere else to go: room in another habitat with power, or a lander',
+                text: copy.moonPanel.stores.itCantBeMovedWhile,
               }),
             ]
           : []),
@@ -1637,17 +1703,17 @@ export class ModulePanel {
       const st = life.stocks,
         cap = life.caps;
       return [
-        sect('Tanks', 'the whole base’s'),
-        ...bar(st.hydrogen, cap.hydrogen, `🔋 Hydrogen: ${fmtAmount(st.hydrogen)} kg (${kwh(st.hydrogen)}) of ${fmtAmount(cap.hydrogen)} kg`, 'hydrogen'),
-        ...bar(st.oxygen, cap.oxygen, `🫧 Oxygen: ${kg(st.oxygen)} of ${kg(cap.oxygen)}`, 'oxygen'),
-        ...bar(st.water, cap.water, `💧 Water: ${kg(st.water)} of ${kg(cap.water)}`, 'water'),
+        sect(copy.moonPanel.stores.tanks, copy.moonPanel.stores.wholeBases),
+        ...bar(st.hydrogen, cap.hydrogen, copy.moonPanel.stores.hydrogenKgKg(fmtAmount(st.hydrogen), kwh(st.hydrogen), fmtAmount(cap.hydrogen)), 'hydrogen'),
+        ...bar(st.oxygen, cap.oxygen, copy.moonPanel.stores.oxygen(kg(st.oxygen), kg(cap.oxygen)), 'oxygen'),
+        ...bar(st.water, cap.water, copy.moonPanel.stores.water(kg(st.water), kg(cap.water)), 'water'),
       ];
     }
     if (m.id === 'he3mine')
       return [
-        sect('Stored'),
-        ...bar(life.stocks.he3, life.caps.he3, `⚛ ${fmtHe3(life.stocks.he3)} of helium 3, of ${fmtHe3(life.caps.he3)}`, 'he3'),
-        el('p', { class: 'muted small', text: 'The next lander home flies it to your city' }),
+        sect(copy.moonPanel.stores.stored),
+        ...bar(life.stocks.he3, life.caps.he3, copy.moonPanel.stores.helium3(fmtHe3(life.stocks.he3), fmtHe3(life.caps.he3)), 'he3'),
+        el('p', { class: 'muted small', text: copy.moonPanel.stores.nextLanderHomeFliesIt }),
       ];
     return [];
   }
@@ -1655,7 +1721,7 @@ export class ModulePanel {
   /** What it draws, and its switches. */
   private power(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     const def = MODULES[m.id];
-    if (m.id === 'solar') return [sect('Power'), el('p', { class: 'mb-line', text: `☀ ${kw(SOLAR_KW)} in sunlight, nothing in the lunar night` })];
+    if (m.id === 'solar') return [sect(copy.moonPanel.power.power), el('p', { class: 'mb-line', text: copy.moonPanel.power.inSunlight(kw(SOLAR_KW)) })];
     if (m.id === 'fuelcell') {
       const r = fuelCellRates(),
         a = fmtAmount;
@@ -1669,41 +1735,49 @@ export class ModulePanel {
           el('p', { class: `small mb-now${on ? ' on' : ''}`, text: now }),
         );
       return [
-        sect('Hydrogen and power'),
+        sect(copy.moonPanel.power.hydrogenAndPower),
         el(
           'div',
           { class: 'mb-ways' },
           way(
             life.power.split > 0,
-            '☀ Making hydrogen',
-            'Spare solar power splits water',
-            [`${kw(r.split.kw)} splits ${a(r.split.water)} kg of water an hour`, `→ ${a(r.split.hydrogen)} kg hydrogen + ${a(r.split.oxygen)} kg oxygen`],
-            life.power.split > 0 ? `Now: storing ${kw(life.power.split)}` : 'Not now',
+            copy.moonPanel.power.makingHydrogen,
+            copy.moonPanel.power.spareSolarPowerSplitsWater,
+            [
+              copy.moonPanel.power.splitsKgWaterHour(kw(r.split.kw), a(r.split.water)),
+              copy.moonPanel.power.kgHydrogenKgOxygen(a(r.split.hydrogen), a(r.split.oxygen)),
+            ],
+            life.power.split > 0 ? copy.moonPanel.power.nowStoring(kw(life.power.split)) : copy.moonPanel.power.notNow,
           ),
           way(
             life.power.fuelCell > 0,
-            '🔋 Making power',
-            'The fuel cells burn them back',
+            copy.moonPanel.power.makingPower,
+            copy.moonPanel.power.fuelCellsBurnThemBack,
             [
-              `${a(r.burn.hydrogen)} kg hydrogen + ${a(r.burn.oxygen)} kg oxygen an hour → ${kw(r.burn.kw)}`,
-              `${Math.round(r.burn.waterBack * 100)}% of the water comes back: ${a(r.burn.water)} kg an hour`,
+              copy.moonPanel.power.kgHydrogenKgOxygenHour(a(r.burn.hydrogen), a(r.burn.oxygen), kw(r.burn.kw)),
+              copy.moonPanel.power.waterComesBack(Math.round(r.burn.waterBack * 100), a(r.burn.water)),
             ],
-            life.power.fuelCell > 0 ? `Now: giving ${kw(life.power.fuelCell)}` : 'Not now',
+            life.power.fuelCell > 0 ? copy.moonPanel.power.nowGiving(kw(life.power.fuelCell)) : copy.moonPanel.power.notNow,
           ),
         ),
       ];
     }
     if (!def.kw) return [];
-    const each = def.workers > 1 ? ` (${kw(def.kw)} a worker)` : '';
+    const each = def.workers > 1 ? copy.moonPanel.power.worker(kw(def.kw)) : '';
     const draw = el('p', {
       class: 'mb-line',
-      text: `⚡ Draws ${kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id), m.workers)))}${m.state === 'running' ? '' : ' when running'}${each}`,
+      text: copy.moonPanel.power.drawsWhenRunning(kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id), m.workers))), m.state === 'running', each),
     });
-    if (m.id === 'habitat') return [sect('Power', 'always on'), draw];
+    if (m.id === 'habitat') return [sect(copy.moonPanel.power.power, copy.moonPanel.power.alwaysOn), draw];
     const on = el(
       'button',
-      { class: `btn mb-toggle${m.on ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(m.on), title: m.on ? 'Switch it off' : 'Switch it on' },
-      m.on ? '⏻ On' : '⏻ Off',
+      {
+        class: `btn mb-toggle${m.on ? ' primary' : ''}`,
+        type: 'button',
+        'aria-pressed': String(m.on),
+        title: m.on ? copy.moonPanel.power.switchItOff : copy.moonPanel.power.switchItOn,
+      },
+      m.on ? copy.moonPanel.power.on : copy.moonPanel.power.off,
     );
     on.onclick = () => this.actions.moonSwitch(m.x, m.y, { on: !m.on });
     const night = el(
@@ -1712,17 +1786,17 @@ export class ModulePanel {
         class: `btn mb-toggle${m.night ? ' active' : ''}`,
         type: 'button',
         'aria-pressed': String(m.night),
-        title: 'Keep it running in the lunar night, on the fuel cells',
+        title: copy.moonPanel.power.keepItRunningInLunar,
       },
-      m.night ? '🌙 Runs at night' : '🌙 Off at night',
+      m.night ? copy.moonPanel.power.runsAtNight : copy.moonPanel.power.offAtNight,
     );
     night.disabled = !m.on;
     night.onclick = () => this.actions.moonSwitch(m.x, m.y, { night: !m.night });
     return [
-      sect('Power'),
+      sect(copy.moonPanel.power.power),
       draw,
       el('div', { class: 'mb-switches' }, on, night),
-      ...(life.sunUp ? [] : [el('p', { class: 'muted small', text: 'At night only the fuel cells give power' })]),
+      ...(life.sunUp ? [] : [el('p', { class: 'muted small', text: copy.moonPanel.power.atNightOnlyFuelCells })]),
     ];
   }
 
@@ -1736,28 +1810,32 @@ export class ModulePanel {
     const seats = el('span', { class: 'mb-seats' });
     for (let i = 0; i < LANDER_SEATS; i++) {
       const k = n === i + 1 ? i : i + 1;
-      const s = el('button', { class: `mb-seat${i < n ? ' on' : ''}`, type: 'button', title: `${k} crew`, 'aria-label': `${k} crew` }, '🧑‍🚀');
+      const s = el(
+        'button',
+        { class: `mb-seat${i < n ? ' on' : ''}`, type: 'button', title: copy.moonPanel.flyHome.crew(k), 'aria-label': copy.moonPanel.flyHome.crew(k) },
+        '🧑‍🚀',
+      );
       s.disabled = k > most;
       s.onclick = () => pick(k);
       seats.append(s);
     }
-    const minus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One crew member less' }, '−');
-    const plus = el('button', { class: 'btn', type: 'button', 'aria-label': 'One crew member more' }, '+');
+    const minus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.flyHome.oneCrewMemberLess }, '−');
+    const plus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.flyHome.oneCrewMemberMore }, '+');
     minus.disabled = n <= 0;
     plus.disabled = n >= most;
     minus.onclick = () => pick(n - 1);
     plus.onclick = () => pick(n + 1);
     const go = el(
       'button',
-      { class: 'btn primary mb-go', type: 'button', title: 'The lander flies to Earth and doesn’t come back. Its pad becomes free' },
-      `🚀 Fly home${n ? ` with ${n} crew` : ', empty'}`,
+      { class: 'btn primary mb-go', type: 'button', title: copy.moonPanel.flyHome.landerFliesEarthAndDoesnt },
+      copy.moonPanel.flyHome.flyHomeWithCrew(n),
     );
     go.onclick = () => {
       this.actions.moonSendHome(n, { x: m.x, y: m.y });
       this.panels.close(this.root);
     };
     return [
-      sect('Fly home', `${LANDER_SEATS} seats`),
+      sect(copy.moonPanel.flyHome.flyHome, copy.moonPanel.flyHome.seats(LANDER_SEATS)),
       el(
         'div',
         { class: 'mb-crew' },
@@ -1766,7 +1844,7 @@ export class ModulePanel {
       ),
       el('p', {
         class: 'muted small',
-        text: `It doesn’t come back, and its pad becomes free.${life.stocks.he3 > 0 ? ` It takes the base’s ${fmtHe3(life.stocks.he3)} of helium 3 along.` : ''}`,
+        text: copy.moonPanel.flyHome.itDoesntComeBack(life.stocks.he3, fmtHe3(life.stocks.he3)),
       }),
       el('div', { class: 'mb-switches' }, go),
     ];
@@ -1779,7 +1857,7 @@ function sect(title: string, note = ''): HTMLElement {
 }
 /** How many can work in a module of a kind. */
 const workersText = (n: number, min = 1): string =>
-  n === 0 ? '' : n === 1 ? '1 worker' : min > 1 ? `${min} to ${n} workers, ${min} to run` : `1 to ${n} workers`;
+  n === 0 ? '' : n === 1 ? copy.moonPanel.workersText.n1Worker : min > 1 ? copy.moonPanel.workersText.workers(min, n) : copy.moonPanel.workersText.n1Workers(n);
 
 /** On the Moon, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
  *  base and its panel are the dock's: My base, Base.) */
@@ -1797,7 +1875,11 @@ export class MoonToolbar {
     private readonly icons: ToolIcons,
   ) {
     this.root = el('div', { id: 'moonToolbar', class: 'hidden' });
-    this.landBtn = el('button', { class: 'btn primary hidden', type: 'button', title: 'Land on the plot in the middle of the view' }, '🌙 Land here');
+    this.landBtn = el(
+      'button',
+      { class: 'btn primary hidden', type: 'button', title: copy.moonPanel.moonToolbar.landOnPlotInMiddle },
+      copy.moonPanel.moonToolbar.landHere,
+    );
     this.landBtn.onclick = () => {
       const { cx, cy } = this.renderer.centerChunk();
       this.actions.landOnMoon(cx, cy);
@@ -1813,14 +1895,14 @@ export class MoonToolbar {
       const title = mod
         ? `${MODULES[mod].name}: ${MODULES[mod].blurb}`
         : id === 'wire'
-          ? `${CABLE.name} (${TOOLS.wire.hotkey.toUpperCase()}). Connects modules that don’t touch. Drag to lay it`
+          ? copy.moonPanel.moonToolbar.connectsModulesThatDontTouch(CABLE.name, TOOLS.wire.hotkey.toUpperCase())
           : TOOLS[id].name;
       const btn = el(
         'button',
         { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : TOOLS[id].name, title },
         icon,
         el('span', { class: 'label', text: mod ? MODULES[mod].name : id === 'wire' ? CABLE.name : TOOLS[id].name }),
-        el('span', { class: 'cost', text: id === 'bulldozer' ? 'returns to cargo' : '' }),
+        el('span', { class: 'cost', text: id === 'bulldozer' ? copy.moonPanel.moonToolbar.returnsCargo : '' }),
         // (how many: on a phone, where the toolbar is only its icons)
         ...(mod || id === 'wire' ? [el('span', { class: 'mb-count', 'aria-hidden': 'true' })] : []),
       );
@@ -1859,9 +1941,9 @@ export class MoonToolbar {
       if (!mod && id !== 'wire') continue;
       const n = (mod ? b.stock[mod] : b.stock.cable) ?? 0;
       btn.classList.toggle('hidden', n <= 0);
-      btn.querySelector('.cost')!.textContent = mod ? `${n} landed` : `${n} tiles left`;
+      btn.querySelector('.cost')!.textContent = mod ? copy.moonPanel.moonToolbar.landed(n) : copy.moonPanel.moonToolbar.tilesLeft(n);
       btn.querySelector('.mb-count')!.textContent = String(n);
-      btn.setAttribute('aria-label', `${mod ? MODULES[mod].name : CABLE.name}: ${mod ? `${n} landed` : `${n} tiles left`}`);
+      btn.setAttribute('aria-label', copy.moonPanel.moonToolbar.landedTilesLeft(mod ? MODULES[mod].name : CABLE.name, mod, n));
     }
   }
 
@@ -1878,9 +1960,9 @@ export class MoonToolbar {
     const now = Date.now() + this.state.serverOffset;
     const next = nextSunChange(lat, lon, now);
     const left = fmtDuration(next.at - now);
-    this.landBtn.textContent = next.sunUp ? `🌙 Land here · 🌑 night, sunrise in ${left}` : `🌙 Land here · ☀ day, sunset in ${left}`;
+    this.landBtn.textContent = next.sunUp ? copy.moonPanel.land.landHereNight(left) : copy.moonPanel.land.landHereDay(left);
     this.landBtn.classList.toggle('mb-dark', next.sunUp);
-    this.landBtn.title = next.sunUp ? 'Night on this plot. Solar arrays make nothing until sunrise.' : `Daylight here for another ${left}`;
+    this.landBtn.title = next.sunUp ? copy.moonPanel.land.nightOnThisPlot : copy.moonPanel.land.daylightHereForAnother(left);
   }
   /** the plot "Land here" was last worked out for */
   private landAt = '';

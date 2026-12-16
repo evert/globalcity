@@ -9,6 +9,7 @@
 // 13 orbits) and lands: launch to landing in 80 h 3 m, the three-day coast worked out here (flightAt) from the Earth's
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster. Where it goes, the path
 // drawn in the space view, is flightplan.ts's.
+import { copy } from './copy/index.ts';
 import type { FlightInfo } from './missions.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
@@ -101,14 +102,42 @@ export const moduleMinWorkers = (id: ModuleId): number => (MODULES[id].workers ?
 /** A module's draw with `workers` at work there, kW. */
 export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
 export const MODULES: Record<ModuleId, ModuleDef> = {
-  lander: mod({ id: 'lander', name: 'Lander', w: 2, h: 2, tonnes: 0, unique: false, packable: false, blurb: 'Seats 4 crew for the trip home' }),
-  habitat: mod({ id: 'habitat', name: 'Habitat', w: 3, h: 3, tonnes: 10, unique: false, packable: true, kw: 5, blurb: 'Houses 10 crew' }),
+  lander: mod({
+    id: 'lander',
+    name: copy.moonBuildings.modules.lander.name,
+    w: 2,
+    h: 2,
+    tonnes: 0,
+    unique: false,
+    packable: false,
+    blurb: copy.moonBuildings.modules.lander.blurb,
+  }),
+  habitat: mod({
+    id: 'habitat',
+    name: copy.moonBuildings.modules.habitat.name,
+    w: 3,
+    h: 3,
+    tonnes: 10,
+    unique: false,
+    packable: true,
+    kw: 5,
+    blurb: copy.moonBuildings.modules.habitat.blurb,
+  }),
   // disabled until it does something: not packed, and one placed before stands idle, drawing no power and taking no
   // crew (moonbases.ts frees its worker, and drops any still waiting or on the way)
-  control: mod({ id: 'control', name: 'Control centre', w: 3, h: 3, tonnes: 8, unique: true, packable: false, blurb: 'Not in use yet' }),
+  control: mod({
+    id: 'control',
+    name: copy.moonBuildings.modules.control.name,
+    w: 3,
+    h: 3,
+    tonnes: 8,
+    unique: true,
+    packable: false,
+    blurb: copy.moonBuildings.modules.control.blurb,
+  }),
   lab: mod({
     id: 'lab',
-    name: 'Research lab',
+    name: copy.moonBuildings.modules.lab.name,
     w: 3,
     h: 3,
     tonnes: 8,
@@ -117,11 +146,11 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 3,
     workers: 3,
     nightOn: false,
-    blurb: `Research for the whole world: ${LAB_SCIENCE_PER_RESEARCHER} science an hour for each researcher`,
+    blurb: copy.moonBuildings.modules.lab.blurb(LAB_SCIENCE_PER_RESEARCHER),
   }),
   hydroponics: mod({
     id: 'hydroponics',
-    name: 'Hydroponics bay',
+    name: copy.moonBuildings.modules.hydroponics.name,
     w: 4,
     h: 2,
     tonnes: 6,
@@ -129,13 +158,13 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 6,
     workers: 3,
-    blurb: 'Grows food. Each worker feeds 4 crew',
+    blurb: copy.moonBuildings.modules.hydroponics.blurb,
   }),
   // the mines: a dig and its plant; the ice mine runs with 1 to 3, the helium 3 mine with a shift of 3 to 9
   // (docs/moon-survival.md, The mines)
   icemine: mod({
     id: 'icemine',
-    name: 'Ice mine',
+    name: copy.moonBuildings.modules.icemine.name,
     w: 5,
     h: 5,
     oldSizes: [{ w: 3, h: 3 }],
@@ -145,13 +174,13 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 5,
     workers: 3,
     nightOn: false,
-    blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
+    blurb: copy.moonBuildings.modules.icemine.blurb,
   }),
   // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts). Mostly
   // field: helium 3 is a few parts per billion of the topsoil, so the dig is a wide scraped field and the plant small
   he3mine: mod({
     id: 'he3mine',
-    name: 'Helium 3 mine',
+    name: copy.moonBuildings.modules.he3mine.name,
     w: 8,
     h: 8,
     oldSizes: [
@@ -166,43 +195,43 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     minWorkers: 3,
     nightOn: false,
     tech: 'he3',
-    blurb: 'Heats moon dust to free helium 3, fuel for fusion plants. Landers fly it home',
+    blurb: copy.moonBuildings.modules.he3mine.blurb,
   }),
   fuelcell: mod({
     id: 'fuelcell',
-    name: 'Fuel cell plant',
+    name: copy.moonBuildings.modules.fuelcell.name,
     w: 3,
     h: 2,
     tonnes: 5,
     unique: false,
     packable: true,
     workers: 1,
-    blurb: 'Stores spare daytime power as hydrogen, for the night',
+    blurb: copy.moonBuildings.modules.fuelcell.blurb,
   }),
   tank: mod({
     id: 'tank',
-    name: 'Storage tank',
+    name: copy.moonBuildings.modules.tank.name,
     w: 2,
     h: 2,
     tonnes: 2.5,
     unique: false,
     packable: true,
-    blurb: `Holds ${TANK_KG.water.toLocaleString('en-US')} kg of water, ${TANK_KG.oxygen.toLocaleString('en-US')} kg of oxygen or ${TANK_KG.hydrogen} kg of hydrogen: you pick which`,
+    blurb: copy.moonBuildings.modules.tank.blurb(TANK_KG.water, TANK_KG.oxygen, TANK_KG.hydrogen),
   }),
   // (never packed: the base puts supplies its stores can't hold into them as they land, moonbases.ts stow)
   canister: mod({
     id: 'canister',
-    name: 'Supply canister',
+    name: copy.moonBuildings.modules.canister.name,
     w: 1,
     h: 1,
     tonnes: 0,
     unique: false,
     packable: false,
-    blurb: 'Supplies that didn’t fit the stores. Used up first, then removed',
+    blurb: copy.moonBuildings.modules.canister.blurb,
   }),
   dish: mod({
     id: 'dish',
-    name: 'Radio dish',
+    name: copy.moonBuildings.modules.dish.name,
     w: 3,
     h: 3,
     tonnes: 5,
@@ -210,11 +239,11 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 1,
     nightOn: false,
-    blurb: 'Tracking station: flights to and from the base take 10% less time',
+    blurb: copy.moonBuildings.modules.dish.blurb,
   }),
   garage: mod({
     id: 'garage',
-    name: 'Rover garage',
+    name: copy.moonBuildings.modules.garage.name,
     w: 3,
     h: 2,
     tonnes: 4,
@@ -223,10 +252,28 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 1,
     workers: 1,
     nightOn: false,
-    blurb: 'Its rover surveys the plot, first of all for ice. Needs a driver',
+    blurb: copy.moonBuildings.modules.garage.blurb,
   }),
-  pad: mod({ id: 'pad', name: 'Landing pad', w: 4, h: 4, tonnes: 3, unique: false, packable: true, blurb: 'Holds one lander' }),
-  solar: mod({ id: 'solar', name: 'Solar array', w: 2, h: 2, tonnes: 1.5, unique: false, packable: true, blurb: 'Makes power in daylight' }),
+  pad: mod({
+    id: 'pad',
+    name: copy.moonBuildings.modules.pad.name,
+    w: 4,
+    h: 4,
+    tonnes: 3,
+    unique: false,
+    packable: true,
+    blurb: copy.moonBuildings.modules.pad.blurb,
+  }),
+  solar: mod({
+    id: 'solar',
+    name: copy.moonBuildings.modules.solar.name,
+    w: 2,
+    h: 2,
+    tonnes: 1.5,
+    unique: false,
+    packable: true,
+    blurb: copy.moonBuildings.modules.solar.blurb,
+  }),
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 
@@ -235,16 +282,16 @@ export type SupplyId = 'water' | 'oxygen' | 'food' | 'charge';
 /** Supplies by the packed unit (`tonnes` each), at most `max` units a lander: water, oxygen and food come 100 kg a
  *  lander at most (Dec 14), so a base has to make its own soon; fuel cell charge by the tonne. */
 export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number; max?: number }> = {
-  water: { id: 'water', name: 'Water', tonnes: 0.1, max: 1 },
-  oxygen: { id: 'oxygen', name: 'Oxygen', tonnes: 0.1, max: 1 },
-  food: { id: 'food', name: 'Food', tonnes: 0.1, max: 1 },
+  water: { id: 'water', name: copy.moonBuildings.supplies.water.name, tonnes: 0.1, max: 1 },
+  oxygen: { id: 'oxygen', name: copy.moonBuildings.supplies.oxygen.name, tonnes: 0.1, max: 1 },
+  food: { id: 'food', name: copy.moonBuildings.supplies.food.name, tonnes: 0.1, max: 1 },
   // the fuel cell plant's reactants, made on the Earth: hydrogen and the oxygen to burn it (lunarlife.ts supplyKg)
-  charge: { id: 'charge', name: 'Fuel cell charge', tonnes: 1 },
+  charge: { id: 'charge', name: copy.moonBuildings.supplies.charge.name, tonnes: 1 },
 };
 export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
-export const CABLE = { id: 'cable', name: 'Power line', tonnesPerTile: 0.05, maxTiles: 600 } as const;
+export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
 /** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable. */
 export type CargoId = ModuleId | SupplyId | 'cable';
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
@@ -275,9 +322,14 @@ export const CORE_MODULES: readonly ModuleId[] = ['habitat', 'lab', 'hydroponics
 /** The Moon base milestone (a special milestone, like Grand Central): placing the core base on the Moon. */
 export const MOONBASE_MILESTONE = {
   id: 'moonbase',
-  name: 'Moon base',
-  unlock: 'Place a habitat, research lab, hydroponics bay and a solar array on the Moon',
-  benefits: ['Unlocks the Moon rock museum: lots within 12 tiles gain land value', 'Commercial demand boost (tourism)', 'One per city', 'Needs power'],
+  name: copy.moonBuildings.moonbaseMilestone.name,
+  unlock: copy.moonBuildings.moonbaseMilestone.unlock,
+  benefits: [
+    copy.moonBuildings.moonbaseMilestone.benefits.unlocksMoonRockMuseum,
+    copy.moonBuildings.moonbaseMilestone.benefits.commercialDemandBoost,
+    copy.moonBuildings.moonbaseMilestone.benefits.onePerCity,
+    copy.moonBuildings.moonbaseMilestone.benefits.needsPower,
+  ],
 } as const;
 
 /** How many of each module (and tonnes of each supply), packed on a lander or waiting on the Moon. */
@@ -299,23 +351,23 @@ export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
 /** Why manifest `m` with `crew` aboard can't fly to a base, or null when it can. `has`: whether the base has a module
  *  already (placed, landed or on its way), for the ones a base gets just one of. */
 export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => boolean = () => false): string | null {
-  if (!m || typeof m !== 'object') return 'Pack something first';
+  if (!m || typeof m !== 'object') return copy.moonBuildings.checkManifest.packSomethingFirst;
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return `${k} can't be packed`;
-    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return 'Bad count';
+    if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return copy.moonBuildings.checkManifest.cantBePacked(k);
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return copy.moonBuildings.checkManifest.badCount;
     const sup = isSupplyId(k) ? SUPPLIES[k] : null;
     if (sup?.max !== undefined && (v as number) > sup.max)
-      return `A lander carries at most ${Math.round(sup.max * sup.tonnes * 1000)} kg of ${sup.name.toLowerCase()}`;
+      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(Math.round(sup.max * sup.tonnes * 1000), sup.name.toLowerCase());
   }
-  if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
+  if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
   const man = m as Manifest;
-  if (manifestCount(man) === 0 && crew === 0) return 'Pack something first';
+  if (manifestCount(man) === 0 && crew === 0) return copy.moonBuildings.checkManifest.packSomethingFirst;
   const tonnes = manifestTonnes(man, crew);
-  if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy. A lander carries ${PAYLOAD_PER_LAUNCH} t, this is ${tonnes} t`;
+  if (tonnes > PAYLOAD_PER_LAUNCH) return copy.moonBuildings.checkManifest.tooHeavy(PAYLOAD_PER_LAUNCH, tonnes);
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
-    if (man[id]! > 1 || has(id)) return `The base only gets one ${MODULES[id].name.toLowerCase()}`;
+    if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(MODULES[id].name.toLowerCase());
   }
   return null;
 }
@@ -323,7 +375,7 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
 /** What a base's first lander must carry besides checkManifest's rules: the crew that runs the base. Returns why
  *  not, or null. */
 export function checkFirstLander(_m: Manifest, crew: number): string | null {
-  return crew < 1 ? 'The first lander needs a crew' : null;
+  return crew < 1 ? copy.moonBuildings.checkFirstLander.firstLanderNeedsCrew : null;
 }
 
 // ---- the flight ----
@@ -343,14 +395,14 @@ export const MISSION_SPEED = 10;
 /** Where a flight is: out to the Moon, or (flightHomeAt) home from it; 'landed' ends both. */
 export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry';
 export const PHASE_NAMES: Record<FlightPhase, string> = {
-  'earth-orbit': 'In Earth orbit',
-  coast: 'Coasting to the Moon',
-  'lunar-orbit': 'In lunar orbit',
-  descent: 'Descending',
-  landed: 'Landed',
-  ascent: 'Lifting off the Moon',
-  'coast-home': 'Coasting home',
-  entry: 'Re-entering the atmosphere',
+  'earth-orbit': copy.moonBuildings.phaseNames.earthOrbit,
+  coast: copy.moonBuildings.phaseNames.coast,
+  'lunar-orbit': copy.moonBuildings.phaseNames.lunarOrbit,
+  descent: copy.moonBuildings.phaseNames.descent,
+  landed: copy.moonBuildings.phaseNames.landed,
+  ascent: copy.moonBuildings.phaseNames.ascent,
+  'coast-home': copy.moonBuildings.phaseNames.coastHome,
+  entry: copy.moonBuildings.phaseNames.entry,
 };
 
 const GM_EARTH = 398600.4,

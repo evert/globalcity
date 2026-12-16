@@ -10,6 +10,7 @@
 // until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
 // home and splash down at sea. A city has at most one satellite of each kind. The Mars probe counts as one: it stays
 // at Mars and works there, out of the hazards' reach, and discovers Mars for its city when it gets there.
+import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById } from './science.ts';
 import { AU_KM, heliocentric } from './sky.ts';
@@ -69,10 +70,10 @@ export const STORM_LOSS_GEO = 0.2;
 export const MISSIONS: Record<MissionKind, MissionDef> = {
   probe: {
     kind: 'probe',
-    name: 'Probe',
+    name: copy.missions.missions.probe.name,
     emoji: '📻',
-    where: 'Low Earth orbit',
-    does: 'Your first satellite. It beeps for a few days, then burns up. Unlocks crewed flight and the other satellites',
+    where: copy.missions.missions.probe.where,
+    does: copy.missions.missions.probe.does,
     needs: null,
     tech: null,
     science: 120_000,
@@ -89,10 +90,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   },
   weather: {
     kind: 'weather',
-    name: 'Weather satellite',
+    name: copy.missions.missions.weather.name,
     emoji: '🛰️',
-    where: 'Polar orbit, 800 km up',
-    does: 'Clouds on your globe, and storm warnings: floods, tornadoes, tropical storms and blizzards do half the damage in your city',
+    where: copy.missions.missions.weather.where,
+    does: copy.missions.missions.weather.does,
     needs: 'probe',
     tech: 'weathersat',
     science: 180_000,
@@ -109,10 +110,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   },
   comms: {
     kind: 'comms',
-    name: 'Communications satellite',
+    name: copy.missions.missions.comms.name,
     emoji: '📡',
-    where: 'Geostationary orbit, 35,786 km up',
-    does: `Your city is better connected: ${COMMS_INCOME_BONUS * 100}% more tax income`,
+    where: copy.missions.missions.comms.where,
+    does: copy.missions.missions.comms.does(COMMS_INCOME_BONUS * 100),
     needs: 'probe',
     tech: 'commsat',
     science: 0, // (Dec 15: its extra tax is its reward; was 240,000)
@@ -130,10 +131,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   },
   mars: {
     kind: 'mars',
-    name: 'Mars probe',
+    name: copy.missions.missions.mars.name,
     emoji: '🔴',
-    where: 'Mars orbit',
-    does: 'A probe flies to Mars, the planet your observatory found, and stays there in orbit, sending back pictures',
+    where: copy.missions.missions.mars.where,
+    does: copy.missions.missions.mars.does,
     needs: 'probe',
     tech: null, // (the Space probes research is gone, Dec 15: Mars found and the probe flown are enough)
     science: 400_000,
@@ -153,10 +154,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   },
   crewed: {
     kind: 'crewed',
-    name: 'Crewed orbit',
+    name: copy.missions.missions.crewed.name,
     emoji: '👩‍🚀',
-    where: 'Low Earth orbit, a day of orbits',
-    does: 'Astronauts circle the Earth for a day and splash down at sea. The first crew unlocks your Moon base; fly more for more science',
+    where: copy.missions.missions.crewed.where,
+    does: copy.missions.missions.crewed.does,
     needs: 'probe',
     tech: null,
     science: 300_000,
@@ -174,10 +175,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
   },
   lander: {
     kind: 'lander',
-    name: 'Moon base lander',
+    name: copy.missions.missions.lander.name,
     emoji: '🚀',
-    where: 'Your Moon base',
-    does: 'Carries modules, supplies and crew to your Moon base',
+    where: copy.missions.missions.lander.where,
+    does: copy.missions.missions.lander.does,
     needs: 'crewed',
     tech: null, // (the Moon base research is gone, Dec 15: landers fly once the crewed orbit has)
     science: 0, // (its city's first touchdown adds FIRST_LANDING_SCIENCE, Dec 15: none for the lander itself)
@@ -216,7 +217,7 @@ export function missionWaitsFor(k: MissionKind, pool: number): string | null {
   return t && !hasTech(t, pool) ? (techById(t)?.name ?? t) : null;
 }
 /** Why a launch waits for research: "Needs Weather satellites research". */
-export const needsResearch = (name: string): string => `Needs ${name} research`;
+export const needsResearch = (name: string): string => copy.missions.needsResearch.needsResearch(name);
 /** A mission's name mid-sentence: "crewed orbit", "Moon base lander", "Mars probe". */
 export const missionLower = (k: MissionKind): string =>
   MISSIONS[k].name
@@ -228,14 +229,15 @@ export const missionLower = (k: MissionKind): string =>
  *  locked. */
 export function missionLock(k: MissionKind, space: SpaceProgram | null): { text: string; why: string } | null {
   const m = MISSIONS[k];
-  if (m.needs && !space?.done.includes(m.needs)) return { text: `🔒 ${MISSIONS[m.needs].name}`, why: `First fly the ${missionLower(m.needs)}` };
+  if (m.needs && !space?.done.includes(m.needs))
+    return { text: `🔒 ${MISSIONS[m.needs].name}`, why: copy.missions.missionLock.firstFly(missionLower(m.needs)) };
   const research = space?.research?.[k];
-  if (research) return { text: '🔒 Research', why: needsResearch(research) };
+  if (research) return { text: copy.missions.missionLock.research, why: needsResearch(research) };
   // (the Mars probe: Mars found in the sky first)
-  return k === 'mars' && space?.cant[k] === FIND_MARS_FIRST ? { text: '🔒 Find Mars', why: FIND_MARS_FIRST } : null;
+  return k === 'mars' && space?.cant[k] === FIND_MARS_FIRST ? { text: copy.missions.missionLock.findMars, why: FIND_MARS_FIRST } : null;
 }
 /** Why the Mars probe can't fly yet: its city hasn't found Mars through its observatory. */
-export const FIND_MARS_FIRST = 'First find Mars in the sky with your observatory';
+export const FIND_MARS_FIRST = copy.missions.findMarsFirst;
 /** A mission flown again adds this share of the science its city's last one did. */
 export const REPEAT_SCIENCE = 0.9;
 /** The science a city's next mission `k` adds, after `flown` that made it (none again for one that isn't repeatable). */
@@ -244,7 +246,7 @@ export function missionScience(k: MissionKind, flown: number): number {
   return flown > 0 && !m.repeatable ? 0 : Math.round(m.science * REPEAT_SCIENCE ** flown);
 }
 /** "+120,000 science for the world's research", for a mission's news. */
-export const scienceNews = (n: number): string => `+${n.toLocaleString('en-US')} science for the world's research`;
+export const scienceNews = (n: number): string => copy.missions.scienceNews.scienceForWorldsResearch(n);
 
 /** The missions launches.ts flies (the Moon base landers are moonbases.ts's); all of them fly through the one store
  *  of flights (server spaceflights.ts). */

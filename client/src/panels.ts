@@ -2,6 +2,8 @@
 // opening one closes the others (but for the few meant to stay up beside them), Escape closes the one on top, focus
 // moves into a dialog when it opens and back to what opened it when it closes.
 
+import { copy } from '@globalcity/shared';
+
 export interface PanelOptions {
   /** opening it leaves the other dialogs open, and theirs leave it (the test-server disaster picker, at the bottom of
    *  the screen; the welcome, which follows the game's state) */
@@ -34,7 +36,7 @@ export class Panels {
       el.setAttribute('aria-labelledby', title.id);
       el.removeAttribute('aria-label');
     }
-    for (const b of el.querySelectorAll<HTMLElement>(':scope > .close')) b.setAttribute('aria-label', 'Close');
+    for (const b of el.querySelectorAll<HTMLElement>(':scope > .close')) b.setAttribute('aria-label', copy.panels.register.close);
     this.entries.set(el, { el, opts, opener: null });
     return el;
   }

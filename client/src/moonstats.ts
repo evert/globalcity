@@ -1,7 +1,7 @@
 // The Moon stats (the dock's on the Moon, where the Earth has the World stats): every base on the Moon
 // and what they have done together, from the bases' public list (the 'moonBases' message; asked for afresh while it
 // shows). Laid out as the World panel's stats (statsui.ts): figure tiles, then the bases as its list rows.
-import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_NAMES, type MoonBaseInfo } from '@globalcity/shared';
+import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_NAMES, type MoonBaseInfo, copy } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Panels } from './panels.ts';
 import { fmtDuration } from './moonui.ts';
@@ -20,7 +20,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 
 const n = (v: number): string => v.toLocaleString('en-US');
 const sum = (xs: readonly MoonBaseInfo[], f: (b: MoonBaseInfo) => number | undefined): number => xs.reduce((t, b) => t + (f(b) ?? 0), 0);
-const plural = (k: number, one: string, many: string): string => `${n(k)} ${k === 1 ? one : many}`;
 
 export class MoonStats {
   readonly root: HTMLElement;
@@ -36,9 +35,9 @@ export class MoonStats {
     /** fly the Moon's map to a base */
     private readonly visit: (b: MoonBaseInfo) => void,
   ) {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.moonStats.moonStats.close }, '×');
     close.onclick = () => this.panels.close(this.root);
-    this.title = el('h2', { text: '🌙 The Moon' });
+    this.title = el('h2', { text: copy.moonStats.moonStats.moon });
     this.body = el('div', { class: 'ws-body' });
     this.root = el(
       'div',
@@ -89,21 +88,23 @@ export class MoonStats {
       { class: 'ws-grid' },
       wsTile(
         n(landed.length),
-        landed.length === 1 ? 'base' : 'bases',
-        `${plural(landed.length, 'base', 'bases')} on the Moon${coming ? `, ${n(coming)} more on the way` : ''}`,
+        landed.length === 1 ? copy.moonStats.moonStats.base : copy.moonStats.moonStats.bases,
+        copy.moonStats.moonStats.basesOnMoon(landed.length, coming),
       ),
-      wsTile(
-        n(crew),
-        'population',
-        `${plural(crew, 'person', 'people')} living at the bases${crewOut ? `, ${n(crewOut)} on the way there` : ''}${crewHome ? `, ${n(crewHome)} flying home` : ''}`,
-      ),
+      wsTile(n(crew), copy.moonStats.moonStats.population, copy.moonStats.moonStats.peopleLivingAtBases(crew, crewOut, crewHome)),
       ...(full
-        ? [wsTile(n(parked), parked === 1 ? 'lander parked' : 'landers parked', `Landers standing at the bases, each a lifeboat of ${LANDER_SEATS} seats`)]
+        ? [
+            wsTile(
+              n(parked),
+              parked === 1 ? copy.moonStats.moonStats.landerParked : copy.moonStats.moonStats.landersParked,
+              copy.moonStats.moonStats.landersStandingAtBases(LANDER_SEATS),
+            ),
+          ]
         : []),
       wsTile(
         n(out.length + home.length),
-        out.length + home.length === 1 ? 'lander in flight' : 'landers in flight',
-        `${plural(out.length, 'lander', 'landers')} on the way to the Moon, ${n(home.length)} flying home`,
+        out.length + home.length === 1 ? copy.moonStats.moonStats.landerInFlight : copy.moonStats.moonStats.landersInFlight,
+        copy.moonStats.moonStats.landersOnWayMoon(out.length, home.length),
       ),
     );
     const parts: HTMLElement[] = [top];
@@ -113,37 +114,51 @@ export class MoonStats {
       // (helium 3 stays out of sight till the world's research knows how to mine it)
       const he3 = hasTech(MODULES.he3mine.tech!, this.state.science?.pool ?? 0) || sum(all, (b) => b.he3Mined) > 0;
       parts.push(
-        el('h3', { text: 'All told' }),
+        el('h3', { text: copy.moonStats.moonStats.allTold }),
         el(
           'div',
           { class: 'ws-grid small' },
-          wsTile(n(sum(landed, (b) => b.modules)), 'modules built', 'Modules standing at the bases: habitats, labs, mines, solar arrays, pads and the rest'),
+          wsTile(n(sum(landed, (b) => b.modules)), copy.moonStats.moonStats.modulesBuilt, copy.moonStats.moonStats.modulesStandingAtBases),
           ...(he3
             ? [
-                wsTile(fmtHe3(sum(all, (b) => b.he3Mined)), 'helium 3 mined', 'Helium 3 the bases’ mines have dug'),
-                wsTile(fmtHe3(sum(all, (b) => b.he3Home)), 'helium 3 flown home', 'Helium 3 landers have brought home to the Earth, for fusion power'),
+                wsTile(fmtHe3(sum(all, (b) => b.he3Mined)), copy.moonStats.moonStats.helium3Mined, copy.moonStats.moonStats.helium3BasesMinesHave),
+                wsTile(fmtHe3(sum(all, (b) => b.he3Home)), copy.moonStats.moonStats.helium3FlownHome, copy.moonStats.moonStats.helium3LandersHaveBrought),
               ]
             : []),
           wsTile(
             fmtCompact(Math.round(science)),
-            'science from the labs',
-            `${n(Math.round(science))} science the bases’ research labs have added to the world’s research`,
+            copy.moonStats.moonStats.scienceFromLabs,
+            copy.moonStats.moonStats.scienceBasesResearchLabsHave(Math.round(science)),
           ),
           // (the rovers' rock samples: rover.ts, once a base has one)
           ...(rover > 0
-            ? [wsTile(fmtCompact(Math.round(rover)), 'rover science', `${n(Math.round(rover))} science from the rock samples the bases’ rovers found`)]
+            ? [
+                wsTile(
+                  fmtCompact(Math.round(rover)),
+                  copy.moonStats.moonStats.roverScience,
+                  copy.moonStats.moonStats.scienceFromRockSamplesBases(Math.round(rover)),
+                ),
+              ]
             : []),
-          ...(lost ? [wsTile(n(lost), lost === 1 ? 'person lost' : 'people lost', 'People lost on the Moon. Memorials stand at their bases')] : []),
+          ...(lost
+            ? [
+                wsTile(
+                  n(lost),
+                  lost === 1 ? copy.moonStats.moonStats.personLost : copy.moonStats.moonStats.peopleLost,
+                  copy.moonStats.moonStats.peopleLostOnMoon,
+                ),
+              ]
+            : []),
         ),
       );
     }
-    parts.push(el('h3', { text: 'Bases' }), this.list(all, now));
+    parts.push(el('h3', { text: copy.moonStats.moonStats.basesTitle }), this.list(all, now));
     this.body.replaceChildren(...parts);
   }
 
   /** The bases, the biggest first (those still on the way last), mine marked. */
   private list(all: readonly MoonBaseInfo[], now: number): HTMLElement {
-    if (!all.length) return el('div', { class: 'lb-empty muted', text: 'No bases on the Moon yet. Launch a lander from your spaceport to build the first.' });
+    if (!all.length) return el('div', { class: 'lb-empty muted', text: copy.moonStats.list.noBasesOnMoonYet });
     const me = this.state.me?.id;
     const sorted = [...all].sort(
       (a, b) =>
@@ -160,10 +175,10 @@ export class MoonStats {
         'div',
         { class: 'lb-head' },
         el('span', { class: 'sw' }),
-        el('span', { class: 'name', text: 'Base' }),
-        el('span', { class: 'pop', text: 'Population' }),
-        el('span', { class: 'chunks', text: 'Modules' }),
-        el('span', { class: 'status', text: 'Status' }),
+        el('span', { class: 'name', text: copy.moonStats.list.base }),
+        el('span', { class: 'pop', text: copy.moonStats.list.population }),
+        el('span', { class: 'chunks', text: copy.moonStats.list.modules }),
+        el('span', { class: 'status', text: copy.moonStats.list.status }),
         el('span', { class: 'visit' }),
       ),
       el('div', { class: 'lb-rows' }, ...sorted.map((b) => this.row(b, !!me && b.ownerId === me, now))),
@@ -171,19 +186,19 @@ export class MoonStats {
   }
 
   private row(b: MoonBaseInfo, mine: boolean, now: number): HTMLElement {
-    const city = b.cityName || `${b.mayor}'s city`;
+    const city = b.cityName || copy.moonStats.row.sCity(b.mayor);
     const name = el(
       'span',
       { class: 'name' },
       el('span', { class: 'city', text: city }),
-      el('span', { class: 'mayor muted', text: b.ownerId ? (mine ? `${b.mayor} (you)` : b.mayor) : 'a monument: its city is gone' }),
+      el('span', { class: 'mayor muted', text: b.ownerId ? (mine ? copy.moonStats.row.you(b.mayor) : b.mayor) : copy.moonStats.row.monument }),
     );
     name.style.color = b.color;
     const st = this.status(b, now);
     // (none till the Moon's map is open to me: my city's lander has reached it)
     const visit =
       b.cx !== null && this.state.canLookAt('moon')
-        ? visitButton(`Fly to ${mine ? 'your base' : `${city}’s base`}`, () => {
+        ? visitButton(copy.moonStats.row.flyYourBaseSBase(mine, city), () => {
             this.visit(b);
             this.panels.close(this.root);
           })
@@ -203,29 +218,27 @@ export class MoonStats {
   /** A base's state in a word or two, and more in its tooltip. */
   private status(b: MoonBaseInfo, now: number): { text: string; title: string; level: 'ok' | 'warn' | 'bad' | 'idle' } {
     const extra = [
-      b.complete ? 'The Moon base milestone: its core base stands' : '',
-      b.lost ? `${plural(b.lost, 'person', 'people')} lost here` : '',
-      b.launches ? `${plural(b.launches, 'launch', 'launches')} all told` : '',
+      b.complete ? copy.moonStats.status.moonBaseMilestone : '',
+      b.lost ? copy.moonStats.status.peopleLostHere(b.lost) : '',
+      b.launches ? copy.moonStats.status.launchesAllTold(b.launches) : '',
     ].filter(Boolean);
     const title = (s: string) => [s, ...extra].join('. ');
     if (b.stranded)
       return {
-        text: '🚨 Stranded',
-        title: title(
-          `Out of ${RESOURCE_NAMES[b.stranded.resource].toLowerCase()}: ${plural(b.crew, 'person waits', 'people wait')} for a lander, for ${fmtDuration(b.stranded.until - now)} more`,
-        ),
+        text: copy.moonStats.status.stranded,
+        title: title(copy.moonStats.status.out(RESOURCE_NAMES[b.stranded.resource].toLowerCase(), b.crew, fmtDuration(b.stranded.until - now))),
         level: 'bad',
       };
     if (b.cx === null) {
       const m = this.state.flights.find((x) => x.kind === 'lander' && !x.home && x.ownerId === b.ownerId && x.cx === null);
       return m && awaitingSite(m, now)
-        ? { text: 'In lunar orbit', title: title('Its first lander is orbiting the Moon, waiting for its mayor to pick a plot'), level: 'idle' }
-        : { text: 'On the way', title: title('Its first lander is on its way to the Moon'), level: 'idle' };
+        ? { text: copy.moonStats.status.inLunarOrbit, title: title(copy.moonStats.status.itsFirstLanderOrbitingMoon), level: 'idle' }
+        : { text: copy.moonStats.status.onWay, title: title(copy.moonStats.status.itsFirstLanderOnIts), level: 'idle' };
     }
-    if (!b.ownerId) return { text: 'Monument', title: title('Its city is gone: the base stands as it was left'), level: 'idle' };
+    if (!b.ownerId) return { text: copy.moonStats.status.monument, title: title(copy.moonStats.status.itsCityGone), level: 'idle' };
     const done = b.complete ? ' 🏛' : '';
-    if (b.crew > 0) return { text: `Inhabited${done}`, title: title(`${plural(b.crew, 'person', 'people')} living there`), level: 'ok' };
-    return { text: `Standby${done}`, title: title('Nobody there now'), level: 'idle' };
+    if (b.crew > 0) return { text: copy.moonStats.status.inhabited(done), title: title(copy.moonStats.status.peopleLivingThere(b.crew)), level: 'ok' };
+    return { text: copy.moonStats.status.standby(done), title: title(copy.moonStats.status.nobodyThereNow), level: 'idle' };
   }
 }
 

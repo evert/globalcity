@@ -1,6 +1,6 @@
 // WebSocket client: identity, hello/welcome, the world watched, auto-reconnect, typed send, ping, binary chunks.
 import type { ClientMsg, ServerMsg, WorldId } from '@globalcity/shared';
-import { decodeChunk, type ChunkFrame } from '@globalcity/shared';
+import { copy, decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { perfEnd, perfNow } from './perf.ts';
 
@@ -123,7 +123,7 @@ export class Net extends Emitter<NetEvents> {
   connect(): void {
     this.closedByUser = false;
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
-    this.emit('status', this.attempt ? `Reconnecting… (attempt ${this.attempt + 1})` : 'Connecting…');
+    this.emit('status', this.attempt ? copy.app.bootNotice.reconnecting(this.attempt + 1) : copy.app.bootNotice.connecting);
     let ws: WebSocket;
     try {
       ws = new WebSocket(this.url);
@@ -141,7 +141,7 @@ export class Net extends Emitter<NetEvents> {
       this.questions = [];
       this.hello(this.asked ?? this.world);
       this.startPing();
-      this.emit('status', 'Connected');
+      this.emit('status', copy.app.bootNotice.connected);
       this.emit('open', undefined);
     };
     ws.onmessage = (ev) => {
@@ -244,7 +244,7 @@ export class Net extends Emitter<NetEvents> {
     const base = Math.min(10_000, 500 * 2 ** Math.min(this.attempt, 5));
     const delay = base + Math.random() * base * 0.3;
     this.attempt++;
-    this.emit('status', `Disconnected — retrying in ${Math.round(delay / 1000)}s`);
+    this.emit('status', copy.app.bootNotice.disconnected(Math.round(delay / 1000)));
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connect();

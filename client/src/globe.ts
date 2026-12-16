@@ -70,6 +70,7 @@ import {
   lunarFlat,
   parkingRing,
   type LunarPlan,
+  copy,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
@@ -252,26 +253,26 @@ function raDecText(v: readonly number[]): string {
   const d = Math.abs(dec),
     dd = Math.floor(d),
     dm = Math.floor((d - dd) * 60);
-  return `RA ${hh}h${String(mm).padStart(2, '0')}m, Dec ${dec < 0 ? '−' : '+'}${dd}°${String(dm).padStart(2, '0')}′ (J2000)`;
+  return copy.space.raDecText.raHM(hh, String(mm).padStart(2, '0'), dec, dd, String(dm).padStart(2, '0'));
 }
 /** Two significant figures, with thousands separators: 8.6, 25, 640, 1,300. */
 const roughly = (v: number): string => Number(v.toPrecision(2)).toLocaleString('en');
 /** A distance in words: km close by, millions of km further, AU across the solar system. */
 function distanceText(km: number): string {
   if (km < 1e6) return `${Math.round(km).toLocaleString('en-US')} km`;
-  if (km < 0.5 * AU_KM) return `${roughly(km / 1e6)} million km`;
-  return `${(km / AU_KM).toFixed(km < 10 * AU_KM ? 2 : 1)} AU (${km < 1e9 ? `${roughly(km / 1e6)} million` : `${roughly(km / 1e9)} billion`} km)`;
+  if (km < 0.5 * AU_KM) return copy.space.distanceText.millionKm(roughly(km / 1e6));
+  return copy.space.distanceText.auMillionBillionKm((km / AU_KM).toFixed(km < 10 * AU_KM ? 2 : 1), km, roughly(km / 1e6), roughly(km / 1e9));
 }
 /** A span of time in hours, days or years, precise enough to tell: 23.9 hours, 27.3 days, 365 days, 11.9 years. */
 const periodText = (days: number): string => {
   const one = (v: number): string => String(Math.round(v * 10) / 10); // 27.3, 88 (no ".0")
-  if (days < 2) return `${one(days * 24)} hours`;
-  if (days < 100) return `${one(days)} days`;
-  if (days < 800) return `${Math.round(days)} days`;
-  return `${one(days / 365.25)} years`;
+  if (days < 2) return copy.space.periodText.hours(one(days * 24));
+  if (days < 100) return copy.space.periodText.days(one(days));
+  if (days < 800) return copy.space.periodText.wholeDays(Math.round(days));
+  return copy.space.periodText.years(one(days / 365.25));
 };
 /** "the Earth", "Mars": a body's name in a sentence. */
-const nameIn = (id: BodyId): string => (id === 'earth' || id === 'moon' || id === 'sun' ? `the ${BODY[id].name}` : BODY[id].name);
+const nameIn = (id: BodyId): string => (id === 'earth' || id === 'moon' || id === 'sun' ? copy.space.nameIn.the(BODY[id].name) : BODY[id].name);
 
 /** How the probes, satellites and crew in orbit show once there: the rocket still, their payload as a small
  *  sprite, or a dot in their city's colour. */
@@ -1906,7 +1907,17 @@ export class GlobeView {
     if (stage === 'home') {
       const down = descentOf(f, plan);
       if (!down || f.endAt === null) return null;
-      return this.drawDescent(g, dpr, key, earth.pos, down.from, down.to, (serverNow - f.leaveAt!) / (f.endAt - f.leaveAt!), `${f.cityName} · home`, f.color);
+      return this.drawDescent(
+        g,
+        dpr,
+        key,
+        earth.pos,
+        down.from,
+        down.to,
+        (serverNow - f.leaveAt!) / (f.endAt - f.leaveAt!),
+        copy.space.drawOrbiter.home(f.cityName),
+        f.color,
+      );
     }
     const st = orbitAt(f, plan, serverNow);
     const at = W(st.pos);
@@ -1979,9 +1990,20 @@ export class GlobeView {
       const lp = this.place(p, false);
       if (!lp) continue;
       drawPixels(g, AT_SEA, lp.x * dpr, lp.y * dpr, Math.round(2 * dpr));
-      this.nameBeside(g, dpr, `sea:${s.id}`, lp.x * dpr, lp.y * dpr, 14 * dpr, `${s.cityName}’s capsule`, 'rgba(210,222,240,0.85)', s.color, {
-        dist: lp.dist,
-      });
+      this.nameBeside(
+        g,
+        dpr,
+        `sea:${s.id}`,
+        lp.x * dpr,
+        lp.y * dpr,
+        14 * dpr,
+        copy.space.drawSplashdowns.sCapsule(s.cityName),
+        'rgba(210,222,240,0.85)',
+        s.color,
+        {
+          dist: lp.dist,
+        },
+      );
     }
   }
 
@@ -2390,7 +2412,7 @@ export class GlobeView {
         new Date(t - serverNow + Date.now()).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
       const share = (from: number, to: number): string => {
         const pct = Math.max(0, Math.min(100, ((serverNow - from) / Math.max(1, to - from)) * 100));
-        return `${pct < 10 ? pct.toFixed(1) : Math.floor(pct)}% of the way`;
+        return copy.space.card.way(pct < 10 ? pct.toFixed(1) : Math.floor(pct));
       };
       const earth = this.sys.get('earth')?.pos,
         moon = this.sys.get('moon')?.pos,
@@ -2403,51 +2425,51 @@ export class GlobeView {
         title(`${m.cityName}’s ${missionLower(m.kind)}`, m.color);
         line(
           stage === 'up'
-            ? `${toMars ? 'On its way to Mars' : 'On its way up'} · ${share(m.launchAt, m.arriveAt)}`
+            ? (toMars ? copy.space.card.onItsWayToMars : copy.space.card.onItsWayUp)(share(m.launchAt, m.arriveAt))
             : stage === 'home'
-              ? 'Re-entering the atmosphere'
+              ? copy.space.card.reEnteringAtmosphere
               : m.kind === 'mars'
-                ? 'At work round Mars'
+                ? copy.space.card.atWorkRoundMars
                 : m.kind === 'probe'
-                  ? 'In orbit, beeping'
+                  ? copy.space.card.inOrbitBeeping
                   : MISSIONS[m.kind].satellite
-                    ? 'At work in orbit'
-                    : 'In orbit',
+                    ? copy.space.card.atWorkInOrbit
+                    : copy.space.card.inOrbitOnly,
         );
         if (m.kind === 'mars' && mars && (toMars || stage === 'there')) {
-          if (stage === 'up' && earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} from the Earth`);
-          line(`${km(Math.max(0, len(sub(l.at, mars)) - BODY.mars.r))} ${stage === 'there' ? 'above' : 'to'} Mars`);
-        } else if (earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} up from the Earth`);
-        if (m.crew) line(`${m.crew} crew aboard`);
-        if (stage === 'up') line(`${m.kind === 'mars' ? 'at Mars' : 'in orbit'} in ${fmtDuration(m.arriveAt - serverNow)}`);
-        else if (stage === 'there' && m.leaveAt !== null) line(`${m.kind === 'probe' ? 're-enters' : 'heads home'} in ${fmtDuration(m.leaveAt - serverNow)}`);
-        else if (stage === 'home' && m.endAt !== null) line(`splashdown in ${fmtDuration(m.endAt - serverNow)}`);
-        line(`${stage === 'there' && m.leaveAt === null ? `at work since ${when(m.arriveAt)} · ` : ''}mayor ${m.mayor}`, true);
-        if (!following) line('double-click to follow it', true);
+          if (stage === 'up' && earth) line(copy.space.card.fromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
+          line(copy.space.card.aboveMars(km(Math.max(0, len(sub(l.at, mars)) - BODY.mars.r)), stage === 'there'));
+        } else if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
+        if (m.crew) line(copy.space.card.crewAboard(m.crew));
+        if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(m.kind === 'mars', fmtDuration(m.arriveAt - serverNow)));
+        else if (stage === 'there' && m.leaveAt !== null) line(copy.space.card.reEntersHeadsHomeIn(m.kind === 'probe', fmtDuration(m.leaveAt - serverNow)));
+        else if (stage === 'home' && m.endAt !== null) line(copy.space.card.splashdownIn(fmtDuration(m.endAt - serverNow)));
+        line(copy.space.card.atWorkSinceMayor(stage === 'there', m.leaveAt === null, when(m.arriveAt), m.mayor), true);
+        if (!following) line(copy.space.card.doubleClickFollowIt, true);
         return;
       }
       const f = missionFlight(m, serverNow);
       const end = m.cx === null && !m.home ? arrivesAt(m) : m.arriveAt; // (one with no plot yet: to the Moon)
-      title(`${m.cityName}’s lander${(m.n ?? 1) > 1 ? ` ${m.n}` : ''}${m.home ? ', flying home' : ''}`, m.home ? '#cfe6ff' : '#ffe2a8');
+      title(copy.space.card.sLander(m.cityName, (m.n ?? 1) > 1 ? ` ${m.n}` : '', m.home), m.home ? '#cfe6ff' : '#ffe2a8');
       line(`${PHASE_NAMES[f.phase]} · ${share(m.launchAt, end)}`);
       line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
-      if (earth) line(`${km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))} up from the Earth`);
-      if (moon) line(`${km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))} to the Moon`);
+      if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
+      if (moon) line(copy.space.card.moon(km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))));
       if (m.home) {
-        line(m.crew ? `${m.crew} crew aboard` : 'no one aboard');
-        line(`splashdown in ${fmtDuration(m.arriveAt - serverNow)}`);
-        line(`at sea ${when(m.arriveAt)} · mayor ${m.mayor}`, true);
+        line(m.crew ? copy.space.card.crewAboard(m.crew) : copy.space.card.noOneAboard);
+        line(copy.space.card.landerSplashdownIn(fmtDuration(m.arriveAt - serverNow)));
+        line(copy.space.card.atSeaMayor(when(m.arriveAt), m.mayor), true);
       } else if (awaitingSite(m, serverNow)) {
-        line('orbiting until its mayor picks a plot');
-        line(`mayor ${m.mayor}`, true);
+        line(copy.space.card.orbitingUntilItsMayorPicks);
+        line(copy.space.card.mayor(m.mayor), true);
       } else if (m.cx === null) {
-        line(`at the Moon in ${fmtDuration(arrivesAt(m) - serverNow)}`);
-        line(`arrives ${when(arrivesAt(m))} · mayor ${m.mayor}`, true);
+        line(copy.space.card.atMoonIn(fmtDuration(arrivesAt(m) - serverNow)));
+        line(copy.space.card.arrivesMayor(when(arrivesAt(m)), m.mayor), true);
       } else {
-        line(`touchdown in ${fmtDuration(m.arriveAt - serverNow)}`);
-        line(`lands ${when(m.arriveAt)} · mayor ${m.mayor}`, true);
+        line(copy.space.card.touchdownIn(fmtDuration(m.arriveAt - serverNow)));
+        line(copy.space.card.landsMayor(when(m.arriveAt), m.mayor), true);
       }
-      if (!following) line('double-click to follow it', true);
+      if (!following) line(copy.space.card.doubleClickFollowIt, true);
       return;
     }
     if (p.kind === 'body') {
@@ -2455,14 +2477,20 @@ export class GlobeView {
       if (!b) return;
       const def = b.def;
       title(def.name, def.colour);
-      line(def.kind === 'star' ? 'star, G2V: yellow main-sequence' : def.kind === 'planet' ? 'planet' : `moon of ${nameIn(def.parent!)}`);
-      line(`${roughly(def.r * 2)} km across`);
-      line(`${distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))} from here`);
-      if (def.period) line(`orbits ${def.parent ? nameIn(def.parent) : 'the Sun'} every ${periodText(def.period)}`);
-      if (def.day && def.kind !== 'moon') line(`spins ${def.day < 0 ? 'backwards ' : ''}once every ${periodText(Math.abs(def.day) / 24)}`);
-      if (def.id === this.home) line('this world', true);
-      if (!this.found(def.id)) line('double-click to fly there and discover it', true);
-      else if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line('double-click to fly there', true);
+      line(
+        def.kind === 'star'
+          ? copy.space.card.starG2vYellowMainSequence
+          : def.kind === 'planet'
+            ? copy.space.card.planet
+            : copy.space.card.moonOf(nameIn(def.parent!)),
+      );
+      line(copy.space.card.kmAcross(roughly(def.r * 2)));
+      line(copy.space.card.fromHere(distanceText(Math.max(0, len(sub(b.pos, this.cam.pos)) - def.r))));
+      if (def.period) line(copy.space.card.orbitsEvery(def.parent ? nameIn(def.parent) : null, periodText(def.period)));
+      if (def.day && def.kind !== 'moon') line(copy.space.card.spinsBackwardsOnceEvery(def.day, periodText(Math.abs(def.day) / 24)));
+      if (def.id === this.home) line(copy.space.card.thisWorld, true);
+      if (!this.found(def.id)) line(copy.space.card.doubleClickFlyThereAnd, true);
+      else if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line(copy.space.card.doubleClickFlyThere, true);
       else if (def.id !== 'sun') {
         // seen from here: its direction among the stars from this world (the sky's coordinates)
         const home = this.sys.get(this.home);
@@ -2477,8 +2505,8 @@ export class GlobeView {
       colour = `rgb(${starRgb(Number.isNaN(st.bv[i]) ? 0.6 : st.bv[i]).join(',')})`;
     const info = this.starInfo?.stars[i];
     if (!info) {
-      title('A star', colour);
-      line(`magnitude ${signed(mag, 2)}`);
+      title(copy.space.card.star, colour);
+      line(copy.space.card.magnitude(signed(mag, 2)));
       line('…', true);
       if (!this.starInfoAsked) this.loadStarInfo();
       return;
@@ -2488,13 +2516,13 @@ export class GlobeView {
     const ids = [bayer ? `${bayer} ${gen}` : '', flam ? `${flam} ${gen}` : '', `HR ${hr}`].filter(Boolean);
     title(name || ids.shift()!, colour);
     if (ids.length) line(ids.join(' · '));
-    line(`star in ${conName}, magnitude ${signed(mag, 2)}`);
+    line(copy.space.card.starIn(conName, signed(mag, 2)));
     if (sp) {
       const d = describeSpectrum(sp);
       line(d.colour || d.kind ? `${sp}: ${[d.colour, d.kind || 'star'].filter(Boolean).join(' ')}` : sp);
     }
-    if (plx >= MIN_PARALLAX) line(`about ${roughly(LY_PER_PC / plx)} light years away`);
-    else if (plx > 0) line(`more than ${roughly(LY_PER_PC / MIN_PARALLAX)} light years away`);
+    if (plx >= MIN_PARALLAX) line(copy.space.card.aboutLightYearsAway(roughly(LY_PER_PC / plx)));
+    else if (plx > 0) line(copy.space.card.moreThanLightYearsAway(roughly(LY_PER_PC / MIN_PARALLAX)));
     line(raDecText([st.dir[i * 3], st.dir[i * 3 + 1], st.dir[i * 3 + 2]]), true);
   }
 

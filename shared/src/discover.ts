@@ -4,6 +4,7 @@
 // server credits it (server/src/net.ts): told the bodies found, or by the other world's page saying hello with the Earth
 // mayor's identity. The Moon unlocks the tidal plant and the spaceport; Mars, which brought the spaceport until Dec 13
 // 2026, is a milestone only for now (a spaceport built then is grandfathered: build.ts).
+import { copy } from './copy/index.ts';
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
 
@@ -34,17 +35,17 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   {
     id: 'discover_moon',
     world: 'moon',
-    name: 'Discovering the Moon',
+    name: copy.discoveries.discoveries.discover_moon.name,
     icon: '🌙',
-    announce: 'discovered the Moon',
+    announce: copy.discoveries.discoveries.discover_moon.announce,
     benefits: [],
     unlocks: [
       {
         tool: 'tidal',
         benefits: [
-          'Unlocks the tidal power plant: clean power from the real Moon’s tides',
-          'Most power between high and low water, none at slack water; more at spring tides, near new and full moon',
-          'Must stand on the coast of the open sea (lakes have no tides)',
+          copy.discoveries.discoveries.discover_moon.unlocks.unlocksTidalPowerPlant.benefits.unlocksTidalPowerPlant,
+          copy.discoveries.discoveries.discover_moon.unlocks.mostPowerBetweenHighAnd.benefits.mostPowerBetweenHighAnd,
+          copy.discoveries.discoveries.discover_moon.unlocks.mustStandOnCoastOpen.benefits.mustStandOnCoastOpen,
         ],
       },
       {
@@ -52,12 +53,12 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
         tool: 'spaceport',
         pop: 600_000,
         benefits: [
-          'Unlocks the spaceport, the biggest building there is: rockets launch from it to orbit and the Moon',
-          'Aerospace jobs: industrial and commercial demand boost',
-          'Launch danger: nobody lives or works within 10 tiles of it, and land loses value for 24 tiles',
-          'Also needs space missions research and 600,000 people',
-          'One per city',
-          'Needs power',
+          copy.discoveries.discoveries.discover_moon.unlocks.unlocksSpaceport.benefits.unlocksSpaceport,
+          copy.discoveries.discoveries.discover_moon.unlocks.aerospaceJobs.benefits.aerospaceJobs,
+          copy.discoveries.discoveries.discover_moon.unlocks.launchDanger.benefits.launchDanger,
+          copy.discoveries.discoveries.discover_moon.unlocks.alsoNeedsSpaceMissionsResearch.benefits.alsoNeedsSpaceMissionsResearch,
+          copy.discoveries.discoveries.discover_moon.unlocks.onePerCity.benefits.onePerCity,
+          copy.discoveries.discoveries.discover_moon.unlocks.needsPower.benefits.needsPower,
         ],
       },
     ],
@@ -65,11 +66,14 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   {
     id: 'discover_mars',
     world: 'mars',
-    name: 'Discovering Mars',
+    name: copy.discoveries.discoveries.discover_mars.name,
     icon: '🔴',
-    announce: 'discovered Mars',
+    announce: copy.discoveries.discoveries.discover_mars.announce,
     unlocks: [],
-    benefits: ['You found Mars in the Earth’s sky', 'A milestone for your city. It doesn’t unlock a building yet'],
+    benefits: [
+      copy.discoveries.discoveries.discover_mars.benefits.youFoundMarsInEarths,
+      copy.discoveries.discoveries.discover_mars.benefits.milestoneForYourCity,
+    ],
   },
 ];
 

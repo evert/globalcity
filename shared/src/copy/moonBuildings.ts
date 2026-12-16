@@ -1,0 +1,112 @@
+import { n } from './format.ts';
+
+export const moonBuildings = {
+  modules: {
+    lander: {
+      name: 'Lander',
+      blurb: 'Seats 4 crew for the trip home',
+    },
+    habitat: {
+      name: 'Habitat',
+      blurb: 'Houses 10 crew',
+    },
+    control: {
+      name: 'Control centre',
+      blurb: 'Not in use yet',
+    },
+    lab: {
+      name: 'Research lab',
+      blurb: (labSciencePerResearcher: number) => `Research for the whole world: ${labSciencePerResearcher} science an hour for each researcher`,
+    },
+    hydroponics: {
+      name: 'Hydroponics bay',
+      blurb: 'Grows food. Each worker feeds 4 crew',
+    },
+    icemine: {
+      name: 'Ice mine',
+      blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
+    },
+    he3mine: {
+      name: 'Helium 3 mine',
+      blurb: 'Heats moon dust to free helium 3, fuel for fusion plants. Landers fly it home',
+    },
+    fuelcell: {
+      name: 'Fuel cell plant',
+      blurb: 'Stores spare daytime power as hydrogen, for the night',
+    },
+    tank: {
+      name: 'Storage tank',
+      blurb: (water: number, oxygen: number, hydrogen: number) =>
+        `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${hydrogen} kg of hydrogen: you pick which`,
+    },
+    canister: {
+      name: 'Supply canister',
+      blurb: 'Supplies that didn’t fit the stores. Used up first, then removed',
+    },
+    dish: {
+      name: 'Radio dish',
+      blurb: 'Tracking station: flights to and from the base take 10% less time',
+    },
+    garage: {
+      name: 'Rover garage',
+      blurb: 'Its rover surveys the plot, first of all for ice. Needs a driver',
+    },
+    pad: {
+      name: 'Landing pad',
+      blurb: 'Holds one lander',
+    },
+    solar: {
+      name: 'Solar array',
+      blurb: 'Makes power in daylight',
+    },
+  },
+  supplies: {
+    water: {
+      name: 'Water',
+    },
+    oxygen: {
+      name: 'Oxygen',
+    },
+    food: {
+      name: 'Food',
+    },
+    charge: {
+      name: 'Fuel cell charge',
+    },
+  },
+  cable: {
+    name: 'Power line',
+  },
+  moonbaseMilestone: {
+    name: 'Moon base',
+    unlock: 'Place a habitat, research lab, hydroponics bay and a solar array on the Moon',
+    benefits: {
+      unlocksMoonRockMuseum: 'Unlocks the Moon rock museum: lots within 12 tiles gain land value',
+      commercialDemandBoost: 'Commercial demand boost (tourism)',
+      onePerCity: 'One per city',
+      needsPower: 'Needs power',
+    },
+  },
+  checkManifest: {
+    packSomethingFirst: 'Pack something first',
+    cantBePacked: (k: string) => `${k} can't be packed`,
+    badCount: 'Bad count',
+    landerCarriesAtMostKg: (sup: number, supName: string) => `A lander carries at most ${sup} kg of ${supName}`,
+    landerSeats: (landerSeats: number) => `A lander seats ${landerSeats}`,
+    tooHeavy: (payloadPerLaunch: number, tonnes: number) => `Too heavy. A lander carries ${payloadPerLaunch} t, this is ${tonnes} t`,
+    baseOnlyGetsOne: (idName: string) => `The base only gets one ${idName}`,
+  },
+  checkFirstLander: {
+    firstLanderNeedsCrew: 'The first lander needs a crew',
+  },
+  phaseNames: {
+    earthOrbit: 'In Earth orbit',
+    coast: 'Coasting to the Moon',
+    lunarOrbit: 'In lunar orbit',
+    descent: 'Descending',
+    landed: 'Landed',
+    ascent: 'Lifting off the Moon',
+    coastHome: 'Coasting home',
+    entry: 'Re-entering the atmosphere',
+  },
+};

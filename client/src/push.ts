@@ -4,6 +4,8 @@
 // In the Android app (a Trusted Web Activity with notification delegation) Chrome asks for Android's notification
 // permission and the push arrives as an ordinary notification from the app.
 
+import { copy } from '@globalcity/shared';
+
 export type PushState =
   /** this browser can't do Web Push */
   | 'unsupported'
@@ -73,7 +75,7 @@ export async function pushState(vapidKey: string, topic: PushTopic, player?: Pus
   const sub = await reg.pushManager.getSubscription().catch(() => null);
   if (!sub || Notification.permission !== 'granted' || !sameKey(sub, vapidKey)) return 'off';
   const r = await post('/api/notify/state', { endpoint: sub.endpoint, ...playerOf(player) });
-  if (!r.ok) throw new Error('Could not check notifications.');
+  if (!r.ok) throw new Error(copy.push.pushState.couldNotCheckNotifications);
   return ((await r.json()) as Partial<Record<PushTopic, boolean>>)[topic] ? 'on' : 'off';
 }
 
@@ -92,11 +94,11 @@ export async function enablePush(vapidKey: string, topic: PushTopic, player?: Pu
   try {
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64url(vapidKey) });
   } catch {
-    throw new Error('This browser could not sign up for notifications. Please try again later.');
+    throw new Error(copy.push.enablePush.thisBrowserCouldNotSign);
   }
   // with the mayor's id and key the sign-up is theirs (the admin's list names them; the missions are that mayor's)
   const r = await post('/api/notify', { ...sub.toJSON(), app: appKind(), topic, ...playerOf(player) });
-  if (!r.ok) throw new Error('The server could not save your sign-up. Please try again later.');
+  if (!r.ok) throw new Error(copy.push.enablePush.serverCouldNotSaveYour);
   return 'on';
 }
 
@@ -106,7 +108,7 @@ export async function disablePush(topic: PushTopic): Promise<PushState> {
   const sub = await reg?.pushManager.getSubscription();
   if (sub) {
     const r = await post('/api/notify/remove', { endpoint: sub.endpoint, topic }).catch(() => null);
-    if (!r?.ok) throw new Error('Could not turn notifications off. Try again later.');
+    if (!r?.ok) throw new Error(copy.push.disablePush.couldNotTurnNotificationsOff);
     if (!((await r.json()) as { left?: boolean }).left) await sub.unsubscribe().catch(() => false);
   }
   return 'off';

@@ -1,0 +1,88 @@
+import { n } from './format.ts';
+
+export const buildRules = {
+  applyBuildRules: {
+    unknownTool: 'Unknown tool',
+    outsideWorld: 'Outside the world',
+    youCanOnlyBuildOn: 'You can only build on land you have claimed',
+    theresAlreadyPowerLineHere: 'There’s already a power line here',
+    powerLinesGoOnOpen: 'Power lines go on open ground',
+    onlyBaseModulesAndPower: 'Only base modules and power lines can be built on the Moon',
+    nothingRemoveHere: 'Nothing to remove here',
+    landerCantBeMoved: 'The lander can’t be moved',
+    moonBaseModulesBuiltOn: 'Moon base modules are built on the Moon',
+    moonRockMuseumUnlocksWhen: 'The Moon rock museum unlocks when your city builds a base on the Moon',
+    yourCityAlreadyHasMoon: 'Your city already has a Moon rock museum (one per city)',
+    unlocksAtPeople: (m: string, pop: number) => `The ${m} unlocks at ${n(pop)} people`,
+    canOnlyBeBuiltIn: (m: string, seasonName: undefined | string) => `The ${m} can only be built in ${seasonName}`,
+    yourCityAlreadyHas: (m: string) => `Your city already has a ${m} (one per city)`,
+    needWhichWorldHasntResearched: (toolId: string, t: string) => `${toolId} need ${t}, which the world hasn't researched yet: see Research`,
+    observatoryUnlocksWhenYourUniversities: (need: number) =>
+      `The observatory unlocks when your universities have put ${n(need)} science into the world's research`,
+    yourCityAlreadyHasObservatory: 'Your city already has an observatory (one per city)',
+    grandCentralUnlocksWhenYou: (unlock: string) => `Grand Central unlocks when you ${unlock}`,
+    yourCityAlreadyHasGrand: 'Your city already has a Grand Central (one per city)',
+    unlocksWhenYouDiscoverMoon: (toolName: string, isMoon: boolean) =>
+      `The ${toolName} unlocks when you discover ${isMoon ? 'the Moon' : 'Mars'}: double-click it in the Earth's sky`,
+    alsoNeedsPeople: (toolName: string, pop: number) => `The ${toolName} also needs ${n(pop)} people`,
+    yourCityAlreadyHasSpaceport: 'Your city already has a spaceport (one per city)',
+    tidalPowerPlantMustStand: 'A tidal power plant must stand on the coast, right next to the sea',
+    thatPart: (buildingsName: string) => `That is part of the ${buildingsName}`,
+  },
+  bulldoze: {
+    trackRunsThroughBuilding: (insideName: string) => `The track runs through ${insideName ?? 'the building'}: bulldoze the building to remove it`,
+    notEnoughFunds: 'Not enough funds',
+    nothingBulldoze: 'Nothing to bulldoze',
+    cantBulldozeFire: "Can't bulldoze fire; wait for it to burn out",
+    cantBulldozeRadiation: "Can't bulldoze radiation; it fades over the hours",
+    cantBulldozeOpenWater: "Can't bulldoze open water",
+    cantBulldozeThat: "Can't bulldoze that",
+  },
+  layRoad: {
+    roadsCrossStraightPowerLines: 'Roads can only cross straight power lines',
+    roadsCrossStraightRail: 'Roads can only cross straight rail',
+    alreadyRoad: 'Already a road',
+    cantBuildRoadHere: "Can't build a road here",
+    notEnoughFunds: 'Not enough funds',
+  },
+  layBikeLane: {
+    thisRoadAlreadyHasBike: 'This road already has bike lanes',
+    bikeLanesCantGoOn: "Bike lanes can't go on bridges",
+    notEnoughFunds: 'Not enough funds',
+  },
+  layRail: {
+    railCrossesStraightRoads: 'Rail can only cross straight roads',
+    railCrossesStraightPowerLines: 'Rail can only cross straight power lines',
+    alreadyRail: 'Already rail',
+    cantBuildRailHere: "Can't build rail here",
+    notEnoughFunds: 'Not enough funds',
+  },
+  layWire: {
+    powerLinesCrossStraightRoads: 'Power lines can only cross straight roads',
+    powerLinesCrossStraightRail: 'Power lines can only cross straight rail',
+    alreadyPowerLine: 'Already a power line',
+    cantBuildPowerLineHere: "Can't build a power line here",
+    notEnoughFunds: 'Not enough funds',
+  },
+  layPark: {
+    parksNeedClearLand: 'Parks need clear land',
+    notEnoughFunds: 'Not enough funds',
+  },
+  placeZone: {
+    cantBuildOnWater: "Can't build on water",
+    areaMustBeClear: 'Area must be clear',
+    notEnoughFunds: 'Not enough funds',
+    yourSeaportNeedsBeNear: 'Your seaport needs to be near open water (not ice) to boost industry taxes',
+  },
+  placeCustom: {
+    needsStraightEastWestStretch: (defName: string) => `${defName} needs a straight east-west stretch of rail (no junctions or crossings)`,
+    cantBuildOnWater: "Can't build on water",
+    areaMustBeClear: 'Area must be clear',
+    notEnoughFunds: 'Not enough funds',
+  },
+  placeOffshore: {
+    offshoreWindFarmMustBe: 'An offshore wind farm must be placed entirely on water',
+    offshoreWindFarmNeedsOpen: 'An offshore wind farm needs open water, not ice',
+    notEnoughFunds: 'Not enough funds',
+  },
+};

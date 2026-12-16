@@ -9,6 +9,8 @@
 // 16-21 (ZONEBIT ... PWRBIT, Micropolis' six, which sat at bits 10-15 of its 16-bit tile), and its look in bits
 // 22-30 (looks.ts). A value stays below 2^31, so it never turns negative in JavaScript's 32-bit bit operations.
 // Code names the parts (LOMASK, the flags, LOOK_BITS), never their positions.
+import { copy } from './copy/index.ts';
+
 export const LOMASK = 0xffff; // tile kind mask
 export const FLAG_SHIFT = 16;
 export const ZONEBIT = 0x01 << FLAG_SHIFT; // tile is the centre/hot-spot of a zone or building
@@ -267,23 +269,23 @@ export const isLevelCrossing = (v: number): boolean => (v & LOMASK) === HRAILROA
 export const isParkKind = (id: number): boolean => id >= PARKBASE && id <= LASTPARK;
 /** What Query calls each park tile. */
 export const PARK_NAMES: Record<(typeof PARK_ART)[number], string> = {
-  lawn_a: 'Park',
-  lawn_b: 'Park',
-  lawn_c: 'Park',
-  lawn_mown: 'Park',
-  tree_one: 'Park',
-  tree_two: 'Park',
-  tree_big: 'Park',
-  bush: 'Park',
-  wildflowers: 'Wildflower meadow',
-  bench: 'Park',
-  lamp: 'Park',
-  flowerbeds: 'Flower beds',
-  duckpond: 'Duck pond',
-  playground: 'Playground',
-  shadetree: 'Park',
-  gazebo: 'Gazebo',
-  statue: 'Statue',
+  lawn_a: copy.tiles.parkNames.lawn_a,
+  lawn_b: copy.tiles.parkNames.lawn_b,
+  lawn_c: copy.tiles.parkNames.lawn_c,
+  lawn_mown: copy.tiles.parkNames.lawn_mown,
+  tree_one: copy.tiles.parkNames.tree_one,
+  tree_two: copy.tiles.parkNames.tree_two,
+  tree_big: copy.tiles.parkNames.tree_big,
+  bush: copy.tiles.parkNames.bush,
+  wildflowers: copy.tiles.parkNames.wildflowers,
+  bench: copy.tiles.parkNames.bench,
+  lamp: copy.tiles.parkNames.lamp,
+  flowerbeds: copy.tiles.parkNames.flowerbeds,
+  duckpond: copy.tiles.parkNames.duckpond,
+  playground: copy.tiles.parkNames.playground,
+  shadetree: copy.tiles.parkNames.shadetree,
+  gazebo: copy.tiles.parkNames.gazebo,
+  statue: copy.tiles.parkNames.statue,
 };
 /** Any underwater power line piece: the two straights (208/209) or a corner. */
 export const isUnderwaterWireId = (t: number): boolean => t === HPOWER || t === VPOWER || (t >= UWPOWER_NE && t <= UWPOWER_NW);

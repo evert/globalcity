@@ -1,0 +1,154 @@
+import { and, n } from './format.ts';
+
+export const moonEvents = {
+  cityOf: {
+    sCity: (mayor: string) => `${mayor}'s city`,
+  },
+  ventText: {
+    vented: (kg: string, holds: string) => `Vented ${kg} of ${holds}: the base’s other stores couldn’t hold it`,
+  },
+  ventedText: {
+    of: (v: string, k: string) => `${v} of ${k}`,
+    vented: (parts: string[]) => `Vented ${and(parts)}`,
+  },
+  noRoom: (canistersMax: number) => `no room for more canisters (${canistersMax} at most)`,
+  linkIt: {
+    linkItThemSolarArray: (count: number) => `Link ${count === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line`,
+  },
+  fitHoused: {
+    someYourMoonCrewMoved: (freed: number) =>
+      `🚀 Some of your Moon crew moved into the lander: no habitat with power has room for them. ${freed === 1 ? 'One job was' : `${freed} jobs were`} freed, as crew in a lander can’t work`,
+  },
+  noPad: {
+    everyLandingPadTaken: 'Every landing pad is taken: place another pad, or fly a lander home',
+    placeYourLandingPadFirst: 'Place your landing pad first: a lander needs a free one',
+    yourBaseHasNoLanding: 'Your base has no landing pad: fly a lander home first, and pack a pad on the next',
+  },
+  cantFly: {
+    monumentDoesntLaunch: 'A monument doesn’t launch',
+    worldHasntResearchedYet: (techName: string) => `The world hasn’t researched ${techName} yet (see 🔬 Research)`,
+    yourCityNeedsSpaceportLaunch: 'Your city needs a spaceport to launch from',
+    yourSpaceportNeedsPower: 'Your spaceport needs power',
+  },
+  cantLaunch: {
+    thisServerHasNoMoon: 'This server has no Moon',
+    firstFly: (needs: string) => `First fly the ${needs}`,
+    yourFirstLanderHasLand: 'Your first lander has to land before the next can fly',
+    launchCosts: (launchCost: number) => `A launch costs $${n(launchCost)}`,
+  },
+  launch: {
+    crewNeedsHabitat: 'The crew needs a habitat. Pack one',
+    yourHabitatsHaveRoomFor: (room: number) => `Your habitats have room for ${room}. Pack another for more crew`,
+    launchesLanderBuildBaseOn: (cityName: string, count: number) =>
+      `🚀 ${cityName} launches ${count === 1 ? 'a lander to build a base on the Moon' : 'a lander to its Moon base'}!`,
+  },
+  cantLand: {
+    youHaveNoLanderOn: 'You have no lander on its way. Launch one from your spaceport',
+    yourBaseAlreadyOnMoon: 'Your base is already on the Moon',
+    yourLanderIsntAtMoon: 'Your lander isn’t at the Moon yet',
+    thisPlotTaken: 'This plot is taken',
+  },
+  nearMoon: {
+    yourLanderOrbitingMoon: '🌙 Your lander is orbiting the Moon. Pick a free plot on the Moon’s page to land on.',
+    pickLandingPlot: 'Pick a landing plot',
+  },
+  touchDown: {
+    touchdownYourLanderOnMoon: (news: string) => `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.${news}`,
+    touchdownLanderDownBesideYour: (bare: undefined | boolean, crew: number, news: string) =>
+      `🌙 Touchdown! A lander is ${bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
+    touchdown: 'Touchdown!',
+    supplyCanisterSupplyCanistersPut: (added: number) =>
+      `📦 ${added === 1 ? 'A supply canister' : `${added} supply canisters`} put down by the lander: your stores are full.`,
+    sLanderTouchedDownOn: (cityName: string) => `🌙 ${cityName}'s lander touched down on the Moon`,
+  },
+  splashDown: {
+    broughtHelium3: (he3: string) => ` It brought ${he3} of helium 3 home.`,
+    broughtHelium3SomeLost: (he3: string, he3CityMaxKg: string, he3Text: string) =>
+      ` It brought ${he3} of helium 3 home, but your city's tanks hold ${he3CityMaxKg}: ${he3Text} was lost.`,
+    splashdownYourLanderYourAstronaut: (crew: number, he3News: string) =>
+      `🌊 Splashdown! ${crew === 0 ? 'Your lander is' : crew === 1 ? 'Your astronaut is' : `Your ${crew} crew are`} back from the Moon.${he3News}`,
+    splashdown: 'Splashdown!',
+    sMoonCrewSplashedDown: (cityName: string) => `🌊 ${cityName}'s Moon crew splashed down safely`,
+  },
+  crash: {
+    crewAndCargoWereLost: (crew: number) => `${crew} crew and the cargo were lost`,
+    noOneWasAboard: 'No one was aboard, but the cargo was lost',
+    yourLanderCrashedLandingWithout: (lost: string) => `💥 Your lander crashed landing without a pad. ${lost}.`,
+    landerLost: 'Lander lost',
+    sLanderCrashedOnMoon: (cityName: string) => `💥 ${cityName}'s lander crashed on the Moon`,
+  },
+  survey: {
+    yourRoverFoundIce: '🧊 Your rover found ice! The ice mine is unlocked: pack one on your next launch.',
+    sRoverFoundIceOn: (cityName: string) => `🧊 ${cityName}'s rover found ice on the Moon`,
+  },
+  find: {
+    iceMine: 'an ice mine',
+    helium3Mine: 'a helium 3 mine',
+    yourRoverFound: (isIce: boolean, what: string, mine: string, pct: string) =>
+      `${isIce ? '🧊' : '⚛'} Your rover found ${what}: ${mine} on it or beside it digs ${pct} faster`,
+    yourRoverFoundSample: (name: string, sci: number, rare: undefined | boolean) =>
+      `🪨 Your rover found ${name}: +${n(sci)} science${rare ? '. A rare find!' : ''}`,
+  },
+  runOut: {
+    ranOutCrewLeft: (what: string) =>
+      `🚨 Your Moon base ran out of ${what}. The crew left on the landers, and the base is on standby until a new crew arrives.`,
+    ranOutCrewStranded: (what: string, crew: number) =>
+      `🚨 Your Moon base ran out of ${what}, and ${crew} crew have no seat home. They can last 48 hours. Get a lander there before then.`,
+    crewStrandedAtSMoon: (crew: number, cityName: string, what: string) => `🚨 ${crew} crew are stranded at ${cityName}'s Moon base, out of ${what}.`,
+  },
+  relieve: {
+    yourMoonBaseRunningAgain: `✅ Your Moon base is running again. The crew is safe.`,
+    rescuedLastYourMoonCrew: `✅ Rescued! The last of your Moon crew is on the way home. The base is on standby.`,
+  },
+  lose: {
+    yourMoonCrewWasLost: (count: number) =>
+      `🕯 Your Moon crew of ${count} was lost. A memorial stands at the base, which is on standby until a new crew arrives.`,
+    lostCrewOnMoon: (cityName: string, count: number) => `🕯 ${cityName} lost ${count} crew on the Moon.`,
+  },
+  switch: {
+    noModuleYourBaseThere: 'No module of your base there',
+    cantBeSwitchedOff: (name: string) => `The ${name} can’t be switched off`,
+    doesntUsePower: (name: string) => `The ${name} doesn’t use power`,
+    hasNoModes: (name: string) => `The ${name} has no modes`,
+    fuelCellPlantsModeAuto: 'A fuel cell plant’s mode is auto, make hydrogen or make power',
+    noOneWorksIn: (name: string) => `No one works in the ${name}`,
+    takesOneWorkerUpWorkers: (name: string, workers: number) => `The ${name} takes ${workers === 1 ? 'one worker' : `up to ${workers} workers`}`,
+  },
+  tank: {
+    noModuleYourBaseThere: 'No module of your base there',
+    isntStorageTank: (modName: string) => `The ${modName} isn’t a storage tank`,
+    storageTankHolds: (tankHolds: string) => `A storage tank holds ${tankHolds}`,
+  },
+  sendHome: {
+    yourBaseHasNoLander: 'Your base has no lander parked',
+    landerSeats: (landerSeats: number, crew: number) => `A lander seats ${landerSeats} (${crew} crew at the base)`,
+    noLanderYourBaseThere: 'No lander of your base there',
+    noLanderOnThisPad: 'No lander on this pad',
+    thatIsntLander: 'That isn’t a lander',
+    crewLiveInLanderS: (inLander: number, landersCount: number, must: number) =>
+      `${inLander} crew live in the lander${landersCount === 1 ? '' : 's'}, with no room in a habitat with power. Take ${must === 1 ? 'one' : must} of them home on it, or make room in a habitat first`,
+  },
+  moonBases: {
+    yourCityHasNoMoon: 'Your city has no Moon base yet. Launch from your spaceport',
+    theresLanderOnThisPad: 'There’s a lander on this pad',
+    landerComingInThisPad: 'A lander is coming in to this pad',
+    whatItsStoresHeldIn: (added: number) => `📦 What its stores held is in ${added === 1 ? 'a supply canister' : `${added} supply canisters`} where it stood`,
+    moduleHasModulesHaveNo: (cut: number, cutText: string) => `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${cutText}`,
+    noPowerLineLeftAt: 'No power line left at the base. Send more on a launch',
+    onlyBasesModulesCanBe: 'Only the base’s modules can be built on the Moon',
+    supplyCanistersArentPlaced: 'Supply canisters aren’t placed: the base fills them with landed supplies its stores can’t hold',
+    noAtBase: (modName: string) => `No ${modName} at the base. Send one on a launch`,
+    baseOnlyGetsOne: (modName: string) => `The base only gets one ${modName}`,
+    notPoweredYet: (linkIt: string) => `Not powered yet. ${linkIt}`,
+  },
+  cantClear: {
+    crewLiveHere: (here: number) => `${here} crew live here. Make room in another habitat, or land a lander for them first`,
+  },
+  checkMilestone: {
+    yourMoonBaseComplete: '🏛 Your Moon base is complete! You can build a Moon rock museum back on Earth.',
+    builtMoonBase: (cityName: string, name: string) => `🏛 ${cityName} (${name}) built a Moon base`,
+  },
+  claims: {
+    moonBase: (cityName: string) => `${cityName} Moon Base`,
+  },
+};

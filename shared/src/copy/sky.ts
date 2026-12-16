@@ -1,0 +1,21 @@
+export const sky = {
+  describeSpectrum: {
+    whiteDwarf: 'white dwarf',
+    wolfRayetStar: 'Wolf-Rayet star',
+    carbonStar: 'carbon star',
+    blue: 'blue',
+    blueWhite: 'blue-white',
+    white: 'white',
+    yellowWhite: 'yellow-white',
+    yellow: 'yellow',
+    orange: 'orange',
+    red: 'red',
+    deepRed: 'deep red',
+    mainSequenceStar: 'main-sequence star',
+    subgiant: 'subgiant',
+    giant: 'giant',
+    brightGiant: 'bright giant',
+    subdwarf: 'subdwarf',
+    supergiant: 'supergiant',
+  },
+};

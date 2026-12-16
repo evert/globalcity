@@ -1,7 +1,7 @@
 // What is different about each world, in one place: its looks, what of a mayor's stands there, what its land is called.
 // The rest of the client asks the world on the screen (state.here.def) and never which world that is. (Its rules for
 // building are the server's; predict.ts and the Moon's toolbar in moonui.ts have their own.)
-import { lunarSurface, marsSurface, tileToLonLat, type WorldId } from '@globalcity/shared';
+import { lunarSurface, marsSurface, tileToLonLat, type WorldId, copy } from '@globalcity/shared';
 import { sunNow } from './night.ts';
 
 /** A line of a queried tile's card. */
@@ -48,9 +48,10 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     craft: 'rocket',
     weather: true,
     grid: true,
-    owned: (who) => `Owner: ${who}`,
-    free: 'Unclaimed land',
-    elevation: (m) => (m < 0 ? `🌊 ${metres(m)} m below sea level` : `⛰ Elevation: ${metres(m)} m`),
+    owned: (who) => copy.worlddefs.worldDefs.earth.owned.owner(who),
+    free: copy.worlddefs.worldDefs.earth.free,
+    elevation: (m) =>
+      m < 0 ? copy.worlddefs.worldDefs.earth.elevation.mBelowSeaLevel(metres(m)) : copy.worlddefs.worldDefs.earth.elevation.elevationM(metres(m)),
     surface: () => [],
     facing: () => (-new Date().getTimezoneOffset() / 60) * 15, // (our own part of the Earth, by the timezone)
   },
@@ -63,21 +64,26 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     weather: false,
     grid: false, // (a module's dialog says)
     owned: (who) => who,
-    free: 'No base here',
-    wire: '⚡ Carries power between modules that don’t touch. The bulldozer puts it back in the cargo',
-    elevation: from("the Moon's mean radius"), // (no sea)
+    free: copy.worlddefs.worldDefs.moon.free,
+    wire: copy.worlddefs.worldDefs.moon.wire,
+    elevation: from(copy.worlddefs.worldDefs.moon.elevation), // (no sea)
     // (lunarSurface: a model after the LRO Diviner measurements)
     surface: (x, y) => {
       const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
       const m = lunarSurface(lat, lon, sunNow());
       const c = Math.round(m.tempC);
-      const days = m.daysToChange < 1 ? `${Math.max(1, Math.round(m.daysToChange * 24))} hours` : `${Math.round(m.daysToChange)} days`;
+      const days =
+        m.daysToChange < 1
+          ? copy.worlddefs.worldDefs.moon.surface.hours(Math.max(1, Math.round(m.daysToChange * 24)))
+          : copy.worlddefs.worldDefs.moon.surface.days(Math.round(m.daysToChange));
       return [
         {
-          text: m.sunUp ? `☀ Lunar day, ${c} °C` : `🌑 Lunar night, ${c} °C`,
-          title: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)',
+          text: m.sunUp
+            ? copy.worlddefs.worldDefs.moon.surface.lunarDay.lunarDay.lunarDay(c)
+            : copy.worlddefs.worldDefs.moon.surface.lunarNight.lunarNight.lunarNight(c),
+          title: copy.worlddefs.worldDefs.moon.surface.groundsTemperature.title.groundsTemperature,
         },
-        { text: `${m.sunUp ? 'Sunset' : 'Sunrise'} in ${days} (a lunar day is 29.5 Earth days)`, muted: true },
+        { text: copy.worlddefs.worldDefs.moon.surface.sunsetSunriseIn.sunsetSunriseIn.sunsetSunriseIn(m.sunUp, days), muted: true },
       ];
     },
     facing: () => 0, // (the near side)
@@ -91,8 +97,8 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     weather: false,
     grid: false,
     owned: (who) => who,
-    free: 'Unclaimed land',
-    elevation: from("Mars' datum"), // (MOLA's areoid)
+    free: copy.worlddefs.worldDefs.mars.free,
+    elevation: from(copy.worlddefs.worldDefs.mars.elevation), // (MOLA's areoid)
     surface: (x, y) => {
       const { lat, lon } = tileToLonLat(x + 0.5, y + 0.5);
       const m = marsSurface(lat, lon, sunNow());
@@ -101,10 +107,12 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
         mm = Math.floor((m.hour - hh) * 60);
       return [
         {
-          text: m.sunUp ? `☀ Martian day, ${c} °C` : `🌑 Martian night, ${c} °C`,
-          title: 'The ground’s temperature: a rough model after the rovers’ measurements (no dust storms)',
+          text: m.sunUp
+            ? copy.worlddefs.worldDefs.mars.surface.martianDay.martianDay.martianDay(c)
+            : copy.worlddefs.worldDefs.mars.surface.martianNight.martianNight.martianNight(c),
+          title: copy.worlddefs.worldDefs.mars.surface.groundsTemperature.title.groundsTemperature,
         },
-        { text: `Local time ${hh}:${String(mm).padStart(2, '0')} (a sol is 24 h 40 min)`, muted: true },
+        { text: copy.worlddefs.worldDefs.mars.surface.localTime.localTime.localTime(hh, String(mm).padStart(2, '0')), muted: true },
       ];
     },
     facing: () => 0,

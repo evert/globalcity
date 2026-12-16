@@ -15,7 +15,7 @@
 // none of its own migrations (growOldModules, capWorkers, dropControl, the canisters) ever sees the old ones.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK, DIRT, MOONBASE_MILESTONE, applyBuildRules, chunkKey, clearFootprint, moduleOfKind, type BuildPlayer } from '@globalcity/shared';
+import { CHUNK, DIRT, MOONBASE_MILESTONE, applyBuildRules, chunkKey, clearFootprint, moduleOfKind, type BuildPlayer, copy } from '@globalcity/shared';
 import { addToInbox } from './inbox.ts';
 import { earn, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Notify, PushNotice } from './notify.ts';
@@ -86,34 +86,27 @@ export interface MoonResetRecord {
 }
 
 /** The museum's sentence, for a mayor who had one. */
-export const MUSEUM_PARK = 'Your Moon rock museum is now a park.';
+export const MUSEUM_PARK = copy.moonreset.museumPark;
 
 /** The news, for the inbox and the toast. */
 export function resetNews(launches: number, refund: number, museum = false): string {
-  const spent = launches === 1 ? 'its launch' : `its ${launches} launches`;
-  return (
-    `🌙 Your Moon base was reset for the Moon’s new gameplay, and the $${refund.toLocaleString('en-US')} your city spent on ${spent} is refunded. ` +
-    (museum ? `${MUSEUM_PARK} ` : '') +
-    'Bases now have a crew to keep alive, power to keep through the lunar night and ice to mine. ' +
-    'To go back, fly a probe and a crewed orbit from your spaceport first.'
-  );
+  const spent = launches === 1 ? copy.moonreset.resetNews.itsLaunch : copy.moonreset.resetNews.itsLaunches(launches);
+  return copy.moonreset.resetNews.yourMoonBaseWasReset(refund, spent, museum ? `${MUSEUM_PARK} ` : '');
 }
 /** The push notification. */
 export function resetPush(launches: number, refund: number, museum = false): PushNotice {
   return {
-    title: 'Your Moon base was reset',
-    body:
-      `The Moon has new gameplay. The $${refund.toLocaleString('en-US')} spent on your ${launches === 1 ? 'launch' : `${launches} launches`} is refunded.` +
-      (museum ? ` ${MUSEUM_PARK}` : ''),
+    title: copy.moonreset.resetPush.yourMoonBaseWasReset,
+    body: copy.moonreset.resetPush.moonHasNewGameplay(refund, launches, museum ? ` ${MUSEUM_PARK}` : ''),
     url: '/',
     tag: 'moon-reset',
   };
 }
 /** The news for a mayor with no base (none in moonbases.json) who had a museum, or else the milestone. */
-export const MUSEUM_ONLY_NEWS = '🌙 Your Moon rock museum is now a park: the Moon was reset for new gameplay.';
-export const MILESTONE_ONLY_NEWS = '🌙 The Moon was reset for new gameplay, and your Moon base milestone with it: build a new base to reach it again.';
+export const MUSEUM_ONLY_NEWS = copy.moonreset.museumOnlyNews;
+export const MILESTONE_ONLY_NEWS = copy.moonreset.milestoneOnlyNews;
 /** Their push: the news without its emoji. */
-const pushOf = (news: string): PushNotice => ({ title: 'The Moon was reset', body: news.replace(/^🌙 /, ''), url: '/', tag: 'moon-reset' });
+const pushOf = (news: string): PushNotice => ({ title: copy.moonreset.pushOf.title.moonWasReset, body: news.replace(/^🌙 /, ''), url: '/', tag: 'moon-reset' });
 
 /** Every Moon rock museum on the Earth taken down and its ground laid as a park, tile by tile as the Park tool does
  *  (a dragged box: mostly lawn); returns how many each city had (by mayor id; '' for a plot nobody holds). */

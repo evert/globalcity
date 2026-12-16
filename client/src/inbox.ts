@@ -1,7 +1,7 @@
 // The inbox (the 🔔 in the top bar): the mayor's own news the server kept (server inbox.ts), newest first, so a toast
 // that faded, or news that came while they were away, can still be read. The badge counts what came after the mayor
 // last opened it; opening it marks everything read (on the server, so their other devices hear too).
-import { INBOX_REPEAT_MS, type ClientMsg, type InboxItem } from '@globalcity/shared';
+import { INBOX_REPEAT_MS, type ClientMsg, type InboxItem, copy } from '@globalcity/shared';
 import type { Panels } from './panels.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -18,12 +18,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 /** How long ago, in words: "just now", "5 min ago", "3 h ago", "2 days ago". */
 export function ago(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
+  if (min < 1) return copy.inbox.ago.justNow;
+  if (min < 60) return copy.inbox.ago.minAgo(min);
   const h = Math.floor(min / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return copy.inbox.ago.hAgo(h);
   const d = Math.floor(h / 24);
-  return d === 1 ? '1 day ago' : `${d} days ago`;
+  return d === 1 ? copy.inbox.ago.n1DayAgo : copy.inbox.ago.daysAgo(d);
 }
 
 export class Inbox {
@@ -48,15 +48,20 @@ export class Inbox {
     this.badge = el('span', { class: 'inbox-badge hidden', 'aria-hidden': 'true' });
     this.button = el(
       'button',
-      { class: 'btn ghost round hidden', id: 'inboxBtn', type: 'button', title: 'Notifications', 'aria-label': 'Notifications' },
+      { class: 'btn ghost round hidden', id: 'inboxBtn', type: 'button', title: copy.inbox.inbox.notifications, 'aria-label': copy.inbox.inbox.notifications },
       '🔔',
       this.badge,
     );
     this.button.onclick = () => this.toggle();
-    const close = el('button', { class: 'btn ghost round close', type: 'button', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', type: 'button', title: copy.inbox.inbox.close }, '×');
     close.onclick = () => this.panels.close(this.panel);
     this.list = el('ul', { class: 'inbox-list' });
-    this.panel = el('div', { id: 'inbox', class: 'panel hidden' }, el('div', { class: 'inbox-head' }, el('h2', { text: 'Notifications' }), close), this.list);
+    this.panel = el(
+      'div',
+      { id: 'inbox', class: 'panel hidden' },
+      el('div', { class: 'inbox-head' }, el('h2', { text: copy.inbox.inbox.notifications }), close),
+      this.list,
+    );
     this.panels.register(this.panel);
     // a drop-down: a press anywhere else closes it
     document.addEventListener('pointerdown', (e) => {
@@ -123,7 +128,7 @@ export class Inbox {
     const n = this.unread();
     this.badge.textContent = n > 9 ? '9+' : String(n);
     this.badge.classList.toggle('hidden', n === 0);
-    this.button.title = n ? `Notifications: ${n} new` : 'Notifications';
+    this.button.title = n ? copy.inbox.inbox.notificationsNew(n) : copy.inbox.inbox.notifications;
     this.button.setAttribute('aria-label', this.button.title);
     const now = Date.now() + this.skew;
     const rows = this.items
@@ -134,14 +139,19 @@ export class Inbox {
           'li',
           { class: `inbox-item ${i.kind}${i.big ? ' big' : ''}${i.time > this.newSince ? ' new' : ''}` },
           el('div', { class: 'inbox-msg', text: i.msg }),
-          el('div', { class: 'inbox-time' }, el('span', { text: ago(now - i.time) }), i.at ? el('span', { class: 'inbox-go', text: 'Go there ›' }) : ''),
+          el(
+            'div',
+            { class: 'inbox-time' },
+            el('span', { text: ago(now - i.time) }),
+            i.at ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.goThere }) : '',
+          ),
         );
         const at = i.at;
         if (at) {
           li.classList.add('clickable');
           li.tabIndex = 0;
           li.setAttribute('role', 'button');
-          li.title = `Go to tile ${at.x}, ${at.y}`;
+          li.title = copy.inbox.inbox.goTile(at.x, at.y);
           const go = (): void => {
             this.panels.close(this.panel, false);
             this.goTo(at.x, at.y);
@@ -156,10 +166,6 @@ export class Inbox {
         }
         return li;
       });
-    this.list.replaceChildren(
-      ...(rows.length
-        ? rows
-        : [el('li', { class: 'inbox-empty', text: 'Nothing yet. News of your city comes here: milestones, disasters, research breakthroughs and more.' })]),
-    );
+    this.list.replaceChildren(...(rows.length ? rows : [el('li', { class: 'inbox-empty', text: copy.inbox.inbox.nothingYet })]));
   }
 }

@@ -1,7 +1,7 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
 import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR } from '@globalcity/shared';
+import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, copy } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
@@ -80,11 +80,11 @@ export function claimShortLabel(c: ClaimInfo): string {
 export function claimLabel(c: ClaimInfo, own: boolean): string {
   const city = claimCity(c);
   let s = city ? `${city} — ${c.ownerName}` : c.ownerName;
-  if (own) s += ' (you)';
-  if (c.monument) s += ' · 🏛 monument';
+  if (own) s += copy.state.claimLabel.you;
+  if (c.monument) s += copy.state.claimLabel.monument;
   const idle = claimIdleState(c);
-  if (idle === 'abandoned') s += ` (abandoned, up for grabs in ${Math.max(0, ABANDON_FREE_DAYS - claimIdleDays(c))} days)`;
-  else if (idle === 'idle') s += ` · idle ${claimIdleDays(c)}d`;
+  if (idle === 'abandoned') s += copy.state.claimLabel.abandonedUpForGrabsIn(Math.max(0, ABANDON_FREE_DAYS - claimIdleDays(c)));
+  else if (idle === 'idle') s += copy.state.claimLabel.idleD(claimIdleDays(c));
   return s;
 }
 

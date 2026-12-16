@@ -40,3 +40,4 @@ export * from './orbits.ts';
 export * from './flightplan.ts';
 export * from './helium3.ts';
 export * from './marsflight.ts';
+export * from './copy/index.ts';

@@ -1,3 +1,4 @@
+import { copy } from './copy/index.ts';
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES } from './discover.ts';
@@ -100,54 +101,71 @@ export interface ToolDef {
 
 // Costs follow SimCity Classic / Micropolis.
 export const TOOLS: Record<ToolId, ToolDef> = {
-  query: { id: 'query', name: 'Query', cost: 0, size: 1, hotkey: 'q', icon: T.FOUNTAIN },
-  bulldozer: { id: 'bulldozer', name: 'Bulldozer', cost: 1, size: 1, hotkey: 'b', icon: T.RUBBLE },
+  query: { id: 'query', name: copy.buildings.tools.query.name, cost: 0, size: 1, hotkey: 'q', icon: T.FOUNTAIN },
+  bulldozer: { id: 'bulldozer', name: copy.buildings.tools.bulldozer.name, cost: 1, size: 1, hotkey: 'b', icon: T.RUBBLE },
   road: {
     id: 'road',
-    name: 'Road',
+    name: copy.buildings.tools.road.name,
     cost: 10,
     size: 1,
     hotkey: 'r',
     icon: T.ROADS,
-    tradeoff: `$10 a tile to build, $${gameYearAmount(UPKEEP_ROAD)} a year a tile to keep up`,
+    tradeoff: copy.buildings.tools.road.tradeoff(gameYearAmount(UPKEEP_ROAD)),
   },
   // Paints bike lanes on a road, or lays a road with them (the road's cost on top): green, orange in most of Europe,
   // blue in Japan (bikelanes.ts)
   bikelane: {
     id: 'bikelane',
-    name: 'Road with bike lanes',
+    name: copy.buildings.tools.bikelane.name,
     cost: 25,
     size: 1,
     hotkey: '7',
     icon: T.BIKE_GREEN_BASE + (T.ROADS - T.ROADBASE),
-    tradeoff:
-      `$25 a tile to paint the lanes on a road ($35 laid new), $${gameYearAmount(UPKEEP_BIKE_LANE)} a year a tile to keep up ` +
-      `(a road: $${gameYearAmount(UPKEEP_ROAD)}). Trips of ${BIKE_TRIP_MAX} tiles or less on bike lanes mostly go by bike, ` +
-      `and lots within ${BIKE_LAND_VALUE_RANGE} tiles gain land value`,
+    tradeoff: copy.buildings.tools.bikelane.tradeoff(gameYearAmount(UPKEEP_BIKE_LANE), gameYearAmount(UPKEEP_ROAD), BIKE_TRIP_MAX, BIKE_LAND_VALUE_RANGE),
   },
-  rail: { id: 'rail', name: 'Rail', cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
-  wire: { id: 'wire', name: 'Power line', cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
-  park: { id: 'park', name: 'Park', cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
-  residential: { id: 'residential', name: 'Residential zone', cost: 100, size: 3, base: T.RESBASE, hotkey: '1', icon: T.FREEZ },
-  commercial: { id: 'commercial', name: 'Commercial zone', cost: 100, size: 3, base: T.COMBASE, hotkey: '2', icon: T.COMCLR },
-  industrial: { id: 'industrial', name: 'Industrial zone', cost: 100, size: 3, base: T.INDBASE, hotkey: '3', icon: T.INDCLR },
-  fire: { id: 'fire', name: 'Fire station', cost: 500, size: 3, base: T.FIRESTBASE, hotkey: 'f', icon: T.FIRESTATION },
-  police: { id: 'police', name: 'Police station', cost: 500, size: 3, base: T.POLICESTBASE, hotkey: 'l', icon: T.POLICESTATION },
-  coal: { id: 'coal', name: 'Coal power plant', cost: 3000, size: 4, base: T.COALBASE, hotkey: 'c', icon: T.POWERPLANT },
-  nuclear: { id: 'nuclear', name: 'Nuclear plant', cost: 50000, size: 4, base: T.NUCLEARBASE, hotkey: 'n', icon: T.NUCLEAR },
-  stadium: { id: 'stadium', name: 'Stadium', cost: 50_000, size: 4, base: T.STADIUMBASE, hotkey: 'm', icon: T.STADIUM },
-  seaport: { id: 'seaport', name: 'Seaport', cost: 3000, size: 4, base: T.PORTBASE, hotkey: 'o', icon: T.PORT },
-  airport: { id: 'airport', name: 'Airport', cost: 10000, size: 6, base: T.AIRPORTBASE, hotkey: 'j', icon: T.AIRPORT },
-  cityhall: { id: 'cityhall', name: 'City hall', cost: 6000, size: 4, base: T.CITYHALLBASE, hotkey: 'u', icon: T.CITYHALL },
-  school: { id: 'school', name: 'Elementary school', cost: 1500, size: 3, base: T.SCHOOLBASE, hotkey: 'e', icon: T.SCHOOL },
+  rail: { id: 'rail', name: copy.buildings.tools.rail.name, cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
+  wire: { id: 'wire', name: copy.buildings.tools.wire.name, cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
+  park: { id: 'park', name: copy.buildings.tools.park.name, cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
+  residential: { id: 'residential', name: copy.buildings.tools.residential.name, cost: 100, size: 3, base: T.RESBASE, hotkey: '1', icon: T.FREEZ },
+  commercial: { id: 'commercial', name: copy.buildings.tools.commercial.name, cost: 100, size: 3, base: T.COMBASE, hotkey: '2', icon: T.COMCLR },
+  industrial: { id: 'industrial', name: copy.buildings.tools.industrial.name, cost: 100, size: 3, base: T.INDBASE, hotkey: '3', icon: T.INDCLR },
+  fire: { id: 'fire', name: copy.buildings.tools.fire.name, cost: 500, size: 3, base: T.FIRESTBASE, hotkey: 'f', icon: T.FIRESTATION },
+  police: { id: 'police', name: copy.buildings.tools.police.name, cost: 500, size: 3, base: T.POLICESTBASE, hotkey: 'l', icon: T.POLICESTATION },
+  coal: { id: 'coal', name: copy.buildings.tools.coal.name, cost: 3000, size: 4, base: T.COALBASE, hotkey: 'c', icon: T.POWERPLANT },
+  nuclear: { id: 'nuclear', name: copy.buildings.tools.nuclear.name, cost: 50000, size: 4, base: T.NUCLEARBASE, hotkey: 'n', icon: T.NUCLEAR },
+  stadium: { id: 'stadium', name: copy.buildings.tools.stadium.name, cost: 50_000, size: 4, base: T.STADIUMBASE, hotkey: 'm', icon: T.STADIUM },
+  seaport: { id: 'seaport', name: copy.buildings.tools.seaport.name, cost: 3000, size: 4, base: T.PORTBASE, hotkey: 'o', icon: T.PORT },
+  airport: { id: 'airport', name: copy.buildings.tools.airport.name, cost: 10000, size: 6, base: T.AIRPORTBASE, hotkey: 'j', icon: T.AIRPORT },
+  cityhall: { id: 'cityhall', name: copy.buildings.tools.cityhall.name, cost: 6000, size: 4, base: T.CITYHALLBASE, hotkey: 'u', icon: T.CITYHALL },
+  school: { id: 'school', name: copy.buildings.tools.school.name, cost: 1500, size: 3, base: T.SCHOOLBASE, hotkey: 'e', icon: T.SCHOOL },
   // one turbine on a 2x2 lot (CUSTOM_BUILDINGS.windturbine), placed many times; old cities keep their 4x4 tile farms
-  windfarm: { id: 'windfarm', name: 'Wind turbine', cost: 400, size: 3, w: 2, h: 2, custom: 'windturbine', hotkey: 'z', icon: T.CUSTOMCENTRE },
-  offshore: { id: 'offshore', name: 'Offshore wind farm', cost: 4000, size: 4, base: T.OFFSHOREBASE, hotkey: 'x', icon: T.OFFSHORE },
-  solar: { id: 'solar', name: 'Solar farm', cost: 2500, size: 4, w: 4, h: 4, custom: 'solar', hotkey: '5', icon: T.CUSTOMCENTRE },
-  university: { id: 'university', name: 'University', cost: 8000, size: 5, w: 5, h: 4, custom: 'university', hotkey: 'y', icon: T.CUSTOMCENTRE },
+  windfarm: {
+    id: 'windfarm',
+    name: copy.buildings.tools.windfarm.name,
+    cost: 400,
+    size: 3,
+    w: 2,
+    h: 2,
+    custom: 'windturbine',
+    hotkey: 'z',
+    icon: T.CUSTOMCENTRE,
+  },
+  offshore: { id: 'offshore', name: copy.buildings.tools.offshore.name, cost: 4000, size: 4, base: T.OFFSHOREBASE, hotkey: 'x', icon: T.OFFSHORE },
+  solar: { id: 'solar', name: copy.buildings.tools.solar.name, cost: 2500, size: 4, w: 4, h: 4, custom: 'solar', hotkey: '5', icon: T.CUSTOMCENTRE },
+  university: {
+    id: 'university',
+    name: copy.buildings.tools.university.name,
+    cost: 8000,
+    size: 5,
+    w: 5,
+    h: 4,
+    custom: 'university',
+    hotkey: 'y',
+    icon: T.CUSTOMCENTRE,
+  },
   grandcentral: {
     id: 'grandcentral',
-    name: 'Grand Central',
+    name: copy.buildings.tools.grandcentral.name,
     cost: 25000,
     size: 6,
     w: 6,
@@ -157,20 +175,50 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: 'k',
     icon: T.CUSTOMCENTRE,
   },
-  observatory: { id: 'observatory', name: 'Observatory', cost: 7000, size: 4, w: 4, h: 4, custom: 'observatory', hotkey: '6', icon: T.CUSTOMCENTRE },
+  observatory: {
+    id: 'observatory',
+    name: copy.buildings.tools.observatory.name,
+    cost: 7000,
+    size: 4,
+    w: 4,
+    h: 4,
+    custom: 'observatory',
+    hotkey: '6',
+    icon: T.CUSTOMCENTRE,
+  },
   // A 2x2 park (BIG_PARKS): not in the toolbar; the park tool lays one for a 2x2 box and now and then in a big one.
   // `size` only says it isn't a single tile (its footprint is w x h, anchored at its south-east tile).
-  bigpark: { id: 'bigpark', name: 'Park', cost: 40, size: 3, w: 2, h: 2, custom: 'park_formal', hotkey: '', icon: T.WOODS },
-  christmastree: { id: 'christmastree', name: 'Christmas tree', cost: 500, size: 4, w: 2, h: 4, custom: 'christmastree', hotkey: '4', icon: T.CUSTOMCENTRE },
+  bigpark: { id: 'bigpark', name: copy.buildings.tools.bigpark.name, cost: 40, size: 3, w: 2, h: 2, custom: 'park_formal', hotkey: '', icon: T.WOODS },
+  christmastree: {
+    id: 'christmastree',
+    name: copy.buildings.tools.christmastree.name,
+    cost: 500,
+    size: 4,
+    w: 2,
+    h: 4,
+    custom: 'christmastree',
+    hotkey: '4',
+    icon: T.CUSTOMCENTRE,
+  },
   // unlocked by the discovery milestones (discover.ts): going to the Moon, going to Mars
-  tidal: { id: 'tidal', name: 'Tidal power plant', cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
-  spaceport: { id: 'spaceport', name: 'Spaceport', cost: 1_000_000, size: 9, w: 9, h: 9, custom: 'spaceport', hotkey: '0', icon: T.CUSTOMCENTRE },
+  tidal: { id: 'tidal', name: copy.buildings.tools.tidal.name, cost: 8000, size: 4, w: 4, h: 3, custom: 'tidal', hotkey: '9', icon: T.CUSTOMCENTRE },
+  spaceport: {
+    id: 'spaceport',
+    name: copy.buildings.tools.spaceport.name,
+    cost: 1_000_000,
+    size: 9,
+    w: 9,
+    h: 9,
+    custom: 'spaceport',
+    hotkey: '0',
+    icon: T.CUSTOMCENTRE,
+  },
   // runs on helium 3 (helium3.ts): researched after Helium 3 mining
-  fusion: { id: 'fusion', name: 'Fusion power plant', cost: 400_000, size: 6, w: 6, h: 6, custom: 'fusion', hotkey: '8', icon: T.CUSTOMCENTRE },
+  fusion: { id: 'fusion', name: copy.buildings.tools.fusion.name, cost: 400_000, size: 6, w: 6, h: 6, custom: 'fusion', hotkey: '8', icon: T.CUSTOMCENTRE },
   // the Moon base milestone's reward (lunar.ts)
   moonrockmuseum: {
     id: 'moonrockmuseum',
-    name: 'Moon rock museum',
+    name: copy.buildings.tools.moonrockmuseum.name,
     cost: 20_000,
     size: 4,
     w: 4,
@@ -280,13 +328,13 @@ export const PLANT_OUTPUT: Partial<Record<ToolId, number>> = {
 /** Plants whose output follows the weather (labels say "about"). */
 export const WEATHER_PLANTS: ReadonlySet<ToolId> = new Set<ToolId>(['windfarm', 'offshore', 'solar', 'tidal']);
 // The trade-off of each plant, one sentence each (toolbar tooltips).
-TOOLS.coal.tradeoff = `Cheap power, ${fmtPower(COAL_POWER)}, but its smog drags down land value for a dozen tiles around.`;
-TOOLS.nuclear.tradeoff = `${fmtPower(NUCLEAR_POWER)} of clean power, if you can find the $${TOOLS.nuclear.cost.toLocaleString('en-US')} up front.`;
-TOOLS.windfarm.tradeoff = `Clean and cheap to run, but it follows the real wind: about ${fmtPower(WIND_POWER)} on a typical day, up to ${fmtPower(WIND_TURBINE_PEAK)} in a gale, little in a calm.`;
-TOOLS.offshore.tradeoff = `About ${fmtPower(OFFSHORE_POWER)} of clean power in the steadier sea wind: dearer than turbines on land, but takes no usable land!`;
-TOOLS.tidal.tradeoff = `Clean power from the real Moon's tides, about ${fmtPower(TIDAL_POWER)} and up to ${fmtPower(TIDAL_PEAK)}: most between high and low water, none at slack water. On the coast of the open sea.`;
-TOOLS.fusion.tradeoff = `${fmtPower(FUSION_POWER)} of clean power, steady, but only while it has helium 3: ${FUSION_BURN_KG_DAY} kg a day, flown home from your Moon base. Without it, it stops.`;
-TOOLS.solar.tradeoff = `Clean power from the real sun: up to ${fmtPower(SOLAR_PEAK)} at noon under a clear sky, less under clouds, nothing at night.`;
+TOOLS.coal.tradeoff = copy.buildings.tools.coal.tradeoff(fmtPower(COAL_POWER));
+TOOLS.nuclear.tradeoff = copy.buildings.tools.nuclear.tradeoff(fmtPower(NUCLEAR_POWER), TOOLS.nuclear.cost);
+TOOLS.windfarm.tradeoff = copy.buildings.tools.windfarm.tradeoff(fmtPower(WIND_POWER), fmtPower(WIND_TURBINE_PEAK));
+TOOLS.offshore.tradeoff = copy.buildings.tools.offshore.tradeoff(fmtPower(OFFSHORE_POWER));
+TOOLS.tidal.tradeoff = copy.buildings.tools.tidal.tradeoff(fmtPower(TIDAL_POWER), fmtPower(TIDAL_PEAK));
+TOOLS.fusion.tradeoff = copy.buildings.tools.fusion.tradeoff(fmtPower(FUSION_POWER), FUSION_BURN_KG_DAY);
+TOOLS.solar.tradeoff = copy.buildings.tools.solar.tradeoff(fmtPower(SOLAR_PEAK));
 
 // ---- Milestones ----
 // Special buildings unlock when the city's peak population reaches their threshold; unlocks are permanent. (Wind and
@@ -323,136 +371,158 @@ export interface MilestoneDef {
 }
 export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
   fire: {
-    name: 'Fire station',
+    name: copy.buildings.milestoneBuildings.fire.name,
     tool: 'fire',
-    news: 'You can build a fire station now.',
+    news: copy.buildings.milestoneBuildings.fire.news,
     pop: 15_000,
     centres: [T.FIRESTATION],
     benefits: [
-      'Fires can break out from this size on',
-      'Protects 12 tiles around it: most fires there never start, the rest spread slower and burn out sooner',
-      'Needs power',
+      copy.buildings.milestoneBuildings.fire.benefits.firesCanBreakOutFrom,
+      copy.buildings.milestoneBuildings.fire.benefits.protects12TilesAroundIt,
+      copy.buildings.milestoneBuildings.fire.benefits.needsPower,
     ],
   },
   christmastree: {
-    name: 'Christmas tree',
-    lower: 'Christmas tree',
+    name: copy.buildings.milestoneBuildings.christmastree.name,
+    lower: copy.buildings.milestoneBuildings.christmastree.lower,
     tool: 'christmastree',
-    news: 'You can put up a Christmas tree. People love living near one.',
+    news: copy.buildings.milestoneBuildings.christmastree.news,
     pop: 20_000,
     centres: [],
     months: [11],
-    seasonName: 'December',
-    benefits: [`Lots within ${CHRISTMAS_TREE_RANGE} tiles gain land value`, 'Can only be built in December', 'Its lights glow at night', 'Needs power'],
+    seasonName: copy.buildings.milestoneBuildings.christmastree.seasonName,
+    benefits: [
+      copy.buildings.milestoneBuildings.christmastree.benefits.lotsWithinTilesGainLand(CHRISTMAS_TREE_RANGE),
+      copy.buildings.milestoneBuildings.christmastree.benefits.canOnlyBeBuiltIn,
+      copy.buildings.milestoneBuildings.christmastree.benefits.itsLightsGlowAtNight,
+      copy.buildings.milestoneBuildings.christmastree.benefits.needsPower,
+    ],
   },
   police: {
-    name: 'Police station',
+    name: copy.buildings.milestoneBuildings.police.name,
     tool: 'police',
-    news: 'You can build a police station now. It keeps crime down.',
+    news: copy.buildings.milestoneBuildings.police.news,
     pop: 30_000,
     centres: [T.POLICESTATION],
-    benefits: ['Covers 14 tiles: less crime for the homes there, and no crime penalty on land value', 'Needs power'],
+    benefits: [copy.buildings.milestoneBuildings.police.benefits.covers14Tiles, copy.buildings.milestoneBuildings.police.benefits.needsPower],
   },
   cityhall: {
-    name: 'City hall',
+    name: copy.buildings.milestoneBuildings.cityhall.name,
     tool: 'cityhall',
-    news: 'You gained City status and can build a city hall. It brings in 10% more taxes.',
+    news: copy.buildings.milestoneBuildings.cityhall.news,
     pop: 75_000,
     max: 1,
     centres: [T.CITYHALL],
-    benefits: ['+10% tax income', 'Crime 40% lower across the city', 'One per city', 'Needs power'],
+    benefits: [
+      copy.buildings.milestoneBuildings.cityhall.benefits.n10TaxIncome,
+      copy.buildings.milestoneBuildings.cityhall.benefits.crime40LowerAcrossCity,
+      copy.buildings.milestoneBuildings.cityhall.benefits.onePerCity,
+      copy.buildings.milestoneBuildings.cityhall.benefits.needsPower,
+    ],
   },
   school: {
-    name: 'Elementary school',
+    name: copy.buildings.milestoneBuildings.school.name,
     tool: 'school',
-    news: 'You can build an elementary school now. People like to live close to one.',
+    news: copy.buildings.milestoneBuildings.school.news,
     pop: 50_000,
     centres: [T.SCHOOL],
-    benefits: [`Lots within ${SCHOOL_RANGE} tiles gain land value`, 'Needs power'],
+    benefits: [
+      copy.buildings.milestoneBuildings.school.benefits.lotsWithinTilesGainLand(SCHOOL_RANGE),
+      copy.buildings.milestoneBuildings.school.benefits.needsPower,
+    ],
   },
   bikelane: {
-    name: 'Road with bike lanes',
-    lower: 'road with bike lanes',
+    name: copy.buildings.milestoneBuildings.bikelane.name,
+    lower: copy.buildings.milestoneBuildings.bikelane.lower,
     tool: 'bikelane',
-    news: 'You can build bike lanes now. Bike lanes take cars off the road for short commutes and increase land value.',
+    news: copy.buildings.milestoneBuildings.bikelane.news,
     pop: 65_000,
     centres: [],
     benefits: [
-      'Lay it new, or paint the lanes on a road you have',
-      `People whose trip to work or home runs on bike lanes for ${BIKE_TRIP_MAX} tiles or less mostly cycle (fewer in rain, snow and cold), off the roads`,
-      `Lots within ${BIKE_LAND_VALUE_RANGE} tiles gain land value`,
-      `$${gameYearAmount(UPKEEP_BIKE_LANE).toLocaleString('en-US')} a year a tile to keep up, three times a road's $${gameYearAmount(UPKEEP_ROAD).toLocaleString('en-US')}`,
+      copy.buildings.milestoneBuildings.bikelane.benefits.layItNew,
+      copy.buildings.milestoneBuildings.bikelane.benefits.peopleWhoseTripWorkOr(BIKE_TRIP_MAX),
+      copy.buildings.milestoneBuildings.bikelane.benefits.lotsWithinTilesGainLand(BIKE_LAND_VALUE_RANGE),
+      copy.buildings.milestoneBuildings.bikelane.benefits.yearTileKeepUp(gameYearAmount(UPKEEP_BIKE_LANE), gameYearAmount(UPKEEP_ROAD)),
     ],
   },
   seaport: {
-    name: 'Seaport',
+    name: copy.buildings.milestoneBuildings.seaport.name,
     tool: 'seaport',
-    news: 'You can build a seaport now. It boosts industrial productivity and tax income.',
+    news: copy.buildings.milestoneBuildings.seaport.news,
     pop: 100_000,
     centres: [T.PORT],
     benefits: [
-      `Industry pays ${Math.round(SEAPORT_IND_TAX_BOOST * 100)}% more tax; only one seaport counts`,
-      'Must be within 6 tiles of water',
-      'Some pollution',
-      'Needs power',
+      copy.buildings.milestoneBuildings.seaport.benefits.industryPaysMoreTax(Math.round(SEAPORT_IND_TAX_BOOST * 100)),
+      copy.buildings.milestoneBuildings.seaport.benefits.mustBeWithin6Tiles,
+      copy.buildings.milestoneBuildings.seaport.benefits.somePollution,
+      copy.buildings.milestoneBuildings.seaport.benefits.needsPower,
     ],
   },
   nuclear: {
-    name: 'Nuclear plant',
+    name: copy.buildings.milestoneBuildings.nuclear.name,
     tool: 'nuclear',
-    news: 'You can build a nuclear plant now: clean power, day and night, whatever the weather.',
+    news: copy.buildings.milestoneBuildings.nuclear.news,
     pop: 150_000,
     centres: [T.NUCLEAR],
     benefits: [
-      `${fmtPower(NUCLEAR_POWER)} of clean, steady power: enough for a big city, day and night, whatever the weather`,
-      'Needs the world to have researched nuclear fission (🔬 Research)',
-      'Melts down if it catches fire or an earthquake or tornado brings it down, and very rarely by itself: radiation for hours all round it (keep a fire station near)',
-      `$${TOOLS.nuclear.cost.toLocaleString('en-US')} to build`,
+      copy.buildings.milestoneBuildings.nuclear.benefits.clean(fmtPower(NUCLEAR_POWER)),
+      copy.buildings.milestoneBuildings.nuclear.benefits.needsWorldHaveResearchedNuclear,
+      copy.buildings.milestoneBuildings.nuclear.benefits.meltsDownIfItCatches,
+      copy.buildings.milestoneBuildings.nuclear.benefits.build(TOOLS.nuclear.cost),
     ],
   },
   university: {
-    name: 'University',
+    name: copy.buildings.milestoneBuildings.university.name,
     tool: 'university',
-    news: 'You can build a university now. It lets you take part in world research projects.',
+    news: copy.buildings.milestoneBuildings.university.news,
     pop: 200_000,
     max: 1,
     centres: [],
     benefits: [
-      'Lots within 12 tiles gain land value',
-      'Industrial demand boost (research jobs)',
-      'Reduces need for police',
-      'Nuclear plants melt down half as often',
-      'One per city',
-      'Needs power',
+      copy.buildings.milestoneBuildings.university.benefits.lotsWithin12TilesGain,
+      copy.buildings.milestoneBuildings.university.benefits.industrialDemandBoost,
+      copy.buildings.milestoneBuildings.university.benefits.reducesNeedForPolice,
+      copy.buildings.milestoneBuildings.university.benefits.nuclearPlantsMeltDownHalf,
+      copy.buildings.milestoneBuildings.university.benefits.onePerCity,
+      copy.buildings.milestoneBuildings.university.benefits.needsPower,
     ],
   },
   stadium: {
-    name: 'Stadium',
+    name: copy.buildings.milestoneBuildings.stadium.name,
     tool: 'stadium',
-    news: 'You can build a stadium now. It boosts residential demand.',
+    news: copy.buildings.milestoneBuildings.stadium.news,
     pop: 250_000,
     centres: [T.STADIUM, T.FULLSTADIUM],
-    benefits: ['Residential demand boost', 'Hosts football games', 'Needs power'],
+    benefits: [
+      copy.buildings.milestoneBuildings.stadium.benefits.residentialDemandBoost,
+      copy.buildings.milestoneBuildings.stadium.benefits.hostsFootballGames,
+      copy.buildings.milestoneBuildings.stadium.benefits.needsPower,
+    ],
   },
   airport: {
-    name: 'Airport',
+    name: copy.buildings.milestoneBuildings.airport.name,
     tool: 'airport',
-    news: 'You can build an airport now. It boosts commercial demand once another city has one too.',
+    news: copy.buildings.milestoneBuildings.airport.news,
     pop: 500_000,
     centres: [T.AIRPORT],
-    benefits: ['Commercial demand boost once another mayor has an airport', 'Planes fly between your city and theirs', 'Some pollution', 'Needs power'],
+    benefits: [
+      copy.buildings.milestoneBuildings.airport.benefits.commercialDemandBoostOnceAnother,
+      copy.buildings.milestoneBuildings.airport.benefits.planesFlyBetweenYourCity,
+      copy.buildings.milestoneBuildings.airport.benefits.somePollution,
+      copy.buildings.milestoneBuildings.airport.benefits.needsPower,
+    ],
   },
   offshore: {
-    name: 'Offshore wind farm',
+    name: copy.buildings.milestoneBuildings.offshore.name,
     tool: 'offshore',
-    news: 'You can build offshore wind farms now: clean power from the steadier sea wind.',
+    news: copy.buildings.milestoneBuildings.offshore.news,
     pop: 300_000,
     centres: [T.OFFSHORE],
     benefits: [
-      `About ${fmtPower(OFFSHORE_POWER)} of clean power from the steadier sea wind, on water you can't build on anyway`,
-      'Must be placed entirely on water',
-      'Connect it to shore with an underwater power line',
-      `$${gameYearAmount(UPKEEP_OFFSHORE).toLocaleString('en-US')} a year to run`,
+      copy.buildings.milestoneBuildings.offshore.benefits.aboutCleanPowerFromSteadier(fmtPower(OFFSHORE_POWER)),
+      copy.buildings.milestoneBuildings.offshore.benefits.mustBePlacedEntirelyOn,
+      copy.buildings.milestoneBuildings.offshore.benefits.connectItShoreWithUnderwater,
+      copy.buildings.milestoneBuildings.offshore.benefits.yearRun(gameYearAmount(UPKEEP_OFFSHORE)),
     ],
   },
 };
@@ -496,7 +566,7 @@ export const milestonePercent = (unlocked: readonly string[], sciencePool: numbe
   );
 export const isMilestoneTool = (t: ToolId): t is MilestoneBuilding => t in MILESTONE_BUILDINGS;
 /** A tool's name for more than one ("Nuclear power plants", "Roads with bike lanes"). */
-export const toolPlural = (t: ToolId): string => (t === 'bikelane' ? 'Roads with bike lanes' : `${TOOLS[t].name}s`);
+export const toolPlural = (t: ToolId): string => (t === 'bikelane' ? copy.buildings.toolPlural.roadsWithBikeLanes : `${TOOLS[t].name}s`);
 /** A milestone building's name mid-sentence ("a fire station", "a Christmas tree"). */
 export const milestoneLower = (m: MilestoneDef): string => m.lower ?? m.name.toLowerCase();
 /** Is this tool in season in month `month` (0 = January)? True for every tool that isn't seasonal. */
@@ -556,25 +626,100 @@ export interface CustomDef {
 /** The 2x2 parks the bigpark tool lays; a build's `variant` picks one (else it is random). */
 export const BIG_PARKS = ['park_formal', 'park_pond', 'park_playground', 'park_japanese', 'park_community', 'park_bandstand'] as const;
 export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
-  university: { name: 'University', w: 5, h: 4, image: '/assets/buildings/university.png', biomeArt: true },
-  observatory: { name: 'Observatory', w: 4, h: 4, image: '/assets/buildings/observatory.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
+  university: { name: copy.buildings.customBuildings.university.name, w: 5, h: 4, image: '/assets/buildings/university.png', biomeArt: true },
+  observatory: {
+    name: copy.buildings.customBuildings.observatory.name,
+    w: 4,
+    h: 4,
+    image: '/assets/buildings/observatory.png',
+    nightFrames: 2,
+    nightFrameMs: 700,
+    biomeArt: true,
+  },
   // 2x2 parks (art/prototype/parks/parks.py), laid by the park tool (the bigpark tool, BIG_PARKS)
-  park_formal: { name: 'Formal garden', w: 2, h: 2, image: '/assets/buildings/park_formal.png', noPower: true, biomeArt: true },
-  park_pond: { name: 'Pond park', w: 2, h: 2, image: '/assets/buildings/park_pond.png', noPower: true, biomeArt: true },
-  park_playground: { name: 'Playground', w: 2, h: 2, image: '/assets/buildings/park_playground.png', noPower: true, biomeArt: true },
-  park_japanese: { name: 'Japanese garden', w: 2, h: 2, image: '/assets/buildings/park_japanese.png', noPower: true, biomeArt: true },
-  park_community: { name: 'Community garden', w: 2, h: 2, image: '/assets/buildings/park_community.png', noPower: true, biomeArt: true },
-  park_bandstand: { name: 'Bandstand', w: 2, h: 2, image: '/assets/buildings/park_bandstand.png', noPower: true, biomeArt: true },
-  grandcentral: { name: 'Grand Central', w: 6, h: 3, image: '/assets/buildings/grandcentral.png', frames: 8, frameMs: 500, railRow: 2 },
-  christmastree: { name: 'Christmas tree', w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
-  solar: { name: 'Solar farm', w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: 'ground' },
+  park_formal: { name: copy.buildings.customBuildings.park_formal.name, w: 2, h: 2, image: '/assets/buildings/park_formal.png', noPower: true, biomeArt: true },
+  park_pond: { name: copy.buildings.customBuildings.park_pond.name, w: 2, h: 2, image: '/assets/buildings/park_pond.png', noPower: true, biomeArt: true },
+  park_playground: {
+    name: copy.buildings.customBuildings.park_playground.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/park_playground.png',
+    noPower: true,
+    biomeArt: true,
+  },
+  park_japanese: {
+    name: copy.buildings.customBuildings.park_japanese.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/park_japanese.png',
+    noPower: true,
+    biomeArt: true,
+  },
+  park_community: {
+    name: copy.buildings.customBuildings.park_community.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/park_community.png',
+    noPower: true,
+    biomeArt: true,
+  },
+  park_bandstand: {
+    name: copy.buildings.customBuildings.park_bandstand.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/park_bandstand.png',
+    noPower: true,
+    biomeArt: true,
+  },
+  grandcentral: {
+    name: copy.buildings.customBuildings.grandcentral.name,
+    w: 6,
+    h: 3,
+    image: '/assets/buildings/grandcentral.png',
+    frames: 8,
+    frameMs: 500,
+    railRow: 2,
+  },
+  christmastree: { name: copy.buildings.customBuildings.christmastree.name, w: 2, h: 4, image: '/assets/buildings/christmastree.png' },
+  solar: { name: copy.buildings.customBuildings.solar.name, w: 4, h: 4, image: '/assets/buildings/solar.png', biomeArt: 'ground' },
   // a turning rotor (art/prototype/utilities/wind_turbine.py), in the colours of the land under it
-  windturbine: { name: 'Wind turbine', w: 2, h: 2, image: '/assets/buildings/windturbine.png', frames: 4, frameMs: 150, biomeArt: 'ground' },
-  tidal: { name: 'Tidal power plant', w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
-  fusion: { name: 'Fusion power plant', w: 6, h: 6, image: '/assets/buildings/fusion.png', nightFrames: 2, nightFrameMs: 700, biomeArt: 'ground' },
+  windturbine: {
+    name: copy.buildings.customBuildings.windturbine.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/windturbine.png',
+    frames: 4,
+    frameMs: 150,
+    biomeArt: 'ground',
+  },
+  tidal: { name: copy.buildings.customBuildings.tidal.name, w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
+  fusion: {
+    name: copy.buildings.customBuildings.fusion.name,
+    w: 6,
+    h: 6,
+    image: '/assets/buildings/fusion.png',
+    nightFrames: 2,
+    nightFrameMs: 700,
+    biomeArt: 'ground',
+  },
   // the rocket on its pad is a sprite of its own (client/src/rockets.ts)
-  spaceport: { name: 'Spaceport', w: 9, h: 9, image: '/assets/buildings/spaceport.png', nightFrames: 2, nightFrameMs: 700, biomeArt: true },
-  moonrockmuseum: { name: 'Moon rock museum', w: 4, h: 4, image: '/assets/buildings/moonrockmuseum.png', nightFrames: 1, biomeArt: true },
+  spaceport: {
+    name: copy.buildings.customBuildings.spaceport.name,
+    w: 9,
+    h: 9,
+    image: '/assets/buildings/spaceport.png',
+    nightFrames: 2,
+    nightFrameMs: 700,
+    biomeArt: true,
+  },
+  moonrockmuseum: {
+    name: copy.buildings.customBuildings.moonrockmuseum.name,
+    w: 4,
+    h: 4,
+    image: '/assets/buildings/moonrockmuseum.png',
+    nightFrames: 1,
+    biomeArt: true,
+  },
   ...moduleBuildings(),
 };
 /** The Moon base's modules (art/prototype/moon/moonbase.py): drawn on see-through ground, so they stand on the plot's
@@ -619,11 +764,11 @@ function moduleBuildings(): Record<string, CustomDef> {
  * city's rail network reaches another mayor's city. Its bottom row is real rail, so trains run through it.
  */
 export const GRAND_CENTRAL = {
-  unlock: "Connect your rail network to another mayor's city",
+  unlock: copy.buildings.grandCentral.unlock,
   benefits: [
-    'Homes and businesses within 20 tiles count as served by rail: fewer car trips',
-    'Rail-linked neighbours bring 50% more demand',
-    'Built over an east-west rail line: the track stays, and trains run through',
+    copy.buildings.grandCentral.benefits.homesAndBusinessesWithin20,
+    copy.buildings.grandCentral.benefits.railLinkedNeighboursBring50,
+    copy.buildings.grandCentral.benefits.builtOverEastWestRail,
   ],
 };
 /** A placed custom building: kind and footprint top-left. */

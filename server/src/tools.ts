@@ -101,6 +101,7 @@ import {
   VBRDG0,
   VBRDG3,
   plainRoadId,
+  copy,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -200,16 +201,21 @@ export function queryTile(ctx: QueryCtx, x: number, y: number): QueryInfo {
       zoneKindQ = kind;
       const cid = cv & LOMASK;
       const empty = cid === FREEZ || cid === COMCLR || cid === INDCLR;
-      const label = kind === 'res' ? 'Residential' : kind === 'com' ? 'Commercial' : 'Industrial';
-      name = `${label} zone${empty && kind !== 'res' ? ' (empty)' : ''}`;
+      const label =
+        kind === 'res'
+          ? copy.queryServer.queryTile.residential
+          : kind === 'com'
+            ? copy.queryServer.queryTile.commercial
+            : copy.queryServer.queryTile.industrial;
+      name = copy.queryServer.queryTile.zoneEmpty(label, empty, kind !== 'res');
     } else {
-      name = custom ? (CUSTOM_BUILDINGS[custom.kind]?.name ?? 'Building') : buildingName(cv & LOMASK);
+      name = custom ? (CUSTOM_BUILDINGS[custom.kind]?.name ?? copy.queryServer.queryTile.building) : buildingName(cv & LOMASK);
     }
   } else {
     name = terrainName(v, world.base[y * world.W + x]);
     if (isRail(v) && ctx.railCitiesAt) {
       const n = ctx.railCitiesAt(x, y);
-      if (n >= 2) name = `${name} (links ${n} cities)`;
+      if (n >= 2) name = copy.queryServer.queryTile.linksCities(name, n);
     }
   }
   const c = chunkOf(x, y);
@@ -239,82 +245,83 @@ export function queryTile(ctx: QueryCtx, x: number, y: number): QueryInfo {
 }
 
 function buildingName(id: number): string {
-  if (id >= HOSPITALBASE && id < CHURCHBASE) return 'Hospital';
-  if (id >= CHURCHBASE && id < COMBASE) return 'Church';
-  if (id >= PORTBASE && id <= LASTPORT) return 'Seaport';
-  if (id >= CITYHALLBASE && id <= LASTCITYHALL) return 'City hall';
-  if (id >= SCHOOLBASE && id <= LASTSCHOOL) return 'Elementary school';
-  if (id >= WINDBASE && id <= LASTWIND) return 'Wind farm';
-  if (id >= OFFSHOREBASE && id <= LASTOFFSHORE) return 'Offshore wind farm';
-  if (id >= AIRPORTBASE && id <= LASTAIRPORT) return 'Airport';
-  if (id >= COALBASE && id <= LASTPOWERPLANT) return 'Coal power plant';
-  if (id >= FIRESTBASE && id < POLICESTBASE) return 'Fire station';
-  if (id >= POLICESTBASE && id < STADIUMBASE) return `Police station (covers ${POLICE_RANGE} tiles)`;
-  if (id >= STADIUMBASE && id < NUCLEARBASE) return id >= FULLSTADIUMBASE ? 'Stadium (game on!)' : 'Stadium';
-  if (id >= NUCLEARBASE && id <= LASTZONE) return 'Nuclear power plant';
-  if (isResZone(id)) return 'Residential zone';
-  if (isComZone(id)) return 'Commercial zone';
-  if (isIndZone(id)) return 'Industrial zone';
-  return `Tile ${id}`;
+  if (id >= HOSPITALBASE && id < CHURCHBASE) return copy.queryServer.buildingName.hospital;
+  if (id >= CHURCHBASE && id < COMBASE) return copy.queryServer.buildingName.church;
+  if (id >= PORTBASE && id <= LASTPORT) return copy.queryServer.buildingName.seaport;
+  if (id >= CITYHALLBASE && id <= LASTCITYHALL) return copy.queryServer.buildingName.cityHall;
+  if (id >= SCHOOLBASE && id <= LASTSCHOOL) return copy.queryServer.buildingName.elementarySchool;
+  if (id >= WINDBASE && id <= LASTWIND) return copy.queryServer.buildingName.windFarm;
+  if (id >= OFFSHOREBASE && id <= LASTOFFSHORE) return copy.queryServer.buildingName.offshoreWindFarm;
+  if (id >= AIRPORTBASE && id <= LASTAIRPORT) return copy.queryServer.buildingName.airport;
+  if (id >= COALBASE && id <= LASTPOWERPLANT) return copy.queryServer.buildingName.coalPowerPlant;
+  if (id >= FIRESTBASE && id < POLICESTBASE) return copy.queryServer.buildingName.fireStation;
+  if (id >= POLICESTBASE && id < STADIUMBASE) return copy.queryServer.buildingName.policeStation(POLICE_RANGE);
+  if (id >= STADIUMBASE && id < NUCLEARBASE) return id >= FULLSTADIUMBASE ? copy.queryServer.buildingName.stadiumGameOn : copy.queryServer.buildingName.stadium;
+  if (id >= NUCLEARBASE && id <= LASTZONE) return copy.queryServer.buildingName.nuclearPowerPlant;
+  if (isResZone(id)) return copy.queryServer.buildingName.residentialZone;
+  if (isComZone(id)) return copy.queryServer.buildingName.commercialZone;
+  if (isIndZone(id)) return copy.queryServer.buildingName.industrialZone;
+  return copy.queryServer.buildingName.tile(id);
 }
 
 const GROUND_NAMES: Record<Biome, string> = {
-  [Biome.Temperate]: 'Dirt',
-  [Biome.Desert]: 'Sand',
-  [Biome.Steppe]: 'Dry grass',
-  [Biome.Tundra]: 'Tundra',
-  [Biome.Boreal]: 'Snowy ground',
-  [Biome.Snow]: 'Ice sheet',
-  [Biome.Oceanic]: 'Meadow',
-  [Biome.Tropical]: 'Red earth',
-  [Biome.Mediterranean]: 'Dry grassland',
-  [Biome.Regolith0]: 'Mare basalt',
-  [Biome.Regolith1]: 'Regolith',
-  [Biome.Regolith2]: 'Regolith',
-  [Biome.Regolith3]: 'Regolith',
-  [Biome.Regolith4]: 'Highland regolith',
-  [Biome.Regolith5]: 'Highland regolith',
-  [Biome.Rust0]: 'Basaltic sand',
-  [Biome.Rust1]: 'Dark sand',
-  [Biome.Rust2]: 'Regolith',
-  [Biome.Rust3]: 'Regolith',
-  [Biome.Rust4]: 'Dust',
-  [Biome.Rust5]: 'Dust',
-  [Biome.PolarCap]: 'Polar ice',
+  [Biome.Temperate]: copy.queryServer.groundNames.Temperate,
+  [Biome.Desert]: copy.queryServer.groundNames.Desert,
+  [Biome.Steppe]: copy.queryServer.groundNames.Steppe,
+  [Biome.Tundra]: copy.queryServer.groundNames.Tundra,
+  [Biome.Boreal]: copy.queryServer.groundNames.Boreal,
+  [Biome.Snow]: copy.queryServer.groundNames.Snow,
+  [Biome.Oceanic]: copy.queryServer.groundNames.Oceanic,
+  [Biome.Tropical]: copy.queryServer.groundNames.Tropical,
+  [Biome.Mediterranean]: copy.queryServer.groundNames.Mediterranean,
+  [Biome.Regolith0]: copy.queryServer.groundNames.Regolith0,
+  [Biome.Regolith1]: copy.queryServer.groundNames.Regolith1,
+  [Biome.Regolith2]: copy.queryServer.groundNames.Regolith2,
+  [Biome.Regolith3]: copy.queryServer.groundNames.Regolith3,
+  [Biome.Regolith4]: copy.queryServer.groundNames.Regolith4,
+  [Biome.Regolith5]: copy.queryServer.groundNames.Regolith5,
+  [Biome.Rust0]: copy.queryServer.groundNames.Rust0,
+  [Biome.Rust1]: copy.queryServer.groundNames.Rust1,
+  [Biome.Rust2]: copy.queryServer.groundNames.Rust2,
+  [Biome.Rust3]: copy.queryServer.groundNames.Rust3,
+  [Biome.Rust4]: copy.queryServer.groundNames.Rust4,
+  [Biome.Rust5]: copy.queryServer.groundNames.Rust5,
+  [Biome.PolarCap]: copy.queryServer.groundNames.PolarCap,
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;
-  if (isDirt(v)) return GROUND_NAMES[baseBiome(base)] ?? 'Dirt';
+  if (isDirt(v)) return GROUND_NAMES[baseBiome(base)] ?? copy.queryServer.terrainName.dirt;
   if (isWater(v))
     return baseIsFrozen(base)
       ? id >= FIRSTRIVEDGE && id <= LASTRIVEDGE
-        ? 'Icy shore'
-        : 'Ice'
+        ? copy.queryServer.terrainName.icyShore
+        : copy.queryServer.terrainName.ice
       : id >= FIRSTRIVEDGE && id <= LASTRIVEDGE
-        ? 'Shoreline'
-        : 'Water';
-  if (isTree(v)) return baseBiome(base) === Biome.Boreal ? 'Snowy woods' : 'Woods';
-  if (id === FOUNTAIN) return 'Fountain';
+        ? copy.queryServer.terrainName.shoreline
+        : copy.queryServer.terrainName.water;
+  if (isTree(v)) return baseBiome(base) === Biome.Boreal ? copy.queryServer.terrainName.snowyWoods : copy.queryServer.terrainName.woods;
+  if (id === FOUNTAIN) return copy.queryServer.terrainName.fountain;
   if (id >= PARKBASE && id <= LASTPARK) return PARK_NAMES[PARK_ART[id - PARKBASE]];
-  if (isParkTile(id)) return 'Park';
-  if (isBurntKind(id)) return 'Burnt woods';
-  if (isRubble(v)) return 'Rubble';
-  if (id >= FLOOD && id <= LASTFLOOD) return 'Flood';
-  if (id === RADTILE) return 'Radioactive waste';
-  if (id >= FIRE && id <= LASTFIRE) return 'Fire';
-  if (id === HBRIDGE || id === VBRIDGE) return 'Bridge';
-  if (id === BRWH || id === BRWV || (id >= HBRDG0 && id <= HBRDG3) || (id >= VBRDG0 && id <= VBRDG3)) return 'Drawbridge (open for a ship)';
-  const bike = isBikeRoad(v) ? ' with bike lanes' : '';
+  if (isParkTile(id)) return copy.queryServer.terrainName.park;
+  if (isBurntKind(id)) return copy.queryServer.terrainName.burntWoods;
+  if (isRubble(v)) return copy.queryServer.terrainName.rubble;
+  if (id >= FLOOD && id <= LASTFLOOD) return copy.queryServer.terrainName.flood;
+  if (id === RADTILE) return copy.queryServer.terrainName.radioactiveWaste;
+  if (id >= FIRE && id <= LASTFIRE) return copy.queryServer.terrainName.fire;
+  if (id === HBRIDGE || id === VBRIDGE) return copy.queryServer.terrainName.bridge;
+  if (id === BRWH || id === BRWV || (id >= HBRDG0 && id <= HBRDG3) || (id >= VBRDG0 && id <= VBRDG3)) return copy.queryServer.terrainName.drawbridgeOpenForShip;
+  const bike = isBikeRoad(v) ? copy.queryServer.terrainName.withBikeLanes : '';
   const road = plainRoadId(id); // roads with bike lanes are named like the road they are
-  if (road === HROADPOWER || road === VROADPOWER) return `Road${bike} with power line`;
-  if (id === HRAILROAD || id === VRAILROAD) return 'Rail crossing';
-  if (id === RAILHPOWERV || id === RAILVPOWERH) return 'Rail with power line';
-  if (road >= LTRFBASE && road <= LASTROAD) return road >= HTRFBASE ? `Road${bike} (heavy traffic)` : `Road${bike} (light traffic)`;
-  if (isRoad(v)) return `Road${bike}`;
-  if (isUnderwaterWireId(id)) return 'Underwater power line';
-  if (isWire(v)) return 'Power line';
-  if (id === HRAIL || id === VRAIL) return 'Underwater rail';
-  if (isRail(v)) return 'Rail';
-  if (isHouse(v)) return 'House';
+  if (road === HROADPOWER || road === VROADPOWER) return copy.queryServer.terrainName.roadWithPowerLine(bike);
+  if (id === HRAILROAD || id === VRAILROAD) return copy.queryServer.terrainName.railCrossing;
+  if (id === RAILHPOWERV || id === RAILVPOWERH) return copy.queryServer.terrainName.railWithPowerLine;
+  if (road >= LTRFBASE && road <= LASTROAD)
+    return road >= HTRFBASE ? copy.queryServer.terrainName.roadHeavyTraffic(bike) : copy.queryServer.terrainName.roadLightTraffic(bike);
+  if (isRoad(v)) return copy.queryServer.terrainName.road(bike);
+  if (isUnderwaterWireId(id)) return copy.queryServer.terrainName.underwaterPowerLine;
+  if (isWire(v)) return copy.queryServer.terrainName.powerLine;
+  if (id === HRAIL || id === VRAIL) return copy.queryServer.terrainName.underwaterRail;
+  if (isRail(v)) return copy.queryServer.terrainName.rail;
+  if (isHouse(v)) return copy.queryServer.terrainName.house;
   return buildingName(id);
 }

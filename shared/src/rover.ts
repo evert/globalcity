@@ -9,6 +9,7 @@
 // finds the spot it found ice at the same way. The driving is cut into trips of ROVER_TRIP_MS, out of the garage and
 // back, each from its own seed: a page works out one trip's way, however long the rover has driven. Pure: no clock;
 // the randomness is the seed's.
+import { copy } from './copy/index.ts';
 import { CHUNK } from './constants.ts';
 import { LIFE_STEP_MS } from './lunarlife.ts';
 
@@ -49,7 +50,7 @@ export const DEPOSIT_SPACING = 4;
 /** The finds the mayor's rover lists (the last few, newest first). */
 export const SURVEY_LOG_MAX = 5;
 export type DepositKind = 'ice' | 'he3';
-export const DEPOSIT_NAMES: Record<DepositKind, string> = { ice: 'ice-rich patch', he3: 'helium 3-rich patch' };
+export const DEPOSIT_NAMES: Record<DepositKind, string> = { ice: copy.rover.depositNames.ice, he3: copy.rover.depositNames.he3 };
 /** Which mine digs a rich patch of each kind. */
 export const DEPOSIT_MINE = { ice: 'icemine', he3: 'he3mine' } as const;
 /** A rich patch: the tile its marker stands on; a mine on it or beside it digs RICH_BONUS more (lunarlife.ts). */
@@ -70,10 +71,10 @@ export interface SampleKind {
   rare?: boolean;
 }
 export const SAMPLES: readonly SampleKind[] = [
-  { name: 'anorthosite', science: 250, weight: 45 },
-  { name: 'a basalt sample', science: 400, weight: 35 },
-  { name: 'orange glass beads', science: 900, weight: 15, rare: true },
-  { name: 'a meteorite fragment', science: 2000, weight: 5, rare: true },
+  { name: copy.rover.samples.anorthosite.name, science: 250, weight: 45 },
+  { name: copy.rover.samples.basaltSample.name, science: 400, weight: 35 },
+  { name: copy.rover.samples.orangeGlassBeads.name, science: 900, weight: 15, rare: true },
+  { name: copy.rover.samples.meteoriteFragment.name, science: 2000, weight: 5, rare: true },
 ];
 /** The sample at `u` (0 to 1) along the weights. */
 export function sampleAt(u: number): SampleKind {
@@ -104,7 +105,7 @@ export const touches = (m: { x: number; y: number; w: number; h: number }, d: { 
   d.x >= m.x - 1 && d.x <= m.x + m.w && d.y >= m.y - 1 && d.y <= m.y + m.h;
 
 /** Why the ice mine can't be packed or placed until the base has found ice (the Launch panel shows it with a 🔒). */
-export const ICE_LOCK = 'Find ice first: send out a rover';
+export const ICE_LOCK = copy.rover.iceLock;
 
 /** A base's rover as every page sees it (MoonBaseInfo.rover): enough to draw it where it is. */
 export interface RoverInfo {

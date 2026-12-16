@@ -3,6 +3,8 @@
 // look (looks.ts), whether water is frozen (ships, ports), and what grows back on rubble.
 
 /** Ground palettes. Water tiles carry the biome of the land next to them, so shorelines draw that ground. */
+import { copy } from './copy/index.ts';
+
 export enum Biome {
   /** Micropolis brown dirt and green trees: the humid subtropical and dry-winter climates and the warm continental ones
    *  (Koppen Cfa, Cw*, warm D) */
@@ -72,28 +74,28 @@ export const BIOME_NAMES: readonly string[] = [
 ];
 /** What players see a biome called (the World dialog). */
 export const BIOME_LABELS: Record<Biome, string> = {
-  [Biome.Temperate]: 'Temperate',
-  [Biome.Desert]: 'Desert',
-  [Biome.Steppe]: 'Steppe',
-  [Biome.Tundra]: 'Tundra',
-  [Biome.Boreal]: 'Boreal',
-  [Biome.Snow]: 'Ice sheet',
-  [Biome.Oceanic]: 'Oceanic',
-  [Biome.Tropical]: 'Tropical',
-  [Biome.Mediterranean]: 'Mediterranean',
-  [Biome.Regolith0]: 'Mare',
-  [Biome.Regolith1]: 'Dark regolith',
-  [Biome.Regolith2]: 'Regolith',
-  [Biome.Regolith3]: 'Light regolith',
-  [Biome.Regolith4]: 'Highlands',
-  [Biome.Regolith5]: 'Bright highlands',
-  [Biome.Rust0]: 'Dark basalt',
-  [Biome.Rust1]: 'Dark sand',
-  [Biome.Rust2]: 'Rusty regolith',
-  [Biome.Rust3]: 'Red plains',
-  [Biome.Rust4]: 'Dusty plains',
-  [Biome.Rust5]: 'Bright dust',
-  [Biome.PolarCap]: 'Polar cap',
+  [Biome.Temperate]: copy.terrain.biomeLabels.Temperate,
+  [Biome.Desert]: copy.terrain.biomeLabels.Desert,
+  [Biome.Steppe]: copy.terrain.biomeLabels.Steppe,
+  [Biome.Tundra]: copy.terrain.biomeLabels.Tundra,
+  [Biome.Boreal]: copy.terrain.biomeLabels.Boreal,
+  [Biome.Snow]: copy.terrain.biomeLabels.Snow,
+  [Biome.Oceanic]: copy.terrain.biomeLabels.Oceanic,
+  [Biome.Tropical]: copy.terrain.biomeLabels.Tropical,
+  [Biome.Mediterranean]: copy.terrain.biomeLabels.Mediterranean,
+  [Biome.Regolith0]: copy.terrain.biomeLabels.Regolith0,
+  [Biome.Regolith1]: copy.terrain.biomeLabels.Regolith1,
+  [Biome.Regolith2]: copy.terrain.biomeLabels.Regolith2,
+  [Biome.Regolith3]: copy.terrain.biomeLabels.Regolith3,
+  [Biome.Regolith4]: copy.terrain.biomeLabels.Regolith4,
+  [Biome.Regolith5]: copy.terrain.biomeLabels.Regolith5,
+  [Biome.Rust0]: copy.terrain.biomeLabels.Rust0,
+  [Biome.Rust1]: copy.terrain.biomeLabels.Rust1,
+  [Biome.Rust2]: copy.terrain.biomeLabels.Rust2,
+  [Biome.Rust3]: copy.terrain.biomeLabels.Rust3,
+  [Biome.Rust4]: copy.terrain.biomeLabels.Rust4,
+  [Biome.Rust5]: copy.terrain.biomeLabels.Rust5,
+  [Biome.PolarCap]: copy.terrain.biomeLabels.PolarCap,
 };
 
 /** The base.bin layout version: base.json "version", written by the generators and read by the server (a world

@@ -1,6 +1,7 @@
 // The alert tray (the pill beside the 🔔 in the top bar): what needs the mayor now (fires, buildings without power, the lifeline,
 // a Moon base running short...), one short mark each on the pill, the whole list under it, each with what to do about
 // it. Nothing to see while all is well: the pill hides. (What has happened is the inbox's, inbox.ts.)
+import { copy } from '@globalcity/shared';
 import type { Panels } from './panels.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -37,10 +38,15 @@ export class AlertTray {
   constructor(private readonly panels: Panels) {
     this.button = el('button', { class: 'btn alert-pill hidden', id: 'alertBtn', type: 'button', 'aria-controls': 'alerts', 'aria-expanded': 'false' });
     this.button.onclick = () => (this.isOpen() ? this.panels.close(this.panel) : this.open());
-    const close = el('button', { class: 'btn ghost round close', type: 'button', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', type: 'button', title: copy.alerts.alertTray.close }, '×');
     close.onclick = () => this.panels.close(this.panel);
     this.list = el('ul', { class: 'alert-list' });
-    this.panel = el('div', { id: 'alerts', class: 'panel hidden' }, el('div', { class: 'inbox-head' }, el('h2', { text: 'Needs you' }), close), this.list);
+    this.panel = el(
+      'div',
+      { id: 'alerts', class: 'panel hidden' },
+      el('div', { class: 'inbox-head' }, el('h2', { text: copy.alerts.alertTray.needsYou }), close),
+      this.list,
+    );
     this.panels.register(this.panel, { onClose: () => this.button.setAttribute('aria-expanded', 'false') });
     document.addEventListener('pointerdown', (e) => {
       if (this.isOpen() && !this.panel.contains(e.target as Node) && !this.button.contains(e.target as Node)) this.panels.close(this.panel);
@@ -73,7 +79,7 @@ export class AlertTray {
     );
     const words = alerts.map((a) => a.text).join('. ');
     this.button.title = words;
-    this.button.setAttribute('aria-label', `Needs you: ${words}`);
+    this.button.setAttribute('aria-label', copy.alerts.set.needsYou(words));
     if (!alerts.length) this.panels.close(this.panel);
     else if (this.isOpen()) this.render();
   }

@@ -7,6 +7,7 @@
 // Worked out in fixed steps of STEP_MS on a grid from the epoch, so a base advanced in pieces (a timer, a visit)
 // comes out the same as one advanced in one go, and costs the same however long the server runs. Pure: no clock, no
 // randomness; the server keeps the stocks and the time they're at.
+import { copy } from './copy/index.ts';
 import {
   CANISTER_HOLDS,
   CANISTER_KG,
@@ -73,7 +74,12 @@ const HAB_WATER_KG = 500,
 export const WATER_RESERVE_DAYS = 2;
 
 export type Resource = 'oxygen' | 'water' | 'food' | 'power';
-export const RESOURCE_NAMES: Record<Resource, string> = { oxygen: 'Oxygen', water: 'Water', food: 'Food', power: 'Power' };
+export const RESOURCE_NAMES: Record<Resource, string> = {
+  oxygen: copy.lunarlife.resourceNames.oxygen,
+  water: copy.lunarlife.resourceNames.water,
+  food: copy.lunarlife.resourceNames.food,
+  power: copy.lunarlife.resourceNames.power,
+};
 
 export interface LifeStocks {
   water: number;
@@ -148,11 +154,9 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
  *  module's dialog says it first. */
 export function cantHire(jobs: number, crew: number, room: number): string | null {
   if (jobs <= Math.min(crew, room)) return null;
-  if (crew <= 0) return 'There’s no crew at the base';
-  if (jobs > crew) return 'Everyone has a job: take someone off another module first';
-  return room <= 0
-    ? 'No one can work: the crew lives in the lander until a habitat with power houses them'
-    : `The habitats with power house ${room}, and all of them have a job: take someone off another module first. Crew in the lander can’t work`;
+  if (crew <= 0) return copy.lunarlife.cantHire.theresNoCrewAtBase;
+  if (jobs > crew) return copy.lunarlife.cantHire.everyoneHasJob;
+  return room <= 0 ? copy.lunarlife.cantHire.noOneCanWork : copy.lunarlife.cantHire.habitatsWithPowerHouse(room);
 }
 
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */

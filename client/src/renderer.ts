@@ -52,6 +52,7 @@ import {
   roundaboutClass,
   ROUNDABOUT_REACH,
   windShare,
+  copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
 import { MODULES } from '@globalcity/shared';
@@ -1491,7 +1492,7 @@ export class Renderer extends Emitter<RendererEvents> {
           g.font = `${Math.round(11 * this.dpr)}px ui-monospace, monospace`;
           g.textBaseline = 'middle';
           g.textAlign = 'center';
-          g.fillText('loading…', (x0 + x1) / 2, (y0 + y1) / 2);
+          g.fillText(copy.renderer.tiles.loading, (x0 + x1) / 2, (y0 + y1) / 2);
         }
       }
     });

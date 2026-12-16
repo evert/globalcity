@@ -1,5 +1,6 @@
 // A 🔔: signs this device up for push notifications of one thing (push.ts), says whether it is signed up, and signs it
 // off again. In Research (breakthroughs) and in Missions' Active tab (my missions).
+import { copy } from '@globalcity/shared';
 import { fetchVapidKey, pushState, enablePush, disablePush, type PushPlayer, type PushState, type PushTopic } from './push.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -44,11 +45,11 @@ export class PushBell {
     const box = this.root;
     box.classList.toggle('hidden', state === 'unsupported');
     const note = (text: string): HTMLElement => el('span', { class: 'muted', text });
-    if (state === 'ios-install') box.replaceChildren(note('🔔 Add GlobalCity to your home screen to get notifications'));
-    else if (state === 'denied') box.replaceChildren(note('🔕 Notifications are blocked in your browser'));
+    if (state === 'ios-install') box.replaceChildren(note(copy.pushSettings.pushBell.addGlobalcityYourHomeScreen));
+    else if (state === 'denied') box.replaceChildren(note(copy.pushSettings.pushBell.notificationsBlockedInYourBrowser));
     else if (state !== 'unsupported') {
       const on = state === 'on';
-      const btn = el('button', { class: 'btn small', type: 'button', text: on ? 'Turn off' : 'Turn on' });
+      const btn = el('button', { class: 'btn small', type: 'button', text: on ? copy.pushSettings.pushBell.turnOff : copy.pushSettings.pushBell.turnOn });
       btn.onclick = () => this.change(btn, () => (on ? disablePush(this.topic) : enablePush(this.vapidKey!, this.topic, this.player())));
       box.replaceChildren(el('span', { text: `🔔 ${this.name}` }), btn);
     }
@@ -59,7 +60,7 @@ export class PushBell {
     try {
       await this.refresh(await to());
     } catch (e) {
-      this.toast((e as Error).message || 'Notifications could not be changed.', 'error');
+      this.toast((e as Error).message || copy.pushSettings.change.notificationsCouldNotBeChanged, 'error');
       await this.refresh();
     }
   }

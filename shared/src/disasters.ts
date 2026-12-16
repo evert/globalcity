@@ -4,6 +4,8 @@
 // always a city whose mayor is online, and everyone playing is told. A disaster only touches the plots of the
 // city it strikes.
 
+import { copy } from './copy/index.ts';
+
 export enum Disaster {
   Earthquake = 0,
   Flood = 1,
@@ -27,13 +29,13 @@ export interface DisasterInfo {
   verb: string;
 }
 export const DISASTERS: Record<Disaster, DisasterInfo> = {
-  [Disaster.Earthquake]: { name: 'Earthquake', emoji: '🌋', verb: 'An earthquake shook' },
-  [Disaster.Flood]: { name: 'Flood', emoji: '🌊', verb: 'Floodwater is rising in' },
-  [Disaster.Tornado]: { name: 'Tornado', emoji: '🌪', verb: 'A tornado touched down in' },
-  [Disaster.Storm]: { name: 'Tropical storm', emoji: '🌀', verb: 'A tropical storm hit' },
-  [Disaster.Wildfire]: { name: 'Wildfire', emoji: '🔥', verb: 'A wildfire is spreading into' },
-  [Disaster.Blizzard]: { name: 'Blizzard', emoji: '❄️', verb: 'A blizzard buried' },
-  [Disaster.Meltdown]: { name: 'Nuclear meltdown', emoji: '☢️', verb: 'A nuclear plant melted down in' },
+  [Disaster.Earthquake]: { name: copy.disasters.disasters.Earthquake.name, emoji: '🌋', verb: copy.disasters.disasters.Earthquake.verb },
+  [Disaster.Flood]: { name: copy.disasters.disasters.Flood.name, emoji: '🌊', verb: copy.disasters.disasters.Flood.verb },
+  [Disaster.Tornado]: { name: copy.disasters.disasters.Tornado.name, emoji: '🌪', verb: copy.disasters.disasters.Tornado.verb },
+  [Disaster.Storm]: { name: copy.disasters.disasters.Storm.name, emoji: '🌀', verb: copy.disasters.disasters.Storm.verb },
+  [Disaster.Wildfire]: { name: copy.disasters.disasters.Wildfire.name, emoji: '🔥', verb: copy.disasters.disasters.Wildfire.verb },
+  [Disaster.Blizzard]: { name: copy.disasters.disasters.Blizzard.name, emoji: '❄️', verb: copy.disasters.disasters.Blizzard.verb },
+  [Disaster.Meltdown]: { name: copy.disasters.disasters.Meltdown.name, emoji: '☢️', verb: copy.disasters.disasters.Meltdown.verb },
 };
 
 // ---- nuclear meltdown ----

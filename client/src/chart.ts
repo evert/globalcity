@@ -1,4 +1,4 @@
-import { POWER_KINDS, crimeWord, type Co2Month, type PowerMonth, type PowerSourceKind, type RatesMonth } from '@globalcity/shared';
+import { POWER_KINDS, crimeWord, type Co2Month, type PowerMonth, type PowerSourceKind, type RatesMonth, copy } from '@globalcity/shared';
 // The graphs in the World panel's stats tab (world population, warming): one series over game years, inline SVG
 // (a 2px line over a faint area, recessive grid, a crosshair and tooltip on hover or touch).
 const W = 560,
@@ -39,16 +39,16 @@ export interface LineChartText {
 export const populationChart = (points: readonly [number, number][], fmtCompact: (n: number) => string): HTMLElement =>
   lineChart(points, {
     axis: axisLabel,
-    tip: (t, v) => `${Math.round(t)} · ${v.toLocaleString('en-US')} people`,
-    label: (a, b) => `World population from ${Math.round(a[0])} to ${Math.round(b[0])}: ${fmtCompact(a[1])} to ${fmtCompact(b[1])} people`,
+    tip: (t, v) => copy.charts.populationChart.tip.people(Math.round(t), v),
+    label: (a, b) => copy.charts.populationChart.label.worldPopulationFrom(Math.round(a[0]), Math.round(b[0]), fmtCompact(a[1]), fmtCompact(b[1])),
   });
 
 /** One city's population over the years (the hidden City history dialog). */
 export const cityPopulationChart = (points: readonly [number, number][], city: string, fmtCompact: (n: number) => string): HTMLElement =>
   lineChart(points, {
     axis: axisLabel,
-    tip: (t, v) => `${Math.floor(t)} · ${v.toLocaleString('en-US')} people`,
-    label: (a, b) => `${city}'s population from ${Math.floor(a[0])} to ${Math.floor(b[0])}: ${fmtCompact(a[1])} to ${fmtCompact(b[1])} people`,
+    tip: (t, v) => copy.charts.cityPopulationChart.tip.people(Math.floor(t), v),
+    label: (a, b) => copy.charts.cityPopulationChart.label.sPopulationFrom(city, Math.floor(a[0]), Math.floor(b[0]), fmtCompact(a[1]), fmtCompact(b[1])),
   });
 
 /** One city's funds over the years, with that year's or month's net in the tooltip (`income`: by game year). */
@@ -61,10 +61,10 @@ export const cityFundsChart = (
     axis: (v) => `$${axisLabel(v)}`,
     tip: (t, v) => {
       const inc = income.get(t);
-      const sign = !inc ? '' : `${inc.amount < 0 ? ' · −' : ' · +'}$${Math.abs(inc.amount).toLocaleString('en-US')} that ${inc.per}`;
+      const sign = !inc ? '' : copy.charts.cityFundsChart.tip.that(inc.amount, Math.abs(inc.amount), inc.per);
       return `${Math.floor(t)} · $${v.toLocaleString('en-US')}${sign}`;
     },
-    label: (a, b) => `${city}'s funds from ${Math.floor(a[0])} to ${Math.floor(b[0])}: $${a[1].toLocaleString('en-US')} to $${b[1].toLocaleString('en-US')}`,
+    label: (a, b) => copy.charts.cityFundsChart.label.sFundsFrom(city, Math.floor(a[0]), Math.floor(b[0]), a[1], b[1]),
   });
 
 /** Plant colours (a categorical set, checked for colour-blind separation on the dark panel), in stacking order. */
@@ -78,27 +78,31 @@ export const POWER_COLOURS: Record<PowerSourceKind, string> = {
   fusion: '#3f9e6b',
 };
 const POWER_NAMES: Record<PowerSourceKind, string> = {
-  coal: 'Coal',
-  nuclear: 'Nuclear',
-  wind: 'Wind',
-  offshore: 'Offshore',
-  solar: 'Solar',
-  tidal: 'Tidal',
-  fusion: 'Fusion',
+  coal: copy.charts.powerNames.coal,
+  nuclear: copy.charts.powerNames.nuclear,
+  wind: copy.charts.powerNames.wind,
+  offshore: copy.charts.powerNames.offshore,
+  solar: copy.charts.powerNames.solar,
+  tidal: copy.charts.powerNames.tidal,
+  fusion: copy.charts.powerNames.fusion,
 };
 
 /** A city's power over the years: what each kind of plant made, stacked, and what its zones used as a line on top. */
 export const powerChart = (months: readonly PowerMonth[], fmt: (mw: number) => string): HTMLElement =>
   stackedChart(
     months.map((m) => ({ t: m.t, v: m.made, line: m.used })),
-    { kinds: POWER_KINDS, colours: POWER_COLOURS, names: POWER_NAMES, fmt, lineName: 'In use' },
-    (p, total) => `${fmt(p.line ?? 0)} of ${fmt(total)} in use`,
-    (a, b, total) => `Power from ${Math.floor(a.t)} to ${Math.floor(b.t)}: ${fmt(b.line ?? 0)} of ${fmt(total)} in use now`,
+    { kinds: POWER_KINDS, colours: POWER_COLOURS, names: POWER_NAMES, fmt, lineName: copy.charts.powerChart.lineName.inUse },
+    (p, total) => copy.charts.powerChart.inUse(fmt(p.line ?? 0), fmt(total)),
+    (a, b, total) => copy.charts.powerChart.powerFrom(Math.floor(a.t), Math.floor(b.t), fmt(b.line ?? 0), fmt(total)),
   );
 
 /** Emission sources (a categorical set, checked for colour-blind separation on the dark panel; coal as in POWER_COLOURS). */
 export const CO2_COLOURS: Record<Co2Source, string> = { coal: '#a8613a', industry: '#8e72d8', traffic: '#3f9a7a' };
-export const CO2_NAMES: Record<Co2Source, string> = { coal: 'Coal power', industry: 'Industry', traffic: 'Cars' };
+export const CO2_NAMES: Record<Co2Source, string> = {
+  coal: copy.charts.co2Names.coal,
+  industry: copy.charts.co2Names.industry,
+  traffic: copy.charts.co2Names.traffic,
+};
 const CO2_SOURCES: readonly Co2Source[] = ['coal', 'industry', 'traffic'];
 export type Co2Source = 'coal' | 'industry' | 'traffic';
 
@@ -107,10 +111,10 @@ export const co2Chart = (months: readonly Co2Month[], what: string): HTMLElement
   stackedChart(
     months.map((m) => ({ t: m.t, v: { coal: m.coal, industry: m.industry, traffic: m.traffic } })),
     { kinds: CO2_SOURCES, colours: CO2_COLOURS, names: CO2_NAMES, fmt: fmtMt },
-    (_p, total) => `${fmtMt(total)} a year`,
-    (a, b, total) => `${what} from ${Math.floor(a.t)} to ${Math.floor(b.t)}: ${fmtMt(total)} a year now`,
+    (_p, total) => copy.charts.co2Chart.year(fmtMt(total)),
+    (a, b, total) => copy.charts.co2Chart.from(what, Math.floor(a.t), Math.floor(b.t), fmtMt(total)),
   );
-export const fmtMt = (mt: number): string => `${mt >= 10 ? Math.round(mt).toLocaleString('en-US') : mt >= 0.1 ? mt.toFixed(1) : mt.toFixed(2)} Mt`;
+export const fmtMt = (mt: number): string => copy.charts.fmtMt.mt(mt, Math.round(mt), mt >= 0.1 ? mt.toFixed(1) : mt.toFixed(2));
 
 interface StackPoint<K extends string> {
   t: number;
@@ -131,7 +135,7 @@ function stackedChart<K extends string>(
   const wrap = document.createElement('div');
   wrap.className = 'ws-chart';
   if (months.length < 2) {
-    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'The graph fills in as the months go by.' }));
+    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: copy.charts.stackedChart.graphFillsInAsMonths }));
     return wrap;
   }
   const kinds = o.kinds.filter((k) => months.some((m) => (m.v[k] ?? 0) > 0));
@@ -233,7 +237,7 @@ export const warmingChart = (points: readonly [number, number][]): HTMLElement =
   lineChart(points, {
     axis: (v) => (Math.abs(v) < 1e-9 ? '0' : `${v > 0 ? '+' : ''}${+v.toFixed(2)}°`),
     tip: (t, v) => `${Math.round(t)} · ${v >= 0 ? '+' : ''}${v.toFixed(2)} °C`,
-    label: (a, b) => `Warming since 1900, from ${Math.round(a[0])} to ${Math.round(b[0])}: ${b[1].toFixed(2)} °C`,
+    label: (a, b) => copy.charts.warmingChart.label.warmingSince1900(Math.round(a[0]), Math.round(b[0]), b[1].toFixed(2)),
   });
 
 /** One series over game years (`points` oldest first), or a note while there is too little. */
@@ -241,7 +245,7 @@ export function lineChart(points: readonly [number, number][], text: LineChartTe
   const wrap = document.createElement('div');
   wrap.className = 'ws-chart';
   if (points.length < 2) {
-    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'The graph fills in as the years go by.' }));
+    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: copy.charts.lineChart.graphFillsInAsYears }));
     return wrap;
   }
   const t0 = points[0][0],
@@ -319,10 +323,10 @@ export function lineChart(points: readonly [number, number][], text: LineChartTe
  *  well, as crime and park are close for deutan eyes). */
 type Rate = 'crime' | 'traffic' | 'school' | 'park';
 const RATES: readonly { k: Rate; name: string; colour: string; dash?: string }[] = [
-  { k: 'crime', name: 'Crime', colour: '#d9534f' },
-  { k: 'traffic', name: 'Roads with traffic', colour: '#b89a16' },
-  { k: 'school', name: 'Homes with a school', colour: '#5068e0', dash: '6 3' },
-  { k: 'park', name: 'Homes with a park', colour: '#3f9a7a', dash: '2 3' },
+  { k: 'crime', name: copy.charts.rates.crime.name, colour: '#d9534f' },
+  { k: 'traffic', name: copy.charts.rates.traffic.name, colour: '#b89a16' },
+  { k: 'school', name: copy.charts.rates.school.name, colour: '#5068e0', dash: '6 3' },
+  { k: 'park', name: copy.charts.rates.park.name, colour: '#3f9a7a', dash: '2 3' },
 ];
 
 /** A city's crime, traffic, schools and parks over time: shares on one 0-100% axis, a line each, with a legend and a
@@ -331,7 +335,7 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
   const wrap = document.createElement('div');
   wrap.className = 'ws-chart';
   if (months.length < 2) {
-    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'The graph fills in as the months go by.' }));
+    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: copy.charts.ratesChart.graphFillsInAsMonths }));
     return wrap;
   }
   const rates = RATES.filter((r) => months.some((m) => m[r.k] !== undefined));
@@ -346,8 +350,12 @@ export function ratesChart(months: readonly RatesMonth[], city: string): HTMLEle
   const last = months[months.length - 1];
   root.setAttribute(
     'aria-label',
-    `${city} from ${Math.floor(t0)} to ${Math.floor(t1)}, now: ` +
-      rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? 'not yet' : value(r.k, last[r.k]!)}`).join(', '),
+    copy.charts.ratesChart.from(
+      city,
+      Math.floor(t0),
+      Math.floor(t1),
+      rates.map((r) => `${r.name.toLowerCase()} ${last[r.k] === undefined ? copy.charts.ratesChart.notYet : value(r.k, last[r.k]!)}`).join(', '),
+    ),
   );
   for (let v = 0; v <= 1 + 1e-9; v += 0.5) {
     root.append(svg('line', { x1: PAD.l, x2: W - PAD.r, y1: y(v), y2: y(v), class: v === 0 ? 'ws-axis' : 'ws-grid-line' }));

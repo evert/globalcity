@@ -81,6 +81,7 @@ import {
   type DiscoveryDef,
   isMissionKind,
   BODY,
+  copy,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -244,16 +245,16 @@ export interface NetOptions {
 function breakthroughText(tech: TechDef): string {
   return `${breakthroughTitle(tech)}! ${breakthroughNews(tech)}`;
 }
-const breakthroughTitle = (tech: TechDef): string => `🔬 New research: ${tech.name}`;
+const breakthroughTitle = (tech: TechDef): string => copy.replies.breakthroughTitle.newResearch(tech.name);
 /** What a breakthrough opens, in a sentence: "Every city can now build a wind turbine." */
 function breakthroughNews(tech: TechDef): string {
   if (tech.news) return tech.news;
-  if (!tech.tools.length) return `${techUnlocks(tech)}: now open to every city.`;
+  if (!tech.tools.length) return copy.replies.breakthroughNews.nowOpenEveryCity(techUnlocks(tech));
   const tool = tech.tools[0];
   const thing = withArticle(TOOLS[tool].name.toLowerCase());
   return isMilestoneTool(tool)
-    ? `Cities of ${MILESTONE_BUILDINGS[tool].pop.toLocaleString('en-US')} people or more can now build ${thing}.`
-    : `Every city can now build ${thing}.`;
+    ? copy.replies.breakthroughNews.citiesPeopleOrMoreCan(MILESTONE_BUILDINGS[tool].pop, thing)
+    : copy.replies.breakthroughNews.everyCityCanNowBuild(thing);
 }
 /** "a wind turbine", "an offshore wind farm" */
 const withArticle = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
@@ -412,7 +413,7 @@ export class Net {
     if (typeof p === 'string') return { ok: false, error: p };
     earn(p, 'gifts', amount);
     this.players.dirty = true;
-    const msg = `🎁 Your city received $${amount.toLocaleString('en-US')} from the GlobalCity team`;
+    const msg = copy.replies.adminGrant.yourCityReceivedFromGlobalcity(amount);
     this.keep(p, { msg, kind: 'success' });
     for (const c of this.socketsOf(p.id)) {
       this.toast(c, msg, 'success');
@@ -449,7 +450,7 @@ export class Net {
     const released = this.players.abandon(p);
     this.sim.clearReleased(released);
     for (const u of released) this.toWatchers('earth', { t: 'unclaim', cx: u.cx, cy: u.cy });
-    const msg = `The GlobalCity team cleared ${city || 'your city'}. Claim a plot anywhere to start again.`;
+    const msg = copy.replies.adminResetCity.globalcityTeamClearedYourCity(city);
     this.keep(p, { msg, kind: 'info' });
     for (const c of this.socketsOf(p.id)) {
       this.startOver(c, p);
@@ -498,7 +499,7 @@ export class Net {
         return;
       }
     }
-    const city = target.cityName || `${target.name}'s city`;
+    const city = target.cityName || copy.replies.testDisaster.sCity(target.name);
     log(`test disaster by ${p.name}: ${name} in ${city}: ${ok ? 'started' : 'nothing to hit'}`);
     if (!ok) {
       this.toast(client, kind === Disaster.Meltdown ? `${name}: ${city} has no nuclear plant` : `${name}: nothing it can hit in ${city}`, 'error');
@@ -1065,7 +1066,7 @@ export class Net {
       case 'rename': {
         const name = sanitizeName(msg.name);
         if (!name) {
-          this.toast(client, 'Invalid name', 'error');
+          this.toast(client, copy.replies.message.invalidName, 'error');
           break;
         }
         if (!this.players.rename(p, name)) {
@@ -1073,7 +1074,7 @@ export class Net {
           break;
         }
         this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
-        this.toast(client, `You are now ${name}`, 'success');
+        this.toast(client, copy.replies.message.youNow(name), 'success');
         break;
       }
       case 'lifeline': {
@@ -1083,12 +1084,12 @@ export class Net {
           this.toast(
             client,
             owed > 0 && (p.peakPop ?? 0) >= LIFELINE_EARLY_PEAK_POP
-              ? 'Repay your current lifeline first'
+              ? copy.replies.message.repayYourCurrentLifelineFirst
               : owed > 0 && owed + LIFELINE_AMOUNT > LIFELINE_MAX_DEBT
-                ? `You already owe $${owed.toLocaleString('en-US')}: the limit is $${LIFELINE_MAX_DEBT.toLocaleString('en-US')}`
+                ? copy.replies.message.youAlreadyOwe(owed, LIFELINE_MAX_DEBT)
                 : p.chunks.length === 0
-                  ? 'Claim a plot first'
-                  : `A lifeline is only for cities with less than $${LIFELINE_MAX_FUNDS.toLocaleString('en-US')}`,
+                  ? copy.replies.message.claimPlotFirst
+                  : copy.replies.message.lifelineOnlyForCitiesWith(LIFELINE_MAX_FUNDS),
             'error',
           );
           break;
@@ -1098,49 +1099,44 @@ export class Net {
         refreshLifeline(p);
         this.players.dirty = true;
         log(`${p.name} (${p.cityName}) took a $${LIFELINE_AMOUNT} lifeline`);
-        this.toast(client, `🛟 Lifeline: $${LIFELINE_AMOUNT.toLocaleString('en-US')} added. It is repaid from a quarter of each month's surplus.`, 'success');
+        this.toast(client, copy.replies.message.lifelineAddedItRepaidFrom(LIFELINE_AMOUNT), 'success');
         this.sendStatsIfChanged(client);
         break;
       }
       case 'monument': {
         const min = config.monumentMinPop; // tests lower it
         if (p.chunks.length === 0 || p.stats.population < min) {
-          this.toast(client, `Only a city of more than ${min.toLocaleString('en-US')} people can become a monument`, 'error');
+          this.toast(client, copy.replies.message.onlyCityMoreThanPeople(min), 'error');
           break;
         }
-        const city = p.cityName || `${p.name}'s city`,
+        const city = p.cityName || copy.replies.message.sCity(p.name),
           pop = p.stats.population;
         const m = this.players.makeMonument(p);
         log(`${p.name} retired ${city} (${pop} people, ${m.chunks.length} plots) as a monument; starting over`);
         this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(m) });
         this.startOver(client, p);
-        this.toast(client, `🏛 ${city} is now a monument and will stand forever. Claim a plot anywhere to start a new city.`, 'success');
-        for (const c of this.clients)
-          if (c !== client && c.player) this.toast(c, `🏛 ${p.name} retired ${city} (${pop.toLocaleString('en-US')} people) as a monument`, 'info');
+        this.toast(client, copy.replies.message.nowMonumentAndWillStand(city), 'success');
+        for (const c of this.clients) if (c !== client && c.player) this.toast(c, copy.replies.message.retiredPeopleAsMonument(p.name, city, pop), 'info');
         break;
       }
       case 'abandon': {
         if (p.chunks.length === 0) {
-          this.toast(client, 'You have no city to abandon', 'error');
+          this.toast(client, copy.replies.message.youHaveNoCityAbandon, 'error');
           break;
         }
-        const city = p.cityName || `${p.name}'s city`;
+        const city = p.cityName || copy.replies.message.sCity(p.name);
         const released = this.players.abandon(p);
         this.sim.clearReleased(released);
         log(`${p.name} abandoned ${city} (${released.length} plots released); starting over`);
         for (const u of released) this.toWatchers('earth', { t: 'unclaim', cx: u.cx, cy: u.cy });
         this.startOver(client, p);
-        this.toast(
-          client,
-          `You left ${city}. Anyone can claim its plots and everything built on them. Claim a plot anywhere to start again with $${STARTING_FUNDS.toLocaleString('en-US')}.`,
-          'info',
-        );
+        this.toast(client, copy.replies.message.youLeft(city, STARTING_FUNDS), 'info');
         break;
       }
       case 'renameCity': {
         const name = sanitizeCityName(msg.name);
         if (!name) {
-          this.toast(client, 'Invalid city name', 'error');
+          this.toast(client, copy.replies.message.invalidCityName, 'error');
           break;
         }
         const r = this.players.renameCity(p, name);
@@ -1149,7 +1145,7 @@ export class Net {
           break;
         }
         if (p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
-        this.toast(client, `Your city is now called ${name}`, 'success');
+        this.toast(client, copy.replies.message.yourCityNowCalled(name), 'success');
         log(`${p.name} renamed their city to ${name}`);
         break;
       }
@@ -1226,8 +1222,8 @@ export class Net {
   private discoveryNews(p: PlayerRecord, found: DiscoveryDef): string {
     // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
     const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
-    const what = tools.map((t) => withArticle(TOOLS[t].name.toLowerCase())).join(' and ');
-    const msg = `${found.icon} You ${found.announce}!${what ? ` You can build ${what} now.` : ''}`;
+    const what = tools.map((t) => withArticle(TOOLS[t].name.toLowerCase())).join(copy.replies.discoveryNews.and);
+    const msg = copy.replies.discoveryNews.youYouCanBuildNow(found.icon, found.announce, what);
     this.keep(p, { msg, kind: 'success' });
     this.deliverToast(milestoneNews(p, found.announce));
     return msg;
@@ -1262,8 +1258,8 @@ export class Net {
     if (!p && map === this.earth) {
       if (!this.players.allowNew(client.addr)) {
         // too many new mayors lately: the client tries again (it reconnects by itself, waiting longer each time)
-        this.toast(client, 'The server is busy: too many new mayors at once. Trying again shortly.', 'error');
-        client.ws.close(1013, 'too many new mayors');
+        this.toast(client, copy.replies.hello.serverBusy, 'error');
+        client.ws.close(1013, copy.replies.hello.tooManyNewMayors);
         return;
       }
       p = this.players.create(sanitizeName(msg.name));
@@ -1497,7 +1493,7 @@ export class Net {
       t: 'welcome',
       player: p
         ? { ...this.players.publicOf(p), token: onEarth ? p.token : '' }
-        : { id: 'visitor', name: 'Visitor', color: '#ffffff', cityName: '', token: '' },
+        : { id: 'visitor', name: copy.replies.welcomeMsg.visitor, color: '#ffffff', cityName: '', token: '' },
       stats: p ? p.stats : emptyStats(0),
       world: this.worldInfo(map),
       worlds: [...this.game.maps.keys()],
@@ -1549,10 +1545,10 @@ export class Net {
       return;
     }
     this.toWatchers('earth', { t: 'claim', claim: this.players.claimInfo(cx, cy, p) });
-    const took = r.inherited > 0 ? `, with the ${r.inherited === 1 ? 'building' : `${r.inherited} zones and buildings`} already standing there` : '';
+    const took = r.inherited > 0 ? copy.replies.claim.withBuildingZonesAndBuildings(r.inherited) : '';
     this.toast(
       client,
-      r.cost > 0 ? `Claimed chunk ${cx},${cy} for $${r.cost}${took}` : `Welcome, Mayor! You founded your city at chunk ${cx},${cy}${took}`,
+      r.cost > 0 ? copy.replies.claim.claimedChunk(cx, cy, r.cost, took) : copy.replies.claim.welcomeMayorYouFoundedYour(cx, cy, took),
       'success',
     );
     // a new city: news for everyone else playing, a click away
@@ -1561,7 +1557,7 @@ export class Net {
         playerId: '*',
         except: p.id,
         kind: 'info',
-        msg: `🏙 A new city: ${p.cityName || `${p.name}'s city`}, founded by ${p.name}`,
+        msg: copy.replies.claim.newCity(p.cityName, p.name),
         at: { x: cx * CHUNK + CHUNK / 2, y: cy * CHUNK + CHUNK / 2 },
       });
     this.sendStatsIfChanged(client);
@@ -1623,12 +1619,17 @@ export class Net {
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
     else if (msg.t === 'launch') {
       const kind = msg.kind ?? 'lander';
-      const why = kind === 'lander' ? mb.launch(p, msg.manifest, msg.crew ?? 0) : mb.launches ? mb.launches.launch(p, kind) : 'No launches on this server';
+      const why =
+        kind === 'lander'
+          ? mb.launch(p, msg.manifest, msg.crew ?? 0)
+          : mb.launches
+            ? mb.launches.launch(p, kind)
+            : copy.replies.moonMessage.noLaunchesOnThisServer;
       if (why) {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
-        this.toast(client, kind === 'lander' ? '🚀 Liftoff! Your lander is on its way to the Moon.' : `🚀 Liftoff! ${launchNews[kind]}`, 'success');
+        this.toast(client, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews[kind]), 'success');
         this.sendStatsIfChanged(client);
       }
     } else if (msg.t === 'moonSite') {
@@ -1640,7 +1641,7 @@ export class Net {
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
-      this.toast(client, why ?? `🚀 A lander lifted off for the Earth${msg.crew ? ` with ${msg.crew} crew` : ''}.`, why ? 'error' : 'success');
+      this.toast(client, why ?? copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew), why ? 'error' : 'success');
     }
   }
 
@@ -1656,7 +1657,7 @@ export class Net {
       // Say so (at most every 2 s) instead of silently dropping the build.
       if (now - client.droppedAt > 2000) {
         client.droppedAt = now;
-        this.toast(client, 'Building too fast; some tiles were skipped', 'info');
+        this.toast(client, copy.replies.build.buildingTooFast, 'info');
       }
       if (seq !== undefined) this.refuseBuild(client, seq);
       return;
@@ -1761,7 +1762,7 @@ export class Net {
       .sort((a, b) => a.y - b.y || a.x - b.x);
     for (const b of trees) {
       const c = chunkOf(b.x, b.y);
-      const city = this.players.ownerOf(c.cx, c.cy)?.id ?? `plot ${c.cx},${c.cy}`;
+      const city = this.players.ownerOf(c.cx, c.cy)?.id ?? copy.replies.santaTrees.plot(c.cx, c.cy);
       if (!byCity.has(city)) byCity.set(city, { x: b.x + 1, y: b.y });
     }
     return byCity.size >= SANTA_MIN_TREES ? [...byCity.values()] : [];
@@ -1798,7 +1799,7 @@ export class Net {
     const b = inWorld(x, y, world.W, world.H) ? world.buildings.at(x, y) : undefined;
     if (!b || b.kind !== 'university') return;
     const c = chunkOf(b.x + 1, b.y + 1);
-    if (!this.players.ownsChunk(p, c.cx, c.cy)) return this.toast(client, "That isn't your university", 'error');
+    if (!this.players.ownsChunk(p, c.cx, c.cy)) return this.toast(client, copy.replies.fund.thatIsntYourUniversity, 'error');
     if (!FUNDING_LEVELS.includes(funding)) return;
     b.funding = funding === 1 ? undefined : funding;
     world.buildings.dirty = true;
@@ -2019,9 +2020,9 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
 
 /** The liftoff line for each mission but the landers. */
 const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
-  probe: 'Your probe is on its way to orbit.',
-  weather: 'Your weather satellite is on its way to polar orbit.',
-  comms: 'Your communications satellite is on its way to its orbit.',
-  crewed: 'Your astronauts are on their way to orbit.',
-  mars: 'Your probe is on its way to Mars.',
+  probe: copy.replies.launchNews.probe,
+  weather: copy.replies.launchNews.weather,
+  comms: copy.replies.launchNews.comms,
+  crewed: copy.replies.launchNews.crewed,
+  mars: copy.replies.launchNews.mars,
 };

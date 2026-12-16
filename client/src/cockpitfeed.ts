@@ -18,19 +18,25 @@ import {
   type LegId,
   type FlightInfo,
   type MissionKind,
+  copy,
 } from '@globalcity/shared';
 import type { ScopePicture } from './cockpit.ts';
 
 /** Each leg on the lamps: its burn, what the craft is in once it is done (10 letters at most), and the short names of
  *  the burn's start and of the arrival after it, if worth a countdown (4 letters at most). */
 export const LEG_STAGES: Record<LegId, { burn: string; after: string; event?: string; arrive?: string }> = {
-  climb: { burn: 'ASCENT', after: 'EARTH ORB' },
-  climbPolar: { burn: 'ASCENT', after: 'POLAR ORB' },
-  gto: { burn: 'GTO BURN', after: 'TRANSFER', event: 'GTO' },
-  geo: { burn: 'GEO BURN', after: 'GEO ORBIT', event: 'GEO' },
-  tli: { burn: 'TLI BURN', after: 'COAST', event: 'TLI' },
-  loi: { burn: 'LOI BURN', after: 'LUNAR ORB', event: 'LOI' },
-  descent: { burn: 'DESCENT', after: 'CONTACT', event: 'PDI', arrive: 'LAND' },
+  climb: { burn: copy.cockpit.legStages.climb.burn, after: copy.cockpit.legStages.climb.after },
+  climbPolar: { burn: copy.cockpit.legStages.climbPolar.burn, after: copy.cockpit.legStages.climbPolar.after },
+  gto: { burn: copy.cockpit.legStages.gto.burn, after: copy.cockpit.legStages.gto.after, event: 'GTO' },
+  geo: { burn: copy.cockpit.legStages.geo.burn, after: copy.cockpit.legStages.geo.after, event: 'GEO' },
+  tli: { burn: copy.cockpit.legStages.tli.burn, after: copy.cockpit.legStages.tli.after, event: 'TLI' },
+  loi: { burn: copy.cockpit.legStages.loi.burn, after: copy.cockpit.legStages.loi.after, event: 'LOI' },
+  descent: {
+    burn: copy.cockpit.legStages.descent.burn,
+    after: copy.cockpit.legStages.descent.after,
+    event: 'PDI',
+    arrive: copy.cockpit.legStages.descent.arrive,
+  },
 };
 
 /** A mission's stages, in order: two per leg, a burn and what follows it. */
@@ -109,7 +115,7 @@ export function lunarFeed(
       a = Math.atan2(dy, dx),
       r = 11 + 6 * up;
     scope = {
-      title: 'LUNAR ORBIT',
+      title: copy.cockpit.lunarFeed.lunarOrbit,
       box: { x0: -16, y0: -16, x1: 16, y1: 16 },
       bodies: [{ x: 0, y: 0, r: 11 }],
       rings: [{ x: 0, y: 0, r: 17, on: true }],
@@ -127,7 +133,7 @@ export function lunarFeed(
       y1 = Math.max(y1, p.y);
     }
     scope = {
-      title: 'TRAJECTORY',
+      title: copy.cockpit.lunarFeed.trajectory,
       box: { x0: -60_000, y0: y0 - 40_000, x1: x1 + 30_000, y1: y1 + 40_000 },
       bodies: [
         { x: 0, y: 0, r: BODY.earth.r, px: 2 },
@@ -143,7 +149,7 @@ export function lunarFeed(
     stages,
     stage,
     burning: engineBurning(h),
-    hold: awaitingSite(m, serverNow) ? 'PICK A SITE' : null,
+    hold: awaitingSite(m, serverNow) ? copy.cockpit.lunarFeed.pickSite : null,
     kmS,
     sinceMs: serverNow - m.launchAt,
     next: waits && serverNow >= arrivesAt(m) ? null : next,

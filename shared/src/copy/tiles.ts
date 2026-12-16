@@ -1,0 +1,21 @@
+export const tiles = {
+  parkNames: {
+    lawn_a: 'Park',
+    lawn_b: 'Park',
+    lawn_c: 'Park',
+    lawn_mown: 'Park',
+    tree_one: 'Park',
+    tree_two: 'Park',
+    tree_big: 'Park',
+    bush: 'Park',
+    wildflowers: 'Wildflower meadow',
+    bench: 'Park',
+    lamp: 'Park',
+    flowerbeds: 'Flower beds',
+    duckpond: 'Duck pond',
+    playground: 'Playground',
+    shadetree: 'Park',
+    gazebo: 'Gazebo',
+    statue: 'Statue',
+  },
+};

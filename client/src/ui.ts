@@ -53,6 +53,7 @@ import {
   Biome,
   BIOME_LABELS,
   GROUND_PALETTES,
+  copy,
 } from '@globalcity/shared';
 import {
   CHUNK,
@@ -147,7 +148,8 @@ import { Inbox } from './inbox.ts';
 import { AlertTray, type Alert } from './alerts.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
-const mtLabel = (mt: number): string => (Math.abs(mt) >= 1000 ? `${(mt / 1000).toFixed(1)} Gt` : `${Math.round(mt)} Mt`).replace(/^-/, '−');
+const mtLabel = (mt: number): string =>
+  (Math.abs(mt) >= 1000 ? copy.common.mtLabel.gt((mt / 1000).toFixed(1)) : copy.common.mtLabel.mt(Math.round(mt))).replace(/^-/, '−');
 
 /** Tabs of the World panel. */
 type WorldTab = 'stats' | 'top' | 'monuments';
@@ -157,10 +159,10 @@ type HistoryTab = (typeof HISTORY_TABS)[number];
 
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
-  { id: 'roads', name: 'Roads', members: ['road', 'bikelane'], unit: 'roads' },
-  { id: 'power', name: 'Power plants', members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
-  { id: 'education', name: 'Education', members: ['school', 'university', 'observatory', 'moonrockmuseum'] },
-  { id: 'ports', name: 'Ports', members: ['seaport', 'airport', 'spaceport'] },
+  { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
+  { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
+  { id: 'education', name: copy.toolbar.toolGroups.education.name, members: ['school', 'university', 'observatory', 'moonrockmuseum'] },
+  { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {
   def: (typeof TOOL_GROUPS)[number];
@@ -190,13 +192,26 @@ function milestoneCell(pct: number | undefined): HTMLElement {
   fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   return el(
     'span',
-    { class: `ms${pct >= 100 ? ' full' : ''}`, title: `${pct}% of milestones unlocked` },
+    { class: `ms${pct >= 100 ? ' full' : ''}`, title: copy.progress.milestoneCell.milestonesUnlocked(pct) },
     el('b', { text: `${pct}%` }),
     el('span', { class: 'lbms-bar' }, fill),
   );
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [
+  copy.common.months.jan,
+  copy.common.months.feb,
+  copy.common.months.mar,
+  copy.common.months.apr,
+  copy.common.months.may,
+  copy.common.months.jun,
+  copy.common.months.jul,
+  copy.common.months.aug,
+  copy.common.months.sep,
+  copy.common.months.oct,
+  copy.common.months.nov,
+  copy.common.months.dec,
+];
 const WELCOMED_KEY = 'globalcity.welcomed';
 /** how many times this browser has opened the game, and whether it has been invited to the Discord yet */
 const VISITS_KEY = 'globalcity.visits';
@@ -206,20 +221,19 @@ const DISCORD_INVITE_ENABLED = true;
 const TOAST_DEDUP_MS = 3000;
 /** The budget screen's rows under Taxes: where they come from. */
 const TAX_PART_LABELS: Record<TaxPart, string> = {
-  res: 'Residential',
-  com: 'Commercial',
-  ind: 'Industrial',
-  civic: 'Civic jobs',
-  port: 'Seaport exports',
-  hall: 'City hall',
-  comms: 'Comms satellite',
-  crime: 'Lost to crime',
+  res: copy.common.taxPartLabels.res,
+  com: copy.common.taxPartLabels.com,
+  ind: copy.common.taxPartLabels.ind,
+  civic: copy.common.taxPartLabels.civic,
+  port: copy.common.taxPartLabels.port,
+  hall: copy.common.taxPartLabels.hall,
+  comms: copy.common.taxPartLabels.comms,
+  crime: copy.common.taxPartLabels.crime,
 };
-const POWER_TRADE_HELP = 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.';
-export const NEIGHBOUR_HELP = 'Cities next to yours, and cities your rail reaches. Rail connecting your zones to theirs boosts commerce.';
-export const POLICE_HELP =
-  'Police stations cover 14 tiles: homes in range bring crime down, and lots in range keep their land value. A city hall lowers crime too.';
-export const TRAFFIC_HELP = 'Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.';
+const POWER_TRADE_HELP = copy.common.powerTradeHelp;
+export const NEIGHBOUR_HELP = copy.common.neighbourHelp;
+export const POLICE_HELP = copy.common.policeHelp;
+export const TRAFFIC_HELP = copy.common.trafficHelp;
 
 /** Traffic word for the city's traffic, or '' when there is none: heavy once 5% of its roads are jammed, moderate
  *  once 10% are busy (light or heavy traffic). `busy`/`jammed` are shares of its roads (old servers: undefined, then
@@ -232,10 +246,10 @@ export function trafficLabel(t: number, busy?: number, jammed?: number): '' | 'l
 
 /** A graph's time range: game years back, 0 for all of it. Graphs start at GRAPH_RANGE. */
 export const GRAPH_RANGES: readonly { years: number; label: string }[] = [
-  { years: 1, label: 'Year' },
-  { years: 10, label: '10 years' },
-  { years: 100, label: '100 years' },
-  { years: 0, label: 'Max' },
+  { years: 1, label: copy.cityPanels.graphRanges.year.label },
+  { years: 10, label: copy.cityPanels.graphRanges.n10Years.label },
+  { years: 100, label: copy.cityPanels.graphRanges.n100Years.label },
+  { years: 0, label: copy.cityPanels.graphRanges.max.label },
 ];
 export const GRAPH_RANGE = 100;
 /** As a message field: absent for all of it. */
@@ -258,7 +272,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 
 /** A science amount: the number with the unit of science, a microscope ("1,234 🔬"). */
 function sciAmount(v: number): HTMLSpanElement {
-  return el('span', { class: 'sci', title: 'science' }, `${Math.round(v).toLocaleString('en-US')} 🔬`);
+  return el('span', { class: 'sci', title: copy.common.sciAmount.science }, `${Math.round(v).toLocaleString('en-US')} 🔬`);
 }
 
 /** Community Discord invite (top bar, welcome panel, about panel). */
@@ -290,7 +304,7 @@ export function fmtDate(year: number, month: number): string {
 }
 
 /** The touch bar's button: what tool `id` does. */
-const touchVerb = (id: ToolId): string => (id === 'bulldozer' ? 'Bulldoze' : 'Build');
+const touchVerb = (id: ToolId): string => (id === 'bulldozer' ? copy.toolbar.touchVerb.bulldoze : copy.toolbar.touchVerb.build);
 
 export class UI {
   readonly root: HTMLElement;
@@ -410,7 +424,10 @@ export class UI {
   private welcomeStatus!: HTMLElement;
   private welcomeDismissed = false;
   /** back to the Earth, from another world */
-  private readonly backBtn = worldLink(el('a', { class: 'btn primary hidden', id: 'backBtn', title: 'Back to the Earth' }, '🌍 Back to Earth'), 'earth');
+  private readonly backBtn = worldLink(
+    el('a', { class: 'btn primary hidden', id: 'backBtn', title: copy.common.ui.backEarth }, copy.common.ui.backToEarthButton),
+    'earth',
+  );
   /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
   private readonly worldSwitch = this.makeWorldSwitch();
   private makeWorldSwitch(): HTMLElement {
@@ -428,7 +445,12 @@ export class UI {
       });
       return a;
     };
-    return el('nav', { class: 'world-switch hidden', 'aria-label': 'Worlds' }, opt('earth', 'Your city on the Earth'), opt('moon', 'Your base on the Moon'));
+    return el(
+      'nav',
+      { class: 'world-switch hidden', 'aria-label': copy.topbar.worldSwitch.worlds },
+      opt('earth', copy.topbar.worldSwitch.yourCityOnEarth),
+      opt('moon', copy.topbar.worldSwitch.yourBaseOnMoon),
+    );
   }
   private refreshWorldSwitch(): void {
     const on = this.state.hasMoonBase();
@@ -520,21 +542,21 @@ export class UI {
     this.date = el('span', { class: 'val', text: fmtDate(this.state.time.year, this.state.time.month) });
     this.online = el('span', { class: 'val', text: '0' });
     this.worldPop = el('span', { class: 'val', text: '0' });
-    this.status = el('span', { id: 'status', class: 'status', text: 'Connecting…' });
-    this.nameBtn = el('button', { class: 'btn ghost', id: 'nameBtn', title: 'You, the mayor: rename yourself or your city, or start over' }, '…');
+    this.status = el('span', { id: 'status', class: 'status', text: copy.topbar.topBar.connecting });
+    this.nameBtn = el('button', { class: 'btn ghost', id: 'nameBtn', title: copy.topbar.topBar.youMayorRenameYourselfOr }, '…');
     this.nameBtn.onclick = () => this.toggleMayor('mayor');
-    this.cityNameBtn = el('button', { class: 'btn ghost city hidden', id: 'cityNameBtn', title: 'Your city — click to rename' }, '');
+    this.cityNameBtn = el('button', { class: 'btn ghost city hidden', id: 'cityNameBtn', title: copy.topbar.topBar.yourCityClickRename }, '');
     this.cityNameBtn.onclick = () => this.toggleMayor('city');
     this.plots = el('span', { class: 'val', text: `0/${MAX_CHUNKS_PER_PLAYER}` });
     this.plotsStat = el(
       'div',
-      { class: 'stat hidden', id: 'plots', title: `Plots claimed (a city is at most ${MAX_CHUNKS_PER_PLAYER} plots)` },
-      el('span', { class: 'ico' }, 'Plots'),
+      { class: 'stat hidden', id: 'plots', title: copy.topbar.topBar.plotsClaimed(MAX_CHUNKS_PER_PLAYER) },
+      el('span', { class: 'ico' }, copy.topbar.topBar.plots),
       this.plots,
     );
-    this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, 'Claim this plot');
+    this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, copy.topbar.topBar.claimThisPlot);
     this.claimBtn.onclick = () => this.claimCenter();
-    this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: 'Find a random free plot somewhere in the world' }, 'Find free plot');
+    this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: copy.topbar.topBar.findRandomFreePlotSomewhere }, copy.topbar.topBar.findFreePlot);
     this.findBtn.onclick = () => this.findRandom();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
     const dockBtn = (id: string, ico: UiIcon, label: string, title: string, run: () => void): HTMLButtonElement => {
@@ -543,27 +565,25 @@ export class UI {
       return b;
     };
     // (on the Moon: my base and the Moon's in place of my city and the world's)
-    this.homeBtn = dockBtn('homeBtn', 'city', 'My city', 'Fly to your city (G)', () => goToWorld('earth', true));
-    this.myBaseBtn = dockBtn('myBaseBtn', 'base', 'My base', 'Fly to your Moon base (G)', () => goToWorld('moon', true));
-    this.worldBtn = dockBtn('worldBtn', 'world', 'World stats', 'World stats, top cities and monuments', () => this.toggleWorld());
-    this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', 'Moon stats', 'Moon stats: every base, its crew, and what they have done', () =>
-      this.moon.stats.toggle(),
+    this.homeBtn = dockBtn('homeBtn', 'city', copy.topbar.topBar.myCity, copy.topbar.topBar.flyYourCity, () => goToWorld('earth', true));
+    this.myBaseBtn = dockBtn('myBaseBtn', 'base', copy.topbar.topBar.myBase, copy.topbar.topBar.flyYourMoonBase, () => goToWorld('moon', true));
+    this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
+    this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
+    this.msBtn = dockBtn('msBtn', 'milestones', copy.topbar.topBar.milestones, copy.topbar.topBar.milestonesSpecialBuildingsYourCity, () =>
+      this.toggleMilestones(),
     );
-    this.msBtn = dockBtn('msBtn', 'milestones', 'Milestones', 'Milestones: special buildings your city unlocks as it grows', () => this.toggleMilestones());
-    this.researchBtn = dockBtn(
-      'researchBtn',
-      'research',
-      'Research',
-      "Research: the world's universities unlock bike lanes and new power plants together",
-      () => this.toggleResearch(),
+    this.researchBtn = dockBtn('researchBtn', 'research', copy.topbar.topBar.research, copy.topbar.topBar.researchWorldsUniversitiesUnlockBike, () =>
+      this.toggleResearch(),
     );
-    this.budgetBtn = dockBtn('budgetBtn', 'budget', 'Budget', 'Budget: what your city earns and pays', () => this.toggleBudget());
+    this.budgetBtn = dockBtn('budgetBtn', 'budget', copy.topbar.topBar.budget, copy.topbar.topBar.budgetWhatYourCityEarns, () => this.toggleBudget());
     // (on the Moon: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
-    this.baseBtn = dockBtn('baseBtn', 'control', 'Base', 'Your Moon base: its supplies, power, crew and modules (H)', () => this.moon.base.toggle());
-    this.missionsBtn = dockBtn('missionsBtn', 'missions', 'Missions', 'Missions: launch from your spaceport', () => this.launchPanel.toggle());
+    this.baseBtn = dockBtn('baseBtn', 'control', copy.topbar.topBar.base, copy.topbar.topBar.yourMoonBase, () => this.moon.base.toggle());
+    this.missionsBtn = dockBtn('missionsBtn', 'missions', copy.topbar.topBar.missions, copy.topbar.topBar.missionsLaunchFromYourSpaceport, () =>
+      this.launchPanel.toggle(),
+    );
     this.dock = el(
       'nav',
-      { id: 'dock', class: 'panel', 'aria-label': 'City' },
+      { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
       this.homeBtn,
       this.myBaseBtn,
       this.msBtn,
@@ -576,19 +596,19 @@ export class UI {
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
-    discordBtn.append(discordIcon(), el('span', { class: 'discord-label' }, 'Discord'));
-    discordBtn.setAttribute('aria-label', 'GlobalCity Discord');
-    discordBtn.title = 'Join the GlobalCity Discord: chat with other mayors, report bugs, suggest features';
+    discordBtn.append(discordIcon(), el('span', { class: 'discord-label' }, copy.topbar.topBar.discord));
+    discordBtn.setAttribute('aria-label', copy.topbar.topBar.globalcityDiscord);
+    discordBtn.title = copy.topbar.topBar.joinGlobalcityDiscord;
     this.inbox = new Inbox(
       this.panels,
       (m) => this.net.send(m),
       (x, y) => this.goToEarthTile(x, y), // (the news is the Earth's)
     );
-    const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: 'About & attribution' }, 'ⓘ');
+    const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: copy.topbar.topBar.aboutAttribution }, 'ⓘ');
     aboutBtn.onclick = () => this.panels.toggle(this.about);
     const fundsStat = el(
       'div',
-      { class: 'stat clickable', id: 'fundsStat', title: 'Funds — click for the budget' },
+      { class: 'stat clickable', id: 'fundsStat', title: copy.topbar.topBar.fundsClickForBudget },
       el('span', { class: 'ico' }, '💵'),
       this.funds,
     );
@@ -596,7 +616,15 @@ export class UI {
     // phones: the dock's World, Milestones, Research, Budget and Missions are under one menu instead
     const menuBtn = el(
       'button',
-      { class: 'btn', id: 'menuBtn', type: 'button', title: 'Menu', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'topMenu' },
+      {
+        class: 'btn',
+        id: 'menuBtn',
+        type: 'button',
+        title: copy.topbar.topBar.menu,
+        'aria-label': copy.topbar.topBar.menu,
+        'aria-expanded': 'false',
+        'aria-controls': 'topMenu',
+      },
       uiIcon('menu', 1),
     );
     const item = (ico: UiIcon, label: string, open: () => void): HTMLButtonElement => {
@@ -610,15 +638,15 @@ export class UI {
     const topMenu = el(
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
-      el('div', { class: 'menu-brand' }, 'GlobalCity'), // the top bar has no room for the name on phones
-      (this.homeItem = item('city', 'My city', () => this.goHome())),
-      (this.msItem = item('milestones', 'Milestones', () => this.toggleMilestones())),
-      (this.researchItem = item('research', 'Research', () => this.toggleResearch())),
-      (this.budgetItem = item('budget', 'Budget', () => this.toggleBudget())),
-      (this.baseItem = item('control', 'Base', () => this.moon.base.toggle())),
-      (this.missionsItem = item('missions', 'Missions', () => this.launchPanel.toggle())),
-      (this.worldItem = item('world', 'World stats', () => this.toggleWorld())),
-      (this.moonStatsItem = item('moon', 'Moon stats', () => this.moon.stats.toggle())),
+      el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
+      (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
+      (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
+      (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
+      (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
+      (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
+      (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
+      (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
+      (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
     ); // (each shown by refreshDock)
     const closeMenu = (): boolean => {
       if (topMenu.classList.contains('hidden')) return false;
@@ -639,21 +667,21 @@ export class UI {
       'div',
       { id: 'topbar' },
       menuBtn, // phones only, first
-      el('div', { class: 'brand' }, 'GlobalCity'),
+      el('div', { class: 'brand' }, copy.topbar.topBar.globalcity),
       fundsStat,
-      el('div', { class: 'stat', id: 'popStat', title: 'Population' }, el('span', { class: 'ico' }, '👥'), this.pop),
+      el('div', { class: 'stat', id: 'popStat', title: copy.topbar.topBar.population }, el('span', { class: 'ico' }, '👥'), this.pop),
       (this.dateStat = el(
         'div',
-        { class: 'stat clickable', title: 'The game date. Click to see how time works', role: 'button', tabindex: '0' },
+        { class: 'stat clickable', title: copy.topbar.topBar.gameDate, role: 'button', tabindex: '0' },
         el('span', { class: 'ico' }, '📅'),
         this.date,
       )),
-      el('div', { class: 'stat', title: 'Players online' }, el('span', { class: 'ico online-dot' }, '●'), this.online),
+      el('div', { class: 'stat', title: copy.topbar.topBar.playersOnline }, el('span', { class: 'ico online-dot' }, '●'), this.online),
       (this.worldPopStat = el(
         'div',
         {
           class: 'stat world-pop clickable',
-          title: 'World population: every city on the planet combined. Click for the world stats',
+          title: copy.topbar.topBar.worldPopulation,
           role: 'button',
           tabindex: '0',
         },
@@ -673,7 +701,7 @@ export class UI {
       discordBtn,
       aboutBtn,
     );
-    this.offline = el('div', { id: 'offline', class: 'hidden' }, 'Connecting to server…');
+    this.offline = el('div', { id: 'offline', class: 'hidden' }, copy.topbar.topBar.connectingServer);
     this.root.append(bar, topMenu, this.alerts.panel, this.inbox.panel, this.dock, this.offline);
     // what the bar holds changes (the city's name, Claim, the alerts, the funds): fit it again whenever it
     // does, or the window changes size
@@ -721,7 +749,7 @@ export class UI {
       const t = TOOLS[id];
       const icon = el('canvas', { class: 'icon' });
       this.icons.paint(icon, id, TOOL_ICON_PX, TOOL_ICON_OPTS);
-      const cost = t.cost ? priceLabel(id) : 'free';
+      const cost = t.cost ? priceLabel(id) : copy.toolbar.toolbar.free;
       const btn = el(
         'button',
         {
@@ -849,10 +877,17 @@ export class UI {
     const t = techFor(id)!,
       sci = this.state.science;
     const pct = sci ? Math.floor(Math.min(99, (sci.pool / t.cost) * 100)) : 0;
-    const est = sci ? estimateText(t.cost, sci) : 'unknown';
+    const est = sci ? estimateText(t.cost, sci) : copy.toolbar.researchLock.unknown;
     return {
       label: `🔬 ${pct}%`,
-      text: `needs ${t.name.toLowerCase()} (${t.year}), which the world's universities are researching together: ${pct}% done, ${est === 'researched' ? 'ready' : est}${this.state.stats?.unlocked?.includes('university') ? ' (see 🔬 Research)' : ''}`,
+      text: copy.toolbar.researchLock.needsWhichWorldsUniversitiesResearching(
+        t.name.toLowerCase(),
+        t.year,
+        pct,
+        est === 'researched',
+        est,
+        this.state.stats?.unlocked?.includes('university'),
+      ),
     };
   }
 
@@ -881,8 +916,11 @@ export class UI {
       const active = g.def.members.includes(tool);
       g.head.classList.toggle('selected', active);
       g.label.textContent = active ? TOOLS[cur].name : g.def.name;
-      g.cost.textContent = active ? priceLabel(cur) : `${visible.length} ${g.def.unit ?? 'buildings'}`;
-      g.head.title = `${g.def.name}: ${visible.map((id) => `${TOOLS[id].name} (${TOOLS[id].hotkey.toUpperCase()})${this.toolUnlocked(id) ? '' : ', locked'}`).join(', ')}`;
+      g.cost.textContent = active ? priceLabel(cur) : `${visible.length} ${g.def.unit ?? copy.toolbar.toolGroups.unit}`;
+      g.head.title = copy.toolbar.layoutToolGroups.text(
+        g.def.name,
+        visible.map((id) => copy.toolbar.layoutToolGroups.tool(TOOLS[id].name, TOOLS[id].hotkey.toUpperCase(), this.toolUnlocked(id))).join(', '),
+      );
       if (g.shown !== cur) {
         g.shown = cur;
         this.icons.paint(g.icon, cur, TOOL_ICON_PX, TOOL_ICON_OPTS);
@@ -904,18 +942,24 @@ export class UI {
       ...(school ? [part('🏫', f.school)] : []),
       ...(school && park ? [' · '] : []),
       ...(park ? [part('🌳', f.park)] : []),
-      ' of homes',
+      copy.toolbar.facilities.homes,
     );
     const state = (strength: number, from: number): string =>
       strength <= 0
-        ? `residents expect one from ${from.toLocaleString('en-US')} people`
+        ? copy.toolbar.facilities.residentsExpectOneFromPeople(from)
         : strength >= 1
-          ? 'residents expect one'
-          : `residents start to expect one (${pct(strength)})`;
-    this.facilityText.title =
-      `Homes with a powered school (elementary within ${SCHOOL_RANGE} tiles, university within ${UNIVERSITY_SCHOOL_RANGE}): ${pct(f.school)} (${state(f.schoolStrength, SCHOOLS_FROM)}). ` +
-      `With a park, woods or water within ${PARK_REACH}: ${pct(f.park)} (${state(f.parkStrength, PARKS_FROM)}). ` +
-      `Homes without a school stop at medium height, without a park they get cheaper buildings, and both put people off moving in, until ${pct(FACILITY_ENOUGH)} of homes have one. Click for the Facilities map view.`;
+          ? copy.toolbar.facilities.residentsExpectOne
+          : copy.toolbar.facilities.residentsStartExpectOne(pct(strength));
+    this.facilityText.title = copy.toolbar.facilities.homesWithPoweredSchool(
+      SCHOOL_RANGE,
+      UNIVERSITY_SCHOOL_RANGE,
+      pct(f.school),
+      state(f.schoolStrength, SCHOOLS_FROM),
+      PARK_REACH,
+      pct(f.park),
+      state(f.parkStrength, PARKS_FROM),
+      pct(FACILITY_ENOUGH),
+    );
   }
 
   private buildRci(): void {
@@ -931,7 +975,7 @@ export class UI {
     this.rciBars = { r: r.fill, c: c.fill, i: i.fill };
     this.rciBoost = { r: r.boost, c: c.boost, i: i.boost };
     this.powerText = el('span', { class: 'power', text: '⚡ 0 / 0 MW' });
-    this.crimeText = el('span', { class: 'crime bad hidden', id: 'crime', title: POLICE_HELP }, '⚠ crime');
+    this.crimeText = el('span', { class: 'crime bad hidden', id: 'crime', title: POLICE_HELP }, copy.topbar.rci.crime);
     // facilities (facilities.ts): the share of homes with a school / a park nearby, once residents start to care
     this.facilityText = el('span', { class: 'facilities hidden', id: 'facilities', role: 'button', tabindex: '0' });
     this.facilityText.onclick = () => {
@@ -952,14 +996,13 @@ export class UI {
     this.budgetText = el('div', {
       class: 'budget',
       id: 'budget',
-      title:
-        'Net budget over the last game year: taxes on your population minus upkeep for roads, rail, stations and power plants. Click for the budget screen.',
+      title: copy.topbar.rci.netBudgetOverLastGame,
     });
     this.budgetText.onclick = () => this.toggleBudget();
     // (hidden until the first city: there is nothing to show before)
     const box = (this.rciBox = el(
       'div',
-      { id: 'rci', class: 'panel hidden', title: 'Residential / Commercial / Industrial demand' },
+      { id: 'rci', class: 'panel hidden', title: copy.topbar.rci.residentialCommercialIndustrialDemand },
       el('div', { class: 'rci-bars' }, r.wrap, c.wrap, i.wrap),
       el('div', { class: 'power-line' }, this.powerText),
       el('div', { class: 'power-line', id: 'safety' }, this.crimeText),
@@ -979,25 +1022,25 @@ export class UI {
 
   private buildWelcome(): void {
     this.welcomeStatus = el('div', { class: 'wstatus' });
-    const locBtn = el('button', { class: 'btn primary' }, '📍 Use my location');
+    const locBtn = el('button', { class: 'btn primary' }, copy.welcome.welcome.useMyLocation);
     locBtn.onclick = () => this.useMyLocation();
-    const pickBtn = el('button', { class: 'btn' }, '🗺 Pick a spot on the map');
+    const pickBtn = el('button', { class: 'btn' }, copy.welcome.welcome.pickSpotOnMap);
     pickBtn.onclick = () => this.pickOnMap();
-    const freeBtn = el('button', { class: 'btn' }, '🎲 Find a random free plot');
+    const freeBtn = el('button', { class: 'btn' }, copy.welcome.welcome.findRandomFreePlot);
     freeBtn.onclick = () => this.findRandom();
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.welcome.welcome.close }, '×');
     close.onclick = () => this.panels.close(this.welcome);
     this.welcome = el(
       'div',
       { id: 'welcome', class: 'panel card hidden' },
       close,
-      el('h2', { text: 'Welcome to GlobalCity' }),
+      el('h2', { text: copy.welcome.welcome.welcomeGlobalcity }),
       el('p', {
-        text: 'The whole Earth is one giant SimCity map shared by everyone online. Claim a 64×64 plot (your first one is free), then zone, wire and pave it to grow a city — neighbours can build right next to you. Zoom in to build, zoom out to see every city on the planet.',
+        text: copy.welcome.welcome.wholeEarthOneGiantSimcity,
       }),
       el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
       this.welcomeStatus,
-      el('p', { class: 'muted community' }, 'Meet your neighbours, find trading partners and suggest features on ', discordLink('our Discord'), '.'),
+      el('p', { class: 'muted community' }, copy.welcome.welcome.meetYourNeighbours, discordLink(copy.welcome.welcome.ourDiscord), '.'),
     );
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
@@ -1005,7 +1048,7 @@ export class UI {
   }
 
   private buildAbout(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.welcome.about.close }, '×');
     close.onclick = () => this.panels.close(this.about);
     const link = (href: string, text: string) => {
       const a = el('a', { href, target: '_blank', rel: 'noopener' }, text);
@@ -1015,48 +1058,56 @@ export class UI {
       'div',
       { id: 'about', class: 'panel card hidden' },
       close,
-      el('h2', { text: 'About GlobalCity' }),
-      el('p', {}, 'A massively multiplayer SimCity-classic style game on a tile map of the whole Earth.'),
+      el('h2', { text: copy.welcome.about.aboutGlobalcity }),
+      el('p', {}, copy.welcome.about.massivelyMultiplayerSimcityClassicStyle),
       el(
         'p',
         {},
-        'Tile artwork is the original SimCity Classic art by Will Wright and Maxis (1989), used via ',
-        link('https://github.com/SimHacker/micropolis', 'Micropolis'),
-        ', the GPLv3 release of SimCity that Electronic Arts open-sourced in 2008 through the work of Don Hopkins.',
+        copy.welcome.about.tileArtworkOriginalSimcityClassic,
+        link('https://github.com/SimHacker/micropolis', copy.welcome.about.micropolis),
+        copy.welcome.about.gplv3ReleaseSimcityThatElectronic,
       ),
-      el('p', {}, 'Map data is derived from ', link('https://www.naturalearthdata.com/', 'Natural Earth'), ' (public domain).'),
-      el('p', {}, 'SimCity is a trademark of Electronic Arts. This project is not affiliated with or endorsed by EA or Maxis.'),
-      el('p', {}, 'Community, bug reports and feature ideas: ', discordLink('join the GlobalCity Discord'), '.'),
-      el('p', {}, 'GlobalCity is free software, licensed GPL-3.0-or-later. See ', el('a', { href: '/ATTRIBUTION.md' }, 'ATTRIBUTION.md'), ' for details.'),
       el(
         'p',
-        { class: 'muted' },
-        'Controls: drag to pan (query tool, middle/right button or hold Space) or use WASD / the arrow keys, wheel or +/- to zoom, H shows the whole world, G goes to your city, double-click a plot in the world view to zoom in, hotkeys select tools, drag roads, rail, power lines, parks and zones to lay several at once (Shift for a freeform line), Esc returns to query.',
+        {},
+        copy.welcome.about.mapDataDerivedFrom,
+        link('https://www.naturalearthdata.com/', copy.welcome.about.naturalEarth),
+        copy.welcome.about.publicDomain,
       ),
+      el('p', {}, copy.welcome.about.simcityTrademarkElectronicArts),
+      el('p', {}, copy.welcome.about.communityBugReportsAndFeature, discordLink(copy.welcome.about.joinGlobalcityDiscord), '.'),
+      el(
+        'p',
+        {},
+        copy.welcome.about.globalcityFreeSoftware,
+        el('a', { href: '/ATTRIBUTION.md' }, copy.welcome.about.attributionMd),
+        copy.welcome.about.forDetails,
+      ),
+      el('p', { class: 'muted' }, copy.welcome.about.controlsDragPanQueryTool),
     );
     this.panels.register(this.about);
     this.root.append(this.about);
   }
 
   private buildLeaderboard(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.worldPanel.leaderboard.close }, '×');
     close.onclick = () => this.closeWorld();
     this.lbRows = el('div', { class: 'lb-rows' });
     this.lbMe = el('div', { class: 'lb-me muted' });
     this.lbWorld = el('div', { class: 'lb-world muted' });
-    this.lbTitle = el('h2', { text: '🌍 World' });
+    this.lbTitle = el('h2', { text: copy.worldPanel.leaderboard.world });
     const tabs = el('div', { class: 'world-tabs', role: 'tablist' });
     for (const [tab, label] of [
-      ['stats', '📊 Stats'],
-      ['top', '🏆 Top cities'],
-      ['monuments', '🏛 Monuments'],
+      ['stats', copy.worldPanel.leaderboard.stats],
+      ['top', copy.worldPanel.leaderboard.topCities],
+      ['monuments', copy.worldPanel.leaderboard.monuments],
     ] as const) {
       const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab', 'data-tab': tab }, label);
       b.onclick = () => this.setWorldTab(tab);
       this.worldTabBtns.set(tab, b);
       tabs.append(b);
     }
-    this.wsBody = el('div', { class: 'ws-body' }, el('p', { class: 'muted', text: 'Counting…' }));
+    this.wsBody = el('div', { class: 'ws-body' }, el('p', { class: 'muted', text: copy.worldPanel.leaderboard.counting }));
     this.wsView = el('div', { class: 'ws-view' }, this.wsBody);
     this.lbView = el(
       'div',
@@ -1066,10 +1117,10 @@ export class UI {
         { class: 'lb-head' },
         el('span', { class: 'rank', text: '#' }),
         el('span', { class: 'sw' }),
-        el('span', { class: 'name', text: 'City' }),
-        el('span', { class: 'pop', text: 'Population' }),
-        el('span', { class: 'ms', text: 'Milestones', title: 'Share of milestone buildings unlocked (see 🏛 Milestones)' }),
-        el('span', { class: 'chunks', text: 'Plots' }),
+        el('span', { class: 'name', text: copy.worldPanel.leaderboard.city }),
+        el('span', { class: 'pop', text: copy.worldPanel.leaderboard.population }),
+        el('span', { class: 'ms', text: copy.worldPanel.leaderboard.milestones, title: copy.worldPanel.leaderboard.shareMilestoneBuildingsUnlocked }),
+        el('span', { class: 'chunks', text: copy.worldPanel.leaderboard.plots }),
         el('span', { class: 'fires' }),
         el('span', { class: 'visit' }),
       ),
@@ -1083,17 +1134,17 @@ export class UI {
       { class: 'lb-view mon-view hidden' },
       el('p', {
         class: 'muted mon-intro',
-        text: `Cities whose mayors retired them as monuments after passing ${MONUMENT_MIN_POP.toLocaleString('en-US')} people. They stand forever, frozen as they were left.`,
+        text: copy.worldPanel.leaderboard.citiesWhoseMayorsRetiredThem(MONUMENT_MIN_POP),
       }),
       el(
         'div',
         { class: 'lb-head' },
         el('span', { class: 'rank', text: '#' }),
         el('span', { class: 'sw' }),
-        el('span', { class: 'name', text: 'City' }),
-        el('span', { class: 'pop', text: 'Population' }),
-        el('span', { class: 'chunks', text: 'Plots' }),
-        el('span', { class: 'date', text: 'Retired' }),
+        el('span', { class: 'name', text: copy.worldPanel.leaderboard.city }),
+        el('span', { class: 'pop', text: copy.worldPanel.leaderboard.population }),
+        el('span', { class: 'chunks', text: copy.worldPanel.leaderboard.plots }),
+        el('span', { class: 'date', text: copy.worldPanel.leaderboard.retired }),
         el('span', { class: 'visit' }),
       ),
       this.monRows,
@@ -1183,7 +1234,11 @@ export class UI {
 
   private refreshWorldTitle(): void {
     this.lbTitle.textContent =
-      this.worldTab === 'stats' ? `🌍 The world${this.wsYear ? ` in ${this.wsYear}` : ''}` : this.worldTab === 'top' ? '🏆 Top cities' : '🏛 Monuments';
+      this.worldTab === 'stats'
+        ? copy.worldPanel.worldTitle.worldIn(this.wsYear)
+        : this.worldTab === 'top'
+          ? copy.worldPanel.worldTitle.topCities
+          : copy.worldPanel.worldTitle.monuments;
   }
 
   /** Fill the world stats dialog (a 'worldStats' message). */
@@ -1195,26 +1250,26 @@ export class UI {
     const top = el(
       'div',
       { class: 'ws-grid' },
-      wsTile(fmtCompact(s.population), 'people', `${n(s.population)} people in every city combined`),
-      wsTile(n(s.cities), s.cities === 1 ? 'city' : 'cities'),
-      wsTile(n(s.online), 'mayors online'),
-      wsTile(`${share}%`, 'of the land claimed', `${n(s.plots)} of ${n(s.landPlots)} plots with land`),
+      wsTile(fmtCompact(s.population), copy.topbar.worldStats.people, copy.topbar.worldStats.peopleInEveryCityCombined(s.population)),
+      wsTile(n(s.cities), s.cities === 1 ? copy.topbar.worldStats.city : copy.topbar.worldStats.cities),
+      wsTile(n(s.online), copy.topbar.worldStats.mayorsOnline),
+      wsTile(`${share}%`, copy.topbar.worldStats.landClaimed, copy.topbar.worldStats.plotsWithLand(s.plots, s.landPlots)),
     );
     const present = (...xs: (HTMLElement | null)[]): HTMLElement[] => xs.filter((x): x is HTMLElement => x !== null);
     const built = el(
       'div',
       { class: 'ws-grid small' },
-      wsTile(n(s.zones.res), 'Residential', 'residential zones'),
-      wsTile(n(s.zones.com), 'Commercial', 'commercial zones'),
-      wsTile(n(s.zones.ind), 'Industrial', 'industrial zones'),
-      wsTile(n(s.roads), 'road tiles'),
-      wsTile(n(s.rail), 'rail tiles'),
-      wsTile(n(s.powerLines), 'power line tiles'),
-      wsTile(n(s.plants), 'power plants'),
-      wsTile(fmtPower(s.powerSupply), 'power supplied', "what the world's power plants can produce"),
-      wsTile(n(s.airports), 'airports'),
-      wsTile(n(s.seaports), 'seaports'),
-      wsTile(n(s.seaRoutes), 'sea routes'),
+      wsTile(n(s.zones.res), copy.topbar.worldStats.residential, copy.topbar.worldStats.residentialZones),
+      wsTile(n(s.zones.com), copy.topbar.worldStats.commercial, copy.topbar.worldStats.commercialZones),
+      wsTile(n(s.zones.ind), copy.topbar.worldStats.industrial, copy.topbar.worldStats.industrialZones),
+      wsTile(n(s.roads), copy.topbar.worldStats.roadTiles),
+      wsTile(n(s.rail), copy.topbar.worldStats.railTiles),
+      wsTile(n(s.powerLines), copy.topbar.worldStats.powerLineTiles),
+      wsTile(n(s.plants), copy.topbar.worldStats.powerPlants),
+      wsTile(fmtPower(s.powerSupply), copy.topbar.worldStats.powerSupplied, copy.topbar.worldStats.whatWorldsPowerPlantsCan),
+      wsTile(n(s.airports), copy.topbar.worldStats.airports),
+      wsTile(n(s.seaports), copy.topbar.worldStats.seaports),
+      wsTile(n(s.seaRoutes), copy.topbar.worldStats.seaRoutes),
     );
     const quakes = s.disasters
       .map((c: number, k: number) =>
@@ -1228,15 +1283,15 @@ export class UI {
         el(
           'div',
           { class: 'ws-row' },
-          el('span', { class: 'ws-k', text: 'Last 24 hours' }),
-          el('span', { class: 'ws-v', text: quakes.length ? quakes.join(' · ') : 'No disasters: a quiet day on Earth' }),
+          el('span', { class: 'ws-k', text: copy.topbar.worldStats.last24Hours }),
+          el('span', { class: 'ws-v', text: quakes.length ? quakes.join(' · ') : copy.topbar.worldStats.noDisasters }),
         ),
         s.activeDisasters
           ? el(
               'div',
               { class: 'ws-row' },
-              el('span', { class: 'ws-k', text: 'Right now' }),
-              el('span', { class: 'ws-v', text: `${n(s.activeDisasters)} on the go` }),
+              el('span', { class: 'ws-k', text: copy.topbar.worldStats.rightNow }),
+              el('span', { class: 'ws-v', text: copy.topbar.worldStats.onGo(s.activeDisasters) }),
             )
           : null,
       ),
@@ -1252,8 +1307,8 @@ export class UI {
         bar.style.background = ground === undefined ? '#888' : `#${ground.toString(16).padStart(6, '0')}`;
         return el(
           'div',
-          { class: 'ws-bar', title: `${n(c)} plots` },
-          el('span', { class: 'ws-k', text: BIOME_LABELS[b as Biome] ?? `Biome ${b}` }),
+          { class: 'ws-bar', title: copy.topbar.worldStats.plots(c) },
+          el('span', { class: 'ws-k', text: BIOME_LABELS[b as Biome] ?? copy.topbar.worldStats.biome(b) }),
           el('div', { class: 'ws-bar-track' }, bar),
           el('span', { class: 'ws-pct', text: `${Math.round((c / totalBiome) * 100)}%` }),
         );
@@ -1270,14 +1325,14 @@ export class UI {
         },
         false,
       ),
-      el('h3', { text: 'Population' }),
+      el('h3', { text: copy.topbar.worldStats.population }),
       populationChart(s.history ?? [], fmtCompact),
-      ...(s.climate ? [el('h3', { text: 'Climate' }), this.climateSection(s.climate)] : []),
-      el('h3', { text: 'Built' }),
+      ...(s.climate ? [el('h3', { text: copy.topbar.worldStats.climate }), this.climateSection(s.climate)] : []),
+      el('h3', { text: copy.topbar.worldStats.built }),
       built,
-      el('h3', { text: 'Where cities are' }),
+      el('h3', { text: copy.topbar.worldStats.whereCities }),
       biomes,
-      el('h3', { text: 'Disasters' }),
+      el('h3', { text: copy.topbar.worldStats.disasters }),
       disasters,
     );
   }
@@ -1291,23 +1346,32 @@ export class UI {
       el(
         'div',
         { class: 'ws-grid' },
-        wsTile(`${Math.round(c.cleanShare * 100)}%`, 'clean power', "Share of the world's power from wind, offshore wind and nuclear: no CO2"),
+        wsTile(`${Math.round(c.cleanShare * 100)}%`, copy.worldPanel.climateSection.cleanPower, copy.worldPanel.climateSection.shareWorldsPowerFromWind),
         wsTile(
           mtLabel(c.emissions),
-          'CO₂ a year',
+          copy.worldPanel.climateSection.coYear,
           c.sources
-            ? `CO₂ the world emits a year: coal power ${mtLabel(c.sources.power)}, industry ${mtLabel(c.sources.industry)}, cars ${mtLabel(c.sources.traffic)}, forests ${mtLabel(c.sources.land)}`
-            : 'CO₂ the world emits a year',
+            ? copy.worldPanel.climateSection.coWorldEmitsYear(
+                mtLabel(c.sources.power),
+                mtLabel(c.sources.industry),
+                mtLabel(c.sources.traffic),
+                mtLabel(c.sources.land),
+              )
+            : copy.worldPanel.climateSection.coWorldEmits,
         ),
-        wsTile(`${c.co2.toFixed(0)} ppm`, 'CO₂ in the air', 'CO2 in the atmosphere, parts per million (296 in 1900)'),
-        wsTile(`${sign}${c.warming.toFixed(2)} °C`, 'warming since 1900', 'Global temperature compared with 1900'),
+        wsTile(`${c.co2.toFixed(0)} ppm`, copy.worldPanel.climateSection.coInAir, copy.worldPanel.climateSection.co2InAtmosphere),
+        wsTile(
+          `${sign}${c.warming.toFixed(2)} °C`,
+          copy.worldPanel.climateSection.warmingSince1900,
+          copy.worldPanel.climateSection.globalTemperatureComparedWith1900,
+        ),
       ),
       warmingChart(c.history),
     );
   }
 
   private buildMinimap(): void {
-    this.mini = el('canvas', { id: 'minimap', width: '256', height: '128', title: 'Click to jump' });
+    this.mini = el('canvas', { id: 'minimap', width: '256', height: '128', title: copy.common.minimap.clickJump });
     this.mini.onclick = (e) => {
       const r = this.mini.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * WORLD_W;
@@ -1456,7 +1520,7 @@ export class UI {
     ] as const)
       for (const e of els) e.classList.toggle('hidden', !on);
     if (landed) this.refreshBaseBtn();
-    const home = landed ? 'My base' : 'My city';
+    const home = landed ? copy.topbar.dock.myBase : copy.topbar.dock.myCity;
     if (this.homeItem.textContent !== home) this.homeItem.replaceChildren(uiIcon(landed ? 'base' : 'city', 1), home);
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
@@ -1470,7 +1534,7 @@ export class UI {
     for (const e of [this.baseBtn, this.baseItem]) {
       e.classList.toggle('mb-warn', v.level === 'warn');
       e.classList.toggle('mb-bad', v.level === 'bad');
-      e.title = `Your Moon base: ${v.text.replace(/^\P{L}+/u, '')} (H)`;
+      e.title = copy.topbar.baseBtn.yourMoonBase(v.text.replace(/^\P{L}+/u, ''));
     }
   }
   /** G: my base, with its world on the screen, else my city (wherever we are). */
@@ -1513,16 +1577,15 @@ export class UI {
   private refreshAlerts(): void {
     const s = this.state.stats,
       out: Alert[] = [];
-    const n = (k: number, one: string, many: string): string => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`;
     const fires = s?.fires ?? 0;
     if (fires > 0)
       out.push({
         id: 'fire',
         icon: '🔥',
         short: String(fires),
-        text: `${n(fires, 'fire', 'fires')} burning in your city`,
+        text: copy.topbar.alerts.firesBurningInYourCity(fires),
         level: 'bad',
-        act: { label: 'Go there ›', run: () => this.nextFire() },
+        act: { label: copy.topbar.alerts.goThere, run: () => this.nextFire() },
       });
     const unpowered = s?.unpowered ?? 0;
     if (unpowered > 0)
@@ -1530,26 +1593,26 @@ export class UI {
         id: 'power',
         icon: '⚡',
         short: String(unpowered),
-        text: `${n(unpowered, 'building has', 'buildings have')} no power`,
+        text: copy.topbar.alerts.buildingsHaveNoPower(unpowered),
         level: 'warn',
-        act: { label: 'Go there ›', run: () => this.nextUnpowered() },
+        act: { label: copy.topbar.alerts.goThere, run: () => this.nextUnpowered() },
       });
     if (s?.lifelineAvailable)
       out.push({
         id: 'lifeline',
         icon: '🛟',
-        text: 'Your city is nearly broke: an emergency loan is available',
+        text: copy.topbar.alerts.yourCityNearlyBroke,
         level: 'warn',
-        act: { label: 'Lifeline ›', run: () => this.toggleLifeline() },
+        act: { label: copy.topbar.alerts.lifeline, run: () => this.toggleLifeline() },
       });
     const canAbandon = this.state.hasCity && (s?.funds ?? Infinity) < ABANDON_MAX_FUNDS && (s?.debt ?? 0) > 0;
     if (canAbandon)
       out.push({
         id: 'abandon',
         icon: '🏳',
-        text: 'Your city is broke and already used its lifeline: you can abandon it and start over',
+        text: copy.topbar.alerts.yourCityBrokeAndAlready,
         level: 'bad',
-        act: { label: 'Abandon…', run: () => this.toggleMayor('abandon') },
+        act: { label: copy.topbar.alerts.abandon, run: () => this.toggleMayor('abandon') },
       });
     const b = this.state.myMoonBase;
     if (b) {
@@ -1559,18 +1622,18 @@ export class UI {
         out.push({
           id: 'moon-site',
           icon: '🌙',
-          text: `Lander ${m.n} is orbiting the Moon: pick its plot`,
+          text: copy.topbar.alerts.landerOrbitingMoon(m.n),
           level: 'warn',
-          act: { label: 'Go there ›', run: () => goToWorld('moon', true) },
+          act: { label: copy.topbar.alerts.goThere, run: () => goToWorld('moon', true) },
         });
       const v = baseVerdict(b.life, b.stranded, Date.now() + this.state.serverOffset);
       if (v.level === 'bad' || v.level === 'warn')
         out.push({
           id: 'moon-base',
           icon: '🌙',
-          text: `Moon base: ${v.text.replace(/^\P{L}+/u, '')}`,
+          text: copy.topbar.alerts.moonBase(v.text.replace(/^\P{L}+/u, '')),
           level: v.level,
-          act: { label: 'Base ›', run: () => this.moon.base.toggle() },
+          act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() },
         });
     }
     this.alerts.set(out);
@@ -1599,7 +1662,7 @@ export class UI {
     }
     const net = s?.lastIncome ?? 0;
     const debt = s?.debt ?? 0;
-    this.budgetText.textContent = `💰 ${net >= 0 ? '+' : '−'}${fmtMoney(Math.abs(net))} last month${debt > 0 ? ` · 🛟 owes ${fmtMoney(debt)}` : ''}`;
+    this.budgetText.textContent = copy.topbar.stats.lastMonthOwes(net, fmtMoney(Math.abs(net)), debt, fmtMoney(debt));
     if (!this.canRetire() && this.monumentPanel) this.panels.close(this.monumentPanel);
     if (this.mayorPanel && !this.mayorPanel.classList.contains('hidden')) this.refreshMayorStart();
     if (!s?.lifelineAvailable && this.lifelinePanel) this.panels.close(this.lifelinePanel);
@@ -1612,13 +1675,13 @@ export class UI {
     this.refreshBudget();
     const neighbours = s?.neighbours ?? 0,
       railLinks = s?.railLinks ?? 0;
-    this.neighbourText.textContent = `🤝 ${neighbours} ${neighbours === 1 ? 'neighbour' : 'neighbours'} · 🚆 ${railLinks} ${railLinks === 1 ? 'rail link' : 'rail links'}`;
+    this.neighbourText.textContent = copy.topbar.stats.neighboursAndRailLinks(neighbours, railLinks);
     this.neighbourText.classList.toggle('hidden', neighbours <= 0 && railLinks <= 0);
     const imp = s?.powerImported ?? 0,
       sup = (s?.powerSupply ?? 0) + imp, // bought power is one more source
       dem = s?.powerDemand ?? 0;
     this.powerText.textContent = `⚡ ${fmtPowerPair(dem, sup)}`;
-    this.powerText.title = `Power: ${fmtPower(dem)} in use of ${fmtPower(sup)} capacity${imp > 0 ? `, ${fmtPower(imp)} of it bought` : ''}. Energy (Shift+E)`;
+    this.powerText.title = copy.topbar.stats.powerInUseCapacityIt(fmtPower(dem), fmtPower(sup), imp, fmtPower(imp));
     this.powerText.classList.toggle('bad', dem > sup);
     this.refreshPowerTrade(s?.powerImported ?? 0, s?.powerExported ?? 0, s?.powerTradeNet ?? 0);
     this.refreshEnergy();
@@ -1630,11 +1693,15 @@ export class UI {
     const bite = crimeBite(crime);
     this.crimeText.classList.toggle('hidden', bite <= 0);
     if (bite > 0)
-      this.crimeText.title =
-        `Crime is ${crimeWord(crime)} (${Math.round(crime * 100)} of 100): residential demand -${Math.round(CRIME_DRAG * bite * 100)}%, ${Math.round(CRIME_TAX_LOSS * bite * 100)}% of taxes unpaid, ` +
-        `lots outside police cover lose ${['', 'a land value step', 'two land value steps', 'three land value steps'][crimeLandValueLoss(crime)]}.` +
-        (police === 0 ? ' No police station is powered.' : '') +
-        ` ${POLICE_HELP}`;
+      this.crimeText.title = copy.topbar.stats.crime(
+        crimeWord(crime),
+        Math.round(crime * 100),
+        Math.round(CRIME_DRAG * bite * 100),
+        Math.round(CRIME_TAX_LOSS * bite * 100),
+        ['', copy.topbar.stats.landValueStep, copy.topbar.stats.twoLandValueSteps, copy.topbar.stats.threeLandValueSteps][crimeLandValueLoss(crime)],
+        police,
+        POLICE_HELP,
+      );
     this.refreshFacilities(s?.facilities);
     // traffic
     const traffic = Math.max(0, Math.min(1, s?.traffic ?? 0));
@@ -1642,31 +1709,30 @@ export class UI {
       jammed = s?.trafficJammed;
     const word = trafficLabel(traffic, busy, jammed);
     const snowy = (s?.snowyRoads ?? 0) > 0;
-    this.trafficWord.textContent = word ? `${snowy ? '❄ ' : ''}${word} traffic` : '';
+    this.trafficWord.textContent = word ? copy.topbar.stats.traffic(snowy, word) : '';
     // the meter: the share of roads with traffic, full at a third of them (old servers: the average density)
     const meter = busy === undefined ? traffic : Math.min(1, busy * 3);
     this.trafficFill.style.width = `${Math.round(meter * 100)}%`;
     this.trafficFill.className = `fill ${word}`;
     // only while it is a problem (moderate or heavy): light traffic is just a city at work
     this.trafficText.classList.toggle('hidden', word === '' || word === 'light');
-    const share =
-      busy === undefined || jammed === undefined ? '' : ` Now ${Math.round(busy * 100)}% of your roads are busy, ${Math.round(jammed * 100)}% jammed.`;
-    this.trafficText.title = (snowy ? `${TRAFFIC_HELP} Snow on the roads (real weather) slows every drive, so the traffic is heavier.` : TRAFFIC_HELP) + share;
+    const share = busy === undefined || jammed === undefined ? '' : copy.topbar.stats.nowYourRoadsBusy(Math.round(busy * 100), Math.round(jammed * 100));
+    this.trafficText.title = (snowy ? copy.topbar.stats.snowOnRoads(TRAFFIC_HELP) : TRAFFIC_HELP) + share;
   }
 
   /** Second line of the power widget: what we buy/sell over the borders and what it costs/earns. */
   private refreshPowerTrade(imported: number, exported: number, net: number): void {
     const t = this.tradeText;
     t.replaceChildren();
-    const money = (n: number) => `${n < 0 ? '−' : '+'}$${Math.abs(Math.round(n)).toLocaleString('en-US')}/mo`;
+    const money = (n: number) => copy.topbar.powerTrade.mo(n, Math.abs(Math.round(n)));
     if (imported > 0) {
       // the importer's share of the net figure; when both flows exist, split by price
       const cost = exported > 0 ? -imported * POWER_PRICE_PER_UNIT : Math.min(net, 0);
-      t.append(el('div', { class: 'paying', text: `⬇ buying ${fmtPower(imported)} (${money(cost)})` }));
+      t.append(el('div', { class: 'paying', text: copy.topbar.powerTrade.buying(fmtPower(imported), money(cost)) }));
     }
     if (exported > 0) {
       const income = imported > 0 ? exported * POWER_PRICE_PER_UNIT : Math.max(net, 0);
-      t.append(el('div', { class: 'income', text: `⬆ selling ${fmtPower(exported)} (${money(income)})` }));
+      t.append(el('div', { class: 'income', text: copy.topbar.powerTrade.selling(fmtPower(exported), money(income)) }));
     }
     t.classList.toggle('hidden', imported <= 0 && exported <= 0);
   }
@@ -1696,10 +1762,10 @@ export class UI {
         btn.classList.toggle('hidden', !unlocked);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
         btn.title = built
-          ? 'Observatory: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-          : `Observatory — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${SCIENCE_MILESTONE.benefits.join('. ')}.`;
+          ? copy.toolbar.tools.observatoryYourCityAlreadyHas
+          : copy.toolbar.tools.observatory(priceLabel(id), TOOLS[id].hotkey.toUpperCase(), SCIENCE_MILESTONE.benefits.join('. '));
         continue;
       }
       if (id === 'moonrockmuseum') {
@@ -1709,10 +1775,10 @@ export class UI {
         btn.classList.toggle('hidden', !unlocked);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
         btn.title = built
-          ? 'Moon rock museum: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-          : `Moon rock museum — ${priceLabel(id)}. ${MOONBASE_MILESTONE.benefits.join('. ')}.`;
+          ? copy.toolbar.tools.moonRockMuseumBuilt
+          : copy.toolbar.tools.moonRockMuseumHelp(priceLabel(id), MOONBASE_MILESTONE.benefits.join('. '));
         continue;
       }
       const found = discoveryFor(id);
@@ -1733,13 +1799,20 @@ export class UI {
         btn.classList.toggle('locked', !reached || toFind);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = toFind ? '🔒 Find the Moon' : !reached ? `🔒 ${fmtCompact(u.pop!)} pop` : built ? 'Built' : priceLabel(id);
+        if (cost)
+          cost.textContent = toFind
+            ? copy.toolbar.tools.findMoon
+            : !reached
+              ? copy.toolbar.tools.pop(fmtCompact(u.pop!))
+              : built
+                ? copy.toolbar.tools.built
+                : priceLabel(id);
         btn.title = toFind
-          ? `${TOOLS[id].name}: unlocks when your city discovers the Moon. With an observatory, open the 🌐 Globe and double-click the Moon.`
+          ? copy.toolbar.tools.unlocksWhenYourCityDiscovers(TOOLS[id].name)
           : !reached
-            ? `${TOOLS[id].name}: unlocks at ${u.pop!.toLocaleString('en-US')} people. ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`
+            ? copy.toolbar.tools.unlocksAtPeople(TOOLS[id].name, u.pop!, TOOLS[id].tradeoff, u.benefits.slice(1).join('. '))
             : built
-              ? 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.'
+              ? copy.toolbar.tools.spaceportYourCityAlreadyHas
               : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
         continue;
       }
@@ -1750,10 +1823,10 @@ export class UI {
         btn.classList.toggle('hidden', !unlocked);
         btn.classList.toggle('built', built);
         const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? 'Built' : priceLabel(id);
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
         btn.title = built
-          ? 'Grand Central: your city already has one (one per city). It can be rebuilt if it is destroyed.'
-          : `Grand Central — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). Click your east-west rail line: the track runs through the station. ${GRAND_CENTRAL.benefits.slice(0, 2).join('. ')}.`;
+          ? copy.toolbar.tools.grandCentralBuilt
+          : copy.toolbar.tools.grandCentralHelp(priceLabel(id), TOOLS[id].hotkey.toUpperCase(), GRAND_CENTRAL.benefits.slice(0, 2).join('. '));
         continue;
       }
       if (!isMilestoneTool(id)) {
@@ -1785,13 +1858,14 @@ export class UI {
       btn.classList.toggle('locked', !unlocked || !!waiting);
       btn.classList.toggle('built', atMax);
       const cost = btn.querySelector('.cost');
-      if (cost) cost.textContent = !unlocked ? `🔒 ${fmtCompact(m.pop)} pop` : waiting ? waiting.label : atMax ? 'Built' : priceLabel(id);
+      if (cost)
+        cost.textContent = !unlocked ? copy.toolbar.tools.pop(fmtCompact(m.pop)) : waiting ? waiting.label : atMax ? copy.toolbar.tools.built : priceLabel(id);
       btn.title = !unlocked
-        ? `${m.name}: unlocks at ${m.pop.toLocaleString('en-US')} people${waiting ? `, and ${waiting.text}` : ''}. ${m.benefits.join('. ')}.`
+        ? copy.toolbar.tools.unlocksAtPeopleAnd(m.name, m.pop, waiting?.text, m.benefits.join('. '))
         : waiting
           ? `${m.name}: ${waiting.text}.`
           : atMax
-            ? `${m.name}: your city already has one (one per city). It can be rebuilt if it is destroyed.`
+            ? copy.toolbar.tools.yourCityAlreadyHasOne(m.name)
             : `${m.name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
     }
     this.layoutToolGroups();
@@ -1800,26 +1874,26 @@ export class UI {
   // ---------- lifeline ----------
   /** Asks returning players (from their second visit, once) to join the Discord for news of world resets and updates. */
   private buildDiscordInvite(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.discordInvite.close }, '×');
     close.onclick = () => this.panels.close(this.discordInvite);
     const join = el(
       'a',
       { class: 'btn primary', href: DISCORD_URL, target: '_blank', rel: 'noopener noreferrer' },
       discordIcon(),
-      el('span', {}, 'Join the Discord'),
+      el('span', {}, copy.mayorPanel.discordInvite.joinDiscord),
     );
     join.addEventListener('click', () => this.panels.close(this.discordInvite));
-    const later = el('button', { class: 'btn', type: 'button' }, 'Maybe later');
+    const later = el('button', { class: 'btn', type: 'button' }, copy.mayorPanel.discordInvite.maybeLater);
     later.onclick = () => this.panels.close(this.discordInvite);
     this.discordInvite = el(
       'div',
       { id: 'discordInvite', class: 'panel card hidden' },
       close,
-      el('h2', { text: 'Welcome back, mayor!' }),
+      el('h2', { text: copy.mayorPanel.discordInvite.welcomeBack }),
       el('p', {
-        text: 'Join the GlobalCity Discord to get notified of game updates and to hear when the next world reset is coming, so you can plan your next city.',
+        text: copy.mayorPanel.discordInvite.joinGlobalcityDiscordGetNotified,
       }),
-      el('p', { text: "It's also where neighbours meet, find trading partners, and suggest what to build next." }),
+      el('p', { text: copy.mayorPanel.discordInvite.itsAlsoWhereNeighboursMeet }),
       el('div', { class: 'row' }, join, later),
     );
     this.panels.register(this.discordInvite);
@@ -1896,33 +1970,33 @@ export class UI {
   }
 
   private buildLifeline(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.lifeline.close }, '×');
     close.onclick = () => this.panels.close(this.lifelinePanel);
-    const take = el('button', { class: 'btn primary', type: 'button' }, `Take the ${fmtMoney(LIFELINE_AMOUNT)} lifeline`);
+    const take = el('button', { class: 'btn primary', type: 'button' }, copy.mayorPanel.lifeline.takeLifeline(fmtMoney(LIFELINE_AMOUNT)));
     take.onclick = () => {
       this.actions.lifeline();
       this.panels.close(this.lifelinePanel);
     };
-    const later = el('button', { class: 'btn', type: 'button' }, 'Not now');
+    const later = el('button', { class: 'btn', type: 'button' }, copy.mayorPanel.lifeline.notNow);
     later.onclick = () => this.panels.close(this.lifelinePanel);
     this.lifelinePanel = el(
       'div',
       { id: 'lifeline', class: 'panel card hidden' },
       close,
-      el('h2', { text: '🛟 Lifeline' }),
+      el('h2', { text: copy.mayorPanel.lifeline.lifeline }),
       el('p', {
-        text: `Your city has less than ${fmtMoney(LIFELINE_MAX_FUNDS)}. Take an emergency loan of ${fmtMoney(LIFELINE_AMOUNT)} to get it running again: enough for a power plant and repairs.`,
+        text: copy.mayorPanel.lifeline.yourCityHasLessThan(fmtMoney(LIFELINE_MAX_FUNDS), fmtMoney(LIFELINE_AMOUNT)),
       }),
       el(
         'ul',
         { class: 'ms-benefits' },
-        el('li', { text: 'No interest' }),
-        el('li', { text: `Repaid automatically from ${Math.round(LIFELINE_REPAY_SHARE * 100)}% of each month's surplus` }),
-        el('li', { text: 'Nothing is taken in months that run at a loss' }),
+        el('li', { text: copy.mayorPanel.lifeline.noInterest }),
+        el('li', { text: copy.mayorPanel.lifeline.repaidAutomaticallyFromEachMonths(Math.round(LIFELINE_REPAY_SHARE * 100)) }),
+        el('li', { text: copy.mayorPanel.lifeline.nothingTakenInMonthsThat }),
         el('li', {
-          text: `New cities (under ${LIFELINE_EARLY_PEAK_POP.toLocaleString('en-US')} people) may take another while still repaying, up to ${fmtMoney(LIFELINE_MAX_DEBT)} owed`,
+          text: copy.mayorPanel.lifeline.newCities(LIFELINE_EARLY_PEAK_POP, fmtMoney(LIFELINE_MAX_DEBT)),
         }),
-        el('li', { text: 'Bigger cities: one lifeline at a time' }),
+        el('li', { text: copy.mayorPanel.lifeline.biggerCities }),
       ),
       el('div', { class: 'row' }, take, later),
     );
@@ -1930,30 +2004,30 @@ export class UI {
     this.root.append(this.lifelinePanel);
   }
   private buildMonument(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.monument.close }, '×');
     close.onclick = () => this.panels.close(this.monumentPanel);
-    const go = el('button', { class: 'btn primary', type: 'button' }, 'Make it a monument and start over');
+    const go = el('button', { class: 'btn primary', type: 'button' }, copy.mayorPanel.monument.makeItMonumentAndStart);
     go.onclick = () => {
       this.actions.monument();
       this.panels.close(this.monumentPanel);
     };
-    const later = el('button', { class: 'btn', type: 'button' }, 'Keep playing');
+    const later = el('button', { class: 'btn', type: 'button' }, copy.mayorPanel.monument.keepPlaying);
     later.onclick = () => this.panels.close(this.monumentPanel);
     this.monumentCity = el('p');
     this.monumentPanel = el(
       'div',
       { id: 'monument', class: 'panel card hidden' },
       close,
-      el('h2', { text: '🏛 Make your city a monument' }),
+      el('h2', { text: copy.mayorPanel.monument.makeYourCityMonument }),
       this.monumentCity,
       el(
         'ul',
         { class: 'ms-benefits' },
-        el('li', { text: 'The city stays on the map forever under your name, exactly as it is now' }),
-        el('li', { text: 'It is frozen: no growth, no decline, no fires, no costs, and it is never released' }),
-        el('li', { text: 'It leaves the leaderboard; its airports and seaports stay on the world routes' }),
-        el('li', { text: `You start over with ${fmtMoney(STARTING_FUNDS)} and claim a new first plot anywhere; milestones start again from zero` }),
-        el('li', { text: 'This cannot be undone' }),
+        el('li', { text: copy.mayorPanel.monument.cityStaysOnMapForever }),
+        el('li', { text: copy.mayorPanel.monument.itFrozen }),
+        el('li', { text: copy.mayorPanel.monument.itLeavesLeaderboard }),
+        el('li', { text: copy.mayorPanel.monument.youStartOverWithAnd(fmtMoney(STARTING_FUNDS)) }),
+        el('li', { text: copy.mayorPanel.monument.thisCannotBeUndone }),
       ),
       el('div', { class: 'row' }, go, later),
     );
@@ -1961,18 +2035,18 @@ export class UI {
     this.root.append(this.monumentPanel);
   }
   private buildMayor(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close', type: 'button' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.mayor.close, type: 'button' }, '×');
     close.onclick = () => this.panels.close(this.mayorPanel);
     this.mayorName = el('input', { type: 'text', maxlength: String(MAX_MAYOR_NAME), autocomplete: 'off', spellcheck: 'false' });
     this.mayorCity = el('input', { type: 'text', maxlength: String(MAX_CITY_NAME), autocomplete: 'off', spellcheck: 'false' });
-    this.mayorCityRow = el('label', { class: 'mp-field' }, el('span', { text: 'City name' }), this.mayorCity);
-    const save = el('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    const cancel = el('button', { class: 'btn', type: 'button' }, 'Close');
+    this.mayorCityRow = el('label', { class: 'mp-field' }, el('span', { text: copy.mayorPanel.mayor.cityName }), this.mayorCity);
+    const save = el('button', { class: 'btn primary', type: 'submit' }, copy.mayorPanel.mayor.save);
+    const cancel = el('button', { class: 'btn', type: 'button' }, copy.mayorPanel.mayor.close);
     cancel.onclick = () => this.panels.close(this.mayorPanel);
     const form = el(
       'form',
       { class: 'mp-form' },
-      el('label', { class: 'mp-field' }, el('span', { text: 'Mayor name' }), this.mayorName),
+      el('label', { class: 'mp-field' }, el('span', { text: copy.mayorPanel.mayor.mayorName }), this.mayorName),
       this.mayorCityRow,
       el('div', { class: 'row' }, save, cancel),
     );
@@ -1982,23 +2056,23 @@ export class UI {
     };
 
     this.mayorStartText = el('p');
-    this.mayorAbandonBtn = el('button', { class: 'btn danger', type: 'button' }, '🏳 Abandon my city…');
+    this.mayorAbandonBtn = el('button', { class: 'btn danger', type: 'button' }, copy.mayorPanel.mayor.abandonMyCity);
     this.mayorAbandonBtn.onclick = () => this.showAbandonConfirm(true);
-    this.mayorRetireBtn = el('button', { class: 'btn hidden', type: 'button' }, '🏛 Make it a monument…');
+    this.mayorRetireBtn = el('button', { class: 'btn hidden', type: 'button' }, copy.mayorPanel.mayor.makeItMonument);
     this.mayorRetireBtn.onclick = () => this.toggleMonument(); // (closes this one)
     this.mayorConfirmList = el('ul', { class: 'ms-benefits' });
-    this.mayorConfirmBtn = el('button', { class: 'btn danger', type: 'button' }, 'Yes, abandon it');
+    this.mayorConfirmBtn = el('button', { class: 'btn danger', type: 'button' }, copy.mayorPanel.mayor.yesAbandonIt);
     this.mayorConfirmBtn.onclick = () => {
       if (!this.actions.abandon()) {
-        this.toast('Not connected — try again in a moment.', 'error');
+        this.toast(copy.mayorPanel.mayor.notConnectedTryAgainIn, 'error');
         return;
       }
       this.abandonedAt = Date.now();
       this.panels.close(this.mayorPanel);
     };
-    const keep = el('button', { class: 'btn', type: 'button' }, 'Keep my city');
+    const keep = el('button', { class: 'btn', type: 'button' }, copy.mayorPanel.mayor.keepMyCity);
     keep.onclick = () => this.showAbandonConfirm(false);
-    this.mayorMonumentBtn = el('button', { class: 'btn hidden', type: 'button' }, '🏛 Retire it as a monument instead');
+    this.mayorMonumentBtn = el('button', { class: 'btn hidden', type: 'button' }, copy.mayorPanel.mayor.retireItAsMonumentInstead);
     this.mayorMonumentBtn.onclick = () => this.toggleMonument(); // (closes this one)
     this.mayorConfirm = el(
       'div',
@@ -2009,13 +2083,20 @@ export class UI {
     this.mayorStart = el(
       'div',
       { class: 'mp-start' },
-      el('h3', { text: 'Start over' }),
+      el('h3', { text: copy.mayorPanel.mayor.startOver }),
       this.mayorStartText,
       el('div', { class: 'row' }, this.mayorAbandonBtn, this.mayorRetireBtn),
       this.mayorConfirm,
     );
 
-    this.mayorPanel = el('div', { id: 'mayorPanel', class: 'panel card hidden' }, close, el('h2', { text: '🎩 Mayor' }), form, this.mayorStart);
+    this.mayorPanel = el(
+      'div',
+      { id: 'mayorPanel', class: 'panel card hidden' },
+      close,
+      el('h2', { text: copy.mayorPanel.mayor.mayor }),
+      form,
+      this.mayorStart,
+    );
     this.panels.register(this.mayorPanel);
     this.root.append(this.mayorPanel);
   }
@@ -2041,7 +2122,7 @@ export class UI {
     const curName = this.state.me?.name ?? this.net.identity.name ?? '',
       curCity = this.state.cityName;
     if (!name) {
-      this.toast('Your mayor needs a name', 'error');
+      this.toast(copy.mayorPanel.saveMayor.yourMayorNeedsName, 'error');
       this.mayorName.focus();
       return;
     }
@@ -2049,7 +2130,7 @@ export class UI {
     if (name !== curName) ok = this.actions.rename(name) && ok;
     if (curCity && city && city !== curCity) ok = this.actions.renameCity(city) && ok;
     if (!ok) {
-      this.toast('Not connected — try again in a moment.', 'error');
+      this.toast(copy.mayorPanel.saveMayor.notConnectedTryAgainIn, 'error');
       return;
     }
     this.refreshName();
@@ -2071,30 +2152,29 @@ export class UI {
   private refreshMayorStart(): void {
     const owned = this.state.cityPlots,
       s = this.state.stats,
-      city = this.state.cityName || 'your city';
+      city = this.state.cityName || copy.mayorPanel.mayorStart.yourCity;
     this.mayorStart.classList.toggle('hidden', owned === 0);
     if (owned === 0) return;
     const funds = s?.funds ?? 0,
       debt = s?.debt ?? 0;
     this.mayorStartText.textContent =
       funds < ABANDON_MAX_FUNDS && debt > 0
-        ? `${city} has run out of money and still owes ${fmtMoney(debt)} on its lifeline. If it can't recover, you can leave it behind and found a new city.`
-        : `Stuck, or want to build somewhere else? You can leave ${city} behind and found a new city anywhere in the world.`;
-    this.mayorConfirmBtn.textContent = `Yes, abandon ${this.state.cityName || 'my city'}`;
+        ? copy.mayorPanel.mayorStart.hasRunOutMoneyAnd(city, fmtMoney(debt))
+        : copy.mayorPanel.mayorStart.stuckOrWantBuildSomewhere(city);
+    this.mayorConfirmBtn.textContent = copy.mayorPanel.mayorStart.yesAbandonMyCity(this.state.cityName);
     const canRetire = this.canRetire();
-    if (canRetire && !(funds < ABANDON_MAX_FUNDS && debt > 0))
-      this.mayorStartText.textContent += ` Or, now that it has passed ${MONUMENT_MIN_POP.toLocaleString('en-US')} people, keep it on the map for good as a monument.`;
+    if (canRetire && !(funds < ABANDON_MAX_FUNDS && debt > 0)) this.mayorStartText.textContent += copy.mayorPanel.mayorStart.orNowThatItHas(MONUMENT_MIN_POP);
     this.mayorMonumentBtn.classList.toggle('hidden', !canRetire);
     this.mayorRetireBtn.classList.toggle('hidden', !canRetire || !this.mayorConfirm.classList.contains('hidden'));
-    const plots = owned === 1 ? 'Your plot is released: anyone can claim it' : `All ${owned} of your plots are released: anyone can claim them`;
+    const plots = owned === 1 ? copy.mayorPanel.mayorStart.yourPlotReleased : copy.mayorPanel.mayorStart.allYourPlotsReleased(owned);
     this.mayorConfirmList.replaceChildren(
-      el('li', { text: `${plots}, with everything you built still standing` }),
+      el('li', { text: copy.mayorPanel.mayorStart.withEverythingYouBuiltStill(plots) }),
       el('li', {
-        text: `You start over with ${fmtMoney(STARTING_FUNDS)}${funds > STARTING_FUNDS ? ` (you have ${fmtMoney(funds)} now)` : ''} and claim a new first plot for free${debt > 0 ? '; your lifeline debt is written off' : ''}`,
+        text: copy.mayorPanel.mayorStart.youStartOverWith(fmtMoney(STARTING_FUNDS), funds, STARTING_FUNDS, fmtMoney(funds), debt),
       }),
-      el('li', { text: `You can't claim your old plots back for ${ABANDON_RECLAIM_DAYS} days` }),
-      el('li', { text: 'Milestones start again from zero' }),
-      el('li', { text: 'This cannot be undone' }),
+      el('li', { text: copy.mayorPanel.mayorStart.youCantClaimYourOld(ABANDON_RECLAIM_DAYS) }),
+      el('li', { text: copy.mayorPanel.mayorStart.milestonesStartAgainFromZero }),
+      el('li', { text: copy.mayorPanel.mayorStart.thisCannotBeUndone }),
     );
   }
 
@@ -2104,8 +2184,8 @@ export class UI {
       return;
     }
     const s = this.state.stats,
-      city = this.state.cityName || 'Your city';
-    this.monumentCity.textContent = `${city} has ${(s?.population ?? 0).toLocaleString('en-US')} people. You can retire it as a monument: a lasting record of what you built, while you start a new city somewhere else.`;
+      city = this.state.cityName || copy.mayorPanel.monument.yourCity;
+    this.monumentCity.textContent = copy.mayorPanel.monument.hasPeople(city, s?.population ?? 0);
     this.panels.open(this.monumentPanel);
   }
 
@@ -2130,8 +2210,8 @@ export class UI {
       const info = OVERLAY_INFO[m];
       const b = el(
         'button',
-        { class: 'btn ov-btn', type: 'button', 'data-mode': m, title: `Map view: ${info.name}`, 'aria-pressed': String(m === 'none') },
-        `${info.icon} ${m === 'none' ? 'Normal' : info.name}`,
+        { class: 'btn ov-btn', type: 'button', 'data-mode': m, title: copy.toolbar.overlayBar.mapViewNamed(info.name), 'aria-pressed': String(m === 'none') },
+        `${info.icon} ${m === 'none' ? copy.toolbar.overlayBar.normal : info.name}`,
       );
       b.onclick = () => {
         this.autoOverlay = null;
@@ -2144,7 +2224,7 @@ export class UI {
     this.overlayBody = el(
       'div',
       { class: 'ov-body hidden', id: 'ovBody' },
-      el('div', { class: 'ov-buttons', role: 'group', 'aria-label': 'Map view' }, ...btns),
+      el('div', { class: 'ov-buttons', role: 'group', 'aria-label': copy.toolbar.overlayBar.mapViewLabel }, ...btns),
       this.overlayLegend,
     );
     // Collapsed by default to a single small button; remembers the viewer's choice.
@@ -2155,9 +2235,9 @@ export class UI {
         type: 'button',
         'aria-expanded': 'false',
         'aria-controls': 'ovBody',
-        title: 'Map views: power, fire hazard, crime, facilities, traffic, pollution, land value, density (V)',
+        title: copy.toolbar.overlayBar.mapViews,
       },
-      '🗺 Map view',
+      copy.toolbar.overlayBar.mapViewTitle,
     );
     this.overlayToggle.onclick = () => this.setOverlayOpen(this.overlayBody.classList.contains('hidden'));
     // zoomed out the map views don't apply: the corner holds the weather switch instead
@@ -2166,16 +2246,19 @@ export class UI {
       {
         class: 'btn ov-toggle hidden',
         type: 'button',
-        title:
-          "Clouds on the world map: this hour's real weather (NOAA forecast). Zoomed in, rain and snow always show. On the globe, clouds need a weather satellite of your own.",
+        title: copy.toolbar.overlayBar.cloudsOnWorldMap,
       },
-      '🌦 Weather',
+      copy.toolbar.overlayBar.weather,
     );
     this.weatherBtn.onclick = () => {
       this.renderer.weather.setEnabled(!this.renderer.weather.enabled);
       this.refreshWeatherBtn();
     };
-    this.globeBtn = el('button', { class: 'btn ov-toggle globe-btn hidden', type: 'button', title: 'See the world as a globe' }, '🌐 Globe');
+    this.globeBtn = el(
+      'button',
+      { class: 'btn ov-toggle globe-btn hidden', type: 'button', title: copy.toolbar.overlayBar.seeWorldAsGlobe },
+      copy.toolbar.overlayBar.globe,
+    );
     this.globeBtn.onclick = () => this.setGlobeShown(this.onGlobeToggle?.() ?? false);
     this.overlayBar = el(
       'div',
@@ -2276,7 +2359,7 @@ export class UI {
     // a toggle, like Weather beside it: lit while the globe is open, pressed again for the flat map
     this.globeBtn.classList.toggle('active', on);
     this.globeBtn.setAttribute('aria-pressed', String(on));
-    this.globeBtn.title = on ? 'Back to the flat map' : 'See the world as a globe';
+    this.globeBtn.title = on ? copy.toolbar.globeShown.backFlatMap : copy.toolbar.globeShown.seeWorldAsGlobe;
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
@@ -2312,7 +2395,7 @@ export class UI {
     const m = this.renderer.overlay.mode,
       info = OVERLAY_INFO[m];
     const open = !this.overlayBody.classList.contains('hidden');
-    this.overlayToggle.textContent = `${m === 'none' ? '🗺 Map view' : `${info.icon} ${info.name}`} ${open ? '▴' : '▾'}`;
+    this.overlayToggle.textContent = `${m === 'none' ? copy.toolbar.overlayBar.mapViewTitle : `${info.icon} ${info.name}`} ${open ? '▴' : '▾'}`;
     this.overlayToggle.classList.toggle('active', m !== 'none');
   }
   /** Turn the map view off; false when it was already off. */
@@ -2337,7 +2420,7 @@ export class UI {
     );
     this.overlayLegend.classList.toggle('hidden', m === 'none');
     this.refreshOverlayToggle();
-    if (m !== 'none' && !this.renderer.isTileMode()) this.toast('Zoom in to see the map view', 'info');
+    if (m !== 'none' && !this.renderer.isTileMode()) this.toast(copy.toolbar.overlay.zoomInSeeMapView, 'info');
     this.renderer.invalidate();
   }
 
@@ -2385,10 +2468,10 @@ export class UI {
 
   // ---------- budget ----------
   private buildBudget(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.cityPanels.budget.close }, '×');
     close.onclick = () => this.panels.close(this.budgetPanel);
     this.budgetTable = el('table', { class: 'budget-table' });
-    this.budgetPanel = el('div', { id: 'budgetPanel', class: 'panel card hidden' }, close, el('h2', { text: '💰 Budget' }), this.budgetTable);
+    this.budgetPanel = el('div', { id: 'budgetPanel', class: 'panel card hidden' }, close, el('h2', { text: copy.cityPanels.budget.budget }), this.budgetTable);
     this.panels.register(this.budgetPanel);
     this.root.append(this.budgetPanel);
   }
@@ -2408,7 +2491,7 @@ export class UI {
     const cols: { y: BudgetYear; head: string }[] = [
       ...b.years.slice(-past).map((y) => ({ y, head: String(y.year) })),
       // the clock's year (a city without land never gets its book stamped)
-      { y: b.current, head: `${this.state.time.year} so far` },
+      { y: b.current, head: copy.cityPanels.budget.soFar(this.state.time.year) },
     ];
     const money = (n: number, sign: 1 | -1 = 1): HTMLElement => {
       const v = n * sign;
@@ -2426,46 +2509,54 @@ export class UI {
         }),
       );
     const any = (get: (y: BudgetYear) => number | undefined): boolean => cols.some((c) => (get(c.y) ?? 0) !== 0);
-    const rows = [el('tr', { class: 'head' }, el('th', { text: '' }), ...cols.map((c) => el('th', { text: c.head }))), row('income', 'Taxes', (y) => y.taxes)];
+    const rows = [
+      el('tr', { class: 'head' }, el('th', { text: '' }), ...cols.map((c) => el('th', { text: c.head }))),
+      row('income', copy.cityPanels.budget.taxes, (y) => y.taxes),
+    ];
     // where the taxes come from, each part only when some year has it (they add up to the taxes)
     for (const k of TAX_PARTS) {
       const get = (y: BudgetYear): number | undefined => (y.taxBy ? (y.taxBy[k] ?? 0) : undefined);
       if (any(get)) rows.push(row('detail', TAX_PART_LABELS[k], get));
     }
     rows.push(
-      row('sub', 'Upkeep', (y) => budgetTotals(y).upkeep, -1),
-      row('detail', 'Roads', (y) => y.roads, -1),
-      row('detail', 'Rail', (y) => y.rail, -1),
-      row('detail', 'Power plants', (y) => y.power, -1),
-      row('detail', 'Services', (y) => y.services, -1),
+      row('sub', copy.cityPanels.budget.upkeep, (y) => budgetTotals(y).upkeep, -1),
+      row('detail', copy.cityPanels.budget.roads, (y) => y.roads, -1),
+      row('detail', copy.cityPanels.budget.rail, (y) => y.rail, -1),
+      row('detail', copy.cityPanels.budget.powerPlants, (y) => y.power, -1),
+      row('detail', copy.cityPanels.budget.services, (y) => y.services, -1),
     );
-    if (any((y) => y.research ?? 0)) rows.push(row('sub', 'Research', (y) => y.research ?? 0, -1));
-    if (any((y) => budgetTotals(y).trade)) rows.push(row('income', 'Power trade', (y) => budgetTotals(y).trade));
-    if (any((y) => y.repaid) || (s?.debt ?? 0) > 0) rows.push(row('sub', 'Lifeline repayment', (y) => y.repaid, -1));
+    if (any((y) => y.research ?? 0)) rows.push(row('sub', copy.cityPanels.budget.research, (y) => y.research ?? 0, -1));
+    if (any((y) => budgetTotals(y).trade)) rows.push(row('income', copy.cityPanels.budget.powerTrade, (y) => budgetTotals(y).trade));
+    if (any((y) => y.repaid) || (s?.debt ?? 0) > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));
     // below the operating result: one-off money (building, land, loans, gifts), each row only when it happened
     const extras: [string, (y: BudgetYear) => number, 1 | -1][] = [
-      ['Construction', (y) => y.construction, -1],
-      ['New plots', (y) => y.plots, -1],
-      ['Lifeline taken', (y) => y.lifeline, 1],
-      ['Gifts', (y) => y.gifts, 1],
+      [copy.cityPanels.budget.construction, (y) => y.construction, -1],
+      [copy.cityPanels.budget.newPlots, (y) => y.plots, -1],
+      [copy.cityPanels.budget.lifelineTaken, (y) => y.lifeline, 1],
+      [copy.cityPanels.budget.gifts, (y) => y.gifts, 1],
     ];
     const shown = extras.filter(([, get]) => any(get));
-    rows.push(row(shown.length ? 'subtotal' : 'total', shown.length ? 'Operating result' : 'Net', (y) => budgetTotals(y).operating));
+    rows.push(
+      row(
+        shown.length ? 'subtotal' : 'total',
+        shown.length ? copy.cityPanels.budget.operatingResult : copy.cityPanels.budget.net,
+        (y) => budgetTotals(y).operating,
+      ),
+    );
     for (const [label, get, sign] of shown) rows.push(row(sign < 0 ? 'sub' : 'income', label, get, sign));
-    if (shown.length) rows.push(row('total', 'Net', (y) => budgetTotals(y).net));
+    if (shown.length) rows.push(row('total', copy.cityPanels.budget.net, (y) => budgetTotals(y).net));
     this.budgetTable.replaceChildren(...rows);
-    this.budgetTable.title =
-      'Taxes: what homes and jobs pay, plus the city hall and comms satellite bonuses, less what crime leaves unpaid. Services: fire and police stations, schools, the university, city hall and Grand Central. Construction: building and bulldozing. Net: how your funds changed.';
+    this.budgetTable.title = copy.cityPanels.budget.taxesWhatHomesAndJobs;
   }
 
   // ---------- milestones ----------
   private buildResearch(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.progress.research.close }, '×');
     close.onclick = () => this.panels.close(this.research);
     this.researchBody = el('div', { class: 'ms-rows' });
     this.researchBell = new PushBell(
       'research',
-      'Research notifications',
+      copy.progress.research.researchNotifications,
       () => this.net.identity,
       (msg, kind) => this.toast(msg, kind),
     );
@@ -2473,10 +2564,10 @@ export class UI {
       'div',
       { id: 'research', class: 'panel card hidden' },
       close,
-      el('h2', { text: '🔬 Research' }),
+      el('h2', { text: copy.progress.research.research }),
       el('p', {
         class: 'muted',
-        text: 'Every city with a university contributes to global research.',
+        text: copy.progress.research.everyCityWithUniversityContributes,
       }),
       this.researchBell.root,
       this.researchBody,
@@ -2494,15 +2585,15 @@ export class UI {
   /** list label -> mayor id, from the last city list */
   private historyIds = new Map<string, string>();
   private buildCityHistory(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.cityPanels.cityHistory.close }, '×');
     close.onclick = () => this.panels.close(this.historyPanel);
     this.historyList = el('datalist', { id: 'historyCities' });
     this.historyPick = el('input', {
       type: 'search',
       class: 'ch-pick',
       list: 'historyCities',
-      placeholder: 'Find a city…',
-      'aria-label': 'City',
+      placeholder: copy.cityPanels.cityHistory.findCity,
+      'aria-label': copy.cityPanels.cityHistory.city,
     }) as HTMLInputElement;
     this.historyPick.onchange = () => {
       const id = this.historyIds.get(this.historyPick.value);
@@ -2513,11 +2604,11 @@ export class UI {
       'div',
       { id: 'historyPanel', class: 'panel card hidden' },
       close,
-      el('h2', { text: '📈 City history' }),
+      el('h2', { text: copy.cityPanels.cityHistory.cityHistory }),
       this.historyPick,
       this.historyList,
       this.historyBody,
-      el('p', { class: 'muted ch-hint', text: 'Or click a city with the Query tool. One point a game month.' }),
+      el('p', { class: 'muted ch-hint', text: copy.cityPanels.cityHistory.orClickCityWithQuery }),
     );
     this.panels.register(this.historyPanel);
     this.root.append(this.historyPanel);
@@ -2527,7 +2618,7 @@ export class UI {
       this.panels.close(this.historyPanel);
       return;
     }
-    this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
+    this.historyBody.replaceChildren(el('p', { class: 'muted', text: copy.cityPanels.cityHistory.loading }));
     this.panels.open(this.historyPanel, this.historyPick);
     this.historyCity = '';
     this.net.send({ t: 'cityHistory', list: true, ...rangeField(this.historyRange) });
@@ -2558,16 +2649,16 @@ export class UI {
     }
     const c = msg.city;
     if (!c) {
-      this.historyBody.replaceChildren(el('p', { class: 'muted', text: 'No city yet: pick one from the list.' }));
+      this.historyBody.replaceChildren(el('p', { class: 'muted', text: copy.cityPanels.cityHistory.noCityYet }));
       return;
     }
     const last = c.history[c.history.length - 1];
-    const name = c.cityName || '(unnamed)';
+    const name = c.cityName || copy.cityPanels.cityHistory.unnamed;
     const head = el(
       'div',
       { class: 'ch-head' },
       el('strong', { text: name }),
-      el('span', { class: 'muted', text: ` — ${c.mayor} · ${(last?.[1] ?? 0).toLocaleString('en-US')} people · $${(last?.[2] ?? 0).toLocaleString('en-US')}` }),
+      el('span', { class: 'muted', text: copy.cityPanels.cityHistory.people(c.mayor, last?.[1] ?? 0, last?.[2] ?? 0) }),
     );
     const pop = c.history.map(([t, p]): [number, number] => [t, p]);
     // funds: the completed years in the city's books, then a point a month since history.db began
@@ -2589,12 +2680,12 @@ export class UI {
         'div',
         { class: 'ch-view', role: 'tabpanel' },
         rangeButtons(),
-        el('h3', { text: 'Population' }),
+        el('h3', { text: copy.cityPanels.cityHistory.population }),
         cityPopulationChart(pop, name, fmtCompact),
-        el('h3', { text: 'Funds' }),
+        el('h3', { text: copy.cityPanels.cityHistory.funds }),
         cityFundsChart(funds, income, name),
-        ...(c.rates?.length ? [el('h3', { text: 'Crime, traffic, schools and parks' }), ratesChart(c.rates, name)] : []),
-        ...(c.co2?.length ? [el('h3', { text: 'CO₂ a year' }), co2Chart(c.co2, `${name}'s CO₂ a year`)] : []),
+        ...(c.rates?.length ? [el('h3', { text: copy.cityPanels.cityHistory.crimeTrafficSchoolsAndParks }), ratesChart(c.rates, name)] : []),
+        ...(c.co2?.length ? [el('h3', { text: copy.cityPanels.cityHistory.coYear }), co2Chart(c.co2, copy.cityPanels.cityHistory.sCoYear(name))] : []),
       ),
       energy: el('div', { class: 'ch-view', role: 'tabpanel' }, ...this.cityEnergyView(c, rangeButtons)),
     };
@@ -2609,7 +2700,11 @@ export class UI {
       for (const t of HISTORY_TABS) views[t].classList.toggle('hidden', t !== tab);
     };
     for (const t of HISTORY_TABS) {
-      const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, t === 'history' ? '📈 History' : '⚡ Energy');
+      const b = el(
+        'button',
+        { class: 'btn world-tab', type: 'button', role: 'tab' },
+        t === 'history' ? copy.cityPanels.cityHistory.history : copy.cityPanels.cityHistory.energy,
+      );
       b.onclick = () => select(t);
       btns.set(t, b);
       tabs.append(b);
@@ -2621,8 +2716,10 @@ export class UI {
   private historyTab: HistoryTab = 'history';
   /** The City history dialog's Energy tab: the Energy panel's content for that city, power now and over time. */
   private cityEnergyView(c: NonNullable<Extract<ServerMsg, { t: 'cityHistory' }>['city']>, range: () => HTMLElement): HTMLElement[] {
-    const chart = c.power?.length ? [el('div', { class: 'en-chart' }, el('h3', { text: 'Over time' }), range(), powerChart(c.power, fmtPower))] : [];
-    if (!c.energy) return [el('p', { class: 'muted', text: 'No energy figures from this server.' }), ...chart];
+    const chart = c.power?.length
+      ? [el('div', { class: 'en-chart' }, el('h3', { text: copy.cityPanels.cityEnergyView.overTime }), range(), powerChart(c.power, fmtPower))]
+      : [];
+    if (!c.energy) return [el('p', { class: 'muted', text: copy.cityPanels.cityEnergyView.noEnergyFiguresFromThis }), ...chart];
     const { meter, table, facts } = energyDetails(c.energy);
     return [meter, ...(table ? [table] : []), ...chart, facts];
   }
@@ -2630,9 +2727,9 @@ export class UI {
   // ---------- energy (the power line in the city panel, or Shift+E) ----------
   private energyPanel!: HTMLElement;
   /** (kept as the content is redrawn: the dialog is labelled by it) */
-  private readonly energyTitle = el('h2', { text: '⚡ Energy' });
+  private readonly energyTitle = el('h2', { text: copy.common.ui.energy });
   private buildEnergy(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.cityPanels.energy.close }, '×');
     close.onclick = () => this.panels.close(this.energyPanel);
     this.energyPanel = el('div', { id: 'energyPanel', class: 'panel card hidden' }, close, this.energyTitle);
     this.panels.register(this.energyPanel);
@@ -2690,7 +2787,7 @@ export class UI {
   private showEnergyHistory(power: PowerMonth[]): void {
     this.energyChart ??= el('div', { class: 'en-chart' });
     this.energyChart.replaceChildren(
-      el('h3', { text: 'Over time' }),
+      el('h3', { text: copy.cityPanels.energyHistory.overTime }),
       this.rangePicker(this.energyRange, (r) => {
         this.energyRange = r;
         this.energyAsked = '';
@@ -2704,7 +2801,7 @@ export class UI {
 
   /** Buttons to pick a graph's range (GRAPH_RANGES; `withYear` false: from 10 years, for graphs with a point a year). */
   private rangePicker(selected: number, pick: (years: number) => void, withYear = true): HTMLElement {
-    const box = el('div', { class: 'graph-range', role: 'group', 'aria-label': 'Time range' });
+    const box = el('div', { class: 'graph-range', role: 'group', 'aria-label': copy.welcome.rangePicker.timeRange });
     for (const r of GRAPH_RANGES) {
       if (!withYear && r.years === 1) continue;
       const b = el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': String(r.years === selected) }, r.label);
@@ -2724,10 +2821,16 @@ export class UI {
   /** the Emissions graph's range (GRAPH_RANGES) */
   private emissionsRange = GRAPH_RANGE;
   private buildEmissions(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.cityPanels.emissions.close }, '×');
     close.onclick = () => this.panels.close(this.emissionsPanel);
     this.emissionsBody = el('div');
-    this.emissionsPanel = el('div', { id: 'emissionsPanel', class: 'panel card hidden' }, close, el('h2', { text: '🏭 Emissions' }), this.emissionsBody);
+    this.emissionsPanel = el(
+      'div',
+      { id: 'emissionsPanel', class: 'panel card hidden' },
+      close,
+      el('h2', { text: copy.cityPanels.emissions.emissions }),
+      this.emissionsBody,
+    );
     this.panels.register(this.emissionsPanel);
     this.root.append(this.emissionsPanel);
   }
@@ -2736,7 +2839,7 @@ export class UI {
       this.panels.close(this.emissionsPanel);
       return;
     }
-    this.emissionsBody.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
+    this.emissionsBody.replaceChildren(el('p', { class: 'muted', text: copy.cityPanels.emissions.loading }));
     this.panels.open(this.emissionsPanel);
     this.net.send({ t: 'emissions', ...rangeField(this.emissionsRange) });
   }
@@ -2750,13 +2853,13 @@ export class UI {
         'tr',
         { class: c.id === me ? 'me' : '' },
         el('td', { class: 'num', text: String(i + 1) }),
-        el('td', {}, el('strong', { text: c.cityName || '(unnamed)' }), el('span', { class: 'muted', text: ` ${c.mayor}` })),
+        el('td', {}, el('strong', { text: c.cityName || copy.cityPanels.emissions.unnamed }), el('span', { class: 'muted', text: ` ${c.mayor}` })),
         el('td', { class: 'num', text: fmtMt(c.mt) }),
         el('td', { class: 'num', text: share(c.mt) }),
       ),
     );
     if (msg.mine && msg.mine.rank > msg.top.length) {
-      const name = this.state.me?.cityName || 'My city';
+      const name = this.state.me?.cityName || copy.cityPanels.emissions.myCity;
       rows.push(
         el(
           'tr',
@@ -2769,36 +2872,45 @@ export class UI {
       );
     }
     const top = rows.length
-      ? el('table', { class: 'budget-table em-table' }, el('tr', {}, ...['#', 'City', 'CO₂', 'Share'].map((h) => el('th', { text: h }))), ...rows)
-      : el('p', { class: 'muted', text: 'Nobody has emitted anything yet.' });
+      ? el(
+          'table',
+          { class: 'budget-table em-table' },
+          el(
+            'tr',
+            {},
+            ...['#', copy.cityPanels.emissions.city, copy.cityPanels.emissions.co, copy.cityPanels.emissions.share].map((h) => el('th', { text: h })),
+          ),
+          ...rows,
+        )
+      : el('p', { class: 'muted', text: copy.cityPanels.emissions.nobodyHasEmittedAnythingYet });
     const now = this.state.stats?.co2Sources;
     const mine = now
       ? el(
           'dl',
           { class: 'en-facts' },
-          el('dt', { text: 'Total' }),
-          el('dd', { text: `${fmtMt(now.coal + now.industry + now.traffic)} a year` }),
+          el('dt', { text: copy.cityPanels.emissions.total }),
+          el('dd', { text: copy.cityPanels.emissions.year(fmtMt(now.coal + now.industry + now.traffic)) }),
           ...(['coal', 'industry', 'traffic'] as Co2Source[]).flatMap((k) => [el('dt', { text: CO2_NAMES[k] }), el('dd', { text: fmtMt(now[k]) })]),
         )
       : null;
     this.emissionsBody.replaceChildren(
-      el('h3', { text: 'World CO₂ a year' }),
+      el('h3', { text: copy.cityPanels.emissions.worldCoYear }),
       this.rangePicker(this.emissionsRange, (r) => {
         this.emissionsRange = r;
         this.net.send({ t: 'emissions', ...rangeField(r) });
       }),
-      co2Chart(msg.world, 'World CO₂ a year'),
-      el('h3', { text: `Most emitted, last ${EMISSIONS_TOP_YEARS} years` }),
+      co2Chart(msg.world, copy.cityPanels.emissions.worldCoYear),
+      el('h3', { text: copy.cityPanels.emissions.mostEmitted(EMISSIONS_TOP_YEARS) }),
       top,
-      ...(mine ? [el('h3', { text: 'My city now' }), mine] : []),
+      ...(mine ? [el('h3', { text: copy.cityPanels.emissions.myCityNow }), mine] : []),
     );
   }
 
   // ---------- how time works (the date in the top bar) ----------
   /** (kept as the content is redrawn: the dialog is labelled by it) */
-  private readonly timeTitle = el('h2', { text: '📅 Time in GlobalCity' });
+  private readonly timeTitle = el('h2', { text: copy.common.ui.timeInGlobalcity });
   private buildTime(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.topbar.time.close }, '×');
     close.onclick = () => this.panels.close(this.timePanel);
     this.timePanel = el('div', { id: 'timePanel', class: 'panel card hidden' }, close, this.timeTitle);
     this.panels.register(this.timePanel);
@@ -2826,20 +2938,16 @@ export class UI {
       monthMin = (TICK_MS * STEPS_PER_MONTH) / 60_000,
       yearMin = monthMin * 12,
       yearsPerDay = Math.round((24 * 60) / yearMin);
-    const mins = (m: number): string => (m === 2.5 ? '2½ minutes' : `${m} minute${m === 1 ? '' : 's'}`);
+    const mins = (m: number): string => (m === 2.5 ? copy.topbar.time.n2Minutes : copy.topbar.time.minuteS(m));
     const sciPerHour = Math.round((3_600_000 / TICK_MS) * scienceAt(1)).toLocaleString('en-US');
     const row = (icon: string, title: string, text: string): HTMLElement =>
       el('div', { class: 'tm-row' }, el('span', { class: 'tm-ico' }, icon), el('div', {}, el('strong', { text: title }), el('div', { class: 'muted', text })));
     const rows = [
-      row('🌗', 'Day and night', 'The real sun: it is night in your city when it is night in that part of the real world.'),
-      row('❄️', 'Seasons', 'The real month: rivers, lakes and sea freeze and thaw with the seasons where they are.'),
-      row('🌧️', 'Weather', 'Real clouds, rain and snow, from the latest forecasts, updated every hour. Snow lies where it is snowing.'),
-      row(
-        '💤',
-        'When you are away',
-        `${mins(CITY_FREEZE_MS / 60_000)} after you leave, your city pauses: nothing grows, no money comes in or goes out. Its power plants keep the grid going and its universities keep researching.`,
-      ),
-      row('🔬', 'Research', `Counted in real time: a university at 100% funding adds about ${sciPerHour} science an hour to the world's research.`),
+      row('🌗', copy.topbar.time.dayAndNight, copy.topbar.time.realSun),
+      row('❄️', copy.topbar.time.seasons, copy.topbar.time.realMonth),
+      row('🌧️', copy.topbar.time.weather, copy.topbar.time.realClouds),
+      row('💤', copy.topbar.time.whenYouAway, copy.topbar.time.afterYouLeave(mins(CITY_FREEZE_MS / 60_000))),
+      row('🔬', copy.topbar.time.research, copy.topbar.time.countedInRealTime(sciPerHour)),
     ];
     const close = this.timePanel.querySelector('.close')!;
     this.timePanel.replaceChildren(
@@ -2849,14 +2957,10 @@ export class UI {
         'div',
         { class: 'tm-clock' },
         el('div', { class: 'tm-now', text: fmtDate(this.state.time.year, this.state.time.month) }),
-        el(
-          'p',
-          {},
-          `Game time runs fast: a day every ${dayS} seconds, a month every ${mins(monthMin)}, a year every ${mins(yearMin)}, so about ${yearsPerDay} years go by in a real day. The world began in ${START_YEAR}. Your budget is counted month by month, and a year's books close every game year.`,
-        ),
+        el('p', {}, copy.topbar.time.gameTimeRunsFast(dayS, mins(monthMin), mins(yearMin), yearsPerDay, START_YEAR)),
       ),
-      el('h3', { text: 'On the real clock' }),
-      el('p', { class: 'muted', text: 'Everything else keeps the real time, the same for everyone wherever they play:' }),
+      el('h3', { text: copy.topbar.time.onRealClock }),
+      el('p', { class: 'muted', text: copy.topbar.time.everythingElseKeepsRealTime }),
       el('div', { class: 'tm-rows' }, ...rows),
     );
   }
@@ -2882,16 +2986,16 @@ export class UI {
     if (!this.research || this.research.classList.contains('hidden')) return;
     const sci = this.state.science;
     if (!sci) {
-      this.researchBody.replaceChildren(el('p', { class: 'muted', text: 'Waiting for the server…' }));
+      this.researchBody.replaceChildren(el('p', { class: 'muted', text: copy.progress.research.waitingForServer }));
       return;
     }
     const summary = el(
       'div',
       { class: 'rs-summary' },
       sciAmount(sci.pool),
-      ' so far · ',
+      copy.progress.research.soFar,
       sciAmount(sci.perHour),
-      ` an hour from ${sci.universities} funded universit${sci.universities === 1 ? 'y' : 'ies'}`,
+      copy.progress.research.hourFromFundedUniversitY(sci.universities),
     );
     const next = TECHS.find((t) => sci.pool < t.cost);
     const row = (t: TechDef): HTMLElement => {
@@ -2903,17 +3007,17 @@ export class UI {
       const status = done
         ? el('div', {
             class: 'ms-status ready',
-            text: t.tools.length ? 'Researched: every city can build it once it reaches its milestone' : 'Researched: open to every city',
+            text: t.tools.length ? copy.progress.research.researchedEveryCityCanBuild : copy.progress.research.researchedOpenEveryCity,
           })
         : el(
             'div',
             { class: 'ms-progress' },
             el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill', style: `width:${pct.toFixed(1)}%` })),
             t === next
-              ? el('span', { class: 'ms-status locked' }, sciAmount(t.cost - sci.pool), ` to go: ${estimateText(t.cost, sci)}`)
+              ? el('span', { class: 'ms-status locked' }, sciAmount(t.cost - sci.pool), copy.progress.research.go(estimateText(t.cost, sci)))
               : el('span', {
                   class: 'ms-status locked',
-                  text: `after ${TECHS[TECHS.indexOf(t) - 1].name.toLowerCase()}: ${estimateText(t.cost, sci)} at today's rate`,
+                  text: copy.progress.research.afterAtTodaysRate(TECHS[TECHS.indexOf(t) - 1].name.toLowerCase(), estimateText(t.cost, sci)),
                 }),
           );
       return el(
@@ -2925,7 +3029,7 @@ export class UI {
           { class: 'ms-body' },
           el('div', { class: 'ms-head' }, el('strong', { text: techTitle(t) }), el('span', { class: 'chip' }, sciAmount(t.need))),
           el('div', { class: 'muted', text: t.first }),
-          el('div', { class: 'ms-meta', text: `Unlocks: ${techUnlocks(t)}` }),
+          el('div', { class: 'ms-meta', text: copy.progress.research.unlocks(techUnlocks(t)) }),
           status,
         ),
       );
@@ -2944,7 +3048,7 @@ export class UI {
             ),
           ),
         )
-      : el('p', { class: 'muted', text: 'Nobody yet: a university comes at 200,000 people.' });
+      : el('p', { class: 'muted', text: copy.progress.research.nobodyYet });
     const uni = this.researchUni ? [this.researchUniRow(this.researchUni)] : [];
     // the research under way and the one after it (what is done needs no row; what is further off can wait; a secret
     // one, the space techs after spaceflight, not before what it waits for is researched)
@@ -2952,20 +3056,20 @@ export class UI {
     const techRows = TECHS.slice(at, at + 2)
       .filter((t) => techShown(t, sci.pool))
       .map(row);
-    if (!techRows.length) techRows.push(el('p', { class: 'muted', text: 'Every technology has been researched.' }));
-    this.researchBody.replaceChildren(...uni, summary, ...techRows, el('h3', { text: 'Top contributors' }), top);
+    if (!techRows.length) techRows.push(el('p', { class: 'muted', text: copy.progress.research.everyTechnologyHasBeenResearched }));
+    this.researchBody.replaceChildren(...uni, summary, ...techRows, el('h3', { text: copy.progress.research.topContributors }), top);
   }
 
   private buildMilestones(): void {
-    const close = el('button', { class: 'btn ghost round close', title: 'Close' }, '×');
+    const close = el('button', { class: 'btn ghost round close', title: copy.progress.milestones.close }, '×');
     close.onclick = () => this.panels.close(this.milestones);
     this.msRows = el('div', { class: 'ms-rows' });
     this.milestones = el(
       'div',
       { id: 'milestones', class: 'panel card hidden' },
       close,
-      el('h2', { text: '🏛 Milestones' }),
-      el('p', { class: 'muted', text: 'As your city grows it unlocks special buildings. Here is what you have unlocked, and the next one to work towards.' }),
+      el('h2', { text: copy.progress.milestones.milestones }),
+      el('p', { class: 'muted', text: copy.progress.milestones.asYourCityGrowsIt }),
       this.msRows,
     );
     this.panels.register(this.milestones);
@@ -2999,12 +3103,12 @@ export class UI {
       const built = m.max !== undefined && (st?.built?.[b] ?? 0) >= m.max;
       const waiting = unlocked && !this.researched(m.tool) ? this.researchLock(m.tool) : null;
       const status = built
-        ? { cls: 'done', text: 'Built (one per city)' }
+        ? { cls: 'done', text: copy.progress.milestones.builtOnePerCity }
         : waiting
-          ? { cls: 'locked', text: `Reached: it ${waiting.text}` }
+          ? { cls: 'locked', text: copy.progress.milestones.reachedIt(waiting.text) }
           : unlocked
-            ? { cls: 'ready', text: 'Unlocked: build it from the toolbar' }
-            : { cls: 'locked', text: `${(m.pop - peak).toLocaleString('en-US')} more people` };
+            ? { cls: 'ready', text: copy.progress.milestones.unlockedBuildItFromToolbar }
+            : { cls: 'locked', text: copy.progress.milestones.morePeople(m.pop - peak) };
       const pct = Math.max(0, Math.min(100, (peak / m.pop) * 100));
       const t = TOOLS[m.tool];
       return el(
@@ -3014,9 +3118,9 @@ export class UI {
         el(
           'div',
           { class: 'ms-body' },
-          el('div', { class: 'ms-head' }, el('strong', { text: m.name }), el('span', { class: 'chip', text: `${m.pop.toLocaleString('en-US')} people` })),
+          el('div', { class: 'ms-head' }, el('strong', { text: m.name }), el('span', { class: 'chip', text: copy.progress.milestones.people(m.pop) })),
           el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
-          el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${t.w ?? t.size}×${t.h ?? t.size} tiles` }),
+          el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), t.w ?? t.size, t.h ?? t.size) }),
           unlocked
             ? el('div', { class: `ms-status ${status.cls}`, text: status.text })
             : el(
@@ -3060,14 +3164,14 @@ export class UI {
         done
           ? el('div', {
               class: `ms-status ${built ? 'done' : 'ready'}`,
-              text: built ? 'Built (one per city)' : 'Unlocked: build the Observatory from the toolbar',
+              text: built ? copy.progress.scienceMilestoneRow.builtOnePerCity : copy.progress.scienceMilestoneRow.unlockedBuildObservatoryFromToolbar,
             })
           : el(
               'div',
               { class: 'ms-progress' },
               el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill', style: `width:${((have / M.need) * 100).toFixed(1)}%` })),
               have > 0
-                ? el('span', { class: 'ms-status locked' }, sciAmount(Math.floor(have)), ' of ', sciAmount(M.need))
+                ? el('span', { class: 'ms-status locked' }, sciAmount(Math.floor(have)), copy.progress.scienceMilestoneRow.of, sciAmount(M.need))
                 : el('span', { class: 'ms-status locked', text: M.unlock }),
             ),
       ),
@@ -3086,20 +3190,20 @@ export class UI {
       const built = u.tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
       done &&= built;
       const status = built
-        ? { cls: 'done', text: 'Built (one per city)' }
+        ? { cls: 'done', text: copy.progress.discoveryRow.builtOnePerCity }
         : u.pop !== undefined && (st?.peakPop ?? 0) < u.pop
-          ? { cls: 'locked', text: `The ${t.name.toLowerCase()} unlocks at ${u.pop.toLocaleString('en-US')} people` }
-          : { cls: 'ready', text: `Unlocked: build the ${t.name.toLowerCase()} from the toolbar` };
+          ? { cls: 'locked', text: copy.progress.discoveryRow.unlocksAtPeople(t.name.toLowerCase(), u.pop) }
+          : { cls: 'ready', text: copy.progress.discoveryRow.unlockedBuildFromToolbar(t.name.toLowerCase()) };
       parts.push(
         el('ul', { class: 'ms-benefits', ...(parts.length ? { style: 'margin-top:10px' } : {}) }, ...u.benefits.map((x) => el('li', { text: x }))),
-        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
+        el('div', { class: 'ms-meta muted', text: copy.progress.discoveryRow.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
         el('div', { class: `ms-status ${status.cls}`, text: status.text }),
       );
     }
     if (!shown.length)
       parts.push(
         el('ul', { class: 'ms-benefits' }, ...d.benefits.map((x) => el('li', { text: x }))),
-        el('div', { class: 'ms-status done', text: 'Discovered' }),
+        el('div', { class: 'ms-status done', text: copy.progress.discoveryRow.discovered }),
       );
     const c = el('canvas', { class: 'ms-icon' });
     this.icons.paint(c, shown[0]?.tool ?? 'observatory', 72); // (found with the observatory's globe)
@@ -3110,7 +3214,7 @@ export class UI {
       el(
         'div',
         { class: 'ms-body' },
-        el('div', { class: 'ms-head' }, el('strong', { text: d.name }), el('span', { class: 'chip', text: `${d.icon} discovery` })),
+        el('div', { class: 'ms-head' }, el('strong', { text: d.name }), el('span', { class: 'chip', text: copy.progress.discoveryRow.discovery(d.icon) })),
         ...parts,
       ),
     );
@@ -3123,10 +3227,10 @@ export class UI {
     const unlocked = st?.unlocked?.includes(MOONBASE_MILESTONE.id) ?? false,
       built = (st?.built?.moonrockmuseum ?? 0) >= 1;
     const status = built
-      ? { cls: 'done', text: 'Built (one per city)' }
+      ? { cls: 'done', text: copy.progress.moonBaseRow.builtOnePerCity }
       : unlocked
-        ? { cls: 'ready', text: 'Unlocked: build the Moon rock museum from the toolbar' }
-        : { cls: 'locked', text: `${MOONBASE_MILESTONE.unlock}: launch from your spaceport` };
+        ? { cls: 'ready', text: copy.progress.moonBaseRow.unlockedBuildMoonRockMuseum }
+        : { cls: 'locked', text: copy.progress.moonBaseRow.launchFromYourSpaceport(MOONBASE_MILESTONE.unlock) };
     const c = el('canvas', { class: 'ms-icon' });
     this.icons.paint(c, 'moonrockmuseum', 72);
     return el(
@@ -3136,9 +3240,9 @@ export class UI {
       el(
         'div',
         { class: 'ms-body' },
-        el('div', { class: 'ms-head' }, el('strong', { text: MOONBASE_MILESTONE.name }), el('span', { class: 'chip', text: '🌙 Moon' })),
+        el('div', { class: 'ms-head' }, el('strong', { text: MOONBASE_MILESTONE.name }), el('span', { class: 'chip', text: copy.progress.moonBaseRow.moon })),
         el('ul', { class: 'ms-benefits' }, ...MOONBASE_MILESTONE.benefits.map((x) => el('li', { text: x }))),
-        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${toolW(t)}×${toolH(t)} tiles` }),
+        el('div', { class: 'ms-meta muted', text: copy.progress.moonBaseRow.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
         el('div', { class: `ms-status ${status.cls}`, text: status.text }),
       ),
     );
@@ -3151,9 +3255,9 @@ export class UI {
     const unlocked = st?.unlocked?.includes('grandcentral') ?? false,
       built = (st?.built?.grandcentral ?? 0) >= 1;
     const status = built
-      ? { cls: 'done', text: 'Built (one per city)' }
+      ? { cls: 'done', text: copy.progress.grandCentralRow.builtOnePerCity }
       : unlocked
-        ? { cls: 'ready', text: 'Unlocked: click your east-west rail line with it' }
+        ? { cls: 'ready', text: copy.progress.grandCentralRow.unlockedClickYourEastWest }
         : { cls: 'locked', text: GRAND_CENTRAL.unlock };
     const c = el('canvas', { class: 'ms-icon' });
     this.icons.paint(c, 'grandcentral', 72);
@@ -3164,9 +3268,14 @@ export class UI {
       el(
         'div',
         { class: 'ms-body' },
-        el('div', { class: 'ms-head' }, el('strong', { text: 'Grand Central' }), el('span', { class: 'chip', text: '🚆 rail link' })),
+        el(
+          'div',
+          { class: 'ms-head' },
+          el('strong', { text: copy.progress.grandCentralRow.grandCentral }),
+          el('span', { class: 'chip', text: copy.progress.grandCentralRow.railLink }),
+        ),
         el('ul', { class: 'ms-benefits' }, ...GRAND_CENTRAL.benefits.map((x) => el('li', { text: x }))),
-        el('div', { class: 'ms-meta muted', text: `${fmtMoney(t.cost)} · ${t.w}×${t.h} tiles` }),
+        el('div', { class: 'ms-meta muted', text: copy.progress.grandCentralRow.tiles(fmtMoney(t.cost), t.w, t.h) }),
         el('div', { class: `ms-status ${status.cls}`, text: status.text }),
       ),
     );
@@ -3179,12 +3288,12 @@ export class UI {
     this.plotsStat.classList.toggle('hidden', !this.state.me);
     this.plotsStat.title =
       owned >= MAX_CHUNKS_PER_PLAYER
-        ? `Your city has reached the maximum of ${MAX_CHUNKS_PER_PLAYER} plots`
-        : `Plots claimed (a city is at most ${MAX_CHUNKS_PER_PLAYER} plots)`;
+        ? copy.welcome.claimButtons.yourCityHasReachedMaximum(MAX_CHUNKS_PER_PLAYER)
+        : copy.welcome.claimButtons.plotsClaimed(MAX_CHUNKS_PER_PLAYER);
     const tileMode = this.renderer.isTileMode();
     let showClaim = false,
       showFind = false;
-    let findTitle = 'Find a random free plot somewhere in the world';
+    let findTitle = copy.welcome.claimButtons.findRandomFreePlotSomewhere;
     if (tileMode && this.state.me) {
       const { cx, cy } = this.renderer.centerChunk();
       // Same land rule as the server (a founding plot needs much more land than an extra one). Hint only: an
@@ -3195,16 +3304,16 @@ export class UI {
       if (this.state.here.canClaim(cx, cy) && land < minLand) {
         if (owned === 0) {
           showFind = true;
-          findTitle = `Too little land here for a first plot: it needs at least ${minLand.toLocaleString('en-US')} land tiles, this one has ${land.toLocaleString('en-US')}. Find a random free plot with plenty of land somewhere in the world.`;
+          findTitle = copy.welcome.claimButtons.tooLittleLandHereFor(minLand, land);
         }
       } else if (this.state.here.canClaim(cx, cy)) {
         showClaim = true;
         const cost = claimCost(owned);
-        this.claimBtn.textContent = owned === 0 ? 'Claim this plot (free)' : `Claim plot #${owned + 1} (${fmtMoney(cost)})`;
+        this.claimBtn.textContent = owned === 0 ? copy.welcome.claimButtons.claimThisPlot : copy.welcome.claimButtons.claimPlot(owned + 1, fmtMoney(cost));
         this.claimBtn.disabled = this.state.funds < cost;
         this.claimBtn.title = this.claimBtn.disabled
-          ? `Not enough funds: plot #${owned + 1} costs ${fmtMoney(cost)}`
-          : `Claim chunk ${cx},${cy}. Each extra plot costs more than the last.`;
+          ? copy.welcome.claimButtons.notEnoughFunds(owned + 1, fmtMoney(cost))
+          : copy.welcome.claimButtons.claimChunk(cx, cy);
       }
     }
     // no city yet: a way to one is always there (zoomed out and on the globe too), Claim here or Find one elsewhere
@@ -3233,9 +3342,9 @@ export class UI {
         const city = this.state.cityName;
         if (city) {
           this.foundedToastShown = true;
-          this.toast(`You founded ${city}!`, 'success'); // (renaming, from the top bar or the city hall, goes unadvertised)
+          this.toast(copy.welcome.welcome.youFounded(city), 'success'); // (renaming, from the top bar or the city hall, goes unadvertised)
         } else if (!this.welcome.classList.contains('hidden')) {
-          this.toast('Plot claimed — happy building!', 'success');
+          this.toast(copy.welcome.welcome.plotClaimedHappyBuilding, 'success');
         }
       }
       this.hide(this.welcome);
@@ -3250,21 +3359,21 @@ export class UI {
   // ---------- behaviours ----------
   private claimCenter(): void {
     const { cx, cy } = this.renderer.centerChunk();
-    if (!this.actions.claim(cx, cy)) this.toast('Not connected — cannot claim right now.', 'error');
+    if (!this.actions.claim(cx, cy)) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
   }
 
   private findRandom(): void {
-    if (this.actions.findRandom()) this.setWelcomeStatus('Looking for a free plot somewhere in the world…');
-    else this.toast('Not connected — try again in a moment.', 'error');
+    if (this.actions.findRandom()) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
+    else this.toast(copy.welcome.findRandom.notConnectedTryAgainIn, 'error');
   }
 
   private useMyLocation(): void {
     if (!('geolocation' in navigator)) {
-      this.setWelcomeStatus('Geolocation is not available in this browser. Pick a spot on the map instead.', true);
+      this.setWelcomeStatus(copy.welcome.useMyLocation.geolocationNotAvailableInThis, true);
       return;
     }
     this.welcomeMode = 'locating';
-    this.setWelcomeStatus('Locating you…');
+    this.setWelcomeStatus(copy.welcome.useMyLocation.locatingYou);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { x, y } = lonLatToTile(pos.coords.longitude, pos.coords.latitude);
@@ -3273,19 +3382,22 @@ export class UI {
         this.welcomeMode = 'idle';
         const claim = this.state.here.claimAt(cx, cy);
         if (claim) {
-          this.setWelcomeStatus(`The plot at your location belongs to ${claim.ownerName}. Try a plot next to it, or "Find a random free plot".`, true);
+          this.setWelcomeStatus(copy.welcome.useMyLocation.plotAtYourLocationBelongs(claim.ownerName), true);
         } else {
-          this.setWelcomeStatus(
-            'Found you! Use "Claim this plot" in the top bar once the map has loaded. If there is too little land there (a first plot needs plenty), "Find free plot" in the top bar finds one somewhere else.',
-          );
+          this.setWelcomeStatus(copy.welcome.useMyLocation.foundYou);
           this.welcomeDismissed = true;
           setTimeout(() => this.hide(this.welcome), 1500);
         }
       },
       (err) => {
         this.welcomeMode = 'idle';
-        const why = err.code === err.PERMISSION_DENIED ? 'permission denied' : err.code === err.POSITION_UNAVAILABLE ? 'position unavailable' : 'timed out';
-        this.setWelcomeStatus(`Could not get your location (${why}). No problem — pick a spot on the map or find a free plot instead.`, true);
+        const why =
+          err.code === err.PERMISSION_DENIED
+            ? copy.welcome.useMyLocation.permissionDenied
+            : err.code === err.POSITION_UNAVAILABLE
+              ? copy.welcome.useMyLocation.positionUnavailable
+              : copy.welcome.useMyLocation.timedOut;
+        this.setWelcomeStatus(copy.welcome.useMyLocation.couldNotGetYourLocation(why), true);
       },
       { timeout: 10_000, maximumAge: 600_000 },
     );
@@ -3295,7 +3407,7 @@ export class UI {
     this.welcomeMode = 'pick';
     this.hide(this.welcome);
     if (this.renderer.isTileMode()) this.renderer.showWorld();
-    this.toast('Double-click anywhere on the world to zoom in, then press "Claim this plot" in the top bar.', 'info');
+    this.toast(copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
   }
 
   private setWelcomeStatus(text: string, bad = false): void {
@@ -3307,7 +3419,7 @@ export class UI {
   /** Handle the server's answer to findRandom. */
   onFreeSpot(cx: number | null, cy: number | null): void {
     if (cx === null || cy === null) {
-      const msg = 'No free plot left anywhere in the world.';
+      const msg = copy.welcome.freeSpot.noFreePlotLeftAnywhere;
       this.setWelcomeStatus(msg, true);
       this.toast(msg, 'error');
       return;
@@ -3315,7 +3427,7 @@ export class UI {
     this.actions.flyToChunk(cx, cy, 1, 900);
     this.welcomeDismissed = true;
     this.hide(this.welcome);
-    this.toast('Found a free plot — press "Claim this plot" in the top bar.', 'success');
+    this.toast(copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
   }
 
   // ---------- leaderboard ----------
@@ -3336,7 +3448,7 @@ export class UI {
   private refreshWorldPop(): void {
     const { total, cities } = this.state.here.population();
     this.worldPop.textContent = fmtCompact(total);
-    this.worldPop.parentElement!.title = `World population: ${total.toLocaleString('en-US')} people in ${cities} ${cities === 1 ? 'city' : 'cities'}`;
+    this.worldPop.parentElement!.title = copy.worldPanel.worldPop.worldPopulation(total, cities);
   }
 
   private refreshLeaderboard(): void {
@@ -3345,7 +3457,7 @@ export class UI {
     // old servers don't send monuments: no tab then
     const monTab = this.worldTabBtns.get('monuments')!;
     monTab.classList.toggle('hidden', mons === null);
-    monTab.textContent = `🏛 Monuments${mons?.length ? ` (${mons.length})` : ''}`;
+    monTab.textContent = copy.worldPanel.leaderboard.monumentsTab(mons?.length ?? 0);
     const onMon = this.worldTab === 'monuments';
     if (onMon) {
       this.monRows.replaceChildren(
@@ -3354,7 +3466,7 @@ export class UI {
           : [
               el('div', {
                 class: 'lb-empty muted',
-                text: `No monuments yet. Grow a city past ${MONUMENT_MIN_POP.toLocaleString('en-US')} people and you can retire it as the first.`,
+                text: copy.worldPanel.leaderboard.noMonumentsYet(MONUMENT_MIN_POP),
               }),
             ]),
       );
@@ -3364,19 +3476,24 @@ export class UI {
     const entries = this.state.leaderboard;
     const rows: HTMLElement[] = entries.map((e, i) => this.leaderboardRow(e, i + 1, !!me && e.id === me.id));
     if (!rows.length) {
-      rows.push(el('div', { class: 'lb-empty muted', text: this.state.leaderboardAt ? 'No cities yet — be the first!' : 'Loading…' }));
+      rows.push(
+        el('div', {
+          class: 'lb-empty muted',
+          text: this.state.leaderboardAt ? copy.worldPanel.leaderboard.noCitiesYetBeFirst : copy.worldPanel.leaderboard.loading,
+        }),
+      );
     }
     this.lbRows.replaceChildren(...rows);
     const m = this.state.leaderboardMe;
     if (m) {
-      this.lbMe.textContent = `Your rank: #${m.rank} · ${m.population.toLocaleString('en-US')} pop`;
+      this.lbMe.textContent = copy.worldPanel.leaderboard.yourRank(m.rank, m.population);
       this.lbMe.classList.remove('muted');
     } else {
-      this.lbMe.textContent = 'Not ranked yet — build something!';
+      this.lbMe.textContent = copy.worldPanel.leaderboard.notRankedYetBuildSomething;
       this.lbMe.classList.add('muted');
     }
     const w = this.state.here.population();
-    this.lbWorld.textContent = `🌍 World population: ${w.total.toLocaleString('en-US')} in ${w.cities} ${w.cities === 1 ? 'city' : 'cities'}`;
+    this.lbWorld.textContent = copy.worldPanel.leaderboard.worldPopulation(w.total, w.cities);
   }
 
   /** A city's Visit in the World panel: go to its plot. */
@@ -3385,13 +3502,18 @@ export class UI {
   }
 
   private monumentRow(m: MonumentEntry, rank: number): HTMLElement {
-    const city = m.cityName || `${m.name}'s city`;
-    const visit = visitButton(`Fly to ${city} (plot ${m.cx},${m.cy})`, () => {
+    const city = m.cityName || copy.mayorPanel.monumentRow.sCity(m.name);
+    const visit = visitButton(copy.mayorPanel.monumentRow.fly(city, m.cx, m.cy), () => {
       this.visitChunk(m.cx, m.cy);
       this.closeWorld();
     });
     const sw = lbSwatch(m.color);
-    const name = el('span', { class: 'name' }, el('span', { class: 'city', text: city }), el('span', { class: 'mayor muted', text: `by ${m.name}` }));
+    const name = el(
+      'span',
+      { class: 'name' },
+      el('span', { class: 'city', text: city }),
+      el('span', { class: 'mayor muted', text: copy.mayorPanel.monumentRow.by(m.name) }),
+    );
     name.style.color = m.color;
     const when = new Date(m.at);
     return el(
@@ -3413,16 +3535,18 @@ export class UI {
 
   private leaderboardRow(e: LeaderboardEntry, rank: number, mine: boolean): HTMLElement {
     const city = e.cityName ?? '';
-    const visit = visitButton(`Fly to ${city || `${e.name}'s city`} (plot ${e.cx},${e.cy})`, () => {
+    const visit = visitButton(copy.worldPanel.leaderboardRow.flySCity(city, e.name, e.cx, e.cy), () => {
       this.visitChunk(e.cx, e.cy);
       this.closeWorld();
     });
     const sw = lbSwatch(e.color);
     // city first (bold), mayor beneath (muted); without a city name the mayor takes the bold slot
-    const mayor = mine ? `${e.name} (you)` : e.name;
+    const mayor = mine ? copy.worldPanel.leaderboardRow.you(e.name) : e.name;
     // a green dot before the mayor while they are playing
     const who = (cls: string) =>
-      e.online ? el('span', { class: cls }, el('span', { class: 'online', title: 'Online now' }), mayor) : el('span', { class: cls, text: mayor });
+      e.online
+        ? el('span', { class: cls }, el('span', { class: 'online', title: copy.worldPanel.leaderboardRow.onlineNow }), mayor)
+        : el('span', { class: cls, text: mayor });
     const name = city
       ? el('span', { class: 'name' }, el('span', { class: 'city', text: city }), who('mayor muted'))
       : el('span', { class: 'name' }, who('city'));
@@ -3494,7 +3618,7 @@ export class UI {
   private updBanner!: HTMLElement;
   private buildBanners(): void {
     this.annText = el('span', { class: 'banner-text' });
-    const annClose = el('button', { class: 'btn ghost round', title: 'Dismiss', type: 'button' }, '×');
+    const annClose = el('button', { class: 'btn ghost round', title: copy.common.banners.dismiss, type: 'button' }, '×');
     annClose.onclick = () => {
       try {
         localStorage.setItem('globalcity.annDismissed', this.annId);
@@ -3507,7 +3631,7 @@ export class UI {
     this.updBanner = el(
       'div',
       { class: 'banner update hidden', role: 'status' },
-      el('span', { class: 'banner-text' }, '✨ A new version of GlobalCity is available.'),
+      el('span', { class: 'banner-text' }, copy.common.banners.newVersionGlobalcityAvailable),
     );
     this.banners = el('div', { id: 'banners' }, this.annBanner, this.updBanner);
   }
@@ -3532,7 +3656,7 @@ export class UI {
   }
   showUpdateBanner(reload: () => void): void {
     if (!this.updBanner.querySelector('button')) {
-      const btn = el('button', { class: 'btn primary', type: 'button' }, 'Reload');
+      const btn = el('button', { class: 'btn primary', type: 'button' }, copy.common.updateBanner.reload);
       btn.onclick = reload;
       this.updBanner.append(btn);
     }
@@ -3549,8 +3673,8 @@ export class UI {
   onTouchCancel: () => void = () => {};
   private buildTouchBar(): void {
     this.touchWhat = el('span', { class: 'what' });
-    const build = (this.touchBuild = el('button', { class: 'primary', type: 'button' }, 'Build'));
-    const cancel = el('button', { type: 'button' }, 'Cancel');
+    const build = (this.touchBuild = el('button', { class: 'primary', type: 'button' }, copy.toolbar.touchBar.build));
+    const cancel = el('button', { type: 'button' }, copy.toolbar.touchBar.cancel);
     build.addEventListener('click', () => this.onTouchBuild());
     cancel.addEventListener('click', () => this.onTouchCancel());
     this.touchBar = el('div', { id: 'touchbar', class: 'hidden' }, this.touchWhat, build, cancel);
@@ -3577,9 +3701,11 @@ export class UI {
     }
     const t = TOOLS[plan.tool],
       zone = ZONE_TOOLS.has(plan.tool);
-    const what = zone ? `${plan.count} zone${plan.count === 1 ? '' : 's'}` : `${plan.count} tile${plan.count === 1 ? '' : 's'}`;
+    const what = zone ? copy.toolbar.touchPlan.zoneS(plan.count) : copy.toolbar.touchPlan.tileS(plan.count);
     // the server can charge more (bridges, clearing trees), so the cost is an estimate
-    this.touchWhat.textContent = plan.count ? `${t.name} · ${what}${plan.cost ? ` · about ${fmtMoney(plan.cost)}` : ''}` : 'Only on your own plots';
+    this.touchWhat.textContent = plan.count
+      ? copy.toolbar.touchPlan.plan(t.name, what, plan.cost ? fmtMoney(plan.cost) : '')
+      : copy.toolbar.touchPlan.onlyOnYourOwnPlots;
     this.touchBuild.textContent = touchVerb(t.id);
     this.touchBuild.disabled = plan.count === 0;
     this.touchBar.classList.remove('hidden');
@@ -3602,7 +3728,7 @@ export class UI {
     if (at) {
       t.classList.add('clickable');
       t.setAttribute('role', 'button');
-      t.title = `Click to go to tile ${at.x}, ${at.y}`;
+      t.title = copy.common.toast.clickGoTile(at.x, at.y);
       t.onclick = () => {
         this.goToPlace(at);
         this.dismissToast(t);
@@ -3660,14 +3786,16 @@ export class UI {
       here = this.state.here.def;
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
-      el('div', { class: 'qrow', text: `Tile ${info.x}, ${info.y}  #${info.tile}` }),
-      ...(here.grid ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? '⚡ Powered' : '⚡ Unpowered' })] : []),
+      el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
+      ...(here.grid
+        ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
+        : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),
       ...(info.zonePop !== undefined
         ? [
             el('div', {
               class: 'qrow',
-              text: `${info.zoneKind === 'com' || info.zoneKind === 'ind' ? 'Jobs' : 'Residents'}: ${info.zonePop.toLocaleString('en-US')}`,
+              text: (info.zoneKind === 'com' || info.zoneKind === 'ind' ? copy.query.zone.jobs : copy.query.zone.residents)(info.zonePop),
             }),
           ]
         : []),
@@ -3677,12 +3805,12 @@ export class UI {
               class: `qrow ${info.route === 'ok' ? 'good' : 'bad'}`,
               text:
                 info.route === 'ok'
-                  ? `${info.routeBy === 'walk' ? '🚶' : info.routeBy === 'bike' ? '🚲' : '🚗'}${info.routeByTrain ? '🚆' : ''} Route to ${info.zoneKind === 'res' ? 'jobs' : 'homes'}`
+                  ? copy.query.query.routeJobsHomes(info.routeBy === 'walk', info.routeBy === 'bike', info.routeByTrain, info.zoneKind === 'res')
                   : info.route === 'noRoad'
-                    ? '🚗 No road'
+                    ? copy.query.query.noRoad
                     : info.route === 'noJobs'
-                      ? '🚗 No route to jobs'
-                      : '🚗 No route to homes',
+                      ? copy.query.query.noRouteJobs
+                      : copy.query.query.noRouteHomes,
             }),
           ]
         : []),
@@ -3695,7 +3823,7 @@ export class UI {
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
-      const rename = el('button', { class: 'btn', type: 'button' }, '✎ Rename city');
+      const rename = el('button', { class: 'btn', type: 'button' }, copy.query.query.renameCity);
       rename.onclick = () => {
         this.hideQuery();
         this.toggleMayor('city');
@@ -3705,7 +3833,7 @@ export class UI {
     if (here.wire && id >= POWERBASE && id <= LASTPOWER) q.append(el('div', { class: 'qrow', text: here.wire }));
     // my spaceport: its Missions dialog (what's under way, and what to launch, is all there)
     if (info.owner && info.owner.id === this.state.me?.id && this.renderer.customs.at(info.x, info.y)?.kind === 'spaceport') {
-      const go = el('button', { class: 'btn primary', type: 'button' }, '🚀 Missions');
+      const go = el('button', { class: 'btn primary', type: 'button' }, copy.query.query.missions);
       go.onclick = () => {
         this.hideQuery();
         this.launchPanel.toggle();
@@ -3731,13 +3859,13 @@ export class UI {
   private researchUniRow(info: QueryInfo): HTMLElement {
     const r = info.research!;
     const whose = info.owner ? `${info.owner.cityName ? `${info.owner.cityName} — ` : ''}${info.owner.name}` : '';
-    return el('div', { class: 'rs-uni' }, el('strong', { text: `🎓 University${whose ? ` of ${whose}` : ''}` }), ...this.researchRows(info, r));
+    return el('div', { class: 'rs-uni' }, el('strong', { text: copy.progress.researchUniRow.university(whose) }), ...this.researchRows(info, r));
   }
   private researchRows(info: QueryInfo, r: NonNullable<QueryInfo['research']>): HTMLElement[] {
     const rows: HTMLElement[] = [
       info.powered
-        ? el('div', { class: 'qrow' }, sciAmount(r.perHour), ' an hour for the world')
-        : el('div', { class: 'qrow', text: 'No science without power' }),
+        ? el('div', { class: 'qrow' }, sciAmount(r.perHour), copy.progress.researchRows.hourForWorld)
+        : el('div', { class: 'qrow', text: copy.progress.researchRows.noScienceWithoutPower }),
     ];
     if (info.owner?.id !== this.state.me?.id) return rows;
     const buttons = FUNDING_LEVELS.map((f) => {
@@ -3746,11 +3874,11 @@ export class UI {
       return b;
     });
     rows.push(
-      el('div', { class: 'qrow' }, 'Research funding:'),
+      el('div', { class: 'qrow' }, copy.progress.researchRows.researchFunding),
       el('div', { class: 'qrow qactions rs-funding' }, ...buttons),
       el('div', {
         class: 'qrow muted',
-        text: r.funding > 0 ? `${fmtMoney(r.costPerYear)} a year` : 'No research: the university still teaches',
+        text: r.funding > 0 ? copy.progress.researchRows.year(fmtMoney(r.costPerYear)) : copy.progress.researchRows.noResearch,
       }),
     );
     return rows;
@@ -3764,15 +3892,15 @@ export class UI {
     return [
       el('div', {
         class: `qrow ${p.now > 0 ? 'good' : 'bad'}`,
-        title: coal ? 'A coal plant burns (and pays for fuel for) only what the grid draws of it' : '',
-        text: `🏭 Making ${fmtPowerPair(p.now, p.max)}${p.max > 0 ? ` (${Math.round((p.now / p.max) * 100)}%)` : ''}`,
+        title: coal ? copy.query.plantRow.coalPlantBurns : '',
+        text: copy.query.plantRow.making(fmtPowerPair(p.now, p.max), p.max, Math.round((p.now / p.max) * 100)),
       }),
       ...(p.he3
         ? [
             el('div', {
               class: `qrow ${he3Out(p.he3) ? 'bad' : ''}`,
-              title: `Each fusion plant burns ${fmtHe3(FUSION_BURN_KG_DAY)} of helium 3 a day, and makes nothing without it`,
-              text: `⚛ ${he3Out(p.he3) ? HE3_OUT : `Helium 3: ${he3Text(p.he3)}`}`,
+              title: copy.query.plantRow.eachFusionPlantBurnsHelium(fmtHe3(FUSION_BURN_KG_DAY)),
+              text: `⚛ ${he3Out(p.he3) ? HE3_OUT : copy.query.plantRow.helium3(he3Text(p.he3))}`,
             }),
           ]
         : []),
@@ -3792,10 +3920,13 @@ export class UI {
       needs = Math.ceil(windCutIn(offshore) * 3.6);
     return [
       share > 0
-        ? el('div', { class: 'qrow good', text: told ? `🌀 Wind ${kmh} km/h` : `🌀 Wind ${kmh} km/h: making ${fmtPower(Math.round(peak * share))}` })
+        ? el('div', {
+            class: 'qrow good',
+            text: told ? copy.query.turbineRow.windKmH(kmh) : copy.query.turbineRow.windKmH2(kmh, fmtPower(Math.round(peak * share))),
+          })
         : el('div', {
             class: 'qrow bad',
-            text: wind > 20 ? `🌀 Storm (${kmh} km/h): shut down to be safe` : `🌀 Too calm (${kmh} km/h): turbines start at ${needs} km/h`,
+            text: wind > 20 ? copy.query.turbineRow.stormKmHShutDown(kmh) : copy.query.turbineRow.tooCalm(kmh, needs),
           }),
     ];
   }
@@ -3806,28 +3937,30 @@ export class UI {
     const w = wx.at(x, y);
     if (w.temp === null) return [];
     const mmh = precipMmH(w.precip);
-    const strength = mmh < 2.5 ? 'Light' : mmh < 7.6 ? 'Moderate' : 'Heavy';
+    const strength = mmh < 2.5 ? copy.toolbar.weatherRows.light : mmh < 7.6 ? copy.toolbar.weatherRows.moderate : copy.toolbar.weatherRows.heavy;
     const sky =
       mmh >= 0.1
         ? w.snow
-          ? `❄ ${strength} snow`
-          : `🌧 ${strength} rain`
+          ? copy.toolbar.weatherRows.snow(strength)
+          : copy.toolbar.weatherRows.rain(strength)
         : w.cloud < 0.1
-          ? '☀ Clear'
+          ? copy.toolbar.weatherRows.clear
           : w.cloud < 0.35
-            ? '🌤 Mostly clear'
+            ? copy.toolbar.weatherRows.mostlyClear
             : w.cloud < 0.65
-              ? '⛅ Partly cloudy'
+              ? copy.toolbar.weatherRows.partlyCloudy
               : w.cloud < 0.9
-                ? '🌥 Mostly cloudy'
-                : '☁ Overcast';
+                ? copy.toolbar.weatherRows.mostlyCloudy
+                : copy.toolbar.weatherRows.overcast;
     const c = Math.round(w.temp);
     const at = wx.validAt;
-    const when = at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'now';
+    const when = at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : copy.toolbar.weatherRows.now;
     const kmh = Math.round(Math.hypot(w.windU, w.windV) * 3.6);
     const cm = Math.round(w.snowDepth * 100);
-    const extra = [cm >= 1 ? `${cm} cm of snow on the ground` : '', kmh >= 5 ? `wind ${kmh} km/h` : ''].filter(Boolean).join(', ');
-    return [{ text: `${sky}, ${c} °C`, title: `Real weather here at ${when}: NOAA GFS forecast` }, ...(extra ? [{ text: extra, muted: true }] : [])];
+    const extra = [cm >= 1 ? copy.toolbar.weatherRows.cmSnowOnGround(cm) : '', kmh >= 5 ? copy.toolbar.weatherRows.windKmH(kmh) : '']
+      .filter(Boolean)
+      .join(', ');
+    return [{ text: `${sky}, ${c} °C`, title: copy.toolbar.weatherRows.realWeatherHereAt(when) }, ...(extra ? [{ text: extra, muted: true }] : [])];
   }
 
   /** Where a plane or ship is going, where from, and what it carries (cargo is cosmetic, the same for everyone). */
@@ -3837,7 +3970,7 @@ export class UI {
     const city = (x: number, y: number): { text: string; color: string } => {
       const { cx, cy } = chunkOf(((Math.round(x) % WORLD_W) + WORLD_W) % WORLD_W, Math.round(y));
       const c = this.state.here.claims.get(chunkKey(cx, cy));
-      return c ? { text: c.cityName ? `${c.cityName} (${c.ownerName})` : c.ownerName, color: c.color } : { text: 'Unknown port', color: '' };
+      return c ? { text: c.cityName ? `${c.cityName} (${c.ownerName})` : c.ownerName, color: c.color } : { text: copy.query.vehicle.unknownPort, color: '' };
     };
     const row = (label: string, p: { text: string; color: string }) => {
       const r = el('div', { class: 'qrow' }, `${label}: `, el('b', { text: p.text }));
@@ -3853,21 +3986,21 @@ export class UI {
       const f = v.flight,
         load = flightLoad(f.key);
       q.replaceChildren(
-        el('div', { class: 'qname', text: `✈ Flight ${load.flight}` }),
-        row('From', city(f.fromX, f.fromY)),
-        row('To', city(f.toX, f.toY)),
-        el('div', { class: 'qrow', text: `Carrying ${load.passengers} passengers and ${load.freightT} t of ${load.freight}` }),
-        el('div', { class: 'qrow muted', text: `Lands in ${eta(f.progress, f.duration)}` }),
+        el('div', { class: 'qname', text: copy.query.vehicle.flight(load.flight) }),
+        row(copy.query.vehicle.from, city(f.fromX, f.fromY)),
+        row(copy.query.vehicle.to, city(f.toX, f.toY)),
+        el('div', { class: 'qrow', text: copy.query.vehicle.carryingPassengersAndT(load.passengers, load.freightT, load.freight) }),
+        el('div', { class: 'qrow muted', text: copy.query.vehicle.landsIn(eta(f.progress, f.duration)) }),
       );
     } else {
       const s = v.voyage,
         cargo = shipCargo(s.key);
       q.replaceChildren(
         el('div', { class: 'qname', text: `🚢 ${cargo.kind}` }),
-        row('From', city(s.from.x, s.from.y)),
-        row('To', city(s.to.x, s.to.y)),
-        el('div', { class: 'qrow', text: `Carrying ${cargo.amount.toLocaleString('en-US')} ${cargo.unit} of ${cargo.goods}` }),
-        el('div', { class: 'qrow muted', text: `Docks in ${eta(s.progress, s.duration)}` }),
+        row(copy.query.vehicle.from, city(s.from.x, s.from.y)),
+        row(copy.query.vehicle.to, city(s.to.x, s.to.y)),
+        el('div', { class: 'qrow', text: copy.query.vehicle.carrying(cargo.amount, cargo.unit, cargo.goods) }),
+        el('div', { class: 'qrow muted', text: copy.query.vehicle.docksIn(eta(s.progress, s.duration)) }),
       );
     }
     this.placeQuery();
@@ -3982,7 +4115,7 @@ export class UI {
   /** A chunk was released after its owner went idle (state already dropped it; its buildings stay on the map). */
   onUnclaim(prev: ClaimInfo): void {
     if (this.state.me && prev.ownerId === this.state.me.id && Date.now() - this.abandonedAt > 30_000) {
-      this.toast(`Your plot ${prev.cx},${prev.cy} was released after inactivity. Anyone can now claim it with what you built there.`, 'error', TOAST_MS, {
+      this.toast(copy.welcome.unclaim.yourPlot(prev.cx, prev.cy), 'error', TOAST_MS, {
         world: this.state.here.world,
         x: prev.cx * CHUNK + CHUNK / 2,
         y: prev.cy * CHUNK + CHUNK / 2,
@@ -4003,14 +4136,14 @@ export function fitTopbar(bar: HTMLElement): void {
 /** A city's helium 3 in words: its stock, and how long it lasts its fusion plants. */
 function he3Text(h: He3Stats): string {
   const burn = h.plants * FUSION_BURN_KG_DAY;
-  return `${fmtHe3(h.kg)} in stock${burn > 0 ? `, lasts ${fmtDays(h.kg / burn)} at ${fmtHe3(burn)} a day` : ''}`;
+  return copy.cityPanels.he3Text.inStock(fmtHe3(h.kg), burn, fmtDays(h.kg / burn), fmtHe3(burn));
 }
 /** Its fusion plants have none left, so they make no power: only its Moon base's landers bring more. */
 const he3Out = (h: He3Stats): boolean => h.plants > 0 && h.kg <= 0;
-const HE3_OUT = 'Out of helium 3: fly some home from your Moon base';
+const HE3_OUT = copy.cityPanels.he3Out;
 
 const fmtDays = (d: number): string =>
-  d >= 2 ? `${Math.floor(d)} days` : d >= 1 / 24 ? `${Math.round(d * 24)} h` : `${Math.max(1, Math.round(d * 1440))} min`;
+  d >= 2 ? copy.common.fmtDays.days(Math.floor(d)) : d >= 1 / 24 ? `${Math.round(d * 24)} h` : `${Math.max(1, Math.round(d * 1440))} min`;
 
 /** The Energy panel's content for a city's power now (CityEnergy: my stats, or any city's from cityHistory): the
  *  in-use meter, the plants table (null without plants) and the facts list (clean share, trade, CO2, last year). */
@@ -4019,13 +4152,13 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
     dem = e.powerDemand;
   const money = (n: number): string => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
   const SOURCE: Record<PowerSourceKind, { name: string; peak: number; upkeep: number; clean: boolean; weather?: string }> = {
-    coal: { name: 'Coal', peak: COAL_POWER, upkeep: UPKEEP_COAL, clean: false },
-    nuclear: { name: 'Nuclear', peak: NUCLEAR_POWER, upkeep: UPKEEP_NUCLEAR, clean: true },
-    wind: { name: 'Wind', peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
-    offshore: { name: 'Offshore wind', peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
-    solar: { name: 'Solar farms', peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
-    tidal: { name: 'Tidal', peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
-    fusion: { name: 'Fusion', peak: FUSION_POWER, upkeep: UPKEEP_FUSION, clean: true },
+    coal: { name: copy.cityPanels.energyDetails.coal, peak: COAL_POWER, upkeep: UPKEEP_COAL, clean: false },
+    nuclear: { name: copy.cityPanels.energyDetails.nuclear, peak: NUCLEAR_POWER, upkeep: UPKEEP_NUCLEAR, clean: true },
+    wind: { name: copy.cityPanels.energyDetails.wind, peak: WIND_PEAK, upkeep: UPKEEP_WIND, clean: true, weather: 'wind' },
+    offshore: { name: copy.cityPanels.energyDetails.offshoreWind, peak: OFFSHORE_PEAK, upkeep: UPKEEP_OFFSHORE, clean: true, weather: 'wind' },
+    solar: { name: copy.cityPanels.energyDetails.solarFarms, peak: SOLAR_PEAK, upkeep: UPKEEP_SOLAR, clean: true, weather: 'sun' },
+    tidal: { name: copy.cityPanels.energyDetails.tidal, peak: TIDAL_PEAK, upkeep: UPKEEP_TIDAL, clean: true, weather: 'tide' },
+    fusion: { name: copy.cityPanels.energyDetails.fusion, peak: FUSION_POWER, upkeep: UPKEEP_FUSION, clean: true },
   };
   const sources = (e.powerSources ?? []).filter((x) => SOURCE[x.kind]);
   // power bought from neighbours' grids is one more source: only what it doesn't cover is short
@@ -4038,15 +4171,19 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
   const meter = el(
     'div',
     { class: 'en-use' },
-    el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), ` of ${fmtPower(all)} in use`),
+    el('div', { class: 'en-use-text' }, el('strong', { text: fmtPower(dem) }), copy.cityPanels.energyDetails.inUse(fmtPower(all))),
     el(
       'div',
-      { class: 'meter en-meter', role: 'img', 'aria-label': `${Math.round(use * 100)}% in use` },
+      { class: 'meter en-meter', role: 'img', 'aria-label': copy.cityPanels.energyDetails.percentInUse(Math.round(use * 100)) },
       el('span', { class: `fill ${short ? 'bad' : ''}`, style: `width:${Math.round(use * 100)}%` }),
     ),
     el('p', {
       class: short ? 'bad' : 'muted',
-      text: short ? `⚠ ${fmtPower(dem - all)} short: some zones have no power` : all > 0 ? `${fmtPower(all - dem)} spare` : 'No power plants',
+      text: short
+        ? copy.cityPanels.energyDetails.shortSomeZonesHaveNo(fmtPower(dem - all))
+        : all > 0
+          ? copy.cityPanels.energyDetails.spare(fmtPower(all - dem))
+          : copy.cityPanels.energyDetails.noPowerPlants,
     }),
   );
   const out = !!e.he3 && he3Out(e.he3);
@@ -4062,14 +4199,14 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
         {},
         `${d.name} `,
         stopped
-          ? el('span', { class: 'en-tag bad', text: 'no helium 3' })
-          : el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? 'clean' : 'CO₂' }),
+          ? el('span', { class: 'en-tag bad', text: copy.cityPanels.energyDetails.noHelium3 })
+          : el('span', { class: `en-tag ${d.clean ? 'good' : 'bad'}`, text: d.clean ? copy.cityPanels.energyDetails.clean : copy.cityPanels.energyDetails.co }),
       ),
       el('td', { class: 'num', text: String(x.count) }),
       el('td', {
         class: 'num',
         title: d.weather
-          ? `${d.weather === 'sun' ? 'Sunlight' : d.weather === 'tide' ? 'Tidal stream' : 'Wind'} now: ${Math.round((x.mw / Math.max(1, most)) * 100)}% of max`
+          ? copy.cityPanels.energyDetails.sunlightTidalStreamWindNow(d.weather === 'sun', d.weather === 'tide', Math.round((x.mw / Math.max(1, most)) * 100))
           : '',
         text: fmtPower(x.mw),
       }),
@@ -4083,7 +4220,7 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
       el(
         'tr',
         {},
-        el('td', {}, 'Bought ', el('span', { class: 'en-tag', text: 'neighbours' })),
+        el('td', {}, copy.cityPanels.energyDetails.bought, el('span', { class: 'en-tag', text: copy.cityPanels.energyDetails.neighbours })),
         el('td', { class: 'num', text: '–' }),
         el('td', { class: 'num', text: fmtPower(imp) }),
         el('td', { class: 'num', text: '–' }),
@@ -4096,18 +4233,32 @@ function energyDetails(e: CityEnergy): { meter: HTMLElement; table: HTMLElement 
     ? el(
         'table',
         { class: 'budget-table en-table' },
-        el('tr', {}, ...['Plant', 'Count', 'Output', 'Max', 'Share', 'Cost/yr'].map((h) => el('th', { text: h }))),
+        el(
+          'tr',
+          {},
+          ...[
+            copy.cityPanels.energyDetails.plant,
+            copy.cityPanels.energyDetails.count,
+            copy.cityPanels.energyDetails.output,
+            copy.cityPanels.energyDetails.max,
+            copy.cityPanels.energyDetails.share,
+            copy.cityPanels.energyDetails.costYr,
+          ].map((h) => el('th', { text: h })),
+        ),
         ...rows,
       )
     : null;
   const last = e.lastYear;
   const list: [string, string, string?][] = [];
-  if (sup > 0) list.push(['Clean', `${Math.round((clean / sup) * 100)}%`]);
-  list.push(['Trade', imp || exp ? `buying ${fmtPower(imp)}, selling ${fmtPower(exp)} (${net >= 0 ? '+' : ''}${money(net)} last month)` : 'none']);
-  if (e.he3) list.push(out ? ['Helium 3', HE3_OUT, 'bad'] : ['Helium 3', he3Text(e.he3)]);
+  if (sup > 0) list.push([copy.cityPanels.energyDetails.cleanTitle, `${Math.round((clean / sup) * 100)}%`]);
+  list.push([
+    copy.cityPanels.energyDetails.trade,
+    imp || exp ? copy.cityPanels.energyDetails.buyingSellingLastMonth(fmtPower(imp), fmtPower(exp), net, money(net)) : 'none',
+  ]);
+  if (e.he3) list.push(out ? [copy.cityPanels.energyDetails.helium3, HE3_OUT, 'bad'] : [copy.cityPanels.energyDetails.helium3, he3Text(e.he3)]);
   const coalCo2 = e.coalCo2 ?? 0;
-  if (coalCo2 > 0) list.push(['CO₂', `${fmtMt(coalCo2)} a year from coal`]);
-  if (last) list.push([`${last.year}`, `running costs ${money(last.power)}, sold ${money(last.powerSold)}, bought ${money(last.powerBought)}`]);
+  if (coalCo2 > 0) list.push([copy.cityPanels.energyDetails.co, copy.cityPanels.energyDetails.yearFromCoal(fmtMt(coalCo2))]);
+  if (last) list.push([`${last.year}`, copy.cityPanels.energyDetails.runningCosts(money(last.power), money(last.powerSold), money(last.powerBought))]);
   const facts = el('dl', { class: 'en-facts' }, ...list.flatMap(([k, v, c]) => [el('dt', { text: k }), el('dd', { text: v, ...(c ? { class: c } : {}) })]));
   return { meter, table, facts };
 }

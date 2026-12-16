@@ -57,6 +57,7 @@ import {
   bikeSetForCountry,
   type RoadSet,
   type InboxItem,
+  copy,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
@@ -355,7 +356,7 @@ export function emptyStats(funds: number): PlayerStats {
   };
 }
 
-export const NAMES_LOCKED_MSG = 'Your mayor and city names have been set by the admin and can no longer be changed';
+export const NAMES_LOCKED_MSG = copy.mayors.namesLockedMsg;
 
 /** Milestone buildings this player may build: reached by peak population, plus grandfathered. */
 export function unlockedOf(p: PlayerRecord): string[] {
@@ -458,7 +459,7 @@ export class Players {
     const p: PlayerRecord = {
       id,
       token: crypto.randomBytes(16).toString('hex'),
-      name: name ?? `Mayor-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+      name: name ?? copy.mayors.create.mayor(crypto.randomBytes(2).toString('hex').toUpperCase()),
       cityName: '',
       color: colorForId(id),
       funds: STARTING_FUNDS,
@@ -563,7 +564,7 @@ export class Players {
   /** `name`, else "New name", else "name 2", "name 3", ... whichever is free. */
   private uniqueCityName(name: string, except?: PlayerRecord): string {
     if (!this.cityNameTaken(name, except)) return name;
-    const alt = `New ${name}`.slice(0, MAX_CITY_NAME).trim();
+    const alt = copy.mayors.uniqueCityName.newText(name).slice(0, MAX_CITY_NAME).trim();
     if (!this.cityNameTaken(alt, except)) return alt;
     for (let n = 2; ; n++) {
       const suffix = ` ${n}`;
@@ -588,13 +589,13 @@ export class Players {
   defaultCityName(cx: number, cy: number, except?: PlayerRecord): string {
     const x = cx * CHUNK + CHUNK / 2,
       y = cy * CHUNK + CHUNK / 2;
-    const base = this.places.nearestName(x, y) ?? `Settlement ${cx},${cy}`;
-    return this.uniqueCityName(sanitizeCityName(base) ?? `Settlement ${cx},${cy}`, except);
+    const base = this.places.nearestName(x, y) ?? copy.mayors.defaultCityName.settlement(cx, cy);
+    return this.uniqueCityName(sanitizeCityName(base) ?? copy.mayors.defaultCityName.settlement(cx, cy), except);
   }
 
   renameCity(p: PlayerRecord, name: string): { ok: true } | { ok: false; msg: string } {
     if (p.namesLocked) return { ok: false, msg: NAMES_LOCKED_MSG };
-    if (this.cityNameTaken(name, p)) return { ok: false, msg: `There is already a city called ${name}` };
+    if (this.cityNameTaken(name, p)) return { ok: false, msg: copy.mayors.renameCity.thereAlreadyCityCalled(name) };
     p.cityName = name;
     this.dirty = true;
     return { ok: true };
@@ -624,10 +625,10 @@ export class Players {
    * and at no extra cost; the city starts simulating right away if that includes a zone or building.
    */
   claim(p: PlayerRecord, cx: number, cy: number): ClaimResult {
-    if (!this.world.validChunk(cx, cy)) return { ok: false, msg: 'Invalid chunk' };
+    if (!this.world.validChunk(cx, cy)) return { ok: false, msg: copy.mayors.claim.invalidChunk };
     const key = chunkKey(cx, cy);
     if (this.claims.has(key)) {
-      return { ok: false, msg: this.claims.get(key) === p.id ? 'You already own this chunk' : 'Chunk already claimed' };
+      return { ok: false, msg: this.claims.get(key) === p.id ? copy.mayors.claim.youAlreadyOwnThisChunk : copy.mayors.claim.chunkAlreadyClaimed };
     }
     if (p.leftPlots && Date.now() >= p.leftPlots.until) {
       delete p.leftPlots;
@@ -637,7 +638,7 @@ export class Players {
       const days = Math.max(1, Math.ceil((p.leftPlots.until - Date.now()) / this.dayMs));
       return {
         ok: false,
-        msg: `You left this plot when you abandoned your city: you can claim it again in ${days} ${days === 1 ? 'day' : 'days'}. Start your new city somewhere else.`,
+        msg: copy.mayors.claim.youLeftThisPlotWhen(days),
       };
     }
     const minLand = minLandToClaim(p.chunks.length);
@@ -645,22 +646,19 @@ export class Players {
       const land = this.world.landCount(cx, cy).toLocaleString('en-US');
       return {
         ok: false,
-        msg:
-          p.chunks.length === 0
-            ? `Not enough land here to found a city: a first plot needs at least ${minLand.toLocaleString('en-US')} land tiles, this one has ${land}. Try "Find free plot" in the top bar.`
-            : `Not enough land here: a plot needs at least ${minLand.toLocaleString('en-US')} land tiles, this one has ${land}`,
+        msg: p.chunks.length === 0 ? copy.mayors.claim.notEnoughLandHereFound(minLand, land) : copy.mayors.claim.notEnoughLandHere(minLand, land),
       };
     }
-    if (p.chunks.length >= MAX_CHUNKS_PER_PLAYER) return { ok: false, msg: `Your city is at the maximum of ${MAX_CHUNKS_PER_PLAYER} plots` };
+    if (p.chunks.length >= MAX_CHUNKS_PER_PLAYER) return { ok: false, msg: copy.mayors.claim.yourCityAtMaximumPlots(MAX_CHUNKS_PER_PLAYER) };
     let cost = 0;
     if (p.chunks.length > 0) {
       const adjacent = p.chunks.some((k) => {
         const c = parseChunkKey(k);
         return Math.abs(c.cx - cx) + Math.abs(c.cy - cy) === 1;
       });
-      if (!adjacent) return { ok: false, msg: 'New chunks must be adjacent to your city' };
+      if (!adjacent) return { ok: false, msg: copy.mayors.claim.newChunksMustBeAdjacent };
       cost = claimCost(p.chunks.length);
-      if (p.funds < cost) return { ok: false, msg: `Not enough funds (plot #${p.chunks.length + 1} costs $${cost.toLocaleString('en-US')})` };
+      if (p.funds < cost) return { ok: false, msg: copy.mayors.claim.notEnoughFunds(p.chunks.length + 1, cost) };
     }
     if (cost > 0) spend(p, 'plots', cost);
     if (p.chunks.length === 0 && !p.cityName) p.cityName = this.defaultCityName(cx, cy, p);

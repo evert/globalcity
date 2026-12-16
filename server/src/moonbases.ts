@@ -124,6 +124,7 @@ import {
   type Resource,
   type TankHolds,
   type ToolId,
+  copy,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { spend, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
@@ -256,20 +257,20 @@ export interface MoonBaseHooks {
 
 const key = (x: number, y: number): string => `${x},${y}`;
 const gridFloor = (ms: number): number => Math.floor(ms / LIFE_STEP_MS) * LIFE_STEP_MS;
-const cityOf = (cityName: string, mayor: string): string => cityName || `${mayor}'s city`;
+const cityOf = (cityName: string, mayor: string): string => cityName || copy.moonEvents.cityOf.sCity(mayor);
 /** A module that needs power, switched on, on a grid with nothing that makes power (`lit`: the grids that have):
  *  dark by day or night, and in standby too (the layout is wrong, whatever the time). */
 const isDark = (m: LifeModule, lit: ReadonlySet<number | undefined>): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
 /** A tank's or a supply canister's contents vented (the toasts): "Vented 400 kg of water". */
-const ventText = (kg: number, holds: CanisterHolds): string => `Vented ${fmtKg(kg)} of ${holds}: the base’s other stores couldn’t hold it`;
+const ventText = (kg: number, holds: CanisterHolds): string => copy.moonEvents.ventText.vented(fmtKg(kg), holds);
 const fmtKg = (kg: number): string => `${kg < 10 ? +kg.toFixed(1) : Math.round(kg).toLocaleString('en-US')} kg`;
 /** Supplies vented for want of room, by stock (stow): "Vented 400 kg of water and 50 kg of food". */
 const ventedText = (v: Partial<Record<CanisterHolds, number>>): string => {
-  const parts = CANISTER_HOLDS.filter((k) => (v[k] ?? 0) > 1e-6).map((k) => `${fmtKg(v[k]!)} of ${k}`);
-  return parts.length ? `Vented ${parts.join(', ').replace(/, (?=[^,]*$)/, ' and ')}` : '';
+  const parts = CANISTER_HOLDS.filter((k) => (v[k] ?? 0) > 1e-6).map((k) => copy.moonEvents.ventedText.of(fmtKg(v[k]!), k));
+  return parts.length ? copy.moonEvents.ventedText.vented(parts) : '';
 };
 /** Why supplies were vented rather than put in canisters. */
-const NO_ROOM = `no room for more canisters (${CANISTERS_MAX} at most)`;
+const NO_ROOM = copy.moonEvents.noRoom(CANISTERS_MAX);
 /** A footprint on a plot (a module's: where new supply canisters go next to). */
 interface Rect {
   x: number;
@@ -284,7 +285,7 @@ interface Placed extends Rect {
   contents?: CanisterHolds;
 }
 /** What to do about modules with no power (the build toasts). */
-const LINK_IT = (n: number): string => `Link ${n === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line`;
+const LINK_IT = (n: number): string => copy.moonEvents.linkIt.linkItThemSolarArray(n);
 
 export class MoonBases {
   private readonly bases = new Map<string, BaseRec>();
@@ -665,7 +666,7 @@ export class MoonBases {
       this.hooks.toast({
         playerId: b.ownerId,
         kind: 'info',
-        msg: `🚀 Some of your Moon crew moved into the lander: no habitat with power has room for them. ${freed === 1 ? 'One job was' : `${freed} jobs were`} freed, as crew in a lander can’t work`,
+        msg: copy.moonEvents.fitHoused.someYourMoonCrewMoved(freed),
       });
   }
 
@@ -673,11 +674,9 @@ export class MoonBases {
    *  while landers stand there or are on their way. With no pad and no lander, one may come down beside the base. */
   private noPad(b: BaseRec): string | null {
     if (this.freePads(b).length > 0) return null;
-    if (this.placed(b).some((p) => p.id === 'pad')) return 'Every landing pad is taken: place another pad, or fly a lander home';
+    if (this.placed(b).some((p) => p.id === 'pad')) return copy.moonEvents.noPad.everyLandingPadTaken;
     if (!b.landers.length && !this.out(b).length) return null;
-    return (b.stock.pad ?? 0) > 0
-      ? 'Place your landing pad first: a lander needs a free one'
-      : 'Your base has no landing pad: fly a lander home first, and pack a pad on the next';
+    return (b.stock.pad ?? 0) > 0 ? copy.moonEvents.noPad.placeYourLandingPadFirst : copy.moonEvents.noPad.yourBaseHasNoLanding;
   }
   /** Pads on the plot that no lander stands on or is on its way to. */
   private freePads(b: BaseRec): string[] {
@@ -816,30 +815,30 @@ export class MoonBases {
 
   /** Why p can't launch anything now (launches.ts asks too), or null when they can. */
   cantFly(p: PlayerRecord): string | null {
-    if (p.monument) return 'A monument doesn’t launch';
+    if (p.monument) return copy.moonEvents.cantFly.monumentDoesntLaunch;
     const tech = TECHS.find((t) => t.id === MOON_TECH)!;
-    if (this.earth.players.science < tech.cost) return `The world hasn’t researched ${tech.name.toLowerCase()} yet (see 🔬 Research)`;
+    if (this.earth.players.science < tech.cost) return copy.moonEvents.cantFly.worldHasntResearchedYet(tech.name.toLowerCase());
     const sp = this.spaceport(p);
-    if (!sp) return 'Your city needs a spaceport to launch from';
-    if (!sp.powered) return 'Your spaceport needs power';
+    if (!sp) return copy.moonEvents.cantFly.yourCityNeedsSpaceportLaunch;
+    if (!sp.powered) return copy.moonEvents.cantFly.yourSpaceportNeedsPower;
     return null;
   }
 
   /** Why p can't launch a lander now, or null when they can. */
   cantLaunch(p: PlayerRecord): string | null {
-    if (!this.moon) return 'This server has no Moon';
+    if (!this.moon) return copy.moonEvents.cantLaunch.thisServerHasNoMoon;
     const why = this.cantFly(p);
     if (why) return why;
     const b = this.baseOf(p.id);
     const needs = MISSIONS.lander.needs;
-    if (this.launches && needs && !this.launches.hasDone(p.id, needs)) return `First fly the ${missionLower(needs)}`;
+    if (this.launches && needs && !this.launches.hasDone(p.id, needs)) return copy.moonEvents.cantLaunch.firstFly(missionLower(needs));
     // research a lander waits for (none now: the Moon base research went Dec 15)
     const tech = missionWaitsFor('lander', this.earth.players.science);
     if (tech) return needsResearch(tech);
-    if (b && b.cx === null) return 'Your first lander has to land before the next can fly';
+    if (b && b.cx === null) return copy.moonEvents.cantLaunch.yourFirstLanderHasLand;
     const pad = b && b.cx !== null ? this.noPad(b) : null;
     if (pad) return pad;
-    if (p.funds < LAUNCH_COST) return `A launch costs $${LAUNCH_COST.toLocaleString('en-US')}`;
+    if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
     return null;
   }
 
@@ -862,7 +861,7 @@ export class MoonBases {
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
       const coming = (b ? this.crewToCome(b) : 0) + crew;
-      if (coming > room) return room === 0 ? 'The crew needs a habitat. Pack one' : `Your habitats have room for ${room}. Pack another for more crew`;
+      if (coming > room) return room === 0 ? copy.moonEvents.launch.crewNeedsHabitat : copy.moonEvents.launch.yourHabitatsHaveRoomFor(room);
     }
     if (!b) {
       b = this.norm({
@@ -907,7 +906,7 @@ export class MoonBases {
       playerId: '*',
       except: p.id,
       kind: 'info',
-      msg: `🚀 ${cityOf(p.cityName, p.name)} launches ${n === 1 ? 'a lander to build a base on the Moon' : 'a lander to its Moon base'}!`,
+      msg: copy.moonEvents.launch.launchesLanderBuildBaseOn(cityOf(p.cityName, p.name), n),
     });
     this.hooks.changed();
     this.hooks.changedFor(p.id);
@@ -918,10 +917,10 @@ export class MoonBases {
   cantLand(p: PlayerRecord, cx: number, cy: number, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const m = b && this.out(b)[0];
-    if (!b || !m) return 'You have no lander on its way. Launch one from your spaceport';
-    if (b.cx !== null) return 'Your base is already on the Moon';
-    if (now < arrivesAt(m)) return 'Your lander isn’t at the Moon yet';
-    if (!this.plotFree(cx, cy)) return 'This plot is taken';
+    if (!b || !m) return copy.moonEvents.cantLand.youHaveNoLanderOn;
+    if (b.cx !== null) return copy.moonEvents.cantLand.yourBaseAlreadyOnMoon;
+    if (now < arrivesAt(m)) return copy.moonEvents.cantLand.yourLanderIsntAtMoon;
+    if (!this.plotFree(cx, cy)) return copy.moonEvents.cantLand.thisPlotTaken;
     return null;
   }
 
@@ -950,8 +949,8 @@ export class MoonBases {
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: '🌙 Your lander is orbiting the Moon. Pick a free plot on the Moon’s page to land on.',
-        push: { title: 'Pick a landing plot', flight: f.id, url: MOON_PAGE },
+        msg: copy.moonEvents.nearMoon.yourLanderOrbitingMoon,
+        push: { title: copy.moonEvents.nearMoon.pickLandingPlot, flight: f.id, url: MOON_PAGE },
       });
       this.hooks.changedFor(b.ownerId);
     }
@@ -1002,14 +1001,10 @@ export class MoonBases {
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: first
-          ? `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.${news}`
-          : `🌙 Touchdown! A lander is ${m.bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
-        push: { title: 'Touchdown!', flight: m.id, url: MOON_PAGE },
+        msg: first ? copy.moonEvents.touchDown.touchdownYourLanderOnMoon(news) : copy.moonEvents.touchDown.touchdownLanderDownBesideYour(m.bare, crew, news),
+        push: { title: copy.moonEvents.touchDown.touchdown, flight: m.id, url: MOON_PAGE },
       });
-      const canned = stowed.added
-        ? `📦 ${stowed.added === 1 ? 'A supply canister' : `${stowed.added} supply canisters`} put down by the lander: your stores are full.`
-        : '';
+      const canned = stowed.added ? copy.moonEvents.touchDown.supplyCanisterSupplyCanistersPut(stowed.added) : '';
       const vented = ventedText(stowed.vented);
       if (canned || vented)
         this.hooks.toast({
@@ -1017,7 +1012,7 @@ export class MoonBases {
           kind: 'info',
           msg: [canned, vented ? `💨 ${vented}: ${NO_ROOM}.` : ''].filter(Boolean).join(' '),
         });
-      this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: `🌙 ${cityOf(b.cityName, b.mayor)}'s lander touched down on the Moon` });
+      this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: copy.moonEvents.touchDown.sLanderTouchedDownOn(cityOf(b.cityName, b.mayor)) });
     }
     if (b.emergency) this.relieve(b, now);
     this.roverNow(b, now);
@@ -1042,8 +1037,8 @@ export class MoonBases {
       this.earth.players.dirty = true;
       he3News =
         kept >= h.he3 - 1e-9
-          ? ` It brought ${fmtHe3(h.he3)} of helium 3 home.`
-          : ` It brought ${fmtHe3(h.he3)} of helium 3 home, but your city's tanks hold ${fmtHe3(HE3_CITY_MAX_KG)}: ${fmtHe3(h.he3 - kept)} was lost.`;
+          ? copy.moonEvents.splashDown.broughtHelium3(fmtHe3(h.he3))
+          : copy.moonEvents.splashDown.broughtHelium3SomeLost(fmtHe3(h.he3), fmtHe3(HE3_CITY_MAX_KG), fmtHe3(h.he3 - kept));
     }
     const at = h.splash;
     if (at) this.splashes.add({ id: `${b.id}:${h.launchAt}`, ownerId: b.ownerId, cityName: b.cityName, color: b.color, x: at.x, y: at.y, at: h.arriveAt });
@@ -1052,9 +1047,9 @@ export class MoonBases {
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: `🌊 Splashdown! ${crew === 0 ? 'Your lander is' : crew === 1 ? 'Your astronaut is' : `Your ${crew} crew are`} back from the Moon.${he3News}`,
+        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3News),
         ...(at ? { at } : {}),
-        push: { title: 'Splashdown!', flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
+        push: { title: copy.moonEvents.splashDown.splashdown, flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
       });
     }
     if (crew > 0 && b.ownerId) {
@@ -1062,7 +1057,7 @@ export class MoonBases {
         playerId: '*',
         except: b.ownerId,
         kind: 'info',
-        msg: `🌊 ${cityOf(b.cityName, b.mayor)}'s Moon crew splashed down safely`,
+        msg: copy.moonEvents.splashDown.sMoonCrewSplashedDown(cityOf(b.cityName, b.mayor)),
         ...(at ? { at } : {}),
       });
     }
@@ -1077,9 +1072,14 @@ export class MoonBases {
     b.lost += crew;
     this.fitWorkers(b); // (the work given ahead to its crew)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
-    const lost = crew ? `${crew} crew and the cargo were lost` : 'No one was aboard, but the cargo was lost';
-    this.tell(b, `💥 Your lander crashed landing without a pad. ${lost}.`, { title: 'Lander lost', flight: m.id, url: MOON_PAGE });
-    this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `💥 ${cityOf(b.cityName, b.mayor)}'s lander crashed on the Moon` });
+    const lost = crew ? copy.moonEvents.crash.crewAndCargoWereLost(crew) : copy.moonEvents.crash.noOneWasAboard;
+    this.tell(b, copy.moonEvents.crash.yourLanderCrashedLandingWithout(lost), { title: copy.moonEvents.crash.landerLost, flight: m.id, url: MOON_PAGE });
+    this.hooks.toast({
+      playerId: '*',
+      except: b.ownerId ?? undefined,
+      kind: 'info',
+      msg: copy.moonEvents.crash.sLanderCrashedOnMoon(cityOf(b.cityName, b.mayor)),
+    });
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
@@ -1235,9 +1235,14 @@ export class MoonBases {
           playerId: b.ownerId,
           kind: 'success',
           big: true,
-          msg: '🧊 Your rover found ice! The ice mine is unlocked: pack one on your next launch.',
+          msg: copy.moonEvents.survey.yourRoverFoundIce,
         });
-      this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `🧊 ${cityOf(b.cityName, b.mayor)}'s rover found ice on the Moon` });
+      this.hooks.toast({
+        playerId: '*',
+        except: b.ownerId ?? undefined,
+        kind: 'info',
+        msg: copy.moonEvents.survey.sRoverFoundIceOn(cityOf(b.cityName, b.mayor)),
+      });
       this.hooks.changed();
       return;
     }
@@ -1269,14 +1274,14 @@ export class MoonBases {
         const what = `${kind === 'ice' ? 'an' : 'a'} ${name}`;
         note({ kind, what, at: when });
         const pct = `${Math.round(RICH_BONUS * 100)}%`;
-        const mine = kind === 'ice' ? 'an ice mine' : 'a helium 3 mine';
+        const mine = kind === 'ice' ? copy.moonEvents.find.iceMine : copy.moonEvents.find.helium3Mine;
         log(`Moon base ${b.cityName}: its rover found ${name} at ${at.x},${at.y}`);
         if (b.ownerId)
           this.hooks.toast({
             playerId: b.ownerId,
             kind: 'success',
             big: true,
-            msg: `${kind === 'ice' ? '🧊' : '⚛'} Your rover found ${what}: ${mine} on it or beside it digs ${pct} faster`,
+            msg: copy.moonEvents.find.yourRoverFound(kind === 'ice', what, mine, pct),
           });
         this.hooks.changed();
         return;
@@ -1293,7 +1298,7 @@ export class MoonBases {
         playerId: b.ownerId,
         kind: k.rare ? 'success' : 'info',
         ...(k.rare ? { big: true } : {}),
-        msg: `🪨 Your rover found ${k.name}: +${Math.round(sci).toLocaleString('en-US')} science${k.rare ? '. A rare find!' : ''}`,
+        msg: copy.moonEvents.find.yourRoverFoundSample(k.name, Math.round(sci), k.rare),
       });
     }
   }
@@ -1305,16 +1310,16 @@ export class MoonBases {
     this.board(b, at);
     log(`Moon base ${b.cityName}: ${what} ran out; ${before - b.crew} of ${before} crew left on landers`);
     if (b.crew === 0) {
-      this.tell(b, `🚨 Your Moon base ran out of ${what}. The crew left on the landers, and the base is on standby until a new crew arrives.`);
+      this.tell(b, copy.moonEvents.runOut.ranOutCrewLeft(what));
       return;
     }
     b.emergency = { resource, since: at, until: at + RESCUE_MS };
-    this.tell(b, `🚨 Your Moon base ran out of ${what}, and ${b.crew} crew have no seat home. They can last 48 hours. Get a lander there before then.`);
+    this.tell(b, copy.moonEvents.runOut.ranOutCrewStranded(what, b.crew));
     this.hooks.toast({
       playerId: '*',
       except: b.ownerId ?? undefined,
       kind: 'info',
-      msg: `🚨 ${b.crew} crew are stranded at ${cityOf(b.cityName, b.mayor)}'s Moon base, out of ${what}.`,
+      msg: copy.moonEvents.runOut.crewStrandedAtSMoon(b.crew, cityOf(b.cityName, b.mayor), what),
     });
     this.hooks.changed();
   }
@@ -1375,7 +1380,7 @@ export class MoonBases {
     if (!step.ranOut) {
       b.emergency = null;
       b.lifeAt = gridFloor(now);
-      this.tell(b, `✅ Your Moon base is running again. The crew is safe.`);
+      this.tell(b, copy.moonEvents.relieve.yourMoonBaseRunningAgain);
       this.hooks.changed();
       return;
     }
@@ -1383,7 +1388,7 @@ export class MoonBases {
     this.board(b, now);
     if (b.crew === 0) {
       b.emergency = null;
-      this.tell(b, `✅ Rescued! The last of your Moon crew is on the way home. The base is on standby.`);
+      this.tell(b, copy.moonEvents.relieve.rescuedLastYourMoonCrew);
       this.hooks.changed();
     }
   }
@@ -1397,8 +1402,8 @@ export class MoonBases {
     b.emergency = null;
     this.roverNow(b, this.now());
     log(`Moon base ${b.cityName}: ${n} crew lost`);
-    this.tell(b, `🕯 Your Moon crew of ${n} was lost. A memorial stands at the base, which is on standby until a new crew arrives.`);
-    this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: `🕯 ${cityOf(b.cityName, b.mayor)} lost ${n} crew on the Moon.` });
+    this.tell(b, copy.moonEvents.lose.yourMoonCrewWasLost(n));
+    this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: copy.moonEvents.lose.lostCrewOnMoon(cityOf(b.cityName, b.mayor), n) });
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
@@ -1413,24 +1418,23 @@ export class MoonBases {
   setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, mode?: FuelCellMode, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
-    if (!b || !mod) return 'No module of your base there';
+    if (!b || !mod) return copy.moonEvents.switch.noModuleYourBaseThere;
     const def = MODULES[mod.id],
       name = def.name.toLowerCase();
     if (on !== undefined || night !== undefined) {
-      if (mod.id === 'habitat' || mod.id === 'fuelcell') return `The ${name} can’t be switched off`;
-      if (!def.kw) return `The ${name} doesn’t use power`;
+      if (mod.id === 'habitat' || mod.id === 'fuelcell') return copy.moonEvents.switch.cantBeSwitchedOff(name);
+      if (!def.kw) return copy.moonEvents.switch.doesntUsePower(name);
     }
     if (mode !== undefined) {
-      if (mod.id !== 'fuelcell') return `The ${name} has no modes`;
-      if (!isFuelCellMode(mode)) return 'A fuel cell plant’s mode is auto, make hydrogen or make power';
+      if (mod.id !== 'fuelcell') return copy.moonEvents.switch.hasNoModes(name);
+      if (!isFuelCellMode(mode)) return copy.moonEvents.switch.fuelCellPlantsModeAuto;
     }
     this.live(b, now);
     const sw = b.switches[mod.key];
     const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0, mode: mode ?? sw?.mode ?? 'auto' };
     if (workers !== undefined) {
-      if (!def.workers) return `No one works in the ${name}`;
-      if (!Number.isInteger(workers) || workers < 0 || workers > def.workers)
-        return `The ${name} takes ${def.workers === 1 ? 'one worker' : `up to ${def.workers} workers`}`;
+      if (!def.workers) return copy.moonEvents.switch.noOneWorksIn(name);
+      if (!Number.isInteger(workers) || workers < 0 || workers > def.workers) return copy.moonEvents.switch.takesOneWorkerUpWorkers(name, def.workers);
       // (only the crew the habitats with power house: crew on their way can be given work ahead, as far as there's
       // room for them, and start when they land. Taking work away is always fine)
       const why = workers > cur.workers ? this.cantWork(b, mod.key, workers, now) : null;
@@ -1457,9 +1461,9 @@ export class MoonBases {
   setTank(p: PlayerRecord, x: number, y: number, holds: TankHolds, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
-    if (!b || !mod) return 'No module of your base there';
-    if (mod.id !== 'tank') return `The ${MODULES[mod.id].name.toLowerCase()} isn’t a storage tank`;
-    if (!isTankHolds(holds)) return `A storage tank holds ${TANK_HOLDS.join(', ').replace(/, (?=[^,]*$)/, ' or ')}`;
+    if (!b || !mod) return copy.moonEvents.tank.noModuleYourBaseThere;
+    if (mod.id !== 'tank') return copy.moonEvents.tank.isntStorageTank(MODULES[mod.id].name.toLowerCase());
+    if (!isTankHolds(holds)) return copy.moonEvents.tank.storageTankHolds(TANK_HOLDS.join(', ').replace(/, (?=[^,]*$)/, ' or '));
     this.live(b, now);
     const sw = b.switches[mod.key],
       was = sw?.holds ?? 'water';
@@ -1487,11 +1491,11 @@ export class MoonBases {
   /** p sends one of their base's parked landers home with `crew` aboard, freeing its pad. Returns why not, or null. */
   sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now()): string | null {
     const b = this.baseOf(p.id);
-    if (!b || b.landers.length === 0) return 'Your base has no lander parked';
-    if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return `A lander seats ${LANDER_SEATS} (${b.crew} crew at the base)`;
+    if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
+    if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return copy.moonEvents.sendHome.landerSeats(LANDER_SEATS, b.crew);
     // the lander clicked: on the pad at `at`, or a lander module there (one standing on the bare ground)
     const mod = at && this.placed(b).find((m) => m.x === at.x && m.y === at.y);
-    if (at && !mod) return 'No lander of your base there';
+    if (at && !mod) return copy.moonEvents.sendHome.noLanderYourBaseThere;
     const l = !mod
       ? (b.landers.find((x) => x.pad !== null) ?? b.landers[0])
       : mod.id === 'pad'
@@ -1499,13 +1503,12 @@ export class MoonBases {
         : mod.id === 'lander'
           ? b.landers.find((x) => x.pad === null)
           : undefined;
-    if (!l) return mod?.id === 'pad' ? 'No lander on this pad' : 'That isn’t a lander';
+    if (!l) return mod?.id === 'pad' ? copy.moonEvents.sendHome.noLanderOnThisPad : copy.moonEvents.sendHome.thatIsntLander;
     this.live(b, now);
     // (the crew living in the landers, with no room in a habitat with power: the ones the others can't seat go on it)
     const { inLander } = this.flowsNow(b, now).f;
     const must = Math.min(LANDER_SEATS, inLander - (b.landers.length - 1) * LANDER_SEATS);
-    if (crew < must)
-      return `${inLander} crew live in the lander${b.landers.length === 1 ? '' : 's'}, with no room in a habitat with power. Take ${must === 1 ? 'one' : must} of them home on it, or make room in a habitat first`;
+    if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
     this.leave(b, l, crew, now, mod && mod.id === 'lander' ? at : undefined);
     b.crew -= crew;
     this.fitWorkers(b);
@@ -1536,15 +1539,16 @@ export class MoonBases {
   /** p places a module (its tool) at (x, y) on the Moon, or takes one back up (the bulldozer). */
   build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()): BuildResult {
     const b = this.baseOf(p.id);
-    if (!b || !this.moon) return { ok: false, msg: 'Your city has no Moon base yet. Launch from your spaceport', kind: 'info' };
+    if (!b || !this.moon) return { ok: false, msg: copy.moonEvents.moonBases.yourCityHasNoMoon, kind: 'info' };
     const world = this.moon.world;
     this.live(b, now); // (what was, worked out before the change)
     if (tool === 'bulldozer') {
       const at = Number.isInteger(x) && Number.isInteger(y) ? world.buildings.at(x, y) : undefined;
       const mod = at ? moduleOfKind(at.kind) : null;
-      if (at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y))) return { ok: false, msg: 'There’s a lander on this pad', kind: 'info' };
+      if (at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y)))
+        return { ok: false, msg: copy.moonEvents.moonBases.theresLanderOnThisPad, kind: 'info' };
       if (at && mod === 'pad' && this.out(b).some((m) => m.landPad === key(at.x, at.y)))
-        return { ok: false, msg: 'A lander is coming in to this pad', kind: 'info' };
+        return { ok: false, msg: copy.moonEvents.moonBases.landerComingInThisPad, kind: 'info' };
       if (at && mod === 'habitat') {
         const why = this.cantClear(b, key(at.x, at.y), now);
         if (why) return { ok: false, msg: why, kind: 'info' };
@@ -1577,9 +1581,9 @@ export class MoonBases {
         const spilt = ventedText(stowed.vented);
         const msg = [
           holds && vent ? `💨 ${ventText(vent, holds)}` : '',
-          stowed.added ? `📦 What its stores held is in ${stowed.added === 1 ? 'a supply canister' : `${stowed.added} supply canisters`} where it stood` : '',
+          stowed.added ? copy.moonEvents.moonBases.whatItsStoresHeldIn(stowed.added) : '',
           spilt ? `💨 ${spilt}: ${NO_ROOM}` : '',
-          cut ? `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${LINK_IT(cut)}` : '',
+          cut ? copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) : '',
         ]
           .filter(Boolean)
           .join('. ');
@@ -1588,7 +1592,7 @@ export class MoonBases {
       return r;
     }
     if (tool === 'wire') {
-      if (!(b.stock.cable ?? 0)) return { ok: false, msg: 'No power line left at the base. Send more on a launch', kind: 'info' };
+      if (!(b.stock.cable ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noPowerLineLeftAt, kind: 'info' };
       const r = applyBuildRules(world, this.builder(b), 'wire', x, y, { moonBase: true });
       if (!r.ok) return r;
       b.stock = addManifest(b.stock, { cable: 1 }, -1);
@@ -1598,13 +1602,12 @@ export class MoonBases {
       return r;
     }
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
-    if (!mod || mod === 'lander') return { ok: false, msg: 'Only the base’s modules can be built on the Moon', kind: 'info' };
-    if (mod === 'canister')
-      return { ok: false, msg: 'Supply canisters aren’t placed: the base fills them with landed supplies its stores can’t hold', kind: 'info' };
-    if (!(b.stock[mod] ?? 0)) return { ok: false, msg: `No ${MODULES[mod].name.toLowerCase()} at the base. Send one on a launch`, kind: 'info' };
+    if (!mod || mod === 'lander') return { ok: false, msg: copy.moonEvents.moonBases.onlyBasesModulesCanBe, kind: 'info' };
+    if (mod === 'canister') return { ok: false, msg: copy.moonEvents.moonBases.supplyCanistersArentPlaced, kind: 'info' };
+    if (!(b.stock[mod] ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(MODULES[mod].name.toLowerCase()), kind: 'info' };
     if (mod === 'icemine' && !b.ice) return { ok: false, msg: ICE_LOCK, kind: 'info' };
     if (MODULES[mod].unique && this.placed(b).some((q) => q.id === mod))
-      return { ok: false, msg: `The base only gets one ${MODULES[mod].name.toLowerCase()}`, kind: 'info' };
+      return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(MODULES[mod].name.toLowerCase()), kind: 'info' };
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
@@ -1615,7 +1618,7 @@ export class MoonBases {
     this.hooks.changedFor(p.id);
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
     const at = world.buildings.at(x, y);
-    if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: `Not powered yet. ${LINK_IT(1)}` };
+    if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: copy.moonEvents.moonBases.notPoweredYet(LINK_IT(1)) };
     if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };
     return r;
   }
@@ -1627,7 +1630,7 @@ export class MoonBases {
     const { lb, f } = this.flowsNow(b, now);
     const here = habitatCrew(lb, f)[lb.keys.indexOf(k)] ?? 0;
     if (here <= 0 || b.crew <= f.room - HABITAT_ROOM + (lb.seats ?? 0)) return null;
-    return `${here} crew live here. Make room in another habitat, or land a lander for them first`;
+    return copy.moonEvents.cantClear.crewLiveHere(here);
   }
 
   /** The core base stands: the Moon base milestone, for good. */
@@ -1644,9 +1647,9 @@ export class MoonBases {
       playerId: p.id,
       kind: 'success',
       big: true,
-      msg: '🏛 Your Moon base is complete! You can build a Moon rock museum back on Earth.',
+      msg: copy.moonEvents.checkMilestone.yourMoonBaseComplete,
     });
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: `🏛 ${cityOf(p.cityName, p.name)} (${p.name}) built a Moon base` });
+    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.moonEvents.checkMilestone.builtMoonBase(cityOf(p.cityName, p.name), p.name) });
     this.hooks.changed();
   }
 
@@ -1831,7 +1834,7 @@ export class MoonBases {
         cy: b.cy,
         ownerId: b.ownerId ?? `moonbase:${b.id}`,
         ownerName: b.mayor,
-        cityName: `${b.cityName} Moon Base`,
+        cityName: copy.moonEvents.claims.moonBase(b.cityName),
         color: b.color,
         pop: b.crew,
         idleDays: 0,

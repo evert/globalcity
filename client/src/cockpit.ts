@@ -6,7 +6,7 @@
 // flight; buttons pick where to look, and one leaves. It knows nothing of any one mission: what it shows comes worked
 // out (CockpitData, from cockpitfeed.ts). Its own little canvas, scaled up in whole pixels; it doesn't catch the
 // pointer: the globe asks it what a click hit (`hit`), and lets drags on the window turn the view.
-import { BODY, type BodyId } from '@globalcity/shared';
+import { BODY, type BodyId, copy } from '@globalcity/shared';
 
 /** Where the view looks: ahead (the way it flies), or at a world. */
 export type CockpitLook = 'ahead' | BodyId;
@@ -52,7 +52,7 @@ export interface CockpitData {
 }
 
 /** A look's name on its button, and under the sight. */
-const lookName = (l: CockpitLook): string => (l === 'ahead' ? 'AHEAD' : BODY[l].name.toUpperCase());
+const lookName = (l: CockpitLook): string => (l === 'ahead' ? copy.cockpit.lookName.ahead : BODY[l].name.toUpperCase());
 
 // ---- the colours: an old panel's grey-green, its lamps and screens ----
 const PANEL = '#5a5e51',
@@ -594,7 +594,7 @@ export class Cockpit {
   // ---------- the instruments ----------
   /** Red LEDs: the time since launch, and to the next event. */
   private drawClock(x: number, y: number, d: CockpitData, t: number): void {
-    this.plate(x, y, 104, MODULE_H, 'MISSION ELAPSED TIME');
+    this.plate(x, y, 104, MODULE_H, copy.cockpit.drawClock.missionElapsedTime);
     this.inset(x + 5, y + 9, 94, 17);
     const hms = (ms: number): string => {
       const s = Math.max(0, Math.floor(ms / 1000));
@@ -609,10 +609,10 @@ export class Cockpit {
     this.inset(x + 5, y + 30, 94, 11);
     if (d.hold) {
       const blink = Math.floor(t / 600) % 2 === 0;
-      this.text('HOLD', x + 8, y + 32, blink ? AMBER : AMBER_OFF);
+      this.text(copy.cockpit.drawClock.hold, x + 8, y + 32, blink ? AMBER : AMBER_OFF);
       this.text(d.hold, x + 36, y + 33, INK_DIM, true);
     } else if (d.next) {
-      this.text('NEXT', x + 8, y + 33, INK_DIM, true);
+      this.text(copy.cockpit.drawClock.next, x + 8, y + 33, INK_DIM, true);
       this.text(d.next.name, x + 26, y + 32, AMBER);
       this.digits(hms(d.next.ms), x + 98 - (6 * 6 + 2 * 2), y + 31, 5, 9, 1, RED, '#2a0e09');
     }
@@ -620,7 +620,7 @@ export class Cockpit {
 
   /** A dial: the speed, 0 to 12 km/s. */
   private drawSpeed(x: number, y: number, d: CockpitData): void {
-    this.plate(x, y, 52, MODULE_H, 'VELOCITY');
+    this.plate(x, y, 52, MODULE_H, copy.cockpit.drawSpeed.velocity);
     const cx = x + 26,
       cy = y + 21,
       r = 12;
@@ -651,7 +651,7 @@ export class Cockpit {
 
   /** Amber digits: how far above the worlds that matter (a row each, two at most). */
   private drawRange(x: number, y: number, d: CockpitData): void {
-    this.plate(x, y, 76, MODULE_H, 'RANGE KM');
+    this.plate(x, y, 76, MODULE_H, copy.cockpit.drawRange.rangeKm);
     const row = (yy: number, name: string, km: number | null): void => {
       this.text(name.slice(0, 6), x + 4, yy + 3, INK, true);
       this.inset(x + 28, yy, 43, 12);
@@ -732,7 +732,7 @@ export class Cockpit {
   /** Lamps for the stages of the flight: the one under way lit, those flown dimly green. Eight at a time: with more,
    *  the eight round the one under way. */
   private drawLamps(x: number, y: number, d: CockpitData): void {
-    this.plate(x, y, 92, MODULE_H, 'FLIGHT PHASE');
+    this.plate(x, y, 92, MODULE_H, copy.cockpit.drawLamps.flightPhase);
     const from = Math.max(0, Math.min(d.stages.length - 8, d.stage - 3));
     for (let i = 0; i < 8; i++) {
       const n = from + i,
@@ -750,7 +750,7 @@ export class Cockpit {
   /** Where to look, the engine and hold lamps, and the way out. */
   private drawLook(x: number, y: number, d: CockpitData, t: number): void {
     const w = this.lookWidth(d.looks);
-    this.plate(x, y, w, MODULE_H, 'VIEW');
+    this.plate(x, y, w, MODULE_H, copy.cockpit.drawLook.view);
     // a button per look, across the plate
     const names = d.looks.map(lookName),
       room = w - 8 - (names.length - 1),
@@ -762,8 +762,8 @@ export class Cockpit {
       bx0 += bw + 1;
     });
     const half = Math.floor((w - 10) / 2);
-    this.lamp(x + 4, y + 21, half, 'ENGINE', d.burning && Math.floor(t / 90) % 9 !== 0, AMBER);
-    this.lamp(x + w - 4 - half, y + 21, half, 'HOLD', !!d.hold && Math.floor(t / 600) % 2 === 0, RED);
+    this.lamp(x + 4, y + 21, half, copy.cockpit.drawLook.engine, d.burning && Math.floor(t / 90) % 9 !== 0, AMBER);
+    this.lamp(x + w - 4 - half, y + 21, half, copy.cockpit.drawLook.hold, !!d.hold && Math.floor(t / 600) % 2 === 0, RED);
     // the way out: a red button behind black-and-yellow stripes
     const bx = x + 4,
       by = y + 32,
@@ -776,8 +776,8 @@ export class Cockpit {
         if (xx >= 0 && xx < bw && (j === 0 || j === bh - 1 || xx < 2 || xx >= bw - 2)) this.rect(bx + xx, by + j, 1, 1, c);
       }
     }
-    this.button('exit', bx + 2, by + 1, bw - 4, bh - 2, 'LEAVE COCKPIT', false);
+    this.button('exit', bx + 2, by + 1, bw - 4, bh - 2, copy.cockpit.drawLook.leaveCockpit, false);
     this.rect(bx + 3, by + 2, bw - 6, bh - 4, '#a8231a');
-    this.text('LEAVE COCKPIT', bx + Math.ceil((bw - this.textWidth('LEAVE COCKPIT', true)) / 2), by + 3, INK, true);
+    this.text(copy.cockpit.drawLook.leaveCockpit, bx + Math.ceil((bw - this.textWidth(copy.cockpit.drawLook.leaveCockpit, true)) / 2), by + 3, INK, true);
   }
 }

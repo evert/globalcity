@@ -2,6 +2,7 @@
 // Pure tile logic behind small interfaces, so the server applies it to the world and the client can run the
 // same rules on its copy of the map to show a build straight away (a prediction the server then confirms).
 
+import { copy } from './copy/index.ts';
 import { isResearched, techFor, techTitle, SCIENCE_MILESTONE } from './science.ts';
 import {
   LOMASK,
@@ -428,17 +429,17 @@ export function applyBuildRules(
   rng: BuildRng = mathRandInt,
 ): BuildResult {
   const tool = TOOLS[toolId];
-  if (!tool || toolId === 'query') return fail('Unknown tool');
-  if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y, world.W, world.H)) return fail('Outside the world');
+  if (!tool || toolId === 'query') return fail(copy.buildRules.applyBuildRules.unknownTool);
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y, world.W, world.H)) return fail(copy.buildRules.applyBuildRules.outsideWorld);
   const { x0, y0 } = footprintOrigin(tool, x, y);
   // Every footprint tile must be in the world and in a chunk owned by this player.
   for (let dy = 0; dy < toolH(tool); dy++) {
     for (let dx = 0; dx < toolW(tool); dx++) {
       const tx = x0 + dx,
         ty = y0 + dy;
-      if (!inWorld(tx, ty, world.W, world.H)) return fail('Outside the world');
+      if (!inWorld(tx, ty, world.W, world.H)) return fail(copy.buildRules.applyBuildRules.outsideWorld);
       const c = chunkOf(tx, ty);
-      if (!p.ownsChunk(c.cx, c.cy)) return fail('You can only build on land you have claimed');
+      if (!p.ownsChunk(c.cx, c.cy)) return fail(copy.buildRules.applyBuildRules.youCanOnlyBuildOn);
     }
   }
 
@@ -449,13 +450,13 @@ export function applyBuildRules(
     const v = world.get(x, y);
     if (toolId === 'wire') {
       // power cable: modules it touches share power (the base's grids: moonbases.ts)
-      if (wireLike(v)) return fail('There’s already a power line here', 'info');
-      if (world.buildings.at(x, y) || !isDirt(v)) return fail('Power lines go on open ground', 'info');
+      if (wireLike(v)) return fail(copy.buildRules.applyBuildRules.theresAlreadyPowerLineHere, 'info');
+      if (world.buildings.at(x, y) || !isDirt(v)) return fail(copy.buildRules.applyBuildRules.powerLinesGoOnOpen, 'info');
       world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
       fixZone(world, x, y);
       return { ok: true, cost: 0 };
     }
-    if (toolId !== 'bulldozer') return fail('Only base modules and power lines can be built on the Moon', 'info');
+    if (toolId !== 'bulldozer') return fail(copy.buildRules.applyBuildRules.onlyBaseModulesAndPower, 'info');
     if (wireLike(v) && !world.buildings.at(x, y)) {
       world.set(x, y, DIRT);
       fixZone(world, x, y);
@@ -463,48 +464,43 @@ export function applyBuildRules(
     }
     const b = world.buildings.at(x, y);
     const bm = b ? moduleOfKind(b.kind) : null;
-    if (!b || !bm) return fail('Nothing to remove here', 'info');
-    if (bm === 'lander') return fail('The lander can’t be moved', 'info');
+    if (!b || !bm) return fail(copy.buildRules.applyBuildRules.nothingRemoveHere, 'info');
+    if (bm === 'lander') return fail(copy.buildRules.applyBuildRules.landerCantBeMoved, 'info');
     clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
     return { ok: true, cost: 0 };
   }
-  if (mod) return fail('Moon base modules are built on the Moon', 'info');
+  if (mod) return fail(copy.buildRules.applyBuildRules.moonBaseModulesBuiltOn, 'info');
   // The Moon rock museum: unlocked by the Moon base milestone (lunar.ts); one per city.
   if (toolId === 'moonrockmuseum' && !opts.ignoreMilestones) {
-    if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail('The Moon rock museum unlocks when your city builds a base on the Moon');
-    if (p.countCustom('moonrockmuseum') >= 1) return fail('Your city already has a Moon rock museum (one per city)');
+    if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.moonRockMuseumUnlocksWhen);
+    if (p.countCustom('moonrockmuseum') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasMoon);
   }
 
   // Milestone buildings: unlocked by population (or grandfathered); some have a per-city limit.
   if (isMilestoneTool(toolId) && !opts.ignoreMilestones) {
     const m = MILESTONE_BUILDINGS[toolId];
-    if (!p.unlocked().includes(toolId)) return fail(`The ${milestoneLower(m)} unlocks at ${m.pop.toLocaleString('en-US')} people`);
-    if (!p.inSeason(toolId)) return fail(`The ${milestoneLower(m)} can only be built in ${m.seasonName}`, 'info');
-    if (m.max !== undefined && p.countMilestone(toolId) >= m.max) return fail(`Your city already has a ${milestoneLower(m)} (one per city)`);
+    if (!p.unlocked().includes(toolId)) return fail(copy.buildRules.applyBuildRules.unlocksAtPeople(milestoneLower(m), m.pop));
+    if (!p.inSeason(toolId)) return fail(copy.buildRules.applyBuildRules.canOnlyBeBuiltIn(milestoneLower(m), m.seasonName), 'info');
+    if (m.max !== undefined && p.countMilestone(toolId) >= m.max) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHas(milestoneLower(m)));
   }
 
   // Research: some buildings need a technology the whole world researches first (science.ts).
   if (!opts.ignoreMilestones && !isResearched(toolId, p.sciencePool)) {
     const t = techFor(toolId)!;
-    return fail(
-      `${toolPlural(toolId)} need ${techTitle(t).replace(t.name, t.name.toLowerCase())}, which the world hasn't researched yet: see Research`,
-      'info',
-    );
+    return fail(copy.buildRules.applyBuildRules.needWhichWorldHasntResearched(toolPlural(toolId), techTitle(t).replace(t.name, t.name.toLowerCase())), 'info');
   }
 
   // The observatory: unlocked by the science milestone (science.ts); one per city.
   if (toolId === 'observatory' && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(SCIENCE_MILESTONE.id))
-      return fail(
-        `The observatory unlocks when your universities have put ${SCIENCE_MILESTONE.need.toLocaleString('en-US')} science into the world's research`,
-      );
-    if (p.countCustom('observatory') >= 1) return fail('Your city already has an observatory (one per city)');
+      return fail(copy.buildRules.applyBuildRules.observatoryUnlocksWhenYourUniversities(SCIENCE_MILESTONE.need));
+    if (p.countCustom('observatory') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasObservatory);
   }
 
   // Grand Central: unlocked by the first rail link to another mayor's city; one per city.
   if (toolId === 'grandcentral' && !opts.ignoreMilestones) {
-    if (!p.railLinked) return fail(`Grand Central unlocks when you ${GRAND_CENTRAL.unlock.toLowerCase()}`);
-    if (p.countCustom('grandcentral') >= 1) return fail('Your city already has a Grand Central (one per city)');
+    if (!p.railLinked) return fail(copy.buildRules.applyBuildRules.grandCentralUnlocksWhenYou(GRAND_CENTRAL.unlock.toLowerCase()));
+    if (p.countCustom('grandcentral') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasGrand);
   }
   // The discoveries' buildings (discover.ts): the tidal plant on the coast, the spaceport one per city. A city that
   // built one before its discovery brought it (a spaceport from Mars's time) has it grandfathered, in its unlocked list.
@@ -512,18 +508,15 @@ export function applyBuildRules(
   if (found && !opts.ignoreMilestones) {
     const u = discoveryUnlock(toolId)!;
     if (!p.unlocked().includes(found.id) && !p.unlocked().includes(toolId))
-      return fail(
-        `The ${tool.name.toLowerCase()} unlocks when you discover ${found.world === 'moon' ? 'the Moon' : 'Mars'}: double-click it in the Earth's sky`,
-      );
-    if (u.pop !== undefined && (p.peakPop ?? Infinity) < u.pop)
-      return fail(`The ${tool.name.toLowerCase()} also needs ${u.pop.toLocaleString('en-US')} people`);
-    if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail('Your city already has a spaceport (one per city)');
+      return fail(copy.buildRules.applyBuildRules.unlocksWhenYouDiscoverMoon(tool.name.toLowerCase(), found.world === 'moon'));
+    if (u.pop !== undefined && (p.peakPop ?? Infinity) < u.pop) return fail(copy.buildRules.applyBuildRules.alsoNeedsPeople(tool.name.toLowerCase(), u.pop));
+    if (toolId === 'spaceport' && p.countCustom('spaceport') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasSpaceport);
   }
   if (toolId === 'tidal' && !waterNearRect(world, x0, y0, toolW(tool), toolH(tool), 1, true))
-    return fail('A tidal power plant must stand on the coast, right next to the sea');
+    return fail(copy.buildRules.applyBuildRules.tidalPowerPlantMustStand);
   // Tiles inside a custom building (e.g. Grand Central's track) only change through the building itself.
   if ((toolId === 'road' || toolId === 'rail' || toolId === 'wire' || toolId === 'park') && world.buildings.at(x, y)) {
-    return fail(`That is part of the ${(CUSTOM_BUILDINGS[world.buildings.at(x, y)!.kind]?.name ?? 'building').toLowerCase()}`, 'info');
+    return fail(copy.buildRules.applyBuildRules.thatPart((CUSTOM_BUILDINGS[world.buildings.at(x, y)!.kind]?.name ?? 'building').toLowerCase()), 'info');
   }
 
   switch (toolId) {
@@ -570,18 +563,18 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
   const inside = world.buildings.at(x, y);
   if (inside && !isCustomTile(v)) {
     // a building's rail row: the track belongs to the building and is kept when the building goes
-    return fail(`The track runs through ${CUSTOM_BUILDINGS[inside.kind]?.name ?? 'the building'}: bulldoze the building to remove it`, 'info');
+    return fail(copy.buildRules.bulldoze.trackRunsThroughBuilding(CUSTOM_BUILDINGS[inside.kind]?.name), 'info');
   }
   if (isBuildingTile(v)) {
     const z = findZoneCenter(world, x, y);
     if (!z) {
       // Orphan zone tile (should not happen): clear just this one.
-      if (p.funds < 1) return fail('Not enough funds');
+      if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
       world.set(x, y, (RUBBLE + rng(3)) | BULLBIT);
       return { ok: true, cost: 1 };
     }
     const cost = z.w * z.h;
-    if (p.funds < cost) return fail('Not enough funds');
+    if (p.funds < cost) return fail(copy.buildRules.bulldoze.notEnoughFunds);
     const offshore = isOffshoreTile(world.get(z.cx, z.cy));
     clearFootprint(world, z, () => (offshore ? RIVER : (RUBBLE + rng(3)) | BULLBIT));
     if (offshore)
@@ -591,28 +584,28 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
       }
     return { ok: true, cost };
   }
-  if (isDirt(v)) return fail('Nothing to bulldoze', 'info');
-  if (id >= FIRE && id <= LASTFIRE) return fail("Can't bulldoze fire; wait for it to burn out", 'info');
-  if (id === RADTILE) return fail("Can't bulldoze radiation; it fades over the hours", 'info');
+  if (isDirt(v)) return fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
+  if (id >= FIRE && id <= LASTFIRE) return fail(copy.buildRules.bulldoze.cantBulldozeFire, 'info');
+  if (id === RADTILE) return fail(copy.buildRules.bulldoze.cantBulldozeRadiation, 'info');
   if (isWater(v)) {
     // Shoreline edges are bulldozable: landfill. Open water is not.
     if (id >= FIRSTRIVEDGE && id <= LASTRIVEDGE && v & BULLBIT) {
-      if (p.funds < 1) return fail('Not enough funds');
+      if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
       world.set(x, y, DIRT);
       return { ok: true, cost: 1 };
     }
-    return fail("Can't bulldoze open water", 'info');
+    return fail(copy.buildRules.bulldoze.cantBulldozeOpenWater, 'info');
   }
   if (isOverWater(v)) {
     // Bridges and underwater lines revert to water: bulldozing them must never create land.
-    if (p.funds < 1) return fail('Not enough funds');
+    if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
     world.set(x, y, RIVER);
     fixZone(world, x, y);
     return { ok: true, cost: 1 };
   }
   const clearable = isRoad(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
-  if (!clearable) return fail("Can't bulldoze that", 'info');
-  if (p.funds < 1) return fail('Not enough funds');
+  if (!clearable) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
+  if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
   world.set(x, y, DIRT);
   fixZone(world, x, y);
   return { ok: true, cost: 1 };
@@ -630,22 +623,22 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   } else if (isPlainWire(id)) {
     if (id === LHPOWER) tile = VROADPOWER | CONDBIT | BLBNBIT; // vertical road over horizontal wire
     else if (id === LVPOWER) tile = HROADPOWER | CONDBIT | BLBNBIT;
-    else return fail('Roads can only cross straight power lines');
+    else return fail(copy.buildRules.layRoad.roadsCrossStraightPowerLines);
     cost = TOOLS.road.cost;
   } else if (isPlainRail(id)) {
     if (id === LHRAIL) tile = HRAILROAD | BLBNBIT; // horizontal rail, vertical road
     else if (id === LVRAIL) tile = VRAILROAD | BLBNBIT;
-    else return fail('Roads can only cross straight rail');
+    else return fail(copy.buildRules.layRoad.roadsCrossStraightRail);
     cost = TOOLS.road.cost;
   } else if (isRoad(v) || id === HRAILROAD || id === VRAILROAD) {
-    return fail('Already a road', 'info');
+    return fail(copy.buildRules.layRoad.alreadyRoad, 'info');
   } else {
     const extra = clearCost(v);
-    if (extra < 0) return fail("Can't build a road here");
+    if (extra < 0) return fail(copy.buildRules.layRoad.cantBuildRoadHere);
     tile = ROADS | BLBNBIT;
     cost = TOOLS.road.cost + extra;
   }
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.layRoad.notEnoughFunds);
   world.set(x, y, tile);
   fixZone(world, x, y);
   return { ok: true, cost };
@@ -657,23 +650,23 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
 function layBikeLane(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
   const set: RoadSet = p.bikeSet ?? 1;
   const v = world.get(x, y);
-  if (isBikeRoad(v)) return fail('This road already has bike lanes', 'info');
+  if (isBikeRoad(v)) return fail(copy.buildRules.layBikeLane.thisRoadAlreadyHasBike, 'info');
   let extra = 0;
   if (!isRoad(v)) {
-    if (isWater(v)) return fail("Bike lanes can't go on bridges", 'info');
+    if (isWater(v)) return fail(copy.buildRules.layBikeLane.bikeLanesCantGoOn, 'info');
     const id = v & LOMASK;
     if (id === HRAILROAD || id === VRAILROAD) return { ok: true, cost: 0 }; // a level crossing: nothing to paint
     if (isRail(v)) return layRoad(world, p, x, y); // straight rail: a level crossing, at a road's price
     // open land (or a power line): a road first, at the road's price
-    if (p.funds < TOOLS.road.cost + TOOLS.bikelane.cost) return fail('Not enough funds');
+    if (p.funds < TOOLS.road.cost + TOOLS.bikelane.cost) return fail(copy.buildRules.layBikeLane.notEnoughFunds);
     const r = layRoad(world, p, x, y);
     if (!r.ok) return r;
     extra = r.cost;
   }
   const now = world.get(x, y);
   const piece = pieceOf(now);
-  if (piece < PIECE_ROADS || piece > PIECE_VROADPOWER) return fail("Bike lanes can't go on bridges", 'info');
-  if (p.funds < extra + TOOLS.bikelane.cost) return fail('Not enough funds');
+  if (piece < PIECE_ROADS || piece > PIECE_VROADPOWER) return fail(copy.buildRules.layBikeLane.bikeLanesCantGoOn, 'info');
+  if (p.funds < extra + TOOLS.bikelane.cost) return fail(copy.buildRules.layBikeLane.notEnoughFunds);
   // the same piece at the same traffic level and animation frame, in the bike-lane road set; flags kept
   world.set(x, y, inRoadSet(plainRoadId(now & LOMASK), set) | (now & ~LOMASK));
   return { ok: true, cost: extra + TOOLS.bikelane.cost };
@@ -691,22 +684,22 @@ function layRail(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
     const piece = pieceOf(v); // traffic variants cross like the plain road
     if (piece === PIECE_ROADS) tile = VRAILROAD | BLBNBIT; // vertical rail over horizontal road
     else if (piece === PIECE_ROADS2) tile = HRAILROAD | BLBNBIT;
-    else return fail('Rail can only cross straight roads');
+    else return fail(copy.buildRules.layRail.railCrossesStraightRoads);
     cost = TOOLS.rail.cost;
   } else if (isPlainWire(id)) {
     if (id === LHPOWER) tile = RAILVPOWERH | CONDBIT | BLBNBIT;
     else if (id === LVPOWER) tile = RAILHPOWERV | CONDBIT | BLBNBIT;
-    else return fail('Rail can only cross straight power lines');
+    else return fail(copy.buildRules.layRail.railCrossesStraightPowerLines);
     cost = TOOLS.rail.cost;
   } else if (isRail(v)) {
-    return fail('Already rail', 'info');
+    return fail(copy.buildRules.layRail.alreadyRail, 'info');
   } else {
     const extra = clearCost(v);
-    if (extra < 0) return fail("Can't build rail here");
+    if (extra < 0) return fail(copy.buildRules.layRail.cantBuildRailHere);
     tile = LHRAIL | BLBNBIT;
     cost = TOOLS.rail.cost + extra;
   }
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.layRail.notEnoughFunds);
   world.set(x, y, tile);
   fixZone(world, x, y);
   return { ok: true, cost };
@@ -727,22 +720,22 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
       set = roadSetOf(id) as RoadSet; // a road with bike lanes keeps them
     if (piece === PIECE_ROADS) tile = trafficTile(PIECE_HROADPOWER, 0, 0, set) | CONDBIT | BLBNBIT;
     else if (piece === PIECE_ROADS2) tile = trafficTile(PIECE_VROADPOWER, 0, 0, set) | CONDBIT | BLBNBIT;
-    else return fail('Power lines can only cross straight roads');
+    else return fail(copy.buildRules.layWire.powerLinesCrossStraightRoads);
     cost = TOOLS.wire.cost;
   } else if (isPlainRail(id)) {
     if (id === LHRAIL) tile = RAILHPOWERV | CONDBIT | BLBNBIT;
     else if (id === LVRAIL) tile = RAILVPOWERH | CONDBIT | BLBNBIT;
-    else return fail('Power lines can only cross straight rail');
+    else return fail(copy.buildRules.layWire.powerLinesCrossStraightRail);
     cost = TOOLS.wire.cost;
   } else if (wireLike(v)) {
-    return fail('Already a power line', 'info');
+    return fail(copy.buildRules.layWire.alreadyPowerLine, 'info');
   } else {
     const extra = clearCost(v);
-    if (extra < 0) return fail("Can't build a power line here");
+    if (extra < 0) return fail(copy.buildRules.layWire.cantBuildPowerLineHere);
     tile = LHPOWER | CONDBIT | BLBNBIT;
     cost = TOOLS.wire.cost + extra;
   }
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.layWire.notEnoughFunds);
   world.set(x, y, tile);
   fixZone(world, x, y);
   return { ok: true, cost };
@@ -752,9 +745,9 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
  *  Micropolis' fountain, which only suits a park on its own (PARK_FILL_WEIGHTS). */
 function layPark(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng, fill: boolean): BuildResult {
   const v = world.get(x, y);
-  if (!isDirt(v) && !isRubble(v)) return fail('Parks need clear land');
+  if (!isDirt(v) && !isRubble(v)) return fail(copy.buildRules.layPark.parksNeedClearLand);
   const cost = TOOLS.park.cost;
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.layPark.notEnoughFunds);
   let kind = PARK_SINGLE[rng(PARK_SINGLE.length - 1)];
   if (fill) {
     let r = rng(PARK_FILL_TOTAL - 1);
@@ -788,11 +781,11 @@ function placeZone(world: BuildWorld, p: BuildPlayer, base: number, size: number
         continue;
       }
       const extra = clearCost(v);
-      if (extra < 0) return fail(isWater(v) ? "Can't build on water" : 'Area must be clear');
+      if (extra < 0) return fail(isWater(v) ? copy.buildRules.placeZone.cantBuildOnWater : copy.buildRules.placeZone.areaMustBeClear);
       cost += extra;
     }
   }
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.placeZone.notEnoughFunds);
   let t = base;
   for (let dy = 0; dy < size; dy++) {
     for (let dx = 0; dx < size; dx++) {
@@ -812,7 +805,7 @@ function placeZone(world: BuildWorld, p: BuildPlayer, base: number, size: number
     }
   }
   if (base === PORTBASE && !waterNear(world, x0, y0, size, SEAPORT_WATER_RANGE)) {
-    return { ok: true, cost, msg: 'Your seaport needs to be near open water (not ice) to boost industry taxes' };
+    return { ok: true, cost, msg: copy.buildRules.placeZone.yourSeaportNeedsBeNear };
   }
   return { ok: true, cost };
 }
@@ -830,17 +823,17 @@ function placeCustom(world: BuildWorld, p: BuildPlayer, kind: string, baseCost: 
       if (dy === def.railRow) {
         // the rail row: clear land, or an existing straight east-west line that the station is built over
         if ((v & LOMASK) === LHRAIL) continue;
-        if (isRail(v)) return fail(`${def.name} needs a straight east-west stretch of rail (no junctions or crossings)`);
+        if (isRail(v)) return fail(copy.buildRules.placeCustom.needsStraightEastWestStretch(def.name));
       }
       if (isPlainWire(v & LOMASK)) {
         cost += AUTO_BULLDOZE_COST;
         continue;
       }
       const extra = clearCost(v);
-      if (extra < 0) return fail(isWater(v) ? "Can't build on water" : 'Area must be clear');
+      if (extra < 0) return fail(isWater(v) ? copy.buildRules.placeCustom.cantBuildOnWater : copy.buildRules.placeCustom.areaMustBeClear);
       cost += extra;
     }
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.placeCustom.notEnoughFunds);
   for (let dy = 0; dy < def.h; dy++)
     for (let dx = 0; dx < def.w; dx++) {
       if (dy === def.railRow) {
@@ -863,10 +856,10 @@ function placeCustom(world: BuildWorld, p: BuildPlayer, kind: string, baseCost: 
 function placeOffshore(world: BuildWorld, p: BuildPlayer, base: number, size: number, cost: number, x0: number, y0: number): BuildResult {
   for (let dy = 0; dy < size; dy++)
     for (let dx = 0; dx < size; dx++) {
-      if (!isWater(world.get(x0 + dx, y0 + dy))) return fail('An offshore wind farm must be placed entirely on water');
-      if (world.frozen(x0 + dx, y0 + dy)) return fail('An offshore wind farm needs open water, not ice');
+      if (!isWater(world.get(x0 + dx, y0 + dy))) return fail(copy.buildRules.placeOffshore.offshoreWindFarmMustBe);
+      if (world.frozen(x0 + dx, y0 + dy)) return fail(copy.buildRules.placeOffshore.offshoreWindFarmNeedsOpen);
     }
-  if (p.funds < cost) return fail('Not enough funds');
+  if (p.funds < cost) return fail(copy.buildRules.placeOffshore.notEnoughFunds);
   let t = base;
   for (let dy = 0; dy < size; dy++)
     for (let dx = 0; dx < size; dx++) {

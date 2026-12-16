@@ -4,6 +4,7 @@
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
 // missions rather than buildings (missions.ts `tech`): the satellites, the Moon base's landers and the Mars probe.
+import { copy } from './copy/index.ts';
 import { TOOLS, type ToolId } from './tools.ts';
 
 export interface TechDef {
@@ -47,66 +48,84 @@ export const TECHS: readonly TechDef[] = (() => {
   const list: Omit<TechDef, 'need' | 'cost'>[] = [
     {
       id: 'bikelanes',
-      name: 'Bike lanes',
+      name: copy.science.techs.bikelanes.name.bikeLanes,
       year: 1894,
-      first: 'Ocean Parkway, Brooklyn: the first designated bike path in the United States',
+      first: copy.science.techs.bikelanes.first.oceanParkway,
       tools: ['bikelane'],
     },
-    { id: 'fission', name: 'Nuclear fission', year: 1954, first: 'Obninsk, USSR: the first nuclear power station on a grid', tools: ['nuclear'] },
-    { id: 'wind', name: 'Wind turbines', year: 1980, first: 'Crotched Mountain, New Hampshire: the first wind farm', tools: ['windfarm'] },
-    { id: 'photovoltaics', name: 'Photovoltaics', year: 1982, first: 'Hesperia, California: the first megawatt solar plant', tools: ['solar'] },
-    { id: 'offshore', name: 'Offshore wind', year: 1991, first: 'Vindeby, Denmark: the first offshore wind farm', tools: ['offshore'] },
+    {
+      id: 'fission',
+      name: copy.science.techs.fission.name.nuclearFission,
+      year: 1954,
+      first: copy.science.techs.fission.first.obninskUssrFirstNuclearPower,
+      tools: ['nuclear'],
+    },
+    { id: 'wind', name: copy.science.techs.wind.name.windTurbines, year: 1980, first: copy.science.techs.wind.first.crotchedMountain, tools: ['windfarm'] },
+    {
+      id: 'photovoltaics',
+      name: copy.science.techs.photovoltaics.name.photovoltaics,
+      year: 1982,
+      first: copy.science.techs.photovoltaics.first.hesperiaCaliforniaFirstMegawattSolar,
+      tools: ['solar'],
+    },
+    {
+      id: 'offshore',
+      name: copy.science.techs.offshore.name.offshoreWind,
+      year: 1991,
+      first: copy.science.techs.offshore.first.vindebyDenmarkFirstOffshoreWind,
+      tools: ['offshore'],
+    },
     {
       id: 'spaceflight',
-      name: 'Space missions',
+      name: copy.science.techs.spaceflight.name.spaceMissions,
       year: 1957,
-      first: 'Baikonur, USSR: Sputnik 1 goes up, the first satellite in orbit',
+      first: copy.science.techs.spaceflight.first.baikonurUssrSputnik1Goes,
       tools: ['spaceport'],
-      unlocks: 'Spaceport, and launches to the Moon from it', // (MOON_TECH)
-      news: 'Cities that have found the Moon in the sky and have 600,000 people can now build a spaceport.',
+      unlocks: copy.science.techs.spaceflight.unlocks.spaceportAndLaunchesMoonFrom, // (MOON_TECH)
+      news: copy.science.techs.spaceflight.news.citiesThatHaveFoundMoon,
     },
     // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
     // spaceflight is in. Append new ones here.
     {
       id: 'weathersat',
-      name: 'Weather satellites',
+      name: copy.science.techs.weathersat.name.weatherSatellites,
       year: 1960,
-      first: 'Cape Canaveral, Florida: TIROS-1 sends back the first pictures of clouds from orbit',
+      first: copy.science.techs.weathersat.first.capeCanaveral,
       tools: [],
       icon: 'spaceport',
-      unlocks: 'Weather satellites, launched from a spaceport',
-      news: 'Spaceports can now launch weather satellites.',
+      unlocks: copy.science.techs.weathersat.unlocks.weatherSatellites,
+      news: copy.science.techs.weathersat.news.spaceportsCanNowLaunchWeather,
       hiddenUntil: 'spaceflight',
     },
     {
       id: 'commsat',
-      name: 'Communications satellites',
+      name: copy.science.techs.commsat.name.communicationsSatellites,
       year: 1964,
-      first: 'Cape Canaveral, Florida: Syncom 3, the first satellite in geostationary orbit, relays the Tokyo Olympics',
+      first: copy.science.techs.commsat.first.capeCanaveral,
       tools: [],
       icon: 'spaceport',
-      unlocks: 'Communications satellites, launched from a spaceport',
-      news: 'Spaceports can now launch communications satellites.',
+      unlocks: copy.science.techs.commsat.unlocks.communicationsSatellites,
+      news: copy.science.techs.commsat.news.spaceportsCanNowLaunchCommunications,
       hiddenUntil: 'spaceflight',
     },
     {
       id: 'he3',
-      name: 'Helium 3 mining',
+      name: copy.science.techs.he3.name.helium3Mining,
       year: null,
-      first: 'Not done yet. Apollo 11’s samples (1969) showed that the Moon’s dust holds helium 3 from the solar wind',
+      first: copy.science.techs.he3.first.notDoneYet,
       tools: [],
       icon: 'spaceport',
-      unlocks: 'The helium 3 mine, a Moon base module',
-      news: 'Moon bases can now mine helium 3, and landers fly it home.',
+      unlocks: copy.science.techs.he3.unlocks.helium3Mine,
+      news: copy.science.techs.he3.news.moonBasesCanNowMine,
       hiddenUntil: 'spaceflight',
     },
     {
       id: 'fusion',
-      name: 'Fusion power',
+      name: copy.science.techs.fusion.name.fusionPower,
       year: null,
-      first: 'Not on a grid yet. In 2022 the National Ignition Facility in California got more energy out of a fusion shot than its lasers put in',
+      first: copy.science.techs.fusion.first.notOnGridYet,
       tools: ['fusion'],
-      news: 'Cities can now build fusion power plants. They run on helium 3 from the Moon.',
+      news: copy.science.techs.fusion.news.citiesCanNowBuildFusion,
       hiddenUntil: 'spaceflight',
     },
   ];
@@ -148,10 +167,15 @@ export const nextTech = (pool: number): TechDef | null => TECHS.find((t) => pool
  *  Grand Central it isn't won by population; it shows in the stats' `unlocked` as 'science'. */
 export const SCIENCE_MILESTONE = {
   id: 'science',
-  name: 'Contribute to science',
+  name: copy.science.scienceMilestone.name,
   need: 1_000,
-  unlock: "Have your universities put 1,000 science into the world's research",
-  benefits: ['Unlocks the Observatory: lots within 12 tiles gain land value', 'With an observatory, the 🌐 Globe view opens', 'One per city', 'Needs power'],
+  unlock: copy.science.scienceMilestone.unlock,
+  benefits: [
+    copy.science.scienceMilestone.benefits.unlocksObservatory,
+    copy.science.scienceMilestone.benefits.withObservatory,
+    copy.science.scienceMilestone.benefits.onePerCity,
+    copy.science.scienceMilestone.benefits.needsPower,
+  ],
 } as const;
 
 /** University funding levels a mayor can pick (1 = the standard budget). */
@@ -186,10 +210,10 @@ export function hoursUntil(cost: number, info: ScienceInfo): number | null {
 /** An unlock estimate in words: "about 5 hours", "about 3 days", "stalled: no funded universities". */
 export function estimateText(cost: number, info: ScienceInfo): string {
   const h = hoursUntil(cost, info);
-  if (h === 0) return 'researched';
-  if (h === null) return 'stalled: no funded universities right now';
-  if (h < 1) return `about ${Math.max(1, Math.round(h * 60))} minutes`;
-  if (h < 48) return `about ${Math.round(h)} hour${Math.round(h) === 1 ? '' : 's'}`;
+  if (h === 0) return copy.science.estimateText.researched;
+  if (h === null) return copy.science.estimateText.stalledNoFundedUniversitiesRight;
+  if (h < 1) return copy.science.estimateText.aboutMinutes(Math.max(1, Math.round(h * 60)));
+  if (h < 48) return copy.science.estimateText.aboutHourS(Math.round(h));
   const d = Math.round(h / 24);
-  return `about ${d} days`;
+  return copy.science.estimateText.aboutDays(d);
 }

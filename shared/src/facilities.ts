@@ -6,6 +6,7 @@
 // It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
 // cliff, and a city that was already big when this came in gets FACILITY_GRACE_MONTHS before it bites in full.
 // Once FACILITY_ENOUGH of its homes have one, the rest don't matter: no drag, and those homes aren't held back.
+import { copy } from './copy/index.ts';
 import { LOMASK, isTree, isWater, STADIUMBASE, FULLSTADIUMBASE, FOOTBALLGAME1, VBRDG0 } from './tiles.ts';
 import { isParkTile } from './build.ts';
 import { BIG_PARKS } from './tools.ts';
@@ -54,4 +55,4 @@ const isStadiumTile = (t: number): boolean => (t >= STADIUMBASE && t < FULLSTADI
 export const isParkLike = (v: number): boolean => isWater(v) || isTree(v) || isParkTile(v & LOMASK) || isStadiumTile(v & LOMASK);
 
 /** "4 in 10" for a share of homes without something (rounded to tenths, at least 1 in 10). */
-export const inTen = (share: number): string => `${Math.max(1, Math.round(share * 10))} in 10`;
+export const inTen = (share: number): string => copy.facilities.inTen.in10(Math.max(1, Math.round(share * 10)));

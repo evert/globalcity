@@ -6,9 +6,15 @@
 // A new world: its id here (WorldId, WORLD_IDS, WORLD_NAMES), and its generated landscape in data/world-<id> (or the
 // <ID>_DIR setting).
 
+import { copy } from './copy/index.ts';
+
 export type WorldId = 'earth' | 'moon' | 'mars';
 /** Every world, the Earth first. */
 export const WORLD_IDS: readonly WorldId[] = ['earth', 'moon', 'mars'];
 export const isWorldId = (v: unknown): v is WorldId => (WORLD_IDS as readonly unknown[]).includes(v);
 /** What players see a world called. */
-export const WORLD_NAMES: Record<WorldId, string> = { earth: 'Earth', moon: 'Moon', mars: 'Mars' };
+export const WORLD_NAMES: Record<WorldId, string> = {
+  earth: copy.worlds.worldNames.earth,
+  moon: copy.worlds.worldNames.moon,
+  mars: copy.worlds.worldNames.mars,
+};

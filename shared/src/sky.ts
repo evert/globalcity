@@ -2,6 +2,7 @@
 // planets where they really are, seen from the Earth or from the Moon. Directions are unit vectors in the axes of
 // skyUnit (sun.ts): x towards right ascension 90, y north, z right ascension 0, on the mean equator of J2000 unless
 // said otherwise. Cosmetic only.
+import { copy } from './copy/index.ts';
 import { moonEquatorial, skyFrame, skyUnit } from './sun.ts';
 import type { WorldId } from './worlds.ts';
 
@@ -333,36 +334,42 @@ export function describeSpectrum(sp: string): { colour: string; kind: string } {
   if (!m) return { colour: '', kind: '' };
   const [, prefix, cls, rest] = m;
   const colours: Record<string, string> = {
-    O: 'blue',
-    B: 'blue-white',
-    A: 'white',
-    F: 'yellow-white',
-    G: 'yellow',
-    K: 'orange',
-    M: 'red',
-    S: 'red',
-    C: 'deep red',
-    N: 'deep red',
-    R: 'red',
-    W: 'blue',
-    D: 'white',
+    O: copy.sky.describeSpectrum.blue,
+    B: copy.sky.describeSpectrum.blueWhite,
+    A: copy.sky.describeSpectrum.white,
+    F: copy.sky.describeSpectrum.yellowWhite,
+    G: copy.sky.describeSpectrum.yellow,
+    K: copy.sky.describeSpectrum.orange,
+    M: copy.sky.describeSpectrum.red,
+    S: copy.sky.describeSpectrum.red,
+    C: copy.sky.describeSpectrum.deepRed,
+    N: copy.sky.describeSpectrum.deepRed,
+    R: copy.sky.describeSpectrum.red,
+    W: copy.sky.describeSpectrum.blue,
+    D: copy.sky.describeSpectrum.white,
   };
   const colour = colours[cls] ?? '';
-  if (cls === 'D') return { colour, kind: 'white dwarf' };
-  if (cls === 'W') return { colour, kind: 'Wolf-Rayet star' };
-  if (cls === 'C' || cls === 'N' || cls === 'R') return { colour, kind: 'carbon star' };
+  if (cls === 'D') return { colour, kind: copy.sky.describeSpectrum.whiteDwarf };
+  if (cls === 'W') return { colour, kind: copy.sky.describeSpectrum.wolfRayetStar };
+  if (cls === 'C' || cls === 'N' || cls === 'R') return { colour, kind: copy.sky.describeSpectrum.carbonStar };
   const lum = /^(Ia0|Ia\+|Iab|Ia|Ib|III|II|IV|VI|V|I|0)/.exec(rest)?.[1];
-  const kinds: Record<string, string> = { V: 'main-sequence star', IV: 'subgiant', III: 'giant', II: 'bright giant', VI: 'subdwarf' };
+  const kinds: Record<string, string> = {
+    V: copy.sky.describeSpectrum.mainSequenceStar,
+    IV: copy.sky.describeSpectrum.subgiant,
+    III: copy.sky.describeSpectrum.giant,
+    II: copy.sky.describeSpectrum.brightGiant,
+    VI: copy.sky.describeSpectrum.subdwarf,
+  };
   const kind = lum
-    ? (kinds[lum] ?? 'supergiant')
+    ? (kinds[lum] ?? copy.sky.describeSpectrum.supergiant)
     : prefix === 'sd'
-      ? 'subdwarf'
+      ? copy.sky.describeSpectrum.subdwarf
       : prefix === 'd'
-        ? 'main-sequence star'
+        ? copy.sky.describeSpectrum.mainSequenceStar
         : prefix === 'g'
-          ? 'giant'
+          ? copy.sky.describeSpectrum.giant
           : prefix === 'c'
-            ? 'supergiant'
+            ? copy.sky.describeSpectrum.supergiant
             : '';
   return { colour, kind };
 }

@@ -1,6 +1,8 @@
 // The World panel's parts (ui.ts), shared with the Moon stats (moonstats.ts): its figure tiles, and a list row's
 // colour swatch and Visit button.
 
+import { copy } from '@globalcity/shared';
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -34,7 +36,7 @@ export function lbSwatch(color: string): HTMLElement {
 
 /** A list row's Visit button: it flies there. */
 export function visitButton(title: string, run: () => void): HTMLButtonElement {
-  const b = el('button', { class: 'btn visit', title }, 'Visit');
+  const b = el('button', { class: 'btn visit', title }, copy.statsui.visitButton.visit);
   b.onclick = run;
   return b;
 }

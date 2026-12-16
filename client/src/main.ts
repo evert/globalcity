@@ -4,7 +4,7 @@
 // renderer, the UI and the input start afresh on it (AppState's 'world' event) while the game's state goes on. Flying to
 // another world in space is going there (GlobeHost.arrived); the address follows (?world=..., pushed: Back goes back).
 import type { ChunkFrame, FlightInfo, ServerMsg, WorldId } from '@globalcity/shared';
-import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, CHUNK, FLIGHT_MS, HOME_MS, WORLD_W, WORLD_H } from '@globalcity/shared';
+import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, CHUNK, FLIGHT_MS, HOME_MS, WORLD_W, WORLD_H, copy } from '@globalcity/shared';
 import { setMissionLaunches } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
@@ -73,7 +73,7 @@ function bootNotice(): HTMLElement {
   const d = document.createElement('div');
   d.id = 'bootnotice';
   d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;color:#9fb3c8;font-family:system-ui,sans-serif;pointer-events:none';
-  d.textContent = 'Connecting…';
+  d.textContent = copy.app.bootNotice.connecting;
   document.body.append(d);
   return d;
 }
@@ -155,7 +155,7 @@ async function boot(): Promise<void> {
     if (state.spaceOpen) return false;
     if (tell && performance.now() - spaceHintAt > 4000) {
       spaceHintAt = performance.now();
-      ui.toast('🔭 Build an observatory to see beyond the Earth', 'info');
+      ui.toast(copy.app.boot.buildObservatorySeeBeyondEarth, 'info');
     }
     return true;
   };
@@ -165,9 +165,7 @@ async function boot(): Promise<void> {
     lockHintAt = performance.now();
     const m = state.myMoonBase?.inFlight[0];
     ui.toast(
-      m
-        ? `🚀 You can see the Moon’s surface once your lander arrives, in ${fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))}`
-        : '🌙 You can see the Moon’s surface once your city’s lander arrives. Launch one from a spaceport on Earth.',
+      m ? copy.app.boot.moonSurfaceWhenLanderArrives(fmtDuration(arrivesAt(m) - (Date.now() + state.serverOffset))) : copy.app.boot.moonSurfaceNeedsLander,
       'info',
     );
   };
@@ -195,7 +193,7 @@ async function boot(): Promise<void> {
       },
       spaceLocked,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
-      discovered: (name) => ui.toast(`🔭 You discovered ${name}!`, 'success'),
+      discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
       flights: flightsNow,
       followed: (key) => journey.followed(key),
       landed: (key) => journey.landed(key),
@@ -504,7 +502,7 @@ async function boot(): Promise<void> {
     } catch {
       /* no storage: show it anyway */
     }
-    ui.toast('Draw with one finger · move the map with two', 'info');
+    ui.toast(copy.app.boot.drawWithOneFingerMove, 'info');
   });
 
   // ---- what we tell the server of where we look: the chunks on the screen, and our view for the others (max 4/s) ----
@@ -610,6 +608,6 @@ boot().catch((err) => {
   console.error(err);
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;color:#ff5f5f;font-family:monospace;background:#0b0f17';
-  d.textContent = `GlobalCity failed to start: ${(err as Error).message}`;
+  d.textContent = copy.app.misc.globalcityFailedStart((err as Error).message);
   document.body.append(d);
 });
