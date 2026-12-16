@@ -984,7 +984,12 @@ export class MoonBases {
     const crew = m.crew ?? 0;
     b.crew += crew;
     const manifest = m.manifest ?? {};
-    for (const s of SUPPLY_IDS) for (const [k, kg] of Object.entries(supplyKg(s, manifest[s] ?? 0))) b.stocks[k as keyof LifeStocks] += kg;
+    for (const s of SUPPLY_IDS) b.stocks[s] += supplyKg(s, manifest[s] ?? 0);
+    // (fuel cell charge, by the tonne: hydrogen and 8 times as much oxygen. Not packed since Dec 16: this can go once
+    // the landers launched before then have landed, when flights.json has no "charge")
+    const charge = (manifest as { charge?: number }).charge ?? 0;
+    b.stocks.hydrogen += (charge * 1000) / 9;
+    b.stocks.oxygen += (charge * 8000) / 9;
     const modules = { ...manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
     b.stock = addManifest(b.stock, modules);

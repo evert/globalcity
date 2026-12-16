@@ -12,7 +12,6 @@ import {
   habitatCrew,
   workersAt,
   supplyKg,
-  CHARGE_KWH_PER_TONNE,
   lunarSurface,
   nextSunChange,
   newLifeModule,
@@ -391,13 +390,16 @@ describe('fuel cell plant modes', () => {
   });
 });
 
-describe('fuel cell charge', () => {
-  it('is hydrogen and the oxygen to burn it: 2,000 kWh a tonne', () => {
-    const kg = supplyKg('charge', 1);
-    expect(kg.hydrogen! + kg.oxygen!).toBeCloseTo(1000, 6);
-    expect(kg.oxygen! / kg.hydrogen!).toBeCloseTo(8, 6);
-    expect(CHARGE_KWH_PER_TONNE).toBeCloseTo(2000, 6);
-    expect(supplyKg('water', 1), 'water by the 100 kg').toEqual({ water: 100 });
+describe('hydrogen from the Earth', () => {
+  it('comes by the 100 kg as the other supplies do, and burns only with oxygen the base has', () => {
+    expect([supplyKg('hydrogen', 1), supplyKg('water', 1)]).toEqual([100, 100]);
+    const b = { ...base(4, 'habitat', 'fuelcell'), seats: 4 };
+    const night = nextSunChange(0, 0, SUNRISE).at + DAY;
+    // 100 kg of oxygen: the plant burns what the crew would have breathed for a month in two days
+    const r = advanceLife(b, { ...NO_STOCKS, water: 100, food: 100, oxygen: 100, hydrogen: 100 }, night, night + 10 * DAY);
+    expect(r.ranOut).toBe('oxygen');
+    expect((r.at - night) / DAY).toBeLessThan(2.5);
+    expect(r.stocks.hydrogen).toBeGreaterThan(80);
   });
 });
 

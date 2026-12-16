@@ -168,14 +168,8 @@ export function cantHire(jobs: number, crew: number, room: number): string | nul
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
 
-/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stocks, kg: fuel cell charge is
- *  hydrogen and the oxygen to burn it (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
-export function supplyKg(id: SupplyId, units: number): Partial<LifeStocks> {
-  const kg = units * SUPPLIES[id].tonnes * 1000;
-  return id === 'charge' ? { hydrogen: kg / 9, oxygen: (kg * 8) / 9 } : { [id]: kg };
-}
-/** Power a tonne of fuel cell charge gives in the plant, kWh. */
-export const CHARGE_KWH_PER_TONNE = (1000 / 9) * FC_KWH_PER_KG_H2;
+/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stock of it, kg. */
+export const supplyKg = (id: SupplyId, units: number): number => units * SUPPLIES[id].tonnes * 1000;
 
 /** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
  *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,

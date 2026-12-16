@@ -70,8 +70,8 @@ export const moonBuildings = {
     food: {
       name: 'Food',
     },
-    charge: {
-      name: 'Fuel cell charge',
+    hydrogen: {
+      name: 'Hydrogen',
     },
   },
   cable: {

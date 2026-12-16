@@ -105,7 +105,7 @@ describe('a Moon module dialog', () => {
     expect(landerLine({ inLander: 4, landers: 2, modules: [hab('dark')], sunUp: true })!.fix).toMatch(/power line/);
     const shed = { inLander: 4, landers: 2, modules: [hab('running'), hab('shed')] };
     expect(landerLine({ ...shed, sunUp: true })!.fix).toMatch(/short of power: .* add solar arrays/);
-    expect(landerLine({ ...shed, sunUp: false })!.fix).toMatch(/short of power for the night: .* fuel cell charge/);
+    expect(landerLine({ ...shed, sunUp: false })!.fix).toMatch(/short of power for the night: .* hydrogen and oxygen/);
     expect(landerLine({ inLander: 2, landers: 2, modules: [hab('running')], sunUp: true })).toEqual({
       text: '2 crew living in the landers: they can’t work',
       fix: 'The habitats are full: place another, with power',

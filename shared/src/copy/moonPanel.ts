@@ -118,7 +118,7 @@ export const moonPanel = {
     kgEach: (crewTonnes: number) => `${crewTonnes} kg each`,
     of: (crew: number, landerSeats: number) => `${crew} of ${landerSeats}`,
     supplies: 'Supplies',
-    kwhForFuelCellPlant: (chargeKwhPerTonne: number) => `${n(chargeKwhPerTonne)} kWh for the fuel cell plant`,
+    kwhWithOxygen: (kwh: number, oxygen: number) => `${n(kwh)} kWh in the fuel cell plant, burnt with ${n(oxygen)} kg of oxygen`,
     crewForDays: (crewFor: number, days: number) => `${crewFor} crew for ${days} days`,
     waterForDays: (crewFor: number, days: number, bayDays: number) => `${crewFor} crew for ${days} days, or a full hydroponics bay for ${bayDays} days`,
     connectsModulesThatDontTouch: 'Connects modules that don’t touch',

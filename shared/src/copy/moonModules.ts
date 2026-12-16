@@ -41,7 +41,7 @@ export const moonModules = {
   },
   landerLine: {
     habitatsShortPower: 'The habitats are short of power: switch modules off, or add solar arrays',
-    habitatsShortPowerForNight: 'The habitats are short of power for the night: switch modules off, or send fuel cell charge',
+    habitatsShortPowerForNight: 'The habitats are short of power for the night: switch modules off, or send hydrogen and oxygen',
     linkHabitatSolarArrayOr: 'Link a habitat to a solar array or fuel cell plant with a power line',
     habitatsFull: 'The habitats are full: place another, with power',
     placeHabitatWithPower: 'Place a habitat with power',

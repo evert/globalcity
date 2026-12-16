@@ -226,9 +226,22 @@ back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in Â
 **World switch (Dec 13).** Once a city's base stands on the Moon, its mayor gets Earth | Moon in the top bar of both
 pages: one click opens the other world at once (no flight through space), at the base or at the city.
 
-**Fuel cell charge (Dec 13).** A supply sent from the Earth by the tonne: hydrogen and the oxygen to burn it (1 to 8),
-straight into the plant's tanks, about 2,000 kWh a tonne. It gives a base night power from its first landing (a
-lander that lands at night with empty fuel cells otherwise has none). It needs a fuel cell plant to use it.
+**Hydrogen from the Earth (Dec 16).** A supply like the others: 100 kg a lander at most, 1,800 kWh in the fuel cells,
+but hydrogen only: burning it takes 800 kg of oxygen, which the base has to have. It replaces fuel cell charge (Dec
+13: hydrogen with the oxygen to burn it, by the tonne), which carried a base through a first night; landers launched
+with charge before then still deliver it (`touchDown`).
+
+A first base (habitat, plant, garage, four arrays, a pad, 4 crew, 100 kg each of water, oxygen, food and hydrogen) with
+nothing more flown in, simulated:
+
+- **No landing time gets it through a whole lunar night:** 100 kg of food lasts 4 crew 13.9 days, the night 14.75. A
+  second lander has to bring food.
+- **Landed by day, the plant on auto:** it splits the water down to the crew's two days, and the water runs out after
+  2.7 days (with charge too). On "Make power" it lasts.
+- **At night the hydrogen does harm:** the fuel cells burn it with the oxygen the crew breathes, and the oxygen runs
+  out 2.3 days after landing just before sunset (3.3 on auto), and 8.3 after landing at midday (both on "Make power"). With no one in the plant the crew
+  sits in the lander, breathing for a month, till the food runs out.
+- **No dead ends:** each time the 4 crew leave on their lander, and the base waits for a new crew.
 
 **Hydroponics uses water (Dec 16).** A running bay uses 5 kg of water a day for each worker (`HYDRO_WATER_KG_DAY`):
 15 kg for a full bay of 3, which feeds 12. That's what is lost or leaves in the food; most of what the plants take up
@@ -330,12 +343,11 @@ before anything stands), and the life steps keep a stock over its caps without e
 never packed or placed by hand (the toolbar doesn't offer them), no power, no workers. Each holds one stock, water,
 oxygen, hydrogen or food, and its kind says which (`moon_canister_water` and so on: the map draws one picture a kind,
 so each is drawn in its colours: a little white pressure vessel with a blue band for water, all white for oxygen, an
-orange band for hydrogen, and a wooden crate for food). Fuel cell charge lands as hydrogen and oxygen, as ever, so its
-surplus fills canisters of both.
+orange band for hydrogen, and a wooden crate for food).
 
 **Sizes** (`CANISTER_KG`): 250 kg of water, oxygen or food, 30 kg of hydrogen: a storage tank's to the tile (a tank is
-four tiles), so a tank is never the worse store. A tonne of charge over the caps is 4 hydrogen and 4 oxygen
-canisters. At most `CANISTERS_MAX`, 40 a base (10 t of water).
+four tiles), so a tank is never the worse store. A lander's 100 kg of hydrogen with no room in
+the stores is 4 canisters. At most `CANISTERS_MAX`, 40 a base (10 t of water).
 
 **Placing** (`moonbases.ts stow`, the rule in `canisterChange`): after a lander touches down, each stock over the
 caps (with the canisters) gets a canister for each 250 kg or part of it, on open ground (no module, no power line,
@@ -433,7 +445,7 @@ The lander module stops being unique: a base can have as many as it has pads, pl
 
 - The **first lander** lands bare on the chosen plot, safely, as today, and must carry crew. No other lander can fly
   until it has landed.
-- A lander carries **30 t, up to 4 crew included** (100 kg each, `CREW_TONNES`): modules, and supplies (water, oxygen, food: 100 kg of each at most). Crew
+- A lander carries **30 t, up to 4 crew included** (100 kg each, `CREW_TONNES`): modules, and supplies (water, oxygen, food, hydrogen: 100 kg of each at most). Crew
   can only fly if the base's habitats (placed, waiting or on their way) have room for them.
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
 - A parked lander can be **scrapped** (Dec 16: flying one home empty just for its pad was a waste of a flight). Its pad

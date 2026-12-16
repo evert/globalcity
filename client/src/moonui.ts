@@ -33,9 +33,9 @@ import {
   type MyMoonBase,
   type LifeStocks,
   SUPPLIES,
-  CHARGE_KWH_PER_TONNE,
   CABLE,
   SUPPLY_IDS,
+  supplyKg,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
@@ -161,7 +161,7 @@ const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
   water: { icon: '💧', perDay: CREW_WATER_KG_DAY },
   oxygen: { icon: '🫧', perDay: CREW_O2_KG_DAY },
   food: { icon: '🥫', perDay: CREW_FOOD_KG_DAY },
-  charge: { icon: '🔋', perDay: 0 }, // (for the fuel cells, not the crew)
+  hydrogen: { icon: '🔋', perDay: 0 }, // (for the fuel cells, not the crew)
 };
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
@@ -797,8 +797,8 @@ export class LaunchPanel {
         this.row(
           el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
           sup.name,
-          id === 'charge'
-            ? copy.moonPanel.cargo.kwhForFuelCellPlant(Math.round(CHARGE_KWH_PER_TONNE))
+          id === 'hydrogen'
+            ? copy.moonPanel.cargo.kwhWithOxygen(Math.round(supplyKg(id, 1) * FC_KWH_PER_KG_H2), Math.round(supplyKg(id, 1) * 8))
             : id === 'water'
               ? copy.moonPanel.cargo.waterForDays(
                   crewFor,
@@ -806,8 +806,8 @@ export class LaunchPanel {
                   Math.round((sup.tonnes * 1000) / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
                 )
               : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
-          sup.tonnes < 1 ? `${Math.round(sup.tonnes * 1000)} kg` : tonnes(sup.tonnes),
-          this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < (sup.max ?? 99) }, (k) => this.setPack(id, k)),
+          `${Math.round(supplyKg(id, 1))} kg`,
+          this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < sup.max }, (k) => this.setPack(id, k)),
         ),
       );
     }
