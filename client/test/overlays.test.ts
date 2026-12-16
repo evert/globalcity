@@ -1,5 +1,5 @@
 // The overlays' coverage (overlays.ts): a fire station's reach is worked out again when its city's Venus landers have
-// given it more (lander 4), whether the fire view is open then or opened later.
+// given it more (lander 3), whether the fire view is open then or opened later.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHUNK, FIRESTATION, PWRBIT, ZONEBIT, fireStationRange } from '@globalcity/shared';
 import { OverlayLayer } from '../src/overlays.ts';
@@ -21,12 +21,12 @@ afterAll(() => void vi.unstubAllGlobals());
 describe('the fire view', () => {
   let map: TileMap, overlay: OverlayLayer, landers: number;
   beforeEach(() => {
-    landers = 3;
+    landers = 2;
     map = new TileMap();
     overlay = new OverlayLayer(map);
     overlay.ownerAt = () => 'me';
     overlay.fireRangeOf = () => fireStationRange(landers);
-    overlay.farStations = () => (landers >= 4 ? 'me' : '');
+    overlay.farStations = () => (landers >= 3 ? 'me' : '');
   });
 
   const SX = 20,
@@ -48,11 +48,11 @@ describe('the fire view', () => {
   /** Something built in the plot beside the station's. */
   const elsewhere = (): void => map.applyTiles([CHUNK + 5, 5, 64]);
 
-  it('reaches two tiles further once lander 4 has taught it, at the next change to the map', () => {
+  it('reaches two tiles further once lander 3 has taught it, at the next change to the map', () => {
     plots();
     overlay.setMode('fire');
     expect(reach()).toBe(12);
-    landers = 4;
+    landers = 3;
     elsewhere();
     expect(reach()).toBe(14);
   });
@@ -61,7 +61,7 @@ describe('the fire view', () => {
     overlay.setMode('fire');
     expect(reach()).toBe(12);
     overlay.setMode('none');
-    landers = 4;
+    landers = 3;
     elsewhere();
     overlay.setMode('fire');
     expect(reach()).toBe(14);

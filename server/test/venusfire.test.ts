@@ -1,8 +1,8 @@
 // What the Venus landers teach a city's fire service, in a simulation of its own with the dice loaded: with the
-// sensors (lander 3) none breaks out in reach of a station, and a station's reach grows from 12 tiles to 14 (lander 4).
-// (The gear, lander 2, against a wildfire: wildfire.test.ts.)
+// suits (lander 1) its stations hold a wildfire from its start, with the sensors (lander 2) none breaks out in reach of
+// one, and their reach grows from 12 tiles to 14 (lander 3). (The helicopters, lander 4: firehelis.test.ts.)
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FIRE, FIRE_SPREAD_P, FIRE_STATION_RANGE, LASTFIRE, LOMASK, type ToolId } from '@globalcity/shared';
+import { FIRE, FIRE_SPREAD_P, FIRE_STATION_RANGE, LASTFIRE, LOMASK, WILDFIRE_SPREAD_P, WILDFIRE_SURGE_MS, type ToolId } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Players, type PlayerRecord } from '../src/players.ts';
 import { Places } from '../src/places.ts';
@@ -14,6 +14,7 @@ interface Inside {
   outbreak(p: PlayerRecord): void;
   fireStep(): void;
   stations: { i: number; range: number }[];
+  wildfireUntil: Map<string, number>;
 }
 
 const X = 8,
@@ -50,7 +51,7 @@ function city(landers: number) {
 const roll = (r: number) => vi.spyOn(Math, 'random').mockReturnValue(r);
 afterEach(() => void vi.restoreAllMocks());
 
-describe('the sensors (lander 3), in reach of a fire station', () => {
+describe('the sensors (lander 2), in reach of a fire station', () => {
   /** A city with a station at work (or, `cut`, one that has lost its power), then nothing to burn in it but a park `d`
    *  tiles from there (or `what`, built there instead). */
   const near = (landers: number, d: number, what: ToolId = 'park', cut = false) => {
@@ -77,27 +78,56 @@ describe('the sensors (lander 3), in reach of a fire station', () => {
   const ROLLS = [0.95, 0.97, 0.99, 0.999999];
 
   it('let none start, whatever the dice', () => {
-    for (const r of ROLLS) expect(near(3, FIRE_STATION_RANGE).burns(r), `${r}`).toBe(false);
-    for (const r of ROLLS) expect(near(4, FIRE_STATION_RANGE + 2).burns(r), `${r}, four landers`).toBe(false);
+    for (const r of ROLLS) expect(near(2, FIRE_STATION_RANGE).burns(r), `${r}`).toBe(false);
+    for (const r of ROLLS) expect(near(3, FIRE_STATION_RANGE + 2).burns(r), `${r}, three landers`).toBe(false);
   });
-  it('let one start just out of reach, or with two landers', () => {
-    expect(near(3, FIRE_STATION_RANGE + 1).burns(0.999999)).toBe(true);
-    expect(near(2, FIRE_STATION_RANGE).burns(0.999999)).toBe(true);
+  it('let one start just out of reach, or with one lander', () => {
+    expect(near(2, FIRE_STATION_RANGE + 1).burns(0.999999)).toBe(true);
+    expect(near(1, FIRE_STATION_RANGE).burns(0.999999)).toBe(true);
   });
   it('do nothing out of reach: one starts there on any roll, as without landers', () => {
-    for (const n of [0, 3]) for (const r of [0, 0.5, ...ROLLS]) expect(near(n, FIRE_STATION_RANGE + 1).burns(r), `${n} landers, ${r}`).toBe(true);
+    for (const n of [0, 2]) for (const r of [0, 0.5, ...ROLLS]) expect(near(n, FIRE_STATION_RANGE + 1).burns(r), `${n} landers, ${r}`).toBe(true);
   });
   it('cover a building that stands partly in reach', () => {
     // (its left column is the last in reach; the highest roll picks its bottom right tile)
-    expect(near(3, FIRE_STATION_RANGE + 1, 'residential').burns(0.999999)).toBe(false);
-    expect(near(3, FIRE_STATION_RANGE + 2, 'residential').burns(0.999999)).toBe(true);
+    expect(near(2, FIRE_STATION_RANGE + 1, 'residential').burns(0.999999)).toBe(false);
+    expect(near(2, FIRE_STATION_RANGE + 2, 'residential').burns(0.999999)).toBe(true);
   });
   it('need the station to have power', () => {
-    expect(near(3, FIRE_STATION_RANGE, 'park', true).burns(0.5)).toBe(true);
+    expect(near(2, FIRE_STATION_RANGE, 'park', true).burns(0.5)).toBe(true);
   });
 });
 
-describe('the pumps (lander 4)', () => {
+describe('the suits (lander 1), as a wildfire surges', () => {
+  /** Does a fire `d` tiles from the station spread to the park beside it, on a roll that only a surging fire spreads on?
+   *  (`cut`: the station lost its power.) */
+  const spreads = (landers: number, d: number, cut = false): boolean => {
+    const c = city(landers);
+    const x = SX + d;
+    c.build('park', x, SY);
+    c.build('park', x, SY + 1);
+    c.sim.tick();
+    expect(c.inside.stations).toHaveLength(1);
+    if (cut) c.inside.stations = [];
+    c.inside.wildfireUntil.set(c.p.id, Date.now() + WILDFIRE_SURGE_MS);
+    expect(c.sim.ignite(x, SY)).toBe(true);
+    c.inside.fireStep(); // (a fire burns for a tick before it spreads)
+    roll((FIRE_SPREAD_P + WILDFIRE_SPREAD_P) / 2);
+    c.inside.fireStep();
+    return c.burning(x, SY + 1);
+  };
+  it('hold it from its start in reach of a fire station, where it spreads without them', () => {
+    expect(spreads(0, 6)).toBe(true);
+    expect([1, 2, 3, 4].map((n) => spreads(n, 6))).toEqual([false, false, false, false]);
+  });
+  it('but not out of reach, nor without power', () => {
+    expect(spreads(1, FIRE_STATION_RANGE)).toBe(false);
+    expect(spreads(1, FIRE_STATION_RANGE + 1)).toBe(true);
+    expect(spreads(1, 6, true)).toBe(true);
+  });
+});
+
+describe('the pumps (lander 3)', () => {
   /** Does a fire `d` tiles from the station spread to the park beside it, on a roll that a station in reach stops? */
   const spreads = (landers: number, d: number): boolean => {
     const c = city(landers);
@@ -119,14 +149,14 @@ describe('the pumps (lander 4)', () => {
       c.sim.tick();
       return c.inside.stations[0].range;
     };
-    expect([0, 3, 4].map(reach)).toEqual([FIRE_STATION_RANGE, FIRE_STATION_RANGE, FIRE_STATION_RANGE + 2]);
+    expect([0, 2, 3].map(reach)).toEqual([FIRE_STATION_RANGE, FIRE_STATION_RANGE, FIRE_STATION_RANGE + 2]);
   });
   it('hold fires 13 and 14 tiles out, which spread without them', () => {
     for (const d of [13, 14]) {
-      expect(spreads(3, d), `${d} tiles out, three landers`).toBe(true);
-      expect(spreads(4, d), `${d} tiles out, four landers`).toBe(false);
+      expect(spreads(2, d), `${d} tiles out, two landers`).toBe(true);
+      expect(spreads(3, d), `${d} tiles out, three landers`).toBe(false);
     }
-    expect(spreads(3, 12), 'in reach all along').toBe(false);
-    expect(spreads(4, 15), 'out of reach still').toBe(true);
+    expect(spreads(2, 12), 'in reach all along').toBe(false);
+    expect(spreads(3, 15), 'out of reach still').toBe(true);
   });
 });

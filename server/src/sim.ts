@@ -65,7 +65,6 @@ import {
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
   FIRE_STATION_RANGE_MAX,
-  CLADDING_SPREAD,
   fireHelicopters,
   fireSensors,
   fireStationRange,
@@ -2041,7 +2040,6 @@ export class Sim {
       if (!owner) return; // no wildfires on unclaimed land
       if (this.frozen.has(owner.id)) return; // nor into a frozen city (its mayor is away)
       if (!unlockedOf(owner).includes('fire')) return; // nor into a city too small to have fire stations
-      if (owner.fireLevel && !chance(CLADDING_SPREAD)) return; // (the Venus landers' cladding)
       if (this.ignite(x, y)) countFor(x, y, 1);
     };
     const now = Date.now();

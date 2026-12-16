@@ -69,11 +69,10 @@ describe('a fire station’s card', () => {
   const on = (level: number, powered: boolean): string[] => fireStationRows(level, powered).flatMap((r) => (r.on ? [r.text] : []));
   it('says nothing new before the first lander, and more after each that shows', () => {
     expect([fireStationRows(0, true), fireStationRows(0, false)]).toEqual([[], []]);
-    expect([1, 2, 3, 4].map((n) => on(n, true).length)).toEqual([1, 2, 3, 5]);
+    expect([1, 2, 3, 4].map((n) => on(n, true).length)).toEqual([1, 2, 3, 4]);
   });
-  it('without power has only what holds all over the city at work, the rest under a heading', () => {
-    expect([1, 2, 3, 4].map((n) => on(n, false).length)).toEqual([1, 1, 1, 1]);
-    expect(fireStationRows(1, false), 'nothing of its own to wait for power').toEqual(fireStationRows(1, true));
+  it('without power has the same under a heading, none of it at work', () => {
+    expect([1, 2, 3, 4].map((n) => on(n, false).length)).toEqual([0, 0, 0, 0]);
     expect(
       fireStationRows(4, false)
         .map((r) => r.text)

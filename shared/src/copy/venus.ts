@@ -1,10 +1,5 @@
 export const venus = {
   landers: {
-    cladding: {
-      name: 'Heat-proof cladding',
-      news: 'Science from the mission led to heat-proof cladding that slows fires in your city.',
-      does: 'Fire spreads half as fast',
-    },
     gear: {
       name: 'Heat-proof suits',
       news: 'Science from the mission led to heat-proof suits that let your firefighters hold back wildfires.',
@@ -15,17 +10,20 @@ export const venus = {
       news: 'Science from the mission led to heat sensors that stop random fires near your fire stations.',
       does: 'No random fires within reach',
     },
+    pumps: {
+      name: 'Heat-proof pumps',
+      news: 'Science from the mission led to heat-proof pumps that give your fire stations a longer reach.',
+      does: (range: number) => `Reaches ${range} tiles`,
+    },
     helicopters: {
       name: 'Firefighter helicopters',
-      news: 'Science from the mission led to firefighter helicopters and a longer reach for your fire stations.',
+      news: 'Science from the mission led to firefighter helicopters that put out fires anywhere in your city.',
       does: 'Has a helicopter',
-      reach: (range: number) => `Reaches ${range} tiles`,
     },
   },
-  // what its city's landers brought, on a fire station's card: the station's own, then the city's
+  // over what its city's landers brought, on the card of a fire station without power
   station: {
     whenPowered: 'When powered:',
-    wholeCity: 'Everywhere in the city:',
   },
   // a lander on Venus' map, and its card in space
   field: {

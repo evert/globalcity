@@ -106,13 +106,13 @@ describe('wildfire surge', () => {
     await F.close();
   });
 
-  it('a city whose Venus landers gave its fire stations the gear holds a wildfire', { timeout: 60_000 }, async () => {
+  it('a city whose Venus landers gave its firefighters the suits holds a wildfire from the start', { timeout: 60_000 }, async () => {
     // (the wildfire's own fires start in the woods, off the park and away from the power plant)
     await A.close();
     await town(true);
     const [fx, fy] = at('forest');
     expect(await A.tryClaim(fx, fy), 'the woods are the city’s').toBe(true);
-    A.sendRaw({ t: 'devSpace', done: ['probe', 'venus', 'venus'] });
+    A.sendRaw({ t: 'devSpace', done: ['probe', 'venus'] });
     const n = A.toasts.length;
     A.sendRaw({ t: 'devDisaster', kind: Disaster.Wildfire });
     await A.toastAfter(n, /devDisaster/);
@@ -125,7 +125,7 @@ describe('wildfire surge', () => {
       A.sendRaw({ t: 'devIgnite', x: X + dx, y: Y + dy });
     await A.waitTicks(7);
     const spread = burnt() - before;
-    console.log('during a wildfire with the gear, tiles burnt:', spread);
+    console.log('during a wildfire with the suits, tiles burnt:', spread);
     expect((await A.query(X + 5, Y + 1)).powered, 'the stations are at work').toBe(true);
     expect(spread, 'held to a few tiles, as without a wildfire').toBeLessThan(12);
   });

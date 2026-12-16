@@ -41,15 +41,9 @@ export class StationTiles {
   }
 }
 
-/** A fire station's card: what its city's landers brought, a line each (`on`: at work now; the others are headings, or
- *  wait for the station's power). None at level 0. */
+/** A fire station's card: what its city's landers brought, a line each (`on`: at work now; without power
+ *  they wait for it, under a heading). None at level 0. */
 export function fireStationRows(level: number, powered: boolean): { text: string; on: boolean }[] {
-  const { station, city } = fireBoons(level),
-    { whenPowered, wholeCity } = copy.venus.station;
-  return [
-    ...(station.length && !powered ? [{ text: whenPowered, on: false }] : []),
-    ...station.map((text) => ({ text, on: powered })),
-    ...(city.length ? [{ text: wholeCity, on: false }] : []),
-    ...city.map((text) => ({ text, on: true })),
-  ];
+  const boons = fireBoons(level).map((text) => ({ text, on: powered }));
+  return boons.length && !powered ? [{ text: copy.venus.station.whenPowered, on: false }, ...boons] : boons;
 }

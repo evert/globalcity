@@ -24,8 +24,7 @@ used in sim.ts).
 **What a lander brings is found out afterwards (Dec 16).** Nothing before or during a flight says that there is anything
 to learn, that it is about fire, or that there are four: the panel only says what the lander does. The news of a
 lander's end says in a sentence what its science led to (`VENUS_LANDERS`' `news`), and a click on any fire station
-lists what its city has by now and no more (`fireBoons`, `fireStationRows`): what the station does with it, which needs
-power, apart from what holds all over the city. From then on, with none under way and more to send, the panel adds that
+lists what its city has by now and no more (`fireBoons`, `fireStationRows`), all of which needs the station's power. From then on, with none under way and more to send, the panel adds that
 the city's scientists believe the next lander will be more successful (`nextLanderBetter`), and no more than that.
 
 **Every reward from space has to show in the city (Dec 16)**, in some way that anyone can see: the user's rule, for
@@ -40,10 +39,23 @@ online, Venus found or not (Dec 16): coming across them by luck is part of the f
 
 | #   | Lasts       | After                                                    | Its city's                                                                                              |
 | --- | ----------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | 32 minutes  | what Venera 13 was built for                             | fire spreads half as often (`CLADDING_SPREAD`)                                                          |
-| 2   | 127 minutes | what it lasted (1982)                                    | fire stations work in a wildfire's first minute too (`wildfireGear`)                                    |
-| 3   | 52 hours    | NASA's silicon carbide chips in Venus air, 521 h, at 10x | no fire breaks out by itself in reach of the city's powered fire stations, where 5% did (`fireSensors`) |
-| 4   | 144 hours   | the same, 60 days, at 10x                                | fire stations reach 14 tiles, not 12 (`fireStationRange`), and each has a helicopter (below)            |
+| 1   | 32 minutes  | what Venera 13 was built for                             | fire stations work in a wildfire's first minute too (`wildfireGear`)                                    |
+| 2   | 127 minutes | what it lasted (1982)                                    | no fire breaks out by itself in reach of the city's powered fire stations, where 5% did (`fireSensors`) |
+| 3   | 52 hours    | NASA's silicon carbide chips in Venus air, 521 h, at 10x | fire stations reach 14 tiles, not 12 (`fireStationRange`)                                               |
+| 4   | 144 hours   | the same, 60 days, at 10x                                | each fire station has a helicopter (below)                                                              |
+
+(Until later on Dec 16 the first brought a cladding that had fire spread half as often all over the city, and the
+others came one later, the reach with the helicopters.)
+
+What the suits do, in tiles burnt by a wildfire's five fires in a park with nothing but fuel around (median and 90% of
+200, no helicopters). Beyond the stations' reach it rages as ever:
+
+| Wildfire                       | Without   | With the suits |
+| ------------------------------ | --------- | -------------- |
+| In reach of 1 station          | 78 / 98   | 7 / 11         |
+| In reach of 4 stations at once | 79 / 95   | 14 / 16        |
+| Out of reach                   | 123 / 154 | 125 / 169      |
+| All over the city, 4 stations  | 125 / 171 | 114 / 168      |
 
 **The fire level (Dec 16).** How many landers have done their work is a number on the mayor's record, `fireLevel` (0 to 4,
 `players.ts`), not counted from the flights each time: one place for the server's fires, the next lander, the panel and
@@ -77,17 +89,17 @@ none is left. So fires close together get one helicopter, and fires in different
 
 Tiles burnt in a park with nothing but fuel around, median and 90% of 200 fires or more, a city with all four landers:
 
-| Fire                                  | Without | With    | Out after (median) |
-| ------------------------------------- | ------- | ------- | ------------------ |
-| One, 60 tiles from the station        | 1 / 5   | 1 / 3   | 40 s, then 35 s    |
-| Wildfire in one place, 1 station      | 40 / 54 | 37 / 50 | 195 s, then 125 s  |
-| Wildfire in one place, 4 stations     | 38 / 55 | 30 / 45 | 195 s, then 115 s  |
-| Wildfire in one place, 8 stations     | 39 / 55 | 27 / 40 | 200 s, then 100 s  |
-| Wildfire all over the city, 1 station | 37 / 55 | 31 / 46 | 205 s, then 135 s  |
-| Wildfire all over, 4 stations         | 30 / 45 | 18 / 31 | 180 s, then 85 s   |
-| Wildfire all over, 8 stations         | 24 / 39 | 10 / 18 | 170 s, then 40 s   |
+| Fire                                  | Without   | With      | Out after (median) |
+| ------------------------------------- | --------- | --------- | ------------------ |
+| One, 60 tiles from the station        | 2 / 12    | 2 / 5     | 50 s, then 45 s    |
+| Wildfire in one place, 1 station      | 122 / 153 | 106 / 142 | 285 s, then 180 s  |
+| Wildfire in one place, 4 stations     | 125 / 160 | 97 / 128  | 295 s, then 175 s  |
+| Wildfire in one place, 8 stations     | 124 / 160 | 81 / 114  | 285 s, then 160 s  |
+| Wildfire all over the city, 1 station | 125 / 176 | 98 / 134  | 310 s, then 200 s  |
+| Wildfire all over, 4 stations         | 105 / 147 | 52 / 89   | 300 s, then 135 s  |
+| Wildfire all over, 8 stations         | 74 / 126  | 20 / 40   | 260 s, then 65 s   |
 
-(At the airport's speed with 10 seconds over a fire, one wildfire with one station burnt as much as without: 37 / 55.)
+(At the airport's speed with 10 seconds over a fire, one wildfire with one station burnt as much as without.)
 
 ## Venus, the world
 

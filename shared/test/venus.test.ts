@@ -10,6 +10,7 @@ import {
   VENUS_LANDERS,
   VENUS_W,
   fireBoons,
+  fireHelicopters,
   fireSensors,
   fireStationRange,
   MISSIONS,
@@ -102,9 +103,10 @@ describe("the cities' landing fields", () => {
 });
 
 it('each lander brings its own help against fire', () => {
-  expect([0, 1, 2, 3, 4].map(wildfireGear)).toEqual([false, false, true, true, true]);
-  expect([0, 1, 2, 3, 4].map(fireSensors)).toEqual([false, false, false, true, true]);
-  expect([0, 1, 2, 3, 4].map(fireStationRange)).toEqual([12, 12, 12, 12, 14]);
+  expect([0, 1, 2, 3, 4].map(wildfireGear)).toEqual([false, true, true, true, true]);
+  expect([0, 1, 2, 3, 4].map(fireSensors)).toEqual([false, false, true, true, true]);
+  expect([0, 1, 2, 3, 4].map(fireStationRange)).toEqual([12, 12, 12, 14, 14]);
+  expect([0, 1, 2, 3, 4].map(fireHelicopters)).toEqual([false, false, false, false, true]);
 });
 
 it('what the landers bring is told after them, not before', () => {
@@ -115,7 +117,7 @@ it('what the landers bring is told after them, not before', () => {
 
 it("a fire station's card has what its city's landers brought by now", () => {
   const all = [0, 1, 2, 3, 4].map(fireBoons);
-  expect(all.map((b) => b.city.length)).toEqual([0, 1, 1, 1, 1]);
-  expect(all.map((b) => b.station.length)).toEqual([0, 0, 1, 2, 4]);
-  expect(all[4].station[0]).toContain(String(fireStationRange(4)));
+  expect(all.map((b) => b.length)).toEqual([0, 1, 2, 3, 4]);
+  for (const n of [1, 2, 3, 4]) expect(all[n].slice(0, -1), 'the newest last').toEqual(all[n - 1]);
+  expect(all[3][2]).toContain(String(fireStationRange(3)));
 });
