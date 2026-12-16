@@ -172,8 +172,6 @@ export const moonPanel = {
     modules: 'Modules',
     clickOneManageIt: 'click one to manage it',
     nothingBuiltYet: 'Nothing built yet. Place modules from the toolbar.',
-    whenPowerRunsShort:
-      'When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, and the habitats last. A habitat without power houses no one: its crew moves into the lander, and can’t work.',
   },
   canisterRows: {
     clickForFirstOnesDialog: (canisterName: string, blurb: string) => `${canisterName}s: ${blurb}. Click for the first one’s dialog`,

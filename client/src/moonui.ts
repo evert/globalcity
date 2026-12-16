@@ -1145,12 +1145,6 @@ export class BasePanel {
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.nothingBuiltYet }));
     // (the solar arrays in one row, the landing pads in another: moonwork.ts moduleRows)
     parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
-    parts.push(
-      el('p', {
-        class: 'muted small',
-        text: copy.moonPanel.basePanel.whenPowerRunsShort,
-      }),
-    );
     this.body.replaceChildren(...parts);
   }
 
