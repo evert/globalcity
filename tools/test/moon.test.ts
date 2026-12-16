@@ -2,7 +2,8 @@
 // these test the parts that don't: the gazetteer's KMZ and KML, the albedo gap fill and the blur.
 import { deflateRawSync } from 'node:zlib';
 import { describe, it, expect } from 'vitest';
-import { blur, fillGaps, MOON_H, MOON_W, parsePlaces, unzipFirst } from '../src/gen-moon.ts';
+import { blur, fillGaps, MOON_H, MOON_W, parsePlaces } from '../src/gen-moon.ts';
+import { unzipFirst } from '../src/zip.ts';
 
 /** A zip of local file entries only (all unzipFirst reads): method 0 stored, 8 deflated. */
 function zip(files: { name: string; data: string; method: 0 | 8 }[]): Buffer {

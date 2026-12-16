@@ -16,10 +16,10 @@
 import { mkdirSync, existsSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inflateRawSync } from 'node:zlib';
 import { fromFile, fromUrl } from 'geotiff';
 import { Biome, CHUNK, BASE_BIOME_MASK, BASE_VERSION, GROUND_PALETTES, Disaster, hazardBit } from '@globalcity/shared';
 import { writePngRgb } from './png.ts';
+import { unzipFirst } from './zip.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const RAW = resolve(ROOT, process.env.MARS_RAW || 'data/raw/mars');
@@ -400,22 +400,6 @@ async function places(): Promise<Place[]> {
   }
   out.sort((a, b) => b.pop - a.pop);
   return out;
-}
-
-/** The first file in a zip whose name matches (stored or deflated): enough for a KMZ. */
-function unzipFirst(zip: Buffer, name: RegExp): string {
-  let o = 0;
-  while (o + 30 <= zip.length && zip.readUInt32LE(o) === 0x04034b50) {
-    const method = zip.readUInt16LE(o + 8),
-      csize = zip.readUInt32LE(o + 18),
-      nlen = zip.readUInt16LE(o + 26),
-      xlen = zip.readUInt16LE(o + 28);
-    const fname = zip.toString('utf8', o + 30, o + 30 + nlen);
-    const data = zip.subarray(o + 30 + nlen + xlen, o + 30 + nlen + xlen + csize);
-    if (name.test(fname)) return (method === 8 ? inflateRawSync(data) : data).toString('utf8');
-    o += 30 + nlen + xlen + csize;
-  }
-  throw new Error(`no ${name} in the zip`);
 }
 
 /** Rust shades from dark to bright, as biome slots: higher precedence (looks.ts) is brighter, so bright dust frays
