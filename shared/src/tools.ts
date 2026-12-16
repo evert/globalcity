@@ -60,6 +60,7 @@ export type ToolId =
   | 'fusion'
   | 'spaceport'
   | 'moonrockmuseum'
+  | 'helibase'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
   | 'moon_lander'
   | 'moon_habitat'
@@ -227,6 +228,19 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: '',
     icon: T.CUSTOMCENTRE,
   },
+  // the fourth Venus lander's reward (venus.ts fireHelicopters)
+  helibase: {
+    id: 'helibase',
+    name: copy.buildings.tools.helibase.name,
+    cost: 5000,
+    size: 4,
+    w: 4,
+    h: 4,
+    custom: 'helibase',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.helibase.tradeoff,
+  },
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
@@ -260,6 +274,7 @@ export const TOOL_ORDER: ToolId[] = [
   'commercial',
   'industrial',
   'fire',
+  'helibase',
   'police',
   'christmastree',
   'coal',
@@ -718,6 +733,16 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     h: 4,
     image: '/assets/buildings/moonrockmuseum.png',
     nightFrames: 1,
+    biomeArt: true,
+  },
+  // (the helicopter on its pad is a picture of its own, drawn over it while it's home: client/src/renderer.ts)
+  helibase: {
+    name: copy.buildings.customBuildings.helibase.name,
+    w: 4,
+    h: 4,
+    image: '/assets/buildings/helibase.png',
+    nightFrames: 3,
+    nightFrameMs: 700,
     biomeArt: true,
   },
   ...moduleBuildings(),

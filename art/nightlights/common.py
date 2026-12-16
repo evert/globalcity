@@ -29,7 +29,7 @@ BUILDINGS += [('PORT', 'Seaport', 'Special', 693, 4, AMBER), ('AIR', 'Airport', 
               ('STAD', 'Stadium (empty)', 'Special', 779, 4, WHITE), ('STAD2', 'Stadium (game on)', 'Special', 795, 4, WHITE),
               ('NUC', 'Nuclear power plant', 'Special', 811, 4, AMBER), ('HALL', 'City Hall', 'Civic', 960, 4, SOFT), ('SCH', 'Elementary school', 'Civic', 976, 3, SOFT)]
 # the fire station as a city's Venus landers leave it (shared/src/tiles.ts FIRE_STATION_BASE)
-for i in range(4): BUILDINGS.append((f'FIRE{i + 1}', f'Fire station, lander {i + 1}', 'Civic', 1552 + 9 * i, 3, SOFT))
+for i in range(3): BUILDINGS.append((f'FIRE{i + 1}', f'Fire station, lander {i + 1}', 'Civic', 1552 + 9 * i, 3, SOFT))
 # the park lamp tile (shared/src/tiles.ts PARKBASE + 10)
 BUILDINGS += [('PLAMP', 'Park lamp', 'Parks', 1034, 1, WARM)]
 # custom buildings: code, name, kind (image name), frames

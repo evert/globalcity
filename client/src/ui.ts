@@ -182,6 +182,9 @@ interface ToolGroupUi {
 const priceLabel = (id: ToolId): string =>
   `${fmtMoney(TOOLS[id].cost)}${PLANT_OUTPUT[id] ? ` · ⚡${WEATHER_PLANTS.has(id) ? '~' : ''}${fmtPower(PLANT_OUTPUT[id])}` : ''}`;
 
+/** The fire view's key for helicopter bases, there only where some stand. */
+const HELI_BASE_KEY = { color: '#3ad16b', label: copy.overlays.overlayInfo.fire.legend.helicopterBase.label };
+
 /** Toolbar icon size in CSS px (16 px tiles at 2x); wide buildings are cropped to a square from their middle. */
 const TOOL_ICON_PX = 32;
 const TOOL_ICON_OPTS = { maxAspect: 1 };
@@ -1782,6 +1785,13 @@ export class UI {
           : copy.toolbar.tools.moonRockMuseumHelp(priceLabel(id), MOONBASE_MILESTONE.benefits.join('. '));
         continue;
       }
+      if (id === 'helibase') {
+        // the fourth Venus lander's (venus.ts); hidden until then
+        const unlocked = st?.unlocked?.includes(id) ?? false;
+        btn.classList.toggle('hidden', !unlocked);
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}. ${TOOLS[id].tradeoff}`;
+        continue;
+      }
       const found = discoveryFor(id);
       if (found) {
         // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself. One that also needs
@@ -2406,6 +2416,11 @@ export class UI {
     return true;
   }
 
+  private anyHeliBase(): boolean {
+    for (const _ of this.renderer.customs.ofKind('helibase')) return true;
+    return false;
+  }
+
   setOverlay(m: OverlayMode): void {
     this.renderer.overlay.setMode(m);
     for (const b of this.overlayBar.querySelectorAll<HTMLButtonElement>('.ov-btn')) {
@@ -2416,7 +2431,9 @@ export class UI {
     const info = OVERLAY_INFO[m];
     const note = m === 'fire' ? copy.overlays.overlayInfo.fire.note(this.renderer.overlay.fireRangeOf(this.state.me?.id)) : info.note;
     this.overlayLegend.replaceChildren(
-      ...info.legend.map((l) => el('span', { class: 'ov-key' }, el('i', { style: `background:${l.color}` }), l.label)),
+      ...[...info.legend, ...(m === 'fire' && this.anyHeliBase() ? [HELI_BASE_KEY] : [])].map((l) =>
+        el('span', { class: 'ov-key' }, el('i', { style: `background:${l.color}` }), l.label),
+      ),
       ...(note ? [el('p', { class: 'ov-note', text: note })] : []),
     );
     this.overlayLegend.classList.toggle('hidden', m === 'none');
@@ -3821,6 +3838,7 @@ export class UI {
             el('div', { class: `qrow${r.on ? ' good' : ''}`, text: r.text }),
           )
         : []),
+      ...this.heliBaseRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
       ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev)].map((r) =>
@@ -3857,6 +3875,22 @@ export class UI {
     if (!l) return [];
     const { lander, working, lasted } = copy.venus.field;
     return [lander(l.city, l.n), l.dead < 0 ? working(fmtDuration(l.age)) : lasted(fmtDuration(l.lasts))].map((text) => el('div', { class: 'qrow', text }));
+  }
+  /** A fire helicopter base's card: is its helicopter home? Kept up to date while the card is open. */
+  private heliBaseRow(info: QueryInfo): HTMLElement[] {
+    const b = this.renderer.customs.at(info.x, info.y);
+    if (b?.kind !== 'helibase') return [];
+    const row = el('div', { class: 'qrow' });
+    const show = (): void => {
+      const out = this.renderer.fireHelis.out(b.x + 1, b.y + 1),
+        { home, out: away, noPower } = copy.venus.base;
+      row.textContent = out ? away : info.powered ? home : noPower;
+      row.classList.toggle('good', !out && info.powered);
+      row.classList.toggle('bad', !out && !info.powered);
+    };
+    show();
+    const timer = setInterval(() => (row.isConnected ? show() : clearInterval(timer)), 500);
+    return [row];
   }
   /** Whose land a queried tile is. */
   private ownerLine(info: QueryInfo): string {

@@ -16,6 +16,8 @@ export const VENUS_LANDER_IMAGE = 'venus_lander',
  *  over the farm's 4x4 tiles (whose art has no blades; art/prototype/utilities/offshore_wind.py). */
 export const OFFSHORE_ROTOR = 'offshore-rotor';
 export const OFFSHORE_ROTOR_FRAMES = 4;
+/** A fire helicopter on the pad of its base, drawn over the base (art/prototype/venus/helibase). */
+export const HELI_PARKED = 'helibase-parked';
 
 export class CustomLayer {
   readonly images = new Map<string, HTMLImageElement>();
@@ -47,8 +49,8 @@ export class CustomLayer {
     rotor.onload = () => this.onChange();
     rotor.src = versioned('/assets/buildings/offshore-rotor.png');
     this.images.set(OFFSHORE_ROTOR, rotor);
-    // the Moon's rovers, the ice and the rich patches they find (rovers.ts), and Venus' landers
-    for (const name of [VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)]) {
+    // the Moon's rovers, the ice and the rich patches they find (rovers.ts), Venus' landers, and a fire helicopter on its pad
+    for (const name of [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)]) {
       const img = new Image();
       img.onload = () => this.onChange();
       img.src = versioned(`/assets/buildings/${name}.png`);

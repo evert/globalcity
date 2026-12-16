@@ -14,7 +14,6 @@ import {
   ANIMBIT,
   LIGHTNINGBOLT,
   OFFSHORE,
-  FIRE_STATION_LOOKS,
   isFireStationTile,
   FIRE,
   LASTFIRE,
@@ -76,15 +75,15 @@ import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from '.
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
-import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, workKey } from './custom.ts';
+import { CustomLayer, HELI_PARKED, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, workKey } from './custom.ts';
 import { VENUS_REACH_TILES, VenusLanders, drawVenusLander } from './venuslanders.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
-import { HALO_R, NightLights, halo, type NightImage } from './nightlights.ts';
-import { ANTENNA_PX, ANTENNA_RGB, StationTiles, antennaBlink } from './firestations.ts';
+import { NightLights, type NightImage } from './nightlights.ts';
+import { StationTiles } from './firestations.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
@@ -1323,6 +1322,7 @@ export class Renderer extends Emitter<RendererEvents> {
         visible++;
         drawFireHeli(g, at.x, at.y, art, h, () => this.invalidate());
       }
+      if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
     if (tile) {
       // zoomed in: the Micropolis sprites at true scale (48px sprite = 3 tiles)
@@ -1571,6 +1571,11 @@ export class Renderer extends Emitter<RendererEvents> {
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
+        if (img && b.kind === 'helibase' && !this.fireHelis.out(b.x + 1, b.y + 1)) {
+          // its helicopter, on its pad while it isn't out
+          const parked = this.customs.ready(HELI_PARKED);
+          if (parked) g.drawImage(parked, x0, y0, x1 - x0, y1 - y0);
+        }
         if (img && b.kind === 'spaceport') {
           // its rocket, standing on the pad (the launch is drawn after the night shade: it shines)
           const rocket = this.customs.ready(ROCKET_IMAGE);
@@ -1648,15 +1653,6 @@ export class Renderer extends Emitter<RendererEvents> {
           const level = this.fireLevelAt(cx, cy);
           const im = lights.canvasFor(chunkKey(cx, cy), tiles, this.frame, level);
           if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
-          // the red lights on their fire stations' antennas
-          const cc = level >= FIRE_STATION_LOOKS ? this.chunkCanvases.get(chunkKey(cx, cy)) : undefined;
-          if (!cc) return;
-          for (const idx of cc.stations.corners(tiles)) {
-            if (!(tiles[idx] & PWRBIT)) continue;
-            const blink = antennaBlink(Date.now());
-            if (this.animated) blinkMs = Math.min(blinkMs, blink.next + 5);
-            if (blink.on || !this.animated) this.drawAntennaLight(g, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK));
-          }
         });
         // (a module of my base that's stopped, greyed by day (drawModuleState), has its lights off: no kiln aglow)
         const life = this.state.baseHere?.life ?? null;
@@ -2150,21 +2146,6 @@ export class Renderer extends Emitter<RendererEvents> {
     g.strokeRect(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1);
   }
 
-  /** True if chunk (cx,cy) is claimed by `ownerId` (used to merge adjacent plots of one city). */
-  /** The light on the antenna of the fire station at (x, y), on: its pixel, and the halo every light has. */
-  private drawAntennaLight(g: CanvasRenderingContext2D, x: number, y: number): void {
-    const at = (px: number, py: number): [number, number] => [this.dx(x + px / TILE_PX), this.dy(y + py / TILE_PX)];
-    const { x: px, y: py } = ANTENNA_PX,
-      [hx0, hy0] = at(px - HALO_R, py - HALO_R),
-      [hx1, hy1] = at(px + HALO_R + 1, py + HALO_R + 1),
-      [x0, y0] = at(px, py),
-      [x1, y1] = at(px + 1, py + 1);
-    g.globalAlpha = 1;
-    g.drawImage(halo(ANTENNA_RGB), hx0, hy0, hx1 - hx0, hy1 - hy0);
-    g.fillStyle = `#${ANTENNA_RGB.toString(16)}`;
-    g.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
-  }
-
   /** Night lights: the soft glow (light bleeding into the dark around the windows), then the crisp windows. */
   private drawNightImage(g: CanvasRenderingContext2D, im: NightImage, x: number, y: number, w: number, h: number): void {
     g.globalAlpha = 1;
@@ -2211,6 +2192,7 @@ export class Renderer extends Emitter<RendererEvents> {
     return this.nightAtChunk(cx, cy) >= LIGHTS_ON;
   }
 
+  /** True if chunk (cx,cy) is claimed by `ownerId` (used to merge adjacent plots of one city). */
   private sameOwner(cx: number, cy: number, ownerId: string): boolean {
     return this.state.here.claimAt(cx, cy)?.ownerId === ownerId;
   }

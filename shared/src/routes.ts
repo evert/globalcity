@@ -34,7 +34,7 @@ import {
 
 /** Custom buildings with jobs in them: homes beside the road to one have a route to jobs. (Not the parks, the
  *  Christmas tree, wind turbines or solar farms.) */
-export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['university', 'observatory', 'grandcentral', 'spaceport', 'tidal', 'moonrockmuseum']);
+export const JOB_BUILDINGS: ReadonlySet<string> = new Set(['university', 'observatory', 'grandcentral', 'spaceport', 'tidal', 'moonrockmuseum', 'helibase']);
 
 /** Is tile v (at x, y) somewhere homes can go to work: shops and industry, and almost every other building: the
  *  hospital, church, seaport, airport, coal and nuclear plants, fire and police stations, stadium, school and city

@@ -24,7 +24,7 @@ export const ALLBITS = 0x3f << FLAG_SHIFT;
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1600; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts, fire stations
+export const ART_KINDS = 1584; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts, fire stations
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -264,7 +264,7 @@ export const ROUNDABOUT_BASE = 1488;
 /** Fire stations built up by their city's Venus landers (art/prototype/venus/firestation), 9 a look: no tile is ever of
  *  these kinds either; the renderer draws a city's fire stations with them. */
 export const FIRE_STATION_BASE = 1552,
-  FIRE_STATION_LOOKS = 4;
+  FIRE_STATION_LOOKS = 3;
 /** One of a fire station's nine tiles. */
 export const isFireStationTile = (v: number): boolean => (v & LOMASK) >= FIRESTBASE && (v & LOMASK) < FIRESTBASE + 9;
 /** The picture for fire station tile `v` in a city at this fire level (venus.ts). */

@@ -40,17 +40,16 @@ export const fireSensors = (level: number): boolean => level >= 2;
 export const fireStationRange = (level: number): number => FIRE_STATION_RANGE + (level >= 3 ? 2 : 0);
 /** ...at most. */
 export const FIRE_STATION_RANGE_MAX = FIRE_STATION_RANGE + 2;
-/** Each of a city's fire stations has a helicopter (fireheli.ts), with the last of them (lander 4). */
+/** The city can build bases for fire helicopters (fireheli.ts), with the last of them (lander 4). */
 export const fireHelicopters = (level: number): boolean => level >= 4;
 
-/** What the landers have brought a city at this fire level, for its fire stations' card, in the order they came: what
+/** What the landers have brought the fire stations of a city at this fire level, for their card, in the order they came: what
  *  each station does with it while it has power. */
 export function fireBoons(level: number): string[] {
   return [
     ...(wildfireGear(level) ? [gear.does] : []),
     ...(fireSensors(level) ? [sensors.does] : []),
     ...(fireStationRange(level) > FIRE_STATION_RANGE ? [pumps.does(fireStationRange(level))] : []),
-    ...(fireHelicopters(level) ? [helicopters.does] : []),
   ];
 }
 

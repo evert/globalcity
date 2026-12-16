@@ -1,21 +1,22 @@
 // A city's fire stations after its Venus landers (firestations.ts): which pictures they are drawn with, that they are
-// drawn again when a lander is done (or the plot changes hands), and the antenna's blinking light.
+// drawn again when a lander is done (or the plot changes hands).
 import { describe, expect, it } from 'vitest';
-import { ART_KINDS, CHUNK, FIRE, FIRESTATION, FIRESTBASE, PWRBIT, VENUS_LANDERS, ZONEBIT, fireStationKind, isFireStationTile } from '@globalcity/shared';
+import { ART_KINDS, CHUNK, FIRE, FIRESTATION, FIRESTBASE, PWRBIT, ZONEBIT, fireStationKind, isFireStationTile } from '@globalcity/shared';
 import sheet from '../public/assets/micropolis/tiles.json';
-import { StationTiles, antennaBlink, fireStationRows } from '../src/firestations.ts';
+import { StationTiles, fireStationRows } from '../src/firestations.ts';
 
 describe('a fire station’s picture', () => {
-  it('is the one there always was without landers, and another after each', () => {
+  it('is the one there always was without landers, and another after each of the first three', () => {
     const looks = [0, 1, 2, 3, 4].map((n) => fireStationKind(FIRESTATION | ZONEBIT | PWRBIT, n));
     expect(looks[0]).toBe(FIRESTATION);
-    expect(new Set(looks).size).toBe(VENUS_LANDERS.length + 1);
+    expect(new Set(looks).size).toBe(4);
+    expect(looks[4], 'the fourth brings a building of its own').toBe(looks[3]);
     expect(fireStationKind(FIRESTATION, 9), 'never past the last').toBe(looks[4]);
   });
   it('has art for every tile of every look', () => {
     const { count, height } = sheet;
     expect(height / 16).toBe(ART_KINDS / 16);
-    for (let t = 0; t < 9; t++) for (let n = 1; n <= 4; n++) expect(fireStationKind(FIRESTBASE + t, n)).toBeLessThan(count);
+    for (let t = 0; t < 9; t++) for (let n = 1; n <= 3; n++) expect(fireStationKind(FIRESTBASE + t, n)).toBeLessThan(count);
   });
   it('is only for fire stations', () => {
     expect([FIRESTBASE - 1, FIRESTBASE, FIRESTBASE + 8, FIRESTBASE + 9].map(isFireStationTile)).toEqual([false, true, true, false]);
@@ -43,33 +44,18 @@ describe('a plot’s fire stations', () => {
   });
   it('leave the list when they burn down or go', () => {
     const s = new StationTiles();
-    put(s, 10, 10, 4);
-    expect([...s.corners(tiles)]).toEqual([10 * CHUNK + 10]);
+    put(s, 10, 10, 3);
     expect(isFireStationTile(FIRE), 'a burning tile is drawn as fire').toBe(false);
-    s.drop(10 * CHUNK + 10);
-    expect([...s.corners(tiles)]).toEqual([]);
     for (const i of [...s.at]) s.drop(i);
     expect(s.changed(1)).toBe(false);
   });
 });
 
-it('the antenna’s light flashes slowly, and is off longer than on', () => {
-  let on = 0;
-  for (let t = 0; t < 10_000; t += 10) if (antennaBlink(t).on) on++;
-  expect(on / 1000).toBeGreaterThan(0.2);
-  expect(on / 1000).toBeLessThan(0.5);
-  for (const t of [0, 300, 649, 650, 1999]) {
-    const b = antennaBlink(t);
-    expect(antennaBlink(t + b.next).on).toBe(!b.on);
-    expect(b.next).toBeGreaterThan(0);
-  }
-});
-
 describe('a fire station’s card', () => {
   const on = (level: number, powered: boolean): string[] => fireStationRows(level, powered).flatMap((r) => (r.on ? [r.text] : []));
-  it('says nothing new before the first lander, and more after each that shows', () => {
+  it('says nothing new before the first lander, and more after each of the first three', () => {
     expect([fireStationRows(0, true), fireStationRows(0, false)]).toEqual([[], []]);
-    expect([1, 2, 3, 4].map((n) => on(n, true).length)).toEqual([1, 2, 3, 4]);
+    expect([1, 2, 3, 4].map((n) => on(n, true).length)).toEqual([1, 2, 3, 3]);
   });
   it('without power has the same under a heading, none of it at work', () => {
     expect([1, 2, 3, 4].map((n) => on(n, false).length)).toEqual([0, 0, 0, 0]);

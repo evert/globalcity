@@ -1,4 +1,4 @@
-"""The fire truck with its nose out of a fire station's open door (Dec 16), on all five: used by steps.py (the station) and
+"""The fire truck with its nose out of a fire station's open door (Dec 16), on all four: used by steps.py (the station) and
 art/nightlights/lights.py (its light at night)."""
 BLACK, DARK, MID, LIGHT, WHITE = (0, 0, 0), (63, 63, 63), (127, 127, 127), (191, 191, 191), (255, 255, 255)
 C = {'W': WHITE, 'L': LIGHT, 'M': MID, 'K': BLACK, 'R': (255, 0, 0), 'Y': (255, 255, 0), 'B': (0, 0, 230)}

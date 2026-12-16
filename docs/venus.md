@@ -28,10 +28,9 @@ lists what its city has by now and no more (`fireBoons`, `fireStationRows`), all
 the city's scientists believe the next lander will be more successful (`nextLanderBetter`), and no more than that.
 
 **Every reward from space has to show in the city (Dec 16)**, in some way that anyone can see: the user's rule, for
-these and any later ones. Each lander builds up every fire station of its city: taller, then another floor, then three
-truck doors, then a helipad and an antenna with a slow red light in place of the FD sign; all of them have a fire truck
-in an open door (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
-the picture changes, never the saved tiles:
+these and any later ones. Each of the first three landers builds up every fire station of its city: taller, then another floor, then three
+truck doors; all of them have a fire truck in an open door (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
+the picture changes, never the saved tiles (the fourth brings a building of its own, below):
 `client/src/firestations.ts` draws them by the city's fire level (below), again when it changes.
 
 Other mayors' Venus missions are there for anyone to see, in space and on the Venus map, and their news goes to everyone
@@ -42,7 +41,7 @@ online, Venus found or not (Dec 16): coming across them by luck is part of the f
 | 1   | 32 minutes  | what Venera 13 was built for                             | fire stations work in a wildfire's first minute too (`wildfireGear`)                                    |
 | 2   | 127 minutes | what it lasted (1982)                                    | no fire breaks out by itself in reach of the city's powered fire stations, where 5% did (`fireSensors`) |
 | 3   | 52 hours    | NASA's silicon carbide chips in Venus air, 521 h, at 10x | fire stations reach 14 tiles, not 12 (`fireStationRange`)                                               |
-| 4   | 144 hours   | the same, 60 days, at 10x                                | each fire station has a helicopter (below)                                                              |
+| 4   | 144 hours   | the same, 60 days, at 10x                                | it can build bases for fire helicopters (below)                                                         |
 
 (Until later on Dec 16 the first brought a cladding that had fire spread half as often all over the city, and the
 others came one later, the reach with the helicopters.)
@@ -67,39 +66,47 @@ is caught up from the finished landers at the next start.
 A lander's flight stays in the store when it is over (`left`), at most four a city, gone with the city: only its wreck, to
 be seen on Venus.
 
-## The fire helicopters (Dec 16)
+## The fire helicopters and their base (Dec 16)
 
-With the fourth lander each powered fire station has a helicopter (asked for in place of one parked on its helipad). A
-blaze anywhere in the city, however far, is the station's nearest its middle, and only that station's helicopter goes.
-If it is out the blaze waits for it. It sees to its blazes one tile at a time, the nearest first, and flies home when
-none is left. So fires close together get one helicopter, and fires in different parts of town one each.
+The fourth lander lets its city build **firefighter helicopter bases** (`helibase`, 4x4, $5,000, `UPKEEP_HELIBASE`), as
+many as it likes. Until then nothing in the game tells of them, and the server knows no such tool; the news of that lander
+is how its mayor hears, and the tool is in the toolbar from that moment (`unlockedOf`, net.ts `cityChanged`). It goes with
+the fire level, at a fresh start. (For some hours the helicopters were the fire stations' own, on a helipad on the roof.)
+
+Each powered base has one helicopter. A blaze anywhere in the city, however far, is the base's nearest its middle, and
+only that base's helicopter goes. If it is out the blaze waits for it. It sees to its blazes one tile at a time, the
+nearest first, and flies home when none is left. So fires close together get one helicopter, and fires in different parts
+of town one each. Fire stations send none, and a base protects nothing around it.
 
 - What burns within 6 tiles of something burning is one blaze (`LINK`). It goes by its middle, but stays with the
   helicopter already at it or on its way, so it doesn't change hands as it grows. One that breaks into far pieces midway
-  between two stations can draw both.
+  between two bases can draw both.
 - Over a fire it hovers 8 to 13 seconds (`FIRE_HELI_DOUSE_S`, up to the simulation's next step); then the tile below and
   the four beside it are out, leaving what a burnt-out fire leaves.
-- A station that is demolished or loses its power has none: its blazes are the next nearest station's from then on, and
-  its helicopter turns back (from over a fire, once that is out).
+- A base that is demolished or loses its power sends none: its blazes are the next nearest base's from then on, and its
+  helicopter turns back (from over a fire, once that is out).
 - `server/src/firehelis.ts` sends them, in steps, from sim.ts `tick`: those that have hovered long enough put their fire
   out before the fires spread. Nothing is saved: after a restart they are sent again.
-- The server tells each leg once, as it starts (`fireHelis`, `HeliLeg`); where a helicopter is comes from that and the
-  clock (`heliNow`), so everyone sees the same. `client/src/firehelis.ts` draws it, at the zooms the airport's shows at.
-- Its sprite is Micropolis' helicopter in red (`art/prototype/venus/helicopter.py`). It takes off from `HELIPAD_PX`.
+- The server tells each leg once, as it starts (`fireHelis`, `HeliLeg`, with whose base it is); where a helicopter is
+  comes from that and the clock (`heliNow`), so everyone sees the same. `client/src/firehelis.ts` draws it, at the zooms
+  the airport's shows at.
+- It stands on its pad while it is home, without power too, and is gone from there while it's out, for everyone: a picture
+  over the base's (`helibase-parked.png`), which has an H on the pad. Both, and the night lights with their slow red blink,
+  are made by `art/prototype/venus/helibase/helibase.py`; the flying one is Micropolis' helicopter in red
+  (`art/prototype/venus/helicopter.py`), over `HELIPAD_PX`.
 
-Tiles burnt in a park with nothing but fuel around, median and 90% of 200 fires or more, a city with all four landers:
+What a wildfire burns in a city with all four landers and four fire stations: tiles, median and 90% of 300, and how long
+it lasts (median). "In one place" is its five fires together, out of the stations' reach:
 
-| Fire                                  | Without   | With      | Out after (median) |
-| ------------------------------------- | --------- | --------- | ------------------ |
-| One, 60 tiles from the station        | 2 / 12    | 2 / 5     | 50 s, then 45 s    |
-| Wildfire in one place, 1 station      | 122 / 153 | 106 / 142 | 285 s, then 180 s  |
-| Wildfire in one place, 4 stations     | 125 / 160 | 97 / 128  | 295 s, then 175 s  |
-| Wildfire in one place, 8 stations     | 124 / 160 | 81 / 114  | 285 s, then 160 s  |
-| Wildfire all over the city, 1 station | 125 / 176 | 98 / 134  | 310 s, then 200 s  |
-| Wildfire all over, 4 stations         | 105 / 147 | 52 / 89   | 300 s, then 135 s  |
-| Wildfire all over, 8 stations         | 74 / 126  | 20 / 40   | 260 s, then 65 s   |
+| Wildfire                         | No base          | 1 base           | 4 bases         |
+| -------------------------------- | ---------------- | ---------------- | --------------- |
+| Parks only, in one place         | 126 / 162, 295 s | 107 / 139, 185 s | 72 / 100, 155 s |
+| Parks only, all over the city    | 104 / 162, 290 s | 80 / 122, 185 s  | 30 / 60, 95 s   |
+| Homes and roads, in one place    | 117 / 144, 175 s | 113 / 137, 115 s | 84 / 105, 85 s  |
+| Homes and roads, all over (lots) | 112 / 152 (10)   | 96 / 142 (8)     | 59 / 94 (6)     |
 
-(At the airport's speed with 10 seconds over a fire, one wildfire with one station burnt as much as without.)
+(A lot costs $100 to lay again, so a base never earns back its price in money: it is there for the fires nobody has to
+see to any more.)
 
 ## Venus, the world
 

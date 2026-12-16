@@ -1,5 +1,5 @@
-// The fire helicopters (shared/src/fireheli.ts): each powered fire station of a city with all its Venus landers done has
-// one. A blaze anywhere in the city is the nearest station's, and only its helicopter goes there: to one blaze after
+// The fire helicopters (shared/src/fireheli.ts): each powered base of a city (its 'helibase' buildings, which the last
+// of its Venus landers brings) has one. A blaze anywhere in the city is the nearest base's, and only its helicopter goes there: to one blaze after
 // another, the nearest tile first, putting out what burns where it hovers, then home when none of its blazes is left.
 // So fires close together get one helicopter, however many tiles burn, and fires in different parts of town one each.
 // What burns close together (LINK) is one blaze: it goes by its middle, but stays with the helicopter already at it. They
@@ -12,17 +12,18 @@ export interface HeliHost {
   burning(x: number, y: number): boolean;
   putOut(x: number, y: number): void;
 }
-/** A city whose stations have helicopters, with what burns in it. */
+/** A city that has helicopters, with what burns in it. */
 export interface HeliCity {
   id: string;
-  /** burning tiles, and the middles of its powered fire stations (tile indices) */
+  /** burning tiles, and the centre tiles of its powered bases (tile indices) */
   fires: readonly number[];
-  stations: readonly number[];
+  bases: readonly number[];
 }
 interface Heli {
   id: number;
   ownerId: string;
-  station: number;
+  /** its base (tile index) */
+  base: number;
   leg: HeliLeg;
   /** the fire it's after (tile index; null: it's on its way home) */
   target: number | null;
@@ -44,8 +45,8 @@ function near<T>(i: number, W: number, r: number, f: (i: number) => T | undefine
     }
   return undefined;
 }
-/** The station nearest the middle of these tiles (-1: there is none). */
-function nearest(tiles: readonly number[], stations: readonly number[], W: number): number {
+/** The base nearest the middle of these tiles (-1: there is none). */
+function nearest(tiles: readonly number[], bases: readonly number[], W: number): number {
   let x = 0,
     y = 0;
   for (const i of tiles) {
@@ -54,7 +55,7 @@ function nearest(tiles: readonly number[], stations: readonly number[], W: numbe
   }
   let best = Infinity,
     at = -1;
-  for (const s of stations) {
+  for (const s of bases) {
     const d = Math.hypot((s % W) - x, Math.floor(s / W) - y);
     if (d < best) [best, at] = [d, s];
   }
@@ -62,7 +63,7 @@ function nearest(tiles: readonly number[], stations: readonly number[], W: numbe
 }
 
 export class FireHelis {
-  /** by station (tile index) */
+  /** by base (tile index) */
   private readonly out = new Map<number, Heli>();
   private nextId = 1;
   /** legs started since they were last taken (net.ts) */
@@ -117,19 +118,19 @@ export class FireHelis {
 
   private sendCity(step: number, now: number, c: HeliCity): void {
     const W = this.host.W;
-    const stations = new Set(c.stations);
-    const mine = [...this.out.values()].filter((h) => h.ownerId === c.id && stations.has(h.station));
+    const bases = new Set(c.bases);
+    const mine = [...this.out.values()].filter((h) => h.ownerId === c.id && bases.has(h.base));
     const { blazes, at } = this.blazesOf(c.fires.length > FIRES_MAX ? c.fires.slice(0, FIRES_MAX) : c.fires);
-    // whose is each blaze? that of the helicopter at it or on its way there, else the station nearest its middle
+    // whose is each blaze? that of the helicopter at it or on its way there, else the base nearest its middle
     const held = new Map<number, number>();
     for (const h of mine) {
       if (h.target === null) continue;
       const b = near(h.target, W, LINK, (i) => at.get(i));
-      if (b !== undefined && !held.has(b)) held.set(b, h.station);
+      if (b !== undefined && !held.has(b)) held.set(b, h.base);
     }
     const work = new Map<number, number[]>();
     for (const [b, tiles] of blazes.entries()) {
-      const s = held.get(b) ?? nearest(tiles, c.stations, W);
+      const s = held.get(b) ?? nearest(tiles, c.bases, W);
       if (s < 0) continue;
       const l = work.get(s);
       if (l) l.push(...tiles);
@@ -149,14 +150,14 @@ export class FireHelis {
         if (d < best && !seen.has(f)) [best, to] = [d, f];
       }
       if (to < 0) continue;
-      const q = h ?? { id: this.nextId++, ownerId: c.id, station: s, leg: null as never, target: null, from: step, due: step };
+      const q = h ?? { id: this.nextId++, ownerId: c.id, base: s, leg: null as never, target: null, from: step, due: step };
       this.fly(q, step, now, to, !h);
       this.out.set(s, q);
       for (const [x, y] of this.spot(to)) seen.add(y * W + x);
     }
-    // a station without its power (or gone): its helicopter turns back, unless it's over a fire
+    // a base without its power (or gone): its helicopter turns back, unless it's over a fire
     for (const h of this.out.values()) {
-      if (h.ownerId !== c.id || stations.has(h.station) || h.target === null) continue;
+      if (h.ownerId !== c.id || bases.has(h.base) || h.target === null) continue;
       if (heliNow(h.leg, h.leg.at + (step - h.from) * FireHelis.tickMs).over === 0) this.fly(h, step, now, null);
     }
   }
@@ -188,13 +189,14 @@ export class FireHelis {
   /** Start a leg: to fire `to` (tile index), or home (null). */
   private fly(h: Heli, step: number, now: number, to: number | null, up = false): void {
     const W = this.host.W;
-    const a = up ? helipadAt(h.station % W, Math.floor(h.station / W)) : this.place(h, step);
-    const b = to === null ? helipadAt(h.station % W, Math.floor(h.station / W)) : { x: (to % W) + 0.5, y: Math.floor(to / W) + 0.5 };
+    const a = up ? helipadAt(h.base % W, Math.floor(h.base / W)) : this.place(h, step);
+    const b = to === null ? helipadAt(h.base % W, Math.floor(h.base / W)) : { x: (to % W) + 0.5, y: Math.floor(to / W) + 0.5 };
     const flyS = heliFlyS(Math.hypot(b.x - a.x, b.y - a.y), (up ? 1 : 0) + (to === null ? 1 : 0)),
       steps = heliSteps(flyS, to === null);
     const round = (n: number): number => Math.round(n * 100) / 100;
     h.leg = {
       id: h.id,
+      base: [h.base % W, Math.floor(h.base / W)],
       x0: round(a.x),
       y0: round(a.y),
       x1: round(b.x),

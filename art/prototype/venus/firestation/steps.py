@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""The fire station's four steps as the user set them (Dec 16), one for each of its city's Venus landers:
+"""The fire station's three steps as the user set them (Dec 16), one for each of its city's first three Venus landers:
 
   1  the low part behind grows over the yard and the car park; the rest as today
   2  a floor more on the whole building, with its windows
   3  a third truck door, in a wing built for it, with its drive; all three bigger
-  4  the helipad where the FD sign was, as big as its panel: the middle of its H is pixel (29, 19); and an antenna on
-     the back roof, its red light at pixel (20, 2) (it blinks at night: client/src/firestations.ts)
 
+(The fourth brings a building of its own: ../helibase.)
 They add up. All of them, and today's, have a fire truck coming out of one door (truck.py). The walls are cast as
 Micropolis' are: the front and the left side show, a pixel of height is one up and one to the right. Writes fire_0.png
-(today's, in place of Micropolis' tiles FIRESTBASE on), fire_1.png to fire_4.png (FIRE_STATION_BASE on:
+(today's, in place of Micropolis' tiles FIRESTBASE on), fire_1.png to fire_3.png (FIRE_STATION_BASE on:
 art/sheet/build_sheet.py) and sheet.png, all of them by day and by night. The lit windows are art/nightlights/lights.py's:
 run that after build_sheet.py, then this again for the sheet.
 (Tried first and dropped: a few pixels changed a step, too subtle; a watch tower.)
@@ -85,14 +84,6 @@ def rnd(x, y): return ((x * 73856093) ^ (y * 19349663)) >> 3
 LOT = MID
 
 
-def helipad(i, j):
-    x, y = i - 12, j - 10
-    r = (x * x + y * y) ** .5
-    if 8.3 <= r < 9.5: return WHITE
-    if abs(y) <= 5 and (abs(x) in (3, 4) or (abs(y) <= 1 and abs(x) < 3)): return YELLOW
-    return DARK
-
-
 def bay(gx, z, a, b, h):
     """A truck door h high, hatched as they were."""
     if not a <= gx <= b or z > h: return None
@@ -120,7 +111,7 @@ def step(n):
             c = bay(gx, z, a, b, tall)
             if c: return c
         return BLACK if z in ((7, 11) if n < 3 else (10,)) and gx % 4 in (2, 3) and gx < 28 else None
-    main = Box(4, 28, 22, 42, 8 + up, RED, RED, MID if n < 4 else DARK, side, front, (lambda i, j: sign(i - 5, j - 5, BIG, 2)) if n < 4 else helipad)
+    main = Box(4, 28, 22, 42, 8 + up, RED, RED, MID, side, front, lambda i, j: sign(i - 5, j - 5, BIG, 2))
     back = Box(4, 40 - (up and 3), 7 + (up and 4), 21, 4 + (up and 4), RED, RED, DARK, side,
                lambda gx, z: BLACK if up and z == 6 and gx % 4 in (2, 3) and gx < 36 else None, vents)
     if n == 1:
@@ -152,12 +143,6 @@ def step(n):
         for a, b in doors + ([(30, 36)] if n >= 3 else []):
             for y in range(43, 48):
                 for x in range(a + 1, b + 1): p[x, y] = DARK
-    if n >= 4:
-        for q in [(19, 11), (39, 11), (19, 27), (39, 27)]: p[q] = WATER      # lamps at the pad's corners
-        for k in range(6): p[14 + k, 8 - k] = LIGHT                          # the antenna
-        for q in [(16, 7), (18, 5)]: p[q] = LIGHT
-        p[20, 2] = RED
-        p[20, 3] = p[21, 3] = BLACK                                          # (clear of the roof's red edge)
     return opened(im, n >= 3), night_of(n)
 
 
@@ -165,7 +150,6 @@ def night_of(n):
     """Its lit windows, as art/nightlights has them."""
     first = FIRE if n == 0 else 1552 + 9 * (n - 1)
     im = Image.new('RGBA', (48, 48)) if NIGHT.height // 16 * 16 <= first else block(NIGHT, first, 3)
-    if n >= 4: im.putpixel((20, 2), (255, 60, 40, 255))
     return im
 
 
@@ -213,25 +197,25 @@ def up(im, k): return im.resize((im.width * k, im.height * k), Image.NEAREST)
 
 
 def make_sheet(G, names):
-    """The five side by side: enlarged by day and by night, and in a street."""
+    """The four side by side: enlarged by day and by night, and in a street."""
     C = 350
     rows = [('enlarged', lambda g: up(g[0], 7)), ('night', lambda g: up(night(*g), 7)), ('2x', lambda g: up(street(*g)[0], 2)),
             ('2x, night', lambda g: up(night(*street(*g)), 2)), ('real size, night', lambda g: night(*street(*g)))]
     hs = [f(G[0]).height for _, f in rows]
-    sheet = Image.new('RGB', (C * 5 + 14, sum(hs) + 24 * len(hs) + 34), (28, 28, 34))
+    sheet = Image.new('RGB', (C * 4 + 14, sum(hs) + 24 * len(hs) + 34), (28, 28, 34))
     d = ImageDraw.Draw(sheet)
     try: font = ImageFont.load_default(15)
     except TypeError: font = ImageFont.load_default()
-    for s in range(5): d.text((14 + s * C, 8), names[s], fill='white', font=font)
+    for s in range(4): d.text((14 + s * C, 8), names[s], fill='white', font=font)
     y = 34
     for (label, f), h in zip(rows, hs):
         d.text((14, y), label, fill=(160, 160, 170), font=font)
-        for s in range(5): sheet.paste(f(G[s]), (14 + s * C, y + 20))
+        for s in range(4): sheet.paste(f(G[s]), (14 + s * C, y + 20))
         y += h + 24
     sheet.save(os.path.join(HERE, 'sheet.png'))
 
 
 if __name__ == '__main__':
-    G = [step(s) for s in range(5)]
-    for k in range(5): G[k][0].save(os.path.join(HERE, f'fire_{k}.png'))
-    make_sheet(G, ['Today', 'Lander 1: expands up', 'Lander 2: new floor', 'Lander 3: three doors', 'Lander 4: helipad, antenna'])
+    G = [step(s) for s in range(4)]
+    for k in range(4): G[k][0].save(os.path.join(HERE, f'fire_{k}.png'))
+    make_sheet(G, ['Today', 'Lander 1: expands up', 'Lander 2: new floor', 'Lander 3: three doors'])

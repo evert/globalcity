@@ -25,11 +25,12 @@ const lastBases = (c: TestClient): Bases | undefined => [...c.log].reverse().fin
 
 describe('missions', () => {
   let a: TestClient;
+  let site: { x: number; y: number };
 
   beforeAll(async () => {
     await resetServer({ missionSpeed: 100_000, launchFails: false });
     a = await TestClient.connect('Rocketeer');
-    const site = await settle(a, [at('inland')], 13, 9);
+    site = await settle(a, [at('inland')], 15, 14);
     a.sendRaw({ t: 'devFunds', amount: 30_000_000 });
     a.sendRaw({ t: 'devPlace', tool: 'spaceport', x: site.x + 1, y: site.y + 1 });
     await a.sync();
@@ -180,5 +181,30 @@ describe('missions', () => {
     const seen = (): (number | undefined)[] => [...b.claims.values()].filter((c) => c.ownerId === a.id).map((c) => c.fireLevel);
     await waitFor(() => seen().length > 0 && seen().every((v) => v === 1), 'the level, at another mayor’s', 15_000);
     expect((await mine(a)).space!.fireLevel).toBe(1);
-  });
+
+    // the fourth: its mayor can build a helicopter base from that moment on, and not before
+    const { x, y } = site;
+    const base = async (): Promise<boolean> => (await a.build('helibase', x + 11, y + 5)).ok;
+    for (let n = 2; n <= 4; n++) {
+      expect(a.stats!.unlocked).not.toContain('helibase');
+      expect(await base()).toBe(false);
+      const from = a.toasts.length;
+      a.sendRaw({ t: 'launch', kind: 'venus' });
+      await a.toastAfter(from, /The heat got your Venus lander/, 30_000);
+    }
+    await waitFor(() => a.stats!.unlocked.includes('helibase'), 'the base in the toolbar', 2000);
+    expect(await base()).toBe(true);
+    // its helicopter goes to a fire: another mayor sees which base's is out, also one who comes to look later
+    type Helis = Extract<ServerMsg, { t: 'fireHelis' }>;
+    const legs = (c: TestClient): Helis[] => c.log.filter((m): m is Helis => m.t === 'fireHelis' && m.legs.length > 0);
+    await until(async () => (await a.query(x + 11, y + 5)).powered, 'the base has power');
+    expect((await a.build('park', x + 2, y + 11)).ok).toBe(true);
+    a.sendRaw({ t: 'devIgnite', x: x + 2, y: y + 11 });
+    await waitFor(() => legs(b).length > 0, 'the helicopter, at another mayor’s', 15_000);
+    expect(legs(b)[0].legs[0]).toMatchObject({ base: [x + 11, y + 5], up: true });
+    const late = await TestClient.connect('Latecomer');
+    const all = await waitFor(() => late.log.find((m): m is Helis => m.t === 'fireHelis' && !!m.all), 'all that are out');
+    for (const l of all.legs) expect(l.base).toEqual([x + 11, y + 5]);
+    await waitFor(() => legs(b).some((m) => m.legs.some((l) => l.home)), 'and it flies home', 15_000);
+  }, 120_000);
 });

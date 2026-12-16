@@ -476,6 +476,9 @@ export function applyBuildRules(
     if (p.countCustom('moonrockmuseum') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasMoon);
   }
 
+  // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
+  if (toolId === 'helibase' && !opts.ignoreMilestones && !p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+
   // Milestone buildings: unlocked by population (or grandfathered); some have a per-city limit.
   if (isMilestoneTool(toolId) && !opts.ignoreMilestones) {
     const m = MILESTONE_BUILDINGS[toolId];
@@ -546,6 +549,7 @@ export function applyBuildRules(
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'christmastree':
     case 'moonrockmuseum':
+    case 'helibase':
     case 'tidal':
     case 'fusion':
     case 'spaceport':

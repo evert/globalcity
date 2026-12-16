@@ -1,17 +1,17 @@
-// The fire helicopters (venus.ts: a city's fourth Venus lander gives its fire stations one each). The server sends them
+// The fire helicopters (venus.ts: a city's fourth Venus lander lets it build bases for them, with one each). The server sends them
 // out (server/src/firehelis.ts) and puts the fires out; it tells everyone a leg as it starts, and the client flies it
 // from that and the clock (client/src/firehelis.ts).
 import { TICK_MS } from './constants.ts';
 
-/** Where one stands at its station (3x3 tiles): the middle of the H on the roof, in pixels from the top left (the
- *  stations' art: art/prototype/venus/firestation). */
-export const HELIPAD_PX = { x: 29, y: 19 };
-/** The same, in tiles on the map, for the station whose middle is tile (x, y). */
+/** Where one stands at its base (the 'helibase' building): the middle of its rotor, in pixels from the top left (the
+ *  base's art: art/prototype/venus/helibase). */
+export const HELIPAD_PX = { x: 29, y: 27 };
+/** The same, in tiles on the map, for the base whose centre tile (the second of its second row) is (x, y). */
 export const helipadAt = (x: number, y: number): { x: number; y: number } => ({ x: x - 1 + (HELIPAD_PX.x + 0.5) / 16, y: y - 1 + (HELIPAD_PX.y + 0.5) / 16 });
 
 /** How fast they fly (tiles a second): no hurry, a little over the airport's (1.5). */
 export const FIRE_HELI_SPEED = 2;
-/** Up off the roof, or down onto it (seconds). */
+/** Up off the pad, or down onto it (seconds). */
 export const FIRE_HELI_LIFT_S = 1;
 /** Over a fire before it's out (seconds), at least: it is out at the next step of the simulation. */
 export const FIRE_HELI_DOUSE_S = 8;
@@ -27,19 +27,21 @@ export const FIRE_HELI_SPOT: readonly (readonly [number, number])[] = [
 /** One leg of a helicopter's flight: from where it was to over a fire, or home. Places are tiles on the map. */
 export interface HeliLeg {
   id: number;
+  /** its base's centre tile (helipadAt) */
+  base: [number, number];
   x0: number;
   y0: number;
   x1: number;
   y1: number;
   /** when it started (server clock, ms) */
   at: number;
-  /** how long it flies (ms), the lift off the roof and the landing with it */
+  /** how long it flies (ms), the lift off the pad and the landing with it */
   fly: number;
   /** how long till the server sends the next leg (ms): it hovers over the fire till then */
   till: number;
-  /** it starts from its roof */
+  /** it starts from its pad */
   up?: boolean;
-  /** it lands on its roof, and is gone */
+  /** it lands on its pad, and stays there */
   home?: boolean;
 }
 
@@ -51,7 +53,7 @@ export const heliSteps = (flyS: number, home: boolean): number => Math.max(1, Ma
 export interface HeliNow {
   x: number;
   y: number;
-  /** how high: 0 on the roof, 1 flying */
+  /** how high: 0 on the pad, 1 flying */
   up: number;
   /** how long it has hovered over its fire (ms; 0: it isn't there) */
   over: number;

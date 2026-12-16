@@ -111,6 +111,10 @@ export const buildings = {
     moonrockmuseum: {
       name: 'Moon rock museum',
     },
+    helibase: {
+      name: 'Firefighter helicopter base',
+      tradeoff: 'Its helicopter puts out fires anywhere in your city. Needs power.',
+    },
   },
   milestoneBuildings: {
     fire: {
@@ -288,6 +292,9 @@ export const buildings = {
     },
     moonrockmuseum: {
       name: 'Moon rock museum',
+    },
+    helibase: {
+      name: 'Firefighter helicopter base',
     },
   },
   grandCentral: {

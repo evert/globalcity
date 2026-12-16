@@ -45,7 +45,7 @@ def runway_edges():
     return out
 
 # ---- fire stations ----
-LAMP, PAD, COOL = (255, 244, 214), (170, 215, 255), (226, 232, 226)
+LAMP, COOL = (255, 244, 214), (226, 232, 226)
 def rooms(bright, warm, dim):
     """Windows in the red side wall (one wide, two tall, by their top pixel): some bright, some warmer, some with only a
     lamp on at the back (no halo)."""
@@ -66,13 +66,13 @@ def truck(big):
     return [e for (x, y, _, c, a) in station_truck.truck(big) for e in (('colour', c), ('wash', x, y, x, y, a))] + [('colour', SOFT)]
 def sign_lit(x0, y0, x1, y1): return [('colour', (255, 236, 120)), ('pixwash', x0, y0, x1, y1, {YELLOW}, 80), ('colour', SOFT)]
 
-# Approved in review: round 1 (as detected), rounds 2 to 6: all 70 (FIRE done again and FIRE1 to FIRE4: Dec 16)
+# Approved in review: round 1 (as detected), rounds 2 to 6: all 70 (FIRE done again and FIRE1 to FIRE3: Dec 16)
 APPROVED = {'H01', 'H02', 'H03', 'H04', 'H06', 'R14', 'I01', 'I05',
             'C01', 'C02', 'C03', 'C11', 'C17', 'GC', 'H05', 'H07', 'H08', 'H09', 'H10', 'H11', 'H12', 'HOS', 'I03', 'I04',
             'I06', 'NUC', 'PORT', 'R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R08', 'R12', 'R13', 'R16', 'SCH', 'STAD', 'STAD2', 'UNI',
             'C06', 'C07', 'C08', 'C09', 'C10', 'C12', 'C19', 'C20', 'CHU', 'COAL', 'I02', 'I07', 'R07', 'R10', 'R11', 'R15',
             'AIR', 'C04', 'C05', 'C13', 'C16', 'HALL', 'R09', 'C15', 'C18', 'POL', 'C14', 'I08',
-            'FIRE', 'FIRE1', 'FIRE2', 'FIRE3', 'FIRE4'}
+            'FIRE', 'FIRE1', 'FIRE2', 'FIRE3'}
 
 EDITS = {
     # park lamps: just the lamp head
@@ -154,10 +154,6 @@ EDITS = {
     'FIRE3': [('none',), *rooms([(6, 22), (10, 6), (10, 18), (14, 26)], [(6, 38), (14, 22)], [(6, 26), (10, 34)]),
               *panes([(20, 32), (36, 32)], [(16, 32)], [(28, 32)]),
               *truck_door(20, 25, 5), *truck_door(31, 36, 5, 0.45), *truck(True), *sign_lit(21, 14, 38, 26), ('colour', LAMP), ('add', [(32, 35)])],
-    'FIRE4': [('none',), *rooms([(6, 10), (10, 14), (14, 18), (6, 30)], [(10, 30), (14, 22)], [(6, 34), (10, 18)]),
-              *panes([(16, 32), (32, 32)], [(36, 32)], [(24, 32)]),
-              *truck_door(20, 25, 5), *truck_door(31, 36, 5, 0.45), *truck(True), *sign_lit(20, 10, 38, 28), ('colour', LAMP), ('add', [(32, 35)]),
-              ('colour', PAD), ('add', [(19, 11), (39, 11), (19, 27), (39, 27)])],
     'POL': [('none',), ('pix', 2, 10, 7, 10, {BLUE}, 1), ('pix', 2, 14, 7, 14, {BLUE}, 1), ('pix', 2, 18, 7, 18, {BLUE}, 1), ('pix', 2, 22, 7, 22, {BLUE}, 1),
             ('vwin', 11, 10, 13, 20, {BLACK}, 1), ('pix', 15, 12, 18, 12, {BLUE}, 1), ('pix', 15, 17, 18, 17, {BLUE}, 1), ('pix', 15, 22, 18, 22, {BLUE}, 1),
             ('row', 19, 37, 24, 3), ('row', 20, 35, 26, 3), ('row', 21, 39, 28, 3), ('dots', 17, 27, 40, 30, {BLACK}), ('dots', 6, 26, 16, 30, {BLACK})],

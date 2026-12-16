@@ -27,9 +27,9 @@ for k in range(4):
     ADDITIONS.append((1041 + k, 1, f'art/prototype/terrain/burnt_{k}.png'))
 # The fire station as a city's Venus landers leave it (FIRE_STATION_BASE 1552, a 3x3 each): art/prototype/venus/firestation/steps.py
 # (and fire_0: Micropolis' own at FIRESTBASE 761, with the truck in its door as the others have)
-for k in range(5):
+for k in range(4):
     ADDITIONS.append((1552 + 9 * (k - 1) if k else 761, 3, f'art/prototype/venus/firestation/fire_{k}.png'))
-ART_KINDS = 1600  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations)
+ART_KINDS = 1584  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations)
 # Roads with bike lanes (BIKE_GREEN_BASE 1056, BIKE_ORANGE_BASE 1200, BIKE_BLUE_BASE 1344): each a copy of the road kinds
 # 64..206 (art/prototype/roads/bikeroads.py writes them 16 a row, tile k = kind base + k)
 BIKE_SETS = [(1056, 'art/prototype/roads/bike_green.png'), (1200, 'art/prototype/roads/bike_orange.png'),

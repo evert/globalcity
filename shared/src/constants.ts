@@ -224,6 +224,7 @@ export const OBSERVATORY_RANGE = 12; // a powered observatory (the science miles
 export const UPKEEP_OBSERVATORY = 150; // per year
 export const MUSEUM_RANGE = 12; // a powered Moon rock museum (the Moon base milestone's reward) raises land value within this range
 export const UPKEEP_MUSEUM = 200; // per year
+export const UPKEEP_HELIBASE = 300; // per year
 export const MUSEUM_COM_BOOST = 0.1; // tourists: commercial demand from a powered Moon rock museum
 export const UNIVERSITY_IND_BOOST = 0.1;
 export const CHRISTMAS_TREE_RANGE = 6; // a powered Christmas tree raises land value within this Chebyshev range

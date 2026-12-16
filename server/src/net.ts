@@ -1619,8 +1619,10 @@ export class Net {
     this.toAll(this.moonBasesMsg());
     this.toWatchers('moon', { t: 'claims', claims: this.moonBases.claims() });
   }
-  /** What everyone sees of p's city changed (its fire level): those watching the Earth hear. */
+  /** p's city has another fire level: those watching the Earth hear, and its mayor what it can build now. */
   cityChanged(p: PlayerRecord): void {
+    refreshMilestoneStats(p);
+    for (const c of this.socketsOf(p.id)) this.sendStatsIfChanged(c);
     if (p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }
   /** Mayor `id`'s own base changed: their sockets hear. */

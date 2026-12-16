@@ -54,6 +54,7 @@ import {
   LIFELINE_MAX_DEBT,
   SCIENCE_MILESTONE,
   MOONBASE_MILESTONE,
+  fireHelicopters,
   bikeSetForCountry,
   type RoadSet,
   type InboxItem,
@@ -361,7 +362,8 @@ export function emptyStats(funds: number): PlayerStats {
 
 export const NAMES_LOCKED_MSG = copy.mayors.namesLockedMsg;
 
-/** Milestone buildings this player may build: reached by peak population, plus grandfathered. */
+/** Milestone buildings this player may build: reached by peak population, plus grandfathered; and what else is the
+ *  city's own to unlock. */
 export function unlockedOf(p: PlayerRecord): string[] {
   return [
     ...new Set([
@@ -371,6 +373,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
       ...(p.discovered ?? []),
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
+      ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
     ]),
   ];
 }

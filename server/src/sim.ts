@@ -224,6 +224,7 @@ import {
   OBSERVATORY_RANGE,
   UPKEEP_OBSERVATORY,
   UPKEEP_MUSEUM,
+  UPKEEP_HELIBASE,
   MUSEUM_RANGE,
   MUSEUM_COM_BOOST,
   UNIVERSITY_POLICE_FACTOR,
@@ -518,6 +519,8 @@ export class Sim {
   private readonly burning = new Set<string>();
   /** powered fire station centres (tile indices) collected during this tick's city steps */
   private stations: FireStation[] = [];
+  /** the powered fire helicopter bases (centre tiles), found with them */
+  private heliBases: number[] = [];
   /** the fire helicopters (the last Venus lander's) */
   readonly helis: FireHelis;
   /** powered airports found during the current tick, swapped into `airports` at the end of it */
@@ -816,6 +819,7 @@ export class Sim {
     this.players.progress = true; // time, funds and stats moved on: saved at a bounded pace (persist.ts)
     this.toasts = [];
     this.stations = [];
+    this.heliBases = [];
     this.police = this.nextPolice;
     this.policeRange = this.nextPoliceRange;
     this.uniCities = this.nextUniCities;
@@ -1691,6 +1695,10 @@ export class Sim {
             this.nextMuseums.push(i);
           }
         }
+        if (mb === 'helibase') {
+          c.upkeep.services += UPKEEP_HELIBASE;
+          if (powered) this.heliBases.push(i);
+        }
         if (mb === 'spaceport') {
           c.upkeep.services += UPKEEP_SPACEPORT;
           const sp = CUSTOM_BUILDINGS.spaceport; // its middle (the centre tile is (1, 1) of the footprint)
@@ -2122,7 +2130,7 @@ export class Sim {
 
   /** The fire helicopters, on to what still burns in the cities that have them (a frozen city's stay home). */
   private sendHelis(): void {
-    const cities = new Map<string, { id: string; fires: number[]; stations: number[] }>();
+    const cities = new Map<string, { id: string; fires: number[]; bases: number[] }>();
     for (const ci of this.fireChunks) {
       const { cx, cy } = this.world.coords(ci);
       const owner = this.players.ownerOf(cx, cy);
@@ -2131,13 +2139,12 @@ export class Sim {
       if (!fires.length) continue;
       const c = cities.get(owner.id);
       if (c) c.fires.push(...fires);
-      else cities.set(owner.id, { id: owner.id, fires, stations: [] });
+      else cities.set(owner.id, { id: owner.id, fires, bases: [] });
     }
     if (cities.size)
-      for (const { i } of this.stations) {
-        const { x, y } = { x: i % this.world.W, y: Math.floor(i / this.world.W) };
-        const owner = this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
-        if (owner) cities.get(owner.id)?.stations.push(i);
+      for (const i of this.heliBases) {
+        const owner = this.players.ownerOf(Math.floor((i % this.world.W) / CHUNK), Math.floor(i / this.world.W / CHUNK));
+        if (owner) cities.get(owner.id)?.bases.push(i);
       }
     this.helis.send(this.tickCount, Date.now(), [...cities.values()]);
   }

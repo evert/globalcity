@@ -262,7 +262,7 @@ const ROUTE_REACH = Math.ceil(ROUTE_BUDGET / RAIL_ROUTE_COST) + 2;
  *  (PlotReach). */
 const MODE_FEATURE: Record<Exclude<OverlayMode, 'none'>, { feature: (v: number) => number; ring: number }> = {
   power: { feature: (v) => (v & CONDBIT ? (v & PWRBIT ? 2 : 1) : 0), ring: 0 },
-  fire: { feature: (v) => (isBuilding(v) ? (v & BURNBIT ? 2 : 1) : 0), ring: 0 },
+  fire: { feature: (v) => (isBuilding(v) ? (v & BURNBIT ? 2 : 1) : 0) | (isCustomTile(v) && v & PWRBIT ? 4 : 0), ring: 0 }, // (a base: with power)
   crime: { feature: (v) => (isBuilding(v) ? 1 : 0), ring: 0 },
   // what counts as a park (a 2x2 park is a custom tile), and the homes (a park reaches into the plots around)
   facilities: { feature: (v) => (isParkLike(v) ? 1 : 0) | (isCustomTile(v) ? 2 : 0) | (v & ZONEBIT && isResZone(v) ? 4 : 0), ring: 1 },
@@ -640,7 +640,8 @@ export class OverlayLayer {
           if (v & CONDBIT) put(i, v & PWRBIT ? GREEN : RED);
           break;
         case 'fire':
-          if (isBuilding(v) && v & BURNBIT && !this.fireCover.has(k)) put(i, RED);
+          if (isCustomTile(v) && v & PWRBIT && this.buildingKindAt(x, y) === 'helibase') put(i, GREEN);
+          else if (isBuilding(v) && v & BURNBIT && !this.fireCover.has(k)) put(i, RED);
           else if (this.fireCover.has(k)) put(i, BLUE);
           break;
         case 'crime':

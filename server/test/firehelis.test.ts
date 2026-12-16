@@ -9,21 +9,23 @@ import {
   LASTRUBBLE,
   LOMASK,
   RUBBLE,
+  UPKEEP_HELIBASE,
   heliNow,
   helipadAt,
   type HeliLeg,
   type ToolId,
 } from '@globalcity/shared';
 import { World } from '../src/world.ts';
-import { Players } from '../src/players.ts';
+import { Players, unlockedOf } from '../src/players.ts';
 import { Places } from '../src/places.ts';
 import { Sim } from '../src/sim.ts';
 import { applyBuild } from '../src/tools.ts';
 
 const W = 256;
 
-/** A city of four plots along the top with fire stations on one power line, its mayor's landers done. */
-function city(landers: number, stations: [number, number][], powered = true) {
+/** A city of four plots along the top with helicopter bases (or fire stations) on one power line, its mayor's landers
+ *  done. */
+function city(landers: number, bases: [number, number][], powered = true, what: ToolId = 'helibase') {
   const world = new World(W, 128);
   const players = new Players(world, new Places());
   const sim = new Sim(world, players, { randomFires: false });
@@ -38,7 +40,9 @@ function city(landers: number, stations: [number, number][], powered = true) {
     build('coal', 2, 2);
     for (let x = 5; x < 250; x++) build('wire', x, 2);
   }
-  for (const [x, y] of stations) build('fire', x, y);
+  for (const [x, y] of bases) build(what, x, y);
+  /** The base at (x, y) is gone. */
+  const raze = (x: number, y: number): void => void expect(applyBuild({ world, players } as never, p, 'bulldozer', x, y, {})).toMatchObject({ ok: true });
   /** Set a park on fire there. */
   const light = (x: number, y: number): void => {
     build('park', x, y);
@@ -47,14 +51,14 @@ function city(landers: number, stations: [number, number][], powered = true) {
   const id = (x: number, y: number): number => world.get(x, y) & LOMASK;
   const burning = (x: number, y: number): boolean => id(x, y) >= FIRE && id(x, y) <= LASTFIRE;
   const legs = (): HeliLeg[] => sim.helis.legs();
-  return { world, players, sim, p, light, id, burning, legs };
+  return { world, players, sim, p, build, raze, light, id, burning, legs };
 }
 /** No fire spreads or burns out by itself (chance(p) is r < p). */
 const still = () => vi.spyOn(Math, 'random').mockReturnValue(0.999);
 afterEach(() => void vi.restoreAllMocks());
 
 describe('the fire helicopters', () => {
-  it('go from the nearest station, put the fire out and fly home', () => {
+  it('go from the nearest base, put the fire out and fly home', () => {
     const c = city(4, [
       [10, 4],
       [100, 4],
@@ -68,6 +72,7 @@ describe('the fire helicopters', () => {
     const leg = c.legs()[0],
       pad = helipadAt(100, 4);
     expect(leg.up).toBe(true);
+    expect(leg.base, 'everyone is told whose it is').toEqual([100, 4]);
     expect([leg.x0, leg.y0]).toEqual([expect.closeTo(pad.x, 1), expect.closeTo(pad.y, 1)]);
     let n = 0;
     while (c.burning(80, 10) && n++ < 20) c.sim.tick();
@@ -93,17 +98,18 @@ describe('the fire helicopters', () => {
     expect(c.id(30, 8)).toBeLessThanOrEqual(LASTRUBBLE);
   });
 
-  it('come with the fourth lander, and need a powered station', () => {
-    for (const [landers, powered] of [
-      [3, true],
-      [4, false],
+  it('come with the fourth lander, and need a powered base: a fire station sends none', () => {
+    for (const [landers, powered, what] of [
+      [3, true, 'helibase'],
+      [4, false, 'helibase'],
+      [4, true, 'fire'],
     ] as const) {
-      const c = city(landers, [[10, 4]], powered);
+      const c = city(landers, [[10, 4]], powered, what);
       c.sim.tick();
       still();
       c.light(30, 10);
       for (let k = 0; k < 10; k++) c.sim.tick();
-      expect(c.legs(), `${landers} landers, power ${powered}`).toHaveLength(0);
+      expect(c.legs(), `${landers} landers, power ${powered}, ${what}`).toHaveLength(0);
       expect(c.burning(30, 10)).toBe(true);
     }
   });
@@ -113,7 +119,7 @@ describe('the fire helicopters', () => {
     [100, 4],
     [200, 4],
   ];
-  /** Which stations' helicopters are out (their leg started from its roof). */
+  /** Which bases' helicopters are out (their leg started from its pad). */
   const from = (c: ReturnType<typeof city>): number[] =>
     c.legs().map((l) => three.findIndex(([x, y]) => Math.abs(helipadAt(x, y).x - l.x0) < 0.1 && l.up && y === 4));
 
@@ -135,7 +141,7 @@ describe('the fire helicopters', () => {
     const c = city(4, three);
     c.sim.tick();
     still();
-    // (midway between the first two stations: some tiles nearer the one, some the other, all one blaze)
+    // (midway between the first two bases: some tiles nearer the one, some the other, all one blaze)
     for (const x of [51, 53, 55, 57, 59]) c.light(x, 20);
     let most = 0;
     for (let k = 0; (k < 60 && c.p.stats.fires !== 0) || k === 0; k++) {
@@ -146,7 +152,7 @@ describe('the fire helicopters', () => {
     expect(c.p.stats.fires).toBe(0);
   });
 
-  it('a fire waits for its own station’s, though another is free', () => {
+  it('a fire waits for its own base’s, though another is free', () => {
     const c = city(4, three);
     c.sim.tick();
     still();
@@ -161,14 +167,14 @@ describe('the fire helicopters', () => {
     expect(Math.floor(c.legs()[0].x1)).toBe(40);
   });
 
-  it('a station’s fires go to the next nearest once it has lost its power', () => {
+  it('a base’s fires go to the next nearest once it has lost its power', () => {
     const c = city(4, three);
     c.sim.tick();
     still();
     c.light(50, 40);
     c.sim.tick();
     expect(from(c)).toEqual([0]);
-    for (let y = 3; y <= 5; y++) for (let x = 9; x <= 11; x++) c.world.set(x, y, 0);
+    c.raze(10, 4);
     c.sim.tick();
     expect(
       c
@@ -210,14 +216,14 @@ describe('the fire helicopters', () => {
     expect(ms).toBeLessThan(100);
   });
 
-  it('turn home when the fire burns out on its own, or their station is gone', () => {
+  it('turn home when the fire burns out on its own, or their base is gone', () => {
     const c = city(4, [[10, 4]]);
     c.sim.tick();
     still();
     c.light(120, 10);
     c.sim.tick();
     c.sim.tick();
-    for (let y = 3; y <= 5; y++) for (let x = 9; x <= 11; x++) c.world.set(x, y, 0);
+    c.raze(10, 4);
     c.world.set(120, 10, 0);
     c.sim.tick();
     const l = c.legs()[0];
@@ -237,5 +243,39 @@ describe('the fire helicopters', () => {
     expect(c.sim.helis.takeStarted()).toHaveLength(1);
     c.sim.tick();
     expect(c.sim.helis.takeStarted()).toHaveLength(0);
+  });
+
+  it('cost their base’s upkeep, powered or not, and one that burns goes as any building', () => {
+    const c = city(4, [[10, 4]]);
+    /** What services cost in a year of 12 steps. */
+    const services = (): number => {
+      const was = c.p.yearBook?.services ?? 0;
+      c.sim.tick();
+      return 12 * ((c.p.yearBook?.services ?? 0) - was);
+    };
+    c.sim.tick();
+    const before = services();
+    c.build('helibase', 60, 4);
+    c.build('helibase', 100, 40); // (no power)
+    expect(services() - before).toBeCloseTo(2 * UPKEEP_HELIBASE, 3);
+    expect(c.sim.ignite(60, 4)).toBe(true);
+    expect(c.world.buildings.at(60, 4)).toBeUndefined();
+  });
+});
+
+describe('the helicopter base', () => {
+  it('can be built from the fourth lander on, as many as they like; before it the server knows of none', () => {
+    const c = city(3, []);
+    const build = (x: number) => applyBuild({ world: c.world, players: c.players } as never, c.p, 'helibase', x, 10, {});
+    expect(build(20)).toMatchObject({ ok: false, msg: 'Unknown tool' });
+    expect(unlockedOf(c.p)).not.toContain('helibase');
+    c.p.fireLevel = 4;
+    const funds = c.p.funds;
+    expect([20, 30, 40].map((x) => build(x).ok)).toEqual([true, true, true]);
+    expect(funds - c.p.funds).toBeGreaterThanOrEqual(3 * 5000);
+    c.sim.tick();
+    delete c.p.fireLevel; // (a fresh start)
+    c.sim.tick();
+    expect(build(50), 'and not after, whatever stands').toMatchObject({ ok: false, msg: 'Unknown tool' });
   });
 });

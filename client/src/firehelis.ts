@@ -1,5 +1,5 @@
 // The fire helicopters in the air (shared/src/fireheli.ts): the server sends each leg as it starts, and all see the same
-// flight from it and the clock. Drawn as the airport's is, in red, up off its station's roof; over a fire it lets its
+// flight from it and the clock. Drawn as the airport's is, in red, up off its base's pad (where the renderer draws it while it isn't out: out()); over a fire it lets its
 // water fall, and steam hangs about for a while after.
 import { heliNow, type HeliLeg } from '@globalcity/shared';
 import { versioned } from './assets.ts';
@@ -61,6 +61,22 @@ export class FireHeliLayer {
       this.legs.set(l.id, l);
     }
   }
+  /** Is the helicopter of the base with centre tile (x, y) out (off its pad)? */
+  out(x: number, y: number, now = this.now()): boolean {
+    for (const l of this.legs.values()) if (l.base[0] === x && l.base[1] === y && !this.over(l, now)) return true;
+    return false;
+  }
+  /** Has one landed since this was last asked? */
+  landed(): boolean {
+    const was = this.anyLanded;
+    this.anyLanded = false;
+    return was;
+  }
+  private anyLanded = false;
+  /** Is it home again (or its next leg never came)? */
+  private over(l: HeliLeg, now: number): boolean {
+    return heliNow(l, now).done || now > l.at + Math.max(l.till, l.fly) + LATE_MS;
+  }
   get any(): boolean {
     return this.legs.size > 0 || this.steam.length > 0;
   }
@@ -71,9 +87,13 @@ export class FireHeliLayer {
   flying(now = this.now()): HeliView[] {
     const out: HeliView[] = [];
     for (const [id, l] of this.legs) {
+      if (this.over(l, now)) {
+        this.legs.delete(id);
+        this.anyLanded = true;
+        continue;
+      }
       const p = heliNow(l, now);
-      if (p.done || now > l.at + Math.max(l.till, l.fly) + LATE_MS) this.legs.delete(id);
-      else out.push({ x: p.x, y: p.y, up: p.up, over: p.over, dx: l.x1 - l.x0, dy: l.y1 - l.y0 });
+      out.push({ x: p.x, y: p.y, up: p.up, over: p.over, dx: l.x1 - l.x0, dy: l.y1 - l.y0 });
     }
     return out;
   }
@@ -143,7 +163,5 @@ export function drawFireHeli(g: CanvasRenderingContext2D, x: number, y: number, 
   const f = dirFrame(h.dx, h.dy),
     [rx, ry] = ROTOR[f];
   g.imageSmoothingEnabled = false;
-  g.globalAlpha = Math.min(1, h.up * 4); // (it's kept inside the station)
   g.drawImage(image, f * FRAME, 0, FRAME, FRAME, Math.round(x - rx * px), Math.round(y - (ry + high) * px), Math.round(FRAME * px), Math.round(FRAME * px));
-  g.globalAlpha = 1;
 }
