@@ -336,6 +336,15 @@ describe('what a running module is doing now', () => {
     expect(fuelCellNow(kept.infos[1], kept.life).text).toBe('Auto: idle. No water to split');
   });
 
+  it('a mine on a rich patch: half as much again', () => {
+    const rich = (id: ModuleId) => {
+      const l = life([place('habitat'), place(id, 3), ...arrays(5)], { crew: 3 });
+      return moduleNow({ ...l.infos[1], rich: true }, { ...l.life, stocks: { ...l.life.stocks, water: 10 } })!.text;
+    };
+    expect(rich('icemine')).toBe('Digging 225 kg of ice (water) a day (9.4 kg an hour)');
+    expect(rich('he3mine')).toMatch(/^Digging 2\.3 kg of helium 3 a day/);
+  });
+
   it('a helium 3 mine: what it digs a day, and its store', () => {
     const l = life([place('habitat'), place('he3mine', 3), ...arrays(3)], { crew: 3 });
     expect(at('he3mine', l)).toEqual({
