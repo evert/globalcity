@@ -199,12 +199,13 @@ export function moduleNow(
   if (m.id === 'control') return { icon: '📡', text: copy.moonModules.moduleNow.idleItDoesNothingFor, level: 'idle' };
   if (m.state !== 'running') return null;
   const working = m.workers;
+  const k = m.rich ? 1 + RICH_BONUS : 1;
   const tiny = 1e-6;
   const { stocks: st, caps, rates } = life;
   switch (m.id) {
     case 'icemine': {
-      const made = (working * ICE_KG_DAY) / 24;
-      const text = copy.moonModules.moduleNow.diggingKgIce(working * ICE_KG_DAY, kgh(made));
+      const made = (working * ICE_KG_DAY * k) / 24;
+      const text = copy.moonModules.moduleNow.diggingKgIce(working * ICE_KG_DAY * k, kgh(made));
       if (st.water >= caps.water - tiny) return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' };
       const r = rates?.water ?? 0;
       if (r < -RATE_EPS) {
@@ -225,7 +226,7 @@ export function moduleNow(
       return { icon: '⛏', text, level: 'ok' };
     }
     case 'he3mine': {
-      const text = copy.moonModules.moduleNow.diggingHelium3Day(fmtHe3(working * HE3_KG_DAY));
+      const text = copy.moonModules.moduleNow.diggingHelium3Day(fmtHe3(working * HE3_KG_DAY * k));
       if (st.he3 >= caps.he3 - tiny) return { icon: '⚛', text: copy.moonModules.moduleNow.butItsTanksFull(text, fmtHe3(caps.he3)), level: 'warn' };
       return { icon: '⚛', text: copy.moonModules.moduleNow.storedNextLanderHomeTakes(text, fmtHe3(st.he3), fmtHe3(caps.he3)), level: 'ok' };
     }
