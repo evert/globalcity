@@ -1040,7 +1040,7 @@ export class UI {
       }),
       el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
       this.welcomeStatus,
-      el('p', { class: 'muted community' }, copy.welcome.welcome.meetYourNeighbours, discordLink(copy.welcome.welcome.ourDiscord), '.'),
+      el('p', { class: 'muted community' }, copy.welcome.welcome.meetYourNeighbours, ': ', discordLink(copy.welcome.welcome.ourDiscord), '.'),
     );
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });

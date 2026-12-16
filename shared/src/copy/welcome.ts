@@ -8,16 +8,16 @@ export const welcome = {
     close: 'Close',
     welcomeGlobalcity: 'Welcome to GlobalCity',
     wholeEarthOneGiantSimcity:
-      'The whole Earth is one giant SimCity map shared by everyone online. Claim a 64×64 plot (your first one is free), then zone, wire and pave it to grow a city — neighbours can build right next to you. Zoom in to build, zoom out to see every city on the planet.',
-    meetYourNeighbours: 'Meet your neighbours, find trading partners and suggest features on ',
+      'One SimCity map of the whole Earth, shared by everyone. Claim a 64×64 plot (the first is free) and build a city next to your neighbours.',
+    meetYourNeighbours: 'Meet your neighbours and suggest features',
     ourDiscord: 'our Discord',
     youFounded: (city: string) => `You founded ${city}!`,
-    plotClaimedHappyBuilding: 'Plot claimed — happy building!',
+    plotClaimedHappyBuilding: 'Plot claimed',
   },
   about: {
     close: 'Close',
     aboutGlobalcity: 'About GlobalCity',
-    massivelyMultiplayerSimcityClassicStyle: 'A massively multiplayer SimCity-classic style game on a tile map of the whole Earth.',
+    massivelyMultiplayerSimcityClassicStyle: 'A massively multiplayer game in the style of SimCity Classic, on a map of the whole Earth.',
     // One sentence with the next two; “Micropolis” is a link
     tileArtworkOriginalSimcityClassic: 'Tile artwork is the original SimCity Classic art by Will Wright and Maxis (1989), used via ',
     micropolis: 'Micropolis',

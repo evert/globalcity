@@ -1,7 +1,7 @@
 {
   "name": "GlobalCity",
   "short_name": "GlobalCity",
-  "description": "A massively multiplayer SimCity-classic style game on a tile map of the whole Earth.",
+  "description": "A massively multiplayer game in the style of SimCity Classic, on a map of the whole Earth.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
