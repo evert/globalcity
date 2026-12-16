@@ -191,4 +191,10 @@ export const moonModules = {
     shed: 'shut down',
     off: 'switched off',
   },
+  // under "Landing pad × 4" in the Base panel: "2 free · 1 lander parked · 1 coming in"
+  padsLine: {
+    free: (pads: number) => `${pads} free`,
+    parked: (landers: number) => `${landers} lander${landers === 1 ? '' : 's'} parked`,
+    comingIn: (landers: number, parked: number) => `${landers} ${parked ? '' : landers === 1 ? 'lander ' : 'landers '}coming in`,
+  },
 };

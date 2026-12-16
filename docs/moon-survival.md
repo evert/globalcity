@@ -713,6 +713,8 @@ bases in today's format (every base saved since has `launches`), or none, change
    a badge for why, and draws parked landers on their pads. The Base panel is the overview: forecast and module list.
    Dec 14: its solar arrays share one row ("Solar array × 10", what they make together, any trouble; a click opens the
    first in trouble, else the first), as nothing is done to one; every other module keeps a row of its own.
+   Dec 16: its landing pads share one too ("Landing pad × 4", "2 free · 1 lander parked · 1 coming in"). A click opens
+   a pad with a lander parked, the next one each time, else one coming in, else the first.
 4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_

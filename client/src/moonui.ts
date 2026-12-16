@@ -110,6 +110,8 @@ import {
   moduleNow,
   moduleRows,
   moduleStatus,
+  padsLine,
+  rowOpens,
   rateMark,
   findIcon,
   iceStatus,
@@ -1026,6 +1028,8 @@ export class BasePanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** the landing pad their row opened last: its next click goes on from there (moonwork.ts rowOpens) */
+  private lastPad: { x: number; y: number } | null = null;
 
   constructor(
     private readonly state: AppState,
@@ -1132,7 +1136,7 @@ export class BasePanel {
     parts.push(sect(copy.moonPanel.basePanel.modules, copy.moonPanel.basePanel.clickOneManageIt));
     const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.nothingBuiltYet }));
-    // (the solar arrays in one row: moonwork.ts moduleRows)
+    // (the solar arrays in one row, the landing pads in another: moonwork.ts moduleRows)
     parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
     parts.push(
       el('p', {
@@ -1168,7 +1172,8 @@ export class BasePanel {
 
   /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. The
    *  solar arrays: all in one row, "Solar array × 10", with what they make together and any trouble (a click opens the
-   *  first with trouble, else the first). */
+   *  first with trouble, else the first). The landing pads too, with how many are free, parked on and coming in (each
+   *  click opens the next with a lander parked). */
   private moduleRow(r: ModuleRow, life: MoonLife): HTMLElement {
     const m = r.open,
       n = r.members.length;
@@ -1188,11 +1193,13 @@ export class BasePanel {
         ? {
             icon: '',
             text:
-              m.lander === 'parked'
-                ? copy.moonPanel.moduleRow.landerParked
-                : m.lander === 'coming'
-                  ? copy.moonPanel.moduleRow.landerComingIn
-                  : copy.moonPanel.moduleRow.free,
+              n > 1
+                ? padsLine(r.members)
+                : m.lander === 'parked'
+                  ? copy.moonPanel.moduleRow.landerParked
+                  : m.lander === 'coming'
+                    ? copy.moonPanel.moduleRow.landerComingIn
+                    : copy.moonPanel.moduleRow.free,
             level: 'idle',
           }
         : m.id === 'tank'
@@ -1210,7 +1217,10 @@ export class BasePanel {
       {
         class: 'mb-open',
         type: 'button',
-        title: copy.moonPanel.moduleRow.clickForItsDialogDialog(def.name, def.blurb, n, r.trouble),
+        title:
+          n > 1 && m.lander
+            ? copy.moonPanel.moduleRow.clickForLander(def.name, def.blurb, r.members.filter((q) => q.lander === 'parked').length)
+            : copy.moonPanel.moduleRow.clickForItsDialogDialog(def.name, def.blurb, n, r.trouble),
       },
       thumb(m.id),
       el(
@@ -1221,7 +1231,11 @@ export class BasePanel {
         ...(made ? [el('span', { class: 'mb-state mb-out', text: made })] : []),
       ),
     );
-    name.onclick = () => this.openModule(m);
+    name.onclick = () => {
+      const to = rowOpens(r, this.lastPad);
+      if (to.id === 'pad') this.lastPad = to;
+      this.openModule(to);
+    };
     const row = el('div', { class: `mb-mod ${m.state}` }, name);
     const ctl = el('div', { class: 'mb-switch' });
     if (def.workers) {
