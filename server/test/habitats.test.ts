@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CHUNK, ICE_KG_DAY, LIFE_STEP_MS, PWRBIT, SOLAR_NIGHT, lunarSurface, moduleTool, nextSunChange, tileToLonLat, type Manifest } from '@globalcity/shared';
+import { config } from '../src/config.ts';
 import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
@@ -31,7 +32,7 @@ const NIGHT_T = nextSunChange(lat, lon, sunrise).at + 3 * 86_400_000;
  *  stocks for a while, at `t`. */
 function setup(crew: number, landers: number, stock: Manifest, t: number, coming = 0) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'habitats-')), 'moonbases.json');
-  const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, chunks: ['0,0'] } as unknown as PlayerRecord;
+  const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, stats: {}, chunks: ['0,0'] } as unknown as PlayerRecord;
   fs.writeFileSync(
     file,
     JSON.stringify([
@@ -265,5 +266,171 @@ describe('habitats', () => {
     expect(mb.setSwitch(p, at('fuelcell').x, at('fuelcell').y, undefined, undefined, 1, undefined, NIGHT_T)).toBeNull();
     expect(life(NIGHT_T)).toMatchObject({ room: 10, housed: 4, free: 3 });
     expect(at('fuelcell')).toMatchObject({ state: 'running', workers: 1 });
+  });
+});
+
+describe('a habitat switched off', () => {
+  /** Two habitats and the ice mine in the sun, `crew` there and `landers` parked. */
+  function two(crew: number, landers: number, coming = 0) {
+    const s = setup(crew, landers, { habitat: 2, solar: 4, icemine: 1 }, DAY_T, coming);
+    // habitats 2..4 and 5..7 x 2..4, the ice mine 8..12 x 2..6 beside them, the arrays below
+    expect(s.build('habitat', T(3, 3)).ok).toBe(true);
+    expect(s.build('habitat', T(6, 3)).ok).toBe(true);
+    expect(s.build('icemine', T(9, 3)).ok).toBe(true);
+    for (const x of [3, 5, 7]) expect(s.build('solar', T(x, 6)).ok).toBe(true);
+    expect(s.build('solar', T(3, 8)).ok).toBe(true);
+    const habs = (now = DAY_T) => s.life(now).modules.filter((m) => m.id === 'habitat');
+    const set = (i: number, on: boolean, now = DAY_T) => s.mb.setSwitch(s.p, habs(now)[i].x, habs(now)[i].y, on, undefined, undefined, undefined, now);
+    const mine = (now = DAY_T) => s.life(now).modules.find((m) => m.id === 'icemine')!;
+    const work = (n: number) => s.mb.setSwitch(s.p, mine().x, mine().y, undefined, undefined, n, undefined, DAY_T);
+    return { ...s, habs, set, mine, work };
+  }
+  const REFUSED = 'The crew doesn’t fit in the other habitats and landers';
+
+  it('saves its power, and its crew moves to the other one; on again, it’s as before', () => {
+    const { set, habs, life, work, mine } = two(8, 1);
+    expect(work(3)).toBeNull();
+    const before = life();
+    expect(before).toMatchObject({ room: 20, housed: 8, idle: 5 });
+    expect(habs().map((m) => m.crew)).toEqual([8, 0]);
+    expect(set(0, false)).toBeNull();
+    expect(life()).toMatchObject({ room: 10, housed: 8, inLander: 0, idle: 5, free: 5 });
+    expect(life().power.load).toBeCloseTo(before.power.load - 5, 9);
+    expect(habs()).toMatchObject([
+      { on: false, state: 'off', crew: 0 },
+      { on: true, state: 'running', crew: 8 },
+    ]);
+    expect(mine(), 'no one stops work').toMatchObject({ state: 'running', workers: 3 });
+    expect(life().caps, 'it still stores').toEqual(before.caps);
+    expect(set(0, true)).toBeNull();
+    expect(life()).toEqual(before);
+  });
+
+  it('with no other, its crew moves to the lander’s seats and their jobs are freed; on again they move back', () => {
+    const { set, life, work, mine, toasts, mb, p } = two(4, 1);
+    expect(work(3)).toBeNull();
+    expect(set(1, false)).toBeNull();
+    expect(toasts).toEqual([]);
+    expect(set(0, false)).toBeNull();
+    expect(life()).toMatchObject({ room: 0, housed: 0, inLander: 4, idle: 0, free: 0, runsOut: expect.not.objectContaining({ resource: 'power' }) });
+    expect(mine().workers).toBe(0);
+    expect(toasts.join()).toMatch(/moved into the lander.*3 jobs were freed/);
+    // the lander they live in stays
+    expect(mb.sendHome(p, 0, undefined, DAY_T)).toMatch(/^4 crew live in the lander/);
+    const at = life().modules.find((m) => m.id === 'lander');
+    if (at) expect(mb.scrapLander(p, at.x, at.y, DAY_T)).toMatch(/^4 crew live in landers/);
+    expect(mb.mine(p, DAY_T)!.life!.landers).toBe(1);
+    expect(set(0, true)).toBeNull();
+    expect(life()).toMatchObject({ room: 10, housed: 4, inLander: 0, free: 4 });
+  });
+
+  it('is refused when the crew wouldn’t fit in the other habitats and the landers’ seats', () => {
+    const { set, habs, build, life } = two(14, 1);
+    expect(set(0, false), '10 and 4 seats').toBeNull();
+    expect(life()).toMatchObject({ housed: 10, inLander: 4 });
+    expect(set(1, false)).toBe(REFUSED);
+    expect(habs()[1].on).toBe(true);
+    // nor can the other one be taken up
+    expect(build('bulldozer', T(6, 3)).ok).toBe(false);
+    // (the one that's off can: no one lives in it)
+    expect(build('bulldozer', T(3, 3)).ok).toBe(true);
+    const full = two(15, 1);
+    expect(full.set(0, false)).toBe(REFUSED);
+    expect(full.set(1, false)).toBe(REFUSED);
+    expect(full.life()).toMatchObject({ room: 20, housed: 15 });
+  });
+
+  it('a lander goes home with those the rest couldn’t seat', () => {
+    const { set, mb, p, life } = two(14, 2);
+    expect(set(0, false)).toBeNull();
+    expect(mb.sendHome(p, 0, undefined, DAY_T), 'the other lander seats the 4').toBeNull();
+    expect(life()).toMatchObject({ landers: 1, housed: 10, inLander: 4 });
+    expect(mb.sendHome(p, 3, undefined, DAY_T)).toMatch(/Take 4 of them home/);
+    expect(mb.sendHome(p, 4, undefined, DAY_T)).toBeNull();
+    expect(life()).toMatchObject({ crew: 10, landers: 0, housed: 10, inLander: 0 });
+  });
+
+  it('counts as room for crew on a launch: it can be switched on for them', () => {
+    const { set, mb, p } = two(10, 0);
+    (mb as unknown as { earth: { players: { science: number } } }).earth.players.science = 1e15;
+    expect(set(1, false)).toBeNull();
+    expect(mb.launch(p, { water: 1 }, 4, DAY_T)).toBeNull();
+    expect(mb.mine(p, DAY_T)!.life).toMatchObject({ room: 10, coming: 4 });
+  });
+
+  it('crew who land while it’s off live in their lander till it’s on', () => {
+    const odds = config.bareCrashOdds;
+    config.bareCrashOdds = 0;
+    try {
+      const { set, mb, p, life } = two(10, 0, 4);
+      mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
+      expect(set(1, false)).toBeNull();
+      expect(life()).toMatchObject({ crew: 10, coming: 4, room: 10, free: 10 });
+      // (its flight takes 8 hours)
+      const now = DAY_T + 9 * 3_600_000;
+      mb.tick(now);
+      expect(life(now)).toMatchObject({ crew: 14, landers: 1, room: 10, housed: 10, inLander: 4 });
+      expect(mb.mine(p, now)!.stranded).toBeNull();
+      expect(set(1, true, now)).toBeNull();
+      expect(life(now)).toMatchObject({ room: 20, housed: 14, inLander: 0 });
+    } finally {
+      config.bareCrashOdds = odds;
+    }
+  });
+
+  it('only free crew who live in a habitat clean the arrays', () => {
+    const { set, mb, p, life } = two(4, 1);
+    const b = (mb as unknown as { bases: Map<string, { switches: Record<string, object> }> }).bases.get('b1')!;
+    const solar = life().modules.find((m) => m.id === 'solar')!;
+    b.switches[`${solar.x},${solar.y}`] = { on: true, night: true, dust: 0.3 };
+    expect(mb.mine(p, DAY_T)!.cleaning).toBeDefined();
+    set(0, false);
+    expect(mb.mine(p, DAY_T)!.cleaning).toBeDefined();
+    set(1, false);
+    expect(mb.mine(p, DAY_T)!.cleaning).toBeUndefined();
+  });
+
+  it('stays off over a restart; a save from before has them all on', () => {
+    const { set, habs, mb, p, open } = two(8, 1);
+    const states = (m: MoonBases) => m.mine(p, DAY_T)!.life!.modules.flatMap((q) => (q.id === 'habitat' ? [q.state] : []));
+    (mb as unknown as { save(): void }).save();
+    expect(states(open())).toEqual(['running', 'running']);
+    expect(set(0, false)).toBeNull();
+    expect(states(open())).toEqual(['off', 'running']);
+    expect(habs()[0].on).toBe(false);
+  });
+
+  it('in standby it can be switched, and has no room', () => {
+    const { set, life } = two(0, 1);
+    expect(life().room).toBe(20);
+    expect(set(0, false)).toBeNull();
+    expect(life()).toMatchObject({ crew: 0, room: 10 });
+  });
+
+  it('the power lost in the only one on: said ahead, and switching the other on gets the stranded crew out of it', () => {
+    // habitat A in the sun; habitat B apart on a charged fuel cell plant, off
+    const { mb, p, build, life } = setup(6, 0, { habitat: 2, solar: 1, fuelcell: 1 }, DAY_T);
+    const b = (mb as unknown as { bases: Map<string, { stocks: { hydrogen: number; oxygen: number } }> }).bases.get('b1')!;
+    Object.assign(b.stocks, { hydrogen: 100, oxygen: 1000 });
+    expect(build('habitat', T(3, 3)).ok).toBe(true);
+    expect(build('solar', T(3, 6)).ok).toBe(true);
+    expect(build('habitat', T(20, 20)).ok).toBe(true);
+    expect(build('fuelcell', T(23, 20)).ok).toBe(true);
+    const at = (id: string, k = 0) => life().modules.filter((m) => m.id === id)[k];
+    const fc = at('fuelcell'),
+      hab = at('habitat', 1);
+    expect(mb.setSwitch(p, fc.x, fc.y, undefined, undefined, 1, undefined, DAY_T)).toBeNull();
+    const dusk = nextSunChange(lat, lon, DAY_T).at;
+    expect(life().runsOut?.at ?? Infinity).toBeGreaterThan(dusk + 86_400_000);
+    expect(mb.setSwitch(p, hab.x, hab.y, false, undefined, undefined, undefined, DAY_T)).toBeNull();
+    const out = life().runsOut!;
+    expect(out).toEqual({ resource: 'power', at: dusk + LIFE_STEP_MS });
+    mb.tick(out.at);
+    expect(mb.mine(p, out.at)).toMatchObject({ crew: 6, stranded: { resource: 'power' } });
+    expect(mb.setSwitch(p, hab.x, hab.y, true, undefined, undefined, undefined, out.at)).toBeNull();
+    expect(mb.setSwitch(p, fc.x, fc.y, undefined, undefined, 1, undefined, out.at)).toBeNull();
+    const next = out.at + LIFE_STEP_MS;
+    mb.tick(next);
+    expect(mb.mine(p, next)).toMatchObject({ crew: 6, stranded: null, life: { housed: 6 } });
   });
 });

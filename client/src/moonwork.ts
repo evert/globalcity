@@ -7,9 +7,6 @@ import {
   HABITAT_ROOM,
   SOLAR_KW,
   solarKw,
-  BLAST_REACH,
-  MODULES,
-  tilesApart,
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
@@ -138,7 +135,7 @@ export function cantAddWorker(m: Pick<MoonModuleInfo, 'hire'>, life: Pick<MoonLi
 }
 
 /** The crew living in the landers (the habitats with power have no room for them), in words: what it means, and what
- *  to do about it. Null when they all live in habitats. */
+ *  to do about it ('' with a habitat switched off: its mayor did that). Null when they all live in habitats. */
 export function landerLine(life: Pick<MoonLife, 'inLander' | 'landers' | 'modules' | 'sunUp'>): { text: string; fix: string } | null {
   const crew = life.inLander;
   if (crew <= 0) return null;
@@ -147,13 +144,18 @@ export function landerLine(life: Pick<MoonLife, 'inLander' | 'landers' | 'module
     ? life.sunUp
       ? copy.moonModules.landerLine.habitatsShortPower
       : copy.moonModules.landerLine.habitatsShortPowerForNight
-    : habs.some((m) => m.state === 'dark')
-      ? copy.moonModules.landerLine.linkHabitatSolarArrayOr
-      : habs.length
-        ? copy.moonModules.landerLine.habitatsFull
-        : copy.moonModules.landerLine.placeHabitatWithPower;
+    : habs.some((m) => m.state === 'off')
+      ? ''
+      : habs.some((m) => m.state === 'dark')
+        ? copy.moonModules.landerLine.linkHabitatSolarArrayOr
+        : habs.length
+          ? copy.moonModules.landerLine.habitatsFull
+          : copy.moonModules.landerLine.placeHabitatWithPower;
   return { text: copy.moonModules.landerLine.crewLivingInLanderS(crew, life.landers), fix };
 }
+/** landerLine in a line: all of it, or only what to do about it where `said` (the headline) has the rest; '' when
+ *  that leaves nothing. */
+export const landerSays = (l: { text: string; fix: string }, said = ''): string => [said.includes(l.text) ? '' : l.text, l.fix].filter(Boolean).join('. ');
 
 /** A fuel cell plant at full tilt, each way, kg an hour: by day spare power splits water into hydrogen and oxygen (1 to
  *  8 by weight); by night its fuel cells burn them back into power, and most of the water. */
@@ -534,11 +536,6 @@ export function arraysMake(arrays: readonly Pick<MoonModuleInfo, 'dust'>[]): { k
   const clean = arrays.length * SOLAR_KW;
   const made = arrays.reduce((t, m) => t + solarKw(m.dust), 0);
   return { kw: Math.round(made * 10) / 10, clean, lost: clean ? Math.round((1 - made / clean) * 100) : 0 };
-}
-/** The base's solar arrays that landings on its pad `m` throw dust on. */
-export function arraysDusted(m: Pick<MoonModuleInfo, 'x' | 'y'>, life: Pick<MoonLife, 'modules'>): number {
-  const rect = (id: ModuleId, at: { x: number; y: number }) => ({ x: at.x, y: at.y, w: MODULES[id].w, h: MODULES[id].h });
-  return life.modules.filter((q) => q.id === 'solar' && tilesApart(rect('pad', m), rect('solar', q)) < BLAST_REACH).length;
 }
 
 // ---- the Base panel's module list ----

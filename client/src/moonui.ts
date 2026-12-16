@@ -107,10 +107,10 @@ import {
   fuelCellNow,
   fuelCellRates,
   landerLine,
+  landerSays,
   moduleNow,
   moduleRows,
   moduleTrouble,
-  arraysDusted,
   arraysMake,
   moduleStatus,
   padsLine,
@@ -1129,12 +1129,14 @@ export class BasePanel {
     // (crew the habitats with power can't house: they live in the lander, and can't work)
     const lander = landerLine(life);
     if (lander) {
-      const hab = life.modules.find((m) => m.id === 'habitat' && m.state !== 'running');
+      // (the one its fix is about: landerLine)
+      const habs = life.modules.filter((m) => m.id === 'habitat');
+      const hab = (['shed', 'off', 'dark'] as const).map((s) => habs.find((m) => m.state === s)).find(Boolean);
       const go = el('button', { class: 'btn small', type: 'button', title: copy.moonPanel.basePanel.goHabitatAndOpenIt }, copy.moonPanel.basePanel.goThere);
       if (hab) go.onclick = () => this.openModule(hab);
       // (the headline says it when nothing worse is coming: then just what to do)
-      const text = v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`;
-      parts.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-why', text: `🚀 ${text}.` }), ...(hab ? [go] : [])));
+      const text = landerSays(lander, v.text);
+      if (text) parts.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-why', text: `🚀 ${text}.` }), ...(hab ? [go] : [])));
     }
 
     // the modules (their supplies and power: the corner box; all of a module's controls: its dialog)
@@ -1143,12 +1145,6 @@ export class BasePanel {
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.nothingBuiltYet }));
     // (the solar arrays in one row, the landing pads in another: moonwork.ts moduleRows)
     parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
-    parts.push(
-      el('p', {
-        class: 'muted small',
-        text: copy.moonPanel.basePanel.whenPowerRunsShort,
-      }),
-    );
     this.body.replaceChildren(...parts);
   }
 
@@ -1252,7 +1248,7 @@ export class BasePanel {
       );
       ctl.append(w);
     }
-    if (def.kw > 0 && m.id !== 'habitat') {
+    if (def.kw > 0) {
       const on = el(
         'button',
         {
@@ -1277,7 +1273,8 @@ export class BasePanel {
       );
       night.disabled = !m.on;
       night.onclick = () => this.actions.moonSwitch(m.x, m.y, { night: !m.night });
-      ctl.append(on, night);
+      // (a habitat: no night setting, its crew sleeps there)
+      ctl.append(on, ...(m.id === 'habitat' ? [] : [night]));
     }
     row.append(ctl);
     return row;
@@ -1395,7 +1392,7 @@ export class MoonHud {
             return [el('div', { class: `mb-hud-rover ${rv.level}`, title: rv.text, text: `${rv.icon} ${rv.short}` })];
           })()),
       // (the verdict says it when nothing worse is coming: then just what to do)
-      ...(lander ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`}` })] : []),
+      ...(lander && landerSays(lander, v.text) ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${landerSays(lander, v.text)}` })] : []),
       ...(bays ? [el('div', { class: 'mb-hud-lander', text: `💧 ${bays}` })] : []),
       ...(life.idle
         ? [el('div', { class: 'mb-hud-idle', text: (b.cleaning ? copy.moonPanel.moonHud.crewCleaning : copy.moonPanel.moonHud.crewIdle)(life.idle) })]
@@ -1815,12 +1812,16 @@ export class ModulePanel {
       const lander = landerLine(life);
       return [
         sect(copy.moonPanel.stores.crew, copy.moonPanel.stores.roomFor(HABITAT_ROOM)),
-        ...bar(here, HABITAT_ROOM, m.state === 'running' ? copy.moonPanel.stores.crewLiveHereNoOne(here, HABITAT_ROOM) : copy.moonPanel.stores.noOneLivesHere),
+        ...bar(
+          here,
+          HABITAT_ROOM,
+          m.state === 'running' || !m.on ? copy.moonPanel.stores.crewLiveHereNoOne(here, HABITAT_ROOM) : copy.moonPanel.stores.noOneLivesHere,
+        ),
         el('p', {
           class: 'mb-line',
           text: copy.moonPanel.stores.base(life.housed, life.crew, life.room),
         }),
-        ...(lander ? [el('p', { class: 'mb-free none', text: `🚀 ${lander.text}. ${lander.fix}` })] : []),
+        ...(lander ? [el('p', { class: 'mb-free none', text: `🚀 ${landerSays(lander)}` })] : []),
         ...(life.idle ? [el('p', { class: 'muted small', text: copy.moonPanel.stores.withoutWork(life.idle) })] : []),
         ...(here
           ? [
@@ -1885,10 +1886,6 @@ export class ModulePanel {
           : []),
       ];
     }
-    if (m.id === 'pad') {
-      const n = arraysDusted(m, life);
-      return n ? [el('p', { class: 'muted small', text: copy.moonPanel.power.landingsDust(n) })] : [];
-    }
     if (m.id === 'fuelcell') {
       const r = fuelCellRates(),
         a = fmtAmount;
@@ -1935,7 +1932,6 @@ export class ModulePanel {
       class: 'mb-line',
       text: copy.moonPanel.power.drawsWhenRunning(kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id), m.workers))), m.state === 'running', each),
     });
-    if (m.id === 'habitat') return [sect(copy.moonPanel.power.power, copy.moonPanel.power.alwaysOn), draw];
     const on = el(
       'button',
       {
@@ -1947,6 +1943,7 @@ export class ModulePanel {
       m.on ? copy.moonPanel.power.on : copy.moonPanel.power.off,
     );
     on.onclick = () => this.actions.moonSwitch(m.x, m.y, { on: !m.on });
+    if (m.id === 'habitat') return [sect(copy.moonPanel.power.power), draw, el('div', { class: 'mb-switches' }, on)];
     const night = el(
       'button',
       {

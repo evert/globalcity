@@ -231,7 +231,7 @@ describe('a Moon base', () => {
     expect((await m.build('wire', ...T(14, 4))).ok).toBe(true);
   });
 
-  it('switches modules, but not the habitat', async () => {
+  it('switches modules and the habitat, but not the fuel cell plant', async () => {
     const lab = (await mine(m)).base!.life!.modules.find((x) => x.id === 'lab')!;
     expect(lab).toMatchObject({ on: true, night: false });
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, night: true });
@@ -239,9 +239,15 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: false });
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.state === 'off', 'the lab is off');
     const hab = (await mine(m)).base!.life!.modules.find((x) => x.id === 'habitat')!;
+    const habNow = () => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'habitat');
+    m.send({ t: 'moonSwitch', x: hab.x, y: hab.y, on: false }); // (the lander seats its 4)
+    await waitFor(() => habNow()?.state === 'off' && lastMine(m)!.base!.life!.inLander === 4, 'the habitat is off, its crew in the lander');
+    m.send({ t: 'moonSwitch', x: hab.x, y: hab.y, on: true });
+    await waitFor(() => habNow()?.on, 'the habitat is on again');
+    const fc = (await mine(m)).base!.life!.modules.find((x) => x.id === 'fuelcell')!;
     const n = m.toasts.length;
-    m.send({ t: 'moonSwitch', x: hab.x, y: hab.y, on: false });
-    await m.toastAfter(n, /habitat can’t be switched off/);
+    m.send({ t: 'moonSwitch', x: fc.x, y: fc.y, on: false });
+    await m.toastAfter(n, /fuel cell plant can’t be switched off/);
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: true });
   });
 

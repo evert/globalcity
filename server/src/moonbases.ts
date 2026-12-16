@@ -107,7 +107,6 @@ import {
   sampleAt,
   touches,
   blasted,
-  BLAST_REACH,
   DUST_MAX,
   DUST_SEEN,
   dustLook,
@@ -727,7 +726,7 @@ export class MoonBases {
       .filter((p) => p.id === 'pad' && !taken.has(p.key))
       .map((p) => p.key);
   }
-  /** Habitats placed, waiting on the Moon, and on their way. */
+  /** Habitats placed (one that's off can be switched on for the crew), waiting on the Moon, and on their way. */
   private habitats(b: BaseRec): number {
     return this.placed(b).filter((p) => p.id === 'habitat').length + (b.stock.habitat ?? 0) + this.out(b).reduce((n, m) => n + (m.manifest?.habitat ?? 0), 0);
   }
@@ -1533,7 +1532,7 @@ export class MoonBases {
     const def = MODULES[mod.id],
       name = def.name.toLowerCase();
     if (on !== undefined || night !== undefined) {
-      if (mod.id === 'habitat' || mod.id === 'fuelcell') return copy.moonEvents.switch.cantBeSwitchedOff(name);
+      if (mod.id === 'fuelcell') return copy.moonEvents.switch.cantBeSwitchedOff(name);
       if (!def.kw) return copy.moonEvents.switch.doesntUsePower(name);
     }
     if (mode !== undefined) {
@@ -1541,6 +1540,10 @@ export class MoonBases {
       if (!isFuelCellMode(mode)) return copy.moonEvents.switch.fuelCellPlantsModeAuto;
     }
     this.live(b, now);
+    if (mod.id === 'habitat') {
+      night = undefined; // (just on or off)
+      if (on === false && !this.fitsWithout(b, mod.key, now)) return copy.moonEvents.switch.crewDoesntFit;
+    }
     const sw = b.switches[mod.key];
     const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0, mode: mode ?? sw?.mode ?? 'auto' };
     if (workers !== undefined) {
@@ -1560,12 +1563,21 @@ export class MoonBases {
       ...(sw?.holds ? { holds: sw.holds } : {}),
       ...(sw?.dust ? { dust: sw.dust } : {}),
     };
-    // (a fuel cell plant's worker taken off, or its mode, can take the habitats' power by night)
+    // (a fuel cell plant's worker taken off, or its mode, can take the habitats' power by night; a habitat off, its room)
     this.fitHoused(b, now);
     if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     this.hooks.changedFor(p.id);
     return null;
+  }
+
+  /** Whether all the crew has somewhere to live with the habitat at `k` off: in the others that run then (one may get
+   *  the power it frees) and the parked landers' seats. */
+  private fitsWithout(b: BaseRec, k: string, now: number): boolean {
+    const lb = this.lifeBase(b);
+    const modules = lb.modules.map((m, i) => (lb.keys[i] === k ? { ...m, on: false } : m));
+    const sunUp = lunarSurface(lb.lat, lb.lon, gridFloor(Math.max(now, b.lifeAt))).sunUp;
+    return lifeFlows({ ...lb, modules }, b.stocks, sunUp).inLander <= (lb.seats ?? 0);
   }
 
   /** p sets what their base's storage tank at (x, y) holds. What the other stores can't take of what it held is
@@ -1784,17 +1796,12 @@ export class MoonBases {
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: copy.moonEvents.moonBases.notPoweredYet(LINK_IT(1)) };
     if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };
-    if (at && (mod === 'pad' || mod === 'solar')) {
-      const here = { x: at.x, y: at.y, w: MODULES[mod].w, h: MODULES[mod].h };
-      const near = this.placed(b).filter((q) => q.id === (mod === 'pad' ? 'solar' : 'pad') && tilesApart(q, here) < BLAST_REACH).length;
-      if (near) return { ...r, msg: mod === 'pad' ? copy.moonEvents.dust.padNearArrays(near) : copy.moonEvents.dust.arrayNearPad };
-    }
     return r;
   }
 
   /** Why the habitat at `k` can't be taken up now, or null: crew live in it, and the other habitats with power and the
    *  parked landers' seats can't take them all (crew moving into a lander stop work, but have somewhere to live). A
-   *  habitat with no power houses no one, and goes. */
+   *  habitat that's off or has no power houses no one, and goes. */
   private cantClear(b: BaseRec, k: string, now: number): string | null {
     const { lb, f } = this.flowsNow(b, now);
     const here = habitatCrew(lb, f)[lb.keys.indexOf(k)] ?? 0;
@@ -1945,7 +1952,7 @@ export class MoonBases {
                   : 'off';
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     const home = habitatCrew(lb, f);
-    const room = lb.modules.filter((m, i) => m.id === 'habitat' && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
+    const room = lb.modules.filter((m, i) => m.id === 'habitat' && m.on && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
     const housed = Math.min(b.crew, room);
     const jobs = lb.modules.reduce((n, m) => n + m.workers, 0);
     const force = this.workforce(b, lb, now);
@@ -1956,7 +1963,7 @@ export class MoonBases {
       idle: Math.max(0, housed - jobs),
       coming: force.crew - b.crew,
       free,
-      // (the habitats that work: one with no power houses no one)
+      // (the habitats that work: one that's off or has no power houses no one)
       room,
       housed,
       inLander: b.crew - housed,

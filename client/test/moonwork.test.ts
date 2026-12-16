@@ -20,7 +20,6 @@ import {
   type MoonModuleInfo,
 } from '@globalcity/shared';
 import {
-  arraysDusted,
   arraysMake,
   baysLine,
   bayWater,
@@ -32,6 +31,7 @@ import {
   fuelCellNow,
   fuelCellRates,
   landerLine,
+  landerSays,
   moduleNow,
   moduleRows,
   type ModuleRow,
@@ -111,6 +111,11 @@ describe('a Moon module dialog', () => {
     const shed = { inLander: 4, landers: 2, modules: [hab('running'), hab('shed')] };
     expect(landerLine({ ...shed, sunUp: true })!.fix).toMatch(/short of power: .* add solar arrays/);
     expect(landerLine({ ...shed, sunUp: false })!.fix).toMatch(/short of power for the night: .* hydrogen and oxygen/);
+    // one switched off: nothing to tell its mayor, and never "full"
+    const off = landerLine({ inLander: 2, landers: 1, modules: [hab('running'), hab('off')], sunUp: true })!;
+    expect(off.fix).toBe('');
+    expect(landerSays(off)).toBe('2 crew living in the lander: they can’t work');
+    expect(landerSays(off, `⚠ ${off.text}`)).toBe('');
     expect(landerLine({ inLander: 2, landers: 2, modules: [hab('running')], sunUp: true })).toEqual({
       text: '2 crew living in the landers: they can’t work',
       fix: 'The habitats are full: place another, with power',
@@ -401,13 +406,6 @@ describe('what a running module is doing now', () => {
     const l = life([place('habitat'), { ...place('solar'), dust: 0.21 }]);
     const infos = l.infos.map((q) => (q.id === 'solar' ? { ...q, dust: 0.21 } : q));
     expect(moduleNow(infos[1], { ...l.life, modules: infos })!.text).toContain('Making 7.9 kW');
-  });
-
-  it('a landing pad: the arrays its landings throw dust on', () => {
-    // (the pad is 4 x 4: beside it, 7 tiles off and 8)
-    const modules = [4, 11, 12].map((x) => mod({ id: 'solar', x, y: 1 }));
-    expect(arraysDusted({ x: 0, y: 0 }, { modules })).toBe(2);
-    expect(arraysDusted({ x: 40, y: 0 }, { modules })).toBe(0);
   });
 });
 

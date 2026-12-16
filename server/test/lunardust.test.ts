@@ -92,14 +92,14 @@ const NEAR = [T(24, 20), T(27, 20), T(31, 20), T(32, 23), T(44, 20)];
 
 describe('dust on the server', () => {
   it('starts at nothing for a base from before it, then gathers, and stays through a restart', () => {
-    const s = setup({ habitat: 1, solar: 2, lab: 1, garage: 1 });
+    const s = setup({ habitat: 1, solar: 2, lab: 1, fuelcell: 1 });
     s.put('habitat', HAB);
     s.put('solar', T(3, 6));
     s.put('solar', T(5, 6));
     s.put('lab', T(6, 3));
-    s.put('garage', T(9, 3));
+    s.put('fuelcell', T(9, 3)); // (not a garage: its rover's finds, at random, are news too)
     s.work('lab', 3);
-    s.work('garage', 1);
+    s.work('fuelcell', 1);
     expect(s.life().power.solar).toBe(20);
     expect(s.seen().dust).toBeUndefined();
     s.go(4 * DAY);
@@ -144,7 +144,8 @@ describe('dust on the server', () => {
     const s = setup({ pad: 1, solar: 5 });
     expect(s.put('pad', PAD)).toBeUndefined();
     expect(s.put('solar', NEAR[4])).toBeUndefined();
-    expect(s.put('solar', NEAR[0])).toBe('Close to a landing pad: landings throw dust on it');
+    // (nothing said of it on placing: for the mayor to find out)
+    expect(s.put('solar', NEAR[0])).toBeUndefined();
     for (const at of NEAR.slice(1, 4)) s.put('solar', at);
     s.land(PAD);
     const gaps = NEAR.map(s.dust);
@@ -164,12 +165,6 @@ describe('dust on the server', () => {
     const lander = s.life().modules.find((m) => m.id === 'lander')!;
     expect(s.mb().sendHome(s.p, 0, lander, s.g.now)).toBeNull();
     expect(s.dust(NEAR[4])).toBeCloseTo(0.025 + 0.025 * (1 - 0.025 / 0.4), 9);
-  });
-
-  it('says how many arrays a new pad’s landings reach', () => {
-    const s = setup({ pad: 1, solar: 3 });
-    for (const at of [NEAR[0], NEAR[1], NEAR[4]]) s.put('solar', at);
-    expect(s.put('pad', PAD)).toBe('Landings here throw dust on 2 solar arrays');
   });
 
   it('is cleaned by the crew with no job, where everyone can see', () => {
