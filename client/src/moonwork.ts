@@ -525,9 +525,9 @@ export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, '
 }
 
 // ---- the Base panel's module list ----
-/** Modules the Base panel lists as one row for all of them ("Solar array × 10"): those with nothing of their own to
- *  do or set (no workers, no switches, nothing held, nothing parked). Just the solar arrays. */
-export const ROW_GROUPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['solar']);
+/** Modules the Base panel lists as one row for all of them ("Solar array × 10"): those with no workers, no switches
+ *  and nothing held. The solar arrays, and the landing pads (a click steps through their parked landers: rowOpens). */
+export const ROW_GROUPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['solar', 'pad']);
 
 /** What keeps a module from its work that its mayor can fix: no power where it stands, shut down for power, or
  *  switched off (not off for the night, as set, nor a base on standby: its modules are on). Null: nothing. */
@@ -539,7 +539,7 @@ const TROUBLE_WORDS = { dark: copy.moonModules.troubleWords.dark, shed: copy.moo
 
 /** A row of the Base panel's module list. */
 export interface ModuleRow {
-  /** the one a click opens: the first with trouble, else the first */
+  /** the one a click opens: the first with trouble, else with a lander parked, else with one coming in, else the first */
   open: MoonModuleInfo;
   /** the modules it stands for, in the base's order (just one, but for ROW_GROUPED) */
   members: MoonModuleInfo[];
@@ -566,7 +566,7 @@ export function moduleRows(mods: readonly MoonModuleInfo[]): ModuleRow[] {
   }
   for (const r of rows) {
     const bad = r.members.filter((m) => moduleTrouble(m));
-    r.open = bad[0] ?? r.members[0];
+    r.open = bad[0] ?? r.members.find((m) => m.lander === 'parked') ?? r.members.find((m) => m.lander === 'coming') ?? r.members[0];
     r.working = r.members.length - bad.length;
     if (r.members.length > 1)
       r.trouble = (['dark', 'shed', 'off'] as const)
@@ -576,4 +576,22 @@ export function moduleRows(mods: readonly MoonModuleInfo[]): ModuleRow[] {
         .join(', ');
   }
   return rows;
+}
+/** The module a click on row `r` opens. With landers parked on more than one of its pads: the next of those after
+ *  `last`, the pad the row opened before, round and round, so each can be flown home or scrapped. */
+export function rowOpens(r: ModuleRow, last: { x: number; y: number } | null): MoonModuleInfo {
+  const i = last ? r.members.findIndex((m) => m.x === last.x && m.y === last.y) : -1;
+  if (i < 0 || r.open.lander !== 'parked') return r.open;
+  return r.members.slice(i + 1).find((m) => m.lander === 'parked') ?? r.open;
+}
+/** What the landing pads of a row hold together, only what there is: "2 free · 1 lander parked · 1 coming in" (a narrow
+ *  row breaks it between these, not inside one: no-break spaces). */
+export function padsLine(pads: readonly Pick<MoonModuleInfo, 'lander'>[]): string {
+  const parked = pads.filter((m) => m.lander === 'parked').length;
+  const coming = pads.filter((m) => m.lander === 'coming').length;
+  const free = pads.length - parked - coming;
+  const c = copy.moonModules.padsLine;
+  return [free && c.free(free), parked && c.parked(parked), coming && c.comingIn(coming, parked)]
+    .flatMap((t) => (t ? [t.replaceAll(' ', '\u00a0')] : []))
+    .join('\u00a0· ');
 }
