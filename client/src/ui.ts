@@ -89,6 +89,7 @@ import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type Bod
 import { fireStationRows } from './firestations.ts';
 import { fmtDuration, BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
+import { paintMoonToolIcon } from './moontools.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
   TECHS,
@@ -3290,7 +3291,8 @@ export class UI {
             ? []
             : [el('div', { class: 'ms-status locked', text: copy.progress.milestones.reachedIt(this.researchLock('fusion').text) })]),
         ];
-    return this.goalRow('moon_he3mine', M.name, copy.progress.moonBaseRow.moon, done ? 'ready' : 'locked', parts);
+    // (the mine as the Moon's own panels show it, on the Moon's ground)
+    return this.goalRow((c) => paintMoonToolIcon(c, 'he3mine', 72), M.name, copy.progress.moonBaseRow.moon, done ? 'ready' : 'locked', parts);
   }
   /** The fusion power milestone's row: an achievement, it unlocks nothing. */
   private fusionRow(): HTMLDivElement {
@@ -3299,16 +3301,16 @@ export class UI {
     const parts = !done
       ? [this.goalStatus(M.unlock, 'fusion')]
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
-    return this.goalRow('fusion', M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
+    return this.goalRow((c) => this.icons.paint(c, 'fusion', 72), M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
   }
   /** What to do to reach a goal, and the research it needs while the world is still at it. */
   private goalStatus(unlock: string, tech: string): HTMLElement {
     const waits = !hasTech(tech, this.state.science?.pool ?? Infinity);
     return el('div', { class: 'ms-status locked', text: waits ? copy.progress.goalRow.waits(unlock, this.techLock(techById(tech)!).text) : unlock });
   }
-  private goalRow(icon: ToolId, name: string, chip: string, cls: 'locked' | 'ready' | 'done', parts: HTMLElement[]): HTMLDivElement {
+  private goalRow(paint: (c: HTMLCanvasElement) => void, name: string, chip: string, cls: 'locked' | 'ready' | 'done', parts: HTMLElement[]): HTMLDivElement {
     const c = el('canvas', { class: 'ms-icon' });
-    this.icons.paint(c, icon, 72);
+    paint(c);
     return el(
       'div',
       { class: `ms-row ${cls}` },
