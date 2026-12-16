@@ -18,6 +18,7 @@
     "start": "npm run start -w server",
     "test": "vitest run",
     "copy": "tsx tools/src/copy.ts",
+    "copy:review": "tsx watch --clear-screen=false tools/src/copyreview.ts",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client && npm run typecheck -w tools",
     "lint": "oxlint",
     "fmt": "oxfmt",

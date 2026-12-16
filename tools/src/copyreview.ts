@@ -1,14 +1,16 @@
-// The page the copy is reviewed on, a round at a time: what needs a pass, with suggested rewrites beside it.
-//   npx tsx tools/src/copyreview.ts build 1         copy/review/round1.txt (suggestions) -> round1.json, the page's data
-//   npx tsx tools/src/copyreview.ts read 1 docs.json  the decisions made on the page (its db, collection round1) ->
-//                                                   approvals in copy/approved.json, and the rewrites still to make
-// The page is copy/review/index.html with round<N>.json beside it as texts.json. Run read again once the rewrites are in.
-import { createHash } from 'node:crypto';
+// The page the copy is signed off on, served from this machine: every text as the code has it now, with suggested
+// rewrites (copy/review/suggestions.txt) beside it. Approvals go straight into copy/approved.json; new words and
+// comments into copy/changes.json, for whoever makes them in the code.
+//   npm run copy:review              the page, on http://localhost:5250 (PORT picks another)
+//   npm run copy:review -- todo      the new words and comments waiting in copy/changes.json
+//   npm run copy:review -- done      after making them: approves the texts that now read as asked, and drops what's dealt with
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
-import { allTexts, approve, readApproved, ROOT, sameText, statusOf } from './copy.ts';
+import { allTexts, approve, readApproved, ROOT, sameText, statusOf, unapprove } from './copy.ts';
 
 const DIR = path.join(ROOT, 'copy/review');
+const CHANGES = path.join(ROOT, 'copy/changes.json');
 
 /** The page's screens, in order, and the copy files each takes in; a file not named here gets its own. */
 const SCREENS: [name: string, files: string[]][] = [
@@ -34,8 +36,7 @@ const SCREENS: [name: string, files: string[]][] = [
   ['Cockpit', ['cockpit']],
 ];
 
-export interface PageText {
-  id: string;
+interface PageText {
   key: string;
   /** other places with the same words */
   also: string[];
@@ -46,18 +47,36 @@ export interface PageText {
   was?: string;
   note?: string;
   examples?: string[];
+  d?: Decision;
+}
+/** Approved, or to be changed to `n`; a comment alone leaves it open. */
+interface Decision {
+  s?: 'ok' | 'new';
+  n?: string;
+  c?: string;
+}
+/** A text someone wants changed: how it read then, the words they want, what they said. */
+interface Change {
+  text: string;
+  new?: string;
+  comment?: string;
 }
 
-const sha = (s: string): string => createHash('sha1').update(s).digest('hex').slice(0, 10);
+const readChanges = (): Record<string, Change> => (fs.existsSync(CHANGES) ? JSON.parse(fs.readFileSync(CHANGES, 'utf8')) : {});
+function writeChanges(c: Record<string, Change>): void {
+  const sorted = Object.fromEntries(Object.entries(c).sort(([a], [b]) => (a < b ? -1 : 1)));
+  fs.writeFileSync(CHANGES, `${JSON.stringify(sorted, null, 2)}\n`);
+}
+
 const words = (s: string): string => {
   const w = s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
   return w[0].toUpperCase() + w.slice(1);
 };
 
 /** "## file.section" then "name: text" lines ("-": the section is the text). */
-function readSuggestions(round: string): Map<string, string> {
+function readSuggestions(): Map<string, string> {
   const out = new Map<string, string>();
-  const file = path.join(DIR, `round${round}.txt`);
+  const file = path.join(DIR, 'suggestions.txt');
   let section = '';
   for (const line of fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : []) {
     if (line.startsWith('## ')) section = line.slice(3).trim();
@@ -70,76 +89,114 @@ function readSuggestions(round: string): Map<string, string> {
   return out;
 }
 
-function build(round: string): void {
+/** Every text, the same words once, in the page's order. */
+function pageTexts(): PageText[] {
   const approved = readApproved();
-  const suggestions = readSuggestions(round);
-  const texts = allTexts();
-  for (const key of suggestions.keys()) if (!texts.some((t) => t.key === key)) throw new Error(`round${round}.txt: no text ${key}`);
+  const okWords = new Set(Object.values(approved).map(sameText));
+  const suggestions = readSuggestions();
+  const changes = readChanges();
   const seen = new Map<string, PageText>();
-  for (const t of texts) {
-    const status = statusOf(t, approved);
-    if (status === 'approved') continue;
+  for (const t of allTexts()) {
     const [file, section] = t.key.split('.');
-    const suggestion = suggestions.get(t.key);
-    const same = `${sameText(t.text)}\n${suggestion ?? ''}`;
-    const first = seen.get(same);
-    if (first) {
-      first.also.push(t.key);
-      continue;
+    let row = seen.get(sameText(t.text));
+    if (row) row.also.push(t.key);
+    else {
+      const status = statusOf(t, approved, okWords);
+      row = {
+        key: t.key,
+        also: [],
+        screen: SCREENS.find(([, files]) => files.includes(file))?.[0] ?? words(file),
+        section: words(section ?? file),
+        text: t.text,
+        ...(status === 'changed' ? { was: approved[t.key] } : {}),
+        ...(t.note ? { note: t.note } : {}),
+        ...(t.examples.length ? { examples: t.examples } : {}),
+        ...(status === 'approved' ? { d: { s: 'ok' as const } } : {}),
+      };
+      seen.set(sameText(t.text), row);
     }
-    seen.set(same, {
-      id: `t${sha(t.key)}`,
-      key: t.key,
-      also: [],
-      screen: SCREENS.find(([, files]) => files.includes(file))?.[0] ?? words(file),
-      section: words(section),
-      text: t.text,
-      ...(suggestion && suggestion !== t.text ? { suggestion } : {}),
-      ...(status === 'changed' ? { was: approved[t.key] } : {}),
-      ...(t.note ? { note: t.note } : {}),
-      ...(t.examples.length ? { examples: t.examples } : {}),
-    });
+    const suggestion = suggestions.get(t.key);
+    if (suggestion && suggestion !== t.text) row.suggestion ??= suggestion;
+    const c = changes[t.key];
+    if (c) row.d = { ...row.d, ...(c.new !== undefined ? { s: 'new' as const, n: c.new } : {}), ...(c.comment ? { c: c.comment } : {}) };
   }
   const order = SCREENS.map(([name]) => name);
   const rank = (t: PageText): number => (order.includes(t.screen) ? order.indexOf(t.screen) : order.length);
-  const rows = [...seen.values()].sort((a, b) => rank(a) - rank(b));
-  fs.writeFileSync(path.join(DIR, `round${round}.json`), `${JSON.stringify({ round, texts: rows }, null, 1)}\n`);
-  console.log(
-    `${rows.length} texts to review (${rows.filter((t) => t.suggestion).length} with a suggestion), for ${rows.reduce((n, t) => n + 1 + t.also.length, 0)} places`,
-  );
+  return [...seen.values()].sort((a, b) => rank(a) - rank(b));
 }
 
-/** A decision on the page: approved as it was, or with new words; a comment alone leaves it open. */
-interface Decision {
-  s?: 'ok' | 'new';
-  n?: string;
-  c?: string;
-}
-
-function read(round: string, file: string): void {
-  const rows = (JSON.parse(fs.readFileSync(path.join(DIR, `round${round}.json`), 'utf8')) as { texts: PageText[] }).texts;
-  const decisions = Object.assign({}, ...(JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, Decision | null>[])) as Record<string, Decision | null>;
-  const now = new Map(allTexts().map((t) => [t.key, t.text]));
+/** Choices from the page, by key, each with the words it was made on. Returns the keys whose text reads differently by now. */
+function decide(choices: Record<string, { text: string; d: Decision | null }>): string[] {
+  const approved = readApproved();
+  const rows = new Map(pageTexts().map((t) => [t.key, t]));
+  const changes = readChanges();
   const ok: Record<string, string> = {};
-  const todo: string[] = [];
-  let open = 0;
-  for (const t of rows) {
-    const d = decisions[t.id];
-    if (!d?.s) open++;
-    else
-      for (const key of [t.key, ...t.also]) {
-        const text = d.s === 'new' ? d.n! : t.text;
-        if (d.s === 'new' && now.has(key) && sameText(now.get(key)!) !== sameText(text)) todo.push(`${key}\n  now: ${now.get(key)}\n  new: ${text}`);
-        else ok[key] = text;
-      }
-    if (d?.c) todo.push(`${t.key}\n  text: ${t.text}\n  comment: ${d.c}`);
+  const open: string[] = [];
+  const stale: string[] = [];
+  for (const [key, { text, d }] of Object.entries(choices)) {
+    const row = rows.get(key);
+    if (!row || row.text !== text) {
+      stale.push(key);
+      continue;
+    }
+    for (const k of [key, ...row.also]) {
+      if (d?.s === 'ok') ok[k] = text;
+      // (an older wording that was approved stays, to show beside the new one)
+      else if (approved[k] !== undefined && sameText(approved[k]) === sameText(text)) open.push(k);
+      if (d?.s === 'new' || d?.c) changes[k] = { text, ...(d.s === 'new' ? { new: d.n ?? '' } : {}), ...(d.c ? { comment: d.c } : {}) };
+      else delete changes[k];
+    }
   }
-  const { added, stale } = approve(ok);
-  console.log(`${added} approved, ${open} not decided yet${stale.length ? `, ${stale.length} changed since: ${stale.join(', ')}` : ''}`);
-  if (todo.length) console.log(`\nTo do:\n${todo.join('\n')}`);
+  writeChanges(changes);
+  unapprove(open);
+  return [...stale, ...approve(ok).stale];
 }
 
-const [what, round, file] = process.argv.slice(2);
-if (what === 'build' && round) build(round);
-else if (what === 'read' && round && file) read(round, file);
-else console.error('copyreview.ts build <round> | read <round> <docs.json>');
+/** After the changes are made in the code: what reads as asked is approved, and what was commented on and changed is dropped. */
+function done(): void {
+  const now = new Map(allTexts().map((t) => [t.key, t.text]));
+  const changes = readChanges();
+  const ok: Record<string, string> = {};
+  for (const [key, c] of Object.entries(changes)) {
+    const text = now.get(key);
+    const asked = text !== undefined && c.new !== undefined && sameText(text) === sameText(c.new);
+    if (asked) ok[key] = text;
+    if (asked ? !c.comment : text === undefined || sameText(text) !== sameText(c.text)) delete changes[key];
+    else if (asked) changes[key] = { text, comment: c.comment };
+  }
+  approve(ok);
+  writeChanges(changes);
+  console.log(`${Object.keys(ok).length} approved as asked, ${Object.keys(changes).length} still to do`);
+}
+
+function serve(port: number): void {
+  const server = http.createServer((req, res) => {
+    const send = (status: number, type: string, body: string): void => {
+      res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' }).end(body);
+    };
+    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    if (req.method === 'GET' && pathname === '/') return send(200, 'text/html', fs.readFileSync(path.join(DIR, 'index.html'), 'utf8'));
+    if (req.method === 'GET' && pathname === '/texts') return send(200, 'application/json', JSON.stringify(pageTexts()));
+    // (JSON only: another site's page can't send that here)
+    if (req.method !== 'POST' || pathname !== '/decide' || req.headers['content-type'] !== 'application/json') return send(404, 'text/plain', 'Not found');
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (part: string) => (body += part));
+    req.on('end', () => {
+      try {
+        send(200, 'application/json', JSON.stringify({ stale: decide(JSON.parse(body)) }));
+      } catch (e) {
+        console.error(e);
+        send(500, 'text/plain', 'Not saved');
+      }
+    });
+  });
+  server.listen(port, '0.0.0.0', () => console.log(`Copy review: http://localhost:${port}`));
+}
+
+const what = process.argv[2];
+if (what === 'todo')
+  for (const [key, c] of Object.entries(readChanges()))
+    console.log(`${key}\n  now: ${c.text}${c.new !== undefined ? `\n  new: ${c.new}` : ''}${c.comment ? `\n  comment: ${c.comment}` : ''}`);
+else if (what === 'done') done();
+else serve(Number(process.env.PORT) || 5250);

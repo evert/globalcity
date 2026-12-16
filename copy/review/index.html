@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>GlobalCity copy review</title>
-<meta name="claude:search" content="A review tool for the texts of the game GlobalCity. Each text is listed by screen, with a suggested rewrite beside it where there is one. A person approves it, takes the rewrite, writes their own or leaves a comment, and the choices are saved. A plain two-column page: screens on the left, texts on the right.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{color-scheme:light dark;
@@ -89,10 +88,9 @@ const h = (tag, props, ...kids) => {
   return e;
 };
 
-let texts = [], round = '1', screens = [], screen = '', show = 'todo', q = '', db = null, ready = false;
+let texts = [], screens = [], screen = '', show = 'todo', q = '';
 const made = {};            // id -> {s: 'ok' | 'new', n: new words, c: comment}
-const docOf = new Map();    // id -> the db document it is saved in
-const exists = new Set(), waiting = new Map(), busy = new Set();
+let waiting = {}, busy = false;
 
 // {name}: a value; {?when: this | that}: a choice, which may hold more of both
 function say(text) {
@@ -137,44 +135,38 @@ const hits = (t) => {
   return show === 'all' || (show === 'todo' && !done(t)) || (show === 'sugg' && !!t.suggestion && !done(t)) || (show === 'said' && !!d.c) || (show === 'done' && done(t));
 };
 
-// ---- saving: a document a screen, a field a text
+// ---- saving: into the repo, through the server this page came from
 const note = (s, bad) => { $('saved').textContent = s; $('saved').className = bad ? 'bad' : ''; };
-function put(ids) {
-  for (const id of ids) {
-    const doc = docOf.get(id);
-    if (!waiting.has(doc)) waiting.set(doc, {});
-    waiting.get(doc)[id] = made[id] ? { ...made[id] } : null;
-  }
-  for (const doc of waiting.keys()) send(doc);
-}
-async function send(doc) {
-  if (!db || busy.has(doc) || !waiting.has(doc)) return;
-  busy.add(doc);
-  const part = waiting.get(doc);
-  waiting.delete(doc);
+async function send() {
+  if (busy || !Object.keys(waiting).length) return;
+  busy = true;
+  const part = waiting;
+  waiting = {};
   note('Saving…');
-  let again = 0;
+  let again = false;
   try {
-    const ref = db.doc('round' + round + '/' + doc);
-    if (exists.has(doc)) await ref.update(part);
-    else { await ref.set(part); exists.add(doc); }
+    const r = await fetch('decide', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(part) });
+    if (!r.ok) throw new Error(r.status);
+    const { stale } = await r.json();
+    if (stale.length) { await load(); note(stale.length + (stale.length > 1 ? ' texts' : ' text') + ' changed in the code: look again', true); }
+    else note('Saved');
   } catch (e) {
-    waiting.set(doc, { ...part, ...(waiting.get(doc) || {}) });
-    again = 4000;
-    note('Not saved yet, trying again', true);
+    waiting = { ...part, ...waiting };
+    again = true;
+    note('Not saved: is the review server running?', true);
   }
-  busy.delete(doc);
-  if (again) setTimeout(() => send(doc), again);
-  else if (waiting.has(doc)) send(doc);
-  else if (!waiting.size && !busy.size) note('Saved');
+  busy = false;
+  if (again) setTimeout(send, 3000); else send();
 }
+addEventListener('beforeunload', (e) => { if (busy || Object.keys(waiting).length) e.preventDefault(); });
 function decide(list, f) {
   for (const t of list) {
     const d = { ...(made[t.id] || {}), ...f(t) };
     for (const k of Object.keys(d)) if (!d[k]) delete d[k];
     if (Object.keys(d).length) made[t.id] = d; else delete made[t.id];
   }
-  put(list.map((t) => t.id));
+  for (const t of list) waiting[t.key] = { text: t.text, d: made[t.id] || null };
+  send();
   counts();
 }
 
@@ -275,53 +267,23 @@ function draw(stay) {
 }
 function go(s) { screen = s; q = ''; $('q').value = ''; show = 'todo'; draw(); }
 
-async function start() {
-  try {
-    const r = await fetch('texts.json');
-    if (!r.ok) throw new Error(r.status);
-    ({ texts, round } = await r.json());
-  } catch (e) {
-    $('main').replaceChildren(h('p', { class: 'empty' }, 'The texts did not load. Reload the page.'));
-    $('count').textContent = '';
-    return;
-  }
+async function load() {
+  const r = await fetch('texts');
+  if (!r.ok) throw new Error(r.status);
+  texts = await r.json();
+  for (const id of Object.keys(made)) delete made[id];
+  texts.forEach((t) => { t.id = 't-' + t.key; if (t.d) made[t.id] = t.d; });
   screens = [...new Set(texts.map((t) => t.screen))];
-  for (const t of texts) docOf.set(t.id, 's' + screens.indexOf(t.screen));
-  screen = screens[0];
-  screens.forEach((s, i) => {
-    $('nav').append(h('button', { 'data-s': i, onclick: () => go(s) }, h('div', {}, s), h('span', {}, '')));
-    $('pick').append(h('option', { value: s }, s));
-  });
-  $('pick').addEventListener('change', () => go($('pick').value));
-  let timer = 0;
-  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { q = $('q').value.trim().toLowerCase(); draw(); }, 200); });
-
-  db = window.claude && window.claude.use ? await window.claude.use('db') : null;
-  if (!db) { note('Choices can’t be saved here', true); draw(); return; }
-  const slow = setTimeout(() => note('Your saved choices have not loaded yet', true), 10000);
-  db.collection('round' + round).onSnapshot((snap) => {
-    if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
-    clearTimeout(slow);
-    const changed = [];
-    for (const doc of snap.docs) {
-      exists.add(doc.id);
-      const data = doc.data();
-      for (const id of Object.keys(data)) {
-        if (!docOf.has(id) || (waiting.get(doc.id) && id in waiting.get(doc.id)) || busy.has(doc.id)) continue;
-        if (JSON.stringify(made[id] || null) === JSON.stringify(data[id])) continue;
-        if (data[id]) made[id] = { ...data[id] }; else delete made[id];
-        changed.push(id);
-      }
-    }
-    if (!ready) { ready = true; note(''); draw(); return; }
-    for (const id of changed) {
-      const box = $(id);
-      if (box && !box.contains(document.activeElement)) box.replaceWith(card(texts.find((t) => t.id === id)));
-    }
-    if (changed.length) counts();
-  }, () => { clearTimeout(slow); note('Your saved choices could not be loaded. Reload the page.', true); });
+  if (!screens.includes(screen)) screen = screens[0];
+  $('nav').querySelectorAll('button').forEach((b) => b.remove());
+  $('pick').replaceChildren(...screens.map((s) => h('option', { value: s }, s)));
+  screens.forEach((s, i) => $('nav').append(h('button', { 'data-s': i, onclick: () => go(s) }, h('div', {}, s), h('span', {}, ''))));
+  draw();
 }
-start();
+$('pick').addEventListener('change', () => go($('pick').value));
+let timer = 0;
+$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { q = $('q').value.trim().toLowerCase(); draw(); }, 200); });
+load().catch(() => { $('main').replaceChildren(h('p', { class: 'empty' }, 'The texts did not load. Is the review server running?')); $('count').textContent = ''; });
 }
 </script>
 </body>

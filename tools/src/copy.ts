@@ -2,9 +2,7 @@
 // approved, word for word, in copy/approved.json. A text that isn't there, or reads differently now, needs a pass.
 //   npm run copy                        what still needs a pass
 //   npm run copy -- --count             just how many (deploy/pi/push.sh prints it)
-//   npm run copy -- --json out.json     every text with its status (copy/review/build.ts makes the review page of it)
-//   npm run copy -- --approve file.json record a review's decisions: {key: text as it was approved}
-// Approvals come from a review only: never approve a text because it was just written.
+// Approving is done on the review page: npm run copy:review (tools/src/copyreview.ts). Approvals come from there only: never approve a text because it was just written.
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -207,6 +205,14 @@ export function approve(decisions: Record<string, string>): { added: number; sta
   return { added, stale };
 }
 
+/** Take approvals back. */
+export function unapprove(keys: string[]): void {
+  const was = readApproved();
+  if (!keys.some((k) => was[k] !== undefined)) return;
+  for (const k of keys) delete was[k];
+  fs.writeFileSync(APPROVED, `${JSON.stringify(was, null, 2)}\n`);
+}
+
 // ---- texts written outside the copy folder
 
 const SRC = ['client/src', 'server/src', 'shared/src'];
@@ -285,20 +291,12 @@ function shown(n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.Templ
 // ---- the command
 
 function main(args: string[]): void {
-  const at = (flag: string): string | undefined => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-  const decisions = at('--approve');
-  if (decisions) {
-    const { added, stale } = approve(JSON.parse(fs.readFileSync(decisions, 'utf8')));
-    console.log(`${added} approved${stale.length ? `; ${stale.length} changed since the review, so still waiting:\n  ${stale.join('\n  ')}` : ''}`);
-  }
   const approved = readApproved();
   const words = new Set(Object.values(approved).map(sameText));
   const texts = allTexts().map((t) => Object.assign(t, { status: statusOf(t, approved, words), was: approved[t.key] ?? '' }));
-  const out = at('--json');
-  if (out) fs.writeFileSync(out, JSON.stringify(texts));
   const waiting = texts.filter((t) => t.status !== 'approved');
   const total = `${waiting.length} of ${texts.length} texts need a pass${waiting.length ? ' (npm run copy)' : ''}`;
-  if (args.includes('--count') || out || decisions) {
+  if (args.includes('--count')) {
     console.log(total);
     return;
   }
