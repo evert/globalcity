@@ -25,6 +25,8 @@ import sys, json
 from PIL import Image
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from common import *
+sys.path.insert(0, f'{ROOT}/art/prototype/venus/firestation')
+import truck as station_truck
 
 LIT = 0.7
 BLACK, DGREY, GREY, LGREY, WHITE_, BLUE, LBLUE, RED = 0x000000, 0x3f3f3f, 0x7f7f7f, 0xbfbfbf, 0xffffff, 0x0000e6, 0x6666e6, 0xff0000
@@ -42,12 +44,35 @@ def runway_edges():
     for y in list(range(4, 11, 3)) + list(range(28, 91, 4)): out += [(70, y), (82, y)]  # the north-south one
     return out
 
-# Approved in review: round 1 (as detected), rounds 2 to 6: all 70
+# ---- fire stations ----
+LAMP, PAD, COOL = (255, 244, 214), (170, 215, 255), (226, 232, 226)
+def rooms(bright, warm, dim):
+    """Windows in the red side wall (one wide, two tall, by their top pixel): some bright, some warmer, some with only a
+    lamp on at the back (no halo)."""
+    tall = lambda at: [(x, y + k) for (x, y) in at for k in (0, 1)]
+    return [('add', tall(bright)), ('colour', (255, 196, 108)), ('add', tall(warm))] + [('wash', x, y, x, y + 1, 120) for (x, y) in dim] + [('colour', SOFT)]
+def panes(bright, warm, dim):
+    """The same in the front: two wide."""
+    wide = lambda at: [(x + k, y) for (x, y) in at for k in (0, 1)]
+    return [('add', wide(bright)), ('colour', (255, 196, 108)), ('add', wide(warm))] + [('wash', x, y, x + 1, y, 120) for (x, y) in dim] + [('colour', SOFT)]
+def truck_door(x0, x1, h, share=1.0):
+    """A truck door with the light on inside (the door's pixels from x0 to x1 where it meets the ground, y 42, h rows up,
+    each a pixel further right), spilling onto the drive in front of it."""
+    a = lambda v: round(v * share)
+    return [('colour', (255, 206, 120))] + [('wash', x0 + k, 42 - k, x1 + k, 42 - k, a(185 - 12 * k)) for k in range(h)] + [
+        ('wash', x0, 43 + k, x1, 43 + k, a(v)) for k, v in enumerate((120, 90, 62, 38, 20))] + [('colour', SOFT)]
+def truck(big):
+    """The fire truck in that door (art/prototype/venus/firestation/truck.py): the hall's light on its roof, its headlights."""
+    return [e for (x, y, _, c, a) in station_truck.truck(big) for e in (('colour', c), ('wash', x, y, x, y, a))] + [('colour', SOFT)]
+def sign_lit(x0, y0, x1, y1): return [('colour', (255, 236, 120)), ('pixwash', x0, y0, x1, y1, {YELLOW}, 80), ('colour', SOFT)]
+
+# Approved in review: round 1 (as detected), rounds 2 to 6: all 70 (FIRE done again and FIRE1 to FIRE4: Dec 16)
 APPROVED = {'H01', 'H02', 'H03', 'H04', 'H06', 'R14', 'I01', 'I05',
-            'C01', 'C02', 'C03', 'C11', 'C17', 'FIRE', 'GC', 'H05', 'H07', 'H08', 'H09', 'H10', 'H11', 'H12', 'HOS', 'I03', 'I04',
+            'C01', 'C02', 'C03', 'C11', 'C17', 'GC', 'H05', 'H07', 'H08', 'H09', 'H10', 'H11', 'H12', 'HOS', 'I03', 'I04',
             'I06', 'NUC', 'PORT', 'R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R08', 'R12', 'R13', 'R16', 'SCH', 'STAD', 'STAD2', 'UNI',
             'C06', 'C07', 'C08', 'C09', 'C10', 'C12', 'C19', 'C20', 'CHU', 'COAL', 'I02', 'I07', 'R07', 'R10', 'R11', 'R15',
-            'AIR', 'C04', 'C05', 'C13', 'C16', 'HALL', 'R09', 'C15', 'C18', 'POL', 'C14', 'I08'}
+            'AIR', 'C04', 'C05', 'C13', 'C16', 'HALL', 'R09', 'C15', 'C18', 'POL', 'C14', 'I08',
+            'FIRE', 'FIRE1', 'FIRE2', 'FIRE3', 'FIRE4'}
 
 EDITS = {
     # park lamps: just the lamp head
@@ -117,10 +142,22 @@ EDITS = {
     'PORT': [('none',), ('row', 17, 45, 38, 3)],
     'COAL': [('clear', 7, 0, 40, 43), ('clear', 7, 44, 40, 54)],
     'NUC': [('clear', 16, 0, 63, 46)],
-    # fire station: even windows on the red side wall (two columns), the annex's blue window and small windows on the
-    # lower front; the truck bays and the wall above them stay dark (the old scatter lit the doors' hatching)
-    'FIRE': [('none',), ('add', [(6, 11)]), ('add', [(x, y) for y in (16, 20, 24, 28, 32) for x in (5, 10)]),
-             ('pix', 40, 6, 42, 7, {BLUE}, 1), ('dots', 30, 40, 43, 41, {DGREY})],
+    # fire stations (the first as everyone starts, the others after each Venus lander): a few windows on, no two
+    # alike and none in step, a truck door open with its light on the drive, a lamp over the doors, the sign lit a little
+    'FIRE': [('none',), *rooms([(7, 14), (11, 17), (9, 24)], [(5, 29), (6, 10)], [(8, 18), (7, 35)]),
+             *truck_door(20, 24, 3), *truck(False), *sign_lit(16, 19, 31, 30), ('colour', LAMP), ('add', [(26, 36)]), ('colour', HALL_GLOW), ('wash', 31, 40, 31, 40, 190)],
+    'FIRE1': [('none',), *rooms([(6, 8), (7, 14), (11, 17), (9, 24)], [(5, 29), (5, 20)], [(8, 18), (7, 35), (6, 13)]),
+              *truck_door(20, 24, 3), *truck(False), *sign_lit(16, 19, 31, 30), ('colour', LAMP), ('add', [(26, 36)]), ('colour', HALL_GLOW), ('wash', 31, 40, 31, 40, 190)],
+    'FIRE2': [('none',), *rooms([(6, 14), (10, 10), (14, 18), (6, 34)], [(10, 22), (6, 30)], [(10, 26), (14, 30)]),
+              *panes([(17, 31), (21, 31), (29, 35)], [(39, 40)], [(33, 31), (13, 35)]),
+              *truck_door(20, 24, 3), *truck(False), *sign_lit(21, 14, 38, 26), ('colour', LAMP), ('add', [(26, 36)])],
+    'FIRE3': [('none',), *rooms([(6, 22), (10, 6), (10, 18), (14, 26)], [(6, 38), (14, 22)], [(6, 26), (10, 34)]),
+              *panes([(20, 32), (36, 32)], [(16, 32)], [(28, 32)]),
+              *truck_door(20, 25, 5), *truck_door(31, 36, 5, 0.45), *truck(True), *sign_lit(21, 14, 38, 26), ('colour', LAMP), ('add', [(32, 35)])],
+    'FIRE4': [('none',), *rooms([(6, 10), (10, 14), (14, 18), (6, 30)], [(10, 30), (14, 22)], [(6, 34), (10, 18)]),
+              *panes([(16, 32), (32, 32)], [(36, 32)], [(24, 32)]),
+              *truck_door(20, 25, 5), *truck_door(31, 36, 5, 0.45), *truck(True), *sign_lit(20, 10, 38, 28), ('colour', LAMP), ('add', [(32, 35)]),
+              ('colour', PAD), ('add', [(19, 11), (39, 11), (19, 27), (39, 27)])],
     'POL': [('none',), ('pix', 2, 10, 7, 10, {BLUE}, 1), ('pix', 2, 14, 7, 14, {BLUE}, 1), ('pix', 2, 18, 7, 18, {BLUE}, 1), ('pix', 2, 22, 7, 22, {BLUE}, 1),
             ('vwin', 11, 10, 13, 20, {BLACK}, 1), ('pix', 15, 12, 18, 12, {BLUE}, 1), ('pix', 15, 17, 18, 17, {BLUE}, 1), ('pix', 15, 22, 18, 22, {BLUE}, 1),
             ('row', 19, 37, 24, 3), ('row', 20, 35, 26, 3), ('row', 21, 39, 28, 3), ('dots', 17, 27, 40, 30, {BLACK}), ('dots', 6, 26, 16, 30, {BLACK})],

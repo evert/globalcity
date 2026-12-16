@@ -38,7 +38,9 @@ GlobalCity is licensed under the GNU General Public License, version 3 or (at yo
   960-tile Micropolis sheet (kept unmodified in `art/sheet/micropolis-tiles-original.png`) followed by
   GlobalCity's own tiles. Tiles 960-975 are the city hall, original pixel art drawn for GlobalCity in the
   Micropolis palette and style (`art/prototype/civic/city_hall.py`), released under the same GPL-3.0-or-later
-  licence as the rest of GlobalCity.
+  licence as the rest of GlobalCity. One Micropolis tile is changed: the fire station's (761-769) has a fire truck in
+  one of its doors. Tiles 1552-1587 are that station built up further, after the original
+  (`art/prototype/venus/firestation`), under the same licence.
 - `client/public/assets/ui/moon-tools.png`, the Moon toolbar's icons (`art/prototype/moon/toolicons.py`): its
   bulldozer is the Micropolis rubble tile in the Moon's greys; the rest is GlobalCity's own art.
 
@@ -77,6 +79,14 @@ The Mars world (`tools/src/gen-mars.ts`, data/world-mars) is made from public-do
 - Colour: Mars Viking Global Color Mosaic 925m, USGS Astrogeology Science Center / NASA / JPL, from about 1000 Viking Orbiter red- and violet-filter images tied to the Mars Digital Image Model (Eliason, E., Batson, R., Manley, A., MDIM and DTM, "Mission to Mars", VO1/VO2-M-VIS-5-DIM-V1.0, NASA PDS, 2001). https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m. The dark basalt, the bright dust and the polar caps.
 - Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. Places on Mars are named after craters, montes, valles, plana, terrae and other features; the landing sites (Viking, Pathfinder, the rovers, Phoenix, InSight, Zhurong, Mars 3) are added by the generator.
 - The sun: the Mars24 algorithm, NASA Goddard Institute for Space Studies (https://www.giss.nasa.gov/tools/mars24/help/algorithm.html), after Allison, M., McEwen, M. (2000), A post-Pathfinder evaluation of areocentric solar coordinates with improved timing recipes for Mars seasonal/diurnal climate studies, Planetary and Space Science 48, 215-235. Mars' axes among the stars: the IAU Working Group on Cartographic Coordinates and Rotational Elements.
+
+## Venus
+
+The Venus world (`tools/src/gen-venus.ts`, data/world-venus) is made from public-domain NASA and USGS data:
+
+- Ground: Venus Magellan C3-MDIR Global Mosaic 2025m, USGS Astrogeology Science Center / NASA / JPL, from the radar images of the Magellan orbiter (1990-1992). https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_C3-MDIR_Global_Mosaic_2025m.tif. How bright the radar's echo is (smooth lava dark, rough ground bright) picks the shade of basalt; the colours are the game's, after the orange light in the pictures of the Venera landers.
+- Elevation: Venus Magellan Global Topography 4641m v2, USGS Astrogeology Science Center / NASA / JPL. https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_Topography_Global_4641m_v02.tif. Used for the hillshade, and stored per tile in elevation.bin.
+- Names: Gazetteer of Planetary Nomenclature, International Astronomical Union (IAU) Working Group for Planetary System Nomenclature, USGS Astrogeology Science Center. https://planetarynames.wr.usgs.gov. The landing sites (Venera 7 to 14, Vega 2) are added by the generator.
 
 ## Stars
 
