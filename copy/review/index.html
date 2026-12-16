@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GlobalCity copy review</title>
+<meta name="claude:search" content="A review tool for the texts of the game GlobalCity. Each text is listed by screen, with a suggested rewrite beside it where there is one. A person approves it, takes the rewrite, writes their own or leaves a comment, and the choices are saved. A plain two-column page: screens on the left, texts on the right.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f4f1,#17181a);--panel:light-dark(#fff,#212326);--ink:light-dark(#17191c,#eceae4);--soft:light-dark(#5c6066,#a3a6a9);
+  --line:light-dark(#d9d9d3,#3a3d41);--road:light-dark(#2b2e33,#0e0f10);--yellow:#ffd23e;--yes:light-dark(#1d6b35,#7fd495);--yesbg:light-dark(#e3f1e5,#1f3426);
+  --new:light-dark(#8a4b00,#ffc766);--newbg:light-dark(#fff3cf,#3a3018);--val:light-dark(#e7e9ee,#34383f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-weight:600;font-size:15px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid #3b82f6;outline-offset:1px}
+button:disabled{opacity:.45;cursor:default}
+header{position:sticky;top:0;z-index:3;background:var(--road);color:#f5f3ec;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+h1{font-size:19px;line-height:1.2;margin:0}
+#count{font-variant-numeric:tabular-nums;font-size:15px}
+#saved{font-size:14px;color:#c9c7bf}
+#saved.bad{color:#ffb3a3;font-weight:700}
+.meter{flex:1 1 120px;height:8px;background:#55585d;border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--yellow)}
+#q{flex:1 1 200px;max-width:340px;min-height:44px;border:1px solid #64676c;border-radius:6px;background:#1d1f22;color:#f5f3ec;padding:8px 12px;font-size:16px}
+.page{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1240px;margin:0 auto}
+nav{position:sticky;top:66px;align-self:start;max-height:calc(100dvh - 66px);overflow-y:auto;padding:16px 8px 24px 16px}
+nav button{display:flex;width:100%;justify-content:space-between;gap:8px;text-align:start;border-color:transparent;background:none;font-weight:500;min-height:40px;padding:6px 10px}
+nav button[aria-current=true]{background:var(--ink);color:var(--bg);font-weight:700}
+nav button span{font-variant-numeric:tabular-nums;color:var(--soft)}
+nav button[aria-current=true] span{color:inherit}
+nav button.done span{color:var(--yes)}
+#pick{display:none;width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px}
+main{padding:18px 16px 60px}
+.top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+h2{font-size:30px;line-height:1.1;margin:0;flex:1 1 240px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.tabs button{border-radius:22px;font-weight:500}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+h3{font-size:17px;margin:28px 0 8px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+h3 button{font-size:14px;min-height:40px}
+.t{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:8px;display:grid;gap:8px}
+.t.ok{background:var(--yesbg)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px 20px}
+.lab{font-size:13px;color:var(--soft);margin:0}
+.say{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.new .say{background:var(--newbg);margin:-2px -6px;padding:2px 6px;border-radius:4px}
+.gone .say{text-decoration:line-through;color:var(--soft)}
+.say b{background:var(--val);border-radius:4px;padding:0 5px;font-weight:500;font-size:.93em}
+.say i{font-style:normal;border-bottom:2px dotted var(--soft)}
+.say small{color:var(--soft);font-size:13px}
+ul{margin:0;padding-left:18px;color:var(--soft);font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.acts .go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.state{font-weight:700;color:var(--yes);margin-right:4px}
+.where{margin-left:auto;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:9px 11px;font-size:16px;resize:vertical}
+.empty{padding:40px 0;color:var(--soft);font-size:18px}
+@media(max-width:760px){.page{display:block}nav{position:static;max-height:none;padding:14px 16px 0}nav button{display:none}#pick{display:block}header{position:static}h2{font-size:25px}.where{margin-left:0;flex-basis:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>GlobalCity copy</h1>
+  <span id="count">Loading…</span>
+  <div class="meter"><i id="bar"></i></div>
+  <span id="saved" role="status"></span>
+  <input id="q" type="search" placeholder="Search all texts" aria-label="Search all texts">
+</header>
+<div class="page">
+  <nav id="nav" aria-label="Screens"><select id="pick" aria-label="Screen"></select></nav>
+  <main id="main"><p class="empty">Loading the texts…</p></main>
+</div>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const h = (tag, props, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (v !== null && v !== false && v !== undefined) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
+  return e;
+};
+
+let texts = [], round = '1', screens = [], screen = '', show = 'todo', q = '', db = null, ready = false;
+const made = {};            // id -> {s: 'ok' | 'new', n: new words, c: comment}
+const docOf = new Map();    // id -> the db document it is saved in
+const exists = new Set(), waiting = new Map(), busy = new Set();
+
+// {name}: a value; {?when: this | that}: a choice, which may hold more of both
+function say(text) {
+  const p = h('p', { class: 'say' });
+  let i = 0;
+  const walk = (to, inside) => {
+    let plain = '';
+    const flush = () => { if (plain) to.append(plain); plain = ''; };
+    while (i < text.length) {
+      if (inside && (text[i] === '}' || text.startsWith(' | ', i))) break;
+      if (text[i] !== '{') { plain += text[i++]; continue; }
+      flush();
+      if (text[i + 1] === '?') {
+        const at = text.indexOf(': ', i);
+        if (at < 0) { plain += text[i++]; continue; }
+        const when = text.slice(i + 2, at);
+        i = at + 2;
+        const c = h('i', { title: 'If ' + when });
+        c.append(h('small', {}, '[if ' + when + '] '));
+        walk(c, true);
+        if (text.startsWith(' | ', i)) { i += 3; c.append(h('small', {}, ' [else] ')); walk(c, true); }
+        i++;
+        to.append(c);
+      } else {
+        const end = text.indexOf('}', i);
+        if (end < 0) { plain += text[i++]; continue; }
+        to.append(h('b', {}, text.slice(i + 1, end)));
+        i = end + 1;
+      }
+    }
+    flush();
+  };
+  walk(p, false);
+  return p;
+}
+
+const done = (t) => !!(made[t.id] && made[t.id].s);
+const hits = (t) => {
+  const d = made[t.id] || {};
+  if (q) return [t.text, t.suggestion, t.key, d.n, d.c].some((s) => s && s.toLowerCase().includes(q));
+  if (t.screen !== screen) return false;
+  return show === 'all' || (show === 'todo' && !done(t)) || (show === 'sugg' && !!t.suggestion && !done(t)) || (show === 'said' && !!d.c) || (show === 'done' && done(t));
+};
+
+// ---- saving: a document a screen, a field a text
+const note = (s, bad) => { $('saved').textContent = s; $('saved').className = bad ? 'bad' : ''; };
+function put(ids) {
+  for (const id of ids) {
+    const doc = docOf.get(id);
+    if (!waiting.has(doc)) waiting.set(doc, {});
+    waiting.get(doc)[id] = made[id] ? { ...made[id] } : null;
+  }
+  for (const doc of waiting.keys()) send(doc);
+}
+async function send(doc) {
+  if (!db || busy.has(doc) || !waiting.has(doc)) return;
+  busy.add(doc);
+  const part = waiting.get(doc);
+  waiting.delete(doc);
+  note('Saving…');
+  let again = 0;
+  try {
+    const ref = db.doc('round' + round + '/' + doc);
+    if (exists.has(doc)) await ref.update(part);
+    else { await ref.set(part); exists.add(doc); }
+  } catch (e) {
+    waiting.set(doc, { ...part, ...(waiting.get(doc) || {}) });
+    again = 4000;
+    note('Not saved yet, trying again', true);
+  }
+  busy.delete(doc);
+  if (again) setTimeout(() => send(doc), again);
+  else if (waiting.has(doc)) send(doc);
+  else if (!waiting.size && !busy.size) note('Saved');
+}
+function decide(list, f) {
+  for (const t of list) {
+    const d = { ...(made[t.id] || {}), ...f(t) };
+    for (const k of Object.keys(d)) if (!d[k]) delete d[k];
+    if (Object.keys(d).length) made[t.id] = d; else delete made[t.id];
+  }
+  put(list.map((t) => t.id));
+  counts();
+}
+
+// ---- drawing
+function counts() {
+  const n = texts.filter(done).length;
+  $('count').textContent = n.toLocaleString() + ' of ' + texts.length.toLocaleString() + ' done';
+  $('bar').style.width = (texts.length ? (n / texts.length) * 100 : 0) + '%';
+  for (const s of screens) {
+    const left = texts.filter((t) => t.screen === s && !done(t)).length;
+    const b = $('nav').querySelector('[data-s="' + screens.indexOf(s) + '"]');
+    b.lastChild.textContent = left || 'Done';
+    b.classList.toggle('done', !left);
+    b.setAttribute('aria-current', String(!q && s === screen));
+    $('pick').options[screens.indexOf(s)].textContent = s + ' (' + (left || 'done') + ')';
+  }
+  $('pick').value = screen;
+}
+
+function card(t) {
+  const d = made[t.id] || {};
+  const box = h('div', { class: 't' + (d.s ? ' ok' : ''), id: t.id });
+  const redraw = (focus) => { const c = card(t); box.replaceWith(c); if (focus) c.querySelector(focus)?.focus(); };
+  const set = (f) => { decide([t], () => f); redraw('button'); };
+  const now = h('div', { class: d.s === 'new' ? 'gone' : '' }, t.suggestion || d.s === 'new' || t.was ? h('p', { class: 'lab' }, 'Now') : null, say(t.text));
+  const two = h('div', { class: 'two' });
+  if (t.was) two.append(h('div', { class: 'gone' }, h('p', { class: 'lab' }, 'Approved before'), say(t.was)));
+  two.append(now);
+  if (d.s === 'new') two.append(h('div', { class: 'new' }, h('p', { class: 'lab' }, 'New'), say(d.n)));
+  else if (t.suggestion) two.append(h('div', { class: d.s ? 'gone' : 'new' }, h('p', { class: 'lab' }, 'Suggestion'), say(t.suggestion)));
+  box.append(two);
+  if (t.note) box.append(h('p', { class: 'lab' }, 'Shown as: ' + t.note));
+  if (t.examples) box.append(h('ul', {}, ...t.examples.map((e) => h('li', {}, e))));
+  const acts = h('div', { class: 'acts' });
+  if (d.s) acts.append(h('span', { class: 'state' }, d.s === 'ok' ? 'Approved' : 'New text'), h('button', { onclick: () => set({ s: '', n: '' }) }, 'Undo'));
+  else {
+    if (t.suggestion) acts.append(h('button', { class: 'go', onclick: () => set({ s: 'new', n: t.suggestion }) }, 'Use suggestion'));
+    acts.append(h('button', { class: t.suggestion ? '' : 'go', onclick: () => set({ s: 'ok', n: '' }) }, t.suggestion ? 'Keep as it is' : 'Approve'));
+  }
+  const open = (kind) => {
+    box.querySelector('.form')?.remove();
+    const edit = kind === 'edit';
+    const area = h('textarea', { id: kind + t.id });
+    area.value = edit ? d.n || t.suggestion || t.text : d.c || '';
+    const save = () => {
+      const v = edit ? area.value : area.value.trim();
+      if (edit && !v.trim()) return;
+      set(edit ? (v === t.text ? { s: 'ok', n: '' } : { s: 'new', n: v }) : { c: v });
+    };
+    area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); if (e.key === 'Escape') redraw(); });
+    box.append(h('div', { class: 'form' }, h('label', { for: kind + t.id }, edit ? 'New text (keep the {values})' : 'Comment'), area,
+      h('div', { class: 'acts' }, h('button', { class: 'go', onclick: save }, 'Save'), h('button', { onclick: () => redraw() }, 'Cancel'))));
+    area.focus();
+  };
+  acts.append(h('button', { onclick: () => open('edit') }, 'Edit'), h('button', { onclick: () => open('comment') }, d.c ? 'Edit comment' : 'Comment'));
+  acts.append(h('span', { class: 'where' }, t.key + (t.also.length ? ' and ' + t.also.length + ' more' : '')));
+  if (d.c) box.append(h('p', { class: 'say' }, '💬 ' + d.c));
+  box.append(acts);
+  return box;
+}
+
+function groupButtons(list) {
+  const left = list.filter((t) => !done(t) && !(made[t.id] && made[t.id].c)), plain = left.filter((t) => !t.suggestion), sugg = left.filter((t) => t.suggestion);
+  const out = h('span', { class: 'acts' });
+  if (sugg.length) out.append(h('button', { onclick: () => { decide(sugg, (t) => ({ s: 'new', n: t.suggestion })); draw(true); } }, 'Use ' + sugg.length + (sugg.length > 1 ? ' suggestions' : ' suggestion')));
+  if (plain.length) out.append(h('button', { onclick: () => { decide(plain, () => ({ s: 'ok', n: '' })); draw(true); } }, 'Approve ' + plain.length + (sugg.length ? ' others' : '')));
+  return out;
+}
+
+function draw(stay) {
+  const main = $('main');
+  const list = texts.filter(hits);
+  const kids = [];
+  const top = h('div', { class: 'top' }, h('h2', {}, q ? 'Found ' + list.length : screen));
+  if (!q) top.append(groupButtons(texts.filter((t) => t.screen === screen)));
+  kids.push(top);
+  if (!q) {
+    const tab = (k, name) => h('button', { 'aria-pressed': String(show === k), onclick: () => { show = k; draw(); } }, name);
+    kids.push(h('div', { class: 'tabs' }, tab('todo', 'To do'), tab('sugg', 'Suggestions'), tab('said', 'Comments'), tab('done', 'Done'), tab('all', 'All')));
+  }
+  let at = '';
+  const most = 250;
+  for (const t of list.slice(0, most)) {
+    const g = (q ? t.screen + ' · ' : '') + t.section;
+    if (g !== at) {
+      at = g;
+      kids.push(h('h3', {}, g, q ? null : groupButtons(list.filter((o) => o.section === t.section))));
+    }
+    kids.push(card(t));
+  }
+  if (list.length > most) kids.push(h('p', { class: 'empty' }, 'Showing the first ' + most + '. Search for more words.'));
+  if (!list.length) kids.push(h('p', { class: 'empty' }, q ? 'No text has that.' : show === 'todo' ? 'All done here.' : 'Nothing here.'));
+  const next = screens.find((s, i) => i > screens.indexOf(screen) && texts.some((t) => t.screen === s && !done(t))) || screens.find((s) => s !== screen && texts.some((t) => t.screen === s && !done(t)));
+  if (!q && next) kids.push(h('p', {}, h('button', { onclick: () => go(next) }, 'Next: ' + next)));
+  main.replaceChildren(...kids);
+  counts();
+  if (!stay) scrollTo(0, 0);
+}
+function go(s) { screen = s; q = ''; $('q').value = ''; show = 'todo'; draw(); }
+
+async function start() {
+  try {
+    const r = await fetch('texts.json');
+    if (!r.ok) throw new Error(r.status);
+    ({ texts, round } = await r.json());
+  } catch (e) {
+    $('main').replaceChildren(h('p', { class: 'empty' }, 'The texts did not load. Reload the page.'));
+    $('count').textContent = '';
+    return;
+  }
+  screens = [...new Set(texts.map((t) => t.screen))];
+  for (const t of texts) docOf.set(t.id, 's' + screens.indexOf(t.screen));
+  screen = screens[0];
+  screens.forEach((s, i) => {
+    $('nav').append(h('button', { 'data-s': i, onclick: () => go(s) }, h('div', {}, s), h('span', {}, '')));
+    $('pick').append(h('option', { value: s }, s));
+  });
+  $('pick').addEventListener('change', () => go($('pick').value));
+  let timer = 0;
+  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { q = $('q').value.trim().toLowerCase(); draw(); }, 200); });
+
+  db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+  if (!db) { note('Choices can’t be saved here', true); draw(); return; }
+  const slow = setTimeout(() => note('Your saved choices have not loaded yet', true), 10000);
+  db.collection('round' + round).onSnapshot((snap) => {
+    if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+    clearTimeout(slow);
+    const changed = [];
+    for (const doc of snap.docs) {
+      exists.add(doc.id);
+      const data = doc.data();
+      for (const id of Object.keys(data)) {
+        if (!docOf.has(id) || (waiting.get(doc.id) && id in waiting.get(doc.id)) || busy.has(doc.id)) continue;
+        if (JSON.stringify(made[id] || null) === JSON.stringify(data[id])) continue;
+        if (data[id]) made[id] = { ...data[id] }; else delete made[id];
+        changed.push(id);
+      }
+    }
+    if (!ready) { ready = true; note(''); draw(); return; }
+    for (const id of changed) {
+      const box = $(id);
+      if (box && !box.contains(document.activeElement)) box.replaceWith(card(texts.find((t) => t.id === id)));
+    }
+    if (changed.length) counts();
+  }, () => { clearTimeout(slow); note('Your saved choices could not be loaded. Reload the page.', true); });
+}
+start();
+}
+</script>
+</body>
+</html>

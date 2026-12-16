@@ -80,30 +80,34 @@ function noteOf(n: ts.Node, src: string): string {
 }
 
 /** Values to try a parameter with: the first one reads as {name}. */
-function samples(p: ts.ParameterDeclaration): unknown[] {
+function samples(p: ts.ParameterDeclaration, text: string): unknown[] {
   const name = p.name.getText();
   const type = p.type?.getText() ?? 'string';
   const none = /undefined/.test(type) ? [undefined] : /null/.test(type) ? [null] : [];
   if (type.endsWith('[]')) return [[`{${name}}`, `{${name}}`], [`{${name}}`], ...none];
   if (type.includes('{')) return [new Proxy({}, { get: (_, k) => `{${String(k)}}` }), ...none];
-  if (/number/.test(type)) return [12, 1, 0, -12, ...none];
+  if (/number/.test(type)) {
+    // (only the figures its choices turn on)
+    const asks = (how: string): boolean => new RegExp(`\\b${name}${how}`).test(text);
+    return [12, ...(asks(' (=|>) 1\\b') ? [1] : []), ...(asks('( (=|>) 0\\b|:| and )') ? [0] : []), ...(asks(' (<|>=) 0\\b') ? [-12] : []), ...none];
+  }
   if (/boolean/.test(type)) return [true, false];
   return [`{${name}}`, '', ...none];
 }
 
-/** How a text with choices reads: each value changed in turn, then every on/off pair, at most 8 different ones. */
-function examplesOf(fn: ts.ArrowFunction, run: (...a: unknown[]) => string): string[] {
-  const all = fn.parameters.map(samples);
+/** How a text with choices reads: each value changed in turn, then every on/off pair, at most 5 different ones. */
+function examplesOf(fn: ts.ArrowFunction, text: string, run: (...a: unknown[]) => string): string[] {
+  const all = fn.parameters.map((p) => samples(p, text));
   const base = all.map((s) => s[0]);
   const tries = [base];
   all.forEach((s, i) => s.slice(1).forEach((v) => tries.push(base.map((b, j) => (i === j ? v : b)))));
   tries.push(all.map((s) => s[s.length - 1]));
   const seen = new Set<string>();
   for (const t of tries) {
-    const text = run(...t);
-    if (text.trim() && !/undefined|NaN/.test(text)) seen.add(text);
+    const read = run(...t);
+    if (read.trim() && !/undefined|NaN/.test(read)) seen.add(read);
   }
-  return [...seen].slice(0, 8);
+  return [...seen].slice(0, 5);
 }
 
 function copyTexts(): CopyText[] {
@@ -123,7 +127,7 @@ function copyTexts(): CopyText[] {
       }
       const fn = ts.isArrowFunction(n) ? n : null;
       const text = show(fn ? (fn.body as ts.Expression) : n);
-      const examples = fn && text.includes('{?') ? examplesOf(fn, live as (...a: unknown[]) => string) : [];
+      const examples = fn && text.includes('{?') ? examplesOf(fn, text, live as (...a: unknown[]) => string) : [];
       out.push({ key: keys.join('.'), text, examples, note });
     };
     for (const s of sf.statements) {
@@ -163,7 +167,7 @@ export const allTexts = (): CopyText[] => [...copyTexts(), ...staticTexts()];
 
 // ---- what's approved
 
-/** A text with its values numbered, so renaming one in the code changes nothing. */
+/** A text with its values numbered, so renaming one in the code changes nothing, and ’ as '. */
 export function sameText(text: string): string {
   const names = new Map<string, number>();
   const num = (w: string): string => {
@@ -171,7 +175,7 @@ export function sameText(text: string): string {
     if (!names.has(w)) names.set(w, names.size + 1);
     return `#${names.get(w)}`;
   };
-  return text.replace(/\{(\??)([^{}:|]*)/g, (_, q: string, inside: string) => `{${q}${inside.replace(/[A-Za-z_$][\w$.]*|\d+/g, num)}`);
+  return text.replace(/’/g, "'").replace(/\{(\??)([^{}:|]*)/g, (_, q: string, inside: string) => `{${q}${inside.replace(/[A-Za-z_$][\w$.]*|\d+/g, num)}`);
 }
 
 export const readApproved = (): Record<string, string> => (fs.existsSync(APPROVED) ? JSON.parse(fs.readFileSync(APPROVED, 'utf8')) : {});
