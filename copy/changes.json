@@ -3,6 +3,10 @@
     "text": "🔭 Build an observatory to see beyond the Earth",
     "new": "🔭 Space view needs an observatory"
   },
+  "app.boot.moonSurfaceNeedsLander": {
+    "text": "🌙 You can see the Moon’s surface once your city’s lander arrives. Launch one from a spaceport on Earth.",
+    "new": "🌙 Moon view needs a lander on the Moon. Launch one from a spaceport"
+  },
   "app.boot.moonSurfaceWhenLanderArrives": {
     "text": "🚀 You can see the Moon’s surface once your lander arrives, in {m}",
     "new": "🚀 Moon view opens when your lander arrives, in {m}"
@@ -10,5 +14,25 @@
   "app.bootNotice.disconnected": {
     "text": "Disconnected — retrying in {seconds}s",
     "new": "Disconnected. Retrying in {seconds}s"
+  },
+  "static.app.description": {
+    "text": "A massively multiplayer SimCity-classic style game on a tile map of the whole Earth.",
+    "new": "A massively multiplayer game in the style of SimCity Classic, on a map of the whole Earth."
+  },
+  "welcome.about.massivelyMultiplayerSimcityClassicStyle": {
+    "text": "A massively multiplayer SimCity-classic style game on a tile map of the whole Earth.",
+    "new": "A massively multiplayer game in the style of SimCity Classic, on a map of the whole Earth."
+  },
+  "welcome.welcome.meetYourNeighbours": {
+    "text": "Meet your neighbours, find trading partners and suggest features on ",
+    "new": "Meet your neighbours and suggest features"
+  },
+  "welcome.welcome.plotClaimedHappyBuilding": {
+    "text": "Plot claimed — happy building!",
+    "new": "Plot claimed"
+  },
+  "welcome.welcome.wholeEarthOneGiantSimcity": {
+    "text": "The whole Earth is one giant SimCity map shared by everyone online. Claim a 64×64 plot (your first one is free), then zone, wire and pave it to grow a city — neighbours can build right next to you. Zoom in to build, zoom out to see every city on the planet.",
+    "new": "One SimCity map of the whole Earth, shared by everyone. Claim a 64×64 plot (the first is free) and build a city next to your neighbours."
   }
 }

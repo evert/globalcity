@@ -1,7 +1,23 @@
 {
+  "app.boot.drawWithOneFingerMove": "Draw with one finger · move the map with two",
+  "app.boot.youDiscovered": "🔭 You discovered {name}!",
   "app.bootNotice.connected": "Connected",
   "app.bootNotice.connecting": "Connecting…",
   "app.bootNotice.reconnecting": "Reconnecting… (attempt {attempt})",
   "app.misc.globalcityFailedStart": "GlobalCity failed to start: {message}",
-  "topbar.topBar.connecting": "Connecting…"
+  "topbar.topBar.connecting": "Connecting…",
+  "welcome.about.aboutGlobalcity": "About GlobalCity",
+  "welcome.about.gplv3ReleaseSimcityThatElectronic": ", the GPLv3 release of SimCity that Electronic Arts open-sourced in 2008 through the work of Don Hopkins.",
+  "welcome.about.mapDataDerivedFrom": "Map data is derived from ",
+  "welcome.about.micropolis": "Micropolis",
+  "welcome.about.naturalEarth": "Natural Earth",
+  "welcome.about.publicDomain": " (public domain).",
+  "welcome.about.simcityTrademarkElectronicArts": "SimCity is a trademark of Electronic Arts. This project is not affiliated with or endorsed by EA or Maxis.",
+  "welcome.about.tileArtworkOriginalSimcityClassic": "Tile artwork is the original SimCity Classic art by Will Wright and Maxis (1989), used via ",
+  "welcome.welcome.findRandomFreePlot": "🎲 Find a random free plot",
+  "welcome.welcome.ourDiscord": "our Discord",
+  "welcome.welcome.pickSpotOnMap": "🗺 Pick a spot on the map",
+  "welcome.welcome.useMyLocation": "📍 Use my location",
+  "welcome.welcome.welcomeGlobalcity": "Welcome to GlobalCity",
+  "welcome.welcome.youFounded": "You founded {city}!"
 }
