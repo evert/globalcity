@@ -2,9 +2,9 @@
 // unlocks the satellites and crewed flight; a Moon base lander waits for crewed orbit; a weather satellite at work
 // warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
 // and fly a hundred thousand times faster than real.)
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, missionsShown, techById, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, configure, waitFor, settle } from './support/client.ts';
+import { TestClient, resetServer, configure, waitFor, settle, adminSet } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
@@ -39,6 +39,8 @@ describe('missions', () => {
     a.sendRaw({ t: 'devScience', amount: TECHS.find((t) => t.id === MOON_TECH)!.cost });
     await until(async () => (await mine(a)).space?.cant.probe === null, 'ready to launch');
   });
+
+  afterAll(() => adminSet({ venusLanders: false })); // (the default)
 
   it('opens with the probe only', async () => {
     const m = await mine(a);
@@ -164,8 +166,13 @@ describe('missions', () => {
       nb = b.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'venusprobe' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Venus/);
-    expect((await unasked(l, 'venus')).space!.cant.venus).toBeNull();
     await a.toastAfter(n, /Your probe reached Venus/, 15_000);
+    // the landers are switched off: not a word, and none flies; switched on, they are there at once
+    expect(await shown()).toEqual(['venusprobe']);
+    await refused('venus');
+    l = a.log.length;
+    await adminSet({ venusLanders: true });
+    expect((await unasked(l, 'venus')).space!.cant.venus).toBeNull();
     expect(await shown(), 'the lander under the probe').toEqual(['venusprobe', 'venus']);
     expect((await mine(a)).space!.cant.venusprobe).toBe('Your city already has a Venus probe');
     expect(
@@ -206,5 +213,13 @@ describe('missions', () => {
     const all = await waitFor(() => late.log.find((m): m is Helis => m.t === 'fireHelis' && !!m.all), 'all that are out');
     for (const l of all.legs) expect(l.base).toEqual([x + 11, y + 5]);
     await waitFor(() => legs(b).some((m) => m.legs.some((l) => l.home)), 'and it flies home', 15_000);
+    // switched off again: the row is gone at once, what the city has stays
+    const off = a.log.length;
+    await adminSet({ venusLanders: false });
+    expect((await waitFor(() => a.log.slice(off).find((m): m is Mine => m.t === 'myMoonBase'), 'the missions, unasked')).space!.cant).not.toHaveProperty(
+      'venus',
+    );
+    await refused('venus');
+    expect(a.stats!.unlocked).toContain('helibase');
   }, 120_000);
 });

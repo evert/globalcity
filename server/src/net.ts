@@ -298,8 +298,11 @@ export class Net {
       (who, amount) => this.adminGrant(who, amount),
       opts.notify ?? null,
       () => this.players,
-      // a setting changed: the clients show idle and abandoned cities only while releases are on
-      () => this.toAll({ t: 'settings', releaseIdleCities: settings.releaseIdleCities }),
+      // a setting changed: the clients show idle and abandoned cities only while releases are on, and the missions open
+      () => {
+        this.toAll({ t: 'settings', releaseIdleCities: settings.releaseIdleCities });
+        if (this.moonBases) for (const c of this.greeted()) if (c.player) this.send(c, this.myMoonBaseMsg(c.player));
+      },
       (who) => this.adminResetCity(who),
       (who, amount) => this.adminScience(who, amount),
     );

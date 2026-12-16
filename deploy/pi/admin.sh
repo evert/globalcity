@@ -11,6 +11,7 @@
 #   deploy/pi/admin.sh mayors                  # every mayor, last seen first, with the browser they last played from
 #   deploy/pi/admin.sh settings                # server settings (server/src/settings.ts)
 #   deploy/pi/admin.sh set releaseIdleCities off   # change one (on/off), live and kept across restarts
+#   deploy/pi/admin.sh set venusLanders on     # open the Venus landers (docs/venus.md); they are off until then
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #

@@ -40,8 +40,8 @@ GlobalCity is licensed under the GNU General Public License, version 3 or (at yo
   Micropolis palette and style (`art/prototype/civic/city_hall.py`), released under the same GPL-3.0-or-later
   licence as the rest of GlobalCity. One Micropolis tile is changed: the fire station's (761-769) has a fire truck in
   one of its doors. Tiles 1552-1578 are that station built up further, after the original
-  (`art/prototype/venus/firestation`), and `client/public/assets/buildings/helibase*.png`, the firefighter helicopter
-  base, takes after them (`art/prototype/venus/helibase`), under the same licence.
+  (`art/prototype/venus/firestation`), and `client/public/assets/buildings/helibase*.png` take
+  after them (`art/prototype/venus/helibase`), under the same licence.
 - `client/public/assets/ui/moon-tools.png`, the Moon toolbar's icons (`art/prototype/moon/toolicons.py`): its
   bulldozer is the Micropolis rubble tile in the Moon's greys; the rest is GlobalCity's own art.
 

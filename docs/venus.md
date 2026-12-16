@@ -4,6 +4,11 @@ Asked for on Dec 15: late in the game the Moon and the rest take over and the ci
 something to collect in space that makes the home city less work, and fires most of all. Venus, as its ground is 460 °C:
 what lasts there stands up to fire here. (That a city can be made fireproof with it is the game's own idea.)
 
+**The landers are switched off (Dec 16)**, until `deploy/pi/admin.sh set venusLanders on` (`server/src/settings.ts`; a local
+server: `"venusLanders": true` in its `settings.json`). Off, nothing tells of them and nobody can launch one, also with a
+probe at Venus, so nobody gets what they bring either; the probe works in full. The switch works at once for everyone
+playing. Switched off again, a city keeps the fire level it has, and a lander under way finishes.
+
 ## The landers
 
 Two missions at the spaceport (missions.ts), each out of sight till it opens, as for any planet (docs/rockets.md, "Missions

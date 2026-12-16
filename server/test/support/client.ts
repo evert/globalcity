@@ -1,6 +1,8 @@
 // The test client: one WebSocket mayor that keeps what the server tells it (stats, claims, toasts, the chunks it
 // subscribed to with their tile updates, ...), plus the helpers every test uses: wait for something, find a free
 // dry site, build, reset the server between test files.
+import fs from 'node:fs';
+import path from 'node:path';
 import WebSocket from 'ws';
 import { inject } from 'vitest';
 import {
@@ -124,6 +126,13 @@ async function devCall(msg: object): Promise<{ ok: boolean; error?: string } & R
 export async function moonSkip(hours: number, fill = false): Promise<void> {
   const r = await devCall({ t: 'devMoon', hours, fill });
   if (!r.ok) throw new Error('devMoon: no Moon bases on this server');
+}
+
+/** Change settings as an admin does (settings.ts): put the defaults back afterwards, the other tests expect them. */
+export async function adminSet(patch: Record<string, boolean>): Promise<void> {
+  const token = fs.readFileSync(path.join(server().dataDir, 'admin-token'), 'utf8').trim();
+  const r = await fetch(`${httpUrl()}/admin/settings`, { method: 'POST', headers: { 'x-admin-token': token }, body: JSON.stringify(patch) });
+  if (!r.ok) throw new Error(`settings: ${r.status} ${await r.text()}`);
 }
 
 /**

@@ -27,10 +27,13 @@ import {
 import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
+import { settings } from '../src/settings.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 13);
+
+settings.venusLanders = true; // (off by default)
 
 function setup(file?: string) {
   file ??= path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'launches-')), 'launches.json');
@@ -361,6 +364,31 @@ describe('launches', () => {
     const news = toasts.find((t) => t.includes('Your probe reached Venus'))!;
     expect(news).toMatch(/Your probe reached Venus and is at work in orbit, sending back pictures\. \+400,000 science/);
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
+  });
+
+  it('tells nobody of the landers, and flies none, while they are switched off; one under way finishes', () => {
+    settings.venusLanders = false;
+    try {
+      const { l, p } = setup();
+      fly(l, p, 'probe', T0);
+      p.bodiesSeen = ['venus'];
+      fly(l, p, 'venusprobe', T0 + DAY);
+      const at = T0 + 40 * DAY,
+        funds = p.funds;
+      expect(l.hasDone(p.id, 'venusprobe'), 'its probe is there').toBe(true);
+      expect(l.knows(p, 'venus')).toBe(false);
+      expect(l.launch(p, 'venus', at)).toBe('No such mission');
+      expect(p.funds).toBe(funds);
+      settings.venusLanders = true;
+      expect(l.launch(p, 'venus', at)).toBeNull();
+      settings.venusLanders = false;
+      l.tick(l.list().find((f) => f.kind === 'venus')!.arriveAt);
+      l.tick(l.list().find((f) => f.kind === 'venus')!.leaveAt!);
+      expect(p.fireLevel, 'what it taught is the city’s').toBe(1);
+      expect(l.launch(p, 'venus', at + 40 * DAY), 'but it was the last').toBe('No such mission');
+    } finally {
+      settings.venusLanders = true;
+    }
   });
 
   it('keeps the lander of a city that flew one before there was a probe, and shows it the probe too', () => {

@@ -39,6 +39,7 @@ import {
   type SatelliteKind,
   copy,
 } from '@globalcity/shared';
+import { settings } from './settings.ts';
 import { spend, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
@@ -211,9 +212,10 @@ export class Launches {
     );
   }
   /** Is p shown mission `kind`, and may launch it? Those to a planet only once they have found it; the Venus landers once
-   *  their own probe has got there (or they have flown one: from before the probe). */
+   *  their own probe has got there (or they have flown one: from before the probe), while the venusLanders setting is on. */
   knows(p: PlayerRecord, kind: MissionKind): boolean {
-    if (kind === 'venus') return this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus');
+    if (kind === 'venus')
+      return settings.venusLanders && (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'));
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
 

@@ -5,14 +5,18 @@
 //   releaseIdleCities  true: a city is released after ABANDON_FREE_DAYS without a visit, and a small one (fewer than
 //                      SMALL_CITY_MAX_ITEMS things built) after SMALL_CITY_RELEASE_MS away (sim.ts); false: never,
 //                      e.g. in the last days before a world reset
+//   venusLanders       true: a city whose Venus probe has arrived can send landers (shared venus.ts), and gets what they
+//                      bring; false: nobody is told of that mission or can fly it (launches.ts knows). What a city has
+//                      of them by then it keeps, and one under way finishes.
 import fs from 'node:fs';
 import path from 'node:path';
 import { log, warn } from './util.ts';
 
 export interface Settings {
   releaseIdleCities: boolean;
+  venusLanders: boolean;
 }
-const DEFAULTS: Settings = { releaseIdleCities: true };
+const DEFAULTS: Settings = { releaseIdleCities: true, venusLanders: false };
 
 /** The live settings: read them where they are used. */
 export const settings: Settings = { ...DEFAULTS };
@@ -24,7 +28,7 @@ export function loadSettings(dataDir: string): void {
   if (!fs.existsSync(file)) return;
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
-    if (typeof j.releaseIdleCities === 'boolean') settings.releaseIdleCities = j.releaseIdleCities;
+    for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) if (typeof j[k] === 'boolean') settings[k] = j[k];
     if (!settings.releaseIdleCities) log('settings: idle cities are not released (releaseIdleCities off)');
   } catch (e) {
     warn(`Could not read ${file}: ${(e as Error).message}; using the defaults`);
