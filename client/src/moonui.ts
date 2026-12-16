@@ -1323,6 +1323,8 @@ export class ModulePanel {
   private at: { id: ModuleId; kind: string; x: number; y: number; whose: string } | null = null;
   /** crew picked for a parked lander's flight home */
   private homeCrew = 0;
+  /** Scrap pressed once on the base's last lander: the next press does it */
+  private scrapSure = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   /** a fuel cell plant's mode picker's place in its dialog (empty: the plant follows the day and night) */
   readonly modeSlot = el('div', { class: 'mb-mode' });
@@ -1358,6 +1360,7 @@ export class ModulePanel {
     const id = moduleOfKind(kind);
     if (!id) return false;
     if (this.at?.x !== x || this.at.y !== y) this.homeCrew = 0;
+    this.scrapSure = false;
     this.at = { id, kind, x, y, whose };
     this.panels.open(this.root);
     this.render();
@@ -1398,6 +1401,7 @@ export class ModulePanel {
       ...this.stores(m, life),
       ...this.rover(m, life),
       ...this.flyHome(m, life),
+      ...this.scrap(m, life),
     );
   }
 
@@ -1846,6 +1850,29 @@ export class ModulePanel {
       }),
       el('div', { class: 'mb-switches' }, go),
     ];
+  }
+
+  /** A parked lander: scrapped for its tank. The last one takes a second press while crew are there: it's their way
+   *  home (crew living in it: the server refuses, and says why). */
+  private scrap(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    if (m.lander !== 'parked') return [];
+    const last = life.landers <= 1 && life.crew > 0 && !life.inLander;
+    const sure = last && this.scrapSure;
+    const b = el(
+      'button',
+      { class: `btn mb-go${sure ? ' mb-dark' : ''}`, type: 'button' },
+      sure ? copy.moonPanel.scrap.lastLander : copy.moonPanel.scrap.scrapLander,
+    );
+    b.onclick = () => {
+      if (last && !sure) {
+        this.scrapSure = true;
+        this.render();
+        return;
+      }
+      this.actions.moonScrap(m.x, m.y);
+      this.panels.close(this.root);
+    };
+    return [sect(copy.moonPanel.scrap.scrap, copy.moonPanel.scrap.gives), el('div', { class: 'mb-switches' }, b)];
   }
 }
 

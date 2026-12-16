@@ -31,6 +31,7 @@ import {
   isDirt,
   PWRBIT,
   HABITAT_ROOM,
+  LANDER_SCRAP,
   LANDER_SEATS,
   LAUNCH_COST,
   LIFE_STEP_MS,
@@ -1347,8 +1348,7 @@ export class MoonBases {
     const flight = this.tripOf(b, HOME_MS, now);
     const splash = (pad && this.splashFor(pad, `${b.id}:${now}`, now + flight.ms)) ?? undefined;
     // where it stands: in the middle of its pad, or the lander module on the bare ground
-    const landers = l.pad === null && this.moon ? this.placed(b).filter((p) => p.id === 'lander') : [];
-    const at = landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
+    const at = this.bareLander(b, l, where);
     const [px, py] = (l.pad ?? '').split(',').map(Number);
     const liftoff = l.pad !== null ? onPad({ x: px, y: py }) : at && { x: at.x, y: at.y };
     this.flights.add({
@@ -1368,7 +1368,7 @@ export class MoonBases {
       ...(splash ? { splash } : {}),
       ...(liftoff ? { liftoff } : {}),
     });
-    if (at && this.moon) clearFootprint(this.moon.world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
+    if (at) this.clearLander(at);
   }
 
   /** A stranded crew's base, a step on: back to normal if it can run again (a lander brought what ran out, the sun
@@ -1492,23 +1492,12 @@ export class MoonBases {
     const b = this.baseOf(p.id);
     if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
     if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return copy.moonEvents.sendHome.landerSeats(LANDER_SEATS, b.crew);
-    // the lander clicked: on the pad at `at`, or a lander module there (one standing on the bare ground)
-    const mod = at && this.placed(b).find((m) => m.x === at.x && m.y === at.y);
-    if (at && !mod) return copy.moonEvents.sendHome.noLanderYourBaseThere;
-    const l = !mod
-      ? (b.landers.find((x) => x.pad !== null) ?? b.landers[0])
-      : mod.id === 'pad'
-        ? b.landers.find((x) => x.pad === mod.key)
-        : mod.id === 'lander'
-          ? b.landers.find((x) => x.pad === null)
-          : undefined;
-    if (!l) return mod?.id === 'pad' ? copy.moonEvents.sendHome.noLanderOnThisPad : copy.moonEvents.sendHome.thatIsntLander;
+    const l = at ? this.landerAt(b, at) : (b.landers.find((x) => x.pad !== null) ?? b.landers[0]);
+    if (typeof l === 'string') return l;
     this.live(b, now);
-    // (the crew living in the landers, with no room in a habitat with power: the ones the others can't seat go on it)
-    const { inLander } = this.flowsNow(b, now).f;
-    const must = Math.min(LANDER_SEATS, inLander - (b.landers.length - 1) * LANDER_SEATS);
+    const { inLander, must } = this.livingIn(b, now);
     if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
-    this.leave(b, l, crew, now, mod && mod.id === 'lander' ? at : undefined);
+    this.leave(b, l, crew, now, at);
     b.crew -= crew;
     this.fitWorkers(b);
     this.roverNow(b, now);
@@ -1517,6 +1506,60 @@ export class MoonBases {
     this.hooks.changedFor(p.id);
     this.hooks.changed();
     return null;
+  }
+
+  /** The parked lander clicked: on the pad at `at`, or a lander module there (one standing on the bare ground); or why
+   *  there's none. */
+  private landerAt(b: BaseRec, at: { x: number; y: number }): LanderRec | string {
+    const mod = this.placed(b).find((m) => m.x === at.x && m.y === at.y);
+    if (!mod) return copy.moonEvents.sendHome.noLanderYourBaseThere;
+    if (mod.id === 'pad') return b.landers.find((x) => x.pad === mod.key) ?? copy.moonEvents.sendHome.noLanderOnThisPad;
+    return (mod.id === 'lander' && b.landers.find((x) => x.pad === null)) || copy.moonEvents.sendHome.thatIsntLander;
+  }
+  /** The crew living in the landers, with no room in a habitat with power, and how many of them the others couldn't
+   *  seat if one went. */
+  private livingIn(b: BaseRec, now: number): { inLander: number; must: number } {
+    const { inLander } = this.flowsNow(b, now).f;
+    return { inLander, must: Math.min(LANDER_SEATS, inLander - (b.landers.length - 1) * LANDER_SEATS) };
+  }
+
+  /** p's crew scraps the base's parked lander at (x, y), freeing its pad: LANDER_SCRAP goes into the base's cargo.
+   *  Returns why not, or null. */
+  scrapLander(p: PlayerRecord, x: number, y: number, now = this.now()): string | null {
+    const b = this.baseOf(p.id);
+    if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
+    const l = this.landerAt(b, { x, y });
+    if (typeof l === 'string') return l;
+    this.live(b, now);
+    // (its life up to now can have flown the crew home, on this lander too)
+    if (!b.landers.includes(l)) return copy.moonEvents.sendHome.yourBaseHasNoLander;
+    if (b.crew === 0) return copy.moonEvents.scrapLander.noCrew;
+    const { inLander, must } = this.livingIn(b, now);
+    if (must > 0) return copy.moonEvents.scrapLander.crewLiveInIt(inLander);
+    const dark = this.darkModules(b);
+    b.landers = b.landers.filter((q) => q !== l);
+    const at = this.bareLander(b, l, { x, y });
+    if (at) this.clearLander(at);
+    b.stock = addManifest(b.stock, LANDER_SCRAP);
+    // (one on the bare ground links the modules it touches: what it cuts off has no power, as when a module is taken up)
+    this.fitHoused(b, now);
+    this.roverNow(b, now);
+    const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
+    if (cut) this.hooks.toast({ playerId: p.id, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) });
+    log(`Moon base ${b.cityName}: a lander was scrapped`);
+    this.save();
+    this.hooks.changedFor(p.id);
+    this.hooks.changed();
+    return null;
+  }
+  /** The lander module of parked lander `l`, if it stands on the bare ground: the one at `where`, else any. */
+  private bareLander(b: BaseRec, l: LanderRec, where?: { x: number; y: number }): Placed | undefined {
+    const landers = l.pad === null ? this.placed(b).filter((p) => p.id === 'lander') : [];
+    return landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
+  }
+  /** A lander module leaves the plot. */
+  private clearLander(at: Placed): void {
+    if (this.moon) clearFootprint(this.moon.world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
   }
 
   // ---- building ----

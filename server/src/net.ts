@@ -1033,6 +1033,7 @@ export class Net {
       case 'moonSite':
       case 'moonSwitch':
       case 'moonSendHome':
+      case 'moonScrap':
         if (this.moonBases) this.onMoonMessage(client, p, this.moonBases, msg);
         break;
       case 'inboxSeen': {
@@ -1642,6 +1643,9 @@ export class Net {
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
       this.toast(client, why ?? copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew), why ? 'error' : 'success');
+    } else if (msg.t === 'moonScrap') {
+      const why = mb.scrapLander(p, msg.x, msg.y);
+      this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
     }
   }
 
@@ -2003,6 +2007,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'moonSendHome':
       if (!isInt(m.crew)) return null;
       return isInt(m.x) && isInt(m.y) ? { t: 'moonSendHome', crew: m.crew, x: m.x, y: m.y } : { t: 'moonSendHome', crew: m.crew };
+    case 'moonScrap':
+      return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y } : null;
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

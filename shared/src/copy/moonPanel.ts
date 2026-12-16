@@ -196,9 +196,9 @@ export const moonPanel = {
     crewRoomForInHabitats: (crew: number, room: number, lander: { text: string; fix: string } | null, idle: number, homeward: number) =>
       `${crew} crew, room for ${room} in the habitats with power${lander ? `. ${lander.text}. ${lander.fix}` : ''}${idle ? `. ${idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
     landerSParked: (landers: number, seats: number, crew: number, short: number) =>
-      `${landers} lander${landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < crew ? ` (${short} short)` : ''}. Click a lander to fly it home.`,
+      `${landers} lander${landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < crew ? ` (${short} short)` : ''}. Click a lander to fly it home or scrap it.`,
     freeLandingPadS: (padsFree: number, pads: number) => `${padsFree} free landing pad${padsFree === 1 ? '' : 's'} of ${pads}`,
-    noFreeLandingPad: 'No free landing pad: no lander can fly here till one is free. Place another pad, or fly a lander home',
+    noFreeLandingPad: 'No free landing pad: no lander can fly here till one is free. Place another pad, scrap a lander or fly one home',
     noLandingPad: 'No landing pad: no other lander can fly here till you place one',
     noLandingPadCrashRisk: (bareCrashOdds: number) => `No landing pad. The next lander will land beside the base, and 1 in ${bareCrashOdds} of those crash`,
     lunarDaySunset: (left: string) => `Lunar day, sunset in ${left}`,
@@ -331,6 +331,12 @@ export const moonPanel = {
     seats: (landerSeats: number) => `${landerSeats} seats`,
     itDoesntComeBack: (he3: number, he3Text: string) =>
       `It doesn’t come back, and its pad becomes free.${he3 > 0 ? ` It takes the base’s ${he3Text} of helium 3 along.` : ''}`,
+  },
+  scrap: {
+    scrap: 'Scrap',
+    gives: 'gives a storage tank',
+    scrapLander: '🔧 Scrap lander',
+    lastLander: '⚠ Last lander, crew can’t leave. Scrap it?',
   },
   workersText: {
     n1Worker: '1 worker',

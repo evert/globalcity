@@ -72,6 +72,11 @@ export class Actions {
     return this.net.send({ t: 'moonSendHome', crew, ...at });
   }
 
+  /** Scrap my Moon base's parked lander at (x, y) (its pad's, or the lander module's, top-left tile). */
+  moonScrap(x: number, y: number): boolean {
+    return this.net.send({ t: 'moonScrap', x, y });
+  }
+
   /** Launch a Moon base lander with `manifest` and `crew` aboard. */
   launch(manifest: Manifest, crew = 0): boolean {
     return this.net.send({ t: 'launch', manifest, crew });

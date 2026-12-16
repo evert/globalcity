@@ -26,6 +26,8 @@ export const CREW_TONNES = 0.1;
 /** A lander to a base with no pad and no lander comes down on the bare ground beside it, and this many of those crash
  *  (the first lander, which brings the base, lands bare but safely). Any other base needs a free pad to launch to. */
 export const BARE_CRASH_ODDS = 0.25;
+/** What scrapping a parked lander gives the base's cargo: its propellant tank, as a storage tank. */
+export const LANDER_SCRAP = { tank: 1 } as const;
 /** Crew a habitat houses. */
 export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */

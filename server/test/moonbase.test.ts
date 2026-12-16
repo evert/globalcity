@@ -423,7 +423,7 @@ describe('a Moon base', () => {
     // the free pad taken up: the one left has a lander on it
     for (const p of await pads()) await m.build('bulldozer', p.x + 1, p.y + 1);
     expect((await mine(m)).base!.life).toMatchObject({ pads: 1, padsFree: 0, landers: 1 });
-    await refused(/Every landing pad is taken: place another pad, or fly a lander home/);
+    await refused(/Every landing pad is taken: place another pad, scrap a lander or fly one home/);
     // another pad placed: it can fly
     expect((await m.build('moon_pad', ...T(26, 3))).ok).toBe(true);
     expect((await mine(m)).cantLaunch).toBeNull();

@@ -20,9 +20,9 @@ export const moonEvents = {
       `🚀 Some of your Moon crew moved into the lander: no habitat with power has room for them. ${freed === 1 ? 'One job was' : `${freed} jobs were`} freed, as crew in a lander can’t work`,
   },
   noPad: {
-    everyLandingPadTaken: 'Every landing pad is taken: place another pad, or fly a lander home',
+    everyLandingPadTaken: 'Every landing pad is taken: place another pad, scrap a lander or fly one home',
     placeYourLandingPadFirst: 'Place your landing pad first: a lander needs a free one',
-    yourBaseHasNoLanding: 'Your base has no landing pad: fly a lander home first, and pack a pad on the next',
+    yourBaseHasNoLanding: 'Your base has no landing pad: scrap a lander or fly one home first, and pack a pad on the next',
   },
   cantFly: {
     monumentDoesntLaunch: 'A monument doesn’t launch',
@@ -124,6 +124,10 @@ export const moonEvents = {
     thatIsntLander: 'That isn’t a lander',
     crewLiveInLanderS: (inLander: number, landersCount: number, must: number) =>
       `${inLander} crew live in the lander${landersCount === 1 ? '' : 's'}, with no room in a habitat with power. Take ${must === 1 ? 'one' : must} of them home on it, or make room in a habitat first`,
+  },
+  scrapLander: {
+    noCrew: 'Scrapping a lander takes crew at the base',
+    crewLiveInIt: (inLander: number) => `${inLander} crew live in landers. Make room in a habitat with power first`,
   },
   moonBases: {
     yourCityHasNoMoon: 'Your city has no Moon base yet. Launch from your spaceport',

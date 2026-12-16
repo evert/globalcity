@@ -54,11 +54,11 @@ describe('Moon base landers', () => {
       return mb.cantLaunch(p);
     };
     expect(why({}, 1), 'a free pad').toBeNull();
-    expect(why({ landers: [{ pad: `${PAD.x},${PAD.y}` }] }, 1)).toBe('Every landing pad is taken: place another pad, or fly a lander home');
+    expect(why({ landers: [{ pad: `${PAD.x},${PAD.y}` }] }, 1)).toBe('Every landing pad is taken: place another pad, scrap a lander or fly one home');
     expect(why({ landers: [], missions: [{ manifest: {}, crew: 0, launchAt: 0, landAt: 1, pad: `${PAD.x},${PAD.y}` }] }, 1), 'one on its way to it').toMatch(
       /Every landing pad is taken/,
     );
-    expect(why({}, 0), 'no pad, a lander parked').toBe('Your base has no landing pad: fly a lander home first, and pack a pad on the next');
+    expect(why({}, 0), 'no pad, a lander parked').toBe('Your base has no landing pad: scrap a lander or fly one home first, and pack a pad on the next');
     expect(why({ stock: { pad: 1 } }, 0), 'and a pad in its cargo').toBe('Place your landing pad first: a lander needs a free one');
     expect(why({ landers: [] }, 0), 'no pad and no lander: it comes down beside the base').toBeNull();
   });
