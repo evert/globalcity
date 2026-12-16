@@ -2637,7 +2637,8 @@ a.btn {
 }
 .mb-panel .mb-mod.unstaffed,
 .mb-panel .mb-mod.shed,
-.mb-panel .mb-mod.dark {
+.mb-panel .mb-mod.dark,
+.mb-panel .mb-mod.dry {
   background: rgba(255, 179, 71, 0.08);
 }
 .mb-panel .mb-open {

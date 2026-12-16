@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, LIFE_STEP_MS, PWRBIT, SOLAR_NIGHT, lunarSurface, moduleTool, nextSunChange, tileToLonLat, type Manifest } from '@globalcity/shared';
+import { CHUNK, ICE_KG_DAY, LIFE_STEP_MS, PWRBIT, SOLAR_NIGHT, lunarSurface, moduleTool, nextSunChange, tileToLonLat, type Manifest } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
@@ -96,7 +96,7 @@ describe('habitats', () => {
     expect(life().modules.find((m) => m.id === 'habitat')!.crew).toBe(4);
     // (the stocks' rates, kg an hour: the crew eats and drinks, the ice mine's 3 workers dig, nothing splits water)
     expect(life().rates.food).toBeCloseTo((-4 * 1.8) / 24, 9);
-    expect(life().rates.water).toBeCloseTo((3 * 100 - 4 * 0.5) / 24, 9);
+    expect(life().rates.water).toBeCloseTo((3 * ICE_KG_DAY - 4 * 0.5) / 24, 9);
   });
 
   it('a habitat the crew lives in goes only if they fit in the other habitats with power, or the landers', () => {

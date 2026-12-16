@@ -181,7 +181,7 @@ describe('a Moon base', () => {
     await a.sync();
     const { food, hydrogen } = (await mine(m)).base!.life!.stocks;
     const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { food: 1, charge: 1, lab: 1, hydroponics: 1 } });
+    m.send({ t: 'launch', manifest: { food: 1, hydrogen: 1, lab: 1, hydroponics: 1 } });
     await m.toastAfter(n, /Liftoff/);
     expect((await mine(m)).base!.life!.padsFree, 'the pad is taken').toBe(0);
     expect((await m.build('bulldozer', ...T(21, 4))).toasts.map((t) => t.msg).join(), 'a pad a lander is coming to').toMatch(
@@ -192,7 +192,7 @@ describe('a Moon base', () => {
     expect(b).toMatchObject({ launches: 2, stock: { lab: 1, hydroponics: 1 } });
     expect(b.life).toMatchObject({ landers: 2, padsFree: 0 });
     expect(b.life!.stocks.food).toBeGreaterThan(food + 90); // (100 kg, the most a lander carries)
-    expect(b.life!.stocks.hydrogen, 'the fuel cell charge: 111 kg of hydrogen').toBeGreaterThan(hydrogen + 100);
+    expect(b.life!.stocks.hydrogen, '100 kg of hydrogen').toBeGreaterThan(hydrogen + 90);
     expect((await mine(m)).cantLaunch, 'its one pad taken: no lander can fly').toMatch(/Every landing pad is taken/);
     expect((await m.build('moon_lab', ...T(3, 8))).ok).toBe(true);
     expect((await mine(m)).base!.complete, 'not yet').toBeFalsy();

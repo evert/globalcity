@@ -12,7 +12,6 @@ import {
   habitatCrew,
   workersAt,
   supplyKg,
-  CHARGE_KWH_PER_TONNE,
   lunarSurface,
   nextSunChange,
   newLifeModule,
@@ -129,8 +128,13 @@ describe('a base', () => {
     expect((r.at - SUNRISE) / DAY).toBeCloseTo(7, 1);
   });
 
-  it('a starter base lives through a whole lunar day and night', () => {
+  it('a starter base lives through a whole lunar day and night, with two at the ice mine', () => {
     const b = base(4, ...STARTER);
+    // (one digs too little to fill the tanks by dusk)
+    const one = advanceLife(b, plus(week(4), { food: 500 }), SUNRISE, SUNRISE + 30 * DAY);
+    expect(one.ranOut).toBe('power');
+    expect((one.at - SUNRISE) / DAY).toBeGreaterThan(20);
+    b.modules.find((m) => m.id === 'icemine')!.workers = 2;
     const s0 = plus(week(4), { food: 500 });
     let s = s0,
       t = SUNRISE,
@@ -386,13 +390,16 @@ describe('fuel cell plant modes', () => {
   });
 });
 
-describe('fuel cell charge', () => {
-  it('is hydrogen and the oxygen to burn it: 2,000 kWh a tonne', () => {
-    const kg = supplyKg('charge', 1);
-    expect(kg.hydrogen! + kg.oxygen!).toBeCloseTo(1000, 6);
-    expect(kg.oxygen! / kg.hydrogen!).toBeCloseTo(8, 6);
-    expect(CHARGE_KWH_PER_TONNE).toBeCloseTo(2000, 6);
-    expect(supplyKg('water', 1), 'water by the 100 kg').toEqual({ water: 100 });
+describe('hydrogen from the Earth', () => {
+  it('comes by the 100 kg as the other supplies do, and burns only with oxygen the base has', () => {
+    expect([supplyKg('hydrogen', 1), supplyKg('water', 1)]).toEqual([100, 100]);
+    const b = { ...base(4, 'habitat', 'fuelcell'), seats: 4 };
+    const night = nextSunChange(0, 0, SUNRISE).at + DAY;
+    // 100 kg of oxygen: the plant burns what the crew would have breathed for a month in two days
+    const r = advanceLife(b, { ...NO_STOCKS, water: 100, food: 100, oxygen: 100, hydrogen: 100 }, night, night + 10 * DAY);
+    expect(r.ranOut).toBe('oxygen');
+    expect((r.at - night) / DAY).toBeLessThan(2.5);
+    expect(r.stocks.hydrogen).toBeGreaterThan(80);
   });
 });
 

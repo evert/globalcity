@@ -280,15 +280,15 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 
 /** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
-export type SupplyId = 'water' | 'oxygen' | 'food' | 'charge';
-/** Supplies by the packed unit (`tonnes` each), at most `max` units a lander: water, oxygen and food come 100 kg a
- *  lander at most (Dec 14), so a base has to make its own soon; fuel cell charge by the tonne. */
-export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number; max?: number }> = {
+export type SupplyId = 'water' | 'oxygen' | 'food' | 'hydrogen';
+/** Supplies by the packed unit (`tonnes` each), at most `max` units a lander: 100 kg of each (Dec 14), so a base has
+ *  to make its own soon. */
+export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number; max: number }> = {
   water: { id: 'water', name: copy.moonBuildings.supplies.water.name, tonnes: 0.1, max: 1 },
   oxygen: { id: 'oxygen', name: copy.moonBuildings.supplies.oxygen.name, tonnes: 0.1, max: 1 },
   food: { id: 'food', name: copy.moonBuildings.supplies.food.name, tonnes: 0.1, max: 1 },
-  // the fuel cell plant's reactants, made on the Earth: hydrogen and the oxygen to burn it (lunarlife.ts supplyKg)
-  charge: { id: 'charge', name: copy.moonBuildings.supplies.charge.name, tonnes: 1 },
+  // (for the fuel cells, which burn it with 8 times its weight of oxygen)
+  hydrogen: { id: 'hydrogen', name: copy.moonBuildings.supplies.hydrogen.name, tonnes: 0.1, max: 1 },
 };
 export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
@@ -359,7 +359,7 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
     if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return copy.moonBuildings.checkManifest.badCount;
     const sup = isSupplyId(k) ? SUPPLIES[k] : null;
-    if (sup?.max !== undefined && (v as number) > sup.max)
+    if (sup && (v as number) > sup.max)
       return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(Math.round(sup.max * sup.tonnes * 1000), sup.name.toLowerCase());
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
@@ -723,8 +723,9 @@ export interface MoonModuleInfo {
   on: boolean;
   night: boolean;
   /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
-   *  no power at all where it stands (nothing that makes power is linked to it: lay a cable) */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
+   *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
+   *  standing still for want of water */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there (some may still be on their way: they start when they land) */
@@ -740,6 +741,10 @@ export interface MoonModuleInfo {
   holds?: TankHolds;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
+  /** a running hydroponics bay's: the water it uses now, kg a day, and whether the water isn't enough for all it could
+   *  grow */
+  water?: number;
+  short?: boolean;
   /** a mine on a rich patch of what it digs (rover.ts Deposit): it digs RICH_BONUS more */
   rich?: boolean;
 }
@@ -762,6 +767,8 @@ export interface MoonLife {
   /** when the habitats will no longer house all the crew (the power runs short), within a lunar day: null if not, or
    *  some already live in the landers */
   toLander: number | null;
+  /** when the hydroponics bays first stop for want of water, within a lunar day: null if not, or some stand dry now */
+  toDry: number | null;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */
   landers: number;
   pads: number;

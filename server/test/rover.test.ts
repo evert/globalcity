@@ -366,7 +366,7 @@ describe('what it finds after the ice', () => {
     const m = mine(T2).life!.modules.find((x) => x.id === 'icemine')!;
     expect(m.rich).toBe(true);
     expect(Math.max(Math.abs(m.x + 1 - d.x), Math.abs(m.y + 1 - d.y)), 'on or beside it').toBeLessThanOrEqual(2);
-    expect(RICH_BONUS * ICE_KG_DAY).toBe(50);
+    expect(RICH_BONUS * ICE_KG_DAY).toBe(25);
   });
 
   it('a helium 3-rich patch only once Helium 3 mining is known: till then it’s rock', () => {

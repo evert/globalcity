@@ -285,7 +285,7 @@ const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bul
 
 /** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
  *  square, in the game's own palette. */
-const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed', { fill: string; glyph: string; bits: string[] }> = {
+const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry', { fill: string; glyph: string; bits: string[] }> = {
   // switched off: pause bars on slate
   off: {
     fill: '#5a6478',
@@ -309,6 +309,12 @@ const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed', { fill: strin
     fill: '#b8322c',
     glyph: '#ffd84a',
     bits: ['.....###.', '....###..', '...###...', '..######.', '.######..', '...###...', '..###....', '.###.....', '.##......'],
+  },
+  // hydroponics with no water to use: a drop, blue on the same red
+  dry: {
+    fill: '#b8322c',
+    glyph: '#9fd8ff',
+    bits: ['....#....', '....#....', '...###...', '...###...', '..#####..', '.#######.', '.#######.', '.#######.', '..#####..'],
   },
 };
 

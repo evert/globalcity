@@ -114,6 +114,19 @@ describe('supply canisters', () => {
     expect(mb.mine({ id: 'p1' } as PlayerRecord, DAY_T + H)!.stock).toEqual({});
   });
 
+  it('take hydrogen too; fuel cell charge still on its way lands as it was packed', () => {
+    const h2 = base({}, {}, { hydrogen: 1 });
+    h2.mb.tick(DAY_T + H);
+    expect(h2.life(DAY_T + H).stocks).toMatchObject({ hydrogen: 100 });
+    expect(h2.count('hydrogen', DAY_T + H), '30 kg each, no plant to hold it').toBe(4);
+    const old = base({}, {}, { charge: 2 } as Manifest);
+    old.mb.tick(DAY_T + H);
+    const s = old.life(DAY_T + H).stocks;
+    expect(s.hydrogen).toBeCloseTo(2000 / 9, 6);
+    expect(s.oxygen).toBeCloseTo(50 + 16000 / 9, 0);
+    expect(old.mb.mine({ id: 'p1' } as PlayerRecord, DAY_T + H)!.stock).toEqual({});
+  });
+
   it('can’t be placed by hand', () => {
     const { build } = base({}, {});
     expect(build('canister', T(20, 20)).msg).toMatch(/Supply canisters aren’t placed/);

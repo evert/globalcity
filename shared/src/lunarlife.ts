@@ -39,9 +39,12 @@ export const CREW_FOOD_KG_DAY = 1.8;
 /** A solar array in sunlight, kW. */
 export const SOLAR_KW = 10;
 /** An ice mine, kg of water a day for each worker there. */
-export const ICE_KG_DAY = 100;
+export const ICE_KG_DAY = 50;
 /** Crew a hydroponics bay feeds, for each worker there. */
 export const HYDRO_FEEDS = 4;
+/** Water a running hydroponics bay uses, kg a day for each worker there: lost, or leaving in the food (most of what
+ *  the plants take up is caught again from the air). Set for the game's balance, not from a source. */
+export const HYDRO_WATER_KG_DAY = 5;
 /** A helium 3 mine, kg of helium 3 a day for each worker there (fusion.ts: a fusion plant burns FUSION_BURN_KG_DAY)... */
 export const HE3_KG_DAY = 0.5;
 /** ... and what a base can hold of it, kg, however many mines it has: its helium 3 waits there for a lander home
@@ -70,8 +73,11 @@ const HAB_WATER_KG = 500,
   FC_WATER_KG = 1500,
   HAB_FOOD_KG = 1000,
   HAB_O2_KG = 100;
-/** Water kept back from splitting: this many days of the crew's drinking. */
+/** Water kept for the crew: this many days of their drinking. The hydroponics bays stop at it, and so does splitting. */
 export const WATER_RESERVE_DAYS = 2;
+/** The water splitting leaves, kg: as many days of the crew's drinking and of what the bays at work (`bayWorkers` in
+ *  them) use, so a fuel cell plant can't take a bay's water from one step to the next. */
+export const splitKeeps = (crew: number, bayWorkers: number): number => (crew * CREW_WATER_KG_DAY + bayWorkers * HYDRO_WATER_KG_DAY) * WATER_RESERVE_DAYS;
 
 export type Resource = 'oxygen' | 'water' | 'food' | 'power';
 export const RESOURCE_NAMES: Record<Resource, string> = {
@@ -162,14 +168,8 @@ export function cantHire(jobs: number, crew: number, room: number): string | nul
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
 
-/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stocks, kg: fuel cell charge is
- *  hydrogen and the oxygen to burn it (1 to 8 by weight), about 2,000 kWh a tonne in the plant. */
-export function supplyKg(id: SupplyId, units: number): Partial<LifeStocks> {
-  const kg = units * SUPPLIES[id].tonnes * 1000;
-  return id === 'charge' ? { hydrogen: kg / 9, oxygen: (kg * 8) / 9 } : { [id]: kg };
-}
-/** Power a tonne of fuel cell charge gives in the plant, kWh. */
-export const CHARGE_KWH_PER_TONNE = (1000 / 9) * FC_KWH_PER_KG_H2;
+/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stock of it, kg. */
+export const supplyKg = (id: SupplyId, units: number): number => units * SUPPLIES[id].tonnes * 1000;
 
 /** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
  *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,
@@ -252,6 +252,12 @@ export interface LifeFlows {
   shed: number[];
   /** switched on but on a grid with nothing that makes power (no solar array, no fuel cell plant) */
   dark: number[];
+  /** hydroponics bays that would run but stand still: the base's water is down to the crew's reserve. They draw no
+   *  power; their workers wait there */
+  dry: number[];
+  /** what the running bays grow, as a share of all they could: less when the food stores have no room for it, or the
+   *  water left over the crew's reserve isn't enough for them all (`short`: they share it alike) */
+  bays: { share: number; short: boolean };
   /** kW: the modules' draw, the solar arrays' output, the fuel cells' output, the splitting's draw */
   loadKw: number;
   solarKw: number;
@@ -293,6 +299,8 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
     unstaffed: [],
     shed: [],
     dark: [],
+    dry: [],
+    bays: { share: 0, short: false },
     loadKw: 0,
     solarKw: 0,
     fuelCellKw: 0,
@@ -311,26 +319,43 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
   const staffed = mods.map((m, i) => MODULES[m.id].workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);
   mods.forEach((_, i) => wants[i] && !staffed[i] && f.unstaffed.push(i));
-  // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
-  // and what splitting could take (the water above the reserve, while either tank has room: what the other can't take
-  // is vented)
-  const cap = lifeCaps(mods, false);
-  const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
-  let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
-  const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
-  const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
-  const h2Room = Math.max(0, cap.hydrogen - stocks.hydrogen);
-  let splitLeft = Math.min((water * SPLIT_KWH_PER_KG) / STEP_H, Math.max((o2Room * 9) / 8, h2Room * 9) * (SPLIT_KWH_PER_KG / STEP_H));
   const grids = new Map<number, number[]>();
   mods.forEach((m, i) => {
     const g = m.grid ?? 0;
     grids.set(g, [...(grids.get(g) ?? []), i]);
   });
+  const makesPower = (on: readonly number[]) => on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell');
+  // the water over the crew's reserve, after this step's drinking: for the hydroponics bays first, then for splitting
+  const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
+  // (with none of it, the bays with power where they stand wait: all of them, so none takes turns with another)
+  const bays = [...grids.values()].filter(makesPower).flatMap((on) => on.filter((i) => mods[i].id === 'hydroponics' && run[i]));
+  if (water <= 1e-9)
+    for (const i of bays) {
+      run[i] = false;
+      f.dry.push(i);
+    }
+  // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
+  // and what splitting could take (the water above the reserve and the bays' own, while either tank has room: what the
+  // other can't take is vented)
+  const cap = lifeCaps(mods, false);
+  const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
+  let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
+  const spare = Math.max(
+    0,
+    water -
+      splitKeeps(
+        0,
+        bays.reduce((t, i) => t + workers[i], 0),
+      ),
+  );
+  const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
+  const h2Room = Math.max(0, cap.hydrogen - stocks.hydrogen);
+  let splitLeft = Math.min((spare * SPLIT_KWH_PER_KG) / STEP_H, Math.max((o2Room * 9) / 8, h2Room * 9) * (SPLIT_KWH_PER_KG / STEP_H));
   for (const on of grids.values()) {
     const solar = sunUp ? on.filter((i) => mods[i].id === 'solar').length * SOLAR_KW : 0;
     // (the plants at work, each as its mode lets it: burning for power, splitting water, or both)
     const plants = (no: FuelCellMode) => on.filter((i) => mods[i].id === 'fuelcell' && run[i] && mods[i].mode !== no).length;
-    const sources = on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell');
+    const sources = makesPower(on);
     const fcMax = Math.min(plants('hydrogen') * FC_OUT_KW, fcLeft);
     const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i]) : 0), 0);
     let deficit = load() - solar;
@@ -358,6 +383,13 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
     }
   }
   mods.forEach((_, i) => run[i] && f.running.push(i));
+  // (the bays that run grow what the food stores have room for, as far as the water goes)
+  const farmers = bays.reduce((t, i) => t + (run[i] ? workers[i] : 0), 0);
+  if (farmers > 0) {
+    const fits = Math.min(1, Math.max(0, cap.food - stocks.food) / ((farmers * HYDRO_FEEDS * CREW_FOOD_KG_DAY * STEP_H) / 24));
+    const thirst = (farmers * fits * HYDRO_WATER_KG_DAY * STEP_H) / 24;
+    f.bays = { share: fits * (thirst > water ? water / thirst : 1), short: thirst > water };
+  }
   f.room = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
   f.housed = Math.min(base.crew, f.room);
   f.inLander = base.crew - f.housed;
@@ -391,6 +423,8 @@ export interface LifeResult {
   roverHours: number;
   /** the first step on which some of the crew lived in the landers (the habitats couldn't house them), or null */
   lander: number | null;
+  /** the first step on which hydroponics bays stood still for want of water, or null */
+  dry: number | null;
 }
 
 const gridFloor = (ms: number) => Math.floor(ms / LIFE_STEP_MS) * LIFE_STEP_MS;
@@ -420,7 +454,7 @@ function step(
   s: LifeStocks,
   ms: number,
   cap: LifeStocks,
-): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number } {
+): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; dry: boolean } {
   const f = lifeFlows(base, s, sunAt(base, ms));
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
@@ -433,7 +467,8 @@ function step(
   // say from cargo, keeps what it has)
   const add = (k: LifeStock, kg: number) => (n[k] = Math.max(n[k], Math.min(cap[k], n[k] + kg)));
   add('water', (dug('icemine') * ICE_KG_DAY * STEP_H) / 24);
-  add('food', (count('hydroponics') * HYDRO_FEEDS * CREW_FOOD_KG_DAY * STEP_H) / 24);
+  const farmed = (count('hydroponics') * f.bays.share * STEP_H) / 24; // workers' days
+  add('food', farmed * HYDRO_FEEDS * CREW_FOOD_KG_DAY);
   add('he3', (dug('he3mine') * HE3_KG_DAY * STEP_H) / 24);
   const split = (f.splitKw * STEP_H) / SPLIT_KWH_PER_KG; // kg of water
   n.water -= split;
@@ -444,6 +479,7 @@ function step(
   n.oxygen -= h2 * 8;
   add('water', h2 * 9 * FC_WATER_RETURN);
   // used
+  n.water -= farmed * HYDRO_WATER_KG_DAY;
   const per = (base.crew * STEP_H) / 24;
   n.oxygen -= per * CREW_O2_KG_DAY;
   n.water -= per * CREW_WATER_KG_DAY;
@@ -453,7 +489,7 @@ function step(
     if (n[r] < -1e-9) ranOut ??= r;
   }
   for (const k of Object.keys(n) as LifeStock[]) n[k] = Math.max(0, n[k]);
-  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')), rover: Math.min(1, count('garage')), inLander: f.inLander };
+  return { s: n, ranOut, labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')), rover: Math.min(1, count('garage')), inLander: f.inLander, dry: f.dry.length > 0 };
 }
 
 /** The base from `from` to `to` (the stocks are as of `from`, a grid time): its stocks then, or when something ran
@@ -463,9 +499,10 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     t = gridFloor(from),
     labHours = 0,
     roverHours = 0,
-    lander: number | null = null;
+    lander: number | null = null,
+    dry: number | null = null;
   const end = gridFloor(to);
-  if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, roverHours, lander };
+  if (base.crew <= 0 || t >= end) return { stocks: s, at: Math.max(t, end), ranOut: null, labHours, roverHours, lander, dry };
   const cap = lifeCaps(base.modules, false);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(base, s, t, cap);
@@ -473,9 +510,10 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     labHours += r.labs * STEP_H;
     roverHours += r.rover * STEP_H;
     if (r.inLander > 0) lander ??= t;
-    if (r.ranOut) return { stocks: s, at: t + LIFE_STEP_MS, ranOut: r.ranOut, labHours, roverHours, lander };
+    if (r.dry) dry ??= t;
+    if (r.ranOut) return { stocks: s, at: t + LIFE_STEP_MS, ranOut: r.ranOut, labHours, roverHours, lander, dry };
   }
-  return { stocks: s, at: end, ranOut: null, labHours, roverHours, lander };
+  return { stocks: s, at: end, ranOut: null, labHours, roverHours, lander, dry };
 }
 
 /** How each stock is changing at `ms`, kg an hour (up, or down if below 0): a step of the base as it runs. A full
@@ -502,6 +540,8 @@ export interface LifeForecast {
   /** when the habitats will no longer house all the crew, who then move into the landers (null: not within the
    *  horizon, or some already live there now) */
   toLander: number | null;
+  /** when the hydroponics bays first stop for want of water (null: not within the horizon, or some stand dry now) */
+  toDry: number | null;
 }
 
 /** What lies ahead for the base, as it's set up now: run forward up to `horizonMs` (default a lunar day). */
@@ -514,5 +554,6 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
     sunChange: nextSunChange(base.lat, base.lon, t0),
     now,
     toLander: now.inLander > 0 ? null : r.lander,
+    toDry: now.dry.length > 0 ? null : r.dry,
   };
 }

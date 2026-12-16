@@ -82,7 +82,9 @@ describe('the kit', () => {
 describe('packing a lander', () => {
   it('takes up to 30 t of packable modules and supplies, never a control centre', () => {
     expect(checkManifest({ habitat: 1, solar: 4 }, 0)).toBeNull();
-    expect(checkManifest({ habitat: 1, food: 1, water: 1, oxygen: 1, charge: 3 }, 4)).toBeNull();
+    expect(checkManifest({ habitat: 1, food: 1, water: 1, oxygen: 1, hydrogen: 1 }, 4)).toBeNull();
+    expect(checkManifest({ hydrogen: 2 }, 4)).toMatch(/at most 100 kg of hydrogen/);
+    expect(checkManifest({ habitat: 1, charge: 1 }, 4), 'no more fuel cell charge').toMatch(/charge can't be packed/);
     expect(checkManifest({ habitat: 1, water: 2 }, 4), '100 kg of water a lander').toMatch(/at most 100 kg of water/);
     expect(checkManifest({ food: 2 }, 4)).toMatch(/at most 100 kg of food/);
     expect(checkManifest({}, 0)).toMatch(/Pack something/);
@@ -100,10 +102,8 @@ describe('packing a lander', () => {
       'one there or on its way',
     ).toMatch(/only gets one radio dish/);
     expect(checkManifest({ solar: 21 }, 0)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
-    expect(checkManifest({ charge: 31 }, 0)).toMatch(/this is 31 t/);
-    expect(checkManifest({ charge: 30 }, 0)).toBeNull();
-    expect(checkManifest({ charge: 30 }, 1), 'crew weigh 100 kg each').toMatch(/this is 30.1 t/);
-    expect(checkManifest({ charge: 29, food: 1, water: 1, oxygen: 1 }, 4)).toBeNull();
+    expect(checkManifest({ solar: 20 }, 0)).toBeNull();
+    expect(checkManifest({ solar: 20 }, 1), 'crew weigh 100 kg each').toMatch(/this is 30.1 t/);
     expect(checkManifest({ lander: 1 }, 0)).toMatch(/can't be packed/);
     expect(checkManifest({ rocket: 1 }, 0)).toMatch(/can't be packed/);
     expect(checkManifest({ solar: 1.5 }, 0)).toMatch(/Bad count/);
