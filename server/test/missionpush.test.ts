@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { FAIL_AFTER_MS, FLIGHT_H, MOON_TECH, PWRBIT, TECHS, missionTimeAt, type LaunchKind } from '@globalcity/shared';
+import { FAIL_AFTER_MS, SPACEPORT_COOLDOWN_MS, FLIGHT_H, MOON_TECH, PWRBIT, TECHS, missionTimeAt, type LaunchKind } from '@globalcity/shared';
 import { Notify, TOPIC_RESEARCH, TOPIC_WORLD_RESET, TOPIC_MISSIONS, missionNotice, type PushNotice } from '../src/notify.ts';
 import { Launches } from '../src/launches.ts';
 import { MoonBases, type MoonBaseHooks } from '../src/moonbases.ts';
@@ -118,9 +118,9 @@ describe('the missions’ pushes', () => {
     };
     fly('probe', T0);
     fly('weather', T0 + DAY);
-    fly('comms', T0 + DAY);
+    fly('comms', T0 + DAY + SPACEPORT_COOLDOWN_MS); // (each as soon as its rocket is there)
     fly('crewed', T0 + 2 * DAY);
-    fly('mars', T0 + 2 * DAY);
+    fly('mars', T0 + 2 * DAY + SPACEPORT_COOLDOWN_MS);
     expect(all.map((s) => s.replace(/ \+[\d,]+ science.*$/, ''))).toEqual([
       'Probe in orbit | Your probe is in orbit and beeping! Crewed flight and the satellites are unlocked at your spaceport.',
       expect.stringMatching(/^Weather satellite in orbit \| Your weather satellite is in orbit\. Clouds on your globe/),
@@ -146,7 +146,7 @@ describe('the missions’ pushes', () => {
     g.tick(T0 + FAIL_AFTER_MS);
     expect(said(g.sent.splice(0))).toEqual(["Launch failed | Your crewed orbit's rocket failed on the way up. Try again when you're ready."]);
     dice.v = 0.999;
-    expect(g.l.launch(g.p1, 'weather', T0 + 1000)).toBeNull();
+    expect(g.l.launch(g.p1, 'weather', T0 + SPACEPORT_COOLDOWN_MS)).toBeNull();
     g.tick(g.flights.all()[0].arriveAt);
     g.sent.length = 0;
     dice.v = 0;

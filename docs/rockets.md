@@ -59,6 +59,13 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
   satellites each need their own research too (the landers' went Dec 15).
 - Missions fly at the same time, one of each kind: a mission that depends on another waits until that one is done.
   (A flight counts as under way on its way up, or with crew aboard.)
+- **One rocket at a time (Dec 16).** After any launch, the landers' too, the spaceport's next rocket arrives 10 real
+  minutes later (`SPACEPORT_COOLDOWN_MS`), and nothing launches till then: also when the last one failed on its climb,
+  over a restart, and with the spaceport demolished and built anew. Landers flying home from the Moon don't count. It
+  goes faster with MISSION_SPEED as the flights do (10 minutes at the usual 10). No notification when it's there.
+- **The pad shows it** to everyone (`client/src/rockets.ts`): empty from liftoff till the next rocket, which rolls out of
+  the assembly building along the crawlerway in the last 30 seconds. The liftoffs each pad did for show every half
+  hour are gone: a rocket leaves only when its city launches.
 
 **Flight paths (Dec 14).** The space view's paths to the Moon and to Mars are planned once a flight, in flightplan.ts
 (the Moon) and planetflight.ts (Mars and Venus), and drawn from that plan; where the craft is comes from the same plan, so it is
@@ -301,7 +308,8 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
    🔒 and what it needs, Under way, In orbit, or ✓ Done. The next mission to do is picked to start with.
 3. The mission picked: what it brings, where it goes, how long it takes, and the chance it fails. For the Moon base
    lander, the cargo as before.
-4. Launch, with its price, or why not.
+4. Launch, with its price, or why not. While the spaceport waits for its next rocket: "Next rocket arrives in 8 min",
+   counting down; the missions and the lander's cargo stay open. The spaceport's card says it too, on anyone's.
 
 ## The code
 
@@ -312,7 +320,9 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀
   other missions, in one store saved in `flights.json`, with the times of each flight's steps (a failed climb, lunar
   orbit, arrival, the end of its stay, splashdown). Each step is its mission's: `FlightSteps`, from launches.ts and
   moonbases.ts. It re-times landers on their way out when MISSION_SPEED changed, and lists every flight for
-  everyone (ServerMsg `moonBases`, `flights`).
+  everyone (ServerMsg `moonBases`, `flights`). It keeps the spaceports waiting for their next rocket too (`launch`,
+  `rocketWait`; `pads` in the file and the message), one a mayor, dropped once over: a failed flight leaves no record of
+  its own. `MoonBases.cantFly` refuses a launch by it, for every mission.
 - `server/src/launches.ts` (`Launches`): every mission but the landers. It checks a launch (the common checks are
   `MoonBases.cantFly`), rolls its failure at launch and keeps it from everyone till it happens, does what each step
   of its flights brings (orbit, science, the probe's re-entry, splashdown), keeps each city's missions done, and rolls

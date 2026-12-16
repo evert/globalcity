@@ -5,7 +5,7 @@
 // another world in space is going there (GlobeHost.arrived); the address follows (?world=..., pushed: Back goes back).
 import type { ChunkFrame, FlightInfo, ServerMsg, WorldId } from '@globalcity/shared';
 import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, CHUNK, FLIGHT_MS, HOME_MS, WORLD_W, WORLD_H, copy } from '@globalcity/shared';
-import { setMissionLaunches } from './rockets.ts';
+import { setPadWaits } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
 import { addressOf, hashFor, readHash, setWorldGoer, worldOf, type HashView, type WorldSpot } from './address.ts';
@@ -458,12 +458,11 @@ async function boot(): Promise<void> {
     return state.flights.some((f) => f.ownerId === me && f.kind === 'weather' && flightStage(f, now) === 'there');
   });
   // (looked up as the pad is drawn: the pads and claims may come after the missions)
-  setMissionLaunches((bx, by) => {
-    if (!state.flights.length) return [];
+  setPadWaits((bx, by) => {
+    if (!state.pads.size) return null;
     const owner = state.here.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
-    // (the landers, and the other missions: each lifted off from its city's pad once)
-    const at = new Set(state.flights.filter((m) => !m.home && m.ownerId === owner).map((m) => m.launchAt));
-    return [...at].map((t) => t - state.serverOffset);
+    const p = owner ? state.pads.get(owner) : undefined;
+    return p ? { launchAt: p.launchAt - state.serverOffset, readyAt: p.readyAt - state.serverOffset } : null;
   });
   /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to Venus. */
   const showDescents = (): void => {

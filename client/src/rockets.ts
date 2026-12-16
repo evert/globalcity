@@ -1,19 +1,26 @@
-// Rockets at spaceports (discover.ts: the Moon): one stands on each pad and now and then lifts off, flies out of sight
-// and, a while later, a new one stands there again. The schedule is the wall clock's (each pad its own offset), so
-// every player sees the same launch at the same moment; nothing about it is in the simulation.
-import { PAD_ASCENT_MS, PAD_IGNITE_MS, TILE_PX, TOOLS, type CustomBuilding } from '@globalcity/shared';
+// Rockets at spaceports: one stands on each pad. When its city launches (missions.ts) it lifts off and flies out of
+// sight, and the pad stands empty till the next one is rolled out from the assembly building, there in time for the
+// next launch (PadWait). Everyone sees the same at the same moment: the times are the server's.
+import { LIFTOFF_MS, PAD_ASCENT_MS, PAD_IGNITE_MS, TILE_PX, TOOLS, type CustomBuilding, type PadWait } from '@globalcity/shared';
 
-/** A launch from each pad this often. */
-export const LAUNCH_EVERY_MS = 30 * 60_000;
-/** On the pad with its engines lit before it rises, then rising until out of sight, then the empty pad until the next
- *  rocket is rolled out. */
+/** On the pad with its engines lit before it rises, then rising until out of sight. */
 const IGNITE_MS = PAD_IGNITE_MS,
-  ASCENT_MS = PAD_ASCENT_MS,
-  EMPTY_MS = 10 * 60_000;
+  ASCENT_MS = PAD_ASCENT_MS;
+/** The next rocket takes this long along the crawlerway, at the pad as it's ready. */
+const ROLL_MS = 30_000;
 /** Where the rocket stands in spaceport.png (its base, art px), and its sprite: rocket.png, frames side by side
  *  (standing, firing, firing), each anchored at its base. */
 export const PAD = { x: 92, y: 112 };
 export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
+/** The crawlerway in spaceport.png, from the assembly building's door to the pad (art px, under the rocket's base). */
+const CRAWL: readonly (readonly [number, number])[] = [
+  [19, 48],
+  [19, 85],
+  [44, 110],
+  [72, 110],
+  [PAD.x, PAD.y],
+];
+const CRAWL_PX = CRAWL.slice(1).reduce((n, [x, y], i) => n + Math.hypot(x - CRAWL[i][0], y - CRAWL[i][1]), 0);
 /** How far it climbs (art px) by the end of the ascent, and its drift to the right as it climbs: in the oblique view
  *  an upright thing leans up-right at 45 degrees (the rocket is drawn so), so straight up is one right for one up. */
 const CLIMB_PX = 1600,
@@ -24,28 +31,20 @@ export const CLIMB_TILES = CLIMB_PX / TILE_PX;
 /** After the ascent its smoke lingers this long, its puffs popping away one by one. */
 const LINGER_MS = 30_000;
 
-export type RocketPhase = { kind: 'pad' } | { kind: 'firing'; t: number } | { kind: 'rising'; climb: number; t: number } | { kind: 'gone'; t: number };
+/** `rolling`: on its way to the pad, its base at (x, y) (art px). */
+export type RocketPhase =
+  | { kind: 'pad' }
+  | { kind: 'rolling'; x: number; y: number }
+  | { kind: 'firing'; t: number }
+  | { kind: 'rising'; climb: number; t: number }
+  | { kind: 'gone'; t: number };
 
-/** `?launchIn=3` on the page: every pad launches 3 minutes after the page opened (then on schedule from there), to
- *  watch one without waiting up to half an hour. Only this page's own view changes. */
-const LAUNCH_AT = ((): number | null => {
-  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('launchIn');
-  return v !== null && Number.isFinite(Number(v)) ? Date.now() + Number(v) * 60_000 : null;
-})();
-/** Pad (bx, by)'s place in the schedule: each its own, so pads don't all launch at once. */
-const padOffset = (bx: number, by: number): number =>
-  LAUNCH_AT !== null ? (LAUNCH_EVERY_MS - (LAUNCH_AT % LAUNCH_EVERY_MS)) % LAUNCH_EVERY_MS : ((bx * 7919 + by * 104_729) % 997) * (LAUNCH_EVERY_MS / 997);
-
-/** Real launches (lunar.ts: a lander to the Moon) from pad (bx, by): when each lifted off (ms, this page's clock). */
-let missionLaunches: (bx: number, by: number) => readonly number[] = () => [];
-/** Where the real launches come from (main.ts: the missions on their way, by the city that owns the pad). */
-export function setMissionLaunches(of: (bx: number, by: number) => readonly number[]): void {
-  missionLaunches = of;
-}
-/** ms since pad (bx, by)'s real launch at `now`, while it is still lifting off or its pad stands empty; else null. */
-function missionT(bx: number, by: number, now: number): number | null {
-  for (const at of missionLaunches(bx, by)) if (now >= at && now - at < IGNITE_MS + ASCENT_MS + EMPTY_MS) return now - at;
-  return null;
+/** Pad (bx, by)'s last launch and when its next rocket is there (PadWait; ms, this page's clock); null: none to wait
+ *  for. From main.ts: by the city that owns the pad. */
+type Wait = Pick<PadWait, 'launchAt' | 'readyAt'>;
+let padWait: (bx: number, by: number) => Wait | null = () => null;
+export function setPadWaits(of: (bx: number, by: number) => Wait | null): void {
+  padWait = of;
 }
 
 /** Where the middle of a real launch's rocket is `t` ms after its ignition, from the spaceport whose middle tile is
@@ -58,29 +57,44 @@ export function launchedRocketAt(pad: { x: number; y: number }, t: number): { x:
 /** How high (art px) a rocket is `t` ms after ignition (speeding up). */
 const climbAt = (t: number): number => CLIMB_PX * Math.max(0, Math.min(1, (t - IGNITE_MS) / ASCENT_MS)) ** 2;
 
-/** Where pad (bx, by) is in its schedule at `now` (`t`: ms since ignition); a real launch goes first. */
-export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
-  const offset = padOffset(bx, by);
-  const t = missionT(bx, by, now) ?? (now + offset) % LAUNCH_EVERY_MS;
-  if (t < IGNITE_MS) return { kind: 'firing', t };
-  if (t < IGNITE_MS + ASCENT_MS) {
-    return { kind: 'rising', climb: climbAt(t), t };
+/** How long the roll-out to a pad waiting as `w` takes: none is under way before the last rocket is out of sight. */
+const rollMs = (w: Wait): number => Math.max(0, Math.min(ROLL_MS, w.readyAt - w.launchAt - LIFTOFF_MS));
+/** The spot `k` (0..1) of the way along the crawlerway. */
+function crawlAt(k: number): { x: number; y: number } {
+  let left = k * CRAWL_PX;
+  for (let i = 1; i < CRAWL.length; i++) {
+    const [ax, ay] = CRAWL[i - 1],
+      [x, y] = CRAWL[i],
+      d = Math.hypot(x - ax, y - ay);
+    if (left < d) return { x: Math.round(ax + ((x - ax) * left) / d), y: Math.round(ay + ((y - ay) * left) / d) };
+    left -= d;
   }
-  if (t < IGNITE_MS + ASCENT_MS + EMPTY_MS) return { kind: 'gone', t };
-  return { kind: 'pad' };
+  return { ...PAD };
 }
 
-/** How soon (ms) the drawing of pad (bx, by) changes: every frame while it fires, climbs or its smoke clears, else at
- *  the next phase. */
+/** What pad (bx, by) shows at `now` (`t`: ms since ignition). */
+export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
+  const w = padWait(bx, by);
+  if (!w || now < w.launchAt || now >= w.readyAt) return { kind: 'pad' };
+  const t = now - w.launchAt;
+  if (t < IGNITE_MS) return { kind: 'firing', t };
+  if (t < LIFTOFF_MS) return { kind: 'rising', climb: climbAt(t), t };
+  const roll = rollMs(w),
+    left = w.readyAt - now;
+  return left < roll ? { kind: 'rolling', ...crawlAt(1 - left / roll) } : { kind: 'gone', t };
+}
+
+/** How soon (ms) the drawing of pad (bx, by) changes: every frame while it fires, climbs or its smoke clears, each
+ *  pixel of the roll-out, else at the next phase (a rocket standing there: not by itself). */
 export function rocketRedrawIn(bx: number, by: number, now: number): number {
+  const w = padWait(bx, by);
+  if (!w || now >= w.readyAt) return Infinity;
+  if (now < w.launchAt) return w.launchAt - now + 5;
   const p = rocketPhase(bx, by, now);
   if (p.kind === 'firing' || p.kind === 'rising') return 16; // (renderer: as smooth as the frames come)
-  if (p.kind === 'gone' && p.t < IGNITE_MS + ASCENT_MS + LINGER_MS) return 80;
-  if (missionT(bx, by, now) !== null) return IGNITE_MS + ASCENT_MS + EMPTY_MS - missionT(bx, by, now)! + 5;
-  const offset = padOffset(bx, by);
-  const t = (now + offset) % LAUNCH_EVERY_MS;
-  const next = p.kind === 'gone' ? IGNITE_MS + ASCENT_MS + EMPTY_MS : LAUNCH_EVERY_MS;
-  return next - t + 5;
+  if (p.kind === 'rolling') return Math.min(rollMs(w) / CRAWL_PX, w.readyAt - now + 5);
+  if (p.kind === 'gone' && p.t < LIFTOFF_MS + LINGER_MS) return 80;
+  return w.readyAt - rollMs(w) - now + 5;
 }
 
 // ---- smoke: cartoon cloud puffs in the art's own pixels (Micropolis white and greys, a dark outline), pre-drawn
@@ -188,7 +202,7 @@ function smokeOf(t: number, climb: number): Puff[] {
 /**
  * Draw pad b's rocket: `x0, y0` the building's top left on the canvas, `s` canvas px per art px. `lit`: only what
  * shines (drawn after the night shade: the flame, the climbing rocket and its smoke, in night colours when `night`);
- * else only the rocket standing on its pad.
+ * else only the rocket standing on its pad, or on its way there.
  */
 export function drawRocket(
   g: CanvasRenderingContext2D,
@@ -202,8 +216,9 @@ export function drawRocket(
   night = false,
 ): void {
   const p = rocketPhase(b.x, b.y, now);
-  if ((p.kind === 'pad') === lit) return;
-  if (p.kind !== 'pad') {
+  const standing = p.kind === 'pad' || p.kind === 'rolling';
+  if (standing === lit) return;
+  if (p.kind !== 'pad' && p.kind !== 'rolling') {
     const climb = p.kind === 'rising' ? p.climb : 0;
     const smoke = p.t < IGNITE_MS + ASCENT_MS + LINGER_MS ? smokeOf(p.t, climb) : [];
     const cw = g.canvas.width,
@@ -226,9 +241,10 @@ export function drawRocket(
   const fw = img.naturalWidth / ROCKET.frames,
     fh = img.naturalHeight;
   const climb = p.kind === 'rising' ? p.climb : 0;
-  const bx = x0 + (PAD.x + climb * DRIFT) * s,
-    by = y0 + (PAD.y - climb) * s;
-  const frame = p.kind === 'pad' ? 0 : 1 + (Math.floor(now / 80) % 2);
+  const at = p.kind === 'rolling' ? p : PAD;
+  const bx = x0 + (at.x + climb * DRIFT) * s,
+    by = y0 + (at.y - climb) * s;
+  const frame = standing ? 0 : 1 + (Math.floor(now / 80) % 2);
   g.drawImage(img, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
 }
 

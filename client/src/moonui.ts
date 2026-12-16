@@ -7,6 +7,7 @@ import {
   chunkKey,
   FLIGHT_MS,
   TRACKED_TRIP,
+  rocketArrives,
   LAUNCH_COST,
   MISSION_SPEED,
   MODULES,
@@ -206,6 +207,8 @@ export class LaunchPanel {
   /** the mission picked (null: the next one to do) */
   private kind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** what it says of the next rocket ('': it's on the pad) */
+  private waiting = '';
 
   constructor(
     private readonly state: AppState,
@@ -275,7 +278,13 @@ export class LaunchPanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length || this.myFlights().length || this.myCapsules().length)
+        } else if (
+          this.waiting !== this.rocketWait() ||
+          this.state.myMoonBase?.inFlight.length ||
+          this.state.myMoonBase?.homeward.length ||
+          this.myFlights().length ||
+          this.myCapsules().length
+        )
           this.render();
       }, 1000);
     }
@@ -285,8 +294,19 @@ export class LaunchPanel {
     return Date.now() + this.state.serverOffset;
   }
 
+  /** When my spaceport's next rocket arrives, while it waits for it; ''. */
+  private rocketWait(): string {
+    const ms = this.state.rocketWait(this.state.me?.id);
+    return ms ? rocketArrives(ms) : '';
+  }
+  /** That, where what stops a launch shows. */
+  private waitLine(): HTMLElement[] {
+    return this.waiting ? [el('p', { class: 'mb-why', text: `⚠ ${this.waiting}` })] : [];
+  }
+
   private render(): void {
     if (this.root.classList.contains('hidden')) return;
+    this.waiting = this.rocketWait();
     const b = this.state.myMoonBase;
     const scroll = this.body.scrollTop;
     for (const [t, btn] of this.tabBtns) {
@@ -549,12 +569,13 @@ export class LaunchPanel {
     if (isPlanetKind(k) && this.finished(k)) return []; // (its probe there, or the last lander sent)
     const m = MISSIONS[k];
     const why = this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.missionFooter.askingMissionControl;
-    const out: HTMLElement[] = [];
     const mine = this.underWay(k);
-    if (why && !(mine && m.satellite) && !this.finished(k)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
+    const toFly = !(mine && m.satellite) && !this.finished(k);
+    const out: HTMLElement[] = toFly ? this.waitLine() : [];
+    if (why && toFly) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.missionFooter.launch(money(m.price)));
-    go.disabled = !!why;
-    go.title = why ?? copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED));
+    go.disabled = !!why || !!this.waiting;
+    go.title = why ?? (this.waiting || copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)));
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
       if (k !== 'lander' && this.actions.launchMission(k)) {
@@ -904,11 +925,12 @@ export class LaunchPanel {
       checkManifest(this.pack, this.crew, (id) => this.has(id)) ??
       (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ??
       this.crewProblem();
+    out.push(...this.waitLine());
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.footer.launch(money(LAUNCH_COST)));
-    go.disabled = !!why || !!bad;
-    go.title = why ?? bad ?? copy.moonPanel.footer.landerTouchesDown(this.landsIn());
+    go.disabled = !!why || !!bad || !!this.waiting;
+    go.title = why ?? bad ?? (this.waiting || copy.moonPanel.footer.landerTouchesDown(this.landsIn()));
     go.onclick = () => {
       if (this.actions.launch(this.pack, this.crew)) {
         this.pack = {};

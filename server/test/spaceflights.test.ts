@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FLIGHT_MS, HOME_MS, PWRBIT, TECHS, missionFlight } from '@globalcity/shared';
+import { FLIGHT_MS, HOME_MS, PWRBIT, SPACEPORT_COOLDOWN_MS, TECHS, missionFlight } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { Launches } from '../src/launches.ts';
 import { SpaceFlights } from '../src/spaceflights.ts';
@@ -183,7 +183,7 @@ describe('the one store of flights', () => {
     l.devDone(p1, ['probe', 'crewed']);
     expect(mb.launch(p1, { food: 1 }, 1, T0)).toMatch(/habitat/);
     expect(mb.launch(p1, { habitat: 1 }, 1, T0)).toBeNull();
-    expect(l.launch(p1, 'weather', T0)).toBeNull();
+    expect(l.launch(p1, 'weather', T0 + SPACEPORT_COOLDOWN_MS)).toBeNull(); // (as soon as its rocket is there)
     const [lander, sat] = flights.list();
     expect(lander).toMatchObject({ kind: 'lander', ownerId: 'p1', cityName: 'Testville', crew: 1, n: 1, home: false, cx: null, pad: { x: 6, y: 6 } });
     expect(lander.arriveAt - lander.launchAt).toBe(pace(FLIGHT_MS));
