@@ -17,6 +17,7 @@
     "build": "npm run build -w client",
     "start": "npm run start -w server",
     "test": "vitest run",
+    "copy": "tsx tools/src/copy.ts",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client && npm run typecheck -w tools",
     "lint": "oxlint",
     "fmt": "oxfmt",

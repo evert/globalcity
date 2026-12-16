@@ -41,6 +41,9 @@ if [ -n "$WORLDS" ]; then
   done
 fi
 
+# Texts nobody signed off yet (copy/approved.json): a warning only, it never stops a deploy.
+(cd "$HERE" && npm run -s copy -- --count) || echo "Could not count the texts that need a pass." >&2
+
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 chmod 755 "$STAGE" # rsync -a gives /opt/globalcity this mode
 git -C "$HERE" archive --format=tar HEAD | tar -x -C "$STAGE"
