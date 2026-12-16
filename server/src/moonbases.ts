@@ -107,7 +107,6 @@ import {
   sampleAt,
   touches,
   blasted,
-  BLAST_REACH,
   DUST_MAX,
   DUST_SEEN,
   dustLook,
@@ -1784,11 +1783,6 @@ export class MoonBases {
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: copy.moonEvents.moonBases.notPoweredYet(LINK_IT(1)) };
     if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };
-    if (at && (mod === 'pad' || mod === 'solar')) {
-      const here = { x: at.x, y: at.y, w: MODULES[mod].w, h: MODULES[mod].h };
-      const near = this.placed(b).filter((q) => q.id === (mod === 'pad' ? 'solar' : 'pad') && tilesApart(q, here) < BLAST_REACH).length;
-      if (near) return { ...r, msg: mod === 'pad' ? copy.moonEvents.dust.padNearArrays(near) : copy.moonEvents.dust.arrayNearPad };
-    }
     return r;
   }
 

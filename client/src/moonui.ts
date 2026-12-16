@@ -110,7 +110,6 @@ import {
   moduleNow,
   moduleRows,
   moduleTrouble,
-  arraysDusted,
   arraysMake,
   moduleStatus,
   padsLine,
@@ -1884,10 +1883,6 @@ export class ModulePanel {
             ]
           : []),
       ];
-    }
-    if (m.id === 'pad') {
-      const n = arraysDusted(m, life);
-      return n ? [el('p', { class: 'muted small', text: copy.moonPanel.power.landingsDust(n) })] : [];
     }
     if (m.id === 'fuelcell') {
       const r = fuelCellRates(),

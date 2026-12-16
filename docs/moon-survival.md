@@ -441,7 +441,7 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   10 kW less that share (`solarKw`). Nothing gathers at a base in standby or a stranded one.
 - **Landings and launches** each throw 10% on an array right beside the pad, evenly less down to nothing at 8 tiles
   between their edges; without a pad, at 16. They count in standby too. A crash counts as a landing, scrapping a
-  lander doesn't. Less sticks to an array that's dusty already.
+  lander doesn't. Less sticks to an array that's dusty already. Nothing in the game says so: players find out (user, Dec 16).
 - **Free crew clean:** those who live in a habitat that runs and have no job. Crew given work have a job even while their
   module waits (off for the night, no water, short of power or of its shift), so they don't clean; nor do those living
   in a lander. Each takes off 8 points of dust a day (`CLEAN_DAY`), so one keeps 8 arrays clean. They all work on one

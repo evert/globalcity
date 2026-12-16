@@ -22,8 +22,6 @@ export const moonEvents = {
   dust: {
     title: 'Moon base',
     powerRunsShort: (days: number) => `⚠ Dust on your Moon base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
-    padNearArrays: (count: number) => `Landings here throw dust on ${count} solar array${count === 1 ? '' : 's'}`,
-    arrayNearPad: 'Close to a landing pad: landings throw dust on it',
   },
   noPad: {
     everyLandingPadTaken: 'Every landing pad is taken: place another pad, scrap a lander or fly one home',

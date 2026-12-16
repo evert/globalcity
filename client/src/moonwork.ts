@@ -7,9 +7,6 @@ import {
   HABITAT_ROOM,
   SOLAR_KW,
   solarKw,
-  BLAST_REACH,
-  MODULES,
-  tilesApart,
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
@@ -534,11 +531,6 @@ export function arraysMake(arrays: readonly Pick<MoonModuleInfo, 'dust'>[]): { k
   const clean = arrays.length * SOLAR_KW;
   const made = arrays.reduce((t, m) => t + solarKw(m.dust), 0);
   return { kw: Math.round(made * 10) / 10, clean, lost: clean ? Math.round((1 - made / clean) * 100) : 0 };
-}
-/** The base's solar arrays that landings on its pad `m` throw dust on. */
-export function arraysDusted(m: Pick<MoonModuleInfo, 'x' | 'y'>, life: Pick<MoonLife, 'modules'>): number {
-  const rect = (id: ModuleId, at: { x: number; y: number }) => ({ x: at.x, y: at.y, w: MODULES[id].w, h: MODULES[id].h });
-  return life.modules.filter((q) => q.id === 'solar' && tilesApart(rect('pad', m), rect('solar', q)) < BLAST_REACH).length;
 }
 
 // ---- the Base panel's module list ----

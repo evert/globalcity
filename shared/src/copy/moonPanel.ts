@@ -319,7 +319,6 @@ export const moonPanel = {
     inSunlightDusty: (solarKw: string, percent: number) => `☀ ${solarKw} in sunlight, ${percent}% lost to dust`,
     crewCleaning: (idle: number) => `👷 ${idle} crew cleaning`,
     noFreeCrewToClean: '👷 No free crew to clean it',
-    landingsDust: (count: number) => `Landings throw dust on ${count} solar array${count === 1 ? '' : 's'}`,
     hydrogenAndPower: 'Hydrogen and power',
     makingHydrogen: '☀ Making hydrogen',
     spareSolarPowerSplitsWater: 'Spare solar power splits water',
