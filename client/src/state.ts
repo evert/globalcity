@@ -1,7 +1,7 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
 import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, copy } from '@globalcity/shared';
+import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, copy, groundLegAt } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
@@ -190,15 +190,27 @@ export class AppState extends Emitter<StateEvents> {
     if (!b) return false;
     return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
   }
-  /** Is world `w`'s flat map open to me? The one where bases are, once my lander has reached it: till then there is its
-   *  globe only, with the landers on their way. */
+  /** Is world `w`'s flat map open to me? The Earth's is; any other's once something of my city's has landed there (the
+   *  Moon's: once my lander has reached it). Till then there is its globe only, with what is on its way to it. */
   canLookAt(w: WorldId = this.here.world): boolean {
-    return WORLD_DEFS[w].home !== 'base' || this.moonReached();
+    const { home } = WORLD_DEFS[w];
+    return home === 'city' || (home === 'base' ? this.moonReached() : this.landedOn(w));
   }
-  /** What I have on the world on the screen isn't known yet (my base: asked for as we get there). */
+  private landedOn(w: WorldId): boolean {
+    const now = Date.now() + this.serverOffset,
+      id = this.me?.id;
+    return this.flights.some((f) => {
+      if (f.ownerId !== id) return false;
+      const leg = groundLegAt(f, now);
+      return leg?.way === 'down' && leg.world === w && now >= leg.to;
+    });
+  }
+  /** What I have on the world on the screen isn't known yet (my base: asked for as we get there; else the flights). */
   get homeUnheard(): boolean {
-    return this.here.def.home === 'base' && !!this.me && this.myMoonBase === undefined;
+    const { home } = this.here.def;
+    return !!this.me && home !== 'city' && (home === 'base' ? this.myMoonBase === undefined : !this.flightsHeard);
   }
+  private flightsHeard = false;
   /** My base, while its world is on the screen. */
   get baseHere(): MyMoonBase | null {
     return (this.here.def.home === 'base' && this.myMoonBase) || null;
@@ -222,6 +234,7 @@ export class AppState extends Emitter<StateEvents> {
     this.moonBases = bases;
     // (only the kinds this client knows)
     this.flights = flights.filter((f) => isMissionKind(f.kind));
+    this.flightsHeard = true;
     this.splashdowns = splashdowns;
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);

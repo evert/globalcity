@@ -120,6 +120,9 @@ made from Magellan's radar and topography (`tools/src/gen-venus.ts`); the server
 as the others (about 250 MB to download, or copy `data/world-venus`, 2 MB, with `deploy/pi/push.sh --worlds=venus`).
 Nothing on it is the server's but the ground: the client draws the landers from the flights.
 
+- Its flat map opens for a city with the touchdown of its first lander, for good, with everyone's landers and wrecks on
+  it (`canLookAt`, docs/one-simulation.md). Following its own first lander down goes on to the map as it comes out of the
+  clouds. Before that, and with `venusLanders` off, there is the globe only: other cities' landers are followed in space.
 - Each city has a field there (`venusSpot`, from the mayor's id, up to 54 degrees north or south), with a spot for each
   of its landers.
 - The space view has the flight out, round Venus and down to the field (`planetflight.ts`). For its last minute, under

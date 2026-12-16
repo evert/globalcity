@@ -200,10 +200,10 @@ export class Journey {
     else this.down ??= cameDownAt(f, this.host.state.moonBases, now);
     return heard ? groundLegAt(heard, now) : this.down;
   }
-  /** Can we go down to a landing's flat map (the Moon's opens once our own lander has got there; a world this server
-   *  has)? */
+  /** Can we go down to a landing's flat map: is it open to us (our own landing opens it), on a world this server has? */
   private openTo(leg: GroundLeg): boolean {
-    return this.host.state.worlds.includes(leg.world) && this.host.state.canLookAt(leg.world);
+    const { state } = this.host;
+    return state.worlds.includes(leg.world) && (state.canLookAt(leg.world) || (leg.way === 'down' && !!state.me && this.f!.ownerId === state.me.id));
   }
 
   private tick(): void {

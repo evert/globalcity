@@ -67,7 +67,7 @@ const flights = (): FlightInfo[] => {
 const legs = flights().flatMap((f) => groundLegs(f).map((leg) => ({ f, leg })));
 
 /** The page: its map (the Renderer's camera and following, nothing drawn) and the space view over it. */
-function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLeg) {
+function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLeg, open = true, me = 'a') {
   configureWorld(...SIZE[world]);
   const heard: (() => void)[] = [];
   // oxlint-disable-next-line typescript/no-explicit-any
@@ -104,7 +104,7 @@ function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLe
     letGo() {},
   };
   const host = {
-    state: { here: { world }, worlds: WORLD_IDS, moonBases: [], canLookAt: () => true },
+    state: { here: { world }, worlds: WORLD_IDS, moonBases: [], canLookAt: () => open, me: { id: me } },
     renderer: r,
     globeShown() {},
     flights: () => ({ list: [f], offset: 0 }),
@@ -174,4 +174,20 @@ describe('a flight followed over a hand-over', () => {
         expect(map).toBeGreaterThan(20);
         if (down) expect(r.isTileMode() && r.cam.zoom >= TILE_MODE_ZOOM).toBe(true);
       });
+
+  it('goes down with my own first lander, which opens the map; another city’s stays in space while it is closed to me', () => {
+    const { f, leg } = legs.find((l) => l.leg.world === 'venus')!;
+    for (const [me, shown] of [
+      ['a', false],
+      ['b', true],
+    ] as const) {
+      vi.setSystemTime(leg.from - 9000);
+      const { journey, globe, frame } = page('venus', 390, 780, f, leg, false, me);
+      globe.isShown = true;
+      journey.followed(f.id);
+      while (Date.now() < leg.to + 1500) frame();
+      expect(globe.isShown, me === 'a' ? 'mine' : 'another’s').toBe(shown);
+      journey.letGo();
+    }
+  });
 });

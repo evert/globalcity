@@ -1,7 +1,18 @@
 // One connection and one game, whichever world is on the screen: the connection's answers (net.ts), what stays and what
 // goes as another world comes (state.ts, dispatch.ts), and its address (address.ts).
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { CHUNK, WORLD_H, WORLD_W, chunkKey, configureWorld, type ClaimInfo, type PlayerStats, type ServerMsg, type WorldId } from '@globalcity/shared';
+import {
+  CHUNK,
+  WORLD_H,
+  WORLD_W,
+  chunkKey,
+  configureWorld,
+  type ClaimInfo,
+  type FlightInfo,
+  type PlayerStats,
+  type ServerMsg,
+  type WorldId,
+} from '@globalcity/shared';
 
 // (the bits of a browser these modules look at)
 const store = new Map<string, string>();
@@ -256,7 +267,40 @@ describe('what the world on the screen has', () => {
     s.setMyMoonBase(base(3), null, null, Date.now());
     expect([s.canLookAt(), s.baseHere?.cx]).toEqual([true, 3]);
     s.lookAt('earth', []);
-    expect([s.canLookAt(), s.canLookAt('moon'), s.canLookAt('mars'), s.baseHere]).toEqual([true, true, true, null]);
+    expect([s.canLookAt(), s.canLookAt('moon'), s.baseHere]).toEqual([true, true, null]);
+  });
+
+  it('any other world’s map, once something of my city’s has landed there', () => {
+    const now = Date.now();
+    const lander = (ownerId: string, arriveAt: number) =>
+      ({
+        id: `${ownerId}${arriveAt}`,
+        kind: 'venus',
+        ownerId,
+        n: 1,
+        launchAt: now - 1e9,
+        arriveAt,
+        leaveAt: arriveAt + 1e6,
+        endAt: null,
+      }) as unknown as FlightInfo;
+    const probes = ['mars', 'venusprobe'].map(
+      (kind) => ({ id: kind, kind, ownerId: 'me', launchAt: now - 1e9, arriveAt: now - 1e6, leaveAt: null, endAt: null }) as unknown as FlightInfo,
+    );
+    const s = at('venus');
+    expect([s.homeUnheard, s.canLookAt()], 'before the flights are heard').toEqual([true, false]);
+    const open = (...flights: FlightInfo[]): boolean[] => {
+      s.setMoonBases([], flights, now);
+      return [s.canLookAt('venus'), s.canLookAt('mars')];
+    };
+    expect(open()).toEqual([false, false]);
+    expect(s.homeUnheard).toBe(false);
+    expect(open(...probes), 'a probe in orbit hasn’t landed').toEqual([false, false]);
+    expect(open(lander('other', now - 1000)), 'nor has another city’s lander').toEqual([false, false]);
+    expect(open(lander('me', now + 5000)), 'on its way down').toEqual([false, false]);
+    expect(open(lander('me', now - 1000))).toEqual([true, false]);
+    expect(open(lander('me', now - 1e8)), 'its wreck, for good').toEqual([true, false]);
+    s.setMoonBases([], [], now);
+    expect(at('venus').canLookAt('earth')).toBe(true);
   });
 
   it('space beyond it: from the Earth, with an observatory', () => {

@@ -2330,7 +2330,7 @@ export class UI {
     this.refreshOverlayMode();
   }
   /** The globe opened or closed (from its button, or by zooming into the flat map). */
-  /** On the Moon before my lander gets there: the globe only, no Globe button to leave it by. */
+  /** On a world where nothing of mine has landed yet: the globe only, no Globe button to leave it by. */
   private flatLocked = false;
   setFlatLocked(locked: boolean): void {
     if (locked === this.flatLocked) return;

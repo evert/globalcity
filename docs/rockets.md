@@ -131,7 +131,8 @@ How the amounts were first sized:
 - **$2.5M, 20,000 science:** dearer than the rest of the one-go missions, and the most science of them. That's
   $125 a science: more than the rest of the chain, less than a university's $154, and it flies once. The whole chain
   is now 80,000 science (with the first landing's) for $5.1M before the landers.
-- The space view draws it on its way and in its orbit round Mars (see Flight paths above).
+- The space view draws it on its way and in its orbit round Mars (see Flight paths above). Being in orbit it doesn't
+  open Mars' flat map, which nobody can look at till something lands there (`canLookAt`, docs/one-simulation.md).
 
 **Missions to a planet stay out of sight (Dec 16).** A mayor who hasn't found the planet isn't told there is a mission to
 it: no row, not even a locked one, and a launch sent by hand gets "No such mission". One rule for Mars and Venus

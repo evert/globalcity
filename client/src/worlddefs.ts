@@ -14,7 +14,8 @@ export interface Row {
 export interface WorldDef {
   id: WorldId;
   icon: string;
-  /** what a mayor can have there: their city, its Moon base, or nothing yet */
+  /** what a mayor can have there: their city, its Moon base, or nothing built (what has landed there opens its flat map:
+   *  state.ts canLookAt) */
   home: 'city' | 'base' | null;
   /** what comes down on its flat map from space: capsules on the sea, landers at the bases, or in the cities' fields on Venus */
   arrivals: 'splashdowns' | 'landings' | 'venus' | null;

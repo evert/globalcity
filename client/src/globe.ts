@@ -82,6 +82,7 @@ import {
   parkingRing,
   type LunarPlan,
   copy,
+  groundLegAt,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
@@ -302,7 +303,8 @@ export interface GlobeHost {
   here(): WorldId;
   /** hand over to the flat map with the camera at this tile and zoom (`glideTo`: zooming on in to there) */
   showFlat(tx: number, ty: number, zoom: number, glideTo?: number): void;
-  /** is the flat map closed to us (the Moon's, before our lander gets there)? asked as we'd hand over (it says why) */
+  /** is the flat map closed to us (before anything of ours has landed there)? asked as we'd hand over (the Moon's says
+   *  why) */
   flatLocked?(): boolean;
   /** is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (it says why) */
   spaceLocked?(tell: boolean): boolean;
@@ -2938,6 +2940,18 @@ export class GlobeView {
     return false;
   }
 
+  /** How near we get to flight `key`: one that has landed, as near as its world's flat map takes over. */
+  private nearestTo(key: string): number {
+    const fs = this.host.flights?.();
+    const f = fs?.list.find((x) => x.id === key);
+    const now = Date.now() + (fs?.offset ?? 0),
+      leg = f && groundLegAt(f, now);
+    if (leg?.way !== 'down' || now < leg.to) return LANDER_NEAREST_KM;
+    const { w, h } = this.host.cssSize(),
+      R = BODY[leg.world].r;
+    return this.distForRadius(Math.min(w, h) * HANDOVER_RADIUS, R) - R;
+  }
+
   /** Zoom by `f` (the wheel: gliding there; `now`: at once, as a pinch follows the fingers). */
   private zoomBy(f: number, now = false): void {
     const base = this.distTo ?? this.dist;
@@ -2958,7 +2972,7 @@ export class GlobeView {
         this.enterCockpit();
         return;
       }
-      this.distTo = Math.max(LANDER_NEAREST_KM, Math.min(1e9, base / f));
+      this.distTo = Math.max(this.nearestTo(this.focus.key), Math.min(1e9, base / f));
       if (now) this.dist = this.distTo;
       this.invalidate();
       return;

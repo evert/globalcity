@@ -160,7 +160,9 @@ async function boot(): Promise<void> {
     return true;
   };
   let lockHintAt = -Infinity;
+  /** This world's flat map isn't open to us yet: the Moon's says why, the others don't zoom in further, and that's it. */
   const lockHint = (): void => {
+    if (state.here.def.home !== 'base') return;
     if (performance.now() - lockHintAt < 4000) return;
     lockHintAt = performance.now();
     const m = state.myMoonBase?.inFlight[0];
@@ -252,7 +254,7 @@ async function boot(): Promise<void> {
     if (!globe.supported) return;
     if (v.kind === 'body' && v.id !== state.here.world && !isWorldId(v.id) && !spaceLocked(false)) globe.showBody(v.id);
     else if (v.kind === 'globe') globe.show(v.x, v.y, v.z);
-    else if (v.kind === 'flat') globe.show(v.x, v.y); // (the Moon's surface not open to us yet)
+    else if (v.kind === 'flat') globe.show(v.x, v.y); // (its surface not open to us yet)
     else globe.show(renderer.cam.x, renderer.cam.y);
     globeShown(true);
   };
@@ -295,7 +297,7 @@ async function boot(): Promise<void> {
       }
       stayHere();
       const spot = at ?? homeHere();
-      if (!spot) return;
+      if (!spot || !state.canLookAt()) return;
       if (globe.isShown) globe.hide();
       globeShown(false);
       renderer.flyTo(spot.x, spot.y, at ? at.zoom : Math.max(renderer.cam.zoom, spot.zoom), 700);
@@ -333,7 +335,7 @@ async function boot(): Promise<void> {
     ui.setFlatLocked(!state.canLookAt());
     if (!state.canLookAt()) {
       if (globe.supported && !globe.isShown) {
-        globe.show(WORLD_W / 2, WORLD_H / 2); // (facing the near side)
+        globe.show(((state.here.def.facing() + 180) / 360) * WORLD_W, WORLD_H / 2); // (the Moon: its near side)
         globeShown(true);
       }
     } else if (t?.at ?? mine) {
@@ -478,6 +480,8 @@ async function boot(): Promise<void> {
     ui.setFlatLocked(!state.canLookAt());
     if (!state.homeUnheard) whenHeard?.();
   });
+  // (a landing opens it, with nothing more to hear of it)
+  setInterval(() => ui.setFlatLocked(!state.canLookAt()), 1000);
 
   // ---- input ----
   const input = new Input(renderer, state, actions, {
