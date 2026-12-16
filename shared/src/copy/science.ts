@@ -104,7 +104,7 @@ export const science = {
         notOnGridYet: 'Not on a grid yet. In 2022 the National Ignition Facility in California got more energy out of a fusion shot than its lasers put in',
       },
       news: {
-        citiesCanNowBuildFusion: 'Cities can now build fusion power plants. They run on helium 3 from the Moon.',
+        citiesCanNowBuildFusion: 'Cities that have mined helium 3 on the Moon can now build fusion power plants.',
       },
     },
   },

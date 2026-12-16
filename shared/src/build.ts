@@ -3,7 +3,7 @@
 // same rules on its copy of the map to show a build straight away (a prediction the server then confirms).
 
 import { copy } from './copy/index.ts';
-import { isResearched, techFor, techSecret, techTitle, SCIENCE_MILESTONE } from './science.ts';
+import { isResearched, techFor, techTitle, SCIENCE_MILESTONE } from './science.ts';
 import {
   LOMASK,
   ZONEBIT,
@@ -102,6 +102,7 @@ import {
   footprintOrigin,
   toolW,
   toolH,
+  toolHidden,
   MILESTONE_BUILDINGS,
   isMilestoneTool,
   toolPlural,
@@ -479,8 +480,8 @@ export function applyBuildRules(
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
   if (toolId === 'helibase' && !opts.ignoreMilestones && !p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
-  // The fusion plant: a secret until the city's Moon base has mined helium 3 (helium3.ts); before that, no word of it.
-  if (!opts.ignoreMilestones && techSecret(techFor(toolId), p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
+  // The fusion plant: hidden until the city's Moon base has mined helium 3 (helium3.ts); before that, no such tool.
+  if (!opts.ignoreMilestones && toolHidden(toolId, p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
   // Milestone buildings: unlocked by population (or grandfathered); some have a per-city limit.
   if (isMilestoneTool(toolId) && !opts.ignoreMilestones) {

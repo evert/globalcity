@@ -12,8 +12,8 @@ export const HE3_CITY_MAX_KG = 200;
 export const FUSION_BURN_KG_DAY = 1;
 
 /** The helium 3 milestone (a special one, like the Moon base's, and the next after it): the city's own Moon base has
- *  mined some, any amount. It unlocks the fusion plant, which is a secret from the city until then, with its research
- *  (science.ts `milestone`): nothing about this one says so before it's earned. Kept for good (PlayerRecord.helium3). */
+ *  mined some, any amount. It unlocks the fusion plant, which the city's toolbar hides until then (tools.ts
+ *  toolHidden), researched or not: nothing about this one says so before it's earned. Kept for good (PlayerRecord.helium3). */
 export const HELIUM3_MILESTONE = {
   id: 'helium3',
   name: copy.moonBuildings.helium3Milestone.name,

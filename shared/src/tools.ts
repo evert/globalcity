@@ -95,6 +95,9 @@ export interface ToolDef {
   hot?: { x: number; y: number };
   /** first tile id of the building footprint (row-major), for multi-tile tools */
   base?: number;
+  /** hidden from each city until it has this milestone (its id in the city's unlocked list): no button, no hotkey, and the
+   *  server refuses it (toolHidden) */
+  milestone?: string;
   hotkey: string;
   /** representative tile id used for the toolbar icon */
   icon: number;
@@ -216,7 +219,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     tradeoff: copy.buildings.tools.spaceport.tradeoff,
   },
   // runs on helium 3 (helium3.ts): researched after Helium 3 mining, and a secret until the city has mined some
-  fusion: { id: 'fusion', name: copy.buildings.tools.fusion.name, cost: 400_000, size: 6, w: 6, h: 6, custom: 'fusion', hotkey: '8', icon: T.CUSTOMCENTRE },
+  fusion: {
+    id: 'fusion',
+    name: copy.buildings.tools.fusion.name,
+    cost: 400_000,
+    size: 6,
+    w: 6,
+    h: 6,
+    custom: 'fusion',
+    milestone: HELIUM3_MILESTONE.id,
+    hotkey: '8',
+    icon: T.CUSTOMCENTRE,
+  },
   // the Moon base milestone's reward (lunar.ts)
   moonrockmuseum: {
     id: 'moonrockmuseum',
@@ -588,6 +602,11 @@ export const milestonePercent = (unlocked: readonly string[], sciencePool: numbe
       ).size) /
       MILESTONE_TOTAL,
   );
+/** Is tool `id` still hidden from a city with these milestones (ToolDef.milestone: the fusion plant)? */
+export const toolHidden = (id: ToolId, unlocked: readonly string[]): boolean => {
+  const m = TOOLS[id].milestone;
+  return m !== undefined && !unlocked.includes(m);
+};
 export const isMilestoneTool = (t: ToolId): t is MilestoneBuilding => t in MILESTONE_BUILDINGS;
 /** A tool's name for more than one ("Nuclear power plants", "Roads with bike lanes"). */
 export const toolPlural = (t: ToolId): string => (t === 'bikelane' ? copy.buildings.toolPlural.roadsWithBikeLanes : `${TOOLS[t].name}s`);

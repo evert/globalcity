@@ -3,8 +3,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   TECHS,
-  HELIUM3_MILESTONE,
-  MOONBASE_MILESTONE,
   FIRST_LANDING_SCIENCE,
   scienceAt,
   SCIENCE_PER_STEP,
@@ -53,10 +51,8 @@ describe('research costs', () => {
       // (the fusion plant is the one building: its own icon)
       expect(t.tools, t.id).toEqual(t.id === 'fusion' ? ['fusion'] : []);
       expect(techIcon(t), 'an icon all the same').toBe(t.id === 'fusion' ? 'fusion' : 'spaceport');
-      expect(techShown(t, flight.cost - 1, [HELIUM3_MILESTONE.id]), 'secret before spaceflight').toBe(false);
-      expect(techShown(t, flight.cost, [HELIUM3_MILESTONE.id])).toBe(true);
-      // (Fusion power is a secret from a city that hasn't mined helium 3, however much the world knows)
-      expect(techShown(t, TECHS.at(-1)!.cost, [MOONBASE_MILESTONE.id]), t.id).toBe(t.id !== 'fusion');
+      expect(techShown(t, flight.cost - 1), 'secret before spaceflight').toBe(false);
+      expect(techShown(t, flight.cost)).toBe(true);
     }
     expect(techTitle(techById('weathersat')!)).toBe('Weather satellites (1960)');
     expect(techTitle(techById('he3')!), 'none mined yet: no year').toBe(techById('he3')!.name);

@@ -77,7 +77,6 @@ import {
   MISSIONS,
   isResearched,
   isSpaceTech,
-  techSecret,
   HE3_CITY_MAX_KG,
   type DiscoveryDef,
   isMissionKind,
@@ -1832,10 +1831,8 @@ export class Net {
   }
 
   /** Is mayor p told of technology `tech`'s breakthrough? Space stays a secret: Space missions and the techs after it
-   *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport; and
-   *  Fusion power only to those whose city has mined helium 3 (techSecret). */
+   *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport. */
   private toldOf(p: PlayerRecord, tech: TechDef): boolean {
-    if (techSecret(tech, unlockedOf(p))) return false;
     return !isSpaceTech(tech) || !!p.discovered?.includes('discover_moon') || (p.stats.built?.spaceport ?? 0) > 0;
   }
 

@@ -170,7 +170,7 @@ one before as always. The probe and crewed orbit need only the spaceport (Space 
 - **Space is a secret (Dec 13).** The breakthrough news of Space missions and every tech after it (`isSpaceTech`) goes
   only to mayors whose city has discovered the Moon (which unlocks the spaceport) or has a spaceport: the toast, the
   inbox, the news of a mayor who was away, and the push notification (only sign-ups linked to such a mayor). Others
-  hear nothing of it. Fusion power is told only to mayors whose city has mined helium 3 (see below). Space missions itself still shows in the Research panel as the research under way.
+  hear nothing of it. Space missions itself still shows in the Research panel as the research under way.
 - Dec 15: the Moon base and Space probes research went (landers need only the crewed orbit, the Mars probe only the
   probe and Mars found), so Helium 3 mining and Fusion power moved up two places: the costs above are the new ones.
 - A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
@@ -272,10 +272,10 @@ it fuels the fusion power plant (`helium3.ts`, `sim.ts` `he3Step`).
 research, and the city's own **Helium 3 milestone** (Dec 16): its Moon base has mined helium 3, any amount, flown home
 or not. Either can come first.
 
-- Until the city has the milestone the plant is a secret from it (`TechDef.milestone`, `techSecret`): no button, no
-  hotkey; the server answers "Unknown tool"; the Research panel doesn't list Fusion power, and its news goes only to
-  the mayors who have the milestone. While the world researches it, the panel of a city without it says "Every
-  technology has been researched." Another city's plant can be clicked, and its Energy tab shows its figures.
+- Until the city has the milestone the plant is hidden from it (`ToolDef.milestone`, `toolHidden`): no button, no
+  hotkey, and the server answers "Unknown tool". The research is no secret: the Research panel lists Fusion power for
+  everyone, as the other space techs, and its news goes to whom theirs goes. Another city's plant can be clicked, and
+  its Energy tab shows its figures.
 - With the milestone but not the research, the button stays hidden (a space tech: a secret until it's in); the Research
   panel and the milestone's row show the research.
 

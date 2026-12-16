@@ -1,6 +1,6 @@
 // The helium 3 and fusion power milestones (helium3.ts). A city's own Moon base mines its first helium 3: for good, and
-// only then does the city hear of the fusion plant, which the server refuses it until then, and of its research. Its own
-// fusion plant powers it for the first time: an achievement, for good too.
+// only then is the fusion plant in its toolbar, which the server refuses it until then (its research is news for all). Its
+// own fusion plant powers it for the first time: an achievement, for good too.
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,7 +46,7 @@ describe('mining the first helium 3, on a server', () => {
     for (let i = 0; i < 50 && !(await a.query(site.x + 15, site.y + 1)).powered; i++) await a.waitTicks(1);
   });
 
-  it('before it: refused whatever the world knows, as if there were no such thing, and no news of its research', async () => {
+  it('before it: refused whatever the world knows, as if there were no such thing', async () => {
     const r0 = await plant(a);
     expect(r0.ok).toBe(false);
     expect(r0.toasts.map((t) => t.msg).join()).toBe('Unknown tool');
@@ -55,7 +55,8 @@ describe('mining the first helium 3, on a server', () => {
     a.sendRaw({ t: 'devScience', amount: FUSION });
     await a.toastAfter(n, /New research: Helium 3 mining!/, 20_000);
     await a.waitTicks(1);
-    for (const c of [a, b]) expect(c.hasToast(/fusion/i), 'no word of it').toBe(false);
+    // (its research is news for them all the same, and says who can build one)
+    for (const c of [a, b]) await c.toastAfter(0, /New research: Fusion power! Cities that have mined helium 3 on the Moon can now build/);
     const r = await plant(a);
     expect(r.ok).toBe(false);
     expect(r.toasts.map((t) => t.msg).join()).toBe('Unknown tool');
@@ -92,7 +93,7 @@ describe('mining the first helium 3, on a server', () => {
     await b.toastAfter(before.b, /mined helium 3 on the Moon/);
     await waitFor(() => has(a, 'helium3') || null, 'in the toolbar, on the same connection');
     expect(has(b, 'helium3'), 'the other city stays locked').toBe(false);
-    expect(b.hasToast(/fusion/i)).toBe(false);
+    expect(b.hasToast(/fusion power plant now/i)).toBe(false);
     expect((await plant(a)).ok).toBe(true);
     await moonSkip(2);
     await a.waitTicks(1);
@@ -117,7 +118,7 @@ describe('mining the first helium 3, on a server', () => {
     expect(has(a, 'fusionpower'), 'joined, but no fuel').toBe(false);
   });
 
-  it('powering the city is, also while its mayor is away; only those who know of fusion hear', async () => {
+  it('powering the city is, also while its mayor is away; only mayors who have the plant too hear', async () => {
     const n = a.toasts.length;
     await configure({ cityFreezeMs: 1 }); // (a sends nothing more: its city freezes)
     try {
@@ -128,7 +129,7 @@ describe('mining the first helium 3, on a server', () => {
       await configure({ cityFreezeMs: 15 * 60_000 });
     }
     await b.sync();
-    expect(b.hasToast(/fusion/i), 'a secret from the other city').toBe(false);
+    expect(b.hasToast(/powered its city with fusion/), 'not the other city').toBe(false);
   });
 
   it('both stay when the helium 3 runs out and the plant goes, and are won once', async () => {

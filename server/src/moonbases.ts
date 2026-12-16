@@ -1823,7 +1823,7 @@ export class MoonBases {
   }
 
   /** Its first helium 3 is mined: its city's helium 3 milestone, for good, which unlocks the fusion plant. (The plant
-   *  is named only once it can be built; its research's own news comes to this city from now on: net.ts toldOf.) */
+   *  is named only once it can be built.) */
   private firstHelium3(b: BaseRec): void {
     const p = b.ownerId && (b.he3Mined ?? 0) > 0 ? this.earth.players.players.get(b.ownerId) : undefined;
     if (!p || p.helium3) return;

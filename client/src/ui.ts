@@ -99,7 +99,7 @@ import {
   techFor,
   techIcon,
   techShown,
-  techSecret,
+  toolHidden,
   techById,
   hasTech,
   techTitle,
@@ -1853,8 +1853,8 @@ export class UI {
         // plant: hidden until then, and until the city has its milestone, the helium 3 one.)
         if (techFor(id)) {
           const ready = this.researched(id),
-            secret = techSecret(techFor(id), st?.unlocked ?? []);
-          btn.classList.toggle('hidden', secret || (!ready && (!this.researchingNow(id) || isSpaceTech(techFor(id)!))));
+            locked = toolHidden(id, st?.unlocked ?? []);
+          btn.classList.toggle('hidden', locked || (!ready && (!this.researchingNow(id) || isSpaceTech(techFor(id)!))));
           btn.classList.toggle('locked', !ready);
           const cost = btn.querySelector('.cost');
           if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
@@ -3091,11 +3091,10 @@ export class UI {
       : el('p', { class: 'muted', text: copy.progress.research.nobodyYet });
     const uni = this.researchUni ? [this.researchUniRow(this.researchUni)] : [];
     // the research under way and the one after it (what is done needs no row; what is further off can wait; a secret
-    // one, the space techs after spaceflight, not before what it waits for is researched, and Fusion power not before
-    // the city has mined helium 3: to it, what the world researches then is the end of the list)
+    // one, the space techs after spaceflight, not before what it waits for is researched)
     const at = next ? TECHS.indexOf(next) : TECHS.length;
     const techRows = TECHS.slice(at, at + 2)
-      .filter((t) => techShown(t, sci.pool, this.state.stats?.unlocked ?? []))
+      .filter((t) => techShown(t, sci.pool))
       .map(row);
     if (!techRows.length) techRows.push(el('p', { class: 'muted', text: copy.progress.research.everyTechnologyHasBeenResearched }));
     this.researchBody.replaceChildren(...uni, summary, ...techRows, el('h3', { text: copy.progress.research.topContributors }), top);

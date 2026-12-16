@@ -10,8 +10,7 @@ import {
   LVPOWER10,
   TOOLS,
   TOOL_ORDER,
-  techFor,
-  techSecret,
+  toolHidden,
   WORLD_W,
   inWorld,
   isDirt,
@@ -657,7 +656,7 @@ export class Input {
       ...TOOL_ORDER.filter((id) => TOOLS[id].hotkey).map((id): Shortcut => ({
         key: TOOLS[id].hotkey.toLowerCase(),
         run: () => {
-          if (techSecret(techFor(id), this.state.stats?.unlocked ?? [])) return false; // (the fusion plant: no word of it yet)
+          if (toolHidden(id, this.state.stats?.unlocked ?? [])) return false; // (the fusion plant: not this city's yet)
           if (id === 'query' && this.mode === 'paint') this.cancelDrag(); // (Q drops a drag, like Esc)
           this.state.setTool(id);
         },
