@@ -120,6 +120,7 @@ export const moonPanel = {
     supplies: 'Supplies',
     kwhForFuelCellPlant: (chargeKwhPerTonne: number) => `${n(chargeKwhPerTonne)} kWh for the fuel cell plant`,
     crewForDays: (crewFor: number, days: number) => `${crewFor} crew for ${days} days`,
+    waterForDays: (crewFor: number, days: number, bayDays: number) => `${crewFor} crew for ${days} days, or a full hydroponics bay for ${bayDays} days`,
     connectsModulesThatDontTouch: 'Connects modules that don’t touch',
     modules: 'Modules',
     youPlaceThemAfterLanding: 'you place them after landing',

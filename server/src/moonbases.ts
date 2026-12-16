@@ -69,6 +69,7 @@ import {
   clearFootprint,
   countCustomIn,
   habitatCrew,
+  HYDRO_WATER_KG_DAY,
   lifeFlows,
   lifeRates,
   STAFF_ORDER,
@@ -1798,7 +1799,9 @@ export class MoonBases {
               ? 'shed'
               : f.unstaffed.includes(i)
                 ? 'unstaffed'
-                : 'off';
+                : f.dry.includes(i)
+                  ? 'dry'
+                  : 'off';
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     const home = habitatCrew(lb, f);
     const room = lb.modules.filter((m, i) => m.id === 'habitat' && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
@@ -1817,6 +1820,7 @@ export class MoonBases {
       housed,
       inLander: b.crew - housed,
       toLander: b.crew > 0 && !b.emergency ? fc.toLander : null,
+      toDry: b.crew > 0 && !b.emergency ? fc.toDry : null,
       landers: b.landers.length,
       pads,
       padsFree: this.freePads(b).length,
@@ -1845,6 +1849,10 @@ export class MoonBases {
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
         if (m.contents) info.contents = m.contents;
         if (m.rich) info.rich = true;
+        if (m.id === 'hydroponics' && info.state === 'running') {
+          info.water = f.workers[i] * HYDRO_WATER_KG_DAY * f.bays.share;
+          if (f.bays.short) info.short = true;
+        }
         if (lander) info.lander = lander;
         return info;
       }),

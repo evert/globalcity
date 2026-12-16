@@ -723,8 +723,9 @@ export interface MoonModuleInfo {
   on: boolean;
   night: boolean;
   /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
-   *  no power at all where it stands (nothing that makes power is linked to it: lay a cable) */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark';
+   *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
+   *  standing still for want of water */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there (some may still be on their way: they start when they land) */
@@ -740,6 +741,10 @@ export interface MoonModuleInfo {
   holds?: TankHolds;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
+  /** a running hydroponics bay's: the water it uses now, kg a day, and whether the water isn't enough for all it could
+   *  grow */
+  water?: number;
+  short?: boolean;
   /** a mine on a rich patch of what it digs (rover.ts Deposit): it digs RICH_BONUS more */
   rich?: boolean;
 }
@@ -762,6 +767,8 @@ export interface MoonLife {
   /** when the habitats will no longer house all the crew (the power runs short), within a lunar day: null if not, or
    *  some already live in the landers */
   toLander: number | null;
+  /** when the hydroponics bays first stop for want of water, within a lunar day: null if not, or some stand dry now */
+  toDry: number | null;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */
   landers: number;
   pads: number;

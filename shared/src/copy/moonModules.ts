@@ -16,6 +16,8 @@ export const moonModules = {
     noPower: 'No power: lay a power line to a solar array',
     offForLunarNight: 'Off for the lunar night',
     switchedOff: 'Switched off',
+    // a hydroponics bay standing still
+    notEnoughWater: 'Not enough water',
   },
   workOutput: {
     workers: (count: number) => plural(count, 'worker', 'workers'),
@@ -60,6 +62,7 @@ export const moonModules = {
     butBasesWaterStoresFull: (text: string) => `${text}, but the base’s water stores are full: the rest is lost`,
     fuelCellPlantsSplitFuel: (plants: number, split: string) => `${plants > 1 ? 'the fuel cell plants split' : 'the fuel cell plant splits'} ${split} an hour`,
     crewDrinksHour: (drink: string) => `the crew drinks ${drink} an hour`,
+    hydroponicsUse: (bays: number, water: string) => `${bays > 1 ? 'the hydroponics bays use' : 'the hydroponics bay uses'} ${water} an hour`,
     butBasesWaterFallsHour: (text: string, r: string, who: string) => `${text}, but the base’s water falls ${r} an hour: ${who}`,
     diggingHelium3Day: (working: string) => `Digging ${working} of helium 3 a day`,
     butItsTanksFull: (text: string, he3: string) => `${text}, but its tanks are full (${he3}): it digs nothing more till a lander takes it home`,
@@ -72,6 +75,13 @@ export const moonModules = {
     home: (crew: string, habitatRoom: number) => `Home to ${crew}, room for ${habitatRoom}`,
     noOneLivesHere: (habitatRoom: number) => `No one lives here: room for ${habitatRoom}`,
     trackingLandersLaunchedOrFrom: (trackedTrip: number) => `Tracking: landers launched to or from the base now take ${trackedTrip}% less time`,
+  },
+  bayWater: {
+    uses: (water: string, isRunning: boolean) => `Uses ${water} of water a day${isRunning ? '' : ' when running'}`,
+    // on a bay's card, while it still runs
+    notEnoughIn: (time: string) => `Not enough water in ${time}`,
+    // in the Moon's corner box and the Base panel
+    hydroponics: (time: string | null) => `Hydroponics: not enough water${time ? ` in ${time}` : ''}`,
   },
   fuelCellNow: {
     idle: (name: string, why: string) => `${name}: idle${why ? `. ${why}` : ''}`,

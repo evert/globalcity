@@ -20,7 +20,7 @@ export const moonBuildings = {
     },
     hydroponics: {
       name: 'Hydroponics bay',
-      blurb: 'Grows food. Each worker feeds 4 crew',
+      blurb: 'Grows food. Each worker feeds 4 crew and uses 5 kg of water a day',
     },
     icemine: {
       name: 'Ice mine',

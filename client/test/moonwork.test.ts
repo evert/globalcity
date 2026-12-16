@@ -5,6 +5,7 @@ import {
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
+  HYDRO_WATER_KG_DAY,
   ICE_KG_DAY,
   SPLIT_KWH_PER_KG,
   lifeCaps,
@@ -19,6 +20,8 @@ import {
   type MoonModuleInfo,
 } from '@globalcity/shared';
 import {
+  baysLine,
+  bayWater,
   canisterLine,
   canisterStatus,
   canisterVentLine,
@@ -144,7 +147,18 @@ describe('a Moon module dialog', () => {
         night: q.night,
         workers: q.workers,
         mode: q.id === 'fuelcell' ? (q.mode ?? 'auto') : undefined,
-        state: crew <= 0 ? 'off' : f.running.includes(i) ? 'running' : f.shed.includes(i) ? 'shed' : f.unstaffed.includes(i) ? 'unstaffed' : 'off',
+        state:
+          crew <= 0
+            ? 'off'
+            : f.running.includes(i)
+              ? 'running'
+              : f.shed.includes(i)
+                ? 'shed'
+                : f.unstaffed.includes(i)
+                  ? 'unstaffed'
+                  : f.dry.includes(i)
+                    ? 'dry'
+                    : 'off',
       }));
       const life = {
         crew,
@@ -245,8 +259,11 @@ describe('what a running module is doing now', () => {
       on: q.on,
       night: q.night,
       workers: f.workers[i],
-      state: f.running.includes(i) ? 'running' : f.shed.includes(i) ? 'shed' : f.unstaffed.includes(i) ? 'unstaffed' : 'off',
+      state: f.running.includes(i) ? 'running' : f.shed.includes(i) ? 'shed' : f.unstaffed.includes(i) ? 'unstaffed' : f.dry.includes(i) ? 'dry' : 'off',
       ...(q.id === 'habitat' ? { crew: Math.min(crew, 10) } : {}),
+      ...(q.id === 'hydroponics' && f.running.includes(i)
+        ? { water: f.workers[i] * HYDRO_WATER_KG_DAY * f.bays.share, ...(f.bays.short ? { short: true } : {}) }
+        : {}),
     }));
     return {
       infos,
@@ -291,6 +308,32 @@ describe('what a running module is doing now', () => {
     expect(none.infos[2].state).toBe('unstaffed');
     expect(at('icemine', none)).toBeNull();
     expect(at('icemine', life(ice(3), { sunUp: false })), 'off at night').toBeNull();
+  });
+
+  it('hydroponics: the water it uses, and when there isn’t enough', () => {
+    const bays = (water: number, ...w: number[]) => life([place('habitat'), ...w.map((k) => place('hydroponics', k)), ...arrays(5)], { stocks: { water } });
+    const ok = bays(1000, 3);
+    expect(bayWater(ok.infos[1])).toBe('Uses 15 kg of water a day');
+    expect(baysLine({ ...ok.life, toDry: null }, () => 'x')).toBeNull();
+    expect(baysLine({ ...ok.life, toDry: 5 }, (t) => `${t} d`)).toBe('Hydroponics: not enough water in 5 d');
+    // (the crew's 6 kg: the bay stops)
+    const dry = bays(6, 3);
+    expect(dry.infos[1].state).toBe('dry');
+    expect(at('hydroponics', dry)).toBeNull();
+    expect(moduleStatus(dry.infos[1], dry.life)).toEqual({ icon: '⚠', text: 'Not enough water', level: 'bad' });
+    expect(bayWater(dry.infos[1])).toBe('Uses 15 kg of water a day when running');
+    expect(baysLine({ ...dry.life, toDry: null }, () => 'x')).toBe('Hydroponics: not enough water');
+    expect(at('hydroponics', bays(6.1, 3)), 'the last of it').toEqual({ icon: '⚠', text: 'Not enough water', level: 'warn' });
+    // an ice mine's water going to the bays
+    const mined = life([place('habitat'), place('icemine', 1), place('hydroponics', 3), place('hydroponics', 3), ...arrays(5)], {
+      crew: 7,
+      rates: { water: -1 },
+      stocks: { water: 200 },
+    });
+    expect(at('icemine', mined)!.text).toMatch(/falls 1 kg an hour: the hydroponics bays use 1\.3 kg an hour$/);
+    // a plant with only the bays' and the crew's water left
+    const kept = life([place('habitat'), place('fuelcell', 1), place('hydroponics', 3), ...arrays(5)], { stocks: { water: 35 } });
+    expect(fuelCellNow(kept.infos[1], kept.life).text).toBe('Auto: idle. No water to split');
   });
 
   it('a helium 3 mine: what it digs a day, and its store', () => {

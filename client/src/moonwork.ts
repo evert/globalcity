@@ -14,6 +14,7 @@ import {
   fmtHe3,
   HE3_KG_DAY,
   HYDRO_FEEDS,
+  HYDRO_WATER_KG_DAY,
   ICE_KG_DAY,
   LAB_RESEARCHERS_MAX,
   LAB_SCIENCE_PER_RESEARCHER,
@@ -24,7 +25,7 @@ import {
   canisterVent,
   CANISTER_HOLDS,
   CANISTER_KG,
-  WATER_RESERVE_DAYS,
+  splitKeeps,
   RICH_BONUS,
   TRACKED_TRIP,
   roverDriven,
@@ -79,6 +80,8 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
       return { icon: '⚠', text: copy.moonModules.moduleStatus.shutDown, level: 'bad' };
     case 'dark':
       return { icon: '⚠', text: copy.moonModules.moduleStatus.noPower, level: 'bad' };
+    case 'dry':
+      return { icon: '⚠', text: copy.moonModules.moduleStatus.notEnoughWater, level: 'bad' };
     case 'off':
       return m.on && !m.night && !life.sunUp
         ? { icon: '🌑', text: copy.moonModules.moduleStatus.offForLunarNight, level: 'idle' }
@@ -201,12 +204,18 @@ export function moduleNow(
       if (st.water >= caps.water - tiny) return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' };
       const r = rates?.water ?? 0;
       if (r < -RATE_EPS) {
-        // (the biggest user: the fuel cell plants splitting it, or the crew drinking it)
+        // (the biggest user: the fuel cell plants splitting it, the hydroponics bays, or the crew drinking it)
         const split = life.power.split / SPLIT_KWH_PER_KG,
           drink = (life.crew * CREW_WATER_KG_DAY) / 24;
+        const bays = life.modules.filter((q) => q.id === 'hydroponics' && q.state === 'running'),
+          grow = bays.reduce((t, q) => t + (q.water ?? 0), 0) / 24;
         const plants = life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running').length;
         const who =
-          split >= drink ? copy.moonModules.moduleNow.fuelCellPlantsSplitFuel(plants, kgh(split)) : copy.moonModules.moduleNow.crewDrinksHour(kgh(drink));
+          split >= Math.max(drink, grow)
+            ? copy.moonModules.moduleNow.fuelCellPlantsSplitFuel(plants, kgh(split))
+            : grow >= drink
+              ? copy.moonModules.moduleNow.hydroponicsUse(bays.length, kgh(grow))
+              : copy.moonModules.moduleNow.crewDrinksHour(kgh(drink));
         return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterFallsHour(text, kgh(-r), who), level: 'warn' };
       }
       return { icon: '⛏', text, level: 'ok' };
@@ -217,6 +226,7 @@ export function moduleNow(
       return { icon: '⚛', text: copy.moonModules.moduleNow.storedNextLanderHomeTakes(text, fmtHe3(st.he3), fmtHe3(caps.he3)), level: 'ok' };
     }
     case 'hydroponics': {
+      if (m.short) return { icon: '⚠', text: copy.moonModules.moduleStatus.notEnoughWater, level: 'warn' };
       const feeds = working * HYDRO_FEEDS;
       const text = copy.moonModules.moduleNow.growingFoodFor(crewMembers(feeds), kgh((feeds * CREW_FOOD_KG_DAY) / 24));
       if (st.food >= caps.food - tiny) return { icon: '🌱', text: copy.moonModules.moduleNow.butFoodStoresFull(text), level: 'warn' };
@@ -244,9 +254,21 @@ export function moduleNow(
   }
 }
 
+/** What a hydroponics bay uses of the base's water a day: now, or (not running) with its workers, one at least. */
+export function bayWater(m: Pick<MoonModuleInfo, 'state' | 'workers' | 'water'>): string {
+  const on = m.state === 'running';
+  return copy.moonModules.bayWater.uses(kgOf(on && m.water !== undefined ? m.water : Math.max(1, m.workers) * HYDRO_WATER_KG_DAY), on);
+}
+/** The base's hydroponics bays standing still for want of water, or when they will (`inTime`: a time from now, in
+ *  words), in a line; null when there's water for them as far as the forecast goes. */
+export function baysLine(life: Pick<MoonLife, 'modules' | 'toDry'>, inTime: (at: number) => string): string | null {
+  if (life.modules.some((m) => m.id === 'hydroponics' && m.state === 'dry')) return copy.moonModules.bayWater.hydroponics(null);
+  return life.toDry === null || life.toDry === undefined ? null : copy.moonModules.bayWater.hydroponics(inTime(life.toDry));
+}
+
 /** What a fuel cell plant is doing right now, in a line under its mode picker, and whether it's at work (`on`).
  *  The power figures are the whole base's, so with more than one plant at it, it says "the plants". The reasons it
- *  is idle are lifeFlows' own: no spare sunlight, no water above the drinking reserve, full tanks, nothing short,
+ *  is idle are lifeFlows' own: no spare sunlight, no water above what splitting leaves (splitKeeps), full tanks, nothing short,
  *  empty tanks; when none of them fits (say the spare sunlight is on another grid), it just says idle. */
 export function fuelCellNow(
   m: Pick<MoonModuleInfo, 'state' | 'mode' | 'workers'>,
@@ -279,7 +301,8 @@ export function fuelCellNow(
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
   const storing = splits && p.split > tiny,
     giving = burns && p.fuelCell > tiny;
-  const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
+  const farmers = life.modules.reduce((t, q) => t + (q.id === 'hydroponics' && q.state === 'running' ? q.workers : 0), 0);
+  const noWater = st.water <= splitKeeps(life.crew, farmers) + life.crew * CREW_WATER_KG_DAY * stepDays + tiny;
   const h2Full = st.hydrogen >= caps.hydrogen - tiny;
   // (full oxygen tanks still take what the crew breathes: splitting tops that up)
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;

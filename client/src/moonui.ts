@@ -23,6 +23,7 @@ import {
   BARE_CRASH_ODDS,
   HABITAT_ROOM,
   CREW_WATER_KG_DAY,
+  HYDRO_WATER_KG_DAY,
   CREW_O2_KG_DAY,
   CREW_FOOD_KG_DAY,
   SOLAR_KW,
@@ -93,6 +94,8 @@ import type { ToolIcons } from './icons.ts';
 import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
 import { goToWorld, worldLink } from './address.ts';
 import {
+  baysLine,
+  bayWater,
   canisterLine,
   canistersOf,
   canisterStatus,
@@ -796,7 +799,13 @@ export class LaunchPanel {
           sup.name,
           id === 'charge'
             ? copy.moonPanel.cargo.kwhForFuelCellPlant(Math.round(CHARGE_KWH_PER_TONNE))
-            : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
+            : id === 'water'
+              ? copy.moonPanel.cargo.waterForDays(
+                  crewFor,
+                  Math.round(days),
+                  Math.round((sup.tonnes * 1000) / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
+                )
+              : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
           sup.tonnes < 1 ? `${Math.round(sup.tonnes * 1000)} kg` : tonnes(sup.tonnes),
           this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < (sup.max ?? 99) }, (k) => this.setPack(id, k)),
         ),
@@ -1077,6 +1086,15 @@ export class BasePanel {
       );
     }
 
+    // (hydroponics with no water left for them, now or soon)
+    const bays = baysLine(life, (at) => fmtDuration(at - now));
+    if (bays) {
+      const bay = life.modules.find((m) => m.id === 'hydroponics' && m.state === 'dry') ?? life.modules.find((m) => m.id === 'hydroponics');
+      const go = el('button', { class: 'btn small', type: 'button' }, copy.moonPanel.basePanel.goThere);
+      if (bay) go.onclick = () => this.openModule(bay);
+      parts.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-why', text: `💧 ${bays}` }), ...(bay ? [go] : [])));
+    }
+
     // (crew the habitats with power can't house: they live in the lander, and can't work)
     const lander = landerLine(life);
     if (lander) {
@@ -1303,6 +1321,7 @@ export class MoonHud {
         rateEl(life, k),
       );
     const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
+    const bays = baysLine(life, (at) => fmtDuration(at - now));
     const p = life.power;
     const made = life.sunUp
       ? copy.moonPanel.moonHud.made(kw(p.solar))
@@ -1332,6 +1351,7 @@ export class MoonHud {
           })()),
       // (the verdict says it when nothing worse is coming: then just what to do)
       ...(lander ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`}` })] : []),
+      ...(bays ? [el('div', { class: 'mb-hud-lander', text: `💧 ${bays}` })] : []),
       ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.moonHud.crewIdle(life.idle) })] : []),
       ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
@@ -1773,6 +1793,23 @@ export class ModulePanel {
         ...bar(st.hydrogen, cap.hydrogen, copy.moonPanel.stores.hydrogenKgKg(fmtAmount(st.hydrogen), kwh(st.hydrogen), fmtAmount(cap.hydrogen)), 'hydrogen'),
         ...bar(st.oxygen, cap.oxygen, copy.moonPanel.stores.oxygen(kg(st.oxygen), kg(cap.oxygen)), 'oxygen'),
         ...bar(st.water, cap.water, copy.moonPanel.stores.water(kg(st.water), kg(cap.water)), 'water'),
+      ];
+    }
+    if (m.id === 'hydroponics') {
+      const st = life.stocks.water,
+        cap = life.caps.water;
+      return [
+        sect(copy.lunarlife.resourceNames.water, copy.moonPanel.stores.wholeBases),
+        ...bar(st, cap, copy.moonPanel.stores.water(kg(st), kg(cap)), 'water'),
+        el('p', { class: 'mb-line', text: bayWater(m) }),
+        ...(m.state === 'running' && life.toDry
+          ? [
+              el('p', {
+                class: 'mb-free none',
+                text: `⚠ ${copy.moonModules.bayWater.notEnoughIn(fmtDuration(life.toDry - Date.now() - this.state.serverOffset))}`,
+              }),
+            ]
+          : []),
       ];
     }
     if (m.id === 'he3mine')
