@@ -1,0 +1,14 @@
+{
+  "app.boot.buildObservatorySeeBeyondEarth": {
+    "text": "🔭 Build an observatory to see beyond the Earth",
+    "new": "🔭 Space view needs an observatory"
+  },
+  "app.boot.moonSurfaceWhenLanderArrives": {
+    "text": "🚀 You can see the Moon’s surface once your lander arrives, in {m}",
+    "new": "🚀 Moon view opens when your lander arrives, in {m}"
+  },
+  "app.bootNotice.disconnected": {
+    "text": "Disconnected — retrying in {seconds}s",
+    "new": "Disconnected. Retrying in {seconds}s"
+  }
+}

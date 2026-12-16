@@ -1,1 +1,7 @@
-{}
+{
+  "app.bootNotice.connected": "Connected",
+  "app.bootNotice.connecting": "Connecting…",
+  "app.bootNotice.reconnecting": "Reconnecting… (attempt {attempt})",
+  "app.misc.globalcityFailedStart": "GlobalCity failed to start: {message}",
+  "topbar.topBar.connecting": "Connecting…"
+}
