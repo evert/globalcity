@@ -234,6 +234,12 @@ it with the camera, and a lander on its way out can be entered (the cockpit). Wh
 - The other flights show through an observatory only, as the rest of space; named on their way up or down, and while
   the mouse is on one once it is there.
 
+In the cockpit nothing shows but the view and its panel, by one rule (Dec 16, `UI.setCockpit`, `body.in-cockpit` in
+`style.css`): whatever is on the page is hidden, for the keyboard and screen readers too, unless it is marked
+`data-cockpit`: the space view's canvases, the cockpit's own and the notice that the connection is lost. A key works
+there only if its shortcut says `cockpit`, no dialog opens, and toasts that come are dropped (the bell keeps a mayor's
+own news). Coming out, however that happens, all is as it was.
+
 **Splashdown** (`shared/src/splash.ts`): crew splash down in the open sea nearest their spaceport (picked from the
 flight's id when it launches), clear of the ice of the month they come down in. The capsule floats there for ten minutes, on the flat map and up close in the space
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown

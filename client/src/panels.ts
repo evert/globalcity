@@ -25,6 +25,8 @@ export class Panels {
   private readonly entries = new Map<HTMLElement, Entry>();
   /** open dialogs, the newest last */
   private stack: Entry[] = [];
+  /** none opens for now (a lander's cockpit: UI.setCockpit); those open stay so */
+  held = false;
 
   /** Make `el` a dialog: role and label (its h2) for screen readers, a labelled close button. */
   register(el: HTMLElement, opts: PanelOptions = {}): HTMLElement {
@@ -56,6 +58,7 @@ export class Panels {
   open(el: HTMLElement, focus?: HTMLElement | null): void {
     const entry = this.entries.get(el);
     if (!entry) throw new Error(`not a registered panel: #${el.id}`);
+    if (this.held) return;
     let opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const already = this.isOpen(el);
     if (!entry.opts.stacks) {
@@ -98,7 +101,7 @@ export class Panels {
       return false;
     }
     this.open(el, focus);
-    return true;
+    return this.isOpen(el);
   }
 
   /** Close the dialog on top (the newest open one); false when none is open. */

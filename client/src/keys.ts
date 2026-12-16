@@ -13,6 +13,8 @@ export interface Shortcut {
   whileTyping?: boolean;
   /** tried before the others for the same key when higher (default 0) */
   priority?: number;
+  /** works in a lander's cockpit too (setCockpitKeys): only its own do */
+  cockpit?: boolean;
   /** what it does; false: not handled after all, the next shortcut for this key gets it and the browser's own use
    *  of the key stays */
   run: (e: KeyboardEvent) => boolean | void;
@@ -38,6 +40,12 @@ export function onControl(e: Event): boolean {
 
 const table: Shortcut[] = [];
 let installed = false;
+let inCockpit = false;
+
+/** In a lander's cockpit (UI.setCockpit) only the keys meant for it work: nothing opens or changes unseen. */
+export function setCockpitKeys(on: boolean): void {
+  inCockpit = on;
+}
 
 /** Add shortcuts; returns a function that removes them. The higher its priority, then the more modifiers a shortcut
  *  asks for, the sooner it is tried (Shift+E before the E of a tool); otherwise in the order added. */
@@ -67,6 +75,7 @@ function onKeyDown(e: KeyboardEvent): void {
     if (s.shift !== undefined && s.shift !== e.shiftKey) continue;
     if ((s.alt ?? false) !== e.altKey) continue;
     if (typing && !s.whileTyping) continue;
+    if (inCockpit && !s.cockpit) continue;
     if (s.run(e) === false) continue;
     e.preventDefault();
     return;

@@ -902,6 +902,43 @@ export async function runSelfTest(): Promise<void> {
   r.render();
   assert(!r.drawnClaims.has('40,20'), 'a released plot leaves the cached overview');
 
+  // ---- a lander's cockpit: whatever is on the page hides, unless it is marked as the cockpit's ----
+  const own = document.createElement('div');
+  own.dataset.cockpit = '';
+  const strangers = [document.createElement('button'), document.createElement('section')];
+  strangers[1].innerHTML = '<input style="visibility: visible">';
+  for (const e of [own, ...strangers]) e.append('something new');
+  const shows = (e: Element): boolean => getComputedStyle(e).visibility === 'visible';
+  const offline = document.getElementById('offline')!,
+    about = document.getElementById('aboutBtn')!;
+  const toasts = (): number => document.querySelectorAll('.toast').length;
+  about.click();
+  const dialog = document.querySelector('#ui > .panel.card:not(.hidden)')!;
+  const hadFocus = document.activeElement;
+  assert(dialog.contains(hadFocus), 'a dialog is open, with the focus');
+  ui.setCockpit(true);
+  document.body.append(strangers[0], own);
+  document.getElementById('ui')!.append(strangers[1]);
+  const stillThere = [...document.querySelectorAll('body > *, #ui > *, #ui > * *')].filter((e) => shows(e) && e.id !== 'ui' && !e.closest('[data-cockpit]'));
+  assert(!stillThere.length, `nothing else shows in the cockpit (${stillThere.map((e) => e.id || e.className || e.tagName)})`);
+  assert(shows(own) && shows(offline), "the cockpit's own and the offline notice show");
+  strangers[0].focus();
+  strangers[1].querySelector('input')!.focus();
+  assert(document.activeElement === document.body, 'nothing hidden takes the focus');
+  const toastsBefore = toasts();
+  ui.toast('passing news', 'info');
+  assert(toasts() === toastsBefore, 'no toast in the cockpit');
+  const press = (key: string, o: KeyboardEventInit = {}): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, ...o }));
+  press('E', { code: 'KeyE', shiftKey: true });
+  press('Escape');
+  assert(document.querySelectorAll('#ui > .panel.card:not(.hidden)').length === 1 && !dialog.classList.contains('hidden'), 'its dialog stays, no other opens');
+  ui.setCockpit(false);
+  assert([...strangers, dialog, about].every(shows), 'out of the cockpit all shows again');
+  assert(document.activeElement === hadFocus && toasts() === toastsBefore, 'the focus is back, and no toast kept');
+  for (const e of [own, ...strangers]) e.remove();
+  press('Escape');
+  assert(dialog.classList.contains('hidden'), 'Escape closes the dialog again');
+
   // zoom stepping reaches tile mode and back
   for (let i = 0; i < r.zoomLevels().length; i++) r.zoomStep(1, undefined, undefined, 0);
   assert(r.cam.zoom >= 0.5, `zoom steps up (${r.cam.zoom})`);

@@ -201,6 +201,18 @@ interface Module {
   draw: (x: number, y: number, d: CockpitData, t: number) => void;
 }
 
+/** The cockpit laid out on a screen (Cockpit.fit). */
+interface Fit {
+  s: number;
+  w: number;
+  h: number;
+  rows: Module[][];
+  frameTop: number;
+  panelTop: number;
+  left: number;
+  room: number;
+}
+
 /** A pixel of the art is this many CSS px, at the most and at the least. */
 const MAX_SCALE = 6;
 const MODULE_H = 46;
@@ -214,14 +226,15 @@ export class Cockpit {
   private readonly g: CanvasRenderingContext2D;
   /** CSS px per art pixel, and the art's size */
   private s = 2;
-  /** where it starts on the screen (CSS px): under the game's bar */
-  private top = 0;
+  /** the top of the window's frame, below a phone's notch (art px) */
+  private frameTop = FRAME_TOP;
   private w = 0;
   private h = 0;
   /** the panel's top (art px), and the buttons as last drawn (art px) */
   private panelTop = 0;
   private buttons: { id: CockpitButton; x: number; y: number; w: number; h: number }[] = [];
   private shown = false;
+  private shownOnce = false;
   private readonly modules: Module[];
   private readonly calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -233,9 +246,10 @@ export class Cockpit {
       display: 'none',
       pointerEvents: 'none',
       imageRendering: 'pixelated',
-      // (no z-index: over the globe, under the game's bar, buttons and dialogs, which come after it)
+      // (no z-index: over the globe; the page's own elements are hidden in the cockpit: style.css)
     });
     this.canvas.setAttribute('aria-hidden', 'true');
+    this.canvas.dataset.cockpit = '';
     after.after(this.canvas);
     this.g = this.canvas.getContext('2d')!;
     // in the order they stand on the panel; `rank` says which stay on a small screen
@@ -267,47 +281,68 @@ export class Cockpit {
 
   /** Is this screen point (CSS px) on the panel or the frame, not the window? */
   onPanel(x: number, y: number): boolean {
-    return this.shown && x >= 0 && (y - this.top) / this.s >= this.panelTop;
+    return this.shown && x >= 0 && y / this.s >= this.panelTop;
   }
   /** The button at this screen point (CSS px), if any. */
   hit(x: number, y: number): CockpitButton | null {
     if (!this.shown) return null;
     const ax = x / this.s,
-      ay = (y - this.top) / this.s;
+      ay = y / this.s;
     for (const b of this.buttons) if (ax >= b.x - 1 && ax < b.x + b.w + 1 && ay >= b.y - 1 && ay < b.y + b.h + 1) return b.id;
     return null;
   }
 
-  /** Draw it all for a screen `cssW` × `cssH`, the game's bar `top` CSS px high over it. */
-  /** The art's scale and size on a screen `cssW` × `cssH` under a bar `top` px high, its instruments in rows, and
-   *  where the panel starts (art px). */
-  private fit(cssW: number, cssH: number, top: number, looks: readonly CockpitLook[]): { s: number; w: number; h: number; rows: Module[][]; panelTop: number } {
+  /** What a phone's notch and home bar take of the screen's edges (CSS px; style.css --safe-*): looked up now and then,
+   *  for a phone turned round. */
+  private safe(): { top: number; right: number; bottom: number; left: number } {
+    const t = performance.now();
+    if (t - this.safeAt > 1000) {
+      this.safeAt = t;
+      const css = getComputedStyle(document.documentElement);
+      const px = (side: string): number => parseFloat(css.getPropertyValue(`--safe-${side}`)) || 0;
+      this.safeArea = { top: px('top'), right: px('right'), bottom: px('bottom'), left: px('left') };
+    }
+    return this.safeArea;
+  }
+  private safeArea = { top: 0, right: 0, bottom: 0, left: 0 };
+  private safeAt = -Infinity;
+
+  /** The art's scale and size on a screen `cssW` × `cssH`, its instruments in rows, where the frame and the panel
+   *  start, and the room across for the instruments, from `left` (art px): all within the screen's safe area. */
+  private fit(cssW: number, cssH: number, looks: readonly CockpitLook[]): Fit {
+    const safe = this.safe();
     // whole CSS px per art pixel: about 340 art px high, and room across for the instruments
     const s = Math.max(2, Math.min(MAX_SCALE, Math.round(Math.min(cssH / 340, cssW / 400))));
     const w = Math.ceil(cssW / s),
-      h = Math.ceil((cssH - Math.round(top)) / s);
+      h = Math.ceil(cssH / s),
+      [top, right, bottom, left] = [safe.top, safe.right, safe.bottom, safe.left].map((px) => Math.ceil(px / s));
     this.modules.find((m) => m.id === 'look')!.w = this.lookWidth(looks);
-    const rows = this.layout(w, h);
-    return { s, w, h, rows, panelTop: h - (rows.length * MODULE_H + (rows.length - 1) * PANEL_GAP + PANEL_PAD * 2 + 3) };
+    const room = w - left - right,
+      rows = this.layout(room, h - top - bottom);
+    const panelTop = h - bottom - (rows.length * MODULE_H + (rows.length - 1) * PANEL_GAP + PANEL_PAD * 2 + 3);
+    return { s, w, h, rows, frameTop: top + FRAME_TOP, panelTop, left, room };
   }
   /** Where the sight in the middle of the window is on the screen (CSS px), as it will be drawn: for the view to be
    *  turned to put what it looks at there. */
-  sightAt(cssW: number, cssH: number, top: number, looks: readonly CockpitLook[]): { x: number; y: number } {
-    const f = this.fit(cssW, cssH, top, looks);
-    return { x: f.s * (Math.floor(f.w / 2) + 0.5), y: Math.round(top) + f.s * (Math.floor((FRAME_TOP + f.panelTop) / 2) + 0.5) };
+  sightAt(cssW: number, cssH: number, looks: readonly CockpitLook[]): { x: number; y: number } {
+    const f = this.fit(cssW, cssH, looks);
+    return { x: f.s * (Math.floor(f.w / 2) + 0.5), y: f.s * (Math.floor((f.frameTop + f.panelTop) / 2) + 0.5) };
   }
 
-  draw(d: CockpitData, cssW: number, cssH: number, top = 0): void {
-    const { s, w, h, rows, panelTop } = this.fit(cssW, cssH, top, d.looks);
-    this.top = Math.round(top);
+  /** Draw it all for a screen `cssW` × `cssH`. */
+  draw(d: CockpitData, cssW: number, cssH: number): void {
+    const { s, w, h, rows, frameTop, panelTop, left, room } = this.fit(cssW, cssH, d.looks);
+    // (the notice that we're offline goes under the frame: style.css)
+    if (!this.shownOnce || frameTop * s !== this.frameTop * this.s) document.documentElement.style.setProperty('--cockpit-frame', `${frameTop * s}px`);
+    this.shownOnce = true;
     if (w !== this.canvas.width || h !== this.canvas.height || s !== this.s) {
       this.canvas.width = w;
       this.canvas.height = h;
       this.canvas.style.width = `${w * s}px`;
       this.canvas.style.height = `${h * s}px`;
     }
-    this.canvas.style.top = `${this.top}px`;
     this.s = s;
+    this.frameTop = frameTop;
     this.w = w;
     this.h = h;
     const t = performance.now();
@@ -318,8 +353,6 @@ export class Cockpit {
     g.clearRect(0, 0, w, h);
     this.buttons = [];
     this.panelTop = panelTop;
-    // (toasts stand above it: style.css)
-    document.documentElement.style.setProperty('--cockpit-panel', `${Math.ceil(cssH - this.top - panelTop * s)}px`);
     const PAD = PANEL_PAD,
       GAP = PANEL_GAP;
     this.drawFrame(d);
@@ -327,7 +360,7 @@ export class Cockpit {
     let y = this.panelTop + 3 + PAD;
     for (const row of rows) {
       const rw = row.reduce((a, m) => a + m.w, 0) + (row.length - 1) * GAP;
-      let x = Math.floor((w - rw) / 2);
+      let x = left + Math.floor((room - rw) / 2);
       for (const m of row) {
         m.draw(x, y, d, t);
         x += m.w + GAP;
@@ -491,7 +524,8 @@ export class Cockpit {
   // ---------- the frame round the window ----------
   private drawFrame(d: CockpitData): void {
     const { w } = this,
-      top = FRAME_TOP,
+      top = this.frameTop,
+      edge = top - FRAME_TOP,
       side = 9,
       bottom = this.panelTop,
       cut = Math.min(34, Math.floor(w / 8)),
@@ -537,7 +571,7 @@ export class Cockpit {
       this.rect(x, y, 2, 2, BOLT);
       this.rect(x + 1, y + 1, 1, 1, FRAME_LO);
     };
-    for (let x = cut + 24; x < w - cut - 24; x += 40) if (Math.abs(x - w / 2) > 60) bolt(x, 4);
+    for (let x = cut + 24; x < w - cut - 24; x += 40) if (Math.abs(x - w / 2) > 60) bolt(x, edge + 4);
     for (let y = top + cut + 10; y < bottom - 14; y += 36) {
       bolt(3, y);
       bolt(w - 5, y);
@@ -568,10 +602,10 @@ export class Cockpit {
     const name = d.title;
     const tw = this.textWidth(name);
     const tx = Math.floor((w - tw) / 2);
-    this.rect(tx - 6, 2, tw + 12, 10, TAPE);
-    this.rect(tx - 6, 2, tw + 12, 1, '#2a2a2a');
-    this.rect(tx - 6, 11, tw + 12, 1, '#000000');
-    this.text(name, tx, 3, '#f2f2ea');
+    this.rect(tx - 6, edge + 2, tw + 12, 10, TAPE);
+    this.rect(tx - 6, edge + 2, tw + 12, 1, '#2a2a2a');
+    this.rect(tx - 6, edge + 11, tw + 12, 1, '#000000');
+    this.text(name, tx, edge + 3, '#f2f2ea');
   }
 
   /** A sparse ordered dither of a darker colour over a surface: worn metal. */

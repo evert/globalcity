@@ -148,7 +148,7 @@ import {
 import { worldLink, worldUrl, goToWorld } from './address.ts';
 import { WORLD_DEFS, type Row } from './worlddefs.ts';
 import type { AppState } from './state.ts';
-import { addShortcuts } from './keys.ts';
+import { addShortcuts, setCockpitKeys } from './keys.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
 import { AlertTray, type Alert } from './alerts.ts';
@@ -710,7 +710,7 @@ export class UI {
       discordBtn,
       aboutBtn,
     );
-    this.offline = el('div', { id: 'offline', class: 'hidden' }, copy.topbar.topBar.connectingServer);
+    this.offline = el('div', { id: 'offline', class: 'hidden', 'data-cockpit': '' }, copy.topbar.topBar.connectingServer);
     this.root.append(bar, topMenu, this.alerts.panel, this.inbox.panel, this.dock, this.offline);
     // what the bar holds changes (the city's name, Claim, the alerts, the funds): fit it again whenever it
     // does, or the window changes size
@@ -1930,7 +1930,7 @@ export class UI {
     // a few seconds in, once nothing else (the welcome, a budget screen, ...) is open; give up after a minute
     let tries = 0;
     const attempt = (): void => {
-      const busy = !this.state.me || this.panels.anyOpen(this.discordInvite);
+      const busy = !this.state.me || this.panels.held || this.panels.anyOpen(this.discordInvite);
       if (busy) {
         if (++tries < 12) setTimeout(attempt, 5000);
         return;
@@ -2381,9 +2381,23 @@ export class UI {
     this.overlayTileMode = null;
     this.refreshOverlayMode();
   }
-  /** In a lander's cockpit, its own controls are at the bottom: no dock there (style.css). */
+  /** what had the focus as we went into the cockpit */
+  private cockpitFocus: HTMLElement | null = null;
+  /** In a lander's cockpit nothing of the page shows or can be reached but what is marked data-cockpit (style.css), no
+   *  dialog opens, and no toast comes up, then or afterwards; out of it all is as it was. */
   setCockpit(on: boolean): void {
-    this.root.classList.toggle('in-cockpit', on);
+    document.body.classList.toggle('in-cockpit', on);
+    setCockpitKeys(on);
+    if (on === this.panels.held) return;
+    this.panels.held = on;
+    const a = document.activeElement;
+    if (on) {
+      this.cockpitFocus = a instanceof HTMLElement && a !== document.body ? a : null;
+      this.cockpitFocus?.blur();
+      return;
+    }
+    if (this.cockpitFocus?.isConnected && (!a || a === document.body)) this.cockpitFocus.focus({ preventScroll: true });
+    this.cockpitFocus = null;
   }
   private refreshWeatherBtn(): void {
     const on = this.renderer.weather.enabled;
@@ -3783,6 +3797,7 @@ export class UI {
   }
 
   toast(msg: string, kind: ToastKind = 'info', ms = TOAST_MS, at?: Place, big = false): HTMLElement {
+    if (this.panels.held) return el('div'); // (in a cockpit: not shown)
     const now = performance.now();
     const last = this.lastToast;
     if (last && last.msg === msg && last.kind === kind && now - last.at < TOAST_DEDUP_MS && last.el.isConnected) {

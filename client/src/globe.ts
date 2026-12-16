@@ -475,13 +475,19 @@ export class GlobeView {
     this.card.setAttribute('role', 'status');
     this.marks.after(this.card);
     this.cockpit = new Cockpit(this.marks);
+    for (const c of [this.sky, this.canvas, this.marks]) c.dataset.cockpit = ''; // (they show in the cockpit: style.css)
     addShortcuts(
       {
         key: 'c',
         priority: 5,
-        run: () => (this.shown && this.focus.kind === 'flight' ? (this.inCockpit ? this.leaveCockpit() : this.enterCockpit(), true) : false),
+        cockpit: true,
+        run: (e) => {
+          if (!this.shown || this.focus.kind !== 'flight') return false;
+          if (!this.inCockpit) this.enterCockpit();
+          else if (!e.shiftKey) this.leaveCockpit(); // (Shift+C is a dialog's)
+        },
       },
-      { key: 'escape', priority: 5, run: () => (this.shown && this.inCockpit ? (this.leaveCockpit(), true) : false) },
+      { key: 'escape', priority: 5, cockpit: true, run: () => (this.shown && this.inCockpit ? (this.leaveCockpit(), true) : false) },
     );
     this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
     this.space = this.gl ? new SpaceGL(this.gl) : null;
@@ -1010,8 +1016,11 @@ export class GlobeView {
     this.drawFlights(top, dpr);
     // (every craft's name asked for above: placed now, over all the sprites)
     this.placeNames(top, dpr);
-    this.drawMarks(top, dpr);
-    this.placeCard(top, dpr, cssW, cssH);
+    // (inside a craft: the view alone, no other players' names on it, no card)
+    if (!this.inCockpit) {
+      this.drawMarks(top, dpr);
+      this.placeCard(top, dpr, cssW, cssH);
+    }
     if (this.inCockpit && !this.fly) this.drawCockpit(cssW, cssH);
     else if (this.cockpit.isShown && !this.inCockpit) this.cockpit.hide();
     // our view moved: turning by itself, report it once a second at most (a drag or the mouse reports at once)
@@ -1550,11 +1559,11 @@ export class GlobeView {
       right2 = turn(right, up, this.lookYaw);
     let lookDir = turn(yawed, right2, this.lookPitch),
       up2 = turn(up, right2, this.lookPitch);
-    // the sight is in the middle of the window, not of the screen (the bar above, the panel below): the view turned so
-    // that what it looks at is under the sight
+    // the sight is in the middle of the window, not of the screen (the panel below): the view turned so that what it looks
+    // at is under the sight
     const { w, h } = this.host.cssSize(),
       f = this.focal(h);
-    const sight = this.cockpit.sightAt(w, h, document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0, ['ahead', ...l.feed.bodies]);
+    const sight = this.cockpit.sightAt(w, h, ['ahead', ...l.feed.bodies]);
     const right3 = unitVec(cross(lookDir, up2));
     const down = Math.atan((h / 2 - sight.y) / f),
       across = Math.atan((sight.x - w / 2) / f);
@@ -1576,8 +1585,6 @@ export class GlobeView {
     this.lookYaw = 0;
     this.lookPitch = 0;
     this.distTo = null;
-    this.picked = null;
-    this.card.style.display = 'none';
     this.invalidate();
   }
   /** Back out, following it from behind. */
@@ -1617,7 +1624,6 @@ export class GlobeView {
       },
       w,
       h,
-      document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0,
     );
   }
 
@@ -3090,7 +3096,9 @@ export class GlobeView {
       if (!pointers.size && this.cockpit.onPanel(e.clientX, e.clientY)) c.style.cursor = this.cockpit.hit(e.clientX, e.clientY) ? 'pointer' : 'default';
       else if (!pointers.size)
         c.style.cursor =
-          this.flightAt(e.clientX, e.clientY) || bodyPick(e.clientX, e.clientY, false) || this.starAt(e.clientX, e.clientY, false) >= 0 ? 'pointer' : 'grab';
+          this.flightAt(e.clientX, e.clientY) || (!this.inCockpit && (bodyPick(e.clientX, e.clientY, false) || this.starAt(e.clientX, e.clientY, false) >= 0))
+            ? 'pointer'
+            : 'grab';
     });
     c.addEventListener('click', (e) => {
       const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
@@ -3100,6 +3108,7 @@ export class GlobeView {
         if (b) this.pressCockpit(b);
         return;
       }
+      if (this.inCockpit) return; // (no cards in there)
       const craft = this.flightAt(e.clientX, e.clientY);
       if (craft) return this.select({ kind: 'flight', key: craft });
       const body = bodyPick(e.clientX, e.clientY, touch);

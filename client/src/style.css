@@ -8,6 +8,11 @@
   --good: #7ddc5c;
   --bad: #ff5f5f;
   --warn: #ffb347;
+  /* the room a phone's notch and home bar take (read by cockpit.ts) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --font: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace;
 }
 * {
@@ -1214,16 +1219,22 @@ a {
   font-size: 11px;
   line-height: 1.2;
 }
-/* a lander's cockpit (UI.setCockpit): its panel is at the bottom (--cockpit-panel high: cockpit.ts), toasts above it */
-.in-cockpit #dock {
-  display: none;
+/* a lander's cockpit (UI.setCockpit): nothing on the page shows, or can be focused or read out, but what is marked
+   data-cockpit (the space view's canvases, the cockpit, the notice that we're offline). By visibility: all keeps its
+   size and scroll for when we leave. */
+body.in-cockpit > :not(#ui, [data-cockpit]),
+body.in-cockpit > :not(#ui, [data-cockpit]) *,
+body.in-cockpit > #ui > :not([data-cockpit]),
+body.in-cockpit > #ui > :not([data-cockpit]) * {
+  visibility: hidden !important;
 }
-#ui.in-cockpit #toasts {
-  bottom: calc(var(--cockpit-panel, 0px) + 8px);
+/* (under the window's frame: cockpit.ts) */
+.in-cockpit #offline {
+  top: calc(var(--cockpit-frame, 40px) + 8px);
 }
 /* toasts stand above the dock */
 @media (min-width: 761px) {
-  #ui:not(.in-cockpit):has(#dock:not(.hidden)) #toasts {
+  #ui:has(#dock:not(.hidden)) #toasts {
     bottom: 84px;
   }
 }
