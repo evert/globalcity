@@ -406,7 +406,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Radio dish      | 3×3       |      5 |     0 |          1 kW | **Dec 14.** Tracking station: flights to and from the base take 10% less time. One a base |
 | Rover garage    | 3×2       |      4 |     1 |          1 kW | **Dec 14.** Its rover drives out over the plot looking for ice                            |
 | Landing pad     | 4×4       |      3 |     0 |             0 | Holds one lander                                                                          |
-| Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                                               |
+| Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only, less the dust on it (below)                                                  |
 
 A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a
 little more, with the rest switched off. It needs about 1,250 kg of water to fill, about 8 days of an ice mine's shift of 3.
@@ -430,6 +430,32 @@ Every module with power has an **on/off switch**, and a **night setting** (on, o
 mine by day and shut them down at dusk.
 
 The lander module stops being unique: a base can have as many as it has pads, plus the first.
+
+### Dusty solar arrays (Dec 16)
+
+Arrays lose power to dust; crew without a job clean them. The mayor chooses: keep someone free, land more arrays, or
+move the pad. The rules are in `shared/src/lunardust.ts`.
+
+- **Dust** gathers day and night, about 1% of an array's power a day (`DUST_DAY`), slower as it nears 40% (`DUST_MAX`),
+  which it never passes: uncleaned 6% after a week, 12% after two, 21% after a month, 36% after three. An array makes
+  10 kW less that share (`solarKw`). Nothing gathers at a base in standby or a stranded one.
+- **Landings and launches** each throw 10% on an array right beside the pad, evenly less down to nothing at 8 tiles
+  between their edges; without a pad, at 16. They count in standby too. A crash counts as a landing, scrapping a
+  lander doesn't. Less sticks to an array that's dusty already.
+- **Free crew clean:** those who live in a habitat that runs and have no job. Crew given work have a job even while their
+  module waits (off for the night, no water, short of power or of its shift), so they don't clean; nor do those living
+  in a lander. Each takes off 8 points of dust a day (`CLEAN_DAY`), so one keeps 8 arrays clean. They all work on one
+  array, the dustiest (the first of equals), till it's clean, then take the next.
+- **Kept:** a number an array (`switches[key].dust`), and for the base the dust of the arrays in its cargo
+  (`stockDust`: taking one up doesn't clean it), the array being cleaned, and when its mayor was last warned. An array
+  without a number is clean, so the bases from before all started clean.
+- **The steps** count it (below), so the forecast and the night do too. The forecast knows nothing of landings to come.
+- **Warning:** when the forecast has crew moving into the lander or a stock running out, and wouldn't with clean arrays
+  by a day later, nor in the rest of that night, dust is to blame (`LifeForecast.toDust`): the Base panel and the corner box say it, and the mayor gets
+  one notification, again after two weeks if it still holds. It looks a lunar day ahead. A base with no one free can
+  still be lost, after about two months away.
+- **On the map,** for everyone: dusty from 5%, very dusty from 20%, and one astronaut at the array being cleaned. The
+  server sends the look only, when it changes (`MoonBaseInfo.dust`, `cleaning`). Art: `art/prototype/moon/dust.py`.
 
 ## Landers and pads
 
@@ -632,6 +658,7 @@ Each step:
 - **Spare solar** splits water, keeping back two days of the crew's drinking and of the working bays' use. It goes on while either tank has
   room: what the other can't take is vented (full oxygen tanks don't stop the hydrogen, and the other way round).
 - **Fuel cells** give back 95% of the water they burn (the rest is lost with the purge gas): the ice mine makes it up.
+- **Dust** gathers on the solar arrays, and the crew without a job clean them (Dusty solar arrays, above).
 - Then the crew breathes, drinks and eats. The first stock to go below zero has run out, and the step stops there.
 
 **Crew supplies:** crew bring nothing of their own (Dec 15; it was 7 days of oxygen, water and food each): what they
@@ -690,6 +717,7 @@ bases in today's format (every base saved since has `launches`), or none, change
 - `shared/src/lunar.ts`: module table gets staff, power, night setting; the fuel cell plant; lander no longer unique;
   launch caps go; crew and seat constants.
 - `shared/src/lunarlife.ts` (new): the rates and the pure step function (stocks at a time, next event), with tests.
+- `shared/src/lunardust.ts`: the dust on the solar arrays.
 - `server/src/moonbases.ts`: crew, stocks, switches and staffing on `BaseRec`; pads reserved by missions; the event
   timer; evacuation, emergency, rescue, loss; abandoned cities' crews come home; the reset.
 - `server/src/spaceflights.ts` (Dec 14): the landers in flight, out to a base and home from it, are kept with every

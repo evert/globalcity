@@ -6,6 +6,10 @@ import {
   CREW_WATER_KG_DAY,
   HABITAT_ROOM,
   SOLAR_KW,
+  solarKw,
+  BLAST_REACH,
+  MODULES,
+  tilesApart,
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
@@ -170,7 +174,7 @@ const FC_MODE_NAMES: Record<FuelCellMode, string> = {
   hydrogen: copy.moonModules.fcModeNames.hydrogen,
   power: copy.moonModules.fcModeNames.power,
 };
-const kw = (v: number): string => `${Number.isInteger(v) ? v : v.toFixed(1)} kW`;
+const kw = (v: number): string => `${+v.toFixed(1)} kW`;
 /** An amount by the hour, in kg: "0.28 kg", "5.5 kg", "12.5 kg", "140 kg". */
 const kgh = (v: number): string => `${v >= 100 ? n(Math.round(v)) : String(+v.toFixed(v < 1 ? 2 : 1))} kg`;
 
@@ -189,7 +193,7 @@ export function moduleNow(
     const waste = life.power.waste;
     const use =
       waste > 0.05 ? copy.moonModules.moduleNow.itGoesUnused(kw(waste)) : copy.moonModules.moduleNow.allItUsed(life.power.split, kw(life.power.split));
-    return { icon: '☀', text: copy.moonModules.moduleNow.making(kw(SOLAR_KW), arrays, kw(life.power.solar), use), level: 'ok' };
+    return { icon: '☀', text: copy.moonModules.moduleNow.making(kw(solarKw(m.dust)), arrays, kw(life.power.solar), use), level: 'ok' };
   }
   // (disabled till it does something: lunar.ts)
   if (m.id === 'control') return { icon: '📡', text: copy.moonModules.moduleNow.idleItDoesNothingFor, level: 'idle' };
@@ -522,6 +526,19 @@ export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, '
   const vents = canisterVent(life.stocks, life.caps, contents);
   if (vents > 1e-6) return { text: copy.moonModules.canisterVentLine.bulldozingItLoses(kgOf(vents), contents), vents };
   return { text: copy.moonModules.canisterVentLine.bulldozingItLosesNothing, vents: 0 };
+}
+
+// ---- dust on the solar arrays (lunardust.ts) ----
+/** What these solar arrays make in sunlight, kW, what they would clean, and the share lost to dust, in whole percent. */
+export function arraysMake(arrays: readonly Pick<MoonModuleInfo, 'dust'>[]): { kw: number; clean: number; lost: number } {
+  const clean = arrays.length * SOLAR_KW;
+  const made = arrays.reduce((t, m) => t + solarKw(m.dust), 0);
+  return { kw: Math.round(made * 10) / 10, clean, lost: clean ? Math.round((1 - made / clean) * 100) : 0 };
+}
+/** The base's solar arrays that landings on its pad `m` throw dust on. */
+export function arraysDusted(m: Pick<MoonModuleInfo, 'x' | 'y'>, life: Pick<MoonLife, 'modules'>): number {
+  const rect = (id: ModuleId, at: { x: number; y: number }) => ({ x: at.x, y: at.y, w: MODULES[id].w, h: MODULES[id].h });
+  return life.modules.filter((q) => q.id === 'solar' && tilesApart(rect('pad', m), rect('solar', q)) < BLAST_REACH).length;
 }
 
 // ---- the Base panel's module list ----

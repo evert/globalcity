@@ -19,6 +19,12 @@ export const moonEvents = {
     someYourMoonCrewMoved: (freed: number) =>
       `🚀 Some of your Moon crew moved into the lander: no habitat with power has room for them. ${freed === 1 ? 'One job was' : `${freed} jobs were`} freed, as crew in a lander can’t work`,
   },
+  dust: {
+    title: 'Moon base',
+    powerRunsShort: (days: number) => `⚠ Dust on your Moon base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
+    padNearArrays: (count: number) => `Landings here throw dust on ${count} solar array${count === 1 ? '' : 's'}`,
+    arrayNearPad: 'Close to a landing pad: landings throw dust on it',
+  },
   noPad: {
     everyLandingPadTaken: 'Every landing pad is taken: place another pad, scrap a lander or fly one home',
     placeYourLandingPadFirst: 'Place your landing pad first: a lander needs a free one',

@@ -7,6 +7,10 @@ import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
+/** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty), and the crew
+ *  member cleaning one, drawn over it (art/prototype/moon/dust.py). */
+export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
+export const SOLAR_CLEANER = 'moon_solar-cleaner';
 /** The images key of the spaceports' rocket sprite (rockets.ts). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
@@ -49,8 +53,9 @@ export class CustomLayer {
     rotor.onload = () => this.onChange();
     rotor.src = versioned('/assets/buildings/offshore-rotor.png');
     this.images.set(OFFSHORE_ROTOR, rotor);
-    // the Moon's rovers, the ice and the rich patches they find (rovers.ts), Venus' landers, and a fire helicopter on its pad
-    for (const name of [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)]) {
+    // the Moon's dusty solar arrays, its rovers, the ice and the rich patches they find (rovers.ts), Venus' landers, and a fire helicopter on its pad
+    const sprites = [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)];
+    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER]) {
       const img = new Image();
       img.onload = () => this.onChange();
       img.src = versioned(`/assets/buildings/${name}.png`);
