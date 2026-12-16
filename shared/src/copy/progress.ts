@@ -43,10 +43,7 @@ export const progress = {
   },
   discoveryRow: {
     builtOnePerCity: 'Built (one per city)',
-    unlocksAtPeople: (name: string, pop: number) => `The ${name} unlocks at ${n(pop)} people`,
-    unlockedBuildFromToolbar: (name: string) => `Unlocked: build the ${name} from the toolbar`,
     tiles: (cost: string, t: number, t2: number) => `${cost} · ${t}×${t2} tiles`,
-    discovered: 'Discovered',
     discovery: (icon: string) => `${icon} discovery`,
   },
   moonBaseRow: {

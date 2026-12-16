@@ -1827,10 +1827,10 @@ export class UI {
         btn.title = toFind
           ? copy.toolbar.tools.unlocksWhenYourCityDiscovers(TOOLS[id].name)
           : !reached
-            ? copy.toolbar.tools.unlocksAtPeople(TOOLS[id].name, u.pop!, TOOLS[id].tradeoff, u.benefits.slice(1).join('. '))
+            ? copy.toolbar.tools.unlocksAtPeople(TOOLS[id].name, u.pop!, TOOLS[id].tradeoff)
             : built
               ? copy.toolbar.tools.spaceportYourCityAlreadyHas
-              : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? u.benefits.slice(1).join('. ') + '.'}`;
+              : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff}`;
         continue;
       }
       if (id === 'grandcentral') {
@@ -3210,38 +3210,33 @@ export class UI {
     );
   }
 
-  /** A discovery's row (discover.ts), once reached: what it unlocked (a building waiting on research, the spaceport,
-   *  only once researched: space stays a secret till then), or what it is. */
+  /** A discovery's row (discover.ts), once reached: a line for each building it unlocked (one waiting on research, the
+   *  spaceport, only once researched: space stays a secret till then), or what it is. */
   private discoveryRow(d: DiscoveryDef): HTMLDivElement {
-    const st = this.state.stats;
+    const st = this.state.stats,
+      peak = st?.peakPop ?? 0;
     const shown = d.unlocks.filter((u) => this.researched(u.tool));
-    const parts: HTMLElement[] = [];
-    let done = shown.length > 0;
-    for (const u of shown) {
+    const line = (text: string, i = 0): HTMLElement => el('ul', { class: 'ms-benefits', ...(i ? { style: 'margin-top:10px' } : {}) }, el('li', { text }));
+    const isBuilt = (tool: ToolId): boolean => tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
+    const parts = shown.flatMap((u, i) => {
       const t = TOOLS[u.tool];
-      const built = u.tool === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
-      done &&= built;
-      const status = built
+      const status = isBuilt(u.tool)
         ? { cls: 'done', text: copy.progress.discoveryRow.builtOnePerCity }
-        : u.pop !== undefined && (st?.peakPop ?? 0) < u.pop
-          ? { cls: 'locked', text: copy.progress.discoveryRow.unlocksAtPeople(t.name.toLowerCase(), u.pop) }
-          : { cls: 'ready', text: copy.progress.discoveryRow.unlockedBuildFromToolbar(t.name.toLowerCase()) };
-      parts.push(
-        el('ul', { class: 'ms-benefits', ...(parts.length ? { style: 'margin-top:10px' } : {}) }, ...u.benefits.map((x) => el('li', { text: x }))),
+        : u.pop !== undefined && peak < u.pop
+          ? { cls: 'locked', text: copy.progress.milestones.morePeople(u.pop - peak) }
+          : null;
+      return [
+        line(u.line, i),
         el('div', { class: 'ms-meta muted', text: copy.progress.discoveryRow.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
-        el('div', { class: `ms-status ${status.cls}`, text: status.text }),
-      );
-    }
-    if (!shown.length)
-      parts.push(
-        el('ul', { class: 'ms-benefits' }, ...d.benefits.map((x) => el('li', { text: x }))),
-        el('div', { class: 'ms-status done', text: copy.progress.discoveryRow.discovered }),
-      );
+        ...(status ? [el('div', { class: `ms-status ${status.cls}`, text: status.text })] : []),
+      ];
+    });
+    if (!shown.length && d.line) parts.push(line(d.line));
     const c = el('canvas', { class: 'ms-icon' });
     this.icons.paint(c, shown[0]?.tool ?? 'observatory', 72); // (found with the observatory's globe)
     return el(
       'div',
-      { class: `ms-row ${done || !shown.length ? 'done' : 'ready'}` },
+      { class: `ms-row ${shown.every((u) => isBuilt(u.tool)) ? 'done' : 'ready'}` },
       c,
       el(
         'div',

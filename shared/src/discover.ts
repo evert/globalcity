@@ -13,8 +13,8 @@ export interface DiscoveryUnlock {
   tool: ToolId;
   /** the building also needs this peak population (it shows in the toolbar once it is the next population step) */
   pop?: number;
-  /** its lines in the Milestones panel, the first saying what it is */
-  benefits: string[];
+  /** its line in the Milestones panel (what else there is to know is in its toolbar tooltip: tools.ts tradeoff) */
+  line: string;
 }
 
 export interface DiscoveryDef {
@@ -27,8 +27,8 @@ export interface DiscoveryDef {
   unlocks: DiscoveryUnlock[];
   /** what everyone else is told: "<city> (<mayor>) discovered the Moon" */
   announce: string;
-  /** what it is, when it unlocks no building */
-  benefits: string[];
+  /** its line in the Milestones panel, when it unlocks no building */
+  line?: string;
 }
 
 export const DISCOVERIES: readonly DiscoveryDef[] = [
@@ -38,29 +38,10 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
     name: copy.discoveries.discoveries.discover_moon.name,
     icon: '🌙',
     announce: copy.discoveries.discoveries.discover_moon.announce,
-    benefits: [],
     unlocks: [
-      {
-        tool: 'tidal',
-        benefits: [
-          copy.discoveries.discoveries.discover_moon.unlocks.unlocksTidalPowerPlant.benefits.unlocksTidalPowerPlant,
-          copy.discoveries.discoveries.discover_moon.unlocks.mostPowerBetweenHighAnd.benefits.mostPowerBetweenHighAnd,
-          copy.discoveries.discoveries.discover_moon.unlocks.mustStandOnCoastOpen.benefits.mustStandOnCoastOpen,
-        ],
-      },
-      {
-        // (kept out of sight until the world has researched space missions, as the toolbar does)
-        tool: 'spaceport',
-        pop: 600_000,
-        benefits: [
-          copy.discoveries.discoveries.discover_moon.unlocks.unlocksSpaceport.benefits.unlocksSpaceport,
-          copy.discoveries.discoveries.discover_moon.unlocks.aerospaceJobs.benefits.aerospaceJobs,
-          copy.discoveries.discoveries.discover_moon.unlocks.launchDanger.benefits.launchDanger,
-          copy.discoveries.discoveries.discover_moon.unlocks.alsoNeedsSpaceMissionsResearch.benefits.alsoNeedsSpaceMissionsResearch,
-          copy.discoveries.discoveries.discover_moon.unlocks.onePerCity.benefits.onePerCity,
-          copy.discoveries.discoveries.discover_moon.unlocks.needsPower.benefits.needsPower,
-        ],
-      },
+      { tool: 'tidal', line: copy.discoveries.discoveries.discover_moon.unlocks.tidal },
+      // (kept out of sight until the world has researched space missions, as the toolbar does)
+      { tool: 'spaceport', pop: 600_000, line: copy.discoveries.discoveries.discover_moon.unlocks.spaceport },
     ],
   },
   {
@@ -70,10 +51,7 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
     icon: '🔴',
     announce: copy.discoveries.discoveries.discover_mars.announce,
     unlocks: [],
-    benefits: [
-      copy.discoveries.discoveries.discover_mars.benefits.youFoundMarsInEarths,
-      copy.discoveries.discoveries.discover_mars.benefits.milestoneForYourCity,
-    ],
+    line: copy.discoveries.discoveries.discover_mars.youFoundMarsInEarths,
   },
 ];
 
@@ -81,5 +59,5 @@ export const discoveryOf = (world: WorldId): DiscoveryDef | undefined => DISCOVE
 export const discoveryById = (id: string): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.id === id);
 /** The discovery that unlocks a tool (the tidal plant, the spaceport: both the Moon's). */
 export const discoveryFor = (tool: ToolId): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.unlocks.some((u) => u.tool === tool));
-/** What a discovery says of a tool it unlocks (its population, its lines). */
+/** What a discovery says of a tool it unlocks (its population, its line). */
 export const discoveryUnlock = (tool: ToolId): DiscoveryUnlock | undefined => DISCOVERIES.flatMap((d) => d.unlocks).find((u) => u.tool === tool);

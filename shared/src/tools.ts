@@ -213,6 +213,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     custom: 'spaceport',
     hotkey: '0',
     icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.spaceport.tradeoff,
   },
   // runs on helium 3 (helium3.ts): researched after Helium 3 mining, and a secret until the city has mined some
   fusion: { id: 'fusion', name: copy.buildings.tools.fusion.name, cost: 400_000, size: 6, w: 6, h: 6, custom: 'fusion', hotkey: '8', icon: T.CUSTOMCENTRE },

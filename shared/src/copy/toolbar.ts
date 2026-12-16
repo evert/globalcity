@@ -70,8 +70,7 @@ export const toolbar = {
     pop: (pop: string) => `🔒 ${pop} pop`,
     unlocksWhenYourCityDiscovers: (idName: string) =>
       `${idName}: unlocks when your city discovers the Moon. With an observatory, open the 🌐 Globe and double-click the Moon.`,
-    unlocksAtPeople: (idName: string, pop: number, tradeoff: undefined | string, benefits: string) =>
-      `${idName}: unlocks at ${n(pop)} people. ${tradeoff ?? benefits + '.'}`,
+    unlocksAtPeople: (idName: string, pop: number, tradeoff: undefined | string) => `${idName}: unlocks at ${n(pop)} people. ${tradeoff}`,
     spaceportYourCityAlreadyHas: 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.',
     grandCentralBuilt: 'Grand Central: your city already has one (one per city). It can be rebuilt if it is destroyed.',
     grandCentralHelp: (id: string, hotkey: string, benefits: string) =>

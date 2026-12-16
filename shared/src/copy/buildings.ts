@@ -98,10 +98,11 @@ export const buildings = {
     tidal: {
       name: 'Tidal power plant',
       tradeoff: (tidalPower: string, tidalPeak: string) =>
-        `Clean power from the real Moon's tides, about ${tidalPower} and up to ${tidalPeak}: most between high and low water, none at slack water. On the coast of the open sea.`,
+        `Clean power from the real Moon's tides, about ${tidalPower} and up to ${tidalPeak}: most between high and low water, none at slack water, more near new and full moon. On the coast of the open sea.`,
     },
     spaceport: {
       name: 'Spaceport',
+      tradeoff: 'Nobody lives or works within 10 tiles of it, and land loses value for 24. More demand for shops and industry. One per city. Needs power.',
     },
     fusion: {
       name: 'Fusion power plant',
