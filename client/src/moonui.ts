@@ -1627,7 +1627,7 @@ export class ModulePanel {
           ? [
               el('p', {
                 class: 'muted small',
-                text: 'It can’t be moved while its crew has nowhere else to go: room in another habitat with power, or a lander’s seats',
+                text: 'It can’t be moved while its crew has nowhere else to go: room in another habitat with power, or a lander',
               }),
             ]
           : []),
