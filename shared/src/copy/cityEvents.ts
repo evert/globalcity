@@ -63,4 +63,8 @@ export const cityEvents = {
     yourFusionPlantPlantsOut: (count: number) =>
       `⚛ Your fusion ${count === 1 ? 'plant is' : 'plants are'} out of helium 3, so ${count === 1 ? 'it makes' : 'they make'} no power. Fly some home from your Moon base.`,
   },
+  firstFusion: {
+    yourCityRunsOnFusion: '⚛ Your city runs on fusion power!',
+    poweredItsCity: 'powered its city with fusion',
+  },
 };

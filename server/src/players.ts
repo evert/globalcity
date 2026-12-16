@@ -54,6 +54,8 @@ import {
   LIFELINE_MAX_DEBT,
   SCIENCE_MILESTONE,
   MOONBASE_MILESTONE,
+  HELIUM3_MILESTONE,
+  FUSION_MILESTONE,
   fireHelicopters,
   bikeSetForCountry,
   type RoadSet,
@@ -86,6 +88,11 @@ export interface PlayerRecord {
   discovered?: string[];
   /** the city built its base on the Moon (lunar.ts: the Moon base milestone) */
   moonBase?: boolean;
+  /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
+   *  whatever becomes of the base, its stock or its plants */
+  helium3?: boolean;
+  /** its own fusion plant has powered it (helium3.ts: the fusion power milestone), for good */
+  fusionPower?: boolean;
   /** the bodies of the solar system the mayor has flown to in space (double-clicked) (solar.ts ids): named from then on; the mayor's,
    *  kept through a fresh start */
   bodiesSeen?: string[];
@@ -373,6 +380,8 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
       ...(p.discovered ?? []),
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
+      ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
+      ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
     ]),
   ];
@@ -719,6 +728,9 @@ export class Players {
     delete p.facilityMonths;
     p.railLinked = false;
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
+    delete p.helium3;
+    delete p.fusionPower;
+    delete p.he3; // (its stock would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;
     p.citySci = 0;
@@ -745,6 +757,8 @@ export class Players {
       announced: p.announced,
       railLinked: p.railLinked,
       citySci: p.citySci,
+      ...(p.helium3 ? { helium3: true } : {}),
+      ...(p.fusionPower ? { fusionPower: true } : {}),
       ...(p.fireLevel ? { fireLevel: p.fireLevel } : {}),
       namesLocked: true,
       createdAt: p.createdAt,
@@ -1005,6 +1019,9 @@ export class Players {
       if (!Array.isArray(p.budgetHistory)) delete p.budgetHistory;
       if (p.yearBook?.taxBy !== undefined && (typeof p.yearBook.taxBy !== 'object' || p.yearBook.taxBy === null)) delete p.yearBook.taxBy;
       delete (p as { popHistory?: unknown }).popHistory; // briefly kept here before history.db
+      // saves from before the helium 3 milestone: a city with helium 3 or a fusion plant has it (moonbases.ts: or a
+      // base that mined some)
+      if ((p.he3 ?? 0) > 0 || p.grandfathered?.includes('fusion')) p.helium3 = true;
       loadInbox(p, now);
       this.players.set(p.id, p);
       if (!p.cityName && p.chunks.length > 0) unnamed.push(p);

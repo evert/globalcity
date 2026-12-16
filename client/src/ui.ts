@@ -83,7 +83,7 @@ import {
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
-import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, fmtHe3, type He3Stats } from '@globalcity/shared';
+import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HELIUM3_MILESTONE, FUSION_MILESTONE, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
@@ -98,6 +98,9 @@ import {
   techFor,
   techIcon,
   techShown,
+  techSecret,
+  techById,
+  hasTech,
   techTitle,
   techUnlocks,
   isResearched,
@@ -879,8 +882,10 @@ export class UI {
   }
   /** "🔬 37%" and a sentence with the estimate, for a tool waiting on research. */
   private researchLock(id: ToolId): { label: string; text: string } {
-    const t = techFor(id)!,
-      sci = this.state.science;
+    return this.techLock(techFor(id)!);
+  }
+  private techLock(t: TechDef): { label: string; text: string } {
+    const sci = this.state.science;
     const pct = sci ? Math.floor(Math.min(99, (sci.pool / t.cost) * 100)) : 0;
     const est = sci ? estimateText(t.cost, sci) : copy.toolbar.researchLock.unknown;
     return {
@@ -1844,10 +1849,11 @@ export class UI {
       if (!isMilestoneTool(id)) {
         // a plain tool that needs research (wind, solar): shown locked only while it is being researched and the
         // city has a university to help; otherwise hidden until the world has it. (A space age one, the fusion
-        // plant: hidden until then.)
+        // plant: hidden until then, and until the city has its milestone, the helium 3 one.)
         if (techFor(id)) {
-          const ready = this.researched(id);
-          btn.classList.toggle('hidden', !ready && (!this.researchingNow(id) || isSpaceTech(techFor(id)!)));
+          const ready = this.researched(id),
+            secret = techSecret(techFor(id), st?.unlocked ?? []);
+          btn.classList.toggle('hidden', secret || (!ready && (!this.researchingNow(id) || isSpaceTech(techFor(id)!))));
           btn.classList.toggle('locked', !ready);
           const cost = btn.querySelector('.cost');
           if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
@@ -3070,10 +3076,11 @@ export class UI {
       : el('p', { class: 'muted', text: copy.progress.research.nobodyYet });
     const uni = this.researchUni ? [this.researchUniRow(this.researchUni)] : [];
     // the research under way and the one after it (what is done needs no row; what is further off can wait; a secret
-    // one, the space techs after spaceflight, not before what it waits for is researched)
+    // one, the space techs after spaceflight, not before what it waits for is researched, and Fusion power not before
+    // the city has mined helium 3: to it, what the world researches then is the end of the list)
     const at = next ? TECHS.indexOf(next) : TECHS.length;
     const techRows = TECHS.slice(at, at + 2)
-      .filter((t) => techShown(t, sci.pool))
+      .filter((t) => techShown(t, sci.pool, this.state.stats?.unlocked ?? []))
       .map(row);
     if (!techRows.length) techRows.push(el('p', { class: 'muted', text: copy.progress.research.everyTechnologyHasBeenResearched }));
     this.researchBody.replaceChildren(...uni, summary, ...techRows, el('h3', { text: copy.progress.research.topContributors }), top);
@@ -3152,8 +3159,14 @@ export class UI {
       );
     });
     rows.unshift(this.grandCentralRow());
-    // a base on the Moon: once the city has a spaceport to launch from (or has its base)
-    if ((st?.built?.spaceport ?? 0) > 0 || st?.unlocked?.includes(MOONBASE_MILESTONE.id)) rows.unshift(this.moonBaseRow());
+    // a base on the Moon: once the city has a spaceport to launch from (or has its base); then one at a time: its
+    // first helium 3, then fusion power
+    const has = (id: string): boolean => st?.unlocked?.includes(id) ?? false;
+    const moon: HTMLDivElement[] = [];
+    if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(this.moonBaseRow());
+    if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(this.helium3Row());
+    if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(this.fusionRow());
+    rows.unshift(...moon);
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
     if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
@@ -3264,6 +3277,48 @@ export class UI {
         el('div', { class: 'ms-meta muted', text: copy.progress.moonBaseRow.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
         el('div', { class: `ms-status ${status.cls}`, text: status.text }),
       ),
+    );
+  }
+
+  /** The helium 3 milestone's row (helium3.ts). What it unlocks, the fusion plant, only once it's earned: a secret till
+   *  then. */
+  private helium3Row(): HTMLDivElement {
+    const M = HELIUM3_MILESTONE,
+      t = TOOLS.fusion;
+    const done = this.state.stats?.unlocked?.includes(M.id) ?? false;
+    const parts = !done
+      ? [this.goalStatus(M.unlock, 'he3')]
+      : [
+          el('ul', { class: 'ms-benefits' }, el('li', { text: copy.progress.goalRow.unlocksFusionPlant })),
+          el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+          ...(this.researched('fusion')
+            ? []
+            : [el('div', { class: 'ms-status locked', text: copy.progress.milestones.reachedIt(this.researchLock('fusion').text) })]),
+        ];
+    return this.goalRow('moon_he3mine', M.name, copy.progress.moonBaseRow.moon, done ? 'ready' : 'locked', parts);
+  }
+  /** The fusion power milestone's row: an achievement, it unlocks nothing. */
+  private fusionRow(): HTMLDivElement {
+    const M = FUSION_MILESTONE;
+    const done = this.state.stats?.unlocked?.includes(M.id) ?? false;
+    const parts = !done
+      ? [this.goalStatus(M.unlock, 'fusion')]
+      : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
+    return this.goalRow('fusion', M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
+  }
+  /** What to do to reach a goal, and the research it needs while the world is still at it. */
+  private goalStatus(unlock: string, tech: string): HTMLElement {
+    const waits = !hasTech(tech, this.state.science?.pool ?? Infinity);
+    return el('div', { class: 'ms-status locked', text: waits ? copy.progress.goalRow.waits(unlock, this.techLock(techById(tech)!).text) : unlock });
+  }
+  private goalRow(icon: ToolId, name: string, chip: string, cls: 'locked' | 'ready' | 'done', parts: HTMLElement[]): HTMLDivElement {
+    const c = el('canvas', { class: 'ms-icon' });
+    this.icons.paint(c, icon, 72);
+    return el(
+      'div',
+      { class: `ms-row ${cls}` },
+      c,
+      el('div', { class: 'ms-body' }, el('div', { class: 'ms-head' }, el('strong', { text: name }), el('span', { class: 'chip', text: chip })), ...parts),
     );
   }
 

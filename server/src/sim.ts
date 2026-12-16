@@ -238,6 +238,7 @@ import {
   UPKEEP_FUSION,
   FUSION_BURN_KG_DAY,
   HE3_CITY_MAX_KG,
+  HELIUM3_MILESTONE,
   UPKEEP_SPACEPORT,
   SPACEPORT_IND_BOOST,
   SPACEPORT_COM_BOOST,
@@ -335,6 +336,8 @@ export interface SimToast {
   except?: string;
   big?: boolean;
   passing?: boolean;
+  /** only for mayors whose city has this milestone (its id): what it's about is a secret from the others */
+  needs?: string;
 }
 
 export interface TickResult {
@@ -380,6 +383,8 @@ interface GridCity {
   /** of supply: what the clean plants (wind, sun, nuclear) make, and the coal plants could */
   clean: number;
   coalCap: number;
+  /** one of its fusion plants makes power here */
+  fusion?: boolean;
   zones: number[];
   bought: number;
   /** power sold to the grid's other cities */
@@ -1350,6 +1355,7 @@ export class Sim {
       c.supply += mw;
       if ((tiles[i] & LOMASK) === POWERPLANT) c.coalCap += mw;
       else c.clean += mw;
+      if (mw > 0 && !c.p.fusionPower && this.isFusion(i, tiles[i])) c.fusion = true;
     }
     for (const i of zones) {
       const c = cityOf(i);
@@ -1358,6 +1364,8 @@ export class Sim {
       else brownout.add(i); // zone on unclaimed land: nobody to bill
     }
     const cs = [...byId.values()];
+    // (a city's own plants power its own zones first)
+    for (const c of cs) if (c.fusion && c.zones.length > 0) this.firstFusion(c.p);
     const exporters = cs.filter((c) => c.supply > c.zones.length);
     const importers = cs.filter((c) => c.supply < c.zones.length && !this.frozen.has(c.p.id)); // (a frozen city never buys)
     const surplus = exporters.map((c) => c.supply - c.zones.length);
@@ -1419,6 +1427,18 @@ export class Sim {
         z.pop();
       }
     }
+  }
+
+  /** p's own fusion plant powers its zones: the fusion power milestone, for good. Its mayor hears, away or not, and the
+   *  mayors who know of fusion (the plant is a secret from the others: helium3.ts). */
+  private firstFusion(p: PlayerRecord): void {
+    if (p.fusionPower || p.monument) return;
+    p.fusionPower = true;
+    refreshMilestoneStats(p);
+    this.players.dirty = true;
+    log(`${p.name} (${p.cityName}) reached the fusion power milestone`);
+    this.toasts.push({ playerId: p.id, kind: 'success', big: true, msg: copy.cityEvents.firstFusion.yourCityRunsOnFusion });
+    this.toasts.push({ ...milestoneNews(p, copy.cityEvents.firstFusion.poweredItsCity), needs: HELIUM3_MILESTONE.id });
   }
 
   private names(ids: Set<string>): string {
@@ -2477,6 +2497,10 @@ export class Sim {
   // -------------------------------------------------------------------------
 
   /** Add TRAFFIC_ADD (saturating) to the density of road tile (x,y) if its chunk is claimed (maps are created lazily). */
+  /** Is tile i a fusion plant's centre? */
+  private isFusion(i: number, v: number): boolean {
+    return (v & LOMASK) === CUSTOMCENTRE && this.world.buildings.at(i % this.world.W, Math.floor(i / this.world.W))?.kind === 'fusion';
+  }
   /** Is tile i a power plant's centre: a tile plant, or a solar farm or wind turbine on the custom layer? */
   private isPlant(i: number, v: number): boolean {
     if (isPlantCenter(v)) return true;
@@ -2506,6 +2530,12 @@ export class Sim {
       const n = plants.get(p.id) ?? 0,
         burn = n * burnEach,
         had = p.he3 ?? 0;
+      // (one with helium 3, or with a plant on a plot it took over, has the milestone that unlocks them: no news)
+      if (!p.helium3 && (n > 0 || had > 0)) {
+        p.helium3 = true;
+        refreshMilestoneStats(p);
+        this.players.dirty = true;
+      }
       const fuel = n === 0 ? 0 : burn > 0 ? Math.min(1, had / burn) : had > 0 ? 1 : 0;
       this.fusionFuel.set(p.id, fuel);
       const left = Math.min(HE3_CITY_MAX_KG, Math.max(0, had - burn));

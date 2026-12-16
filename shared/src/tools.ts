@@ -26,7 +26,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
-import { FUSION_BURN_KG_DAY } from './helium3.ts';
+import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
 export type ToolId =
   | 'query'
@@ -214,7 +214,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: '0',
     icon: T.CUSTOMCENTRE,
   },
-  // runs on helium 3 (helium3.ts): researched after Helium 3 mining
+  // runs on helium 3 (helium3.ts): researched after Helium 3 mining, and a secret until the city has mined some
   fusion: { id: 'fusion', name: copy.buildings.tools.fusion.name, cost: 400_000, size: 6, w: 6, h: 6, custom: 'fusion', hotkey: '8', icon: T.CUSTOMCENTRE },
   // the Moon base milestone's reward (lunar.ts)
   moonrockmuseum: {
@@ -562,8 +562,16 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
- *  discoveries of the Moon and Mars (discover.ts), and a base on the Moon (lunar.ts). */
-export const SPECIAL_MILESTONES: readonly string[] = ['grandcentral', 'science', ...DISCOVERIES.map((d) => d.id), MOONBASE_MILESTONE.id];
+ *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts), its first helium 3 and the city's
+ *  first fusion power (helium3.ts). */
+export const SPECIAL_MILESTONES: readonly string[] = [
+  'grandcentral',
+  'science',
+  ...DISCOVERIES.map((d) => d.id),
+  MOONBASE_MILESTONE.id,
+  HELIUM3_MILESTONE.id,
+  FUSION_MILESTONE.id,
+];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
 /** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). A

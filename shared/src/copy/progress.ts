@@ -56,6 +56,13 @@ export const progress = {
     moon: '🌙 Moon',
     tiles: (cost: string, t: number, t2: number) => `${cost} · ${t}×${t2} tiles`,
   },
+  goalRow: {
+    // “Mine helium 3 on the Moon. It needs helium 3 mining, which the world's universities are researching together: 40% done, about 3 days”
+    waits: (unlock: string, waitingText: string) => `${unlock}. It ${waitingText}`,
+    reached: 'Reached',
+    unlocksFusionPlant: 'Unlocks the fusion power plant: clean power from helium 3',
+    power: '⚡ power',
+  },
   grandCentralRow: {
     builtOnePerCity: 'Built (one per city)',
     unlockedClickYourEastWest: 'Unlocked: click your east-west rail line with it',

@@ -5,6 +5,7 @@
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
 // missions rather than buildings (missions.ts `tech`): the satellites, the Moon base's landers and the Mars probe.
 import { copy } from './copy/index.ts';
+import { HELIUM3_MILESTONE } from './helium3.ts';
 import { TOOLS, type ToolId } from './tools.ts';
 
 export interface TechDef {
@@ -29,6 +30,9 @@ export interface TechDef {
   news?: string;
   /** kept secret until this technology is researched: the Research panel doesn't list it before then */
   hiddenUntil?: string;
+  /** kept secret from each city until it has this milestone (its id in the city's unlocked list), with its buildings:
+   *  not in its Research panel, no news of it, and the server refuses them */
+  milestone?: string;
 }
 /** What a technology unlocks, for the news and the research dialog. */
 export const techUnlocks = (t: TechDef): string => t.unlocks ?? t.tools.map((id) => TOOLS[id].name).join(', ');
@@ -127,6 +131,7 @@ export const TECHS: readonly TechDef[] = (() => {
       tools: ['fusion'],
       news: copy.science.techs.fusion.news.citiesCanNowBuildFusion,
       hiddenUntil: 'spaceflight',
+      milestone: HELIUM3_MILESTONE.id,
     },
   ];
   let need = FIRST_TECH_NEED,
@@ -146,8 +151,12 @@ export const isSpaceTech = (t: TechDef): boolean => TECHS.indexOf(t) >= TECHS.fi
 export const techById = (id: string): TechDef | undefined => TECHS.find((t) => t.id === id);
 /** Has the world researched technology `id` with this much science in the pool? */
 export const hasTech = (id: string, pool: number): boolean => pool >= (techById(id)?.cost ?? Infinity);
-/** Is technology t listed in the Research panel yet (a secret one only once what it waits for is researched)? */
-export const techShown = (t: TechDef, pool: number): boolean => !t.hiddenUntil || hasTech(t.hiddenUntil, pool);
+/** Is technology t a secret from a city with these milestones (TechDef.milestone)? */
+export const techSecret = (t: TechDef | undefined, unlocked: readonly string[]): boolean => !!t?.milestone && !unlocked.includes(t.milestone);
+/** Is technology t listed in a city's Research panel yet (a secret one only once what it waits for is researched, and
+ *  the city has its milestone)? */
+export const techShown = (t: TechDef, pool: number, unlocked: readonly string[]): boolean =>
+  (!t.hiddenUntil || hasTech(t.hiddenUntil, pool)) && !techSecret(t, unlocked);
 /** A technology's name with its year: "Nuclear fission (1954)", "Moon base". */
 export const techTitle = (t: TechDef): string => (t.year === null ? t.name : `${t.name} (${t.year})`);
 

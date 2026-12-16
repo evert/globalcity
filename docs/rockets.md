@@ -170,7 +170,7 @@ one before as always. The probe and crewed orbit need only the spaceport (Space 
 - **Space is a secret (Dec 13).** The breakthrough news of Space missions and every tech after it (`isSpaceTech`) goes
   only to mayors whose city has discovered the Moon (which unlocks the spaceport) or has a spaceport: the toast, the
   inbox, the news of a mayor who was away, and the push notification (only sign-ups linked to such a mayor). Others
-  hear nothing of it. Space missions itself still shows in the Research panel as the research under way.
+  hear nothing of it. Fusion power is told only to mayors whose city has mined helium 3 (see below). Space missions itself still shows in the Research panel as the research under way.
 - Dec 15: the Moon base and Space probes research went (landers need only the crewed orbit, the Mars probe only the
   probe and Mars found), so Helium 3 mining and Fusion power moved up two places: the costs above are the new ones.
 - A mission waiting on research shows locked in the panel ("🔒 Weather satellites research"), once the mission
@@ -262,8 +262,30 @@ leaves the map.
 The Moon base's helium 3 mine and the landers that fly its helium 3 home are in docs/moon-survival.md. On the Earth
 it fuels the fusion power plant (`helium3.ts`, `sim.ts` `he3Step`).
 
-**The fusion power plant** (tool `fusion`, a 6×6 custom building, hotkey 8) comes with the Fusion power research:
-until then its button is hidden, even while the world researches it (a space tech: a secret until it's in).
+**The fusion power plant** (tool `fusion`, a 6×6 custom building, hotkey 8) needs two things: the world's Fusion power
+research, and the city's own **Helium 3 milestone** (Dec 16): its Moon base has mined helium 3, any amount, flown home
+or not. Either can come first.
+
+- Until the city has the milestone the plant is a secret from it (`TechDef.milestone`, `techSecret`): no button, no
+  hotkey; the server answers "Unknown tool"; the Research panel doesn't list Fusion power, and its news goes only to
+  the mayors who have the milestone. While the world researches it, the panel of a city without it says "Every
+  technology has been researched." Another city's plant can be clicked, and its Energy tab shows its figures.
+- With the milestone but not the research, the button stays hidden (a space tech: a secret until it's in); the Research
+  panel and the milestone's row show the research.
+
+**The milestones** (`helium3.ts`) come one at a time in the Milestones panel: Moon base, then Helium 3, then Fusion
+power. Each row shows once the one before it is earned (or it is itself), whatever the research; while the research it
+needs isn't in, it says so. Before it's earned the Helium 3 row doesn't name the plant.
+
+- **Helium 3** (`PlayerRecord.helium3`): given the moment the base's first helium 3 is mined (`firstHelium3`,
+  `moonbases.ts`), told to its mayor and to everyone. Saves from before it: a city with helium 3 in stock, a base that
+  has mined some or a fusion plant has it, with no news; so does a city that takes over a plot with a plant.
+- **Fusion power** (`PlayerRecord.fusionPower`): a fusion plant of the city's own makes power on a grid with zones of
+  the city (`settleGrid`, `sim.ts`), its mayor away or not. An achievement: it unlocks nothing. Told only to mayors
+  with the Helium 3 milestone (`SimToast.needs`).
+- Both are for good: losing the base, running out or demolishing the plant changes nothing. A city that starts afresh
+  loses them, and its stock of helium 3.
+- Both count in the milestones percentage (18 in all), unearned ones too, as the hidden discoveries do.
 
 | Plant   | Size | Cost     | Power               | Upkeep a game year | Fuel                                       |
 | ------- | ---- | -------- | ------------------- | -----------------: | ------------------------------------------ |

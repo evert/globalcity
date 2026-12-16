@@ -25,7 +25,7 @@ const DAY_T = (() => {
 /** A base of `crew` with a pad at 20,20 and a lander on it, and `bare` more on the bare ground. */
 function setup(crew: number, stock: Manifest = {}, bare = 0) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-')), 'moonbases.json');
-  const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, chunks: ['0,0'] } as unknown as PlayerRecord;
+  const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00', funds: 50_000_000, stats: {}, chunks: ['0,0'] } as unknown as PlayerRecord;
   const [px, py] = T(20, 20);
   const landers = [{ pad: `${px},${py}`, n: 1 }, ...Array.from({ length: bare }, (_, i) => ({ pad: null, n: i + 2 }))];
   const base = { id: 'b1', ownerId: p.id, cityName: 'Testville', mayor: 'Mayor', color: '#f00', cx: CX, cy: CY, missions: [] };

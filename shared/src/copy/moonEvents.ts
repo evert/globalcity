@@ -149,6 +149,10 @@ export const moonEvents = {
     yourMoonBaseComplete: '🏛 Your Moon base is complete! You can build a Moon rock museum back on Earth.',
     builtMoonBase: (cityName: string, name: string) => `🏛 ${cityName} (${name}) built a Moon base`,
   },
+  firstHelium3: {
+    yourMoonBaseMined: (canBuild: boolean) => `⚛ Your Moon base mined its first helium 3!${canBuild ? ' You can build a fusion power plant now.' : ''}`,
+    minedHelium3: (cityName: string, name: string) => `⚛ ${cityName} (${name}) mined helium 3 on the Moon`,
+  },
   claims: {
     moonBase: (cityName: string) => `${cityName} Moon Base`,
   },

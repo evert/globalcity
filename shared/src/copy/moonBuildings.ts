@@ -87,6 +87,14 @@ export const moonBuildings = {
       needsPower: 'Needs power',
     },
   },
+  helium3Milestone: {
+    name: 'Helium 3',
+    unlock: 'Mine helium 3 on the Moon',
+  },
+  fusionMilestone: {
+    name: 'Fusion power',
+    unlock: 'Power your city with fusion',
+  },
   checkManifest: {
     packSomethingFirst: 'Pack something first',
     cantBePacked: (k: string) => `${k} can't be packed`,

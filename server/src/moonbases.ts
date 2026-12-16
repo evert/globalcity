@@ -59,6 +59,7 @@ import {
   HE3_CITY_MAX_KG,
   fmtHe3,
   hasTech,
+  isResearched,
   techById,
   TECHS,
   TOOLS,
@@ -345,6 +346,20 @@ export class MoonBases {
     }
     // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
+    // (bases from before the helium 3 milestone that mined some: their city has it, no news)
+    const homeHe3 = new Set(
+      this.flights
+        .all()
+        .filter((f) => f.home && f.he3)
+        .map((f) => f.base),
+    );
+    for (const b of this.bases.values()) {
+      const p = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
+      if (!p || p.helium3 || !((b.he3Mined ?? 0) > 0 || (b.he3Home ?? 0) > 0 || (b.stocks?.he3 ?? 0) > 0 || homeHe3.has(b.id))) continue;
+      p.helium3 = true;
+      refreshMilestoneStats(p);
+      this.earth.players.dirty = true;
+    }
     this.growOldModules();
     this.capWorkers();
     this.dropControl();
@@ -1174,6 +1189,7 @@ export class MoonBases {
     const r = advanceLife(lb, b.stocks, b.lifeAt, now);
     // (helium 3 only grows here: what the mines dug)
     b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
+    this.firstHelium3(b);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
     // (supply canisters emptied: they go)
@@ -1704,6 +1720,20 @@ export class MoonBases {
     });
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.moonEvents.checkMilestone.builtMoonBase(cityOf(p.cityName, p.name), p.name) });
     this.hooks.changed();
+  }
+
+  /** Its first helium 3 is mined: its city's helium 3 milestone, for good, which unlocks the fusion plant. (The plant
+   *  is named only once it can be built; its research's own news comes to this city from now on: net.ts toldOf.) */
+  private firstHelium3(b: BaseRec): void {
+    const p = b.ownerId && (b.he3Mined ?? 0) > 0 ? this.earth.players.players.get(b.ownerId) : undefined;
+    if (!p || p.helium3) return;
+    p.helium3 = true;
+    refreshMilestoneStats(p);
+    this.earth.players.dirty = true;
+    log(`${p.name} (${p.cityName}) reached the helium 3 milestone`);
+    const canBuild = isResearched('fusion', this.earth.players.science);
+    this.hooks.toast({ playerId: p.id, kind: 'success', big: true, msg: copy.moonEvents.firstHelium3.yourMoonBaseMined(canBuild) });
+    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.moonEvents.firstHelium3.minedHelium3(cityOf(p.cityName, p.name), p.name) });
   }
 
   /**

@@ -33,6 +33,12 @@ describe('fusion power on helium 3', () => {
   });
 
   it('the fusion plant needs Fusion power research', async () => {
+    // (both have had helium 3: the milestone that lets them know of the plant, fusionmilestones.test.ts)
+    for (const c of [a, b]) {
+      c.sendRaw({ t: 'devHe3', kg: 1 });
+      await waitFor(() => c.stats!.unlocked.includes('helium3') || null, 'the helium 3 milestone');
+      await setHe3(c, 0);
+    }
     const s = (a as TestClient & { spot: { x: number; y: number } }).spot;
     const r = await a.build('fusion', s.x + 3, s.y + 4);
     expect(r.ok).toBe(false);

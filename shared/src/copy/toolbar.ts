@@ -34,7 +34,7 @@ export const toolbar = {
       est: string,
       unlocked: undefined | boolean,
     ) =>
-      `needs ${name} (${year}), which the world's universities are researching together: ${pct}% done, ${isResearched ? 'ready' : est}${unlocked ? ' (see 🔬 Research)' : ''}`,
+      `needs ${name}${year === null ? '' : ` (${year})`}, which the world's universities are researching together: ${pct}% done, ${isResearched ? 'ready' : est}${unlocked ? ' (see 🔬 Research)' : ''}`,
   },
   layoutToolGroups: {
     tool: (name: string, key: string, unlocked: boolean) => `${name} (${key})${unlocked ? '' : ', locked'}`,

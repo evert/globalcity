@@ -77,6 +77,7 @@ import {
   MISSIONS,
   isResearched,
   isSpaceTech,
+  techSecret,
   HE3_CITY_MAX_KG,
   type DiscoveryDef,
   isMissionKind,
@@ -97,6 +98,7 @@ import {
   refreshLifeline,
   earn,
   emptyStats,
+  unlockedOf,
   type PlayerRecord,
 } from './players.ts';
 import { milestoneNews, type Sim, type TickResult, type SimToast } from './sim.ts';
@@ -1369,7 +1371,7 @@ export class Net {
     const p = t.playerId === '*' || t.passing ? undefined : this.players.players.get(t.playerId);
     if (p) this.keep(p, t);
     for (const c of this.clients) {
-      if (!c.player) continue;
+      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs))) continue;
       if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big);
     }
   }
@@ -1830,8 +1832,10 @@ export class Net {
   }
 
   /** Is mayor p told of technology `tech`'s breakthrough? Space stays a secret: Space missions and the techs after it
-   *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport. */
+   *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport; and
+   *  Fusion power only to those whose city has mined helium 3 (techSecret). */
   private toldOf(p: PlayerRecord, tech: TechDef): boolean {
+    if (techSecret(tech, unlockedOf(p))) return false;
     return !isSpaceTech(tech) || !!p.discovered?.includes('discover_moon') || (p.stats.built?.spaceport ?? 0) > 0;
   }
 
