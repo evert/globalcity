@@ -108,6 +108,9 @@ import {
   landerLine,
   moduleNow,
   moduleRows,
+  moduleTrouble,
+  arraysDusted,
+  arraysMake,
   moduleStatus,
   rateMark,
   findIcon,
@@ -962,7 +965,7 @@ export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | nul
 }
 
 const kg = (n: number): string => (n >= 10_000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n).toLocaleString('en-US')} kg`);
-const kw = (n: number): string => `${Number.isInteger(n) ? n : n.toFixed(1)} kW`;
+const kw = (n: number): string => `${+n.toFixed(1)} kW`;
 
 /** "2 modules without power" */
 const unpowered = (n: number): string => copy.moonPanel.unpowered.moduleSWithoutPower(n);
@@ -981,6 +984,8 @@ export function baseVerdict(
   if (!life) return { text: copy.moonPanel.baseVerdict.notLandedYet, level: 'idle' };
   if (life.crew === 0) return { text: copy.moonPanel.baseVerdict.onStandby, level: 'idle' };
   const r = life.runsOut;
+  // (dust is what gets it in trouble: said while there's time to clean; near the end, what runs out)
+  if (life.toDust && life.toDust - now > 48 * 3_600_000) return { text: copy.moonPanel.baseVerdict.dustShortIn(fmtDuration(life.toDust - now)), level: 'warn' };
   if (!r) {
     // (no crisis, but crew living in a lander can't work: now, or when the habitats run short of power)
     const lander = landerLine(life);
@@ -1152,12 +1157,13 @@ export class BasePanel {
       n = r.members.length;
     const def = MODULES[m.id];
     // (solar arrays and pads need no power or crew: what they do instead)
-    const sun =
-      m.id === 'solar'
-        ? life.sunUp
-          ? { icon: '☀', text: copy.moonPanel.moduleRow.making(kw(SOLAR_KW * r.working)), level: 'ok' }
-          : { icon: '🌑', text: copy.moonPanel.moduleRow.darkLunarNight, level: 'idle' }
-        : null;
+    const make = m.id === 'solar' ? arraysMake(r.members.filter((q) => !moduleTrouble(q))) : null;
+    const dust = make?.lost ? ` · ${copy.moonPanel.moduleRow.dust(make.lost)}` : '';
+    const sun = make
+      ? life.sunUp
+        ? { icon: '☀', text: copy.moonPanel.moduleRow.making(kw(make.kw)) + dust, level: 'ok' }
+        : { icon: '🌑', text: copy.moonPanel.moduleRow.darkLunarNight + dust, level: 'idle' }
+      : null;
     const st = sun
       ? r.trouble
         ? { ...sun, text: `⚠ ${r.trouble} · ${sun.text}`, level: 'bad' }
@@ -1323,8 +1329,11 @@ export class MoonHud {
     const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
     const bays = baysLine(life, (at) => fmtDuration(at - now));
     const p = life.power;
+    const make = arraysMake(life.modules.filter((m) => m.id === 'solar'));
     const made = life.sunUp
-      ? copy.moonPanel.moonHud.made(kw(p.solar))
+      ? make.lost
+        ? copy.moonPanel.moonHud.madeOf(Math.round(make.kw), kw(make.clean))
+        : copy.moonPanel.moonHud.made(kw(p.solar))
       : p.fuelCell > 0
         ? copy.moonPanel.moonHud.fromFuelCells(kw(p.fuelCell))
         : copy.moonPanel.moonHud.noSun;
@@ -1352,7 +1361,9 @@ export class MoonHud {
       // (the verdict says it when nothing worse is coming: then just what to do)
       ...(lander ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${v.text.includes(lander.text) ? lander.fix : `${lander.text}. ${lander.fix}`}` })] : []),
       ...(bays ? [el('div', { class: 'mb-hud-lander', text: `💧 ${bays}` })] : []),
-      ...(life.idle ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.moonHud.crewIdle(life.idle) })] : []),
+      ...(life.idle
+        ? [el('div', { class: 'mb-hud-idle', text: (b.cleaning ? copy.moonPanel.moonHud.crewCleaning : copy.moonPanel.moonHud.crewIdle)(life.idle) })]
+        : []),
       ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
         el('div', {
@@ -1824,7 +1835,24 @@ export class ModulePanel {
   /** What it draws, and its switches. */
   private power(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     const def = MODULES[m.id];
-    if (m.id === 'solar') return [sect(copy.moonPanel.power.power), el('p', { class: 'mb-line', text: copy.moonPanel.power.inSunlight(kw(SOLAR_KW)) })];
+    if (m.id === 'solar') {
+      const { kw: made, lost } = arraysMake([m]);
+      return [
+        sect(copy.moonPanel.power.power),
+        el('p', { class: 'mb-line', text: lost ? copy.moonPanel.power.inSunlightDusty(kw(made), lost) : copy.moonPanel.power.inSunlight(kw(made)) }),
+        ...(lost
+          ? [
+              life.idle
+                ? el('p', { class: 'mb-line', text: copy.moonPanel.power.crewCleaning(life.idle) })
+                : el('p', { class: 'mb-free none', text: copy.moonPanel.power.noFreeCrewToClean }),
+            ]
+          : []),
+      ];
+    }
+    if (m.id === 'pad') {
+      const n = arraysDusted(m, life);
+      return n ? [el('p', { class: 'muted small', text: copy.moonPanel.power.landingsDust(n) })] : [];
+    }
     if (m.id === 'fuelcell') {
       const r = fuelCellRates(),
         a = fmtAmount;

@@ -11,6 +11,7 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import type { FlightInfo } from './missions.ts';
+import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 
@@ -706,6 +707,10 @@ export interface MoonBaseInfo {
   rover?: RoverInfo;
   /** what its rover found after the ice (rover.ts): samples, rich patches (marked on the map), its last finds */
   survey?: SurveyInfo;
+  /** its dusty solar arrays (lunardust.ts dustLook), each [x, y, look], its top-left tile; absent: all clean */
+  dust?: [x: number, y: number, look: DustLook][];
+  /** the array its crew is cleaning (its top-left tile), while they do */
+  cleaning?: { x: number; y: number };
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
@@ -747,6 +752,8 @@ export interface MoonModuleInfo {
   short?: boolean;
   /** a mine on a rich patch of what it digs (rover.ts Deposit): it digs RICH_BONUS more */
   rich?: boolean;
+  /** a solar array's: the share of its power lost to dust (lunardust.ts); absent: clean */
+  dust?: number;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {
@@ -769,6 +776,8 @@ export interface MoonLife {
   toLander: number | null;
   /** when the hydroponics bays first stop for want of water, within a lunar day: null if not, or some stand dry now */
   toDry: number | null;
+  /** when dust on the solar arrays gets the base in trouble, within a lunar day (lunarlife.ts LifeForecast); null if not */
+  toDust: number | null;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */
   landers: number;
   pads: number;

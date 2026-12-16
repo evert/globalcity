@@ -1,4 +1,4 @@
-"""Dusty solar arrays (docs/dusty-panels.md), a proposal: nothing here is in the game yet.
+"""Dust on the Moon's solar arrays (docs/moon-survival.md, Dusty solar arrays), and the crew member cleaning one.
 
 Made from the game's own moon_solar.png: only the pixels of its panels' faces change, to the palette's greys, so the
 outlines, feet and shadows stay as they are. The panels lean back, so dust slides down them and lies thickest along
@@ -6,14 +6,16 @@ their foot: a drift of uneven height along each row, its crest ragged, its thick
 the sun). Never darker than the clean panel: one that's switched off is drawn dark (renderer.ts dimmedImage).
 
   moon_solar-dusty.png      2x2  dusty: drifts along the foot of each row
-  moon_solar-dusty2.png     2x2  very dusty: grey all over, blue only here and there along the top
+  moon_solar-verydusty.png  2x2  very dusty: grey all over, blue only here and there along the top
+  moon_solar-cleaner.png    2x2  drawn over an array: an astronaut (_moon.py person) in the lane east of its panels,
+                                 the array's own bare ground, so never over a neighbour, and the way there
 
-Run from anywhere: python3 art/prototype/moon/dust/dust.py
+Run from anywhere, after moonbase.py: python3 art/prototype/moon/dust.py
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..'))
-from _moon import MOON_BUILDINGS, BLUE, WATER, DARK, MID, LIGHT, WHITE, rnd  # noqa: E402
+sys.path.insert(0, HERE)
+from _moon import MOON_BUILDINGS, DARK, MID, LIGHT, WHITE, bootprints, canvas, finish, person  # noqa: E402
 from PIL import Image  # noqa: E402
 
 ROWS, X0, X1, FACE = (3, 10, 17, 24), 2, 28, 4        # moonbase.py solar(): the rows' tops, their ends, the face's height
@@ -45,8 +47,15 @@ def dusty(level):
     return im
 
 
+def cleaner():
+    im = canvas(2, 2)
+    bootprints(im, [(30, 20), (30, 31)], 'dust')
+    person(im, 30, 15)
+    return finish(im)
+
+
 if __name__ == '__main__':
-    for level, name in ((1, 'dusty'), (2, 'dusty2')):
-        im = dusty(level)
+    for name, im in (('dusty', dusty(1)), ('verydusty', dusty(2)), ('cleaner', cleaner())):
         im.save(os.path.join(HERE, f'moon_solar-{name}.png'))
+        im.save(os.path.join(MOON_BUILDINGS, f'moon_solar-{name}.png'))
         im.resize((im.width * 4, im.height * 4), Image.NEAREST).save(os.path.join(HERE, f'moon_solar-{name}@4x.png'))

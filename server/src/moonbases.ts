@@ -104,6 +104,14 @@ import {
   SURVEY_LOG_MAX,
   sampleAt,
   touches,
+  blasted,
+  BLAST_REACH,
+  DUST_MAX,
+  DUST_SEEN,
+  dustLook,
+  tilesApart,
+  toClean,
+  type DustLook,
   type DepositKind,
   type SurveyInfo,
   type BuildPlayer,
@@ -137,8 +145,13 @@ import { Splashdowns } from './splash.ts';
 import { SpaceFlights, type FlightRec } from './spaceflights.ts';
 import { log, warn } from './util.ts';
 
+const HOUR_MS = 3_600_000;
+/** How often a base is checked for trouble from dust (warnDust). */
+const DUST_LOOK_MS = 6 * HOUR_MS;
+/** A mayor told that dust gets their base in trouble hears it again this much later, if it still does: half a lunar day. */
+const DUST_TELL_MS = 14 * 24 * HOUR_MS;
 /** How long a crew left without a ride home can wait for rescue. */
-export const RESCUE_MS = 48 * 3_600_000;
+export const RESCUE_MS = 48 * HOUR_MS;
 
 /** (saves from before the one store of flights, Dec 14) A lander on its way, as a base kept it. */
 interface MissionRec {
@@ -205,8 +218,15 @@ interface BaseRec {
   landers: LanderRec[];
   /** (saves from before the one store of flights: its landers flying home) */
   homeward?: HomeRec[];
-  /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting */
-  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds }>;
+  /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting. A solar
+   *  array's: its dust (lunardust.ts; absent: clean, as all in saves from before dust) */
+  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; dust?: number }>;
+  /** the solar array its crew is cleaning (its key) */
+  cleaning?: string;
+  /** the dust on the solar arrays in its stock, all told: one taken up is no cleaner when it's placed again */
+  stockDust?: number;
+  /** when its mayor was last told that dust gets it in trouble (warnDust) */
+  dustTold?: number;
   /** its crew is waiting for rescue: what ran out, since when, and when they are lost */
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
@@ -550,7 +570,11 @@ export class MoonBases {
       ...(p.contents ? { contents: p.contents } : {}),
       ...(rich(p) ? { rich: true } : {}),
     }));
-    return { lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) };
+    const cleaning = b.cleaning === undefined ? -1 : placed.findIndex((p) => p.key === b.cleaning);
+    return {
+      ...{ lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) },
+      ...(cleaning >= 0 ? { cleaning } : {}),
+    };
   }
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
    *  cable links them (side by side, not corner to corner, as on the Earth). A supply canister links nothing (it comes
@@ -976,7 +1000,9 @@ export class MoonBases {
    *  parked, as a lifeboat. */
   private touchDown(b: BaseRec, m: FlightRec, now: number): void {
     this.live(b, now);
+    const spot = this.landSpot(b, m);
     this.flights.drop(m);
+    this.blast(b, m.landPad ?? null, spot);
     if (m.bare && Math.random() < config.bareCrashOdds) return this.crash(b, m);
     const first = m.landPad === undefined && !m.bare;
     if (m.landPad === undefined) this.placeLander(b);
@@ -1022,7 +1048,7 @@ export class MoonBases {
       this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: copy.moonEvents.touchDown.sLanderTouchedDownOn(cityOf(b.cityName, b.mayor)) });
     }
     if (b.emergency) this.relieve(b, now);
-    this.roverNow(b, now);
+    this.changedNow(b, now);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
@@ -1158,7 +1184,7 @@ export class MoonBases {
     }
     if (b.crew <= 0) {
       b.lifeAt = Math.max(b.lifeAt, gridFloor(now));
-      if (b.rover?.out && this.roverNow(b, now)) this.hooks.changed();
+      if (b.rover?.out && this.changedNow(b, now)) this.hooks.changed();
       return;
     }
     if (gridFloor(now) <= b.lifeAt) return;
@@ -1171,6 +1197,9 @@ export class MoonBases {
     b.he3Mined = (b.he3Mined ?? 0) + Math.max(0, r.stocks.he3 - b.stocks.he3);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
+    lb.modules.forEach((m, i) => m.id === 'solar' && this.setDust(b, lb.keys[i], r.dust[i]));
+    if (r.cleaning === undefined) delete b.cleaning;
+    else b.cleaning = lb.keys[r.cleaning];
     // (supply canisters emptied: they go)
     if (lb.modules.some((m) => m.id === 'canister')) this.stow(b);
     // (crew who moved into a lander, the habitats short of power: their work stops)
@@ -1181,9 +1210,64 @@ export class MoonBases {
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
     if (garage) this.survey(b, garage, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS, from);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
-    if (this.roverNow(b, now)) this.hooks.changed();
+    else if (Math.floor(from / DUST_LOOK_MS) !== Math.floor(r.at / DUST_LOOK_MS)) this.warnDust(b);
+    if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
+  }
+
+  // ---- dust on the solar arrays (lunardust.ts) ----
+
+  private setDust(b: BaseRec, k: string, dust: number): void {
+    // (an array has no switches: its dust is all that's kept)
+    if (dust > 0) b.switches[k] = { on: true, night: MODULES.solar.nightOn, dust };
+    else delete b.switches[k];
+  }
+  /** A lander came down or lifted off, on the pad at `pad` or on the bare ground at `at` (its top-left tile): dust on
+   *  the solar arrays close by. */
+  private blast(b: BaseRec, pad: string | null, at?: { x: number; y: number } | null): void {
+    const placed = this.placed(b);
+    const from = pad !== null ? placed.find((p) => p.key === pad) : at && { x: at.x, y: at.y, w: MODULES.lander.w, h: MODULES.lander.h };
+    if (!from) return;
+    for (const p of placed) if (p.id === 'solar') this.setDust(b, p.key, blasted(b.switches[p.key]?.dust ?? 0, tilesApart(from, p), pad !== null));
+  }
+  /** What everyone sees of it: which arrays look dusty, and the one its crew is cleaning (while there's dust worth it). */
+  private dustSeen(b: BaseRec): Pick<MoonBaseInfo, 'dust' | 'cleaning'> {
+    const arrays = this.placed(b).filter((p) => p.id === 'solar');
+    const dust = arrays.map((p) => b.switches[p.key]?.dust ?? 0);
+    if (!dust.some((d) => d >= DUST_SEEN)) return {};
+    const looks = arrays.flatMap((p, i): [number, number, DustLook][] => (dustLook(dust[i]) ? [[p.x, p.y, dustLook(dust[i])]] : []));
+    const at =
+      !b.emergency && this.flowsNow(b, b.lifeAt).f.idle > 0
+        ? arrays[
+            toClean(
+              dust,
+              arrays.findIndex((p) => p.key === b.cleaning),
+            )
+          ]
+        : undefined;
+    return { ...(looks.length ? { dust: looks } : {}), ...(at ? { cleaning: { x: at.x, y: at.y } } : {}) };
+  }
+  /** Whether what everyone sees of the base moving by itself changed since last asked: its rover (roverNow), the dust on
+   *  its arrays, who cleans them. */
+  private changedNow(b: BaseRec, now: number): boolean {
+    const dust = JSON.stringify(this.dustSeen(b)),
+      was = this.dustWas.get(b.id) ?? '{}';
+    this.dustWas.set(b.id, dust);
+    return this.roverNow(b, now) || dust !== was;
+  }
+  private readonly dustWas = new Map<string, string>();
+  /** Tell its mayor when dust gets the base in trouble within a lunar day (lunarlife.ts toDust). */
+  private warnDust(b: BaseRec): void {
+    if (!b.ownerId || b.crew <= 0 || b.emergency || b.lifeAt < (b.dustTold ?? 0) + DUST_TELL_MS) return;
+    const { toDust } = forecastLife(this.lifeBase(b), b.stocks, b.lifeAt);
+    if (toDust === null) return;
+    b.dustTold = b.lifeAt;
+    this.tell(b, copy.moonEvents.dust.powerRunsShort(Math.max(1, Math.round((toDust - b.lifeAt) / (24 * HOUR_MS)))), {
+      title: copy.moonEvents.dust.title,
+      flight: `dust-${b.id}`,
+      url: MOON_PAGE,
+    });
   }
 
   // ---- the rover (rover.ts) ----
@@ -1374,6 +1458,7 @@ export class MoonBases {
       ...(splash ? { splash } : {}),
       ...(liftoff ? { liftoff } : {}),
     });
+    this.blast(b, l.pad, at);
     if (at) this.clearLander(at);
   }
 
@@ -1405,7 +1490,7 @@ export class MoonBases {
     b.crew = 0;
     this.fitWorkers(b);
     b.emergency = null;
-    this.roverNow(b, this.now());
+    this.changedNow(b, this.now());
     log(`Moon base ${b.cityName}: ${n} crew lost`);
     this.tell(b, copy.moonEvents.lose.yourMoonCrewWasLost(n));
     this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: copy.moonEvents.lose.lostCrewOnMoon(cityOf(b.cityName, b.mayor), n) });
@@ -1452,10 +1537,11 @@ export class MoonBases {
       ...(cur.workers ? { workers: cur.workers } : {}),
       ...(cur.mode !== 'auto' ? { mode: cur.mode } : {}),
       ...(sw?.holds ? { holds: sw.holds } : {}),
+      ...(sw?.dust ? { dust: sw.dust } : {}),
     };
     // (a fuel cell plant's worker taken off, or its mode, can take the habitats' power by night)
     this.fitHoused(b, now);
-    if (this.roverNow(b, now)) this.hooks.changed();
+    if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     this.hooks.changedFor(p.id);
     return null;
@@ -1506,7 +1592,7 @@ export class MoonBases {
     this.leave(b, l, crew, now, at);
     b.crew -= crew;
     this.fitWorkers(b);
-    this.roverNow(b, now);
+    this.changedNow(b, now);
     log(`Moon base ${b.cityName}: a lander went home with ${crew} crew`);
     this.save();
     this.hooks.changedFor(p.id);
@@ -1549,7 +1635,7 @@ export class MoonBases {
     b.stock = addManifest(b.stock, LANDER_SCRAP);
     // (one on the bare ground links the modules it touches: what it cuts off has no power, as when a module is taken up)
     this.fitHoused(b, now);
-    this.roverNow(b, now);
+    this.changedNow(b, now);
     const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
     if (cut) this.hooks.toast({ playerId: p.id, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) });
     log(`Moon base ${b.cityName}: a lander was scrapped`);
@@ -1615,6 +1701,8 @@ export class MoonBases {
         if (mod && at) {
           // (a canister isn't cargo, and a control centre is disabled (lunar.ts): they're gone)
           if (mod !== 'canister' && mod !== 'control') b.stock = addManifest(b.stock, { [mod]: 1 });
+          // (its dust goes with it)
+          if (mod === 'solar') b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
           delete b.switches[key(at.x, at.y)];
         }
         if (holds && vent) b.stocks[holds] -= vent;
@@ -1622,7 +1710,7 @@ export class MoonBases {
         const stowed = at && mod !== 'canister' ? this.stow(b, at) : { added: 0, vented: {} };
         // (a habitat, or its power, taken up: crew who move into a lander stop work)
         this.fitHoused(b, now);
-        if (this.roverNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a garage, and its rover, gone)
+        if (this.changedNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a garage, and its rover, gone)
         this.save();
         this.hooks.changedFor(p.id);
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
@@ -1658,16 +1746,28 @@ export class MoonBases {
       return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(MODULES[mod].name.toLowerCase()), kind: 'info' };
     const r = applyBuildRules(world, this.builder(b), tool, x, y, { moonBase: true });
     if (!r.ok) return r;
+    const at = world.buildings.at(x, y);
+    if (mod === 'solar' && at && b.stockDust) {
+      // (its share of the dust on those in the stock)
+      const dust = Math.min(DUST_MAX, b.stockDust / (b.stock.solar ?? 1));
+      this.setDust(b, key(at.x, at.y), dust);
+      b.stockDust -= dust;
+    }
     b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
+    if (!b.stock.solar) delete b.stockDust;
     this.stow(b); // (a new store: supply canisters it has room for go)
     this.checkMilestone(b, p);
-    if (this.roverNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a rover to draw)
+    if (this.changedNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a rover to draw)
     this.save();
     this.hooks.changedFor(p.id);
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
-    const at = world.buildings.at(x, y);
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: copy.moonEvents.moonBases.notPoweredYet(LINK_IT(1)) };
     if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };
+    if (at && (mod === 'pad' || mod === 'solar')) {
+      const here = { x: at.x, y: at.y, w: MODULES[mod].w, h: MODULES[mod].h };
+      const near = this.placed(b).filter((q) => q.id === (mod === 'pad' ? 'solar' : 'pad') && tilesApart(q, here) < BLAST_REACH).length;
+      if (near) return { ...r, msg: mod === 'pad' ? copy.moonEvents.dust.padNearArrays(near) : copy.moonEvents.dust.arrayNearPad };
+    }
     return r;
   }
 
@@ -1723,7 +1823,7 @@ export class MoonBases {
     b.emergency = null;
     this.flights.dropWhere((f) => f.base === b.id && !f.home);
     this.fitWorkers(b);
-    this.roverNow(b, this.now());
+    this.changedNow(b, this.now());
     b.ownerId = monument ? monument.id : null;
     // (its landers flying home go on, the monument's now)
     for (const f of this.homeward(b)) f.ownerId = b.ownerId;
@@ -1769,6 +1869,7 @@ export class MoonBases {
       science: Math.round(b.science ?? 0),
       ...(b.ice ? { ice: { ...b.ice } } : {}),
       ...(b.survey ? { survey: { ...b.survey, deposits: b.survey.deposits.map((d) => ({ ...d })), log: b.survey.log.map((f) => ({ ...f })) } } : {}),
+      ...(b.cx === null ? {} : this.dustSeen(b)),
       ...(() => {
         const r = this.roverInfo(b);
         return r ? { rover: r } : {};
@@ -1826,6 +1927,7 @@ export class MoonBases {
       inLander: b.crew - housed,
       toLander: b.crew > 0 && !b.emergency ? fc.toLander : null,
       toDry: b.crew > 0 && !b.emergency ? fc.toDry : null,
+      toDust: b.crew > 0 && !b.emergency ? fc.toDust : null,
       landers: b.landers.length,
       pads,
       padsFree: this.freePads(b).length,
@@ -1854,6 +1956,7 @@ export class MoonBases {
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
         if (m.contents) info.contents = m.contents;
         if (m.rich) info.rich = true;
+        if ((m.dust ?? 0) >= DUST_SEEN) info.dust = Math.round(m.dust! * 1000) / 1000;
         if (m.id === 'hydroponics' && info.state === 'running') {
           info.water = f.workers[i] * HYDRO_WATER_KG_DAY * f.bays.share;
           if (f.bays.short) info.short = true;

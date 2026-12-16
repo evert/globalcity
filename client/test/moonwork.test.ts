@@ -20,6 +20,8 @@ import {
   type MoonModuleInfo,
 } from '@globalcity/shared';
 import {
+  arraysDusted,
+  arraysMake,
   baysLine,
   bayWater,
   canisterLine,
@@ -376,6 +378,24 @@ describe('what a running module is doing now', () => {
       'Making 10 kW: all of it is used, 5 kW stored by the fuel cells',
     );
     expect(at('solar', life([place('habitat'), ...arrays(3)], { sunUp: false })), 'night: moonui says dark').toBeNull();
+  });
+
+  it('solar arrays with dust: what they still make, and what’s lost', () => {
+    const dusty = (dust?: number) => mod({ id: 'solar', dust });
+    expect(arraysMake([dusty(), dusty()])).toEqual({ kw: 20, clean: 20, lost: 0 });
+    expect(arraysMake([dusty(0.21)])).toEqual({ kw: 7.9, clean: 10, lost: 21 });
+    expect(arraysMake([dusty(0.4), dusty()])).toEqual({ kw: 16, clean: 20, lost: 20 });
+    expect(arraysMake([])).toEqual({ kw: 0, clean: 0, lost: 0 });
+    const l = life([place('habitat'), { ...place('solar'), dust: 0.21 }]);
+    const infos = l.infos.map((q) => (q.id === 'solar' ? { ...q, dust: 0.21 } : q));
+    expect(moduleNow(infos[1], { ...l.life, modules: infos })!.text).toContain('Making 7.9 kW');
+  });
+
+  it('a landing pad: the arrays its landings throw dust on', () => {
+    // (the pad is 4 x 4: beside it, 7 tiles off and 8)
+    const modules = [4, 11, 12].map((x) => mod({ id: 'solar', x, y: 1 }));
+    expect(arraysDusted({ x: 0, y: 0 }, { modules })).toBe(2);
+    expect(arraysDusted({ x: 40, y: 0 }, { modules })).toBe(0);
   });
 });
 
