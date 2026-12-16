@@ -1860,7 +1860,7 @@ export class ModulePanel {
     const sure = last && this.scrapSure;
     const b = el(
       'button',
-      { class: `btn mb-go${sure ? ' mb-dark' : ''}`, type: 'button' },
+      { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' },
       sure ? copy.moonPanel.scrap.lastLander : copy.moonPanel.scrap.scrapLander,
     );
     b.onclick = () => {
