@@ -30,7 +30,7 @@ Decided Dec 11 2026.
 4. **Landers stay on their pads** and are the base's lifeboats. A parked lander blocks its pad until it flies home. Flying home is a real flight, seen in space: off the Moon, two lunar orbits, the coast home, then straight into the atmosphere to splash down at sea (the path: rockets.md, Flight paths) (about 7.8 h at 10×). No risk on the way home; the lander is used up. The crew is safe from liftoff, and the mayor hears when they splash down (Dec 12).
 5. **The first lander lands bare,** on the plot its mayor picks, with no pad under it, and safely. It must bring
    crew (Dec 12: a base with none never starts); a pad is up to its mayor.
-6. **A lander seats 4 crew.** Seats don't take from its 30 t of cargo.
+6. **A lander seats 4 crew.** Each weighs 100 kg of its 30 t (Dec 15; they were free before).
 7. **A habitat houses up to 10 crew.**
 8. **Some modules need staff** to run (below); solar arrays, pads and the like run unattended.
 9. **When a resource runs out, the crew evacuates** on the parked landers. If there are fewer seats than crew, the
@@ -403,7 +403,7 @@ The lander module stops being unique: a base can have as many as it has pads, pl
 
 - The **first lander** lands bare on the chosen plot, safely, as today, and must carry crew. No other lander can fly
   until it has landed.
-- A lander carries **up to 4 crew and 30 t of cargo:** modules, and supplies (water, oxygen, food: 100 kg of each at most). Crew
+- A lander carries **30 t, up to 4 crew included** (100 kg each, `CREW_TONNES`): modules, and supplies (water, oxygen, food: 100 kg of each at most). Crew
   can only fly if the base's habitats (placed, waiting or on their way) have room for them.
 - A parked lander can be **sent home** (empty, or taking crew home) to free its pad. It's gone once it leaves.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is

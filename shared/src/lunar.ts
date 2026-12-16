@@ -15,11 +15,13 @@ import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
-/** Tonnes a lander carries (its crew, up to LANDER_SEATS, come on top). Launches are limited by their cost and the
+/** Tonnes a lander carries, its crew included (CREW_TONNES each). Launches are limited by their cost and the
  *  base's free landing pads: each pad holds one lander (docs/moon-survival.md). */
 export const PAYLOAD_PER_LAUNCH = 30;
 /** Crew a lander seats, coming and going (a parked lander is the base's lifeboat). */
 export const LANDER_SEATS = 4;
+/** What each of them weighs, suit and all. */
+export const CREW_TONNES = 0.1;
 /** A lander to a base with no pad and no lander comes down on the bare ground beside it, and this many of those crash
  *  (the first lander, which brings the base, lands bare but safely). Any other base needs a free pad to launch to. */
 export const BARE_CRASH_ODDS = 0.25;
@@ -280,7 +282,9 @@ export const MOONBASE_MILESTONE = {
 
 /** How many of each module (and tonnes of each supply), packed on a lander or waiting on the Moon. */
 export type Manifest = Partial<Record<CargoId, number>>;
-export const manifestTonnes = (m: Manifest): number => Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), 0) * 100) / 100;
+/** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
+export const manifestTonnes = (m: Manifest, crew = 0): number =>
+  Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), crew * CREW_TONNES) * 100) / 100;
 export const manifestCount = (m: Manifest): number => CARGO_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
@@ -307,7 +311,7 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return `A lander seats ${LANDER_SEATS}`;
   const man = m as Manifest;
   if (manifestCount(man) === 0 && crew === 0) return 'Pack something first';
-  const tonnes = manifestTonnes(man);
+  const tonnes = manifestTonnes(man, crew);
   if (tonnes > PAYLOAD_PER_LAUNCH) return `Too heavy. A lander carries ${PAYLOAD_PER_LAUNCH} t, this is ${tonnes} t`;
   for (const id of MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;

@@ -18,6 +18,7 @@ import {
   nextSunChange,
   tileToLonLat,
   RESOURCE_NAMES,
+  CREW_TONNES,
   LANDER_SEATS,
   BARE_CRASH_ODDS,
   HABITAT_ROOM,
@@ -309,7 +310,7 @@ export class LaunchPanel {
         : [
             el('p', {
               class: 'mb-sub muted',
-              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} of cargo and ${LANDER_SEATS} crew. It lands ${this.landsIn()}. ${this.landerScience()}`,
+              text: `A lander carries ${tonnes(PAYLOAD_PER_LAUNCH)} and seats ${LANDER_SEATS} crew. It lands ${this.landsIn()}. ${this.landerScience()}`,
             }),
             ...this.site(),
             ...this.cargo(),
@@ -656,33 +657,34 @@ export class LaunchPanel {
 
   /** The crew, supplies and modules to pack. */
   private cargo(): HTMLElement[] {
-    const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.pack);
+    const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.pack, this.crew);
     const fits = (t: number): boolean => t <= left + 1e-9;
     const out: HTMLElement[] = [];
 
     // (no ready-made loads: working out what a base needs is the game)
     const presets = el('div', { class: 'mb-presets' });
-    if (this.crew || manifestTonnes(this.pack)) {
+    if (manifestTonnes(this.pack, this.crew)) {
       const clear = el('button', { class: 'btn ghost', type: 'button' }, 'Clear');
       clear.onclick = () => ((this.pack = {}), (this.crew = 0), this.render());
       presets.append(clear);
     }
 
-    // crew: seats, free of the payload
+    // crew: the seats (those too heavy to fill off)
     const seats = el('span', { class: 'mb-seats' });
     for (let i = 0; i < LANDER_SEATS; i++) {
       const s = el('button', { class: `mb-seat${i < this.crew ? ' on' : ''}`, type: 'button', title: `${i + 1} crew`, 'aria-label': `${i + 1} crew` }, '🧑‍🚀');
+      s.disabled = !fits((i + 1 - this.crew) * CREW_TONNES);
       s.onclick = () => ((this.crew = this.crew === i + 1 ? i : i + 1), this.render());
       seats.append(s);
     }
     out.push(
-      el('div', { class: 'mb-sect' }, el('h3', { text: 'Crew' }), el('span', { class: 'muted small', text: 'seats don’t count toward the payload' })),
+      el('div', { class: 'mb-sect' }, el('h3', { text: 'Crew' }), el('span', { class: 'muted small', text: `${Math.round(CREW_TONNES * 1000)} kg each` })),
       el(
         'div',
         { class: 'mb-crew' },
         seats,
         el('span', { class: 'muted', text: `${this.crew} of ${LANDER_SEATS}` }),
-        this.stepper(this.crew, 'Crew', { less: this.crew > 0, more: this.crew < LANDER_SEATS }, (n) => ((this.crew = n), this.render())),
+        this.stepper(this.crew, 'Crew', { less: this.crew > 0, more: fits(CREW_TONNES) && this.crew < LANDER_SEATS }, (n) => ((this.crew = n), this.render())),
       ),
     );
     if (presets.childElementCount) out.splice(0, 0, presets);
@@ -778,7 +780,7 @@ export class LaunchPanel {
 
   /** The payload, what stops the launch, and the Launch button. */
   private footer(): HTMLElement[] {
-    const t = manifestTonnes(this.pack);
+    const t = manifestTonnes(this.pack, this.crew);
     const full = t >= PAYLOAD_PER_LAUNCH - 1e-9;
     const out: HTMLElement[] = [
       el(
