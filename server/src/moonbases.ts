@@ -41,6 +41,7 @@ import {
   FIRST_LANDING_SCIENCE,
   missionLower,
   missionWaitsFor,
+  rocketArrives,
   needsResearch,
   scienceNews,
   FLIGHT_MS,
@@ -814,21 +815,25 @@ export class MoonBases {
     return this.splashes.spot(this.earth.world, pad, seed, at);
   }
 
-  /** Why p can't launch anything now (launches.ts asks too), or null when they can. */
-  cantFly(p: PlayerRecord): string | null {
+  /** Why p can't launch anything now (launches.ts asks too), or null when they can. A launch says when (`at`): there
+   *  must be a rocket on the pad by then (spaceflights.ts rocketWait). Left out, that isn't said: the client counts down
+   *  itself (PadWait), and has what else stops it ready for when the rocket is there. */
+  cantFly(p: PlayerRecord, at?: number): string | null {
     if (p.monument) return copy.moonEvents.cantFly.monumentDoesntLaunch;
     const tech = TECHS.find((t) => t.id === MOON_TECH)!;
     if (this.earth.players.science < tech.cost) return copy.moonEvents.cantFly.worldHasntResearchedYet(tech.name.toLowerCase());
     const sp = this.spaceport(p);
     if (!sp) return copy.moonEvents.cantFly.yourCityNeedsSpaceportLaunch;
     if (!sp.powered) return copy.moonEvents.cantFly.yourSpaceportNeedsPower;
+    const wait = at === undefined ? 0 : this.flights.rocketWait(p.id, at);
+    if (wait) return rocketArrives(wait);
     return null;
   }
 
-  /** Why p can't launch a lander now, or null when they can. */
-  cantLaunch(p: PlayerRecord): string | null {
+  /** Why p can't launch a lander now, or null when they can. `at`: as cantFly's. */
+  cantLaunch(p: PlayerRecord, at?: number): string | null {
     if (!this.moon) return copy.moonEvents.cantLaunch.thisServerHasNoMoon;
-    const why = this.cantFly(p);
+    const why = this.cantFly(p, at);
     if (why) return why;
     const b = this.baseOf(p.id);
     const needs = MISSIONS.lander.needs;
@@ -846,7 +851,7 @@ export class MoonBases {
   /** Launch for p: `manifest` and `crew` on the lander (the first goes into lunar orbit and waits there for p to pick
    *  a plot, landHere, and lands bare; later ones land on a free pad at the base). Returns why not, or null. */
   launch(p: PlayerRecord, manifest: unknown, crew = 0, now = this.now()): string | null {
-    const why = this.cantLaunch(p);
+    const why = this.cantLaunch(p, now);
     if (why) return why;
     let b = this.baseOf(p.id);
     const bad = checkManifest(manifest, crew, (id) => !!b && this.has(b, id));
@@ -884,7 +889,7 @@ export class MoonBases {
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
     const bare = b.cx !== null && !pad;
     const spaceport = this.padOf(p) ?? undefined;
-    this.flights.add({
+    this.flights.launch({
       id: crypto.randomUUID(),
       kind: 'lander',
       ownerId: p.id,

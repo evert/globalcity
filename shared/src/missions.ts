@@ -325,6 +325,22 @@ export const failChance = (madeIt: number): number => Math.max(FAIL_MIN, FAIL_FI
 export const PAD_IGNITE_MS = 5_000;
 export const PAD_ASCENT_MS = 18_000;
 export const LIFTOFF_MS = PAD_IGNITE_MS + PAD_ASCENT_MS;
+/** After each launch from a city's spaceport (every mission, and the Moon base landers) its next rocket arrives this
+ *  much later: none can launch till then. Real time, at the server's usual pace (MISSION_SPEED). */
+export const SPACEPORT_COOLDOWN_MS = 10 * MIN;
+/** A spaceport waiting for its next rocket (ServerMsg 'moonBases'): whose, its last launch and when the next rocket is
+ *  on the pad (ms epoch). Everyone hears: the pad stands empty for all (client rockets.ts). */
+export interface PadWait {
+  ownerId: string;
+  launchAt: number;
+  readyAt: number;
+}
+/** "Next rocket arrives in 8 min", `ms` before it does (the last minute: in seconds). */
+export function rocketArrives(ms: number): string {
+  const s = Math.max(1, Math.ceil(ms / 1000));
+  return copy.launchEvents.cantLaunch.nextRocketArrivesIn(s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`);
+}
+
 /** A launch that fails does so this long after liftoff, on the climb (at the real pace, ms). */
 export const FAIL_AFTER_MS = 2 * MIN;
 

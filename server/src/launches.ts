@@ -69,7 +69,7 @@ interface SaveFile {
 
 /** The checks the Moon bases make for every launch (the spaceport, the research, a monument). */
 export interface LaunchSite {
-  cantFly(p: PlayerRecord): string | null;
+  cantFly(p: PlayerRecord, at?: number): string | null;
   now(): number;
   /** p's spaceport, where crew from it splash down, and the capsules at sea */
   padOf?(p: PlayerRecord): { x: number; y: number } | null;
@@ -219,10 +219,10 @@ export class Launches {
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
 
-  /** Why p can't launch mission `kind` now, or null when they can. */
-  cantLaunch(p: PlayerRecord, kind: LaunchKind): string | null {
+  /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's. */
+  cantLaunch(p: PlayerRecord, kind: LaunchKind, at?: number): string | null {
     if (!this.knows(p, kind)) return copy.launchEvents.cantLaunch.noSuchMission;
-    const common = this.site?.cantFly(p);
+    const common = this.site?.cantFly(p, at);
     if (common) return common;
     const m = MISSIONS[kind];
     if (m.needs && !this.hasDone(p.id, m.needs) && !this.hasDone(p.id, kind)) return copy.launchEvents.cantLaunch.firstFly(missionLower(m.needs));
@@ -240,7 +240,7 @@ export class Launches {
 
   /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. */
   launch(p: PlayerRecord, kind: LaunchKind, now = this.now()): string | null {
-    const why = this.cantLaunch(p, kind);
+    const why = this.cantLaunch(p, kind, now);
     if (why) return why;
     const m = MISSIONS[kind];
     spend(p, 'construction', m.price);
@@ -267,7 +267,7 @@ export class Launches {
     if (kind === 'comms') this.placeInRing(f);
     const splash = pad && m.crew > 0 && f.endAt !== null ? this.site?.splashFor?.(pad, f.id, f.endAt) : null;
     if (splash) f.splash = splash;
-    this.store.add(f);
+    this.store.launch(f);
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))) });
     this.hooks.changed();

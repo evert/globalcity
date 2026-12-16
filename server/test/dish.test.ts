@@ -6,7 +6,19 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, FLIGHT_MS, HOME_MS, TRACKED_TRIP, landerUp, moduleTool, nextSunChange, tileToLonLat, PWRBIT, type Manifest } from '@globalcity/shared';
+import {
+  CHUNK,
+  FLIGHT_MS,
+  HOME_MS,
+  SPACEPORT_COOLDOWN_MS,
+  TRACKED_TRIP,
+  landerUp,
+  moduleTool,
+  nextSunChange,
+  tileToLonLat,
+  PWRBIT,
+  type Manifest,
+} from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { SpaceFlights } from '../src/spaceflights.ts';
 import { World } from '../src/world.ts';
@@ -156,7 +168,7 @@ describe('the radio dish tracks the landers', () => {
     expect(s.mine().uniques).toEqual([]);
     expect(s.mb.launch(s.p, { dish: 1 }, 0, DAY_T), 'one').toBeNull();
     expect(s.mine().uniques, 'on its way').toEqual(['dish']);
-    expect(s.mb.launch(s.p, { dish: 1 }, 0, DAY_T), 'a second while one is on its way').toMatch(/only gets one radio dish/);
+    expect(s.mb.launch(s.p, { dish: 1 }, 0, DAY_T + SPACEPORT_COOLDOWN_MS), 'a second while one is on its way').toMatch(/only gets one radio dish/);
 
     // one landed and placed: no second, nor (one at the base somehow) a second placed
     const t = setup({ dish: 1 });

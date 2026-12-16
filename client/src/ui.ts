@@ -92,6 +92,7 @@ import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
   TECHS,
+  rocketArrives,
   FUNDING_LEVELS,
   SCIENCE_MILESTONE,
   techFor,
@@ -3839,6 +3840,7 @@ export class UI {
           )
         : []),
       ...this.heliBaseRow(info),
+      ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
       ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev)].map((r) =>
@@ -3887,6 +3889,19 @@ export class UI {
       row.textContent = out ? away : info.powered ? home : noPower;
       row.classList.toggle('good', !out && info.powered);
       row.classList.toggle('bad', !out && !info.powered);
+    };
+    show();
+    const timer = setInterval(() => (row.isConnected ? show() : clearInterval(timer)), 500);
+    return [row];
+  }
+  /** A spaceport's card, while it waits for its next rocket: how long. Kept up to date while the card is open. */
+  private spaceportRow(info: QueryInfo): HTMLElement[] {
+    if (this.renderer.customs.at(info.x, info.y)?.kind !== 'spaceport' || !this.state.rocketWait(info.owner?.id)) return [];
+    const row = el('div', { class: 'qrow' });
+    const show = (): void => {
+      const ms = this.state.rocketWait(info.owner?.id);
+      if (ms) row.textContent = rocketArrives(ms);
+      else row.remove();
     };
     show();
     const timer = setInterval(() => (row.isConnected ? show() : clearInterval(timer)), 500);
