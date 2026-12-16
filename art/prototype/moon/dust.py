@@ -7,14 +7,14 @@ the sun). Never darker than the clean panel: one that's switched off is drawn da
 
   moon_solar-dusty.png      2x2  dusty: drifts along the foot of each row
   moon_solar-verydusty.png  2x2  very dusty: grey all over, blue only here and there along the top
-  moon_solar-cleaner.png    10x8 px frames: an astronaut (_moon.py person) with a long brush, walking and brushing
+  moon_solar-cleaner.png    16x8 px frames: an astronaut with a long brush, walking and brushing
 
 Run from anywhere, after moonbase.py: python3 art/prototype/moon/dust.py
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _moon import MOON_BUILDINGS, KEY, DARK, MID, LIGHT, WHITE, YELLOW, finish, person, px  # noqa: E402
+from _moon import MOON_BUILDINGS, KEY, KEY_SHADE, BLACK, DARK, MID, LIGHT, WHITE, YELLOW, ORANGE, finish, px  # noqa: E402
 from PIL import Image  # noqa: E402
 
 ROWS, X0, X1, FACE = (3, 10, 17, 24), 2, 28, 4        # moonbase.py solar(): the rows' tops, their ends, the face's height
@@ -46,34 +46,48 @@ def dusty(level):
     return im
 
 
-# the cleaner's strokes: the brush's reach up the face (1 its foot .. 4 the top edge), how far it leans east, and the
-# dust coming off, px from the cleaner's head
+# the cleaner, facing east, down to the feet: a helmet with a gold visor, a backpack, upright; standing, and two steps
+BODY = ('.WW', '.WY', 'MLL', 'MWW')
+STAND, STEPS = '.WW', ('.W.', 'W.W')
+SUIT = {'W': WHITE, 'L': LIGHT, 'M': MID, 'Y': YELLOW}
+HAND = (3, 2)                          # column, and height over the feet
+# their strokes: how high over the feet the brush is (6 the panel's top edge .. 3 its foot), how far it leans ahead,
+# and the dust coming off it (px ahead of the brush, height)
 STROKES = (
-    (3, 0, ()), (2, 0, ()), (1, 0, ((-2, -1),)),
-    (3, 1, ((-2, 0), (-3, -1))), (2, 1, ((-3, 0),)), (1, 1, ((3, -1),)),
-    (3, 0, ((3, 0), (4, -1))), (1, 0, ((4, 0), (-2, -1))),
+    (6, 0, ()), (5, 0, ()), (4, 0, ()), (3, 0, ((1, 1),)),
+    (6, 1, ((-1, 0), (2, 1))), (5, 1, ((3, 0),)), (4, 1, ()), (3, 1, ((0, 1), (3, 0))),
 )
-FW, FH, HX, HY = 10, 8, 4, 5           # a frame, and the cleaner's head in it
+FW, FH, FX = 16, 8, 7                  # a frame, and the column of the body's west side in it; the feet on its last row
+
+
+def cleaner_frame(west, legs, stroke):
+    im = Image.new('RGB', (FW, FH), KEY)
+    f = FH - 1
+    X = lambda c: FX + 2 - c if west else FX - 1 + c
+    def at(c, h, col): px(im, X(c), f - h, col)
+    if stroke:
+        up, lean, dust = stroke
+        (c0, h0), c1, h1 = HAND, HAND[0] + 1 + lean, up - 1
+        n = max(abs(c1 - c0), abs(h1 - h0), 1)
+        for i in range(n + 1): at(round(c0 + (c1 - c0) * i / n), round(h0 + (h1 - h0) * i / n), BLACK)    # the handle
+        for c in (-1, 0, 1): at(c1 + c, up, ORANGE)                                                     # the brush
+        for c, h in dust: at(c1 + c, h, LIGHT)
+    else:                                                          # carried upright in front, like a broom
+        for h in range(5): at(3, h, BLACK)
+        for c in (2, 3, 4): at(c, 5, ORANGE)
+    for r, row in enumerate((*BODY, legs)):
+        for c, ch in enumerate(row):
+            if ch != '.': at(c, 4 - r, SUIT[ch])
+    for x in (FX + 2, FX + 3, FX + 4):                              # the shadow, east of the feet
+        if im.getpixel((x, f)) == KEY: px(im, x, f, KEY_SHADE)
+    return finish(im)
 
 
 def cleaner():
     """The crew member who cleans the arrays (client/src/cleaner.ts): frames side by side, facing east then west, each
-    walking with the brush over the shoulder, then the strokes."""
-    frames = []
-    for west in (False, True):
-        for stroke in (None, *STROKES):
-            im = Image.new('RGB', (FW, FH), KEY)
-            person(im, HX, HY)
-            if west:
-                px(im, HX, HY, YELLOW); px(im, HX + 1, HY, WHITE); px(im, HX, HY + 1, KEY); px(im, HX + 1, HY + 1, WHITE)
-            if stroke:
-                up, lean, dust = stroke
-                for k in range(1, up + 1): px(im, HX + (lean if k > 1 else 0), HY - k, LIGHT)     # the handle
-                for dx in (-1, 0, 1): px(im, HX + lean + dx, HY - up - 1, WHITE)                # the brush
-                for dx, dy in dust: px(im, HX + dx, HY + dy, LIGHT)
-            else:
-                px(im, HX + (2 if west else -1), HY, LIGHT)
-            frames.append(finish(im))
+    two steps of walking, then the strokes."""
+    frames = [cleaner_frame(west, legs, stroke) for west in (False, True)
+              for legs, stroke in [*((s, None) for s in STEPS), *((STAND, s) for s in STROKES)]]
     strip = Image.new('RGBA', (FW * len(frames), FH), (0, 0, 0, 0))
     for f, im in enumerate(frames): strip.paste(im, (f * FW, 0))
     return strip

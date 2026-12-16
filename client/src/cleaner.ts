@@ -2,30 +2,35 @@
 // modules to the array being cleaned (MoonBaseInfo.cleaning), along the aisle under each of its rows with a long brush,
 // and home again. Every page works the trip out from the base's public list and the modules on its plot, on the wall
 // clock, so all players see about the same without the server sending positions. Positions are art pixels (a 16th of a
-// tile), of the cleaner's head: they are 2 px wide and 2 tall.
+// tile), of where the cleaner stands: 2 px wide and 2 deep, the feet on the lower row; the rest of them rises over it.
 import { CHUNK, type MoonBaseInfo } from '@globalcity/shared';
 import type { CustomLayer } from './custom.ts';
 import type { RoverView } from './rovers.ts';
 
-/** The image (custom.ts loads it): FRAME_W x FRAME_H frames, facing east then west, each walking, then the strokes
+/** The image (custom.ts loads it): FRAME_W x FRAME_H frames, facing east then west, each two steps, then the strokes
  *  (art/prototype/moon/dust.py cleaner). */
 export const SOLAR_CLEANER = 'moon_solar-cleaner';
-const FRAME_W = 10,
+const FRAME_W = 16,
   FRAME_H = 8,
-  HEAD_X = 4,
-  HEAD_Y = 5,
+  BODY_X = 7,
+  BODY_Y = 6,
+  STEPS = 2,
   STROKES = 8;
+/** px walked to a step */
+const STRIDE = 2;
 /** ms a pixel's walk takes, and a stroke */
 const WALK_MS = 160,
   STROKE_MS = 220;
 /** times they go through the strokes at each stop, and ms spent inside between trips */
 const SWEEPS = 2,
   INSIDE_MS = 12_000;
-/** an array's rows' aisles (px down from its top), its lanes west and east of the panels, where they stop in an aisle */
+/** an array's rows' aisles (px down from its top), its lanes west and east of the panels, where they stop in an aisle, going
+ *  east and west (the brush reaches out ahead of them) */
 const AISLES = [8, 15, 22, 29],
   WEST = 0,
   EAST = 29,
-  STOPS = [5, 12, 19, 26];
+  STOPS_EAST = [2, 9, 16, 23],
+  STOPS_WEST = [27, 20, 13, 6];
 /** the habitat's hatch, px from its top-left, and the bare ground along its foot, from this row down */
 const HATCH = { x: 12, y: 41 },
   HABITAT_FOOT = 41;
@@ -63,7 +68,7 @@ export function wayRound(from: Px, to: Px, blocks: readonly Block[]): Px[] | nul
     w = Math.max(from.x, to.x, ...blocks.map((b) => (b.x + b.w) * 16)) + 16 - x0,
     h = Math.max(from.y, to.y, ...blocks.map((b) => (b.y + b.h) * 16)) + 16 - y0;
   const wall = new Uint8Array(w * h);
-  // (a head at (x, y) covers x..x+1, y..y+1: what's drawn from px0 to px1 stops heads from px0 - 1)
+  // (they stand on x..x+1, y..y+1: what's drawn from px0 to px1 keeps them off from px0 - 1)
   const solid = (px0: number, py0: number, px1: number, py1: number): void => {
     for (let y = Math.max(0, py0 - 1 - y0); y < Math.min(h, py1 - y0); y++) wall.fill(1, y * w + Math.max(0, px0 - 1 - x0), y * w + Math.min(w, px1 - x0));
   };
@@ -155,7 +160,7 @@ export function cleanerTrip(array: Px, homes: readonly Px[], blocks: readonly Bl
     const y = ay + a,
       back = i % 2 === 1;
     walk({ x: here.x, y });
-    for (const s of back ? STOPS : [...STOPS].reverse()) {
+    for (const s of back ? STOPS_EAST : STOPS_WEST) {
       walk({ x: ax + s, y });
       const ms = SWEEPS * STROKES * STROKE_MS;
       legs.push({ from: here, to: here, at: t, ms, brush: true, west });
@@ -172,13 +177,14 @@ export function cleanerAt(trip: CleanerTrip, t: number): (Px & { frame: number; 
   const l = trip.legs.find((q) => t < q.at + q.ms);
   if (!l) return null;
   const into = t - l.at,
-    side = l.west ? STROKES + 1 : 0;
-  if (l.brush) return { ...l.from, frame: side + 1 + (Math.floor(into / STROKE_MS) % STROKES), next: STROKE_MS - (into % STROKE_MS) };
-  const k = Math.floor(into / WALK_MS) / (l.ms / WALK_MS);
+    side = l.west ? STEPS + STROKES : 0;
+  if (l.brush) return { ...l.from, frame: side + STEPS + (Math.floor(into / STROKE_MS) % STROKES), next: STROKE_MS - (into % STROKE_MS) };
+  const px = Math.floor(into / WALK_MS),
+    k = px / (l.ms / WALK_MS);
   return {
     x: Math.round(l.from.x + (l.to.x - l.from.x) * k),
     y: Math.round(l.from.y + (l.to.y - l.from.y) * k),
-    frame: side,
+    frame: side + (Math.floor(px / STRIDE) % STEPS),
     next: WALK_MS - (into % WALK_MS),
   };
 }
@@ -227,8 +233,8 @@ export class CleanerLayer {
         next = Math.min(next, c.from + c.trip.ms - now);
         continue;
       }
-      const ax = p.x - HEAD_X,
-        ay = p.y - HEAD_Y;
+      const ax = p.x - BODY_X,
+        ay = p.y - BODY_Y;
       next = Math.min(next, p.next);
       if (ax + FRAME_W < v.x0 * 16 || ax > v.x1 * 16 || ay + FRAME_H < v.y0 * 16 || ay > v.y1 * 16) continue;
       g.drawImage(
