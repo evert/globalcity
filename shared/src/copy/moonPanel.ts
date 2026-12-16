@@ -190,6 +190,9 @@ export const moonPanel = {
     notInUseYet: 'Not in use yet',
     clickForItsDialogDialog: (defName: string, blurb: string, count: number, trouble: string) =>
       `${defName}: ${blurb}. Click for ${count === 1 ? 'its dialog' : trouble ? 'the dialog of the first in trouble' : 'the first one’s dialog'}`,
+    // the landing pads' row, with a lander on a pad or on its way
+    clickForLander: (defName: string, blurb: string, parked: number) =>
+      `${defName}: ${blurb}. Click for ${parked === 0 ? 'the first lander coming in' : parked === 1 ? 'the parked lander' : 'the next parked lander'}`,
     atWork: (workers: number, defWorkers: number) => `${workers} of ${defWorkers} at work`,
     switchItOff: 'Switch it off',
     switchItOn: 'Switch it on',

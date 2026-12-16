@@ -11,6 +11,7 @@ export const launchEvents = {
     yourCityAlreadyHas: (kind: string) => `Your city already has a ${kind}`,
     yourCityHasDoneThis: 'Your city has done this one',
     yourCitysUnderWay: (kind: string) => `Your city's ${kind} is under way`,
+    nextRocketArrivesIn: (time: string) => `Next rocket arrives in ${time}`,
     thisLaunchCosts: (price: number) => `This launch costs $${n(price)}`,
   },
   launch: {

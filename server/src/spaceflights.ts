@@ -9,7 +9,18 @@
 // Saves from before the store (Dec 14) had the landers in moonbases.json (each base's missions and homeward) and the
 // other flights in launches.json: those modules hand them over as they load (adopt), and save without them.
 import fs from 'node:fs';
-import { FAIL_AFTER_MS, FLIGHT_MS, MISSIONS, arrivesAt, type FlightInfo, type Manifest, type MissionKind } from '@globalcity/shared';
+import {
+  FAIL_AFTER_MS,
+  FLIGHT_MS,
+  MISSIONS,
+  MISSION_SPEED,
+  SPACEPORT_COOLDOWN_MS,
+  arrivesAt,
+  type FlightInfo,
+  type Manifest,
+  type MissionKind,
+  type PadWait,
+} from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
@@ -82,6 +93,9 @@ export interface FlightSteps {
 
 export class SpaceFlights {
   private flights: FlightRec[] = [];
+  /** the spaceports waiting for their next rocket, one a mayor (those that have it by now go with the next launch).
+   *  Kept apart from the flights: one that fails on its climb is gone long before. */
+  private waits: PadWait[] = [];
   private readonly steps = new Map<MissionKind, FlightSteps>();
   /** the list changed by a step (everyone hears: ServerMsg 'moonBases') */
   changed: () => void = () => {};
@@ -90,8 +104,9 @@ export class SpaceFlights {
   constructor(private readonly file: string) {
     try {
       if (fs.existsSync(file)) {
-        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { flights?: FlightRec[] };
+        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { flights?: FlightRec[]; pads?: PadWait[] };
         this.flights = f.flights ?? [];
+        this.waits = f.pads ?? [];
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -105,7 +120,7 @@ export class SpaceFlights {
   }
 
   save(): void {
-    atomicWrite(this.file, JSON.stringify({ flights: this.flights }));
+    atomicWrite(this.file, JSON.stringify({ flights: this.flights, pads: this.waits }));
   }
 
   /** Every flight, in the order they flew. */
@@ -116,7 +131,24 @@ export class SpaceFlights {
     return this.flights.includes(f);
   }
 
-  /** A flight lifts off. */
+  /** Flight `f` lifts off from its city's spaceport: the next rocket is on that pad SPACEPORT_COOLDOWN_MS later (sooner
+   *  on a sped-up server, but not before this one is seen to leave). */
+  launch(f: FlightRec): void {
+    const wait = Math.round((SPACEPORT_COOLDOWN_MS * MISSION_SPEED) / Math.max(1e-6, config.missionSpeed));
+    this.waits = this.waits.filter((w) => w.readyAt > f.launchAt && w.ownerId !== f.ownerId);
+    if (f.ownerId) this.waits.push({ ownerId: f.ownerId, launchAt: f.launchAt, readyAt: f.launchAt + Math.max(wait, config.liftoffMs) });
+    this.add(f);
+  }
+  /** How long (ms) after `now` the next rocket is on mayor `id`'s pad; 0: it's there. */
+  rocketWait(id: string, now: number): number {
+    return Math.max(0, (this.waits.find((w) => w.ownerId === id)?.readyAt ?? 0) - now);
+  }
+  /** The spaceports waiting for their next rocket at `now`. */
+  pads(now: number): PadWait[] {
+    return this.waits.filter((w) => w.readyAt > now);
+  }
+
+  /** A flight joins the others (one from a spaceport: launch). */
   add(f: FlightRec): void {
     this.flights.push(f);
     this.save();
@@ -248,6 +280,7 @@ export class SpaceFlights {
   /** devReset: none. */
   reset(): void {
     this.flights = [];
+    this.waits = [];
     fs.rmSync(this.file, { force: true });
   }
 }

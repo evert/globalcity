@@ -14,6 +14,7 @@ import {
   type SpaceProgram,
   type FlightInfo,
   type SplashInfo,
+  type PadWait,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -182,6 +183,8 @@ export class AppState extends Emitter<StateEvents> {
   flights: FlightInfo[] = [];
   /** capsules floating at sea after their splashdown (splash.ts) */
   splashdowns: SplashInfo[] = [];
+  /** the spaceports waiting for their next rocket, by mayor (some may have it by now: rocketWait) */
+  pads = new Map<string, PadWait>();
   serverOffset = 0;
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
    *  (Till then the Moon is only seen from space.) */
@@ -230,14 +233,20 @@ export class AppState extends Emitter<StateEvents> {
     const m = this.myMoonBase?.inFlight[0];
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
-  setMoonBases(bases: MoonBaseInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = []): void {
+  setMoonBases(bases: MoonBaseInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = [], pads: PadWait[] = []): void {
     this.moonBases = bases;
     // (only the kinds this client knows)
     this.flights = flights.filter((f) => isMissionKind(f.kind));
     this.flightsHeard = true;
     this.splashdowns = splashdowns;
+    this.pads = new Map(pads.map((p) => [p.ownerId, p]));
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);
+  }
+  /** How long (ms) till the next rocket is on mayor `id`'s pad; 0: it's there. */
+  rocketWait(id: string | undefined): number {
+    const p = id ? this.pads.get(id) : undefined;
+    return p ? Math.max(0, p.readyAt - (Date.now() + this.serverOffset)) : 0;
   }
   setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, space: SpaceProgram | null, now: number): void {
     this.myMoonBase = base;

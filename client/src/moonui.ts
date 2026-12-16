@@ -7,6 +7,7 @@ import {
   chunkKey,
   FLIGHT_MS,
   TRACKED_TRIP,
+  rocketArrives,
   LAUNCH_COST,
   MISSION_SPEED,
   MODULES,
@@ -112,6 +113,8 @@ import {
   arraysDusted,
   arraysMake,
   moduleStatus,
+  padsLine,
+  rowOpens,
   rateMark,
   findIcon,
   iceStatus,
@@ -209,6 +212,8 @@ export class LaunchPanel {
   /** the mission picked (null: the next one to do) */
   private kind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** what it says of the next rocket ('': it's on the pad) */
+  private waiting = '';
 
   constructor(
     private readonly state: AppState,
@@ -278,7 +283,13 @@ export class LaunchPanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else if (this.state.myMoonBase?.inFlight.length || this.state.myMoonBase?.homeward.length || this.myFlights().length || this.myCapsules().length)
+        } else if (
+          this.waiting !== this.rocketWait() ||
+          this.state.myMoonBase?.inFlight.length ||
+          this.state.myMoonBase?.homeward.length ||
+          this.myFlights().length ||
+          this.myCapsules().length
+        )
           this.render();
       }, 1000);
     }
@@ -288,8 +299,19 @@ export class LaunchPanel {
     return Date.now() + this.state.serverOffset;
   }
 
+  /** When my spaceport's next rocket arrives, while it waits for it; ''. */
+  private rocketWait(): string {
+    const ms = this.state.rocketWait(this.state.me?.id);
+    return ms ? rocketArrives(ms) : '';
+  }
+  /** That, where what stops a launch shows. */
+  private waitLine(): HTMLElement[] {
+    return this.waiting ? [el('p', { class: 'mb-why', text: `⚠ ${this.waiting}` })] : [];
+  }
+
   private render(): void {
     if (this.root.classList.contains('hidden')) return;
+    this.waiting = this.rocketWait();
     const b = this.state.myMoonBase;
     const scroll = this.body.scrollTop;
     for (const [t, btn] of this.tabBtns) {
@@ -552,12 +574,13 @@ export class LaunchPanel {
     if (isPlanetKind(k) && this.finished(k)) return []; // (its probe there, or the last lander sent)
     const m = MISSIONS[k];
     const why = this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.missionFooter.askingMissionControl;
-    const out: HTMLElement[] = [];
     const mine = this.underWay(k);
-    if (why && !(mine && m.satellite) && !this.finished(k)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
+    const toFly = !(mine && m.satellite) && !this.finished(k);
+    const out: HTMLElement[] = toFly ? this.waitLine() : [];
+    if (why && toFly) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.missionFooter.launch(money(m.price)));
-    go.disabled = !!why;
-    go.title = why ?? copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED));
+    go.disabled = !!why || !!this.waiting;
+    go.title = why ?? (this.waiting || copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)));
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
       if (k !== 'lander' && this.actions.launchMission(k)) {
@@ -907,11 +930,12 @@ export class LaunchPanel {
       checkManifest(this.pack, this.crew, (id) => this.has(id)) ??
       (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ??
       this.crewProblem();
+    out.push(...this.waitLine());
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.footer.launch(money(LAUNCH_COST)));
-    go.disabled = !!why || !!bad;
-    go.title = why ?? bad ?? copy.moonPanel.footer.landerTouchesDown(this.landsIn());
+    go.disabled = !!why || !!bad || !!this.waiting;
+    go.title = why ?? bad ?? (this.waiting || copy.moonPanel.footer.landerTouchesDown(this.landsIn()));
     go.onclick = () => {
       if (this.actions.launch(this.pack, this.crew)) {
         this.pack = {};
@@ -1009,6 +1033,8 @@ export class BasePanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** the landing pad their row opened last: its next click goes on from there (moonwork.ts rowOpens) */
+  private lastPad: { x: number; y: number } | null = null;
 
   constructor(
     private readonly state: AppState,
@@ -1115,7 +1141,7 @@ export class BasePanel {
     parts.push(sect(copy.moonPanel.basePanel.modules, copy.moonPanel.basePanel.clickOneManageIt));
     const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');
     if (mods.length === 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.nothingBuiltYet }));
-    // (the solar arrays in one row: moonwork.ts moduleRows)
+    // (the solar arrays in one row, the landing pads in another: moonwork.ts moduleRows)
     parts.push(el('div', { class: 'mb-mods' }, ...moduleRows(mods).map((r) => this.moduleRow(r, life)), ...this.canisterRows(life)));
     parts.push(
       el('p', {
@@ -1151,7 +1177,8 @@ export class BasePanel {
 
   /** A module: its picture, name and state (a click opens its dialog), its workers, and its on and night switches. The
    *  solar arrays: all in one row, "Solar array × 10", with what they make together and any trouble (a click opens the
-   *  first with trouble, else the first). */
+   *  first with trouble, else the first). The landing pads too, with how many are free, parked on and coming in (each
+   *  click opens the next with a lander parked). */
   private moduleRow(r: ModuleRow, life: MoonLife): HTMLElement {
     const m = r.open,
       n = r.members.length;
@@ -1172,11 +1199,13 @@ export class BasePanel {
         ? {
             icon: '',
             text:
-              m.lander === 'parked'
-                ? copy.moonPanel.moduleRow.landerParked
-                : m.lander === 'coming'
-                  ? copy.moonPanel.moduleRow.landerComingIn
-                  : copy.moonPanel.moduleRow.free,
+              n > 1
+                ? padsLine(r.members)
+                : m.lander === 'parked'
+                  ? copy.moonPanel.moduleRow.landerParked
+                  : m.lander === 'coming'
+                    ? copy.moonPanel.moduleRow.landerComingIn
+                    : copy.moonPanel.moduleRow.free,
             level: 'idle',
           }
         : m.id === 'tank'
@@ -1194,7 +1223,10 @@ export class BasePanel {
       {
         class: 'mb-open',
         type: 'button',
-        title: copy.moonPanel.moduleRow.clickForItsDialogDialog(def.name, def.blurb, n, r.trouble),
+        title:
+          n > 1 && m.lander
+            ? copy.moonPanel.moduleRow.clickForLander(def.name, def.blurb, r.members.filter((q) => q.lander === 'parked').length)
+            : copy.moonPanel.moduleRow.clickForItsDialogDialog(def.name, def.blurb, n, r.trouble),
       },
       thumb(m.id),
       el(
@@ -1205,7 +1237,11 @@ export class BasePanel {
         ...(made ? [el('span', { class: 'mb-state mb-out', text: made })] : []),
       ),
     );
-    name.onclick = () => this.openModule(m);
+    name.onclick = () => {
+      const to = rowOpens(r, this.lastPad);
+      if (to.id === 'pad') this.lastPad = to;
+      this.openModule(to);
+    };
     const row = el('div', { class: `mb-mod ${m.state}` }, name);
     const ctl = el('div', { class: 'mb-switch' });
     if (def.workers) {

@@ -34,6 +34,9 @@ import {
   landerLine,
   moduleNow,
   moduleRows,
+  type ModuleRow,
+  padsLine,
+  rowOpens,
   moduleStatus,
   moduleTrouble,
   rateMark,
@@ -485,7 +488,7 @@ describe('the rover', () => {
 
 describe('the Base panel’s module rows', () => {
   const at = (id: ModuleId, x: number, o: Partial<MoonModuleInfo> = {}): MoonModuleInfo => mod({ id, x, ...o });
-  it('lists the solar arrays in one row, where the first stands, and every other module in a row of its own', () => {
+  it('lists the solar arrays in one row and the pads in another, where the first stands, and every other module in a row of its own', () => {
     const mods = [
       at('habitat', 0),
       at('solar', 1),
@@ -502,10 +505,9 @@ describe('the Base panel’s module rows', () => {
     expect(rows.map((r) => `${r.open.id}${r.members.length > 1 ? ` × ${r.members.length}` : ''}`)).toEqual([
       'habitat',
       'solar × 3',
-      'pad',
+      'pad × 2',
       'tank',
       'tank',
-      'pad',
       'lab',
       'lab',
     ]);
@@ -526,6 +528,28 @@ describe('the Base panel’s module rows', () => {
     ]);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ open: { x: 2 }, trouble: '2 unpowered, 1 shut down, 1 switched off', working: 1 });
+  });
+
+  it('says what its pads hold together, only what there is', () => {
+    const line = (...l: MoonModuleInfo['lander'][]): string => padsLine(l.map((lander) => ({ lander }))).replaceAll('\u00a0', ' ');
+    expect(line(undefined, 'parked', 'coming', undefined)).toBe('2 free · 1 lander parked · 1 coming in');
+    expect(line('parked', 'parked')).toBe('2 landers parked');
+    expect(line(undefined, 'coming')).toBe('1 free · 1 lander coming in');
+    expect(line('coming', 'coming')).toBe('2 landers coming in');
+    expect(line(undefined, undefined)).toBe('2 free');
+  });
+
+  it('opens the pads with a lander parked in turn, else one coming in, else the first', () => {
+    const pads = (...l: MoonModuleInfo['lander'][]): ModuleRow => moduleRows(l.map((lander, i) => at('pad', i, { lander })))[0];
+    const r = pads(undefined, 'parked', 'coming', 'parked');
+    const opened: number[] = [];
+    let last: MoonModuleInfo | null = null;
+    for (let i = 0; i < 3; i++) opened.push((last = rowOpens(r, last)).x);
+    expect(opened).toEqual([1, 3, 1]);
+    expect(rowOpens(pads(undefined, undefined, 'coming', 'parked'), at('pad', 1)).x, 'the one opened before is scrapped').toBe(3);
+    expect(rowOpens(pads(undefined, 'parked', 'coming'), at('pad', 9)).x, 'the one opened before is gone').toBe(1);
+    expect(rowOpens(pads(undefined, undefined, 'coming'), at('pad', 2)).x).toBe(2);
+    expect(rowOpens(pads(undefined, undefined), at('pad', 1)).x).toBe(0);
   });
 
   it('counts no trouble in a base on standby, or a module off for the night as set', () => {

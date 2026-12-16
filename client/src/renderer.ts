@@ -410,6 +410,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private roverTimer: ReturnType<typeof setTimeout> | null = null;
   /** pending redraw for the next frame of an animated custom building on screen */
   private customAnimTimer: ReturnType<typeof setTimeout> | null = null;
+  /** when it is due (Date.now()) */
+  private customAnimAt = 0;
   /** the next frame of blinking night lights (custom buildings' nightFrames) */
   private blinkTimer: ReturnType<typeof setTimeout> | null = null;
   /** zoomed-out map view: per-plot pixel images + tile-coloured terrain with specks */
@@ -1726,7 +1728,10 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
       if (customAnimMs <= MOVING_FRAME_MS) this.invalidateMoving();
-      else if (customAnimMs < Infinity && this.animated && !this.customAnimTimer) {
+      // (a redraw still far off, a pad's next rocket, gives way to a sooner one)
+      else if (customAnimMs < Infinity && this.animated && (!this.customAnimTimer || Date.now() + customAnimMs < this.customAnimAt)) {
+        if (this.customAnimTimer) clearTimeout(this.customAnimTimer);
+        this.customAnimAt = Date.now() + customAnimMs;
         this.customAnimTimer = setTimeout(() => {
           this.customAnimTimer = null;
           this.invalidate();

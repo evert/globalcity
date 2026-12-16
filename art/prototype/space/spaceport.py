@@ -266,7 +266,7 @@ assert im.size == (N9, N9)
 N = N9
 save_building(im, 'spaceport', 'spaceport', 9, 9, 'Spaceport',
               'Discovering Mars milestone landmark: a launch complex; its rocket (rocket.png) stands on the pad and '
-              'launches now and then.')
+              'lifts off when its city launches.')
 f0 = {**lit, **blink[0]}
 f1 = {**lit, **blink[1]}
 save_night([f0, f1], 'spaceport', 9, 9)
