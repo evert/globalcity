@@ -47,7 +47,12 @@ const { TileMap } = await import('../src/map.ts');
 const { handleServerMsg } = await import('../src/dispatch.ts');
 const { addressOf, hashFor, readHash } = await import('../src/address.ts');
 
-const SIZE: Record<WorldId, { w: number; h: number }> = { earth: { w: 16384, h: 8192 }, moon: { w: 4096, h: 2048 }, mars: { w: 8192, h: 4096 } };
+const SIZE: Record<WorldId, { w: number; h: number }> = {
+  earth: { w: 16384, h: 8192 },
+  moon: { w: 4096, h: 2048 },
+  mars: { w: 8192, h: 4096 },
+  venus: { w: 1024, h: 512 },
+};
 const size = (id: WorldId) => ({ ...SIZE[id], chunk: CHUNK, ...(id === 'earth' ? {} : { id }) });
 const claim = (cx: number, cy: number, ownerId = 'me', cityName = 'Homeport'): ClaimInfo => ({
   cx,

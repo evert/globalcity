@@ -14,6 +14,8 @@ import {
   ANIMBIT,
   LIGHTNINGBOLT,
   OFFSHORE,
+  FIRE_STATION_LOOKS,
+  isFireStationTile,
   FIRE,
   LASTFIRE,
   TOOLS,
@@ -55,7 +57,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
-import { MODULES } from '@globalcity/shared';
+import { MODULES, fireStationRange } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -68,17 +70,21 @@ import { Emitter } from './emitter.ts';
 import { onReducedMotionChange, reducedMotion } from './motion.ts';
 import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts';
 import type { SpriteEngine } from './sprites.ts';
+import { FireHeliLayer, drawFireHeli, drawSteam } from './firehelis.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
-import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, workKey } from './custom.ts';
+import { CustomLayer, OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, ROCKET_IMAGE, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, workKey } from './custom.ts';
+import { VENUS_REACH_TILES, VenusLanders, drawVenusLander } from './venuslanders.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
+import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
-import { NightLights, type NightImage } from './nightlights.ts';
+import { HALO_R, NightLights, halo, type NightImage } from './nightlights.ts';
+import { ANTENNA_PX, ANTENNA_RGB, StationTiles, antennaBlink } from './firestations.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
@@ -114,13 +120,12 @@ const hash01 = (n: number): number => {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
-export const TILE_MODE_ZOOM = 0.5;
-export const MAX_ZOOM = 3;
+export { TILE_MODE_ZOOM, MAX_ZOOM };
 
 /** A craft the camera stays with (journey.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'capsule';
+  look: 'rocket' | 'lander' | 'venus' | 'capsule';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -178,6 +183,8 @@ interface ChunkCanvas {
   frame: Map<number, number>;
   /** tile indices of the offshore wind farms' centre tiles (OFFSHORE) here: their rotors are drawn turning on top */
   rotors: Set<number>;
+  /** the fire stations' tiles here, drawn as their city's Venus landers have built them up (firestations.ts) */
+  stations: StationTiles;
   res: number;
   /** look -> tiles drawn with a stand-in while that look's sheet is on its way (skins.ts): drawn again when it comes */
   waiting: Map<number, number[]> | null;
@@ -350,13 +357,17 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly santaLayer = new SantaLayer();
   /** capsules floating at sea after their splashdown (the Earth's map) */
   readonly splashLayer = new SplashLayer();
+  /** the fire stations' helicopters, out to a fire (firehelis.ts) */
+  readonly fireHelis = new FireHeliLayer();
   /** landers coming down on the Moon (the Moon's map) */
   readonly landingLayer = new LandingLayer();
+  /** the cities' landers on Venus (Venus' map) */
+  readonly venusLayer = new VenusLanders();
   /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
   wakeForDescents(): void {
     if (this.descentTimer) clearTimeout(this.descentTimer);
     this.descentTimer = null;
-    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity);
+    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity, this.venusLayer.nextIn() ?? Infinity);
     if (ms === Infinity) return;
     // (a timer holds 24 days at most: a later one is set again then)
     this.descentTimer = setTimeout(
@@ -458,6 +469,9 @@ export class Renderer extends Emitter<RendererEvents> {
     this.overlay = new OverlayLayer(map);
     // police reach doubles in a city with a powered university: the overlay asks who owns what
     this.overlay.ownerAt = (x, y) => this.state.here.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK)))?.ownerId;
+    // (their fire stations reach further in a city whose Venus landers taught it to: venus.ts)
+    this.overlay.fireRangeOf = (owner) => fireStationRange((owner && this.fireLevels().get(owner)) || 0);
+    this.overlay.farStations = () => [...this.fireLevels()].flatMap(([o, level]) => (fireStationRange(level) > fireStationRange(0) ? [o] : [])).join(',');
     this.overlay.uniOwners = () => {
       const out = new Set<string>();
       for (const u of this.overlay.universities()) {
@@ -518,6 +532,7 @@ export class Renderer extends Emitter<RendererEvents> {
     });
     state.on('claims', () => {
       this.claimsVersion++;
+      this.levels = null;
       this.overlay.claimsChanged();
       this.invalidate();
     });
@@ -653,18 +668,16 @@ export class Renderer extends Emitter<RendererEvents> {
     this.untrack();
     t?.letGo();
   }
+  /** Is the craft followed still on its way between the space view's picture and the map's own (zoom.ts)? */
+  private get trackedFar(): boolean {
+    return !!this.track && (!this.isTileMode() || closeness(this.cam.zoom, this.track.minZoom) < 1);
+  }
   /** Where the craft followed shows at the zoom now (tiles). */
   private trackedAt(now: number): { x: number; y: number } | null {
     const t = this.track;
     if (!t) return null;
     const p = t.at(now);
-    const k = t.minZoom < TILE_MODE_ZOOM ? clamp(Math.log(this.cam.zoom / t.minZoom) / Math.log(TILE_MODE_ZOOM / t.minZoom), 0, 1) : 1;
-    if (k >= 1) return p;
-    const u = t.under(),
-      e = k * k * (3 - 2 * k);
-    // (the short way round, over the date line)
-    const dx = ((((u.x - p.x) % WORLD_W) + WORLD_W * 1.5) % WORLD_W) - WORLD_W / 2;
-    return { x: p.x + dx * (1 - e), y: p.y + (u.y - p.y) * (1 - e) };
+    return this.trackedFar ? craftSpot(p, t.under(), this.cam.zoom, t.minZoom, WORLD_W) : p;
   }
   private stepTrack(now: number): void {
     if (!this.track) return;
@@ -695,18 +708,20 @@ export class Renderer extends Emitter<RendererEvents> {
     this.invalidateMoving();
     done?.();
   }
-  /** The craft followed, on the zoomed-out map. */
+  /** The craft followed, while it isn't drawn with the map's others (trackedFar). */
   private drawTracked(g: CanvasRenderingContext2D): void {
     const t = this.track,
       p = this.trackedAt(this.wall);
     if (!t || !p) return;
     const x = this.dx(p.x),
       y = this.dy(p.y);
-    // (as big as zoomed in just before it changes over, twice that at the space view's scale, which is what it has)
-    const s = this.dpr * Math.max(0.5, Math.min(1, 1 - (0.5 * Math.log(this.cam.zoom / t.minZoom)) / Math.log(TILE_MODE_ZOOM / t.minZoom)));
+    const s = this.dpr * craftScale(this.cam.zoom, t.minZoom);
     if (t.look === 'rocket') {
       const img = this.customs.ready(ROCKET_IMAGE);
       if (img) drawRocketFar(g, img, x, y, s, this.wall);
+    } else if (t.look === 'venus') {
+      const img = this.customs.ready(VENUS_LANDER_IMAGE);
+      if (img) drawLanderFar(g, img, x, y, s, 3);
     } else if (t.look === 'lander') {
       const img = this.customs.ready('moon_lander');
       if (img) drawLanderFar(g, img, x, y, s);
@@ -952,7 +967,9 @@ export class Renderer extends Emitter<RendererEvents> {
     this.shipLayer.set([], [], Date.now());
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
+    this.fireHelis.set([], Date.now(), true);
     this.landingLayer.set([], 0);
+    this.venusLayer.set([], 0);
     this.wakeForDescents();
     this.customs.settle();
     this.customs.set([]);
@@ -1165,7 +1182,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.renderTiles(g, now);
     } else this.renderOverview(g);
     this.renderFlights(g);
-    if (this.track && !this.isTileMode()) this.drawTracked(g);
+    if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
       this.renderPresence(g, now);
@@ -1249,7 +1266,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
     const capsules = this.splashLayer.now(this.wall);
-    if (!flights.length && !ships.length && !sleigh && !capsules.length) {
+    const helis = this.isTileMode() && this.fireHelis.any;
+    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1270,7 +1288,9 @@ export class Renderer extends Emitter<RendererEvents> {
     for (const f of flights) if (toPx(f.x, f.y)) visible++;
     for (const v of ships) if (toPx(v.x, v.y)) visible++;
     if (sleigh && toPx(sleigh.x, sleigh.y)) visible++;
+    const far = this.trackedFar ? this.track!.id : null;
     for (const c of capsules) {
+      if (c.id !== undefined && c.id === far) continue; // (drawTracked)
       // (one coming down is drawn well above its spot: its spot may be a way below the view)
       const at = toPx(c.x + 0.5, c.y + 0.5, c.down < 1 ? CAPSULE_REACH_TILES * this.tilePx() * d + 64 * d : 64 * d);
       if (!at) continue;
@@ -1280,7 +1300,6 @@ export class Renderer extends Emitter<RendererEvents> {
         if (c.down < 1) drawCapsuleDown(g, at.x, at.y, art, c.down, performance.now(), c.id !== undefined && c.id === this.track?.id);
         else drawSplashdown(g, at.x, at.y, art, c.age, (sx, sy, vx, vy) => this.sprites?.drawShipAt(g, sx, sy, vx, vy, this.tilePx() * d * 3));
       } else {
-        if (c.id !== undefined && c.id === this.track?.id) continue; // (drawTracked)
         const px = Math.max(1, Math.round(2 * d));
         if (c.down < 1) {
           const up = Math.round(CAPSULE_FAR_PX * (1 - c.down)) * px;
@@ -1288,6 +1307,21 @@ export class Renderer extends Emitter<RendererEvents> {
           drawToSea(g, at.x + Math.round(up / px / 2) * px, at.y, px, up);
           g.globalAlpha = 1;
         } else drawPixels(g, AT_SEA, at.x, at.y, px);
+      }
+    }
+    if (helis) {
+      const art = (this.tilePx() * d) / TILE_PX;
+      for (const s of this.fireHelis.steaming()) {
+        const at = toPx(s.x, s.y);
+        if (!at) continue;
+        visible++;
+        drawSteam(g, at.x, at.y, art, s.age, s.left);
+      }
+      for (const h of this.fireHelis.flying()) {
+        const at = toPx(h.x, h.y, 64 * art);
+        if (!at) continue;
+        visible++;
+        drawFireHeli(g, at.x, at.y, art, h, () => this.invalidate());
       }
     }
     if (tile) {
@@ -1483,6 +1517,7 @@ export class Renderer extends Emitter<RendererEvents> {
         cc.lastUse = this.frame;
         if (cc.anim.size) this.visibleAnim.push(cc);
         if (cc.rotors.size) this.visibleRotors.push(cc);
+        if (cc.stations.at.size && cc.stations.changed(this.fireLevelAt(cx, cy))) this.redrawStations(cc, cx, cy);
         g.drawImage(cc.canvas, 0, 0, cc.canvas.width, cc.canvas.height, x0, y0, x1 - x0, y1 - y0);
       } else {
         g.fillStyle = this.getChecker(g) ?? '#0c1018';
@@ -1582,6 +1617,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (rovers) this.drawRovers(g, rovers);
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
+    this.drawVenusLanders(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -1604,14 +1640,24 @@ export class Renderer extends Emitter<RendererEvents> {
       g.imageSmoothingEnabled = false;
       const lights = this.nightLights;
       if (lights) {
+        let blinkMs = Infinity;
         this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
           if (!this.lightsOnAt(cx, cy)) return;
           const tiles = this.map.getChunk(cx, cy);
           if (!tiles) return;
-          const im = lights.canvasFor(chunkKey(cx, cy), tiles, this.frame);
+          const level = this.fireLevelAt(cx, cy);
+          const im = lights.canvasFor(chunkKey(cx, cy), tiles, this.frame, level);
           if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
+          // the red lights on their fire stations' antennas
+          const cc = level >= FIRE_STATION_LOOKS ? this.chunkCanvases.get(chunkKey(cx, cy)) : undefined;
+          if (!cc) return;
+          for (const idx of cc.stations.corners(tiles)) {
+            if (!(tiles[idx] & PWRBIT)) continue;
+            const blink = antennaBlink(Date.now());
+            if (this.animated) blinkMs = Math.min(blinkMs, blink.next + 5);
+            if (blink.on || !this.animated) this.drawAntennaLight(g, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK));
+          }
         });
-        let blinkMs = Infinity;
         // (a module of my base that's stopped, greyed by day (drawModuleState), has its lights off: no kiln aglow)
         const life = this.state.baseHere?.life ?? null;
         const stopped = new Set(life?.modules.filter((m) => m.state !== 'running' && (MODULES[m.id].kw || MODULES[m.id].workers)).map((m) => `${m.x},${m.y}`));
@@ -2105,6 +2151,20 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   /** True if chunk (cx,cy) is claimed by `ownerId` (used to merge adjacent plots of one city). */
+  /** The light on the antenna of the fire station at (x, y), on: its pixel, and the halo every light has. */
+  private drawAntennaLight(g: CanvasRenderingContext2D, x: number, y: number): void {
+    const at = (px: number, py: number): [number, number] => [this.dx(x + px / TILE_PX), this.dy(y + py / TILE_PX)];
+    const { x: px, y: py } = ANTENNA_PX,
+      [hx0, hy0] = at(px - HALO_R, py - HALO_R),
+      [hx1, hy1] = at(px + HALO_R + 1, py + HALO_R + 1),
+      [x0, y0] = at(px, py),
+      [x1, y1] = at(px + 1, py + 1);
+    g.globalAlpha = 1;
+    g.drawImage(halo(ANTENNA_RGB), hx0, hy0, hx1 - hx0, hy1 - hy0);
+    g.fillStyle = `#${ANTENNA_RGB.toString(16)}`;
+    g.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+  }
+
   /** Night lights: the soft glow (light bleeding into the dark around the windows), then the crisp windows. */
   private drawNightImage(g: CanvasRenderingContext2D, im: NightImage, x: number, y: number, w: number, h: number): void {
     g.globalAlpha = 1;
@@ -2330,11 +2390,27 @@ export class Renderer extends Emitter<RendererEvents> {
       if (b.id !== this.state.myMoonBase?.id) for (const p of b.parked ?? []) if (near(p, 0)) g.drawImage(img, this.dx(p.x), this.dy(p.y), size, size);
     let seen = false;
     for (const l of landings) {
-      if (!near(l, LANDING_REACH_TILES)) continue;
+      if (!near(l, LANDING_REACH_TILES) || (this.trackedFar && l.id === this.track!.id)) continue; // (drawTracked)
       drawLanding(g, img, l, this.dx(l.x), this.dy(l.y), s, performance.now(), lit, l.id === this.track?.id);
       seen = true;
     }
     if (seen) this.invalidateMoving();
+  }
+  /** The cities' landers on Venus, and their wrecks (venuslanders.ts), each named for its city. */
+  private drawVenusLanders(g: CanvasRenderingContext2D): void {
+    const all = this.venusLayer.now(this.wall);
+    const img = all.length ? this.customs.ready(VENUS_LANDER_IMAGE) : null,
+      wreck = this.customs.ready(VENUS_WRECK_IMAGE);
+    if (!img || !wreck) return;
+    const s = (this.tilePx() * this.dpr) / TILE_PX,
+      v = this.viewRect(),
+      r = VENUS_REACH_TILES;
+    let moves = false;
+    const here = all.filter(
+      (l) => l.x + 2 > v.x0 - r && l.x < v.x1 + r && l.y + 2 > v.y0 - r && l.y < v.y1 + r && !(this.trackedFar && l.id === this.track!.id),
+    );
+    for (const l of here) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, performance.now(), l.id === this.track?.id) || moves;
+    if (moves) this.invalidateMoving();
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   private moonRoverBases(): MoonBaseInfo[] {
@@ -2431,7 +2507,11 @@ export class Renderer extends Emitter<RendererEvents> {
     // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it)
     const { cx, cy } = parseChunkKey(cc.key);
     const ra = cc.ring[idx] ? roundaboutTile(this.mapGet, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK)) : null;
-    this.drawFrame(cc, v, idx, ra ?? v & LOMASK, own);
+    // (a fire station: as its city's Venus landers have built it up)
+    let station: number | null = null;
+    if (isFireStationTile(v)) station = cc.stations.put(idx, v, this.fireLevelAt(cx, cy));
+    else cc.stations.drop(idx);
+    this.drawFrame(cc, v, idx, ra ?? station ?? v & LOMASK, own);
     if ((v & LOMASK) === OFFSHORE) cc.rotors.add(idx);
     else cc.rotors.delete(idx);
     if (ra === null && isAnimatedTile(v)) {
@@ -2441,6 +2521,28 @@ export class Renderer extends Emitter<RendererEvents> {
       cc.anim.delete(idx);
       cc.frame.delete(idx);
     }
+  }
+
+  /** The fire level of the city that owns plot (cx, cy). */
+  private fireLevelAt(cx: number, cy: number): number {
+    return this.state.here.claimAt(cx, cy)?.fireLevel ?? 0;
+  }
+  /** The fire levels of the cities that have one, by their mayor's id (from their plots; null: to be read again). */
+  private levels: Map<string, number> | null = null;
+  private fireLevels(): Map<string, number> {
+    if (!this.levels) {
+      this.levels = new Map();
+      for (const c of this.state.here.claims.values()) if (c.fireLevel) this.levels.set(c.ownerId, c.fireLevel);
+    }
+    return this.levels;
+  }
+  /** A plot's fire stations have another look now. */
+  private redrawStations(cc: ChunkCanvas, cx: number, cy: number): void {
+    const tiles = this.map.getChunk(cx, cy);
+    if (!tiles) return;
+    const own = this.state.here.ownsChunk(cx, cy);
+    for (const idx of [...cc.stations.at]) this.drawTileAt(cc, tiles, idx, own);
+    this.nightLights?.markDirty(cc.key);
   }
 
   private buildChunkCanvas(key: string, cx: number, cy: number, tiles: Uint32Array, res = TILE_PX): ChunkCanvas {
@@ -2457,6 +2559,7 @@ export class Renderer extends Emitter<RendererEvents> {
       anim: new Set(),
       frame: new Map(),
       rotors: new Set(),
+      stations: new StationTiles(),
       res,
       waiting: null,
       snow: null,

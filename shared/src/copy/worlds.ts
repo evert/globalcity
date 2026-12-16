@@ -3,5 +3,6 @@ export const worlds = {
     earth: 'Earth',
     moon: 'Moon',
     mars: 'Mars',
+    venus: 'Venus',
   },
 };

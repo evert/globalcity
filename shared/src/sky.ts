@@ -232,7 +232,7 @@ function magnitude(id: PlanetId, r: number, delta: number, i: number, ringTilt: 
  */
 /** The observer's place from the sun (skyUnit axes, AU) at `t` Julian centuries (TT): a world's centre. */
 function observer(world: WorldId, t: number, moon: readonly number[]): number[] {
-  if (world === 'mars') return eclToSky(helioEcliptic('mars', t));
+  if (world === 'mars' || world === 'venus') return eclToSky(helioEcliptic(world, t));
   const emb = eclToSky(helioEcliptic('emb', t));
   const k = 1 / (1 + EARTH_MOON_MASS),
     f = world === 'moon' ? 1 - k : -k; // (the Earth is the barycentre less the Moon's share; the Moon the rest of the way)
@@ -294,7 +294,7 @@ export function planetsSeenFrom(world: WorldId, ms: number): PlanetPlace[] {
     return [emb[0] - moon[0] * k, emb[1] - moon[1] * k, emb[2] - moon[2] * k];
   };
   // the observer, from the sun
-  const self: PlanetId = world === 'mars' ? 'mars' : 'earth';
+  const self: PlanetId = world === 'mars' || world === 'venus' ? world : 'earth';
   const obs = observer(world, t, moon);
   const R = Math.hypot(obs[0], obs[1], obs[2]);
   return PLANETS.filter((p) => p.id !== self).map(({ id, name, colour }) => {

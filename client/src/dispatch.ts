@@ -116,6 +116,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'presence':
       state.setPresence(Array.isArray(msg.players) ? msg.players : []);
       break;
+    case 'fireHelis':
+      renderer.fireHelis.set(msg.legs, msg.now, msg.all);
+      renderer.invalidate();
+      break;
     case 'airports':
       renderer.flightLayer.set(msg.airports, msg.now);
       renderer.invalidate();

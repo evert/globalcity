@@ -12,6 +12,7 @@
     "test": "vitest run",
     "gen:moon": "tsx src/gen-moon.ts",
     "gen:mars": "tsx src/gen-mars.ts",
+    "gen:venus": "tsx src/gen-venus.ts",
     "gen:stars": "tsx src/gen-stars.ts"
   },
   "dependencies": {

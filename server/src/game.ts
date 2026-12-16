@@ -129,7 +129,7 @@ export class Game {
     bases.hooks = hooks;
     flights.changed = hooks.changed;
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
-    launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world) };
+    launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
     launches.placeOldInRing(); // (satellites from before their places were picked)
     bases.launches = launches;

@@ -9,6 +9,9 @@ import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 export const workKey = (kind: string): string => `${kind}:work`;
 /** The images key of the spaceports' rocket sprite (rockets.ts). */
 export const ROCKET_IMAGE = 'rocket';
+/** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
+export const VENUS_LANDER_IMAGE = 'venus_lander',
+  VENUS_WRECK_IMAGE = 'venus_wreck';
 /** The images key of the offshore wind farms' turning rotor: OFFSHORE_ROTOR_FRAMES 64 px frames side by side, drawn
  *  over the farm's 4x4 tiles (whose art has no blades; art/prototype/utilities/offshore_wind.py). */
 export const OFFSHORE_ROTOR = 'offshore-rotor';
@@ -44,8 +47,8 @@ export class CustomLayer {
     rotor.onload = () => this.onChange();
     rotor.src = versioned('/assets/buildings/offshore-rotor.png');
     this.images.set(OFFSHORE_ROTOR, rotor);
-    // the Moon's rovers, the ice and the rich patches they find (rovers.ts)
-    for (const name of [ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)]) {
+    // the Moon's rovers, the ice and the rich patches they find (rovers.ts), and Venus' landers
+    for (const name of [VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)]) {
       const img = new Image();
       img.onload = () => this.onChange();
       img.src = versioned(`/assets/buildings/${name}.png`);

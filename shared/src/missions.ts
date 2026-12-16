@@ -3,13 +3,16 @@
 //   probe ─┬─ weather satellite
 //          ├─ communications satellite
 //          ├─ Mars probe
+//          ├─ Venus probe ── Venus landers (venus.ts), VENUS_LANDERS of them one after another
 //          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
 // city gets the hang of it (failChance). The probe circles a few days and re-enters; the satellites stay and work
 // until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
-// home and splash down at sea. A city has at most one satellite of each kind. The Mars probe counts as one: it stays
-// at Mars and works there, out of the hazards' reach, and discovers Mars for its city when it gets there.
+// home and splash down at sea. A city has at most one satellite of each kind. The Mars and Venus probes count as one:
+// they stay at their planets and work there, out of the hazards' reach; the Mars probe discovers Mars for its city when
+// it gets there. A mayor isn't told of a planet's missions till they have found it, nor of the Venus landers till
+// their probe is there (missionsShown).
 import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById } from './science.ts';
@@ -18,7 +21,7 @@ import { AU_KM, heliocentric } from './sky.ts';
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'crewed' | 'lander';
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'venusprobe' | 'venus' | 'crewed' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -38,7 +41,7 @@ export interface MissionDef {
   /** what a launch costs ($) */
   price: number;
   legs: readonly LegId[];
-  /** launch to arrival (orbit, or the Moon's surface), at the real pace (ms); to Mars, from MARS_REF_KM away: flightMsAt */
+  /** launch to arrival (orbit, or the surface), at the real pace (ms); to a planet, from REF_KM away: flightMsAt */
   flightMs: number;
   /** how long it stays there before it's over (re-entry, or the flight home), at the real pace (ms); null: it stays */
   stayMs: number | null;
@@ -59,6 +62,10 @@ export interface MissionDef {
 const MIN = 60_000,
   H = 3_600_000,
   DAY = 24 * H;
+
+/** The way to Venus: Venera 13 took four months. 20 days here, 2 at the server's pace, from REF_KM away: flightMsAt has
+ *  today's. */
+const VENUS_FLIGHT_MS = 20 * DAY;
 
 /** A communications satellite's productivity: the city's tax income goes up by this share. */
 export const COMMS_INCOME_BONUS = 0.05; // (was 0.1 till Dec 15)
@@ -141,13 +148,53 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     price: 2_000_000,
     legs: ['climb'],
     // A real transfer to Mars takes about 7 months (Mariner 4: 228 days). A month here: at the server's pace (10x)
-    // that's 3 real days, a long voyage that a player still sees through. From MARS_REF_KM away: flightMsAt has
+    // that's 3 real days, a long voyage that a player still sees through. From REF_KM away: flightMsAt has
     // today's.
     flightMs: 30 * DAY,
     stayMs: null,
     homeMs: 0,
     crew: 0,
     satellite: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
+  venusprobe: {
+    kind: 'venusprobe',
+    name: copy.missions.missions.venusprobe.name,
+    emoji: '🟡',
+    where: copy.missions.missions.venusprobe.where,
+    does: copy.missions.missions.venusprobe.does,
+    needs: 'probe',
+    tech: null,
+    science: 400_000, // (as the Mars probe)
+    price: 2_000_000,
+    legs: ['climb'],
+    flightMs: VENUS_FLIGHT_MS,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
+  venus: {
+    kind: 'venus',
+    name: copy.missions.missions.venus.name,
+    emoji: '🟡',
+    where: copy.missions.missions.venus.where,
+    does: copy.missions.missions.venus.does,
+    needs: 'venusprobe', // (no row till it is there: launches.ts knows)
+    tech: null,
+    science: 0, // (what it teaches its city is its reward: venus.ts)
+    price: 2_000_000,
+    legs: ['climb'],
+    flightMs: VENUS_FLIGHT_MS,
+    stayMs: null, // (each lander lasts longer than the one before: venus.ts lastsMs)
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
     earthOrbit: false,
     altKm: 0,
     stormLoss: 0,
@@ -200,16 +247,23 @@ export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 export const FIRST_LANDING_SCIENCE = 300_000; // (Dec 15; was 360,000 plus the lander's own 360,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
-/** How far Mars is when its probe takes MISSIONS.mars.flightMs (km): as on Dec 15 2026. */
-export const MARS_REF_KM = 157_000_000;
-/** How far Mars is from the Earth at `ms` (km): 55 to 400 million. */
-export function marsKm(ms: number): number {
+/** The planets missions fly to, and the missions that do (planetflight.ts), each to its planet. */
+export type MissionPlanet = 'mars' | 'venus';
+export type PlanetKind = 'mars' | 'venusprobe' | 'venus';
+const PLANET_OF: Record<PlanetKind, MissionPlanet> = { mars: 'mars', venusprobe: 'venus', venus: 'venus' };
+export const isPlanetKind = (k: MissionKind): k is PlanetKind => Object.hasOwn(PLANET_OF, k);
+export const planetOf = (k: PlanetKind): MissionPlanet => PLANET_OF[k];
+/** How far the planet is when its mission takes its `flightMs` (km): Mars as on Dec 15 2026, Venus about its median. */
+const REF_KM: Record<MissionPlanet, number> = { mars: 157_000_000, venus: 120_000_000 };
+/** How far a planet is from the Earth at `ms` (km): Mars 55 to 400 million, Venus 38 to 261. */
+export function planetKm(k: MissionPlanet, ms: number): number {
   const e = heliocentric('earth', ms),
-    m = heliocentric('mars', ms);
+    m = heliocentric(k, ms);
   return Math.hypot(m[0] - e[0], m[1] - e[1], m[2] - e[2]) * AU_KM;
 }
-/** Mission k's way there launched at `ms`, at the real pace (ms): to Mars longer the further it is. */
-export const flightMsAt = (k: MissionKind, ms: number): number => (k === 'mars' ? (MISSIONS.mars.flightMs * marsKm(ms)) / MARS_REF_KM : MISSIONS[k].flightMs);
+/** Mission k's way there launched at `ms`, at the real pace (ms): to a planet longer the further it is. */
+export const flightMsAt = (k: MissionKind, ms: number): number =>
+  isPlanetKind(k) ? (MISSIONS[k].flightMs * planetKm(planetOf(k), ms)) / REF_KM[planetOf(k)] : MISSIONS[k].flightMs;
 
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
 export function missionWaitsFor(k: MissionKind, pool: number): string | null {
@@ -223,21 +277,23 @@ export const missionLower = (k: MissionKind): string =>
   MISSIONS[k].name
     .toLowerCase()
     .replace(/\bmoon\b/, 'Moon')
-    .replace(/\bmars\b/, 'Mars');
+    .replace(/\bmars\b/, 'Mars')
+    .replace(/\bvenus\b/, 'Venus');
 /** What mission k's row in the Launch panel says while it's locked: the mission to fly first ("🔒 Probe"), or that
  *  it waits for research ("🔒 Research", with what it needs, "Needs Weather satellites research"); null when it isn't
- *  locked. */
+ *  locked (nor is one its city has done before: a Venus lander from before there was a probe). */
 export function missionLock(k: MissionKind, space: SpaceProgram | null): { text: string; why: string } | null {
   const m = MISSIONS[k];
-  if (m.needs && !space?.done.includes(m.needs))
+  if (m.needs && !space?.done.includes(m.needs) && !space?.done.includes(k))
     return { text: `🔒 ${MISSIONS[m.needs].name}`, why: copy.missions.missionLock.firstFly(missionLower(m.needs)) };
   const research = space?.research?.[k];
   if (research) return { text: copy.missions.missionLock.research, why: needsResearch(research) };
-  // (the Mars probe: Mars found in the sky first)
-  return k === 'mars' && space?.cant[k] === FIND_MARS_FIRST ? { text: copy.missions.missionLock.findMars, why: FIND_MARS_FIRST } : null;
+  return null;
 }
-/** Why the Mars probe can't fly yet: its city hasn't found Mars through its observatory. */
-export const FIND_MARS_FIRST = copy.missions.findMarsFirst;
+/** The missions a mayor is shown, in order: those the server tells them of (it leaves out those to a planet they
+ *  haven't found, and the Venus landers till their probe is there: launches.ts knows); before it has told, none to a
+ *  planet. */
+export const missionsShown = (space: SpaceProgram | null): MissionKind[] => MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k)));
 /** A mission flown again adds this share of the science its city's last one did. */
 export const REPEAT_SCIENCE = 0.9;
 /** The science a city's next mission `k` adds, after `flown` that made it (none again for one that isn't repeatable). */
@@ -253,8 +309,8 @@ export const scienceNews = (n: number): string => copy.missions.scienceNews.scie
 export type LaunchKind = Exclude<MissionKind, 'lander'>;
 export const LAUNCH_KINDS = MISSION_KINDS.filter((k): k is LaunchKind => k !== 'lander');
 export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) && v !== 'lander';
-/** The satellites (each stays in place once there): the Mars probe is one too. */
-export type SatelliteKind = 'weather' | 'comms' | 'mars';
+/** The satellites (each stays in place once there): the Mars and Venus probes too. */
+export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe';
 export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
 
 /** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,
@@ -291,9 +347,10 @@ export function lossChance(kind: MissionKind, days: number): number {
  * shape, the Moon base landers (both ways) and the others alike, from the one store of flights (server
  * spaceflights.ts). Times are ms epoch, each step already scaled to the server's pace.
  *
- * The probe, the satellites and crew: `arriveAt` in orbit (or at Mars), `leaveAt` the end of its stay (re-entry, or
+ * The probe, the satellites and crew: `arriveAt` in orbit (or at Mars or Venus), `leaveAt` the end of its stay (re-entry, or
  * the burn for home), `endAt` splashdown. A Moon base lander (`kind` 'lander'): `arriveAt` touchdown on the Moon,
  * or flying home (`home`) splashdown at sea, its way lunar.ts's (missionFlight); `leaveAt` and `endAt` null.
+ * A Venus lander (venus.ts): `arriveAt` touchdown, `leaveAt` when the heat gets it, `endAt` null: its wreck stays.
  */
 export interface FlightInfo {
   id: string;
@@ -320,7 +377,7 @@ export interface FlightInfo {
   // ---- a Moon base lander's ----
   /** flying home from its base, to splash down at sea at arriveAt (lunar.ts flightHomeAt) */
   home?: boolean;
-  /** its base's launch number, 1 for the first */
+  /** its base's launch number, 1 for the first (a Venus lander: its city's, 1 to VENUS_LANDERS.length) */
   n?: number;
   /** flying home: helium 3 aboard, kg (absent: none) */
   he3?: number;
@@ -363,12 +420,14 @@ export function flightStage(f: FlightInfo, now: number): FlightStage {
 /** A city's missions: what it has done, what each launch would be refused for, and its satellites at work. */
 export interface SpaceProgram {
   done: MissionKind[];
-  /** why each mission can't launch now (null: it can) */
-  cant: Record<MissionKind, string | null>;
+  /** why each mission can't launch now (null: it can); one not in it is kept from this mayor (missionsShown) */
+  cant: Partial<Record<MissionKind, string | null>>;
   /** the research each mission still waits for (its name), once the mission before it is done */
   research: Partial<Record<MissionKind, string>>;
   /** the chance its next launch fails (0..1) */
   failChance: number;
   /** the science its next crewed orbit adds (missionScience) */
   crewedScience: number;
+  /** its fire level: how many Venus landers have done their work (venus.ts) */
+  fireLevel: number;
 }

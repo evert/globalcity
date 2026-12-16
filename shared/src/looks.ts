@@ -78,6 +78,13 @@ export const BIOME_PRECEDENCE: readonly Biome[] = [
   Biome.Rust2,
   Biome.Rust1,
   Biome.Rust0,
+  // Venus': the rougher, brighter ground over the smooth lava
+  Biome.Basalt5,
+  Biome.Basalt4,
+  Biome.Basalt3,
+  Biome.Basalt2,
+  Biome.Basalt1,
+  Biome.Basalt0,
 ];
 const RANK: number[] = Array(BASE_BIOME_MASK + 1).fill(0);
 BIOME_PRECEDENCE.forEach((b, i) => {

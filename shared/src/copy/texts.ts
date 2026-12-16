@@ -43,6 +43,7 @@ export { terrain } from './terrain.ts';
 export { tiles } from './tiles.ts';
 export { toolbar } from './toolbar.ts';
 export { topbar } from './topbar.ts';
+export { venus } from './venus.ts';
 export { weatherpower } from './weatherpower.ts';
 export { welcome } from './welcome.ts';
 export { worldPanel } from './worldPanel.ts';

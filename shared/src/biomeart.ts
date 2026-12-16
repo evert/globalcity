@@ -65,6 +65,13 @@ export const GROUND_PALETTES: Record<Biome, GroundPalette> = {
   [Biome.Rust5]: regolith(0xcf9060, 0xa86d45),
   // the polar caps: white ice with a film of pinkish dust in its folds
   [Biome.PolarCap]: regolith(0xf0e8e0, 0xcbb5a6),
+  // Venus: basalt in orange light, browner and yellower than Mars' rust
+  [Biome.Basalt0]: regolith(0x523619, 0x3a2510),
+  [Biome.Basalt1]: regolith(0x6e4a1e, 0x513512),
+  [Biome.Basalt2]: regolith(0x8b6126, 0x694718),
+  [Biome.Basalt3]: regolith(0xa77a30, 0x7f5b20),
+  [Biome.Basalt4]: regolith(0xc3943f, 0x98702c),
+  [Biome.Basalt5]: regolith(0xdcb057, 0xb08a3d),
 };
 export const ICE = { water: 0xd2e6f4, waterDark: 0x9cc4e0 } as const;
 

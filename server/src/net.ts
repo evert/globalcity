@@ -1058,10 +1058,13 @@ export class Net {
       case 'bodiesSeen': {
         // (only real bodies: the list can't grow past the solar system)
         const seen = (p.bodiesSeen ??= []);
+        const had = seen.length;
         for (const id of msg.ids) if (Object.hasOwn(BODY, id) && !seen.includes(id)) seen.push(id);
         this.players.dirty = true;
         // a world found in the sky (flown to: a double-click) is discovered, as by going there
         this.discovered(client, p, seen);
+        // (it may open a mission: their Launch panels hear at once)
+        if (seen.length > had && this.moonBases) this.moonBaseChangedFor(p.id);
         break;
       }
       case 'rename': {
@@ -1217,6 +1220,7 @@ export class Net {
       const msg = this.discoveryNews(p, found);
       this.toast(client, msg, 'success');
       this.sendStatsIfChanged(client);
+      if (this.moonBases) this.moonBaseChangedFor(p.id); // (it may open a mission: their Launch panel hears at once)
     }
   }
   /** p's city discovered a world: its news kept in p's inbox (returned, for p's toast) and told to everyone else. */
@@ -1334,6 +1338,8 @@ export class Net {
   private sendMap(client: Client, map: WorldMap): void {
     if (map === this.earth) {
       this.sendDisasters(client);
+      const helis = this.sim.helis.legs();
+      if (helis.length) this.send(client, { t: 'fireHelis', legs: helis, now: Date.now(), all: true });
       this.send(client, this.airportsMsg());
       this.send(client, this.santaMsg());
       this.send(client, this.shippingMsg());
@@ -1589,7 +1595,9 @@ export class Net {
     const space: SpaceProgram | null = l
       ? {
           done: l.doneBy(p.id),
-          cant: Object.fromEntries(MISSION_KINDS.map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)])) as SpaceProgram['cant'],
+          cant: Object.fromEntries(
+            MISSION_KINDS.filter((k) => l.knows(p, k)).map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)]),
+          ) as SpaceProgram['cant'],
           // (once the mission before it is done)
           research: Object.fromEntries(
             MISSION_KINDS.flatMap((k) => {
@@ -1600,6 +1608,7 @@ export class Net {
           ),
           failChance: l.failChance(p.id),
           crewedScience: l.nextScience(p.id, 'crewed'),
+          fireLevel: p.fireLevel ?? 0,
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, space, now: Date.now() };
@@ -1609,6 +1618,10 @@ export class Net {
     if (!this.moonBases) return;
     this.toAll(this.moonBasesMsg());
     this.toWatchers('moon', { t: 'claims', claims: this.moonBases.claims() });
+  }
+  /** What everyone sees of p's city changed (its fire level): those watching the Earth hear. */
+  cityChanged(p: PlayerRecord): void {
+    if (p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }
   /** Mayor `id`'s own base changed: their sockets hear. */
   moonBaseChangedFor(id: string): void {
@@ -1856,6 +1869,8 @@ export class Net {
       this.toMayors(this.scienceMsg());
     }
     if (result.disasters) this.toWatchers('earth', { t: 'disasters', list: result.disasters });
+    const helis = this.sim.helis.takeStarted();
+    if (helis.length) this.toWatchers('earth', { t: 'fireHelis', legs: helis, now: Date.now() });
     const aj = JSON.stringify(this.sim.airports);
     if (aj !== this.airportsJson) {
       this.airportsJson = aj;
@@ -2031,4 +2046,6 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   comms: copy.replies.launchNews.comms,
   crewed: copy.replies.launchNews.crewed,
   mars: copy.replies.launchNews.mars,
+  venusprobe: copy.replies.launchNews.venusprobe,
+  venus: copy.replies.launchNews.venus,
 };

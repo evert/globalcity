@@ -22,6 +22,16 @@ export const missions = {
       where: 'Mars orbit',
       does: 'A probe flies to Mars, the planet your observatory found, and stays there in orbit, sending back pictures',
     },
+    venusprobe: {
+      name: 'Venus probe',
+      where: 'Venus orbit',
+      does: 'A probe flies to Venus and stays there in orbit, sending back pictures',
+    },
+    venus: {
+      name: 'Venus lander',
+      where: 'The surface of Venus, 460 °C',
+      does: 'Lands on Venus and works until the heat destroys it',
+    },
     crewed: {
       name: 'Crewed orbit',
       where: 'Low Earth orbit, a day of orbits',
@@ -39,9 +49,7 @@ export const missions = {
   missionLock: {
     firstFly: (needs: string) => `First fly the ${needs}`,
     research: '🔒 Research',
-    findMars: '🔒 Find Mars',
   },
-  findMarsFirst: 'First find Mars in the sky with your observatory',
   scienceNews: {
     scienceForWorldsResearch: (count: number) => `+${n(count)} science for the world's research`,
   },

@@ -316,6 +316,9 @@ export class OverlayLayer {
   /** set by the renderer: owner id of the plot under a tile, and the owners whose university is powered */
   ownerAt: (x: number, y: number) => string | undefined = () => undefined;
   uniOwners: () => Set<string> = () => new Set();
+  /** how far a city's fire stations reach (shared venus.ts fireStationRange), and every city's with more than the usual */
+  fireRangeOf: (owner: string | undefined) => number = () => FIRE_STATION_RANGE;
+  farStations: () => string = () => '';
   /** set by the renderer: centres of the powered universities (a school for the homes around: facilities.ts) */
   universities: () => { x: number; y: number }[] = () => [];
   /** set by the renderer: the kind of custom building on (x, y) (the Routes view: JOB_BUILDINGS have jobs) */
@@ -494,7 +497,7 @@ export class OverlayLayer {
 
   /** True when the powered universities' owners or the lit Christmas trees changed since last asked. */
   private extrasChanged(): boolean {
-    const key = `${[...this.uniOwners()].sort().join(',')}|${this.universities()
+    const key = `${this.farStations()}|${[...this.uniOwners()].sort().join(',')}|${this.universities()
       .map((u) => `${u.x},${u.y}`)
       .join(';')}|${this.xmasTrees()
       .map((t) => `${t.x},${t.y}`)
@@ -542,7 +545,7 @@ export class OverlayLayer {
       if (id !== FIRESTATION && id !== POLICESTATION && id !== SCHOOL) continue;
       const x = cx * CHUNK + (i % CHUNK),
         y = cy * CHUNK + Math.floor(i / CHUNK);
-      let r = id === FIRESTATION ? FIRE_STATION_RANGE : id === POLICESTATION ? POLICE_RANGE : SCHOOL_RANGE;
+      let r = id === FIRESTATION ? this.fireRangeOf(this.ownerAt(x, y)) : id === POLICESTATION ? POLICE_RANGE : SCHOOL_RANGE;
       if (id === POLICESTATION) {
         uni ??= this.uniOwners();
         const o = uni.size ? this.ownerAt(x, y) : undefined;
@@ -563,7 +566,7 @@ export class OverlayLayer {
     this.uniSchoolCover.clear();
     this.xmasCover.clear();
     this.sources = [];
-    this.extrasChanged(); // (what the coverage is worked out with)
+    if (this.extrasChanged()) this.reach.clear(); // (what the coverage is worked out with)
     const R = CHRISTMAS_TREE_RANGE;
     for (const t of this.xmasTrees()) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) this.xmasCover.add((t.y + dy) * 65536 + (t.x + dx));
     const U = UNIVERSITY_SCHOOL_RANGE;

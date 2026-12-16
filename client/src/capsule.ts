@@ -72,6 +72,21 @@ export const PROBE: Pixels = {
   palette: { k: OUT, w: WHITE, g: GREY },
 };
 
+/** The round capsule a Venus lander goes in with, off its craft (venuscraft.ts, as big as it is on that). */
+export const VENUS_CAPSULE: Pixels = {
+  rows: ['..kkk..', '.kwwgk.', 'kwwwggk', 'kwwgggk', 'kwgggdk', '.kggdk.', '..kkk..'],
+  palette: { k: OUT, w: WHITE, g: GREY, d: DARK },
+};
+/** A Venus lander, small (venuslanders.ts draws it on the map): its brake disc, sphere and landing ring; and its wreck. */
+export const VENUS_LANDER: Pixels = {
+  rows: ['....k....', '...kwk...', 'kkkkwkkkk', 'kwwwwgggk', 'kkkkkkkkk', '..kwwgk..', '..kwggk..', '.kkkkkkk.', '.kwwwggk.', '.kkkkkkk.'],
+  palette: { k: OUT, w: WHITE, g: GREY },
+};
+export const VENUS_WRECK: Pixels = {
+  rows: ['......k..', '..kk.kgk.', '.kgdkkgdk', 'kgddkdkgk', 'kkdkkkkdk', '.kk.kk.kk'],
+  palette: { k: OUT, g: '#a88a5e', d: DARK },
+};
+
 /** A satellite: its body between two solar panels on grey struts, its dish on top, all in one outline (so it reads
  *  as one craft, not three pieces). The globe draws it from satellite.png, turned and seen from every side: that sheet
  *  is made from these rows by art/prototype/space/satellite_sheet.py, so run it again after changing them. */

@@ -1,7 +1,7 @@
 // What is different about each world, in one place: its looks, what of a mayor's stands there, what its land is called.
 // The rest of the client asks the world on the screen (state.here.def) and never which world that is. (Its rules for
 // building are the server's; predict.ts and the Moon's toolbar in moonui.ts have their own.)
-import { lunarSurface, marsSurface, tileToLonLat, type WorldId, copy } from '@globalcity/shared';
+import { lunarSurface, marsSurface, tileToLonLat, venusSurface, type WorldId, copy } from '@globalcity/shared';
 import { sunNow } from './night.ts';
 
 /** A line of a queried tile's card. */
@@ -16,8 +16,8 @@ export interface WorldDef {
   icon: string;
   /** what a mayor can have there: their city, its Moon base, or nothing yet */
   home: 'city' | 'base' | null;
-  /** what comes down on its flat map from space: capsules on the sea, landers at the bases */
-  arrivals: 'splashdowns' | 'landings' | null;
+  /** what comes down on its flat map from space: capsules on the sea, landers at the bases, or in the cities' fields on Venus */
+  arrivals: 'splashdowns' | 'landings' | 'venus' | null;
   /** how the pad's rocket or the lander is drawn by the flat map, on its way between it and space (globe.ts) */
   craft: 'rocket' | 'lander' | null;
   /** real weather (weather.ts) */
@@ -31,7 +31,7 @@ export interface WorldDef {
   wire?: string;
   elevation(m: number): string;
   /** the ground there now (the Earth: its weather, weather.ts) */
-  surface(x: number, y: number): Row[];
+  surface(x: number, y: number, metres?: number): Row[];
   /** the longitude the globe opens facing, when there's nothing of mine to show */
   facing(): number;
 }
@@ -114,6 +114,23 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
         },
         { text: copy.worlddefs.worldDefs.mars.surface.localTime.localTime.localTime(hh, String(mm).padStart(2, '0')), muted: true },
       ];
+    },
+    facing: () => 0,
+  },
+  venus: {
+    id: 'venus',
+    icon: '🟠',
+    home: null,
+    arrivals: 'venus',
+    craft: 'lander',
+    weather: false,
+    grid: false,
+    owned: (who) => who,
+    free: copy.worlddefs.worldDefs.venus.free,
+    elevation: from(copy.worlddefs.worldDefs.venus.elevation),
+    surface: (_x, _y, elev = 0) => {
+      const { tempC, bar } = venusSurface(elev);
+      return [{ text: copy.worlddefs.worldDefs.venus.surface(Math.round(tempC), Math.round(bar)) }];
     },
     facing: () => 0,
   },

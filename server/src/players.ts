@@ -91,6 +91,9 @@ export interface PlayerRecord {
   /** the colour of the city's bike lanes (a road set), decided once from its first plot (bikeSetOf) and kept for the
    *  whole city (lanes on a plot taken over from another city keep their colour) */
   bikeSet?: RoadSet;
+  /** how good the city is at fighting fire: how many Venus landers have done their work for it (venus.ts), 0 (absent)
+   *  to 4. The only thing their effects, and its fire stations' look, go by; raised by launches.ts */
+  fireLevel?: number;
   /** set by the admin: the mayor and city names can no longer be changed by the player */
   namesLocked?: boolean;
   /** a retired city kept as a monument (a record of its own, no player behind it): frozen, never released */
@@ -714,6 +717,7 @@ export class Players {
     p.railLinked = false;
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.bikeSet; // the next city decides its own
+    delete p.fireLevel;
     p.citySci = 0;
     p.active = false;
     p.fundsCarry = 0;
@@ -738,6 +742,7 @@ export class Players {
       announced: p.announced,
       railLinked: p.railLinked,
       citySci: p.citySci,
+      ...(p.fireLevel ? { fireLevel: p.fireLevel } : {}),
       namesLocked: true,
       createdAt: p.createdAt,
       lastSeen: now,
@@ -766,6 +771,7 @@ export class Players {
     }
     p.chunks = [];
     delete p.bikeSet; // the next city decides its own
+    delete p.fireLevel; // (its landers go with it: launches.ts cityEnded)
     p.active = false;
     p.fundsCarry = 0;
     p.yearIncome = 0;
@@ -875,6 +881,7 @@ export class Players {
       idleDays: p.monument ? 0 : this.idleDays(p, now),
     };
     if (p.monument) info.monument = true;
+    if (p.fireLevel) info.fireLevel = p.fireLevel;
     return info;
   }
 

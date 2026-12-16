@@ -2,15 +2,15 @@
 // view: the climb from the city's spaceport into its orbit (for the communications satellite, on up the transfer
 // orbit to the geostationary ring), round and round there, and for crew the way down again: the burn out of orbit,
 // the fire of re-entry, the parachutes and the splashdown at the spot splash.ts picked. A flight home from the Moon
-// comes down the same way (entryAt). The Mars probe climbs to its parking orbit here too; its cruise to Mars is
-// marsflight.ts's.
+// comes down the same way (entryAt). What flies to a planet climbs to its parking orbit here too; its cruise is
+// planetflight.ts's.
 //
 // Everything is in an Earth-centred frame that doesn't turn with the Earth (km), whose axes the caller gives: the
 // Earth's pole, the spaceport where it was at liftoff and the splashdown spot where it will be at splashdown. Times
 // are the server's (ms epoch), each step of the flight already at the server's pace; the orbits themselves go round
 // at their real periods.
 import { EARTH_KM } from './lunar.ts';
-import { flightMsAt, MISSIONS, type FlightInfo, type MissionKind } from './missions.ts';
+import { flightMsAt, isPlanetKind, MISSIONS, type FlightInfo, type MissionKind, type PlanetKind } from './missions.ts';
 
 export type Vec3 = readonly number[];
 
@@ -20,14 +20,14 @@ export const EARTH_MU = 398_600;
  *  as the space station's, the communications satellite on the equator (it climbs in a tilted orbit, as steep as its
  *  spaceport is far from the equator, and levels out on the way up). A spaceport further from the equator than this
  *  launches as steep as it must. */
-export const ORBIT_INC: Partial<Record<MissionKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0, mars: 28.5 };
+export const ORBIT_INC: Partial<Record<MissionKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0, mars: 28.5, venusprobe: 51.6, venus: 51.6 };
 /** How far round the Earth the climb goes, its pull and the speed it gains bending it over (radians, ~2,200 km). */
 export const CLIMB_RAD = 0.35;
-/** The communications satellite and the Mars probe climb to a parking orbit this high (km) before the transfer. */
+/** The communications satellite and what flies to a planet climb to a parking orbit this high (km) before the transfer. */
 export const PARK_ALT_KM = 300;
-/** The climb's share of the Mars probe's flight: ten minutes at the real pace, as the other climbs (the rest, the
- *  cruise to Mars: marsflight.ts). */
-export const marsClimb = (launchAt: number): number => (10 * 60_000) / flightMsAt('mars', launchAt);
+/** The climb's share of a flight to a planet: ten minutes at the real pace, as the other climbs (the rest, the
+ *  cruise: planetflight.ts). */
+export const planetClimb = (k: PlanetKind, launchAt: number): number => (10 * 60_000) / flightMsAt(k, launchAt);
 /** The climb's share of the communications satellite's way up (the rest: the transfer, half an ellipse). */
 const COMMS_CLIMB = 10 / (10 + 5.3 * 60);
 /** How far round the Earth the way down goes, the burn out of orbit to the splashdown (radians, ~5,500 km). */
@@ -127,7 +127,7 @@ export function orbitPlan(
 ): OrbitPlan {
   const def = MISSIONS[f.kind];
   const seed = seedOf(f.id);
-  const r = EARTH_KM + (f.kind === 'mars' ? PARK_ALT_KM : def.altKm);
+  const r = EARTH_KM + (isPlanetKind(f.kind) ? PARK_ALT_KM : def.altKm);
   let inc = ((ORBIT_INC[f.kind] ?? 0) * Math.PI) / 180;
   const north = seed % 2 === 0;
   if (!pad) {
@@ -248,8 +248,8 @@ export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | '
   };
   if (t < f.arriveAt) {
     const k = clamp01((t - f.launchAt) / Math.max(1, f.arriveAt - f.launchAt));
-    // (the Mars probe: only its climb is round the Earth, its parking orbit reached at the end of it)
-    if (f.kind === 'mars') return climb(Math.min(1, k / marsClimb(f.launchAt)), plan.r - EARTH_KM, plan.inc);
+    // (to a planet: only its climb is round the Earth, its parking orbit reached at the end of it)
+    if (isPlanetKind(f.kind)) return climb(Math.min(1, k / planetClimb(f.kind, f.launchAt)), plan.r - EARTH_KM, plan.inc);
     if (f.kind !== 'comms') return climb(k, plan.r - EARTH_KM, plan.inc);
     if (k < COMMS_CLIMB) return climb(k / COMMS_CLIMB, PARK_ALT_KM, plan.inc);
     // the transfer: its plane levels out to the equator on the way up; the burns at each end

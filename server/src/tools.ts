@@ -287,6 +287,12 @@ const GROUND_NAMES: Record<Biome, string> = {
   [Biome.Rust4]: copy.queryServer.groundNames.Rust4,
   [Biome.Rust5]: copy.queryServer.groundNames.Rust5,
   [Biome.PolarCap]: copy.queryServer.groundNames.PolarCap,
+  [Biome.Basalt0]: copy.queryServer.groundNames.Basalt0,
+  [Biome.Basalt1]: copy.queryServer.groundNames.Basalt1,
+  [Biome.Basalt2]: copy.queryServer.groundNames.Basalt2,
+  [Biome.Basalt3]: copy.queryServer.groundNames.Basalt3,
+  [Biome.Basalt4]: copy.queryServer.groundNames.Basalt4,
+  [Biome.Basalt5]: copy.queryServer.groundNames.Basalt5,
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;

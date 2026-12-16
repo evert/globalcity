@@ -40,7 +40,7 @@ const DUST = ['#d8d4cc', '#bfbfbf', '#7f7f7f'];
 
 /** moon_lander.png in two: the lander itself (its solid pixels), and its shadow on the ground (the see-through ones). */
 const parts = new WeakMap<HTMLImageElement, { craft: HTMLCanvasElement; shadow: HTMLCanvasElement }>();
-function partsOf(img: HTMLImageElement): { craft: HTMLCanvasElement; shadow: HTMLCanvasElement } {
+export function partsOf(img: HTMLImageElement): { craft: HTMLCanvasElement; shadow: HTMLCanvasElement } {
   const had = parts.get(img);
   if (had) return had;
   const cut = (solid: boolean): HTMLCanvasElement => {
@@ -70,11 +70,12 @@ const heightOf = (l: LanderNow): number => Math.round(HIGH_PX * (1 - l.down) ** 
 /** How far lander `l` is drawn from its spot (tiles): up and to the right. */
 export const landingOffset = (l: LanderNow): { x: number; y: number } => ({ x: heightOf(l) / 16, y: -heightOf(l) / 16 });
 /** The lander alone, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out map, and in the
- *  space view on the way to or from there. */
-export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number): void {
+ *  space view on the way to or from there (of a strip of `frames`, the first). */
+export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, frames = 1): void {
   const { craft } = partsOf(img);
+  const w = craft.width / frames;
   g.imageSmoothingEnabled = false;
-  g.drawImage(craft, Math.round(x - (craft.width * s) / 2), Math.round(y - (craft.height * s) / 2), craft.width * s, craft.height * s);
+  g.drawImage(craft, 0, 0, w, craft.height, Math.round(x - (w * s) / 2), Math.round(y - (craft.height * s) / 2), w * s, craft.height * s);
 }
 
 /**

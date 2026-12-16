@@ -2,19 +2,22 @@
 // drawn, or its row in the Missions dialog, and the camera stays with it from the pad to wherever it comes down. The
 // flat map shows it near the ground (shared/src/journey.ts groundLegs), the space view the rest of the way: this
 // moves the camera from one to the other, each taking over at the other's place and scale, and the page to the other
-// world where it comes down there, while the camera is still in space. Dragging the map, going anywhere else or Escape lets go;
-// zooming doesn't.
+// world where it comes down there, while the camera is still in space. Dragging the map, going anywhere else or Escape
+// lets go; zooming doesn't.
 import { cameDownAt, groundLegAt, landersNow, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
 import { landingOffset } from './landings.ts';
+import { venusOffset } from './venuslanders.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
+import { closeZoom } from './zoom.ts';
 import type { AppState } from './state.ts';
 
 /** How often it looks where the flight is, while there is one (ms). */
 const TICK_MS = 100;
-/** The flat map's zoom to watch a landing at, and a launch (zoomed in already: as it is). */
+/** The flat map's zoom to watch a landing at, and a launch (zoomed in already: as it is); on a small world, closer, for
+ *  the craft to be drawn as the map's others (zoom.ts closeZoom). */
 const LANDING_ZOOM = 2,
   LAUNCH_ZOOM = 1;
 /** A rocket on its way out of the flat map's sight: the map zooms out to the space view's scale from this long before it
@@ -154,7 +157,7 @@ export class Journey {
     const r = this.host.renderer;
     if (this.f?.id === f.id && !this.inSpace) return;
     this.start(f, false);
-    r.trackCraft(this.trackOf(f, leg), r.cam.zoom >= LAUNCH_ZOOM ? r.cam.zoom : leg.way === 'up' ? LAUNCH_ZOOM : LANDING_ZOOM);
+    r.trackCraft(this.trackOf(f, leg), Math.max(r.cam.zoom >= LAUNCH_ZOOM ? r.cam.zoom : leg.way === 'up' ? LAUNCH_ZOOM : LANDING_ZOOM, this.closest()));
   }
 
   // ---------- letting go ----------
@@ -197,9 +200,10 @@ export class Journey {
     else this.down ??= cameDownAt(f, this.host.state.moonBases, now);
     return heard ? groundLegAt(heard, now) : this.down;
   }
-  /** Can we go down to a landing's flat map (the Moon's opens once our own lander has got there)? */
+  /** Can we go down to a landing's flat map (the Moon's opens once our own lander has got there; a world this server
+   *  has)? */
   private openTo(leg: GroundLeg): boolean {
-    return this.host.state.canLookAt(leg.world);
+    return this.host.state.worlds.includes(leg.world) && this.host.state.canLookAt(leg.world);
   }
 
   private tick(): void {
@@ -269,7 +273,7 @@ export class Journey {
       this.ready = true;
       const r = s.renderer;
       this.camera(() => r.setCamera(under().x, under().y, this.globe.handoverZoom()));
-      setTimeout(() => this.ready && this.f?.id === id && this.camera(() => r.setCamera(spot.x, spot.y, LANDING_ZOOM)), 500);
+      setTimeout(() => this.ready && this.f?.id === id && this.camera(() => r.setCamera(spot.x, spot.y, Math.max(LANDING_ZOOM, this.closest()))), 500);
     }
     if (left > DESCEND_MS) return;
     this.over = true;
@@ -280,9 +284,9 @@ export class Journey {
         p = under();
       const track = this.trackOf(this.f, spot);
       this.camera(() => r.setCamera(p.x, p.y, this.globe.handoverZoom()));
-      r.trackCraft(track, LANDING_ZOOM, ZOOM_IN_MS);
+      r.trackCraft(track, Math.max(LANDING_ZOOM, this.closest()), ZOOM_IN_MS);
       this.closeAt = performance.now() + ZOOM_IN_MS + TICK_MS;
-      r.render(); // (drawn before the space view goes: no frame of what it was)
+      this.camera(() => r.render()); // (drawn before the space view goes: no frame of what it was)
       this.globe.hide();
       s.globeShown(false);
     });
@@ -295,6 +299,9 @@ export class Journey {
     return leg?.way === 'down' && this.openTo(leg);
   }
 
+  private closest(): number {
+    return closeZoom(this.globe.handoverZoom());
+  }
   private trackOf(f: FlightInfo, leg: GroundLeg): CameraTrack {
     return {
       id: f.id,
@@ -307,13 +314,18 @@ export class Journey {
   }
 }
 
-const lookOf = (leg: GroundLeg): CameraTrack['look'] => (leg.world === 'moon' ? 'lander' : leg.way === 'up' ? 'rocket' : 'capsule');
+const lookOf = (leg: GroundLeg): CameraTrack['look'] =>
+  leg.world === 'venus' ? 'venus' : leg.world === 'moon' ? 'lander' : leg.way === 'up' ? 'rocket' : 'capsule';
 
 /** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
 function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
   if (leg.world === 'earth') {
     if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
     const d = capsuleOffset(Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))));
+    return { x: leg.x + d.x, y: leg.y + d.y };
+  }
+  if (leg.world === 'venus') {
+    const d = venusOffset({ down: Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))) });
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
   const l = landersNow([f], now)[0];

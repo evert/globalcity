@@ -1,4 +1,5 @@
 import type { ActiveDisaster } from './disasters.ts';
+import type { HeliLeg } from './fireheli.ts';
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
 import type { ScienceInfo } from './science.ts';
@@ -30,6 +31,8 @@ export interface ClaimInfo {
   idleDays: number; // days since the owner was last seen; >= ABANDON_IDLE_DAYS means abandoned, claims released at ABANDON_FREE_DAYS
   /** a retired city kept as a monument: frozen, never released (absent = a normal city) */
   monument?: boolean;
+  /** the city's fire level (venus.ts), 1 to 4: its fire stations' look and reach (absent: 0) */
+  fireLevel?: number;
 }
 
 /** The whole planet at a glance (the world stats dialog). Counted over every claimed plot, refreshed every 30 s. */
@@ -493,6 +496,7 @@ export type ServerMsg =
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
+  | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts)
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */

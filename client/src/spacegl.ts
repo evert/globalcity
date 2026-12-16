@@ -29,6 +29,7 @@ uniform mat3 uRot;       // view -> the body's own axes
 uniform float uFlat;     // equatorial over polar radius
 uniform vec3 uSun;       // towards the sun, the body's axes
 uniform float uAir;      // the glow at its rim
+uniform vec3 uAirColour;
 uniform vec2 uRings;     // inner and outer ring radius, in radii (0: none)
 uniform vec3 uColour;    // a dot's (and a world's before its map comes)
 uniform float uAlpha;    // all of it, faded in or out
@@ -170,7 +171,7 @@ void main() {
     float m = length(os + tm * ds);
     // (from inside that glow, as low in orbit, only looking down towards the edge: overhead, space is black)
     float g = exp(-(m - 1.0) * 28.0) * 0.55 * uAir * smoothstep(-0.06, 0.06, tm * sqrt(a));
-    body = vec4(vec3(0.35, 0.6, 1.0) * g, g);
+    body = vec4(uAirColour * g, g);
   }
   vec4 outc;
   if (tR > 0.0 && (tS < 0.0 || tR < tS)) {
@@ -194,6 +195,7 @@ const UNIFORMS = [
   'uFlat',
   'uSun',
   'uAir',
+  'uAirColour',
   'uRings',
   'uColour',
   'uAlpha',
@@ -217,6 +219,8 @@ export interface BodyTextures {
   detail?: { day: WebGLTexture; lights: WebGLTexture; rect: [number, number, number, number] } | null;
 }
 
+/** The glow of the Earth's air at its rim. */
+const BLUE_AIR = [0.35, 0.6, 1.0];
 /** One body to draw, as the view has placed it (globe.ts). */
 export interface DrawBody {
   mode: 0 | 1 | 2 | 3;
@@ -231,6 +235,8 @@ export interface DrawBody {
   flat: number;
   sun: number[];
   air: number;
+  /** its glow's colour (blue without) */
+  airColour?: readonly number[];
   rings?: [number, number];
   colour: [number, number, number];
   alpha: number;
@@ -365,6 +371,7 @@ export class SpaceGL {
       gl.uniform1f(u.uFlat, b.flat);
       gl.uniform3f(u.uSun, b.sun[0], b.sun[1], b.sun[2]);
       gl.uniform1f(u.uAir, b.air);
+      gl.uniform3fv(u.uAirColour, b.airColour ?? BLUE_AIR);
       gl.uniform2f(u.uRings, b.rings?.[0] ?? 0, b.rings?.[1] ?? 0);
       gl.uniform3f(u.uColour, b.colour[0], b.colour[1], b.colour[2]);
       gl.uniform1f(u.uAlpha, b.alpha);

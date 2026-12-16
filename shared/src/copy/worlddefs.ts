@@ -65,5 +65,10 @@ export const worlddefs = {
         },
       },
     },
+    venus: {
+      free: 'Unclaimed land',
+      elevation: "Venus' mean radius",
+      surface: (c: number, bar: number) => `🌡 ${c} °C, ${bar} bar`,
+    },
   },
 };

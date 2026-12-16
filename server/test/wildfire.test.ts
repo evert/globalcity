@@ -14,10 +14,14 @@ describe('wildfire surge', () => {
     let n = 0;
     for (let y = Y + 4; y <= Y + 12; y++)
       for (let x = X; x <= X + 20; x++) {
-        const id = A.tile(x, y)! & 0xffff;
-        if ((id >= FIRE && id <= LASTFIRE) || (id >= RUBBLE && id <= LASTRUBBLE) || id === 0) n++; // a burnt park is bare ground
+        if (burntAt(x, y)) n++;
       }
     return n;
+  };
+  /** Is it burning or burnt out (a burnt park is bare ground)? */
+  const burntAt = (x: number, y: number): boolean => {
+    const id = A.tile(x, y)! & 0xffff;
+    return (id >= FIRE && id <= LASTFIRE) || (id >= RUBBLE && id <= LASTRUBBLE) || id === 0;
   };
   const fires = (): number => {
     let n = 0;
@@ -25,10 +29,12 @@ describe('wildfire surge', () => {
     return n;
   };
 
-  beforeAll(async () => {
+  /** A new city: two powered fire stations over a park; `woods`: and the plot of woods beside it. */
+  const town = async (woods = false): Promise<void> => {
     await resetServer();
     A = await TestClient.connect('Firewatch', { v: 'test' });
-    const s = await settle(A, [at('inland'), at('east')], 24, 16, { x0: 2, x1: 37, y0: 2, y1: 45 });
+    const [fx, fy] = at('forest');
+    const s = await settle(A, woods ? [[fx - 1, fy]] : [at('inland'), at('east')], 24, 16, { x0: 2, x1: 37, y0: 2, y1: 45 });
     X = s.x;
     Y = s.y;
     A.sendRaw({ t: 'devFunds', amount: 300_000 });
@@ -40,7 +46,8 @@ describe('wildfire surge', () => {
     for (let y = Y + 4; y <= Y + 12; y++) for (let x = X; x <= X + 20; x++) await A.build('park', x, y);
     await A.waitTicks(3);
     expect(burnt(), 'the park is whole').toBe(0);
-  });
+  };
+  beforeAll(() => town());
 
   it('a fire in the covered town barely spreads', { timeout: 30_000 }, async () => {
     const before = burnt();
@@ -97,5 +104,29 @@ describe('wildfire surge', () => {
     expect(kinds().filter((k) => isBurntKind(k)).length, 'all grown back, in a city in play').toBe(0);
     expect(isTree(F.chunk(spot.cx, spot.cy)[tree]), 'woods again where the fire started').toBe(true);
     await F.close();
+  });
+
+  it('a city whose Venus landers gave its fire stations the gear holds a wildfire', { timeout: 60_000 }, async () => {
+    // (the wildfire's own fires start in the woods, off the park and away from the power plant)
+    await A.close();
+    await town(true);
+    const [fx, fy] = at('forest');
+    expect(await A.tryClaim(fx, fy), 'the woods are the city’s').toBe(true);
+    A.sendRaw({ t: 'devSpace', done: ['probe', 'venus', 'venus'] });
+    const n = A.toasts.length;
+    A.sendRaw({ t: 'devDisaster', kind: Disaster.Wildfire });
+    await A.toastAfter(n, /devDisaster/);
+    const before = burnt();
+    for (const [dx, dy] of [
+      [3, 6],
+      [6, 9],
+      [9, 6],
+    ])
+      A.sendRaw({ t: 'devIgnite', x: X + dx, y: Y + dy });
+    await A.waitTicks(7);
+    const spread = burnt() - before;
+    console.log('during a wildfire with the gear, tiles burnt:', spread);
+    expect((await A.query(X + 5, Y + 1)).powered, 'the stations are at work').toBe(true);
+    expect(spread, 'held to a few tiles, as without a wildfire').toBeLessThan(12);
   });
 });

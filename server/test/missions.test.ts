@@ -3,7 +3,7 @@
 // warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
 // and fly a hundred thousand times faster than real.)
 import { describe, it, expect, beforeAll } from 'vitest';
-import { FIND_MARS_FIRST, Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, techById, type ServerMsg } from '@globalcity/shared';
+import { Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, missionsShown, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, configure, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -107,14 +107,18 @@ describe('missions', () => {
 
   it('sends a probe to Mars once its city has found Mars (no research of its own since Dec 15)', async () => {
     const b = await TestClient.connect('Stargazer');
-    await until(async () => (await mine(a)).space!.cant.mars === FIND_MARS_FIRST, 'Mars still to find');
-    expect(missionLock('mars', (await mine(a)).space!)).toEqual({ text: '🔒 Find Mars', why: FIND_MARS_FIRST });
+    expect(missionsShown((await mine(a)).space!), 'Mars still to find').not.toContain('mars');
+    const r = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'mars' });
+    await a.toastAfter(r, /error: No such mission/);
+    const l = a.log.length;
     const d = a.toasts.length,
       db = b.toasts.length;
     a.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
     await a.toastAfter(d, /success: 🔴 You discovered Mars!$/);
     await b.toastAfter(db, /discovered Mars/);
-    await until(async () => (await mine(a)).space!.cant.mars === null, 'Mars found');
+    const told = await waitFor(() => a.log.slice(l).find((x): x is Mine => x.t === 'myMoonBase' && 'mars' in x.space!.cant), 'the mission, unasked');
+    expect(told.space!.cant.mars).toBeNull();
     await configure({ missionSpeed: 2_000_000 }); // (a month's voyage in a second and a bit)
     const n = a.toasts.length,
       nb = b.toasts.length;
@@ -135,5 +139,46 @@ describe('missions', () => {
     a.sendRaw({ t: 'bodiesSeen', ids: ['mars'] });
     await a.sync();
     expect(a.hasToast(/Milestone/, k)).toBe(false);
+  });
+
+  it('tells of the Venus probe once Venus is found, and of the landers once the probe is there, unasked', async () => {
+    const b = await TestClient.connect('Homebody');
+    const shown = async (): Promise<string[]> => missionsShown((await mine(a)).space!).filter((k) => k.startsWith('venus'));
+    const refused = async (kind: 'venusprobe' | 'venus'): Promise<void> => {
+      const n = a.toasts.length;
+      a.sendRaw({ t: 'launch', kind });
+      await a.toastAfter(n, /error: No such mission/);
+    };
+    const unasked = (from: number, k: 'venusprobe' | 'venus'): Promise<Mine> =>
+      waitFor(() => a.log.slice(from).find((x): x is Mine => x.t === 'myMoonBase' && k in x.space!.cant), `${k}, unasked`, 15_000);
+    expect(await shown()).toEqual([]);
+    await refused('venusprobe');
+    let l = a.log.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['venus'] });
+    expect((await unasked(l, 'venusprobe')).space!.cant).toMatchObject({ venusprobe: null });
+    expect(await shown()).toEqual(['venusprobe']);
+    await refused('venus');
+    l = a.log.length;
+    const n = a.toasts.length,
+      nb = b.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'venusprobe' });
+    await a.toastAfter(n, /Liftoff! Your probe is on its way to Venus/);
+    expect((await unasked(l, 'venus')).space!.cant.venus).toBeNull();
+    await a.toastAfter(n, /Your probe reached Venus/, 15_000);
+    expect(await shown(), 'the lander under the probe').toEqual(['venusprobe', 'venus']);
+    expect((await mine(a)).space!.cant.venusprobe).toBe('Your city already has a Venus probe');
+    expect(
+      lastBases(a)?.flights.some((f) => f.kind === 'venusprobe' && f.ownerId === a.id),
+      'the probe is still at work',
+    ).toBe(true);
+    // the news is for everyone, Venus found or not
+    await b.toastAfter(nb, /launches a Venus probe/);
+    await b.toastAfter(nb, /probe reached Venus/, 15_000);
+    a.sendRaw({ t: 'launch', kind: 'venus' });
+    await b.toastAfter(nb, /lander has landed on Venus/, 15_000);
+    // the heat gets it: the city's fire level goes up, for everyone to see (its fire stations change)
+    const seen = (): (number | undefined)[] => [...b.claims.values()].filter((c) => c.ownerId === a.id).map((c) => c.fireLevel);
+    await waitFor(() => seen().length > 0 && seen().every((v) => v === 1), 'the level, at another mayor’s', 15_000);
+    expect((await mine(a)).space!.fireLevel).toBe(1);
   });
 });

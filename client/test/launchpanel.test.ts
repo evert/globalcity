@@ -1,7 +1,7 @@
 // The Launch panel's locked rows (moonui.ts LaunchPanel, shared missionLock): a mission waits for the one before it,
 // then for its research, named as the server's SpaceProgram gives it.
 import { describe, expect, it } from 'vitest';
-import { MISSION_KINDS, missionLock, type MissionKind, type SpaceProgram } from '@globalcity/shared';
+import { MISSIONS, MISSION_KINDS, missionLock, missionsShown, type MissionKind, type SpaceProgram } from '@globalcity/shared';
 
 const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): SpaceProgram => ({
   done,
@@ -9,6 +9,7 @@ const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): 
   research,
   failChance: 0.2,
   crewedScience: 300_000,
+  fireLevel: 0,
 });
 
 describe('a locked mission in the Launch panel', () => {
@@ -27,5 +28,24 @@ describe('a locked mission in the Launch panel', () => {
     expect(missionLock('crewed', p), 'crewed flight needs no research of its own').toBeNull();
     expect(missionLock('weather', program(['probe'])), 'researched').toBeNull();
     expect(missionLock('mars', program([]))).toEqual({ text: '🔒 Probe', why: 'First fly the probe' });
+  });
+
+  it('what flies to a planet has no row until the server tells of it', () => {
+    const p = program(['probe']);
+    const { mars: _m, venusprobe: _p, venus: _v, ...cant } = p.cant;
+    const others = MISSION_KINDS.filter((k) => !['mars', 'venusprobe', 'venus'].includes(k));
+    expect(missionsShown(null), 'not told yet').toEqual(others);
+    expect(missionsShown({ ...p, cant })).toEqual(others);
+    expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'Venus found: its probe only').toEqual(
+      MISSION_KINDS.filter((k) => k !== 'mars' && k !== 'venus'),
+    );
+    for (const k of ['mars', 'venusprobe'] as const) expect(missionLock(k, p), k).toBeNull();
+  });
+
+  it('the Venus lander hangs from the Venus probe, right under it', () => {
+    expect(MISSIONS.venus.needs).toBe('venusprobe');
+    expect(MISSION_KINDS.indexOf('venus')).toBe(MISSION_KINDS.indexOf('venusprobe') + 1);
+    expect(missionLock('venus', program(['probe', 'venusprobe']))).toBeNull();
+    expect(missionLock('venus', program(['probe', 'venus'])), 'flown before there was a probe').toBeNull();
   });
 });

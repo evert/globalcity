@@ -64,7 +64,12 @@ import {
   FACILITY_WARN_AHEAD,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
-  FIRE_STATION_RANGE,
+  FIRE_STATION_RANGE_MAX,
+  CLADDING_SPREAD,
+  fireHelicopters,
+  fireSensors,
+  fireStationRange,
+  wildfireGear,
   FIRE_OUTBREAK_BASE_P,
   FIRE_OWNER_ONLINE_MS,
   DISASTER_JOIN_GRACE_MS,
@@ -258,6 +263,7 @@ import { chance, randInt, log } from './util.ts';
 import { cityRates, type History } from './history.ts';
 import { Drawbridges, closeSavedBridges } from './drawbridges.ts';
 import { Disasters } from './disasters.ts';
+import { FireHelis } from './firehelis.ts';
 import { Elevation } from './elevation.ts';
 import { config } from './config.ts';
 import { ClimateSurvey } from './climate.ts';
@@ -464,6 +470,11 @@ const roadLike = (v: number): boolean => {
 };
 /** Transport access for zone growth, as in Micropolis' RoadTest: any road or rail tile (power lines don't count). */
 const transportLike = (v: number): boolean => isRoad(v) || isRail(v);
+/** A powered fire station: its centre (tile index), and how far it reaches (tiles). */
+interface FireStation {
+  i: number;
+  range: number;
+}
 const isFireTile = (v: number): boolean => {
   const id = v & LOMASK;
   return id >= FIRE && id <= LASTFIRE;
@@ -478,7 +489,7 @@ const zoneLike = (v: number): boolean => isBuildingTile(v) || isHouse(v);
 const fireTile = (): number => (FIRE + randInt(LASTFIRE - FIRE)) | ANIMBIT; // no BULLBIT/BURNBIT/CONDBIT: fire can't be dozed and breaks wires
 
 export class Sim {
-  /** the city's satellites (launches.ts, set by index.ts): a communications satellite's tax bonus, a weather
+  /** the city's satellites (launches.ts, set by game.ts): a communications satellite's tax bonus, a weather
    *  satellite's storm warnings */
   space: { taxBonus(id: string): number; warned(id: string): boolean } | null = null;
   tickCount = 0;
@@ -507,7 +518,9 @@ export class Sim {
   /** players whose stats.fires was > 0 last tick */
   private readonly burning = new Set<string>();
   /** powered fire station centres (tile indices) collected during this tick's city steps */
-  private stations: number[] = [];
+  private stations: FireStation[] = [];
+  /** the fire helicopters (the last Venus lander's) */
+  readonly helis: FireHelis;
   /** powered airports found during the current tick, swapped into `airports` at the end of it */
   private airportsNext: AirportInfo[] = [];
   /** powered airports as of the last tick (published to clients for inter-city flights) */
@@ -598,6 +611,11 @@ export class Sim {
       `Climate: ${trees.toLocaleString('en-US')} tree tiles counted in ${Math.round(t1 - t0)} ms; ${players.claims.size} plots surveyed in ${Math.round(t2 - t1)} ms (each step surveys 1/${STEPS * 12} of that)`,
     );
     this.randomFires = opts.randomFires ?? true;
+    this.helis = new FireHelis({
+      W: world.W,
+      burning: (x, y) => inWorld(x, y, world.W, world.H) && isFireTile(world.tiles[y * world.W + x]),
+      putOut: (x, y) => this.burnOut(x, y),
+    });
     this.elevation = opts.elevation ?? new Elevation(null);
     this.weather = opts.weather ?? null;
     this.history = opts.history ?? null;
@@ -944,7 +962,9 @@ export class Sim {
     this.lap('cities');
     this.trafficStep(cities);
     this.lap('traffic');
+    this.helis.arrive(this.tickCount);
     this.fireStep();
+    this.sendHelis();
     this.lap('fire');
     // natural disasters, only in cities whose mayor is playing right now, and has been for a while (DISASTER_JOIN_GRACE_MS)
     const playing = cities.filter((p) => now - p.lastSeen < FIRE_OWNER_ONLINE_MS);
@@ -1537,6 +1557,7 @@ export class Sim {
     let radiation = 0;
     const radiatedBefore = this.radiated.has(p.id);
 
+    const range = fireStationRange(p.fireLevel ?? 0);
     this.forEachChunkTile(p, (i, x, y) => {
       const v = tiles[i];
       if ((v & ZONEBIT) === 0) {
@@ -1634,7 +1655,7 @@ export class Sim {
         if (id === FIRESTATION || id === POLICESTATION) c.upkeep.services += UPKEEP_STATION;
         if (id === FIRESTATION && powered) {
           c.stations++;
-          this.stations.push(i);
+          this.stations.push({ i, range });
         }
         if (id === POLICESTATION && powered) {
           c.police++;
@@ -1981,8 +2002,10 @@ export class Sim {
     const i = pool[randInt(pool.length - 1)];
     const x = i % this.world.W,
       y = (i - x) / this.world.W;
-    // Inside a powered fire station's range most outbreaks are caught before they start.
-    if (this.stations.some((s) => chebyshev(s, x, y, this.world.W) <= FIRE_STATION_RANGE) && chance(FIRE_PREVENTED_P)) return;
+    // Inside a powered fire station's range most outbreaks are caught before they start (all over a city with the
+    // Venus landers' sensors).
+    const caught = fireSensors(p.fireLevel ?? 0) || this.stations.some((s) => chebyshev(s.i, x, y, this.world.W) <= s.range);
+    if (caught && chance(FIRE_PREVENTED_P)) return;
     if (this.ignite(x, y)) this.toasts.push({ playerId: p.id, kind: 'error', msg: copy.cityEvents.outbreak.fireBlazeBrokeOutIn, at: { x, y } });
   }
 
@@ -1994,7 +2017,7 @@ export class Sim {
    */
   private fireStep(): void {
     const tiles = this.world.tiles;
-    const R = FIRE_STATION_RANGE;
+    const R = FIRE_STATION_RANGE_MAX;
     const firesByPlayer = new Map<string, number>();
     const countFor = (x: number, y: number, n: number): void => {
       const owner = this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
@@ -2008,6 +2031,7 @@ export class Sim {
       if (!owner) return; // no wildfires on unclaimed land
       if (this.frozen.has(owner.id)) return; // nor into a frozen city (its mayor is away)
       if (!unlockedOf(owner).includes('fire')) return; // nor into a city too small to have fire stations
+      if (owner.fireLevel && !chance(CLADDING_SPREAD)) return; // (the Venus landers' cladding)
       if (this.ignite(x, y)) countFor(x, y, 1);
     };
     const now = Date.now();
@@ -2029,35 +2053,36 @@ export class Sim {
       const { cx, cy } = this.world.coords(ci);
       const x0 = cx * CHUNK,
         y0 = cy * CHUNK;
-      // Powered fire stations close enough to cover any tile of this chunk; none while a wildfire surges there.
+      // Powered fire stations close enough to cover any tile of this chunk; none while a wildfire surges there (but
+      // with the Venus landers' gear).
       const owner = this.players.ownerOf(cx, cy);
       const surging = !!owner && this.wildfireUntil.has(owner.id);
-      const near = surging
-        ? []
-        : this.stations.filter((s) => {
-            const sx = s % this.world.W,
-              sy = (s - sx) / this.world.W;
-            return sx >= x0 - R && sx < x0 + CHUNK + R && sy >= y0 - R && sy < y0 + CHUNK + R;
-          });
+      const near =
+        surging && !wildfireGear(owner.fireLevel ?? 0)
+          ? []
+          : this.stations.filter((s) => {
+              const sx = s.i % this.world.W,
+                sy = (s.i - sx) / this.world.W;
+              return sx >= x0 - R && sx < x0 + CHUNK + R && sy >= y0 - R && sy < y0 + CHUNK + R;
+            });
       let surviving = 0;
       for (const i of fires) {
         const x = i % this.world.W,
           y = (i - x) / this.world.W;
         let cover = 0;
         for (const s of near) {
-          const sx = s % this.world.W,
-            sy = (s - sx) / this.world.W;
-          if (Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= R) cover++;
+          const sx = s.i % this.world.W,
+            sy = (s.i - sx) / this.world.W;
+          if (Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= s.range) cover++;
         }
-        const spreadP = surging ? WILDFIRE_SPREAD_P : cover >= 2 ? FIRE_SPREAD_P / 4 : cover === 1 ? FIRE_SPREAD_P / 2 : FIRE_SPREAD_P;
+        const surge = surging && cover === 0; // (covered in a surge: by stations with the gear)
+        const spreadP = surge ? WILDFIRE_SPREAD_P : cover >= 2 ? FIRE_SPREAD_P / 4 : cover === 1 ? FIRE_SPREAD_P / 2 : FIRE_SPREAD_P;
         trySpread(x, y - 1, spreadP);
         trySpread(x + 1, y, spreadP);
         trySpread(x, y + 1, spreadP);
         trySpread(x - 1, y, spreadP);
-        if (chance(surging ? WILDFIRE_BURNOUT_P : cover > 0 ? FIRE_BURNOUT_P_COVERED : FIRE_BURNOUT_P)) {
-          const toDirt = this.fireToDirt.delete(i),
-            toBurnt = this.fireToBurnt.delete(i);
-          this.world.set(x, y, toBurnt ? (BURNTBASE + randInt(LASTBURNT - BURNTBASE)) | BULLBIT : toDirt ? DIRT : rubbleTile());
+        if (chance(surge ? WILDFIRE_BURNOUT_P : cover > 0 ? FIRE_BURNOUT_P_COVERED : FIRE_BURNOUT_P)) {
+          this.burnOut(x, y);
         } else {
           surviving++;
         }
@@ -2077,6 +2102,36 @@ export class Sim {
       p.stats.fires = 0;
       this.toasts.push({ playerId: id, kind: 'success', msg: copy.cityEvents.fireStep.fireOut, passing: true });
     }
+  }
+
+  /** The fire on tile (x, y) is out: rubble is left, or burnt woods, or bare ground where a park was. */
+  private burnOut(x: number, y: number): void {
+    const i = y * this.world.W + x;
+    const toDirt = this.fireToDirt.delete(i),
+      toBurnt = this.fireToBurnt.delete(i);
+    this.world.set(x, y, toBurnt ? (BURNTBASE + randInt(LASTBURNT - BURNTBASE)) | BULLBIT : toDirt ? DIRT : rubbleTile());
+  }
+
+  /** The fire helicopters, on to what still burns in the cities that have them (a frozen city's stay home). */
+  private sendHelis(): void {
+    const cities = new Map<string, { id: string; fires: number[]; stations: number[] }>();
+    for (const ci of this.fireChunks) {
+      const { cx, cy } = this.world.coords(ci);
+      const owner = this.players.ownerOf(cx, cy);
+      if (!owner || this.frozen.has(owner.id) || !fireHelicopters(owner.fireLevel ?? 0)) continue;
+      const fires = this.fireTilesIn(cx, cy);
+      if (!fires.length) continue;
+      const c = cities.get(owner.id);
+      if (c) c.fires.push(...fires);
+      else cities.set(owner.id, { id: owner.id, fires, stations: [] });
+    }
+    if (cities.size)
+      for (const { i } of this.stations) {
+        const { x, y } = { x: i % this.world.W, y: Math.floor(i / this.world.W) };
+        const owner = this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+        if (owner) cities.get(owner.id)?.stations.push(i);
+      }
+    this.helis.send(this.tickCount, Date.now(), [...cities.values()]);
   }
 
   // -------------------------------------------------------------------------

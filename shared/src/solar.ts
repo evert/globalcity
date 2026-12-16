@@ -76,6 +76,8 @@ export interface BodyDef {
   world?: WorldId;
   /** how much air shows at its rim (the globe's blue haze: 1 the Earth) */
   air?: number;
+  /** ...in this colour (blue without) */
+  airColour?: string;
   /** its rings, inner and outer radius (km): Saturn's */
   rings?: [number, number];
   /** which way it is turned: the IAU model, turned to face its planet (a moon that keeps one side towards it), or a
@@ -121,8 +123,10 @@ export const BODIES: readonly BodyDef[] = [
     r: 6051.8,
     colour: '#f2e2b4',
     H: -4.4,
-    air: 0.5,
-    rot: { a0: 272.76, d0: 67.16, w0: 160.2, wd: -1.4813688 },
+    air: 0.8,
+    airColour: '#f2dfae',
+    world: 'venus',
+    rot: 'game',
   },
   {
     id: 'earth',

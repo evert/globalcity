@@ -22,5 +22,11 @@ export const terrain = {
     Rust4: 'Dusty plains',
     Rust5: 'Bright dust',
     PolarCap: 'Polar cap',
+    Basalt0: 'Smooth lava',
+    Basalt1: 'Lava plain',
+    Basalt2: 'Old lava plain',
+    Basalt3: 'Rough lava',
+    Basalt4: 'Highland',
+    Basalt5: 'Bright highland',
   },
 };

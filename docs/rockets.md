@@ -10,7 +10,8 @@ A city's spaceport flies a chain of missions. Each one unlocks the next, and the
 ```
 probe ─┬─ weather satellite
        ├─ communications satellite
-       ├─ Mars probe
+       ├─ Mars probe (no row until its mayor has found Mars)
+       ├─ Venus probe (no row until its mayor has found Venus) ── Venus landers (no row until the probe is there)
        └─ crewed orbit ── Moon base landers
 ```
 
@@ -48,7 +49,9 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Communications satellite | probe, Communications satellites research | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
 | Crewed orbit             | probe                                     | $800,000 | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 10% less science                                  |
 | Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
-| Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days from 157M km (Dec 15), stays     | Needs Mars found in the sky first (Dec 14); sends pictures back                          |
+| Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
+| Venus probe              | probe (Venus found)                       |    $2.0M | 400,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
+| Venus lander             | the Venus probe at Venus                  |    $2.0M |    none | 20 days from 120M km (Dec 15), stays     | Four a city, one at a time, each a way to fight fire for good: docs/venus.md             |
 
 **Rules**
 
@@ -58,18 +61,18 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
   (A flight counts as under way on its way up, or with crew aboard.)
 
 **Flight paths (Dec 14).** The space view's paths to the Moon and to Mars are planned once a flight, in flightplan.ts
-(the Moon) and marsflight.ts (Mars), and drawn from that plan; where the craft is comes from the same plan, so it is
+(the Moon) and planetflight.ts (Mars and Venus), and drawn from that plan; where the craft is comes from the same plan, so it is
 always on its path. Each path is a smooth arc from where it really starts to where it really ends:
 
 - Out to the Moon: from the city's spaceport (`FlightInfo.pad`), round the parking orbit, then the coast, in the plane
   through the pad and the Moon where it will be, swinging into lunar orbit.
 - Home: off the Moon where it is then, the long way round, to come down into the sea at the splash spot where that is
   as it lands, the entry following on from the coast in the same plane, never turning back.
-- To Mars: from the parking orbit to Mars where it will be, the short way round the sun, swinging into its polar
-  orbit there.
+- To Mars and Venus: from the parking orbit to the planet where it will be, the short way round the sun, swinging into
+  its polar orbit there (a probe) or round to its landing field (a Venus lander).
 
 Near the Moon (or the Earth and Mars) the path moves with it, so it always leaves from and arrives at the world, at
-any mission speed. The tests (flightplan.test.ts, marsflight.test.ts) check the ends, that there are no jumps, loops
+any mission speed. The tests (flightplan.test.ts, planetflight.test.ts) check the ends, that there are no jumps, loops
 or sharp turns, and that the craft stays on its drawn path, over many times, places and speeds.
 
 **Research (Dec 13).** Every mission adds science to the world's research pool when it makes it, credited to its
@@ -82,7 +85,7 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
   300,000, 270,000, 243,000, counted per city.
 - `MissionDef.science`, growing up the chain: 120,000, 180,000, none for the communications satellite (Dec 15: its
   tax bonus is its reward), 300,000, none for the landers (Dec 15) and
-  400,000 for the Mars probe. The toast of a mission that made it says how much ("+120,000 science for the world's
+  400,000 each for the Mars and Venus probes. The toast of a mission that made it says how much ("+120,000 science for the world's
   research"), and so does the
   mission's facts line in the panel.
 - **The first Moon landing (Dec 14).** A city's first lander to touch down adds `FIRST_LANDING_SCIENCE` (18,000)
@@ -129,6 +132,13 @@ How the amounts were first sized:
   $125 a science: more than the rest of the chain, less than a university's $154, and it flies once. The whole chain
   is now 80,000 science (with the first landing's) for $5.1M before the landers.
 - The space view draws it on its way and in its orbit round Mars (see Flight paths above).
+
+**Missions to a planet stay out of sight (Dec 16).** A mayor who hasn't found the planet isn't told there is a mission to
+it: no row, not even a locked one, and a launch sent by hand gets "No such mission". One rule for Mars and Venus
+(launches.ts `found`, `knows`): the planet seen up close in space (`bodiesSeen`), discovered, or flown to. The server leaves
+the mission out of the mayor's `SpaceProgram.cant`; the panel lists what is in it (`missionsShown`) and hears at once when
+that grows. News of other cities' flights goes to everyone, and their craft are there to see in space. (Until then the
+Mars probe had a locked row, "Find Mars".) Venus: docs/venus.md.
 
 **Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
 one before as always. The probe and crewed orbit need only the spaceport (Space missions).

@@ -1,7 +1,7 @@
 // Flight plans: the way a flight between worlds goes, worked out once, then read both for where the craft is and for
 // the dashed path drawn through it, so that the craft is always on its path and the path never jumps. Earth orbit is
 // orbits.ts's (the climb from the spaceport, round and round, the way down to the sea); here are the ways between
-// worlds: out to the Moon and home from it (lunarPlan), and out to Mars (marsflight.ts).
+// worlds: out to the Moon and home from it (lunarPlan), and out to Mars and Venus (planetflight.ts).
 //
 // A way between worlds is a transfer arc: in one plane, sweeping round, its distance from the middle growing (or
 // shrinking) as a Hohmann transfer ellipse's, level at both ends (arcPoint). It is laid down as a track,

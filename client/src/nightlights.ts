@@ -3,7 +3,7 @@
 // lights (each gets a faint halo), translucent ones a wash of light (no halo). Custom buildings have their own
 // lights image next to their art (<name>-night.png). Each plot in darkness gets a transparent lights image at the
 // art's own resolution, drawn over the dimmed city.
-import { CHUNK, LOMASK, PWRBIT, isParkKind } from '@globalcity/shared';
+import { CHUNK, LOMASK, PWRBIT, fireStationKind, isFireStationTile, isParkKind } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
 import { versioned } from './assets.ts';
 import { perfEnd, perfNow } from './perf.ts';
@@ -12,11 +12,11 @@ import { perfEnd, perfNow } from './perf.ts';
 const CACHE_MAX = 16;
 
 /** radius (art pixels) and peak strength of the soft halo around every light */
-const HALO_R = 3;
+export const HALO_R = 3;
 const HALO_ALPHA = 0.22;
 const halos = new Map<number, HTMLCanvasElement>();
 /** A small soft halo in a light's colour, stamped around it: every light gets the same bleed. */
-function halo(rgb: number): HTMLCanvasElement {
+export function halo(rgb: number): HTMLCanvasElement {
   let c = halos.get(rgb);
   if (c) return c;
   c = document.createElement('canvas');
@@ -130,8 +130,9 @@ export class NightLights {
   }
 
   /** Lights image for a chunk (one pixel per art pixel), built or refreshed as needed; null before the art loads
-   *  or when nothing in the chunk is lit. `frame` is the renderer's frame number: chunks used this frame stay cached. */
-  canvasFor(key: string, tiles: Uint32Array, frame: number): NightImage | null {
+   *  or when nothing in the chunk is lit. `frame` is the renderer's frame number: chunks used this frame stay cached.
+   *  `fireLevel`: its city's, for its fire stations' look (markDirty when that changes). */
+  canvasFor(key: string, tiles: Uint32Array, frame: number, fireLevel = 0): NightImage | null {
     if (!this.sheet) return null;
     let e = this.cache.get(key);
     if (e && !e.stale) {
@@ -139,14 +140,14 @@ export class NightLights {
       return e.im;
     }
     // only lit, powered tiles matter: skip the redraw when they are the same as last time (most tile changes are traffic)
-    const sig = this.signature(tiles);
+    const sig = this.signature(tiles, fireLevel);
     if (e && e.sig === sig) {
       e.stale = false;
       e.lastFrame = frame;
       return e.im;
     }
     const t0 = perfNow();
-    const im = sig === 0 ? null : this.draw(tiles, e?.im ?? null);
+    const im = sig === 0 ? null : this.draw(tiles, e?.im ?? null, fireLevel);
     if (im) perfEnd('night', t0);
     e = { sig, im, stale: false, lastFrame: frame };
     this.cache.set(key, e);
@@ -155,19 +156,20 @@ export class NightLights {
   }
 
   /** Hash of the chunk's lit, powered tiles (position and id); 0 when there are none. */
-  private signature(tiles: Uint32Array): number {
+  private signature(tiles: Uint32Array, fireLevel: number): number {
     let h = 0;
     for (let i = 0; i < tiles.length; i++) {
-      const t = tiles[i];
-      if ((!(t & PWRBIT) && !isParkKind(t & LOMASK)) || !this.perTile[t & LOMASK]) continue;
-      h = Math.imul(h ^ ((i << 10) | (t & LOMASK)), 0x9e3779b1) ^ (h >>> 15);
+      const t = tiles[i],
+        id = isFireStationTile(t) ? fireStationKind(t, fireLevel) : t & LOMASK;
+      if ((!(t & PWRBIT) && !isParkKind(id)) || !this.perTile[id]) continue;
+      h = Math.imul(h ^ ((i << 11) | id), 0x9e3779b1) ^ (h >>> 15);
       if (h === 0) h = 1;
     }
     return h;
   }
 
   /** Draw a chunk's lights (into `reuse` when given), and its glow from each lit tile's ready-made halos. */
-  private draw(tiles: Uint32Array, reuse: NightImage | null): NightImage {
+  private draw(tiles: Uint32Array, reuse: NightImage | null, fireLevel: number): NightImage {
     const sheet = this.sheet!,
       T = this.T,
       cols = this.cols;
@@ -180,7 +182,7 @@ export class NightLights {
     gg.clearRect(0, 0, glow.width, glow.height);
     gg.globalCompositeOperation = 'lighten'; // overlapping halos don't add up
     for (let i = 0; i < tiles.length; i++) {
-      const id = tiles[i] & LOMASK;
+      const id = isFireStationTile(tiles[i]) ? fireStationKind(tiles[i], fireLevel) : tiles[i] & LOMASK;
       if (!(tiles[i] & PWRBIT) && !isParkKind(id)) continue; // no power, no lights (park lamps aren't wired)
       if (!this.perTile[id]) continue;
       const tx = i % CHUNK,

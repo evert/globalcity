@@ -136,6 +136,7 @@ export function skyUnit(ra: number, dec: number): [number, number, number] {
  */
 export function skyFrame(world: WorldId, ms: number): number[] {
   if (world === 'mars') return marsSkyFrame(ms);
+  if (world === 'venus') return venusSkyFrame(ms);
   if (world !== 'moon') {
     const t = gmstDeg(ms) * RAD,
       c = Math.cos(t),
@@ -159,24 +160,57 @@ export function skyFrame(world: WorldId, ms: number): number[] {
 function marsSkyFrame(ms: number): number[] {
   const d = ms / 86_400_000 + 2440587.5 - 2451545.0,
     T = d / 36525;
-  const n = skyUnit(317.68143 - 0.1061 * T, 52.8865 - 0.0609 * T); // north pole
-  const q = skyUnit(317.68143 - 0.1061 * T + 90, 0); // where Mars' equator crosses the Earth's, ascending
-  const w = (176.63 + 350.89198226 * d) * RAD;
+  return poleFrame(317.68143 - 0.1061 * T, 52.8865 - 0.0609 * T, 176.63 + 350.89198226 * d);
+}
+/** Venus' (the same model): it turns backwards, once in 243 days. */
+function venusSkyFrame(ms: number): number[] {
+  const d = ms / 86_400_000 + 2440587.5 - 2451545.0;
+  return poleFrame(272.76, 67.16, 160.2 - 1.4813688 * d);
+}
+/** The axes of a world whose north pole is at (ra, dec), its prime meridian `turn` round from where its equator crosses
+ *  the Earth's (degrees). */
+function poleFrame(ra: number, dec: number, turn: number): number[] {
+  const n = skyUnit(ra, dec);
+  const q = skyUnit(ra + 90, 0); // where its equator crosses the Earth's, ascending
+  const w = turn * RAD;
   const nq = [n[1] * q[2] - n[2] * q[1], n[2] * q[0] - n[0] * q[2], n[0] * q[1] - n[1] * q[0]];
   const z = [0, 1, 2].map((i) => q[i] * Math.cos(w) + nq[i] * Math.sin(w)); // the prime meridian
   const x = [n[1] * z[2] - n[2] * z[1], n[2] * z[0] - n[0] * z[2], n[0] * z[1] - n[1] * z[0]]; // longitude 90 east
   return [...x, ...n, ...z];
 }
 
+/** Where the sun is overhead on Venus: its way round the sun (the mean elements of J2000, its small eccentricity to
+ *  the first order: within a tenth of a degree) in its own axes. */
+export function venusSubsolarPoint(ms: number): { lat: number; lon: number } {
+  const d = ms / 86_400_000 + 2440587.5 - 2451545.0;
+  const L = 181.97973 + 1.60213034 * d, // mean longitude
+    l = (L + 0.7758 * Math.sin((L - 131.56) * RAD) - 76.68) * RAD, // from its ascending node
+    node = 76.68 * RAD,
+    i = 3.3947 * RAD;
+  // (from Venus to the sun, on the ecliptic)
+  const x = -(Math.cos(node) * Math.cos(l) - Math.sin(node) * Math.sin(l) * Math.cos(i)),
+    y = -(Math.sin(node) * Math.cos(l) + Math.cos(node) * Math.sin(l) * Math.cos(i)),
+    z = -Math.sin(l) * Math.sin(i);
+  const e = 23.4393 * RAD,
+    ra = Math.atan2(y * Math.cos(e) - z * Math.sin(e), x) / RAD,
+    dec = Math.asin(y * Math.sin(e) + z * Math.cos(e)) / RAD;
+  const s = skyUnit(ra, dec),
+    f = venusSkyFrame(ms);
+  const [a, b, c] = [0, 3, 6].map((r) => f[r] * s[0] + f[r + 1] * s[1] + f[r + 2] * s[2]);
+  return { lat: Math.asin(b) / RAD, lon: Math.atan2(a, c) / RAD };
+}
+
 /** Where the sun is overhead on a world at time `ms`. */
 export const subsolarPointOn = (world: WorldId, ms: number): { lat: number; lon: number } =>
-  world === 'moon' ? lunarSubsolarPoint(ms) : world === 'mars' ? marsSubsolarPoint(ms) : subsolarPoint(ms);
+  world === 'moon' ? lunarSubsolarPoint(ms) : world === 'mars' ? marsSubsolarPoint(ms) : world === 'venus' ? venusSubsolarPoint(ms) : subsolarPoint(ms);
 
 /** How dark it is on a world, 0 (day) .. 1 (night), at a sun elevation: the Earth's twilight (nightLevel); on the
  *  Moon dark as soon as the sun's disc is gone, over a degree and a half (no air to scatter the light); on Mars a
- *  short twilight, from sunset to the sun 6 degrees down (the thin, dusty air glows a little after sunset). */
+ *  short twilight, from sunset to the sun 6 degrees down (the thin, dusty air glows a little after sunset); on Venus
+ *  venusNightLevel's. */
 export function nightLevelOn(world: WorldId, elevation: number): number {
   if (world === 'mars') return marsNightLevel(elevation);
+  if (world === 'venus') return venusNightLevel(elevation);
   if (world !== 'moon') return nightLevel(elevation);
   const t = Math.max(0, Math.min(1, (0.5 - elevation) / 1.5));
   return t * t * (3 - 2 * t);
@@ -187,6 +221,21 @@ export function marsNightLevel(elevation: number): number {
   const t = Math.max(0, Math.min(1, (1 - elevation) / 7));
   return t * t * (3 - 2 * t);
 }
+
+/** Night on Venus, 0 (day) .. VENUS_NIGHT: a long, soft change, as its thick clouds carry the light far round; and never
+ *  quite dark, with ground hot enough to glow (and a night there lasts two months: a landing in one has to show). */
+export function venusNightLevel(elevation: number): number {
+  const t = Math.max(0, Math.min(1, (8 - elevation) / 26));
+  return VENUS_NIGHT * t * t * (3 - 2 * t);
+}
+const VENUS_NIGHT = 0.55;
+
+/** Venus' ground at a height (m above its mean radius): as hot by night as by day, and under as much air everywhere
+ *  (after the Venus International Reference Atmosphere: 462 °C and 92 bar, 7.7 °C cooler a km up). */
+export const venusSurface = (metres: number): { tempC: number; bar: number } => ({
+  tempC: 462 - 7.7 * (metres / 1000),
+  bar: 92 * Math.exp(-metres / 15_900),
+});
 
 /** One lunar day (sunrise to sunrise), Earth days: the synodic month. */
 export const LUNAR_DAY_DAYS = 29.530589;

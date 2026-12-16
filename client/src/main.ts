@@ -463,11 +463,12 @@ async function boot(): Promise<void> {
     const at = new Set(state.flights.filter((m) => !m.home && m.ownerId === owner).map((m) => m.launchAt));
     return [...at].map((t) => t - state.serverOffset);
   });
-  /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon. */
+  /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to Venus. */
   const showDescents = (): void => {
     const { arrivals } = state.here.def;
     if (arrivals === 'splashdowns') renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
     if (arrivals === 'landings') renderer.landingLayer.set(state.flights, state.serverOffset);
+    if (arrivals === 'venus') renderer.venusLayer.set(state.flights, state.serverOffset);
     renderer.wakeForDescents();
     renderer.invalidate();
   };

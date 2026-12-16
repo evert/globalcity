@@ -67,6 +67,7 @@ const MAP_MSGS: ReadonlySet<ServerMsg['t']> = new Set<ServerMsg['t']>([
   'query',
   'freeSpot',
   'disasters',
+  'fireHelis',
   'airports',
   'santa',
   'shipping',

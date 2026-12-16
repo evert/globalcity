@@ -27,6 +27,7 @@ export const moonPanel = {
   },
   status: {
     inOrbit: 'In orbit',
+    onVenus: 'On Venus',
     underWay: 'Under way',
     done: '✓ Done',
     darkLunarNight: 'Dark: lunar night',
@@ -42,7 +43,11 @@ export const moonPanel = {
   missionList: {
     missions: 'Missions',
   },
+  landingField: {
+    view: 'View landing field',
+  },
   missionAbout: {
+    nextLanderBetter: 'Your scientists believe the next lander will be more successful.',
     getThere: (k: string) => `${k} to get there`,
     millionKmAway: (now: number) => `${now} million km away`,
     backAfterLiftoff: (flightMs: string) => `back ${flightMs} after liftoff`,
@@ -59,10 +64,16 @@ export const moonPanel = {
   },
   flightCard: {
     onWayMars: 'on the way to Mars',
+    onWayVenus: 'on the way to Venus',
+    landsIn: (arriveAt: string) => `lands in ${arriveAt}`,
+    onVenus: 'on Venus',
     climbingOrbit: 'climbing to orbit',
     reachesMarsIn: (arriveAt: string) => `reaches Mars in ${arriveAt}`,
+    reachesVenusIn: (arriveAt: string) => `reaches Venus in ${arriveAt}`,
     inOrbitIn: (arriveAt: string) => `in orbit in ${arriveAt}`,
     roundMars: 'round Mars, at work',
+    roundVenus: 'round Venus, at work',
+    atVenusFor: (now: string) => `at Venus for ${now}`,
     inOrbitAtWork: 'in orbit, at work',
     atMarsUpFor: (isMars: boolean, now: string) => `${isMars ? 'at Mars' : 'up'} for ${now}`,
     inOrbitBeeping: 'in orbit, beeping',

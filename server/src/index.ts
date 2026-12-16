@@ -33,6 +33,7 @@ import path from 'node:path';
 import { TICK_MS, DEFAULT_PORT, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorld, WORLD_IDS, type WorldId } from '@globalcity/shared';
 import { OLD_EARTH_SAVE } from './persist.ts';
 import { Game } from './game.ts';
+import { FireHelis } from './firehelis.ts';
 import { WorldMap, hasWorld, readWorldInfo } from './worldmap.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
@@ -105,6 +106,7 @@ try {
   warn(err.code === 'EADDRINUSE' ? `Port ${port} is already in use (another server running? set PORT=...)` : `Could not listen on ${port}: ${err.message}`);
   process.exit(1);
 }
+FireHelis.tickMs = tickMs;
 game.start();
 
 /** Tick times, logged every TICK_LOG_EVERY ticks (average and slowest), so a long-running server shows its load. */

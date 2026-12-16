@@ -50,6 +50,12 @@ export const queryServer = {
     Rust4: 'Dust',
     Rust5: 'Dust',
     PolarCap: 'Polar ice',
+    Basalt0: 'Smooth lava',
+    Basalt1: 'Lava flow',
+    Basalt2: 'Basalt',
+    Basalt3: 'Basalt slabs',
+    Basalt4: 'Highland basalt',
+    Basalt5: 'Highland rock',
   },
   terrainName: {
     dirt: 'Dirt',

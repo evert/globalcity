@@ -85,8 +85,9 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
 import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, fmtHe3, type He3Stats } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, flightStage, isWorldId, type BodyId } from '@globalcity/shared';
-import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
+import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
+import { fireStationRows } from './firestations.ts';
+import { fmtDuration, BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
@@ -2413,9 +2414,10 @@ export class UI {
       b.setAttribute('aria-pressed', String(on));
     }
     const info = OVERLAY_INFO[m];
+    const note = m === 'fire' ? copy.overlays.overlayInfo.fire.note(this.renderer.overlay.fireRangeOf(this.state.me?.id)) : info.note;
     this.overlayLegend.replaceChildren(
       ...info.legend.map((l) => el('span', { class: 'ov-key' }, el('i', { style: `background:${l.color}` }), l.label)),
-      ...(info.note ? [el('p', { class: 'ov-note', text: info.note })] : []),
+      ...(note ? [el('p', { class: 'ov-note', text: note })] : []),
     );
     this.overlayLegend.classList.toggle('hidden', m === 'none');
     this.refreshOverlayToggle();
@@ -3813,9 +3815,15 @@ export class UI {
             }),
           ]
         : []),
+      ...this.landerRows(info.x, info.y),
+      ...(isFireStationTile(info.tile)
+        ? fireStationRows(this.state.here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK))?.fireLevel ?? 0, info.powered).map((r) =>
+            el('div', { class: `qrow${r.on ? ' good' : ''}`, text: r.text }),
+          )
+        : []),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
-      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y)].map((r) =>
+      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev)].map((r) =>
         el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
       ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),
@@ -3843,6 +3851,13 @@ export class UI {
     this.placeQuery();
   }
 
+  /** The lander standing on a tile of Venus, or its wreck: whose, and how long it has worked. */
+  private landerRows(x: number, y: number): HTMLElement[] {
+    const l = this.renderer.venusLayer.at(x, y);
+    if (!l) return [];
+    const { lander, working, lasted } = copy.venus.field;
+    return [lander(l.city, l.n), l.dead < 0 ? working(fmtDuration(l.age)) : lasted(fmtDuration(l.lasts))].map((text) => el('div', { class: 'qrow', text }));
+  }
   /** Whose land a queried tile is. */
   private ownerLine(info: QueryInfo): string {
     const { here } = this.state,

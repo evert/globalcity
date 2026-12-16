@@ -38,11 +38,16 @@ import {
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
-  flightMsAt,
-  marsKm,
-  FIRST_LANDING_SCIENCE,
   MISSION_KINDS,
+  flightMsAt,
+  planetKm,
+  planetOf,
+  isPlanetKind,
+  VENUS_LANDERS,
+  nextLanderBetter,
+  FIRST_LANDING_SCIENCE,
   missionLock,
+  missionsShown,
   hasTech,
   DEPOSITS_MAX,
   RICH_BONUS,
@@ -323,7 +328,9 @@ export class LaunchPanel {
             ...this.cargo(),
           ]),
     );
-    this.foot.replaceChildren(...(k === 'lander' && this.landerOpen() ? this.footer() : this.missionFooter(k)));
+    const foot = k === 'lander' && this.landerOpen() ? this.footer() : this.missionFooter(k);
+    this.foot.replaceChildren(...foot);
+    this.foot.classList.toggle('hidden', !foot.length);
     this.body.scrollTop = scroll;
   }
 
@@ -407,23 +414,54 @@ export class LaunchPanel {
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
   }
+  /** Mission k has nothing more to fly for: done, and not one that goes again. */
+  private finished(k: MissionKind): boolean {
+    if (k === 'venus') return this.fireLevel() >= VENUS_LANDERS.length;
+    if (isPlanetKind(k)) return this.done(k); // (a probe stays at its planet: one is all a city sends)
+    return this.done(k) && !MISSIONS[k].satellite && !MISSIONS[k].repeatable;
+  }
+  /** My flight of kind k, unless it is over (a wreck on Venus). */
+  private underWay(k: MissionKind): FlightInfo | undefined {
+    return this.myFlights().find((f) => f.kind === k && flightStage(f, this.now()) !== 'over');
+  }
+  /** My city's: how many Venus landers have done their work (venus.ts). */
+  private fireLevel(): number {
+    return this.state.space?.fireLevel ?? 0;
+  }
+  /** The way to my landing field on Venus, once a lander is down. */
+  private landingField(): HTMLElement[] {
+    const last = this.myFlights()
+      .filter((f) => f.kind === 'venus' && this.now() >= f.arriveAt)
+      .at(-1);
+    if (!last || !this.finder.canFollow() || this.finder.locked()) return [];
+    const b = el('button', { class: 'btn small', type: 'button', text: copy.moonPanel.landingField.view });
+    b.onclick = () => {
+      this.panels.close(this.root, false);
+      this.finder.follow(last.id);
+    };
+    return [el('div', { class: 'mb-field' }, b)];
+  }
   /** The mission picked, or the next one to do: the first open one not done yet, else the landers. */
   private picked(): MissionKind {
-    if (this.kind) return this.kind;
+    const shown = missionsShown(this.state.space);
+    if (this.kind && shown.includes(this.kind)) return this.kind;
     const ready = (k: MissionKind): boolean => !MISSIONS[k].needs || this.done(MISSIONS[k].needs);
-    return MISSION_KINDS.find((k) => k !== 'lander' && !this.done(k) && !MISSIONS[k].satellite && ready(k)) ?? 'lander';
+    return shown.find((k) => k !== 'lander' && k !== 'venus' && !this.done(k) && !MISSIONS[k].satellite && ready(k)) ?? 'lander';
   }
 
   /** What mission k's row says on its right: done, in orbit, under way, locked, or its price. */
   private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
-    const mine = this.myFlights().find((f) => f.kind === k);
-    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew) return { text: copy.moonPanel.status.inOrbit, cls: 'ok' };
+    const mine = this.underWay(k);
+    if (mine && k === 'venus' && flightStage(mine, this.now()) === 'there') return { text: copy.moonPanel.status.onVenus, cls: 'go' };
+    // (one that others follow on from is done once it's there)
+    if (mine && flightStage(mine, this.now()) === 'there' && !m.crew)
+      return { text: MISSION_KINDS.some((j) => MISSIONS[j].needs === k) ? copy.moonPanel.status.done : copy.moonPanel.status.inOrbit, cls: 'ok' };
     if (mine) return { text: copy.moonPanel.status.underWay, cls: 'go' };
     if (k === 'lander') {
       const b = this.state.myMoonBase;
       if (b?.inFlight.length) return { text: copy.moonPanel.status.underWay, cls: 'go' };
-    } else if (this.done(k) && !m.satellite && !m.repeatable) return { text: copy.moonPanel.status.done, cls: 'ok' };
+    } else if (this.finished(k)) return { text: copy.moonPanel.status.done, cls: 'ok' };
     const lock = missionLock(k, this.state.space ?? null);
     if (lock) return { text: lock.text, cls: 'locked', why: lock.why };
     return { text: money(m.price), cls: '' };
@@ -432,7 +470,7 @@ export class LaunchPanel {
   /** The missions, in the order they unlock. */
   private missionList(picked: MissionKind): HTMLElement {
     const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': copy.moonPanel.missionList.missions });
-    for (const k of MISSION_KINDS) {
+    for (const k of missionsShown(this.state.space)) {
       const m = MISSIONS[k];
       const st = this.status(k);
       const row = el(
@@ -461,8 +499,9 @@ export class LaunchPanel {
   private missionAbout(k: MissionKind): HTMLElement[] {
     const m = MISSIONS[k];
     const fail = this.state.space?.failChance ?? 0;
-    const facts = [m.where, copy.moonPanel.missionAbout.getThere(fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED))];
-    if (k === 'mars') facts.splice(1, 0, copy.moonPanel.missionAbout.millionKmAway(Math.round(marsKm(this.now()) / 1e6)));
+    const over = isPlanetKind(k) && this.finished(k); // (nothing more to send: nothing more about flying there)
+    const facts = over ? [m.where] : [m.where, copy.moonPanel.missionAbout.getThere(fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED))];
+    if (isPlanetKind(k) && !over) facts.splice(1, 0, copy.moonPanel.missionAbout.millionKmAway(Math.round(planetKm(planetOf(k), this.now()) / 1e6)));
     if (m.stayMs !== null && m.homeMs)
       facts.push(copy.moonPanel.missionAbout.backAfterLiftoff(fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)));
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
@@ -487,9 +526,11 @@ export class LaunchPanel {
     return [
       el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
       el('p', { text: `${m.does}.` }),
+      ...(k === 'venus' && !this.underWay(k) && nextLanderBetter(this.fireLevel()) ? [el('p', { text: copy.moonPanel.missionAbout.nextLanderBetter })] : []),
+      ...(k === 'venus' ? this.landingField() : []),
       ...science,
       el('p', { class: 'muted small', text: facts.join(' · ') }),
-      ...(k === 'lander'
+      ...(k === 'lander' || over
         ? []
         : [
             el('p', {
@@ -502,11 +543,12 @@ export class LaunchPanel {
 
   /** What stops mission k, and its Launch button. */
   private missionFooter(k: MissionKind): HTMLElement[] {
+    if (isPlanetKind(k) && this.finished(k)) return []; // (its probe there, or the last lander sent)
     const m = MISSIONS[k];
-    const why = this.state.space ? this.state.space.cant[k] : copy.moonPanel.missionFooter.askingMissionControl;
+    const why = this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.missionFooter.askingMissionControl;
     const out: HTMLElement[] = [];
-    const mine = this.myFlights().find((f) => f.kind === k);
-    if (why && !(mine && m.satellite) && !(this.done(k) && !m.satellite && !m.repeatable)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
+    const mine = this.underWay(k);
+    if (why && !(mine && m.satellite) && !this.finished(k)) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.missionFooter.launch(money(m.price)));
     go.disabled = !!why;
     go.title = why ?? copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED));
@@ -531,16 +573,38 @@ export class LaunchPanel {
       head: string,
       line: string;
     if (stage === 'up') {
-      head = f.kind === 'mars' ? copy.moonPanel.flightCard.onWayMars : copy.moonPanel.flightCard.climbingOrbit;
+      head =
+        f.kind === 'mars'
+          ? copy.moonPanel.flightCard.onWayMars
+          : isPlanetKind(f.kind)
+            ? copy.moonPanel.flightCard.onWayVenus
+            : copy.moonPanel.flightCard.climbingOrbit;
       line =
         f.kind === 'mars'
           ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
-          : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+          : f.kind === 'venus'
+            ? copy.moonPanel.flightCard.landsIn(fmtDuration(f.arriveAt - now))
+            : f.kind === 'venusprobe'
+              ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
+              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: a full bar)
       from = to = f.arriveAt;
-      head = f.kind === 'mars' ? copy.moonPanel.flightCard.roundMars : copy.moonPanel.flightCard.inOrbitAtWork;
-      line = copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
+      head =
+        f.kind === 'mars'
+          ? copy.moonPanel.flightCard.roundMars
+          : f.kind === 'venusprobe'
+            ? copy.moonPanel.flightCard.roundVenus
+            : copy.moonPanel.flightCard.inOrbitAtWork;
+      line =
+        f.kind === 'venusprobe'
+          ? copy.moonPanel.flightCard.atVenusFor(fmtDuration(now - f.arriveAt))
+          : copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
+    } else if (stage === 'there' && f.kind === 'venus') {
+      // (how long it will last, the heat decides: no countdown)
+      from = to = f.arriveAt;
+      head = copy.moonPanel.flightCard.onVenus;
+      line = copy.venus.field.working(fmtDuration(now - f.arriveAt));
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;

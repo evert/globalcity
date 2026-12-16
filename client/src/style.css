@@ -2584,6 +2584,9 @@ a.btn {
 #launchPanel .mb-mtitle {
   margin: 4px 0;
 }
+#launchPanel .mb-field {
+  margin: 6px 0;
+}
 #launchPanel .mb-science {
   color: #c9b3ff;
 }

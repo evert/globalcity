@@ -1,6 +1,6 @@
 // Worlds the server doesn't have yet are generated when it starts (GENERATE_WORLDS, on unless "0"): the generators in
-// tools/src (gen-world, gen-moon, gen-mars) from their public raw data, downloaded as needed into data/raw (the
-// Earth's from the terrain-data mirror, tools/fetch-terrain-data.sh; the Moon's and Mars' by their generators). They
+// tools/src (gen-world, gen-moon, gen-mars, gen-venus) from their public raw data, downloaded as needed into data/raw (the
+// Earth's from the terrain-data mirror, tools/fetch-terrain-data.sh; the others' by their generators). They
 // are deterministic: the same code makes the same landscape on any machine (checked on the Pi against a dev machine:
 // base, elevation, ice and hazards byte for byte). A generator writes into <dir>.generating, renamed into place only
 // when it has finished, so a crash halfway never leaves a broken world behind.
@@ -22,6 +22,7 @@ const GENERATORS: Record<WorldId, string[][]> = {
   ],
   moon: [['npm', 'run', 'gen:moon', '-w', 'tools']],
   mars: [['npm', 'run', 'gen:mars', '-w', 'tools']],
+  venus: [['npm', 'run', 'gen:venus', '-w', 'tools']],
 };
 
 /** Should missing worlds be generated (GENERATE_WORLDS; the tests turn it off)? */

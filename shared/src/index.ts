@@ -39,5 +39,7 @@ export * from './journey.ts';
 export * from './orbits.ts';
 export * from './flightplan.ts';
 export * from './helium3.ts';
-export * from './marsflight.ts';
+export * from './planetflight.ts';
+export * from './venus.ts';
+export * from './fireheli.ts';
 export * from './copy/index.ts';

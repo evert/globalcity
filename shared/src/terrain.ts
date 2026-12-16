@@ -46,8 +46,16 @@ export enum Biome {
   Rust5 = 20,
   /** Mars' polar caps: water ice (and in the south a skin of dry ice) under a film of red dust */
   PolarCap = 21,
+  /** Venus' ground: six shades of basalt in the orange light under its clouds, smooth lava plains (0) to rough
+   *  highlands (5), from Magellan's radar and a hillshade (tools/src/gen-venus.ts). */
+  Basalt0 = 22,
+  Basalt1 = 23,
+  Basalt2 = 24,
+  Basalt3 = 25,
+  Basalt4 = 26,
+  Basalt5 = 27,
 }
-export const BIOME_COUNT = 22;
+export const BIOME_COUNT = 28;
 export const BIOME_NAMES: readonly string[] = [
   'temperate',
   'desert',
@@ -71,6 +79,12 @@ export const BIOME_NAMES: readonly string[] = [
   'rust4',
   'rust5',
   'polarcap',
+  'basalt0',
+  'basalt1',
+  'basalt2',
+  'basalt3',
+  'basalt4',
+  'basalt5',
 ];
 /** What players see a biome called (the World dialog). */
 export const BIOME_LABELS: Record<Biome, string> = {
@@ -96,6 +110,12 @@ export const BIOME_LABELS: Record<Biome, string> = {
   [Biome.Rust4]: copy.terrain.biomeLabels.Rust4,
   [Biome.Rust5]: copy.terrain.biomeLabels.Rust5,
   [Biome.PolarCap]: copy.terrain.biomeLabels.PolarCap,
+  [Biome.Basalt0]: copy.terrain.biomeLabels.Basalt0,
+  [Biome.Basalt1]: copy.terrain.biomeLabels.Basalt1,
+  [Biome.Basalt2]: copy.terrain.biomeLabels.Basalt2,
+  [Biome.Basalt3]: copy.terrain.biomeLabels.Basalt3,
+  [Biome.Basalt4]: copy.terrain.biomeLabels.Basalt4,
+  [Biome.Basalt5]: copy.terrain.biomeLabels.Basalt5,
 };
 
 /** The base.bin layout version: base.json "version", written by the generators and read by the server (a world

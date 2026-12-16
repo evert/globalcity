@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  FIND_MARS_FIRST,
+  MISSION_SPEED,
+  VENUS_LANDERS,
   discoveryOf,
   FAIL_AFTER_MS,
   FAIL_FIRST,
@@ -279,10 +280,12 @@ describe('launches', () => {
   it('flies a probe to Mars: after the probe and finding Mars (no research of its own since Dec 15); it stays, adds science', () => {
     const { l, p, players, toasts, science, found } = setup();
     players.science = techById('commsat')!.cost;
+    expect(l.knows(p, 'mars'), 'Mars not found yet: not told of it').toBe(false);
+    expect(l.launch(p, 'mars', T0)).toBe('No such mission');
+    p.discovered = [discoveryOf('mars')!.id];
+    expect(l.knows(p, 'mars')).toBe(true);
     expect(l.cantLaunch(p, 'mars'), 'the probe first').toBe('First fly the probe');
     fly(l, p, 'probe', T0);
-    expect(l.cantLaunch(p, 'mars'), 'Mars not found in the sky yet').toBe(FIND_MARS_FIRST);
-    p.discovered = [discoveryOf('mars')!.id];
     expect(l.cantLaunch(p, 'mars')).toBeNull();
     const funds = p.funds;
     expect(l.launch(p, 'mars', T0 + DAY)).toBeNull();
@@ -301,6 +304,8 @@ describe('launches', () => {
     expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+400,000 science/);
     expect(l.hasDone(p.id, 'mars')).toBe(true);
     expect(l.working(p.id, 'mars')).toBe(true);
+    delete p.discovered;
+    expect(l.knows(p, 'mars'), 'a probe there: known').toBe(true);
     expect(l.cantLaunch(p, 'mars'), 'once a city').toBe('Your city already has a Mars probe');
     expect(l.cantLaunch(p, 'crewed'), 'at work, not under way').toBeNull();
     // out of the hazards' way: a year of debris rolls and storms, with dice that always hit
@@ -312,6 +317,121 @@ describe('launches', () => {
     s.dice.v = 0;
     for (let d = 2; d < 400; d += 10) s.l.tick(T0 + d * DAY);
     expect(s.l.working(s.p.id, 'mars')).toBe(true);
+  });
+
+  it('sends a probe to Venus once its mayor has found it, and landers only once the probe is there', () => {
+    const { l, p, toasts, science, dice } = setup();
+    fly(l, p, 'probe', T0);
+    const told = (): string[] => (['venusprobe', 'venus'] as const).filter((k) => l.knows(p, k));
+    const refused = (k: 'venusprobe' | 'venus'): void => {
+      const funds = p.funds,
+        flights = l.list().length;
+      expect(l.launch(p, k, T0 + DAY), k).toBe('No such mission');
+      expect([p.funds, l.list().length], 'nothing paid, nothing flown').toEqual([funds, flights]);
+    };
+    expect(told(), 'Venus not found').toEqual([]);
+    refused('venusprobe');
+    refused('venus');
+    p.bodiesSeen = ['venus'];
+    expect(told(), 'found').toEqual(['venusprobe']);
+    refused('venus');
+    // a probe that fails on its climb opens nothing
+    dice.v = 0;
+    expect(l.launch(p, 'venusprobe', T0 + DAY)).toBeNull();
+    l.tick(T0 + 2 * DAY);
+    dice.v = 0.99;
+    expect(l.list().some((f) => f.kind === 'venusprobe')).toBe(false);
+    expect(told()).toEqual(['venusprobe']);
+    // one that makes it does, when it gets there
+    const t = T0 + 3 * DAY,
+      n = science.length;
+    expect(l.launch(p, 'venusprobe', t)).toBeNull();
+    const f = l.list().find((x) => x.kind === 'venusprobe')!;
+    expect(f.arriveAt - f.launchAt, 'as far as for a lander').toBe(pace(flightMsAt('venus', t)));
+    expect(f.leaveAt, 'one way').toBeNull();
+    l.tick(f.arriveAt - 1);
+    expect(told()).toEqual(['venusprobe']);
+    l.tick(f.arriveAt);
+    expect(told(), 'the lander too').toEqual(['venusprobe', 'venus']);
+    expect(l.cantLaunch(p, 'venus')).toBeNull();
+    expect(l.working(p.id, 'venusprobe')).toBe(true);
+    expect(l.cantLaunch(p, 'venusprobe'), 'once a city').toBe('Your city already has a Venus probe');
+    expect([MISSIONS.venusprobe.price, MISSIONS.venusprobe.science], 'as the Mars probe').toEqual([MISSIONS.mars.price, MISSIONS.mars.science]);
+    expect(science.slice(n)).toEqual([{ id: p.id, n: MISSIONS.venusprobe.science }]);
+    const news = toasts.find((t) => t.includes('Your probe reached Venus'))!;
+    expect(news).toMatch(/Your probe reached Venus and is at work in orbit, sending back pictures\. \+400,000 science/);
+    expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
+  });
+
+  it('keeps the lander of a city that flew one before there was a probe, and shows it the probe too', () => {
+    const { l, p } = setup();
+    l.devDone(p, ['probe', 'venus']);
+    expect(l.knows(p, 'venus')).toBe(true);
+    expect(l.knows(p, 'venusprobe')).toBe(true);
+    expect(l.cantLaunch(p, 'venus')).toBeNull();
+    expect(l.launch(p, 'venusprobe', T0)).toBeNull();
+  });
+
+  it('sends landers to Venus one after another: each works till the heat gets it, teaches its city, and leaves its wreck', () => {
+    const { l, p, toasts, file } = setup();
+    const told: (number | undefined)[] = [];
+    l.hooks.cityChanged = (q) => void told.push(q.fireLevel);
+    fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['venus'];
+    fly(l, p, 'venusprobe', T0 + DAY);
+    let at = T0 + 40 * DAY;
+    VENUS_LANDERS.forEach((v, i) => {
+      expect(l.launch(p, 'venus', at)).toBeNull();
+      const f = l.list().find((x) => x.kind === 'venus' && x.n === i + 1)!;
+      expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('venus', at)));
+      expect(f.leaveAt! - f.arriveAt, 'how long it lasts').toBe(pace(v.lastsMs * MISSION_SPEED));
+      expect(f.endAt).toBeNull();
+      l.tick(f.arriveAt);
+      expect(p.fireLevel ?? 0, 'at work: nothing learned yet').toBe(i);
+      const funds = p.funds;
+      expect(l.launch(p, 'venus', f.arriveAt), 'one at a time, the last too').toMatch(/Your city's Venus lander is under way/);
+      expect(p.funds).toBe(funds);
+      l.tick(f.leaveAt!);
+      expect(p.fireLevel, 'one more').toBe(i + 1);
+      expect(told, 'everyone hears').toEqual([...Array(i + 1).keys()].map((k) => k + 1));
+      l.tick(f.leaveAt! + 1);
+      expect(p.fireLevel, 'once').toBe(i + 1);
+      expect(toasts.at(-1)).toBe(`🟡 The heat got your Venus lander. ${v.news}`);
+      at = f.leaveAt! + DAY;
+    });
+    l.tick(at + 400 * DAY);
+    const funds = p.funds;
+    expect(l.launch(p, 'venus', at + 400 * DAY), 'no fifth').toBe('Your city has done this one');
+    expect([p.funds, l.list().filter((f) => f.kind === 'venus').length]).toEqual([funds, VENUS_LANDERS.length]);
+    const wrecks = (x: Launches): number => x.list().filter((f) => f.kind === 'venus').length;
+    expect(wrecks(setup(file).l), 'the wrecks stay, through a restart').toBe(VENUS_LANDERS.length);
+    l.cityEnded(p);
+    expect(wrecks(l), 'they go with their city').toBe(0);
+  });
+
+  it('raises a city’s fire level once for each lander, wherever the server died as it was done', () => {
+    const { l, p, file } = setup();
+    fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['venus'];
+    fly(l, p, 'venusprobe', T0 + DAY);
+    expect(l.launch(p, 'venus', T0 + 40 * DAY)).toBeNull();
+    const { leaveAt, arriveAt } = l.list().find((f) => f.kind === 'venus')!;
+    l.tick(arriveAt);
+    const flights = path.join(path.dirname(file), 'flights.json'),
+      before = fs.readFileSync(flights, 'utf8');
+    l.tick(leaveAt!);
+    expect(p.fireLevel).toBe(1);
+    // the flights were saved, the mayors not (setup's are new): it catches up
+    expect(setup(file).p.fireLevel).toBe(1);
+    // the mayors were saved, the flights not: the lander is done again, and counts once
+    fs.writeFileSync(flights, before);
+    const again = setup(file);
+    expect(again.p.fireLevel).toBeUndefined();
+    again.p.fireLevel = 1;
+    again.l.tick(leaveAt!);
+    expect(again.p.fireLevel).toBe(1);
+    again.l.tick(leaveAt! + DAY);
+    expect(again.p.fireLevel).toBe(1);
   });
 
   it('forgets a city that ended, and keeps the rest through a restart', () => {
