@@ -155,8 +155,8 @@ describe('with a fuel cell plant', () => {
     expect(r.ranOut, 'the crew still has its reserve').toBeNull();
   });
 
-  it('an ice miner keeps both going: the bay never waits', () => {
-    const b = base(6, m('habitat'), m('fuelcell', 1), m('hydroponics', 3, { night: false }), m('icemine', 1), ...suns(6));
+  it('two at the ice mine keep both going: the bay never waits', () => {
+    const b = base(6, m('habitat'), m('fuelcell', 1), m('hydroponics', 3, { night: false }), m('icemine', 2), ...suns(6));
     const r = advanceLife(b, has({ water: 200 }), SUNRISE, SUNRISE + 90 * DAY);
     expect(r).toMatchObject({ ranOut: null, dry: null });
   });

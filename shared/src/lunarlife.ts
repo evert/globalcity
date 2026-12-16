@@ -39,7 +39,7 @@ export const CREW_FOOD_KG_DAY = 1.8;
 /** A solar array in sunlight, kW. */
 export const SOLAR_KW = 10;
 /** An ice mine, kg of water a day for each worker there. */
-export const ICE_KG_DAY = 100;
+export const ICE_KG_DAY = 50;
 /** Crew a hydroponics bay feeds, for each worker there. */
 export const HYDRO_FEEDS = 4;
 /** Water a running hydroponics bay uses, kg a day for each worker there: lost, or leaving in the food (most of what

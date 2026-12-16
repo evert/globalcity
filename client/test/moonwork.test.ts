@@ -288,12 +288,12 @@ describe('what a running module is doing now', () => {
   const ice = (workers: number) => [place('habitat'), place('fuelcell', 1), place('icemine', workers), ...arrays(4), place('tank')];
 
   it('an ice mine: what it digs, and why the water still falls', () => {
-    expect(at('icemine', life(ice(3)))).toEqual({ icon: '⛏', text: 'Digging 300 kg of ice (water) a day (12.5 kg an hour)', level: 'ok' });
+    expect(at('icemine', life(ice(3)))).toEqual({ icon: '⛏', text: 'Digging 150 kg of ice (water) a day (6.3 kg an hour)', level: 'ok' });
     // (the plant splits more than the mine digs: the water falls, and it says who takes it)
     const falls = at('icemine', life(ice(3), { rates: { water: -1.5 } }))!;
     expect(falls.level).toBe('warn');
     expect(falls.text).toMatch(
-      /^Digging 300 kg of ice \(water\) a day \(12\.5 kg an hour\), but the base’s water falls 1\.5 kg an hour: the fuel cell plant splits [\d.]+ kg an hour$/,
+      /^Digging 150 kg of ice \(water\) a day \(6\.3 kg an hour\), but the base’s water falls 1\.5 kg an hour: the fuel cell plant splits [\d.]+ kg an hour$/,
     );
     // (no plant splitting: the crew drinks it)
     const noPlant = life([place('habitat'), place('icemine', 3), ...arrays(2)], { rates: { water: -0.2 }, stocks: { water: 100 } });
@@ -449,8 +449,8 @@ describe('the rover', () => {
     );
   });
   it('a mine on a rich patch makes half as much again', () => {
-    expect(workLine('icemine', 2, [], true).text).toBe('2 workers → 300 kg of water a day');
-    expect(workLine('icemine', 2, []).text).toBe('2 workers → 200 kg of water a day');
+    expect(workLine('icemine', 2, [], true).text).toBe('2 workers → 150 kg of water a day');
+    expect(workLine('icemine', 2, []).text).toBe('2 workers → 100 kg of water a day');
   });
 });
 

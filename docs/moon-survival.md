@@ -103,7 +103,13 @@ workers, the ice mine 1 to 3 and the helium 3 mine 3 to 9 (below, The mines), an
 fuel cell plant takes one (the control centre took one too, till it was disabled Dec 14, below). No
 ready-made loads in the launch panel: working out a base that lasts is the game. Checked by simulation: no single
 30 t launch makes a base that lasts three lunar days (a lander seats 4, too few to run power, water and food); two
-launches with 6 crew can (one fuel cell plant per worker, one ice miner, three farmers, hydroponics off at night).
+launches with 6 crew can (one fuel cell plant, two ice miners, three farmers, hydroponics off at night, five solar
+arrays). With one miner, at 50 kg a day (Dec 16), the tanks run dry on day 24, the crew sits out the night in the
+landers, and the oxygen runs out on day 58, unless the base starts with about a tonne of water; with three, only two are left to farm, and the food
+runs out on day 55. The smallest base that keeps itself going for good with no more flights is also two launches
+(about 47 t, all standing by sunrise, the ice found, 200 kg each of water, oxygen and food): 4 crew, one at the
+plant, one at the ice mine, two farming by day, four solar arrays. Its crew spends part of the first night in the
+landers. Three crew can too (one farmer, day and night), but live in the lander for the end of every night.
 
 **The mines (Dec 14, later).** The ice mine "looked weird" at 3×3, and a mine is a big thing: both mines are now 5×5,
 a dig and its plant, run by a shift.
@@ -117,8 +123,8 @@ a dig and its plant, run by a shift.
   it stops, and says "Needs 3 workers to run: 2 assigned" (its state is `unstaffed`, so the map chip, the dialog and the
   Base panel agree). The mayor can still give it 1 or 2 (the stepper goes one at a time): they wait there, given work,
   not free. The dialog shows 9 seats, three to a row, the top row marked as the shift it needs.
-- **Output and power stay per worker:** 100 kg of water and 5 kW, or 0.5 kg of helium 3 and 8 kW, a worker. An ice mine's
-  3 dig 300 kg of water a day for 15 kW; a helium 3 mine's 9 dig 4.5 kg a day for 72 kW, and need 8 solar arrays of
+- **Output and power stay per worker:** 50 kg of water (100 until Dec 16) and 5 kW, or 0.5 kg of helium 3 and 8 kW, a worker. An ice mine's
+  3 dig 150 kg of water a day for 15 kW; a helium 3 mine's 9 dig 4.5 kg a day for 72 kW, and need 8 solar arrays of
   their own. Both are off at night unless switched.
 - **Weight:** the ice mine is 12 t (it was 7 t at 3×3): nearly three times the ground, but most of the extra is pit,
   not machinery, so not three times the plant; one excavator and a bigger oven. It still fits on a lander (30 t) with
@@ -168,9 +174,9 @@ few metres of regolith, so a real mine is overwhelmingly a vast scraped field wi
   so a mine off for the night doesn't show a lit kiln.
 
 **What a module is doing (Dec 14, later).** A module's dialog said "Running" while, say, the base's water kept
-falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2). Now its status box says what it's
+falling (the fuel cell plant splitting 5.5 kg an hour against the ice mine's 4.2, as it then was). Now its status box says what it's
 doing, in words and numbers (client/src/moonwork.ts `moduleNow`, from the life the server sends), as the fuel cell
-plant's did: an ice mine "Digging 300 kg of ice (water) a day (12.5 kg an hour)", and when the base's water still falls, who
+plant's did: an ice mine "Digging 150 kg of ice (water) a day (6.3 kg an hour)", and when the base's water still falls, who
 takes it ("…but the base's water falls 1.5 kg an hour: the fuel cell plant splits 5.5 kg an hour"; the biggest of the
 plants, the hydroponics bays and the crew), or that the
 stores are full; a helium 3 mine what it digs a day and its store; hydroponics the crew it feeds and why food falls; a
@@ -308,7 +314,7 @@ water, with room to spare. Against what else a mayor could pack:
 - **Air:** the habitats hold 100 kg of oxygen each and the plants only a tenth more than their hydrogen burns. One
   oxygen tank keeps a crew of 10 breathing for about 4 months (0.84 kg a day each), filled by the plants' splitting
   on sunny days.
-- **Water:** a tank of water is about 3 days of an ice mine's shift of 3 (10 of one miner), a buffer for the plants'
+- **Water:** a tank of water is about a week of an ice mine's shift of 3 (20 days of one miner), a buffer for the plants'
   splitting, for a quarter of a habitat's weight and twice its water.
 - **Draws nothing:** pressurised gas at the base's temperature needs no cryocooler, and the water is kept from
   freezing by the base's waste heat (not modelled). So tanks never shed, never go dark, and run at night.
@@ -381,7 +387,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Control centre  | 3×3       |      8 |     0 |             0 | **Disabled Dec 14** till it does something: can't be packed (below)                       |
 | Research lab    | 3×3       |      8 |   1–3 |          3 kW | 720 science an hour per researcher, for the world's pool and its city                     |
 | Hydroponics bay | 4×2       |      6 |     1 |          6 kW | Food for 4 crew a worker, for 5 kg of water a day each. On at night unless switched off   |
-| Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | About 100 kg of water a day per worker. Locked until the rover finds ice                  |
+| Ice mine        | 5×5       |     12 |   3–9 | 5 kW a worker | 50 kg of water a day per worker. Locked until the rover finds ice                         |
 | Fuel cell plant | 3×2       |      6 |     1 |             — | **New.** Splits water by day, makes power at night. Holds about 2,500 kWh                 |
 | Storage tank    | 2×2       |    2.5 |     0 |             0 | **Dec 14.** 1,000 kg of water or oxygen, or 120 kg of hydrogen: its pick                  |
 | Helium 3 mine   | 8×8       |     20 |   3–9 | 8 kW a worker | **Dec 13.** 0.5 kg of helium 3 a day per worker, by day. Base holds 25 kg                 |
@@ -391,7 +397,7 @@ The existing modules, with what they do now. Power and output are first proposal
 | Solar array     | 2×2       |    1.5 |     0 |        +10 kW | By day only                                                                               |
 
 A fuel cell plant holding 2,500 kWh carries about 7 kW through a whole night: a habitat and a
-little more, with the rest switched off. It needs about 1,250 kg of water to fill, about 4 days of an ice mine's shift of 3.
+little more, with the rest switched off. It needs about 1,250 kg of water to fill, about 8 days of an ice mine's shift of 3.
 
 **The control centre is disabled (Dec 14)** until it does something: it can't be packed, and the core base (the
 Moon base milestone) is a habitat, a research lab, a hydroponics bay and a solar array without it; a base that has
@@ -624,7 +630,7 @@ water and the hydrogen for 2,500 kWh, with the oxygen to burn it plus a tenth; a
 
 **A first base fits on one lander:** habitat, fuel cell plant, ice mine, three solar arrays and a pad came to 29.5 t.
 With a crew of 4 it got through its first night with about a fifth of its hydrogen left (the test in
-`shared/test/lunarlife.test.ts`; since the mines grew, the 12 t mine and its shift of 3 at 15 kW need a fourth array,
+`shared/test/lunarlife.test.ts`, with two at the mine since it digs 50 kg a worker; since the mines grew, the 12 t mine and its shift of 3 at 15 kW need a fourth array,
 and it's a two-launch base). It needs oxygen, water and food packed. (Dec 14: the ice mine now waits for the
 rover to find ice, so a real first lander packs a garage and water instead, and the mine comes on a later launch.)
 

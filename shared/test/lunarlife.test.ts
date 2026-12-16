@@ -129,8 +129,13 @@ describe('a base', () => {
     expect((r.at - SUNRISE) / DAY).toBeCloseTo(7, 1);
   });
 
-  it('a starter base lives through a whole lunar day and night', () => {
+  it('a starter base lives through a whole lunar day and night, with two at the ice mine', () => {
     const b = base(4, ...STARTER);
+    // (one digs too little to fill the tanks by dusk)
+    const one = advanceLife(b, plus(week(4), { food: 500 }), SUNRISE, SUNRISE + 30 * DAY);
+    expect(one.ranOut).toBe('power');
+    expect((one.at - SUNRISE) / DAY).toBeGreaterThan(20);
+    b.modules.find((m) => m.id === 'icemine')!.workers = 2;
     const s0 = plus(week(4), { food: 500 });
     let s = s0,
       t = SUNRISE,
