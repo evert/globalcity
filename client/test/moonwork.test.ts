@@ -31,6 +31,7 @@ import {
   fuelCellNow,
   fuelCellRates,
   landerLine,
+  landerSays,
   moduleNow,
   moduleRows,
   type ModuleRow,
@@ -110,6 +111,11 @@ describe('a Moon module dialog', () => {
     const shed = { inLander: 4, landers: 2, modules: [hab('running'), hab('shed')] };
     expect(landerLine({ ...shed, sunUp: true })!.fix).toMatch(/short of power: .* add solar arrays/);
     expect(landerLine({ ...shed, sunUp: false })!.fix).toMatch(/short of power for the night: .* hydrogen and oxygen/);
+    // one switched off: nothing to tell its mayor, and never "full"
+    const off = landerLine({ inLander: 2, landers: 1, modules: [hab('running'), hab('off')], sunUp: true })!;
+    expect(off.fix).toBe('');
+    expect(landerSays(off)).toBe('2 crew living in the lander: they can’t work');
+    expect(landerSays(off, `⚠ ${off.text}`)).toBe('');
     expect(landerLine({ inLander: 2, landers: 2, modules: [hab('running')], sunUp: true })).toEqual({
       text: '2 crew living in the landers: they can’t work',
       fix: 'The habitats are full: place another, with power',

@@ -135,7 +135,7 @@ export function cantAddWorker(m: Pick<MoonModuleInfo, 'hire'>, life: Pick<MoonLi
 }
 
 /** The crew living in the landers (the habitats with power have no room for them), in words: what it means, and what
- *  to do about it. Null when they all live in habitats. */
+ *  to do about it ('' with a habitat switched off: its mayor did that). Null when they all live in habitats. */
 export function landerLine(life: Pick<MoonLife, 'inLander' | 'landers' | 'modules' | 'sunUp'>): { text: string; fix: string } | null {
   const crew = life.inLander;
   if (crew <= 0) return null;
@@ -144,13 +144,18 @@ export function landerLine(life: Pick<MoonLife, 'inLander' | 'landers' | 'module
     ? life.sunUp
       ? copy.moonModules.landerLine.habitatsShortPower
       : copy.moonModules.landerLine.habitatsShortPowerForNight
-    : habs.some((m) => m.state === 'dark')
-      ? copy.moonModules.landerLine.linkHabitatSolarArrayOr
-      : habs.length
-        ? copy.moonModules.landerLine.habitatsFull
-        : copy.moonModules.landerLine.placeHabitatWithPower;
+    : habs.some((m) => m.state === 'off')
+      ? ''
+      : habs.some((m) => m.state === 'dark')
+        ? copy.moonModules.landerLine.linkHabitatSolarArrayOr
+        : habs.length
+          ? copy.moonModules.landerLine.habitatsFull
+          : copy.moonModules.landerLine.placeHabitatWithPower;
   return { text: copy.moonModules.landerLine.crewLivingInLanderS(crew, life.landers), fix };
 }
+/** landerLine in a line: all of it, or only what to do about it where `said` (the headline) has the rest; '' when
+ *  that leaves nothing. */
+export const landerSays = (l: { text: string; fix: string }, said = ''): string => [said.includes(l.text) ? '' : l.text, l.fix].filter(Boolean).join('. ');
 
 /** A fuel cell plant at full tilt, each way, kg an hour: by day spare power splits water into hydrogen and oxygen (1 to
  *  8 by weight); by night its fuel cells burn them back into power, and most of the water. */

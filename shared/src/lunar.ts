@@ -765,7 +765,7 @@ export interface MoonLife {
   /** crew who can still be given work: the crew there and on their way, as far as the habitats with power house
    *  them (lunarlife.ts cantHire), less the jobs given */
   free: number;
-  /** crew the habitats with power house (HABITAT_ROOM each) */
+  /** crew the habitats that are on and have power house (HABITAT_ROOM each) */
   room: number;
   /** the crew living in the habitats, and in the parked landers: the habitats with power have no room for them, and
    *  they can't work */

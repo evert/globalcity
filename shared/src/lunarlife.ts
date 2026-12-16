@@ -101,7 +101,7 @@ export interface LifeStocks {
 export type LifeStock = keyof LifeStocks;
 export const NO_STOCKS: LifeStocks = { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: 0 };
 
-/** A placed module and its switches: off, and (when on) whether it keeps running at night. */
+/** A placed module and its switches: off, and (when on) whether it keeps running at night (a habitat always does). */
 export interface LifeModule {
   id: ModuleId;
   on: boolean;
@@ -274,8 +274,8 @@ export interface LifeFlows {
   wasteKw: number;
   /** the crew at work on each module (workersAt): no more than the working habitats house */
   workers: number[];
-  /** room in the habitats that run (HABITAT_ROOM each): one with no power, shut down or linked to nothing, houses
-   *  no one */
+  /** room in the habitats that run (HABITAT_ROOM each): one switched off, or with no power (shut down or linked to
+   *  nothing), houses no one */
   room: number;
   /** the crew the running habitats house; the rest live in the parked landers, and can't work */
   housed: number;
@@ -325,7 +325,8 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
   };
   if (base.crew <= 0) return f; // standby: nothing runs
   const mods = base.modules;
-  const wants = mods.map((m) => m.id === 'habitat' || m.id === 'fuelcell' || (m.on && (sunUp || m.night)));
+  // (a habitat that's off draws nothing and houses no one; on, it runs by night too. A fuel cell plant is always on)
+  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && (m.id === 'habitat' || sunUp || m.night)));
   // (the crew walks to any grid)
   const staffed = mods.map((m, i) => MODULES[m.id].workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);

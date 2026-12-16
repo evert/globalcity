@@ -211,7 +211,7 @@ export const moonPanel = {
     inLanderIdle: (crew: number, room: number, inLander: number, idle: number) =>
       `${crew}/${room}${inLander ? ` · ${inLander} in lander` : idle ? ` · ${idle} idle` : ''}`,
     crewRoomForInHabitats: (crew: number, room: number, lander: { text: string; fix: string } | null, idle: number, homeward: number) =>
-      `${crew} crew, room for ${room} in the habitats with power${lander ? `. ${lander.text}. ${lander.fix}` : ''}${idle ? `. ${idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      `${crew} crew, room for ${room} in the habitats with power${lander ? `. ${lander.text}${lander.fix ? `. ${lander.fix}` : ''}` : ''}${idle ? `. ${idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
     landerSParked: (landers: number, seats: number, crew: number, short: number) =>
       `${landers} lander${landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < crew ? ` (${short} short)` : ''}. Click a lander to fly it home or scrap it.`,
     freeLandingPadS: (padsFree: number, pads: number) => `${padsFree} free landing pad${padsFree === 1 ? '' : 's'} of ${pads}`,
@@ -333,7 +333,6 @@ export const moonPanel = {
     nowGiving: (fuelCell: string) => `Now: giving ${fuelCell}`,
     drawsWhenRunning: (kw: string, isRunning: boolean, each: string | null) =>
       `⚡ Draws ${kw}${isRunning ? '' : ' when running'}${each ? ` (${each} a worker)` : ''}`,
-    alwaysOn: 'always on',
     switchItOff: 'Switch it off',
     switchItOn: 'Switch it on',
     on: '⏻ On',

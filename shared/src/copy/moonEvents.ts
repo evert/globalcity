@@ -109,6 +109,8 @@ export const moonEvents = {
   switch: {
     noModuleYourBaseThere: 'No module of your base there',
     cantBeSwitchedOff: (name: string) => `The ${name} can’t be switched off`,
+    // a habitat switched off
+    crewDoesntFit: 'The crew doesn’t fit in the other habitats and landers',
     doesntUsePower: (name: string) => `The ${name} doesn’t use power`,
     hasNoModes: (name: string) => `The ${name} has no modes`,
     fuelCellPlantsModeAuto: 'A fuel cell plant’s mode is auto, make hydrogen or make power',

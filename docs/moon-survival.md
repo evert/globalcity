@@ -217,6 +217,18 @@ back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in Â
   so never runs the power out, even with more crew than seats (they squeeze in: it's a mistake to fix, not a power
   failure).
 - **A lander the crew lives in flies home only with them aboard:** as many as the other landers can't seat.
+- **A habitat can be switched off** (Dec 16), to save its 5 kW: the same On/Off button as other modules, without a
+  night setting. Off, it houses no one, as one without power: its crew moves to the other habitats with power, then to
+  the landers' seats, and the jobs of those in a lander are freed. Switched on, they move back by themselves (freed
+  jobs are given again by hand). It still stores its water, food and oxygen.
+  - Refused when the crew doesn't fit in the other habitats with power and the landers' seats, as things are now.
+  - The same rule holds for what comes after: no lander the crew lives in flies home or is scrapped, and the other
+    habitat can't be taken up. Losing power stays as it is without one off: the base runs out of power when a habitat
+    shuts down and the crew fits nowhere, even with another one standing off. The forecast counts it as off, so it says
+    so from the click on.
+  - It counts as room for crew on a launch, as it can be switched on for them. Crew who land while it's off live in
+    their lander, and nothing tells the mayor to switch it on.
+  - For the milestone it counts as standing. Saves from before have no switch for a habitat: all on.
 - **The landers are the crew's shelter** when the power runs short: a habitat shut down for want of power sends its
   crew to the habitats still running, then to the landers' seats. The power has run out (life support stops, and
   the crew evacuates) only when they fit in neither. Before, any crew a shut-down habitat left without room was the
@@ -427,7 +439,7 @@ whether it's tracking now, and that a flight's time is set at liftoff; the Launc
 shorter time applies. Tests: server/test/dish.test.ts.
 
 Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
-mine by day and shut them down at dusk.
+mine by day and shut them down at dusk. A habitat has the switch only; a fuel cell plant has neither.
 
 The lander module stops being unique: a base can have as many as it has pads, plus the first.
 

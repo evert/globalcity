@@ -538,6 +538,51 @@ describe('living in the lander', () => {
     expect(habitatCrew(b, f)).toEqual([0, 10, 4, 0, 0]);
   });
 
+  it('a habitat switched off draws nothing and houses no one: its crew goes to the others that run, then the landers', () => {
+    const b = staffed(12, ['habitat', 0], ['habitat', 0], ['lab', 3], ['solar', 0], ['solar', 0]);
+    expect(lifeFlows(b, NO_STOCKS, true)).toMatchObject({ room: 20, housed: 12, loadKw: 19, idle: 9 });
+    b.modules[0].on = false;
+    const f = lifeFlows(b, NO_STOCKS, true);
+    expect(f).toMatchObject({ room: 10, housed: 10, inLander: 2, loadKw: 14, idle: 7, shed: [], dark: [], powerOut: false });
+    expect(habitatCrew(b, f)).toEqual([0, 10, 0, 0, 0]);
+    // (on, one runs by night whatever its night setting: there's no such switch on it)
+    const night = staffed(2, ['habitat', 0], ['fuelcell', 1]);
+    night.modules[0].night = false;
+    expect(lifeFlows(night, { ...NO_STOCKS, hydrogen: 50, oxygen: 500 }, false)).toMatchObject({ running: [0, 1], housed: 2 });
+  });
+
+  it('the forecast counts a habitat that’s off, and the night as it’s lived, in pieces or in one go', () => {
+    // two habitats on one plant: off, the second leaves the fuel cells that much more for the night
+    const s: LifeStocks = { ...NO_STOCKS, water: 400, oxygen: 1500, hydrogen: 100, food: 1500 };
+    const b = { ...staffed(4, ['habitat', 0], ['habitat', 0], ['fuelcell', 1], ['solar', 0], ['solar', 0]), seats: 4 };
+    const off = { ...b, modules: b.modules.map((m, i) => (i === 1 ? { ...m, on: false } : m)) };
+    const dusk = nextSunChange(0, 0, SUNRISE).at;
+    const kwh = (x: LifeBase) => (s.hydrogen - advanceLife(x, s, dusk, dusk + DAY).stocks.hydrogen) * FC_KWH_PER_KG_H2;
+    expect(kwh(b)).toBeCloseTo(240, 5);
+    expect(kwh(off)).toBeCloseTo(120, 5);
+    // the first is cut off by night (a grid of its own): the crew is in the lander from dusk, the other one being off
+    const apart = { ...off, modules: off.modules.map((m, i) => ({ ...m, grid: i === 0 || i === 3 ? 1 : 2 })) };
+    const fc = forecastLife(apart, s, dusk - DAY);
+    expect(fc.toLander).toBe(dusk);
+    expect(fc.runsOut?.resource, 'the lander seats them').not.toBe('power');
+    const whole = advanceLife(apart, s, dusk - DAY, dusk + DAY);
+    expect(whole).toMatchObject({ lander: dusk, ranOut: null });
+    let at = dusk - DAY,
+      st = s;
+    for (const h of [5, 1.5, 17, 24.5]) {
+      const r = advanceLife(apart, st, at, at + h * 3_600_000);
+      st = r.stocks;
+      at = r.at;
+    }
+    expect(at).toBe(dusk + DAY);
+    for (const k of Object.keys(st) as (keyof LifeStocks)[]) expect(st[k], k).toBeCloseTo(whole.stocks[k], 9);
+    // without the seats it's the power running out at dusk, and the forecast says so from the day before
+    const none = { ...apart, seats: 0 };
+    const end = advanceLife(none, s, dusk - DAY, dusk + DAY);
+    expect(end.ranOut).toBe('power');
+    expect(forecastLife(none, s, dusk - DAY).runsOut).toEqual({ resource: 'power', at: end.at });
+  });
+
   it('the forecast says when the crew will move into the lander', () => {
     const b = { ...staffed(2, ['habitat', 0], ['solar', 0]), seats: 4 };
     const fc = forecastLife(b, plus(week(2), { food: 100, oxygen: 60, water: 30 }), SUNRISE + DAY);
