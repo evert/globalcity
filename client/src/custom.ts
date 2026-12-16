@@ -3,14 +3,14 @@
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
 import { CUSTOM_BUILDINGS, workImage, type CustomBuilding } from '@globalcity/shared';
 import { versioned } from './assets.ts';
+import { SOLAR_CLEANER } from './cleaner.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
-/** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty), and the crew
- *  member cleaning one, drawn over it (art/prototype/moon/dust.py). */
+/** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty;
+ *  art/prototype/moon/dust.py). */
 export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
-export const SOLAR_CLEANER = 'moon_solar-cleaner';
 /** The images key of the spaceports' rocket sprite (rockets.ts). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */

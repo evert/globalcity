@@ -454,8 +454,10 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   by a day later, nor in the rest of that night, dust is to blame (`LifeForecast.toDust`): the Base panel and the corner box say it, and the mayor gets
   one notification, again after two weeks if it still holds. It looks a lunar day ahead. A base with no one free can
   still be lost, after about two months away.
-- **On the map,** for everyone: dusty from 5%, very dusty from 20%, and one astronaut at the array being cleaned. The
-  server sends the look only, when it changes (`MoonBaseInfo.dust`, `cleaning`). Art: `art/prototype/moon/dust.py`.
+- **On the map,** for everyone: dusty from 5%, very dusty from 20%, and one astronaut on the array being cleaned: out of
+  the nearest habitat (one that runs, at my base), round the modules, along its four rows with a long brush, and home; a
+  trip begun is finished before the next. The server sends the look only, when it changes (`MoonBaseInfo.dust`,
+  `cleaning`); each page works out the walk (`client/src/cleaner.ts`). Art: `art/prototype/moon/dust.py`.
 
 ## Landers and pads
 

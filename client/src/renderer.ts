@@ -78,7 +78,6 @@ import { OverlayLayer } from './overlays.ts';
 import {
   CustomLayer,
   DUSTY_SOLAR,
-  SOLAR_CLEANER,
   HELI_PARKED,
   OFFSHORE_ROTOR,
   OFFSHORE_ROTOR_FRAMES,
@@ -88,6 +87,7 @@ import {
   workKey,
 } from './custom.ts';
 import { VENUS_REACH_TILES, VenusLanders, drawVenusLander } from './venuslanders.ts';
+import { CleanerLayer } from './cleaner.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, rocketRedrawIn } from './rockets.ts';
@@ -407,6 +407,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly customs = new CustomLayer();
   /** the Moon's rovers and the ice they found (rovers.ts) */
   private readonly rovers = new RoverLayer(this.customs);
+  /** the crew out cleaning the Moon's solar arrays (cleaner.ts) */
+  private readonly cleaners = new CleanerLayer(this.customs);
   private roverTimer: ReturnType<typeof setTimeout> | null = null;
   /** pending redraw for the next frame of an animated custom building on screen */
   private customAnimTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1557,9 +1559,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const rovers = this.state.here.def.home === 'base' ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
     const landings = this.landingLayer.now(this.wall);
-    // (on the Moon: the dust on every base's solar arrays, and where a crew cleans one)
+    // (on the Moon: the dust on every base's solar arrays)
     const dusty = new Map(rovers?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
-    const cleaned = new Set(rovers?.flatMap((b) => (b.cleaning ? [`${b.cleaning.x},${b.cleaning.y}`] : [])));
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1594,10 +1595,6 @@ export class Renderer extends Emitter<RendererEvents> {
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
-        if (b.kind === 'moon_solar' && cleaned.has(`${b.x},${b.y}`)) {
-          const crew = this.customs.ready(SOLAR_CLEANER);
-          if (crew) g.drawImage(crew, x0, y0, x1 - x0, y1 - y0);
-        }
         if (img && b.kind === 'helibase' && !this.fireHelis.out(b.x + 1, b.y + 1)) {
           // its helicopter, on its pad while it isn't out
           const parked = this.customs.ready(HELI_PARKED);
@@ -2435,7 +2432,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const v = this.viewRect();
     return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr };
   }
-  /** The rovers (rovers.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
+  /** The rovers (rovers.ts) and the crew cleaning solar arrays (cleaner.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
   private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[]): void {
     this.rovers.prune(bases);
     const life = this.state.myMoonBase?.life;
@@ -2446,7 +2443,9 @@ export class Renderer extends Emitter<RendererEvents> {
       const img = this.customs.ready(ROVER_IMAGE);
       return m && img && m.state !== 'running' ? this.dimmedImage(ROVER_IMAGE, img) : null;
     };
-    const ms = this.rovers.drawRovers(g, bases, this.roverView(), now, dim);
+    // (the cleaners too; nobody comes out of a habitat of my base that isn't running)
+    const off = new Set(life?.modules.filter((m) => m.id === 'habitat' && m.state !== 'running').map((m) => `${m.x},${m.y}`));
+    const ms = Math.min(this.rovers.drawRovers(g, bases, this.roverView(), now, dim), this.cleaners.draw(g, bases, this.roverView(), now, off));
     if (ms < Infinity && this.animated && !this.roverTimer)
       this.roverTimer = setTimeout(
         () => {
