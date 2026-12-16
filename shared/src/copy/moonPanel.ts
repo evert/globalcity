@@ -137,10 +137,9 @@ export const moonPanel = {
     onStandby: 'On standby, no crew',
     inHabitatsRunShortPower: (toLander: string) => `⚠ In ${toLander} the habitats run short of power, and the crew moves into the lander`,
     nothingRunsOutInNext: '✅ Nothing runs out in the next lunar day',
-    andCrewWontHaveSeat: (crew: number) => `, and ${crew} crew won’t have a seat home`,
     fuelCellsRun: 'Fuel cells run',
     runs: (resource: string) => `${resource} runs`,
-    outIn: (what: string, left: string, after: string) => `⚠ ${what} out in ${left}${after}`,
+    outIn: (what: string, left: string, noSeat: number) => `⚠ ${what} out in ${left}${noSeat > 0 ? `, and ${noSeat} crew won’t have a seat home` : ''}`,
   },
   basePanel: {
     nothingFoundSinceIce: 'Nothing found yet since the ice',
@@ -310,8 +309,8 @@ export const moonPanel = {
     kgHydrogenKgOxygenHour: (hydrogen: string, oxygen: string, kw: string) => `${hydrogen} kg hydrogen + ${oxygen} kg oxygen an hour → ${kw}`,
     waterComesBack: (waterBack: number, water: string) => `${waterBack}% of the water comes back: ${water} kg an hour`,
     nowGiving: (fuelCell: string) => `Now: giving ${fuelCell}`,
-    worker: (kw: string) => ` (${kw} a worker)`,
-    drawsWhenRunning: (id: string, isRunning: boolean, each: string) => `⚡ Draws ${id}${isRunning ? '' : ' when running'}${each}`,
+    drawsWhenRunning: (kw: string, isRunning: boolean, each: string | null) =>
+      `⚡ Draws ${kw}${isRunning ? '' : ' when running'}${each ? ` (${each} a worker)` : ''}`,
     alwaysOn: 'always on',
     switchItOff: 'Switch it off',
     switchItOn: 'Switch it on',

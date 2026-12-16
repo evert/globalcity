@@ -2157,13 +2157,12 @@ export class UI {
     if (owned === 0) return;
     const funds = s?.funds ?? 0,
       debt = s?.debt ?? 0;
+    const canRetire = this.canRetire();
     this.mayorStartText.textContent =
       funds < ABANDON_MAX_FUNDS && debt > 0
         ? copy.mayorPanel.mayorStart.hasRunOutMoneyAnd(city, fmtMoney(debt))
-        : copy.mayorPanel.mayorStart.stuckOrWantBuildSomewhere(city);
+        : copy.mayorPanel.mayorStart.stuckOrWantBuildSomewhere(city, canRetire ? MONUMENT_MIN_POP : null);
     this.mayorConfirmBtn.textContent = copy.mayorPanel.mayorStart.yesAbandonMyCity(this.state.cityName);
-    const canRetire = this.canRetire();
-    if (canRetire && !(funds < ABANDON_MAX_FUNDS && debt > 0)) this.mayorStartText.textContent += copy.mayorPanel.mayorStart.orNowThatItHas(MONUMENT_MIN_POP);
     this.mayorMonumentBtn.classList.toggle('hidden', !canRetire);
     this.mayorRetireBtn.classList.toggle('hidden', !canRetire || !this.mayorConfirm.classList.contains('hidden'));
     const plots = owned === 1 ? copy.mayorPanel.mayorStart.yourPlotReleased : copy.mayorPanel.mayorStart.allYourPlotsReleased(owned);

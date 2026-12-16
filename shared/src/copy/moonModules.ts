@@ -53,8 +53,8 @@ export const moonModules = {
   moduleNow: {
     itGoesUnused: (waste: string) => `${waste} of it goes unused`,
     allItUsed: (power: number, powerText: string) => `all of it is used${power > 0.05 ? `, ${powerText} stored by the fuel cells` : ''}`,
-    basesArraysMake: (arrays: number, solar: string) => `. The base’s ${arrays} arrays make ${solar}`,
-    making: (solarKw: string, all: string, use: string) => `Making ${solarKw}${all}: ${use}`,
+    making: (solarKw: string, arrays: number, total: string, use: string) =>
+      `Making ${solarKw}${arrays > 1 ? `. The base’s ${arrays} arrays make ${total}` : ''}: ${use}`,
     idleItDoesNothingFor: 'Idle: it does nothing for now, and taken up it’s gone',
     diggingKgIce: (working: number, made: string) => `Digging ${n(working)} kg of ice (water) a day (${made} an hour)`,
     butBasesWaterStoresFull: (text: string) => `${text}, but the base’s water stores are full: the rest is lost`,
@@ -81,14 +81,14 @@ export const moonModules = {
     itsWorkerOnWay: 'Its worker is on the way',
     noSpareSunlightAtNight: 'No spare sunlight at night',
     itHasNoWorkers: 'It has no workers',
-    plants: (no: number) => ` (${no} plants)`,
+    night: 'night',
     notEnoughSun: 'not enough sun',
     makingOnOneGrid: (name: string, fuelCell: string, split: string) =>
       `${name}: making ${fuelCell} on one grid, splitting water with ${split} of spare sun on another`,
     hydrogenHInWaterH: (burnKg: string, backKg: string, splitKg: string) => `${burnKg} hydrogen/h in · ${backKg} water/h back · ${splitKg} water/h split`,
-    making: (name: string, fuelCell: string, all: string, why: string) => `${name}: making ${fuelCell}${all}, ${why}`,
+    making: (name: string, fuelCell: string, plants: number, why: string) => `${name}: making ${fuelCell}${plants > 1 ? ` (${plants} plants)` : ''}, ${why}`,
     hydrogenHInWaterH2: (burnKg: string, backKg: string) => `${burnKg} hydrogen/h in · ${backKg} water/h back`,
-    spareSun: (split: string, all: string) => `${split} of spare sun${all}`,
+    spareSun: (split: string, plants: number) => `${split} of spare sun${plants > 1 ? ` (${plants} plants)` : ''}`,
     splittingWaterWith: (name: string, spare: string) => `${name}: splitting water with ${spare}`,
     waterHInHydrogenAnd: (splitKg: string, o2Full: boolean) =>
       `${splitKg} water/h in · hydrogen and oxygen out${o2Full ? ' · oxygen tanks full, the extra is vented' : ''}`,
@@ -116,7 +116,6 @@ export const moonModules = {
     iceFound: 'Ice found',
     noIceFoundYet: 'No ice found yet: place a rover garage, with power and a driver, to look for it',
     findIce: 'Find ice: place a rover garage',
-    tilesSoFar: (tiles: string) => ` (${tiles} tiles so far)`,
     roverOutLookingForIce: (tiles: string, driven: string) => `The rover is out looking for ice: ${tiles} tiles in ${driven}`,
     roverLookingForIceTiles: (tiles: string) => `Rover looking for ice · ${tiles} tiles`,
     roverOutSurveyingPlot: 'The rover is out surveying the plot',
@@ -127,7 +126,7 @@ export const moonModules = {
     itWaitsForLunarDay: 'it waits for the lunar day',
     garageSwitchedOff: 'the garage is switched off',
     settingOut: 'setting out',
-    roverParked: (why: string, so: string) => `The rover is parked: ${why}${so}`,
+    roverParked: (why: string, tiles: string | null) => `The rover is parked: ${why}${tiles ? ` (${tiles} tiles so far)` : ''}`,
     roverParkedShort: (why: string) => `Rover parked: ${why}`,
   },
   surveyLine: {

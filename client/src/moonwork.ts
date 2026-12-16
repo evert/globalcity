@@ -186,8 +186,7 @@ export function moduleNow(
     const waste = life.power.waste;
     const use =
       waste > 0.05 ? copy.moonModules.moduleNow.itGoesUnused(kw(waste)) : copy.moonModules.moduleNow.allItUsed(life.power.split, kw(life.power.split));
-    const all = arrays > 1 ? copy.moonModules.moduleNow.basesArraysMake(arrays, kw(life.power.solar)) : '';
-    return { icon: '☀', text: copy.moonModules.moduleNow.making(kw(SOLAR_KW), all, use), level: 'ok' };
+    return { icon: '☀', text: copy.moonModules.moduleNow.making(kw(SOLAR_KW), arrays, kw(life.power.solar), use), level: 'ok' };
   }
   // (disabled till it does something: lunar.ts)
   if (m.id === 'control') return { icon: '📡', text: copy.moonModules.moduleNow.idleItDoesNothingFor, level: 'idle' };
@@ -278,7 +277,6 @@ export function fuelCellNow(
   if (m.state !== 'running') return idle();
   // (the plants at work that can do it: with more than one, the base's figure is theirs together)
   const plants = (no: FuelCellMode): number => life.modules.filter((q) => q.id === 'fuelcell' && q.state === 'running' && (q.mode ?? 'auto') !== no).length;
-  const all = (no: FuelCellMode): string => (plants(no) > 1 ? copy.moonModules.fuelCellNow.plants(plants(no)) : '');
   const storing = splits && p.split > tiny,
     giving = burns && p.fuelCell > tiny;
   const noWater = st.water <= life.crew * CREW_WATER_KG_DAY * (WATER_RESERVE_DAYS + stepDays) + tiny;
@@ -286,7 +284,7 @@ export function fuelCellNow(
   // (full oxygen tanks still take what the crew breathes: splitting tops that up)
   const o2Full = st.oxygen >= caps.oxygen - 2 * breath - tiny;
   const sunDown = !life.sunUp;
-  const why = sunDown ? 'night' : copy.moonModules.fuelCellNow.notEnoughSun;
+  const why = sunDown ? copy.moonModules.fuelCellNow.night : copy.moonModules.fuelCellNow.notEnoughSun;
   // (what goes through the plants, kg an hour, as fuelCellRates works it out: water split, hydrogen burnt, water back)
   const splitKg = kgh(p.split / SPLIT_KWH_PER_KG),
     burnH2 = p.fuelCell / FC_KWH_PER_KG_H2,
@@ -301,12 +299,12 @@ export function fuelCellNow(
     };
   if (giving)
     return {
-      text: copy.moonModules.fuelCellNow.making(name, kw(p.fuelCell), all('hydrogen'), why),
+      text: copy.moonModules.fuelCellNow.making(name, kw(p.fuelCell), plants('hydrogen'), why),
       sub: copy.moonModules.fuelCellNow.hydrogenHInWaterH2(burnKg, backKg),
       on: true,
     };
   if (storing) {
-    const spare = copy.moonModules.fuelCellNow.spareSun(kw(p.split), all('power'));
+    const spare = copy.moonModules.fuelCellNow.spareSun(kw(p.split), plants('power'));
     if (!h2Full)
       return {
         text: copy.moonModules.fuelCellNow.splittingWaterWith(name, spare),
@@ -385,7 +383,6 @@ export function roverStatus(
       level: 'warn',
     };
   const looking = !b.ice;
-  const so = looking && driven > 0 ? copy.moonModules.roverStatus.tilesSoFar(tiles) : '';
   if (r.out)
     return looking
       ? {
@@ -410,9 +407,9 @@ export function roverStatus(
   // (once ice is found a parked rover is the mayor's choice, not a worry)
   return {
     icon: '🅿',
-    text: copy.moonModules.roverStatus.roverParked(why, so),
+    text: copy.moonModules.roverStatus.roverParked(why, looking && driven > 0 ? tiles : null),
     short: copy.moonModules.roverStatus.roverParkedShort(why),
-    level: looking && why !== 'setting out' ? 'warn' : 'ok',
+    level: looking && why !== copy.moonModules.roverStatus.settingOut ? 'warn' : 'ok',
   };
 }
 

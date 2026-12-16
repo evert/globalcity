@@ -10,10 +10,13 @@ export const progress = {
     research: '🔬 Research',
     everyCityWithUniversityContributes: 'Every city with a university contributes to global research.',
     waitingForServer: 'Waiting for the server…',
+    // “1.2M science so far · 4,000 science an hour from 3 funded universities”
     soFar: ' so far · ',
+    // “1.2M science so far · 4,000 science an hour from 3 funded universities”
     hourFromFundedUniversitY: (universities: number) => ` an hour from ${universities} funded universit${universities === 1 ? 'y' : 'ies'}`,
     researchedEveryCityCanBuild: 'Researched: every city can build it once it reaches its milestone',
     researchedOpenEveryCity: 'Researched: open to every city',
+    // “30,000 science to go: about 2 days”
     go: (cost: string) => ` to go: ${cost}`,
     afterAtTodaysRate: (techName: string, cost: string) => `after ${techName}: ${cost} at today's rate`,
     unlocks: (t: string) => `Unlocks: ${t}`,
@@ -35,6 +38,7 @@ export const progress = {
   scienceMilestoneRow: {
     builtOnePerCity: 'Built (one per city)',
     unlockedBuildObservatoryFromToolbar: 'Unlocked: build the Observatory from the toolbar',
+    // “1,200 science of 5,000 science”
     of: ' of ',
   },
   discoveryRow: {
@@ -63,6 +67,7 @@ export const progress = {
     university: (whose: string) => `🎓 University${whose ? ` of ${whose}` : ''}`,
   },
   researchRows: {
+    // “1,440 science an hour for the world”
     hourForWorld: ' an hour for the world',
     noScienceWithoutPower: 'No science without power',
     researchFunding: 'Research funding:',

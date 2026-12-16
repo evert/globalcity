@@ -61,10 +61,9 @@ export const mayorPanel = {
     yourCity: 'your city',
     hasRunOutMoneyAnd: (city: string, debt: string) =>
       `${city} has run out of money and still owes ${debt} on its lifeline. If it can't recover, you can leave it behind and found a new city.`,
-    stuckOrWantBuildSomewhere: (city: string) =>
-      `Stuck, or want to build somewhere else? You can leave ${city} behind and found a new city anywhere in the world.`,
+    stuckOrWantBuildSomewhere: (city: string, monumentPop: number | null) =>
+      `Stuck, or want to build somewhere else? You can leave ${city} behind and found a new city anywhere in the world.${monumentPop ? ` Or, now that it has passed ${n(monumentPop)} people, keep it on the map for good as a monument.` : ''}`,
     yesAbandonMyCity: (cityName: string) => `Yes, abandon ${cityName || 'my city'}`,
-    orNowThatItHas: (monumentMinPop: number) => ` Or, now that it has passed ${n(monumentMinPop)} people, keep it on the map for good as a monument.`,
     yourPlotReleased: 'Your plot is released: anyone can claim it',
     allYourPlotsReleased: (owned: number) => `All ${owned} of your plots are released: anyone can claim them`,
     withEverythingYouBuiltStill: (plots: string) => `${plots}, with everything you built still standing`,

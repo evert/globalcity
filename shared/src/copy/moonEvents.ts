@@ -62,11 +62,8 @@ export const moonEvents = {
     sLanderTouchedDownOn: (cityName: string) => `🌙 ${cityName}'s lander touched down on the Moon`,
   },
   splashDown: {
-    broughtHelium3: (he3: string) => ` It brought ${he3} of helium 3 home.`,
-    broughtHelium3SomeLost: (he3: string, he3CityMaxKg: string, he3Text: string) =>
-      ` It brought ${he3} of helium 3 home, but your city's tanks hold ${he3CityMaxKg}: ${he3Text} was lost.`,
-    splashdownYourLanderYourAstronaut: (crew: number, he3News: string) =>
-      `🌊 Splashdown! ${crew === 0 ? 'Your lander is' : crew === 1 ? 'Your astronaut is' : `Your ${crew} crew are`} back from the Moon.${he3News}`,
+    splashdownYourLanderYourAstronaut: (crew: number, he3: string | null, lost: string | null, tanks: string) =>
+      `🌊 Splashdown! ${crew === 0 ? 'Your lander is' : crew === 1 ? 'Your astronaut is' : `Your ${crew} crew are`} back from the Moon.${he3 ? ` It brought ${he3} of helium 3 home${lost ? `, but your city's tanks hold ${tanks}: ${lost} was lost` : ''}.` : ''}`,
     splashdown: 'Splashdown!',
     sMoonCrewSplashedDown: (cityName: string) => `🌊 ${cityName}'s Moon crew splashed down safely`,
   },

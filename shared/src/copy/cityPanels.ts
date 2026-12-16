@@ -46,6 +46,7 @@ export const cityPanels = {
     loading: 'Loading…',
     noCityYet: 'No city yet: pick one from the list.',
     unnamed: '(unnamed)',
+    // After the city’s name in bold
     people: (mayor: string, last: number, last2: number) => ` — ${mayor} · ${n(last)} people · $${n(last2)}`,
     population: 'Population',
     funds: 'Funds',
@@ -93,6 +94,7 @@ export const cityPanels = {
     solarFarms: 'Solar farms',
     tidal: 'Tidal',
     fusion: 'Fusion',
+    // “320 MW of 500 MW in use”
     inUse: (all: string) => ` of ${all} in use`,
     percentInUse: (use: number) => `${use}% in use`,
     shortSomeZonesHaveNo: (dem: string) => `⚠ ${dem} short: some zones have no power`,

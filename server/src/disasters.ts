@@ -255,7 +255,6 @@ export class Disasters {
     const tiles = this.cityTiles(p);
     if (!tiles.length) return false;
     const info = DISASTERS[kind];
-    const city = p.cityName || copy.disasterEvents.start.yourCity;
     const run: Run = { id: this.nextId++, kind, p, x: 0, y: 0, until: now + 60_000, steps: 0 };
     if (WEATHER_KINDS.has(kind) && this.hooks.warned?.(p.id)) run.warned = true;
     const share = (n: number): number => (run.warned ? Math.ceil(n * WARNED_SHARE) : n);
@@ -347,8 +346,13 @@ export class Disasters {
     this.runs.push(run);
     this.version++;
     const where = { x: run.x, y: run.y };
-    const warning = run.warned ? copy.disasterEvents.start.yourWeatherSatelliteGaveWarning : '';
-    this.toasts.push({ playerId: p.id, kind: 'error', msg: `${info.emoji} ${info.verb} ${city}!${warning}`, at: where, big: true });
+    this.toasts.push({
+      playerId: p.id,
+      kind: 'error',
+      msg: copy.disasterEvents.start.yourCity(info.emoji, info.verb, p.cityName, !!run.warned),
+      at: where,
+      big: true,
+    });
     // the news for everyone else playing (click to fly there and watch)
     this.toasts.push({
       playerId: '*',

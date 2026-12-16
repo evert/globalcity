@@ -41,6 +41,7 @@ export const toolbar = {
     text: (defName: string, visible: string) => `${defName}: ${visible}`,
   },
   facilities: {
+    // “🏫 92% · 🌳 80% of homes”
     homes: ' of homes',
     residentsExpectOneFromPeople: (from: number) => `residents expect one from ${n(from)} people`,
     residentsExpectOne: 'residents expect one',

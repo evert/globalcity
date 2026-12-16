@@ -410,8 +410,8 @@ export class LaunchPanel {
   /** The mission picked, or the next one to do: the first open one not done yet, else the landers. */
   private picked(): MissionKind {
     if (this.kind) return this.kind;
-    const cant = this.state.space?.cant;
-    return MISSION_KINDS.find((k) => k !== 'lander' && !this.done(k) && !MISSIONS[k].satellite && !(cant?.[k] ?? '').startsWith('First')) ?? 'lander';
+    const ready = (k: MissionKind): boolean => !MISSIONS[k].needs || this.done(MISSIONS[k].needs);
+    return MISSION_KINDS.find((k) => k !== 'lander' && !this.done(k) && !MISSIONS[k].satellite && ready(k)) ?? 'lander';
   }
 
   /** What mission k's row says on its right: done, in orbit, under way, locked, or its price. */
@@ -918,14 +918,12 @@ export function baseVerdict(
   }
   const left = r.at - now;
   const seats = life.landers * LANDER_SEATS;
-  // (only the bad news: crew that won't have a seat home)
-  const after = seats >= life.crew ? '' : copy.moonPanel.baseVerdict.andCrewWontHaveSeat(life.crew - seats);
   // (power running out with a fuel cell plant at the base: it's the fuel cells' store running dry)
   const what =
     r.resource === 'power' && life.modules.some((m) => m.id === 'fuelcell')
       ? copy.moonPanel.baseVerdict.fuelCellsRun
       : copy.moonPanel.baseVerdict.runs(RESOURCE_NAMES[r.resource]);
-  return { text: copy.moonPanel.baseVerdict.outIn(what, fmtDuration(left), after), level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
+  return { text: copy.moonPanel.baseVerdict.outIn(what, fmtDuration(left), life.crew - seats), level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
 }
 
 /** On the Moon: my base's panel (its life: stocks, power, crew, the modules' switches). */
@@ -990,7 +988,7 @@ export class BasePanel {
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.inMemoryCrewLostHere(b.lost) }));
     // the search for ice (rover.ts) and the rover: the find, and the rover while a garage stands
     const rv = roverStatus(b, life, now);
-    if (b.ice && !rv.text.startsWith('Ice found')) {
+    if (b.ice && rv.text !== iceStatus(b).text) {
       const ice = iceStatus(b);
       parts.push(el('p', { class: 'mb-rover ok', text: `${ice.icon} ${ice.text}` }));
     }
@@ -1763,7 +1761,7 @@ export class ModulePanel {
       ];
     }
     if (!def.kw) return [];
-    const each = def.workers > 1 ? copy.moonPanel.power.worker(kw(def.kw)) : '';
+    const each = def.workers > 1 ? kw(def.kw) : null;
     const draw = el('p', {
       class: 'mb-line',
       text: copy.moonPanel.power.drawsWhenRunning(kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id), m.workers))), m.state === 'running', each),

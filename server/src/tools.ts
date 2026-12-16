@@ -310,7 +310,7 @@ function terrainName(v: number, base: number): string {
   if (id >= FIRE && id <= LASTFIRE) return copy.queryServer.terrainName.fire;
   if (id === HBRIDGE || id === VBRIDGE) return copy.queryServer.terrainName.bridge;
   if (id === BRWH || id === BRWV || (id >= HBRDG0 && id <= HBRDG3) || (id >= VBRDG0 && id <= VBRDG3)) return copy.queryServer.terrainName.drawbridgeOpenForShip;
-  const bike = isBikeRoad(v) ? copy.queryServer.terrainName.withBikeLanes : '';
+  const bike = isBikeRoad(v);
   const road = plainRoadId(id); // roads with bike lanes are named like the road they are
   if (road === HROADPOWER || road === VROADPOWER) return copy.queryServer.terrainName.roadWithPowerLine(bike);
   if (id === HRAILROAD || id === VRAILROAD) return copy.queryServer.terrainName.railCrossing;

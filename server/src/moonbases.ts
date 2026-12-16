@@ -1028,26 +1028,25 @@ export class MoonBases {
     log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${crew} crew${h.he3 ? ` and ${fmtHe3(h.he3)} of helium 3` : ''}`);
     // its helium 3 into the city's stock on the Earth, as far as there's room
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
-    let he3News = '';
+    let he3: string | null = null,
+      lost: string | null = null;
     if (h.he3) b.he3Home = (b.he3Home ?? 0) + h.he3;
     if (h.he3 && owner) {
       const had = owner.he3 ?? 0;
       const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
       owner.he3 = had + kept;
       this.earth.players.dirty = true;
-      he3News =
-        kept >= h.he3 - 1e-9
-          ? copy.moonEvents.splashDown.broughtHelium3(fmtHe3(h.he3))
-          : copy.moonEvents.splashDown.broughtHelium3SomeLost(fmtHe3(h.he3), fmtHe3(HE3_CITY_MAX_KG), fmtHe3(h.he3 - kept));
+      he3 = fmtHe3(h.he3);
+      if (kept < h.he3 - 1e-9) lost = fmtHe3(h.he3 - kept);
     }
     const at = h.splash;
     if (at) this.splashes.add({ id: `${b.id}:${h.launchAt}`, ownerId: b.ownerId, cityName: b.cityName, color: b.color, x: at.x, y: at.y, at: h.arriveAt });
-    if ((crew > 0 || he3News) && b.ownerId) {
+    if ((crew > 0 || he3) && b.ownerId) {
       this.hooks.toast({
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3News),
+        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3, lost, fmtHe3(HE3_CITY_MAX_KG)),
         ...(at ? { at } : {}),
         push: { title: copy.moonEvents.splashDown.splashdown, flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
       });
@@ -1380,7 +1379,7 @@ export class MoonBases {
     if (!step.ranOut) {
       b.emergency = null;
       b.lifeAt = gridFloor(now);
-      this.tell(b, copy.moonEvents.relieve.yourMoonBaseRunningAgain);
+      this.tell(b, copy.moonEvents.relieve.yourMoonBaseRunningAgain, undefined, 'success');
       this.hooks.changed();
       return;
     }
@@ -1388,7 +1387,7 @@ export class MoonBases {
     this.board(b, now);
     if (b.crew === 0) {
       b.emergency = null;
-      this.tell(b, copy.moonEvents.relieve.rescuedLastYourMoonCrew);
+      this.tell(b, copy.moonEvents.relieve.rescuedLastYourMoonCrew, undefined, 'success');
       this.hooks.changed();
     }
   }
@@ -1409,8 +1408,8 @@ export class MoonBases {
     this.hooks.changed();
   }
 
-  private tell(b: BaseRec, msg: string, push?: MissionPush): void {
-    if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: msg.startsWith('✅') ? 'success' : 'error', big: true, msg, ...(push ? { push } : {}) });
+  private tell(b: BaseRec, msg: string, push?: MissionPush, kind: 'success' | 'error' = 'error'): void {
+    if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind, big: true, msg, ...(push ? { push } : {}) });
   }
 
   /** p switches their base's module at (x, y) on or off, sets whether it runs at night, its workers, or (a fuel cell
