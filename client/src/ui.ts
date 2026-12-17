@@ -101,6 +101,7 @@ import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
+import { nextLander, type LanderSeen } from './venuslanders.ts';
 import { paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
@@ -503,7 +504,7 @@ export class UI {
     this.queryPending = false;
     this.setOverlay('none');
     this.fireCycle = this.powerCycle = 0;
-    this.landerAt = { n: 0, newest: 0 };
+    this.landerSeen = { n: 0, newest: 0 };
     this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
     this.refreshViews();
     this.refreshWorldSwitch();
@@ -605,7 +606,7 @@ export class UI {
     this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
     // (on Venus: my landers, the mission's panel and its stats)
-    this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.nextLander());
+    this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
     this.venusBtn = dockBtn('venusBtn', 'venus', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
@@ -1588,27 +1589,23 @@ export class UI {
       e.title = copy.topbar.baseBtn.yourMoonBase(v.text.replace(/^\P{L}+/u, ''));
     }
   }
-  /** My city's landers on Venus, the newest first, while Venus is on the screen. */
+  /** My city's landers on Venus, while its map is open to us and on the screen. */
   private myLanders(): VenusLanderInfo[] {
     const { me, here, venusLanders } = this.state;
-    return here.def.arrivals === 'venus' && me && this.state.canLookAt() ? venusLanders.filter((l) => l.ownerId === me.id).sort((a, b) => b.n - a.n) : [];
+    return here.def.arrivals === 'venus' && me && this.state.canLookAt() ? venusLanders.filter((l) => l.ownerId === me.id) : [];
   }
-  /** the lander flown to last, and the newest there was then */
-  private landerAt = { n: 0, newest: 0 };
-  /** Fly to my newest lander; again, to the one before it, and round; a new one comes first. */
-  private nextLander(): boolean {
-    const all = this.myLanders(),
-      newest = all[0]?.n;
-    if (newest === undefined) return false;
-    const i = this.landerAt.newest === newest ? all.findIndex((l) => l.n === this.landerAt.n) : -1;
-    const l = all[(i + 1) % all.length];
-    this.landerAt = { n: l.n, newest };
-    this.venus.visit(l);
+  private landerSeen: LanderSeen = { n: 0, newest: 0 };
+  /** Fly to my newest lander; again, to the one before it, and round. */
+  private toNextLander(): boolean {
+    const next = nextLander(this.myLanders(), this.landerSeen);
+    if (!next) return false;
+    this.landerSeen = next.seen;
+    this.venus.visit(next.lander);
     return true;
   }
   /** G: my base or my landers, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
-    if (this.nextLander()) return;
+    if (this.toNextLander()) return;
     if (this.moon.bar.landed()) goToWorld('moon', true);
     else if (this.state.hasCity) goToWorld('earth', true);
   }

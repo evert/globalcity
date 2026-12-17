@@ -366,7 +366,7 @@ export class VenusMissions {
   tally(): VenusCityInfo[] {
     return [...this.cities].flatMap(([id, c]) => {
       const p = this.players.players.get(id);
-      return p && c.sent ? [{ ownerId: id, cityName: p.cityName, mayor: p.name, color: p.color, landed: c.sent, answered: this.answeredOf(c).length }] : [];
+      return p && c.sent ? [{ ownerId: id, cityName: p.cityName, mayor: p.name, color: p.color, landed: c.sent, answered: this.countOf(c) }] : [];
     });
   }
   /** Mayor `id`'s own. */

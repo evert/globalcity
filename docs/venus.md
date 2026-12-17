@@ -210,6 +210,14 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   (`client/src/venusviews.ts`; `views` in `worlddefs.ts`). They show at every zoom, as that is where a mountain is looked
   for: further out a pixel is the highest of its tiles (the average, for roughness), and ground over 8 km is never drawn
   smaller than 7 px. Over 8 km there is Maxwell Montes, about 300 tiles, and Maat Mons, 8 tiles.
+  The globe has them too (Dec 17, `client/src/globeviews.ts`): the same picture round the ball, over the night side as on the
+  map, with what lies on the ground over it; made while the page is idle, so that turning one on costs no frame. The
+  view stays on from the one to the other. Another world's go in `GLOBE_VIEWS`.
+- **The dock (Dec 17)** is Venus' own once its map is open to the city, or others' landers are there (`UI.refreshDock`; the
+  same under ☰ on a phone). My landers (G) flies to the city's newest, again to the one before. Venus (H) puts the panel
+  away altogether and back: the plan and the run in it go on, and a dot on the button says that a run ended meanwhile.
+  Venus stats (`venusstats.ts`): each city's landers and how many of its requests are answered, never which
+  (`VenusMissions.tally`).
 - The ground of a tile is `venusGround` (`shared/src/venusground.ts`): metres, to 10; roughness, 1 to 5; °C. The server
   has it as `WorldMap.ground`, the client gets it all once, as the map opens (`/map/venus/ground`, about 400 KB). A
   tile's card says all three.

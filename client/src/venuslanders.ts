@@ -61,6 +61,21 @@ export class VenusLanders {
   }
 }
 
+/** The lander shown last, and the newest there was then (n: each city's own count; 0: none yet). */
+export interface LanderSeen {
+  n: number;
+  newest: number;
+}
+/** Which of `mine` to show next: the newest, then each time the one before, and round; a new one comes first. */
+export function nextLander<T extends { n: number }>(mine: readonly T[], seen: LanderSeen): { lander: T; seen: LanderSeen } | null {
+  const all = [...mine].sort((a, b) => b.n - a.n);
+  if (!all.length) return null;
+  const newest = all[0].n,
+    i = seen.newest === newest ? all.findIndex((l) => l.n === seen.n) : -1,
+    lander = all[(i + 1) % all.length];
+  return { lander, seen: { n: lander.n, newest } };
+}
+
 const heightOf = (l: { down: number }): number => Math.round(HIGH_PX * (1 - l.down));
 
 /** A small hash in 0..1. */

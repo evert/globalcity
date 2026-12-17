@@ -636,6 +636,9 @@ a {
 .venus-cities .lb-row {
   grid-template-columns: 14px minmax(0, 1fr) 64px 72px;
 }
+.venus-cities {
+  padding-bottom: 2px; /* (my row's outline) */
+}
 .venus-cities .landed,
 .venus-cities .answered {
   text-align: right;
@@ -3736,8 +3739,8 @@ body.on-venus #toasts {
     max-width: none;
   }
 }
-/* (clear of the menu at the bottom) */
-@media (max-width: 1190px) {
+/* (clear of the dock at the bottom) */
+@media (max-width: 1320px) {
   #venusPanel {
     max-height: max(280px, calc(100vh - var(--top, 48px) - 90px));
     max-height: max(280px, calc(100dvh - var(--top, 48px) - 90px));

@@ -2,7 +2,7 @@
 // what lies on the ground over it, as one image round the ball, in the same colours. One pixel of it is never smaller
 // than one of the screen, so no top or channel is lost; like the map it is never blurred. A world with ground views
 // (worlddefs.ts views) has its source here.
-import { MAP_PALETTE, MAP_VENUS, VENUS_LOOK_IDS, mapPick4, venusMapIndices, type VenusLook, type WorldId } from '@globalcity/shared';
+import { MAP_PALETTE, MAP_VENUS, VENUS_LOOK_IDS, mapPick4, venusMapIndices, type VenusGroundMap, type VenusLook, type WorldId } from '@globalcity/shared';
 import { OVERLAY_DIM, type OverlayMode } from './overlays.ts';
 import { GROUND_MODES, GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews, type Top } from './venusviews.ts';
 
@@ -53,13 +53,29 @@ export function composeView(view: Uint8ClampedArray, on: (i: number, alpha: numb
   return out;
 }
 
+/** An image as w x h pixels, each the one it is in. */
+export function stretch(img: { width: number; height: number; data: Uint8ClampedArray }, w: number, h: number): Uint8ClampedArray {
+  if (img.width === w && img.height === h) return img.data;
+  const from = new Uint32Array(img.data.buffer, img.data.byteOffset, img.width * img.height),
+    out = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor((y * img.height) / h) * img.width;
+    for (let x = 0; x < w; x++) out[y * w + x] = from[row + Math.floor((x * img.width) / w)];
+  }
+  return new Uint8ClampedArray(out.buffer);
+}
+
 const paletteOf = (l: VenusLook): number => MAP_VENUS + VENUS_LOOK_IDS.indexOf(l) * 2;
 const SLOPES = [paletteOf('slopeLit'), paletteOf('slopeDark')],
   FROST = paletteOf('frost');
 /** What lies on Venus at each level, as the map's images have it (palette indices), but for the slopes: a view has those. */
 const onVenus: Uint8Array[] = [];
+/** Venus tile by tile. */
+const tilesOf = (): VenusGroundMap => venusGroundLoader.get()!;
+/** The flat map's picture at the level that fits pixels of 2^level tiles (it may be the coarser of the two). */
+const viewLevel = (level: number): number => VenusViews.levelFor(1 / (1 << level));
 function onAt(level: number): Uint8Array {
-  const m = venusGroundLoader.get()!;
+  const m = tilesOf();
   if (!onVenus[level]) {
     if (!level) onVenus[0] = venusMapIndices(m).map((k) => (SLOPES.includes(k) ? 0 : k));
     else {
@@ -79,23 +95,25 @@ function onAt(level: number): Uint8Array {
 
 const venus: GroundViews = {
   has: isGroundMode,
-  level: (px) => VenusViews.levelFor(px),
+  level: (px) => Math.max(0, Math.min(2, Math.ceil(Math.log2(1 / px) - 1e-9))),
   load: () => venusGroundLoader.load().then(() => !!venusGroundLoader.get()),
   modes: GROUND_MODES,
   ahead(mode, level) {
     if (!venusGroundLoader.get() || !isGroundMode(mode)) return false;
     const k = onVenus.length;
     if (k <= level) return !!onAt(k);
-    return !venusViews.has(mode, level) && !!venusViews.image(mode, level);
+    return !venusViews.has(mode, viewLevel(level)) && !!venusViews.image(mode, viewLevel(level));
   },
   image(mode, level) {
-    const c = isGroundMode(mode) ? venusViews.image(mode, level) : null;
+    const c = isGroundMode(mode) ? venusViews.image(mode, viewLevel(level)) : null;
     if (!c) return null;
-    const on = onAt(level);
-    const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+    const on = onAt(level),
+      w = tilesOf().w >> level,
+      h = tilesOf().h >> level;
+    const view = stretch(c.getContext('2d')!.getImageData(0, 0, c.width, c.height), w, h);
     // (further out a pixel with the highest ground in it is that, not the frost round it)
     const hid = (k: number, alpha: number): boolean => !k || (level > 0 && k === FROST && alpha === 255);
-    return { w: c.width, h: c.height, px: composeView(data, (i, alpha) => (hid(on[i], alpha) ? null : MAP_PALETTE[on[i]])) };
+    return { w, h, px: composeView(view, (i, alpha) => (hid(on[i], alpha) ? null : MAP_PALETTE[on[i]])) };
   },
   small: (mode, px, dpr) => (isGroundMode(mode) ? venusViews.smallTops(mode, px, dpr).map((t) => ({ ...t, colour: GROUND_STEPS.height.colour.at(-1)! })) : []),
 };

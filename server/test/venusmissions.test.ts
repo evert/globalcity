@@ -102,7 +102,10 @@ describe('a city’s work on Venus', () => {
     expect(v.list(T0)).toMatchObject([{ ownerId: 'p1', n: 1, x: top.x, y: top.y, job: null }]);
     expect(v.list(T0)[0], 'not when it will end').not.toHaveProperty('end');
     expect(v.mine('p1').records, 'nor that it has').toEqual([]);
+    const tally = { ownerId: 'p1', cityName: 'Testville', mayor: 'Mayor', color: '#f00', landed: 1 };
+    expect(v.tally(), 'nothing of what it will answer').toEqual([{ ...tally, answered: 0 }]);
     run(v, T0);
+    expect(v.tally()).toEqual([{ ...tally, answered: levels.at(-1) ?? 0 }]);
     const done = minutes.at(-1)!,
       live = minutes.slice(0, -1);
     expect(done.why).toMatch(/heat|power/);
@@ -307,6 +310,11 @@ describe('through the server', () => {
     a.sendRaw({ t: 'devVenus', fresh: true });
     await waitFor(() => !a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'to be earned again');
     expect(b.log.some((m) => m.t === 'venusRecord' || (m.t === 'myVenus' && m.mine))).toBe(false);
-    expect(JSON.stringify(b.log.filter((m) => m.t === 'venus' || m.t === 'venusJob'))).not.toMatch(/finding|eruptions|sights|answered|pack/);
+    const told = b.log.filter((m) => m.t === 'venus' || m.t === 'venusJob');
+    expect(JSON.stringify(told.map((m) => ({ ...m, cities: 0 })))).not.toMatch(/finding|eruptions|sights|answered|pack/);
+    // (of a city: how many, and no more)
+    const cities = told.flatMap((m) => (m.t === 'venus' ? m.cities : []));
+    expect(cities.length).toBeGreaterThan(0);
+    expect([...new Set(cities.flatMap((c) => Object.keys(c)))].sort()).toEqual(['answered', 'cityName', 'color', 'landed', 'mayor', 'ownerId']);
   });
 });
