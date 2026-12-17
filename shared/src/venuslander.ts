@@ -4,7 +4,7 @@
 // and the volcano erupts) is the server's alone (server/src/venusrun.ts, venussites.ts): nothing here gives it away.
 
 /** What a lander can carry (kg). */
-export const LANDER_LIMIT = 56;
+export const LANDER_LIMIT = 60;
 /** No lander gets further than this (minutes on the ground). */
 export const LANDER_LAST = 180;
 /** A lander's minute on the ground takes this long (real ms): its whole run one to two minutes. */

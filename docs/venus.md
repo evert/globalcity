@@ -88,7 +88,7 @@ them before the heat gets it. A prototype was played first (branch `venus-puzzle
 - **The ship.** The mission costs $4M and waits in orbit round Venus with five landers and one hold of parts
   (`SHIP_HOLD`). A next one can go once its landers are gone, and none after the last request is answered. The Venus map
   opens for a city when its first ship gets there.
-- **A drop** is a tile, a pack (56 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
+- **A drop** is a tile, a pack (60 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
   run is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
   restart or a closed page loses nothing.
 - **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is

@@ -302,8 +302,9 @@ export class VenusPanel {
     if (!this.there || !inWorld(x, y)) return false;
     const me = this.state.me?.id,
       here = this.renderer.venusLayer.at(x, y).filter((l) => l.ownerId === me);
-    const same = this.step === 'record' && here.findIndex((l) => l.n === this.open);
-    const rec = here.length ? here[typeof same === 'number' && same >= 0 ? (same + 1) % here.length : 0] : undefined;
+    // (again: the next one that stands there, and after the last the spot itself)
+    const same = this.step === 'record' ? here.findIndex((l) => l.n === this.open) : -1,
+      rec = here[same + 1];
     if (rec && rec.end !== undefined && !this.watching && !(this.step === 'spot' && this.plan.x === x && this.plan.y === y)) {
       this.folded = false;
       this.place(rec.x, rec.y);
