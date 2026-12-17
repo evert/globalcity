@@ -113,6 +113,7 @@ async function city(c: (typeof CITIES)[number], first: boolean): Promise<string>
   }
   const n = m.log.length;
   m.send({ t: 'bodiesSeen', ids: ['venus'] });
+  m.send({ t: 'devSpace', done: ['probe'] });
   m.send({ t: 'devVenus', fresh: true, asks: c.asks, ship: true });
   await m.heard((z) => z.t === 'myVenus' && !!z.mine?.ship, n);
   m.ws.close();

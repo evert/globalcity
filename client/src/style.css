@@ -3169,11 +3169,11 @@ body.scenic canvas {
 #venusPanel {
   position: fixed;
   z-index: 20;
-  top: 52px;
-  right: 8px;
-  width: 340px;
-  max-height: calc(100vh - 60px);
-  max-height: calc(100dvh - 60px);
+  top: 48px;
+  left: 8px;
+  width: 394px; /* (a photo at twice its size) */
+  max-height: calc(100vh - 56px);
+  max-height: calc(100dvh - 56px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3211,7 +3211,7 @@ body.scenic canvas {
   display: none;
 }
 #venusPanel .vp-body {
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 2px 12px 10px;
   scrollbar-gutter: stable;
@@ -3333,21 +3333,18 @@ body.scenic canvas {
 #venusPanel .vp-hold > span {
   display: grid;
   grid-template-columns: 32px 1fr;
-  column-gap: 6px;
-  padding: 2px;
+  align-items: center;
+  column-gap: 8px;
+  padding: 3px 4px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
 }
-#venusPanel .vp-hold .vp-icon {
-  grid-row: 1 / 3;
-}
 #venusPanel .vp-hold i {
-  overflow: hidden;
-  font-size: 10px;
+  grid-column: 1 / 3;
+  font-size: 11px;
   font-style: normal;
   color: var(--muted);
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 #venusPanel .vp-hold .none {
   opacity: 0.4;
@@ -3422,7 +3419,7 @@ body.scenic canvas {
 }
 #venusPanel .vp-adds {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   margin: 8px 0;
 }
@@ -3668,6 +3665,13 @@ body.scenic canvas {
 }
 #venusPanel .j-hold {
   background: repeating-linear-gradient(90deg, #e6e9f0 0 2px, transparent 2px 5px);
+}
+/* (clear of the menu at the bottom) */
+@media (max-width: 1190px) {
+  #venusPanel {
+    max-height: calc(100vh - 138px);
+    max-height: calc(100dvh - 138px);
+  }
 }
 /* a phone: along the bottom, the map above it */
 @media (max-width: 760px) {

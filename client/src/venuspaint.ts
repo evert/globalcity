@@ -17,11 +17,11 @@ const WHITE = '#ffffff',
 
 /** A lander on Venus' ground: the milestones' icon, `size` CSS px. */
 export function paintLanderIcon(c: HTMLCanvasElement, size: number): void {
-  c.width = c.height = 24;
+  c.width = c.height = 16;
   c.style.width = c.style.height = `${size}px`;
   const g = c.getContext('2d')!;
-  for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) dot(g, x, y, (hash(x, y, 3) < 0.12 ? SPECK : GROUND)[hash(x >> 2, y >> 2, 9) < 0.5 ? 2 : 3]);
-  drawPixels(g, VENUS_LANDER, 12, 12, 1);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) dot(g, x, y, (hash(x, y, 3) < 0.12 ? SPECK : GROUND)[hash(x >> 2, y >> 2, 9) < 0.5 ? 2 : 3]);
+  drawPixels(g, VENUS_LANDER, 8, 8, 1);
 }
 
 const hash = (a: number, b: number, c = 0): number => {

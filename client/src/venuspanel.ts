@@ -667,7 +667,7 @@ export class VenusPanel {
         el('span', 'muted', now ? T.run.outside(now.outside) : ''),
       ),
       el('div', 'vp-chips', ...chips.map((z) => el('span', `vp-chip${dead.has(z) || over ? ' dead' : ''}`, T.fragile[z]))),
-      ...(r.pack.coolant ? [row2(T.run.coolant, `${Math.round(100 * (now?.coolant ?? 0))}%`), bar(now?.coolant ?? 0)] : []),
+      ...(r.pack.coolant ? [row2(T.run.coolant, `${Math.round(100 * (now?.coolant ?? (over ? 0 : 1)))}%`), bar(now?.coolant ?? (over ? 0 : 1))] : []),
       row2(T.panel.power, T.panel.wh(power)),
       bar(power / ((1 + r.pack.battery) * BATTERY_WH), power < 8),
       row2(T.run.held, T.panel.mb((now?.held ?? 0).toFixed(1))),

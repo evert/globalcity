@@ -80,7 +80,7 @@ export const venusMissions = {
   // the panel
   panel: {
     title: 'Venus',
-    open: 'Venus landers',
+    open: 'Go to Venus',
     want: 'The scientists want',
     half: (name: string) => `${name}: done`,
     steps: { spot: 'Spot', pack: 'Pack', jobs: 'Jobs' },
@@ -122,7 +122,6 @@ export const venusMissions = {
     mbOfOut: (mb: number, of: number) => `${mb} of ${of} MB out`,
     flatAt: (time: string) => `Batteries flat at ${time}`,
     land: 'Land',
-    sure: 'Sure?',
     // a test server only
     devShip: 'New ship now (test)',
     devFresh: 'Start over (test)',
