@@ -11,6 +11,8 @@ export const LANDER_LAST = 180;
 export const LANDER_MINUTE_MS = 750;
 /** How long it is seen to come down before its first (of those minutes). */
 export const LANDER_FALL = 4;
+/** How long before its first it is sent, seen all the way down from space (venusdrop.ts). */
+export const LANDER_DROP = 23;
 
 export type LanderPart = 'insulation' | 'coolant' | 'battery' | 'antenna' | 'ring' | 'camera' | 'drill' | 'air' | 'mic';
 export type LanderPack = Record<LanderPart, number>;

@@ -150,7 +150,10 @@ export class Game {
         ));
     venus.hooks = {
       toast: hooks.toast,
-      changed: () => net.venusChanged(),
+      changed: () => {
+        net.venusChanged();
+        net.moonBasesChanged(); // (the landers each ship has left, and their way down: every flight is in there)
+      },
       mine: (id) => net.myVenusChanged(id),
       minute: (id, record, job) => net.venusMinute(id, record, job),
       answered: (id, n) => launches.venusAnswered(id, n),

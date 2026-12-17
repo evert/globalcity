@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  LANDER_DROP,
   LANDER_FALL,
   MISSIONS,
   RECORDS_KEPT,
@@ -21,6 +22,7 @@ import {
   mendAsks,
   packFrom,
   pickAsks,
+  type FlightInfo,
   type LanderJobId,
   type LanderPack,
   type LanderSpan,
@@ -203,8 +205,9 @@ export class VenusMissions {
     return c.records.at(-1)?.gain ? c.records.at(-1) : undefined;
   }
 
-  /** Land one of p's landers at (x, y) with what its page sent. Returns why not, or null. */
-  drop(p: PlayerRecord, x: number, y: number, rawPack: unknown, rawJobs: unknown, now = Date.now()): string | null {
+  /** Land one of p's landers at (x, y) with what its page sent: its run starts as it touches down, once it has been
+   *  seen to come down from space (`quick`: only on the map). Returns why not, or null. */
+  drop(p: PlayerRecord, x: number, y: number, rawPack: unknown, rawJobs: unknown, now = Date.now(), quick = false): string | null {
     const c = this.cities.get(p.id),
       why = copy.venusMissions.cantDrop;
     if (!c?.ship || c.ship.landers < 1) return why.noLander;
@@ -224,7 +227,7 @@ export class VenusMissions {
     c.ship = { landers: c.ship.landers - 1, hold: holdLess(c.ship.hold, pack) };
     c.records.push({
       n: ++c.sent,
-      at: now + LANDER_FALL * config.landerMinuteMs,
+      at: now + (quick ? LANDER_FALL : LANDER_DROP) * config.landerMinuteMs,
       x,
       y,
       pack,
@@ -253,6 +256,25 @@ export class VenusMissions {
     this.hooks.mine(p.id);
     this.hooks.busy();
     return null;
+  }
+
+  /** Mayor `id` has seen enough of their lander's way down: it's on the ground as soon as the map can show it. */
+  hurry(id: string, now = Date.now()): void {
+    const c = this.cities.get(id),
+      rec = c && this.working(c),
+      at = now + LANDER_FALL * config.landerMinuteMs;
+    if (!rec || rec.at <= at) return;
+    rec.at = at;
+    this.save();
+    this.hooks.changed();
+    // (its record, for the panel)
+    this.hooks.minute(id, this.soFar(id, rec, now), null);
+  }
+  /** Mayor `id`'s ship as everyone sees it: the landers it has left, and where its last one goes. */
+  ship(id: string): FlightInfo['venus'] {
+    const c = this.cities.get(id),
+      rec = c && this.working(c);
+    return c?.ship ? { left: c.ship.landers, ...(rec ? { drop: { x: rec.x, y: rec.y, at: rec.at } } : {}) } : undefined;
   }
 
   /** The landers' minutes as they go by, and another volcano when it's time. Whether any lander is at work. */

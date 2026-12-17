@@ -13,6 +13,7 @@
 // they stay at their planets and work there, out of the hazards' reach; the Mars probe discovers Mars for its city when
 // it gets there. A mayor isn't told of a planet's missions till they have found it, nor of the Venus landers till
 // their probe is there (missionsShown).
+import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
@@ -412,6 +413,9 @@ export interface FlightInfo {
    *  the free ground it would be put on now; absent till its base has a plot. Flying home: where it lifted off from
    *  (absent when not known: it left before that was kept) */
   land?: { x: number; y: number };
+  // ---- a ship's with Venus landers, there ----
+  /** the landers it has left, and the one on its way down or at work (venusdrop.ts) */
+  venus?: { left: number; drop?: VenusDropInfo };
 }
 
 /** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 11,000 km,

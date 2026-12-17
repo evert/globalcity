@@ -404,7 +404,9 @@ export type ClientMsg =
   /** my lander number `n`'s record (answered with 'venusRecord') */
   | { t: 'venusRecord'; n: number }
   /** land one of my ship's landers on a tile of Venus, with this pack and these jobs (packFrom, jobsFrom check them) */
-  | { t: 'venusDrop'; x: number; y: number; pack: unknown; jobs: unknown }
+  | { t: 'venusDrop'; x: number; y: number; pack: unknown; jobs: unknown; quick?: boolean } // quick: not seen from space, down at once
+  /** my lander on its way down: at once, its mayor has seen enough */
+  | { t: 'venusSkip' }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
