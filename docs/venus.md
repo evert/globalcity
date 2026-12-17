@@ -193,8 +193,9 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   the limits it has everywhere. A city with a ship there opens Venus on this map. A click on the map picks the next
   lander's spot, zoomed out too, or opens the record of one's own lander there.
 - The space view has the ship's flight out and its orbit (`planetflight.ts`); landings are seen on the flat map only.
-- `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`: no flame, as it
-  sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
+- `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`. They stand
+  upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
+  flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
   way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
 - **What lies on the ground** is drawn into it: frost, lava channels, folded hills, chasmata and the mountains' slopes.
   The server works it out as it starts (`venussites.ts`, about 0.3 s) and sends it with the ground (`VenusGroundMap.on`).

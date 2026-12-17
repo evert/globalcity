@@ -1,9 +1,8 @@
 // What goes on on Venus' map (ServerMsg 'venus'): the cities' landers coming down, at work and as wrecks, the volcano
 // that smokes, and the spot picked for my next. All of it is drawn over the ground (venussurface.ts) and the map views
-// (venusviews.ts), as that is when a spot is picked, and at every zoom. The sprites
-// (art/prototype/venus) are the Moon lander's kind, and it comes in as that does (landings.ts), from up-right with its
-// shadow closing in: but the air is as thick as water, so it sinks under its brake disc, with no flame, at the same
-// pace all the way, and what it throws up hangs about in clouds.
+// (venusviews.ts), as that is when a spot is picked, and at every zoom. The sprites (art/prototype/venus) stand upright,
+// so it comes straight down, its shadow closing in from the east: the air is as thick as water, so it sinks under its
+// brake disc, with no flame, at the same pace all the way, and what it throws up hangs about in clouds.
 import { LANDER_FALL, LANDER_MINUTE_MS, type LanderJobId, type VenusLanderInfo } from '@globalcity/shared';
 import { VENUS_LANDER, VENUS_WRECK, drawPixels } from './capsule.ts';
 import { partsOf } from './landings.ts';
@@ -18,13 +17,19 @@ export interface VenusLanderNow extends VenusLanderInfo {
 
 /** It comes into view this high (art px). */
 const HIGH_PX = 110;
-/** The middle of its ring on the ground (art px), and how long the dust of a landing and of its end hangs (ms). */
-const FOOT = { x: 12, y: 23 },
-  DUST_MS = 5_000,
+/** The middle of its ring on the ground (art px; FOOT of venus.py), which is the middle of its tile, and how far the
+ *  ring reaches. */
+const FOOT = { x: 15, y: 22 },
+  RING = { x: 11, y: 5 };
+/** How long the dust of a landing and of its end hangs, and the smoke (ms). */
+const DUST_MS = 5_000,
   SMOKE_MS = 60_000;
 const DUST = ['#dcb057', '#c3943f', '#a77a30'],
   SMOKE = ['#404040', '#7f7f7f', '#bfbfbf'];
 const SPRITE = 32;
+/** The strips have those on their side after those that stand: so many looks, so many wrecks. */
+const LOOKS = 3,
+  WRECKS = 4;
 /** It looks browner from these minutes on. */
 const BROWNS = [30, 60];
 
@@ -47,10 +52,11 @@ export class VenusLanders {
       dead: l.end === undefined ? -1 : t - l.at - l.end * LANDER_MINUTE_MS,
     }));
   }
-  /** Those drawn over tile (x, y), the last to come down first: they stand with their feet on their own tile. */
+  /** Those drawn over tile (x, y), the last to come down first: they stand on their own tile and reach up over the next;
+   *  one on its side has its nose on the tile to the east. */
   at(x: number, y: number): VenusLanderNow[] {
     return this.now()
-      .filter((l) => l.down === 1 && x >= l.x && x <= l.x + 1 && y >= l.y - 1 && y <= l.y)
+      .filter((l) => l.down === 1 && x >= l.x && x <= l.x + (l.tipped ? 1 : 0) && y >= l.y - 1 && y <= l.y)
       .sort((a, b) => (a.x === x && a.y === y ? 0 : 1) - (b.x === x && b.y === y ? 0 : 1) || b.at - a.at);
   }
 }
@@ -77,8 +83,8 @@ export function drawVenusLander(
   t: number,
 ): boolean {
   const size = SPRITE * s,
-    x = Math.round(tx - 4 * s),
-    y = Math.round(ty - 14 * s);
+    x = Math.round(tx + (8 - FOOT.x) * s),
+    y = Math.round(ty + (8 - FOOT.y) * s);
   const P = (px: number, py: number, c: string, w = 1, h = 1): void => {
     g.fillStyle = c;
     g.fillRect(x + Math.round(px) * s, y + Math.round(py) * s, Math.ceil(w * s), Math.ceil(h * s));
@@ -100,65 +106,67 @@ export function drawVenusLander(
     }
     return true;
   };
-  // (a lander on its side: a quarter turn about its foot)
-  const lying = (draw: () => void): void => {
-    if (!l.tipped || l.down < 1) return draw();
-    g.save();
-    g.translate(x + 14 * s, y + 20 * s);
-    g.rotate(Math.PI / 2);
-    g.translate(-(x + 18 * s), -(y + 18 * s));
-    draw();
-    g.restore();
-  };
+  const lies = l.tipped && l.down === 1;
 
   if (l.dead >= 0) {
-    lying(() => g.drawImage(wreck, ((l.n - 1) % 4) * SPRITE, 0, SPRITE, SPRITE, x, y, size, size));
+    g.drawImage(wreck, (((l.n - 1) % WRECKS) + (lies ? WRECKS : 0)) * SPRITE, 0, SPRITE, SPRITE, x, y, size, size);
     const moving = cloud(l.dead, 0.8);
     if (l.dead < SMOKE_MS) drawVenusSmoke(g, x + 15 * s, y + 13 * s, s, t, 0.7 - 0.5 * (l.dead / SMOKE_MS));
     return moving || l.dead < SMOKE_MS;
   }
   const { craft, shadow } = partsOf(img);
-  const look = BROWNS.filter((k) => l.age >= k * LANDER_MINUTE_MS).length;
-  const up = heightOf(l);
-  if (!l.tipped || l.down < 1) {
-    g.globalAlpha = Math.min(1, l.down / 0.06) * (0.3 + 0.7 * (1 - up / HIGH_PX) ** 2);
-    g.drawImage(shadow, look * SPRITE, 0, SPRITE, SPRITE, x + Math.round(up * 0.6) * s, y, size, size);
-  }
-  g.globalAlpha = Math.min(1, l.down / 0.06);
+  const look = (BROWNS.filter((k) => l.age >= k * LANDER_MINUTE_MS).length + (lies ? LOOKS : 0)) * SPRITE;
+  const up = heightOf(l),
+    seen = Math.min(1, l.down / 0.06);
+  if (up > 0) {
+    // (in the air the whole of it shades the ground; the sprite's own shadow is what shows beside it as it stands)
+    g.globalAlpha = seen * 0.31 * (0.3 + 0.7 * (1 - up / HIGH_PX) ** 2);
+    for (let j = -RING.y; j <= RING.y; j++) {
+      const w = Math.round(RING.x * Math.sqrt(1 - (j / (RING.y + 0.3)) ** 2));
+      P(FOOT.x + Math.round(up * 0.6) - w, FOOT.y + 1 + j, '#000000', 2 * w + 1);
+    }
+  } else g.drawImage(shadow, look, 0, SPRITE, SPRITE, x, y, size, size);
+  g.globalAlpha = seen;
   const sway = up > 4 ? Math.round(Math.sin(t / 700)) * s : 0;
-  lying(() => g.drawImage(craft, look * SPRITE, 0, SPRITE, SPRITE, x + up * s + sway, y - up * s, size, size));
+  g.drawImage(craft, look, 0, SPRITE, SPRITE, x + sway, y - up * s, size, size);
   g.globalAlpha = 1;
   cloud(l.age, 1);
-  if (l.down === 1 && l.job) drawJob(P, l.job, t);
+  if (l.down === 1 && l.job) drawJob(P, l.job, t, lies);
   return true;
 }
 
 /** What a job looks like, around a lander drawn with `P` (art px from its sprite's corner). */
-function drawJob(P: (x: number, y: number, c: string, w?: number, h?: number) => void, job: LanderJobId, t: number): void {
+function drawJob(P: (x: number, y: number, c: string, w?: number, h?: number) => void, job: LanderJobId, t: number, lies: boolean): void {
   const LIGHT = '#bfbfbf',
     DARK = '#404040',
     WHITE = '#ffffff';
   if (job === 'drill') {
     const bob = Math.floor(t / 160) % 3,
       k0 = Math.floor(t / 180);
-    for (let k = 0; k < 9; k++) P(25, 15 + k + bob, k % 2 ? LIGHT : DARK);
-    for (let k = 0; k < 10; k++) P(25 + (hash(k, k0) - 0.5) * 12, 25 - hash(k + 40, k0) * 5, k % 2 ? '#c3943f' : '#6e4a1e');
+    P(21, 15, LIGHT, 8, 1);
+    P(21, 16, DARK, 8, 1);
+    for (let k = 0; k < 10; k++) P(28, 14 + k + bob, k % 2 ? LIGHT : DARK, 2, 1);
+    for (let k = 0; k < 10; k++) P(28.5 + (hash(k, k0) - 0.5) * 12, 26 - hash(k + 40, k0) * 5, k % 2 ? '#c3943f' : '#6e4a1e');
   }
   if (job === 'photo' && Math.floor(t / 350) % 3 === 0) {
-    P(13, 13, WHITE, 1, 5);
-    P(11, 15, WHITE, 5, 1);
-    P(12, 14, WHITE, 3, 3);
+    const [x, y] = lies ? [14, 15] : [12, 14];
+    P(x, y - 2, WHITE, 1, 5);
+    P(x - 2, y, WHITE, 5, 1);
+    P(x - 1, y - 1, WHITE, 3, 3);
   }
   if (job === 'air') for (let k = 0; k < 5; k++) P(-6 + ((t / 70 + k * 7) % 20), 10 + ((k * 5) % 8), k % 2 ? WHITE : LIGHT, 2, 1);
   if (job === 'listen') {
-    const r = 12 + (Math.floor(t / 240) % 5) * 4;
-    for (let k = 0; k < 40; k++) if (k % 4 !== 0) P(12 + Math.cos((k / 40) * 6.283) * r, 24 + Math.sin((k / 40) * 6.283) * r * 0.6, '#3a2510');
+    const r = 14 + (Math.floor(t / 240) % 5) * 4;
+    for (let k = 0; k < 40; k++) if (k % 4 !== 0) P(FOOT.x + Math.cos((k / 40) * 6.283) * r, FOOT.y + 1 + Math.sin((k / 40) * 6.283) * r * 0.6, '#3a2510');
   }
-  if (job === 'send')
+  if (job === 'send') {
+    // (off the point of its aerial)
+    const [x, y] = lies ? [30, 18] : [15, 1];
     for (let r = 0; r < 3; r++) {
       if ((Math.floor(t / 200) - r) % 4 === 0) continue;
-      for (let k = -3; k <= 3; k++) P(26 + (5 + r * 4) * Math.cos(-0.9 + k * 0.13), 4 + (5 + r * 4) * Math.sin(-0.9 + k * 0.13), '#58c4ff');
+      for (let k = -3; k <= 3; k++) P(x + (4 + r * 4) * Math.cos(-0.8 + k * 0.13), y + (4 + r * 4) * Math.sin(-0.8 + k * 0.13), '#58c4ff');
     }
+  }
 }
 
 /** Smoke going up-right from (x, y) (device px): puffs, wider, paler and thinner as they go; `much` 0..1 of it, or more
@@ -194,7 +202,7 @@ export function drawVenusLanderSmall(g: CanvasRenderingContext2D, l: VenusLander
       if (k % 3) g.fillRect(x + Math.round(Math.cos((k / 28) * 6.283) * r) * px, y - Math.round(Math.sin((k / 28) * 6.283) * r * 0.6) * px, px, px);
   }
   const up = (1 - l.down) * 26;
-  drawPixels(g, VENUS_LANDER, x + up * px, y - (4 + up) * px, px);
+  drawPixels(g, VENUS_LANDER, x, y - (4 + up) * px, px);
 }
 
 /** The spot picked for the next lander: corners round its tile, `size` device px wide, never smaller than it can be seen. */
