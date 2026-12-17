@@ -6,7 +6,22 @@
 import { versioned } from './assets.ts';
 
 /** In the sheet's order (NAMES in art/icons/ui_icons.py). */
-const NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats'] as const;
+const NAMES = [
+  'city',
+  'milestones',
+  'research',
+  'budget',
+  'missions',
+  'world',
+  'menu',
+  'moon',
+  'base',
+  'control',
+  'landers',
+  'venus',
+  'venusstats',
+  'phone',
+] as const;
 export type UiIcon = (typeof NAMES)[number];
 
 const ART = 16,

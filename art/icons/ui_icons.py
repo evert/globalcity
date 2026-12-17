@@ -259,6 +259,25 @@ ICONS = {
         '.....sssddd.....',
         '................',
     ],
+    # Android app (the phone menu): a phone with the Earth on its screen
+    'phone': [
+        '................',
+        '...WWWWWWWWWL...',
+        '...WLLLDDLLLM...',
+        '...WKKKKKKKKM...',
+        '...WKKKKKKKKM...',
+        '...WKKwwwwKKM...',
+        '...WKwggbbwKM...',
+        '...WKwgggbwKM...',
+        '...WKwbggbwKM...',
+        '...WKwbbgbwKM...',
+        '...WKKwwwwKKM...',
+        '...WKKKKKKKKM...',
+        '...WKKKKKKKKM...',
+        '...WLLLDDLLLM...',
+        '...LMMMMMMMMD...',
+        '................',
+    ],
     # the menu button (phones)
     'menu': [
         '................',
@@ -279,7 +298,7 @@ ICONS = {
         '................',
     ],
 }
-NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats']
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats', 'phone']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 

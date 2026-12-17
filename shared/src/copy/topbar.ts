@@ -45,6 +45,8 @@ export const topbar = {
     aboutAttribution: 'About & attribution',
     fundsClickForBudget: 'Funds — click for the budget',
     menu: 'Menu',
+    // in the phone menu, on Android: opens Google Play
+    androidApp: 'Android app',
     globalcity: 'GlobalCity',
     population: 'Population',
     gameDate: 'The game date. Click to see how time works',

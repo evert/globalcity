@@ -39,8 +39,8 @@ export async function fetchVapidKey(): Promise<string | null> {
 const isIos = (): boolean => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const standalone = (): boolean => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
-/** Which kind of device signed up (only counted, for the sign-up numbers). */
-function appKind(): string {
+/** Which kind of device this is: whether to offer the Android app (ui.ts), and counted in the sign-up numbers. */
+export function appKind(): 'android-app' | 'android' | 'ios' | 'desktop' | 'other' {
   if (document.referrer.startsWith('android-app://') || (/Android/.test(navigator.userAgent) && standalone())) return 'android-app';
   if (/Android/.test(navigator.userAgent)) return 'android';
   if (isIos()) return 'ios';

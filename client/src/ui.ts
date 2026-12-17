@@ -144,6 +144,7 @@ import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
+import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
@@ -319,6 +320,9 @@ function discordIcon(): SVGSVGElement {
 }
 const discordLink = (text: string, cls = ''): HTMLAnchorElement =>
   el('a', { href: DISCORD_URL, target: '_blank', rel: 'noopener noreferrer', ...(cls ? { class: cls } : {}) }, text);
+
+/** The Android app's page on Google Play (phone menu, about panel). */
+const ANDROID_APP_URL = 'https://play.google.com/store/apps/details?id=com.evertpot.globalcity';
 
 /** A text whose words in [brackets] are a link, in parts. */
 const linked = (text: string, link: (words: string) => HTMLElement): (string | HTMLElement)[] =>
@@ -697,6 +701,16 @@ export class UI {
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
       (this.venusStatsItem = item('venusstats', copy.topbar.topBar.venusStats, () => this.venusStats.toggle())),
     ); // (each shown by refreshDock)
+    if (appKind() === 'android') {
+      const app = el(
+        'a',
+        { class: 'btn', id: 'androidAppItem', role: 'menuitem', href: ANDROID_APP_URL, target: '_blank', rel: 'noopener' },
+        uiIcon('phone', 1),
+        copy.topbar.topBar.androidApp,
+      );
+      app.onclick = () => void closeMenu();
+      topMenu.append(app);
+    }
     const closeMenu = (): boolean => {
       if (topMenu.classList.contains('hidden')) return false;
       topMenu.classList.add('hidden');
@@ -1115,6 +1129,7 @@ export class UI {
       el('p', {}, ...linked(copy.welcome.about.mapData, (t) => link('https://www.naturalearthdata.com/', t))),
       el('p', {}, copy.welcome.about.simcityTrademarkElectronicArts),
       el('p', {}, ...linked(copy.welcome.about.community, (t) => discordLink(t))),
+      ...(appKind() === 'android-app' ? [] : [el('p', {}, ...linked(copy.welcome.about.androidApp, (t) => link(ANDROID_APP_URL, t)))]),
       el('p', {}, ...linked(copy.welcome.about.freeSoftware, (t) => el('a', { href: '/ATTRIBUTION.md' }, t))),
       el('p', { class: 'muted' }, copy.welcome.about.controlsDragPanQueryTool),
     );

@@ -27,6 +27,8 @@ export const welcome = {
     // the words in [brackets] are a link
     community: 'Community, bug reports and feature ideas: [join the GlobalCity Discord].',
     // the words in [brackets] are a link
+    androidApp: 'Android app: [Google Play].',
+    // the words in [brackets] are a link
     freeSoftware: 'GlobalCity is free software, licensed GPL-3.0-or-later. See [ATTRIBUTION.md] for details.',
     controlsDragPanQueryTool:
       'Controls: drag to pan (query tool, middle/right button or hold Space) or use WASD / the arrow keys, wheel or +/- to zoom, H shows the whole world, G goes to your city, double-click a plot in the world view to zoom in, hotkeys select tools, drag roads, rail, power lines, parks and zones to lay several at once (Shift for a freeform line), Esc returns to query.',
