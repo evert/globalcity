@@ -67,6 +67,7 @@ export const venusMissions = {
     notThere: 'Not a place to land',
     pack: 'This pack doesn’t fit the lander or the hold',
     jobs: 'These jobs can’t be done with this pack',
+    onItsWay: 'Your ship is on its way to Venus',
     landersLeft: 'Your ship at Venus still has landers',
   },
   news: {

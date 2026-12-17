@@ -9,7 +9,7 @@ server: `"venusLanders": true` in its `settings.json`). Off, nothing tells of th
 probe at Venus, so nobody gets what they bring either; the probe works in full. The switch works at once for everyone
 playing. Switched off again, a city keeps the fire level it has, and a lander under way finishes.
 
-## The landers
+## The missions
 
 Two missions at the spaceport (missions.ts), each out of sight till it opens, as for any planet (docs/rockets.md, "Missions
 to a planet stay out of sight"; Dec 16):
@@ -17,10 +17,9 @@ to a planet stay out of sight"; Dec 16):
 1. **Venus probe** (`venusprobe`), once the mayor has found Venus in space (a double-click on it). As the Mars probe: $2M,
    200,000 science, one a city, one way; it stays in orbit round Venus. Finding Venus says nothing of it: the row is
    just there.
-2. **Venus lander** (`venus`), once the city's own probe has got there: its row appears under
-   the probe's, one step further in (Dec 16), as the Moon base lander's is under the crewed orbit's; the probe's says
-   Done. It waits for the world's Heat-proof electronics research (below). The probe works on in orbit and stays in the Active tab. A city that flew a lander before there was a probe
-   keeps it, and can send the probe too. $2M each, about 1.3 days there now (0.7 to 4.3, as Venus comes and goes).
+2. **Venus landers** (`venus`), once the city's own probe has got there: a ship with five landers. Its row appears under
+   the probe's, one step further in, with the city's four requests, and waits for the world's Heat-proof electronics
+   research. $4M each, 1 to 4 days there, as Venus comes and goes.
 
 **Heat-proof electronics (Dec 16)**, the world's research after Fusion power (docs/rockets.md), opens the landers: the
 heat is what kills them. In April 2016 NASA Glenn in Cleveland ran silicon carbide chips for 521 hours in Venus'
@@ -29,61 +28,11 @@ that has flown one before; the probe needs none. Space stays a secret: everyone 
 but its texts and its news never mention Venus, and its "Unlocks: Venus landers" line is only there for a mayor who has
 the landers' row (`techUnlocksFor`): Venus found, the probe there, `venusLanders` on.
 
-A city flies four landers, one at a time, and no more: after the fourth the row says Done, with nothing to launch. Each
-works on the ground till the heat gets it, and what it taught is then the city's for good (`venus.ts`, `VENUS_LANDERS`;
-used in sim.ts).
+## The landers: a puzzle (Dec 16)
 
-**What a lander brings is found out afterwards (Dec 16).** Nothing before or during a flight says that there is anything
-to learn, that it is about fire, or that there are four: the panel only says what the lander does. The news of a
-lander's end says in a sentence what its science led to (`VENUS_LANDERS`' `news`), and a click on any fire station
-lists what its city has by now and no more (`fireBoons`, `fireStationRows`), all of which needs the station's power. From then on, with none under way and more to send, the panel adds that
-the city's scientists believe the next lander will be more successful (`nextLanderBetter`), and no more than that.
-
-**Every reward from space has to show in the city (Dec 16)**, in some way that anyone can see: the user's rule, for
-these and any later ones. Each of the first three landers builds up every fire station of its city: taller, then another floor, then three
-truck doors; these three have a fire truck in an open door, and a city
-without any keeps the station there always was (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
-the picture changes, never the saved tiles (the fourth brings a building of its own, below):
-`client/src/firestations.ts` draws them by the city's fire level (below), again when it changes.
-
-Other mayors' Venus missions are there for anyone to see, in space and on the Venus map, and their news goes to everyone
-online, Venus found or not (Dec 16): coming across them by luck is part of the fun.
-
-| #   | Lasts       | After                                                    | Its city's                                                                                              |
-| --- | ----------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | 32 minutes  | what Venera 13 was built for                             | fire stations work in a wildfire's first minute too (`wildfireGear`)                                    |
-| 2   | 127 minutes | what it lasted (1982)                                    | no fire breaks out by itself in reach of the city's powered fire stations, where 5% did (`fireSensors`) |
-| 3   | 52 hours    | NASA's silicon carbide chips in Venus air, 521 h, at 10x | fire stations reach 14 tiles, not 12 (`fireStationRange`)                                               |
-| 4   | 144 hours   | the same, 60 days, at 10x                                | it can build bases for fire helicopters (below)                                                         |
-
-(Until later on Dec 16 the first brought a cladding that had fire spread half as often all over the city, and the
-others came one later, the reach with the helicopters.)
-
-What the suits do, in tiles burnt by a wildfire's five fires in a park with nothing but fuel around (median and 90% of
-200, no helicopters). Beyond the stations' reach it rages as ever:
-
-| Wildfire                       | Without   | With the suits |
-| ------------------------------ | --------- | -------------- |
-| In reach of 1 station          | 78 / 98   | 7 / 11         |
-| In reach of 4 stations at once | 79 / 95   | 14 / 16        |
-| Out of reach                   | 123 / 154 | 125 / 169      |
-| All over the city, 4 stations  | 125 / 171 | 114 / 168      |
-
-**The fire level (Dec 16).** How many landers have done their work is a number on the mayor's record, `fireLevel` (0 to 4,
-`players.ts`), not counted from the flights each time: one place for the server's fires, the next lander, the panel and
-every client's map to look. `launches.ts` raises it as a lander is done; everyone gets it with the city's plots
-(`ClaimInfo`), again when it changes, and its mayor with their space programme. It goes when the mayor starts over, and
-stays with a monument. The flights are saved at once and the mayors a little later, so a level lost to a crash in between
-is caught up from the finished landers at the next start.
-
-A lander's flight stays in the store when it is over (`left`), at most four a city, gone with the city: only its wreck, to
-be seen on Venus.
-
-## The lander puzzle (Dec 16)
-
-The four landers above become a puzzle: the city's scientists have four requests, and every lander is planned to answer
-them before the heat gets it. A prototype was played first (branch `venus-puzzle`). Behind the same setting,
-`venusLanders`, off. Each request answered is one step of the fire level: the rewards above, in the same order.
+The city's scientists have four requests, and every lander is planned to answer them before the heat gets it. Each
+request answered is one step of the fire level: the rewards below, in their order. (It took the place of four landers
+sent one by one, never flown on the live server; a prototype is on the branch `venus-puzzle`.)
 
 - **The ship.** The mission costs $4M and waits in orbit round Venus with five landers and one hold of parts
   (`SHIP_HOLD`). A next one can go once its landers are gone, and none after the last request is answered. The Venus map
@@ -95,7 +44,7 @@ them before the heat gets it. A prototype was played first (branch `venus-puzzle
   overhead count. What a mayor can look up: heights, heat and rough ground (the map views), the names, the smoke, when
   the ship is overhead, and the timetable a plan comes to. What they have to find out: how fast the heat gets in, what
   gives out when, what the jobs warm, and what lies where.
-- **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venus.ts`): twelve in four groups,
+- **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venusMissions.ts`): twelve in four groups,
   a city has one of each group, always one about a volcano and one easy one. To drop or add one, change the pool: a
   city that had one that is gone gets another of its group.
 - **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
@@ -103,6 +52,9 @@ them before the heat gets it. A prototype was played first (branch `venus-puzzle
 - **Who sees what.** Where a lander came down, its run and its wreck: everyone. What it found: its own city. The page is
   never sent what its city hasn't found, nor how a run under way ends. No rule of the heat is in the page's code:
   those are in `server/src/venusrun.ts` and `venussites.ts`.
+- **The milestone.** The fourth answer is one, Venus science, told to everyone: that the city has completed it, nothing
+  of what it found or what it brought. The first three are the city's own news. It counts towards a city's milestones
+  only while `venusLanders` is on.
 - **The volcano at work** smokes for everyone to see, and is another one every two weeks. When it erupts is for who has
   found out.
 
@@ -114,11 +66,60 @@ there; channels follow the valles (Baltis Vallis by hand) and quakes the chasmat
 ends. The far south, with Magellan's gaps, is needed for nothing.
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
-bot that knows what a mayor sees and learns the rest. Of 300 cities 51% are done with one ship and 98% with two (aim:
+bot that knows what a mayor sees and learns the rest. Of 300 cities 52% are done with one ship and 97% with two (aim:
 half, nearly all), 5 landers in the middle; per request one ship does 31% (channel) to 66% (an hour's listening). Even
 the tightest three (two photos an hour apart, the late signal, the hour) leave 10 to 35% to spare in the heat at most
 places. Against the prototype: a third microphone in the hold, as two ran out before a needed fifth lander in 59% of
 cities; coolant takes up a fifth more; the late signal at 90 minutes, not 110.
+
+### To try it out
+
+A test server with an empty save, `DEV_HOOKS=1 MISSION_SPEED=40000 DATA_DIR=<a new folder>`, then
+`npx tsx tools/src/venus-cities.ts <server> <its DATA_DIR>`: three cities with all twelve requests between them, each with
+a ship at Venus, and a link to play each. With `DEV_HOOKS` the panel has two more buttons, a new ship at once and
+starting over; the live server runs without and takes neither. A ship launched there is at Venus within half a minute.
+
+## What the answers bring
+
+What each answered request brings the city, for good, in this order whatever the request was (`venus.ts`, `VENUS_LANDERS`;
+used in sim.ts):
+
+| #   | Its city's                                                                                              |
+| --- | ------------------------------------------------------------------------------------------------------- |
+| 1   | fire stations work in a wildfire's first minute too (`wildfireGear`)                                    |
+| 2   | no fire breaks out by itself in reach of the city's powered fire stations, where 5% did (`fireSensors`) |
+| 3   | fire stations reach 14 tiles, not 12 (`fireStationRange`)                                               |
+| 4   | it can build bases for fire helicopters (below)                                                         |
+
+Nothing says before an answer that it brings anything, or that it is about fire: its news does (`VENUS_LANDERS`' `news`),
+the lander's record keeps it with a picture, and a click on any fire station lists what its city has by now and no more
+(`fireBoons`, `fireStationRows`), all of which needs the station's power.
+
+**Every reward from space has to show in the city (Dec 16)**, in some way that anyone can see: the user's rule, for
+these and any later ones. Each of the first three answers builds up every fire station of its city: taller, then another floor, then three
+truck doors; these three have a fire truck in an open door, and a city
+without any keeps the station there always was (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
+the picture changes, never the saved tiles (the fourth brings a building of its own, below):
+`client/src/firestations.ts` draws them by the city's fire level (below), again when it changes.
+
+Other mayors' Venus missions are there for anyone to see, in space and on the Venus map, and their news goes to everyone
+online, Venus found or not (Dec 16): coming across them by luck is part of the fun.
+
+What the suits do, in tiles burnt by a wildfire's five fires in a park with nothing but fuel around (median and 90% of
+200, no helicopters). Beyond the stations' reach it rages as ever:
+
+| Wildfire                       | Without   | With the suits |
+| ------------------------------ | --------- | -------------- |
+| In reach of 1 station          | 78 / 98   | 7 / 11         |
+| In reach of 4 stations at once | 79 / 95   | 14 / 16        |
+| Out of reach                   | 123 / 154 | 125 / 169      |
+| All over the city, 4 stations  | 125 / 171 | 114 / 168      |
+
+**The fire level (Dec 16).** How many of its requests a city has had answered is a number on the mayor's record, `fireLevel`
+(0 to 4, `players.ts`): one place for the server's fires, the panel and every client's map to look. `launches.ts` raises
+it as a lander's run ends; everyone gets it with the city's plots (`ClaimInfo`), again when it changes, and its mayor with
+their space programme. It goes when the mayor starts over, and stays with a monument. `venus.json` is saved at once and
+the mayors a little later, so a level lost to a crash in between is caught up at the next start.
 
 ## The fire helicopters and their base (Dec 16)
 
@@ -167,18 +168,16 @@ see to any more.)
 A world like Mars (`worlds.ts`), only small: 1024 x 512 tiles, as nothing is built there (docs/world-format.md). It is
 made from Magellan's radar and topography (`tools/src/gen-venus.ts`); the server makes it when it starts without one,
 as the others (about 250 MB to download, or copy `data/world-venus`, 2 MB, with `deploy/pi/push.sh --worlds=venus`).
-Nothing on it is the server's but the ground: the client draws the landers from the flights.
+The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`ServerMsg` 'venus').
 
-- Its flat map opens for a city with the touchdown of its first lander, for good, with everyone's landers and wrecks on
-  it (`canLookAt`, docs/one-simulation.md). Following its own first lander down goes on to the map as it comes out of the
-  clouds. Before that, and with `venusLanders` off, there is the globe only: other cities' landers are followed in space.
-- Each city has a field there (`venusSpot`, from the mayor's id, up to 54 degrees north or south), with a spot for each
-  of its landers.
-- The space view has the flight out, round Venus and down to the field (`planetflight.ts`). For its last minute, under
-  the clouds, the flat map has it, and following it goes from one to the other as with the Moon (`journey.ts`).
-- `client/src/venuslanders.ts` draws it as the Moon's landers are, with other sprites (`art/prototype/venus`): no flame,
-  as it sinks under a brake disc in air as thick as water, and dust that hangs about. It browns in two steps, gives way,
-  smokes for twenty minutes, and its wreck stays. The tile's card says whose it was and how long it lasted.
+- Its flat map opens for a city when its first ship is in orbit, for good, with everyone's landers and wrecks on it
+  (`canLookAt`, docs/one-simulation.md). Before that, and with `venusLanders` off, there is the globe only.
+- The panel is beside the map (`client/src/venuspanel.ts`), on a phone below it: a click on the map picks the next
+  lander's spot, zoomed out too, or opens the record of one's own lander there.
+- The space view has the ship's flight out and its orbit (`planetflight.ts`); landings are seen on the flat map only.
+- `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`: no flame, as it
+  sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
+  way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
 - **Map views (Dec 16).** Its Map view menu has three of its own instead of a city's: Height, Heat and Rough ground
   (`client/src/venusviews.ts`; `views` in `worlddefs.ts`). They show at every zoom, as that is where a mountain is looked
   for: further out a pixel is the highest of its tiles (the average, for roughness), and ground over 8 km is never drawn

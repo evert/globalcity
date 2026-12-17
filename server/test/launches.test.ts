@@ -420,7 +420,7 @@ describe('launches', () => {
     const f = l.list().find((x) => x.kind === 'venus')!;
     expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('venus', at)));
     expect([f.leaveAt, f.endAt], 'it stays').toEqual([null, null]);
-    expect(l.cantLaunch(p, 'venus', at)).toMatch(/under way/);
+    expect(l.cantLaunch(p, 'venus', at)).toMatch(/on its way/);
     l.tick(f.arriveAt);
     expect(there).toEqual([p.id]);
     expect(toasts.at(-1)).toMatch(/ship is in orbit of Venus/);

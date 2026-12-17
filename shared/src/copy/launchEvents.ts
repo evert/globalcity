@@ -20,6 +20,7 @@ export const launchEvents = {
   failed: {
     launchFailed: 'Launch failed',
     yourSRocketFailedOn: (kind: string) => `💥 Your ${kind}'s rocket failed on the way up. Try again when you're ready.`,
+    yourVenusShip: "💥 Your Venus ship's rocket failed on the way up. Try again when you're ready.",
     sRocketFailedOnIts: (ownerId: string) => `💥 ${ownerId}'s rocket failed on its way up`,
   },
   arrived: {

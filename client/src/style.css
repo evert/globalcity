@@ -3666,6 +3666,20 @@ body.scenic canvas {
 #venusPanel .j-hold {
   background: repeating-linear-gradient(90deg, #e6e9f0 0 2px, transparent 2px 5px);
 }
+/* (news over the map, not over the panel) */
+body.on-venus #toasts {
+  top: 56px;
+  bottom: auto;
+  left: calc(50% + 200px);
+  max-width: calc(100vw - 420px);
+}
+@media (max-width: 760px) {
+  body.on-venus #toasts {
+    top: 124px;
+    left: 50%;
+    max-width: none;
+  }
+}
 /* (clear of the menu at the bottom) */
 @media (max-width: 1190px) {
   #venusPanel {

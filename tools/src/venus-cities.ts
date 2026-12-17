@@ -93,11 +93,10 @@ async function land(m: Mayor): Promise<{ x: number; y: number }> {
   throw new Error('no dry plot found');
 }
 
-async function city(c: (typeof CITIES)[number], first: boolean): Promise<string> {
+async function city(c: (typeof CITIES)[number]): Promise<string> {
   const m = await Mayor.join(c.mayor),
     { player } = await m.heard<Extract<ServerMsg, { t: 'welcome' }>>((x) => x.t === 'welcome');
   m.send({ t: 'devSetFunds', amount: 90_000_000 });
-  if (first) m.send({ t: 'devScience', amount: TECHS.at(-1)!.cost }); // (all there is to know: a next ship can go)
   const { x, y } = await land(m);
   m.send({ t: 'renameCity', name: c.name });
   for (let i = 0; i < W; i++) await m.place('road', x + i, y + 8);
@@ -124,5 +123,9 @@ configureWorld(16384, 8192);
 const token = fs.readFileSync(path.join(dataDir, 'admin-token'), 'utf8').trim();
 const set = await fetch(`${server}/admin/settings`, { method: 'POST', headers: { 'x-admin-token': token }, body: JSON.stringify({ venusLanders: true }) });
 if (!set.ok) throw new Error(`settings: ${set.status}`);
-for (const [i, c] of CITIES.entries()) console.log(await city(c, i === 0));
+// (all the world's research done, so that a next ship can go: by someone who was there before them, or it's news to them)
+const scientist = await Mayor.join('Scientist');
+scientist.send({ t: 'devScience', amount: TECHS.at(-1)!.cost });
+await scientist.heard((m) => m.t === 'toast' && m.msg.includes(TECHS.at(-1)!.name));
+for (const c of CITIES) console.log(await city(c));
 process.exit(0);

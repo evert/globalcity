@@ -236,6 +236,7 @@ export class Launches {
     if (kind === 'venus') {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
+      if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
     } else if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
@@ -298,7 +299,12 @@ export class Launches {
   private failed(f: FlightRec, _now: number): void {
     this.hooks.changedFor(f.ownerId!);
     log(`${this.cityOf(f.ownerId!)}'s ${missionLower(f.kind)} failed on its climb`);
-    this.own(f, copy.launchEvents.failed.launchFailed, copy.launchEvents.failed.yourSRocketFailedOn(missionLower(f.kind)), 'error');
+    this.own(
+      f,
+      copy.launchEvents.failed.launchFailed,
+      f.kind === 'venus' ? copy.launchEvents.failed.yourVenusShip : copy.launchEvents.failed.yourSRocketFailedOn(missionLower(f.kind)),
+      'error',
+    );
     this.all(f, copy.launchEvents.failed.sRocketFailedOnIts(this.cityOf(f.ownerId!)));
   }
 
