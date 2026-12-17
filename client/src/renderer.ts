@@ -809,8 +809,9 @@ export class Renderer extends Emitter<RendererEvents> {
     const t = this.track,
       p = this.trackedAt(this.wall);
     if (!t || !p) return;
-    const x = this.dx(p.x),
-      y = this.dy(p.y);
+    // (by the camera that stays with it, not by the ground: it holds still on the screen)
+    const x = Math.round(((p.x - this.cam.x) * this.tilePx() + this.cssW / 2) * this.dpr),
+      y = Math.round(((p.y - this.cam.y) * this.tilePx() + this.cssH / 2) * this.dpr);
     const s = this.dpr * this.handedScale(t);
     if (t.look === 'rocket') {
       const img = this.customs.ready(ROCKET_IMAGE);
@@ -875,11 +876,9 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     this.fly = null;
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
-    const before = this.screenToTile(cssX, cssY);
-    const tp = TILE_PX * zoom;
-    const x = before.x - (cssX - this.cssW / 2) / tp;
-    const y = before.y - (cssY - this.cssH / 2) / tp;
-    this.setCamera(x, y, zoom);
+    // (by the camera itself, not the whole pixel the picture is drawn on: a pinch is many small steps)
+    const per = 1 / this.tilePx() - 1 / (TILE_PX * zoom);
+    this.setCamera(this.cam.x + (cssX - this.cssW / 2) * per, this.cam.y + (cssY - this.cssH / 2) * per, zoom);
     this.onUserZoom?.(zoom, glide);
   }
 
@@ -946,13 +945,14 @@ export class Renderer extends Emitter<RendererEvents> {
     this.setCamera(WORLD_W / 2, WORLD_H / 2, this.fitZoom());
   }
 
+  /** (by the picture as it is drawn, its corner on a whole pixel: dx) */
   screenToTile(cssX: number, cssY: number): { x: number; y: number } {
     const tp = this.tilePx();
-    return { x: this.cam.x + (cssX - this.cssW / 2) / tp, y: this.cam.y + (cssY - this.cssH / 2) / tp };
+    return { x: (cssX - this.cornerX() / this.dpr) / tp, y: (cssY - this.cornerY() / this.dpr) / tp };
   }
   tileToScreen(tx: number, ty: number): { x: number; y: number } {
     const tp = this.tilePx();
-    return { x: (tx - this.cam.x) * tp + this.cssW / 2, y: (ty - this.cam.y) * tp + this.cssH / 2 };
+    return { x: tx * tp + this.cornerX() / this.dpr, y: ty * tp + this.cornerY() / this.dpr };
   }
   /** The plane or ship drawn under a screen point (CSS px), if any: the nearest within reach of its sprite. */
   pickVehicle(cssX: number, cssY: number): { kind: 'plane'; flight: Flight } | { kind: 'ship'; voyage: Voyage } | null {
@@ -1583,12 +1583,21 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.animated) this.invalidate();
   }
 
-  /** device-pixel x of a world tile x coordinate */
+  /** Where the world's top-left corner is on the screen (device px), on a whole pixel. */
+  private cornerX(): number {
+    return Math.round((this.cssW / 2 - this.cam.x * this.tilePx()) * this.dpr);
+  }
+  private cornerY(): number {
+    return Math.round((this.cssH / 2 - this.cam.y * this.tilePx()) * this.dpr);
+  }
+  /** Device-pixel x of a world tile x coordinate. The place and the camera are each rounded on their own: a plot is as
+   *  wide wherever the camera is, so panning moves the picture by whole pixels and changes nothing in it (rounded
+   *  together, at the zooms between the levels, plots and buildings change size by a pixel from frame to frame). */
   private dx(tx: number): number {
-    return Math.round(((tx - this.cam.x) * this.tilePx() + this.cssW / 2) * this.dpr);
+    return Math.round(tx * this.tilePx() * this.dpr) + this.cornerX();
   }
   private dy(ty: number): number {
-    return Math.round(((ty - this.cam.y) * this.tilePx() + this.cssH / 2) * this.dpr);
+    return Math.round(ty * this.tilePx() * this.dpr) + this.cornerY();
   }
 
   private getChecker(g: CanvasRenderingContext2D): CanvasPattern | null {
@@ -2114,8 +2123,8 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Chunks under a rectangle of the screen (device pixels). */
   private chunkRectOf(x0: number, y0: number, x1: number, y1: number): ChunkRect {
     const s = this.tilePx() * this.dpr;
-    const tx = (x: number) => this.cam.x + (x - (this.cssW / 2) * this.dpr) / s,
-      ty = (y: number) => this.cam.y + (y - (this.cssH / 2) * this.dpr) / s;
+    const tx = (x: number) => (x - this.cornerX()) / s,
+      ty = (y: number) => (y - this.cornerY()) / s;
     return {
       cx0: clamp(Math.floor(tx(x0) / CHUNK), 0, CHUNKS_X - 1),
       cy0: clamp(Math.floor(ty(y0) / CHUNK), 0, CHUNKS_Y - 1),
@@ -2411,8 +2420,8 @@ export class Renderer extends Emitter<RendererEvents> {
         const color = m.p.color || '#ffffff';
         if (m.hasCursor && m.cx !== undefined && m.cy !== undefined) {
           // cursor: the tile the player is hovering (same footprint as our own cursor, one tile)
-          const px = Math.round(((m.cx - this.cam.x) * this.tilePx() + this.cssW / 2) * d);
-          const py = Math.round(((m.cy - this.cam.y) * this.tilePx() + this.cssH / 2) * d);
+          const px = this.dx(m.cx);
+          const py = this.dy(m.cy);
           if (onScreen(px, py, tp)) {
             g.fillStyle = withAlpha(color, 0.25);
             g.fillRect(px, py, Math.round(tp), Math.round(tp));
@@ -2437,8 +2446,8 @@ export class Renderer extends Emitter<RendererEvents> {
           }
         }
         // no cursor on screen: soft dot at the player's camera centre if that is in view
-        const px = Math.round(((m.x - this.cam.x) * this.tilePx() + this.cssW / 2) * d);
-        const py = Math.round(((m.y - this.cam.y) * this.tilePx() + this.cssH / 2) * d);
+        const px = this.dx(m.x);
+        const py = this.dy(m.y);
         if (!onScreen(px, py)) continue;
         const r = Math.round(4 * d);
         g.fillStyle = 'rgba(0,0,0,0.6)';
@@ -2536,14 +2545,19 @@ export class Renderer extends Emitter<RendererEvents> {
   private drawLandings(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[], landings: readonly LanderNow[], lit = false): void {
     const img = this.customs.ready('moon_lander');
     if (!img) return;
-    const s = (this.tilePx() * this.dpr) / TILE_PX,
-      size = 2 * TILE_PX * s;
+    const s = (this.tilePx() * this.dpr) / TILE_PX;
     const v = this.viewRect();
     const near = (p: { x: number; y: number }, reach: number): boolean =>
       p.x + 2 > v.x0 - reach && p.x < v.x1 + reach && p.y + 2 > v.y0 - reach && p.y < v.y1 + reach;
     g.imageSmoothingEnabled = false;
     for (const b of bases)
-      if (b.id !== this.state.myMoonBase?.id) for (const p of b.parked ?? []) if (near(p, 0)) g.drawImage(img, this.dx(p.x), this.dy(p.y), size, size);
+      if (b.id !== this.state.myMoonBase?.id)
+        for (const p of b.parked ?? []) {
+          if (!near(p, 0)) continue;
+          const x = this.dx(p.x),
+            y = this.dy(p.y);
+          g.drawImage(img, x, y, this.dx(p.x + 2) - x, this.dy(p.y + 2) - y);
+        }
     let seen = false;
     for (const l of landings) {
       if (!near(l, LANDING_REACH_TILES) || (this.trackedFar && l.id === this.track!.id)) continue; // (drawTracked)
