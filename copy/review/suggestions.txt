@@ -445,3 +445,56 @@ text: GlobalCity needs an internet connection. Your city is safe.
 ## static.push
 title: News from GlobalCity
 body: Open the game to see it.
+## missions.missions
+venusprobe.does: Orbits Venus and sends back pictures
+venus.does: Takes five landers to Venus. You land them one at a time
+## launchEvents.arrived
+yourProbeReachedVenusAnd: {emoji} Your probe reached Venus and is sending back pictures.{sci}
+sLanderOnVenus: {emoji} {id} landed on Venus
+## moonPanel.flightCard
+roundVenus: in orbit of Venus
+## science.techs
+heatproof.unlocks.venusLanders: Venus landers
+## venusMissions.asks
+frost: A drill core all the way through metal frost
+twice: Two photos from one lander, an hour apart
+late: A signal from below −0.5 km, 1:30 after landing
+gas: Air from the top of an erupting volcano
+smoke: A photo of an erupting volcano
+floor: A rock sample from below −1 km
+channel: A rock sample from under the crust of a lava channel
+rocks: Rock samples from a mountain and from folded hills
+airs: Air samples from above 4 km and from below −0.5 km
+## venusMissions.answers
+frost: The frost is made of lead and bismuth minerals.
+twice: The shadows haven't moved. A day here lasts 117 Earth days.
+late: A lander can work for 1:30 even this deep.
+peak: It is at least 50 °C cooler there than on the plains.
+gas: The eruption adds sulphur dioxide to the air.
+smoke: The ash falls right back down in the thick air.
+floor: Basalt, about 500 million years old.
+channel: The lava here was once as thin as water.
+rocks: The mountain is young lava. The folded hills are the oldest rock on Venus.
+hour: The wind blows at only 3 km/h.
+airs: The pressure is over 20 bar lower up there.
+## venusMissions.panel
+tapSpot: Pick a landing spot on the map
+chooseSpot: Pick a spot
+rough: Roughness
+mbOut: {mb} MB sent
+mbOfOut: {mb} of {of} MB sent
+## venusMissions.run
+idle: No jobs left
+doing.air: Sampling the air
+erupting: Volcano erupting. 
+held: Not sent yet
+show: Show on map
+## venusMissions.record
+nothing: No results received
+partly: {job}, {time}: {mb} of {of} MB received
+aboard: Packed
+## venusMissions.finding
+air: Air: {ppm} ppm sulphur dioxide{?fresh: , from an eruption}
+rock.frostThrough: young lava under the frost
+rock.channel: halfway through the crust
+rock.channelThrough: runny lava under the crust
