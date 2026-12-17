@@ -24,7 +24,7 @@ const LANDER = { x: 120, w: 32, h: 34, atX: 15, atY: 19 },
   CHUTE = { y: 70, w: 60, h: 56, atX: 30, atY: 54 },
   BALL = { y: 126, size: 31, least: 5, most: 14, top: 10, low: 11 };
 /** venus-clouds.png: two ridges of cloud; each hides the foot of one this much (art px) behind it. */
-const CLOUD = { w: 256, ridge: 72, step: 34 };
+const CLOUD = { w: 256, ridge: 96, step: 34 };
 
 /** The flat map zooms out to the space view's scale in this long; the camera has this long to get to the ship, at
  *  least and at most, and is there this long before the lander is let go. */
@@ -56,6 +56,8 @@ export interface VenusDropHost {
   state: AppState;
   renderer: Renderer;
   flights(): { list: readonly FlightInfo[]; offset: number };
+  /** has the page its view (one just opened hears bit by bit what that is)? */
+  settled(): boolean;
   spaceLocked(): boolean;
   globeShown(on: boolean): void;
   /** look at tile (x, y) of the flat map, in `ms` */
@@ -116,6 +118,8 @@ export class VenusDrop implements GlobeDirector {
     host.state.on('moon', () => this.consider());
     host.state.on('venus', () => this.consider());
     document.addEventListener('visibilitychange', () => this.consider());
+    // (one opened, or brought back, while it's on its way)
+    setInterval(() => this.consider(), 500);
   }
 
   /** Would a drop be watched from space now? (Else the lander is sent straight down.) */
@@ -146,7 +150,7 @@ export class VenusDrop implements GlobeDirector {
   private consider(): void {
     const m = this.mine(),
       { state } = this.host;
-    if (!m || this.w || m.key === this.seen || document.hidden) return;
+    if (!m || this.w || m.key === this.seen || document.hidden || !this.host.settled()) return;
     const t = this.clock.time(m.key, m.d, this.now());
     if (t > LAST_MS) return void (this.seen = m.key);
     if (state.here.world !== 'venus' || !state.canLookAt() || this.globe.isShown || !this.wanted) return;
@@ -267,6 +271,14 @@ export class VenusDrop implements GlobeDirector {
   // ---------- the camera ----------
   /** Venus' middle (km from the sun), as the camera was last placed */
   private planet: number[] = [0, 0, 0];
+  get near(): boolean {
+    return this.gone < 0.1;
+  }
+  /** how far the camera has come on its way to the ship, 0 to 1 */
+  private get gone(): number {
+    const w = this.w;
+    return w?.flyMs ? smooth((performance.now() - w.since) / w.flyMs) : 1;
+  }
   cam(rest: Cam): Cam | null {
     const w = this.w;
     if (!w) return null;
@@ -280,8 +292,7 @@ export class VenusDrop implements GlobeDirector {
       w.path = dropPath(at.ship, at.way, applyFrame(at.frame, [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)], true));
     }
     w.from ??= { ...rest, target: [0, 0, 0] };
-    const e = w.flyMs ? smooth((performance.now() - w.since) / w.flyMs) : 1,
-      c = camBetween(w.from, dropCam(w.path, this.time()), e);
+    const c = camBetween(w.from, dropCam(w.path, this.time()), this.gone);
     return { ...c, target: [0, 1, 2].map((i) => c.target[i] + planet[i]) };
   }
 

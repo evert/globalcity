@@ -93,11 +93,12 @@ export const VENUS_CHUTES: Pixels = {
     '.....k.k.....',
     '...kkwwkk....',
     '..kwwwgggk...',
-    '...kkwgkk....',
-    '...kwwggk....',
+    '...kkyokk....',
+    '...kyyook....',
+    '..kwwwgggk...',
     '...kkkkkk....',
   ],
-  palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY },
+  palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, y: '#ffff00' },
 };
 export const VENUS_CLOUD: Pixels = {
   rows: ['......ww.......', '...wwwyyww.....', '..wyyyyyyywww..', '.wyyyyyyyyyyyw.', 'wyyyssyyyyssyyw', '.ssssssssssss..'],

@@ -237,6 +237,7 @@ async function boot(): Promise<void> {
     state,
     renderer,
     flights: flightsNow,
+    settled: () => looked && !whenHeard,
     spaceLocked: () => spaceLocked(false),
     globeShown,
     look: (x, y, ms) => ui.venus.look(x, y, ms),
@@ -335,6 +336,7 @@ async function boot(): Promise<void> {
 
   /** waiting to hear about my base before the view of the Moon can be decided */
   let whenHeard: (() => void) | null = null;
+  let looked = false; // (the first view is there)
   /** Look at the world now on the screen from where the trip there was going; without one, from where the space view
    *  is, else all of it. */
   const lookRound = (t: Trip | null): void => {
@@ -610,6 +612,7 @@ async function boot(): Promise<void> {
       chooseView('globe');
     }
     lookRound(null);
+    looked = true;
   };
   if (demo) {
     // offline demo with synthetic data (for screenshots / eyeballing the leaderboard / social UI)
@@ -621,7 +624,7 @@ async function boot(): Promise<void> {
   } else if (state.homeUnheard) whenHeard = firstLook;
   else firstLook();
   // for debugging in the console
-  (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe, input, journey };
+  (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe, input, journey, venusDrop };
   scheduleHash();
 }
 

@@ -322,6 +322,8 @@ const THERE_LOOK: 'rocket' | 'payload' | 'dot' = (() => {
 /** Something that has the space view to itself for a while (venusdrop.ts): it says where the camera is and draws what
  *  there is to see besides the bodies and the stars. */
 export interface GlobeDirector {
+  /** is the camera still about where the player left it? */
+  readonly near: boolean;
   /** `rest`: the camera where the player left it; `f`: the focal length (CSS px); null: as that is */
   cam(rest: Cam, f: number): Cam | null;
   /** the camera as it now is, and where it has a place (km from the sun) on the screen (CSS px; null: not in front of us) */
@@ -1213,7 +1215,7 @@ export class GlobeView {
       if (!t || !this.camNow) return;
       const lat = (0.5 - t.y / WORLD_H) * Math.PI;
       detail = this.detailAt(t.x, t.y, lat, this.zoomAt(BODY[this.home].r + this.camNow.dist, lat), w, h, dpr);
-    } else if (this.atHome && !this.fly && !this.director) {
+    } else if (this.atHome && !this.fly && this.director?.near !== false) {
       const c = this.middleTile();
       detail = this.detailAt(c.tx, c.ty, this.lat, this.zoomAt(this.dist), w, h, dpr);
     }
@@ -2185,22 +2187,29 @@ export class GlobeView {
       at = add(planet.pos, round);
       way = sub(planetOrbitAt(tr, serverNow + 60_000), round);
     }
+    const k = followed ? this.followedSize() : 2;
+    const drop = f.venus?.drop,
+      t = drop ? this.drops.time(f.id, drop, serverNow) : Infinity;
+    if (drop && t < DROP_MS) this.invalidate();
+    // (its lander on its way down may well show where it doesn't itself)
+    const falling = (): void => {
+      if (drop && t >= 0 && t < DROP.ground + DROP_CLOUD_MS) this.drawDrop(g, dpr, planet.pos, this.dropPathOf(f, tr, drop), t, k);
+    };
     const lp = this.place(at);
-    if (!lp) return null;
+    if (!lp) {
+      falling();
+      return null;
+    }
     const x = lp.x * dpr,
       y = lp.y * dpr;
     let r = 4,
       reach = 8;
     if (f.kind !== 'venus') drawPixels(g, PROBE, x, y, px);
     else {
-      const k = followed ? this.followedSize() : 2;
-      const drop = f.venus?.drop,
-        t = drop ? this.drops.time(f.id, drop, serverNow) : Infinity;
       // (the one on its way hangs there till it is let go)
       const left = (f.venus?.left ?? SHIP_LANDERS) + (t < 0 ? 1 : 0);
       this.drawVenusCraft(g, dpr, at, lp, turn(way, unitVec(cross(tr.a, tr.b)), Math.PI * turned), look, k, left);
-      if (drop && t < DROP_MS) this.invalidate();
-      if (drop && t >= 0 && t < DROP.ground + DROP_CLOUD_MS) this.drawDrop(g, dpr, planet.pos, this.dropPathOf(f, tr, drop), t, k);
+      falling();
       r = 8;
       reach = r * k;
       this.solid(x, y, x, y, reach * dpr, key);
@@ -2228,15 +2237,11 @@ export class GlobeView {
     return path;
   }
   /** A Venus lander on its way down (venusdrop.ts) `t` ms after its ship let it go, `k` CSS px to an art px: its round
-   *  capsule on its dashed path, the fire behind its shield, its parachutes, and the clouds closing over it. (The mayor
+   *  capsule, the fire behind its shield, its parachutes, and the clouds closing over it. (The mayor
    *  who sent it sees it from close by: client/src/venusdrop.ts.) */
   private drawDrop(g: CanvasRenderingContext2D, dpr: number, planet: readonly number[], path: DropPath, t: number, k: number): void {
     const W = (ms: number): number[] => add(planet, dropAt(path, ms).pos);
-    const place = (p: readonly number[]) => this.place(p);
-    const at = W(Math.min(t, DROP.ground)),
-      ahead: number[][] = [at];
-    for (let ms = Math.ceil(t / 150) * 150; ms <= DROP.open; ms += 150) if (ms > t) ahead.push(W(ms));
-    this.dashed(g, dpr, place, ahead, 'rgba(255,200,120,0.65)');
+    const at = W(Math.min(t, DROP.ground));
     const lp = this.place(at);
     if (!lp) return;
     const x = lp.x * dpr,

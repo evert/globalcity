@@ -92,6 +92,8 @@ export class VenusMissions {
   private readonly runs = new Map<string, LanderRun>();
   /** the last minute of each that was told */
   private readonly told = new Map<string, number>();
+  /** those still on their way down, and their cities' names (everyone hears as they land) */
+  private readonly falling = new Map<string, string>();
   private era: number | null = null;
   hooks: Pick<MoonBaseHooks, 'toast'> & {
     /** everyone's list changed: a lander down, or done; another volcano */
@@ -234,7 +236,7 @@ export class VenusMissions {
     this.runs.set(p.id, run);
     this.save();
     log(`${p.name} (${p.cityName}) landed lander ${c.sent} at ${x},${y} on Venus`);
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, cityOf(p)) });
+    this.falling.set(p.id, cityOf(p));
     this.hooks.changed();
     this.hooks.mine(p.id);
     this.hooks.busy();
@@ -266,7 +268,12 @@ export class VenusMissions {
     for (const [id, c] of this.cities) {
       const rec = this.working(c);
       if (!rec) continue;
-      const m = Math.floor((now - rec.at) / config.landerMinuteMs);
+      const m = Math.floor((now - rec.at) / config.landerMinuteMs),
+        city = this.falling.get(id);
+      if (city !== undefined && m >= 0) {
+        this.falling.delete(id);
+        this.hooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, city) });
+      }
       if (m >= rec.end) {
         this.over(id, c, rec);
         continue;

@@ -248,51 +248,46 @@ LANDER = (32, 34)
 
 
 def lander():
+    """As the map's: a pointed coil for an aerial, the brake disc, a gold ball with a grey seam, splayed legs, a ring."""
     p = Pic(*LANDER)
     X = 15
-    # its antenna, a coil on a drum, and the brake disc round the foot of that
-    p.box(X - 2, 2, X + 2, 8, METAL[2])
-    p.box(X - 2, 2, X - 1, 8, METAL[0])
-    p.box(X + 2, 2, X + 2, 8, METAL[4])
-    for y in (3, 5, 7):
-        p.box(X - 2, y, X + 2, y, FOIL[2])
-    for x in range(X - 11, X + 12):
-        k = abs(x - X) / 11
-        p.put(x, 9, METAL[0] if x < X + 5 else METAL[1])
-        p.put(x, 10, METAL[1 if x < X else 2])
-        p.put(x, 11, METAL[3 if x % 3 else 4])
-        if k < 0.72:
-            p.put(x, 12, METAL[4])
-    p.box(X - 3, 13, X + 3, 14, METAL[3])
-    p.box(X - 3, 13, X - 2, 14, METAL[1])
-    # its ball, a gold band round it
+    # the aerial, dark bands round it
+    p.put(X, 1, METAL[5])
+    for y, r in ((2, 0), (3, 1), (4, 1), (5, 1), (6, 2), (7, 2), (8, 2)):
+        for x in range(-r, r + 1):
+            p.put(X + x, y, METAL[5] if y % 2 else METAL[0 if x < 0 else 1 if x < 1 else 3])
+    # the disc: its top just seen, its edge, and dark below
+    for x in range(-10, 11):
+        p.put(X + x, 9, METAL[0] if x < 3 else METAL[2]) if abs(x) < 9 else None
+        p.put(X + x, 10, METAL[0] if x < -2 else METAL[2] if x < 6 else METAL[3])
+        p.put(X + x, 11, METAL[2] if x < 0 else METAL[3])
+        if abs(x) < 8:
+            p.put(X + x, 12, METAL[5])
+    # the ball
+    gold = [rgb(c) for c in ('#ffffb0', '#ffff00', '#ffff00', '#ff7f00', '#ff7f00', '#b85a00')]
     R = 7
     for y in range(-R, R + 1):
         for x in range(-R, R + 1):
             if x * x + y * y > (R + 0.3) ** 2:
                 continue
-            lit = (-x * 0.62 - y * 0.78) / R
-            i = 0 if lit > 0.62 else 1 if lit > 0.15 else 2 if lit > -0.25 else 3 if lit > -0.65 else 4
-            p.put(X + x, 20 + y, METAL[i])
-            if y in (1, 2):
-                p.put(X + x, 20 + y, FOIL[min(5, i + (y == 2))])
-    p.box(X - 3, 16, X - 2, 17, METAL[5])  # (its windows)
-    p.box(X + 2, 17, X + 3, 18, METAL[5])
-    # the ring it stands on, and its struts
+            lit = (-x * 0.85 - y * 0.5) / R
+            i = 2 if lit > -0.25 else 3 if lit > -0.75 else 5
+            p.put(X + x, 20 + y, (METAL[2] if x < 3 else METAL[4]) if y == 1 else gold[i])
+    for x, y in ((-4, -4), (-3, -4), (-4, -3)):
+        p.put(X + x, 20 + y, METAL[0])
+    # its legs, and the ring
     for side in (-1, 1):
         for k in (-1, 0):
-            p.line(X + side * 6 + k, 24, X + side * 9 + k, 29, METAL[2 if side < 0 else 4])
-    for x in range(X - 11, X + 12):
-        k = abs(x - X) / 11
-        top = 29 + (k > 0.9)
-        low = 32 - (k > 0.82)
+            p.line(X + side * 6 + k, 23, X + side * 10 + k, 29, METAL[0 if side < 0 else 3])
+    for x in range(-12, 13):
+        top, low = 29 + (abs(x) > 10), 32 - (abs(x) > 9)
         for y in range(top, low + 1):
-            p.put(x, y, METAL[0] if y == top else METAL[2 if x < X + 4 else 3] if y < low else METAL[4])
+            p.put(X + x, y, METAL[0 if x < 2 else 2] if y == top else METAL[2 if x < 5 else 3] if y < low else METAL[4])
     return p.outline().im
 
 
 # --- the clouds ----------------------------------------------------------------------------------------------------------
-CLOUD_W, RIDGE_H = 256, 72
+CLOUD_W, RIDGE_H = 256, 96
 
 
 def tidy(a):
