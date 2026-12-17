@@ -1,6 +1,6 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
 import type { BudgetYear, TaxPart, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId, WorldId } from '@globalcity/shared';
-import { OVERLAY_INFO, OVERLAY_MODES, type OverlayMode } from './overlays.ts';
+import { OVERLAY_INFO, OVERLAY_MODES, viewsOf, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import {
   placedKind,
@@ -480,6 +480,7 @@ export class UI {
     this.setOverlay('none');
     this.fireCycle = this.powerCycle = 0;
     this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
+    this.refreshViews();
     this.refreshWorldSwitch();
     this.refreshDock();
     this.refreshAlerts();
@@ -2235,7 +2236,6 @@ export class UI {
         this.autoOverlay = null;
         this.setOverlay(m);
       };
-      if (m === 'routes' && !this.routesView) b.classList.add('hidden');
       return b;
     });
     this.overlayLegend = el('div', { class: 'ov-legend hidden' });
@@ -2286,6 +2286,7 @@ export class UI {
       this.overlayBody,
     );
     this.root.append(this.overlayBar);
+    this.refreshViews();
     let open = false;
     try {
       open = localStorage.getItem('globalcity.mapViewOpen') === '1';
@@ -2299,10 +2300,21 @@ export class UI {
   }
   /** The next map view (V). */
   private cycleOverlay(): void {
-    const modes = OVERLAY_MODES.filter((m) => (m !== 'routes' || this.routesView) && (m !== 'wind' || this.state.here.def.weather));
+    const modes = viewsOf(this.state.here.def).filter((m) => m !== 'routes' || this.routesView);
     const i = modes.indexOf(this.renderer.overlay.mode);
     this.autoOverlay = null;
     this.setOverlay(modes[(i + 1) % modes.length]);
+  }
+  /** The map views of the world on the screen, and no other's. */
+  private refreshViews(): void {
+    const { def } = this.state.here,
+      views = viewsOf(def);
+    this.root.dataset.views = def.views; // (style.css: no city's views where there can be no city)
+    for (const b of this.overlayBar.querySelectorAll<HTMLButtonElement>('.ov-btn')) {
+      const m = b.dataset.mode as OverlayMode;
+      b.classList.toggle('hidden', !views.includes(m) || (m === 'routes' && !this.routesView));
+    }
+    this.overlayToggle.title = def.views === 'ground' ? copy.toolbar.overlayBar.mapViewsVenus : copy.toolbar.overlayBar.mapViews;
   }
   /** Zoomed in: the map view menu; zoomed out: the weather switch. In space, whatever the flat map's zoom (a flight
    *  followed from the Missions dialog leaves it zoomed in), never the map views. */
@@ -2310,14 +2322,16 @@ export class UI {
     const tile = this.renderer.isTileMode() && !this.globeOpen;
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
+    const { def } = this.state.here;
+    const views = tile || (def.views === 'ground' && !this.globeOpen); // (Venus' show at every zoom)
     // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
     // clouds there need my weather satellite); following a craft, neither
     const focus = this.globeOpen ? this.globeFocus : this.state.here.world;
-    this.weatherBtn.classList.toggle('hidden', tile || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
+    this.weatherBtn.classList.toggle('hidden', tile || (!this.globeOpen && !def.weather) || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
     this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
-    this.overlayToggle.classList.toggle('hidden', !tile);
-    this.overlayBody.classList.toggle('hidden', !tile || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
-    this.overlayBar.classList.toggle('open', tile && this.overlayToggle.getAttribute('aria-expanded') === 'true');
+    this.overlayToggle.classList.toggle('hidden', !views);
+    this.overlayBody.classList.toggle('hidden', !views || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
+    this.overlayBar.classList.toggle('open', views && this.overlayToggle.getAttribute('aria-expanded') === 'true');
     // (nothing in it, following a craft: no empty box in the corner)
     this.overlayBar.classList.toggle(
       'hidden',
@@ -2408,7 +2422,7 @@ export class UI {
   private routesView = false;
   enableRoutesView(on: boolean): void {
     this.routesView = on;
-    this.overlayBar.querySelector<HTMLElement>('.ov-btn[data-mode="routes"]')?.classList.toggle('hidden', !on);
+    this.overlayBar.querySelector<HTMLElement>('.ov-btn[data-mode="routes"]')?.classList.toggle('hidden', !on || this.state.here.def.views !== 'city');
     if (!on && this.renderer.overlay.mode === 'routes') this.setOverlay('none');
   }
 
@@ -2460,7 +2474,7 @@ export class UI {
     );
     this.overlayLegend.classList.toggle('hidden', m === 'none');
     this.refreshOverlayToggle();
-    if (m !== 'none' && !this.renderer.isTileMode()) this.toast(copy.toolbar.overlay.zoomInSeeMapView, 'info');
+    if (m !== 'none' && !this.renderer.isTileMode() && this.state.here.def.views === 'city') this.toast(copy.toolbar.overlay.zoomInSeeMapView, 'info');
     this.renderer.invalidate();
   }
 
@@ -3909,7 +3923,7 @@ export class UI {
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
-      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev)].map((r) =>
+      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
         el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
       ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),

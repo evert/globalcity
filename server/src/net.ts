@@ -82,6 +82,7 @@ import {
   isMissionKind,
   BODY,
   copy,
+  venusGround,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -1566,7 +1567,8 @@ export class Net {
   private sendQuery(client: Client, map: WorldMap, x: number, y: number): void {
     if (!inWorld(x, y, map.world.W, map.world.H)) return;
     const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null }, x, y);
-    this.send(client, { t: 'query', info: { ...info, elev: map.elevation.at(x, y) } });
+    const ground = map.ground && venusGround(map.ground.map, x, y);
+    this.send(client, { t: 'query', info: { ...info, ...(ground ? { elev: ground.metres, rough: ground.rough } : { elev: map.elevation.at(x, y) }) } });
   }
 
   private onClaim(client: Client, p: PlayerRecord, cx: number, cy: number): void {

@@ -316,6 +316,8 @@ export interface QueryInfo {
   zoneKind?: 'res' | 'com' | 'ind';
   /** height above sea level in metres (below zero: under the sea; from the world's elevation map) */
   elev?: number;
+  /** on Venus: how rough the ground is, 1 to 5 (venusground.ts) */
+  rough?: number;
   /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
    *  (0 without power) and what the funding costs a game year */
   research?: { funding: number; perHour: number; costPerYear: number };

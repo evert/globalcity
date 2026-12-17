@@ -75,6 +75,7 @@ import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from '.
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
+import { VenusViews, isGroundMode, venusGroundLoader } from './venusviews.ts';
 import {
   CustomLayer,
   DUSTY_SOLAR,
@@ -98,6 +99,8 @@ import { StationTiles } from './firestations.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
+/** Over the map, under a map view. */
+const OVERLAY_DIM = 'rgba(6,8,14,0.55)';
 /** How strong the city lights are on the world map once they are on. */
 const NIGHT_MAP_LIGHTS = 0.8;
 /** Night level (0..1) at which a plot's lights switch on: halfway through dusk, the sun about 4° below the horizon. */
@@ -403,6 +406,7 @@ export class Renderer extends Emitter<RendererEvents> {
   })();
   /** map overlays (power, fire, crime, traffic, land value), zoomed-in view only */
   overlay!: OverlayLayer;
+  private readonly venusViews = new VenusViews();
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
   /** the Moon's rovers and the ice they found (rovers.ts) */
@@ -426,6 +430,7 @@ export class Renderer extends Emitter<RendererEvents> {
       Object.assign(this.minimap, { image: img, width: img.width, height: img.height, procedural: false });
       this.onMinimap();
     };
+    if (this.state.here.def.views === 'ground') void venusGroundLoader.load().then(() => this.invalidate());
     if (!this.animated) return;
     m.snow = this.sky; // it shows the snow lying on the ground
     m.maybeRefresh();
@@ -1739,13 +1744,15 @@ export class Renderer extends Emitter<RendererEvents> {
     // 1a. map overlay: dim the city, then one pixel per tile from the overlay layer
     if (this.overlay.mode !== 'none') {
       this.overlay.ownCrime = this.state.stats?.crime ?? 0;
-      g.fillStyle = 'rgba(6,8,14,0.55)';
+      g.fillStyle = OVERLAY_DIM;
       g.fillRect(0, 0, W, H);
       g.imageSmoothingEnabled = false;
-      this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
-        const oc = this.overlay.canvasFor(cx, cy);
-        if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
-      });
+      if (isGroundMode(this.overlay.mode)) this.drawGroundView(g, 0, 0, W, H);
+      else
+        this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+          const oc = this.overlay.canvasFor(cx, cy);
+          if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
+        });
       if (this.overlay.mode === 'wind') this.drawWindArrows(g);
     }
     // 1b. sprites above the tiles, below outlines / labels / cursor
@@ -1914,7 +1921,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const zoom = this.cam.zoom,
       zooming = zoom !== this.ovLastZoom;
     this.ovLastZoom = zoom;
-    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}`;
+    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}|${this.overlay.mode}${venusGroundLoader.get() ? 1 : 0}`;
     let c = this.ovCache;
     // the cache's position is kept relative to the world's top-left corner, so it moves with the map
     const fits = !!c && c.key === key && vx0 - left >= c.x && vy0 - top >= c.y && vx1 - left <= c.x + c.canvas.width && vy1 - top <= c.y + c.canvas.height;
@@ -1970,6 +1977,25 @@ export class Renderer extends Emitter<RendererEvents> {
     const sx = (v: number) => ((v - left) / (right - left)) * iw,
       sy = (v: number) => ((v - top) / (bottom - top)) * ih;
     g.drawImage(img, sx(x0), sy(y0), sx(x1) - sx(x0), sy(y1) - sy(y0), x0, y0, x1 - x0, y1 - y0);
+  }
+
+  /** Venus' height, heat or roughness (venusviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
+  private drawGroundView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
+    const mode = this.overlay.mode,
+      px = this.tilePx() * this.dpr;
+    if (!isGroundMode(mode)) return;
+    const img = this.venusViews.image(mode, VenusViews.levelFor(px));
+    if (!img) return;
+    this.drawWorldImage(g, img, img.width, img.height, rx0, ry0, rx1, ry1);
+    for (const { at, size } of this.venusViews.smallTops(mode, px, this.dpr)) {
+      const x = this.dx(at.x) - (size >> 1),
+        y = this.dy(at.y) - (size >> 1),
+        b = Math.max(1, Math.round(this.dpr));
+      g.fillStyle = '#000';
+      g.fillRect(x - b, y - b, size + 2 * b, size + 2 * b);
+      g.fillStyle = '#fff';
+      g.fillRect(x, y, size, size);
+    }
   }
 
   /** Chunks under a rectangle of the screen (device pixels). */
@@ -2036,6 +2062,12 @@ export class Renderer extends Emitter<RendererEvents> {
       this.drawWorldImage(g, clouds, clouds.width, clouds.height, rx0, ry0, rx1, ry1);
     }
     g.imageSmoothingEnabled = false;
+    // Venus' map views show out here too (a city's only over its tiles)
+    if (isGroundMode(this.overlay.mode)) {
+      g.fillStyle = OVERLAY_DIM;
+      g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      this.drawGroundView(g, rx0, ry0, rx1, ry1);
+    }
     // chunk grid at the higher overview zooms
     if (this.cam.zoom >= 0.125) {
       const r = vr;

@@ -130,4 +130,11 @@ Nothing on it is the server's but the ground: the client draws the landers from 
 - `client/src/venuslanders.ts` draws it as the Moon's landers are, with other sprites (`art/prototype/venus`): no flame,
   as it sinks under a brake disc in air as thick as water, and dust that hangs about. It browns in two steps, gives way,
   smokes for twenty minutes, and its wreck stays. The tile's card says whose it was and how long it lasted.
+- **Map views (Dec 16).** Its Map view menu has three of its own instead of a city's: Height, Heat and Rough ground
+  (`client/src/venusviews.ts`; `views` in `worlddefs.ts`). They show at every zoom, as that is where a mountain is looked
+  for: further out a pixel is the highest of its tiles (the average, for roughness), and ground over 8 km is never drawn
+  smaller than 7 px. Over 8 km there is Maxwell Montes, about 300 tiles, and Maat Mons, 8 tiles.
+- The ground of a tile is `venusGround` (`shared/src/venusground.ts`): metres, to 10; roughness, 1 to 5; °C. The server
+  has it as `WorldMap.ground`, the client gets it all once, as the map opens (`/map/venus/ground`, about 400 KB). A
+  tile's card says all three.
 - Night there is at most about half as dark as elsewhere: it lasts two months, and a landing has to show.

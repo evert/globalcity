@@ -68,10 +68,11 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
+import { GROUND_STEPS, isGroundMode, type GroundMode } from './venusviews.ts';
 
-export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density' | 'wind';
+export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density' | 'wind' | GroundMode;
 /** 'routes' only while the server's route check is on (UI.enableRoutesView) */
-/** 'wind' only on the Earth (the real weather) */
+/** 'wind' only on the Earth (the real weather); the last three on Venus, instead of the rest (viewsOf) */
 export const OVERLAY_MODES: readonly OverlayMode[] = [
   'none',
   'power',
@@ -84,7 +85,19 @@ export const OVERLAY_MODES: readonly OverlayMode[] = [
   'value',
   'density',
   'wind',
+  'height',
+  'heat',
+  'rough',
 ];
+/** The map views of a world (its `views`: worlddefs.ts). */
+export const viewsOf = (def: { views: 'city' | 'ground'; weather: boolean }): readonly OverlayMode[] =>
+  OVERLAY_MODES.filter((m) => m === 'none' || (isGroundMode(m) === (def.views === 'ground') && (m !== 'wind' || def.weather)));
+
+/** A ground view's legend: a key for each of its steps, from and up to where it goes (null: no end). */
+const steps = (mode: GroundMode, label: (from: number | null, to: number | null) => string): { color: string; label: string }[] => {
+  const { from, colour } = GROUND_STEPS[mode];
+  return colour.map((color, k) => ({ color, label: label(k ? from[k - 1] : null, from[k] ?? null) }));
+};
 
 type RGBA = [number, number, number, number];
 export interface LegendItem {
@@ -204,6 +217,21 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
     ],
     note: copy.overlays.overlayInfo.wind.note,
   },
+  height: {
+    name: copy.overlays.overlayInfo.height.name,
+    icon: '⛰',
+    legend: steps('height', (from, to) => copy.overlays.overlayInfo.height.legend(from === null ? null : from / 1000, to === null ? null : to / 1000)),
+  },
+  heat: {
+    name: copy.overlays.overlayInfo.heat.name,
+    icon: '🌡',
+    legend: steps('heat', copy.overlays.overlayInfo.heat.legend),
+  },
+  rough: {
+    name: copy.overlays.overlayInfo.rough.name,
+    icon: '🪨',
+    legend: steps('rough', (from) => copy.overlays.overlayInfo.rough.legend(from ?? 1)),
+  },
 };
 /** Wind view colours, by the speeds in its legend (km/h) */
 const WIND_COLOUR: RGBA[] = [
@@ -303,6 +331,9 @@ const MODE_FEATURE: Record<Exclude<OverlayMode, 'none'>, { feature: (v: number) 
   // the lots (a lot centre on the edge of the next plot covers this one's edge)
   density: { feature: (v) => (v & ZONEBIT || isHouse(v) ? (v & LOMASK) + 1 : 0), ring: 1 },
   wind: { feature: () => 0, ring: 0 }, // (the weather, not the tiles: redrawn when a new hour comes in)
+  height: { feature: () => 0, ring: 0 }, // (Venus' ground: venusviews.ts draws these)
+  heat: { feature: () => 0, ring: 0 },
+  rough: { feature: () => 0, ring: 0 },
 };
 
 export class OverlayLayer {

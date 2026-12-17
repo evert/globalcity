@@ -959,7 +959,7 @@ a {
 #ui:not([data-home='city']) #welcome,
 #ui:not([data-home='city']) #discordInvite,
 #ui:not([data-home='city']) #testDisastersBtn,
-#ui:not([data-home='city']) #overlays .ov-toggle:not(.globe-btn),
+#ui:not([data-home='city'], [data-views='ground']) #overlays .ov-toggle:not(.globe-btn),
 /* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
 #ui:not([data-home='city'], .has-city) #fundsStat,
 #ui:not([data-home='city'], .has-city) #popStat,
