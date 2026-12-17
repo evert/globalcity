@@ -42,10 +42,12 @@ export const moonPanel = {
   },
   missionList: {
     missions: 'Missions',
+    researchProbes: '🔬 Research probes',
   },
   missionAbout: {
     getThere: (k: string) => `${k} to get there`,
-    millionKmAway: (now: number) => `${now} million km away`,
+    millionKmAway: (now: number) => `${n(now)} million km away`,
+    kmAway: (km: number) => `${n(km)} km away`,
     backAfterLiftoff: (flightMs: string) => `back ${flightMs} after liftoff`,
     scienceForWorldsResearch: (sci: string, repeatScience: number) => `🔬 +${sci} science for the world’s research, ${repeatScience}% less each flight`,
     scienceEarnedForWorldsResearch: (sci: string) => `🔬 ${sci} science earned for the world’s research`,
@@ -61,6 +63,10 @@ export const moonPanel = {
   flightCard: {
     onWayMars: 'on the way to Mars',
     onWayVenus: 'on the way to Venus',
+    onWayTo: (body: string) => `on the way to ${body}`,
+    reachesIn: (body: string, arriveAt: string) => `reaches ${body} in ${arriveAt}`,
+    roundAtWork: (body: string) => `round ${body}, at work`,
+    atFor: (body: string, now: string) => `at ${body} for ${now}`,
     landsIn: (arriveAt: string) => `lands in ${arriveAt}`,
     shipRoundVenus: 'in orbit of Venus',
     climbingOrbit: 'climbing to orbit',

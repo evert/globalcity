@@ -91,6 +91,9 @@ import {
   isMissionKind,
   isVenusAsk,
   type VenusRecord,
+  isPlanetKind,
+  planetOf,
+  bodyInText,
   BODY,
   copy,
   venusGroundAt,
@@ -1955,7 +1958,7 @@ export class Net {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
-        this.toast(client, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews[kind]), 'success');
+        this.toast(client, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews(kind)), 'success');
         this.sendStatsIfChanged(client);
       }
     } else if (msg.t === 'moonSite') {
@@ -2560,7 +2563,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
 }
 
 /** The liftoff line for each mission but the landers. */
-const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
+const LAUNCH_NEWS: Partial<Record<MissionKind, string>> = {
   probe: copy.replies.launchNews.probe,
   weather: copy.replies.launchNews.weather,
   comms: copy.replies.launchNews.comms,
@@ -2571,3 +2574,4 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   venus: copy.replies.launchNews.venus,
   sunprobe: copy.replies.launchNews.sunprobe,
 };
+const launchNews = (k: MissionKind): string => LAUNCH_NEWS[k] ?? (isPlanetKind(k) ? copy.replies.launchNews.researchProbe(bodyInText(planetOf(k))) : '');

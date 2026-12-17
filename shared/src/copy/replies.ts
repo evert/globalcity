@@ -78,5 +78,6 @@ export const replies = {
     venusprobe: 'Your probe is on its way to Venus.',
     venus: 'Your ship is on its way to Venus.',
     sunprobe: 'Your solar watch probe is on its way.',
+    researchProbe: (body: string) => `Your probe is on its way to ${body}.`,
   },
 };

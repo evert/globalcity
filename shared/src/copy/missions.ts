@@ -53,6 +53,12 @@ export const missions = {
       does: 'Carries modules, supplies and crew to your Moon base',
     },
   },
+  // the probes to every other world a mayor has found: 'Jupiter probe', 'the Sun'
+  researchProbe: {
+    name: (body: string) => `${body} probe`,
+    where: (body: string) => `${body} orbit`,
+    does: (body: string) => `Orbits ${body} and sends back pictures`,
+  },
   needsResearch: {
     needsResearch: (name: string) => `Needs ${name} research`,
   },

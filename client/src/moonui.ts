@@ -49,6 +49,10 @@ import {
   planetKm,
   planetOf,
   isPlanetKind,
+  BODIES,
+  BODY,
+  bodyInText,
+  type BodyId,
   VENUS_LANDERS,
   FIRST_LANDING_SCIENCE,
   missionLock,
@@ -532,7 +536,8 @@ export class LaunchPanel {
   /** The missions, in the order they unlock. */
   private missionList(picked: MissionKind): HTMLElement {
     const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': copy.moonPanel.missionList.missions });
-    for (const k of missionsShown(this.state.space)) {
+    const shown = missionsShown(this.state.space);
+    for (const k of shown.filter((x) => !MISSIONS[x].researchOnly)) {
       const m = MISSIONS[k];
       const st = this.status(k);
       const row = el(
@@ -554,6 +559,40 @@ export class LaunchPanel {
       };
       list.append(row);
     }
+    // the research probes, out from the sun, each planet's moons after it: they open nothing, so apart from the rest, and
+    // small
+    const at = (id: BodyId): number => BODIES.findIndex((b) => b.id === id);
+    const order = (k: MissionKind): number => {
+      if (!isPlanetKind(k)) return 0;
+      const { id, parent } = BODY[planetOf(k)];
+      return parent ? at(parent) + at(id) / 100 : at(id);
+    };
+    const probes = shown.filter((k) => MISSIONS[k].researchOnly).sort((a, b) => order(a) - order(b));
+    if (!probes.length) return list;
+    const chips = el('div', { class: 'mb-probes' });
+    for (const k of probes) {
+      const st = this.status(k),
+        body = isPlanetKind(k) ? BODY[planetOf(k)].name : MISSIONS[k].name;
+      const chip = el(
+        'button',
+        {
+          class: `mb-mission ${st.cls}${k === picked ? ' on' : ''}`,
+          type: 'button',
+          role: 'option',
+          'aria-selected': String(k === picked),
+          'aria-label': `${MISSIONS[k].name}, ${st.text}`,
+          title: st.why ?? `${MISSIONS[k].name} · ${st.text}`,
+        },
+        el('span', { class: 'mb-emoji', text: MISSIONS[k].emoji }),
+        el('span', { class: 'mb-mname', text: body }),
+      );
+      chip.onclick = () => {
+        this.kind = k;
+        this.render();
+      };
+      chips.append(chip);
+    }
+    list.append(el('div', { class: 'mb-probes-head', text: copy.moonPanel.missionList.researchProbes }), chips);
     return list;
   }
 
@@ -563,7 +602,14 @@ export class LaunchPanel {
     const fail = this.state.space?.failChance ?? 0;
     const over = isPlanetKind(k) && this.finished(k); // (nothing more to send: nothing more about flying there)
     const facts = over ? [m.where] : [m.where, copy.moonPanel.missionAbout.getThere(fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED))];
-    if (isPlanetKind(k) && !over) facts.splice(1, 0, copy.moonPanel.missionAbout.millionKmAway(Math.round(planetKm(planetOf(k), this.now()) / 1e6)));
+    if (isPlanetKind(k) && !over) {
+      const far = planetKm(planetOf(k), this.now());
+      facts.splice(
+        1,
+        0,
+        far < 1e6 ? copy.moonPanel.missionAbout.kmAway(Math.round(far / 1000) * 1000) : copy.moonPanel.missionAbout.millionKmAway(Math.round(far / 1e6)),
+      );
+    }
     if (m.stayMs !== null && m.homeMs)
       facts.push(copy.moonPanel.missionAbout.backAfterLiftoff(fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)));
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
@@ -693,6 +739,15 @@ export class LaunchPanel {
       to = f.endAt ?? from;
       head = copy.moonPanel.flightCard.comingHome;
       line = copy.moonPanel.flightCard.splashdownIn(fmtDuration(to - now));
+    }
+    // (a research probe: there or on its way, as the Mars probe)
+    if (m.researchOnly && f.kind !== 'mars' && isPlanetKind(f.kind)) {
+      const body = bodyInText(planetOf(f.kind)),
+        c = copy.moonPanel.flightCard;
+      [head, line] =
+        stage === 'up'
+          ? [c.onWayTo(body), c.reachesIn(body, fmtDuration(f.arriveAt - now))]
+          : [c.roundAtWork(body), c.atFor(body, fmtDuration(now - f.arriveAt))];
     }
     const pct = Math.max(0, Math.min(100, ((now - from) / Math.max(1, to - from)) * 100));
     return el(

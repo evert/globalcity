@@ -5,6 +5,7 @@
 //          ├─ Mars probe
 //          ├─ Venus probe ── Venus landers (venuslander.ts): a ship with five of them
 //          ├─ solar watch probe (sunwatch.ts): kept secret till its city has found the Sun
+//          ├─ a research probe to every other body of the solar system its mayor has found (RESEARCH_BODIES)
 //          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
@@ -17,14 +18,18 @@
 // their probe is there (missionsShown).
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
-import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
+import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
-import { AU_KM, heliocentric } from './sky.ts';
+import { BODIES, BODY, bodyAt, type BodyId } from './solar.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'marsrover' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander';
+/** The bodies with a research probe made from the one pattern (researchProbes): all but the Earth, and Mars, Venus and
+ *  the Sun, whose probes have their own entries. */
+export type ResearchBody = Exclude<BodyId, 'earth' | 'mars' | 'venus' | 'sun'>;
+export type ResearchProbe = `${ResearchBody}probe`;
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'marsrover' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander' | ResearchProbe;
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -60,6 +65,8 @@ export interface MissionDef {
   earthOrbit: boolean;
   altKm: number;
   stormLoss: number;
+  /** brings science and nothing else, and opens nothing: the panel says so, and lists these apart */
+  researchOnly?: true;
 }
 
 const MIN = 60_000,
@@ -69,6 +76,8 @@ const MIN = 60_000,
 /** The way to Venus: Venera 13 took four months. 20 days here, 2 at the server's pace, from REF_KM away: flightMsAt has
  *  today's. */
 const VENUS_FLIGHT_MS = 20 * DAY;
+/** The way to the Moon: a lander's, as far as lunar orbit. */
+const MOON_PROBE_MS = FLIGHT_H.loi * H;
 
 /** A communications satellite's productivity: the city's tax income goes up by this share. */
 export const COMMS_INCOME_BONUS = 0.05; // (was 0.1 till Dec 15)
@@ -77,6 +86,65 @@ export const COMMS_INCOME_BONUS = 0.05; // (was 0.1 till Dec 15)
  *  the Earth's shelter, more): launches.ts, at the storm's start. */
 export const STORM_LOSS = 0.1;
 export const STORM_LOSS_GEO = 0.2;
+
+/** Each research probe's emoji. */
+const RESEARCH_EMOJI: Record<ResearchBody, string> = {
+  mercury: '⚪',
+  moon: '🌙',
+  phobos: '🟤',
+  deimos: '🟤',
+  jupiter: '🟠',
+  io: '🟡',
+  europa: '⚪',
+  ganymede: '🟤',
+  callisto: '🟤',
+  saturn: '🪐',
+  enceladus: '⚪',
+  tethys: '⚪',
+  dione: '⚪',
+  rhea: '⚪',
+  titan: '🟠',
+  iapetus: '🟤',
+  uranus: '🔵',
+  titania: '🟤',
+  oberon: '🟤',
+  neptune: '🔵',
+  triton: '⚪',
+};
+export const RESEARCH_BODIES = BODIES.map((b) => b.id).filter((id): id is ResearchBody => Object.hasOwn(RESEARCH_EMOJI, id));
+const researchProbe = (id: ResearchBody): ResearchProbe => `${id}probe`;
+/** A body's name in a sentence: "the Sun", "the Moon", "Jupiter". */
+export const bodyInText = (id: BodyId): string => (id === 'sun' || id === 'moon' || id === 'earth' ? copy.space.nameIn.the(BODY[id].name) : BODY[id].name);
+
+/** The research probes: one a city to each body its mayor has found, there to stay. The planets' cost and bring what
+ *  the Mars probe does, the moons' half the price for a quarter of the science. */
+function researchProbes(): Record<ResearchProbe, MissionDef> {
+  const def = (id: ResearchBody): MissionDef => {
+    const moon = BODY[id].kind === 'moon';
+    return {
+      kind: researchProbe(id),
+      name: copy.missions.researchProbe.name(BODY[id].name),
+      emoji: RESEARCH_EMOJI[id],
+      where: copy.missions.researchProbe.where(BODY[id].name),
+      does: copy.missions.researchProbe.does(bodyInText(id)),
+      needs: 'probe',
+      tech: null,
+      science: moon ? 50_000 : 200_000,
+      price: moon ? 1_000_000 : 2_000_000,
+      legs: ['climb'],
+      flightMs: id === 'moon' ? MOON_PROBE_MS : 30 * DAY, // (from REF_KM.mars away: flightMsAt)
+      stayMs: null,
+      homeMs: 0,
+      crew: 0,
+      satellite: true,
+      earthOrbit: false,
+      altKm: 0,
+      stormLoss: 0,
+      researchOnly: true,
+    };
+  };
+  return Object.fromEntries(RESEARCH_BODIES.map((id) => [researchProbe(id), def(id)])) as Record<ResearchProbe, MissionDef>;
+}
 
 export const MISSIONS: Record<MissionKind, MissionDef> = {
   probe: {
@@ -288,6 +356,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  ...researchProbes(),
 };
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 /** The first Moon base lander a city lands adds this much science on top of its own: its city's first Moon landing.
@@ -295,23 +364,35 @@ export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 export const FIRST_LANDING_SCIENCE = 150_000; // (Dec 16; was 300,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
-/** The planets missions fly to, and the missions that do (planetflight.ts), each to its planet. */
-export type MissionPlanet = 'mars' | 'venus';
-export type PlanetKind = 'mars' | 'marsrover' | 'venusprobe' | 'venus';
-const PLANET_OF: Record<PlanetKind, MissionPlanet> = { mars: 'mars', marsrover: 'mars', venusprobe: 'venus', venus: 'venus' };
+/** The worlds missions fly to (planets, their moons), and the missions that do (planetflight.ts), each to its own. */
+export type MissionPlanet = Exclude<BodyId, 'earth' | 'sun'>;
+export type PlanetKind = 'mars' | 'marsrover' | 'venusprobe' | 'venus' | ResearchProbe;
+const PLANET_OF: Record<PlanetKind, MissionPlanet> = {
+  mars: 'mars',
+  marsrover: 'mars',
+  venusprobe: 'venus',
+  venus: 'venus',
+  ...(Object.fromEntries(RESEARCH_BODIES.map((id) => [researchProbe(id), id])) as Record<ResearchProbe, MissionPlanet>),
+};
 export const isPlanetKind = (k: MissionKind): k is PlanetKind => Object.hasOwn(PLANET_OF, k);
 export const planetOf = (k: PlanetKind): MissionPlanet => PLANET_OF[k];
 /** How far the planet is when its mission takes its `flightMs` (km): Mars as on Dec 15 2026, Venus about its median. */
-const REF_KM: Record<MissionPlanet, number> = { mars: 157_000_000, venus: 120_000_000 };
-/** How far a planet is from the Earth at `ms` (km): Mars 55 to 400 million, Venus 38 to 261. */
+const REF_KM = { mars: 157_000_000, venus: 120_000_000 };
+/** How far a body is from the Earth at `ms` (km): Mars 55 to 400 million, Venus 38 to 261, Neptune about 4,500. */
 export function planetKm(k: MissionPlanet, ms: number): number {
-  const e = heliocentric('earth', ms),
-    m = heliocentric(k, ms);
-  return Math.hypot(m[0] - e[0], m[1] - e[1], m[2] - e[2]) * AU_KM;
+  const e = bodyAt('earth', ms),
+    m = bodyAt(k, ms);
+  return Math.hypot(m[0] - e[0], m[1] - e[1], m[2] - e[2]);
 }
-/** Mission k's way there launched at `ms`, at the real pace (ms): to a planet longer the further it is. */
-export const flightMsAt = (k: MissionKind, ms: number): number =>
-  isPlanetKind(k) ? (MISSIONS[k].flightMs * planetKm(planetOf(k), ms)) / REF_KM[planetOf(k)] : MISSIONS[k].flightMs;
+/** Mission k's way there launched at `ms`, at the real pace (ms): to a planet longer the further it is. The research
+ *  probes' with the square root of that, or Neptune would take three months at the server's pace (so: 16 days). */
+export function flightMsAt(k: MissionKind, ms: number): number {
+  const { flightMs } = MISSIONS[k];
+  if (!isPlanetKind(k) || k === 'moonprobe') return flightMs;
+  const to = planetOf(k);
+  if (to === 'mars' || to === 'venus') return (flightMs * planetKm(to, ms)) / REF_KM[to];
+  return flightMs * Math.sqrt(planetKm(to, ms) / REF_KM.mars);
+}
 
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
 export function missionWaitsFor(k: MissionKind, pool: number): string | null {
@@ -321,12 +402,7 @@ export function missionWaitsFor(k: MissionKind, pool: number): string | null {
 /** Why a launch waits for research: "Needs Weather satellites research". */
 export const needsResearch = (name: string): string => copy.missions.needsResearch.needsResearch(name);
 /** A mission's name mid-sentence: "crewed orbit", "Moon base lander", "Mars probe". */
-export const missionLower = (k: MissionKind): string =>
-  MISSIONS[k].name
-    .toLowerCase()
-    .replace(/\bmoon\b/, 'Moon')
-    .replace(/\bmars\b/, 'Mars')
-    .replace(/\bvenus\b/, 'Venus');
+export const missionLower = (k: MissionKind): string => MISSIONS[k].name.toLowerCase().replace(/^[a-z]+/, (w) => (Object.hasOwn(BODY, w) ? BODY[w].name : w));
 /** What mission k's row in the Launch panel says while it's locked: the mission to fly first ("🔒 Probe"), or that
  *  it waits for research ("🔒 Research", with what it needs, "Needs Weather satellites research"); null when it isn't
  *  locked (nor is one its city has done before: a Venus lander from before there was a probe). */
@@ -366,8 +442,8 @@ export const scienceNews = (n: number): string => copy.missions.scienceNews.scie
 export type LaunchKind = Exclude<MissionKind, 'lander'>;
 export const LAUNCH_KINDS = MISSION_KINDS.filter((k): k is LaunchKind => k !== 'lander');
 export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) && v !== 'lander';
-/** The satellites (each stays in place once there): the Mars and Venus probes too. */
-export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe' | 'sunprobe';
+/** The satellites (each stays in place once there): the probes at other worlds too. */
+export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe' | 'sunprobe' | ResearchProbe;
 export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
 
 /** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,

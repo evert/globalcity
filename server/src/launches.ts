@@ -1,5 +1,5 @@
 // The spaceports' missions but for the Moon base landers (shared/src/missions.ts, docs/rockets.md): the probe, the
-// weather and communications satellites, the Mars and Venus probes, the ships with Venus landers and crewed orbit. One unlocks
+// weather and communications satellites, the probes to other worlds, the ships with Venus landers and crewed orbit. One unlocks
 // the next for its city. Each flies at the real pace (scaled on a sped-up server), and may fail on its climb
 // (failChance, rolled at launch and kept from everyone till it happens). The probe beeps a few days and re-enters;
 // crew come home and splash down; the satellites stay and work, till a space hazard destroys one: debris strikes in
@@ -19,6 +19,7 @@ import {
   failChance,
   missionScience,
   flightMsAt,
+  bodyInText,
   LAUNCH_KINDS,
   isLaunchKind,
   isMissionKind,
@@ -276,9 +277,9 @@ export class Launches {
     } else if (kind === 'marsrover') {
       if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
       if (this.mars?.hasRover(p.id) || this.flights.some((f) => f.ownerId === p.id && f.kind === kind))
-        return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
+        return copy.launchEvents.cantLaunch.yourCityAlreadyHas(a(missionLower(kind)));
     } else if (m.satellite && !m.repeatable) {
-      if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
+      if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(a(missionLower(kind)));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
     if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
     if (p.funds < m.price) return copy.launchEvents.cantLaunch.thisLaunchCosts(m.price);
@@ -399,6 +400,11 @@ export class Launches {
       const sci = this.succeeded(id, 'venusprobe');
       this.own(f, copy.launchEvents.arrived.yourProbeAtVenus, copy.launchEvents.arrived.yourProbeReachedVenusAnd(m.emoji, sci));
       this.all(f, copy.launchEvents.arrived.sProbeReachedVenus(m.emoji, this.cityOf(id)));
+    } else if (m.researchOnly && isPlanetKind(f.kind)) {
+      const body = bodyInText(planetOf(f.kind)),
+        sci = this.succeeded(id, f.kind);
+      this.own(f, copy.launchEvents.arrived.yourProbeAt(body), copy.launchEvents.arrived.yourProbeReachedAnd(m.emoji, body, sci));
+      this.all(f, copy.launchEvents.arrived.sProbeReached(m.emoji, this.cityOf(id), body));
     } else if (f.kind === 'venus') {
       this.succeeded(id, 'venus');
       this.venus?.shipThere(id);
@@ -555,7 +561,7 @@ export class Launches {
     );
     if (starts.length) {
       this.stormRolled = Math.max(...starts);
-      const at = atWork().filter((x) => MISSIONS[x.kind].stormLoss > 0); // (the probes at Mars and Venus are out of its way)
+      const at = atWork().filter((x) => MISSIONS[x.kind].stormLoss > 0); // (the probes at other worlds are out of its way)
       log(`A solar storm: ${at.length} satellite(s) at risk`);
       // (news as a disaster's, for the mayors not on the Moon: those on it hear of it from their base, moonbases.ts)
       this.hooks.toast({ playerId: '*', kind: 'error', big: true, moon: false, msg: copy.disasterEvents.solarStorm.earth });
@@ -642,5 +648,5 @@ export class Launches {
   }
 }
 
-/** "a probe", "an ...", and no article for a plural ("Venus landers") */
-const a = (name: string): string => (name.endsWith('s') ? name : `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`);
+/** "a probe", "an Io probe", "a Uranus probe", and no article for a plural ("Venus landers") */
+const a = (name: string): string => (name.endsWith('s') ? name : `${/^(?!eu|ura)[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`);

@@ -1,7 +1,7 @@
 // The Launch panel's locked rows (moonui.ts LaunchPanel, shared missionLock): a mission waits for the one before it,
 // then for its research, named as the server's SpaceProgram gives it.
 import { describe, expect, it } from 'vitest';
-import { MISSIONS, MISSION_KINDS, missionLock, missionsShown, type MissionKind, type SpaceProgram } from '@globalcity/shared';
+import { MISSIONS, MISSION_KINDS, isPlanetKind, missionLock, missionsShown, type MissionKind, type SpaceProgram } from '@globalcity/shared';
 
 const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): SpaceProgram => ({
   done,
@@ -32,15 +32,16 @@ describe('a locked mission in the Launch panel', () => {
 
   it('what flies to a planet, and the solar watch probe, has no row until the server tells of it', () => {
     const p = program(['probe']);
-    const { mars: _m, marsrover: _r, venusprobe: _p, venus: _v, sunprobe: _s, ...cant } = p.cant;
-    const others = MISSION_KINDS.filter((k) => !['mars', 'marsrover', 'venusprobe', 'venus', 'sunprobe'].includes(k));
+    const others = MISSION_KINDS.filter((k) => !isPlanetKind(k) && k !== 'sunprobe');
+    const cant = Object.fromEntries(others.map((k) => [k, null])) as SpaceProgram['cant'];
     expect(missionsShown(null), 'not told yet').toEqual(others);
     expect(missionsShown({ ...p, cant })).toEqual(others);
     expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'Venus found: its probe only').toEqual(
-      MISSION_KINDS.filter((k) => k !== 'mars' && k !== 'marsrover' && k !== 'venus' && k !== 'sunprobe'),
+      MISSION_KINDS.filter((k) => (!isPlanetKind(k) && k !== 'sunprobe') || k === 'venusprobe'),
     );
     expect(missionsShown({ ...p, cant: { ...cant, sunprobe: null } }), 'the Sun found').toContain('sunprobe');
-    for (const k of ['mars', 'venusprobe'] as const) expect(missionLock(k, p), k).toBeNull();
+    expect(missionsShown({ ...p, cant: { ...cant, ioprobe: null } }), 'Io found').toEqual([...others, 'ioprobe']);
+    for (const k of ['mars', 'venusprobe', 'ioprobe'] as const) expect(missionLock(k, p), k).toBeNull();
   });
 
   it('the Venus lander hangs from the Venus probe, right under it', () => {

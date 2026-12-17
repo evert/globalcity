@@ -60,7 +60,7 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   },
 ];
 
-export const discoveryOf = (world: WorldId): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.world === world);
+export const discoveryOf = (world: string): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.world === world);
 export const discoveryById = (id: string): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.id === id);
 /** The discovery that unlocks a tool (the tidal plant, the spaceport: both the Moon's). */
 export const discoveryFor = (tool: ToolId): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.unlocks.some((u) => u.tool === tool));
