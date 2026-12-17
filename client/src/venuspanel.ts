@@ -88,8 +88,8 @@ const icon = (name: string): HTMLElement => {
   return e;
 };
 
-/** What the scientists want, and what of it they have. */
-export function venusAsks(mine: MyVenus): HTMLElement {
+/** What the scientists want, and what of it they have (`brief`: not what the answers were). */
+export function venusAsks(mine: MyVenus, brief = false): HTMLElement {
   return el(
     'div',
     'vp-asks',
@@ -103,7 +103,7 @@ export function venusAsks(mine: MyVenus): HTMLElement {
           'div',
           '',
           T.asks[ask],
-          ...(done ? [el('div', 'small muted', T.answers[ask])] : []),
+          ...(done && !brief ? [el('div', 'small muted', T.answers[ask])] : []),
           ...(done || VENUS_ASKS[ask].length < 2
             ? []
             : have.map((t) => el('div', 'small muted', T.panel.half((T.halves as Partial<Record<VenusTask, string>>)[t]!)))),
@@ -436,6 +436,10 @@ export class VenusPanel {
       this.shipTimer = null;
     }, 400);
   }
+  /** What's wanted and the steps: the same above each step, and in sight while the rest scrolls (where there's room). */
+  private top(): HTMLElement {
+    return el('div', 'vp-top', venusAsks(this.state.myVenus!, this.step !== 'spot'), this.tabs());
+  }
   private tabs(): HTMLElement {
     return el(
       'div',
@@ -451,9 +455,8 @@ export class VenusPanel {
       foot: HTMLElement[] = [],
       all = mine.asks.every((a) => a.done);
     if (mine.ship) out.push(this.ship);
-    out.push(venusAsks(mine));
+    out.push(this.canPlan ? this.top() : venusAsks(mine));
     if (this.canPlan) {
-      out.push(this.tabs());
       const { x, y } = this.plan;
       if (x < 0) out.push(el('div', 'vp-hint', T.panel.tapSpot));
       else {
@@ -548,7 +551,7 @@ export class VenusPanel {
     };
     return [
       [
-        this.tabs(),
+        this.top(),
         row2(T.panel.weight, T.panel.weightIs(w, LANDER_LIMIT)),
         bar(w / LANDER_LIMIT),
         ...LANDER_PARTS.map((d) => {
@@ -604,7 +607,7 @@ export class VenusPanel {
       el('div', 'vp-row vp-key', el('span', 'muted', el('i', cls), t), el('span', '', m.map(clock).join('  ')));
     const ok = !!packFrom(n.pack, this.state.myVenus!.ship!.hold) && n.jobs.every((j) => able(j.id, n.pack));
     const body = [
-      this.tabs(),
+      this.top(),
       strip({
         passes,
         jobs: n.jobs,
