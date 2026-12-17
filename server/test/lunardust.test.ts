@@ -200,13 +200,13 @@ describe('dust on the server', () => {
     const first = T(7, 6);
     expect(s.dust(first)).toBeGreaterThan(s.dust(T(3, 6)));
     expect(s.seen().cleaning).toEqual({ x: first[0] - 1, y: first[1] - 1 });
-    s.go(DAY);
-    expect(s.dust(first)).toBeCloseTo(0.1 - 0.08 + 0.008, 2);
+    s.go(3 * HOUR);
+    expect(s.dust(first)).toBeCloseTo(0.1 - 0.08 + 0.001, 2);
     expect(s.life().idle).toBe(1);
     // (done with the one, they go on to the other, then stop)
-    s.go(DAY);
+    s.go(HOUR);
     expect(s.seen().cleaning).toEqual({ x: first[0] - 5, y: first[1] - 1 });
-    s.go(2 * DAY);
+    s.go(12 * HOUR);
     expect(s.seen().cleaning).toBeUndefined();
     expect(s.seen().dust).toBeUndefined();
   });
