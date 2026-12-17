@@ -459,7 +459,7 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   from its digger and its spoil heap (`client/src/minedust.ts`): a hint, the arrays are for them to connect.
 - **Free crew clean:** those who live in a habitat that runs and have no job. Crew given work have a job even while their
   module waits (off for the night, no water, short of power or of its shift), so they don't clean; nor do those living
-  in a lander. Each takes off 8 points of dust a day (`CLEAN_DAY`), so one keeps 8 arrays clean. They all work on one
+  in a lander. Each takes off 64 points of dust a day (`CLEAN_DAY`; 8 was too slow), so one keeps 64 arrays clean. They all work on one
   array, the dustiest (the first of equals), till it's clean, then take the next.
 - **Kept:** a number an array (`switches[key].dust`), and for the base the dust of the arrays in its cargo
   (`stockDust`: taking one up doesn't clean it), the array being cleaned, and when its mayor was last warned. An array
