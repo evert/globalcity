@@ -58,8 +58,11 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   never sent when the volcano erupts before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
   those are in `server/src/venusrun.ts` and `venussites.ts`.
 - **The milestone.** The fourth answer is one, Venus science, told to everyone: that the city has completed it, nothing
-  of what it found or what it brought. The first three are the city's own news. It counts towards a city's milestones
-  only while `venusLanders` is on.
+  of what it found or what it brought. The first three are the city's own news. Its row in the Milestones panel is there
+  once the city's first ship got there, and goes by quarters (Dec 17): four steps, and under them what each answer so far
+  brought, nothing of what is still to come (`client/src/venusmilestone.ts`). In the percentage of its milestones each
+  answer is one, four in all, only while `venusLanders` is on (`milestonePercent`, by the fire level: the unlocked list
+  has nothing of it before the fourth).
 - **The volcano at work** smokes for everyone to see, and is another one every two weeks. When it erupts is for who has
   found out.
 

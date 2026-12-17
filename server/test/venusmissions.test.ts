@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   LANDER_FALL,
+  VENUS_LANDERS,
   VENUS_MILESTONE,
   LANDER_MINUTE_MS,
   RECORDS_KEPT,
@@ -305,8 +306,16 @@ describe('through the server', () => {
     await waitFor(() => last(b, 'venus')?.landers[0].end === rec.end, 'its wreck');
     expect(b.hasToast(/Venus science/)).toBe(false);
     expect(last(a, 'myVenus')!.mine!.records).toHaveLength(1);
+    a.sendRaw({ t: 'devVenus', answer: 3 });
+    await waitFor(() => last(a, 'myVenus')?.mine?.asks.filter((x) => x.done).length === 3, 'three of them');
+    await a.sync();
+    expect(a.stats?.unlocked, 'no milestone yet').not.toContain(VENUS_MILESTONE.id);
     a.sendRaw({ t: 'devVenus', answer: 4 });
     await waitFor(() => a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'its milestone');
+    await b.sync();
+    const heard = JSON.stringify(b.log);
+    for (const r of VENUS_LANDERS) for (const text of [r.name, r.does, r.news]) expect(heard, 'what it brought is its own').not.toContain(text);
+    expect(heard).not.toMatch(/venusscience|helibase/);
     a.sendRaw({ t: 'devVenus', fresh: true });
     await waitFor(() => !a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'to be earned again');
     expect(b.log.some((m) => m.t === 'venusRecord' || (m.t === 'myVenus' && m.mine))).toBe(false);

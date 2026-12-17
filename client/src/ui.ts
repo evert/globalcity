@@ -104,6 +104,7 @@ import { VenusStats } from './venusstats.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
 import { paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
+import { venusProgress } from './venusmilestone.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
   TECHS,
@@ -1468,6 +1469,7 @@ export class UI {
       this.refreshWelcome();
       this.refreshMilestones();
     });
+    this.state.on('venus', () => this.refreshMilestones());
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('world', () => this.newWorld());
@@ -3405,16 +3407,25 @@ export class UI {
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow((c) => this.icons.paint(c, 'fusion', 72), M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
   }
-  /** Venus' milestone (venus.ts): nothing of it before the city's first ship got there, nor of what it brings. */
+  /** Venus' milestone (venus.ts), a step for each request: nothing of it before the city's first ship got there, nor of
+   *  what is still to come (venusmilestone.ts). */
   private venusRow(): HTMLDivElement | null {
-    const { asks, past } = this.state.myVenus?.open ? this.state.myVenus : { asks: [], past: 0 },
-      done = this.state.stats?.unlocked?.includes(VENUS_MILESTONE.id) ?? false;
-    if (!done && !asks.length) return null;
-    const M = VENUS_MILESTONE;
-    const parts = done
-      ? [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })]
-      : [el('div', { class: 'ms-status locked', text: `${M.unlock}: ${past + asks.filter((a) => a.done).length}/${past + asks.length}` })];
-    return this.goalRow((c) => paintLanderIcon(c, 72), M.name, copy.venusMissions.milestone.chip, done ? 'done' : 'locked', parts);
+    const M = VENUS_MILESTONE,
+      v = venusProgress(this.state.myVenus, this.state.stats?.unlocked?.includes(M.id) ?? false);
+    if (!v) return null;
+    const cls = v.done ? 'done' : 'locked';
+    return this.goalRow((c) => paintLanderIcon(c, 72), M.name, copy.venusMissions.milestone.chip, cls, [
+      el('div', { class: `ms-status ${cls}`, text: M.unlock }),
+      el(
+        'div',
+        { class: 'ms-steps' },
+        ...v.steps.map((s) => el('div', s.on ? { class: 'on' } : {}, el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill' })), `${s.pct}%`)),
+      ),
+      ...(v.rewards.length
+        ? [el('ul', { class: 'ms-benefits' }, ...v.rewards.map((r) => el('li', {}, `${r.name}: `, el('span', { class: 'muted', text: r.does }))))]
+        : []),
+      ...(v.done ? [el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })] : []),
+    ]);
   }
   /** What to do to reach a goal, and the research it needs while the world is still at it. */
   private goalStatus(unlock: string, tech: string): HTMLElement {
