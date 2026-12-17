@@ -9,6 +9,8 @@ export const LANDER_LIMIT = 56;
 export const LANDER_LAST = 180;
 /** A lander's minute on the ground takes this long (real ms): its whole run one to two minutes. */
 export const LANDER_MINUTE_MS = 750;
+/** How long it is seen to come down before its first (of those minutes). */
+export const LANDER_FALL = 4;
 
 export type LanderPart = 'insulation' | 'coolant' | 'battery' | 'antenna' | 'ring' | 'camera' | 'drill' | 'air' | 'mic';
 export type LanderPack = Record<LanderPart, number>;
@@ -76,6 +78,8 @@ export interface LanderPacket {
   to: number;
   size: number;
   sent: number;
+  /** the minute by which all of it was sent */
+  home?: number;
 }
 export interface LanderMinute {
   /** which of the jobs (-1: none left), and whether it waits for the ship */
@@ -160,6 +164,7 @@ export function landerTimetable(passes: readonly LanderSpan[], pack: LanderPack,
           p.sent += n;
           left -= n;
           sent += n;
+          if (n > 0 && packetHome(p)) p.home = t + 1;
         }
       } else waits = true;
     }
@@ -244,9 +249,11 @@ export function pickAsks(r: () => number): VenusAsk[] {
   const easy = one(ASK_EASY, r);
   return ASK_POOL.map((group) => (group.includes(easy) ? easy : one(group, r)));
 }
-/** A city's requests from a save, one of each group: one that is no more makes place for another. */
+/** A city's requests from a save: one that is no more makes place for another of its group. */
 export const mendAsks = (asks: readonly unknown[], r: () => number): VenusAsk[] =>
-  ASK_POOL.map((group) => asks.find((a): a is VenusAsk => isVenusAsk(a) && group.includes(a)) ?? one(group, r));
+  asks.length === ASK_POOL.length && asks.every(isVenusAsk)
+    ? [...asks]
+    : ASK_POOL.map((group) => asks.find((a): a is VenusAsk => isVenusAsk(a) && group.includes(a)) ?? one(group, r));
 
 // --- what a page sends -------------------------------------------------------------------------------------------------
 /** `v` as a pack that a lander can carry, out of what is left of the hold; null: it isn't one. */
@@ -274,4 +281,92 @@ export function jobsFrom(v: unknown, pack: LanderPack): LanderJob[] | null {
     else return null;
   }
   return out;
+}
+
+// --- what the server tells --------------------------------------------------------------------------------------------
+/** A minute of a lander's run as its mayor sees it. */
+export interface VenusNow {
+  /** which of the jobs (-1: none left), whether it waits for the ship, and whether that is overhead */
+  job: number;
+  waits: boolean;
+  overhead: boolean;
+  /** °C inside and outside, what is left of its coolant (0..1) and in its batteries (Wh), and what it holds (MB) */
+  inside: number;
+  outside: number;
+  coolant: number;
+  power: number;
+  held: number;
+}
+/** One of a city's landers, for its own mayor only: as far as it has got, then for good. Minutes are after touchdown. */
+export interface VenusRecord {
+  /** 1 for the city's first */
+  n: number;
+  /** when it touched down (server ms) */
+  at: number;
+  x: number;
+  y: number;
+  pack: LanderPack;
+  jobs: LanderJob[];
+  passes: LanderSpan[];
+  /** its last minute (so far, while it works), and what ended it (absent while it works) */
+  end: number;
+  why?: 'heat' | 'power';
+  tipped: boolean;
+  spans: (LanderSpan | null)[];
+  skipped: (number | null)[];
+  /** °C inside and Wh left at the end of every RECORD_EVERY-th minute */
+  temps: number[];
+  power: number[];
+  broke: { part: VenusFragile; at: number; temp: number }[];
+  /** the eruptions it stood through, on the volcano itself */
+  eruptions: number[];
+  /** what its jobs made; what it found comes with those sent in full */
+  packets: (LanderPacket & { finding?: LanderFinding })[];
+  /** what it brought of all that can be asked for, and which requests that answered */
+  did: VenusTask[];
+  answered: VenusAsk[];
+  /** while it works */
+  now?: VenusNow;
+}
+export const RECORD_EVERY = 2;
+/** A city's records are its last so many landers'. */
+export const RECORDS_KEPT = 60;
+/** A record in the list of them. */
+export type VenusRecordHead = Pick<VenusRecord, 'n' | 'at' | 'x' | 'y' | 'end' | 'why' | 'answered'> & { sent: number; made: number };
+
+/** What a city's landers have shown of the ground: a tile and what is there. */
+export type VenusMark = 'frost' | 'channel' | 'rift' | 'folds';
+/** A city's work on Venus (ServerMsg 'myVenus'), for its own mayor only. */
+export interface MyVenus {
+  /** its requests, and what of each it has */
+  asks: { ask: VenusAsk; have: VenusTask[]; done: boolean }[];
+  /** its ship in orbit: the landers and the parts it has left (null: none there) */
+  ship: { landers: number; hold: LanderPack } | null;
+  /** its landers, the first first */
+  records: VenusRecordHead[];
+  marks: { x: number; y: number; what: VenusMark }[];
+  /** a lander of its is at work */
+  working: boolean;
+  /** its first ship got there: Venus' map is open to it */
+  open: boolean;
+  /** (a test server: it takes devVenus) */
+  dev?: true;
+}
+/** A lander on Venus as everyone sees it (ServerMsg 'venus'): at work, or its wreck. */
+export interface VenusLanderInfo {
+  ownerId: string;
+  cityName: string;
+  mayor: string;
+  color: string;
+  n: number;
+  x: number;
+  y: number;
+  /** when it touches down (server ms) */
+  at: number;
+  /** on its side */
+  tipped: boolean;
+  /** how many minutes it lasted (absent: it works) */
+  end?: number;
+  /** at work: what it does now (null: it waits, or is done) */
+  job?: LanderJobId | null;
 }

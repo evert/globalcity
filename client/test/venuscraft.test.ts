@@ -1,7 +1,7 @@
 // Which frame of venus-flight.png the Venus lander's craft has (venuscraft.ts): its nose the way it flies on the screen,
 // its panels square to the sun; and when its engine is lit and it is turned round.
 import { describe, expect, it } from 'vitest';
-import { turnedBack, venusCraftBurn, venusCraftFrame } from '../src/venuscraft.ts';
+import { venusCraftBurn, venusCraftFrame } from '../src/venuscraft.ts';
 
 const CAM = { right: [1, 0, 0], up: [0, 1, 0], back: [0, 0, 1] };
 const frame = (nose: number[], sun: number[], look: 'coasting' | 'firing' | 'empty' = 'coasting') => {
@@ -37,6 +37,5 @@ describe('the Venus craft', () => {
     expect(venusCraftBurn(0, 0, t1)).toEqual({ firing: true, turned: 0 });
     expect(venusCraftBurn(t1 / 2, 0, t1)).toEqual({ firing: false, turned: 0 });
     expect(venusCraftBurn(t1 - 1, 0, t1)).toEqual({ firing: true, turned: 1 });
-    expect([turnedBack(0), turnedBack(0.4)]).toEqual([1, 0]);
   });
 });

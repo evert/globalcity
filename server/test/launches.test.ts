@@ -8,8 +8,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  MISSION_SPEED,
-  VENUS_LANDERS,
   discoveryOf,
   FAIL_AFTER_MS,
   FAIL_FIRST,
@@ -29,6 +27,7 @@ import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
 import { settings } from '../src/settings.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
+import type { VenusMissions } from '../src/venusmissions.ts';
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 13);
@@ -366,7 +365,7 @@ describe('launches', () => {
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
   });
 
-  it('tells nobody of the landers, and flies none, while they are switched off; one under way finishes', () => {
+  it('tells nobody of the landers, and flies none, while they are switched off; a ship under way gets there', () => {
     settings.venusLanders = false;
     try {
       const { l, p } = setup();
@@ -383,83 +382,57 @@ describe('launches', () => {
       expect(l.launch(p, 'venus', at)).toBeNull();
       settings.venusLanders = false;
       l.tick(l.list().find((f) => f.kind === 'venus')!.arriveAt);
-      l.tick(l.list().find((f) => f.kind === 'venus')!.leaveAt!);
-      expect(p.fireLevel, 'what it taught is the city’s').toBe(1);
+      expect(l.hasDone(p.id, 'venus'), 'it gets there').toBe(true);
       expect(l.launch(p, 'venus', at + 40 * DAY), 'but it was the last').toBe('No such mission');
     } finally {
       settings.venusLanders = true;
     }
   });
 
-  it('keeps the lander of a city that flew one before there was a probe, and shows it the probe too', () => {
-    const { l, p } = setup();
-    l.devDone(p, ['probe', 'venus']);
-    expect(l.knows(p, 'venus')).toBe(true);
-    expect(l.knows(p, 'venusprobe')).toBe(true);
-    expect(l.cantLaunch(p, 'venus')).toBeNull();
-    expect(l.launch(p, 'venusprobe', T0)).toBeNull();
+  it('sends one ship with landers at a time, for $4M, till every request is answered', () => {
+    const { l, p, toasts, file } = setup();
+    const ended: string[] = [],
+      there: string[] = [];
+    let all = false;
+    l.venus = { allAnswered: () => all, shipThere: (id: string) => there.push(id), cityEnded: (id: string) => ended.push(id) } as unknown as VenusMissions;
+    fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['venus'];
+    fly(l, p, 'venusprobe', T0 + DAY);
+    const at = T0 + 40 * DAY,
+      funds = p.funds;
+    expect(l.launch(p, 'venus', at)).toBeNull();
+    expect(funds - p.funds).toBe(4_000_000);
+    const f = l.list().find((x) => x.kind === 'venus')!;
+    expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('venus', at)));
+    expect([f.leaveAt, f.endAt], 'it stays').toEqual([null, null]);
+    expect(l.cantLaunch(p, 'venus', at)).toMatch(/under way/);
+    l.tick(f.arriveAt);
+    expect(there).toEqual([p.id]);
+    expect(toasts.at(-1)).toMatch(/ship is in orbit of Venus/);
+    expect(l.cantLaunch(p, 'venus', f.arriveAt + DAY)).toBe('Your ship at Venus still has landers');
+    expect(
+      setup(file)
+        .l.list()
+        .some((x) => x.kind === 'venus'),
+      'through a restart',
+    ).toBe(true);
+    l.venusShipDone(p.id);
+    expect(l.list().some((x) => x.kind === 'venus')).toBe(false);
+    expect(l.cantLaunch(p, 'venus', f.arriveAt + DAY)).toBeNull();
+    all = true;
+    expect(l.cantLaunch(p, 'venus', f.arriveAt + DAY)).toBe('Your city has done this one');
+    l.cityEnded(p);
+    expect(ended).toEqual([p.id]);
   });
 
-  it('sends landers to Venus one after another: each works till the heat gets it, teaches its city, and leaves its wreck', () => {
-    const { l, p, toasts, file } = setup();
+  it('raises a city’s fire level to the number of its answers, and lets go of the landers that flew one by one', () => {
+    const { l, p, file } = setup();
     const told: (number | undefined)[] = [];
     l.hooks.cityChanged = (q) => void told.push(q.fireLevel);
-    fly(l, p, 'probe', T0);
-    p.bodiesSeen = ['venus'];
-    fly(l, p, 'venusprobe', T0 + DAY);
-    let at = T0 + 40 * DAY;
-    VENUS_LANDERS.forEach((v, i) => {
-      expect(l.launch(p, 'venus', at)).toBeNull();
-      const f = l.list().find((x) => x.kind === 'venus' && x.n === i + 1)!;
-      expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('venus', at)));
-      expect(f.leaveAt! - f.arriveAt, 'how long it lasts').toBe(pace(v.lastsMs * MISSION_SPEED));
-      expect(f.endAt).toBeNull();
-      l.tick(f.arriveAt);
-      expect(p.fireLevel ?? 0, 'at work: nothing learned yet').toBe(i);
-      const funds = p.funds;
-      expect(l.launch(p, 'venus', f.arriveAt), 'one at a time, the last too').toMatch(/Your city's Venus lander is under way/);
-      expect(p.funds).toBe(funds);
-      l.tick(f.leaveAt!);
-      expect(p.fireLevel, 'one more').toBe(i + 1);
-      expect(told, 'everyone hears').toEqual([...Array(i + 1).keys()].map((k) => k + 1));
-      l.tick(f.leaveAt! + 1);
-      expect(p.fireLevel, 'once').toBe(i + 1);
-      expect(toasts.at(-1)).toBe(`🟡 The heat got your Venus lander. ${v.news}`);
-      at = f.leaveAt! + DAY;
-    });
-    l.tick(at + 400 * DAY);
-    const funds = p.funds;
-    expect(l.launch(p, 'venus', at + 400 * DAY), 'no fifth').toBe('Your city has done this one');
-    expect([p.funds, l.list().filter((f) => f.kind === 'venus').length]).toEqual([funds, VENUS_LANDERS.length]);
-    const wrecks = (x: Launches): number => x.list().filter((f) => f.kind === 'venus').length;
-    expect(wrecks(setup(file).l), 'the wrecks stay, through a restart').toBe(VENUS_LANDERS.length);
-    l.cityEnded(p);
-    expect(wrecks(l), 'they go with their city').toBe(0);
-  });
-
-  it('raises a city’s fire level once for each lander, wherever the server died as it was done', () => {
-    const { l, p, file } = setup();
-    fly(l, p, 'probe', T0);
-    p.bodiesSeen = ['venus'];
-    fly(l, p, 'venusprobe', T0 + DAY);
-    expect(l.launch(p, 'venus', T0 + 40 * DAY)).toBeNull();
-    const { leaveAt, arriveAt } = l.list().find((f) => f.kind === 'venus')!;
-    l.tick(arriveAt);
-    const flights = path.join(path.dirname(file), 'flights.json'),
-      before = fs.readFileSync(flights, 'utf8');
-    l.tick(leaveAt!);
-    expect(p.fireLevel).toBe(1);
-    // the flights were saved, the mayors not (setup's are new): it catches up
-    expect(setup(file).p.fireLevel).toBe(1);
-    // the mayors were saved, the flights not: the lander is done again, and counts once
-    fs.writeFileSync(flights, before);
-    const again = setup(file);
-    expect(again.p.fireLevel).toBeUndefined();
-    again.p.fireLevel = 1;
-    again.l.tick(leaveAt!);
-    expect(again.p.fireLevel).toBe(1);
-    again.l.tick(leaveAt! + DAY);
-    expect(again.p.fireLevel).toBe(1);
+    for (const n of [1, 1, 3, 2]) l.venusAnswered(p.id, n);
+    expect([p.fireLevel, told]).toEqual([3, [1, 3]]);
+    l.store.add({ id: 'old', kind: 'venus', ownerId: p.id, launchAt: 0, arriveAt: 1, leaveAt: 2, endAt: null, n: 1, arrived: true, left: true });
+    expect(setup(file).l.list()).toEqual([]);
   });
 
   it('forgets a city that ended, and keeps the rest through a restart', () => {

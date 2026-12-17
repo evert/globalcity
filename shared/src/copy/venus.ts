@@ -30,10 +30,4 @@ export const venus = {
     out: 'Helicopter is out',
     noPower: "No power: its helicopter can't take off",
   },
-  // a lander on Venus' map, and its card in space
-  field: {
-    working: (time: string) => `Active for · ${time}`,
-    lasted: (time: string) => `Lasted ${time}`,
-    lander: (city: string, n: number) => `${city} · Lander ${n}`,
-  },
 };

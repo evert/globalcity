@@ -183,22 +183,21 @@ describe('missions', () => {
     await b.toastAfter(nb, /launches a Venus probe/);
     await b.toastAfter(nb, /probe reached Venus/, 15_000);
     a.sendRaw({ t: 'launch', kind: 'venus' });
-    await b.toastAfter(nb, /lander has landed on Venus/, 15_000);
-    // the heat gets it: the city's fire level goes up, for everyone to see (its fire stations change)
+    await b.toastAfter(nb, /ship is in orbit of Venus/, 15_000);
+    // a request answered: the city's fire level goes up, for everyone to see (its fire stations change)
     const seen = (): (number | undefined)[] => [...b.claims.values()].filter((c) => c.ownerId === a.id).map((c) => c.fireLevel);
+    a.sendRaw({ t: 'devVenus', answer: 1 });
     await waitFor(() => seen().length > 0 && seen().every((v) => v === 1), 'the level, at another mayor’s', 15_000);
     expect((await mine(a)).space!.fireLevel).toBe(1);
 
     // the fourth: its mayor can build a helicopter base from that moment on, and not before
     const { x, y } = site;
     const base = async (): Promise<boolean> => (await a.build('helibase', x + 11, y + 5)).ok;
-    for (let n = 2; n <= 4; n++) {
-      expect(a.stats!.unlocked).not.toContain('helibase');
-      expect(await base()).toBe(false);
-      const from = a.toasts.length;
-      a.sendRaw({ t: 'launch', kind: 'venus' });
-      await a.toastAfter(from, /The heat got your Venus lander/, 30_000);
-    }
+    a.sendRaw({ t: 'devVenus', answer: 3 });
+    await a.sync();
+    expect(a.stats!.unlocked).not.toContain('helibase');
+    expect(await base()).toBe(false);
+    a.sendRaw({ t: 'devVenus', answer: 4 });
     await waitFor(() => a.stats!.unlocked.includes('helibase'), 'the base in the toolbar', 2000);
     expect(await base()).toBe(true);
     // its helicopter goes to a fire: another mayor sees which base's is out, also one who comes to look later

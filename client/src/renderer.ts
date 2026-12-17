@@ -87,7 +87,7 @@ import {
   VENUS_WRECK_IMAGE,
   workKey,
 } from './custom.ts';
-import { VENUS_REACH_TILES, VenusLanders, drawVenusLander } from './venuslanders.ts';
+import { VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusMark, drawVenusSmoke, drawVenusSpot } from './venuslanders.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
@@ -138,7 +138,7 @@ export { TILE_MODE_ZOOM, MAX_ZOOM };
 /** A craft the camera stays with (journey.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'venus' | 'capsule';
+  look: 'rocket' | 'lander' | 'capsule';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -380,13 +380,14 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly fireHelis = new FireHeliLayer();
   /** landers coming down on the Moon (the Moon's map) */
   readonly landingLayer = new LandingLayer();
-  /** the cities' landers on Venus (Venus' map) */
+  /** the cities' landers on Venus, and the spot picked for my next (Venus' map) */
   readonly venusLayer = new VenusLanders();
+  venusSpot: TilePos | null = null;
   /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
   wakeForDescents(): void {
     if (this.descentTimer) clearTimeout(this.descentTimer);
     this.descentTimer = null;
-    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity, this.venusLayer.nextIn() ?? Infinity);
+    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity);
     if (ms === Infinity) return;
     // (a timer holds 24 days at most: a later one is set again then)
     this.descentTimer = setTimeout(
@@ -744,9 +745,6 @@ export class Renderer extends Emitter<RendererEvents> {
     if (t.look === 'rocket') {
       const img = this.customs.ready(ROCKET_IMAGE);
       if (img) drawRocketFar(g, img, x, y, s, this.wall);
-    } else if (t.look === 'venus') {
-      const img = this.customs.ready(VENUS_LANDER_IMAGE);
-      if (img) drawLanderFar(g, img, x, y, s, 3);
     } else if (t.look === 'lander') {
       const img = this.customs.ready('moon_lander');
       if (img) drawLanderFar(g, img, x, y, s);
@@ -994,7 +992,8 @@ export class Renderer extends Emitter<RendererEvents> {
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
     this.landingLayer.set([], 0);
-    this.venusLayer.set([], 0);
+    this.venusLayer.set([], null, 0);
+    this.venusSpot = null;
     this.wakeForDescents();
     this.customs.settle();
     this.customs.set([]);
@@ -1207,6 +1206,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.renderTiles(g, now);
     } else this.renderOverview(g);
     this.renderFlights(g);
+    if (this.state.here.def.arrivals === 'venus') this.drawVenus(g);
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
@@ -1651,7 +1651,6 @@ export class Renderer extends Emitter<RendererEvents> {
     if (rovers) this.drawRovers(g, rovers);
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
-    this.drawVenusLanders(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -2437,20 +2436,38 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (seen) this.invalidateMoving();
   }
-  /** The cities' landers on Venus, and their wrecks (venuslanders.ts), each named for its city. */
-  private drawVenusLanders(g: CanvasRenderingContext2D): void {
-    const all = this.venusLayer.now(this.wall);
-    const img = all.length ? this.customs.ready(VENUS_LANDER_IMAGE) : null,
-      wreck = this.customs.ready(VENUS_WRECK_IMAGE);
-    if (!img || !wreck) return;
-    const s = (this.tilePx() * this.dpr) / TILE_PX,
+  /** What goes on on Venus (venuslanders.ts), over its map views: they stay as they are, and can be told from the
+   *  ground, while a spot is picked by those. */
+  private drawVenus(g: CanvasRenderingContext2D): void {
+    const t = performance.now(),
+      tile = this.tilePx() * this.dpr,
+      close = this.isTileMode(),
+      s = tile / TILE_PX,
+      px = Math.max(1, Math.round(this.dpr)),
       v = this.viewRect(),
-      r = VENUS_REACH_TILES;
+      reach = (close ? 9 : 40 / this.tilePx()) + 2;
+    const near = (p: TilePos): boolean => p.x > v.x0 - reach && p.x < v.x1 + reach && p.y > v.y0 - reach && p.y < v.y1 + reach;
     let moves = false;
-    const here = all.filter(
-      (l) => l.x + 2 > v.x0 - r && l.x < v.x1 + r && l.y + 2 > v.y0 - r && l.y < v.y1 + r && !(this.trackedFar && l.id === this.track!.id),
-    );
-    for (const l of here) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, performance.now(), l.id === this.track?.id) || moves;
+    if (!this.scenic)
+      for (const m of this.state.myVenus?.marks ?? [])
+        if (near(m)) drawVenusMark(g, m.what, this.dx(m.x) + tile / 2, this.dy(m.y) + tile / 2, close ? Math.max(1, Math.round(s)) : px * 0.5);
+    const { smoke } = this.venusLayer;
+    if (smoke && near(smoke)) {
+      drawVenusSmoke(g, this.dx(smoke.x) + tile / 2, this.dy(smoke.y) + tile / 2, Math.max(s, px), t, 1.5);
+      moves = true;
+    }
+    const img = this.customs.ready(VENUS_LANDER_IMAGE),
+      wreck = this.customs.ready(VENUS_WRECK_IMAGE);
+    if (img && wreck)
+      for (const l of this.venusLayer.now(this.wall)) {
+        if (!near(l)) continue;
+        if (close) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t) || moves;
+        else {
+          drawVenusLanderSmall(g, l, Math.round(this.dx(l.x) + tile / 2), Math.round(this.dy(l.y) + tile / 2), px, t);
+          moves ||= l.dead < 0;
+        }
+      }
+    if (this.venusSpot && !this.scenic) drawVenusSpot(g, this.dx(this.venusSpot.x), this.dy(this.venusSpot.y), tile, this.dpr);
     if (moves) this.invalidateMoving();
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */

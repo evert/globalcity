@@ -7,7 +7,6 @@
 import { cameDownAt, groundLegAt, landersNow, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
 import { landingOffset } from './landings.ts';
-import { venusOffset } from './venuslanders.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
@@ -314,18 +313,13 @@ export class Journey {
   }
 }
 
-const lookOf = (leg: GroundLeg): CameraTrack['look'] =>
-  leg.world === 'venus' ? 'venus' : leg.world === 'moon' ? 'lander' : leg.way === 'up' ? 'rocket' : 'capsule';
+const lookOf = (leg: GroundLeg): CameraTrack['look'] => (leg.world === 'moon' ? 'lander' : leg.way === 'up' ? 'rocket' : 'capsule');
 
 /** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
 function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
   if (leg.world === 'earth') {
     if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
     const d = capsuleOffset(Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))));
-    return { x: leg.x + d.x, y: leg.y + d.y };
-  }
-  if (leg.world === 'venus') {
-    const d = venusOffset({ down: Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))) });
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
   const l = landersNow([f], now)[0];

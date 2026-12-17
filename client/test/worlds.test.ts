@@ -270,37 +270,21 @@ describe('what the world on the screen has', () => {
     expect([s.canLookAt(), s.canLookAt('moon'), s.baseHere]).toEqual([true, true, null]);
   });
 
-  it('any other world’s map, once something of my city’s has landed there', () => {
+  it('Venus’ map, once my city’s first ship is in orbit of it; a probe doesn’t open one', () => {
     const now = Date.now();
-    const lander = (ownerId: string, arriveAt: number) =>
-      ({
-        id: `${ownerId}${arriveAt}`,
-        kind: 'venus',
-        ownerId,
-        n: 1,
-        launchAt: now - 1e9,
-        arriveAt,
-        leaveAt: arriveAt + 1e6,
-        endAt: null,
-      }) as unknown as FlightInfo;
     const probes = ['mars', 'venusprobe'].map(
       (kind) => ({ id: kind, kind, ownerId: 'me', launchAt: now - 1e9, arriveAt: now - 1e6, leaveAt: null, endAt: null }) as unknown as FlightInfo,
     );
     const s = at('venus');
-    expect([s.homeUnheard, s.canLookAt()], 'before the flights are heard').toEqual([true, false]);
-    const open = (...flights: FlightInfo[]): boolean[] => {
-      s.setMoonBases([], flights, now);
-      return [s.canLookAt('venus'), s.canLookAt('mars')];
-    };
-    expect(open()).toEqual([false, false]);
-    expect(s.homeUnheard).toBe(false);
-    expect(open(...probes), 'a probe in orbit hasn’t landed').toEqual([false, false]);
-    expect(open(lander('other', now - 1000)), 'nor has another city’s lander').toEqual([false, false]);
-    expect(open(lander('me', now + 5000)), 'on its way down').toEqual([false, false]);
-    expect(open(lander('me', now - 1000))).toEqual([true, false]);
-    expect(open(lander('me', now - 1e8)), 'its wreck, for good').toEqual([true, false]);
-    s.setMoonBases([], [], now);
-    expect(at('venus').canLookAt('earth')).toBe(true);
+    s.setMoonBases([], probes, now);
+    expect([s.homeUnheard, s.canLookAt(), s.canLookAt('mars')], 'before my work there is heard').toEqual([true, false, false]);
+    s.setMyVenus(null);
+    expect([s.homeUnheard, s.canLookAt()]).toEqual([false, false]);
+    const mine = { asks: [], ship: null, records: [], marks: [], working: false, open: false };
+    s.setMyVenus(mine);
+    expect(s.canLookAt()).toBe(false);
+    s.setMyVenus({ ...mine, open: true });
+    expect([s.canLookAt(), s.canLookAt('mars')]).toEqual([true, false]);
   });
 
   it('space beyond it: from the Earth, with an observatory', () => {

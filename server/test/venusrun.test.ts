@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { VENUS_H, VENUS_W, emptyPack, packetHome, venusGroundMap, type LanderJob } from '@globalcity/shared';
 import { VenusSites, tileOf } from '../src/venussites.ts';
-import { asksMet, flyLander, spotAt, times, type VenusActivity } from '../src/venusrun.ts';
+import { asksMet, flyLander, spotAt, eruption, type VenusActivity } from '../src/venusrun.ts';
 
 const elev = new Int16Array(VENUS_W * VENUS_H),
   rough = new Uint8Array(VENUS_W * VENUS_H).fill(2);
@@ -11,7 +11,7 @@ const maat = tileOf(0.5, 194.6),
 elev[maat.y * VENUS_W + maat.x] = 9500;
 rough[maat.y * VENUS_W + maat.x] = 5;
 const sites = new VenusSites(venusGroundMap(elev, rough, VENUS_W, VENUS_H));
-const act: VenusActivity = { volcano: 0, eruptions: times(30, 40).map((t) => ({ from: t, to: t + 6 })), quakes: () => times(10, 25) };
+const act: VenusActivity = { volcano: 0, eruptions: [30, 70, 110, 150].map(eruption), quakes: () => [10, 35, 60, 85] };
 const plain = { x: 500, y: 330 };
 const photo: LanderJob[] = [{ id: 'photo' }, { id: 'send' }];
 const cam = { ...emptyPack(), camera: 1, insulation: 2, coolant: 3, battery: 2, antenna: 1 };

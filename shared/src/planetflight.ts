@@ -1,7 +1,6 @@
-// The way to another planet (missions.ts: the Mars and Venus probes, the Venus landers), for the space view: the climb
-// from its city's spaceport into a parking orbit (orbits.ts, as the other flights), then the cruise. A probe goes round
-// and round its planet in a polar orbit, there to stay; a lander round to over its city's landing field on Venus and
-// down to it (venus.ts).
+// The way to another planet (missions.ts: the Mars and Venus probes, the ships with Venus landers), for the space view: the climb
+// from its city's spaceport into a parking orbit (orbits.ts, as the other flights), then the cruise. Each goes round
+// and round its planet in a polar orbit, there to stay.
 //
 // The cruise is weeks long at the real pace (a real one takes months), so it can't be a true transfer orbit. It is
 // drawn as one looks (flightplan.ts): an arc round the sun from where the Earth is as it leaves to where the planet
@@ -16,19 +15,18 @@
 import { AU_KM, heliocentric } from './sky.ts';
 import { applyFrame, bodyFrame } from './solar.ts';
 import { isPlanetKind, planetOf, type FlightInfo, type MissionKind, type MissionPlanet, type PlanetKind } from './missions.ts';
-import { venusDownAt, venusSite } from './venus.ts';
 import { planetClimb, orbitAt, type OrbitPlan } from './orbits.ts';
 import { arcPoint, hermite, makeTrack, trackAt, trackPath, type Arc, type Track } from './flightplan.ts';
 
 type Vec3 = readonly number[];
 
 /** Each mission's planet: its gravity (km³/s²), its size (km) and the orbit round it, from its centre (km): the Mars
- *  probe's ~1,500 km up, as the mapping orbiters'; the Venus probe's as far out for its size; the landers' just over the
- *  clouds. */
+ *  probe's ~1,500 km up, as the mapping orbiters'; the Venus probe's as far out for its size; the landers' ship
+ *  closer in. */
 export const PLANET_ORBIT: Readonly<Record<PlanetKind, { mu: number; r: number; orbitKm: number }>> = {
   mars: { mu: 42_828, r: 3_396, orbitKm: 4_900 },
   venusprobe: { mu: 324_859, r: 6_051.8, orbitKm: 8_700 },
-  venus: { mu: 324_859, r: 6_051.8, orbitKm: 6_400 },
+  venus: { mu: 324_859, r: 6_051.8, orbitKm: 7_600 },
 };
 /** The cruise swings out of the Earth's parking orbit onto its arc round the sun over this far (km, past the Moon),
  *  and off its arc into its orbit round the planet over this far. */
@@ -67,15 +65,11 @@ export interface PlanetTransfer {
   /** the cruise (km from the sun), moving with the Earth near its start and with the planet near its end */
   track: Track;
   /** its orbit round the planet, from `a` towards `b`: where round it arrives (radians from a) and how fast it goes
-   *  round (rad/ms). A probe: towards the sun at arrival (a) and the pole (b); a lander: over its landing field (a), the way
-   *  it comes in */
+   *  round (rad/ms): towards the sun at arrival (a) and the pole (b) */
   a: number[];
   b: number[];
   u0: number;
   rate: number;
-  /** a lander: when it is down, how far round it goes on the way (radians), and its field (a unit vector in the
-   *  planet's own axes) */
-  down: { at: number; round: number; site: number[] } | null;
 }
 
 /** The share of a transfer's time (0..1) by which it has gone share `s` of the way round, half an ellipse of
@@ -89,8 +83,7 @@ function keplerShare(e: number, s: number): number {
 /** Flight `f`'s way to its planet, from the parking orbit `plan` (orbitPlan). */
 export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: number) => number): PlanetTransfer {
   const t0 = cruiseStart(f),
-    lands = f.kind === 'venus',
-    t1 = lands ? venusDownAt(f) : f.arriveAt;
+    t1 = f.arriveAt;
   const planet = planetOf(f.kind),
     { mu, orbitKm } = PLANET_ORBIT[f.kind];
   const earth0 = earthAt(clock(t0)),
@@ -116,27 +109,13 @@ export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: numb
   };
   const e = Math.abs(arc.r1 - arc.r0) / (arc.r1 + arc.r0);
   const inWay = norm(plus(arcPoint(arc, 1), arcPoint(arc, 0.999), -1));
-  let a: number[], b: number[];
-  let down: PlanetTransfer['down'] = null;
-  if (lands) {
-    // round Venus: the plane through its field as it will be at touchdown and the way it comes in
-    const { lat, lon } = venusSite(f),
-      R = Math.PI / 180;
-    const site = [Math.cos(lat * R) * Math.sin(lon * R), Math.sin(lat * R), Math.cos(lat * R) * Math.cos(lon * R)];
-    a = applyFrame(bodyFrame(planet, clock(f.arriveAt)), site, true);
-    b = norm(plus(inWay, a, -dot(inWay, a)));
-    down = { at: f.arriveAt, round: 0, site };
-  } else {
-    // a probe: over the planet's poles, the plane through the sun at arrival
-    b = applyFrame(bodyFrame(planet, clock(t1)), [0, 1, 0], true);
-    const sunward = scale(there, -1);
+  // over the planet's poles, the plane through the sun at arrival
+  const b = applyFrame(bodyFrame(planet, clock(t1)), [0, 1, 0], true),
+    sunward = scale(there, -1),
     a = norm(plus(sunward, b, -dot(sunward, b)));
-  }
   const rate = 1 / (Math.sqrt(orbitKm ** 3 / mu) * 1000);
   // into that orbit where it goes the way the arc comes in, as near as it can
   const u0 = Math.atan2(-dot(inWay, a), dot(inWay, b));
-  // (on to over the field, at least a good part of the way round)
-  if (down) down.round = u0 < -MIN_ROUND ? -u0 : 2 * Math.PI - u0;
   const to = plus(there, onOrbit(a, b, u0, orbitKm));
   // the arc's points between the two swings, each with its share of the time: closer together towards the ends,
   // where it meets the swings and moves with the worlds
@@ -178,30 +157,18 @@ export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: numb
     { w: near(earth0, EARTH_SWING_KM), at: (tt) => earthAt(clock(tt)) },
     { w: near(there, PLANET_SWING_KM), at: (tt) => planetAt(planet, clock(tt)) },
   ]);
-  return { kind: f.kind, planet, t0, t1, track, a, b, u0, rate, down };
+  return { kind: f.kind, planet, t0, t1, track, a, b, u0, rate };
 }
-
-/** The least a lander goes round Venus on its way down (radians). */
-const MIN_ROUND = 0.6;
-/** The share of its way down at which it starts to fall from its orbit (its capsule off its craft). */
-export const FALL_FROM = 0.4;
 
 /** The point `u` radians round from `a` towards `b`, `r` km from the centre. */
 const onOrbit = (a: Vec3, b: Vec3, u: number, r: number): number[] => plus(scale(a, r * Math.cos(u)), b, r * Math.sin(u));
 
-/** Where the craft is at `t` once it has reached its planet (km from the planet's centre): on its orbit; a lander, on
- *  its way down, then in its field, turning with the planet (`clock`). */
-export function planetOrbitAt(tr: PlanetTransfer, t: number, clock: (t: number) => number): number[] {
-  const { r, orbitKm } = PLANET_ORBIT[tr.kind];
-  if (!tr.down) return onOrbit(tr.a, tr.b, tr.u0 + tr.rate * (t - tr.t1), orbitKm);
-  if (t >= tr.down.at) return scale(applyFrame(bodyFrame(tr.planet, clock(t)), tr.down.site, true), r);
-  const s = Math.max(0, (t - tr.t1) / Math.max(1, tr.down.at - tr.t1));
-  return onOrbit(tr.a, tr.b, tr.u0 + tr.down.round * (1 - (1 - s) ** 2), orbitKm - (orbitKm - r) * smooth((s - FALL_FROM) / (1 - FALL_FROM)));
-}
+/** Where the craft is at `t` once it has reached its planet (km from the planet's centre): on its orbit. */
+export const planetOrbitAt = (tr: PlanetTransfer, t: number): number[] => onOrbit(tr.a, tr.b, tr.u0 + tr.rate * (t - tr.t1), PLANET_ORBIT[tr.kind].orbitKm);
 
 /** Where the craft is at `t` once it has climbed (km from the sun): on its cruise, or at its planet (planetOrbitAt). */
 export function planetProbeAt(tr: PlanetTransfer, t: number, clock: (t: number) => number): number[] {
-  if (t >= tr.t1) return plus(planetAt(tr.planet, clock(t)), planetOrbitAt(tr, t, clock));
+  if (t >= tr.t1) return plus(planetAt(tr.planet, clock(t)), planetOrbitAt(tr, t));
   return trackAt(tr.track, t, [earthAt(clock(t)), planetAt(tr.planet, clock(t))]);
 }
 

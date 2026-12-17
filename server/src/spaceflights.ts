@@ -49,8 +49,7 @@ export interface FlightRec {
   base?: string;
   /** flying home from its base, to splash down at arriveAt */
   home?: boolean;
-  /** its base's launch number, 1 for the first (flying home: the launch it came on; 0 unknown); a Venus lander's, its
-   *  city's */
+  /** its base's launch number, 1 for the first (flying home: the launch it came on; 0 unknown) */
   n?: number;
   /** what it carries out */
   manifest?: Manifest;
@@ -258,7 +257,6 @@ export class SpaceFlights {
       ...(f.pad ? { pad: f.pad } : {}),
       ...(f.splash ? { splash: f.splash } : {}),
       ...(f.slot !== undefined ? { slot: f.slot } : {}),
-      ...(f.kind === 'venus' ? { n: f.n ?? 1 } : {}),
       ...(f.kind === 'lander'
         ? {
             home: !!f.home,

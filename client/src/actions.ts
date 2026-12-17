@@ -55,6 +55,11 @@ export class Actions {
     return this.net.send({ t: 'moonBase' });
   }
 
+  /** Ask for my city's work on Venus (answered with 'myVenus'). */
+  askVenus(): boolean {
+    return this.net.send({ t: 'myVenus' });
+  }
+
   /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */
   landOnMoon(cx: number, cy: number): boolean {
     return this.net.send({ t: 'moonSite', cx, cy });

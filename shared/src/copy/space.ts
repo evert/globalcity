@@ -30,6 +30,7 @@ export const space = {
     reEnteringAtmosphere: 'Re-entering the atmosphere',
     atWorkRoundMars: 'At work round Mars',
     atWorkRoundVenus: 'At work round Venus',
+    shipRoundVenus: 'Ship in orbit of Venus',
     inOrbitBeeping: 'In orbit, beeping',
     atWorkInOrbit: 'At work in orbit',
     inOrbitOnly: 'In orbit',

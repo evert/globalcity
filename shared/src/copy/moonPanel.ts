@@ -27,7 +27,6 @@ export const moonPanel = {
   },
   status: {
     inOrbit: 'In orbit',
-    onVenus: 'On Venus',
     underWay: 'Under way',
     done: '✓ Done',
     darkLunarNight: 'Dark: lunar night',
@@ -43,11 +42,7 @@ export const moonPanel = {
   missionList: {
     missions: 'Missions',
   },
-  landingField: {
-    view: 'View landing field',
-  },
   missionAbout: {
-    nextLanderBetter: 'Your scientists believe the next lander will be more successful.',
     getThere: (k: string) => `${k} to get there`,
     millionKmAway: (now: number) => `${now} million km away`,
     backAfterLiftoff: (flightMs: string) => `back ${flightMs} after liftoff`,
@@ -66,7 +61,7 @@ export const moonPanel = {
     onWayMars: 'on the way to Mars',
     onWayVenus: 'on the way to Venus',
     landsIn: (arriveAt: string) => `lands in ${arriveAt}`,
-    onVenus: 'on Venus',
+    shipRoundVenus: 'in orbit of Venus',
     climbingOrbit: 'climbing to orbit',
     reachesMarsIn: (arriveAt: string) => `reaches Mars in ${arriveAt}`,
     reachesVenusIn: (arriveAt: string) => `reaches Venus in ${arriveAt}`,

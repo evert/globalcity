@@ -144,7 +144,7 @@ describe('a flight followed over a hand-over', () => {
   afterEach(() => void vi.useRealTimers());
 
   it('is tried on every world a craft lands on or leaves', () => {
-    expect([...new Set(legs.map(({ leg }) => `${leg.world} ${leg.way}`))].sort()).toEqual(['earth down', 'earth up', 'moon down', 'moon up', 'venus down']);
+    expect([...new Set(legs.map(({ leg }) => `${leg.world} ${leg.way}`))].sort()).toEqual(['earth down', 'earth up', 'moon down', 'moon up']);
   });
 
   for (const { f, leg } of legs)
@@ -176,13 +176,13 @@ describe('a flight followed over a hand-over', () => {
       });
 
   it('goes down with my own first lander, which opens the map; another city’s stays in space while it is closed to me', () => {
-    const { f, leg } = legs.find((l) => l.leg.world === 'venus')!;
+    const { f, leg } = legs.find((l) => l.leg.world === 'moon' && l.leg.way === 'down')!;
     for (const [me, shown] of [
       ['a', false],
       ['b', true],
     ] as const) {
       vi.setSystemTime(leg.from - 9000);
-      const { journey, globe, frame } = page('venus', 390, 780, f, leg, false, me);
+      const { journey, globe, frame } = page('moon', 390, 780, f, leg, false, me);
       globe.isShown = true;
       journey.followed(f.id);
       while (Date.now() < leg.to + 1500) frame();

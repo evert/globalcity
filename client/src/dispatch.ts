@@ -76,6 +76,21 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'myMoonBase':
       state.setMyMoonBase(msg.base, msg.cantLaunch, msg.space ?? null, msg.now);
       break;
+    case 'venus':
+      state.setVenus(msg.landers, msg.smoke, msg.now);
+      break;
+    case 'venusJob':
+      state.setVenusJob(msg.ownerId, msg.n, msg.job);
+      break;
+    case 'myVenus':
+      state.setMyVenus(msg.mine);
+      break;
+    case 'venusRecord':
+      state.setVenusRecord(msg.record);
+      break;
+    case 'venusSpot':
+      ui.venus.setSpot(msg);
+      break;
     case 'worldStats':
       ui.showWorldStats(msg.stats);
       break;

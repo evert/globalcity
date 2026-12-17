@@ -464,18 +464,24 @@ async function boot(): Promise<void> {
     const p = owner ? state.pads.get(owner) : undefined;
     return p ? { launchAt: p.launchAt - state.serverOffset, readyAt: p.readyAt - state.serverOffset } : null;
   });
-  /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to Venus. */
+  /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to
+   *  Venus. */
   const showDescents = (): void => {
     const { arrivals } = state.here.def;
     if (arrivals === 'splashdowns') renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
     if (arrivals === 'landings') renderer.landingLayer.set(state.flights, state.serverOffset);
-    if (arrivals === 'venus') renderer.venusLayer.set(state.flights, state.serverOffset);
+    if (arrivals === 'venus') renderer.venusLayer.set(state.venusLanders, state.venusSmoke, state.serverOffset);
     renderer.wakeForDescents();
     renderer.invalidate();
   };
   state.on('moon', () => {
     showDescents();
     globe.invalidate();
+    ui.setFlatLocked(!state.canLookAt());
+    if (!state.homeUnheard) whenHeard?.();
+  });
+  state.on('venus', () => {
+    if (state.here.world === 'venus') showDescents();
     ui.setFlatLocked(!state.canLookAt());
     if (!state.homeUnheard) whenHeard?.();
   });
@@ -489,7 +495,14 @@ async function boot(): Promise<void> {
     onClearOverlay: () => ui.clearOverlay(),
     onHome: () => ui.goHome(),
     onInteract: () => ui.hideQuery(),
-    onCraft: (x, y, follow) => journey.pick(x, y, follow),
+    onCraft: (x, y, follow) => {
+      if (journey.pick(x, y, follow)) return true;
+      if (follow || state.here.world !== 'venus') return false;
+      const t = renderer.screenToTile(x, y);
+      if (!ui.venus.pick(Math.floor(t.x), Math.floor(t.y))) return false;
+      ui.hideQuery();
+      return true;
+    },
     onTouchTarget: (t) => ui.setTouchTarget(t),
     onTouchPlan: (p) => ui.setTouchPlan(p),
   });

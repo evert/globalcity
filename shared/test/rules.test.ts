@@ -39,6 +39,8 @@ import {
   DISCOVERIES,
   MOONBASE_MILESTONE,
   HELIUM3_MILESTONE,
+  VENUS_MILESTONES,
+  venusMilestones,
   FUSION_MILESTONE,
   type BuildBuilding,
   type BuildPlayer,
@@ -83,6 +85,13 @@ describe('milestones', () => {
     expect(milestonePercent(all, everything)).toBe(100);
     expect(milestonePercent([...all, 'christmastree'], everything)).toBe(100);
     expect(milestonePercent(['christmastree'], everything)).toBe(0);
+    expect(milestonePercent([...all, ...venusMilestones(4)], everything), 'Venus’ don’t count where no lander can fly').toBe(100);
+    expect(milestonePercent(all, everything, true)).toBe(Math.round((100 * all.length) / (all.length + VENUS_MILESTONES.length)));
+    expect(milestonePercent([...all, ...venusMilestones(4)], everything, true)).toBe(100);
+    expect(
+      [0, 1, 4].map((n) => venusMilestones(n).length),
+      'the base with the last',
+    ).toEqual([0, 1, 5]);
   });
 
   it('a step that needs research counts once the world has researched it', () => {

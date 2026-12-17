@@ -10,6 +10,7 @@ import type { CustomBuilding } from './tools.ts';
 import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, TankHolds } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram, PadWait } from './missions.ts';
 import type { SplashInfo } from './splash.ts';
+import type { LanderJobId, LanderSpan, MyVenus, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import { CHUNK } from './constants.ts';
 
@@ -396,6 +397,14 @@ export type ClientMsg =
   | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
   /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
   | { t: 'moonScrap'; x: number; y: number }
+  /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
+  | { t: 'myVenus' }
+  /** when my ship is overhead at a tile of Venus, for a plan (answered with 'venusSpot') */
+  | { t: 'venusSpot'; x: number; y: number }
+  /** my lander number `n`'s record (answered with 'venusRecord') */
+  | { t: 'venusRecord'; n: number }
+  /** land one of my ship's landers on a tile of Venus, with this pack and these jobs (packFrom, jobsFrom check them) */
+  | { t: 'venusDrop'; x: number; y: number; pack: unknown; jobs: unknown }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -503,6 +512,16 @@ export type ServerMsg =
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
   | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
+  /** on Venus' map: every city's landers there, and the volcano that smokes now; on starting to watch it, and as they change */
+  | { t: 'venus'; landers: VenusLanderInfo[]; smoke: { x: number; y: number } | null; now: number }
+  /** on Venus' map: what another city's lander at work does now */
+  | { t: 'venusJob'; ownerId: string; n: number; job: LanderJobId | null }
+  /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
+  | { t: 'myVenus'; mine: MyVenus | null }
+  /** (known: the times my city has recorded that matter there: eruptions, quakes; minutes after a touchdown) */
+  | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[]; quakes: number[] }
+  /** one of my landers: on asking, and every minute of its as it works */
+  | { t: 'venusRecord'; record: VenusRecord }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */
   | { t: 'inbox'; items: InboxItem[]; seen: number; now: number }
   | { t: 'inboxItem'; item: InboxItem } // a new item for my inbox (its toast comes too)

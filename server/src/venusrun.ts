@@ -25,6 +25,7 @@ import {
   type LanderTimetable,
   type VenusAsk,
   type VenusFragile,
+  type VenusMark,
   type VenusTask,
 } from '@globalcity/shared';
 import { toward, type Rock, type Tile, type VenusSites } from './venussites.ts';
@@ -65,13 +66,24 @@ export interface VenusActivity {
   eruptions: readonly LanderSpan[];
   quakes: (chasma: number) => readonly number[];
 }
-export const ERUPTION_MIN = 6;
+const ERUPTION_MIN = 6;
 /** Every `round` minutes from `first` on. */
-export const times = (first: number, round: number): number[] => {
+const times = (first: number, round: number): number[] => {
   const out: number[] = [];
   for (let t = first; t < LANDER_LAST; t += round) out.push(Math.round(t));
   return out;
 };
+
+/** A volcano's eruptions, by dice `r`, and a chasma's quakes. */
+export const rollEruptions = (r: () => number): LanderSpan[] => {
+  const first = 20 + 32 * r();
+  return times(first, 38 + 14 * r()).map(eruption);
+};
+export const rollQuakes = (r: () => number): number[] => {
+  const first = 4 + 16 * r();
+  return times(first, 19 + 10 * r());
+};
+export const eruption = (from: number): LanderSpan => ({ from, to: from + ERUPTION_MIN });
 
 /** All that matters to a lander about a spot. */
 export interface Spot extends Tile {
@@ -96,7 +108,9 @@ export interface Spot extends Tile {
   beads: LanderSide | null;
   sights: LanderSight[];
   /** what is close by, for the map: tiles and what they are */
-  close: (Tile & { what: 'frost' | 'channel' | 'rift' | 'folds' })[];
+  close: (Tile & { what: VenusMark; east: boolean })[];
+  /** the chasma whose quakes it hears */
+  chasma: number | null;
 }
 const SIDES: readonly LanderSide[] = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
 const sideOf = (dx: number, dy: number): LanderSide => SIDES[((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -130,7 +144,8 @@ export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
         ['rift', (q) => s.rift(q) !== null],
         ['folds', (q) => s.rock(q) === 'folds'],
       ] as [Spot['close'][number]['what'], (q: Tile) => boolean][]
-    ).flatMap(([what, is]) => s.near(p, NEAR, is).map(({ x, y }) => ({ x, y, what }))),
+    ).flatMap(([what, is]) => s.near(p, NEAR, is).map(({ x, y, dx }) => ({ x, y, what, east: dx > 0 }))),
+    chasma: rift ? s.rift(rift) : null,
   };
 }
 /** An eruption is heard this far (tiles). */

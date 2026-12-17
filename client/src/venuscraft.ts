@@ -1,7 +1,6 @@
-// The Venus lander's craft on its way there, in the space view: venus-flight.png (made in 3D by
+// The ship with the Venus landers on its way there and in orbit, in the space view: venus-flight.png (made in 3D by
 // art/prototype/space/venus_flight_sheet.py, whose layout this is), the frame of it for how it is turned: its nose the way
-// it flies, or the other way to brake, and its solar panels square to the sun. Near Venus its capsule comes off, and
-// falls in by itself.
+// it flies, or the other way to brake, and its solar panels square to the sun.
 type Vec = readonly number[];
 const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec, b: Vec): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -48,8 +47,3 @@ export function venusCraftBurn(t: number, t0: number, t1: number): { firing: boo
   const k = (t - (t1 - 2.5 * brake)) / brake;
   return { firing: t < t0 + out || t > t1 - brake, turned: k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) };
 }
-/** ...and once there, from `s` (its share of the way down): turned back, for its capsule to go in front first. */
-export const turnedBack = (s: number): number => {
-  const k = Math.min(1, Math.max(0, (s - 0.03) / 0.15));
-  return 1 - k * k * (3 - 2 * k);
-};

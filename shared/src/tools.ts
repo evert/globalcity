@@ -26,6 +26,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
+import { VENUS_MILESTONES } from './venus.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
 export type ToolId =
@@ -578,7 +579,7 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
  *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts), its first helium 3 and the city's
- *  first fusion power (helium3.ts). */
+ *  first fusion power (helium3.ts). Those of Venus (venus.ts) count where its landers can fly. */
 export const SPECIAL_MILESTONES: readonly string[] = [
   'grandcentral',
   'science',
@@ -591,16 +592,20 @@ export const SPECIAL_MILESTONES: readonly string[] = [
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
 /** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). A
  *  step that also needs research (bike lanes, nuclear, offshore wind: science.ts) only counts once the world's
- *  research pool `sciencePool` has it: until then the city can't build it either. */
-export const milestonePercent = (unlocked: readonly string[], sciencePool: number): number =>
+ *  research pool `sciencePool` has it: until then the city can't build it either. `venus`: its landers fly here (a
+ *  setting), and its milestones count. */
+export const milestonePercent = (unlocked: readonly string[], sciencePool: number, venus = false): number =>
   Math.round(
     (100 *
       new Set(
         unlocked.filter(
-          (b) => SPECIAL_MILESTONES.includes(b) || ((MILESTONE_LADDER as readonly string[]).includes(b) && isResearched(b as ToolId, sciencePool)),
+          (b) =>
+            SPECIAL_MILESTONES.includes(b) ||
+            (venus && VENUS_MILESTONES.includes(b)) ||
+            ((MILESTONE_LADDER as readonly string[]).includes(b) && isResearched(b as ToolId, sciencePool)),
         ),
       ).size) /
-      MILESTONE_TOTAL,
+      (MILESTONE_TOTAL + (venus ? VENUS_MILESTONES.length : 0)),
   );
 /** Is tool `id` still hidden from a city with these milestones (ToolDef.milestone: the fusion plant)? */
 export const toolHidden = (id: ToolId, unlocked: readonly string[]): boolean => {

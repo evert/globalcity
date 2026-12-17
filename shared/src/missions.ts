@@ -3,7 +3,7 @@
 //   probe ─┬─ weather satellite
 //          ├─ communications satellite
 //          ├─ Mars probe
-//          ├─ Venus probe ── Venus landers (venus.ts), VENUS_LANDERS of them one after another
+//          ├─ Venus probe ── Venus landers (venuslander.ts): a ship with five of them
 //          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
@@ -188,10 +188,10 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'venusprobe', // (no row till it is there: launches.ts knows)
     tech: null,
     science: 0, // (what it teaches its city is its reward: venus.ts)
-    price: 2_000_000,
+    price: 4_000_000,
     legs: ['climb'],
     flightMs: VENUS_FLIGHT_MS,
-    stayMs: null, // (each lander lasts longer than the one before: venus.ts lastsMs)
+    stayMs: null, // (till its landers are gone: server venusmissions.ts)
     homeMs: 0,
     crew: 0,
     satellite: false,
@@ -366,7 +366,7 @@ export function lossChance(kind: MissionKind, days: number): number {
  * The probe, the satellites and crew: `arriveAt` in orbit (or at Mars or Venus), `leaveAt` the end of its stay (re-entry, or
  * the burn for home), `endAt` splashdown. A Moon base lander (`kind` 'lander'): `arriveAt` touchdown on the Moon,
  * or flying home (`home`) splashdown at sea, its way lunar.ts's (missionFlight); `leaveAt` and `endAt` null.
- * A Venus lander (venus.ts): `arriveAt` touchdown, `leaveAt` when the heat gets it, `endAt` null: its wreck stays.
+ * A ship with Venus landers stays too, till it has none left (its landers: ServerMsg 'venus').
  */
 export interface FlightInfo {
   id: string;
@@ -393,7 +393,7 @@ export interface FlightInfo {
   // ---- a Moon base lander's ----
   /** flying home from its base, to splash down at sea at arriveAt (lunar.ts flightHomeAt) */
   home?: boolean;
-  /** its base's launch number, 1 for the first (a Venus lander: its city's, 1 to VENUS_LANDERS.length) */
+  /** its base's launch number, 1 for the first */
   n?: number;
   /** flying home: helium 3 aboard, kg (absent: none) */
   he3?: number;
@@ -444,6 +444,6 @@ export interface SpaceProgram {
   failChance: number;
   /** the science its next crewed orbit adds (missionScience) */
   crewedScience: number;
-  /** its fire level: how many Venus landers have done their work (venus.ts) */
+  /** its fire level: how many of its Venus requests are answered (venus.ts) */
   fireLevel: number;
 }

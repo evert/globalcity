@@ -87,9 +87,11 @@ import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HELIUM3_MILESTONE, FUS
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
-import { fmtDuration, BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
+import { VenusPanel } from './venuspanel.ts';
+import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { paintMoonToolIcon } from './moontools.ts';
+import { paintLanderIcon } from './venuspaint.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
   TECHS,
@@ -2387,6 +2389,7 @@ export class UI {
   }
   setGlobeShown(on: boolean): void {
     this.globeOpen = on;
+    this.venus.setGlobe(on);
     this.root.classList.toggle('in-space', on); // (no tools, demand or minimap out there: style.css)
     // a toggle, like Weather beside it: lit while the globe is open, pressed again for the flat map
     this.globeBtn.classList.toggle('active', on);
@@ -2484,6 +2487,8 @@ export class UI {
   /** a Moon module's dialog */
   private modulePanel!: ModulePanel;
   /** the Moon: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
+  /** my landers on Venus, beside its map */
+  venus!: VenusPanel;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
     const toast = (msg: string, kind: ToastKind): HTMLElement => this.toast(msg, kind);
@@ -2492,9 +2497,11 @@ export class UI {
       locked: () => this.flightFollower?.locked() ?? false,
       follow: (id) => this.flightFollower?.follow(id),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
+      toVenus: () => this.venus.show(),
       mayor: () => this.net.identity,
       toast,
     });
+    this.venus = new VenusPanel(this.state, this.actions, this.renderer, this.sheet);
     const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
     const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
@@ -2515,7 +2522,7 @@ export class UI {
     bar.openBase = () => base.toggle();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
-    this.root.append(this.launchPanel.root, bar.root, base.root, mods.root, hud.box, stats.root);
+    this.root.append(this.launchPanel.root, bar.root, base.root, mods.root, hud.box, stats.root, this.venus.root);
     this.backBtn.after(bar.landBtn);
     bar.refresh();
   }
@@ -3130,7 +3137,9 @@ export class UI {
     this.root.append(this.milestones);
   }
   toggleMilestones(): void {
-    if (this.panels.toggle(this.milestones)) this.refreshMilestones();
+    if (!this.panels.toggle(this.milestones)) return;
+    this.refreshMilestones();
+    this.actions.askVenus(); // (its own milestones: venusRows)
   }
   private msIcon(b: MilestoneBuilding): HTMLCanvasElement {
     const c = el('canvas', { class: 'ms-icon' });
@@ -3194,7 +3203,7 @@ export class UI {
     if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(this.moonBaseRow());
     if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(this.helium3Row());
     if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(this.fusionRow());
-    rows.unshift(...moon);
+    rows.unshift(...moon, ...this.venusRows());
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
     if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
@@ -3329,6 +3338,43 @@ export class UI {
       ? [this.goalStatus(M.unlock, 'fusion')]
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow((c) => this.icons.paint(c, 'fusion', 72), M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
+  }
+  /** Venus' milestones (venus.ts): nothing of them before the city's first ship got there; then its answered requests
+   *  and that there is another to answer. What the last one unlocks, only once it's earned. */
+  private venusRows(): HTMLDivElement[] {
+    const mine = this.state.myVenus,
+      ms = copy.venusMissions.milestones,
+      rows: HTMLDivElement[] = [];
+    if (this.state.stats?.unlocked?.includes('helibase')) {
+      const t = TOOLS.helibase,
+        built = (this.state.stats.built?.helibase ?? 0) > 0;
+      rows.push(
+        this.goalRow(
+          (c) => this.icons.paint(c, 'helibase', 72),
+          copy.venusMissions.news.base,
+          copy.venusMissions.nextMilestone.chip,
+          built ? 'done' : 'ready',
+          [
+            el('ul', { class: 'ms-benefits' }, el('li', { text: copy.venusMissions.news.unlocksBase })),
+            el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+          ],
+        ),
+      );
+    }
+    if (!mine?.open) return rows;
+    const row = (name: string, cls: 'locked' | 'done', part: HTMLElement): HTMLDivElement =>
+      this.goalRow((c) => paintLanderIcon(c, 72), name, copy.venusMissions.nextMilestone.chip, cls, [part]);
+    if (mine.asks.some((a) => !a.done))
+      rows.push(
+        row(
+          copy.venusMissions.nextMilestone.next,
+          'locked',
+          el('div', { class: 'ms-status locked', text: `${mine.asks.filter((a) => a.done).length}/${mine.asks.length}` }),
+        ),
+      );
+    for (const { ask, done } of mine.asks)
+      if (done) rows.push(row(ms[ask].name, 'done', el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })));
+    return rows;
   }
   /** What to do to reach a goal, and the research it needs while the world is still at it. */
   private goalStatus(unlock: string, tech: string): HTMLElement {
@@ -3951,12 +3997,22 @@ export class UI {
     this.placeQuery();
   }
 
-  /** The lander standing on a tile of Venus, or its wreck: whose, and how long it has worked. */
+  /** What is on a tile of Venus: landers or their wrecks, whose and how long they lasted; the volcano at work; what my
+   *  landers found there. */
   private landerRows(x: number, y: number): HTMLElement[] {
-    const l = this.renderer.venusLayer.at(x, y);
-    if (!l) return [];
-    const { lander, working, lasted } = copy.venus.field;
-    return [lander(l.city, l.n), l.dead < 0 ? working(fmtDuration(l.age)) : lasted(fmtDuration(l.lasts))].map((text) => el('div', { class: 'qrow', text }));
+    const { map, record } = copy.venusMissions,
+      { venusSmoke: s } = this.state;
+    const mark = this.state.myVenus?.marks.find((m) => m.x === x && m.y === y);
+    return [
+      ...this.renderer.venusLayer
+        .at(x, y)
+        .flatMap((l) => [
+          map.lander(l.cityName, l.n),
+          l.end === undefined ? map.working : record.lasted(`${Math.floor(l.end / 60)}:${String(l.end % 60).padStart(2, '0')}`),
+        ]),
+      ...(s && s.x === x && s.y === y ? [map.volcano] : []),
+      ...(mark ? [map.marks[mark.what]] : []),
+    ].map((text) => el('div', { class: 'qrow', text }));
   }
   /** A fire helicopter base's card: is its helicopter home? Kept up to date while the card is open. */
   private heliBaseRow(info: QueryInfo): HTMLElement[] {

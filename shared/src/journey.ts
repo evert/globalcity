@@ -1,18 +1,16 @@
 // A flight followed all the way (docs/rockets.md): which view shows it at any time. It starts and ends on a world's
 // flat map, where the map draws it: lifting off from its city's spaceport, coming down to the sea under its parachutes,
-// coming down to its base on the Moon or lifting off from it, coming down to its city's field on Venus. The rest of the
-// way it is in space. The client's journey.ts moves the camera over from one to the other by this.
+// coming down to its base on the Moon or lifting off from it. The rest of the way it is in space. The client's journey.ts moves the camera over from one to the other by this.
 import { CHUNK } from './constants.ts';
 import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
 import { LIFTOFF_MS, type FlightInfo } from './missions.ts';
 import { capsuleDown } from './splash.ts';
-import { venusDown } from './venus.ts';
 
 /** A part of a flight that a flat map shows: whose, going up or coming down, where (tiles: a rocket's, its spaceport's
  *  middle tile; else the middle of where it stands or floats), and from when till when (ms epoch, the server's: up, out of
  *  sight; down, on the ground, where it then stays). */
 export interface GroundLeg {
-  world: 'earth' | 'moon' | 'venus';
+  world: 'earth' | 'moon';
   way: 'up' | 'down';
   x: number;
   y: number;
@@ -29,8 +27,6 @@ export function groundLegs(f: FlightInfo): GroundLeg[] {
   if (up) out.push({ world: 'moon', way: 'up', x: up.x + 1, y: up.y + 1, from: up.from, to: up.at });
   const down = landerDown(f);
   if (down) out.push({ world: 'moon', way: 'down', x: down.x + 1, y: down.y + 1, from: down.from, to: down.at });
-  const field = venusDown(f);
-  if (field) out.push({ world: 'venus', way: 'down', x: field.x + 1, y: field.y + 1, from: field.from, to: field.at });
   const sea = capsuleDown(f);
   if (sea) out.push({ world: 'earth', way: 'down', x: sea.x + 0.5, y: sea.y + 0.5, from: sea.opens, to: sea.at });
   return out;

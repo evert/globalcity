@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  LANDER_LAST,
   ASK_APART,
   ASK_FLOOR,
   ASK_HIGH,
@@ -32,7 +33,19 @@ import {
   type VenusTask,
 } from '@globalcity/shared';
 import { VenusSites, namedMountains, type Tile } from '../../server/src/venussites.ts';
-import { CRUST, ERUPTION_MIN, TIPS_AT, asksMet, flyLander, spotAt, times, type LanderRun, type Spot, type VenusActivity } from '../../server/src/venusrun.ts';
+import {
+  CRUST,
+  TIPS_AT,
+  asksMet,
+  flyLander,
+  spotAt,
+  rollEruptions,
+  rollQuakes,
+  eruption,
+  type LanderRun,
+  type Spot,
+  type VenusActivity,
+} from '../../server/src/venusrun.ts';
 
 const DIR = resolve(import.meta.dirname, '../../data/world-venus');
 const bytes = readFileSync(resolve(DIR, 'elevation.bin'));
@@ -61,15 +74,11 @@ const some = <T>(a: readonly T[], n: number, r: () => number): T[] => (a.length 
 
 // --- what the server rolls (venusmissions.ts) ---
 export function activity(r: () => number): VenusActivity {
-  const first = 20 + 32 * r(),
-    round = 38 + 14 * r(),
-    quake = Array.from({ length: sites.chasmata }, () => times(4 + 16 * r(), 19 + 10 * r()));
-  return {
-    volcano: Math.floor(r() * sites.volcanoes.length),
-    eruptions: times(first, round).map((t) => ({ from: t, to: t + ERUPTION_MIN })),
-    quakes: (c) => quake[c],
-  };
+  const quake = Array.from({ length: sites.chasmata }, () => rollQuakes(r));
+  return { volcano: Math.floor(r() * sites.volcanoes.length), eruptions: rollEruptions(r), quakes: (c) => quake[c] };
 }
+
+const times = (first: number, round: number): number[] => Array.from({ length: 6 }, (_, i) => Math.round(first + i * round)).filter((t) => t < LANDER_LAST);
 
 // --- plans ---
 const NEED: Record<VenusTask, LanderPart | null> = {
@@ -119,7 +128,13 @@ function orders(spot: Spot, ts: readonly VenusTask[], antenna: number): LanderJo
           step([...so, ...any, ...till(ASK_LATE - (any.length ? 8 : 0))], rest, first);
         } else
           step(
-            [...so, ...many(q === 'channel' || q === 'frost' || (q === 'mountain' && spot.frost) ? CRUST : 1, NEED[q] === 'drill' ? 'drill' : NEED[q] === 'air' ? 'air' : 'photo')],
+            [
+              ...so,
+              ...many(
+                q === 'channel' || q === 'frost' || (q === 'mountain' && spot.frost) ? CRUST : 1,
+                NEED[q] === 'drill' ? 'drill' : NEED[q] === 'air' ? 'air' : 'photo',
+              ),
+            ],
             rest,
             first,
           );
@@ -275,7 +290,7 @@ export function learn(seed: number, ships = 4): Played {
       a.eruptions.map((e) => e.from),
       36,
       45,
-    ).map((t) => ({ from: t, to: t + ERUPTION_MIN }));
+    ).map(eruption);
     const options: { ts: VenusTask[]; g: Guess; worth: number }[] = [];
     for (const q of open)
       for (const g of guesses(q, k, a, r)) {

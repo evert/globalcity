@@ -15,6 +15,9 @@ import {
   type FlightInfo,
   type SplashInfo,
   type PadWait,
+  type MyVenus,
+  type VenusLanderInfo,
+  type VenusRecord,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -37,6 +40,8 @@ export type StateEvents = {
   science: void;
   /** the Moon bases, the landers on their way, or my own base changed (lunar.ts) */
   moon: void;
+  /** what goes on on Venus, or my own work there, changed (venuslander.ts) */
+  venus: void;
 };
 
 export interface LeaderboardMe {
@@ -194,12 +199,13 @@ export class AppState extends Emitter<StateEvents> {
     return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
   }
   /** Is world `w`'s flat map open to me? The Earth's is; any other's once something of my city's has landed there (the
-   *  Moon's: once my lander has reached it). Till then there is its globe only, with what is on its way to it. */
+   *  Moon's: once my lander has reached it; Venus': once its first ship is in orbit). Till then there is its globe only, with what is on its way to it. */
   canLookAt(w: WorldId = this.here.world): boolean {
     const { home } = WORLD_DEFS[w];
     return home === 'city' || (home === 'base' ? this.moonReached() : this.landedOn(w));
   }
   private landedOn(w: WorldId): boolean {
+    if (w === 'venus') return !!this.myVenus?.open;
     const now = Date.now() + this.serverOffset,
       id = this.me?.id;
     return this.flights.some((f) => {
@@ -211,9 +217,43 @@ export class AppState extends Emitter<StateEvents> {
   /** What I have on the world on the screen isn't known yet (my base: asked for as we get there; else the flights). */
   get homeUnheard(): boolean {
     const { home } = this.here.def;
-    return !!this.me && home !== 'city' && (home === 'base' ? this.myMoonBase === undefined : !this.flightsHeard);
+    return (
+      !!this.me &&
+      home !== 'city' &&
+      (home === 'base' ? this.myMoonBase === undefined : this.here.world === 'venus' ? this.myVenus === undefined : !this.flightsHeard)
+    );
   }
   private flightsHeard = false;
+  /** my city's work on Venus (null: it isn't told of it; undefined: not heard), and its landers' records as far as asked */
+  myVenus: MyVenus | null | undefined = undefined;
+  readonly venusRecords = new Map<number, VenusRecord>();
+  /** every city's landers on Venus, and where it smokes, while its map is watched */
+  venusLanders: VenusLanderInfo[] = [];
+  venusSmoke: { x: number; y: number } | null = null;
+  setVenus(landers: VenusLanderInfo[], smoke: { x: number; y: number } | null, now: number): void {
+    this.venusLanders = landers;
+    this.venusSmoke = smoke;
+    this.serverOffset = now - Date.now();
+    this.emit('venus', undefined);
+  }
+  /** Lander `n` of mayor `ownerId` does something else now. */
+  setVenusJob(ownerId: string, n: number, job: VenusLanderInfo['job']): void {
+    const l = this.venusLanders.find((x) => x.ownerId === ownerId && x.n === n && x.end === undefined);
+    if (!l || l.job === job) return;
+    l.job = job;
+    this.emit('venus', undefined);
+  }
+  setMyVenus(mine: MyVenus | null): void {
+    this.myVenus = mine;
+    // (started over: none of them are there)
+    for (const n of this.venusRecords.keys()) if (n > (mine?.records.at(-1)?.n ?? 0) + 1) this.venusRecords.delete(n);
+    this.emit('venus', undefined);
+  }
+  setVenusRecord(r: VenusRecord): void {
+    this.venusRecords.set(r.n, r);
+    if (this.me) this.setVenusJob(this.me.id, r.n, r.now && !r.now.waits ? (r.jobs[r.now.job]?.id ?? null) : null);
+    this.emit('venus', undefined);
+  }
   /** My base, while its world is on the screen. */
   get baseHere(): MyMoonBase | null {
     return (this.here.def.home === 'base' && this.myMoonBase) || null;

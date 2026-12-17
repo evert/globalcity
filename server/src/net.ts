@@ -12,6 +12,7 @@
 // {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3. Any other time these messages are silently dropped like any
 // unknown message.
 
+import type { VenusMissions } from './venusmissions.ts';
 import { settings } from './settings.ts';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -80,6 +81,9 @@ import {
   HE3_CITY_MAX_KG,
   type DiscoveryDef,
   isMissionKind,
+  isVenusAsk,
+  type LanderJobId,
+  type VenusRecord,
   BODY,
   copy,
   venusGround,
@@ -134,6 +138,9 @@ const MAX_USER_AGENT = 400;
  *  One asked too soon is answered when it may be (the latest of each kind). */
 const QUERY_BURST = 4;
 const QUERY_PER_SEC = 0.5;
+/** Messages about Venus (a spot, a record, a landing) a socket may send: a few at once, then so many a second. */
+const VENUS_BURST = 20;
+const VENUS_PER_SEC = 5;
 /** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
 const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
@@ -158,6 +165,8 @@ interface Client {
   queries: TokenBucket;
   queryWaiting: Map<string, ClientMsg>;
   queryTimer: NodeJS.Timeout | null;
+  /** questions about Venus (VENUS_BURST) */
+  venusAsks: TokenBucket;
   /** its mayor; null: an onlooker, who can only look (a hello to another world without a mayor's id and token) */
   player: PlayerRecord | null;
   /** the world it watches: whose map (tiles, claims, presence, ...) it gets; null until its hello */
@@ -192,6 +201,7 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queries: new TokenBucket(QUERY_BURST, QUERY_PER_SEC),
     queryWaiting: new Map(),
     queryTimer: null,
+    venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
     player: null,
     world: null,
     subs: new Set(),
@@ -304,6 +314,8 @@ export class Net {
       () => {
         this.toAll({ t: 'settings', releaseIdleCities: settings.releaseIdleCities });
         if (this.moonBases) for (const c of this.greeted()) if (c.player) this.send(c, this.myMoonBaseMsg(c.player));
+        this.venusChanged();
+        for (const c of this.greeted()) if (c.player) this.send(c, this.myVenusMsg(c.player));
       },
       (who) => this.adminResetCity(who),
       (who, amount) => this.adminScience(who, amount),
@@ -327,6 +339,9 @@ export class Net {
   }
   private get moonBases(): MoonBases | null {
     return this.game.moonBases;
+  }
+  private get venus(): VenusMissions | null {
+    return this.game.venus;
   }
 
   /** A world of the game: what is built there is told to those watching it. */
@@ -841,6 +856,25 @@ export class Net {
       this.sendRaw(client, { t: 'devSpace', ok });
       return true;
     }
+    if (m.t === 'devVenus') {
+      // {t:'devVenus', fresh?, asks?, answer?, ship?}: this player's work on Venus over again (with these requests), so
+      // many of its requests answered, a new ship there at once, full; answered {t:'devVenus', ok}
+      const asks =
+        m.asks === undefined ? undefined : Array.isArray(m.asks) && m.asks.length > 0 && m.asks.length <= 12 && m.asks.every(isVenusAsk) ? m.asks : null;
+      const l = this.moonBases?.launches,
+        ok = !!this.venus && !!l && asks !== null;
+      if (ok) {
+        if (m.fresh === true) {
+          l.venusShipDone(client.player.id);
+          delete client.player.fireLevel;
+          this.cityChanged(client.player);
+        }
+        this.venus!.devSet(client.player.id, { fresh: m.fresh === true, asks, answer: isInt(m.answer) ? m.answer : undefined });
+        if (m.ship === true) l.devDone(client.player, ['venusprobe', 'venus']);
+      }
+      this.sendRaw(client, { t: 'devVenus', ok });
+      return true;
+    }
     if (m.t === 'devMoonCargo') {
       // {t:'devMoonCargo', cargo: {pad: 1}}: put cargo on this player's Moon base, unplaced; answered {t:'devMoonCargo', ok}
       this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
@@ -1060,6 +1094,12 @@ export class Net {
       case 'moonSendHome':
       case 'moonScrap':
         if (this.moonBases) this.onMoonMessage(client, p, this.moonBases, msg);
+        break;
+      case 'myVenus':
+      case 'venusSpot':
+      case 'venusRecord':
+      case 'venusDrop':
+        if (this.venus) this.onVenusMessage(client, p, this.venus, msg);
         break;
       case 'inboxSeen': {
         // (never past now: a client's clock can't mark news that hasn't come yet as read)
@@ -1370,6 +1410,10 @@ export class Net {
       this.send(client, this.shippingMsg());
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
+    if (map.id === 'venus' && this.venus) {
+      this.send(client, this.venusMsg());
+      if (client.player) this.send(client, this.myVenusMsg(client.player));
+    }
     if (map.id === 'moon' && this.moonBases) {
       this.send(client, this.moonBasesMsg());
       if (client.player) this.send(client, this.myMoonBaseMsg(client.player));
@@ -1688,6 +1732,47 @@ export class Net {
     } else if (msg.t === 'moonScrap') {
       const why = mb.scrapLander(p, msg.x, msg.y);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Venus (venusmissions.ts)
+  // ---------------------------------------------------------------------------
+
+  private venusMsg(): ServerMsg {
+    return { t: 'venus', landers: this.venus!.list(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
+  }
+  /** p's own work there: nothing while they aren't told of the landers (launches.ts knows). */
+  private myVenusMsg(p: PlayerRecord): ServerMsg {
+    const knows = !!this.moonBases?.launches?.knows(p, 'venus');
+    return { t: 'myVenus', mine: knows && this.venus ? this.venus.mine(p.id) : null };
+  }
+  /** A lander down or done, another volcano: those watching Venus hear. */
+  venusChanged(): void {
+    if ([...this.clients].some((c) => c.world === 'venus')) this.toWatchers('venus', this.venusMsg());
+  }
+  myVenusChanged(id: string): void {
+    for (const c of this.socketsOf(id)) this.send(c, this.myVenusMsg(c.player!));
+  }
+  /** A minute of mayor `id`'s lander: all of it to them, what it does to the others watching Venus. */
+  venusMinute(id: string, record: VenusRecord, job: LanderJobId | null): void {
+    for (const c of this.socketsOf(id)) this.send(c, { t: 'venusRecord', record });
+    this.sendEach({ t: 'venusJob', ownerId: id, n: record.n, job }, (c) => c.world === 'venus' && c.player?.id !== id);
+  }
+  private onVenusMessage(client: Client, p: PlayerRecord, v: VenusMissions, msg: ClientMsg): void {
+    // (each costs the server some work: a page that asks for more than anyone can look at isn't answered)
+    if (client.venusAsks.take() > 0) return;
+    if (msg.t === 'myVenus') return this.send(client, this.myVenusMsg(p));
+    if (!this.moonBases?.launches?.knows(p, 'venus')) return;
+    if (msg.t === 'venusSpot') {
+      const s = v.spot(p.id, msg.x, msg.y);
+      if (s) this.send(client, { t: 'venusSpot', x: msg.x, y: msg.y, ...s });
+    } else if (msg.t === 'venusRecord') {
+      const record = v.record(p.id, msg.n);
+      if (record) this.send(client, { t: 'venusRecord', record });
+    } else if (msg.t === 'venusDrop') {
+      const why = v.drop(p, msg.x, msg.y, msg.pack, msg.jobs);
+      if (why) this.toast(client, why, 'error');
     }
   }
 
@@ -2053,6 +2138,15 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.x) && isInt(m.y) ? { t: 'moonSendHome', crew: m.crew, x: m.x, y: m.y } : { t: 'moonSendHome', crew: m.crew };
     case 'moonScrap':
       return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y } : null;
+    case 'myVenus':
+      return { t: 'myVenus' };
+    case 'venusSpot':
+      return isInt(m.x) && isInt(m.y) ? { t: 'venusSpot', x: m.x, y: m.y } : null;
+    case 'venusRecord':
+      return isInt(m.n) ? { t: 'venusRecord', n: m.n } : null;
+    case 'venusDrop':
+      // (its pack and jobs are checked in full as it lands: venuslander.ts packFrom, jobsFrom)
+      return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs } : null;
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':
