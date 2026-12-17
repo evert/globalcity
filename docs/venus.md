@@ -183,26 +183,27 @@ it lasts (median). "In one place" is its five fires together, out of the station
 (A lot costs $100 to lay again, so a base never earns back its price in money: it is there for the fires nobody has to
 see to any more.)
 
-## The drop (Dec 16)
+## The way down (Dec 17)
 
-On Land the view goes to the ship by itself and follows its lander all the way down: let go, round the planet, its heat
-shield glowing in the upper air, the shell's halves off and three parachutes open above the clouds, let go there, into
-the clouds, and out of them over the flat map, where it sinks to its spot under its brake disc (after Venera 9 to 14: an
-hour then, 14 seconds here).
+On Land the page follows the lander down, as a flight to the Moon is followed (docs/rockets.md, `journey.ts`): the space
+view with its ship in orbit, the lander let go, a burn that turns it out of the ship's way round, the curve down to its
+spot, the glow as it meets the air, three parachutes; then the flat map takes over at the same place and scale, zooms in,
+and it sinks to its tile under its brake disc.
 
-- **The times are the server's**: touchdown is `LANDER_DROP` (23 of a lander's minutes, 17.25 s) after Land, and the run
-  starts then. 3.25 s go to the camera's way to the ship, 14 s (`DROP_MS`) from letting go to touchdown, the last 3 s of
-  them (`LANDER_FALL`) on the flat map. Its steps are in `shared/src/venusdrop.ts` (`DROP`), with its path: anyone's page
-  works out the same from the touchdown alone, so one opened or brought back halfway comes in halfway.
-- **Skipping.** A tap, a click or Escape: the clouds close, the flat map has it, and the server brings the touchdown
-  forward to 3 s from then (`venusSkip`); on others' pages the rest of the way goes faster (`DropClock`). With
-  `prefers-reduced-motion`, or no space view, the lander is sent straight to the map's 3 s (`quick`).
-- **From close by** (its mayor): `client/src/venusdrop.ts`, in art pixels on a canvas of its own over the space view,
-  which lends it the camera (`GlobeView.direct`). The camera's way is `venusdropcam.ts`. The clouds hide the hand-over
-  to the flat map, whose tiles round the spot are loaded under the space view. Sprites: `art/prototype/venus/drop/drop.py`.
-- **From anywhere else in space**: the same drop, small, along the same path at the same time (`drawDrop` in `globe.ts`).
-  What a ship has left and where its lander goes is in its flight (`FlightInfo.venus`). On the flat map others see the
-  last 3 s, and the news of a landing comes as it lands.
+- **A flight of its own.** The server sends where a ship's lander goes and when it touches down (`FlightInfo.venus.drop`);
+  `withDrops` (`shared/src/venusdrop.ts`) adds it to the flights a page has, from Land to touchdown, with a ground leg on
+  Venus (`groundLegs`). So its card, following it, the hand-over and letting go are the Moon landers' code. Anyone in
+  space by Venus sees it at the same moment and can follow it.
+- **The times are the server's**: touchdown is `LANDER_DROP` (24 of a lander's minutes, 18 s) after Land, and the run
+  starts then. 3 s go to the camera's way to the ship, 15 s (`DROP_MS`) from letting go to touchdown, the last 5.25 s of
+  them (`LANDER_FALL`) on the flat map. Every page works out the steps (`DROP`) and the path from the touchdown alone, so
+  one opened halfway comes in halfway, and follows it if it is the mayor's own.
+- Let go of, it can be followed again: a double-click on it, or "Show on the map" in the panel.
+- The camera starts with all of the planet behind the ship and comes closer in to the lander (`keepRange`).
+- Near the map's edges the map can't have the lander in its middle; the space view then hands over with it as far off
+  (`Renderer.within`).
+- With no space view (no observatory, no WebGL) it is sent straight to the flat map's part (`quick`).
+- The news of a landing comes as it lands. An earlier, cinematic version is on branch `venus-drop`.
 
 ## Venus, the world
 

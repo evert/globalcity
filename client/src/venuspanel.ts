@@ -712,7 +712,7 @@ export class VenusPanel {
       row2(T.run.held, T.panel.mb((now?.held ?? 0).toFixed(1))),
       row2(T.run.sent, T.panel.mb(sent.toFixed(1))),
       this.runStrip(r),
-      failures(r),
+      ...(down ? [failures(r)] : []),
     ];
   }
   private runStrip(r: VenusRecord): HTMLElement {
