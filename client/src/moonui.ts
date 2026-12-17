@@ -31,6 +31,7 @@ import {
   SOLAR_KW,
   REPEAT_SCIENCE,
   fmtHe3,
+  shownHe3,
   type SupplyId,
   type MyMoonBase,
   type LifeStocks,
@@ -675,7 +676,7 @@ export class LaunchPanel {
         el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
         el('div', {
           class: 'muted small',
-          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, Math.round(f.km), f.kmS.toFixed(2)),
+          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, shownHe3(m.he3) ? fmtHe3(shownHe3(m.he3)) : null, Math.round(f.km), f.kmS.toFixed(2)),
         }),
       );
     return el(
@@ -1392,7 +1393,7 @@ export class MoonHud {
         el('div', {
           class: 'mb-hud-home',
           title: copy.moonPanel.moonHud.splashdownAtSeaIn(PHASE_NAMES[missionFlight(h, now).phase], fmtDuration(h.arriveAt - now)),
-          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, h.he3, fmtHe3(h.he3 ?? 0), fmtDuration(h.arriveAt - now)),
+          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, shownHe3(h.he3), fmtHe3(h.he3 ?? 0), fmtDuration(h.arriveAt - now)),
         }),
       ),
     );
@@ -1960,6 +1961,7 @@ export class ModulePanel {
     const most = Math.min(LANDER_SEATS, life.crew);
     this.homeCrew = Math.min(this.homeCrew, most);
     const n = this.homeCrew;
+    const he3 = shownHe3(life.stocks.he3);
     const pick = (k: number): void => ((this.homeCrew = k), this.render());
     const seats = el('span', { class: 'mb-seats' });
     for (let i = 0; i < LANDER_SEATS; i++) {
@@ -1982,7 +1984,7 @@ export class ModulePanel {
     const go = el(
       'button',
       { class: 'btn primary mb-go', type: 'button', title: copy.moonPanel.flyHome.landerFliesEarthAndDoesnt },
-      copy.moonPanel.flyHome.flyHomeWithCrew(n),
+      copy.moonPanel.flyHome.flyHomeWithCrew(n, he3 > 0),
     );
     go.onclick = () => {
       this.actions.moonSendHome(n, { x: m.x, y: m.y });
@@ -1998,7 +2000,7 @@ export class ModulePanel {
       ),
       el('p', {
         class: 'muted small',
-        text: copy.moonPanel.flyHome.itDoesntComeBack(life.stocks.he3, fmtHe3(life.stocks.he3)),
+        text: copy.moonPanel.flyHome.itDoesntComeBack(he3, fmtHe3(he3)),
       }),
       el('div', { class: 'mb-switches' }, go),
     ];

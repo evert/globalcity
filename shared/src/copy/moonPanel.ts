@@ -82,7 +82,8 @@ export const moonPanel = {
   flight: {
     landerLander: (count: undefined | number, phase: string) => `${count ? `Lander ${count}` : 'Lander'} · ${phase}`,
     splashdownIn: (arriveAt: string) => `splashdown in ${arriveAt}`,
-    crewAboardEmptyKmFrom: (crew: number, km: number, kmS: string) => `${crew ? `${crew} crew aboard` : 'Empty'} · ${n(km)} km from the Earth · ${kmS} km/s`,
+    crewAboardEmptyKmFrom: (crew: number, he3: string | null, km: number, kmS: string) =>
+      `${crew ? `${crew} crew${he3 ? ` and ${he3} of helium 3` : ''} aboard` : he3 ? `${he3} of helium 3 aboard` : 'Empty'} · ${n(km)} km from the Earth · ${kmS} km/s`,
     lander: (count: undefined | number, phase: string) => `Lander ${count} · ${phase}`,
     waiting: 'waiting',
     atMoonIn: (m: string) => `at the Moon in ${m}`,
@@ -337,7 +338,8 @@ export const moonPanel = {
     oneCrewMemberLess: 'One crew member less',
     oneCrewMemberMore: 'One crew member more',
     landerFliesEarthAndDoesnt: 'The lander flies to Earth and doesn’t come back. Its pad becomes free',
-    flyHomeWithCrew: (count: number) => `🚀 Fly home${count ? ` with ${count} crew` : ', empty'}`,
+    flyHomeWithCrew: (count: number, he3: boolean) =>
+      `🚀 Fly home${count ? ` with ${count} crew${he3 ? ' and helium 3' : ''}` : he3 ? ' with helium 3' : ', empty'}`,
     flyHome: 'Fly home',
     seats: (landerSeats: number) => `${landerSeats} seats`,
     itDoesntComeBack: (he3: number, he3Text: string) =>

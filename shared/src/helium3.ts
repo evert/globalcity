@@ -42,3 +42,8 @@ export function fmtHe3(kg: number): string {
   const v = Math.max(0, kg);
   return `${v >= 100 ? Math.round(v) : v >= 0.05 || v === 0 ? +v.toFixed(1) : +v.toFixed(2)} kg`;
 }
+
+/** The helium 3 a text speaks of, kg: none when there's too little to show (fmtHe3 gives "0 kg"). */
+export function shownHe3(kg = 0): number {
+  return fmtHe3(kg) === fmtHe3(0) ? 0 : kg;
+}
