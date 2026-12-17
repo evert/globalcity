@@ -2514,10 +2514,9 @@ export class Renderer extends Emitter<RendererEvents> {
           for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x))
             moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t, followed(l)) || moves;
         } else {
-          // (one a square, the last to land: there is no room for more)
-          const l = standing.find((a) => a.stage === 'works') ?? standing[0];
+          const { lander: l, scrap: mine } = this.venusLayer.farOut({ ...q, landers: q.landers.filter((a) => !(this.trackedFar && followed(a))) }, followed);
           if (l) drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
-          else if (fallen.length + q.older) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, fallen.length + q.older);
+          else if (mine) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, mine);
           moves ||= !!l && l.dead < 0;
         }
       }

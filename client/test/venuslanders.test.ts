@@ -60,6 +60,15 @@ describe('a landing square', () => {
     expect(l.now().map((s) => s.x)).toEqual([8, 12]);
     expect(l.now((p) => p.x > 8).map((s) => s.x)).toEqual([12]);
   });
+  it('shows only my own zoomed out, and another that is followed down', () => {
+    const l = new VenusLanders(),
+      gone = { at: Date.now() - 9 * DAY, end: 5 };
+    l.set([lander(1, 8, 21), lander(2, 10, 21, { ownerId: 'me', end: 60 }), lander(3, 10, 23, { ownerId: 'me', ...gone }), lander(4, 40, 41, gone)], [], null, 0, null, 'me'); // prettier-ignore
+    const [a, b] = l.now();
+    expect([l.farOut(a).lander?.n, l.farOut(a).scrap]).toEqual([2, 1]);
+    expect(l.farOut(b)).toEqual({ lander: undefined, scrap: 0 });
+    expect(l.farOut(a, (q) => q.n === 1).lander?.n).toBe(1);
+  });
   it('names the last few, and counts the rest', () => {
     const many = Array.from({ length: 8 }, (_, i) => lander(i + 1, 8, 21, { cityName: `City ${i + 1}`, ...(i < 7 ? { end: 65 } : {}) }));
     expect(landedRows(layer(many, [[5 * 256 + 2, 9]]).in(8, 20), 3)).toEqual([

@@ -66,6 +66,8 @@ export class VenusLanders {
   private offset = 0;
   private job: { id: number; job: LanderJobId | null } | null = null;
   smoke: { x: number; y: number } | null = null;
+  /** my city's id */
+  private me: string | undefined;
   /** job: what my own lander at work does (null: none is, or not known); the others' are only seen to work */
   set(
     landers: readonly VenusLanderInfo[],
@@ -73,6 +75,7 @@ export class VenusLanders {
     smoke: { x: number; y: number } | null,
     serverOffset: number,
     job: { id: number; job: LanderJobId | null } | null = null,
+    me?: string,
   ): void {
     this.squares.clear();
     const of = (no: number): { landers: VenusLanderInfo[]; older: number } => {
@@ -85,6 +88,7 @@ export class VenusLanders {
     this.smoke = smoke;
     this.offset = serverOffset;
     this.job = job;
+    this.me = me;
   }
   private nowOf(l: VenusLanderInfo, t: number): VenusLanderNow {
     return {
@@ -116,6 +120,13 @@ export class VenusLanders {
       .filter((no) => near({ x: (no % w) * VENUS_SQUARE, y: Math.floor(no / w) * VENUS_SQUARE }))
       .sort((a, b) => a - b)
       .map((no) => this.square(no, at));
+  }
+  /** What of a square shows zoomed out: my own lander there (the one at work, or the last to land), or that some of mine
+   *  fell apart. Others' have to be looked for closer up, except the one `followed`. */
+  farOut(q: VenusSquare, followed: (l: VenusLanderNow) => boolean = () => false): { lander?: VenusLanderNow; scrap: number } {
+    const mine = q.landers.filter((l) => l.ownerId === this.me || followed(l)),
+      up = mine.filter((l) => stands(l) && l.down > 0);
+    return { lander: up.find((l) => l.stage === 'works') ?? up[0], scrap: mine.filter((l) => !stands(l)).length };
   }
   /** The square of tile (x, y), and those down there. */
   in(x: number, y: number): VenusSquare {

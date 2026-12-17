@@ -447,7 +447,7 @@ describe('through the server', () => {
     expect(rec.answered).toContain('peak');
     await waitFor(() => last(b, 'venusLanders')?.landers[0].end === rec.end, 'its wreck');
     expect(b.hasToast(/Venus science/)).toBe(false);
-    expect(last(a, 'myVenus')!.mine!.records).toHaveLength(1);
+    await waitFor(() => last(a, 'myVenus')?.mine?.records.length === 1, 'in its list'); // (comes a moment after the record)
     a.sendRaw({ t: 'devVenus', answer: 3 });
     await waitFor(() => last(a, 'myVenus')?.mine?.asks.filter((x) => x.done).length === 3, 'three of them');
     await a.sync();

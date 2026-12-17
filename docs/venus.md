@@ -54,6 +54,7 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   quakes and the chasms with it.)
 - **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
   what was sent and what was left; from a list or the wreck, and one can be the start of the next plan.
+- **Zoomed out** the map shows a mayor only their own landers, wrecks and scrap: others' have to be looked for closer up.
 - **Who sees what.** Where a lander came down, that it works, how long it lasted and its wreck: everyone. What it does as it
   works, and what it found: its own city. The page is
   never sent when the volcano erupts before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
