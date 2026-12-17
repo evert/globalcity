@@ -601,6 +601,8 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
   const t0 = gridFloor(from);
   const now = lifeFlows(base, stocks, sunAt(base, t0));
   const rates = lifeRates(base, stocks, t0);
+  // (the water a fuel cell plant splits doesn't count: it stops by itself, well above the crew's reserve)
+  rates.water += now.splitKw / SPLIT_KWH_PER_KG;
   /** when `k` is down to `floor` */
   const until = (k: LifeStock, floor = 0): number | null => {
     if (rates[k] > -1e-6) return null;

@@ -281,6 +281,9 @@ describe('the forecast', () => {
     const b = { ...plain, modules: plain.modules.map((m) => ({ ...m, workers: jobs[m.id] ?? 0 })), seats: 8 };
     const s: LifeStocks = { ...NO_STOCKS, water: 1500, oxygen: 1500, hydrogen: 5, food: 100 };
     const dusk = nextSunChange(0, 0, SUNRISE).at;
+    // (a plant busy splitting water is no shortage of it: it stops by itself)
+    expect(lifeRates(b, s, dusk - DAY).water).toBeLessThan(0);
+    expect(lifeFlows(b, s, true).splitKw).toBeGreaterThan(0);
     expect(forecastLife(b, s, dusk - DAY).runsOut).toBeNull();
     const r = advanceLife(b, s, dusk - DAY, dusk + 14 * DAY);
     expect(r.ranOut ?? r.lander, 'it does go wrong').not.toBeNull();
