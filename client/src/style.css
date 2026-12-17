@@ -3268,6 +3268,16 @@ body.scenic canvas {
   border-color: var(--good);
   color: var(--good);
 }
+/* (what's wanted and the steps stay in sight while the rest scrolls, where there's room) */
+@media (min-width: 700px) and (min-height: 700px) {
+  #venusPanel .vp-top {
+    position: sticky;
+    top: -2px;
+    z-index: 1;
+    padding-top: 2px;
+    background: #0e121c; /* (--panel, solid) */
+  }
+}
 #venusPanel .vp-steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

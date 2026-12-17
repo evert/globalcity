@@ -97,7 +97,7 @@ describe('a city’s work on Venus', () => {
     v.devSet('p1', { asks: ['peak', 'smoke', 'rocks', 'airs'] });
     v.shipThere('p1');
     expect(v.drop(p, top.x, top.y, PACK, JOBS, T0)).toBeNull();
-    expect(v.mine('p1').ship).toEqual({ landers: SHIP_LANDERS - 1, hold: { ...SHIP_HOLD, camera: 2, insulation: 7, coolant: 10, battery: 6, antenna: 4 } });
+    expect(v.mine('p1').ship).toEqual({ landers: SHIP_LANDERS - 1, hold: { ...SHIP_HOLD, camera: 2, insulation: 7, coolant: 10, battery: 8, antenna: 4 } });
     expect(v.drop(p, 5, 5, PACK, JOBS, T0), 'one at a time').not.toBeNull();
     expect(v.list(T0)).toMatchObject([{ ownerId: 'p1', n: 1, x: top.x, y: top.y, job: null }]);
     expect(v.list(T0)[0], 'not when it will end').not.toHaveProperty('end');

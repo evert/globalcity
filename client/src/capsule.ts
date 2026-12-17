@@ -104,14 +104,28 @@ export const VENUS_CLOUD: Pixels = {
   rows: ['......ww.......', '...wwwyyww.....', '..wyyyyyyywww..', '.wyyyyyyyyyyyw.', 'wyyyssyyyyssyyw', '.ssssssssssss..'],
   palette: { w: '#fff8e0', y: '#f7e4b0', s: '#e9ca86' },
 };
-/** A Venus lander, small (venuslanders.ts draws it on the map): its brake disc, sphere and landing ring; and its wreck. */
+/** A Venus lander, small (venuslanders.ts draws it on the map): its aerial, brake disc, gold sphere and broad landing
+ *  ring; and its wreck. */
 export const VENUS_LANDER: Pixels = {
-  rows: ['....k....', '...kwk...', 'kkkkwkkkk', 'kwwwwgggk', 'kkkkkkkkk', '..kwwgk..', '..kwggk..', '.kkkkkkk.', '.kwwwggk.', '.kkkkkkk.'],
-  palette: { k: OUT, w: WHITE, g: GREY },
+  rows: [
+    '.....k.....',
+    '....kwk....',
+    '..kkkwkkk..',
+    '.kwwwwgggk.',
+    '..kkkkkkk..',
+    '...kyyok...',
+    '..kyyyook..',
+    '.kwkyookgk.',
+    'kw..kkk..gk',
+    'kww.....ggk',
+    '.kwwwwwggk.',
+    '..kkkkkkk..',
+  ],
+  palette: { k: OUT, w: WHITE, g: GREY, y: '#ffff00', o: ORANGE },
 };
 export const VENUS_WRECK: Pixels = {
-  rows: ['......k..', '..kk.kgk.', '.kgdkkgdk', 'kgddkdkgk', 'kkdkkkkdk', '.kk.kk.kk'],
-  palette: { k: OUT, g: '#a88a5e', d: DARK },
+  rows: ['...kk......', '..kggkk.k..', '.kgggddkgk.', '..kkkookkk.', '.kdkoookdk.', 'kd..kkk..dk', 'kdd....kk..', '.kddddk..k.'],
+  palette: { k: OUT, g: GREY, d: DARK, o: ORANGE },
 };
 
 /** A satellite: its body between two solar panels on grey struts, its dish on top, all in one outline (so it reads

@@ -70,12 +70,13 @@ ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
 the same tiles that the server goes by (`VenusSites.bits`, `VENUS_ON`).
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
-bot that knows what a mayor sees and learns the rest. Of 300 cities 63% are done with one ship and 99% with two, 5
+bot that knows what a mayor sees and learns the rest. Of 300 cities 62% are done with one ship and 99% with two, 5
 landers in the middle (52% and 97% while places had to be found). A sensible first plan for one request alone does it
 nearly always, except for air from the volcano as it erupts (33%) and a photo of that (23%), as its times have to be heard
 first. Each can be done at every place that is right for it.
 
-Ways to make it harder, tried with the bots, none built:
+Ways to make it harder, tried with the bots when a ship carried three drills and seven batteries (now four and nine, which
+changes nothing for them: 62%), none built:
 
 | Change                                                 | One ship | Two ships | Landers |
 | ------------------------------------------------------ | -------- | --------- | ------- |
@@ -192,8 +193,9 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   the limits it has everywhere. A city with a ship there opens Venus on this map. A click on the map picks the next
   lander's spot, zoomed out too, or opens the record of one's own lander there.
 - The space view has the ship's flight out and its orbit (`planetflight.ts`); landings are seen on the flat map only.
-- `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`: no flame, as it
-  sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
+- `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`. They stand
+  upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
+  flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
   way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
 - **What lies on the ground** is drawn into it: frost, lava channels, folded hills, chasmata and the mountains' slopes.
   The server works it out as it starts (`venussites.ts`, about 0.3 s) and sends it with the ground (`VenusGroundMap.on`).
