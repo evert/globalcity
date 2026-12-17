@@ -3410,13 +3410,13 @@ export class UI {
   }
   /** Venus' milestone (venus.ts): nothing of it before the city's first ship got there, nor of what it brings. */
   private venusRow(): HTMLDivElement | null {
-    const asks = this.state.myVenus?.open ? this.state.myVenus.asks : [],
+    const { asks, past } = this.state.myVenus?.open ? this.state.myVenus : { asks: [], past: 0 },
       done = this.state.stats?.unlocked?.includes(VENUS_MILESTONE.id) ?? false;
     if (!done && !asks.length) return null;
     const M = VENUS_MILESTONE;
     const parts = done
       ? [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })]
-      : [el('div', { class: 'ms-status locked', text: `${M.unlock}: ${asks.filter((a) => a.done).length}/${asks.length}` })];
+      : [el('div', { class: 'ms-status locked', text: `${M.unlock}: ${past + asks.filter((a) => a.done).length}/${past + asks.length}` })];
     return this.goalRow((c) => paintLanderIcon(c, 72), M.name, copy.venusMissions.milestone.chip, done ? 'done' : 'locked', parts);
   }
   /** What to do to reach a goal, and the research it needs while the world is still at it. */

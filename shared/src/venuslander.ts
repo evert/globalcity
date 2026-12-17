@@ -1,7 +1,7 @@
 // What a mayor may know about their Venus landers (docs/venus.md), for the server and the page: the parts in a ship's
 // hold, a lander's jobs, the timetable its jobs come to, and the requests its city's scientists can have. What has to
-// be found out on Venus (how fast the heat gets in, what gives out when, what is under a crust, when the ground quakes
-// and the volcano erupts) is the server's alone (server/src/venusrun.ts, venussites.ts): nothing here gives it away.
+// be found out on Venus (how fast the heat gets in, what gives out when, what is under a crust, when the volcano
+// erupts) is the server's alone (server/src/venusrun.ts, venussites.ts): nothing here gives it away.
 
 /** What a lander can carry (kg). */
 export const LANDER_LIMIT = 60;
@@ -189,10 +189,9 @@ export const packetHome = (p: Pick<LanderPacket, 'sent' | 'size'>): boolean => p
 // --- what comes back --------------------------------------------------------------------------------------------------
 /** What can give out in the heat: an instrument, the transmitter or the computer (with which it ends). */
 export type VenusFragile = 'air' | 'camera' | 'mic' | 'drill' | 'sender' | 'computer';
-export type LanderSide = 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW' | 'N' | 'NE';
 /** Something on a photo: which way (radians, 0 east, clockwise as the map lies) and how far (tiles); how high (m). */
 export interface LanderSight {
-  what: 'smoke' | 'peak' | 'frost' | 'channel' | 'rift' | 'folds';
+  what: 'smoke' | 'peak' | 'frost' | 'channel' | 'folds';
   angle: number;
   far: number;
   h?: number;
@@ -204,8 +203,7 @@ export type LanderFinding =
   | { job: 'photo'; sights: LanderSight[]; tipped: boolean; erupts: boolean }
   | { job: 'air'; ppm: number; fresh: boolean }
   | { job: 'drill'; through: boolean; ground: 'plain' | 'folds' | 'mountain' | 'frost' | 'channel'; not?: VenusGroundTask[] }
-  /** (here: from right below; side: which way the chasma lies) */
-  | { job: 'listen'; quakes: number[]; side: LanderSide | null; here: boolean; eruptions: number[] };
+  | { job: 'listen'; eruptions: number[] };
 
 // --- what a city's scientists ask for ----------------------------------------------------------------------------------
 /** Heights in the requests (m above the mean), and how long is long (minutes). */
@@ -217,10 +215,10 @@ export const ASK_PEAK = 7000,
   ASK_APART = 60,
   ASK_UNBROKEN = 60;
 /** A thing one lander can bring back; a request takes one or two of them, from any of the city's landers. */
-export type VenusTask = 'frost' | 'twice' | 'late' | 'gas' | 'smoke' | 'peak' | 'channel' | 'floor' | 'mountain' | 'folds' | 'quakes' | 'hour' | 'high' | 'low';
-export type VenusAsk = 'frost' | 'twice' | 'late' | 'gas' | 'smoke' | 'peak' | 'channel' | 'floor' | 'rocks' | 'quakes' | 'hour' | 'airs';
-/** Every request there is. (Dropping or adding one: here, in ASK_POOL, and its words in copy/venus.ts. A city that had
- *  one that is gone gets another of its group: mendAsks.) */
+export type VenusTask = 'frost' | 'twice' | 'late' | 'gas' | 'smoke' | 'peak' | 'channel' | 'floor' | 'mountain' | 'folds' | 'hour' | 'high' | 'low';
+export type VenusAsk = 'frost' | 'twice' | 'late' | 'gas' | 'smoke' | 'peak' | 'channel' | 'floor' | 'rocks' | 'hour' | 'airs';
+/** Every request there is. (Dropping or adding one: here, in ASK_POOL, and its words in copy/venusMissions.ts. A city
+ *  that had one that is gone gets another: mendAsks.) */
 export const VENUS_ASKS: Record<VenusAsk, readonly VenusTask[]> = {
   frost: ['frost'],
   twice: ['twice'],
@@ -231,16 +229,15 @@ export const VENUS_ASKS: Record<VenusAsk, readonly VenusTask[]> = {
   floor: ['floor'],
   channel: ['channel'],
   rocks: ['mountain', 'folds'],
-  quakes: ['quakes'],
   hour: ['hour'],
   airs: ['high', 'low'],
 };
 /** A city has one request of each group, one of them easy (ASK_EASY); the second is always about a volcano. */
 export const ASK_POOL: readonly (readonly VenusAsk[])[] = [
-  ['frost', 'twice', 'late', 'peak'],
+  ['frost', 'twice', 'peak'],
   ['gas', 'smoke'],
   ['floor', 'channel', 'rocks'],
-  ['quakes', 'hour', 'airs'],
+  ['late', 'hour', 'airs'],
 ];
 export const ASK_EASY: readonly VenusAsk[] = ['peak', 'floor'];
 export const isVenusAsk = (v: unknown): v is VenusAsk => typeof v === 'string' && Object.hasOwn(VENUS_ASKS, v);
@@ -251,11 +248,19 @@ export function pickAsks(r: () => number): VenusAsk[] {
   const easy = one(ASK_EASY, r);
   return ASK_POOL.map((group) => (group.includes(easy) ? easy : one(group, r)));
 }
-/** A city's requests from a save: one that is no more makes place for another of its group. */
-export const mendAsks = (asks: readonly unknown[], r: () => number): VenusAsk[] =>
-  asks.length === ASK_POOL.length && asks.every(isVenusAsk)
-    ? [...asks]
-    : ASK_POOL.map((group) => asks.find((a): a is VenusAsk => isVenusAsk(a) && group.includes(a)) ?? one(group, r));
+/** A city's requests from a save: one that is no more makes place for another of a group it has none of, and never for
+ *  one that it has already done (`have`). */
+export function mendAsks(asks: readonly unknown[], have: readonly VenusTask[], r: () => number): VenusAsk[] {
+  const out = asks.filter(isVenusAsk);
+  return asks.map((a) => {
+    if (isVenusAsk(a)) return a;
+    const open = (Object.keys(VENUS_ASKS) as VenusAsk[]).filter((q) => !out.includes(q) && !VENUS_ASKS[q].every((t) => have.includes(t))),
+      group = open.filter((q) => ASK_POOL.find((g) => !g.some((o) => out.includes(o)))?.includes(q)),
+      q = one(group.length ? group : open, r);
+    out.push(q);
+    return q;
+  });
+}
 
 // --- what a page sends -------------------------------------------------------------------------------------------------
 /** `v` as a pack that a lander can carry, out of what is left of the hold; null: it isn't one. */
@@ -340,6 +345,8 @@ export type VenusRecordHead = Pick<VenusRecord, 'n' | 'at' | 'x' | 'y' | 'end' |
 export interface MyVenus {
   /** its requests, and what of each it has */
   asks: { ask: VenusAsk; have: VenusTask[]; done: boolean }[];
+  /** how many more it had answered that are no longer asked for */
+  past: number;
   /** its ship in orbit: the landers and the parts it has left (null: none there) */
   ship: { landers: number; hold: LanderPack } | null;
   /** its landers, the first first */

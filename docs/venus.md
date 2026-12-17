@@ -43,17 +43,19 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 - **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is
   overhead count. What a mayor can look up: what lies on the ground, heights, heat and rough ground (the map views), the
   names, the smoke, when the ship is overhead, and the timetable a plan comes to. What they have to find out: how fast
-  the heat gets in, what gives out when, what the jobs warm, what is under a crust, and when it erupts and quakes.
+  the heat gets in, what gives out when, what the jobs warm, what is under a crust, and when it erupts.
 - **The surface is there to see (after the first playtest, Dec 16)**, on the map, for everyone, from the start: having to
   take a picture to see a mountain's frost felt wrong. A photo finds nothing new and shows what the map has. A drill that
   brings none of what was asked for says so: "basalt, no frost".
-- **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venusMissions.ts`): twelve in four groups,
+- **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venusMissions.ts`): eleven in four groups,
   a city has one of each group, always one about a volcano and one easy one. To drop or add one, change the pool: a
-  city that had one that is gone gets another of its group.
+  city that had one that is gone gets another, and one that had answered it keeps what that brought and its place in the
+  count (`past`). (A twelfth, two quakes heard from right above a chasm, went after the playtest of Dec 17, and the
+  quakes and the chasms with it.)
 - **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
   what was sent and what was left; from a list or the wreck, and one can be the start of the next plan.
 - **Who sees what.** Where a lander came down, its run and its wreck: everyone. What it found: its own city. The page is
-  never sent when the volcano erupts or the ground quakes before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
+  never sent when the volcano erupts before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
   those are in `server/src/venusrun.ts` and `venussites.ts`.
 - **The milestone.** The fourth answer is one, Venus science, told to everyone: that the city has completed it, nothing
   of what it found or what it brought. The first three are the city's own news. It counts towards a city's milestones
@@ -65,18 +67,20 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 
 Places come from the real map and the gazetteer (`venussites.ts`): folds are the rough ground of the tesserae; mountains
 are ground well above what's around it, or called Mons or Tholus; frost lies on them between 4.4 and 8.6 km, here and
-there; channels follow the valles (Baltis Vallis by hand) and quakes the chasmata, over the lowest ground between their
-ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
+there; channels follow the valles (Baltis Vallis by hand), over the lowest ground between their ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
 the same tiles that the server goes by (`VenusSites.bits`, `VENUS_ON`).
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
-bot that knows what a mayor sees and learns the rest. Of 300 cities 62% are done with one ship and 99% with two, 5
+bot that knows what a mayor sees and learns the rest. Of 300 cities 65% are done with one ship and 100% with two, 5
 landers in the middle (52% and 97% while places had to be found). A sensible first plan for one request alone does it
-nearly always, except for air from the volcano as it erupts (33%) and a photo of that (23%), as its times have to be heard
+nearly always, except for air from the volcano as it erupts (23%) and a photo of that (28%), as its times have to be heard
 first. Each can be done at every place that is right for it.
 
+The microphone is needed for the hour of sound, which one city in three is asked for. Hearing when the volcano erupts helps
+the bots little: of 1,000 cities 65% are done with one ship, and 64% by bots that never listen for it.
+
 Ways to make it harder, tried with the bots when a ship carried three drills and seven batteries (now four and nine, which
-changes nothing for them: 62%), none built:
+changes nothing for them) and quakes were asked for, none built:
 
 | Change                                                 | One ship | Two ships | Landers |
 | ------------------------------------------------------ | -------- | --------- | ------- |
@@ -91,7 +95,7 @@ Three drills through a crust, not two, can't be done at most places with frost.
 ### To try it out
 
 A test server with an empty save, `DEV_HOOKS=1 MISSION_SPEED=40000 DATA_DIR=<a new folder>`, then
-`npx tsx tools/src/venus-cities.ts <server> <its DATA_DIR>`: three cities with all twelve requests between them, each with
+`npx tsx tools/src/venus-cities.ts <server> <its DATA_DIR>`: three cities with all eleven requests between them, each with
 a ship at Venus, and a link to play each. With `DEV_HOOKS` the panel has two more buttons, a new ship at once and
 starting over; the live server runs without and takes neither. A ship launched there is at Venus within half a minute.
 
@@ -197,7 +201,7 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
   flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
   way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
-- **What lies on the ground** is drawn into it: frost, lava channels, folded hills, chasmata and the mountains' slopes.
+- **What lies on the ground** is drawn into it: frost, lava channels, folded hills and the mountains' slopes.
   The server works it out as it starts (`venussites.ts`, about 0.3 s) and sends it with the ground (`VenusGroundMap.on`).
   Close up it is `client/src/venussurface.ts`, over a map view too (without the slopes there); the flat map further out,
   the globe and the minimap have it in the map's pictures (`venusMapIndices`, `shared/src/maptiles.ts`). White is frost

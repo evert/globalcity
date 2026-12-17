@@ -3598,7 +3598,7 @@ body.scenic canvas {
   padding: 4px;
   font-size: 11px;
 }
-/* a plan or a run along its time: the ship overhead, the jobs, how hot it got, what is known of quakes and eruptions */
+/* a plan or a run along its time: the ship overhead, the jobs, how hot it got, what is known of the eruptions */
 #venusPanel .vp-strip {
   position: relative;
   height: 62px;
@@ -3688,10 +3688,6 @@ body.scenic canvas {
 #venusPanel .mark.puff,
 #venusPanel .vp-key i {
   background: #ff7f00;
-}
-#venusPanel .mark.quake,
-#venusPanel .vp-key i.quake {
-  background: #7ddc5c;
 }
 #venusPanel .vp-key i {
   display: inline-block;

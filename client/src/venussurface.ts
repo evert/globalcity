@@ -1,14 +1,15 @@
 // What lies on Venus, drawn into its ground (shared venusground.ts VENUS_ON): metal frost, lava channels, the old folded
-// hills, the chasmata and the slopes of the mountains. From close by in art pixels (16 to a tile), a chunk at a time;
-// from further out a pixel a tile, as the map's images have it (venusLook: the server draws those). Over a map view it is
-// drawn instead, without the mountains' slopes (a view has those), so that both can be read at once. Nothing of a tile's is drawn on another tile, but a channel's bank.
+// hills and the slopes of the mountains. From close by in art pixels (16 to a tile), a chunk at a time; from further out
+// a pixel a tile, as the map's images have it (venusLook: the server draws those). Over a map view it is drawn instead,
+// without the mountains' slopes (a view has those), so that both can be read at once. Nothing of a tile's is drawn on
+// another tile, but a channel's bank.
 import { CHUNK, VENUS_LOOKS, VENUS_ON, copy, venusLook, venusSurfaces, type VenusGroundMap } from '@globalcity/shared';
 import { venusGroundLoader, type VenusGroundLoader } from './venusviews.ts';
 
 /** Art pixels along a tile. */
 const A = 16;
 const N = CHUNK * A;
-const { frost: FROST, channel: CHANNEL, folds: FOLDS, rift: RIFT, mountain: MOUNTAIN } = VENUS_ON;
+const { frost: FROST, channel: CHANNEL, folds: FOLDS, mountain: MOUNTAIN } = VENUS_ON;
 
 const hash = (a: number, b: number, c = 0): number => {
   let h = (a * 374_761_393 + b * 668_265_263 + c * 1_442_695_041) | 0;
@@ -68,10 +69,7 @@ export function surfacePixels(m: VenusGroundMap, cx: number, cy: number, flat = 
     bend = blotches(40, 4),
     gap = blotches(7, 5),
     fray = blotches(4, 7),
-    drift = blotches(6, 8),
-    wall = blotches(5, 10),
-    deeper = blotches(8, 11),
-    ledge = blotches(5, 13);
+    drift = blotches(6, 8);
   /** How far pixel (i, j) of tile (x, y) is from the nearest tile without `bit` (px, 2 tiles away at most). */
   const inside = (x: number, y: number, bit: number): ((i: number, j: number) => number) => {
     const out: [number, number][] = [];
@@ -146,21 +144,6 @@ export function surfacePixels(m: VenusGroundMap, cx: number, cy: number, flat = 
           if (e < 1.2) return 0xbfc6c8;
           if (n < 0.17) return null;
           return n < 0.24 ? 0x8a8f90 : n > 0.72 || hash(X, Y, 9) < 0.06 ? 0xd9dfe0 : 0xffffff;
-        });
-      }
-      // a chasma: its far wall in shadow, ledges, the near rim lit, and the dark below
-      if (b & RIFT) {
-        const d = inside(wx, wy, RIFT);
-        each((i, j, X, Y) => {
-          const q = d(i, j),
-            e = q - 5 * wall(X, Y);
-          if (e < 0) return null;
-          // (which side of it: is there less of it up-left or down-right?)
-          const near = d(i + 3, j + 3) < q;
-          if (e < 1.6) return near ? 0xe8c070 : 0x2a1808;
-          const deep = e - 5 * deeper(X, Y);
-          if (deep > 3.5) return hash(X >> 1, Y, 12) < 0.04 ? 0x2a1808 : 0x0c0603;
-          return ledge(X, Y * 2) > 0.58 ? (near ? 0x8b6126 : 0x523619) : near ? 0x4a2e14 : 0x2a1808;
         });
       }
     }

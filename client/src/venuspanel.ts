@@ -122,7 +122,6 @@ function strip(p: {
   torn: (i: number) => boolean;
   flat?: number;
   lacks?: LanderSpan;
-  quakes?: readonly number[];
   eruptions?: readonly number[];
   rec?: VenusRecord;
 }): HTMLElement {
@@ -155,7 +154,6 @@ function strip(p: {
   rec?.skipped.forEach((m, i) => m !== null && add(`skip j-${p.jobs[i].id}`, m, m + Math.max(6, jobMinutes(p.jobs[i]))));
   if (p.lacks) add('job lacks', p.lacks.from, p.lacks.to);
   if (p.flat !== undefined) add('flat', p.flat, far);
-  for (const m of p.quakes ?? []) if (m < far) add('mark quake', m);
   for (const m of p.eruptions ?? []) if (m < far) add('mark puff', m, m + 6);
   for (let m = 0; m < far; m += 30) add('tick', m).textContent = clock(m);
   if (rec) {
@@ -206,7 +204,7 @@ export class VenusPanel {
   private half = true;
   private plan: Plan = blank();
   /** what is known of the spot picked (ServerMsg 'venusSpot') */
-  private spot: { x: number; y: number; passes: LanderSpan[]; eruptions: number[]; quakes: number[] } | null = null;
+  private spot: { x: number; y: number; passes: LanderSpan[]; eruptions: number[] } | null = null;
   /** the record open, and the lander at work that shows by itself till it is done */
   private open = 0;
   private watching = 0;
@@ -388,7 +386,7 @@ export class VenusPanel {
     this.spot = null;
     if (this.state.myVenus?.ship) this.actions.net.send({ t: 'venusSpot', x, y });
   }
-  setSpot(s: { x: number; y: number; passes: LanderSpan[]; eruptions: number[]; quakes: number[] }): void {
+  setSpot(s: { x: number; y: number; passes: LanderSpan[]; eruptions: number[] }): void {
     if (s.x !== this.plan.x || s.y !== this.plan.y) return;
     this.spot = s;
     this.render();
@@ -562,7 +560,6 @@ export class VenusPanel {
         : []),
       [T.panel.overhead, s ? overhead(s.passes) : '…'],
       ...(s?.eruptions.length ? [[T.panel.eruptions, s.eruptions.map(clock).join('  ')] as const] : []),
-      ...(s?.quakes.length ? [[T.panel.quakes, s.quakes.map(clock).join('  ')] as const] : []),
       ...others.map((l) => [T.map.lander(l.cityName, l.n), l.end === undefined ? T.map.working : T.record.lasted(clock(l.end))] as const),
     ]);
   }
@@ -636,8 +633,7 @@ export class VenusPanel {
         : id === 'wait'
           ? T.panel.waitCost(LANDER_JOBS.wait.min)
           : T.panel.jobCost(LANDER_JOBS[id].min, LANDER_JOBS[id].power);
-    const q = this.spot?.quakes ?? [],
-      e = this.spot?.eruptions ?? [];
+    const e = this.spot?.eruptions ?? [];
     const key = (cls: string, t: string, m: readonly number[]): HTMLElement =>
       el('div', 'vp-row vp-key', el('span', 'muted', el('i', cls), t), el('span', '', m.map(clock).join('  ')));
     const ok = !!packFrom(n.pack, this.state.myVenus!.ship!.hold) && n.jobs.every((j) => able(j.id, n.pack));
@@ -650,10 +646,8 @@ export class VenusPanel {
         torn: (i) => plan.minutes[(plan.spans[i]?.to ?? 1) - 1].held > 0.001,
         flat,
         lacks: left && ends ? { from: ends, to: ends + left / rate } : undefined,
-        quakes: q,
         eruptions: e,
       }),
-      ...(q.length ? [key('quake', T.panel.quakes, q)] : []),
       ...(e.length ? [key('puff', T.panel.eruptions, e)] : []),
       el(
         'div',
@@ -770,7 +764,7 @@ export class VenusPanel {
       part = r.packets.filter((p) => !p.finding && p.sent > 0);
     // (which of the city's answers these were: the pictures of what each brought come in that order)
     const later = mine.records.filter((x) => x.n >= r.n).reduce((s, x) => s + x.answered.length, 0),
-      before = mine.asks.filter((a) => a.done).length - later;
+      before = mine.past + mine.asks.filter((a) => a.done).length - later;
     r.answered.forEach((a, i) => {
       const reward = VENUS_LANDERS[before + i];
       out.push(
@@ -880,7 +874,7 @@ function told(p: { from: number }, f: LanderFinding): string {
   const F = T.finding;
   if (f.job === 'photo') {
     const on = (w: string): boolean => f.sights.some((z) => z.what === w);
-    const what = [...(on('smoke') ? [f.erupts ? F.erupting : F.smoking] : []), ...(['channel', 'rift', 'frost', 'folds'] as const).filter(on).map((w) => F[w])];
+    const what = [...(on('smoke') ? [f.erupts ? F.erupting : F.smoking] : []), ...(['channel', 'frost', 'folds'] as const).filter(on).map((w) => F[w])];
     return F.photo(clock(p.from), what.join('; '));
   }
   if (f.job === 'air') return F.air(f.ppm, f.fresh);
@@ -888,11 +882,5 @@ function told(p: { from: number }, f: LanderFinding): string {
     const rock = f.ground === 'frost' && f.through ? F.rock.frostThrough : f.ground === 'channel' && f.through ? F.rock.channelThrough : F.rock[f.ground];
     return F.drill([rock, ...(f.not ?? []).map((t) => F.not[t])].join(', '));
   }
-  const many = f.quakes.length > 1,
-    times = f.quakes.map(clock).join(F.and);
-  const bits = [
-    ...(f.quakes.length ? [f.here || !f.side ? F.quakeHere(many, times) : F.quakeFar(many, times, f.side)] : []),
-    ...f.eruptions.map((m) => F.eruption(clock(m))),
-  ];
-  return F.listen(bits.join('; '));
+  return F.listen(f.eruptions.map((m) => F.eruption(clock(m))).join('; '));
 }

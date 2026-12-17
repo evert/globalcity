@@ -518,8 +518,8 @@ export type ServerMsg =
   | { t: 'venusJob'; ownerId: string; n: number; job: LanderJobId | null }
   /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
   | { t: 'myVenus'; mine: MyVenus | null }
-  /** (known: the times my city has recorded that matter there: eruptions, quakes; minutes after a touchdown) */
-  | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[]; quakes: number[] }
+  /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
+  | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */
   | { t: 'venusRecord'; record: VenusRecord }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */

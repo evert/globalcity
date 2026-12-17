@@ -23,9 +23,9 @@ import {
 
 const [server = 'http://localhost:5280', dataDir = 'data/save-venus', page = server] = process.argv.slice(2);
 const CITIES: { name: string; mayor: string; asks: VenusAsk[] }[] = [
-  { name: 'Frostford', mayor: 'Tester A', asks: ['frost', 'gas', 'floor', 'quakes'] },
+  { name: 'Frostford', mayor: 'Tester A', asks: ['frost', 'gas', 'floor', 'late'] },
   { name: 'Echo Falls', mayor: 'Tester B', asks: ['twice', 'smoke', 'channel', 'hour'] },
-  { name: 'Longwatch', mayor: 'Tester C', asks: ['late', 'peak', 'rocks', 'airs'] },
+  { name: 'Longwatch', mayor: 'Tester C', asks: ['peak', 'smoke', 'rocks', 'airs'] },
 ];
 
 class Mayor {
