@@ -8,11 +8,12 @@
 // shades of basalt, from the radar's brightness times a hillshade from the elevation, so the volcanoes, the coronae and
 // the highlands (Ishtar, Aphrodite) show on the map. Raw data is cached in VENUS_RAW (default data/raw/venus). Run:
 // npm run gen:venus -w tools (WORLD_OUT=<dir> writes elsewhere; default data/world-venus)
+// npm run gen:venus -w tools -- --roughness makes roughness.bin alone, for a Venus made before there was any.
 import { mkdirSync, existsSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromFile } from 'geotiff';
-import { Biome, CHUNK, BASE_BIOME_MASK, BASE_VERSION, GROUND_PALETTES, VENUS_W as W, VENUS_H as H } from '@globalcity/shared';
+import { Biome, CHUNK, BASE_BIOME_MASK, BASE_VERSION, GROUND_PALETTES, VENUS_W as W, VENUS_H as H, VENUS_ROUGH_MAX, venusSteepness } from '@globalcity/shared';
 import { writePngRgb } from './png.ts';
 import { unzipFirst } from './zip.ts';
 
@@ -127,6 +128,27 @@ function blur(src: Float32Array, r: number): Float32Array {
   return out;
 }
 
+/** How rough the ground is, 1 to VENUS_ROUGH_MAX a tile: the radar's brightness (rough ground scatters it back) with
+ *  the steepness of the heights mixed in, so that the old folded highlands (tesserae) and the volcanoes' flanks and tops
+ *  come out roughest and the lava plains smooth. */
+function roughness(radar: Float32Array, elev: Float32Array): Uint8Array {
+  const a = ranks(blur(radar, 1)),
+    s = ranks(blur(venusSteepness(elev, W, H), 1));
+  const score = new Float32Array(W * H);
+  for (let i = 0; i < score.length; i++) score[i] = 0.55 * a[i] + 0.45 * s[i];
+  const r = ranks(score);
+  return Uint8Array.from(r, (v) => Math.min(VENUS_ROUGH_MAX, 1 + ROUGH_SHARES.filter((q) => v >= q).length));
+}
+/** The share of the tiles below roughness 2, 3, 4 and 5. */
+const ROUGH_SHARES = [0.28, 0.56, 0.78, 0.92];
+/** Each value's place among all of them, 0 to 1. */
+function ranks(v: Float32Array): Float32Array {
+  const order = Uint32Array.from(v, (_, i) => i).sort((i, j) => v[i] - v[j] || i - j);
+  const out = new Float32Array(v.length);
+  order.forEach((i, k) => (out[i] = k / v.length));
+  return out;
+}
+
 /** Where the landers that sent something back from the ground came down (latitude, east longitude). */
 const LANDING_SITES: [string, number, number][] = [
   ['Venera 7 Landing', -5, -9], // 1970: the first data from the ground of another planet
@@ -198,9 +220,11 @@ async function main(): Promise<void> {
   const radar = await averaged(RADAR_URL, 0, 2);
   log('radar read');
   const elev = await averaged(TOPO_URL, -32768, 1);
-  const named = await places();
   fillGaps(radar);
   fillGaps(elev);
+  writeFileSync(resolve(OUT, 'roughness.bin'), roughness(radar, elev));
+  if (process.argv.includes('--roughness')) return log(`wrote ${resolve(OUT, 'roughness.bin')}`);
+  const named = await places();
   let top = 0;
   for (let i = 0; i < W * H; i++) if (elev[i] > elev[top]) top = i;
   const topLat = 90 - ((Math.floor(top / W) + 0.5) / H) * 180,
@@ -262,6 +286,7 @@ async function main(): Promise<void> {
         layout: 'one byte per tile: bits 0-4 biome, 22-27 basalt shade (darkest to brightest); no water, trees or ice',
         generatedAt: new Date().toISOString(),
         elevation: 'elevation.bin: Int16 little-endian per tile, metres above the mean radius (Magellan)',
+        roughness: 'roughness.bin: one byte per tile, 1 (smooth) to 5, from the radar and the slopes',
         hazards: 'hazards.bin: none',
         sources: [RADAR_URL, TOPO_URL, NAMES_URL],
       },

@@ -27,13 +27,14 @@ A world is a directory of files. The server plays on the one in `WORLD_DIR` (rel
 | `base.bin`      | `w * h` bytes     | yes      | the landscape, a byte per tile, below                                |
 | `elevation.bin` | `w * h * 2` bytes | no       | Int16 little-endian per tile: metres above sea level, negative below |
 | `hazards.bin`   | `w/64 * h/64`     | no       | a byte per chunk, row-major: bit `d` set = `Disaster` `d` can strike |
+| `roughness.bin` | `w * h` bytes     | no       | Venus only: how rough a tile is, 1 (smooth) to 5                     |
 | `ice.bin`       | `w/4 * h/4 * 2`   | no       | seasonal ice: a 12-month frozen mask per 4 x 4 tiles, below          |
 | `places.json`   | any               | no       | populated places, to name cities after                               |
 | `preview.png`   | any               | no       | the generator's preview picture; the game doesn't read it            |
 
 Without `ice.bin` the ice stays as generated all year. Without `base.bin` the server makes up a noise world (handy for a quick look, not for play). Without
 `elevation.bin` elevation is 0 everywhere (floods then rise anywhere by the water); without `hazards.bin` no
-disasters strike; without `places.json` new cities are called "Settlement cx,cy". A file of the wrong size stops
+disasters strike; without `roughness.bin` Venus is rough where it is steep; without `places.json` new cities are called "Settlement cx,cy". A file of the wrong size stops
 the server at boot.
 
 ### base.json
@@ -85,6 +86,13 @@ UTC month, or `SEASON_MONTH`) at boot and whenever the month turns: ships re-rou
 the map and the chunks players watch are drawn again. The generator takes the sea from NSIDC's monthly sea ice extent
 (frozen in a month in at least half of 2015-2024), and lakes and rivers from the climate (`inlandIceMonths`,
 `shared/src/terrain.ts`: from two months in a hot-summer continental climate to all year on an ice sheet).
+
+### roughness.bin
+
+A byte per tile, row-major, 1 to 5, Venus' only: the radar's brightness with the steepness of the heights mixed in, cut so
+that 22% of the tiles are 4 or 5 (the tesserae and the volcanoes) and the lava plains 1 or 2. `npm run gen:venus -w tools
+-- --roughness` makes this file alone, for a Venus made before there was one. `venusGround` (`shared/src/venusground.ts`)
+reads a tile's height, roughness and temperature, on the server and the client.
 
 ### hazards.bin
 
