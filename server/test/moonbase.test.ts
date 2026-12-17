@@ -167,6 +167,7 @@ describe('a Moon base', () => {
     expect((await mine(m)).base!.stock).toEqual({ solar: 1 });
     expect((await m.build('moon_solar', ...T(7, 6))).ok).toBe(true);
     expect((await m.build('bulldozer', ...T(32, 32))).toasts.map((t) => t.msg).join()).toMatch(/lander can’t be moved/);
+    expect((await m.build('bulldozer', ...T(60, 60))).toasts.map((t) => t.msg).join()).toMatch(/Nothing to pick up here/);
   });
 
   it('a stranger on the Moon can’t build there', async () => {

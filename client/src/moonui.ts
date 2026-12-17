@@ -93,7 +93,7 @@ import type { Panels } from './panels.ts';
 import { PushBell } from './pushbell.ts';
 import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
-import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
+import { hasMoonToolIcon, moonToolName, paintMoonToolIcon } from './moontools.ts';
 import { goToWorld, worldLink } from './address.ts';
 import { venusAsks } from './venuspanel.ts';
 import {
@@ -2075,12 +2075,12 @@ export class MoonToolbar {
         ? `${cargoName(mod)}: ${MODULES[mod].blurb}`
         : id === 'wire'
           ? copy.moonPanel.moonToolbar.connectsModulesThatDontTouch(CABLE.name, TOOLS.wire.hotkey.toUpperCase())
-          : TOOLS[id].name;
+          : moonToolName(id);
       const btn = el(
         'button',
-        { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : mod ? cargoName(mod) : TOOLS[id].name, title },
+        { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : moonToolName(id), title },
         icon,
-        el('span', { class: 'label', text: mod ? cargoName(mod) : id === 'wire' ? CABLE.name : TOOLS[id].name }),
+        el('span', { class: 'label', text: id === 'wire' ? CABLE.name : moonToolName(id) }),
         el('span', { class: 'cost', text: id === 'bulldozer' ? copy.moonPanel.moonToolbar.returnsCargo : '' }),
         // (how many: on a phone, where the toolbar is only its icons)
         ...(mod || id === 'wire' ? [el('span', { class: 'mb-count', 'aria-hidden': 'true' })] : []),

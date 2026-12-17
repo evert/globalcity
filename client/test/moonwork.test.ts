@@ -451,7 +451,7 @@ describe('a supply canister’s dialog', () => {
     expect(storeCaps(life(724)).oxygen).toBeCloseTo(100, 9);
     expect(canisterStatus('oxygen', life(724))).toEqual({ icon: '🫧', text: '624 kg of oxygen left in 3 canisters', level: 'ok' });
     expect(canisterLine()).toBe('Used up first, then removed');
-    expect(canisterVentLine('oxygen', life(724))).toEqual({ text: 'Bulldozing it loses 124 kg of oxygen', vents: 124 });
+    expect(canisterVentLine('oxygen', life(724))).toEqual({ text: 'Removing it loses 124 kg of oxygen', vents: 124 });
   });
 
   it('leaves the fuel cell plant’s tanks full while the stores are', () => {

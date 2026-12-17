@@ -526,8 +526,8 @@ export function canisterLine(): string {
 /** What taking a supply canister up vents (canisterVent), said before: kg, and in words. */
 export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
   const vents = canisterVent(life.stocks, life.caps, contents);
-  if (vents > 1e-6) return { text: copy.moonModules.canisterVentLine.bulldozingItLoses(kgOf(vents), contents), vents };
-  return { text: copy.moonModules.canisterVentLine.bulldozingItLosesNothing, vents: 0 };
+  if (vents > 1e-6) return { text: copy.moonModules.canisterVentLine.removingItLoses(kgOf(vents), contents), vents };
+  return { text: copy.moonModules.canisterVentLine.removingItLosesNothing, vents: 0 };
 }
 
 // ---- dust on the solar arrays (lunardust.ts) ----

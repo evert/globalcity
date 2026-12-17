@@ -12,7 +12,7 @@ export const worlddefs = {
     },
     moon: {
       free: 'No base here',
-      wire: '⚡ Carries power between modules that don’t touch. The bulldozer puts it back in the cargo',
+      wire: '⚡ Carries power between modules that don’t touch. “Pick up” puts it back in the cargo',
       elevation: "the Moon's mean radius",
       surface: {
         hours: (daysToChange: number) => `${daysToChange} hours`,

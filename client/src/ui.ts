@@ -103,7 +103,7 @@ import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, 
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
-import { paintMoonToolIcon } from './moontools.ts';
+import { moonToolName, paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
 import { venusProgress } from './venusmilestone.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
@@ -332,8 +332,9 @@ export function fmtDate(year: number, month: number): string {
   return `${MONTHS[((month % 12) + 12) % 12]} ${year}`;
 }
 
-/** The touch bar's button: what tool `id` does. */
-const touchVerb = (id: ToolId): string => (id === 'bulldozer' ? copy.toolbar.touchVerb.bulldoze : copy.toolbar.touchVerb.build);
+/** The touch bar's button: what tool `id` does (on the Moon: `moon`). */
+const touchVerb = (id: ToolId, moon: boolean): string =>
+  id !== 'bulldozer' ? copy.toolbar.touchVerb.build : moon ? moonToolName(id) : copy.toolbar.touchVerb.bulldoze;
 
 export class UI {
   readonly root: HTMLElement;
@@ -3888,9 +3889,11 @@ export class UI {
       if (!this.touchPlan) this.touchBar.classList.add('hidden');
       return;
     }
-    const t = TOOLS[this.state.tool];
-    this.touchWhat.textContent = `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
-    this.touchBuild.textContent = touchVerb(t.id);
+    const t = TOOLS[this.state.tool],
+      moon = this.state.here.def.home === 'base';
+    // (nothing costs money on the Moon)
+    this.touchWhat.textContent = moon ? moonToolName(t.id) : `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');
   }
@@ -3902,13 +3905,14 @@ export class UI {
       return;
     }
     const t = TOOLS[plan.tool],
-      zone = ZONE_TOOLS.has(plan.tool);
+      zone = ZONE_TOOLS.has(plan.tool),
+      moon = this.state.here.def.home === 'base';
     const what = zone ? copy.toolbar.touchPlan.zoneS(plan.count) : copy.toolbar.touchPlan.tileS(plan.count);
     // the server can charge more (bridges, clearing trees), so the cost is an estimate
     this.touchWhat.textContent = plan.count
-      ? copy.toolbar.touchPlan.plan(t.name, what, plan.cost ? fmtMoney(plan.cost) : '')
+      ? copy.toolbar.touchPlan.plan(moon ? moonToolName(t.id) : t.name, what, plan.cost && !moon ? fmtMoney(plan.cost) : '')
       : copy.toolbar.touchPlan.onlyOnYourOwnPlots;
-    this.touchBuild.textContent = touchVerb(t.id);
+    this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = plan.count === 0;
     this.touchBar.classList.remove('hidden');
   }

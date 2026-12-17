@@ -1718,7 +1718,7 @@ export class MoonBases {
     };
   }
 
-  /** p places a module (its tool) at (x, y) on the Moon, or takes one back up (the bulldozer). */
+  /** p places a module (its tool) at (x, y) on the Moon, or takes one back up (Pick up: the tool 'bulldozer'). */
   build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()): BuildResult {
     const b = this.baseOf(p.id);
     if (!b || !this.moon) return { ok: false, msg: copy.moonEvents.moonBases.yourCityHasNoMoon, kind: 'info' };

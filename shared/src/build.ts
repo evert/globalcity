@@ -172,7 +172,7 @@ export const mathRandInt: BuildRng = (n) => Math.floor(Math.random() * (n + 1));
  * `variant`: which design (the bigpark tool: an index into BIG_PARKS). */
 export interface BuildOpts {
   ignoreMilestones?: boolean;
-  /** building a Moon base (lunar.ts): only its modules, and the bulldozer on them; what has landed is the caller's to check */
+  /** building a Moon base (lunar.ts): only its modules, and Pick up (the tool 'bulldozer') on them; what has landed is the caller's to check */
   moonBase?: boolean;
   fill?: boolean;
   variant?: number;
@@ -468,7 +468,7 @@ export function applyBuildRules(
     }
   }
 
-  // A Moon base: its modules, placed free (from what has landed), and taken back up with the bulldozer.
+  // A Moon base: its modules, placed free (from what has landed), and taken back up with Pick up (the tool 'bulldozer').
   const mod = moduleOfKind(tool.custom ?? '');
   if (opts.moonBase) {
     if (mod) return placeCustom(world, p, tool.custom!, 0, x0, y0);
@@ -489,7 +489,7 @@ export function applyBuildRules(
     }
     const b = world.buildings.at(x, y);
     const bm = b ? moduleOfKind(b.kind) : null;
-    if (!b || !bm) return fail(copy.buildRules.applyBuildRules.nothingRemoveHere, 'info');
+    if (!b || !bm) return fail(copy.buildRules.applyBuildRules.nothingPickUpHere, 'info');
     if (bm === 'lander') return fail(copy.buildRules.applyBuildRules.landerCantBeMoved, 'info');
     clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
     return { ok: true, cost: 0 };

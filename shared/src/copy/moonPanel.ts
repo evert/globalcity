@@ -360,6 +360,7 @@ export const moonPanel = {
     landOnPlotInMiddle: 'Land on the plot in the middle of the view',
     landHere: '🌙 Land here',
     connectsModulesThatDontTouch: (cableName: string, hotkey: string) => `${cableName} (${hotkey}). Connects modules that don’t touch. Drag to lay it`,
+    pickUp: 'Pick up',
     returnsCargo: 'returns to cargo',
     landed: (count: number) => `${count} landed`,
     tilesLeft: (count: number) => `${count} tiles left`,

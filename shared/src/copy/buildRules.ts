@@ -8,7 +8,7 @@ export const buildRules = {
     theresAlreadyPowerLineHere: 'There’s already a power line here',
     powerLinesGoOnOpen: 'Power lines go on open ground',
     onlyBaseModulesAndPower: 'Only base modules and power lines can be built on the Moon',
-    nothingRemoveHere: 'Nothing to remove here',
+    nothingPickUpHere: 'Nothing to pick up here',
     landerCantBeMoved: 'The lander can’t be moved',
     landerGoesOnPad: 'An extra lander goes on a landing pad',
     moonBaseModulesBuiltOn: 'Moon base modules are built on the Moon',

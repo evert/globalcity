@@ -1,4 +1,4 @@
-"""The Moon toolbar's icons: one 32x32 picture of each module (and the bulldozer and power line), on the Moon's own
+"""The Moon toolbar's icons: one 32x32 picture of each module (and of Pick up and the power line), on the Moon's own
 regolith, written as a strip to client/public/assets/ui/moon-tools.png (moontools.ts draws from it).
 
 The toolbar used to scale each module's map sprite into its button on the Earth's dirt: brown squares, and the big
@@ -20,7 +20,6 @@ S = 32                                              # an icon's size, in px
 DEBUG = bool(os.environ.get('DEBUG'))
 REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)   # the regolith, as composite.py draws it
 UI = os.path.join(HERE, '..', '..', '..', 'client', 'public', 'assets', 'ui')
-TILES = os.path.join(HERE, '..', '..', '..', 'client', 'public', 'assets', 'micropolis', 'tiles.png')
 
 # the strip's order: moontools.ts MOON_TOOL_ICONS must list them the same
 ORDER = ['bulldozer', 'wire', 'lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'fuelcell',
@@ -281,16 +280,31 @@ def pad():
 
 # ---- the tools
 
-def bulldozer():
-    """The Earth's bulldozer icon (the originals' rubble tile, at 2x) with the Moon's colours: regolith rubble."""
-    tile = Image.open(TILES).convert('RGB').crop((12 * 16, 2 * 16, 13 * 16, 3 * 16))
-    moon = {DIRT: KEY, BLACK: BLACK, SAND: MID}
-    out = Image.new('RGB', (S, S), KEY)
-    for y in range(16):
-        for x in range(16):
-            c = moon[tile.getpixel((x, y))]
-            if c != KEY: rect(out, 2 * x, 2 * y, 2 * x + 1, 2 * y + 1, c)
-    return out
+def pick_up():
+    """Pick up (the tool's id is 'bulldozer'): a module lifted straight off its plot, the corners of where it stood
+    marked on the ground, and an arrow up."""
+    im = Image.new('RGB', (S, S), KEY)
+    X, Y, W, D, H, LIFT = 11, 11, 16, 7, 5, 6
+    # where it stood: its shadow, and white corners round it
+    x0, y0, x1, y1 = X - H - 1, Y + H + LIFT - 1, X + W - H, Y + D + H + LIFT
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).rectangle([x0 + 2, y0 + 2, x1 - 2, y1 - 2], fill=255)
+    _civ.shade_mask(im, m)
+    for cx, sx in ((x0, 1), (x1, -1)):
+        for cy, sy in ((y0, 1), (y1, -1)):
+            for k in range(4): px(im, cx + sx * k, cy, WHITE); px(im, cx, cy + sy * k, WHITE)
+    block(im, X, Y, W, D, H, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=None)
+    for u in range(2, W - 1, 3): px(im, *south_px(X, Y, W, D, H, 1, u, 1), BLACK)
+    rect(im, X + W - 4, Y + 2, X + W - 3, Y + 3, DARK)
+    # the arrow, from its roof
+    AX, TOP, HEAD, LONG = X + W // 2 - 1, 1, 6, 14
+    arrow = {(x, TOP + k) for k in range(HEAD) for x in range(AX - k, AX + k + 2)}
+    arrow |= {(x, y) for y in range(TOP + HEAD, TOP + LONG) for x in range(AX - 1, AX + 3)}
+    for x, y in arrow:
+        for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if p not in arrow: px(im, *p, BLACK)
+    for p in arrow: px(im, *p, YELLOW)
+    return im
 
 
 # the power line's pole: a wooden pole with its crossarm and wires (moonui.ts drew it on the fly), at 2x
@@ -322,7 +336,7 @@ def wire():
     return out
 
 
-ICONS = {'bulldozer': bulldozer, 'wire': wire, 'lander': lander, 'habitat': habitat, 'control': control, 'lab': lab,
+ICONS = {'bulldozer': pick_up, 'wire': wire, 'lander': lander, 'habitat': habitat, 'control': control, 'lab': lab,
          'hydroponics': hydroponics, 'icemine': icemine, 'he3mine': he3mine, 'fuelcell': fuelcell, 'tank': tank,
          'dish': dish, 'garage': garage, 'pad': pad, 'solar': solar}
 

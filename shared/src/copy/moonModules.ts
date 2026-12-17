@@ -183,8 +183,8 @@ export const moonModules = {
     usedUpFirst: 'Used up first, then removed',
   },
   canisterVentLine: {
-    bulldozingItLoses: (vents: string, contents: string) => `Bulldozing it loses ${vents} of ${contents}`,
-    bulldozingItLosesNothing: 'Bulldozing it loses nothing: the stores have room',
+    removingItLoses: (vents: string, contents: string) => `Removing it loses ${vents} of ${contents}`,
+    removingItLosesNothing: 'Removing it loses nothing: the stores have room',
   },
   troubleWords: {
     dark: 'unpowered',
