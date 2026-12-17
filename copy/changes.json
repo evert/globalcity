@@ -69,6 +69,7 @@
   },
   "buildings.milestoneBuildings.bikelane.benefits.layItNew": {
     "text": "Lay it new, or paint the lanes on a road you have",
+    "new": "Lay new ones, or paint them on existing roads",
     "comment": "can we drop this entirely"
   },
   "buildings.milestoneBuildings.bikelane.benefits.peopleWhoseTripWorkOr": {
@@ -111,9 +112,21 @@
     "text": "Protects 12 tiles around it: most fires there never start, the rest spread slower and burn out sooner",
     "new": "Covers 12 tiles: fewer fires, and they spread slower"
   },
+  "buildings.milestoneBuildings.nuclear.benefits.clean": {
+    "text": "{nuclearPower} of clean, steady power: enough for a big city, day and night, whatever the weather",
+    "new": "{nuclearPower} of clean, steady power"
+  },
   "buildings.milestoneBuildings.nuclear.benefits.meltsDownIfItCatches": {
     "text": "Melts down if it catches fire or an earthquake or tornado brings it down, and very rarely by itself: radiation for hours all round it (keep a fire station near)",
     "new": "Melts down if a fire, earthquake or tornado destroys it, and very rarely by itself. Keep a fire station near"
+  },
+  "buildings.milestoneBuildings.nuclear.benefits.needsWorldHaveResearchedNuclear": {
+    "text": "Needs the world to have researched nuclear fission (🔬 Research)",
+    "new": "Needs nuclear fission (🔬 Research)"
+  },
+  "buildings.milestoneBuildings.nuclear.news": {
+    "text": "You can build a nuclear plant now: clean power, day and night, whatever the weather.",
+    "new": "You can build a nuclear plant now: clean, steady power."
   },
   "buildings.milestoneBuildings.offshore.benefits.aboutCleanPowerFromSteadier": {
     "text": "About {offshorePower} of clean power from the steadier sea wind, on water you can't build on anyway",
@@ -130,6 +143,10 @@
   "buildings.milestoneBuildings.school.news": {
     "text": "You can build an elementary school now. People like to live close to one.",
     "new": "You can build an elementary school now. It raises land value around it."
+  },
+  "buildings.milestoneBuildings.seaport.benefits.industryPaysMoreTax": {
+    "text": "Industry pays {seaportIndTaxBoost}% more tax; only one seaport counts",
+    "new": "Industry pays {seaportIndTaxBoost}% more tax (only one seaport counts)"
   },
   "buildings.milestoneBuildings.seaport.news": {
     "text": "You can build a seaport now. It boosts industrial productivity and tax income.",
