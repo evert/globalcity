@@ -15,7 +15,8 @@ export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } 
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
 export const VENUS_LANDER_IMAGE = 'venus_lander',
-  VENUS_WRECK_IMAGE = 'venus_wreck';
+  VENUS_WRECK_IMAGE = 'venus_wreck',
+  VENUS_SCRAP_IMAGE = 'venus_scrap';
 /** The images key of the offshore wind farms' turning rotor: OFFSHORE_ROTOR_FRAMES 64 px frames side by side, drawn
  *  over the farm's 4x4 tiles (whose art has no blades; art/prototype/utilities/offshore_wind.py). */
 export const OFFSHORE_ROTOR = 'offshore-rotor';
@@ -54,7 +55,7 @@ export class CustomLayer {
     rotor.src = versioned('/assets/buildings/offshore-rotor.png');
     this.images.set(OFFSHORE_ROTOR, rotor);
     // the Moon's dusty solar arrays, its rovers, the ice and the rich patches they find (rovers.ts), Venus' landers, and a fire helicopter on its pad
-    const sprites = [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)];
+    const sprites = [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, VENUS_SCRAP_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)];
     for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER]) {
       const img = new Image();
       img.onload = () => this.onChange();

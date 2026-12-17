@@ -1,7 +1,7 @@
 // Venus' map views (overlays.ts): how high, how hot and how rough the ground is, from the ground the server sends once
-// (shared venusground.ts). Unlike a city's views they show at every zoom, as that is where a mountain is looked for: the
-// whole world is one image, a pixel a tile, and further out a pixel for the highest of 2 x 2 or 4 x 4, so no top is lost.
-import { ASK_FLOOR, VENUS_GROUND_URL, unpackVenusGround, venusSurface, type VenusGroundMap } from '@globalcity/shared';
+// (shared venusground.ts), by landing square. Unlike a city's views they show at every zoom, as that is where a mountain is looked for: the
+// whole world is one image, a pixel a square, and further out a pixel for the highest of 2 x 2 or 4 x 4, so no top is lost.
+import { ASK_FLOOR, VENUS_GROUND_URL, VENUS_SQUARE, unpackVenusGround, venusSurface, venusTiles, type VenusGroundMap } from '@globalcity/shared';
 import type { OverlayMode } from './overlays.ts';
 
 export type GroundMode = 'height' | 'heat' | 'rough';
@@ -34,9 +34,14 @@ const rgb = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseI
 export class VenusGroundLoader {
   private map: VenusGroundMap | null = null;
   private loading: Promise<void> | null = null;
+  private drawn: VenusGroundMap | null = null;
 
   get(): VenusGroundMap | null {
     return this.map;
+  }
+  /** It tile by tile, as it is drawn (venusTiles). */
+  tiles(): VenusGroundMap | null {
+    return (this.drawn ??= this.map && venusTiles(this.map));
   }
   /** Get it if it isn't here or on its way (after a failure: again). */
   load(): Promise<void> {
@@ -55,7 +60,7 @@ export class VenusGroundLoader {
 }
 export const venusGroundLoader = new VenusGroundLoader();
 
-/** A patch of the highest step: its middle and how big it is (tiles). */
+/** A patch of the highest step: its middle and how big it is (squares). */
 export interface Top {
   x: number;
   y: number;
@@ -96,8 +101,8 @@ export function topsOf(map: VenusGroundMap, metres: number): Top[] {
   return out;
 }
 
-/** One view's steps for every block of 2^level tiles, row-major: the highest of a block, its coolest; how rough it is on
- *  average (the roughest of each would make all of it rough). A deep tile shows in its block too, next to no top. */
+/** One view's steps for every block of 2^level squares, row-major: the highest of a block, its coolest; how rough it is on
+ *  average (the roughest of each would make all of it rough). A deep square shows in its block too, next to no top. */
 export function groundSteps(map: VenusGroundMap, mode: GroundMode, level: number): { w: number; h: number; steps: Uint8Array } {
   const n = 1 << level,
     w = map.w >> level,
@@ -133,7 +138,7 @@ export class VenusViews {
 
   /** The level whose pixels are at least a pixel of the screen, at `px` device pixels a tile. */
   static levelFor(px: number): number {
-    return Math.max(0, Math.min(2, Math.ceil(Math.log2(1 / px) - 1e-9)));
+    return Math.max(0, Math.min(2, Math.ceil(Math.log2(1 / (px * VENUS_SQUARE)) - 1e-9)));
   }
 
   image(mode: GroundMode, level: number): HTMLCanvasElement | null {
@@ -163,13 +168,13 @@ export class VenusViews {
     return c;
   }
 
-  /** The tops too small to see at `px` device pixels a tile, as squares of the screen that aren't: their middles in
-   *  tiles, and how big (device px). */
+  /** The tops too small to see at `px` device pixels a tile, as patches of the screen that aren't: their middles in
+   *  squares, and how big (device px). */
   smallTops(mode: GroundMode, px: number, dpr: number): { at: Top; size: number }[] {
     const map = this.ground.get();
     if (!map || mode === 'rough') return [];
     const size = Math.round(TOP_PX * dpr);
     this.tops ??= topsOf(map, GROUND_STEPS.height.from.at(-1)!);
-    return this.tops.filter((t) => Math.max(t.w, t.h) * px < size).map((at) => ({ at, size }));
+    return this.tops.filter((t) => Math.max(t.w, t.h) * VENUS_SQUARE * px < size).map((at) => ({ at, size }));
   }
 }

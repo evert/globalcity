@@ -37,7 +37,7 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 - **The ship.** The mission costs $4M and waits in orbit round Venus with five landers and one hold of parts
   (`SHIP_HOLD`). A next one can go once its landers are gone, and none after the last request is answered. The Venus map
   opens for a city when its first ship gets there.
-- **A drop** is a tile, a pack (60 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
+- **A drop** is a landing square (below), a pack (60 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
   run is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
   restart or a closed page loses nothing.
 - **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is
@@ -54,7 +54,8 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   quakes and the chasms with it.)
 - **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
   what was sent and what was left; from a list or the wreck, and one can be the start of the next plan.
-- **Who sees what.** Where a lander came down, its run and its wreck: everyone. What it found: its own city. The page is
+- **Who sees what.** Where a lander came down, that it works, how long it lasted and its wreck: everyone. What it does as it
+  works, and what it found: its own city. The page is
   never sent when the volcano erupts before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
   those are in `server/src/venusrun.ts` and `venussites.ts`.
 - **The milestone.** The fourth answer is one, Venus science, told to everyone: that the city has completed it, nothing
@@ -63,21 +64,48 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 - **The volcano at work** smokes for everyone to see, and is another one every two weeks. When it erupts is for who has
   found out.
 
+### Landing squares, and a planet that gets messier (Dec 17)
+
+The map is small and wrecks show where others went, so everyone landed on top of everyone. A mayor picks a **square of
+4 x 4 tiles** (`VENUS_SQUARE`; 256 x 128 of them), outlined when it is pointed at or picked, and the lander, 2 x 2 tiles,
+comes down at a random free one of its four places (`server/src/venuslandings.ts`). Where makes no difference: all of a
+square counts alike, with one height, roughness and kind of ground.
+
+- **A square's values** (`squaresOf`): as high as its tile that stands out most from the land around, so a peak of one
+  tile stays a peak and a pit a pit; as rough as its tiles are on average. What lies there is worked out by square. A
+  volcano's summit is the four squares around its top, all the same for its gas.
+- **What is drawn is what counts** (`venusTiles`): frost, hills and slopes fill their squares, worn back in bays where
+  they end and never on the next square; a channel is a bed of about a tile and a half that winds through its squares
+  (`channelCourse`). The map views step by square.
+- **A wreck** stays whole for 5 days, lies in big pieces for a week, is scrap for three more, and then a stain
+  (`wreckStage`; the page works it out from the times). A square with no free place breaks up its oldest wreck as the next
+  lander touches down. Scrap can be landed on. A lander at work never is: with four at work the square is full, and the
+  ship keeps its lander. None of it changes the ground or the rules.
+- **City names stay**, also when the city is gone: a square's card lists whose landers came down there, the last five,
+  and how many more.
+- **What is kept**: the last 10 of a square and the last 1,500 in all, the rest as a count for their square, which is
+  drawn as worn ground (`KEEP`, `ALL`). That is about 200 KB, sent whole to whoever opens the map (`venus`), and then only
+  what changes (`venusLanders`).
+- A save from before has no landings: they are made from the cities' records, each in the square its tile is in.
+- The parts in the scrap are `art/prototype/venus/scrap.py`'s; `client/src/venusscrap.ts` strews them.
+
+A photo shows its own square and the eight around it, and an eruption is heard three squares away: about as far as before.
+
 ### Spoilers: what is where, and how fair it is
 
 Places come from the real map and the gazetteer (`venussites.ts`): folds are the rough ground of the tesserae; mountains
 are ground well above what's around it, or called Mons or Tholus; frost lies on them between 4.4 and 8.6 km, here and
 there; channels follow the valles (Baltis Vallis by hand), over the lowest ground between their ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
-the same tiles that the server goes by (`VenusSites.bits`, `VENUS_ON`).
+the same squares that the server goes by (`VenusSites.bits`, `VENUS_ON`).
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
-bot that knows what a mayor sees and learns the rest. Of 300 cities 65% are done with one ship and 100% with two, 5
-landers in the middle (52% and 97% while places had to be found). A sensible first plan for one request alone does it
-nearly always, except for air from the volcano as it erupts (23%) and a photo of that (28%), as its times have to be heard
-first. Each can be done at every place that is right for it.
+bot that knows what a mayor sees and learns the rest. Of 1,000 cities 66% are done with one ship and 100% with two, 5
+landers in the middle (65% and 99% before the landing squares; 52% and 97% while places had to be found). A sensible first
+plan for one request alone does it nearly always, except for air from the volcano as it erupts (38%) and a photo of that
+(30%), as its times have to be heard first. Each can be done at every place that is right for it.
 
 The microphone is needed for the hour of sound, which one city in three is asked for. Hearing when the volcano erupts helps
-the bots little: of 1,000 cities 65% are done with one ship, and 64% by bots that never listen for it.
+the bots little: before the squares, of 1,000 cities 65% are done with one ship, and 64% by bots that never listen for it.
 
 Ways to make it harder, tried with the bots when a ship carried three drills and seven batteries (now four and nine, which
 changes nothing for them) and quakes were asked for, none built:
@@ -200,7 +228,7 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
 - `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`. They stand
   upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
   flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
-  way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
+  way, smokes for a while, and leaves its wreck.
 - **What lies on the ground** is drawn into it: frost, lava channels, folded hills and the mountains' slopes.
   The server works it out as it starts (`venussites.ts`, about 0.3 s) and sends it with the ground (`VenusGroundMap.on`).
   Close up it is `client/src/venussurface.ts`, over a map view too (without the slopes there); the flat map further out,
@@ -209,8 +237,8 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
 - **Map views (Dec 16).** Its Map view menu has three of its own instead of a city's: Height, Heat and Rough ground
   (`client/src/venusviews.ts`; `views` in `worlddefs.ts`). They show at every zoom, as that is where a mountain is looked
   for: further out a pixel is the highest of its tiles (the average, for roughness), and ground over 8 km is never drawn
-  smaller than 7 px. Over 8 km there is Maxwell Montes, about 300 tiles, and Maat Mons, 8 tiles.
-- The ground of a tile is `venusGround` (`shared/src/venusground.ts`): metres, to 10; roughness, 1 to 5; °C. The server
-  has it as `WorldMap.ground`, the client gets it all once, as the map opens (`/map/venus/ground`, about 400 KB). A
+  smaller than 7 px. Over 8 km there is Maxwell Montes, 27 squares, and the top of Maat Mons, one.
+- The ground of a square is `venusGround` (`venusGroundAt`: of a tile's) (`shared/src/venusground.ts`): metres, to 10; roughness, 1 to 5; °C. The server
+  has it as `WorldMap.ground`, the client gets it all once, as the map opens (`/map/venus/ground`, about 40 KB). A
   tile's card says all three.
 - Night there is at most about half as dark as elsewhere: it lasts two months, and a landing has to show.

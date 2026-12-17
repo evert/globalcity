@@ -57,6 +57,7 @@ import {
 } from '@globalcity/shared';
 import {
   CHUNK,
+  VENUS_SQUARE,
   claimCost,
   chunkLandCount,
   minLandToClaim,
@@ -96,7 +97,7 @@ import {
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
-import { VenusPanel } from './venuspanel.ts';
+import { VenusPanel, landedRows } from './venuspanel.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
@@ -3970,20 +3971,15 @@ export class UI {
     this.placeQuery();
   }
 
-  /** What is on a tile of Venus: landers or their wrecks, whose and how long they lasted; the volcano at work; and what
-   *  lies there. */
+  /** What is in the landing square of a tile of Venus: the volcano at work, what lies there, and whose landers came down
+   *  there and how long they lasted. */
   private landerRows(x: number, y: number): HTMLElement[] {
-    const { map, record } = copy.venusMissions,
+    const { map } = copy.venusMissions,
       { venusSmoke: s } = this.state;
     return [
-      ...this.renderer.venusLayer
-        .at(x, y)
-        .flatMap((l) => [
-          map.lander(l.cityName, l.n),
-          l.end === undefined ? map.working : record.lasted(`${Math.floor(l.end / 60)}:${String(l.end % 60).padStart(2, '0')}`),
-        ]),
-      ...(s && s.x === x && s.y === y ? [map.volcano] : []),
+      ...(s && Math.abs(x + 0.5 - s.x) < VENUS_SQUARE && Math.abs(y + 0.5 - s.y) < VENUS_SQUARE ? [map.volcano] : []),
       ...venusOn(x, y),
+      ...landedRows(this.renderer.venusLayer.in(x, y)),
     ].map((text) => el('div', { class: 'qrow', text }));
   }
   /** A fire helicopter base's card: is its helicopter home? Kept up to date while the card is open. */

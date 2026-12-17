@@ -7,6 +7,7 @@ import {
   WORLD_W,
   WORLD_H,
   TILE_PX,
+  VENUS_SQUARE,
   MAX_SUBSCRIBED_CHUNKS,
   LOMASK,
   ZONEBIT,
@@ -84,10 +85,12 @@ import {
   OFFSHORE_ROTOR_FRAMES,
   ROCKET_IMAGE,
   VENUS_LANDER_IMAGE,
+  VENUS_SCRAP_IMAGE,
   VENUS_WRECK_IMAGE,
   workKey,
 } from './custom.ts';
-import { VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusSmoke, drawVenusSpot } from './venuslanders.ts';
+import { VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusScrapSmall, drawVenusSmoke, drawVenusSpot, stands } from './venuslanders.ts';
+import { VenusScrapLayer } from './venusscrap.ts';
 import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { drawMineDust } from './minedust.ts';
@@ -384,6 +387,7 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly landingLayer = new LandingLayer();
   /** the cities' landers on Venus, and the spot picked for my next (Venus' map) */
   readonly venusLayer = new VenusLanders();
+  private readonly venusScrap = new VenusScrapLayer();
   venusSpot: TilePos | null = null;
   /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
   wakeForDescents(): void {
@@ -995,7 +999,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
     this.landingLayer.set([], 0);
-    this.venusLayer.set([], null, 0);
+    this.venusLayer.set([], [], null, 0);
     this.venusSpot = null;
     this.wakeForDescents();
     this.customs.settle();
@@ -1843,7 +1847,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
-    if (!h || !inWorld(h.x, h.y)) return;
+    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus') return; // (Venus' is a landing square: drawVenus)
     const tool = TOOLS[this.state.tool];
     const { x0, y0 } = footprintOrigin(tool, h.x, h.y);
     const fw = toolW(tool),
@@ -2006,8 +2010,8 @@ export class Renderer extends Emitter<RendererEvents> {
     if (!img) return;
     this.drawWorldImage(g, img, img.width, img.height, rx0, ry0, rx1, ry1);
     for (const { at, size } of this.venusViews.smallTops(mode, px, this.dpr)) {
-      const x = this.dx(at.x) - (size >> 1),
-        y = this.dy(at.y) - (size >> 1),
+      const x = this.dx(at.x * VENUS_SQUARE) - (size >> 1),
+        y = this.dy(at.y * VENUS_SQUARE) - (size >> 1),
         b = Math.max(1, Math.round(this.dpr));
       g.fillStyle = '#000';
       g.fillRect(x - b, y - b, size + 2 * b, size + 2 * b);
@@ -2471,21 +2475,46 @@ export class Renderer extends Emitter<RendererEvents> {
     let moves = false;
     const { smoke } = this.venusLayer;
     if (smoke && near(smoke)) {
-      drawVenusSmoke(g, this.dx(smoke.x) + tile / 2, this.dy(smoke.y) + tile / 2, Math.max(s, px), t, 1.5);
+      drawVenusSmoke(g, this.dx(smoke.x), this.dy(smoke.y), Math.max(s, px), t, 1.5);
       moves = true;
     }
     const img = this.customs.ready(VENUS_LANDER_IMAGE),
-      wreck = this.customs.ready(VENUS_WRECK_IMAGE);
-    if (img && wreck)
-      for (const l of this.venusLayer.now(this.wall)) {
-        if (!near(l)) continue;
-        if (close) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t) || moves;
-        else {
-          drawVenusLanderSmall(g, l, Math.round(this.dx(l.x) + tile / 2), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
-          moves ||= l.dead < 0;
+      wreck = this.customs.ready(VENUS_WRECK_IMAGE),
+      scrap = this.customs.ready(VENUS_SCRAP_IMAGE),
+      size = VENUS_SQUARE * tile;
+    if (img && wreck && scrap)
+      for (const q of this.venusLayer.now(near, this.wall)) {
+        const [x0, y0] = [this.dx(q.x), this.dy(q.y)],
+          standing = q.landers.filter(stands);
+        if (close) {
+          const c = this.venusScrap.square(
+            q.no,
+            q.landers.filter((l) => !stands(l)),
+            q.older,
+            scrap,
+          );
+          g.imageSmoothingEnabled = false;
+          if (c) g.drawImage(c, x0, y0, this.dx(q.x + VENUS_SQUARE) - x0, this.dy(q.y + VENUS_SQUARE) - y0);
+          for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x)) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t) || moves;
+        } else {
+          // (one a square, the last to land: there is no room for more)
+          const l = standing.find((a) => a.stage === 'works') ?? standing[0];
+          if (!l) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, q.landers.length + q.older);
+          else drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
+          moves ||= !!l && l.dead < 0;
         }
       }
-    if (this.venusSpot && !this.scenic) drawVenusSpot(g, this.dx(this.venusSpot.x), this.dy(this.venusSpot.y), tile, this.dpr);
+    if (!this.scenic) {
+      const at = this.hover;
+      if (at && inWorld(at.x, at.y)) {
+        const [x0, y0] = [at.x, at.y].map((v) => v - (v % VENUS_SQUARE));
+        g.lineWidth = Math.max(1, Math.round(1.5 * this.dpr));
+        g.strokeStyle = 'rgba(255,255,255,0.8)';
+        g.strokeRect(this.dx(x0) + 0.5, this.dy(y0) + 0.5, Math.round(size) - 1, Math.round(size) - 1);
+      }
+      const p = this.venusSpot;
+      if (p) drawVenusSpot(g, this.dx(p.x - (p.x % VENUS_SQUARE)), this.dy(p.y - (p.y % VENUS_SQUARE)), size, this.dpr);
+    }
     if (moves) this.invalidateMoving();
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */

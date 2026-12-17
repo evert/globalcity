@@ -19,6 +19,7 @@ import {
   VENUS_ASKS,
   VENUS_LANDERS,
   VENUS_ROUGH_MAX,
+  VENUS_SQUARE,
   copy,
   emptyPack,
   fireStationKind,
@@ -28,7 +29,8 @@ import {
   landerTimetable,
   packFrom,
   packWeight,
-  venusGround,
+  venusGroundAt,
+  type VenusGroundMap,
   venusSurface,
   type LanderFinding,
   type LanderJob,
@@ -49,6 +51,7 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 import { PHOTO_W, SHIP_H, drawShip, paintFinding } from './venuspaint.ts';
+import type { VenusSquare } from './venuslanders.ts';
 import { venusOn } from './venussurface.ts';
 import { venusGroundLoader } from './venusviews.ts';
 
@@ -323,11 +326,10 @@ export class VenusPanel {
   pick(x: number, y: number): boolean {
     if (!this.there || !inWorld(x, y)) return false;
     const me = this.state.me?.id,
-      here = this.renderer.venusLayer.at(x, y).filter((l) => l.ownerId === me);
-    // (again: the next one that stands there, and after the last the spot itself)
-    const same = this.step === 'record' ? here.findIndex((l) => l.n === this.open) : -1,
-      rec = here[same + 1];
-    if (rec && rec.end !== undefined && !this.watching && !(this.step === 'spot' && this.plan.x === x && this.plan.y === y)) {
+      rec = this.renderer.venusLayer.at(x, y),
+      kept = rec?.ownerId === me && rec?.end !== undefined && this.state.myVenus?.records.some((r) => r.n === rec.n);
+    // (again: the square it stands on)
+    if (rec && kept && !this.watching && !(this.step === 'record' && this.open === rec.n) && !(this.step === 'spot' && this.isPlanned(x, y))) {
       this.folded = false;
       this.place(rec.x, rec.y);
       this.openRecord(rec.n, false);
@@ -339,9 +341,14 @@ export class VenusPanel {
     if (this.half && isSheet()) this.body.querySelector('.vp-steps')?.scrollIntoView({ block: 'start' }); // (what is known of it)
     return true;
   }
+  /** Whether tile (x, y) is in the square that is picked. */
+  private isPlanned(x: number, y: number): boolean {
+    return [x - this.plan.x, y - this.plan.y].every((d) => d >= 0 && d < VENUS_SQUARE);
+  }
+  /** Tile (x, y)'s square it is (the plan keeps its top left tile). */
   private place(x: number, y: number): void {
-    this.plan.x = x;
-    this.plan.y = y;
+    this.plan.x = x - (x % VENUS_SQUARE);
+    this.plan.y = y - (y % VENUS_SQUARE);
     this.save();
     this.askSpot();
   }
@@ -378,12 +385,12 @@ export class VenusPanel {
     this.open = n;
     if (this.state.venusRecords.get(n)?.why === undefined) this.actions.net.send({ t: 'venusRecord', n });
     const head = this.state.myVenus?.records.find((r) => r.n === n);
-    if (show && head) this.actions.flyToTile(head.x + 0.5, head.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
+    if (show && head) this.actions.flyToTile(head.x + 1, head.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
     this.go('record');
   }
   /** The map to a tile, for a look at it. */
   private look(x: number, y: number): void {
-    this.actions.flyToTile(x + 0.5, y + 0.5, Math.max(this.renderer.cam.zoom, 2));
+    this.actions.flyToTile(x + VENUS_SQUARE / 2, y + VENUS_SQUARE / 2, Math.max(this.renderer.cam.zoom, 2));
     if (!isSheet() || this.half) return;
     this.half = true; // (out of the way of the middle of the map)
     this.render();
@@ -503,18 +510,29 @@ export class VenusPanel {
   private dev(o: object): void {
     this.actions.net.send({ t: 'devVenus', ...o } as never);
   }
-  private heightOf(p: { x: number; y: number }): string {
+  /** Venus' ground; null: it isn't here yet (the panel is drawn again when it is). */
+  private ground(): VenusGroundMap | null {
     const map = venusGroundLoader.get();
-    return map ? km(venusGround(map, p.x, p.y).metres) : '';
+    if (!map && !this.groundAsked) {
+      this.groundAsked = true;
+      void venusGroundLoader.load().then(() => {
+        this.groundAsked = false;
+        if (venusGroundLoader.get()) this.render();
+      });
+    }
+    return map;
+  }
+  private groundAsked = false;
+  private heightOf(p: { x: number; y: number }): string {
+    const map = this.ground();
+    return map ? km(venusGroundAt(map, p.x, p.y).metres) : '';
   }
   private spotFacts(x: number, y: number): HTMLElement {
-    const map = venusGroundLoader.get(),
-      g = map && venusGround(map, x, y),
+    const map = this.ground(),
+      g = map && venusGroundAt(map, x, y),
       s = this.spot;
-    if (!map) void venusGroundLoader.load().then(() => this.render());
     const air = g && venusSurface(g.metres);
-    const others = this.renderer.venusLayer.now().filter((l) => l.x === x && l.y === y && l.ownerId !== this.state.me?.id);
-    return kv([
+    const facts = kv([
       ...(g && air
         ? ([
             [T.panel.surface, venusOn(x, y).join(', ') || T.map.surface.plain],
@@ -525,8 +543,9 @@ export class VenusPanel {
         : []),
       [T.panel.overhead, s ? overhead(s.passes) : '…'],
       ...(s?.eruptions.length ? [[T.panel.eruptions, s.eruptions.map(clock).join('  ')] as const] : []),
-      ...others.map((l) => [T.map.lander(l.cityName, l.n), l.end === undefined ? T.map.working : T.record.lasted(clock(l.end))] as const),
     ]);
+    const landed = landedRows(this.renderer.venusLayer.in(x, y));
+    return landed.length ? el('div', '', facts, el('h3', '', T.map.landedHere), ...landed.map((t) => el('div', 'small', t))) : facts;
   }
   private hold(h: LanderPack): HTMLElement {
     return el(
@@ -755,8 +774,8 @@ export class VenusPanel {
         ),
       );
     if (!r.answered.length && !halves.length) out.push(el('div', 'vp-none', home.length || part.length ? T.record.noAnswer : T.record.nothing));
-    const map2 = venusGroundLoader.get(),
-      rough = map2 ? venusGround(map2, r.x, r.y).rough : 2;
+    const map2 = this.ground(),
+      rough = map2 ? venusGroundAt(map2, r.x, r.y).rough : 2;
     for (const p of home)
       out.push(this.picture(paintFinding(p, p.finding!, rough, r.x + r.y * 1024), p.finding!.job === 'photo'), el('div', 'vp-cap', told(p, p.finding!)));
     for (const p of part) out.push(el('div', '', T.record.partly(T.jobs[p.job], clock(p.from), tenth(p.sent), p.size)));
@@ -813,6 +832,12 @@ export class VenusPanel {
   }
 }
 
+/** Whose landers came down in square `q`, in words: the last few, and how many more. */
+export function landedRows(q: VenusSquare, most = 5): string[] {
+  const some = q.landers.slice(0, most),
+    more = q.landers.length + q.older - some.length;
+  return [...some.map((l) => `${T.map.lander(l.cityName, l.n)} · ${l.end === undefined ? T.map.working : clock(l.end)}`), ...(more ? [T.map.more(more)] : [])];
+}
 const inWorldOrNone = (p: { x: number; y: number }): boolean => Number.isInteger(p.x) && Number.isInteger(p.y) && p.x < 1024 && p.y < 512;
 const able = (id: LanderJobId, pack: LanderPack): boolean => {
   const need = LANDER_JOBS[id].needs;

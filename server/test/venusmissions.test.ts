@@ -12,21 +12,25 @@ import {
   SHIP_HOLD,
   SHIP_LANDERS,
   VENUS_H,
+  VENUS_SQUARE,
   VENUS_W,
   venusGroundMap,
+  wreckStage,
   type ServerMsg,
   type VenusRecord,
 } from '@globalcity/shared';
 import { VenusMissions, VOLCANO_MS } from '../src/venusmissions.ts';
-import { VenusSites, tileOf } from '../src/venussites.ts';
+import { ALL, KEEP, VenusLandings } from '../src/venuslandings.ts';
+import { VenusSites, squareAt, squareOf, squaresOf } from '../src/venussites.ts';
 import type { PlayerRecord, Players } from '../src/players.ts';
 import { TestClient, adminSet, resetServer, waitFor } from './support/client.ts';
 import { VENUS_TOP } from './support/fixture.ts';
 
-const top = tileOf(0.5, 194.6);
+const peak = squareAt(0.5, 194.6),
+  top = { x: peak.x * VENUS_SQUARE, y: peak.y * VENUS_SQUARE };
 const elev = new Int16Array(VENUS_W * VENUS_H);
 elev[top.y * VENUS_W + top.x] = 9500;
-const sites = new VenusSites(venusGroundMap(elev, new Uint8Array(VENUS_W * VENUS_H).fill(2), VENUS_W, VENUS_H));
+const sites = new VenusSites(squaresOf(venusGroundMap(elev, new Uint8Array(VENUS_W * VENUS_H).fill(2), VENUS_W, VENUS_H)));
 const T0 = VOLCANO_MS * 1000 + 5;
 const FALL = LANDER_FALL * LANDER_MINUTE_MS;
 const PACK = { camera: 1, insulation: 2, coolant: 3, battery: 1, antenna: 1 };
@@ -89,7 +93,7 @@ describe('a city’s work on Venus', () => {
     ];
     for (const [x, y, pack, jobs] of bad) expect(v.drop(p, x, y, pack, jobs, T0), JSON.stringify([x, y, pack, jobs]).slice(0, 80)).not.toBeNull();
     expect(v.mine('p1').ship).toEqual({ landers: SHIP_LANDERS, hold: SHIP_HOLD });
-    expect(v.list(T0)).toEqual([]);
+    expect(v.list()).toEqual({ landers: [], older: [] });
   });
 
   it('lands one, tells its mayor no more than has happened, and keeps the record', () => {
@@ -99,8 +103,10 @@ describe('a city’s work on Venus', () => {
     expect(v.drop(p, top.x, top.y, PACK, JOBS, T0)).toBeNull();
     expect(v.mine('p1').ship).toEqual({ landers: SHIP_LANDERS - 1, hold: { ...SHIP_HOLD, camera: 2, insulation: 7, coolant: 10, battery: 8, antenna: 4 } });
     expect(v.drop(p, 5, 5, PACK, JOBS, T0), 'one at a time').not.toBeNull();
-    expect(v.list(T0)).toMatchObject([{ ownerId: 'p1', n: 1, x: top.x, y: top.y, job: null }]);
-    expect(v.list(T0)[0], 'not when it will end').not.toHaveProperty('end');
+    const { landers } = v.list();
+    expect(landers).toMatchObject([{ ownerId: 'p1', cityName: 'Testville', n: 1 }]);
+    expect(squareOf(landers[0]), 'somewhere in its square').toEqual(peak);
+    expect(landers[0], 'not when it will end').not.toHaveProperty('end');
     expect(v.mine('p1').records, 'nor that it has').toEqual([]);
     run(v, T0);
     const done = minutes.at(-1)!,
@@ -127,7 +133,8 @@ describe('a city’s work on Venus', () => {
     expect(v.record('p1', 1, T0 + 1e9)).toEqual(done);
     expect(v.record('p2', 1, T0 + 1e9), 'not another mayor’s').toBeNull();
     expect(v.mine('p1').records).toMatchObject([{ n: 1, answered: done.answered, sent: 1, made: 1 }]);
-    expect(v.list(T0 + 1e9)[0].end).toBe(done.end);
+    expect(v.list().landers[0].end).toBe(done.end);
+    expect(v.mine('p1').records[0]).toMatchObject({ x: v.list().landers[0].x, y: v.list().landers[0].y });
   });
 
   it('says what a drill missed of what was asked for, unless it brought any of it', () => {
@@ -245,9 +252,13 @@ describe('a city’s work on Venus', () => {
     expect(records).toHaveLength(RECORDS_KEPT);
     expect(records.at(-1)!.n).toBe(RECORDS_KEPT + 7);
     expect(ship!.landers).toBe(3);
-    expect(v.list(t)).toHaveLength(RECORDS_KEPT);
+    const all = v.list().landers.length;
+    expect(all, 'the landings are not a city’s records').toBeGreaterThan(RECORDS_KEPT - 1);
     v.cityEnded('p1');
-    expect(v.list(t)).toEqual([]);
+    expect(
+      v.list().landers.map((l) => [l.ownerId, l.cityName]),
+      'its wrecks stay',
+    ).toEqual(Array(all).fill(['', 'Testville']));
   });
 
   it('has one volcano smoking for two weeks, then another', () => {
@@ -257,6 +268,107 @@ describe('a city’s work on Venus', () => {
     expect(v.smoke(T0 + VOLCANO_MS - 10)).toEqual(at);
     expect(v.smoke(T0 + VOLCANO_MS)).not.toEqual(at);
     expect(setup(file).v.smoke(T0)).toEqual(at);
+  });
+});
+
+describe('a landing square', () => {
+  const at = { x: 41, y: 22 },
+    sq = squareOf(at),
+    DAY = 86_400_000;
+  const lander = (n: number, t: number, end?: number) => ({
+    ownerId: `o${n}`,
+    cityName: `City ${n}`,
+    n,
+    at: t,
+    tipped: false,
+    ...(end === undefined ? {} : { end }),
+  });
+  /** One after the other, all done. */
+  const fill = (v: VenusLandings, many: number, to = at): void => {
+    for (let i = 1; i <= many; i++) v.add(lander(i, T0 + i * 1000, 0), to, () => 0.5);
+  };
+
+  it('has four places, whose landers never stand on one another', () => {
+    const v = new VenusLandings();
+    for (let i = 1; i <= 4; i++) expect(v.add(lander(i, T0), at, () => 0.99)!.landers).toHaveLength(1);
+    const l = v.list();
+    expect(l.map(squareOf)).toEqual(Array(4).fill(sq));
+    expect(new Set(l.map((p) => `${p.x >> 1},${p.y >> 1}`)).size).toBe(4);
+    expect(
+      v.add(lander(5, T0), at, () => 0),
+      'all four at work',
+    ).toBeNull();
+    expect(v.add(lander(5, T0), { x: at.x + 4, y: at.y }, () => 0)).not.toBeNull();
+  });
+
+  it('breaks up its oldest wreck as the next comes down, when there is no room', () => {
+    const v = new VenusLandings();
+    v.add(lander(1, T0), at, () => 0); // (still at work)
+    for (let i = 2; i <= 4; i++) v.add(lander(i, T0 + i, 0), at, () => 0);
+    const c = v.add(lander(5, T0 + 50), at, () => 0)!,
+      [old, one] = c.landers;
+    expect(old).toMatchObject({ n: 2, broken: T0 + 50 });
+    expect([one.x, one.y]).toEqual([old.x, old.y]);
+    expect([T0 + 49, T0 + 50].map((t) => wreckStage(old, t))).toEqual(['whole', 'pieces']);
+    expect(wreckStage(v.of('o1', 1)!, T0 + 50)).toBe('works');
+  });
+
+  it('has room again once a wreck has fallen apart by itself', () => {
+    const v = new VenusLandings();
+    fill(v, 4);
+    const l = v.list()[0];
+    expect([1, 6, 20, 60].map((d) => wreckStage(l, T0 + d * DAY))).toEqual(['whole', 'pieces', 'scrap', 'stain']);
+    expect(v.add(lander(5, T0 + 6 * DAY), at, () => 0)!.landers, 'none broken for it').toHaveLength(1);
+  });
+
+  it('keeps the last of them, and a count of the rest', () => {
+    const v = new VenusLandings();
+    fill(v, KEEP + 5);
+    expect(v.list().map((l) => l.n)).toEqual(Array.from({ length: KEEP }, (_, i) => i + 6));
+    expect(v.saved().older).toEqual([[sq.y * 256 + sq.x, 5]]);
+    const w = new VenusLandings();
+    w.load(structuredClone(v.saved()));
+    expect(w.saved()).toEqual(v.saved());
+    for (let i = 0; i < ALL; i++) w.add(lander(i, T0 + DAY + i, 0), { x: (i * 4) % VENUS_W, y: 100 + 4 * Math.floor(i / 256) }, () => 0);
+    expect(w.list()).toHaveLength(ALL);
+    expect(w.saved().older.reduce((s, [, n]) => s + n, 0) + ALL).toBe(KEEP + 5 + ALL);
+  });
+
+  it('takes in a save from before there were any: every lander in the square its tile is in', () => {
+    const one = setup();
+    one.v.shipThere('p1');
+    let t = T0;
+    for (let i = 0; i < 3; i++) {
+      one.v.drop(one.p, top.x, top.y, {}, [{ id: 'wait', min: 5 }], t);
+      t = run(one.v, t) + 1000;
+    }
+    const old = JSON.parse(fs.readFileSync(one.file, 'utf8'));
+    delete old.landings;
+    delete old.older;
+    // (two on one tile, and one beside them)
+    old.cities.p1.records.forEach((r: VenusRecord, i: number) => Object.assign(r, { x: top.x + (i === 2 ? 3 : 1), y: top.y }));
+    fs.writeFileSync(one.file, JSON.stringify(old));
+    const { v } = setup(one.file),
+      { landers } = v.list();
+    expect(landers.map((l) => [l.n, l.cityName, l.end !== undefined])).toEqual([1, 2, 3].map((n) => [n, 'Testville', true]));
+    expect(landers.map(squareOf)).toEqual(Array(3).fill(peak));
+    expect(new Set(landers.map((l) => `${l.x},${l.y}`)).size).toBe(3);
+    expect(v.mine('p1').records.map((r) => [r.x, r.y])).toEqual(landers.map((l) => [l.x, l.y]));
+    expect(setup(one.file).v.list(), 'and once').toEqual({ landers, older: [] });
+  });
+
+  it('says it is full, and the ship keeps its lander', () => {
+    const { v, p } = setup();
+    const players = (v as unknown as { players: Players }).players.players;
+    for (let i = 1; i <= 4; i++) {
+      const o = { id: `o${i}`, name: `O${i}`, cityName: `O${i}` } as PlayerRecord;
+      players.set(o.id, o);
+      v.shipThere(o.id);
+      expect(v.drop(o, at.x, at.y, PACK, JOBS, T0)).toBeNull();
+    }
+    v.shipThere('p1');
+    expect(v.drop(p, at.x, at.y, PACK, JOBS, T0)).toMatch(/full/);
+    expect(v.mine('p1').ship!.landers).toBe(SHIP_LANDERS);
   });
 });
 
@@ -295,11 +407,10 @@ describe('through the server', () => {
     expect(spot.eruptions, 'nothing it hasn’t recorded').toEqual([]);
     b.sendRaw({ t: 'venusRecord', n: 1 });
     a.send({ t: 'venusDrop', ...VENUS_TOP, pack: PACK, jobs: JOBS });
-    await waitFor(() => last(b, 'venus')?.landers.length === 1, 'it came down, for all');
-    await waitFor(() => b.log.some((m) => m.t === 'venusJob' && m.job === 'photo'), 'what it does');
+    await waitFor(() => last(b, 'venusLanders')?.landers.length === 1, 'it came down, for all');
     const rec = (await waitFor(() => a.log.find((m): m is Of<'venusRecord'> => m.t === 'venusRecord' && !!m.record.why), 'its record', 15_000)).record;
     expect(rec.answered).toContain('peak');
-    await waitFor(() => last(b, 'venus')?.landers[0].end === rec.end, 'its wreck');
+    await waitFor(() => last(b, 'venusLanders')?.landers[0].end === rec.end, 'its wreck');
     expect(b.hasToast(/Venus science/)).toBe(false);
     expect(last(a, 'myVenus')!.mine!.records).toHaveLength(1);
     a.sendRaw({ t: 'devVenus', answer: 4 });
@@ -307,6 +418,6 @@ describe('through the server', () => {
     a.sendRaw({ t: 'devVenus', fresh: true });
     await waitFor(() => !a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'to be earned again');
     expect(b.log.some((m) => m.t === 'venusRecord' || (m.t === 'myVenus' && m.mine))).toBe(false);
-    expect(JSON.stringify(b.log.filter((m) => m.t === 'venus' || m.t === 'venusJob'))).not.toMatch(/finding|eruptions|sights|answered|pack/);
+    expect(JSON.stringify(b.log.filter((m) => m.t === 'venus' || m.t === 'venusLanders'))).not.toMatch(/finding|eruptions|sights|answered|pack|job/);
   });
 });

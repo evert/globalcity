@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { VENUS_H, VENUS_W, packVenusGround, venusGroundMap, type VenusGroundMap } from '@globalcity/shared';
-import { VenusSites, namedMountains } from './venussites.ts';
+import { VenusSites, namedMountains, squaresOf } from './venussites.ts';
 import { timed, warn } from './util.ts';
 
 export class VenusGroundFile {
+  /** by landing square */
   readonly map: VenusGroundMap;
   /** where things are on it (null: not Venus' size) */
   readonly sites: VenusSites | null;
@@ -19,7 +20,7 @@ export class VenusGroundFile {
     const e = read(path.join(dir, 'elevation.bin'), w * h * 2);
     if (e) for (let i = 0; i < elevation.length; i++) elevation[i] = e.readInt16LE(i * 2);
     const rough = read(path.join(dir, 'roughness.bin'), w * h);
-    this.map = venusGroundMap(elevation, rough && new Uint8Array(rough), w, h);
+    this.map = squaresOf(venusGroundMap(elevation, rough && new Uint8Array(rough), w, h));
     this.sites =
       w === VENUS_W && h === VENUS_H ? timed('venus: what lies where', () => new VenusSites(this.map, namedMountains(path.join(dir, 'places.json')))) : null;
     if (this.sites) this.map.on = this.sites.bits;

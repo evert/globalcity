@@ -1,5 +1,5 @@
 // Three cities to play the Venus landers with, on a test server with an empty save (DEV_HOOKS=1): together they have
-// all twelve requests, each has its probe at Venus and a ship there with five landers and a full hold, so Venus' map is
+// all eleven requests, each has its probe at Venus and a ship there with five landers and a full hold, so Venus' map is
 // open to it. Prints the link to play each as. Start the server with MISSION_SPEED=40000, and a next ship is there
 // within half a minute of its launch.
 //

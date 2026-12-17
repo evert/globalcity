@@ -1,4 +1,4 @@
-// Venus' map views (venusviews.ts): a top a tile wide is still there zoomed out, and each world has its own views.
+// Venus' map views (venusviews.ts): a top a square wide is still there zoomed out, and each world has its own views.
 import { describe, expect, it } from 'vitest';
 import { venusGroundMap } from '@globalcity/shared';
 import { OVERLAY_INFO, viewsOf } from '../src/overlays.ts';
@@ -7,7 +7,7 @@ import { WORLD_DEFS } from '../src/worlddefs.ts';
 
 const W = 16,
   H = 8;
-/** A plain at 500 m, with a top of one tile and one that lies over the date line. */
+/** A plain at 500 m, with a top of one square and one that lies over the date line. */
 const ground = () => {
   const e = new Int16Array(W * H).fill(500);
   e[3 * W + 5] = 9000;
@@ -18,7 +18,7 @@ const ground = () => {
 };
 
 describe("Venus' map views", () => {
-  it('keep a top of one tile at every zoom, as the highest and the coolest', () => {
+  it('keep a top of one square at every zoom, as the highest and the coolest', () => {
     for (const level of [0, 1, 2]) {
       const at = (mode: 'height' | 'heat' | 'rough', x: number, y: number) => {
         const s = groundSteps(ground(), mode, level);
@@ -30,7 +30,7 @@ describe("Venus' map views", () => {
       expect(at('height', 10, 1)).toBe(2); // 0 to 1 km
     }
     expect(groundSteps(ground(), 'rough', 0).steps[3 * W + 5]).toBe(4);
-    expect(groundSteps(ground(), 'rough', 2).steps[1]).toBe(0); // (one rough tile in sixteen)
+    expect(groundSteps(ground(), 'rough', 2).steps[1]).toBe(0); // (one rough square in sixteen)
   });
 
   it('show ground that counts as below −1 km, at every zoom', () => {
@@ -53,7 +53,8 @@ describe("Venus' map views", () => {
   });
 
   it('draw a pixel of the image no smaller than one of the screen', () => {
-    expect([8, 1, 0.76, 0.38].map((px) => VenusViews.levelFor(px))).toEqual([0, 0, 1, 2]);
+    // (a pixel is a square, four tiles)
+    expect([8, 0.25, 0.19, 0.095].map((px) => VenusViews.levelFor(px))).toEqual([0, 0, 1, 2]);
   });
 
   it("are Venus' only, and the others are not shown there", () => {

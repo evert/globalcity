@@ -16,6 +16,8 @@ import {
   type SplashInfo,
   type PadWait,
   type MyVenus,
+  landerJobNow,
+  type LanderJobId,
   type VenusLanderInfo,
   type VenusRecord,
 } from '@globalcity/shared';
@@ -227,21 +229,31 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's work on Venus (null: it isn't told of it; undefined: not heard), and its landers' records as far as asked */
   myVenus: MyVenus | null | undefined = undefined;
   readonly venusRecords = new Map<number, VenusRecord>();
-  /** every city's landers on Venus, and where it smokes, while its map is watched */
+  /** every city's landers on Venus and how many more there were (by square), and where it smokes, while its map is watched */
   venusLanders: VenusLanderInfo[] = [];
+  readonly venusOlder = new Map<number, number>();
   venusSmoke: { x: number; y: number } | null = null;
-  setVenus(landers: VenusLanderInfo[], smoke: { x: number; y: number } | null, now: number): void {
+  setVenus(landers: VenusLanderInfo[], older: [number, number][], smoke: { x: number; y: number } | null, now: number): void {
     this.venusLanders = landers;
+    this.venusOlder.clear();
+    for (const [no, n] of older) this.venusOlder.set(no, n);
     this.venusSmoke = smoke;
     this.serverOffset = now - Date.now();
     this.emit('venus', undefined);
   }
-  /** Lander `n` of mayor `ownerId` does something else now. */
-  setVenusJob(ownerId: string, n: number, job: VenusLanderInfo['job']): void {
-    const l = this.venusLanders.find((x) => x.ownerId === ownerId && x.n === n && x.end === undefined);
-    if (!l || l.job === job) return;
-    l.job = job;
+  /** Landers there that are new or changed, those only counted from now on, and the counts. */
+  changeVenus(landers: VenusLanderInfo[], gone: number[], older: [number, number][], now: number): void {
+    const out = new Set([...gone, ...landers.map((l) => l.id)]);
+    this.venusLanders = [...this.venusLanders.filter((l) => !out.has(l.id)), ...landers];
+    for (const [no, n] of older) this.venusOlder.set(no, n);
+    this.serverOffset = now - Date.now();
     this.emit('venus', undefined);
+  }
+  /** What my lander at work does now. */
+  myVenusJob(): { id: number; job: LanderJobId | null } | null {
+    const l = this.venusLanders.find((x) => x.ownerId === this.me?.id && x.end === undefined),
+      r = l && this.venusRecords.get(l.n);
+    return l && r ? { id: l.id, job: landerJobNow(r) } : null;
   }
   setMyVenus(mine: MyVenus | null): void {
     this.myVenus = mine;
@@ -251,7 +263,6 @@ export class AppState extends Emitter<StateEvents> {
   }
   setVenusRecord(r: VenusRecord): void {
     this.venusRecords.set(r.n, r);
-    if (this.me) this.setVenusJob(this.me.id, r.n, r.now && !r.now.waits ? (r.jobs[r.now.job]?.id ?? null) : null);
     this.emit('venus', undefined);
   }
   /** My base, while its world is on the screen. */

@@ -3,13 +3,13 @@
 // a pixel a tile, as the map's images have it (venusLook: the server draws those). Over a map view it is drawn instead,
 // without the mountains' slopes (a view has those), so that both can be read at once. Nothing of a tile's is drawn on
 // another tile, but a channel's bank.
-import { CHUNK, VENUS_LOOKS, VENUS_ON, copy, venusLook, venusSurfaces, type VenusGroundMap } from '@globalcity/shared';
+import { CHUNK, VENUS_LOOKS, VENUS_ON, VENUS_SQUARE, channelCourse, copy, venusLook, venusSurfaces, type VenusGroundMap } from '@globalcity/shared';
 import { venusGroundLoader, type VenusGroundLoader } from './venusviews.ts';
 
 /** Art pixels along a tile. */
 const A = 16;
 const N = CHUNK * A;
-const { frost: FROST, channel: CHANNEL, folds: FOLDS, mountain: MOUNTAIN } = VENUS_ON;
+const { frost: FROST, folds: FOLDS, mountain: MOUNTAIN } = VENUS_ON;
 
 const hash = (a: number, b: number, c = 0): number => {
   let h = (a * 374_761_393 + b * 668_265_263 + c * 1_442_695_041) | 0;
@@ -45,8 +45,8 @@ function blotches(size: number, c: number): (x: number, y: number) => number {
 }
 
 /** The ground of chunk (cx, cy) as RGBA art pixels, N x N (see-through where there is nothing); null: nothing on it.
- *  `flat`: without the mountains' slopes. */
-export function surfacePixels(m: VenusGroundMap, cx: number, cy: number, flat = false): Uint8ClampedArray | null {
+ *  m: `squares` tile by tile (venusTiles); `flat`: without the mountains' slopes. */
+export function surfacePixels(squares: VenusGroundMap, m: VenusGroundMap, cx: number, cy: number, flat = false): Uint8ClampedArray | null {
   const all = flat ? ~MOUNTAIN : ~0;
   const on = (x: number, y: number): number => (y < 0 || y >= m.h ? 0 : m.on[y * m.w + (((x % m.w) + m.w) % m.w)] & all);
   const metres = (x: number, y: number): number => m.metres[Math.max(0, Math.min(m.h - 1, y)) * m.w + (((x % m.w) + m.w) % m.w)];
@@ -147,55 +147,37 @@ export function surfacePixels(m: VenusGroundMap, cx: number, cy: number, flat = 
         });
       }
     }
-  // the channels, over the lot: from tile to tile in bends, dark, with a bank
-  const line: [number, number][] = [];
-  const bends = (x: number, y: number): void => {
-    const is = (dx: number, dy: number): boolean => !!(on(x + dx, y + dy) & CHANNEL);
-    const mid = (c: number): number => Math.round(A / 2 + 5 * (hash(x, y, c) - 0.5));
-    const c: [number, number] = [x * A + mid(20), y * A + mid(21)];
-    const to: [number, number][] = [];
-    // (where it leaves the tile: the same spot on both sides of the edge)
-    if (is(1, 0)) to.push([(x + 1) * A, y * A + 8 + Math.round(8 * (hash(x, y, 22) - 0.5))]);
-    if (is(-1, 0)) to.push([x * A, y * A + 8 + Math.round(8 * (hash(x - 1, y, 22) - 0.5))]);
-    if (is(0, 1)) to.push([x * A + 8 + Math.round(8 * (hash(x, y, 23) - 0.5)), (y + 1) * A]);
-    if (is(0, -1)) to.push([x * A + 8 + Math.round(8 * (hash(x, y - 1, 23) - 0.5)), y * A]);
-    for (const [dx, dy] of [
-      [1, 1],
-      [1, -1],
-      [-1, 1],
-      [-1, -1],
-    ])
-      if (is(dx, dy) && !is(dx, 0) && !is(0, dy)) to.push([(x + (dx > 0 ? 1 : 0)) * A, (y + (dy > 0 ? 1 : 0)) * A]);
-    const curve = (p: [number, number], q: [number, number], r: [number, number]): void => {
-      for (let k = 0; k <= 24; k++) {
-        const t = k / 24,
-          u = 1 - t;
-        line.push([u * u * p[0] + 2 * u * t * q[0] + t * t * r[0], u * u * p[1] + 2 * u * t * q[1] + t * t * r[1]]);
-      }
-    };
-    if (to.length === 2) curve(to[0], c, to[1]);
-    else if (!to.length) curve([c[0] - 4, c[1]], c, [c[0] + 4, c[1]]);
-    else for (const t of to) curve(t, [(t[0] + c[0]) / 2, (t[1] + c[1]) / 2], c);
-  };
-  for (let y = -1; y <= CHUNK; y++) for (let x = -1; x <= CHUNK; x++) if (on(tx0 + x, ty0 + y) & CHANNEL) bends(tx0 + x, ty0 + y);
-  const disc = (dx: number, dy: number, r: number, c: number): void => {
+  // the channels, over the lot: a winding bed (channelCourse) with a bank, ropes of old lava in it
+  const line: [number, number][] = [],
+    S = CHUNK / VENUS_SQUARE;
+  for (let y = -1; y <= S; y++)
+    for (let x = -1; x <= S; x++) if (cy * S + y >= 0 && cy * S + y < squares.h) line.push(...channelCourse(squares, cx * S + x, cy * S + y));
+  const rope = blotches(5, 10),
+    wide = blotches(21, 11);
+  const bed = (dx: number, dy: number, r0: number, c: (X: number, Y: number) => number): void => {
     for (const [x, y] of line) {
-      const X = Math.round(x - tx0 * A + dx),
-        Y = Math.round(y - ty0 * A + dy);
-      for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) if (i * i + j * j <= r * r) put(X + i, Y + j, c);
+      const X = Math.round((x - tx0) * A + dx),
+        Y = Math.round((y - ty0) * A + dy),
+        r = r0 + 3 * wide(x * A, y * A);
+      if (X < -12 || Y < -12 || X > N + 12 || Y > N + 12) continue;
+      for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) if (i * i + j * j <= r * r) put(X + i, Y + j, c(X + i, Y + j));
     }
   };
-  disc(0.8, 1, 2.9, 0xe8c070);
-  disc(-0.5, -0.5, 2.8, 0x3a2510);
-  disc(0, 0, 2.3, 0x140903);
+  const [wx, wy] = [tx0 * A, ty0 * A];
+  bed(1.4, 1.8, 6, () => 0xe8c070);
+  bed(-1, -1, 6, () => 0x3a2510);
+  bed(0, 0, 5, (X, Y) => {
+    const v = rope(wx + X + 0.5 * Y, wy + Y - 0.5 * X);
+    return v > 0.7 ? 0x4a2e10 : v > 0.6 && (X + Y) & 1 ? 0x3a2510 : 0x1c0f06;
+  });
   return px;
 }
 
-/** What lies on tile (x, y), in words (none: the plain, or it isn't known yet). */
+/** What lies on the square of tile (x, y), in words (none: the plain, or it isn't known yet). */
 export function venusOn(x: number, y: number): string[] {
   const m = venusGroundLoader.get(),
     { surface } = copy.venusMissions.map;
-  return m ? venusSurfaces(m.on[y * m.w + x]).map((s) => surface[s]) : [];
+  return m ? venusSurfaces(m.on[Math.floor(y / VENUS_SQUARE) * m.w + Math.floor(x / VENUS_SQUARE)]).map((s) => surface[s]) : [];
 }
 
 interface Kept {
@@ -213,7 +195,7 @@ export class VenusSurfaceLayer {
 
   /** The whole world, a pixel a tile, for over a map view; null: not here yet. */
   world(): HTMLCanvasElement | null {
-    const m = this.ground.get();
+    const m = this.ground.tiles();
     if (!m || this.far) return this.far;
     const [c, g] = canvas(m.w, m.h),
       img = g.createImageData(m.w, m.h);
@@ -229,13 +211,13 @@ export class VenusSurfaceLayer {
   /** Chunk (cx, cy) from close by; null: there is nothing on it; undefined: not drawn yet (`budget` is up, or the
    *  ground isn't here). `half`: at half the size; `flat`: for over a map view. */
   chunk(cx: number, cy: number, half: boolean, flat: boolean, budget: { left: number }): HTMLCanvasElement | null | undefined {
-    const m = this.ground.get();
+    const m = this.ground.tiles();
     if (!m) return undefined;
     const key = `${cx},${cy}${half ? 'h' : ''}${flat ? 'f' : ''}`;
     let k = this.chunks.get(key);
     if (!k) {
       if (budget.left < 1) return undefined;
-      const px = surfacePixels(m, cx, cy, flat);
+      const px = surfacePixels(this.ground.get()!, m, cx, cy, flat);
       k = { canvas: null, used: 0 };
       if (px) {
         budget.left--;

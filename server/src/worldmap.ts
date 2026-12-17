@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { venusMapIndices, type WorldId } from '@globalcity/shared';
+import { venusMapIndices, venusTiles, type WorldId } from '@globalcity/shared';
 import { bootWorld, BASE_VERSION, type ChunkIndex, type World } from './world.ts';
 import { seasonMonth } from './players.ts';
 import { Persist } from './persist.ts';
@@ -13,7 +13,7 @@ import { VenusGroundFile } from './venusground.ts';
 import { log, warn, timed } from './util.ts';
 
 /** Part of the name of Venus' images: another one when what lies on it is drawn otherwise (clients keep them). */
-const VENUS_DRAWN = '|see2';
+const VENUS_DRAWN = '|see3';
 
 /** A world's description (base.json): its size, format version, and generatedAt, which identifies it. */
 export interface WorldInfo {
@@ -88,7 +88,7 @@ export class WorldMap {
     }
     this.elevation = new Elevation(path.join(dir, 'elevation.bin'), world.W, world.H);
     this.ground = id === 'venus' ? new VenusGroundFile(dir, world.W, world.H) : null;
-    this.mapTiles = timed(`${id}: map tiles`, () => new MapTiles(world, this.mapWorldId(), this.ground && venusMapIndices(this.ground.map)));
+    this.mapTiles = timed(`${id}: map tiles`, () => new MapTiles(world, this.mapWorldId(), this.ground && venusMapIndices(venusTiles(this.ground.map))));
   }
 
   /** Names the landscape for the map images: the world, the generated landscape, the month of its ice, and how Venus'

@@ -63,6 +63,7 @@ export const venusMissions = {
     noLander: 'No lander in orbit of Venus',
     oneAtATime: 'A lander is still at work',
     notThere: 'Not a place to land',
+    full: 'This square is full',
     pack: 'This pack doesn’t fit the lander or the hold',
     jobs: 'These jobs can’t be done with this pack',
     onItsWay: 'Your ship is on its way to Venus',
@@ -190,6 +191,8 @@ export const venusMissions = {
   map: {
     lander: (city: string, n: number) => `${city} · Lander ${n}`,
     working: 'At work',
+    landedHere: 'Landed here',
+    more: (n: number) => `and ${n} more`,
     volcano: 'Smoking volcano',
     // what lies on a tile, on its card and for a landing spot
     surface: { frost: 'Metal frost', channel: 'Lava channel', folds: 'Folded hills', mountain: 'Mountain', plain: 'Lava plain' },

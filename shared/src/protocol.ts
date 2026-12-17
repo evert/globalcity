@@ -10,7 +10,7 @@ import type { CustomBuilding } from './tools.ts';
 import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, TankHolds } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram, PadWait } from './missions.ts';
 import type { SplashInfo } from './splash.ts';
-import type { LanderJobId, LanderSpan, MyVenus, VenusLanderInfo, VenusRecord } from './venuslander.ts';
+import type { LanderSpan, MyVenus, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import { CHUNK } from './constants.ts';
 
@@ -512,10 +512,11 @@ export type ServerMsg =
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
   | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
-  /** on Venus' map: every city's landers there, and the volcano that smokes now; on starting to watch it, and as they change */
-  | { t: 'venus'; landers: VenusLanderInfo[]; smoke: { x: number; y: number } | null; now: number }
-  /** on Venus' map: what another city's lander at work does now */
-  | { t: 'venusJob'; ownerId: string; n: number; job: LanderJobId | null }
+  /** on Venus' map: every city's landers there, the last to land in each square (`older`: how many more came down there,
+   *  by square: its number, row-major), and the volcano that smokes now; on starting to watch it, and when that changes */
+  | { t: 'venus'; landers: VenusLanderInfo[]; older: [number, number][]; smoke: { x: number; y: number } | null; now: number }
+  /** on Venus' map: landers that are new or changed, those that are only counted from now on, and the counts */
+  | { t: 'venusLanders'; landers: VenusLanderInfo[]; gone: number[]; older: [number, number][]; now: number }
   /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
   | { t: 'myVenus'; mine: MyVenus | null }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */

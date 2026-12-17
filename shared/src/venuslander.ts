@@ -358,13 +358,21 @@ export interface MyVenus {
   /** (a test server: it takes devVenus) */
   dev?: true;
 }
-/** A lander on Venus as everyone sees it (ServerMsg 'venus'): at work, or its wreck. */
+/** What lander `r` does now (null: it waits, or is done). */
+export const landerJobNow = (r: VenusRecord): LanderJobId | null => {
+  const id = r.now && !r.now.waits ? r.jobs[r.now.job]?.id : undefined;
+  return id && id !== 'wait' ? id : null;
+};
+
+/** A landing on Venus as everyone sees it (ServerMsg 'venus'): a lander at work, or what is left of one. */
 export interface VenusLanderInfo {
+  id: number;
+  /** ('': its city is gone) */
   ownerId: string;
   cityName: string;
-  mayor: string;
-  color: string;
+  /** its number in its city */
   n: number;
+  /** the tile it stands on */
   x: number;
   y: number;
   /** when it touches down (server ms) */
@@ -373,6 +381,25 @@ export interface VenusLanderInfo {
   tipped: boolean;
   /** how many minutes it lasted (absent: it works) */
   end?: number;
-  /** at work: what it does now (null: it waits, or is done) */
-  job?: LanderJobId | null;
+  /** when it broke up to make room (server ms), as the next one came down there */
+  broken?: number;
+}
+
+/** A landing square (VENUS_SQUARE) has room for four landers: places of 2 x 2 tiles, the lander on the lower left of its. */
+export const SQUARE_PLACES = 4;
+export const placeOf = (p: { x: number; y: number }): number => (Math.floor(p.x / 2) & 1) + 2 * (Math.floor(p.y / 2) & 1);
+/** The tile to stand on at place `k` of square (sx, sy). */
+export const placeTile = (sx: number, sy: number, k: number): { x: number; y: number } => ({ x: sx * 4 + 2 * (k & 1), y: sy * 4 + 2 * (k >> 1) + 1 });
+
+/** A wreck falls apart by itself: so long it stays whole, then in big pieces, then scrap, and then it is a stain. */
+const DAY = 86_400_000;
+export const WRECK_WHOLE_MS = 5 * DAY,
+  WRECK_PIECES_MS = 7 * DAY,
+  WRECK_SCRAP_MS = 21 * DAY;
+export type WreckStage = 'works' | 'whole' | 'pieces' | 'scrap' | 'stain';
+/** What is left of landing `l` at `now` (server ms); `minuteMs`: LANDER_MINUTE_MS, or a test server's. */
+export function wreckStage(l: Pick<VenusLanderInfo, 'at' | 'end' | 'broken'>, now: number, minuteMs = LANDER_MINUTE_MS): WreckStage {
+  if (l.end === undefined) return 'works';
+  const since = now - Math.min(l.broken ?? Infinity, l.at + l.end * minuteMs + WRECK_WHOLE_MS);
+  return since < 0 ? 'whole' : since < WRECK_PIECES_MS ? 'pieces' : since < WRECK_PIECES_MS + WRECK_SCRAP_MS ? 'scrap' : 'stain';
 }

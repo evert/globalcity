@@ -470,7 +470,7 @@ async function boot(): Promise<void> {
     const { arrivals } = state.here.def;
     if (arrivals === 'splashdowns') renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
     if (arrivals === 'landings') renderer.landingLayer.set(state.flights, state.serverOffset);
-    if (arrivals === 'venus') renderer.venusLayer.set(state.venusLanders, state.venusSmoke, state.serverOffset);
+    if (arrivals === 'venus') renderer.venusLayer.set(state.venusLanders, state.venusOlder, state.venusSmoke, state.serverOffset, state.myVenusJob());
     renderer.wakeForDescents();
     renderer.invalidate();
   };

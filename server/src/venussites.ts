@@ -1,15 +1,16 @@
 // Where things are on Venus, for the landers (docs/venus.md): the old folded hills (the tesserae), the mountains, the
 // metal frost high on them, the lava channels (Baltis Vallis and others), and the volcanoes that can be at work. From
 // the real map (the world's heights and roughness) and the real names' places, sizes and extents (USGS Gazetteer of
-// Planetary Nomenclature). Worked out once, as the server starts. What lies where is on the map for all to see (VENUS_ON:
+// Planetary Nomenclature), landing square by landing square (VENUS_SQUARE): x and y are squares here, unless it says tiles.
+// Worked out once, as the server starts. What lies where is on the map for all to see (VENUS_ON:
 // the ground file and the map's images, worldmap.ts); when it erupts is the city's that recorded it (venusmissions.ts).
 import fs from 'node:fs';
-import { VENUS_H, VENUS_ON, VENUS_W, venusGround, venusSurface, type LanderSpan, type VenusGroundMap } from '@globalcity/shared';
+import { VENUS_H, VENUS_ON, VENUS_SQUARE, VENUS_W, venusGround, venusSurface, type LanderSpan, type VenusGroundMap } from '@globalcity/shared';
 
-const W = VENUS_W,
-  H = VENUS_H,
-  /** km across a tile at the equator */
-  TILE_KM = 37.1;
+const W = VENUS_W / VENUS_SQUARE,
+  H = VENUS_H / VENUS_SQUARE,
+  /** km across a square at the equator */
+  SQUARE_KM = 148.5;
 /** [name, latitude, east longitude, length or size (km), its extents when they are known: latitudes and longitudes] */
 type Named = readonly [string, number, number, number, (readonly [number, number, number, number])?];
 
@@ -191,26 +192,29 @@ export interface Tile {
   x: number;
   y: number;
 }
-export const tileOf = (lat: number, lon: number): Tile => ({
+export type Square = Tile;
+/** The square that tile p is in. */
+export const squareOf = (p: Tile): Square => ({ x: Math.floor(p.x / VENUS_SQUARE), y: Math.floor(p.y / VENUS_SQUARE) });
+export const squareAt = (lat: number, lon: number): Square => ({
   x: wrap(Math.floor(((lon + 180) / 360) * W)),
   y: Math.max(0, Math.min(H - 1, Math.floor(((90 - lat) / 180) * H))),
 });
 const wrap = (x: number): number => ((x % W) + W) % W;
-export const tileIndex = (p: Tile): number => Math.max(0, Math.min(H - 1, p.y)) * W + wrap(p.x);
-const idx = (x: number, y: number): number => tileIndex({ x, y });
-/** b as seen from a, in tiles (the shorter way round). */
-export const toward = (a: Tile, b: Tile): { dx: number; dy: number; d: number } => {
+export const squareIndex = (p: Square): number => Math.max(0, Math.min(H - 1, p.y)) * W + wrap(p.x);
+const idx = (x: number, y: number): number => squareIndex({ x, y });
+/** b as seen from a, in squares (the shorter way round). */
+export const toward = (a: Square, b: Square): { dx: number; dy: number; d: number } => {
   const dx = wrap(b.x - a.x + W / 2) - W / 2,
     dy = b.y - a.y;
   return { dx, dy, d: Math.hypot(dx, dy) };
 };
-export interface Beside extends Tile {
+export interface Beside extends Square {
   dx: number;
   dy: number;
   d: number;
 }
 
-/** What a tile is made of. */
+/** What a square is made of. */
 export type Rock = 'plain' | 'folds' | 'mountain';
 const { mountain: MOUNTAIN, folds: FOLDS, frost: FROST, channel: CHANNEL } = VENUS_ON;
 /** Frost lies from this height (m) up to this one, here and there. */
@@ -220,83 +224,93 @@ const FROST_FROM = 4400,
 const ROUND = 40;
 
 export class VenusSites {
-  /** what lies on each tile (VENUS_ON) */
+  /** what lies on each square (VENUS_ON) */
   readonly bits = new Uint8Array(W * H);
-  /** the volcanoes' highest tiles */
-  readonly volcanoes: readonly (Tile & { name: string })[];
+  /** the volcanoes: the top left of the four squares of their summits */
+  readonly volcanoes: readonly (Square & { name: string })[];
   /** tops of mountains (a photo shows them from afar) */
-  readonly tops: readonly Tile[];
+  readonly tops: readonly Square[];
 
-  /** named: the tiles of what is called a mountain on the map (Mons, Tholus): it is one, however low */
+  /** map: by square (squaresOf); named: the tiles of what is called a mountain on the map (Mons, Tholus): it is one,
+   *  however low */
   constructor(
     readonly map: VenusGroundMap,
     named: readonly Tile[] = [],
   ) {
     const m = map.metres,
-      mean = blurred(m, 9),
-      local = blurred(m, 4);
-    this.volcanoes = VOLCANOES.map(([name, lat, lon]) => ({ name, ...best(tileOf(lat, lon), 3, (i) => m[i]) }));
+      mean = blurred(m, 2),
+      local = blurred(m, 1);
+    this.volcanoes = VOLCANOES.map(([name, lat, lon]) => ({
+      name,
+      ...summit(
+        best(squareAt(lat, lon), 1, (i) => m[i]),
+        m,
+      ),
+    }));
     for (let i = 0; i < m.length; i++) if (m[i] >= 2000 && (m[i] >= 5000 || m[i] - mean[i] >= 900)) this.bits[i] |= MOUNTAIN;
     const are = (i: number, what: number): void => void (this.bits[i] = (this.bits[i] & ~(MOUNTAIN | FOLDS)) | what);
     // the old folds: the rough ground of the tesserae, and their very middles
     for (const [, lat, lon, km, ext] of TESSERAE) {
       const wide = ext && ext[3] > ext[2],
-        c = tileOf(lat, lon),
-        mid = wide ? tileOf((ext[0] + ext[1]) / 2, (ext[2] + ext[3]) / 2) : c,
-        ry = wide ? ((ext[1] - ext[0]) / 360) * H + 1 : Math.min(20, (0.35 * km) / TILE_KM),
-        rx = wide ? ((ext[3] - ext[2]) / 720) * W + 1 : Math.min(20, (0.35 * km) / TILE_KM) / Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+        c = squareAt(lat, lon),
+        mid = wide ? squareAt((ext[0] + ext[1]) / 2, (ext[2] + ext[3]) / 2) : c,
+        ry = wide ? ((ext[1] - ext[0]) / 360) * H + 0.3 : Math.min(5, (0.35 * km) / SQUARE_KM),
+        rx = wide ? ((ext[3] - ext[2]) / 720) * W + 0.3 : Math.min(5, (0.35 * km) / SQUARE_KM) / Math.max(0.15, Math.cos((lat * Math.PI) / 180));
       for (let dy = -Math.ceil(ry); dy <= ry; dy++)
         for (let dx = -Math.ceil(rx); dx <= rx; dx++) {
           if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1 || mid.y + dy < 0 || mid.y + dy >= H) continue;
           const i = idx(mid.x + dx, mid.y + dy);
           if (map.rough[i] >= 4) are(i, FOLDS);
         }
-      around(c, 2, (i) => are(i, FOLDS));
+      are(squareIndex(c), FOLDS);
     }
-    for (const v of named) around(v, 2, (i) => (this.bits[i] & FOLDS ? undefined : are(i, MOUNTAIN)));
-    for (const v of this.volcanoes) around(v, 1.5, (i) => are(i, MOUNTAIN));
+    for (const v of named) if (!(this.bits[squareIndex(squareOf(v))] & FOLDS)) are(squareIndex(squareOf(v)), MOUNTAIN);
+    for (const k of this.volcanoes.keys()) for (const v of this.vents(k)) are(squareIndex(v), MOUNTAIN);
     for (let i = 0; i < m.length; i++)
-      if (this.bits[i] & MOUNTAIN && m[i] >= FROST_FROM && m[i] < FROST_TO && patch(i % W, Math.floor(i / W)) > 0.42) this.bits[i] |= FROST;
+      if (this.bits[i] & MOUNTAIN && m[i] >= FROST_FROM && m[i] < FROST_TO && patch(1.7 * (i % W), 1.7 * Math.floor(i / W)) > 0.42) this.bits[i] |= FROST;
     const channels = [
       ...CHANNELS.flatMap((c) => course(c, m, local)),
-      ...BALTIS.slice(1).flatMap((p, k) => lowRoute(m, local, tileOf(...BALTIS[k]), tileOf(...p), true)),
+      ...BALTIS.slice(1).flatMap((p, k) => lowRoute(m, local, squareAt(...BALTIS[k]), squareAt(...p), true)),
     ];
     for (const i of channels) if (!(this.bits[i] & (MOUNTAIN | FOLDS))) this.bits[i] |= CHANNEL;
-    const tops: Tile[] = [];
-    for (let y = 3; y < H - 3; y++)
+    const tops: Square[] = [];
+    for (let y = 1; y < H - 1; y++)
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
         if (!(this.bits[i] & MOUNTAIN)) continue;
         let top = true;
-        around({ x, y }, 3, (j) => (top &&= m[j] < m[i] || (m[j] === m[i] && j >= i)));
+        around({ x, y }, 1, (j) => (top &&= m[j] < m[i] || (m[j] === m[i] && j >= i)));
         if (top) tops.push({ x, y });
       }
     this.tops = tops;
   }
 
-  rock(p: Tile): Rock {
-    const b = this.bits[tileIndex(p)];
+  rock(p: Square): Rock {
+    const b = this.bits[squareIndex(p)];
     return b & FOLDS ? 'folds' : b & MOUNTAIN ? 'mountain' : 'plain';
   }
-  frost(p: Tile): boolean {
-    return !!(this.bits[tileIndex(p)] & FROST);
+  frost(p: Square): boolean {
+    return !!(this.bits[squareIndex(p)] & FROST);
   }
-  channel(p: Tile): boolean {
-    return !!(this.bits[tileIndex(p)] & CHANNEL);
+  channel(p: Square): boolean {
+    return !!(this.bits[squareIndex(p)] & CHANNEL);
   }
-  ground(p: Tile): { metres: number; rough: number; tempC: number; bar: number } {
+  ground(p: Square): { metres: number; rough: number; tempC: number; bar: number } {
     const g = venusGround(this.map, p.x, p.y);
     return { ...g, bar: venusSurface(g.metres).bar };
   }
-  /** A volcano's top and the two highest tiles beside it: where its gas comes out. */
-  vents(v: number): Tile[] {
-    const t = this.volcanoes[v],
-      h = (p: Tile): number => this.map.metres[tileIndex(p)];
-    const beside = this.near(t, 1, (q) => q.x !== t.x || q.y !== t.y).sort((a, b) => h(b) - h(a));
-    return [{ x: t.x, y: t.y }, ...beside.slice(0, 2).map(({ x, y }) => ({ x, y }))];
+  /** A volcano's summit, four squares: where its gas comes out. */
+  vents(v: number): Square[] {
+    const { x, y } = this.volcanoes[v];
+    return [0, 1, 2, 3].map((k) => ({ x: wrap(x + (k & 1)), y: y + (k >> 1) }));
   }
-  /** The tiles within `r` of p for which `is` holds, and how they lie from it. */
-  near(p: Tile, r: number, is: (q: Tile) => boolean): Beside[] {
+  /** The tile in the middle of it, for its smoke. */
+  crater(v: number): Tile {
+    const { x, y } = this.volcanoes[v];
+    return { x: wrap(x + 1) * VENUS_SQUARE, y: (y + 1) * VENUS_SQUARE };
+  }
+  /** The squares within `r` of p for which `is` holds, and how they lie from it. */
+  near(p: Square, r: number, is: (q: Square) => boolean): Beside[] {
     const out: Beside[] = [];
     for (let dy = -Math.floor(r); dy <= r; dy++)
       for (let dx = -Math.floor(r); dx <= r; dx++) {
@@ -308,24 +322,29 @@ export class VenusSites {
   }
   /** When the ship is overhead (minutes after touchdown): the same for every ship. It goes round over the poles, so there
    *  it is up longer; and on a mountainside, well below the top, the mountain hides it for the first half of each pass. */
-  passes(p: Tile): LanderSpan[] {
-    const h = this.map.metres[tileIndex(p)],
-      first = Math.round(31 + 11 * Math.sin((p.x / W) * 2 * Math.PI * 7 + p.y / 40)),
+  passes(p: Square): LanderSpan[] {
+    const h = this.map.metres[squareIndex(p)],
+      first = Math.round(31 + 11 * Math.sin((p.x / W) * 2 * Math.PI * 7 + p.y / 10)),
       long = Math.round(9 + (3 * Math.abs(p.y - H / 2)) / (H / 2)),
-      hidden = this.rock(p) === 'mountain' && this.near(p, 2, (q) => this.map.metres[tileIndex(q)] >= h + 1000).length > 0;
+      hidden = this.rock(p) === 'mountain' && this.near(p, 1, (q) => this.map.metres[squareIndex(q)] >= h + 1500).length > 0;
     const out: LanderSpan[] = [];
     for (let t = first; t < 180; t += ROUND) out.push({ from: hidden ? t + Math.ceil(long / 2) : t, to: t + long });
     return out;
   }
 }
 
-function around(p: Tile, r: number, f: (i: number) => void): void {
+function around(p: Square, r: number, f: (i: number) => void): void {
   for (let dy = -Math.floor(r); dy <= r; dy++)
     for (let dx = -Math.floor(r); dx <= r; dx++) if (Math.hypot(dx, dy) <= r && p.y + dy >= 0 && p.y + dy < H) f(idx(p.x + dx, p.y + dy));
 }
-/** The tile within `r` of p with the most `of`. */
-function best(p: Tile, r: number, of: (i: number) => number): Tile {
-  let at = tileIndex(p);
+/** The four squares with top square p among them that are highest together: the first of them. */
+function summit(p: Square, m: Int16Array): Square {
+  const high = (q: Square): number => [0, 1, 2, 3].reduce((s, k) => s + m[idx(q.x + (k & 1), q.y + (k >> 1))], 0);
+  return [0, 1, 2, 3].map((k) => ({ x: wrap(p.x - (k & 1)), y: p.y - (k >> 1) })).reduce((a, b) => (high(b) > high(a) ? b : a));
+}
+/** The square within `r` of p with the most `of`. */
+function best(p: Square, r: number, of: (i: number) => number): Square {
+  let at = squareIndex(p);
   around(p, r, (i) => (at = of(i) > of(at) ? i : at));
   return { x: at % W, y: Math.floor(at / W) };
 }
@@ -342,39 +361,40 @@ function patch(x: number, y: number): number {
     v = y / 2.5 - iy;
   return (n(ix, iy) * (1 - u) + n(ix + 1, iy) * u) * (1 - v) + (n(ix, iy + 1) * (1 - u) + n(ix + 1, iy + 1) * u) * v;
 }
-/** Each tile's mean over a square of 2r+1. */
-function blurred(a: ArrayLike<number>, r: number): Float32Array {
-  const row = new Float32Array(W * H),
-    out = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) {
+/** Each one's mean over those within r, both ways. */
+const blurred = (a: ArrayLike<number>, r: number): Float32Array => blurredBy(a, r, W, H);
+function blurredBy(a: ArrayLike<number>, r: number, w: number, h: number): Float32Array {
+  const row = new Float32Array(w * h),
+    out = new Float32Array(w * h),
+    at = (x: number, y: number): number => Math.max(0, Math.min(h - 1, y)) * w + (((x % w) + w) % w);
+  for (let y = 0; y < h; y++) {
     let s = 0;
-    for (let d = -r; d <= r; d++) s += a[idx(d, y)];
-    for (let x = 0; x < W; x++) {
-      row[y * W + x] = s / (2 * r + 1);
-      s += a[idx(x + r + 1, y)] - a[idx(x - r, y)];
+    for (let d = -r; d <= r; d++) s += a[at(d, y)];
+    for (let x = 0; x < w; x++) {
+      row[y * w + x] = s / (2 * r + 1);
+      s += a[at(x + r + 1, y)] - a[at(x - r, y)];
     }
   }
-  for (let x = 0; x < W; x++) {
+  for (let x = 0; x < w; x++) {
     let s = 0;
-    for (let d = -r; d <= r; d++) s += row[idx(x, d)];
-    for (let y = 0; y < H; y++) {
-      out[y * W + x] = s / (2 * r + 1);
-      s += row[idx(x, y + r + 1)] - row[idx(x, y - r)];
+    for (let d = -r; d <= r; d++) s += row[at(x, d)];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = s / (2 * r + 1);
+      s += row[at(x, y + r + 1)] - row[at(x, y - r)];
     }
   }
   return out;
 }
-/** The tiles a channel runs over: from end to end through its middle, where the ground is lowest. Its ends
- *  are those of its extents, or as far apart as it is long, whichever way round lies lower. */
+/** The squares a channel runs over: from end to end through its middle, where the ground is lowest. Its ends are those of its extents, or as far apart as it is long, whichever way round lies lower. */
 function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array): number[] {
-  const c = best(tileOf(lat, lon), 2, (i) => local[i] - m[i]);
-  const ends: [Tile, Tile][] = [];
+  const c = best(squareAt(lat, lon), 1, (i) => local[i] - m[i]);
+  const ends: [Square, Square][] = [];
   if (ext) {
     const [a, b, p, q] = ext;
-    ends.push([tileOf(a, p), tileOf(b, q)], [tileOf(b, p), tileOf(a, q)]);
+    ends.push([squareAt(a, p), squareAt(b, q)], [squareAt(b, p), squareAt(a, q)]);
   } else
     for (let k = 0; k < 8; k++) {
-      const half = km / 2 / TILE_KM,
+      const half = km / 2 / SQUARE_KM,
         dx = Math.round((half * Math.cos((k / 8) * Math.PI)) / Math.max(0.2, Math.cos((lat * Math.PI) / 180))),
         dy = Math.round(half * Math.sin((k / 8) * Math.PI)),
         inside = (y: number): number => Math.max(1, Math.min(H - 2, y));
@@ -383,7 +403,7 @@ function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array
         { x: wrap(c.x + dx), y: inside(c.y + dy) },
       ]);
     }
-  const height = (p: Tile): number => {
+  const height = (p: Square): number => {
     const t = toward(c, p),
       k = Math.max(1, Math.ceil(t.d));
     let sum = 0;
@@ -395,12 +415,12 @@ function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array
   };
   const [a, b] = ends.map((e) => ({ e, h: height(e[0]) + height(e[1]) })).sort((p, q) => p.h - q.h)[0].e;
   // (where its name stands on the map it is too)
-  const label = tileOf(lat, lon);
+  const label = squareAt(lat, lon);
   return [...lowRoute(m, local, a, c, true), ...lowRoute(m, local, c, label), ...lowRoute(m, local, c, b, true)];
 }
 /** The way from a to b that keeps to low ground (Dijkstra in a box round them); `winds`: as lava ran, in bends. */
-function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile, winds = false): number[] {
-  const PAD = 6,
+function lowRoute(m: Int16Array, local: Float32Array, a: Square, b: Square, winds = false): number[] {
+  const PAD = 3,
     t = toward(a, b),
     x0 = Math.min(0, t.dx) - PAD,
     y0 = Math.max(0, Math.min(a.y, b.y) - PAD),
@@ -441,8 +461,8 @@ function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile, winds = 
             d +
             (1 +
               Math.max(0, m[i] - local[i] + 900) / 180 +
-              5 * patch(2 * (i % W), 2 * Math.floor(i / W)) +
-              (winds ? 60 * patch(0.9 * (i % W), 0.9 * Math.floor(i / W)) ** 2 : 0)) *
+              5 * patch(5 * (i % W), 5 * Math.floor(i / W)) +
+              (winds ? 60 * patch(1.9 * (i % W), 1.9 * Math.floor(i / W)) ** 2 : 0)) *
               Math.hypot(dx, dy);
         if (e >= far[q]) continue;
         far[q] = e;
@@ -458,6 +478,27 @@ function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile, winds = 
   }
   const out: number[] = [];
   for (let k = goal; k >= 0; k = from[k]) out.push(tile(k));
+  return out;
+}
+/** The map by landing square, from the one by tile: as high as the tile that stands out most from the land around (a peak
+ *  stays a peak and a pit a pit), and as rough as its tiles are on average. */
+export function squaresOf(tiles: VenusGroundMap): VenusGroundMap {
+  const n = VENUS_SQUARE,
+    w = Math.floor(tiles.w / n),
+    h = Math.floor(tiles.h / n),
+    mean = blurredBy(tiles.metres, 9, tiles.w, tiles.h),
+    out: VenusGroundMap = { w, h, metres: new Int16Array(w * h), rough: new Uint8Array(w * h), on: new Uint8Array(w * h) };
+  for (let i = 0; i < w * h; i++) {
+    let at = -1,
+      rough = 0;
+    for (let k = 0; k < n * n; k++) {
+      const j = (Math.floor(i / w) * n + Math.floor(k / n)) * tiles.w + (i % w) * n + (k % n);
+      rough += tiles.rough[j];
+      if (at < 0 || Math.abs(tiles.metres[j] - mean[j]) > Math.abs(tiles.metres[at] - mean[at])) at = j;
+    }
+    out.metres[i] = tiles.metres[at];
+    out.rough[i] = Math.round(rough / (n * n));
+  }
   return out;
 }
 /** What is called a mountain on the world's map (its places.json; none without it). */

@@ -154,7 +154,8 @@ export class Input {
   }
 
   private updateHover(cssX: number, cssY: number): void {
-    if (!this.renderer.isTileMode()) {
+    // (Venus' landing squares are big enough to point at from further out)
+    if (!this.renderer.isTileMode() && this.state.here.def.arrivals !== 'venus') {
       this.renderer.setHover(null);
       return;
     }

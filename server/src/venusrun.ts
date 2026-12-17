@@ -11,6 +11,7 @@ import {
   ASK_UNBROKEN,
   LANDER_LAST,
   VENUS_ASKS,
+  VENUS_SQUARE,
   inSpan,
   jobMinutes,
   landerTimetable,
@@ -26,7 +27,7 @@ import {
   type VenusFragile,
   type VenusTask,
 } from '@globalcity/shared';
-import { toward, type Rock, type Tile, type VenusSites } from './venussites.ts';
+import { toward, type Beside, type Rock, type Square, type VenusSites } from './venussites.ts';
 
 /** Inside (°C): where it starts, where the coolant melts, what a tank of it takes up (degrees' worth), and what leaks
  *  in: a share of the difference with outside every minute, less with each layer, and less in thinner air. */
@@ -49,9 +50,9 @@ export const CRUST = 2;
 /** How much hotter the ground is at a volcano's vents, and during an eruption on top of that. */
 const VENT_HOT = 30,
   ERUPTION_HOT = 25;
-/** How far a photo shows things, and how far an eruption is heard (tiles). */
-const SIGHT = 4.3,
-  EARSHOT = 12;
+/** How far a photo shows things (its own landing square and those around it), and how far an eruption is heard: squares. */
+const SIGHT = 1.5,
+  EARSHOT = 3;
 
 /** What is going on under the ground: the volcano at work with its eruptions (minutes after a touchdown: they keep time
  *  with the ship, so it is the same for every lander). */
@@ -75,8 +76,8 @@ export const rollEruptions = (r: () => number): LanderSpan[] => {
 };
 export const eruption = (from: number): LanderSpan => ({ from, to: from + ERUPTION_MIN });
 
-/** All that matters to a lander about a spot. */
-export interface Spot extends Tile {
+/** All that matters to a lander about a spot: a landing square, all of it alike. */
+export interface Spot extends Square {
   metres: number;
   rough: number;
   tempC: number;
@@ -93,8 +94,8 @@ export interface Spot extends Tile {
   sights: LanderSight[];
 }
 
-export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
-  const v = toward(p, s.volcanoes[a.volcano]);
+export function spotAt(s: VenusSites, a: VenusActivity, p: Square): Spot {
+  const v = summitFrom(s, a, p);
   return {
     x: p.x,
     y: p.y,
@@ -103,37 +104,44 @@ export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
     rock: s.rock(p),
     frost: s.frost(p),
     channel: s.channel(p),
-    vent: s.vents(a.volcano).some((q) => q.x === p.x && q.y === p.y),
+    vent: v.d === 0,
     eruptions: a.eruptions,
     earshot: v.d <= EARSHOT,
-    volcanoFar: v.d,
+    volcanoFar: v.d * VENUS_SQUARE,
     sights: panorama(s, a, p),
   };
 }
 
-/** What there is to be seen from p, the furthest first. (Of tiles alike that stand side by side in the view, the
+/** The nearest square of the summit of the volcano at work, as seen from p. */
+const summitFrom = (s: VenusSites, a: VenusActivity, p: Square): Beside =>
+  s
+    .vents(a.volcano)
+    .map((q) => ({ ...q, ...toward(p, q) }))
+    .reduce((x, y) => (y.d < x.d ? y : x));
+
+/** What there is to be seen from p, the furthest first. (Of squares alike that stand side by side in the view, the
  *  nearest: one photo is kept in a few numbers.) */
-function panorama(s: VenusSites, a: VenusActivity, p: Tile): LanderSight[] {
+function panorama(s: VenusSites, a: VenusActivity, p: Square): LanderSight[] {
   const out: LanderSight[] = [];
-  const h = (q: Tile): number => s.ground(q).metres;
+  const h = (q: Square): number => s.ground(q).metres;
   const add = (what: LanderSight['what'], q: { dx: number; dy: number; d: number }, metres?: number): void => {
     const angle = Math.round(Math.atan2(q.dy, q.dx) * 100) / 100,
-      far = Math.round(q.d * 10) / 10;
+      far = Math.round(q.d * VENUS_SQUARE * 10) / 10;
     out.push({ what, angle, far, ...(metres === undefined ? {} : { h: metres }) });
   };
   for (const t of s.tops) {
     const q = toward(p, t);
-    if (q.d <= SIGHT + 1.5) add('peak', q, h(t));
+    if (q.d <= SIGHT) add('peak', q, h(t));
   }
-  const v = toward(p, s.volcanoes[a.volcano]);
-  if (v.d <= SIGHT) add('smoke', v, h(s.volcanoes[a.volcano]));
-  for (const [what, far, is] of [
-    ['frost', SIGHT, (q) => s.frost(q)],
-    ['channel', 3.7, (q) => s.channel(q)],
-    ['folds', 3.7, (q) => s.rock(q) === 'folds'],
-  ] as [LanderSight['what'], number, (q: Tile) => boolean][]) {
+  const v = summitFrom(s, a, p);
+  if (v.d <= SIGHT) add('smoke', v, h(v));
+  for (const [what, is] of [
+    ['frost', (q) => s.frost(q)],
+    ['channel', (q) => s.channel(q)],
+    ['folds', (q) => s.rock(q) === 'folds'],
+  ] as [LanderSight['what'], (q: Square) => boolean][]) {
     const ways = new Set<number>();
-    for (const q of s.near(p, far, is).sort((x, y) => x.d - y.d)) {
+    for (const q of s.near(p, SIGHT, is).sort((x, y) => x.d - y.d)) {
       const way = Math.round(Math.atan2(q.dy, q.dx) / (Math.PI / 6));
       if (q.d > 0 && ways.has(way)) continue;
       ways.add(way);

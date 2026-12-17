@@ -3,11 +3,24 @@
 // (venusviews.ts), as that is when a spot is picked, and at every zoom. The sprites (art/prototype/venus) stand upright,
 // so it comes straight down, its shadow closing in from the east: the air is as thick as water, so it sinks under its
 // brake disc, with no flame, at the same pace all the way, and what it throws up hangs about in clouds.
-import { LANDER_FALL, LANDER_MINUTE_MS, type LanderJobId, type VenusLanderInfo } from '@globalcity/shared';
+import {
+  LANDER_FALL,
+  LANDER_MINUTE_MS,
+  VENUS_SQUARE,
+  VENUS_W,
+  placeOf,
+  wreckStage,
+  type LanderJobId,
+  type VenusLanderInfo,
+  type WreckStage,
+} from '@globalcity/shared';
 import { VENUS_LANDER, VENUS_WRECK, drawPixels } from './capsule.ts';
 import { partsOf } from './landings.ts';
 
 export interface VenusLanderNow extends VenusLanderInfo {
+  stage: WreckStage;
+  /** my own at work: what it does now (null: it waits, or is done) */
+  job?: LanderJobId | null;
   /** its share of the way down (1: on the ground), and ms since its touchdown and since it went silent (below 0: to
    *  come, or not known) */
   down: number;
@@ -17,8 +30,8 @@ export interface VenusLanderNow extends VenusLanderInfo {
 
 /** It comes into view this high (art px). */
 const HIGH_PX = 110;
-/** The middle of its ring on the ground (art px; FOOT of venus.py), which is the middle of its tile, and how far the
- *  ring reaches. */
+/** The middle of its ring on the ground (art px; FOOT of venus.py), which is about the middle of its place (lean), and how far
+ *  the ring reaches. */
 const FOOT = { x: 15, y: 22 },
   RING = { x: 11, y: 5 };
 /** How long the dust of a landing and of its end hangs, and the smoke (ms). */
@@ -33,33 +46,92 @@ const LOOKS = 3,
 /** It looks browner from these minutes on. */
 const BROWNS = [30, 60];
 
+const squareNo = (p: { x: number; y: number }): number => Math.floor(p.y / VENUS_SQUARE) * (VENUS_W / VENUS_SQUARE) + Math.floor(p.x / VENUS_SQUARE);
+/** A landing square with what there is in it. */
+export interface VenusSquare {
+  no: number;
+  /** its top left tile */
+  x: number;
+  y: number;
+  /** the last to land first */
+  landers: VenusLanderNow[];
+  /** how many more came down there */
+  older: number;
+}
+
 export class VenusLanders {
-  private landers: readonly VenusLanderInfo[] = [];
+  private readonly squares = new Map<number, { landers: VenusLanderInfo[]; older: number }>();
   private offset = 0;
+  private job: { id: number; job: LanderJobId | null } | null = null;
   smoke: { x: number; y: number } | null = null;
-  set(landers: readonly VenusLanderInfo[], smoke: { x: number; y: number } | null, serverOffset: number): void {
-    this.landers = [...landers].sort((a, b) => a.y - b.y || a.at - b.at);
+  /** job: what my own lander at work does (null: none is, or not known); the others' are only seen to work */
+  set(
+    landers: readonly VenusLanderInfo[],
+    older: Iterable<readonly [number, number]>,
+    smoke: { x: number; y: number } | null,
+    serverOffset: number,
+    job: { id: number; job: LanderJobId | null } | null = null,
+  ): void {
+    this.squares.clear();
+    const of = (no: number): { landers: VenusLanderInfo[]; older: number } => {
+      let q = this.squares.get(no);
+      if (!q) this.squares.set(no, (q = { landers: [], older: 0 }));
+      return q;
+    };
+    for (const [no, n] of older) of(no).older = n;
+    for (const l of [...landers].sort((a, b) => b.at - a.at)) of(squareNo(l)).landers.push(l);
     this.smoke = smoke;
     this.offset = serverOffset;
+    this.job = job;
   }
-  /** They are there at `at` (ms, this page's clock), the furthest up the map first. */
-  now(at = Date.now()): VenusLanderNow[] {
-    const t = at + this.offset;
-    return this.landers.map((l) => ({
+  private nowOf(l: VenusLanderInfo, t: number): VenusLanderNow {
+    return {
       ...l,
+      ...(this.job?.id === l.id ? { job: this.job.job } : {}),
+      stage: wreckStage(l, t),
       down: Math.max(0, Math.min(1, 1 - (l.at - t) / (LANDER_FALL * LANDER_MINUTE_MS))),
       age: t - l.at,
       dead: l.end === undefined ? -1 : t - l.at - l.end * LANDER_MINUTE_MS,
-    }));
+    };
   }
-  /** Those drawn over tile (x, y), the last to come down first: they stand on their own tile and reach up over the next;
-   *  one on its side has its nose on the tile to the east. */
-  at(x: number, y: number): VenusLanderNow[] {
-    return this.now()
-      .filter((l) => l.down === 1 && x >= l.x && x <= l.x + (l.tipped ? 1 : 0) && y >= l.y - 1 && y <= l.y)
-      .sort((a, b) => (a.x === x && a.y === y ? 0 : 1) - (b.x === x && b.y === y ? 0 : 1) || b.at - a.at);
+  /** Square number `no` at `at` (ms, this page's clock). */
+  private square(no: number, at: number): VenusSquare {
+    const q = this.squares.get(no),
+      t = at + this.offset,
+      w = VENUS_W / VENUS_SQUARE;
+    return {
+      no,
+      x: (no % w) * VENUS_SQUARE,
+      y: Math.floor(no / w) * VENUS_SQUARE,
+      older: q?.older ?? 0,
+      landers: (q?.landers ?? []).map((l) => this.nowOf(l, t)),
+    };
+  }
+  /** The squares where anything is, of those `near` (by their top left tile), the furthest up the map first. */
+  now(near: (p: { x: number; y: number }) => boolean = () => true, at = Date.now()): VenusSquare[] {
+    const w = VENUS_W / VENUS_SQUARE;
+    return [...this.squares.keys()]
+      .filter((no) => near({ x: (no % w) * VENUS_SQUARE, y: Math.floor(no / w) * VENUS_SQUARE }))
+      .sort((a, b) => a - b)
+      .map((no) => this.square(no, at));
+  }
+  /** The square of tile (x, y), and those down there. */
+  in(x: number, y: number): VenusSquare {
+    const q = this.square(squareNo({ x, y }), Date.now());
+    return { ...q, landers: q.landers.filter((l) => l.down === 1) };
+  }
+  /** The lander or whole wreck that stands at tile (x, y): on the 2 x 2 of its place. */
+  at(x: number, y: number): VenusLanderNow | undefined {
+    return this.in(x, y).landers.find((l) => stands(l) && placeOf(l) === placeOf({ x, y }));
   }
 }
+/** Whether it is all there, at work or not. */
+export const stands = (l: { stage: WreckStage }): boolean => l.stage === 'works' || l.stage === 'whole';
+/** Where in its place it came down: no two quite in line (art px); on its side it takes all of it. */
+const lean = (l: { id: number; tipped: boolean }): { x: number; y: number } => ({
+  x: l.tipped ? 7 : 3 + Math.floor(7 * hash(l.id, 51)),
+  y: Math.floor(3 * hash(l.id, 52)) - 1,
+});
 
 const heightOf = (l: { down: number }): number => Math.round(HIGH_PX * (1 - l.down));
 
@@ -83,8 +155,9 @@ export function drawVenusLander(
   t: number,
 ): boolean {
   const size = SPRITE * s,
-    x = Math.round(tx + (8 - FOOT.x) * s),
-    y = Math.round(ty + (8 - FOOT.y) * s);
+    { x: ox, y: oy } = lean(l),
+    x = Math.round(tx + (8 + ox - FOOT.x) * s),
+    y = Math.round(ty + (8 + oy - FOOT.y) * s);
   const P = (px: number, py: number, c: string, w = 1, h = 1): void => {
     g.fillStyle = c;
     g.fillRect(x + Math.round(px) * s, y + Math.round(py) * s, Math.ceil(w * s), Math.ceil(h * s));
@@ -132,6 +205,11 @@ export function drawVenusLander(
   g.globalAlpha = 1;
   cloud(l.age, 1);
   if (l.down === 1 && l.job) drawJob(P, l.job, t, lies);
+  else if (l.down === 1 && Math.floor(t / 500) % 3 === 0) {
+    // (a lamp: it works; what at is its own mayor's to see)
+    const [lx, ly] = lies ? [30, 19] : [15, 0];
+    P(lx, ly, '#58c4ff', 2, 2);
+  }
   return true;
 }
 
@@ -205,7 +283,17 @@ export function drawVenusLanderSmall(g: CanvasRenderingContext2D, l: VenusLander
   drawPixels(g, VENUS_LANDER, x, y - (4 + up) * px, px);
 }
 
-/** The spot picked for the next lander: corners round its tile, `size` device px wide, never smaller than it can be seen. */
+/** A square with nothing but scrap, from as far out: a dark heap, bigger where more came down, its middle at (x, y). */
+export function drawVenusScrapSmall(g: CanvasRenderingContext2D, x: number, y: number, px: number, many: number): void {
+  const n = 3 + Math.min(9, many);
+  for (let k = 0; k < n; k++) {
+    g.fillStyle = k % 3 ? '#404040' : '#7f7f7f';
+    const r = 1 + Math.sqrt(k) * 1.2;
+    g.fillRect(Math.round(x / px + Math.cos(k * 2.4) * r) * px, Math.round(y / px + Math.sin(k * 2.4) * r * 0.7) * px, px * (k % 4 ? 1 : 2), px);
+  }
+}
+
+/** The square picked for the next lander: corners round it, `size` device px wide, never smaller than it can be seen. */
 export function drawVenusSpot(g: CanvasRenderingContext2D, x: number, y: number, size: number, dpr: number): void {
   const n = Math.round(Math.max(size, 13 * dpr)),
     x0 = Math.round(x + size / 2 - n / 2),

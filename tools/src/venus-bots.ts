@@ -32,7 +32,7 @@ import {
   type VenusAsk,
   type VenusTask,
 } from '@globalcity/shared';
-import { VenusSites, namedMountains, type Tile } from '../../server/src/venussites.ts';
+import { VenusSites, namedMountains, squaresOf, type Square } from '../../server/src/venussites.ts';
 import {
   CRUST,
   TIPS_AT,
@@ -49,11 +49,13 @@ import {
 const DIR = resolve(import.meta.dirname, '../../data/world-venus');
 const bytes = readFileSync(resolve(DIR, 'elevation.bin'));
 export const sites = new VenusSites(
-  venusGroundMap(
-    new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)),
-    new Uint8Array(readFileSync(resolve(DIR, 'roughness.bin'))),
-    VENUS_W,
-    VENUS_H,
+  squaresOf(
+    venusGroundMap(
+      new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)),
+      new Uint8Array(readFileSync(resolve(DIR, 'roughness.bin'))),
+      VENUS_W,
+      VENUS_H,
+    ),
   ),
   namedMountains(resolve(DIR, 'places.json')),
 );
@@ -172,36 +174,30 @@ export function solve(spot: Spot, ts: readonly VenusTask[], left: LanderPack, le
 }
 
 // --- where to go ---
-const tiles: Tile[] = Array.from({ length: VENUS_W * VENUS_H }, (_, i) => ({ x: i % VENUS_W, y: Math.floor(i / VENUS_W) })).filter(
-  (p) => p.y >= 20 && p.y < 440,
-);
-const high = (p: Tile): number => sites.ground(p).metres,
-  rough = (p: Tile): number => sites.ground(p).rough;
+const { w: W, h: H } = sites.map;
+const squares: Square[] = Array.from({ length: W * H }, (_, i) => ({ x: i % W, y: Math.floor(i / W) })).filter((p) => p.y >= 5 && p.y < 110);
+const high = (p: Square): number => sites.ground(p).metres,
+  rough = (p: Square): number => sites.ground(p).rough;
 export const LIST = {
   peak: sites.tops.filter((p) => high(p) >= ASK_PEAK),
   highTop: sites.tops.filter((p) => high(p) >= ASK_HIGH),
-  highFlat: tiles.filter((p) => high(p) >= ASK_HIGH && rough(p) < TIPS_AT),
-  low: tiles.filter((p) => high(p) <= ASK_LOW && rough(p) < TIPS_AT),
-  floor: tiles.filter((p) => high(p) <= ASK_FLOOR),
+  highFlat: squares.filter((p) => high(p) >= ASK_HIGH && rough(p) < TIPS_AT),
+  low: squares.filter((p) => high(p) <= ASK_LOW && rough(p) < TIPS_AT),
+  floor: squares.filter((p) => high(p) <= ASK_FLOOR),
   mountain: sites.tops.filter((p) => high(p) >= 3000),
-  folds: tiles.filter((p) => sites.rock(p) === 'folds'),
-  frost: tiles.filter((p) => sites.frost(p)),
-  channel: tiles.filter((p) => sites.channel(p)),
+  folds: squares.filter((p) => sites.rock(p) === 'folds'),
+  frost: squares.filter((p) => sites.frost(p)),
+  channel: squares.filter((p) => sites.channel(p)),
 };
-const off = (p: Tile, n: number, r: () => number): Tile => ({
-  x: (p.x + Math.round(n * (2 * r() - 1)) + VENUS_W) % VENUS_W,
-  y: p.y + Math.round(n * (2 * r() - 1)),
-});
-
 interface Guess {
-  p: Tile;
+  p: Square;
   sure: number;
 }
 interface Known {
   eruptions: Set<number>;
 }
 const guesses = (q: VenusTask, a: VenusActivity, r: () => number): Guess[] => {
-  const all = (l: readonly Tile[], sure = 1): Guess[] => l.map((p) => ({ p, sure }));
+  const all = (l: readonly Square[], sure = 1): Guess[] => l.map((p) => ({ p, sure }));
   const vents = sites.vents(a.volcano);
   switch (q) {
     case 'peak':
@@ -221,16 +217,15 @@ const guesses = (q: VenusTask, a: VenusActivity, r: () => number): Guess[] => {
     case 'hour':
       return all([...some(LIST.peak, 2, r), ...some(LIST.highTop, 2, r), ...some(LIST.highFlat, 2, r)]);
     case 'gas':
-      return all(vents.slice(0, 2));
+      return all(some(vents, 2, r));
     case 'smoke':
       return all([
-        vents[0],
+        ...some(vents, 1, r),
         ...some(
-          sites.near(vents[0], 3, (t) => rough(t) < TIPS_AT),
-          2,
+          vents.flatMap((v) => sites.near(v, 1, (t) => rough(t) < TIPS_AT)),
+          3,
           r,
         ),
-        off(vents[0], 2, r),
       ]);
     case 'frost':
       return all(some(LIST.frost, 5, r));
@@ -304,7 +299,7 @@ export function learn(seed: number, ships = 4): Played {
         of.set(key, (of.get(key) ?? 0) + 1);
         return of.get(key)! <= 4;
       });
-    let plan: (Plan & { p: Tile }) | null = null;
+    let plan: (Plan & { p: Square }) | null = null;
     const deaf = open.some((q) => q === 'gas' || q === 'smoke') && !k.eruptions.size;
     const price = (p: LanderPack): number => LANDER_PARTS.reduce((s, w) => s + p[w.id] / Math.max(1, left[w.id]), 0);
     for (const spare of n < 2 ? [1.15, 1.02] : [1.1, 1]) {
@@ -401,7 +396,7 @@ if (import.meta.filename === process.argv[1]) {
   const pct = (n: number, of: number): string => `${Math.round((100 * n) / Math.max(1, of))}%`;
   const r = dice(5);
   console.log('what can be done, at places that are right for it (with a fresh hold), and the plans that do it:');
-  const WHERE: Record<VenusTask, () => Tile> = {
+  const WHERE: Record<VenusTask, () => Square> = {
     frost: () => pick(LIST.frost, r),
     twice: () => pick(LIST.highTop, r),
     late: () => pick(LIST.low, r),

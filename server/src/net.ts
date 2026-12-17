@@ -13,6 +13,7 @@
 // unknown message.
 
 import type { VenusMissions } from './venusmissions.ts';
+import type { LandingsChange } from './venuslandings.ts';
 import { settings } from './settings.ts';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -82,11 +83,10 @@ import {
   type DiscoveryDef,
   isMissionKind,
   isVenusAsk,
-  type LanderJobId,
   type VenusRecord,
   BODY,
   copy,
-  venusGround,
+  venusGroundAt,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -1611,7 +1611,7 @@ export class Net {
   private sendQuery(client: Client, map: WorldMap, x: number, y: number): void {
     if (!inWorld(x, y, map.world.W, map.world.H)) return;
     const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null }, x, y);
-    const ground = map.ground && venusGround(map.ground.map, x, y);
+    const ground = map.ground && venusGroundAt(map.ground.map, x, y);
     this.send(client, { t: 'query', info: { ...info, ...(ground ? { elev: ground.metres, rough: ground.rough } : { elev: map.elevation.at(x, y) }) } });
   }
 
@@ -1740,24 +1740,24 @@ export class Net {
   // ---------------------------------------------------------------------------
 
   private venusMsg(): ServerMsg {
-    return { t: 'venus', landers: this.venus!.list(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
+    return { t: 'venus', ...this.venus!.list(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
   }
   /** p's own work there: nothing while they aren't told of the landers (launches.ts knows). */
   private myVenusMsg(p: PlayerRecord): ServerMsg {
     const knows = !!this.moonBases?.launches?.knows(p, 'venus');
     return { t: 'myVenus', mine: knows && this.venus ? this.venus.mine(p.id) : null };
   }
-  /** A lander down or done, another volcano: those watching Venus hear. */
-  venusChanged(): void {
-    if ([...this.clients].some((c) => c.world === 'venus')) this.toWatchers('venus', this.venusMsg());
+  /** A lander down or done (`change`: those alone), another volcano: those watching Venus hear. */
+  venusChanged(change?: LandingsChange): void {
+    if ([...this.clients].some((c) => c.world === 'venus'))
+      this.toWatchers('venus', change ? { t: 'venusLanders', ...change, now: Date.now() } : this.venusMsg());
   }
   myVenusChanged(id: string): void {
     for (const c of this.socketsOf(id)) this.send(c, this.myVenusMsg(c.player!));
   }
-  /** A minute of mayor `id`'s lander: all of it to them, what it does to the others watching Venus. */
-  venusMinute(id: string, record: VenusRecord, job: LanderJobId | null): void {
+  /** A minute of mayor `id`'s lander, for them alone: the others see that it works, not what it does. */
+  venusMinute(id: string, record: VenusRecord): void {
     for (const c of this.socketsOf(id)) this.send(c, { t: 'venusRecord', record });
-    this.sendEach({ t: 'venusJob', ownerId: id, n: record.n, job }, (c) => c.world === 'venus' && c.player?.id !== id);
   }
   private onVenusMessage(client: Client, p: PlayerRecord, v: VenusMissions, msg: ClientMsg): void {
     // (each costs the server some work: a page that asks for more than anyone can look at isn't answered)

@@ -100,7 +100,7 @@ export function mapIndex(v: number, terrain: number): number {
   return c;
 }
 
-/** Day palette indices (without speck) of what lies on Venus, a byte a tile; 0: nothing, its ground shows. */
+/** Day palette indices (without speck) of what lies on Venus, a byte a tile (m: venusTiles); 0: nothing, its ground shows. */
 export function venusMapIndices(m: VenusGroundMap): Uint8Array {
   const out = new Uint8Array(m.w * m.h);
   for (let i = 0; i < out.length; i++) {

@@ -141,9 +141,9 @@ export class Game {
         new VenusMissions(path.join(saveDir, 'venus.json'), players, this.maps.get('venus')?.ground?.sites ?? null, this.opts.devHooks));
     venus.hooks = {
       toast: hooks.toast,
-      changed: () => net.venusChanged(),
+      changed: (c) => net.venusChanged(c),
       mine: (id) => net.myVenusChanged(id),
-      minute: (id, record, job) => net.venusMinute(id, record, job),
+      minute: (id, record) => net.venusMinute(id, record),
       answered: (id, n) => launches.venusAnswered(id, n),
       shipDone: (id) => launches.venusShipDone(id),
       busy: () => this.watchVenus(),
