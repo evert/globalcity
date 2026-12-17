@@ -16,7 +16,6 @@ export const venus = {
       does: (range: number) => `Reaches ${range} tiles`,
     },
     helicopters: {
-      name: 'Firefighter helicopters',
       news: 'Science from the mission led to firefighter helicopters that put out fires anywhere in your city. You can now build a base for them.',
     },
   },

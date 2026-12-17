@@ -1630,6 +1630,30 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   height: 100%;
   background: var(--accent, #5f8bff);
 }
+/* (Venus' milestone: a bar and its percentage for each step) */
+.ms-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11px;
+  text-align: right;
+  color: var(--muted, #aab);
+  font-variant-numeric: tabular-nums;
+}
+.ms-steps .ms-bar {
+  margin-bottom: 2px;
+}
+.ms-steps .on {
+  color: var(--fg);
+}
+.ms-steps > :not(.on) .ms-fill {
+  width: 0;
+}
+.ms-steps + .ms-benefits span {
+  display: inline-block; /* (onto the next line as a whole, on a phone) */
+}
 .tool.locked {
   opacity: 0.45;
 }

@@ -23,6 +23,7 @@ import {
   nextMilestone,
   MILESTONE_LADDER,
   MILESTONE_TOTAL,
+  SPECIAL_MILESTONES,
   santaRoute,
   sleighAt,
   applyBuildRules,
@@ -84,9 +85,15 @@ describe('milestones', () => {
     expect(milestonePercent(all, everything)).toBe(100);
     expect(milestonePercent([...all, 'christmastree'], everything)).toBe(100);
     expect(milestonePercent(['christmastree'], everything)).toBe(0);
-    expect(milestonePercent([...all, VENUS_MILESTONE.id], everything), 'Venus’ doesn’t count where no lander can fly').toBe(100);
-    expect(milestonePercent(all, everything, true)).toBe(Math.round((100 * all.length) / (all.length + 1)));
-    expect(milestonePercent([...all, VENUS_MILESTONE.id], everything, true)).toBe(100);
+  });
+
+  it('each request answered on Venus is one, where its landers can fly', () => {
+    const all = [...MILESTONE_LADDER, ...SPECIAL_MILESTONES],
+      everything = TECHS.at(-1)!.cost;
+    expect(milestonePercent([...all, VENUS_MILESTONE.id], everything), 'no lander can fly').toBe(100);
+    for (const n of [0, 1, 2, 3]) expect(milestonePercent(all, everything, n)).toBe(Math.round((100 * (all.length + n)) / (all.length + 4)));
+    expect(milestonePercent([...all, VENUS_MILESTONE.id], everything, 4), 'the milestone itself isn’t a fifth').toBe(100);
+    expect(milestonePercent([], everything, 1)).toBe(Math.round(100 / (all.length + 4)));
   });
 
   it('a step that needs research counts once the world has researched it', () => {

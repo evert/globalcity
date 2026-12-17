@@ -9,17 +9,25 @@ export interface VenusLander {
   name: string;
   /** ...and in a sentence */
   news: string;
+  /** what it does, in a few words */
+  does: string;
 }
-const { gear, sensors, pumps, helicopters } = copy.venus.landers;
+/** How far a city's fire stations reach at most (tiles; fireStationRange). */
+export const FIRE_STATION_RANGE_MAX = FIRE_STATION_RANGE + 2;
+
+const { gear, sensors, pumps, helicopters } = copy.venus.landers,
+  { helibase } = copy.buildings.tools;
 /** What the answers bring, the first to the last. */
 export const VENUS_LANDERS: readonly VenusLander[] = [
-  { name: gear.name, news: gear.news },
-  { name: sensors.name, news: sensors.news },
-  { name: pumps.name, news: pumps.news },
-  { name: helicopters.name, news: helicopters.news },
+  { name: gear.name, news: gear.news, does: gear.does },
+  { name: sensors.name, news: sensors.news, does: sensors.does },
+  { name: pumps.name, news: pumps.news, does: pumps.does(FIRE_STATION_RANGE_MAX) },
+  // (as the toolbar has it)
+  { name: helibase.name, news: helicopters.news, does: helibase.tradeoff },
 ];
 
-/** The milestone of Venus (tools.ts milestonePercent), for good: all of a city's requests answered. */
+/** The milestone of Venus, for good: all of a city's requests answered. In the percentage of its milestones each request is
+ *  one (tools.ts milestonePercent). */
 export const VENUS_MILESTONE = { id: 'venusscience', name: copy.venusMissions.milestone.name, unlock: copy.venusMissions.milestone.unlock } as const;
 export const venusDone = (level: number): boolean => level >= VENUS_LANDERS.length;
 
@@ -30,9 +38,7 @@ export const wildfireGear = (level: number): boolean => level >= 1;
  *  most don't (FIRE_PREVENTED_P). */
 export const fireSensors = (level: number): boolean => level >= 2;
 /** How far a city's fire stations reach (tiles): further with the pumps (lander 3). */
-export const fireStationRange = (level: number): number => FIRE_STATION_RANGE + (level >= 3 ? 2 : 0);
-/** ...at most. */
-export const FIRE_STATION_RANGE_MAX = FIRE_STATION_RANGE + 2;
+export const fireStationRange = (level: number): number => (level >= 3 ? FIRE_STATION_RANGE_MAX : FIRE_STATION_RANGE);
 /** The city can build bases for fire helicopters (fireheli.ts), with the last of them (lander 4). */
 export const fireHelicopters = (level: number): boolean => level >= 4;
 
