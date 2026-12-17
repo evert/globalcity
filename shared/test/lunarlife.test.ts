@@ -264,12 +264,28 @@ describe('flows', () => {
 });
 
 describe('the forecast', () => {
-  it('says what runs out first, and when the sun sets', () => {
+  it('says which supply runs out first at the rate they go now, and when the sun sets', () => {
     const b = base(4, 'habitat', 'solar');
-    const fc = forecastLife(b, plus(week(4), { oxygen: 200, water: 100, food: 200 }), SUNRISE + DAY);
-    expect(fc.runsOut?.resource).toBe('power');
+    const s = { ...NO_STOCKS, oxygen: 200, water: 100, food: 36 };
+    const fc = forecastLife(b, s, SUNRISE + DAY);
+    // (4 crew eat 1.8 kg a day each)
+    expect(fc.runsOut?.resource).toBe('food');
+    expect((fc.runsOut!.at - SUNRISE - DAY) / DAY).toBeCloseTo(5, 6);
     expect(fc.sunChange.sunUp).toBe(false);
-    expect(Math.abs(fc.sunChange.at - fc.runsOut!.at)).toBeLessThan(LIFE_STEP_MS * 2);
+    expect(forecastLife(b, { ...s, oxygen: 9000, water: 9000, food: 9000 }, SUNRISE + DAY).runsOut, 'not within a lunar day').toBeNull();
+  });
+  it('knows nothing of the night to come, nor of the power: that’s the mayor’s to see', () => {
+    // bays that feed all by day, and stand still by night for want of power
+    const plain = base(8, 'habitat', 'hydroponics', 'fuelcell', 'solar', 'solar', 'solar', 'solar', 'solar', 'solar');
+    const jobs: Partial<Record<ModuleId, number>> = { hydroponics: 3, fuelcell: 1 };
+    const b = { ...plain, modules: plain.modules.map((m) => ({ ...m, workers: jobs[m.id] ?? 0 })), seats: 8 };
+    const s: LifeStocks = { ...NO_STOCKS, water: 1500, oxygen: 1500, hydrogen: 5, food: 100 };
+    const dusk = nextSunChange(0, 0, SUNRISE).at;
+    expect(forecastLife(b, s, dusk - DAY).runsOut).toBeNull();
+    const r = advanceLife(b, s, dusk - DAY, dusk + 14 * DAY);
+    expect(r.ranOut ?? r.lander, 'it does go wrong').not.toBeNull();
+    // after dark, food goes down, and it says so
+    expect(forecastLife(b, s, dusk + DAY).runsOut?.resource).toBe('food');
   });
 
   it("counts the lab's hours", () => {
@@ -551,7 +567,7 @@ describe('living in the lander', () => {
     expect(lifeFlows(night, { ...NO_STOCKS, hydrogen: 50, oxygen: 500 }, false)).toMatchObject({ running: [0, 1], housed: 2 });
   });
 
-  it('the forecast counts a habitat that’s off, and the night as it’s lived, in pieces or in one go', () => {
+  it('a habitat that’s off counts as off in the night as it’s lived, in pieces or in one go', () => {
     // two habitats on one plant: off, the second leaves the fuel cells that much more for the night
     const s: LifeStocks = { ...NO_STOCKS, water: 400, oxygen: 1500, hydrogen: 100, food: 1500 };
     const b = { ...staffed(4, ['habitat', 0], ['habitat', 0], ['fuelcell', 1], ['solar', 0], ['solar', 0]), seats: 4 };
@@ -562,9 +578,6 @@ describe('living in the lander', () => {
     expect(kwh(off)).toBeCloseTo(120, 5);
     // the first is cut off by night (a grid of its own): the crew is in the lander from dusk, the other one being off
     const apart = { ...off, modules: off.modules.map((m, i) => ({ ...m, grid: i === 0 || i === 3 ? 1 : 2 })) };
-    const fc = forecastLife(apart, s, dusk - DAY);
-    expect(fc.toLander).toBe(dusk);
-    expect(fc.runsOut?.resource, 'the lander seats them').not.toBe('power');
     const whole = advanceLife(apart, s, dusk - DAY, dusk + DAY);
     expect(whole).toMatchObject({ lander: dusk, ranOut: null });
     let at = dusk - DAY,
@@ -576,19 +589,10 @@ describe('living in the lander', () => {
     }
     expect(at).toBe(dusk + DAY);
     for (const k of Object.keys(st) as (keyof LifeStocks)[]) expect(st[k], k).toBeCloseTo(whole.stocks[k], 9);
-    // without the seats it's the power running out at dusk, and the forecast says so from the day before
+    // without the seats it's the power running out at dusk
     const none = { ...apart, seats: 0 };
     const end = advanceLife(none, s, dusk - DAY, dusk + DAY);
     expect(end.ranOut).toBe('power');
-    expect(forecastLife(none, s, dusk - DAY).runsOut).toEqual({ resource: 'power', at: end.at });
-  });
-
-  it('the forecast says when the crew will move into the lander', () => {
-    const b = { ...staffed(2, ['habitat', 0], ['solar', 0]), seats: 4 };
-    const fc = forecastLife(b, plus(week(2), { food: 100, oxygen: 60, water: 30 }), SUNRISE + DAY);
-    expect(fc.runsOut).toBeNull();
-    expect(fc.toLander).toBe(fc.sunChange.at);
-    expect(forecastLife(b, plus(week(2), { food: 100 }), fc.sunChange.at).toLander, 'already there: no warning ahead').toBeNull();
   });
 });
 

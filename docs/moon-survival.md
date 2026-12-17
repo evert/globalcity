@@ -202,7 +202,7 @@ back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in Â
   `inLander` count.) Between the server's checks, partway through a stretch of steps, `lifeFlows` still lets only
   the housed crew work.
 - **It's live:** a habitat on the sun alone goes dark at sunset; its crew moves into the lander and stops work until
-  sunrise. The forecast says when that will happen (`toLander`), and the corner box, top bar and Base panel say how
+  sunrise. Nothing says so ahead (The base's forecast, below); once it has, the corner box, top bar and Base panel say how
   many live in the lander and what to do ("4 crew living in the lander: they can't work. Place a habitat with
   power").
 - **A fuel cell plant by night can still get its worker** with no one free, when staffing it gives a habitat the
@@ -224,8 +224,7 @@ back" (or "Auto: splitting water with 15 kW of spare sun" / "2.7 kg water/h in Â
   - Refused when the crew doesn't fit in the other habitats with power and the landers' seats, as things are now.
   - The same rule holds for what comes after: no lander the crew lives in flies home or is scrapped, and the other
     habitat can't be taken up. Losing power stays as it is without one off: the base runs out of power when a habitat
-    shuts down and the crew fits nowhere, even with another one standing off. The forecast counts it as off, so it says
-    so from the click on.
+    shuts down and the crew fits nowhere, even with another one standing off.
   - It counts as room for crew on a launch, as it can be switched on for them. Crew who land while it's off live in
     their lander, and nothing tells the mayor to switch it on.
   - For the milestone it counts as standing. Saves from before have no switch for a habitat: all on.
@@ -461,9 +460,9 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
 - **Kept:** a number an array (`switches[key].dust`), and for the base the dust of the arrays in its cargo
   (`stockDust`: taking one up doesn't clean it), the array being cleaned, and when its mayor was last warned. An array
   without a number is clean, so the bases from before all started clean.
-- **The steps** count it (below), so the forecast and the night do too. The forecast knows nothing of landings to come.
-- **Warning:** when the forecast has crew moving into the lander or a stock running out, and wouldn't with clean arrays
-  by a day later, nor in the rest of that night, dust is to blame (`LifeForecast.toDust`): the Base panel and the corner box say it, and the mayor gets
+- **The steps** count it (below), so the night does too.
+- **Warning:** when the steps run ahead have crew moving into the lander or a stock running out, and wouldn't with clean arrays
+  by a day later, nor in the rest of that night, dust is to blame (`dustTrouble`): the mayor gets
   one notification, again after two weeks if it still holds. It looks a lunar day ahead. A base with no one free can
   still be lost, after about two months away.
 - **On the map,** for everyone: dusty from 5%, very dusty from 20%, and one astronaut on the array being cleaned: out of
@@ -630,10 +629,16 @@ as a web push notification to mayors who allow them (browsers, and the Android a
 
 Most players look in rarely, so the base's panel should answer one question at a glance: **will it make it?**
 
-- Each stock, with its rate and how long it lasts.
-- When night falls (or day breaks), and whether the fuel cell tanks will hold out until sunrise at tonight's load.
+- Each stock, whether it rises or falls, and how long the first to go lasts at that rate.
+- When night falls (or day breaks).
 - Crew and seats: crew / room in the habitats with power, crew living in the landers, parked landers Ã— 4 seats,
   landers on their way.
+
+**Simple on purpose (Dec 16).** Until then the forecast ran the base step by step a lunar day ahead, night, power and
+all, and told the mayor what would go wrong. Getting through the day and the night is the challenge, so now it only
+divides a supply (oxygen, water, food) by how fast it goes down now: food that grows by day and won't last the night
+gives no warning till it's night. It says nothing of power: no fuel cells running out, no habitats going dark, no dust.
+The news of dust getting a base in trouble (`dustTrouble`) still looks ahead, for a mayor who's away for weeks.
 
 **Rates (Dec 14).** Each stock's net change now, kg an hour (`MoonLife.rates`), from the same step the base lives by
 (`lifeRates`: the step after now, so a store filled right to the top by cargo first settles; a full store that can't
@@ -647,7 +652,7 @@ kWh an hour"), small amounts in grams.
 `shared/src/lunarlife.ts` works a base out in fixed steps of 10 minutes, on a grid from the epoch, so a base
 advanced in pieces (a timer, a visit) comes out exactly as one advanced in one go. The server keeps each base's
 stocks and the step they're at; a base stays the same size however long the server runs, and a month of steps is a
-few thousand sums. The forecast runs the same steps ahead, up to a lunar day.
+few thousand sums. The forecast (`forecastLife`) doesn't run ahead: see above.
 
 Each step:
 

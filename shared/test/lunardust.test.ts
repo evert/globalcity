@@ -7,7 +7,7 @@ import {
   advanceLife,
   blasted,
   dustLook,
-  forecastLife,
+  dustTrouble,
   lifeCaps,
   lifeFlows,
   moveDust,
@@ -156,22 +156,21 @@ describe('a base and its dust', () => {
     const b = { ...base(0, 3, 0.1), crew: 0 };
     expect(dustOf(b, advanceLife(b, full(b), SUNRISE, SUNRISE + 9 * DAY).dust)).toEqual([0.1, 0.1, 0.1]);
   });
-  it('is in the forecast, which says when dust is what brings the trouble', () => {
+  it('is known ahead as what brings the trouble, for the news to a mayor who’s away', () => {
     const b = base(0, 8, 0.36);
     const low = { ...full(b), hydrogen: 100, oxygen: 1200 };
-    const f = forecastLife(b, low, SUNRISE);
-    expect(f.toDust).not.toBeNull();
-    expect(f.toDust).toBe(f.toLander);
+    const at = dustTrouble(b, low, SUNRISE)!;
+    expect(at).not.toBeNull();
     // (the simulation, step by step, gets there then)
-    const before = advanceLife(b, low, SUNRISE, f.toDust!),
-      after = advanceLife(b, low, SUNRISE, f.toDust! + LIFE_STEP_MS);
+    const before = advanceLife(b, low, SUNRISE, at),
+      after = advanceLife(b, low, SUNRISE, at + LIFE_STEP_MS);
     expect(before.lander).toBeNull();
-    expect(after.lander).toBe(f.toDust);
+    expect(after.lander).toBe(at);
     // (clean, or with crew to clean it, the base gets through)
-    expect(forecastLife(base(0), low, SUNRISE).toDust).toBeNull();
-    expect(forecastLife({ ...base(1, 8, 0.36), crew: 15 }, low, SUNRISE).toDust).toBeNull();
+    expect(dustTrouble(base(0), low, SUNRISE)).toBeNull();
+    expect(dustTrouble({ ...base(1, 8, 0.36), crew: 15 }, low, SUNRISE)).toBeNull();
     // (trouble that clean arrays have too isn't the dust's)
     const hungry = { ...low, food: 60 };
-    expect(forecastLife(b, hungry, SUNRISE)).toMatchObject({ runsOut: { resource: 'food' }, toDust: null });
+    expect(dustTrouble(b, hungry, SUNRISE)).toBeNull();
   });
 });

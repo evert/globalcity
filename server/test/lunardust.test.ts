@@ -237,7 +237,6 @@ describe('dust on the server', () => {
     expect(warned()[0].msg).toBe(`⚠ Dust on your Moon base’s solar arrays: power runs short in ${days} days`);
     expect(warned()[0].push?.title).toBe('Moon base');
     expect(days).toBeGreaterThan(14);
-    expect(s.life().toDust).not.toBeNull();
     // (said again only half a lunar day later; a restart doesn't repeat it)
     s.restart();
     s.go(10 * DAY);

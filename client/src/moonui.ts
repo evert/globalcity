@@ -1008,23 +1008,15 @@ export function baseVerdict(
   if (!life) return { text: copy.moonPanel.baseVerdict.notLandedYet, level: 'idle' };
   if (life.crew === 0) return { text: copy.moonPanel.baseVerdict.onStandby, level: 'idle' };
   const r = life.runsOut;
-  // (dust is what gets it in trouble: said while there's time to clean; near the end, what runs out)
-  if (life.toDust && life.toDust - now > 48 * 3_600_000) return { text: copy.moonPanel.baseVerdict.dustShortIn(fmtDuration(life.toDust - now)), level: 'warn' };
   if (!r) {
-    // (no crisis, but crew living in a lander can't work: now, or when the habitats run short of power)
+    // (no crisis, but crew living in a lander can't work)
     const lander = landerLine(life);
     if (lander) return { text: `⚠ ${lander.text}`, level: 'warn' };
-    if (life.toLander !== null && life.toLander !== undefined)
-      return { text: copy.moonPanel.baseVerdict.inHabitatsRunShortPower(fmtDuration(life.toLander - now)), level: 'warn' };
-    return { text: copy.moonPanel.baseVerdict.nothingRunsOutInNext, level: 'ok' };
+    return { text: copy.moonPanel.baseVerdict.suppliesOk, level: 'ok' };
   }
   const left = r.at - now;
   const seats = life.landers * LANDER_SEATS;
-  // (power running out with a fuel cell plant at the base: it's the fuel cells' store running dry)
-  const what =
-    r.resource === 'power' && life.modules.some((m) => m.id === 'fuelcell')
-      ? copy.moonPanel.baseVerdict.fuelCellsRun
-      : copy.moonPanel.baseVerdict.runs(RESOURCE_NAMES[r.resource]);
+  const what = copy.moonPanel.baseVerdict.runs(RESOURCE_NAMES[r.resource]);
   return { text: copy.moonPanel.baseVerdict.outIn(what, fmtDuration(left), life.crew - seats), level: left < 48 * 3_600_000 ? 'bad' : 'warn' };
 }
 
@@ -1375,12 +1367,7 @@ export class MoonHud {
       row('water', copy.moonPanel.moonHud.water(kg(st.water), kg(cap.water)), kg(st.water), out === 'water' || low('water')),
       row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen')),
       row('food', copy.moonPanel.moonHud.food(kg(st.food), kg(cap.food)), kg(st.food), out === 'food' || low('food')),
-      row(
-        'hydrogen',
-        copy.moonPanel.moonHud.fuelCells(kwh(st.hydrogen), kwh(cap.hydrogen)),
-        kwh(st.hydrogen),
-        out === 'power' || (!life.sunUp && low('hydrogen')),
-      ),
+      row('hydrogen', copy.moonPanel.moonHud.fuelCells(kwh(st.hydrogen), kwh(cap.hydrogen)), kwh(st.hydrogen), !life.sunUp && low('hydrogen')),
       // (once the base mines it)
       ...(cap.he3 > 0 || st.he3 > 0 ? [row('he3', copy.moonPanel.moonHud.helium3(fmtHe3(st.he3), fmtHe3(cap.he3)), fmtHe3(st.he3), false)] : []),
       el('div', { class: 'mb-hud-power', text: copy.moonPanel.moonHud.used(kw(p.load), made) }),
