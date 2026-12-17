@@ -16,6 +16,7 @@ import {
   type SplashInfo,
   type PadWait,
   type MyVenus,
+  type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
 } from '@globalcity/shared';
@@ -227,11 +228,13 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's work on Venus (null: it isn't told of it; undefined: not heard), and its landers' records as far as asked */
   myVenus: MyVenus | null | undefined = undefined;
   readonly venusRecords = new Map<number, VenusRecord>();
-  /** every city's landers on Venus, and where it smokes, while its map is watched */
+  /** every city's landers on Venus, what each has done there, and where it smokes, while its map is watched */
   venusLanders: VenusLanderInfo[] = [];
+  venusCities: VenusCityInfo[] = [];
   venusSmoke: { x: number; y: number } | null = null;
-  setVenus(landers: VenusLanderInfo[], smoke: { x: number; y: number } | null, now: number): void {
+  setVenus(landers: VenusLanderInfo[], cities: VenusCityInfo[], smoke: { x: number; y: number } | null, now: number): void {
     this.venusLanders = landers;
+    this.venusCities = cities;
     this.venusSmoke = smoke;
     this.serverOffset = now - Date.now();
     this.emit('venus', undefined);

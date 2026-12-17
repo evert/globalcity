@@ -27,6 +27,7 @@ import {
   type LanderSpan,
   type MyVenus,
   type VenusAsk,
+  type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
   type VenusGroundTask,
@@ -358,6 +359,13 @@ export class VenusMissions {
         });
     }
     return out;
+  }
+  /** The cities with landers on Venus: how many each landed and had answered, never which. */
+  tally(): VenusCityInfo[] {
+    return [...this.cities].flatMap(([id, c]) => {
+      const p = this.players.players.get(id);
+      return p && c.sent ? [{ ownerId: id, cityName: p.cityName, mayor: p.name, color: p.color, landed: c.sent, answered: this.answeredOf(c).length }] : [];
+    });
   }
   /** Mayor `id`'s own. */
   mine(id: string): MyVenus {

@@ -136,6 +136,9 @@ export class VenusViews {
     return Math.max(0, Math.min(2, Math.ceil(Math.log2(1 / px) - 1e-9)));
   }
 
+  has(mode: GroundMode, level: number): boolean {
+    return this.images.has(`${mode}${level}`);
+  }
   image(mode: GroundMode, level: number): HTMLCanvasElement | null {
     const map = this.ground.get();
     if (!map) {
@@ -173,3 +176,5 @@ export class VenusViews {
     return this.tops.filter((t) => Math.max(t.w, t.h) * px < size).map((at) => ({ at, size }));
   }
 }
+/** Those of the flat map and the globe (globeviews.ts). */
+export const venusViews = new VenusViews();

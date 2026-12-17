@@ -74,8 +74,8 @@ import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
-import { OverlayLayer } from './overlays.ts';
-import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader } from './venusviews.ts';
+import { OVERLAY_DIM, OverlayLayer } from './overlays.ts';
+import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews } from './venusviews.ts';
 import {
   CustomLayer,
   DUSTY_SOLAR,
@@ -101,8 +101,7 @@ import { StationTiles } from './firestations.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
-/** Over the map, under a map view. */
-const OVERLAY_DIM = 'rgba(6,8,14,0.55)';
+const DIM = `rgba(${OVERLAY_DIM.join(',')})`;
 /** How strong the city lights are on the world map once they are on. */
 const NIGHT_MAP_LIGHTS = 0.8;
 /** Night level (0..1) at which a plot's lights switch on: halfway through dusk, the sun about 4° below the horizon. */
@@ -409,7 +408,6 @@ export class Renderer extends Emitter<RendererEvents> {
   })();
   /** map overlays (power, fire, crime, traffic, land value), zoomed-in view only */
   overlay!: OverlayLayer;
-  private readonly venusViews = new VenusViews();
   private readonly venusSurface = new VenusSurfaceLayer(venusGroundLoader);
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
@@ -1747,7 +1745,7 @@ export class Renderer extends Emitter<RendererEvents> {
     // 1a. map overlay: dim the city, then one pixel per tile from the overlay layer
     if (this.overlay.mode !== 'none') {
       this.overlay.ownCrime = this.state.stats?.crime ?? 0;
-      g.fillStyle = OVERLAY_DIM;
+      g.fillStyle = DIM;
       g.fillRect(0, 0, W, H);
       g.imageSmoothingEnabled = false;
       if (isGroundMode(this.overlay.mode)) {
@@ -2002,10 +2000,10 @@ export class Renderer extends Emitter<RendererEvents> {
     const mode = this.overlay.mode,
       px = this.tilePx() * this.dpr;
     if (!isGroundMode(mode)) return;
-    const img = this.venusViews.image(mode, VenusViews.levelFor(px));
+    const img = venusViews.image(mode, VenusViews.levelFor(px));
     if (!img) return;
     this.drawWorldImage(g, img, img.width, img.height, rx0, ry0, rx1, ry1);
-    for (const { at, size } of this.venusViews.smallTops(mode, px, this.dpr)) {
+    for (const { at, size } of venusViews.smallTops(mode, px, this.dpr)) {
       const x = this.dx(at.x) - (size >> 1),
         y = this.dy(at.y) - (size >> 1),
         b = Math.max(1, Math.round(this.dpr));
@@ -2082,7 +2080,7 @@ export class Renderer extends Emitter<RendererEvents> {
     g.imageSmoothingEnabled = false;
     // Venus' map views show out here too (a city's only over its tiles)
     if (isGroundMode(this.overlay.mode)) {
-      g.fillStyle = OVERLAY_DIM;
+      g.fillStyle = DIM;
       g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
       this.drawGroundView(g, rx0, ry0, rx1, ry1);
       const on = this.venusSurface.world();

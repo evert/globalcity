@@ -193,6 +193,8 @@ export const venusMissions = {
     eruption: (time: string) => `an eruption at ${time}`,
     and: ' and ',
   },
+  // the dock's Venus stats
+  stats: { city: 'City', landers: 'Landers', requests: 'Requests', none: 'No landers yet' },
   // on the map
   map: {
     lander: (city: string, n: number) => `${city} · Lander ${n}`,

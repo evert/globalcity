@@ -39,6 +39,8 @@ uniform float uCloudsOn;
 // the part on the screen in the flat map's own detail (its region images at its level), and where it is (uv: u0 v0 u1 v1)
 uniform sampler2D uDetail, uDetailLights;
 uniform vec4 uDetailRect;
+uniform sampler2D uView;   // a map view over it all (globeviews.ts)
+uniform float uViewOn;
 out vec4 outColor;
 const float PI = 3.14159265359;
 
@@ -145,7 +147,12 @@ void main() {
         vec4 cl = sampleMap(uClouds, uv);
         col = mix(col, mix(cl.rgb, nightRGB, night * 0.6), cl.a);
       }
-      col += vec3(0.25, 0.45, 0.9) * pow(1.0 - max(mu, 0.0), 4.0) * 0.3 * (1.0 - night) * uAir;
+      // (over the night, as on the flat map: as plain to read on that side)
+      if (uViewOn > 0.5) {
+        vec4 v = sampleMap(uView, uv);
+        col = mix(col, v.rgb, v.a);
+      }
+      col += vec3(0.25, 0.45, 0.9) * pow(1.0 - max(mu, 0.0), 4.0) * 0.3 * (1.0 - night) * uAir * (1.0 - uViewOn); // (a view's colours stay its own)
     } else {
       // its own map, lit by the sun (a little light on the night side, so it still shows against space)
       col = uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
@@ -207,6 +214,8 @@ const UNIFORMS = [
   'uDetail',
   'uDetailLights',
   'uDetailRect',
+  'uView',
+  'uViewOn',
 ] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -215,6 +224,8 @@ export interface BodyTextures {
   lights?: WebGLTexture | null;
   clouds?: WebGLTexture | null;
   cloudsOn?: boolean;
+  /** a map view over it */
+  view?: WebGLTexture | null;
   /** the part on the screen in more detail: its day and lights, and where it is (uv: u0, v0, u1, v1) */
   detail?: { day: WebGLTexture; lights: WebGLTexture; rect: [number, number, number, number] } | null;
 }
@@ -290,6 +301,7 @@ export class SpaceGL {
     gl.uniform1i(uni.uClouds, 2);
     gl.uniform1i(uni.uDetail, 3);
     gl.uniform1i(uni.uDetailLights, 4);
+    gl.uniform1i(uni.uView, 5);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -383,6 +395,8 @@ export class SpaceGL {
       const det = b.tex?.detail;
       bind(3, det?.day);
       bind(4, det?.lights);
+      bind(5, b.tex?.view);
+      gl.uniform1f(u.uViewOn, b.tex?.view ? 1 : 0);
       gl.uniform4f(u.uDetailRect, det?.rect[0] ?? 0, det?.rect[1] ?? 0, det?.rect[2] ?? 0, det?.rect[3] ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

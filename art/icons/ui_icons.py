@@ -198,6 +198,63 @@ ICONS = {
         '................',
         '................',
     ],
+    # My landers (Venus' page, for My city): one as it stands there, its mast and brake disc over the gold ball, on its ring
+    'landers': [
+        '................',
+        '.......W........',
+        '......WLM.......',
+        '.......M........',
+        '......WLM.......',
+        '...WWLLLLLMM....',
+        '....MMMMMMD.....',
+        '......yyyo......',
+        '.....yWyyyo.....',
+        '.....MMMMMD.....',
+        '.....yyyyoo.....',
+        '...WWyyyooMMM...',
+        '..WLLLLLLLLLMM..',
+        '..LLWLLLLLMLMD..',
+        '...MMMMMMMMMD...',
+        '................',
+    ],
+    # Venus (its page, for Budget: the mission's panel): the ship in orbit, its blue panels out, over the planet's edge
+    'venus': [
+        '................',
+        '......wbwb......',
+        '......bwbw......',
+        '......wbwb......',
+        '..WL...LM.......',
+        '..WLMWWWWWWLyy..',
+        '..LLMLLLLLLMoo..',
+        '..LM...LM.......',
+        '......wbwb......',
+        '......bwbw......',
+        '................',
+        '.....yyyyyy.....',
+        '..yyyooyooooss..',
+        '.yooyyooosooood.',
+        'yosooooyyooossod',
+        '................',
+    ],
+    # Venus stats (its page, for World stats): the planet, lit as the Moon's, with its bright folded highlands across
+    'venusstats': [
+        '................',
+        '.....yyyyyo.....',
+        '...yyyyooooos...',
+        '..yyyooooooosd..',
+        '..yyooyyyooosd..',
+        '.yyooyWyyyoossd.',
+        '.yoosoyyyoooosd.',
+        '.yoossooooosssd.',
+        '.yooooooossoosd.',
+        '.ooooyyoooooosd.',
+        '.oosoyyyooossdd.',
+        '..oosooyoooosd..',
+        '..sossoooossdd..',
+        '...ssosssssdd...',
+        '.....sssddd.....',
+        '................',
+    ],
     # the menu button (phones)
     'menu': [
         '................',
@@ -218,7 +275,7 @@ ICONS = {
         '................',
     ],
 }
-NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control']
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 
@@ -226,7 +283,7 @@ PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 # icons drawn with only a drop shadow (down and right) instead of a whole outline
 SHADOW_ONLY = {'menu'}
 # icons outlined only where a clear pixel touches a shape side-on (not diagonally): a thinner, rounder outline
-OUTLINE_4 = {'world', 'moon'}
+OUTLINE_4 = {'world', 'moon', 'venusstats'}
 
 
 def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False) -> Image.Image:

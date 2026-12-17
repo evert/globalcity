@@ -1740,7 +1740,7 @@ export class Net {
   // ---------------------------------------------------------------------------
 
   private venusMsg(): ServerMsg {
-    return { t: 'venus', landers: this.venus!.list(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
+    return { t: 'venus', landers: this.venus!.list(), cities: this.venus!.tally(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
   }
   /** p's own work there: nothing while they aren't told of the landers (launches.ts knows). */
   private myVenusMsg(p: PlayerRecord): ServerMsg {

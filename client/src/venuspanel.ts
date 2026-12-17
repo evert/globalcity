@@ -195,6 +195,13 @@ export class VenusPanel {
   private readonly shipImg = Object.assign(new Image(), { src: versioned('/assets/venus-ship.png') });
   private step: Step = 'spot';
   private folded = false;
+  /** put away altogether (the dock's Venus), all of the map free; what it does goes on */
+  private closed = false;
+  /** a lander's run ended while it was closed */
+  private news = false;
+  private busy = false;
+  /** it opened, closed, or has news (UI.refreshDock) */
+  onChange: () => void = () => {};
   /** on a phone: open part of the way, with the whole planet above it (at first) */
   private half = true;
   private plan: Plan = blank();
@@ -245,7 +252,10 @@ export class VenusPanel {
       },
     );
     state.on('venus', () => this.changed());
-    state.on('world', () => this.changed());
+    state.on('world', () => {
+      this.closed = this.news = false; // (arriving opens it)
+      this.changed();
+    });
     state.on('me', () => {
       this.spot = null;
       this.changed();
@@ -265,8 +275,28 @@ export class VenusPanel {
     this.globe = on;
     this.changed();
   }
+  /** Open on the screen, folded or not. */
+  get isOpen(): boolean {
+    return this.there && !this.closed;
+  }
+  get hasNews(): boolean {
+    return this.news;
+  }
+  /** The dock's Venus: put it away, or open it (from the globe: on the map). */
+  toggle(): void {
+    if (!this.isOpen) return this.show();
+    this.closed = true;
+    this.changed();
+  }
+  /** The map to one of my landers, clear of the sheet on a phone. */
+  visit(l: { x: number; y: number }): void {
+    if (isSheet() && !this.folded) this.half = true;
+    goToWorld('venus', false, { x: l.x + 0.5, y: l.y + 0.5, zoom: Math.max(this.globe ? 0 : this.renderer.cam.zoom, 2) });
+    this.changed();
+  }
   /** From anywhere: to Venus' map, with the panel open. */
   show(): void {
+    this.closed = this.news = false;
     this.fold(false);
     if (this.state.here.world === 'venus' && !this.globe) return;
     // (to the last lander, or all of it)
@@ -279,13 +309,18 @@ export class VenusPanel {
   }
 
   private changed(): void {
-    const { there } = this;
-    this.root.classList.toggle('hidden', !there);
-    document.body.classList.toggle('on-venus', there);
-    if (!there) {
+    const { there, isOpen } = this,
+      working = !!this.state.myVenus?.working;
+    if (this.busy && !working && this.closed) this.news = true;
+    this.busy = working;
+    this.root.classList.toggle('hidden', !isOpen);
+    document.body.classList.toggle('on-venus', isOpen);
+    this.onChange();
+    if (!isOpen && this.renderer.venusSpot) {
       this.renderer.venusSpot = null;
-      return;
+      this.renderer.invalidate();
     }
+    if (!there) return;
     const mine = this.state.myVenus!;
     // a lander at work shows by itself, whatever was open; done, its record stays for a look
     if (mine.working) {
@@ -323,7 +358,7 @@ export class VenusPanel {
   /** The map was clicked there: it picks the next lander's spot, or opens the record of my lander that stands there.
    *  Whether it did either (else the tile's card shows). */
   pick(x: number, y: number): boolean {
-    if (!this.there || !inWorld(x, y)) return false;
+    if (!this.isOpen || !inWorld(x, y)) return false;
     const me = this.state.me?.id,
       here = this.renderer.venusLayer.at(x, y).filter((l) => l.ownerId === me);
     // (again: the next one that stands there, and after the last the spot itself)
@@ -393,7 +428,7 @@ export class VenusPanel {
 
   // ---- what shows
   private render(): void {
-    if (!this.there) return;
+    if (!this.isOpen) return;
     const mine = this.state.myVenus!,
       { ship } = mine;
     this.root.classList.toggle('folded', this.folded);

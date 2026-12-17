@@ -89,6 +89,8 @@ import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawLanderFar } from './landings.ts';
 import { SpaceGL, type BodyTextures, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
+import { globeViewsOf } from './globeviews.ts';
+import type { OverlayMode } from './overlays.ts';
 import { WORLD_DEFS, type WorldDef } from './worlddefs.ts';
 import { hasSeen, see } from './bodiesseen.ts';
 import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
@@ -125,6 +127,8 @@ const SWING_MS = 450;
 const rangeFor = (r: number): number => Math.max(0.6, Math.min(60, 0.35 * r + 1.5)) * EARTH_KM;
 /** ...and how big it is drawn meanwhile (screen px to an art px). */
 const GROUND_K = 2;
+/** A world's map view marks what is too small to see on it from this size of it on (its radius, CSS px). */
+const VIEW_SMALL_FROM = 60;
 const SPACE = '#03040a';
 /** A place (degrees) as a unit vector, in a world's axes (x towards longitude 90, y north, z longitude 0). */
 const unitOf = (p: { lat: number; lon: number }): [number, number, number] => {
@@ -305,6 +309,8 @@ export interface GlobeHost {
   spaceLocked?(tell: boolean): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
+  /** the map view that is on (overlays.ts); null: this world's map isn't open to us */
+  view?(): OverlayMode | null;
   /** every flight (missions.ts FlightInfo: the landers and the other missions), the server's clock less ours (ms),
    *  and the capsules at sea */
   flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[] };
@@ -1002,6 +1008,7 @@ export class GlobeView {
     this.space.draw(list, W, H, dpr, this.cam.f);
     this.drawSky(W, H, dpr);
     const top = this.marksLayer(W, H, true);
+    this.drawViewSmall(top, dpr);
     this.drawOrbits(top, dpr, now);
     this.nameAsks = [];
     this.solids = [];
@@ -1111,6 +1118,8 @@ export class GlobeView {
       const mode = def.kind === 'star' ? 2 : def.world ? 1 : 0;
       const pxR = Math.min(4096, p.r) * dpr;
       const tex = !this.maps ? undefined : def.world ? this.maps.worldTextures(def.world, pxR) : this.maps.bodyTexture(def.id, pxR, nowMs);
+      const view = tex && def.id === this.home ? this.viewOn(pxR) : null;
+      if (tex && view) tex.view = view;
       if (p.dist / def.r > DISC_FROM && p.v[2] < 0) {
         const kk = p.v.map((x) => -x / p.dist);
         let e1 = cross([0, 1, 0], kk);
@@ -1128,6 +1137,33 @@ export class GlobeView {
     out.sort((a, b) => b.dist - a.dist);
     this.placed = placed.filter((p) => p.shown).sort((a, b) => a.dist - b.dist);
     return out.map((o) => o.d);
+  }
+
+  /** The map view over this world's ball, `r` device px across. */
+  private viewOn(r: number): WebGLTexture | null {
+    const mode = this.host.view?.(),
+      px = (2 * Math.PI * r) / WORLD_W;
+    if (!mode) return null;
+    this.maps!.viewsAhead(this.home, px);
+    return mode === 'none' ? null : this.maps!.worldView(this.home, mode, px);
+  }
+  /** What of the map view is too small to see from here, big enough to, as on the flat map (renderer.ts). */
+  private drawViewSmall(g: CanvasRenderingContext2D, dpr: number): void {
+    const mode = this.host.view?.() ?? 'none',
+      v = mode === 'none' ? undefined : globeViewsOf(this.home),
+      r = this.placed.find((p) => p.b.def.id === this.home)?.r ?? 0;
+    if (!v?.has(mode) || r < VIEW_SMALL_FROM) return;
+    const b = Math.max(1, Math.round(dpr));
+    for (const { at, size, colour } of v.small(mode, (2 * Math.PI * Math.min(4096, r) * dpr) / WORLD_W, dpr)) {
+      const s = this.project(at.x, at.y);
+      if (!s) continue;
+      const x = Math.round(s.x * dpr) - (size >> 1),
+        y = Math.round(s.y * dpr) - (size >> 1);
+      g.fillStyle = '#000';
+      g.fillRect(x - b, y - b, size + 2 * b, size + 2 * b);
+      g.fillStyle = colour;
+      g.fillRect(x, y, size, size);
+    }
   }
 
   /** This world close by: the screen's part of it in the flat map's detail, where the whole map is too coarse for

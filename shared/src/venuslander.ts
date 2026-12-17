@@ -351,6 +351,16 @@ export interface MyVenus {
   /** (a test server: it takes devVenus) */
   dev?: true;
 }
+/** A city with landers on Venus, as far as everyone may know (ServerMsg 'venus'): how many it landed, how many of its
+ *  requests are answered. */
+export interface VenusCityInfo {
+  ownerId: string;
+  cityName: string;
+  mayor: string;
+  color: string;
+  landed: number;
+  answered: number;
+}
 /** A lander on Venus as everyone sees it (ServerMsg 'venus'): at work, or its wreck. */
 export interface VenusLanderInfo {
   ownerId: string;

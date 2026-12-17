@@ -196,6 +196,7 @@ async function boot(): Promise<void> {
       spaceLocked,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
+      view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
       followed: (key) => journey.followed(key),
       landed: (key) => journey.landed(key),
@@ -399,6 +400,7 @@ async function boot(): Promise<void> {
     }
   };
   if (globe.supported) {
+    ui.onView = () => globe.invalidate();
     ui.onGlobeToggle = () => {
       journey.letGo();
       if (globe.isShown && !state.canLookAt()) {

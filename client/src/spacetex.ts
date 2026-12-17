@@ -9,6 +9,8 @@ import { versioned } from './assets.ts';
 import { MapTileLayer } from './maptiles.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
 import { mapBase } from './address.ts';
+import { globeViewsOf } from './globeviews.ts';
+import type { OverlayMode } from './overlays.ts';
 import type { BodyTextures, SpaceGL } from './spacegl.ts';
 import type { WeatherLayer } from './weather.ts';
 
@@ -323,6 +325,7 @@ export class SpaceMaps {
   lost(): void {
     for (const w of this.worlds.values()) w.lost();
     for (const b of this.bodies.values()) b.lost();
+    this.views.clear();
   }
 
   snowChanged(): void {
@@ -340,6 +343,44 @@ export class SpaceMaps {
   worldTextures(id: WorldId, radius: number): BodyTextures {
     return this.world(id).textures(2 * Math.PI * radius);
   }
+
+  /** World `id`'s map view `mode` at `px` device px a tile; null: none, or not here yet. */
+  worldView(id: WorldId, mode: OverlayMode, px: number): WebGLTexture | null {
+    const v = globeViewsOf(id);
+    if (!v?.has(mode)) return null;
+    const level = v.level(px),
+      key = `${id}/${mode}/${level}`;
+    let t = this.views.get(key);
+    if (!t) {
+      const img = v.image(mode, level);
+      if (!img) {
+        void v.load().then((here) => here && this.redraw());
+        return null;
+      }
+      t = this.gl.texture(this.gl.gl.NEAREST);
+      this.gl.upload(t, img.w, img.h, img.px);
+      this.views.set(key, t);
+    }
+    return t;
+  }
+  private readonly views = new Map<string, WebGLTexture>();
+  /** Get all of world `id`'s map views ready at that size while there's nothing else to do, a part at a time, so that
+   *  turning one on takes no longer than any frame. */
+  viewsAhead(id: WorldId, px: number): void {
+    const v = globeViewsOf(id);
+    if (!v || this.ahead) return;
+    const level = v.level(px),
+      mode = v.modes.find((m) => !this.views.has(`${id}/${m}/${level}`));
+    if (!mode) return;
+    this.ahead = true;
+    const next = (): void => {
+      this.ahead = false;
+      if (v.ahead(mode, level) || this.worldView(id, mode, px)) this.viewsAhead(id, px);
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(next);
+    else setTimeout(next, 50);
+  }
+  private ahead = false;
 
   /** All that a world's maps asked for is here. */
   worldIdle(id: WorldId): boolean {
