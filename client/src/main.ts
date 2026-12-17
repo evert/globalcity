@@ -4,7 +4,21 @@
 // renderer, the UI and the input start afresh on it (AppState's 'world' event) while the game's state goes on. Flying to
 // another world in space is going there (GlobeHost.arrived); the address follows (?world=..., pushed: Back goes back).
 import type { ChunkFrame, FlightInfo, ServerMsg, WorldId } from '@globalcity/shared';
-import { arrivesAt, chunkKey, flightStage, configureWorld, isWorldId, CHUNK, FLIGHT_MS, HOME_MS, WORLD_W, WORLD_H, copy } from '@globalcity/shared';
+import {
+  withDrops,
+  groundLegAt,
+  arrivesAt,
+  chunkKey,
+  flightStage,
+  configureWorld,
+  isWorldId,
+  CHUNK,
+  FLIGHT_MS,
+  HOME_MS,
+  WORLD_W,
+  WORLD_H,
+  copy,
+} from '@globalcity/shared';
 import { setPadWaits } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
@@ -175,7 +189,7 @@ async function boot(): Promise<void> {
   // ---- the space view: opened from the zoomed-out map; zooming in on it (or double-clicking a spot) comes back ----
   /** every flight, the server's clock less ours, and the capsules at sea */
   const flightsNow = (): { list: readonly FlightInfo[]; offset: number; splashdowns: AppState['splashdowns'] } => ({
-    list: DEMO_LANDERS.length ? [...state.flights, ...DEMO_LANDERS] : state.flights,
+    list: withDrops(DEMO_LANDERS.length ? [...state.flights, ...DEMO_LANDERS] : state.flights, Date.now() + state.serverOffset),
     offset: state.serverOffset,
     splashdowns: state.splashdowns,
   });
@@ -196,6 +210,7 @@ async function boot(): Promise<void> {
       spaceLocked,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
+      view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
       followed: (key) => journey.followed(key),
       landed: (key) => journey.landed(key),
@@ -232,6 +247,27 @@ async function boot(): Promise<void> {
     stay: () => stayHere(),
   });
   addShortcuts({ key: 'escape', run: () => journey.escape() });
+  // my Venus lander on its way down: followed from the ship as soon as it's heard of, as well on a page opened meanwhile
+  const myDrop = (): FlightInfo | undefined => flightsNow().list.find((f) => f.drop && f.ownerId === state.me?.id);
+  let followedDrop = '';
+  const followDrop = (): void => {
+    const f = looked && !whenHeard && state.here.world === 'venus' ? myDrop() : undefined;
+    if (!f || f.id === followedDrop) return;
+    followedDrop = f.id;
+    if (!spaceLocked(false) || groundLegAt(f, Date.now() + state.serverOffset)) journey.follow(f.id);
+  };
+  ui.venus.inSpace = () => globe.supported && !spaceLocked(false);
+  let warming = 0;
+  ui.venus.warm = () => {
+    clearInterval(warming);
+    let tries = 50;
+    warming = window.setInterval(() => (globe.warm(renderer.cam) || !tries--) && clearInterval(warming), 100);
+  };
+  ui.venus.follow = () => {
+    const f = myDrop();
+    if (f) journey.follow(f.id);
+    return !!f;
+  };
 
   // ---- the address: where the view is, kept up to date as it settles ----
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -323,6 +359,7 @@ async function boot(): Promise<void> {
 
   /** waiting to hear about my base before the view of the Moon can be decided */
   let whenHeard: (() => void) | null = null;
+  let looked = false; // (the first view is there)
   /** Look at the world now on the screen from where the trip there was going; without one, from where the space view
    *  is, else all of it. */
   const lookRound = (t: Trip | null): void => {
@@ -399,6 +436,7 @@ async function boot(): Promise<void> {
     }
   };
   if (globe.supported) {
+    ui.onView = () => globe.invalidate();
     ui.onGlobeToggle = () => {
       journey.letGo();
       if (globe.isShown && !state.canLookAt()) {
@@ -479,6 +517,7 @@ async function boot(): Promise<void> {
     globe.invalidate();
     ui.setFlatLocked(!state.canLookAt());
     if (!state.homeUnheard) whenHeard?.();
+    followDrop();
   });
   state.on('venus', () => {
     if (state.here.world === 'venus') showDescents();
@@ -598,6 +637,8 @@ async function boot(): Promise<void> {
       chooseView('globe');
     }
     lookRound(null);
+    looked = true;
+    followDrop();
   };
   if (demo) {
     // offline demo with synthetic data (for screenshots / eyeballing the leaderboard / social UI)

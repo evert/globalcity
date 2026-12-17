@@ -10,7 +10,9 @@ export const LANDER_LAST = 180;
 /** A lander's minute on the ground takes this long (real ms): its whole run one to two minutes. */
 export const LANDER_MINUTE_MS = 750;
 /** How long it is seen to come down before its first (of those minutes). */
-export const LANDER_FALL = 4;
+export const LANDER_FALL = 7;
+/** How long before its first it is sent, seen all the way down from space (venusdrop.ts). */
+export const LANDER_DROP = 25;
 
 export type LanderPart = 'insulation' | 'coolant' | 'battery' | 'antenna' | 'ring' | 'camera' | 'drill' | 'air' | 'mic';
 export type LanderPack = Record<LanderPart, number>;
@@ -312,6 +314,8 @@ export interface VenusRecord {
   at: number;
   x: number;
   y: number;
+  /** how high it landed (absent: as high as its square is) */
+  metres?: number;
   pack: LanderPack;
   jobs: LanderJob[];
   passes: LanderSpan[];
@@ -339,7 +343,7 @@ export const RECORD_EVERY = 2;
 /** A city's records are its last so many landers'. */
 export const RECORDS_KEPT = 60;
 /** A record in the list of them. */
-export type VenusRecordHead = Pick<VenusRecord, 'n' | 'at' | 'x' | 'y' | 'end' | 'why' | 'answered'> & { sent: number; made: number };
+export type VenusRecordHead = Pick<VenusRecord, 'n' | 'at' | 'x' | 'y' | 'metres' | 'end' | 'why' | 'answered'> & { sent: number; made: number };
 
 /** A city's work on Venus (ServerMsg 'myVenus'), for its own mayor only. */
 export interface MyVenus {
@@ -363,6 +367,17 @@ export const landerJobNow = (r: VenusRecord): LanderJobId | null => {
   const id = r.now && !r.now.waits ? r.jobs[r.now.job]?.id : undefined;
   return id && id !== 'wait' ? id : null;
 };
+
+/** A city with landers on Venus, as far as everyone may know (ServerMsg 'venus'): how many it landed, how many of its
+ *  requests are answered. */
+export interface VenusCityInfo {
+  ownerId: string;
+  cityName: string;
+  mayor: string;
+  color: string;
+  landed: number;
+  answered: number;
+}
 
 /** A landing on Venus as everyone sees it (ServerMsg 'venus'): a lander at work, or what is left of one. */
 export interface VenusLanderInfo {
@@ -390,6 +405,24 @@ export const SQUARE_PLACES = 4;
 export const placeOf = (p: { x: number; y: number }): number => (Math.floor(p.x / 2) & 1) + 2 * (Math.floor(p.y / 2) & 1);
 /** The tile to stand on at place `k` of square (sx, sy). */
 export const placeTile = (sx: number, sy: number, k: number): { x: number; y: number } => ({ x: sx * 4 + 2 * (k & 1), y: sy * 4 + 2 * (k >> 1) + 1 });
+
+/** Where in its place it came down, from the middle of its tile (art px, 16 to a tile): no two quite in line; on its side
+ *  it takes all of it. */
+export const landerLean = (l: Pick<VenusLanderInfo, 'id' | 'tipped'>): { x: number; y: number } => ({
+  x: l.tipped ? 7 : 3 + Math.floor(7 * dice(l.id, 51)),
+  y: Math.floor(3 * dice(l.id, 52)) - 1,
+});
+/** A small hash in 0..1. */
+const dice = (a: number, b: number): number => {
+  let h = (a * 374_761_393 + b * 668_265_263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
+};
+/** The very spot it stands on (tiles). */
+export const landerSpot = (l: Pick<VenusLanderInfo, 'id' | 'tipped' | 'x' | 'y'>): { x: number; y: number } => {
+  const { x, y } = landerLean(l);
+  return { x: l.x + 0.5 + x / 16, y: l.y + 0.5 + y / 16 };
+};
 
 /** A wreck falls apart by itself: so long it stays whole, then in big pieces, then scrap, and then it is a stain. */
 const DAY = 86_400_000;

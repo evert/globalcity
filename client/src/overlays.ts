@@ -70,6 +70,9 @@ import {
 import type { TileMap } from './map.ts';
 import { GROUND_STEPS, isGroundMode, type GroundMode } from './venusviews.ts';
 
+/** What goes over the map under a map view: RGB, and how much of it. */
+export const OVERLAY_DIM = [6, 8, 14, 0.55] as const;
+
 export type OverlayMode = 'none' | 'power' | 'fire' | 'crime' | 'facilities' | 'traffic' | 'routes' | 'pollution' | 'value' | 'density' | 'wind' | GroundMode;
 /** 'routes' only while the server's route check is on (UI.enableRoutesView) */
 /** 'wind' only on the Earth (the real weather); the last three on Venus, instead of the rest (viewsOf) */

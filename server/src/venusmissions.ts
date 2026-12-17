@@ -7,7 +7,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  LANDER_DROP,
   LANDER_FALL,
+  landerSpot,
+  VENUS_HEIGHT_STEP,
   MISSIONS,
   RECORDS_KEPT,
   RECORD_EVERY,
@@ -24,11 +27,13 @@ import {
   mendAsks,
   packFrom,
   pickAsks,
+  type FlightInfo,
   type LanderFinding,
   type LanderPack,
   type LanderSpan,
   type MyVenus,
   type VenusAsk,
+  type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
   type VenusGroundTask,
@@ -93,10 +98,12 @@ export class VenusMissions {
   private readonly runs = new Map<string, LanderRun>();
   /** the last minute of each that was told */
   private readonly told = new Map<string, number>();
+  /** those still on their way down, and their cities' names (everyone hears as they land) */
+  private readonly falling = new Map<string, string>();
   private era: number | null = null;
   hooks: Pick<MoonBaseHooks, 'toast'> & {
-    /** everyone's list changed: a lander down, or done (those); another volcano, or a city gone (none given) */
-    changed(c?: LandingsChange): void;
+    /** everyone's list changed: a lander down, or done (those, and whose it is); another volcano, or a city gone (none given) */
+    changed(c?: LandingsChange, id?: string): void;
     /** mayor `id`'s own work on Venus changed */
     mine(id: string): void;
     /** a minute went by for mayor `id`'s lander */
@@ -117,6 +124,8 @@ export class VenusMissions {
     readonly sites: VenusSites | null,
     private readonly dev = false,
     private readonly rand: () => number = Math.random,
+    /** how high a tile is (for a save from before the landing squares) */
+    private readonly tileHeight: ((x: number, y: number) => number) | null = null,
   ) {
     try {
       if (fs.existsSync(file)) {
@@ -135,10 +144,12 @@ export class VenusMissions {
   private saved(): SaveFile {
     return { seed: this.seed, cities: Object.fromEntries(this.cities), ...this.landings.saved() };
   }
-  /** A save from before the landing squares: every city's landers, each in the square its tile is in. */
+  /** A save from before the landing squares: every city's landers, each in the square its tile is in, and as high as that
+   *  tile: its answers went by that. */
   private land(): void {
     const old = [...this.cities].flatMap(([id, c]) => c.records.map((r) => ({ id, r }))).sort((a, b) => a.r.at - b.r.at);
     for (const { id, r } of old) {
+      if (this.tileHeight) r.metres ??= Math.round(this.tileHeight(r.x, r.y) / VENUS_HEIGHT_STEP) * VENUS_HEIGHT_STEP;
       const to = this.landings.add({ ownerId: id, cityName: this.cityName(id) ?? '', ...landed(r) }, r, this.rand, true)?.landers.at(-1);
       if (to) Object.assign(r, { x: to.x, y: to.y });
     }
@@ -204,8 +215,9 @@ export class VenusMissions {
     return c.records.at(-1)?.gain ? c.records.at(-1) : undefined;
   }
 
-  /** Land one of p's landers in the square of tile (x, y) with what its page sent. Returns why not, or null. */
-  drop(p: PlayerRecord, x: number, y: number, rawPack: unknown, rawJobs: unknown, now = Date.now()): string | null {
+  /** Land one of p's landers in the square of tile (x, y) with what its page sent: its run starts as it touches down, once
+   *  it has been seen to come down from space (`quick`: only on the map). Returns why not, or null. */
+  drop(p: PlayerRecord, x: number, y: number, rawPack: unknown, rawJobs: unknown, now = Date.now(), quick = false): string | null {
     const c = this.cities.get(p.id),
       why = copy.venusMissions.cantDrop;
     if (!c?.ship || c.ship.landers < 1) return why.noLander;
@@ -219,7 +231,7 @@ export class VenusMissions {
     const era = this.eraAt(now),
       spot = spotAt(sites, this.activity(era), squareOf({ x, y })),
       run = flyLander(spot, pack, jobs);
-    const at = now + LANDER_FALL * config.landerMinuteMs,
+    const at = now + (quick ? LANDER_FALL : LANDER_DROP) * config.landerMinuteMs,
       change = this.landings.add({ ownerId: p.id, cityName: cityOf(p), n: c.sent + 1, at, tipped: run.tipped }, { x, y }, this.rand);
     if (!change) return why.full;
     const to = change.landers.at(-1)!;
@@ -233,6 +245,7 @@ export class VenusMissions {
       at,
       x: to.x,
       y: to.y,
+      metres: spot.metres,
       pack,
       jobs,
       passes: spot.passes,
@@ -254,11 +267,19 @@ export class VenusMissions {
     this.runs.set(p.id, run);
     this.save();
     log(`${p.name} (${p.cityName}) landed lander ${c.sent} at ${to.x},${to.y} on Venus`);
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, cityOf(p)) });
-    this.hooks.changed(change);
+    this.falling.set(p.id, cityOf(p));
+    this.hooks.changed(change, p.id);
     this.hooks.mine(p.id);
     this.hooks.busy();
     return null;
+  }
+
+  /** Mayor `id`'s ship as everyone sees it: the landers it has left, and where its last one goes. */
+  ship(id: string): FlightInfo['venus'] {
+    const c = this.cities.get(id),
+      rec = c && this.working(c),
+      l = rec && this.landings.of(id, rec.n);
+    return c?.ship ? { left: c.ship.landers, ...(l ? { drop: { n: l.n, ...landerSpot(l), at: l.at } } : {}) } : undefined;
   }
 
   /** The landers' minutes as they go by, and another volcano when it's time. Whether any lander is at work. */
@@ -267,7 +288,12 @@ export class VenusMissions {
     for (const [id, c] of this.cities) {
       const rec = this.working(c);
       if (!rec) continue;
-      const m = Math.floor((now - rec.at) / config.landerMinuteMs);
+      const m = Math.floor((now - rec.at) / config.landerMinuteMs),
+        city = this.falling.get(id);
+      if (city !== undefined && m >= 0) {
+        this.falling.delete(id);
+        this.hooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, city) });
+      }
       if (m >= rec.end) {
         this.over(id, c, rec);
         continue;
@@ -297,7 +323,7 @@ export class VenusMissions {
     if (last) c.ship = null;
     this.save();
     if (last) this.hooks.shipDone(id);
-    this.hooks.changed({ landers: l ? [l] : [], gone: [], older: [] });
+    this.hooks.changed({ landers: l ? [l] : [], gone: [], older: [] }, id);
     this.hooks.minute(id, rec);
     const answered = this.countOf(c);
     if (answered > n) this.hooks.answered(id, answered);
@@ -373,6 +399,14 @@ export class VenusMissions {
     this.landings.name((id) => this.cityName(id));
     return { landers: this.landings.list(), older: this.landings.saved().older };
   }
+  /** The cities with landers on Venus (`only`: that one): how many each landed and had answered, never which. */
+  tally(only?: string): VenusCityInfo[] {
+    return [...this.cities].flatMap(([id, c]) => {
+      if (only !== undefined && id !== only) return [];
+      const p = this.players.players.get(id);
+      return p && c.sent ? [{ ownerId: id, cityName: p.cityName, mayor: p.name, color: p.color, landed: c.sent, answered: this.countOf(c) }] : [];
+    });
+  }
   /** Mayor `id`'s own. */
   mine(id: string): MyVenus {
     const c = this.of(id),
@@ -383,11 +417,12 @@ export class VenusMissions {
       ship: c.ship && { landers: c.ship.landers, hold: c.ship.hold },
       records: c.records
         .filter((r) => !r.gain)
-        .map(({ n, at, x, y, end, why, answered, packets }) => ({
+        .map(({ n, at, x, y, metres, end, why, answered, packets }) => ({
           n,
           at,
           x,
           y,
+          metres,
           end,
           why,
           answered,
@@ -425,6 +460,7 @@ export class VenusMissions {
   /** p's city is gone; its landers stay where they are. */
   cityEnded(id: string, now = Date.now()): void {
     this.runs.delete(id);
+    this.falling.delete(id);
     this.told.delete(id);
     if (!this.cities.delete(id)) return;
     this.landings.name((of) => this.cityName(of));
@@ -450,6 +486,7 @@ export class VenusMissions {
     this.cities.clear();
     this.runs.clear();
     this.told.clear();
+    this.falling.clear();
     this.landings.clear();
     fs.rmSync(this.file, { force: true });
   }

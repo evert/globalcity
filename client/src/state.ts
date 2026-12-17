@@ -18,6 +18,7 @@ import {
   type MyVenus,
   landerJobNow,
   type LanderJobId,
+  type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
 } from '@globalcity/shared';
@@ -229,23 +230,27 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's work on Venus (null: it isn't told of it; undefined: not heard), and its landers' records as far as asked */
   myVenus: MyVenus | null | undefined = undefined;
   readonly venusRecords = new Map<number, VenusRecord>();
-  /** every city's landers on Venus and how many more there were (by square), and where it smokes, while its map is watched */
+  /** every city's landers on Venus and how many more there were (by square), what each city has done there, and where it
+   *  smokes, while its map is watched */
   venusLanders: VenusLanderInfo[] = [];
   readonly venusOlder = new Map<number, number>();
+  venusCities: VenusCityInfo[] = [];
   venusSmoke: { x: number; y: number } | null = null;
-  setVenus(landers: VenusLanderInfo[], older: [number, number][], smoke: { x: number; y: number } | null, now: number): void {
+  setVenus(landers: VenusLanderInfo[], older: [number, number][], cities: VenusCityInfo[], smoke: { x: number; y: number } | null, now: number): void {
     this.venusLanders = landers;
     this.venusOlder.clear();
     for (const [no, n] of older) this.venusOlder.set(no, n);
+    this.venusCities = cities;
     this.venusSmoke = smoke;
     this.serverOffset = now - Date.now();
     this.emit('venus', undefined);
   }
-  /** Landers there that are new or changed, those only counted from now on, and the counts. */
-  changeVenus(landers: VenusLanderInfo[], gone: number[], older: [number, number][], now: number): void {
+  /** Landers there that are new or changed, those only counted from now on, the counts, and what their city has done. */
+  changeVenus(landers: VenusLanderInfo[], gone: number[], older: [number, number][], cities: VenusCityInfo[], now: number): void {
     const out = new Set([...gone, ...landers.map((l) => l.id)]);
     this.venusLanders = [...this.venusLanders.filter((l) => !out.has(l.id)), ...landers];
     for (const [no, n] of older) this.venusOlder.set(no, n);
+    this.venusCities = [...this.venusCities.filter((c) => !cities.some((x) => x.ownerId === c.ownerId)), ...cities];
     this.serverOffset = now - Date.now();
     this.emit('venus', undefined);
   }

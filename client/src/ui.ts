@@ -95,14 +95,17 @@ import {
   type He3Stats,
 } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId, type VenusLanderInfo } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
+import { VenusStats } from './venusstats.ts';
+import { nextLander, type LanderSeen } from './venuslanders.ts';
 import { paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
+import { venusProgress } from './venusmilestone.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
 import {
   TECHS,
@@ -362,6 +365,10 @@ export class UI {
   /** on the Moon: my base and the Moon's stats in their place */
   private myBaseBtn!: HTMLButtonElement;
   private moonStatsBtn!: HTMLButtonElement;
+  /** on Venus: my landers, the mission's panel and the stats in their place */
+  private landersBtn!: HTMLButtonElement;
+  private venusBtn!: HTMLButtonElement;
+  private venusStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
@@ -417,12 +424,15 @@ export class UI {
   private researchItem!: HTMLButtonElement;
   private msItem!: HTMLButtonElement;
   private budgetItem!: HTMLButtonElement;
-  /** ☰'s first: My city or My base, whichever the dock has (refreshDock) */
+  /** ☰'s first: My city, My base or My landers, whichever the dock has (refreshDock) */
   private homeItem!: HTMLButtonElement;
   private baseItem!: HTMLButtonElement;
   private missionsItem!: HTMLButtonElement;
   private worldItem!: HTMLButtonElement;
   private moonStatsItem!: HTMLButtonElement;
+  private venusItem!: HTMLButtonElement;
+  private venusStatsItem!: HTMLButtonElement;
+  private menuBtn!: HTMLButtonElement;
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
   /** the 🔔: a push notification when a technology is researched */
@@ -496,6 +506,7 @@ export class UI {
     this.queryPending = false;
     this.setOverlay('none');
     this.fireCycle = this.powerCycle = 0;
+    this.landerSeen = { n: 0, newest: 0 };
     this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
     this.refreshViews();
     this.refreshWorldSwitch();
@@ -596,6 +607,12 @@ export class UI {
     this.myBaseBtn = dockBtn('myBaseBtn', 'base', copy.topbar.topBar.myBase, copy.topbar.topBar.flyYourMoonBase, () => goToWorld('moon', true));
     this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
+    // (on Venus: my landers, the mission's panel and its stats)
+    this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
+    this.venusBtn = dockBtn('venusBtn', 'venus', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
+    this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
+      this.venusStats.toggle(),
+    );
     this.msBtn = dockBtn('msBtn', 'milestones', copy.topbar.topBar.milestones, copy.topbar.topBar.milestonesSpecialBuildingsYourCity, () =>
       this.toggleMilestones(),
     );
@@ -613,13 +630,16 @@ export class UI {
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
       this.homeBtn,
       this.myBaseBtn,
+      this.landersBtn,
       this.msBtn,
       this.researchBtn,
       this.budgetBtn,
       this.baseBtn,
+      this.venusBtn,
       this.missionsBtn,
       this.worldBtn, // (last: the world's, not the city's)
       this.moonStatsBtn,
+      this.venusStatsBtn,
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
@@ -641,7 +661,7 @@ export class UI {
     );
     fundsStat.onclick = () => this.toggleBudget();
     // phones: the dock's World, Milestones, Research, Budget and Missions are under one menu instead
-    const menuBtn = el(
+    const menuBtn = (this.menuBtn = el(
       'button',
       {
         class: 'btn',
@@ -653,7 +673,7 @@ export class UI {
         'aria-controls': 'topMenu',
       },
       uiIcon('menu', 1),
-    );
+    ));
     const item = (ico: UiIcon, label: string, open: () => void): HTMLButtonElement => {
       const b = el('button', { class: 'btn', type: 'button', role: 'menuitem' }, uiIcon(ico, 1), label);
       b.onclick = () => {
@@ -671,9 +691,11 @@ export class UI {
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
       (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
+      (this.venusItem = item('venus', copy.worlds.worldNames.venus, () => this.venus.toggle())),
       (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
+      (this.venusStatsItem = item('venusstats', copy.topbar.topBar.venusStats, () => this.venusStats.toggle())),
     ); // (each shown by refreshDock)
     const closeMenu = (): boolean => {
       if (topMenu.classList.contains('hidden')) return false;
@@ -1410,6 +1432,14 @@ export class UI {
         },
       },
       { key: 'v', run: () => this.cycleOverlay() },
+      {
+        key: 'h', // (as the Moon's: else the map's, which shows all of it)
+        priority: 1,
+        run: () => {
+          if (this.venusBtn.classList.contains('hidden')) return false;
+          this.venus.toggle();
+        },
+      },
       { code: 'KeyP', alt: true, run: () => this.toggleCityHistory() },
       { code: 'KeyE', shift: true, run: () => this.toggleEnergy() },
       { code: 'KeyC', shift: true, run: () => this.toggleEmissions() },
@@ -1440,6 +1470,7 @@ export class UI {
       this.refreshWelcome();
       this.refreshMilestones();
     });
+    this.state.on('venus', () => this.refreshMilestones());
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('world', () => this.newWorld());
@@ -1517,22 +1548,35 @@ export class UI {
     // (where bases are: my base, once it stands, in place of my city and its budget, and the bases' stats)
     const bases = this.state.here.def.home === 'base',
       landed = this.moon.bar.landed();
+    // (on Venus, once it is open to us or others' landers are there: my landers, the mission's panel, the stats)
+    const open = !!this.state.myVenus?.open,
+      venus = this.state.here.def.arrivals === 'venus' && (open || this.state.venusCities.length > 0),
+      landers = venus && this.myLanders().length > 0,
+      earth = !bases && !venus;
     for (const [on, ...els] of [
-      [!bases && city, this.homeBtn],
+      [earth && city, this.homeBtn],
       [landed, this.myBaseBtn],
-      [landed || (!bases && city), this.homeItem],
+      [landers, this.landersBtn],
+      [landed || landers || (earth && city), this.homeItem],
       [city, this.msBtn, this.msItem],
       [uni, this.researchBtn, this.researchItem],
-      [!bases && city, this.budgetBtn, this.budgetItem],
+      [earth && city, this.budgetBtn, this.budgetItem],
       [landed, this.baseBtn, this.baseItem],
+      [venus && open, this.venusBtn, this.venusItem],
       [space, this.missionsBtn, this.missionsItem],
-      [!bases, this.worldBtn, this.worldItem],
+      [earth, this.worldBtn, this.worldItem],
       [bases, this.moonStatsBtn, this.moonStatsItem],
+      [venus, this.venusStatsBtn, this.venusStatsItem],
     ] as const)
       for (const e of els) e.classList.toggle('hidden', !on);
     if (landed) this.refreshBaseBtn();
-    const home = landed ? copy.topbar.dock.myBase : copy.topbar.dock.myCity;
-    if (this.homeItem.textContent !== home) this.homeItem.replaceChildren(uiIcon(landed ? 'base' : 'city', 1), home);
+    for (const e of [this.venusBtn, this.venusItem, this.menuBtn]) e.classList.toggle('news', venus && this.venus.hasNews);
+    const [ico, home] = landed
+      ? (['base', copy.topbar.dock.myBase] as const)
+      : landers
+        ? (['landers', copy.topbar.topBar.myLanders] as const)
+        : (['city', copy.topbar.dock.myCity] as const);
+    if (this.homeItem.textContent !== home) this.homeItem.replaceChildren(uiIcon(ico, 1), home);
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
@@ -1548,8 +1592,23 @@ export class UI {
       e.title = copy.topbar.baseBtn.yourMoonBase(v.text.replace(/^\P{L}+/u, ''));
     }
   }
-  /** G: my base, with its world on the screen, else my city (wherever we are). */
+  /** My city's landers on Venus, while its map is open to us and on the screen. */
+  private myLanders(): VenusLanderInfo[] {
+    const { me, here, venusLanders } = this.state;
+    return here.def.arrivals === 'venus' && me && this.state.canLookAt() ? venusLanders.filter((l) => l.ownerId === me.id) : [];
+  }
+  private landerSeen: LanderSeen = { n: 0, newest: 0 };
+  /** Fly to my newest lander; again, to the one before it, and round. */
+  private toNextLander(): boolean {
+    const next = nextLander(this.myLanders(), this.landerSeen);
+    if (!next) return false;
+    this.landerSeen = next.seen;
+    this.venus.visit(next.lander);
+    return true;
+  }
+  /** G: my base or my landers, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
+    if (this.toNextLander()) return;
     if (this.moon.bar.landed()) goToWorld('moon', true);
     else if (this.state.hasCity) goToWorld('earth', true);
   }
@@ -1566,6 +1625,8 @@ export class UI {
     const pairs: [HTMLButtonElement, HTMLElement][] = [
       [this.worldBtn, this.leaderboard],
       [this.moonStatsBtn, this.moon.stats.root],
+      [this.venusStatsBtn, this.venusStats.root],
+      [this.venusBtn, this.venus.root],
       [this.msBtn, this.milestones],
       [this.researchBtn, this.research],
       [this.budgetBtn, this.budgetPanel],
@@ -2299,6 +2360,7 @@ export class UI {
   }
   /** The next map view (V). */
   private cycleOverlay(): void {
+    if (this.state.here.def.views === 'ground' && this.overlayToggle.classList.contains('hidden')) return;
     const modes = viewsOf(this.state.here.def).filter((m) => m !== 'routes' || this.routesView);
     const i = modes.indexOf(this.renderer.overlay.mode);
     this.autoOverlay = null;
@@ -2322,10 +2384,11 @@ export class UI {
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
     const { def } = this.state.here;
-    const views = tile || (def.views === 'ground' && !this.globeOpen); // (Venus' show at every zoom)
     // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
     // clouds there need my weather satellite); following a craft, neither
     const focus = this.globeOpen ? this.globeFocus : this.state.here.world;
+    // (the ground's show at every zoom, and on its globe)
+    const views = tile || (def.views === 'ground' && !this.flatLocked && focus === this.state.here.world);
     this.weatherBtn.classList.toggle('hidden', tile || (!this.globeOpen && !def.weather) || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
     this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
     this.overlayToggle.classList.toggle('hidden', !views);
@@ -2457,6 +2520,8 @@ export class UI {
     return false;
   }
 
+  /** another map view is on (main.ts: the globe has it too) */
+  onView: (() => void) | null = null;
   setOverlay(m: OverlayMode): void {
     this.renderer.overlay.setMode(m);
     for (const b of this.overlayBar.querySelectorAll<HTMLButtonElement>('.ov-btn')) {
@@ -2476,6 +2541,7 @@ export class UI {
     this.refreshOverlayToggle();
     if (m !== 'none' && !this.renderer.isTileMode() && this.state.here.def.views === 'city') this.toast(copy.toolbar.overlay.zoomInSeeMapView, 'info');
     this.renderer.invalidate();
+    this.onView?.();
   }
 
   // ---------- Moon bases (moonui.ts) ----------
@@ -2486,6 +2552,7 @@ export class UI {
   /** the Moon: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
   /** my landers on Venus, beside its map */
   venus!: VenusPanel;
+  private venusStats!: VenusStats;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
     const toast = (msg: string, kind: ToastKind): HTMLElement => this.toast(msg, kind);
@@ -2516,10 +2583,12 @@ export class UI {
       },
     );
     this.moon = { bar, base, stats };
+    this.venusStats = new VenusStats(this.state, this.panels);
+    this.venus.onChange = () => this.refreshDock();
     bar.openBase = () => base.toggle();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
-    this.root.append(this.launchPanel.root, bar.root, base.root, mods.root, hud.box, stats.root, this.venus.root);
+    this.root.append(this.launchPanel.root, bar.root, base.root, mods.root, hud.box, stats.root, this.venus.root, this.venusStats.root);
     this.backBtn.after(bar.landBtn);
     bar.refresh();
   }
@@ -3339,16 +3408,31 @@ export class UI {
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow((c) => this.icons.paint(c, 'fusion', 72), M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
   }
-  /** Venus' milestone (venus.ts): nothing of it before the city's first ship got there, nor of what it brings. */
+  /** What Venus brought my city's fire stations; of another's, nothing (it would give away what's to be had there). */
+  private fireStationRows(info: { x: number; y: number; tile: number; powered: boolean }): HTMLElement[] {
+    const claim = this.state.here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK));
+    if (!isFireStationTile(info.tile) || !claim || claim.ownerId !== this.state.me?.id) return [];
+    return fireStationRows(claim.fireLevel ?? 0, info.powered).map((r) => el('div', { class: `qrow${r.on ? ' good' : ''}`, text: r.text }));
+  }
+  /** Venus' milestone (venus.ts), a step for each request: nothing of it before the city's first ship got there, nor of
+   *  what is still to come (venusmilestone.ts). */
   private venusRow(): HTMLDivElement | null {
-    const { asks, past } = this.state.myVenus?.open ? this.state.myVenus : { asks: [], past: 0 },
-      done = this.state.stats?.unlocked?.includes(VENUS_MILESTONE.id) ?? false;
-    if (!done && !asks.length) return null;
-    const M = VENUS_MILESTONE;
-    const parts = done
-      ? [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })]
-      : [el('div', { class: 'ms-status locked', text: `${M.unlock}: ${past + asks.filter((a) => a.done).length}/${past + asks.length}` })];
-    return this.goalRow((c) => paintLanderIcon(c, 72), M.name, copy.venusMissions.milestone.chip, done ? 'done' : 'locked', parts);
+    const M = VENUS_MILESTONE,
+      v = venusProgress(this.state.myVenus, this.state.stats?.unlocked?.includes(M.id) ?? false);
+    if (!v) return null;
+    const cls = v.done ? 'done' : 'locked';
+    return this.goalRow((c) => paintLanderIcon(c, 72), M.name, copy.venusMissions.milestone.chip, cls, [
+      el('div', { class: `ms-status ${cls}`, text: M.unlock }),
+      el(
+        'div',
+        { class: 'ms-steps' },
+        ...v.steps.map((s) => el('div', s.on ? { class: 'on' } : {}, el('div', { class: 'ms-bar' }, el('div', { class: 'ms-fill' })), `${s.pct}%`)),
+      ),
+      ...(v.rewards.length
+        ? [el('ul', { class: 'ms-benefits' }, ...v.rewards.map((r) => el('li', {}, `${r.name}: `, el('span', { class: 'muted', text: r.does }))))]
+        : []),
+      ...(v.done ? [el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })] : []),
+    ]);
   }
   /** What to do to reach a goal, and the research it needs while the world is still at it. */
   private goalStatus(unlock: string, tech: string): HTMLElement {
@@ -3934,11 +4018,7 @@ export class UI {
           ]
         : []),
       ...this.landerRows(info.x, info.y),
-      ...(isFireStationTile(info.tile)
-        ? fireStationRows(this.state.here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK))?.fireLevel ?? 0, info.powered).map((r) =>
-            el('div', { class: `qrow${r.on ? ' good' : ''}`, text: r.text }),
-          )
-        : []),
+      ...this.fireStationRows(info),
       ...this.heliBaseRow(info),
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),

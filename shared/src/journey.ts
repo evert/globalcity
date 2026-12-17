@@ -1,16 +1,17 @@
 // A flight followed all the way (docs/rockets.md): which view shows it at any time. It starts and ends on a world's
 // flat map, where the map draws it: lifting off from its city's spaceport, coming down to the sea under its parachutes,
-// coming down to its base on the Moon or lifting off from it. The rest of the way it is in space. The client's journey.ts moves the camera over from one to the other by this.
+// coming down to its base on the Moon or lifting off from it, or to its spot on Venus. The rest of the way it is in space. The client's journey.ts moves the camera over from one to the other by this.
 import { CHUNK } from './constants.ts';
 import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
 import { LIFTOFF_MS, type FlightInfo } from './missions.ts';
 import { capsuleDown } from './splash.ts';
+import { DROP_FALL_MS } from './venusdrop.ts';
 
 /** A part of a flight that a flat map shows: whose, going up or coming down, where (tiles: a rocket's, its spaceport's
  *  middle tile; else the middle of where it stands or floats), and from when till when (ms epoch, the server's: up, out of
  *  sight; down, on the ground, where it then stays). */
 export interface GroundLeg {
-  world: 'earth' | 'moon';
+  world: 'earth' | 'moon' | 'venus';
   way: 'up' | 'down';
   x: number;
   y: number;
@@ -20,6 +21,8 @@ export interface GroundLeg {
 
 /** Flight `f`'s parts on the flat maps, in order. */
 export function groundLegs(f: FlightInfo): GroundLeg[] {
+  const { drop } = f;
+  if (drop) return [{ world: 'venus', way: 'down', x: drop.x, y: drop.y, from: drop.at - DROP_FALL_MS, to: drop.at }];
   const out: GroundLeg[] = [];
   if (f.pad && !f.home) out.push({ world: 'earth', way: 'up', ...f.pad, from: f.launchAt, to: f.launchAt + LIFTOFF_MS });
   // (a lander stands on two tiles by two, a capsule floats on one)

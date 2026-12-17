@@ -43,6 +43,7 @@ export * from './helium3.ts';
 export * from './planetflight.ts';
 export * from './venus.ts';
 export * from './venuslander.ts';
+export * from './venusdrop.ts';
 export * from './venusground.ts';
 export * from './fireheli.ts';
 export * from './copy/index.ts';

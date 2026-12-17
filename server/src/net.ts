@@ -1740,17 +1740,17 @@ export class Net {
   // ---------------------------------------------------------------------------
 
   private venusMsg(): ServerMsg {
-    return { t: 'venus', ...this.venus!.list(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
+    return { t: 'venus', ...this.venus!.list(), cities: this.venus!.tally(), smoke: settings.venusLanders ? this.venus!.smoke() : null, now: Date.now() };
   }
   /** p's own work there: nothing while they aren't told of the landers (launches.ts knows). */
   private myVenusMsg(p: PlayerRecord): ServerMsg {
     const knows = !!this.moonBases?.launches?.knows(p, 'venus');
     return { t: 'myVenus', mine: knows && this.venus ? this.venus.mine(p.id) : null };
   }
-  /** A lander down or done (`change`: those alone), another volcano: those watching Venus hear. */
-  venusChanged(change?: LandingsChange): void {
+  /** A lander down or done (`change`: those alone, of city `id`), another volcano: those watching Venus hear. */
+  venusChanged(change?: LandingsChange, id?: string): void {
     if ([...this.clients].some((c) => c.world === 'venus'))
-      this.toWatchers('venus', change ? { t: 'venusLanders', ...change, now: Date.now() } : this.venusMsg());
+      this.toWatchers('venus', change ? { t: 'venusLanders', ...change, cities: id ? this.venus!.tally(id) : [], now: Date.now() } : this.venusMsg());
   }
   myVenusChanged(id: string): void {
     for (const c of this.socketsOf(id)) this.send(c, this.myVenusMsg(c.player!));
@@ -1771,7 +1771,7 @@ export class Net {
       const record = v.record(p.id, msg.n);
       if (record) this.send(client, { t: 'venusRecord', record });
     } else if (msg.t === 'venusDrop') {
-      const why = v.drop(p, msg.x, msg.y, msg.pack, msg.jobs);
+      const why = v.drop(p, msg.x, msg.y, msg.pack, msg.jobs, Date.now(), msg.quick);
       if (why) this.toast(client, why, 'error');
     }
   }
@@ -2146,7 +2146,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.n) ? { t: 'venusRecord', n: m.n } : null;
     case 'venusDrop':
       // (its pack and jobs are checked in full as it lands: venuslander.ts packFrom, jobsFrom)
-      return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs } : null;
+      return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs, quick: m.quick === true } : null;
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

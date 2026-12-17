@@ -135,13 +135,24 @@ export class Game {
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
     launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
+    const venusMap = this.maps.get('venus');
     const venus =
       (this.venus =
       launches.venus =
-        new VenusMissions(path.join(saveDir, 'venus.json'), players, this.maps.get('venus')?.ground?.sites ?? null, this.opts.devHooks));
+        new VenusMissions(
+          path.join(saveDir, 'venus.json'),
+          players,
+          venusMap?.ground?.sites ?? null,
+          this.opts.devHooks,
+          Math.random,
+          (x, y) => venusMap?.elevation.at(x, y) ?? 0,
+        ));
     venus.hooks = {
       toast: hooks.toast,
-      changed: (c) => net.venusChanged(c),
+      changed: (c, id) => {
+        net.venusChanged(c, id);
+        net.moonBasesChanged(); // (the landers each ship has left, and their way down: every flight is in there)
+      },
       mine: (id) => net.myVenusChanged(id),
       minute: (id, record) => net.venusMinute(id, record),
       answered: (id, n) => launches.venusAnswered(id, n),

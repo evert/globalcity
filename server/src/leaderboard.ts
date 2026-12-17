@@ -40,7 +40,7 @@ export class Leaderboard {
         cx: c.cx,
         cy: c.cy,
         fires: p.stats.fires,
-        milestones: milestonePercent(unlockedOf(p), this.players.science, settings.venusLanders),
+        milestones: milestonePercent(unlockedOf(p), this.players.science, settings.venusLanders ? (p.fireLevel ?? 0) : null),
         online: this.isOnline(p.id),
       };
     });

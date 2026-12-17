@@ -19,7 +19,10 @@ from pixlib import (BLACK, BLUE, DARK, DIRT, FOREST, GRASS, LIGHT, MID, ORANGE, 
                     WATER, WHITE, YELLOW)
 
 C = {'K': BLACK, 'D': DARK, 'M': MID, 'L': LIGHT, 'W': WHITE, 'd': DIRT, 's': SAND, 'g': GRASS, 'f': FOREST,
-     'w': WATER, 'b': BLUE, 'r': RED, 'y': YELLOW, 'o': ORANGE}
+     'w': WATER, 'b': BLUE, 'r': RED, 'y': YELLOW, 'o': ORANGE,
+     # the Venus lander's blue-grey steel, light to dark, and its foil
+     '1': (0xc4, 0xd2, 0xe2), '2': (0x9f, 0xb3, 0xc8), '3': (0x7c, 0x88, 0x98), '4': (0x5a, 0x64, 0x78), 'G': (0xd8, 0xa8, 0x38), 'B': (0xa8, 0x69, 0x3a),
+     'n': (0x7b, 0x4b, 0x23)}
 
 # '.' is clear; the outline pass turns clear pixels next to a shape black
 ICONS = {
@@ -198,6 +201,64 @@ ICONS = {
         '................',
         '................',
     ],
+    # My landers (Venus' page, for My city): one as it stands there, its mast and brake disc over the steel ball with its band of gold
+    # foil, on its ring (the colours of art/prototype/venus/venus.py)
+    'landers': [
+        '................',
+        '.......W........',
+        '......WLM.......',
+        '.......M........',
+        '......WLM.......',
+        '...WWLLLLLMM....',
+        '....MMMMMMD.....',
+        '......1233......',
+        '.....1W1233.....',
+        '.....GGGBBn.....',
+        '.....122334.....',
+        '...WW22334MMM...',
+        '..WLLLLLLLLLMM..',
+        '..LLWLLLLLMLMD..',
+        '...MMMMMMMMMD...',
+        '................',
+    ],
+    # Venus (its page, for Budget: the mission's panel): the ship in orbit, its blue panels out, over the planet's edge
+    'venus': [
+        '................',
+        '......wbwb......',
+        '......bwbw......',
+        '......wbwb......',
+        '..WL...LM.......',
+        '..WLMWWWWWWLyy..',
+        '..LLMLLLLLLMoo..',
+        '..LM...LM.......',
+        '......wbwb......',
+        '......bwbw......',
+        '................',
+        '.....yyyyyy.....',
+        '..yyyooyooooss..',
+        '.yooyyooosooood.',
+        'yosooooyyooossod',
+        '................',
+    ],
+    # Venus stats (its page, for World stats): the planet, lit as the Moon's, with its bright folded highlands across
+    'venusstats': [
+        '................',
+        '.....yyyyyo.....',
+        '...yyyyooooos...',
+        '..yyyooooooosd..',
+        '..yyooyyyooosd..',
+        '.yyooyWyyyoossd.',
+        '.yoosoyyyoooosd.',
+        '.yoossooooosssd.',
+        '.yooooooossoosd.',
+        '.ooooyyoooooosd.',
+        '.oosoyyyooossdd.',
+        '..oosooyoooosd..',
+        '..sossoooossdd..',
+        '...ssosssssdd...',
+        '.....sssddd.....',
+        '................',
+    ],
     # the menu button (phones)
     'menu': [
         '................',
@@ -218,7 +279,7 @@ ICONS = {
         '................',
     ],
 }
-NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control']
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 
@@ -226,7 +287,7 @@ PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 # icons drawn with only a drop shadow (down and right) instead of a whole outline
 SHADOW_ONLY = {'menu'}
 # icons outlined only where a clear pixel touches a shape side-on (not diagonally): a thinner, rounder outline
-OUTLINE_4 = {'world', 'moon'}
+OUTLINE_4 = {'world', 'moon', 'venusstats'}
 
 
 def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False) -> Image.Image:

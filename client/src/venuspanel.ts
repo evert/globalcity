@@ -196,6 +196,13 @@ export class VenusPanel {
   private readonly shipImg = Object.assign(new Image(), { src: versioned('/assets/venus-ship.png') });
   private step: Step = 'spot';
   private folded = false;
+  /** put away altogether (the dock's Venus), all of the map free; what it does goes on */
+  private closed = false;
+  /** a lander's run ended while it was closed */
+  private news = false;
+  private busy = false;
+  /** it opened, closed, or has news (UI.refreshDock) */
+  onChange: () => void = () => {};
   /** on a phone: open part of the way, with the whole planet above it (at first) */
   private half = true;
   private plan: Plan = blank();
@@ -246,7 +253,10 @@ export class VenusPanel {
       },
     );
     state.on('venus', () => this.changed());
-    state.on('world', () => this.changed());
+    state.on('world', () => {
+      this.closed = this.news = false; // (arriving opens it)
+      this.changed();
+    });
     state.on('me', () => {
       this.spot = null;
       this.changed();
@@ -266,8 +276,28 @@ export class VenusPanel {
     this.globe = on;
     this.changed();
   }
+  /** Open on the screen, folded or not. */
+  get isOpen(): boolean {
+    return this.there && !this.closed;
+  }
+  get hasNews(): boolean {
+    return this.news;
+  }
+  /** The dock's Venus: put it away, or open it (from the globe: on the map). */
+  toggle(): void {
+    if (!this.isOpen) return this.show();
+    this.closed = true;
+    this.changed();
+  }
+  /** The map to one of my landers, clear of the sheet on a phone. */
+  visit(l: { x: number; y: number }): void {
+    if (isSheet() && !this.folded) this.half = true;
+    goToWorld('venus', false, { x: l.x + 0.5, y: l.y + 0.5, zoom: Math.max(this.globe ? 0 : this.renderer.cam.zoom, 2) });
+    this.changed();
+  }
   /** From anywhere: to Venus' map, with the panel open. */
   show(): void {
+    this.closed = this.news = false;
     this.fold(false);
     if (this.state.here.world === 'venus' && !this.globe) return;
     // (to the last lander, or all of it)
@@ -280,13 +310,18 @@ export class VenusPanel {
   }
 
   private changed(): void {
-    const { there } = this;
-    this.root.classList.toggle('hidden', !there);
-    document.body.classList.toggle('on-venus', there);
-    if (!there) {
+    const { there, isOpen } = this,
+      working = !!this.state.myVenus?.working;
+    if (this.busy && !working && this.closed) this.news = true;
+    this.busy = working;
+    this.root.classList.toggle('hidden', !isOpen);
+    document.body.classList.toggle('on-venus', isOpen);
+    this.onChange();
+    if (!isOpen && this.renderer.venusSpot) {
       this.renderer.venusSpot = null;
-      return;
+      this.renderer.invalidate();
     }
+    if (!there) return;
     const mine = this.state.myVenus!;
     // a lander at work shows by itself, whatever was open; done, its record stays for a look
     if (mine.working) {
@@ -324,7 +359,7 @@ export class VenusPanel {
   /** The map was clicked there: it picks the next lander's spot, or opens the record of my lander that stands there.
    *  Whether it did either (else the tile's card shows). */
   pick(x: number, y: number): boolean {
-    if (!this.there || !inWorld(x, y)) return false;
+    if (!this.isOpen || !inWorld(x, y)) return false;
     const me = this.state.me?.id,
       rec = this.renderer.venusLayer.at(x, y),
       kept = rec?.ownerId === me && rec?.end !== undefined && this.state.myVenus?.records.some((r) => r.n === rec.n);
@@ -378,6 +413,7 @@ export class VenusPanel {
   private go(s: Step): void {
     this.step = s;
     if (s !== 'spot') this.half = false; // (more to see than fits)
+    if (s === 'pack' || s === 'jobs') this.warm();
     this.body.scrollTop = 0;
     this.render();
   }
@@ -398,7 +434,7 @@ export class VenusPanel {
 
   // ---- what shows
   private render(): void {
-    if (!this.there) return;
+    if (!this.isOpen) return;
     const mine = this.state.myVenus!,
       { ship } = mine;
     this.root.classList.toggle('folded', this.folded);
@@ -523,9 +559,10 @@ export class VenusPanel {
     return map;
   }
   private groundAsked = false;
-  private heightOf(p: { x: number; y: number }): string {
+  private heightOf(r: Pick<VenusRecord, 'x' | 'y' | 'metres'>): string {
+    if (r.metres !== undefined) return km(r.metres);
     const map = this.ground();
-    return map ? km(venusGroundAt(map, p.x, p.y).metres) : '';
+    return map ? km(venusGroundAt(map, r.x, r.y).metres) : '';
   }
   private spotFacts(x: number, y: number): HTMLElement {
     const map = this.ground(),
@@ -685,13 +722,22 @@ export class VenusPanel {
   }
   private land(): void {
     const { x, y, pack, jobs } = this.plan;
-    if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs })) return;
+    const space = this.inSpace();
+    if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs, quick: !space })) return;
     this.plan = blank();
     this.save();
     this.spot = null;
     this.step = 'spot';
-    this.look(x, y);
+    if (!space) return this.look(x, y);
+    this.half = isSheet(); // (main.ts follows it down, to the middle of the map)
+    this.render();
   }
+  /** (main.ts) can its way down be followed from space? */
+  inSpace: () => boolean = () => false;
+  /** (main.ts) get the space view ready for that */
+  warm: () => void = () => {};
+  /** (main.ts) follow my lander on its way down, if it still is */
+  follow: () => boolean = () => false;
 
   // ---- a lander at work
   private running(r: VenusRecord | undefined): HTMLElement[] {
@@ -706,16 +752,16 @@ export class VenusPanel {
       inside = now?.inside ?? r.temps.at(-1) ?? 0,
       erupts = r.eruptions.some((t) => r.end >= t && r.end < t + 6) && !over;
     if (!down) setTimeout(() => this.render(), Math.min(left, LANDER_FALL * LANDER_MINUTE_MS) + 20);
-    const doing = !down ? T.run.comingDown : over ? T.run.silent : !job ? T.run.idle : now!.waits ? T.run.waiting : T.run.doing[job.id];
+    const doing = !down ? T.run.comingDown : over ? T.run.silent : !now ? '' : !job ? T.run.idle : now!.waits ? T.run.waiting : T.run.doing[job.id];
     const chips = (['air', 'camera', 'mic', 'drill', 'sender', 'computer'] as const).filter((z) => z === 'sender' || z === 'computer' || r.pack[z]);
     const sent = r.packets.reduce((s, p) => s + p.sent, 0);
     return [
-      el('div', 'vp-row big', el('span', '', clock(r.end)), el('span', '', down ? T.run.inside(inside) : '')),
+      el('div', 'vp-row big', el('span', '', clock(r.end)), el('span', '', down && (now || over) ? T.run.inside(inside) : '')),
       el(
         'div',
         'vp-row',
-        el('span', over ? 'bad' : erupts ? 'erupt' : '', `${erupts ? T.run.erupting : ''}${doing}${r.tipped && down && !over ? T.run.onItsSide : ''}`),
-        el('span', 'muted', now ? T.run.outside(now.outside) : ''),
+        el('span', over ? 'bad' : erupts ? 'erupt' : '', `${erupts ? T.run.erupting : ''}${doing}${r.tipped && now && !over ? T.run.onItsSide : ''}`),
+        down ? el('span', 'muted', now ? T.run.outside(now.outside) : '') : button('btn', T.run.show, () => this.follow() || this.look(r.x, r.y)),
       ),
       el('div', 'vp-chips', ...chips.map((z) => el('span', `vp-chip${dead.has(z) || over ? ' dead' : ''}`, T.fragile[z]))),
       ...(r.pack.coolant ? [row2(T.run.coolant, `${Math.round(100 * (now?.coolant ?? (over ? 0 : 1)))}%`), bar(now?.coolant ?? (over ? 0 : 1))] : []),
@@ -724,7 +770,7 @@ export class VenusPanel {
       row2(T.run.held, T.panel.mb((now?.held ?? 0).toFixed(1))),
       row2(T.run.sent, T.panel.mb(sent.toFixed(1))),
       this.runStrip(r),
-      failures(r),
+      ...(down ? [failures(r)] : []),
     ];
   }
   private runStrip(r: VenusRecord): HTMLElement {

@@ -38,7 +38,7 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   (`SHIP_HOLD`). A next one can go once its landers are gone, and none after the last request is answered. The Venus map
   opens for a city when its first ship gets there.
 - **A drop** is a landing square (below), a pack (60 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
-  run is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
+  run, from the touchdown on, is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
   restart or a closed page loses nothing.
 - **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is
   overhead count. What a mayor can look up: what lies on the ground, heights, heat and rough ground (the map views), the
@@ -59,8 +59,11 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   never sent when the volcano erupts before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
   those are in `server/src/venusrun.ts` and `venussites.ts`.
 - **The milestone.** The fourth answer is one, Venus science, told to everyone: that the city has completed it, nothing
-  of what it found or what it brought. The first three are the city's own news. It counts towards a city's milestones
-  only while `venusLanders` is on.
+  of what it found or what it brought. The first three are the city's own news. Its row in the Milestones panel is there
+  once the city's first ship got there, and goes by quarters (Dec 17): four steps, and under them what each answer so far
+  brought, nothing of what is still to come (`client/src/venusmilestone.ts`). In the percentage of its milestones each
+  answer is one, four in all, only while `venusLanders` is on (`milestonePercent`, by the fire level: the unlocked list
+  has nothing of it before the fourth).
 - **The volcano at work** smokes for everyone to see, and is another one every two weeks. When it erupts is for who has
   found out.
 
@@ -87,6 +90,7 @@ square counts alike, with one height, roughness and kind of ground.
   drawn as worn ground (`KEEP`, `ALL`). That is about 200 KB, sent whole to whoever opens the map (`venus`), and then only
   what changes (`venusLanders`).
 - A save from before has no landings: they are made from the cities' records, each in the square its tile is in.
+  A record keeps the height it landed at (`metres`), as its answers went by that.
 - The parts in the scrap are `art/prototype/venus/scrap.py`'s; `client/src/venusscrap.ts` strews them.
 
 A photo shows its own square and the eight around it, and an eruption is heard three squares away: about as far as before.
@@ -211,6 +215,29 @@ it lasts (median). "In one place" is its five fires together, out of the station
 (A lot costs $100 to lay again, so a base never earns back its price in money: it is there for the fires nobody has to
 see to any more.)
 
+## The way down (Dec 17)
+
+On Land the page follows the lander down, as a flight to the Moon is followed (docs/rockets.md, `journey.ts`): the space
+view with its ship in orbit, the lander let go, a burn that turns it out of the ship's way round, the curve down to its
+spot, the glow as it meets the air, three parachutes; then the flat map takes over at the same place and scale, zooms in,
+and it sinks to its place in the square under its brake disc.
+
+- **A flight of its own.** The server sends the very spot a ship's lander comes down on (`landerSpot`) and when it touches
+  down (`FlightInfo.venus.drop`);
+  `withDrops` (`shared/src/venusdrop.ts`) adds it to the flights a page has, from Land to touchdown, with a ground leg on
+  Venus (`groundLegs`). So its card, following it, the hand-over and letting go are the Moon landers' code. Anyone in
+  space by Venus sees it at the same moment and can follow it.
+- **The times are the server's**: touchdown is `LANDER_DROP` (25 of a lander's minutes, 18.75 s) after Land, and the run
+  starts then. 3.75 s go to the camera's way up to the ship (out of the flat map, no cut), 15 s (`DROP_MS`) from letting go to touchdown, the last 5.25 s of
+  them (`LANDER_FALL`) on the flat map. Every page works out the steps (`DROP`) and the path from the touchdown alone, so
+  one opened halfway comes in halfway, and follows it if it is the mayor's own.
+- Let go of, it can be followed again: a double-click on it, or "Show on the map" in the panel.
+- The camera starts with all of the planet behind the ship and comes closer in to the lander (`keepRange`).
+- Near its edges the map can't have the lander in its middle; the space view then hands over with it as far off
+  (`Renderer.within`).
+- With no space view (no observatory, no WebGL) it is sent straight to the flat map's part (`quick`).
+- The news of a landing comes as it lands. An earlier, cinematic version is on branch `venus-drop`.
+
 ## Venus, the world
 
 A world like Mars (`worlds.ts`), only small: 1024 x 512 tiles, as nothing is built there (docs/world-format.md). It is
@@ -224,7 +251,8 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   phone it is a sheet along the bottom, pulled up, half up or down by its title. The map never makes room for it: it has
   the limits it has everywhere. A city with a ship there opens Venus on this map. A click on the map picks the next
   lander's spot, zoomed out too, or opens the record of one's own lander there.
-- The space view has the ship's flight out and its orbit (`planetflight.ts`); landings are seen on the flat map only.
+- The space view has the ship's flight out and its orbit (`planetflight.ts`), with as many landers on its frame as it has
+  left, and a lander on its way down, for everyone (below).
 - `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`. They stand
   upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
   flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
@@ -238,6 +266,14 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   (`client/src/venusviews.ts`; `views` in `worlddefs.ts`). They show at every zoom, as that is where a mountain is looked
   for: further out a pixel is the highest of its tiles (the average, for roughness), and ground over 8 km is never drawn
   smaller than 7 px. Over 8 km there is Maxwell Montes, 27 squares, and the top of Maat Mons, one.
+  The globe has them too (Dec 17, `client/src/globeviews.ts`): the same picture round the ball, over the night side as on the
+  map, with what lies on the ground over it; made while the page is idle, so that turning one on costs no frame. The
+  view stays on from the one to the other. Another world's go in `GLOBE_VIEWS`.
+- **The dock (Dec 17)** is Venus' own once its map is open to the city, or others' landers are there (`UI.refreshDock`; the
+  same under ☰ on a phone). My landers (G) flies to the city's newest, again to the one before. Venus (H) puts the panel
+  away altogether and back: the plan and the run in it go on, and a dot on the button says that a run ended meanwhile.
+  Venus stats (`venusstats.ts`): each city's landers and how many of its requests are answered, never which
+  (`VenusMissions.tally`).
 - The ground of a square is `venusGround` (`venusGroundAt`: of a tile's) (`shared/src/venusground.ts`): metres, to 10; roughness, 1 to 5; °C. The server
   has it as `WorldMap.ground`, the client gets it all once, as the map opens (`/map/venus/ground`, about 40 KB). A
   tile's card says all three.

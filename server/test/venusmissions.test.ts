@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  LANDER_DROP,
   LANDER_FALL,
+  landerSpot,
+  VENUS_LANDERS,
   VENUS_MILESTONE,
   LANDER_MINUTE_MS,
   RECORDS_KEPT,
@@ -36,7 +39,7 @@ const FALL = LANDER_FALL * LANDER_MINUTE_MS;
 const PACK = { camera: 1, insulation: 2, coolant: 3, battery: 1, antenna: 1 };
 const JOBS = [{ id: 'photo' }, { id: 'send' }];
 
-function setup(file?: string) {
+function setup(file?: string, tileHeight?: (x: number, y: number) => number) {
   file ??= path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'venus-')), 'venus.json');
   const p = { id: 'p1', name: 'Mayor', cityName: 'Testville', color: '#f00' } as PlayerRecord,
     q = { id: 'p2', name: 'Other', cityName: 'Elsewhere', color: '#0f0' } as PlayerRecord;
@@ -46,7 +49,7 @@ function setup(file?: string) {
       ['p2', q],
     ]),
   } as unknown as Players;
-  const v = new VenusMissions(file, players, sites);
+  const v = new VenusMissions(file, players, sites, false, Math.random, tileHeight);
   const minutes: VenusRecord[] = [],
     toasts: { playerId: string; msg: string }[] = [],
     levels: number[] = [],
@@ -96,6 +99,27 @@ describe('a city’s work on Venus', () => {
     expect(v.list()).toEqual({ landers: [], older: [] });
   });
 
+  it('gives it time to be seen coming down from space: everyone hears when, and that it is there only then', () => {
+    const { v, p, toasts } = setup();
+    v.shipThere('p1');
+    expect(v.ship('p1')).toEqual({ left: SHIP_LANDERS });
+    expect(v.ship('p2')).toBeUndefined();
+    const at = T0 + LANDER_DROP * LANDER_MINUTE_MS;
+    expect(v.drop(p, top.x, top.y, PACK, JOBS, T0)).toBeNull();
+    expect(v.ship('p1')).toEqual({ left: SHIP_LANDERS - 1, drop: { n: 1, ...landerSpot(v.list().landers[0]), at } });
+    expect(v.list().landers[0].at).toBe(at);
+    v.tick(at - 1);
+    expect(toasts).toEqual([]);
+    v.tick(at);
+    v.tick(at + 1);
+    expect(toasts).toMatchObject([{ playerId: '*', except: 'p1' }]);
+  });
+  it('brings it down at once for a page that can’t follow it from space', () => {
+    const { v, p } = setup();
+    v.shipThere('p1');
+    v.drop(p, top.x, top.y, PACK, JOBS, T0, true);
+    expect(v.ship('p1')!.drop!.at).toBe(T0 + FALL);
+  });
   it('lands one, tells its mayor no more than has happened, and keeps the record', () => {
     const { v, p, minutes, levels, toasts } = setup();
     v.devSet('p1', { asks: ['peak', 'smoke', 'rocks', 'airs'] });
@@ -108,7 +132,10 @@ describe('a city’s work on Venus', () => {
     expect(squareOf(landers[0]), 'somewhere in its square').toEqual(peak);
     expect(landers[0], 'not when it will end').not.toHaveProperty('end');
     expect(v.mine('p1').records, 'nor that it has').toEqual([]);
+    const tally = { ownerId: 'p1', cityName: 'Testville', mayor: 'Mayor', color: '#f00', landed: 1 };
+    expect(v.tally(), 'nothing of what it will answer').toEqual([{ ...tally, answered: 0 }]);
     run(v, T0);
+    expect(v.tally()).toEqual([{ ...tally, answered: levels.at(-1) ?? 0 }]);
     const done = minutes.at(-1)!,
       live = minutes.slice(0, -1);
     expect(done.why).toMatch(/heat|power/);
@@ -346,14 +373,22 @@ describe('a landing square', () => {
     delete old.landings;
     delete old.older;
     // (two on one tile, and one beside them)
-    old.cities.p1.records.forEach((r: VenusRecord, i: number) => Object.assign(r, { x: top.x + (i === 2 ? 3 : 1), y: top.y }));
+    old.cities.p1.records.forEach((r: VenusRecord, i: number) => {
+      Object.assign(r, { x: top.x + (i === 2 ? 3 : 1), y: top.y });
+      delete r.metres;
+    });
     fs.writeFileSync(one.file, JSON.stringify(old));
-    const { v } = setup(one.file),
+    const { v } = setup(one.file, (x) => 6000 + 100 * (x - top.x) + 4),
       { landers } = v.list();
     expect(landers.map((l) => [l.n, l.cityName, l.end !== undefined])).toEqual([1, 2, 3].map((n) => [n, 'Testville', true]));
     expect(landers.map(squareOf)).toEqual(Array(3).fill(peak));
     expect(new Set(landers.map((l) => `${l.x},${l.y}`)).size).toBe(3);
     expect(v.mine('p1').records.map((r) => [r.x, r.y])).toEqual(landers.map((l) => [l.x, l.y]));
+    expect(
+      v.mine('p1').records.map((r) => r.metres),
+      'as high as the tile it was sent to',
+    ).toEqual([6100, 6100, 6300]);
+    expect(v.record('p1', 3)!.metres).toBe(6300);
     expect(setup(one.file).v.list(), 'and once').toEqual({ landers, older: [] });
   });
 
@@ -413,11 +448,24 @@ describe('through the server', () => {
     await waitFor(() => last(b, 'venusLanders')?.landers[0].end === rec.end, 'its wreck');
     expect(b.hasToast(/Venus science/)).toBe(false);
     expect(last(a, 'myVenus')!.mine!.records).toHaveLength(1);
+    a.sendRaw({ t: 'devVenus', answer: 3 });
+    await waitFor(() => last(a, 'myVenus')?.mine?.asks.filter((x) => x.done).length === 3, 'three of them');
+    await a.sync();
+    expect(a.stats?.unlocked, 'no milestone yet').not.toContain(VENUS_MILESTONE.id);
     a.sendRaw({ t: 'devVenus', answer: 4 });
     await waitFor(() => a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'its milestone');
+    await b.sync();
+    const heard = JSON.stringify(b.log);
+    for (const r of VENUS_LANDERS) for (const text of [r.name, r.does, r.news]) expect(heard, 'what it brought is its own').not.toContain(text);
+    expect(heard).not.toMatch(/venusscience|helibase/);
     a.sendRaw({ t: 'devVenus', fresh: true });
     await waitFor(() => !a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'to be earned again');
     expect(b.log.some((m) => m.t === 'venusRecord' || (m.t === 'myVenus' && m.mine))).toBe(false);
-    expect(JSON.stringify(b.log.filter((m) => m.t === 'venus' || m.t === 'venusLanders'))).not.toMatch(/finding|eruptions|sights|answered|pack|job/);
+    const told = b.log.filter((m) => m.t === 'venus' || m.t === 'venusLanders');
+    expect(JSON.stringify(told.map((m) => ({ ...m, cities: 0 })))).not.toMatch(/finding|eruptions|sights|answered|pack|job/);
+    // (of a city: how many, and no more)
+    const cities = told.flatMap((m) => (m.t === 'venus' || m.t === 'venusLanders' ? m.cities : []));
+    expect(cities.at(-1), 'as each lands and is done').toMatchObject({ landed: 1 });
+    expect([...new Set(cities.flatMap((c) => Object.keys(c)))].sort()).toEqual(['answered', 'cityName', 'color', 'landed', 'mayor', 'ownerId']);
   });
 });

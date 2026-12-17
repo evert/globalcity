@@ -187,6 +187,8 @@ export const venusMissions = {
     listen: (what: string) => `Microphone: ${what || 'wind'}`,
     eruption: (time: string) => `an eruption at ${time}`,
   },
+  // the dock's Venus stats
+  stats: { city: 'City', landers: 'Landers', requests: 'Requests', none: 'No landers yet' },
   // on the map
   map: {
     lander: (city: string, n: number) => `${city} · Lander ${n}`,

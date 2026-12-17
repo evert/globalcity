@@ -1,7 +1,7 @@
 // Which landers a tap on Venus' map finds, and what is in a landing square (venuslanders.ts, venuspanel.ts landedRows).
 import { describe, expect, it } from 'vitest';
-import { LANDER_FALL, LANDER_MINUTE_MS, type VenusLanderInfo } from '@globalcity/shared';
-import { VenusLanders, stands } from '../src/venuslanders.ts';
+import { LANDER_FALL, LANDER_MINUTE_MS, landerSpot, type VenusLanderInfo } from '@globalcity/shared';
+import { VenusLanders, drawVenusLander, fallOffset, stands } from '../src/venuslanders.ts';
 import { landedRows } from '../src/venuspanel.ts';
 
 const lander = (n: number, x: number, y: number, more: Partial<VenusLanderInfo> = {}): VenusLanderInfo => ({
@@ -32,6 +32,17 @@ describe('a lander on the map', () => {
     expect(layer([lander(1, 10, 21, { at: Date.now() + (LANDER_FALL * LANDER_MINUTE_MS) / 2 })]).at(10, 21)).toBeUndefined();
     expect(layer([lander(1, 10, 21, { at: Date.now() - 2 * DAY, end: 60 })]).at(10, 21)?.n).toBe(1);
     expect(layer([lander(1, 10, 21, { at: Date.now() - 8 * DAY, end: 60 })]).at(10, 21)).toBeUndefined();
+  });
+  it('stands where the camera that followed it down ends', () => {
+    for (const tipped of [false, true]) {
+      const one = { ...lander(7, 10, 21, { tipped, end: 1 }), stage: 'whole', down: 1, age: 1e9, dead: 1e9 } as const;
+      let at: number[] = [];
+      const g = { drawImage: (...a: number[]) => void (at = a.slice(5)) } as unknown as CanvasRenderingContext2D;
+      drawVenusLander(g, {} as never, {} as never, one, 160, 336, 1, 0);
+      const p = landerSpot(one),
+        d = fallOffset(1);
+      expect([at[0] + at[2] / 2, at[1] + at[3] / 2]).toEqual([(p.x + d.x) * 16, (p.y + d.y) * 16]);
+    }
   });
   it('shows what it does to its own mayor alone', () => {
     const l = new VenusLanders();

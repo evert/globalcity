@@ -77,10 +77,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       state.setMyMoonBase(msg.base, msg.cantLaunch, msg.space ?? null, msg.now);
       break;
     case 'venus':
-      state.setVenus(msg.landers, msg.older, msg.smoke, msg.now);
+      state.setVenus(msg.landers, msg.older, msg.cities, msg.smoke, msg.now);
       break;
     case 'venusLanders':
-      state.changeVenus(msg.landers, msg.gone, msg.older, msg.now);
+      state.changeVenus(msg.landers, msg.gone, msg.older, msg.cities, msg.now);
       break;
     case 'myVenus':
       state.setMyVenus(msg.mine);
