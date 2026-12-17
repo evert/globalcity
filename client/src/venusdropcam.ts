@@ -32,7 +32,7 @@ function along(keys: readonly (readonly [number, number])[], t: number): number 
 export function dropCam(p: DropPath, t: number): Cam {
   const at = dropAt(p, t),
     ship = dropAt(p, 0);
-  const far = Math.log(Math.max(560, Math.min(1_900, p.far * R * 0.2)));
+  const far = Math.log(Math.max(560, Math.min(1_500, p.far * R * 0.2)));
   const dist = Math.exp(
     along(
       [

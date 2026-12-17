@@ -230,8 +230,8 @@ export class VenusDrop implements GlobeDirector {
     }
     if (w.stage === 'space') {
       if (!this.globe.directedBy(this)) return this.stop(); // (gone somewhere else)
-      // (the map's tiles round the spot, made ready under the space view)
-      if (!w.ready && t > DROP.fire) {
+      // (the map's tiles round the spot, made ready under the space view while it stands still)
+      if (!w.ready && t > -HOLD_MS + 150) {
         w.ready = true;
         this.hush(() => this.host.renderer.setCamera(w.flight.venus!.drop!.x + 0.5, w.flight.venus!.drop!.y + 0.5, MAP_ZOOM));
       }
@@ -382,7 +382,8 @@ export class VenusDrop implements GlobeDirector {
         i = Math.min(left, SHIP_LANDERS - 1);
       const x = pod.x + (SHIP.pods[i] - SHIP.x) * off,
         y = pod.y + (SHIP.podY - SHIP.y) * off;
-      this.lander(g, x, y, 6.2 * s, t);
+      // (never a mere dot)
+      this.lander(g, x, y, Math.max(BALL.least, 6.2 * s), t);
     }
     this.ridges(g, W, H, t, deck, true);
   }

@@ -38,7 +38,7 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   (`SHIP_HOLD`). A next one can go once its landers are gone, and none after the last request is answered. The Venus map
   opens for a city when its first ship gets there.
 - **A drop** is a tile, a pack (60 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
-  run is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
+  run, from the touchdown on, is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
   restart or a closed page loses nothing.
 - **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is
   overhead count. What a mayor can look up: what lies on the ground, heights, heat and rough ground (the map views), the
@@ -179,6 +179,27 @@ it lasts (median). "In one place" is its five fires together, out of the station
 (A lot costs $100 to lay again, so a base never earns back its price in money: it is there for the fires nobody has to
 see to any more.)
 
+## The drop (Dec 16)
+
+On Land the view goes to the ship by itself and follows its lander all the way down: let go, round the planet, its heat
+shield glowing in the upper air, the shell's halves off and three parachutes open above the clouds, let go there, into
+the clouds, and out of them over the flat map, where it sinks to its spot under its brake disc (after Venera 9 to 14: an
+hour then, 14 seconds here).
+
+- **The times are the server's**: touchdown is `LANDER_DROP` (23 of a lander's minutes, 17.25 s) after Land, and the run
+  starts then. 3.25 s go to the camera's way to the ship, 14 s (`DROP_MS`) from letting go to touchdown, the last 3 s of
+  them (`LANDER_FALL`) on the flat map. Its steps are in `shared/src/venusdrop.ts` (`DROP`), with its path: anyone's page
+  works out the same from the touchdown alone, so one opened or brought back halfway comes in halfway.
+- **Skipping.** A tap, a click or Escape: the clouds close, the flat map has it, and the server brings the touchdown
+  forward to 3 s from then (`venusSkip`); on others' pages the rest of the way goes faster (`DropClock`). With
+  `prefers-reduced-motion`, or no space view, the lander is sent straight to the map's 3 s (`quick`).
+- **From close by** (its mayor): `client/src/venusdrop.ts`, in art pixels on a canvas of its own over the space view,
+  which lends it the camera (`GlobeView.direct`). The camera's way is `venusdropcam.ts`. The clouds hide the hand-over
+  to the flat map, whose tiles round the spot are loaded under the space view. Sprites: `art/prototype/venus/drop/drop.py`.
+- **From anywhere else in space**: the same drop, small, along the same path at the same time (`drawDrop` in `globe.ts`).
+  What a ship has left and where its lander goes is in its flight (`FlightInfo.venus`). On the flat map others see the
+  last 3 s, and the news of a landing comes as it lands.
+
 ## Venus, the world
 
 A world like Mars (`worlds.ts`), only small: 1024 x 512 tiles, as nothing is built there (docs/world-format.md). It is
@@ -192,7 +213,8 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   phone it is a sheet along the bottom, pulled up, half up or down by its title. The map never makes room for it: it has
   the limits it has everywhere. A city with a ship there opens Venus on this map. A click on the map picks the next
   lander's spot, zoomed out too, or opens the record of one's own lander there.
-- The space view has the ship's flight out and its orbit (`planetflight.ts`); landings are seen on the flat map only.
+- The space view has the ship's flight out and its orbit (`planetflight.ts`), with as many landers on its frame as it has
+  left, and a lander on its way down, for everyone (below).
 - `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`. They stand
   upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
   flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
