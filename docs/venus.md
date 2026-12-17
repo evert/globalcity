@@ -50,8 +50,8 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 - **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venusMissions.ts`): eleven in four groups,
   a city has one of each group, always one about a volcano and one easy one. To drop or add one, change the pool: a
   city that had one that is gone gets another, and one that had answered it keeps what that brought and its place in the
-  count (`past`). (A twelfth, two quakes heard from right above a chasma, went after the playtest of Dec 17, and the
-  quakes with it.)
+  count (`past`). (A twelfth, two quakes heard from right above a chasm, went after the playtest of Dec 17, and the
+  quakes and the chasms with it.)
 - **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
   what was sent and what was left; from a list or the wreck, and one can be the start of the next plan.
 - **Who sees what.** Where a lander came down, its run and its wreck: everyone. What it found: its own city. The page is
@@ -67,8 +67,7 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 
 Places come from the real map and the gazetteer (`venussites.ts`): folds are the rough ground of the tesserae; mountains
 are ground well above what's around it, or called Mons or Tholus; frost lies on them between 4.4 and 8.6 km, here and
-there; channels follow the valles (Baltis Vallis by hand) and the chasmata theirs, over the lowest ground between their
-ends (nothing is asked of those). The far south, with Magellan's gaps, is needed for nothing. The map shows
+there; channels follow the valles (Baltis Vallis by hand), over the lowest ground between their ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
 the same tiles that the server goes by (`VenusSites.bits`, `VENUS_ON`).
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
@@ -202,7 +201,7 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
   upright over their tile (Dec 16: the buildings' slant is for large things, not for ships), so one comes straight down: no
   flame, as it sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
   way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
-- **What lies on the ground** is drawn into it: frost, lava channels, folded hills, chasmata and the mountains' slopes.
+- **What lies on the ground** is drawn into it: frost, lava channels, folded hills and the mountains' slopes.
   The server works it out as it starts (`venussites.ts`, about 0.3 s) and sends it with the ground (`VenusGroundMap.on`).
   Close up it is `client/src/venussurface.ts`, over a map view too (without the slopes there); the flat map further out,
   the globe and the minimap have it in the map's pictures (`venusMapIndices`, `shared/src/maptiles.ts`). White is frost

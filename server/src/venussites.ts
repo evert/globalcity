@@ -1,9 +1,8 @@
 // Where things are on Venus, for the landers (docs/venus.md): the old folded hills (the tesserae), the mountains, the
-// metal frost high on them, the lava channels (Baltis Vallis and others), the chasmata, and the
-// volcanoes that can be at work. From the real map (the world's heights and roughness) and the real names' places, sizes
-// and extents (USGS Gazetteer of Planetary Nomenclature). Worked out once, as the server
-// starts. What lies where is on the map for all to see (VENUS_ON: the ground file and the map's images, worldmap.ts); when it
-// erupts is the city's that recorded it (venusmissions.ts).
+// metal frost high on them, the lava channels (Baltis Vallis and others), and the volcanoes that can be at work. From
+// the real map (the world's heights and roughness) and the real names' places, sizes and extents (USGS Gazetteer of
+// Planetary Nomenclature). Worked out once, as the server starts. What lies where is on the map for all to see (VENUS_ON:
+// the ground file and the map's images, worldmap.ts); when it erupts is the city's that recorded it (venusmissions.ts).
 import fs from 'node:fs';
 import { VENUS_H, VENUS_ON, VENUS_W, venusGround, venusSurface, type LanderSpan, type VenusGroundMap } from '@globalcity/shared';
 
@@ -84,71 +83,6 @@ const TESSERAE: readonly Named[] = [
   ['Ovda', -2.8, 85.6, 5280, [-9.5, 3.9, 62, 109]],
   ['Thetis', -11.4, 129.9, 2801, [-20, -2.7, 118.9, 141]],
   ['Alpha', -25.5, 0.3, 1897, [-34.8, -17.2, 354, 368]],
-];
-const CHASMATA: readonly Named[] = [
-  ['Parga', -20, 255, 11000, [-39, -1, 207, 294]],
-  ['Ganis', 18, 189, 3700, [7, 31, 178, 200]],
-  ['Hecate', 18.2, 254.3, 3145, [14.2, 25.9, 241.2, 269.3]],
-  ['Artemis', -41.2, 138.5, 3087, [-33.4, -28.9, 121.7, 143.3]],
-  ['Dali', -17.6, 167, 2077, [-18.5, -14.6, 157.3, 176.2]],
-  ['Devana', 22, 283.5, 2000, [9, 35, 281, 286]],
-  ['Hanwi', 10.5, 247, 1800, [10, 16, 240, 254]],
-  ['Vir ava', -16.5, 124, 1700, [-16, -13.5, 115.5, 132]],
-  ['Rona', 2.5, 288, 1520, [-4, 9, 285, 291]],
-  ['Kicheda', -2.5, 213, 1500, [-6.5, -1.5, 207, 220]],
-  ['Zverine', 18.5, 271, 1300],
-  ['Xaratanga', -54, 70, 1300],
-  ['Dziwica', -16.5, 235, 1300, [-18, -14, 228, 239]],
-  ['Tkashi mapa', 13, 206, 1100],
-  ['Hanghepiwi', -48.5, 18, 1100],
-  ['Kokomikeis', 0, 85, 1000],
-  ['Dewi Ratih', -6.5, 359.7, 1000, [-10.5, -2.6, -1.5, 3]],
-  ['Chondi', -18.5, 230, 1000, [-19.5, -17, 226, 235]],
-  ['Britomartis', -33, 130, 1000],
-  ['Quilla', -23.7, 127.3, 973, [-24.7, -22.6, 122.5, 132.2]],
-  ['Rabie', -10.5, 267, 950],
-  ['Diana', -14.8, 154.8, 938, [-18.2, -12.6, 150.3, 158.4]],
-  ['Juno', -30.5, 111.1, 915, [-33.1, -27.8, 107.1, 115]],
-  ['Zewana', 9, 212, 900],
-  ['Kuanja', -12, 99.5, 890, [-12.9, -11.1, 95.3, 103.6]],
-  ['Ralk umgu', -15, 106, 840, [-15, -15, 102, 110]],
-  ['Lesavka', -0.8, 215, 800, [-2, -1, 212, 219]],
-  ['Geyaguga', -56.5, 70, 800],
-  ['Kottravey', 30.5, 77.9, 744, [27.1, 32.8, 75.9, 77.7]],
-  ['Vires Akka', 75.6, 341.6, 742, [74.5, 76.8, 334, 349.1]],
-  ['Heng o', 6.6, 355.5, 734, [5.6, 6.8, 352, 358.9]],
-  ['Daura', 73.8, 53.8, 729, [73, 74.6, 44.4, 63.3]],
-  ['Aranyani', 69.3, 74.4, 718, [67.3, 72, 72.9, 74.8]],
-  ['Lasdona', 69.3, 36.8, 697, [66.3, 72.5, 33.1, 35.7]],
-  ['Olapa', -42, 208.5, 650],
-  ['Jana', -12.2, 117.9, 650, [-13, -10.5, 114.5, 121]],
-  ['Misne', 78.3, 316.5, 610, [76.5, 77.6, 305.4, 329.2]],
-  ['Medeina', 46.2, 89.3, 606, [43.5, 48.9, 87.4, 91.1]],
-  ['Tsects', -61.6, 35, 600],
-  ['Tellervo', -60, 125, 600],
-  ['Gamsilg', -46, 64, 600],
-  ['Kozhla Ava', 56.2, 50.6, 581, [55, 57.2, 45.5, 54.8]],
-  ['Baba Jaga', 53.2, 49.5, 580, [52.3, 54.3, 44.5, 53.5]],
-  ['Latona', 26, 267.5, 530],
-  ['Mezas Mate', 51, 50.7, 506, [50.5, 51.5, 46.8, 54.5]],
-  ['Kaygus', 49.6, 52.1, 503, [48.9, 50.2, 49, 55.3]],
-  ['Ix Chel', -10, 73.4, 503, [-10.6, -9.4, 71.1, 75.7]],
-  ['Pinga', -20, 287, 500],
-  ['Ardwinna', 21, 197, 500],
-  ['Kov Ava', -58.8, 21.8, 470],
-  ['Mots', 51.9, 56.1, 464, [50.2, 54.1, 54.5, 58.4]],
-  ['Nang byon', 4, 316.5, 450],
-  ['Artio', -35.5, 39, 450],
-  ['Seo Ne', -63.5, 26, 430],
-  ['Hina', 63.7, 20, 415, [61.9, 65.6, 18.9, 21.8]],
-  ['Reitia', -51.5, 100, 400],
-  ['Sutkatyn', -64, 11, 350],
-  ['Varz', 71.3, 27, 346, [70.3, 72.4, 23.5, 29.8]],
-  ['Morana', 68.9, 24.6, 317, [67.3, 70.6, 24, 24]],
-  ['Aikhylu', 32, 292, 300],
-  ['Mist', 39.5, 247.3, 244],
-  ['Chang Xi', -59, 17, 220],
-  ['Gui Ye', -9, 337.1, 210],
 ];
 const CHANNELS: readonly Named[] = [
   ['Citlalpul', -51.8, 187, 3160, [-59, -51.5, 168, 205.5]],
@@ -278,7 +212,7 @@ export interface Beside extends Tile {
 
 /** What a tile is made of. */
 export type Rock = 'plain' | 'folds' | 'mountain';
-const { mountain: MOUNTAIN, folds: FOLDS, frost: FROST, channel: CHANNEL, rift: RIFT } = VENUS_ON;
+const { mountain: MOUNTAIN, folds: FOLDS, frost: FROST, channel: CHANNEL } = VENUS_ON;
 /** Frost lies from this height (m) up to this one, here and there. */
 const FROST_FROM = 4400,
   FROST_TO = 8600;
@@ -323,18 +257,11 @@ export class VenusSites {
     for (const v of this.volcanoes) around(v, 1.5, (i) => are(i, MOUNTAIN));
     for (let i = 0; i < m.length; i++)
       if (this.bits[i] & MOUNTAIN && m[i] >= FROST_FROM && m[i] < FROST_TO && patch(i % W, Math.floor(i / W)) > 0.42) this.bits[i] |= FROST;
-    for (const c of CHASMATA)
-      // (as wide as its floor: what lies beside its course below the land around)
-      for (const on of course(c, m, local))
-        around({ x: on % W, y: Math.floor(on / W) }, 1.5, (i) => {
-          if (i !== on && m[i] > local[i] - 100) return;
-          this.bits[i] = (this.bits[i] & ~(MOUNTAIN | FROST)) | RIFT;
-        });
     const channels = [
-      ...CHANNELS.flatMap((c) => course(c, m, local, true)),
+      ...CHANNELS.flatMap((c) => course(c, m, local)),
       ...BALTIS.slice(1).flatMap((p, k) => lowRoute(m, local, tileOf(...BALTIS[k]), tileOf(...p), true)),
     ];
-    for (const i of channels) if (!(this.bits[i] & (RIFT | MOUNTAIN | FOLDS))) this.bits[i] |= CHANNEL;
+    for (const i of channels) if (!(this.bits[i] & (MOUNTAIN | FOLDS))) this.bits[i] |= CHANNEL;
     const tops: Tile[] = [];
     for (let y = 3; y < H - 3; y++)
       for (let x = 0; x < W; x++) {
@@ -356,9 +283,6 @@ export class VenusSites {
   }
   channel(p: Tile): boolean {
     return !!(this.bits[tileIndex(p)] & CHANNEL);
-  }
-  rift(p: Tile): boolean {
-    return !!(this.bits[tileIndex(p)] & RIFT);
   }
   ground(p: Tile): { metres: number; rough: number; tempC: number; bar: number } {
     const g = venusGround(this.map, p.x, p.y);
@@ -440,9 +364,9 @@ function blurred(a: ArrayLike<number>, r: number): Float32Array {
   }
   return out;
 }
-/** The tiles a channel or chasma runs over: from end to end through its middle, where the ground is lowest. Its ends
+/** The tiles a channel runs over: from end to end through its middle, where the ground is lowest. Its ends
  *  are those of its extents, or as far apart as it is long, whichever way round lies lower. */
-function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array, winds = false): number[] {
+function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array): number[] {
   const c = best(tileOf(lat, lon), 2, (i) => local[i] - m[i]);
   const ends: [Tile, Tile][] = [];
   if (ext) {
@@ -472,7 +396,7 @@ function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array
   const [a, b] = ends.map((e) => ({ e, h: height(e[0]) + height(e[1]) })).sort((p, q) => p.h - q.h)[0].e;
   // (where its name stands on the map it is too)
   const label = tileOf(lat, lon);
-  return [...lowRoute(m, local, a, c, winds), ...lowRoute(m, local, c, label), ...lowRoute(m, local, c, b, winds)];
+  return [...lowRoute(m, local, a, c, true), ...lowRoute(m, local, c, label), ...lowRoute(m, local, c, b, true)];
 }
 /** The way from a to b that keeps to low ground (Dijkstra in a box round them); `winds`: as lava ran, in bends. */
 function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile, winds = false): number[] {

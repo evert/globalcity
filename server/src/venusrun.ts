@@ -130,7 +130,6 @@ function panorama(s: VenusSites, a: VenusActivity, p: Tile): LanderSight[] {
   for (const [what, far, is] of [
     ['frost', SIGHT, (q) => s.frost(q)],
     ['channel', 3.7, (q) => s.channel(q)],
-    ['rift', 3.7, (q) => s.rift(q)],
     ['folds', 3.7, (q) => s.rock(q) === 'folds'],
   ] as [LanderSight['what'], number, (q: Tile) => boolean][]) {
     const ways = new Set<number>();

@@ -168,7 +168,6 @@ export const venusMissions = {
     erupting: 'a volcano erupting',
     smoking: 'a smoking volcano, not erupting',
     channel: 'a lava channel',
-    rift: 'cracks in the ground',
     frost: 'frost on a mountain',
     folds: 'folded hills',
     air: (ppm: number, fresh: boolean) => `Air: ${ppm} ppm sulphur dioxide${fresh ? ', fresh' : ''}`,
@@ -193,6 +192,6 @@ export const venusMissions = {
     working: 'At work',
     volcano: 'Smoking volcano',
     // what lies on a tile, on its card and for a landing spot
-    surface: { frost: 'Metal frost', channel: 'Lava channel', rift: 'Chasm', folds: 'Folded hills', mountain: 'Mountain', plain: 'Lava plain' },
+    surface: { frost: 'Metal frost', channel: 'Lava channel', folds: 'Folded hills', mountain: 'Mountain', plain: 'Lava plain' },
   },
 };

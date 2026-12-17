@@ -191,7 +191,7 @@ export const packetHome = (p: Pick<LanderPacket, 'sent' | 'size'>): boolean => p
 export type VenusFragile = 'air' | 'camera' | 'mic' | 'drill' | 'sender' | 'computer';
 /** Something on a photo: which way (radians, 0 east, clockwise as the map lies) and how far (tiles); how high (m). */
 export interface LanderSight {
-  what: 'smoke' | 'peak' | 'frost' | 'channel' | 'rift' | 'folds';
+  what: 'smoke' | 'peak' | 'frost' | 'channel' | 'folds';
   angle: number;
   far: number;
   h?: number;

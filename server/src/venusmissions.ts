@@ -436,7 +436,8 @@ export class VenusMissions {
   }
 }
 
-/** A city as it was saved, without what is no longer in the game (the request for quakes, and all that was kept of them). */
+/** A city as it was saved, without what is no longer in the game (the request for quakes, all that was kept of
+ *  them, and the chasms where they were). */
 function mended(c: City, r: () => number): City {
   const tasks = new Set<string>(Object.values(VENUS_ASKS).flat()),
     have = c.have.filter((t) => tasks.has(t)),
@@ -451,13 +452,20 @@ function mended(c: City, r: () => number): City {
       ...rec,
       did: rec.did.filter((t) => tasks.has(t)),
       answered: rec.answered.filter(isVenusAsk),
-      packets: rec.packets.map((p) => (p.finding?.job === 'listen' ? { ...p, finding: { job: 'listen', eruptions: p.finding.eruptions } } : p)),
+      packets: rec.packets.map((p) => (p.finding ? { ...p, finding: shown(p.finding) } : p)),
       ...(rec.gain ? { gain: { era: rec.gain.era, eruptions: rec.gain.eruptions } } : {}),
     })),
     eruptions: c.eruptions,
     past: (c.past ?? 0) + c.asks.length - asks.length,
   };
 }
+
+const shown = (f: LanderFinding): LanderFinding =>
+  f.job === 'listen'
+    ? { job: 'listen', eruptions: f.eruptions }
+    : f.job === 'photo'
+      ? { ...f, sights: f.sights.filter((z) => (z.what as string) !== 'rift') }
+      : f;
 
 const round = (v: number): number => Math.round(v * 100) / 100;
 const merged = (a: readonly number[], b: readonly number[]): number[] => [...new Set([...a, ...b])].sort((x, y) => x - y);

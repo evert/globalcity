@@ -57,8 +57,7 @@ describe('a run', () => {
       const p = { x: i % VENUS_W, y: Math.floor(i / VENUS_W) },
         seen = venusSurfaces(sites.bits[i]);
       const r = flyLander(spotAt(sites, act, p), { ...drill, ring: 1 }, [{ id: 'drill' }]).packets[0].finding;
-      expect(r.job === 'drill' && r.ground, `${p.x},${p.y}`).toBe(seen.map((s) => (s === 'rift' ? null : at[s])).find(Boolean) ?? 'plain');
-      expect(sites.rift(p)).toBe(seen.includes('rift'));
+      expect(r.job === 'drill' && r.ground, `${p.x},${p.y}`).toBe(seen.map((s) => at[s])[0] ?? 'plain');
     }
   });
 });

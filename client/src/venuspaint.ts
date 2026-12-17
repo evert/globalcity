@@ -116,13 +116,6 @@ function paintPhoto(sights: readonly LanderSight[], rough: number, seed: number,
         put(x + u, yy - 1, GROUND[5]);
         for (let k = 0; k < th; k++) put(x + u, Math.min(PHOTO_H - 1, yy + k), k === th - 1 ? SPECK[0] : GROUND[0]);
       }
-    if (s.what === 'rift')
-      for (let u = -r; u <= r; u++) {
-        const yy = y + Math.round(2 * hash(Math.round(u / 3), 1, seed) + 1.5 * hash(u, 2));
-        put(x + u, yy, BLACK);
-        if (s.far < 1.6) put(x + u, Math.min(PHOTO_H - 1, yy + 1), BLACK);
-        if (u % 7 === 0) for (let k = 1; k < 4; k++) put(x + u + k, Math.min(PHOTO_H - 1, yy + k), BLACK);
-      }
     if (s.what === 'folds')
       for (let u = -r; u <= r; u++) {
         const k = Math.round(2 + 2 * Math.abs(Math.sin(u / 3)));

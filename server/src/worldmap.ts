@@ -13,7 +13,7 @@ import { VenusGroundFile } from './venusground.ts';
 import { log, warn, timed } from './util.ts';
 
 /** Part of the name of Venus' images: another one when what lies on it is drawn otherwise (clients keep them). */
-const VENUS_DRAWN = '|see1';
+const VENUS_DRAWN = '|see2';
 
 /** A world's description (base.json): its size, format version, and generatedAt, which identifies it. */
 export interface WorldInfo {

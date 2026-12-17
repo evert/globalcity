@@ -839,7 +839,7 @@ function told(p: { from: number }, f: LanderFinding): string {
   const F = T.finding;
   if (f.job === 'photo') {
     const on = (w: string): boolean => f.sights.some((z) => z.what === w);
-    const what = [...(on('smoke') ? [f.erupts ? F.erupting : F.smoking] : []), ...(['channel', 'rift', 'frost', 'folds'] as const).filter(on).map((w) => F[w])];
+    const what = [...(on('smoke') ? [f.erupts ? F.erupting : F.smoking] : []), ...(['channel', 'frost', 'folds'] as const).filter(on).map((w) => F[w])];
     return F.photo(clock(p.from), what.join('; '));
   }
   if (f.job === 'air') return F.air(f.ppm, f.fresh);

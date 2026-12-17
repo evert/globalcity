@@ -207,6 +207,11 @@ describe('a city’s work on Venus', () => {
     p1.marks = [];
     p1.asks[3] = 'quakes';
     p1.records[0].packets[0].finding = { job: 'listen', quakes: [10], side: 'N', here: true, eruptions: [] };
+    p1.records[0].packets.push({
+      ...p1.records[0].packets[0],
+      job: 'photo',
+      finding: { job: 'photo', tipped: false, erupts: false, sights: [{ what: 'rift', angle: 0, far: 1 }] },
+    });
     const load = (have: string[]): ReturnType<typeof setup> => {
       const file = `${one.file}.${have.length}`;
       fs.writeFileSync(file, JSON.stringify({ ...old, cities: { p1: { ...p1, have } } }));
@@ -224,7 +229,7 @@ describe('a city’s work on Venus', () => {
     expect(done.v.mine('p1')).toMatchObject({ past: 1, asks: [{ ask: 'frost' }, { ask: 'gas' }, { ask: 'floor' }] });
     expect(done.v.allAnswered('p1')).toBe(true);
     expect([...setup(done.file).v.answers()]).toEqual([['p1', 4]]);
-    for (const s of [open, done]) expect(fs.readFileSync(s.file, 'utf8')).not.toMatch(/quake|marks|side/);
+    for (const s of [open, done]) expect(fs.readFileSync(s.file, 'utf8')).not.toMatch(/quake|marks|side|rift/);
   });
 
   it('lets the ship go with its last lander, and keeps so many records and no more', () => {

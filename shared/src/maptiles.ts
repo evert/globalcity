@@ -116,7 +116,7 @@ export const MAP_WEIGHT: Uint8Array = (() => {
   for (const c of [OvClass.Res, OvClass.Com, OvClass.Ind, OvClass.Civic, OvClass.Power, OvClass.Special, OvClass.Fire]) w[c] = 4;
   for (const c of [OvClass.Road, OvClass.Traffic, OvClass.Rail, OvClass.Wire, OvClass.Park, OvClass.Rubble]) w[c] = 2;
   // (Venus: its lines, a tile wide, stay whole)
-  for (const l of ['channel', 'rift', 'frost'] as const) w[MAP_VENUS + VENUS_LOOK_IDS.indexOf(l) * 2] = 4;
+  for (const l of ['channel', 'frost'] as const) w[MAP_VENUS + VENUS_LOOK_IDS.indexOf(l) * 2] = 4;
   return w;
 })();
 
