@@ -120,6 +120,9 @@ export interface LifeModule {
   rich?: boolean;
   /** a solar array's dust (lunardust.ts): the share of its power it loses; absent: clean */
   dust?: number;
+  /** the helium 3 mines near a solar array (indices into the base's modules), and what each throws on it in a day while
+   *  it works (lunardust.ts mineDust) */
+  mines?: readonly { mine: number; dust: number }[];
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -470,7 +473,7 @@ function step(
   s: LifeStocks,
   ms: number,
   cap: LifeStocks,
-): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean } {
+): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean; running: number[] } {
   const f = lifeFlows(base, s, sunAt(base, ms));
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
@@ -513,6 +516,7 @@ function step(
     inLander: f.inLander,
     idle: f.idle,
     dry: f.dry.length > 0,
+    running: f.running,
   };
 }
 
@@ -532,6 +536,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   const modules = base.modules.map((m, i) => (m.id === 'solar' ? (arrays.push(i), { ...m, dust: dustless ? 0 : (m.dust ?? 0) }) : m));
   const now = { ...base, modules };
   const dust = arrays.map((i) => modules[i].dust ?? 0);
+  const mined = arrays.some((i) => modules[i].mines?.length);
   let cleaning = base.cleaning === undefined ? -1 : arrays.indexOf(base.cleaning);
   const done = (at: number, ranOut: Resource | null): LifeResult => ({
     stocks: s,
@@ -552,7 +557,8 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     labHours += r.labs * STEP_H;
     roverHours += r.rover * STEP_H;
     if (!dustless && arrays.length) {
-      cleaning = moveDust(dust, STEP_H, r.idle, cleaning);
+      const thrown = mined ? arrays.map((i) => (modules[i].mines ?? []).reduce((sum, m) => sum + (r.running.includes(m.mine) ? m.dust : 0), 0)) : undefined;
+      cleaning = moveDust(dust, STEP_H, r.idle, cleaning, thrown);
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
     }
     if (r.inLander > 0) lander ??= t;

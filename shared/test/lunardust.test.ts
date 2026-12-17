@@ -10,6 +10,7 @@ import {
   forecastLife,
   lifeCaps,
   lifeFlows,
+  mineDust,
   moveDust,
   newLifeModule,
   nextSunChange,
@@ -69,6 +70,26 @@ describe('dust on the solar arrays', () => {
     expect(tilesApart(pad, { x: 14, y: 11, w: 2, h: 2 })).toBe(0);
     expect(tilesApart(pad, { x: 22, y: 11, w: 2, h: 2 })).toBe(BLAST_REACH);
     expect(tilesApart(pad, { x: 5, y: 2, w: 2, h: 2 })).toBe(6);
+  });
+  it('is thrown by helium 3 mines at work: the most beside one, nothing from 8 tiles', () => {
+    expect([0, 4, 8, 20].map((t) => +mineDust(t).toFixed(4))).toEqual([0.03, 0.015, 0, 0]);
+    const b = base(0, 12);
+    const at = b.modules.length;
+    const run = (mine: Partial<LifeModule>) => {
+      const modules = b.modules.map((m, i) => (i === at - 1 ? { ...m, mines: [{ mine: at, dust: mineDust(0) }] } : m));
+      // (nobody free to clean)
+      const c = { ...b, crew: 12 + (mine.workers ?? 3), modules: [...modules, mod('he3mine', { workers: 3, night: true, ...mine })] };
+      const r = advanceLife(c, full(c), SUNRISE, SUNRISE + DAY / 4);
+      return dustOf(c, r.dust);
+    };
+    // (only the last array is in its reach)
+    const [far, near] = run({}).slice(-2);
+    expect(far).toBeCloseTo(0.0025, 4);
+    expect(near).toBeCloseTo(0.01, 3);
+    for (const idle of [{ on: false }, { workers: 2 }]) {
+      const [a, c] = run(idle).slice(-2);
+      expect(c).toBe(a);
+    }
   });
   it('looks clean, dusty, then very dusty', () => {
     expect([0, 0.049, 0.05, 0.19, 0.2, 0.4].map(dustLook)).toEqual([0, 0, 1, 1, 2, 2]);

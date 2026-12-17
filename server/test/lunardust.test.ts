@@ -167,6 +167,27 @@ describe('dust on the server', () => {
     expect(s.dust(NEAR[4])).toBeCloseTo(0.025 + 0.025 * (1 - 0.025 / 0.4), 9);
   });
 
+  it('is thrown by a helium 3 mine while it works', () => {
+    // (the mine covers 2..9 by 7..14: an array beside it, then 4 and 13 tiles away; more by the habitat for power)
+    const BY = [T(3, 6), T(15, 9), T(24, 9)];
+    const s = setup({ habitat: 1, he3mine: 1, solar: 6 }, 3);
+    Object.assign(s.p, { stats: {}, built: {} }); // (its first helium 3 is a milestone)
+    s.put('habitat', HAB);
+    for (const x of [6, 8, 10]) s.put('solar', T(x, 3));
+    for (const at of BY) s.put('solar', at);
+    s.put('he3mine', T(3, 8));
+    // (standing idle, its crew cleaning)
+    s.go(DAY);
+    expect(BY.map(s.dust)).toEqual([0, 0, 0]);
+    s.work('he3mine', 3);
+    expect(s.life().modules.find((m) => m.id === 'he3mine')?.state).toBe('running');
+    s.go(DAY);
+    const [beside, near, far] = BY.map(s.dust);
+    expect(beside).toBeCloseTo(0.038, 3);
+    expect(near).toBeCloseTo(0.0242, 3);
+    expect(far).toBeCloseTo(0.0099, 3);
+  });
+
   it('is cleaned by the crew with no job, where everyone can see', () => {
     const s = setup({ habitat: 1, solar: 2, lab: 1, pad: 1 });
     s.put('habitat', HAB);

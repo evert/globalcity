@@ -111,6 +111,7 @@ import {
   DUST_SEEN,
   dustLook,
   tilesApart,
+  mineDust,
   toClean,
   type DustLook,
   type DepositKind,
@@ -578,12 +579,21 @@ export class MoonBases {
     const grid = this.grids(b, placed);
     // (a mine on or beside a rich patch of what it digs: rover.ts)
     const rich = (p: (typeof placed)[number]) => !!b.survey?.deposits.some((d) => DEPOSIT_MINE[d.kind] === p.id && touches(p, d));
+    // (the helium 3 mines close enough to throw dust on an array: lunardust.ts)
+    const mines = (p: (typeof placed)[number]): Pick<LifeModule, 'mines'> => {
+      const near = placed.flatMap((m, mine) => {
+        const dust = m.id === 'he3mine' ? mineDust(tilesApart(m, p)) : 0;
+        return dust > 0 ? [{ mine, dust }] : [];
+      });
+      return near.length ? { mines: near } : {};
+    };
     const modules: LifeModule[] = placed.map((p, i) => ({
       ...newLifeModule(p.id),
       ...b.switches[p.key],
       grid: grid[i],
       ...(p.contents ? { contents: p.contents } : {}),
       ...(rich(p) ? { rich: true } : {}),
+      ...(p.id === 'solar' ? mines(p) : {}),
     }));
     const cleaning = b.cleaning === undefined ? -1 : placed.findIndex((p) => p.key === b.cleaning);
     return {
