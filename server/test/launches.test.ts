@@ -11,6 +11,7 @@ import {
   discoveryOf,
   FAIL_AFTER_MS,
   FAIL_FIRST,
+  FAIL_LEAST_MS,
   FAIL_MIN,
   FLOAT_MS,
   MISSIONS,
@@ -71,6 +72,8 @@ function setup(file?: string) {
   return { l, toasts, dice, file, p, site, players, science, found };
 }
 const pace = (ms: number): number => Math.round(ms / config.missionSpeed);
+/** when one that fails does, on its climb */
+const failsAfter = (): number => Math.max(pace(FAIL_AFTER_MS), FAIL_LEAST_MS);
 /** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
 function fly(l: Launches, p: PlayerRecord, k: LaunchKind, at: number): number {
   expect(l.launch(p, k, at)).toBeNull();
@@ -178,9 +181,9 @@ describe('launches', () => {
     dice.v = FAIL_FIRST - 0.01; // (fails at the first chance, not once the city has flown)
     const funds = p.funds;
     expect(l.launch(p, 'probe', T0)).toBeNull();
-    l.tick(T0 + pace(FAIL_AFTER_MS) - 1);
+    l.tick(T0 + failsAfter() - 1);
     expect(l.list()).toHaveLength(1);
-    l.tick(T0 + pace(FAIL_AFTER_MS));
+    l.tick(T0 + failsAfter());
     expect(l.list()).toHaveLength(0);
     expect(p.funds).toBe(funds - MISSIONS.probe.price);
     expect(l.hasDone(p.id, 'probe')).toBe(false);
@@ -191,7 +194,7 @@ describe('launches', () => {
     expect(l.failChance(p.id), 'one made it').toBe(failChance(1));
     dice.v = 0;
     expect(l.launch(p, 'crewed', T0 + 10 * DAY)).toBeNull();
-    l.tick(T0 + 10 * DAY + pace(FAIL_AFTER_MS));
+    l.tick(T0 + 10 * DAY + failsAfter());
     expect(toasts.join()).toMatch(/rocket failed on the way up\. Try again/);
     expect(toasts.join()).not.toMatch(/escape|safe/);
     expect(l.hasDone(p.id, 'crewed')).toBe(false);
@@ -380,7 +383,29 @@ describe('launches', () => {
     expect(l.launch(p, 'venus', at)).toBeNull();
   });
 
-  it('tells nobody of the landers, and flies none, while they are switched off; a ship under way gets there', () => {
+  it('shows the landers, locked, to a city whose probe is there, switched off too, till their research is done', () => {
+    settings.venusLanders = false;
+    try {
+      const { l, p, players } = setup();
+      players.science = techById('heatproof')!.cost - 1;
+      fly(l, p, 'probe', T0);
+      p.bodiesSeen = ['venus'];
+      expect(l.knows(p, 'venus'), 'no probe there yet').toBe(false);
+      fly(l, p, 'venusprobe', T0 + DAY);
+      const at = T0 + 40 * DAY,
+        funds = p.funds;
+      expect(l.knows(p, 'venus')).toBe(true);
+      expect(l.launch(p, 'venus', at)).toBe('Needs Heat-proof electronics research');
+      expect(p.funds).toBe(funds);
+      players.science++;
+      expect(l.knows(p, 'venus'), 'researched, still switched off').toBe(false);
+      expect(l.launch(p, 'venus', at)).toBe('No such mission');
+    } finally {
+      settings.venusLanders = true;
+    }
+  });
+
+  it('flies none of the landers while they are switched off; a ship under way gets there', () => {
     settings.venusLanders = false;
     try {
       const { l, p } = setup();

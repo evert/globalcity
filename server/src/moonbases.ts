@@ -938,6 +938,7 @@ export class MoonBases {
     spend(p, 'construction', LAUNCH_COST);
     this.earth.players.dirty = true;
     const flight = this.tripOf(b, FLIGHT_MS, now);
+    flight.ms = Math.max(flight.ms, config.liftoffMs); // (its rocket leaves the pad first, however fast missions fly)
     const n = ++b.launches;
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
     const bare = b.cx !== null && !pad;

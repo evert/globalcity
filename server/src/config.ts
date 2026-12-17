@@ -22,7 +22,7 @@
 import {
   CITY_FREEZE_MS,
   MISSION_SPEED,
-  LIFTOFF_MS,
+  FLIGHT_LEAST_MS,
   BARE_CRASH_ODDS,
   LANDER_MINUTE_MS,
   RADIATION_MEAN_MS,
@@ -48,7 +48,7 @@ export interface Config {
   disasterEveryMs: number;
   researchSpeed: number;
   missionSpeed: number;
-  /** the least time (ms) a mission takes to reach its orbit, whatever the pace: its rocket seen to leave the pad */
+  /** the least time (ms) a flight from the Earth takes, whatever the pace: its rocket seen to leave the pad first (liftoff.ts) */
   liftoffMs: number;
   landerMinuteMs: number;
   bareCrashOdds: number;
@@ -85,7 +85,7 @@ export function configFromEnv(): Config {
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
-    liftoffMs: envZeroOk('LIFTOFF_MS', LIFTOFF_MS),
+    liftoffMs: envZeroOk('LIFTOFF_MS', FLIGHT_LEAST_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     launchFails: process.env.LAUNCH_FAILS !== '0',

@@ -769,7 +769,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (img) drawRocketFar(g, img, x, y, s, this.wall);
     } else if (t.look === 'lander') {
       const img = this.customs.ready('moon_lander');
-      if (img) drawLanderFar(g, img, x, y, s);
+      if (img) drawLanderFar(g, img, x, y, s, 1, this.wall);
     } else if (t.look === 'venus') {
       const img = this.customs.ready(VENUS_LANDER_IMAGE);
       if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);

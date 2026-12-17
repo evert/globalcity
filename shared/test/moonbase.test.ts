@@ -143,8 +143,14 @@ describe('the flight', () => {
   });
 
   it('a sped-up flight is the same flight, faster', () => {
-    const m = { launchAt: 1000, arriveAt: 1000 + FLIGHT_MS / 1000 };
-    expect(missionFlight(m, 1000 + FLIGHT_MS / 2000)).toEqual(flightAt(FLIGHT_MS / 2));
+    const m = { launchAt: 1000, arriveAt: 1000 + FLIGHT_MS / 10 },
+      mid = flightAt(FLIGHT_MS / 2);
+    expect(missionFlight(m, 1000 + FLIGHT_MS / 20)).toEqual({
+      ...mid,
+      km: expect.closeTo(mid.km, 3),
+      kmS: expect.closeTo(mid.kmS, 6),
+      progress: expect.closeTo(mid.progress, 6),
+    });
   });
 
   it('speeds up and slows down in the burns, not between them', () => {

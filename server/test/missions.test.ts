@@ -167,15 +167,15 @@ describe('missions', () => {
     a.sendRaw({ t: 'launch', kind: 'venusprobe' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Venus/);
     await a.toastAfter(n, /Your probe reached Venus/, 15_000);
-    // the landers are switched off: not a word, and none flies; switched on, they are there at once
-    expect(await shown()).toEqual(['venusprobe']);
-    await refused('venus');
-    expect((await mine(a)).space!.research, 'nor a word of the research').toEqual({});
-    l = a.log.length;
-    await adminSet({ venusLanders: true });
+    // the landers are there at once, locked till their research is done, switched off or on; none flies
     const locked = (await unasked(l, 'venus')).space!;
     expect(locked.cant.venus).toBe('Needs Heat-proof electronics research');
     expect(locked.research).toEqual({ venus: 'Heat-proof electronics' });
+    const t = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'venus' });
+    await a.toastAfter(t, /error: Needs Heat-proof electronics research/);
+    await adminSet({ venusLanders: true });
+    expect((await mine(a)).space!.cant.venus).toBe('Needs Heat-proof electronics research');
     // researched: news for those who have found the Moon or have a spaceport, and none of it says Venus
     const r = a.toasts.length,
       rb = b.toasts.length;

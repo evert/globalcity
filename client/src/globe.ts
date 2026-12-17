@@ -27,6 +27,7 @@ import {
   missionFlight,
   missionHours,
   engineBurning,
+  FLIGHT_BURN_H,
   FLIGHT_H,
   MOON_DIST_KM,
   MOON_R_KM,
@@ -61,6 +62,7 @@ import {
   orbitRing,
   descentOf,
   missionLower,
+  climbEnd,
   cruiseStart,
   planetTransfer,
   cruiseView,
@@ -97,6 +99,7 @@ import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type Venu
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawLanderFar } from './landings.ts';
+import { climbNose } from './rockets.ts';
 import { VENUS_LANDER_FRAMES } from './venuslanders.ts';
 import { VENUS_LANDER_IMAGE } from './custom.ts';
 import { SpaceGL, type BodyTextures, type DrawBody } from './spacegl.ts';
@@ -135,6 +138,8 @@ const RISE_MS = 1800;
 export const DESCEND_MS = 2000;
 /** The camera following a flight swings over to another way to look at it in about this long (ms). */
 const SWING_MS = 450;
+/** Looking along a rocket's nose, this far ahead (km). */
+const NOSE_KM = 50;
 /** How far off it follows one `r` Earth radii from the nearest world (km). */
 const rangeFor = (r: number): number => Math.max(0.6, Math.min(60, 0.35 * r + 1.5)) * EARTH_KM;
 /** ...and how big it is drawn meanwhile (screen px to an art px). */
@@ -921,6 +926,8 @@ export class GlobeView {
     } else {
       this.yaw = -0.2;
       this.pitch = 0.25;
+      // (just opened, from the flat map: nothing placed yet to tell how far off to look from)
+      this.sys = solarSystem(sunNow());
       const l = this.flightNow(f.key);
       const r = l ? len(sub(l.pos, l.near)) / EARTH_KM : 4;
       this.dist = rangeFor(r);
@@ -1761,13 +1768,15 @@ export class GlobeView {
     // (by the Moon's flat map, between the two: the lander alone, as it is there)
     const alone = this.landerImg;
     if (following && this.ground && this.low > 0.3 && this.craftHere === 'lander' && alone.complete && alone.naturalWidth) {
-      drawLanderFar(g, alone, lp.x * dpr, lp.y * dpr, dpr);
+      drawLanderFar(g, alone, lp.x * dpr, lp.y * dpr, dpr, 1, performance.now());
       this.solid(lp.x * dpr, lp.y * dpr, lp.x * dpr, lp.y * dpr, 14 * dpr, key);
       return { x: lp.x, y: lp.y, r: 14, at };
     }
     // (home: what is left of the stack, the command and service module, not the whole rocket)
     const sheet = m.home ? this.homewardSheet : this.rocketSheet;
-    this.drawRocket(g, dpr, at, W(fl.next(0.02)), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
+    const climbs = !m.home && h < FLIGHT_BURN_H.ascent;
+    const ahead = climbs ? add(here, climbNose(here, sub(fl.next(0.0005), here), this.earthPole()), NOSE_KM) : fl.next(0.02);
+    this.drawRocket(g, dpr, at, W(ahead), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
     return { x: lp.x, y: lp.y, r: 6 * k, at };
   }
 
@@ -2052,8 +2061,11 @@ export class GlobeView {
       this.dashed(g, dpr, place, orbitRing(f, plan, 96).map(W), 'rgba(255,200,120,0.16)');
       this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
       this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
-      const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
-      if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8', key)) return null;
+      const climbs = serverNow < climbEnd(f);
+      const dt = climbs ? 100 : Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
+      const ahead = orbitAt(f, plan, serverNow + dt).pos;
+      const nose = climbs ? add(st.pos, climbNose(st.pos, sub(ahead, st.pos), this.earthPole()), NOSE_KM) : ahead;
+      if (!this.drawRocket(g, dpr, at, W(nose), st.burning, 2, '#ffe2a8', key)) return null;
       const lp = this.place(at)!;
       this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
       return { x: lp.x, y: lp.y, r: 12, at };
@@ -2323,10 +2335,9 @@ export class GlobeView {
 
   /** The times (server ms) to draw a flight's way up through: closer together in its climb. */
   private climbTimes(f: FlightInfo): number[] {
-    const span = f.arriveAt - f.launchAt;
-    const climbEnd = f.kind === 'comms' ? f.launchAt + span * (10 / (10 + 5.3 * 60)) : toPlanet(f) ? cruiseStart(f) : f.arriveAt;
-    const out = Array.from({ length: 33 }, (_, i) => f.launchAt + ((climbEnd - f.launchAt) * i) / 32);
-    if (climbEnd < f.arriveAt) for (let i = 1; i <= 64; i++) out.push(climbEnd + ((f.arriveAt - climbEnd) * i) / 64);
+    const up = climbEnd(f);
+    const out = Array.from({ length: 33 }, (_, i) => f.launchAt + ((up - f.launchAt) * i) / 32);
+    if (up < f.arriveAt) for (let i = 1; i <= 64; i++) out.push(up + ((f.arriveAt - up) * i) / 64);
     return out;
   }
 

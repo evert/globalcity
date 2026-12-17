@@ -34,6 +34,7 @@ export * from './lunarlife.ts';
 export * from './lunardust.ts';
 export * from './rover.ts';
 export * from './solar.ts';
+export * from './liftoff.ts';
 export * from './missions.ts';
 export * from './splash.ts';
 export * from './journey.ts';

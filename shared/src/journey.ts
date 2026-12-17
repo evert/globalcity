@@ -3,7 +3,8 @@
 // coming down to its base on the Moon or lifting off from it, or to its spot on Venus. The rest of the way it is in space. The client's journey.ts moves the camera over from one to the other by this.
 import { CHUNK } from './constants.ts';
 import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
-import { LIFTOFF_MS, type FlightInfo } from './missions.ts';
+import { LIFTOFF_MS } from './liftoff.ts';
+import type { FlightInfo } from './missions.ts';
 import { capsuleDown } from './splash.ts';
 import { DROP_FALL_MS } from './venusdrop.ts';
 

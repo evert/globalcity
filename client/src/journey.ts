@@ -351,7 +351,8 @@ function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: nu
     const d = capsuleOffset(share);
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
-  const l = landersNow([f], now)[0];
+  // (off the Moon and out of the map's sight: as high as it got, till the space view has it)
+  const l = landersNow([f], leg.way === 'up' ? Math.min(now, leg.to - 1) : now)[0];
   const d = l ? landingOffset(l) : { x: 0, y: 0 };
   return { x: leg.x + d.x, y: leg.y + d.y };
 }

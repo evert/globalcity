@@ -4,6 +4,7 @@
 // the craft is always on the path drawn, its ends are right, and it bends smoothly with no loops.
 import { describe, it, expect } from 'vitest';
 import {
+  missionHours,
   EARTH_KM,
   FLIGHT_H,
   HOME_H,
@@ -113,7 +114,7 @@ function cases(home: boolean): Case[] {
 
 /** Where the craft of case `c` is at server time `t`, and its flight hour then. */
 const craftAt = (c: Case, t: number): { h: number; p: number[] } => {
-  const h = (t - c.launchAt) / c.plan.msPerH;
+  const h = missionHours({ ...c, home: c.plan.home }, t);
   return { h, p: lunarAt(c.plan, h, moon(t)) };
 };
 

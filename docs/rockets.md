@@ -248,6 +248,14 @@ In the cockpit nothing shows but the view and its panel, by one rule (Dec 16, `U
 there only if its shortcut says `cockpit`, no dialog opens, and toasts that come are dropped (the bell keeps a mayor's
 own news). Coming out, however that happens, all is as it was.
 
+**One climb for both views** (Dec 17, `shared/src/liftoff.ts`): the flat map and the space view have a rocket in the
+same place at the same time. It stands on its pad for 5 seconds with its engines lit, rises straight up over it for 18,
+till it has left the flat map (`LIFTOFF_MS`), and then bends over into its orbit. Those 23 seconds are the same at any
+MISSION_SPEED; the climb takes at least 37 and a flight from the Earth at least 46 (`CLIMB_LEAST_MS`, `FLIGHT_LEAST_MS`),
+however fast missions fly. One that fails does so two minutes up at the real pace, and no sooner than 30 seconds after
+ignition (`FAIL_LEAST_MS`), past the flat map's sight. `client/test/liftoff.test.ts` compares the two views, at the
+Moon and at sea too.
+
 **Splashdown** (`shared/src/splash.ts`): crew splash down in the open sea nearest their spaceport (picked from the
 flight's id when it launches), clear of the ice of the month they come down in. The capsule floats there for ten minutes, on the flat map and up close in the space
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown

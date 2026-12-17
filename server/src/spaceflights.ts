@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import {
   FAIL_AFTER_MS,
+  FAIL_LEAST_MS,
   FLIGHT_MS,
   MISSIONS,
   MISSION_SPEED,
@@ -186,7 +187,7 @@ export class SpaceFlights {
   private retime(): void {
     let any = false;
     for (const f of this.flights) {
-      const flight = Math.round((FLIGHT_MS * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed));
+      const flight = Math.max(Math.round((FLIGHT_MS * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
       if (f.kind === 'lander' && !f.home && f.arriveAt - f.launchAt !== flight) {
         log(`flights: lander launched ${new Date(f.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
         f.arriveAt = f.launchAt + flight;
@@ -203,7 +204,8 @@ export class SpaceFlights {
       const s = this.steps.get(f.kind);
       if (!s || !this.has(f)) continue;
       if (f.fails) {
-        if (now < f.launchAt + FAIL_AFTER_MS / Math.max(1e-6, config.missionSpeed)) continue;
+        // (not before its rocket has left the flat map, where everyone sees it rise, and who follows it is in the space view)
+        if (now < f.launchAt + Math.max(FAIL_AFTER_MS / Math.max(1e-6, config.missionSpeed), Math.min(FAIL_LEAST_MS, config.liftoffMs))) continue;
         this.drop(f);
         s.failed?.(f, now);
         changed = true;

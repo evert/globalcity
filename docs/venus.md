@@ -4,10 +4,10 @@ Asked for on Dec 15: late in the game the Moon and the rest take over and the ci
 something to collect in space that makes the home city less work, and fires most of all. Venus, as its ground is 460 °C:
 what lasts there stands up to fire here. (That a city can be made fireproof with it is the game's own idea.)
 
-**The landers are switched off (Dec 16)**, until `deploy/pi/admin.sh set venusLanders on` (`server/src/settings.ts`; a local
-server: `"venusLanders": true` in its `settings.json`). Off, nothing tells of them and nobody can launch one, also with a
-probe at Venus, so nobody gets what they bring either; the probe works in full. The switch works at once for everyone
-playing. Switched off again, a city keeps the fire level it has, and a lander under way finishes.
+**The landers have a switch**: `deploy/pi/admin.sh set venusLanders on` (`server/src/settings.ts`; a local server:
+`"venusLanders": true` in its `settings.json`; off by default, on in the live game since Dec 17). Off, nobody can launch
+one, also with a probe at Venus, so nobody gets what they bring either; the probe works in full. The switch works at once for everyone
+playing. Switched off again, a city keeps the fire level it has, and a ship under way gets there.
 
 ## The missions
 
@@ -26,7 +26,10 @@ heat is what kills them. In April 2016 NASA Glenn in Cleveland ran silicon carbi
 conditions. Till it is done the lander's row is there but locked, "Needs Heat-proof electronics research", also for a city
 that has flown one before; the probe needs none. Space stays a secret: everyone who sees the space techs sees this one,
 but its texts and its news never mention Venus, and its "Unlocks: Venus landers" line is only there for a mayor who has
-the landers' row (`techUnlocksFor`): Venus found, the probe there, `venusLanders` on.
+the landers' row (`techUnlocksFor`): Venus found, the probe there.
+
+With `venusLanders` off the row is there all the same, locked, till the research is done (Dec 17): something to look
+forward to. It has the name, the words and the price ($4M) of the mission to come, a ship with five landers.
 
 ## The landers: a puzzle (Dec 16)
 

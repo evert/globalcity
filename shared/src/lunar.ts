@@ -10,6 +10,7 @@
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster. Where it goes, the path
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
+import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
@@ -401,8 +402,9 @@ export const TRACKED_TRIP = 0.9;
 export const MISSION_SPEED = 10;
 
 /** Where a flight is: out to the Moon, or (flightHomeAt) home from it; 'landed' ends both. */
-export type FlightPhase = 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry';
+export type FlightPhase = 'climb' | 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry';
 export const PHASE_NAMES: Record<FlightPhase, string> = {
+  climb: copy.moonBuildings.phaseNames.climb,
   'earth-orbit': copy.moonBuildings.phaseNames.earthOrbit,
   coast: copy.moonBuildings.phaseNames.coast,
   'lunar-orbit': copy.moonBuildings.phaseNames.lunarOrbit,
@@ -474,7 +476,12 @@ export function flightAt(ms: number): FlightState {
   const h = Math.max(0, ms) / H;
   if (h < FLIGHT_H.tli) {
     const f = Math.min(1, h / ASCENT_H);
-    return { phase: 'earth-orbit', km: EARTH_KM + (PARK_KM - EARTH_KM) * (1 - (1 - f) * (1 - f)), kmS: burnSpeed(h) ?? V_PARK, progress: 0 };
+    return {
+      phase: h < ASCENT_H ? 'climb' : 'earth-orbit',
+      km: EARTH_KM + (PARK_KM - EARTH_KM) * (1 - (1 - f) * (1 - f)),
+      kmS: burnSpeed(h) ?? V_PARK,
+      progress: 0,
+    };
   }
   if (h < FLIGHT_H.loi) {
     const [r, v] = coastAt(h);
@@ -585,12 +592,40 @@ type Flight = Pick<FlightInfo, 'launchAt' | 'arriveAt'> & { cx?: number | null; 
 /** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit; one flying home:
  *  hours since its liftoff from the Moon). */
 export const missionHours = (m: Flight, now: number): number => {
-  const h = (((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * (m.home ? HOME_MS : FLIGHT_MS)) / H;
-  return m.cx === null && !m.home ? heldInOrbit(h) : h;
+  const span = Math.max(1, m.arriveAt - m.launchAt);
+  if (m.home) return ((now - m.launchAt) / span) * HOME_H;
+  const h = between(outClock(span), 0, 1, now - m.launchAt);
+  return m.cx === null ? heldInOrbit(h) : h;
 };
 /** When (ms epoch, this mission's own clock) it reaches flight hour `h`. */
 export const missionTimeAt = (m: Pick<FlightInfo, 'launchAt' | 'arriveAt'> & { home?: boolean }, h: number): number =>
-  m.launchAt + ((h * H) / (m.home ? HOME_MS : FLIGHT_MS)) * (m.arriveAt - m.launchAt);
+  m.launchAt + (m.home ? (h / HOME_H) * (m.arriveAt - m.launchAt) : between(outClock(Math.max(1, m.arriveAt - m.launchAt)), 1, 0, h));
+/** How long the climb to orbit of a lander's flight of `span` ms takes (ms). */
+const landerClimbMs = (span: number): number => climbMs(span, ASCENT_H / FLIGHT_H.land);
+/** A flight out of `span` ms: its time (ms after its launch) by its flight hour. Even, but for the pad, where it stands at
+ *  hour 0 till it rises (liftoff.ts), and on a flight so fast that its climb would be over before its rocket has left the
+ *  flat map, the climb, which keeps its least. */
+function outClock(span: number): readonly (readonly [number, number])[] {
+  const climb = landerClimbMs(span),
+    off = liftoffMs(climb);
+  return [
+    [(off * PAD_IGNITE_MS) / LIFTOFF_MS, 0],
+    [off, (ASCENT_H * off) / climb],
+    [climb, ASCENT_H],
+    [span, FLIGHT_H.land],
+  ];
+}
+/** Column `b` of `table` where its column `a` (rising) is `v`: straight between its rows, held to the first, on past the last. */
+function between(table: readonly (readonly [number, number])[], a: 0 | 1, b: 0 | 1, v: number): number {
+  if (v <= table[0][a]) return table[0][b];
+  let i = 1;
+  while (i < table.length - 1 && v > table[i][a]) i++;
+  const p = table[i - 1],
+    q = table[i];
+  return p[b] + ((q[b] - p[b]) * (v - p[a])) / Math.max(1e-9, q[a] - p[a]);
+}
+/** Where a lander's rocket is `t` ms after its launch on its climb, in a flight of `span` ms (liftoff.ts climbAt). */
+export const landerClimb = (t: number, span: number): { km: number; along: number } => climbAt(t, landerClimbMs(span), PARK_KM - EARTH_KM);
 
 // ---- the flight home ----
 // A lander leaving its base flies the flight out's timeline backwards, as a trajectory can be flown: off the Moon (the
@@ -616,7 +651,13 @@ export function flightHomeAt(ms: number): FlightState {
   }
   const out = flightAt(homeOutHour(r) * H);
   const phase: FlightPhase =
-    out.phase === 'coast' ? 'coast-home' : out.phase === 'lunar-orbit' ? 'lunar-orbit' : out.phase === 'earth-orbit' ? 'entry' : 'ascent';
+    out.phase === 'coast'
+      ? 'coast-home'
+      : out.phase === 'lunar-orbit'
+        ? 'lunar-orbit'
+        : out.phase === 'earth-orbit' || out.phase === 'climb'
+          ? 'entry'
+          : 'ascent';
   return { ...out, phase };
 }
 /** When a mission reaches the Moon (lunar orbit insertion): from then on its mayor can pick the plot it lands on. */
@@ -625,7 +666,12 @@ export const arrivesAt = (m: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number 
 export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null && now >= arrivesAt(m);
 
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
-export const missionFlight = (m: Flight, now: number): FlightState => (m.home ? flightHomeAt : flightAt)(missionHours(m, now) * H);
+export function missionFlight(m: Flight, now: number): FlightState {
+  const h = missionHours(m, now);
+  if (m.home) return flightHomeAt(h * H);
+  const f = flightAt(h * H);
+  return h < ASCENT_H ? { ...f, km: EARTH_KM + landerClimb(now - m.launchAt, Math.max(1, m.arriveAt - m.launchAt)).km } : f;
+}
 
 // ---- the last of the way down, on the Moon's map ----
 /** Where a lander stands on the pad at `pad` (top-left tiles, both): in its middle. */
