@@ -1584,7 +1584,15 @@ export class Net {
     const { bases } = this.moonBases!.list();
     const { flights, splashes } = this.moonBases!,
       now = this.moonBases!.now();
-    return { t: 'moonBases', bases, flights: flights.list(), splashdowns: splashes.current(now), pads: flights.pads(now), now: Date.now() };
+    return {
+      t: 'moonBases',
+      bases,
+      flights: flights.list(),
+      splashdowns: splashes.current(now),
+      pads: flights.pads(now),
+      bursts: flights.bursts(now),
+      now: Date.now(),
+    };
   }
   /** The bases' list, asked for (the Moon stats): at most every MOON_BASES_MS a socket. */
   private sendMoonBases(client: Client): void {

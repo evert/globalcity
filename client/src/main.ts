@@ -174,10 +174,11 @@ async function boot(): Promise<void> {
 
   // ---- the space view: opened from the zoomed-out map; zooming in on it (or double-clicking a spot) comes back ----
   /** every flight, the server's clock less ours, and the capsules at sea */
-  const flightsNow = (): { list: readonly FlightInfo[]; offset: number; splashdowns: AppState['splashdowns'] } => ({
+  const flightsNow = (): { list: readonly FlightInfo[]; offset: number; splashdowns: AppState['splashdowns']; bursts: AppState['bursts'] } => ({
     list: DEMO_LANDERS.length ? [...state.flights, ...DEMO_LANDERS] : state.flights,
     offset: state.serverOffset,
     splashdowns: state.splashdowns,
+    bursts: state.bursts,
   });
   const globe: GlobeView = new GlobeView(
     canvas,
@@ -470,6 +471,9 @@ async function boot(): Promise<void> {
     if (arrivals === 'splashdowns') renderer.splashLayer.set(state.splashdowns, state.flights, state.serverOffset);
     if (arrivals === 'landings') renderer.landingLayer.set(state.flights, state.serverOffset);
     if (arrivals === 'venus') renderer.venusLayer.set(state.flights, state.serverOffset);
+    // (over the ground the space view has it over)
+    renderer.bursts =
+      state.here.world === 'earth' ? state.bursts.map((b) => ({ key: b.f.id, at: b.at - state.serverOffset, spot: globe.craftTile(b.f.id) })) : [];
     renderer.wakeForDescents();
     renderer.invalidate();
   };

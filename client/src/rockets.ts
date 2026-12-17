@@ -133,12 +133,12 @@ const SHAPES = 4,
 type PuffSprite = { outline: HTMLCanvasElement; fill: HTMLCanvasElement; half: number };
 const puffs = new Map<number, PuffSprite>();
 /** A small hash in 0..1 for the puffs' looks and timing. */
-const hash = (a: number, b: number): number => {
+export const hash = (a: number, b: number): number => {
   let h = (a * 374_761_393 + b * 668_265_263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
 };
-function puffSprite(r: number, shape: number, night: boolean): PuffSprite {
+export function puffSprite(r: number, shape: number, night: boolean): PuffSprite {
   const key = (r * SHAPES + shape) * 2 + (night ? 1 : 0),
     pal = SMOKE[night ? 1 : 0];
   const hit = puffs.get(key);

@@ -56,7 +56,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
-import { MODULES, fireStationRange, onPad } from '@globalcity/shared';
+import { BURST_MS, MODULES, fireStationRange, onPad } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -71,6 +71,7 @@ import { PresenceTracker, presenceLabel, PRESENCE_STALE_MS } from './presence.ts
 import type { SpriteEngine } from './sprites.ts';
 import { FireHeliLayer, drawFireHeli, drawSteam } from './firehelis.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
+import { drawBurst } from './burst.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
@@ -1045,6 +1046,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
     this.landingLayer.set([], 0);
+    this.bursts = [];
     this.venusLayer.set([], 0);
     this.wakeForDescents();
     this.customs.settle();
@@ -1337,13 +1339,16 @@ export class Renderer extends Emitter<RendererEvents> {
     if (more) this.invalidateMoving();
   }
 
+  /** Rockets lost on their climb (burst.ts): when (this page's clock), and the ground under them (tiles). */
+  bursts: { key: string; at: number; spot: { x: number; y: number } | null }[] = [];
   private renderFlights(g: CanvasRenderingContext2D): void {
     const flights = this.flightLayer.interCity ? this.flightLayer.flights() : [];
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
     const capsules = this.splashLayer.now(this.wall);
     const helis = this.isTileMode() && this.fireHelis.any;
-    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis) {
+    this.bursts = this.bursts.filter((b) => this.wall < b.at + BURST_MS);
+    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1384,6 +1389,12 @@ export class Renderer extends Emitter<RendererEvents> {
           g.globalAlpha = 1;
         } else drawPixels(g, AT_SEA, at.x, at.y, px);
       }
+    }
+    for (const b of this.bursts) {
+      const at = b.spot && toPx(b.spot.x, b.spot.y, 160 * d);
+      if (!at) continue;
+      const night = this.nightAtChunk(Math.floor(b.spot!.x / CHUNK), Math.floor(b.spot!.y / CHUNK)) >= LIGHTS_ON;
+      if (drawBurst(g, b.key, at.x, at.y, Math.max(1, this.cam.zoom) * d, this.wall - b.at, 0, night)) this.invalidateMoving();
     }
     if (helis) {
       const art = (this.tilePx() * d) / TILE_PX;

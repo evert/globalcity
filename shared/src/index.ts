@@ -37,6 +37,7 @@ export * from './solar.ts';
 export * from './liftoff.ts';
 export * from './missions.ts';
 export * from './splash.ts';
+export * from './burst.ts';
 export * from './journey.ts';
 export * from './orbits.ts';
 export * from './flightplan.ts';

@@ -28,6 +28,7 @@ import {
   missionHours,
   missionTimeAt,
   engineBurning,
+  BURST_MS,
   FLIGHT_BURN_H,
   FLIGHT_H,
   MOON_DIST_KM,
@@ -75,6 +76,7 @@ import {
   entryAt,
   type OrbitPlan,
   type SplashInfo,
+  type BurstInfo,
   lunarPlan,
   lunarPole,
   lunarAt,
@@ -94,6 +96,7 @@ import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, V
 import { VENUS_CRAFT_CELL, turnedBack, venusCraftBurn, venusCraftFrame, type VenusCraftLook } from './venuscraft.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
+import { drawBurst } from './burst.ts';
 import { drawLanderFar } from './landings.ts';
 import { cameraUp } from './cameraup.ts';
 import { climbNose, climbSmoke, drawTail } from './rockets.ts';
@@ -319,7 +322,7 @@ export interface GlobeHost {
   cssSize(): { w: number; h: number };
   /** every flight (missions.ts FlightInfo: the landers and the other missions), the server's clock less ours (ms),
    *  and the capsules at sea */
-  flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[] };
+  flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[]; bursts?: readonly BurstInfo[] };
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
   /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
@@ -817,6 +820,7 @@ export class GlobeView {
       });
       this.inCockpit = false;
       this.ground = null;
+      if (this.camNow) this.fly = { from: this.camNow, at: performance.now() };
       this.dist = this.distForRadius(Math.min(w, h) * START_RADIUS, BODY[this.home].r);
       c = this.camFor(this.focus, now);
       if (!c) return false;
@@ -1440,9 +1444,11 @@ export class GlobeView {
    *  null once it is over. */
   private flightNow(key: string): { pos: number[]; near: number[]; pole: number[]; out?: number[]; up?: number[] } | null {
     const fs = this.host.flights?.();
-    const f = fs?.list.find((x) => x.id === key);
-    if (!f) return null;
-    const serverNow = Date.now() + fs!.offset;
+    // (lost on its climb: where it was then, while its pieces fall)
+    const lost = fs?.bursts?.find((b) => b.f.id === key);
+    const f = lost ? lost.f : fs?.list.find((x) => x.id === key);
+    if (!f || (lost && Date.now() + fs!.offset >= lost.at + BURST_MS)) return null;
+    const serverNow = lost ? lost.at : Date.now() + fs!.offset;
     const moon = this.sys.get('moon')?.pos;
     if (f.kind === 'lander') {
       if (missionFlight(f, serverNow).phase === 'landed') return null;
@@ -1681,9 +1687,21 @@ export class GlobeView {
       }
       if (hit) this.flightHits.push({ ...hit, key: f.id, f });
     }
+    if (!locked && earth && !earthSmall) for (const b of fs.bursts ?? []) this.drawLost(g, dpr, b, serverNow, earth.pos);
     if (!locked && earth && !earthSmall) this.drawSplashdowns(g, dpr, earth.pos, toEarth, fs.splashdowns ?? [], serverNow);
     g.restore();
     if (this.picked?.kind === 'flight') this.fillCard();
+  }
+
+  /** A rocket lost on its climb (burst.ts): where it was then. */
+  private drawLost(g: CanvasRenderingContext2D, dpr: number, b: BurstInfo, serverNow: number, earth: readonly number[]): void {
+    const l = serverNow < b.at + BURST_MS ? this.flightNow(b.f.id) : null,
+      lp = l && this.place(l.pos);
+    if (!l || !lp) return;
+    const on = this.place(add(l.pos, cross(l.pole, unitVec(sub(l.pos, earth))), NOSE_KM), false),
+      angle = on ? Math.atan2(lp.y - on.y, on.x - lp.x) : 0;
+    const k = this.focus.kind === 'flight' && this.focus.key === b.f.id ? this.followedSize() : 2;
+    if (drawBurst(g, b.f.id, lp.x * dpr, lp.y * dpr, (k / 2) * dpr, serverNow - b.at, angle, dot(sub(l.pos, earth), earth) > 0)) this.invalidate();
   }
 
   /**

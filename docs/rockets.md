@@ -256,6 +256,13 @@ however fast missions fly. One that fails does so two minutes up at the real pac
 ignition (`FAIL_LEAST_MS`), past the flat map's sight. `client/test/liftoff.test.ts` compares the two views, at the
 Moon and at sea too.
 
+Following it from the one to the other (Dec 17), the rocket keeps its size and the last of its smoke (`drawTail`), and
+the flat map leaves out its clouds, outlines and names while it zooms.
+
+**A failed launch is seen** (Dec 17, `shared/src/burst.ts`, `client/src/burst.ts`): a burst where the rocket is and its
+pieces falling for six seconds, on the globe and on the flat map at the ground under it. The server keeps the failure to
+itself till it happens, then sends it along as `bursts` in the `moonBases` message.
+
 **Splashdown** (`shared/src/splash.ts`): crew splash down in the open sea nearest their spaceport (picked from the
 flight's id when it launches), clear of the ice of the month they come down in. The capsule floats there for ten minutes, on the flat map and up close in the space
 view, its parachutes on the water, dye round it and a recovery ship coming, then it's picked up. The splashdown

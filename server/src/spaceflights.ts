@@ -11,7 +11,9 @@
 import fs from 'node:fs';
 import {
   FAIL_AFTER_MS,
+  BURST_MS,
   FAIL_LEAST_MS,
+  type BurstInfo,
   FLIGHT_MS,
   MISSIONS,
   MISSION_SPEED,
@@ -149,6 +151,12 @@ export class SpaceFlights {
     return this.waits.filter((w) => w.readyAt > now);
   }
 
+  /** The rockets lost on their climb moments before `now`, their pieces still falling. */
+  bursts(now: number): BurstInfo[] {
+    return this.lost.filter((b) => now < b.at + BURST_MS);
+  }
+  private lost: BurstInfo[] = [];
+
   /** A flight joins the others (one from a spaceport: launch). */
   add(f: FlightRec): void {
     this.flights.push(f);
@@ -207,6 +215,7 @@ export class SpaceFlights {
       if (f.fails) {
         // (not before its rocket has left the flat map, where everyone sees it rise, and who follows it is in the space view)
         if (now < f.launchAt + Math.max(FAIL_AFTER_MS / Math.max(1e-6, config.missionSpeed), Math.min(FAIL_LEAST_MS, config.liftoffMs))) continue;
+        this.lost = [...this.bursts(now), { f: this.info(f), at: now }];
         this.drop(f);
         s.failed?.(f, now);
         changed = true;

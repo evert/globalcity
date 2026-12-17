@@ -14,6 +14,7 @@ import {
   type SpaceProgram,
   type FlightInfo,
   type SplashInfo,
+  type BurstInfo,
   type PadWait,
 } from '@globalcity/shared';
 
@@ -183,6 +184,8 @@ export class AppState extends Emitter<StateEvents> {
   flights: FlightInfo[] = [];
   /** capsules floating at sea after their splashdown (splash.ts) */
   splashdowns: SplashInfo[] = [];
+  /** rockets just lost on their climb, their pieces falling (burst.ts) */
+  bursts: BurstInfo[] = [];
   /** the spaceports waiting for their next rocket, by mayor (some may have it by now: rocketWait) */
   pads = new Map<string, PadWait>();
   serverOffset = 0;
@@ -233,12 +236,20 @@ export class AppState extends Emitter<StateEvents> {
     const m = this.myMoonBase?.inFlight[0];
     return !!m && awaitingSite(m, Date.now() + this.serverOffset);
   }
-  setMoonBases(bases: MoonBaseInfo[], flights: FlightInfo[], now: number, splashdowns: SplashInfo[] = [], pads: PadWait[] = []): void {
+  setMoonBases(
+    bases: MoonBaseInfo[],
+    flights: FlightInfo[],
+    now: number,
+    splashdowns: SplashInfo[] = [],
+    pads: PadWait[] = [],
+    bursts: BurstInfo[] = [],
+  ): void {
     this.moonBases = bases;
     // (only the kinds this client knows)
     this.flights = flights.filter((f) => isMissionKind(f.kind));
     this.flightsHeard = true;
     this.splashdowns = splashdowns;
+    this.bursts = bursts.filter((b) => isMissionKind(b.f.kind));
     this.pads = new Map(pads.map((p) => [p.ownerId, p]));
     this.serverOffset = now - Date.now();
     this.emit('moon', undefined);

@@ -11,6 +11,7 @@ import {
   MISSION_SPEED,
   VENUS_LANDERS,
   discoveryOf,
+  BURST_MS,
   FAIL_AFTER_MS,
   FAIL_FIRST,
   FAIL_LEAST_MS,
@@ -184,8 +185,13 @@ describe('launches', () => {
     expect(l.launch(p, 'probe', T0)).toBeNull();
     l.tick(T0 + failsAfter() - 1);
     expect(l.list()).toHaveLength(1);
-    l.tick(T0 + failsAfter());
+    expect(l.store.bursts(T0 + failsAfter() - 1)).toEqual([]);
+    const at = T0 + failsAfter();
+    l.tick(at);
     expect(l.list()).toHaveLength(0);
+    // (everyone sees where, while its pieces fall)
+    expect(l.store.bursts(at)).toMatchObject([{ at, f: { kind: 'probe', ownerId: p.id, launchAt: T0 } }]);
+    expect(l.store.bursts(at + BURST_MS)).toEqual([]);
     expect(p.funds).toBe(funds - MISSIONS.probe.price);
     expect(l.hasDone(p.id, 'probe')).toBe(false);
     expect(toasts.join()).toMatch(/probe's rocket failed on the way up/);
