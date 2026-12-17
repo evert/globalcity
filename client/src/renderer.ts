@@ -168,8 +168,6 @@ const TRACK_MS = 700,
  *  (zoomed out to the tile view's limit on a standard-density screen), which is a quarter of the pixels. */
 const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_PX / 2 + 1e-6 ? TILE_PX / 2 : TILE_PX);
 const MAX_CHUNK_CANVASES = 120;
-/** The bar along the top of a phone (CSS px). */
-const TOP_BAR = 68;
 const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
 /** A zoom step (the wheel, the keys) glides to its level in this long (ms). */
@@ -649,24 +647,12 @@ export class Renderer extends Emitter<RendererEvents> {
     return [...new Set(levels)].sort((a, b) => a - b);
   }
 
-  /** What a panel that stays up covers of the map (CSS px): its edge can be brought out from under there. */
-  private covered = { left: 0, bottom: 0 };
-  setCovered(left: number, bottom: number): void {
-    if (this.covered.left === left && this.covered.bottom === bottom) return;
-    this.covered = { left, bottom };
-    const px = TILE_PX * this.cam.zoom,
-      all = this.cssH >= WORLD_H * px; // (all of it in view: in the middle of what is left of the screen)
-    this.setCamera(this.cam.x, all && bottom ? WORLD_H / 2 + (bottom - TOP_BAR) / 2 / px : this.cam.y, this.cam.zoom);
-  }
-
   setCamera(x: number, y: number, zoom: number): void {
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
     const halfW = this.cssW / 2 / (TILE_PX * zoom);
     const halfH = this.cssH / 2 / (TILE_PX * zoom);
-    const left = this.covered.left / (TILE_PX * zoom),
-      low = this.covered.bottom / (TILE_PX * zoom);
-    x = halfW * 2 >= WORLD_W ? clamp(x, WORLD_W / 2 - left, WORLD_W / 2) : clamp(x, halfW - left, WORLD_W - halfW);
-    y = halfH * 2 >= WORLD_H ? clamp(y, WORLD_H / 2, WORLD_H / 2 + low) : clamp(y, halfH, WORLD_H - halfH + low);
+    x = halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(x, halfW, WORLD_W - halfW);
+    y = halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(y, halfH, WORLD_H - halfH);
     const changed = x !== this.cam.x || y !== this.cam.y || zoom !== this.cam.zoom;
     this.cam = { x, y, zoom };
     if (changed) {

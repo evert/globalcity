@@ -351,11 +351,13 @@ a {
 }
 /* desktop: dialogs move by their title (draggable.ts) */
 @media (pointer: fine) and (min-width: 700px) {
-  .card h2 {
+  .card h2,
+  .side-head {
     cursor: move;
     user-select: none;
   }
-  .card.dragging {
+  .card.dragging,
+  .side.dragging {
     opacity: 0.92;
   }
 }
@@ -3172,8 +3174,9 @@ body.scenic canvas {
   top: 48px;
   left: 8px;
   width: 394px; /* (a photo at twice its size) */
-  max-height: calc(100vh - 56px);
-  max-height: calc(100dvh - 56px);
+  /* (moved down it gets lower, so that its buttons stay in sight) */
+  max-height: max(280px, calc(100vh - var(--top, 48px) - 8px));
+  max-height: max(280px, calc(100dvh - var(--top, 48px) - 8px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3181,16 +3184,9 @@ body.scenic canvas {
 #venusPanel .vp-head {
   flex: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  padding: 0 0 0 12px;
 }
 #venusPanel .vp-head strong {
   color: var(--accent);
@@ -3201,7 +3197,16 @@ body.scenic canvas {
   color: var(--muted);
 }
 #venusPanel .vp-fold {
+  width: 48px;
+  height: 38px;
+  border: 0;
+  background: none;
   color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+#venusPanel .vp-fold:hover {
+  color: var(--fg);
 }
 #venusPanel.folded .vp-fold {
   transform: scaleY(-1);
@@ -3684,8 +3689,8 @@ body.on-venus #toasts {
 /* (clear of the menu at the bottom) */
 @media (max-width: 1190px) {
   #venusPanel {
-    max-height: calc(100vh - 138px);
-    max-height: calc(100dvh - 138px);
+    max-height: max(280px, calc(100vh - var(--top, 48px) - 90px));
+    max-height: max(280px, calc(100dvh - var(--top, 48px) - 90px));
   }
 }
 /* a phone: along the bottom, the map above it */
@@ -3701,6 +3706,31 @@ body.on-venus #toasts {
     padding-bottom: var(--safe-bottom);
     border-width: 1px 0 0;
     border-radius: 10px 10px 0 0;
+  }
+  #venusPanel.half {
+    max-height: 30vh;
+    max-height: 30dvh;
+  }
+  #venusPanel .vp-head {
+    position: relative;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+  }
+  /* (its handle) */
+  #venusPanel .vp-head::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
+    opacity: 0.5;
+  }
+  #venusPanel .vp-fold {
+    height: 46px;
   }
   #venusPanel .vp-ship {
     display: none;

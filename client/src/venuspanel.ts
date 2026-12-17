@@ -44,6 +44,7 @@ import {
 import type { Actions } from './actions.ts';
 import { drawTile, versioned, type SpriteSheet } from './assets.ts';
 import { goToWorld } from './address.ts';
+import { draggableSheet, isSheet } from './draggable.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -177,18 +178,25 @@ interface Plan {
 }
 const PLAN_KEY = 'globalcity.venusPlan';
 const blank = (): Plan => ({ x: -1, y: -1, pack: emptyPack(), jobs: [] });
+/** How much of a phone's height the panel takes, open and half open (style.css). */
+const FULL = 0.56,
+  HALF = 0.3;
+
 type Step = 'spot' | 'pack' | 'jobs' | 'record';
 
 export class VenusPanel {
   readonly root: HTMLElement;
   private readonly head: HTMLElement;
   private readonly count = el('span', 'vp-count');
+  private readonly arrow = el('button', 'vp-fold', '▾') as HTMLButtonElement;
   private readonly body = el('div', 'vp-body');
   private readonly foot = el('div', 'vp-foot');
   private readonly ship = el('canvas', 'vp-ship') as HTMLCanvasElement;
   private readonly shipImg = Object.assign(new Image(), { src: versioned('/assets/venus-ship.png') });
   private step: Step = 'spot';
   private folded = false;
+  /** on a phone: open part of the way, with the whole planet above it (at first) */
+  private half = true;
   private plan: Plan = blank();
   /** what is known of the spot picked (ServerMsg 'venusSpot') */
   private spot: { x: number; y: number; passes: LanderSpan[]; eruptions: number[]; quakes: number[] } | null = null;
@@ -205,10 +213,14 @@ export class VenusPanel {
     private readonly renderer: Renderer,
     private readonly sheet: SpriteSheet,
   ) {
-    const fold = el('span', 'vp-fold', '▾');
-    this.head = button('vp-head', '', () => this.fold(!this.folded));
-    this.head.append(el('strong', '', T.panel.title), this.count, fold);
-    this.root = el('div', 'panel hidden', this.head, this.body, this.foot);
+    this.arrow.type = 'button';
+    this.arrow.setAttribute('aria-label', T.panel.title);
+    this.head = el('div', 'vp-head side-head', el('strong', '', T.panel.title), this.count, this.arrow);
+    this.head.addEventListener('click', () => {
+      this.half = false;
+      this.fold(!this.folded);
+    });
+    this.root = el('div', 'panel side hidden', this.head, this.body, this.foot);
     this.root.id = 'venusPanel';
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', T.panel.open);
@@ -219,12 +231,19 @@ export class VenusPanel {
     } catch {
       /* (a new plan) */
     }
-    // (the map's edge can be brought out from under it)
-    new ResizeObserver(() => {
-      const b = this.root.getBoundingClientRect(),
-        low = b.width > innerWidth * 0.8;
-      renderer.setCovered(low ? 0 : b.width && b.right, low ? b.height : 0);
-    }).observe(this.root);
+    draggableSheet(
+      this.root,
+      this.head,
+      () => ({ folded: this.head.offsetHeight + 1, half: innerHeight * HALF, full: innerHeight * FULL }),
+      () => {
+        this.half = false;
+        this.fold(false);
+      },
+      (s) => {
+        this.half = s === 'half';
+        this.fold(s === 'folded');
+      },
+    );
     state.on('venus', () => this.changed());
     state.on('world', () => this.changed());
     state.on('me', () => {
@@ -237,6 +256,10 @@ export class VenusPanel {
   /** On Venus' own map, once it is open to us. */
   private get there(): boolean {
     return this.state.here.world === 'venus' && !this.globe && !!this.state.myVenus?.open;
+  }
+  /** What it takes of the bottom of a phone (px). */
+  get sheetHeight(): number {
+    return isSheet() ? this.root.offsetHeight : 0;
   }
   setGlobe(on: boolean): void {
     this.globe = on;
@@ -315,6 +338,7 @@ export class VenusPanel {
     if (this.folded || !this.canPlan) return false;
     this.place(x, y);
     this.go('spot');
+    if (this.half && isSheet()) this.body.querySelector('.vp-steps')?.scrollIntoView({ block: 'start' }); // (what is known of it)
     return true;
   }
   private place(x: number, y: number): void {
@@ -348,6 +372,7 @@ export class VenusPanel {
   }
   private go(s: Step): void {
     this.step = s;
+    if (s !== 'spot') this.half = false; // (more to see than fits)
     this.body.scrollTop = 0;
     this.render();
   }
@@ -355,15 +380,15 @@ export class VenusPanel {
     this.open = n;
     if (this.state.venusRecords.get(n)?.why === undefined) this.actions.net.send({ t: 'venusRecord', n });
     const head = this.state.myVenus?.records.find((r) => r.n === n);
-    if (show && head) this.look(head.x, head.y);
+    if (show && head) this.actions.flyToTile(head.x + 0.5, head.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
     this.go('record');
   }
-  /** The map to a tile, in the part of it that the panel leaves free. */
+  /** The map to a tile, for a look at it. */
   private look(x: number, y: number): void {
-    const zoom = Math.max(this.renderer.cam.zoom, 2),
-      box = this.root.getBoundingClientRect(),
-      low = box.width > innerWidth * 0.8;
-    this.actions.flyToTile(x + 0.5, y + 0.5 + (low ? box.height / 2 / (16 * zoom) : 0), zoom);
+    this.actions.flyToTile(x + 0.5, y + 0.5, Math.max(this.renderer.cam.zoom, 2));
+    if (!isSheet() || this.half) return;
+    this.half = true; // (out of the way of the middle of the map)
+    this.render();
   }
 
   // ---- what shows
@@ -372,7 +397,8 @@ export class VenusPanel {
     const mine = this.state.myVenus!,
       { ship } = mine;
     this.root.classList.toggle('folded', this.folded);
-    this.head.setAttribute('aria-expanded', String(!this.folded));
+    this.root.classList.toggle('half', this.half);
+    this.arrow.setAttribute('aria-expanded', String(!this.folded));
     this.count.textContent = ship ? T.panel.landersLeft(ship.landers, SHIP_LANDERS) : '';
     this.renderer.venusSpot = !this.folded && this.step !== 'record' && this.canPlan && this.plan.x >= 0 ? { x: this.plan.x, y: this.plan.y } : null;
     this.renderer.invalidate();

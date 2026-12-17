@@ -4184,7 +4184,7 @@ export class UI {
     const w = q.offsetWidth,
       h = q.offsetHeight;
     const x = Math.min(window.innerWidth - w - pad, this.queryPos.x + 14);
-    const y = Math.min(window.innerHeight - h - pad, this.queryPos.y + 14);
+    const y = Math.min(window.innerHeight - this.venus.sheetHeight - h - pad, this.queryPos.y + 14);
     q.style.left = `${Math.max(pad, x)}px`;
     q.style.top = `${Math.max(pad, y)}px`;
     if (this.queryTimer) clearTimeout(this.queryTimer);
