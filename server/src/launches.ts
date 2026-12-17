@@ -212,10 +212,14 @@ export class Launches {
     );
   }
   /** Is p shown mission `kind`, and may launch it? Those to a planet only once they have found it; the Venus landers once
-   *  their own probe has got there (or they have flown one: from before the probe), while the venusLanders setting is on. */
+   *  their own probe has got there (or they have flown one: from before the probe), while the venusLanders setting is on;
+   *  with it off, only as something to look forward to, locked for as long as it waits for its research. */
   knows(p: PlayerRecord, kind: MissionKind): boolean {
     if (kind === 'venus')
-      return settings.venusLanders && (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'));
+      return (
+        (settings.venusLanders || !!this.waitsFor('venus')) &&
+        (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'))
+      );
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
 

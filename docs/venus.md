@@ -27,7 +27,10 @@ heat is what kills them. In April 2016 NASA Glenn in Cleveland ran silicon carbi
 conditions. Till it is done the lander's row is there but locked, "Needs Heat-proof electronics research", also for a city
 that has flown one before; the probe needs none. Space stays a secret: everyone who sees the space techs sees this one,
 but its texts and its news never mention Venus, and its "Unlocks: Venus landers" line is only there for a mayor who has
-the landers' row (`techUnlocksFor`): Venus found, the probe there, `venusLanders` on.
+the landers' row (`techUnlocksFor`): Venus found, the probe there.
+
+With `venusLanders` off the row is there all the same, locked, till the research is done (Dec 17): something to look
+forward to. It has the name, the words and the price ($4M) of the mission to come, a ship with five landers.
 
 A city flies four landers, one at a time, and no more: after the fourth the row says Done, with nothing to launch. Each
 works on the ground till the heat gets it, and what it taught is then the city's for good (`venus.ts`, `VENUS_LANDERS`;
