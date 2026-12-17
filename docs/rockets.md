@@ -257,7 +257,8 @@ ignition (`FAIL_LEAST_MS`), past the flat map's sight. `client/test/liftoff.test
 Moon and at sea too.
 
 Following it from the one to the other (Dec 17), the rocket keeps its size and the last of its smoke (`drawTail`), and
-the flat map leaves out its clouds, outlines and names while it zooms.
+the flat map leaves out its clouds, outlines and names while it zooms. The camera stays as close as it was on the map
+at first, and draws back over the rest of the climb (`client/src/climbrange.ts`).
 
 **A failed launch is seen** (Dec 17, `shared/src/burst.ts`, `client/src/burst.ts`): a burst where the rocket is and its
 pieces falling for six seconds, on the globe and on the flat map at the ground under it. The server keeps the failure to

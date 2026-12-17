@@ -97,6 +97,7 @@ import { VENUS_CRAFT_CELL, turnedBack, venusCraftBurn, venusCraftFrame, type Ven
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawBurst } from './burst.ts';
+import { climbOf, climbRange } from './climbrange.ts';
 import { drawLanderFar } from './landings.ts';
 import { cameraUp } from './cameraup.ts';
 import { climbNose, climbSmoke, drawTail } from './rockets.ts';
@@ -772,13 +773,17 @@ export class GlobeView {
   }
 
   /** Following a flight to a planet, the camera keeps as far off as suits where it is: close by a world, far out
-   *  between them; as much nearer or further than that as the player zoomed. */
+   *  between them; and any flight on its climb, closer the lower it is (climbrange.ts); as much nearer or further than
+   *  that as the player zoomed. */
   private keepRange(): void {
     const key = this.focus.kind === 'flight' && !this.inCockpit ? this.focus.key : null;
     const f = key && this.host.flights?.().list.find((x) => x.id === key);
-    const l = f && toPlanet(f) ? this.flightNow(f.id) : null;
+    if (!f) return;
+    const now = Date.now() + (this.host.flights?.().offset ?? 0),
+      climbs = now < (climbOf(f)?.end ?? 0);
+    const l = climbs || this.drawnIn < 1 || toPlanet(f) ? this.flightNow(f.id) : null;
     if (!l) return;
-    const base = rangeFor(len(sub(l.pos, l.near)) / EARTH_KM);
+    const base = this.rangeOf(f, l);
     if (this.range && this.range !== base) {
       const k = base / this.range,
         least = (d: number): number => Math.max(Math.min(d, 0.6 * EARTH_KM), d * k);
@@ -788,6 +793,21 @@ export class GlobeView {
     this.range = base;
   }
   private range: number | null = null;
+  /** How far off it follows flight `f`, at `l`: closer on its climb. */
+  private rangeOf(f: FlightInfo, l: { pos: number[]; near: number[] }): number {
+    const far = rangeFor(len(sub(l.pos, l.near)) / EARTH_KM),
+      fs = this.host.flights?.(),
+      climb = climbOf(f);
+    // (as close as the flat map's hand-over, on the page's world: riseTo)
+    const R = BODY[climb?.leg.world ?? 'earth'].r,
+      lat = climb ? (0.5 - climb.leg.y / WORLD_H) * Math.PI : 0;
+    const near = climb?.leg.world === this.home ? this.distForZoom(this.handoverZoom(), lat) - R : far * 0.3;
+    const at = (climb && climbRange(climb, Date.now() + (fs?.offset ?? 0), Math.min(near, far), far)) ?? far;
+    this.drawnIn = at / far;
+    return at;
+  }
+  /** how much closer than that the climb has it (1: not) */
+  private drawnIn = 1;
   /** The way out from the world by a flight and the pole of its way round, for the camera: where those change at once it
    *  swings over; to a planet, slowly, to have `up` up (cameraup.ts). */
   private steady(out: number[], pole: number[], up?: number[]): { out: number[]; pole: number[] } {
@@ -924,8 +944,9 @@ export class GlobeView {
       // (just opened, from the flat map: nothing placed yet to tell how far off to look from)
       this.sys = solarSystem(sunNow());
       const l = this.flightNow(f.key);
-      const r = l ? len(sub(l.pos, l.near)) / EARTH_KM : 4;
-      this.dist = rangeFor(r);
+      const going = this.host.flights?.().list.find((x) => x.id === f.key);
+      this.drawnIn = 1;
+      this.dist = l && going ? this.rangeOf(going, l) : rangeFor(l ? len(sub(l.pos, l.near)) / EARTH_KM : 4);
       this.range = null;
       this.steadied = null;
     }
@@ -2233,7 +2254,7 @@ export class GlobeView {
   }
   /** How big a flight is drawn while the camera follows it (CSS px to an art px): more as it comes closer. */
   private followedSize(): number {
-    const near = Math.max(2, Math.min(8, 2 * Math.sqrt((1.5 * EARTH_KM) / this.dist)));
+    const near = Math.max(2, Math.min(8, 2 * Math.sqrt((1.5 * EARTH_KM * this.drawnIn) / this.dist)));
     // (on its way up from the flat map or down to it: as big as there)
     return Math.round(this.ground ? near + (GROUND_K - near) * this.low : near);
   }
