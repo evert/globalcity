@@ -88,6 +88,7 @@ import {
 } from './custom.ts';
 import { VENUS_REACH_TILES, VenusLanders, drawVenusLander } from './venuslanders.ts';
 import { CleanerLayer } from './cleaner.ts';
+import { drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, rocketRedrawIn } from './rockets.ts';
@@ -2445,7 +2446,10 @@ export class Renderer extends Emitter<RendererEvents> {
     };
     // (the cleaners too; nobody comes out of a habitat of my base that isn't running)
     const off = new Set(life?.modules.filter((m) => m.id === 'habitat' && m.state !== 'running').map((m) => `${m.x},${m.y}`));
-    const ms = Math.min(this.rovers.drawRovers(g, bases, this.roverView(), now, dim), this.cleaners.draw(g, bases, this.roverView(), now, off));
+    // (dust over the helium 3 mines at work at my base)
+    const digging = (this.animated && life?.modules.filter((m) => m.id === 'he3mine' && m.state === 'running')) || [];
+    const v = this.roverView();
+    const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now));
     if (ms < Infinity && this.animated && !this.roverTimer)
       this.roverTimer = setTimeout(
         () => {

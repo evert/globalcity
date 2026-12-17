@@ -453,6 +453,10 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
 - **Landings and launches** each throw 10% on an array right beside the pad, evenly less down to nothing at 8 tiles
   between their edges; without a pad, at 16. They count in standby too. A crash counts as a landing, scrapping a
   lander doesn't. Less sticks to an array that's dusty already. Nothing in the game says so: players find out (user, Dec 16).
+- **Helium 3 mines** (Dec 16) throw dust while they work: 3% a day on an array right beside one (`MINE_DUST_DAY`),
+  evenly less down to nothing at 8 tiles between their edges, on top of the 1%. One that's off, short of workers or
+  without power throws none. On the mayor's own map a cloud of specks goes up
+  from its digger and its spoil heap (`client/src/minedust.ts`): a hint, the arrays are for them to connect.
 - **Free crew clean:** those who live in a habitat that runs and have no job. Crew given work have a job even while their
   module waits (off for the night, no water, short of power or of its shift), so they don't clean; nor do those living
   in a lander. Each takes off 8 points of dust a day (`CLEAN_DAY`), so one keeps 8 arrays clean. They all work on one
