@@ -40,7 +40,6 @@ import {
   flyLander,
   spotAt,
   rollEruptions,
-  rollQuakes,
   eruption,
   type LanderRun,
   type Spot,
@@ -74,8 +73,7 @@ const some = <T>(a: readonly T[], n: number, r: () => number): T[] => (a.length 
 
 // --- what the server rolls (venusmissions.ts) ---
 export function activity(r: () => number): VenusActivity {
-  const quake = Array.from({ length: sites.chasmata }, () => rollQuakes(r));
-  return { volcano: Math.floor(r() * sites.volcanoes.length), eruptions: rollEruptions(r), quakes: (c) => quake[c] };
+  return { volcano: Math.floor(r() * sites.volcanoes.length), eruptions: rollEruptions(r) };
 }
 
 const times = (first: number, round: number): number[] => Array.from({ length: 6 }, (_, i) => Math.round(first + i * round)).filter((t) => t < LANDER_LAST);
@@ -92,7 +90,6 @@ const NEED: Record<VenusTask, LanderPart | null> = {
   floor: 'drill',
   mountain: 'drill',
   folds: 'drill',
-  quakes: 'mic',
   hour: 'mic',
   high: 'air',
   low: 'air',
@@ -115,11 +112,6 @@ function orders(spot: Spot, ts: readonly VenusTask[], antenna: number): LanderJo
         if (q === 'gas' || q === 'smoke') {
           for (const p of spot.eruptions)
             if (p.from >= t - 2 && p.from < 110) step([...so, ...till(q === 'gas' ? p.from - 2 : p.from), { id: q === 'gas' ? 'air' : 'photo' }], rest, first);
-        } else if (q === 'quakes') {
-          step([...so, ...many(2, 'listen')], rest, first);
-          step([...so, ...many(3, 'listen')], rest, first);
-          step([...so, ...many(1, 'listen'), SEND, ...many(1, 'listen')], rest, first);
-          for (const b of spot.quakes) if (b > t + 2 && b < 70) step([...so, ...till(b - 5), ...many(2, 'listen')], rest, first);
         } else if (q === 'hour') step([...so, ...many(3, 'listen')], rest, first);
         else if (q === 'twice') step([...so, { id: 'photo' }], [...rest, 'again'], t);
         else if (q === 'again') step([...so, ...till(first + ASK_APART), { id: 'photo' }], rest, first);
@@ -195,7 +187,6 @@ export const LIST = {
   folds: tiles.filter((p) => sites.rock(p) === 'folds'),
   frost: tiles.filter((p) => sites.frost(p)),
   channel: tiles.filter((p) => sites.channel(p)),
-  rift: tiles.filter((p) => sites.rift(p) !== null),
 };
 const off = (p: Tile, n: number, r: () => number): Tile => ({
   x: (p.x + Math.round(n * (2 * r() - 1)) + VENUS_W) % VENUS_W,
@@ -208,7 +199,6 @@ interface Guess {
 }
 interface Known {
   eruptions: Set<number>;
-  quakes: Map<number, Set<number>>;
 }
 const guesses = (q: VenusTask, a: VenusActivity, r: () => number): Guess[] => {
   const all = (l: readonly Tile[], sure = 1): Guess[] => l.map((p) => ({ p, sure }));
@@ -246,8 +236,6 @@ const guesses = (q: VenusTask, a: VenusActivity, r: () => number): Guess[] => {
       return all(some(LIST.frost, 5, r));
     case 'channel':
       return all(some(LIST.channel, 5, r));
-    case 'quakes':
-      return all(some(LIST.rift, 5, r));
   }
 };
 
@@ -264,7 +252,7 @@ export function learn(seed: number, ships = 4): Played {
     asks = pickAsks(r),
     all = asks.flatMap((q) => VENUS_ASKS[q]),
     gauss = (): number => (r() + r() + r() - 1.5) * 1.6;
-  const k: Known = { eruptions: new Set(), quakes: new Map() };
+  const k: Known = { eruptions: new Set() };
   const runs: LanderRun[] = [],
     flown: LanderPack[] = [],
     done = new Set<VenusTask>(),
@@ -276,7 +264,7 @@ export function learn(seed: number, ships = 4): Played {
     if (n % SHIP_LANDERS === 0) left = SHIP_HOLD;
     const open = all.filter((q) => !done.has(q)),
       leak = Math.max(0.6, 1 + (gauss() * 0.3) / (n + 1));
-    // the volcano's and the ground's times: those it has seen (two give the rest), or a guess
+    // the volcano's times: those it has seen (two give the rest), or a guess
     const guess = (known: Iterable<number>, real: readonly number[], first: number, round: number): number[] => {
       const t = [...known].sort((x, y) => x - y);
       return t.length > 1 ? [...real] : t.length ? [t[0], t[0] + round, t[0] + 2 * round] : times(first * (0.5 + r()), round);
@@ -290,7 +278,7 @@ export function learn(seed: number, ships = 4): Played {
     const options: { ts: VenusTask[]; g: Guess; worth: number }[] = [];
     for (const q of open)
       for (const g of guesses(q, a, r)) {
-        const sure = (q === 'gas' || q === 'smoke') && !k.eruptions.size ? 0.5 : q === 'quakes' && !k.quakes.size ? 0.7 : 1;
+        const sure = (q === 'gas' || q === 'smoke') && !k.eruptions.size ? 0.5 : 1;
         options.push({ ts: [q], g, worth: g.sure * sure + 0.12 * r() - (rough(g.p) >= TIPS_AT ? 0.05 : 0) });
         // what else could be done there
         for (const o of open) {
@@ -317,16 +305,12 @@ export function learn(seed: number, ships = 4): Played {
         return of.get(key)! <= 4;
       });
     let plan: (Plan & { p: Tile }) | null = null;
-    const deaf = (open.includes('quakes') && !k.quakes.size) || (open.some((q) => q === 'gas' || q === 'smoke') && !k.eruptions.size);
+    const deaf = open.some((q) => q === 'gas' || q === 'smoke') && !k.eruptions.size;
     const price = (p: LanderPack): number => LANDER_PARTS.reduce((s, w) => s + p[w.id] / Math.max(1, left[w.id]), 0);
     for (const spare of n < 2 ? [1.15, 1.02] : [1.1, 1]) {
       for (const o of short.slice(0, spare > 1.05 ? 24 : 60)) {
         const real = spotAt(sites, a, o.g.p),
-          believed: Spot = {
-            ...real,
-            eruptions,
-            quakes: o.ts.includes('quakes') ? guess(k.quakes.values().next().value ?? [], real.quakes, 13, 24) : [],
-          };
+          believed: Spot = { ...real, eruptions };
         const ok = solve(believed, o.ts, left, leak * spare);
         if (!ok.length) continue;
         let best = ok.sort((x, y) => price(x.pack) - price(y.pack))[0];
@@ -387,7 +371,6 @@ export function learn(seed: number, ships = 4): Played {
       }
       if (f.job === 'listen') {
         for (const t of f.eruptions) k.eruptions.add(t);
-        if (f.here && f.quakes.length) k.quakes.set(sites.rift(plan.p)!, new Set([...(k.quakes.get(sites.rift(plan.p)!) ?? []), ...f.quakes]));
       }
     }
   }
@@ -402,7 +385,7 @@ function first(q: VenusTask, seed: number): boolean {
   for (const spare of [1.15, 1.02])
     for (const { p } of guesses(q, a, r).sort((x, y) => +(rough(x.p) >= TIPS_AT) - +(rough(y.p) >= TIPS_AT))) {
       const real = spotAt(sites, a, p),
-        believed: Spot = { ...real, eruptions: times(36 * (0.5 + r()), 45).map(eruption), quakes: real.quakesHere ? times(13 * (0.5 + r()), 24) : [] };
+        believed: Spot = { ...real, eruptions: times(36 * (0.5 + r()), 45).map(eruption) };
       const ok = solve(believed, [q], SHIP_HOLD, leak * spare, 400);
       if (!ok.length) continue;
       const weight = (p: LanderPack): number => packWeight(p);
@@ -429,7 +412,6 @@ if (import.meta.filename === process.argv[1]) {
     floor: () => pick(LIST.floor, r),
     mountain: () => pick(LIST.mountain, r),
     folds: () => pick(LIST.folds, r),
-    quakes: () => pick(LIST.rift, r),
     hour: () => pick(LIST.highTop, r),
     high: () => pick(LIST.highTop, r),
     low: () => pick(LIST.low, r),

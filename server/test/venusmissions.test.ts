@@ -132,14 +132,14 @@ describe('a city’s work on Venus', () => {
 
   it('says what a drill missed of what was asked for, unless it brought any of it', () => {
     const { v, p } = setup();
-    v.devSet('p1', { asks: ['frost', 'gas', 'floor', 'quakes'] });
+    v.devSet('p1', { asks: ['frost', 'gas', 'floor', 'hour'] });
     v.shipThere('p1');
     const drill = { drill: 1, insulation: 2, coolant: 3, battery: 1, antenna: 1 },
       jobs = [{ id: 'drill' }, { id: 'send' }, { id: 'send' }];
     v.drop(p, 500, 330, drill, jobs, T0);
     const t = run(v, T0);
     expect(v.record('p1', 1, t)!.packets[0].finding).toEqual({ job: 'drill', through: false, ground: 'plain', not: ['frost'] });
-    v.devSet('p1', { fresh: true, asks: ['peak', 'gas', 'rocks', 'quakes'] });
+    v.devSet('p1', { fresh: true, asks: ['peak', 'gas', 'rocks', 'hour'] });
     v.shipThere('p1');
     v.drop(p, 500, 330, drill, jobs, t);
     const u = run(v, t);
@@ -192,6 +192,39 @@ describe('a city’s work on Venus', () => {
     const again = setup(last.file);
     run(again.v, t + 1e9);
     expect(news(again)).toEqual([]);
+  });
+
+  it('takes the quakes out of a save from when they were asked for', () => {
+    const one = setup();
+    one.v.devSet('p1', { asks: ['frost', 'gas', 'floor', 'airs'], answer: 4 });
+    one.v.shipThere('p1');
+    one.v.drop(one.p, 500, 330, { mic: 1, insulation: 2, coolant: 2, antenna: 1 }, [{ id: 'listen' }, { id: 'send' }], T0);
+    run(one.v, T0);
+    const old = JSON.parse(fs.readFileSync(one.file, 'utf8'));
+    const { p1 } = old.cities;
+    delete p1.past;
+    p1.quakes = { 3: [10, 35] };
+    p1.marks = [];
+    p1.asks[3] = 'quakes';
+    p1.records[0].packets[0].finding = { job: 'listen', quakes: [10], side: 'N', here: true, eruptions: [] };
+    const load = (have: string[]): ReturnType<typeof setup> => {
+      const file = `${one.file}.${have.length}`;
+      fs.writeFileSync(file, JSON.stringify({ ...old, cities: { p1: { ...p1, have } } }));
+      return setup(file);
+    };
+    // asked for: another that it hasn't done
+    const open = load(['frost', 'gas', 'floor', 'high', 'low']),
+      mine = open.v.mine('p1');
+    expect(mine.asks.map((a) => a.ask)).toEqual(['frost', 'gas', 'floor', expect.stringMatching(/^(late|hour)$/)]);
+    expect([...open.v.answers()]).toEqual([['p1', 3]]);
+    expect(mine.ship!.landers).toBe(SHIP_LANDERS - 1);
+    expect(setup(open.file).v.mine('p1').asks, 'the same one after the next start').toEqual(mine.asks);
+    // answered: it counts, and isn't named
+    const done = load(['frost', 'gas', 'floor', 'quakes', 'high', 'low']);
+    expect(done.v.mine('p1')).toMatchObject({ past: 1, asks: [{ ask: 'frost' }, { ask: 'gas' }, { ask: 'floor' }] });
+    expect(done.v.allAnswered('p1')).toBe(true);
+    expect([...setup(done.file).v.answers()]).toEqual([['p1', 4]]);
+    for (const s of [open, done]) expect(fs.readFileSync(s.file, 'utf8')).not.toMatch(/quake|marks|side/);
   });
 
   it('lets the ship go with its last lander, and keeps so many records and no more', () => {
@@ -254,7 +287,7 @@ describe('through the server', () => {
     a.send({ t: 'venusSpot', ...VENUS_TOP });
     const spot = await waitFor(() => last(a, 'venusSpot'), 'the spot');
     expect(spot.passes.length).toBeGreaterThan(2);
-    expect([spot.eruptions, spot.quakes], 'nothing it hasn’t recorded').toEqual([[], []]);
+    expect(spot.eruptions, 'nothing it hasn’t recorded').toEqual([]);
     b.sendRaw({ t: 'venusRecord', n: 1 });
     a.send({ t: 'venusDrop', ...VENUS_TOP, pack: PACK, jobs: JOBS });
     await waitFor(() => last(b, 'venus')?.landers.length === 1, 'it came down, for all');

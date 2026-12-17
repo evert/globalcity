@@ -15,7 +15,7 @@ describe.skipIf(!there)('the Venus puzzle on the real map', () => {
     const r = (): number => (a = (a * 16807) % 2147483647) / 2147483647;
     const where: Record<VenusTask, readonly { x: number; y: number }[] | null> = {
       ...{ frost: LIST.frost, twice: LIST.highTop, late: LIST.low, gas: null, smoke: null, peak: LIST.peak, channel: LIST.channel },
-      ...{ floor: LIST.floor, mountain: LIST.mountain, folds: LIST.folds, quakes: LIST.rift, hour: LIST.highTop, high: LIST.highTop, low: LIST.low },
+      ...{ floor: LIST.floor, mountain: LIST.mountain, folds: LIST.folds, hour: LIST.highTop, high: LIST.highTop, low: LIST.low },
     };
     for (const q of Object.keys(where) as VenusTask[]) {
       let can = 0;

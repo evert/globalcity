@@ -19,7 +19,6 @@ import {
   type LanderJob,
   type LanderPack,
   type LanderPacket,
-  type LanderSide,
   type LanderSight,
   type LanderSpan,
   type LanderTimetable,
@@ -50,17 +49,16 @@ export const CRUST = 2;
 /** How much hotter the ground is at a volcano's vents, and during an eruption on top of that. */
 const VENT_HOT = 30,
   ERUPTION_HOT = 25;
-/** How far a photo shows things (tiles), and how far quakes are heard. */
+/** How far a photo shows things, and how far an eruption is heard (tiles). */
 const SIGHT = 4.3,
-  HEARD = 9;
+  EARSHOT = 12;
 
-/** What is going on under the ground: the volcano at work with its eruptions, and when each chasma quakes (minutes after
- *  a touchdown: they keep time with the ship, so it is the same for every lander). */
+/** What is going on under the ground: the volcano at work with its eruptions (minutes after a touchdown: they keep time
+ *  with the ship, so it is the same for every lander). */
 export interface VenusActivity {
   /** (VenusSites.volcanoes) */
   volcano: number;
   eruptions: readonly LanderSpan[];
-  quakes: (chasma: number) => readonly number[];
 }
 const ERUPTION_MIN = 6;
 /** Every `round` minutes from `first` on. */
@@ -70,14 +68,10 @@ const times = (first: number, round: number): number[] => {
   return out;
 };
 
-/** A volcano's eruptions, by dice `r`, and a chasma's quakes. */
+/** A volcano's eruptions, by dice `r`. */
 export const rollEruptions = (r: () => number): LanderSpan[] => {
   const first = 20 + 32 * r();
   return times(first, 38 + 14 * r()).map(eruption);
-};
-export const rollQuakes = (r: () => number): number[] => {
-  const first = 4 + 16 * r();
-  return times(first, 19 + 10 * r());
 };
 export const eruption = (from: number): LanderSpan => ({ from, to: from + ERUPTION_MIN });
 
@@ -91,26 +85,16 @@ export interface Spot extends Tile {
   rock: Rock;
   frost: boolean;
   channel: boolean;
-  /** quakes here, or heard from afar: when, and from where */
-  quakes: readonly number[];
-  quakesHere: boolean;
-  quakeSide: LanderSide | null;
   /** it's on a vent of the volcano at work; its eruptions, whether they are heard, and how far it is (tiles) */
   vent: boolean;
   eruptions: readonly LanderSpan[];
   earshot: boolean;
   volcanoFar: number;
   sights: LanderSight[];
-  /** the chasma whose quakes it hears */
-  chasma: number | null;
 }
-const SIDES: readonly LanderSide[] = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
-const sideOf = (dx: number, dy: number): LanderSide => SIDES[((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];
 
 export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
-  const nearest = (r: number, is: (q: Tile) => boolean): ReturnType<VenusSites['near']>[number] | undefined => s.near(p, r, is).sort((x, y) => x.d - y.d)[0];
-  const rift = nearest(HEARD, (q) => s.rift(q) !== null),
-    v = toward(p, s.volcanoes[a.volcano]);
+  const v = toward(p, s.volcanoes[a.volcano]);
   return {
     x: p.x,
     y: p.y,
@@ -119,19 +103,13 @@ export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
     rock: s.rock(p),
     frost: s.frost(p),
     channel: s.channel(p),
-    quakes: rift ? a.quakes(s.rift(rift)!) : [],
-    quakesHere: s.rift(p) !== null,
-    quakeSide: rift ? sideOf(rift.dx, rift.dy) : null,
     vent: s.vents(a.volcano).some((q) => q.x === p.x && q.y === p.y),
     eruptions: a.eruptions,
     earshot: v.d <= EARSHOT,
     volcanoFar: v.d,
     sights: panorama(s, a, p),
-    chasma: rift ? s.rift(rift) : null,
   };
 }
-/** An eruption is heard this far (tiles). */
-const EARSHOT = 12;
 
 /** What there is to be seen from p, the furthest first. (Of tiles alike that stand side by side in the view, the
  *  nearest: one photo is kept in a few numbers.) */
@@ -152,7 +130,7 @@ function panorama(s: VenusSites, a: VenusActivity, p: Tile): LanderSight[] {
   for (const [what, far, is] of [
     ['frost', SIGHT, (q) => s.frost(q)],
     ['channel', 3.7, (q) => s.channel(q)],
-    ['rift', 3.7, (q) => s.rift(q) !== null],
+    ['rift', 3.7, (q) => s.rift(q)],
     ['folds', 3.7, (q) => s.rock(q) === 'folds'],
   ] as [LanderSight['what'], number, (q: Tile) => boolean][]) {
     const ways = new Set<number>();
@@ -254,9 +232,6 @@ function look(s: Spot, p: LanderPacket, tipped: boolean, hole: number): LanderFi
     default:
       return {
         job: 'listen',
-        quakes: s.quakes.filter((t) => t >= p.from && t < p.to),
-        side: s.quakeSide,
-        here: s.quakesHere,
         eruptions: s.earshot ? s.eruptions.map((e) => e.from).filter((t) => t >= p.from && t < p.to) : [],
       };
   }
@@ -275,7 +250,6 @@ export function didIn(
   const did = (t: VenusTask, ...p: RunPacket[]): void => void (out.has(t) || out.set(t, p));
   let first: RunPacket | null = null,
     row: RunPacket[] = [];
-  const heard: RunPacket[] = [];
   for (const p of r.packets) {
     if (!home(p)) continue;
     const f = p.finding;
@@ -298,11 +272,8 @@ export function didIn(
       // an hour without a break: one job of listening right after the other
       row = row.at(-1)?.to === p.from ? [...row, p] : [p];
       if (p.to - row[0].from >= ASK_UNBROKEN) did('hour', ...row);
-      // (quakes may be heard with a break between them)
-      if (f.here && f.quakes.length) heard.push(p);
     }
   }
-  if (heard.reduce((n, p) => n + (p.finding.job === 'listen' ? p.finding.quakes.length : 0), 0) > 1) did('quakes', ...heard);
   if (h <= ASK_LOW && r.lastSent >= ASK_LATE) did('late', ...r.packets.filter((p) => p.sent > 0).slice(-1));
   return out;
 }

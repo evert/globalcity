@@ -1,9 +1,9 @@
 // Where things are on Venus, for the landers (docs/venus.md): the old folded hills (the tesserae), the mountains, the
-// metal frost high on them, the lava channels (Baltis Vallis and others), the chasmata where the ground quakes, and the
+// metal frost high on them, the lava channels (Baltis Vallis and others), the chasmata, and the
 // volcanoes that can be at work. From the real map (the world's heights and roughness) and the real names' places, sizes
 // and extents (USGS Gazetteer of Planetary Nomenclature). Worked out once, as the server
 // starts. What lies where is on the map for all to see (VENUS_ON: the ground file and the map's images, worldmap.ts); when it
-// quakes or erupts is the city's that recorded it (venusmissions.ts).
+// erupts is the city's that recorded it (venusmissions.ts).
 import fs from 'node:fs';
 import { VENUS_H, VENUS_ON, VENUS_W, venusGround, venusSurface, type LanderSpan, type VenusGroundMap } from '@globalcity/shared';
 
@@ -288,8 +288,6 @@ const ROUND = 40;
 export class VenusSites {
   /** what lies on each tile (VENUS_ON) */
   readonly bits = new Uint8Array(W * H);
-  /** which chasma a tile is in (its number and one) */
-  private readonly rifts = new Uint8Array(W * H);
   /** the volcanoes' highest tiles */
   readonly volcanoes: readonly (Tile & { name: string })[];
   /** tops of mountains (a photo shows them from afar) */
@@ -325,20 +323,18 @@ export class VenusSites {
     for (const v of this.volcanoes) around(v, 1.5, (i) => are(i, MOUNTAIN));
     for (let i = 0; i < m.length; i++)
       if (this.bits[i] & MOUNTAIN && m[i] >= FROST_FROM && m[i] < FROST_TO && patch(i % W, Math.floor(i / W)) > 0.42) this.bits[i] |= FROST;
-    CHASMATA.forEach((c, n) => {
+    for (const c of CHASMATA)
       // (as wide as its floor: what lies beside its course below the land around)
       for (const on of course(c, m, local))
         around({ x: on % W, y: Math.floor(on / W) }, 1.5, (i) => {
           if (i !== on && m[i] > local[i] - 100) return;
-          this.rifts[i] = n + 1;
           this.bits[i] = (this.bits[i] & ~(MOUNTAIN | FROST)) | RIFT;
         });
-    });
     const channels = [
       ...CHANNELS.flatMap((c) => course(c, m, local, true)),
       ...BALTIS.slice(1).flatMap((p, k) => lowRoute(m, local, tileOf(...BALTIS[k]), tileOf(...p), true)),
     ];
-    for (const i of channels) if (!this.rifts[i] && !(this.bits[i] & (MOUNTAIN | FOLDS))) this.bits[i] |= CHANNEL;
+    for (const i of channels) if (!(this.bits[i] & (RIFT | MOUNTAIN | FOLDS))) this.bits[i] |= CHANNEL;
     const tops: Tile[] = [];
     for (let y = 3; y < H - 3; y++)
       for (let x = 0; x < W; x++) {
@@ -361,11 +357,9 @@ export class VenusSites {
   channel(p: Tile): boolean {
     return !!(this.bits[tileIndex(p)] & CHANNEL);
   }
-  /** The chasma at a tile (its number), or null. */
-  rift(p: Tile): number | null {
-    return this.rifts[tileIndex(p)] ? this.rifts[tileIndex(p)] - 1 : null;
+  rift(p: Tile): boolean {
+    return !!(this.bits[tileIndex(p)] & RIFT);
   }
-  readonly chasmata = CHASMATA.length;
   ground(p: Tile): { metres: number; rough: number; tempC: number; bar: number } {
     const g = venusGround(this.map, p.x, p.y);
     return { ...g, bar: venusSurface(g.metres).bar };
