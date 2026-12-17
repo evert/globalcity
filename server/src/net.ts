@@ -1745,8 +1745,11 @@ export class Net {
   }
   /** p's own work there: nothing while they aren't told of the landers (launches.ts knows). */
   private myVenusMsg(p: PlayerRecord): ServerMsg {
-    const knows = !!this.moonBases?.launches?.knows(p, 'venus');
-    return { t: 'myVenus', mine: knows && this.venus ? this.venus.mine(p.id) : null };
+    return { t: 'myVenus', mine: this.venusFor(p) && this.venus ? this.venus.mine(p.id) : null };
+  }
+  /** Is p told of the landers, and do they fly (switched off, their row alone is there for a while)? */
+  private venusFor(p: PlayerRecord): boolean {
+    return settings.venusLanders && !!this.moonBases?.launches?.knows(p, 'venus');
   }
   /** A lander down or done (`change`: those alone, of city `id`), another volcano: those watching Venus hear. */
   venusChanged(change?: LandingsChange, id?: string): void {
@@ -1764,7 +1767,7 @@ export class Net {
     // (each costs the server some work: a page that asks for more than anyone can look at isn't answered)
     if (client.venusAsks.take() > 0) return;
     if (msg.t === 'myVenus') return this.send(client, this.myVenusMsg(p));
-    if (!this.moonBases?.launches?.knows(p, 'venus')) return;
+    if (!this.venusFor(p)) return;
     if (msg.t === 'venusSpot') {
       const s = v.spot(p.id, msg.x, msg.y);
       if (s) this.send(client, { t: 'venusSpot', x: msg.x, y: msg.y, ...s });

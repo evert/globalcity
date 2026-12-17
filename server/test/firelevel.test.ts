@@ -1,7 +1,7 @@
 // A city's fire level (players.ts fireLevel; raised by launches.ts as its Venus landers are done): saved with its
 // mayor, told with each of its plots, kept by a monument, and gone when the mayor starts over.
 import { afterEach, describe, expect, it } from 'vitest';
-import { MILESTONE_TOTAL, VENUS_MILESTONE } from '@globalcity/shared';
+import { MILESTONE_TOTAL, techById, VENUS_MILESTONE } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Places } from '../src/places.ts';
 import { Players, unlockedOf, type PlayerRecord } from '../src/players.ts';
@@ -33,10 +33,17 @@ describe('a city’s fire level', () => {
       p.fireLevel = level;
       return { pct: new Leaderboard(players).entries[0].milestones!, ids: unlockedOf(p) };
     };
+    const flat = (why: string): number => {
+      const pcts = [0, 1, 2, 3, 4].map((n) => of(n).pct);
+      expect(new Set(pcts).size, why).toBe(1);
+      return pcts[0];
+    };
+    settings.venusLanders = true;
+    players.science = techById('heatproof')!.cost - 1;
+    flat('still to be researched');
+    players.science++;
     settings.venusLanders = false;
-    const off = [0, 1, 2, 3, 4].map(of),
-      had = (off[0].pct * MILESTONE_TOTAL) / 100;
-    expect(new Set(off.map((x) => x.pct)).size, 'switched off').toBe(1);
+    const had = (flat('switched off') * MILESTONE_TOTAL) / 100;
     settings.venusLanders = true;
     const on = [0, 1, 2, 3, 4].map(of);
     expect(on.map((x) => x.pct)).toEqual([0, 1, 2, 3, 4].map((n) => Math.round((100 * (Math.round(had) + n)) / (MILESTONE_TOTAL + 4))));

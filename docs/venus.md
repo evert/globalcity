@@ -66,7 +66,7 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   of what it found or what it brought. The first three are the city's own news. Its row in the Milestones panel is there
   once the city's first ship got there, and goes by quarters (Dec 17): four steps, and under them what each answer so far
   brought, nothing of what is still to come (`client/src/venusmilestone.ts`). In the percentage of its milestones each
-  answer is one, four in all, only while `venusLanders` is on (`milestonePercent`, by the fire level: the unlocked list
+  answer is one, four in all, only while `venusLanders` is on and the research is done (`milestonePercent`, by the fire level: the unlocked list
   has nothing of it before the fourth).
 - **The volcano at work** smokes for everyone to see, and is another one every two weeks. When it erupts is for who has
   found out.
