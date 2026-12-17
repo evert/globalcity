@@ -1,5 +1,6 @@
 """The puzzle's icons: what a lander can carry, and waiting; 32x32 each on Venus' ground, one strip (venus-parts.png), in the
-game's palette and oblique view with the Moon modules' helpers.
+game's palette. They stand upright, seen from a little above, as the lander does (venus.py): the oblique view is for
+buildings and other big things.
 
 Run: python3 art/prototype/venus/parts/icons.py
 """
@@ -9,7 +10,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'moon'))
 sys.path.insert(0, os.path.join(HERE, '..'))
 from _moon import *  # noqa: F401,F403
-from _style import cylinder
 import venus as v
 HERE = os.path.dirname(os.path.abspath(__file__))   # (the helpers' own came in with the * import)
 
@@ -23,9 +23,25 @@ def shade_ellipse(im, x0, y0, x1, y1):
     shade_mask(im, m)
 
 
-def tube(im, cx, cy, r, h, body, top, rim):
-    shade_ellipse(im, cx - r + h // 2 + 2, cy - r + 2, cx + r + h // 2 + 3, cy + r)
-    cylinder(im, cx, cy, r, h, top=top, rim=rim, body=body, shadow=0, ry=max(2, r * 2 // 3))
+def can(im, cx, y0, y1, r, body, top=LIGHT, rim=WHITE):
+    """An upright can: its lid at y0, its foot at y1, `body` from its lit left side to its right."""
+    shade_ellipse(im, cx - r + 3, y1 - 2, cx + r + 5, y1 + 3)
+    for x in range(-r, r + 1):
+        dy = round(2 * (1 - (x / (r + .3)) ** 2) ** .5)
+        t = (x + r) / (2 * r)
+        c = body[0] if t < .06 else body[1] if t < .55 else body[2] if t < .85 else body[3]
+        line(im, [(cx + x, y0), (cx + x, y1 + dy)], c)
+        px(im, cx + x, y1 + dy, body[3])
+    ellipse(im, cx - r, y0 - 2, cx + r, y0 + 2, top, rim)
+
+
+def box(im, x0, y0, x1, y1, d, roof, front, edge, lit=WHITE):
+    """An upright box: its front x0..x1, y0..y1, and `d` of its lid above that."""
+    shade_ellipse(im, x0 + 3, y1 - 2, x1 + 5, y1 + 3)
+    rect(im, x0, y0, x1, y1, front)
+    poly(im, [(x0, y0 - 1), (x0 + 2, y0 - d), (x1 - 2, y0 - d), (x1, y0 - 1)], roof)
+    line(im, [(x0 + 2, y0 - d), (x1 - 2, y0 - d)], lit); line(im, [(x0, y0), (x1, y0)], lit)
+    line(im, [(x1, y0 + 1), (x1, y1)], edge); line(im, [(x0, y1), (x1, y1)], edge)
 
 
 def insulation(im):
@@ -45,18 +61,22 @@ def insulation(im):
 
 
 def coolant(im):
-    tube(im, 11, 23, 5, 8, (WHITE, LIGHT, MID, DARK), LIGHT, WHITE)
-    tube(im, 19, 26, 4, 7, (WHITE, WATER, WATER, BLUE), LIGHT, WHITE)
-    px(im, 19, 14, DARK); px(im, 20, 14, DARK); px(im, 19, 13, DARK)
-    line(im, [(8, 21), (14, 26)], WATER); line(im, [(9, 20), (15, 25)], WATER)
-    px(im, 26, 18, DARK); px(im, 26, 17, DARK)
+    # two tanks side by side, the front one blue, a pipe between their valves
+    for cx, y0, y1, r, body in ((20, 10, 23, 5, (WHITE, LIGHT, MID, DARK)), (11, 12, 26, 5, (WHITE, WATER, WATER, BLUE))):
+        can(im, cx, y0, y1, r, body)
+        rect(im, cx - 1, y0 - 4, cx + 1, y0 - 1, DARK); px(im, cx - 1, y0 - 4, LIGHT)
+    for x in range(-5, 6):
+        dy = round(2 * (1 - (x / 5.3) ** 2) ** .5)
+        for y in (17, 18): px(im, 11 + x, y + dy, WHITE if x < 2 else LIGHT)
+    line(im, [(13, 9), (16, 9), (16, 7), (18, 7)], DARK)
 
 
 def battery(im):
-    block(im, 13, 9, 14, 7, 8, roof=DARK, west=MID, south=BLACK)
-    for x in (16, 22):
-        rect(im, x, 10, x + 2, 12, YELLOW if x == 16 else LIGHT); px(im, x, 10, WHITE)
-    for k, x in enumerate((8, 12, 16)): line(im, [(x + 2, 18), (x, 20), (x + 2, 20), (x, 22)], YELLOW)
+    box(im, 6, 14, 25, 26, 5, DARK, BLACK, BLACK, MID)
+    for x, c in ((9, YELLOW), (19, LIGHT)):
+        rect(im, x, 8, x + 3, 11, c); line(im, [(x, 8), (x + 3, 8)], WHITE); line(im, [(x + 3, 9), (x + 3, 11)], ORANGE if c == YELLOW else MID)
+    line(im, [(6, 15), (6, 25)], DARK)
+    poly(im, [(16, 16), (12, 21), (15, 21), (14, 25), (19, 20), (16, 20), (18, 16)], YELLOW)
 
 
 def antenna(im):
@@ -79,10 +99,11 @@ def ring(im):
 
 
 def camera(im):
-    block(im, 12, 9, 13, 8, 8, roof=LIGHT, west=WHITE, south=MID)
-    rect(im, 17, 6, 22, 9, MID); line(im, [(17, 6), (22, 6)], WHITE)
-    ellipse(im, 8, 15, 17, 24, DARK, BLACK); ellipse(im, 10, 17, 15, 22, WATER, BLUE); px(im, 11, 18, WHITE); px(im, 12, 18, WHITE)
-    rect(im, 19, 18, 20, 19, RED)
+    rect(im, 17, 6, 23, 10, MID); line(im, [(17, 6), (23, 6)], WHITE); line(im, [(23, 7), (23, 10)], DARK)
+    box(im, 5, 13, 26, 25, 4, LIGHT, LIGHT, DARK)
+    line(im, [(25, 14), (25, 24)], MID)
+    ellipse(im, 9, 13, 20, 24, DARK, BLACK); ellipse(im, 11, 15, 18, 22, WATER, BLUE); rect(im, 12, 16, 13, 17, WHITE)
+    rect(im, 22, 15, 23, 16, RED)
 
 
 def drill(im):
@@ -96,22 +117,25 @@ def drill(im):
 
 
 def air(im):
-    block(im, 14, 14, 11, 7, 6, roof=LIGHT, west=WHITE, south=MID)
-    for x in (12, 14, 16, 18): line(im, [(x, 22), (x - 2, 24)], BLACK)
-    line(im, [(18, 16), (18, 6), (12, 6)], DARK); line(im, [(19, 16), (19, 5), (12, 5)], LIGHT)
-    rect(im, 9, 4, 12, 8, MID); line(im, [(9, 4), (9, 8)], BLACK); line(im, [(10, 4), (12, 4)], WHITE)
-    for (x, y) in [(3, 5), (4, 4), (5, 4), (6, 5), (7, 5), (3, 8), (4, 8), (5, 7), (6, 7), (7, 8)]: px(im, x, y, WHITE)
-    px(im, 22, 16, RED)
+    line(im, [(20, 14), (20, 5), (13, 5)], LIGHT); line(im, [(21, 14), (21, 6), (13, 6)], DARK)
+    rect(im, 10, 3, 13, 8, MID); line(im, [(10, 3), (10, 8)], BLACK); line(im, [(11, 3), (13, 3)], WHITE)
+    for (x, y) in [(3, 4), (4, 3), (5, 3), (6, 4), (7, 4), (3, 7), (4, 7), (5, 6), (6, 6), (7, 7)]: px(im, x, y, WHITE)
+    box(im, 8, 17, 25, 27, 4, LIGHT, LIGHT, DARK)
+    line(im, [(24, 18), (24, 26)], MID)
+    for y in (20, 22, 24): line(im, [(11, y), (18, y)], BLACK)
+    rect(im, 21, 19, 22, 20, RED)
 
 
 def mic(im):
-    # a cone on the ground, with its cable, and rings in the ground
+    # a microphone stood on the ground, with its cable, and rings in the ground
     for r in (13, 9):
-        ImageDraw.Draw(im).arc([13 - r, 21 - r * 2 // 3, 13 + r, 21 + r * 2 // 3], 20, 200, fill=DARK)
-    shade_ellipse(im, 10, 19, 22, 26)
-    cylinder(im, 12, 21, 5, 3, top=LIGHT, rim=WHITE, body=(WHITE, LIGHT, MID, DARK), shadow=0, ry=3)
-    cylinder(im, 15, 17, 2, 4, top=ORANGE, rim=YELLOW, body=(YELLOW, ORANGE, ORANGE, SAND), shadow=0, ry=2)
-    line(im, [(20, 12), (24, 13), (27, 17), (30, 18)], BLACK)
+        ImageDraw.Draw(im).arc([13 - r, 23 - r // 2, 13 + r, 23 + r // 2], 20, 160, fill=DARK)
+    can(im, 13, 21, 23, 6, (WHITE, LIGHT, MID, DARK))
+    line(im, [(15, 18), (20, 19), (24, 22), (30, 22)], BLACK)
+    can(im, 13, 11, 19, 3, (YELLOW, YELLOW, ORANGE, SAND), ORANGE, YELLOW)
+    ellipse(im, 9, 3, 17, 11, MID, DARK)
+    for (x, y) in [(11, 5), (13, 5), (12, 6), (14, 6), (11, 7), (13, 7), (15, 7), (12, 8), (14, 8)]: px(im, x, y, LIGHT)
+    px(im, 11, 5, WHITE); px(im, 12, 4, WHITE)
 
 
 def wait(im):
