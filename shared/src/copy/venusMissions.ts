@@ -57,7 +57,7 @@ export const venusMissions = {
     computer: 'Computer',
   },
   // the milestone, with the last request answered; everyone else hears “Amsterdam (Mayor) has completed its Venus science”
-  milestone: { name: 'Venus science', chip: 'Venus', unlock: 'Answer all four requests on Venus', did: 'has completed its Venus science' },
+  milestone: { name: 'Venus science', chip: 'Venus', unlock: 'Make all four discoveries on Venus', did: 'has completed its Venus science' },
   // why the server turns a landing down
   cantDrop: {
     noLander: 'No lander in orbit of Venus',
@@ -73,8 +73,8 @@ export const venusMissions = {
     shipTitle: 'Your ship is at Venus',
     ship: (emoji: string) => `${emoji} Your ship is in orbit of Venus with five landers.`,
     sShip: (emoji: string, city: string) => `${emoji} ${city}'s ship is in orbit of Venus`,
-    // a lander done: the request it answered, and what that brings the city
-    answered: (emoji: string, request: string, news: string) => `${emoji} Answered: ${request}. ${news}`,
+    // a lander done: what it found out for the scientists, and what that brings the city
+    answered: (emoji: string, found: string, news: string) => `${emoji} Discovery: ${found} ${news}`,
     done: (emoji: string, minutes: number) => `${emoji} Your lander on Venus went silent after ${minutes} minutes.`,
   },
   // the panel
@@ -89,7 +89,7 @@ export const venusMissions = {
     noShip: 'No ship in orbit',
     sendShip: 'Send a ship',
     shipOnItsWay: (time: string) => `Ship arrives in ${time}`,
-    allAnswered: 'All four answered',
+    allAnswered: 'All four discoveries made',
     tapSpot: 'Tap a landing spot on the map',
     chooseSpot: 'Choose a spot',
     height: 'Height',
@@ -146,7 +146,7 @@ export const venusMissions = {
   record: {
     lander: (n: number) => `Lander ${n}`,
     landed: (height: string) => `Landed at ${height}`,
-    noAnswer: 'No request answered',
+    noAnswer: 'No discovery',
     nothing: 'Nothing came back',
     partly: (job: string, time: string, mb: number, of: number) => `${job}, ${time}: ${mb} of ${of} MB got here`,
     notDone: (jobs: string) => `Not done: ${jobs}`,
@@ -188,7 +188,7 @@ export const venusMissions = {
     eruption: (time: string) => `an eruption at ${time}`,
   },
   // the dock's Venus stats
-  stats: { city: 'City', landers: 'Landers', requests: 'Requests', none: 'No landers yet' },
+  stats: { city: 'City', landers: 'Landers', requests: 'Discoveries', none: 'No landers yet' },
   // on the map
   map: {
     lander: (city: string, n: number) => `${city} · Lander ${n}`,

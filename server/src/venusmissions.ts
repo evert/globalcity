@@ -333,7 +333,7 @@ export class VenusMissions {
         playerId: id,
         kind: 'success',
         big: true,
-        msg: copy.venusMissions.news.answered(MISSIONS.venus.emoji, copy.venusMissions.asks[a], news),
+        msg: copy.venusMissions.news.answered(MISSIONS.venus.emoji, copy.venusMissions.answers[a], news),
       });
     });
     // (the last one: a milestone, and all that the others hear of it)
