@@ -8,10 +8,11 @@ export type GroundMode = 'height' | 'heat' | 'rough';
 export const GROUND_MODES: readonly GroundMode[] = ['height', 'heat', 'rough'];
 export const isGroundMode = (m: OverlayMode): m is GroundMode => (GROUND_MODES as readonly string[]).includes(m);
 
-/** Each view's steps: where the next one starts (metres, °C, roughness) and its colour, as in its legend. */
+/** Each view's steps: where the next one starts (metres, °C, roughness) and its colour, as in its legend. (The highest
+ *  and coolest ground is pink: white is the frost, which shows over them.) */
 export const GROUND_STEPS: Record<GroundMode, { from: readonly number[]; colour: readonly string[] }> = {
-  height: { from: [0, 1000, 2000, 4000, 6000, 8000], colour: ['#2b4a86', '#2f7f86', '#5fa35a', '#d4c63a', '#f58232', '#c0282c', '#ffffff'] },
-  heat: { from: [400, 420, 440, 450, 455, 460], colour: ['#ffffff', '#4aa8ff', '#7fd3c8', '#ffd23a', '#f58232', '#cf3a2a', '#7d1d2c'] },
+  height: { from: [0, 1000, 2000, 4000, 6000, 8000], colour: ['#2b4a86', '#2f7f86', '#5fa35a', '#d4c63a', '#f58232', '#c0282c', '#ff9ae0'] },
+  heat: { from: [400, 420, 440, 450, 455, 460], colour: ['#ff9ae0', '#4aa8ff', '#7fd3c8', '#ffd23a', '#f58232', '#cf3a2a', '#7d1d2c'] },
   rough: { from: [2, 3, 4, 5], colour: ['#2b5f86', '#3f9c8c', '#d4c63a', '#f58232', '#c0282c'] },
 };
 const ALPHA = 190;

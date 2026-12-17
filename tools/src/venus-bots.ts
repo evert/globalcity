@@ -1,7 +1,7 @@
 // Is Venus a fair puzzle? Bots that play it on the real map (docs/venus.md): npx tsx tools/src/venus-bots.ts [cities]
 //   - whether every request can be done, and how many places and plans do it
-//   - a learner, who knows what a mayor can see (heights, roughness, names, the smoke) and finds out the rest: how many
-//     ships and landers it takes, what parts run out
+//   - a learner, who knows what a mayor can see (heights, roughness, what lies where, the smoke) and finds out the rest:
+//     how many ships and landers it takes, what parts run out; and how often a first plan for one thing does it
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -193,7 +193,6 @@ export const LIST = {
   floor: tiles.filter((p) => high(p) <= ASK_FLOOR),
   mountain: sites.tops.filter((p) => high(p) >= 3000),
   folds: tiles.filter((p) => sites.rock(p) === 'folds'),
-  frostBelt: tiles.filter((p) => sites.rock(p) === 'mountain' && high(p) >= 3800 && high(p) < 9000),
   frost: tiles.filter((p) => sites.frost(p)),
   channel: tiles.filter((p) => sites.channel(p)),
   rift: tiles.filter((p) => sites.rift(p) !== null),
@@ -208,13 +207,10 @@ interface Guess {
   sure: number;
 }
 interface Known {
-  frost: Tile[];
-  channel: Guess[];
-  rift: Guess[];
   eruptions: Set<number>;
   quakes: Map<number, Set<number>>;
 }
-const guesses = (q: VenusTask, k: Known, a: VenusActivity, r: () => number): Guess[] => {
+const guesses = (q: VenusTask, a: VenusActivity, r: () => number): Guess[] => {
   const all = (l: readonly Tile[], sure = 1): Guess[] => l.map((p) => ({ p, sure }));
   const vents = sites.vents(a.volcano);
   switch (q) {
@@ -228,9 +224,9 @@ const guesses = (q: VenusTask, k: Known, a: VenusActivity, r: () => number): Gue
     case 'floor':
       return all(some(LIST.floor, 5, r));
     case 'mountain':
-      return all(some(LIST.mountain, 4, r), 0.95);
+      return all(some(LIST.mountain, 4, r));
     case 'folds':
-      return all(some(LIST.folds, 4, r), 0.8);
+      return all(some(LIST.folds, 4, r));
     case 'twice':
     case 'hour':
       return all([...some(LIST.peak, 2, r), ...some(LIST.highTop, 2, r), ...some(LIST.highFlat, 2, r)]);
@@ -247,11 +243,11 @@ const guesses = (q: VenusTask, k: Known, a: VenusActivity, r: () => number): Gue
         off(vents[0], 2, r),
       ]);
     case 'frost':
-      return k.frost.length ? all(some(k.frost, 3, r)) : all(some(LIST.frostBelt, 3, r), 0.35);
+      return all(some(LIST.frost, 5, r));
     case 'channel':
-      return [...k.channel.slice(-4), ...some(LIST.channel, 3, r).map((p) => ({ p: off(p, 1, r), sure: 0.35 }))];
+      return all(some(LIST.channel, 5, r));
     case 'quakes':
-      return [...k.rift.slice(-4), ...some(LIST.rift, 3, r).map((p) => ({ p: off(p, 1, r), sure: 0.35 }))];
+      return all(some(LIST.rift, 5, r));
   }
 };
 
@@ -268,7 +264,7 @@ export function learn(seed: number, ships = 4): Played {
     asks = pickAsks(r),
     all = asks.flatMap((q) => VENUS_ASKS[q]),
     gauss = (): number => (r() + r() + r() - 1.5) * 1.6;
-  const k: Known = { frost: [], channel: [], rift: [], eruptions: new Set(), quakes: new Map() };
+  const k: Known = { eruptions: new Set(), quakes: new Map() };
   const runs: LanderRun[] = [],
     flown: LanderPack[] = [],
     done = new Set<VenusTask>(),
@@ -293,7 +289,7 @@ export function learn(seed: number, ships = 4): Played {
     ).map(eruption);
     const options: { ts: VenusTask[]; g: Guess; worth: number }[] = [];
     for (const q of open)
-      for (const g of guesses(q, k, a, r)) {
+      for (const g of guesses(q, a, r)) {
         const sure = (q === 'gas' || q === 'smoke') && !k.eruptions.size ? 0.5 : q === 'quakes' && !k.quakes.size ? 0.7 : 1;
         options.push({ ts: [q], g, worth: g.sure * sure + 0.12 * r() - (rough(g.p) >= TIPS_AT ? 0.05 : 0) });
         // what else could be done there
@@ -321,11 +317,7 @@ export function learn(seed: number, ships = 4): Played {
         return of.get(key)! <= 4;
       });
     let plan: (Plan & { p: Tile }) | null = null;
-    const blind =
-      (open.includes('frost') && !k.frost.length) ||
-      (open.includes('channel') && !k.channel.some((g) => g.sure > 0.9)) ||
-      (open.includes('quakes') && !k.rift.some((g) => g.sure > 0.9));
-    const deaf = (open.includes('quakes') && !k.rift.length) || (open.some((q) => q === 'gas' || q === 'smoke') && !k.eruptions.size);
+    const deaf = (open.includes('quakes') && !k.quakes.size) || (open.some((q) => q === 'gas' || q === 'smoke') && !k.eruptions.size);
     const price = (p: LanderPack): number => LANDER_PARTS.reduce((s, w) => s + p[w.id] / Math.max(1, left[w.id]), 0);
     for (const spare of n < 2 ? [1.15, 1.02] : [1.1, 1]) {
       for (const o of short.slice(0, spare > 1.05 ? 24 : 60)) {
@@ -333,10 +325,6 @@ export function learn(seed: number, ships = 4): Played {
           believed: Spot = {
             ...real,
             eruptions,
-            frost: o.ts.includes('frost'),
-            channel: o.ts.includes('channel'),
-            rock: o.ts.includes('folds') ? 'folds' : o.ts.includes('mountain') ? 'mountain' : real.rock,
-            quakesHere: o.ts.includes('quakes'),
             quakes: o.ts.includes('quakes') ? guess(k.quakes.values().next().value ?? [], real.quakes, 13, 24) : [],
           };
         const ok = solve(believed, o.ts, left, leak * spare);
@@ -356,11 +344,8 @@ export function learn(seed: number, ships = 4): Played {
           return p;
         };
         best = trim(best, (p) => !!works(p));
-        // a look or a listen along the way, while there is something left to find
-        for (const [part, job, want] of [
-          ['camera', 'photo', blind],
-          ['mic', 'listen', deaf],
-        ] as const) {
+        // a listen along the way, while there is something left to find
+        for (const [part, job, want] of [['mic', 'listen', deaf]] as const) {
           if (!want || best.pack[part] || !left[part]) continue;
           const tools = (['camera', 'drill', 'air', 'mic'] as const).filter((q) => best.pack[q] || q === part);
           const more: Plan[] = [];
@@ -398,39 +383,33 @@ export function learn(seed: number, ships = 4): Played {
     for (const p of run.packets.filter(packetHome)) {
       const f = p.finding;
       if (f.job === 'photo') {
-        for (const c of spot.close) {
-          if (c.what === 'frost') k.frost.push(c);
-          if (c.what === 'channel') k.channel.push({ p: c, sure: 1 });
-          if (c.what === 'rift') k.rift.push({ p: c, sure: 1 });
-        }
-        for (const z of f.sights) {
-          const at = { x: (Math.round(plan.p.x + Math.cos(z.angle) * z.far) + VENUS_W) % VENUS_W, y: Math.round(plan.p.y + Math.sin(z.angle) * z.far) };
-          const q = r() < 0.5 ? at : off(at, 1, r);
-          if (z.what === 'frost' && q === at) k.frost.push(at);
-          if (z.what === 'channel') k.channel.push({ p: q, sure: 0.6 });
-          if (z.what === 'rift') k.rift.push({ p: q, sure: 0.6 });
-        }
         if (f.erupts) for (const e of a.eruptions) if (e.from < p.to && e.to > p.from) k.eruptions.add(e.from);
-      }
-      if (f.job === 'drill') {
-        if (f.ground === 'channel') k.channel.push({ p: plan.p, sure: 1 });
-        else if (f.beads) {
-          const near = sites.near(plan.p, 6, (t) => sites.channel(t)).sort((x, y) => x.d - y.d)[0];
-          if (near) k.channel.push({ p: off(near, 1, r), sure: 0.5 });
-        }
-        if (f.ground === 'frost') k.frost.push(plan.p);
       }
       if (f.job === 'listen') {
         for (const t of f.eruptions) k.eruptions.add(t);
-        if (f.side) {
-          const near = sites.near(plan.p, 10, (t) => sites.rift(t) !== null).sort((x, y) => x.d - y.d)[0];
-          if (near) k.rift.push(f.here ? { p: plan.p, sure: 1 } : { p: off(near, 1, r), sure: 0.5 });
-          if (f.here && f.quakes.length) k.quakes.set(sites.rift(plan.p)!, new Set([...(k.quakes.get(sites.rift(plan.p)!) ?? []), ...f.quakes]));
-        }
+        if (f.here && f.quakes.length) k.quakes.set(sites.rift(plan.p)!, new Set([...(k.quakes.get(sites.rift(plan.p)!) ?? []), ...f.quakes]));
       }
     }
   }
   return { runs, packs: flown, done: asksMet(asks, done).length === asks.length, met, asks };
+}
+
+/** A first lander sent for `q` alone, by someone who sees the map and guesses the rest: does it do it? */
+function first(q: VenusTask, seed: number): boolean {
+  const r = dice(seed * 104_729 + 7),
+    a = activity(r),
+    leak = Math.max(0.6, 1 + (r() + r() + r() - 1.5) * 0.48);
+  for (const spare of [1.15, 1.02])
+    for (const { p } of guesses(q, a, r).sort((x, y) => +(rough(x.p) >= TIPS_AT) - +(rough(y.p) >= TIPS_AT))) {
+      const real = spotAt(sites, a, p),
+        believed: Spot = { ...real, eruptions: times(36 * (0.5 + r()), 45).map(eruption), quakes: real.quakesHere ? times(13 * (0.5 + r()), 24) : [] };
+      const ok = solve(believed, [q], SHIP_HOLD, leak * spare, 400);
+      if (!ok.length) continue;
+      const weight = (p: LanderPack): number => packWeight(p);
+      const plan = ok.sort((x, y) => weight(x.pack) - weight(y.pack))[Math.floor(ok.length / 2)];
+      return flyLander(real, plan.pack, plan.jobs).did.has(q);
+    }
+  return false;
 }
 
 // --- the report ---
@@ -467,6 +446,11 @@ if (import.meta.filename === process.argv[1]) {
       `  ${q.padEnd(9)} at ${pct(counts.filter((c) => c).length, counts.length).padStart(4)} of places; plans: median ${counts[12]}, least ${counts[0]}`,
     );
   }
+  console.log('a first lander for that alone does it:');
+  for (const q of Object.keys(VENUS_ASKS) as VenusAsk[])
+    console.log(
+      `  ${q.padEnd(8)} ${VENUS_ASKS[q].map((t) => `${t} ${pct(Array.from({ length: 60 }, (_, i) => first(t, i + 1)).filter(Boolean).length, 60)}`).join(', ')}`,
+    );
   const ls = Array.from({ length: N }, (_, i) => learn(i + 1));
   const within = (s: number): string => pct(ls.filter((l) => l.done && l.runs.length <= s * SHIP_LANDERS).length, N);
   console.log(`the learner: one ship ${within(1)}, two ${within(2)}, three ${within(3)}, four ${within(4)}`);

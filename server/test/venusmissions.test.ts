@@ -18,7 +18,7 @@ import {
   type VenusRecord,
 } from '@globalcity/shared';
 import { VenusMissions, VOLCANO_MS } from '../src/venusmissions.ts';
-import { tileOf } from '../src/venussites.ts';
+import { VenusSites, tileOf } from '../src/venussites.ts';
 import type { PlayerRecord, Players } from '../src/players.ts';
 import { TestClient, adminSet, resetServer, waitFor } from './support/client.ts';
 import { VENUS_TOP } from './support/fixture.ts';
@@ -26,7 +26,7 @@ import { VENUS_TOP } from './support/fixture.ts';
 const top = tileOf(0.5, 194.6);
 const elev = new Int16Array(VENUS_W * VENUS_H);
 elev[top.y * VENUS_W + top.x] = 9500;
-const ground = venusGroundMap(elev, new Uint8Array(VENUS_W * VENUS_H).fill(2), VENUS_W, VENUS_H);
+const sites = new VenusSites(venusGroundMap(elev, new Uint8Array(VENUS_W * VENUS_H).fill(2), VENUS_W, VENUS_H));
 const T0 = VOLCANO_MS * 1000 + 5;
 const FALL = LANDER_FALL * LANDER_MINUTE_MS;
 const PACK = { camera: 1, insulation: 2, coolant: 3, battery: 1, antenna: 1 };
@@ -42,7 +42,7 @@ function setup(file?: string) {
       ['p2', q],
     ]),
   } as unknown as Players;
-  const v = new VenusMissions(file, players, ground);
+  const v = new VenusMissions(file, players, sites);
   const minutes: VenusRecord[] = [],
     toasts: { playerId: string; msg: string }[] = [],
     levels: number[] = [],
@@ -126,9 +126,26 @@ describe('a city’s work on Venus', () => {
     expect(toasts.filter((t) => t.playerId === 'p1')).toHaveLength(done.answered.length);
     expect(v.record('p1', 1, T0 + 1e9)).toEqual(done);
     expect(v.record('p2', 1, T0 + 1e9), 'not another mayor’s').toBeNull();
-    expect(v.mine('p2').marks).toEqual([]);
     expect(v.mine('p1').records).toMatchObject([{ n: 1, answered: done.answered, sent: 1, made: 1 }]);
     expect(v.list(T0 + 1e9)[0].end).toBe(done.end);
+  });
+
+  it('says what a drill missed of what was asked for, unless it brought any of it', () => {
+    const { v, p } = setup();
+    v.devSet('p1', { asks: ['frost', 'gas', 'floor', 'quakes'] });
+    v.shipThere('p1');
+    const drill = { drill: 1, insulation: 2, coolant: 3, battery: 1, antenna: 1 },
+      jobs = [{ id: 'drill' }, { id: 'send' }, { id: 'send' }];
+    v.drop(p, 500, 330, drill, jobs, T0);
+    const t = run(v, T0);
+    expect(v.record('p1', 1, t)!.packets[0].finding).toEqual({ job: 'drill', through: false, ground: 'plain', not: ['frost'] });
+    v.devSet('p1', { fresh: true, asks: ['peak', 'gas', 'rocks', 'quakes'] });
+    v.shipThere('p1');
+    v.drop(p, 500, 330, drill, jobs, t);
+    const u = run(v, t);
+    expect(v.record('p1', 1, u)!.packets[0].finding).toMatchObject({ ground: 'plain', not: ['mountain', 'folds'] });
+    v.drop(p, top.x, top.y, drill, jobs, u);
+    expect(v.record('p1', 2, run(v, u))!.packets[0].finding, 'the half of it').not.toHaveProperty('not');
   });
 
   it('goes on after a restart as if there had been none', () => {

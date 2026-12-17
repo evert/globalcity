@@ -1,10 +1,10 @@
 // What goes on on Venus' map (ServerMsg 'venus'): the cities' landers coming down, at work and as wrecks, the volcano
-// that smokes, and of my own: what my landers found of the ground, and the spot picked for the next. All of it is drawn
-// over the map views (venusviews.ts), as that is when a spot is picked, and at every zoom. The sprites
+// that smokes, and the spot picked for my next. All of it is drawn over the ground (venussurface.ts) and the map views
+// (venusviews.ts), as that is when a spot is picked, and at every zoom. The sprites
 // (art/prototype/venus) are the Moon lander's kind, and it comes in as that does (landings.ts), from up-right with its
 // shadow closing in: but the air is as thick as water, so it sinks under its brake disc, with no flame, at the same
 // pace all the way, and what it throws up hangs about in clouds.
-import { LANDER_FALL, LANDER_MINUTE_MS, type LanderJobId, type VenusLanderInfo, type VenusMark } from '@globalcity/shared';
+import { LANDER_FALL, LANDER_MINUTE_MS, type LanderJobId, type VenusLanderInfo } from '@globalcity/shared';
 import { VENUS_LANDER, VENUS_WRECK, drawPixels } from './capsule.ts';
 import { partsOf } from './landings.ts';
 
@@ -195,23 +195,6 @@ export function drawVenusLanderSmall(g: CanvasRenderingContext2D, l: VenusLander
   }
   const up = (1 - l.down) * 26;
   drawPixels(g, VENUS_LANDER, x + up * px, y - (4 + up) * px, px);
-}
-
-const MARK: Record<VenusMark, readonly [string, readonly string[]]> = {
-  frost: ['#ffffff', ['..#..', '#.#.#', '.###.', '#.#.#', '..#..']],
-  channel: ['#ff7f00', ['##...', '.##..', '..#..', '..##.', '...##']],
-  rift: ['#7ddc5c', ['..#..', '.#...', '####.', '..#..', '.#...']],
-  folds: ['#dcb057', ['.....', '.#.#.', '#.#.#', '.#.#.', '#.#.#']],
-};
-/** What my landers found at a tile, its middle at (x, y) (device px). */
-export function drawVenusMark(g: CanvasRenderingContext2D, what: VenusMark, x: number, y: number, px: number): void {
-  const [c, rows] = MARK[what],
-    x0 = Math.round(x - 3.5 * px),
-    y0 = Math.round(y - 3.5 * px);
-  g.fillStyle = '#1a1008';
-  g.fillRect(x0, y0, 7 * px, 7 * px);
-  g.fillStyle = c;
-  rows.forEach((row, j) => [...row].forEach((p, i) => p === '#' && g.fillRect(x0 + (i + 1) * px, y0 + (j + 1) * px, px, px)));
 }
 
 /** The spot picked for the next lander: corners round its tile, `size` device px wide, never smaller than it can be seen. */

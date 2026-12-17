@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { WorldId } from '@globalcity/shared';
+import { venusMapIndices, type WorldId } from '@globalcity/shared';
 import { bootWorld, BASE_VERSION, type ChunkIndex, type World } from './world.ts';
 import { seasonMonth } from './players.ts';
 import { Persist } from './persist.ts';
@@ -11,6 +11,9 @@ import { MapTiles } from './maptiles.ts';
 import { Elevation } from './elevation.ts';
 import { VenusGroundFile } from './venusground.ts';
 import { log, warn, timed } from './util.ts';
+
+/** Part of the name of Venus' images: another one when what lies on it is drawn otherwise (clients keep them). */
+const VENUS_DRAWN = '|see1';
 
 /** A world's description (base.json): its size, format version, and generatedAt, which identifies it. */
 export interface WorldInfo {
@@ -83,15 +86,21 @@ export class WorldMap {
         log(`Seasonal ice: month ${seasonMonth() + 1}, ${n} chunk(s) differ from the generated ice`);
       } else warn(`${f} not found: the ice stays as generated all year (regenerate the world)`);
     }
-    this.mapTiles = timed(`${id}: map tiles`, () => new MapTiles(world, this.mapWorldId()));
     this.elevation = new Elevation(path.join(dir, 'elevation.bin'), world.W, world.H);
     this.ground = id === 'venus' ? new VenusGroundFile(dir, world.W, world.H) : null;
+    this.mapTiles = timed(`${id}: map tiles`, () => new MapTiles(world, this.mapWorldId(), this.ground && venusMapIndices(this.ground.map)));
   }
 
-  /** Names the landscape for the map images: the world, the generated landscape, and the month of its ice. */
+  /** Names the landscape for the map images: the world, the generated landscape, the month of its ice, and how Venus'
+   *  ground is drawn. */
   private mapWorldId(): string {
     const gen = this.info.generatedAt !== undefined ? String(this.info.generatedAt) : 'fallback';
-    return (this.id === 'earth' ? '' : `${this.id}|`) + gen + (this.world.iceMonths ? `|ice${this.world.iceMonth + 1}` : '');
+    return (
+      (this.id === 'earth' ? '' : `${this.id}|`) +
+      gen +
+      (this.world.iceMonths ? `|ice${this.world.iceMonth + 1}` : '') +
+      (this.id === 'venus' ? VENUS_DRAWN : '')
+    );
   }
 
   /** The water as this month has it, when the month changed: the chunks that froze or thawed (none: null). */

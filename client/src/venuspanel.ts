@@ -48,6 +48,7 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 import { PHOTO_W, SHIP_H, drawShip, paintFinding } from './venuspaint.ts';
+import { venusOn } from './venussurface.ts';
 import { venusGroundLoader } from './venusviews.ts';
 
 const T = copy.venusMissions;
@@ -489,6 +490,7 @@ export class VenusPanel {
     return kv([
       ...(g && air
         ? ([
+            [T.panel.surface, venusOn(x, y).join(', ') || T.map.surface.plain],
             [T.panel.height, km(g.metres)],
             [T.panel.ground, T.panel.groundIs(Math.round(air.tempC), Math.round(air.bar))],
             [T.panel.rough, T.panel.roughIs(g.rough, VENUS_ROUGH_MAX)],
@@ -820,13 +822,13 @@ function told(p: { from: number }, f: LanderFinding): string {
   if (f.job === 'air') return F.air(f.ppm, f.fresh);
   if (f.job === 'drill') {
     const rock = f.ground === 'frost' && f.through ? F.rock.frostThrough : f.ground === 'channel' && f.through ? F.rock.channelThrough : F.rock[f.ground];
-    return F.drill(rock, f.beads ?? '');
+    return F.drill([rock, ...(f.not ?? []).map((t) => F.not[t])].join(', '));
   }
   const many = f.quakes.length > 1,
     times = f.quakes.map(clock).join(F.and);
   const bits = [
     ...(f.quakes.length ? [f.here || !f.side ? F.quakeHere(many, times) : F.quakeFar(many, times, f.side)] : []),
-    ...f.eruptions.map((m) => F.eruption(clock(m), f.volcano)),
+    ...f.eruptions.map((m) => F.eruption(clock(m))),
   ];
   return F.listen(bits.join('; '));
 }

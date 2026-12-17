@@ -75,7 +75,7 @@ import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from '.
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OverlayLayer } from './overlays.ts';
-import { VenusViews, isGroundMode, venusGroundLoader } from './venusviews.ts';
+import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader } from './venusviews.ts';
 import {
   CustomLayer,
   DUSTY_SOLAR,
@@ -87,7 +87,8 @@ import {
   VENUS_WRECK_IMAGE,
   workKey,
 } from './custom.ts';
-import { VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusMark, drawVenusSmoke, drawVenusSpot } from './venuslanders.ts';
+import { VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusSmoke, drawVenusSpot } from './venuslanders.ts';
+import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
@@ -167,6 +168,8 @@ const TRACK_MS = 700,
  *  (zoomed out to the tile view's limit on a standard-density screen), which is a quarter of the pixels. */
 const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_PX / 2 + 1e-6 ? TILE_PX / 2 : TILE_PX);
 const MAX_CHUNK_CANVASES = 120;
+/** The bar along the top of a phone (CSS px). */
+const TOP_BAR = 68;
 const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
 /** A zoom step (the wheel, the keys) glides to its level in this long (ms). */
@@ -409,6 +412,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** map overlays (power, fire, crime, traffic, land value), zoomed-in view only */
   overlay!: OverlayLayer;
   private readonly venusViews = new VenusViews();
+  private readonly venusSurface = new VenusSurfaceLayer(venusGroundLoader);
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
   /** the Moon's rovers and the ice they found (rovers.ts) */
@@ -650,7 +654,9 @@ export class Renderer extends Emitter<RendererEvents> {
   setCovered(left: number, bottom: number): void {
     if (this.covered.left === left && this.covered.bottom === bottom) return;
     this.covered = { left, bottom };
-    this.setCamera(this.cam.x, this.cam.y, this.cam.zoom);
+    const px = TILE_PX * this.cam.zoom,
+      all = this.cssH >= WORLD_H * px; // (all of it in view: in the middle of what is left of the screen)
+    this.setCamera(this.cam.x, all && bottom ? WORLD_H / 2 + (bottom - TOP_BAR) / 2 / px : this.cam.y, this.cam.zoom);
   }
 
   setCamera(x: number, y: number, zoom: number): void {
@@ -1568,6 +1574,7 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     });
+    if (this.state.here.def.views === 'ground' && !isGroundMode(this.overlay.mode)) this.drawVenusSurface(g, r);
     lap('r.chunks');
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
@@ -1757,8 +1764,10 @@ export class Renderer extends Emitter<RendererEvents> {
       g.fillStyle = OVERLAY_DIM;
       g.fillRect(0, 0, W, H);
       g.imageSmoothingEnabled = false;
-      if (isGroundMode(this.overlay.mode)) this.drawGroundView(g, 0, 0, W, H);
-      else
+      if (isGroundMode(this.overlay.mode)) {
+        this.drawGroundView(g, 0, 0, W, H);
+        this.drawVenusSurface(g, r); // (over the view, so that both are read at once)
+      } else
         this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
           const oc = this.overlay.canvasFor(cx, cy);
           if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
@@ -1989,6 +1998,19 @@ export class Renderer extends Emitter<RendererEvents> {
     g.drawImage(img, sx(x0), sy(y0), sx(x1) - sx(x0), sy(y1) - sy(y0), x0, y0, x1 - x0, y1 - y0);
   }
 
+  /** What lies on Venus' ground (venussurface.ts), over its chunks `r`. */
+  private drawVenusSurface(g: CanvasRenderingContext2D, r: ChunkRect): void {
+    const budget = { left: 1 }, // (chunks drawn anew a frame)
+      half = chunkRes(this.tilePx() * this.dpr) < TILE_PX;
+    const was = g.imageSmoothingEnabled;
+    g.imageSmoothingEnabled = false;
+    this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+      const c = this.venusSurface.chunk(cx, cy, half, isGroundMode(this.overlay.mode), budget);
+      if (c) g.drawImage(c, x0, y0, x1 - x0, y1 - y0);
+      else if (c === undefined && venusGroundLoader.get()) this.pendingBuilds++;
+    });
+    g.imageSmoothingEnabled = was;
+  }
   /** Venus' height, heat or roughness (venusviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
   private drawGroundView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
     const mode = this.overlay.mode,
@@ -2003,7 +2025,7 @@ export class Renderer extends Emitter<RendererEvents> {
         b = Math.max(1, Math.round(this.dpr));
       g.fillStyle = '#000';
       g.fillRect(x - b, y - b, size + 2 * b, size + 2 * b);
-      g.fillStyle = '#fff';
+      g.fillStyle = GROUND_STEPS.height.colour.at(-1)!;
       g.fillRect(x, y, size, size);
     }
   }
@@ -2077,6 +2099,8 @@ export class Renderer extends Emitter<RendererEvents> {
       g.fillStyle = OVERLAY_DIM;
       g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
       this.drawGroundView(g, rx0, ry0, rx1, ry1);
+      const on = this.venusSurface.world();
+      if (on) this.drawWorldImage(g, on, on.width, on.height, rx0, ry0, rx1, ry1);
     }
     // chunk grid at the higher overview zooms
     if (this.cam.zoom >= 0.125) {
@@ -2459,9 +2483,6 @@ export class Renderer extends Emitter<RendererEvents> {
       reach = (close ? 9 : 40 / this.tilePx()) + 2;
     const near = (p: TilePos): boolean => p.x > v.x0 - reach && p.x < v.x1 + reach && p.y > v.y0 - reach && p.y < v.y1 + reach;
     let moves = false;
-    if (!this.scenic)
-      for (const m of this.state.myVenus?.marks ?? [])
-        if (near(m)) drawVenusMark(g, m.what, this.dx(m.x) + tile / 2, this.dy(m.y) + tile / 2, close ? Math.max(1, Math.round(s)) : px);
     const { smoke } = this.venusLayer;
     if (smoke && near(smoke)) {
       drawVenusSmoke(g, this.dx(smoke.x) + tile / 2, this.dy(smoke.y) + tile / 2, Math.max(s, px), t, 1.5);

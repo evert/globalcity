@@ -280,7 +280,7 @@ describe('what the world on the screen has', () => {
     expect([s.homeUnheard, s.canLookAt(), s.canLookAt('mars')], 'before my work there is heard').toEqual([true, false, false]);
     s.setMyVenus(null);
     expect([s.homeUnheard, s.canLookAt()]).toEqual([false, false]);
-    const mine = { asks: [], ship: null, records: [], marks: [], working: false, open: false };
+    const mine = { asks: [], ship: null, records: [], working: false, open: false };
     s.setMyVenus(mine);
     expect(s.canLookAt()).toBe(false);
     s.setMyVenus({ ...mine, open: true });

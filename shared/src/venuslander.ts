@@ -1,6 +1,6 @@
 // What a mayor may know about their Venus landers (docs/venus.md), for the server and the page: the parts in a ship's
 // hold, a lander's jobs, the timetable its jobs come to, and the requests its city's scientists can have. What has to
-// be found out on Venus (how fast the heat gets in, what gives out when, where the frost lies, when the ground quakes
+// be found out on Venus (how fast the heat gets in, what gives out when, what is under a crust, when the ground quakes
 // and the volcano erupts) is the server's alone (server/src/venusrun.ts, venussites.ts): nothing here gives it away.
 
 /** What a lander can carry (kg). */
@@ -197,13 +197,15 @@ export interface LanderSight {
   far: number;
   h?: number;
 }
-/** What a job brought, as it is told once it has been sent. */
+/** What is asked for that a drill gets on one kind of ground only. */
+export type VenusGroundTask = Extract<VenusTask, 'frost' | 'channel' | 'mountain' | 'folds'>;
+/** What a job brought, as it is told once it has been sent. (A drill's `not`: what was asked for then, and isn't there.) */
 export type LanderFinding =
   | { job: 'photo'; sights: LanderSight[]; tipped: boolean; erupts: boolean }
   | { job: 'air'; ppm: number; fresh: boolean }
-  | { job: 'drill'; through: boolean; ground: 'plain' | 'folds' | 'mountain' | 'frost' | 'channel'; beads: LanderSide | null }
-  /** (here: from right below; volcano: which way it lies, null on the volcano itself) */
-  | { job: 'listen'; quakes: number[]; side: LanderSide | null; here: boolean; eruptions: number[]; volcano: LanderSide | null };
+  | { job: 'drill'; through: boolean; ground: 'plain' | 'folds' | 'mountain' | 'frost' | 'channel'; not?: VenusGroundTask[] }
+  /** (here: from right below; side: which way the chasma lies) */
+  | { job: 'listen'; quakes: number[]; side: LanderSide | null; here: boolean; eruptions: number[] };
 
 // --- what a city's scientists ask for ----------------------------------------------------------------------------------
 /** Heights in the requests (m above the mean), and how long is long (minutes). */
@@ -334,8 +336,6 @@ export const RECORDS_KEPT = 60;
 /** A record in the list of them. */
 export type VenusRecordHead = Pick<VenusRecord, 'n' | 'at' | 'x' | 'y' | 'end' | 'why' | 'answered'> & { sent: number; made: number };
 
-/** What a city's landers have shown of the ground: a tile and what is there. */
-export type VenusMark = 'frost' | 'channel' | 'rift' | 'folds';
 /** A city's work on Venus (ServerMsg 'myVenus'), for its own mayor only. */
 export interface MyVenus {
   /** its requests, and what of each it has */
@@ -344,7 +344,6 @@ export interface MyVenus {
   ship: { landers: number; hold: LanderPack } | null;
   /** its landers, the first first */
   records: VenusRecordHead[];
-  marks: { x: number; y: number; what: VenusMark }[];
   /** a lander of its is at work */
   working: boolean;
   /** its first ship got there: Venus' map is open to it */
