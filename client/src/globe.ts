@@ -94,6 +94,7 @@ import { VENUS_CRAFT_CELL, turnedBack, venusCraftBurn, venusCraftFrame, type Ven
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawLanderFar } from './landings.ts';
+import { cameraUp } from './cameraup.ts';
 import { climbNose } from './rockets.ts';
 import { SpaceGL, type BodyTextures, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
@@ -756,7 +757,7 @@ export class GlobeView {
     const l = this.flightNow(focus.key);
     if (!l) return null;
     // out from the world it is nearer (which so shows behind it), the way it goes round, and its orbit's pole
-    const { out, pole } = this.steady(l.out ?? unitVec(sub(l.pos, l.near)), l.pole),
+    const { out, pole } = this.steady(l.out ?? unitVec(sub(l.pos, l.near)), l.pole, l.up),
       along = cross(pole, out),
       cy = Math.cos(this.yaw),
       sy = Math.sin(this.yaw),
@@ -783,18 +784,25 @@ export class GlobeView {
     this.range = base;
   }
   private range: number | null = null;
-  /** The way out from the world by a flight and the pole of its way round, for the camera: where those change at once
-   *  (from its parking orbit to the cruise, from that to its orbit round the planet) it swings over. */
-  private steady(out: number[], pole: number[]): { out: number[]; pole: number[] } {
+  /** The way out from the world by a flight and the pole of its way round, for the camera: where those change at once it
+   *  swings over; to a planet, slowly, to have `up` up (cameraup.ts). */
+  private steady(out: number[], pole: number[], up?: number[]): { out: number[]; pole: number[] } {
     const t = performance.now(),
       s = this.steadied;
     const k = s && t - s.at < 1000 ? 1 - Math.exp(-(t - s.at) / SWING_MS) : 1;
-    const now = k < 1 ? { out: slerp(s!.out, out, k), pole: slerp(s!.pole, pole, k) } : { out, pole };
+    const now: { out: number[]; pole: number[]; roll?: number } = k < 1 ? { out: slerp(s!.out, out, k), pole: slerp(s!.pole, pole, k) } : { out, pole };
+    if (up) {
+      const was = k < 1 ? { up: s!.pole, roll: s!.roll ?? 0 } : null,
+        to = cameraUp(was, now.out, up, s ? (t - s.at) / 1000 : 0);
+      pole = cameraUp(null, now.out, up, 0).up;
+      now.pole = to.up;
+      now.roll = to.roll;
+    }
     this.steadied = { ...now, at: t };
     if (dot(now.out, out) < 0.9999 || dot(now.pole, pole) < 0.9999) this.invalidate();
     return now;
   }
-  private steadied: { out: number[]; pole: number[]; at: number } | null = null;
+  private steadied: { out: number[]; pole: number[]; roll?: number; at: number } | null = null;
 
   /** The camera this frame: the focus's, or on the way to it. Fills this.cam. */
   private placeCamera(w: number, h: number, now: number): boolean {
@@ -1427,8 +1435,9 @@ export class GlobeView {
   private landerPlans = new Map<string, LunarPlan>();
 
   /** Flight `key` (its id) now: where it is (km from the sun), the world it is nearer, and the pole of its way round
-   *  it; on a cruise, `out`: the way the camera looks at it from; null once it is over. */
-  private flightNow(key: string): { pos: number[]; near: number[]; pole: number[]; out?: number[] } | null {
+   *  it; on a cruise, `out`: the way the camera looks at it from; to a planet, `up`: what the camera should have up;
+   *  null once it is over. */
+  private flightNow(key: string): { pos: number[]; near: number[]; pole: number[]; out?: number[]; up?: number[] } | null {
     const fs = this.host.flights?.();
     const f = fs?.list.find((x) => x.id === key);
     if (!f) return null;
@@ -1459,7 +1468,10 @@ export class GlobeView {
     pole = len(pole) > 1e-9 ? unitVec(pole) : this.earthPole();
     const earth = this.sys.get('earth')?.pos,
       planet = toPlanet(f) ? this.sys.get(planetOf(f.kind))?.pos : undefined;
-    if (here.body || !earth || !planet) return { pos, near, pole };
+    // (the camera's up: the northern end of it)
+    const north = this.earthPole(),
+      up = toPlanet(f) ? (here.body ? (dot(pole, north) < 0 ? pole.map((v) => -v) : pole) : north) : undefined;
+    if (here.body || !earth || !planet) return { pos, near, pole, up };
     // (from the Earth's side of it round to the planet's as it goes, about the pole of its way round the sun)
     const a = unitVec(sub(pos, earth)),
       b = unitVec(sub(pos, planet)),
@@ -1467,7 +1479,7 @@ export class GlobeView {
       k = ease((de / (de + len(sub(pos, planet))) - 0.2) / 0.6);
     const round = Math.atan2(dot(cross(a, b), pole), dot(a, b)),
       by = round < 0 ? round + 2 * Math.PI : round;
-    return { pos, near, pole, out: unitVec(add(turn(a, pole, by * k), sub(b, turn(a, pole, by)), k)) };
+    return { pos, near, pole, up, out: unitVec(add(turn(a, pole, by * k), sub(b, turn(a, pole, by)), k)) };
   }
   /** Where flight `f` (not a lander: lunar.ts has theirs) is at server time `t`: km from the centre of `body`, or from
    *  the sun (null: on its cruise to a planet); null once its flight is over (a Venus lander's wreck is where it was). */
