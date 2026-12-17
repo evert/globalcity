@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  LANDER_DROP,
   LANDER_FALL,
   VENUS_MILESTONE,
   LANDER_MINUTE_MS,
@@ -92,6 +93,36 @@ describe('a city’s work on Venus', () => {
     expect(v.list(T0)).toEqual([]);
   });
 
+  it('gives it time to be seen coming down from space: everyone hears when, and that it is there only then', () => {
+    const { v, p, toasts } = setup();
+    v.shipThere('p1');
+    expect(v.ship('p1')).toEqual({ left: SHIP_LANDERS });
+    expect(v.ship('p2')).toBeUndefined();
+    const at = T0 + LANDER_DROP * LANDER_MINUTE_MS;
+    expect(v.drop(p, top.x, top.y, PACK, JOBS, T0)).toBeNull();
+    expect(v.ship('p1')).toEqual({ left: SHIP_LANDERS - 1, drop: { x: top.x, y: top.y, at } });
+    expect(v.list(T0)[0].at).toBe(at);
+    v.tick(at - 1);
+    expect(toasts).toEqual([]);
+    v.tick(at);
+    v.tick(at + 1);
+    expect(toasts).toMatchObject([{ playerId: '*', except: 'p1' }]);
+  });
+  it('brings it down at once when its mayor has seen enough, or wouldn’t look: never later, nor once it is there', () => {
+    const { v, p } = setup();
+    v.shipThere('p1');
+    v.hurry('p1', T0); // (none on its way)
+    v.drop(p, top.x, top.y, PACK, JOBS, T0);
+    v.hurry('p1', T0 + 5_000);
+    expect(v.ship('p1')!.drop!.at).toBe(T0 + 5_000 + FALL);
+    v.hurry('p1', T0 + 6_000);
+    v.hurry('p1', T0 + 60_000);
+    expect(v.ship('p1')!.drop!.at).toBe(T0 + 5_000 + FALL);
+    const other = setup();
+    other.v.shipThere('p1');
+    other.v.drop(other.p, top.x, top.y, PACK, JOBS, T0, true);
+    expect(other.v.ship('p1')!.drop!.at).toBe(T0 + FALL);
+  });
   it('lands one, tells its mayor no more than has happened, and keeps the record', () => {
     const { v, p, minutes, levels, toasts } = setup();
     v.devSet('p1', { asks: ['peak', 'smoke', 'rocks', 'airs'] });
