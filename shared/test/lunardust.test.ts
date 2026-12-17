@@ -106,9 +106,8 @@ describe('dust on the solar arrays', () => {
       k = moveDust(d, 1 / 6, 1, k);
       if (Math.max(...d) > 0.01 && seen.at(-1) !== k) seen.push(k);
     }
-    // (none left half done; then round again, for what they gathered since)
-    expect(seen.slice(0, 5)).toEqual([1, 2, 0, 3, 1]);
-    expect(seen.length).toBeLessThan(10);
+    // (none left half done; after that none gets to 1% again)
+    expect(seen).toEqual([1, 2, 0, 3]);
     expect(Math.max(...d)).toBeLessThan(0.001);
   });
 });
@@ -132,18 +131,18 @@ describe('a base and its dust', () => {
     const b = base(1);
     const one = { ...b, modules: b.modules.map((m, i) => (i === 0 ? { ...m, grid: 9 } : m)) };
     expect(idle(one)).toBe(0);
-    const go = (c: LifeBase) => dustOf(c, advanceLife(c, full(c), SUNRISE, SUNRISE + 5 * DAY).dust).reduce((t, d) => t + d, 0);
+    const go = (c: LifeBase) => dustOf(c, advanceLife(c, full(c), SUNRISE, SUNRISE + 0.625 * DAY).dust).reduce((t, d) => t + d, 0);
     const all = 8 * 0.2;
     expect(go(base(0, 8, 0.2))).toBeGreaterThan(all);
-    // (five days: one cleans 40 points, two 80, and 8 arrays at 20% gather about 4 a day, then more)
-    const one5 = go(base(1, 8, 0.2));
-    expect(all - one5).toBeGreaterThan(0.15);
-    expect(all - one5).toBeLessThan(0.25);
+    // (15 hours: one cleans 40 points, two 80, and 8 arrays at 20% gather about 3)
+    const one15 = go(base(1, 8, 0.2));
+    expect(all - one15).toBeGreaterThan(0.3);
+    expect(all - one15).toBeLessThan(0.4);
     const two = { ...base(1, 8, 0.2), crew: 13 };
-    expect(one5 - go(two)).toBeGreaterThan(0.35);
+    expect(one15 - go(two)).toBeGreaterThan(0.35);
   });
-  it('keeps eight arrays clean with one free, for good', () => {
-    const b = base(1);
+  it('keeps 64 arrays clean with one free, for good', () => {
+    const b = base(1, 64);
     const r = advanceLife(b, full(b), SUNRISE, SUNRISE + 60 * DAY);
     expect(r.ranOut).toBeNull();
     expect(Math.max(...r.dust)).toBeLessThan(0.001);

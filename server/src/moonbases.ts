@@ -64,6 +64,9 @@ import {
   TECHS,
   TOOLS,
   applyBuildRules,
+  parkLanderRules,
+  padAt,
+  cargoName,
   addManifest,
   checkManifest,
   checkFirstLander,
@@ -1783,7 +1786,8 @@ export class MoonBases {
       return r;
     }
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
-    if (!mod || mod === 'lander') return { ok: false, msg: copy.moonEvents.moonBases.onlyBasesModulesCanBe, kind: 'info' };
+    if (mod === 'lander') return this.parkLander(b, p, x, y, now);
+    if (!mod) return { ok: false, msg: copy.moonEvents.moonBases.onlyBasesModulesCanBe, kind: 'info' };
     if (mod === 'canister') return { ok: false, msg: copy.moonEvents.moonBases.supplyCanistersArentPlaced, kind: 'info' };
     if (!(b.stock[mod] ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(MODULES[mod].name.toLowerCase()), kind: 'info' };
     if (mod === 'icemine' && !b.ice) return { ok: false, msg: ICE_LOCK, kind: 'info' };
@@ -1808,6 +1812,29 @@ export class MoonBases {
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: copy.moonEvents.moonBases.notPoweredYet(LINK_IT(1)) };
     if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };
+    return r;
+  }
+
+  /** p puts an extra lander from the base's cargo on the landing pad at (x, y) (any tile of it), parked there like one
+   *  that flew in: seats home, till it flies or is scrapped. */
+  private parkLander(b: BaseRec, p: PlayerRecord, x: number, y: number, now: number): BuildResult {
+    if (!(b.stock.lander ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(cargoName('lander').toLowerCase()), kind: 'info' };
+    const world = this.moon!.world;
+    const r = parkLanderRules(world, this.builder(b), x, y, (pad) => {
+      const k = key(pad.x, pad.y);
+      return b.landers.some((l) => l.pad === k) ? 'parked' : this.out(b).some((m) => m.landPad === k) ? 'coming' : undefined;
+    });
+    if (!r.ok) return r;
+    const pad = padAt(world, x, y)!;
+    b.stock = addManifest(b.stock, { lander: 1 }, -1);
+    b.landers.push({ pad: key(pad.x, pad.y) });
+    log(`Moon base ${b.cityName}: an extra lander was put on the pad at ${pad.x},${pad.y}`);
+    // (a stranded crew boards it, as one that lands)
+    if (b.emergency) this.relieve(b, now);
+    this.changedNow(b, now);
+    this.save();
+    this.hooks.changedFor(p.id);
+    this.hooks.changed(); // (everyone's map shows it)
     return r;
   }
 

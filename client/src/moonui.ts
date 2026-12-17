@@ -14,6 +14,7 @@ import {
   moduleMinWorkers,
   moduleKw,
   MODULE_IDS,
+  cargoName,
   FC_KWH_PER_KG_H2,
   CHUNK,
   nextSunChange,
@@ -869,8 +870,10 @@ export class LaunchPanel {
         el('span', { class: 'muted small', text: copy.moonPanel.cargo.youPlaceThemAfterLanding }),
       ),
     );
-    for (const id of MODULE_IDS) {
+    // (the extra lander last)
+    for (const id of [...MODULE_IDS.filter((q) => q !== 'lander'), 'lander' as const]) {
       const m = MODULES[id];
+      const name = cargoName(id);
       // (one waiting on research is kept out of sight: the helium 3 mine)
       if (!m.packable || (m.tech && !hasTech(m.tech, this.state.science?.pool ?? 0))) continue;
       const n = this.pack[id] ?? 0;
@@ -887,16 +890,16 @@ export class LaunchPanel {
         ? el('span', { class: 'mb-step muted mb-lock', text: '🔒', title: ICE_LOCK })
         : m.unique && this.has(id)
           ? el('span', { class: 'mb-step muted', text: copy.moonPanel.cargo.alreadyThere })
-          : this.stepper(n, m.name, { less: n > 0, more: !(m.unique && n >= 1) && fits(m.tonnes) }, (k) => this.setPack(id, k));
+          : this.stepper(n, name, { less: n > 0, more: !(m.unique && n >= 1) && fits(m.tonnes) }, (k) => this.setPack(id, k));
       const r = this.row(
         thumb(id),
-        m.name,
+        name,
         iceLocked ? `🔒 ${ICE_LOCK}` : about,
         tonnes(m.tonnes),
         ctl,
         m.unique && this.has(id) ? ' sent' : iceLocked ? ' sent' : '',
       );
-      r.title = iceLocked ? copy.moonPanel.cargo.roverGarageWithPowerAnd(m.name, ICE_LOCK) : copy.moonPanel.cargo.tiles(m.name, m.blurb, m.w, m.h);
+      r.title = iceLocked ? copy.moonPanel.cargo.roverGarageWithPowerAnd(name, ICE_LOCK) : copy.moonPanel.cargo.tiles(name, m.blurb, m.w, m.h);
       out.push(r);
     }
     return out;
@@ -2067,15 +2070,15 @@ export class MoonToolbar {
       if (hasMoonToolIcon(own)) paintMoonToolIcon(icon, own);
       else this.icons.paint(icon, id, 32, { maxAspect: 1 });
       const title = mod
-        ? `${MODULES[mod].name}: ${MODULES[mod].blurb}`
+        ? `${cargoName(mod)}: ${MODULES[mod].blurb}`
         : id === 'wire'
           ? copy.moonPanel.moonToolbar.connectsModulesThatDontTouch(CABLE.name, TOOLS.wire.hotkey.toUpperCase())
           : TOOLS[id].name;
       const btn = el(
         'button',
-        { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : TOOLS[id].name, title },
+        { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : mod ? cargoName(mod) : TOOLS[id].name, title },
         icon,
-        el('span', { class: 'label', text: mod ? MODULES[mod].name : id === 'wire' ? CABLE.name : TOOLS[id].name }),
+        el('span', { class: 'label', text: mod ? cargoName(mod) : id === 'wire' ? CABLE.name : TOOLS[id].name }),
         el('span', { class: 'cost', text: id === 'bulldozer' ? copy.moonPanel.moonToolbar.returnsCargo : '' }),
         // (how many: on a phone, where the toolbar is only its icons)
         ...(mod || id === 'wire' ? [el('span', { class: 'mb-count', 'aria-hidden': 'true' })] : []),
@@ -2117,7 +2120,7 @@ export class MoonToolbar {
       btn.classList.toggle('hidden', n <= 0);
       btn.querySelector('.cost')!.textContent = mod ? copy.moonPanel.moonToolbar.landed(n) : copy.moonPanel.moonToolbar.tilesLeft(n);
       btn.querySelector('.mb-count')!.textContent = String(n);
-      btn.setAttribute('aria-label', copy.moonPanel.moonToolbar.landedTilesLeft(mod ? MODULES[mod].name : CABLE.name, mod, n));
+      btn.setAttribute('aria-label', copy.moonPanel.moonToolbar.landedTilesLeft(mod ? cargoName(mod) : CABLE.name, mod, n));
     }
   }
 

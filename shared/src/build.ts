@@ -416,6 +416,30 @@ function orientation(world: BuildWorld, x: number, y: number, pred: (v: number) 
 
 // ---- the rules ----
 
+/** The landing pad at (x, y), any tile of it, or null. */
+export function padAt(world: Pick<BuildWorld, 'buildings'>, x: number, y: number): BuildBuilding | null {
+  const b = world.buildings.at(x, y);
+  return b && moduleOfKind(b.kind) === 'pad' ? b : null;
+}
+/** Can an extra lander from a Moon base's cargo go at (x, y): on a pad of the base's (any tile of it) that no lander is
+ *  on or coming in to (`taken`)? Nothing is built: the lander is parked there (moonbases.ts). */
+export function parkLanderRules(
+  world: BuildWorld,
+  p: Pick<BuildPlayer, 'ownsChunk'>,
+  x: number,
+  y: number,
+  taken: (pad: BuildBuilding) => 'parked' | 'coming' | undefined,
+): BuildResult {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y, world.W, world.H)) return fail(copy.buildRules.applyBuildRules.outsideWorld);
+  const c = chunkOf(x, y);
+  if (!p.ownsChunk(c.cx, c.cy)) return fail(copy.buildRules.applyBuildRules.youCanOnlyBuildOn);
+  const pad = padAt(world, x, y);
+  if (!pad) return fail(copy.buildRules.applyBuildRules.landerGoesOnPad, 'info');
+  const by = taken(pad);
+  if (by) return fail(by === 'parked' ? copy.moonEvents.moonBases.theresLanderOnThisPad : copy.moonEvents.moonBases.landerComingInThisPad, 'info');
+  return { ok: true, cost: 0 };
+}
+
 /**
  * Apply tool `toolId` at (x,y) for player `p`: checks, then the tile changes. On success the result carries the
  * cost; spending it is up to the caller.

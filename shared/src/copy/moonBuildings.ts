@@ -5,6 +5,7 @@ export const moonBuildings = {
     lander: {
       name: 'Lander',
       blurb: 'Seats 4 crew for the trip home',
+      extra: 'Extra lander',
     },
     habitat: {
       name: 'Habitat',

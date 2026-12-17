@@ -65,7 +65,7 @@ export interface ModuleDef {
   tonnes: number;
   /** a base gets just one (the control centre, once it's back in use) */
   unique: boolean;
-  /** can be packed on a lander (the lander itself comes with the first launch) */
+  /** can be packed on a lander (a lander too: an extra one, EXTRA_LANDER) */
   packable: boolean;
   /** power it draws while it runs, kW (lunarlife.ts; solar arrays make it instead); for one that takes more than one
    *  worker, per worker */
@@ -111,9 +111,10 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     name: copy.moonBuildings.modules.lander.name,
     w: 2,
     h: 2,
-    tonnes: 0,
+    // (as cargo, with its tank empty: as heavy as the helium 3 mine, so a launch brings one at most)
+    tonnes: 20,
     unique: false,
-    packable: false,
+    packable: true,
     blurb: copy.moonBuildings.modules.lander.blurb,
   }),
   habitat: mod({
@@ -280,6 +281,10 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
   }),
 };
 export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
+/** A lander as cargo: packed on a launch, then placed on a free landing pad, where it's parked like any other. */
+export const EXTRA_LANDER = copy.moonBuildings.modules.lander.extra;
+/** What a module is called as cargo: packed, or waiting at the base to be placed. */
+export const cargoName = (id: ModuleId): string => (id === 'lander' ? EXTRA_LANDER : MODULES[id].name);
 
 /** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
 export type SupplyId = 'water' | 'oxygen' | 'food' | 'hydrogen';

@@ -56,7 +56,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
-import { MODULES, fireStationRange } from '@globalcity/shared';
+import { MODULES, fireStationRange, onPad } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -1834,7 +1834,10 @@ export class Renderer extends Emitter<RendererEvents> {
     const h = this.hover;
     if (!h || !inWorld(h.x, h.y)) return;
     const tool = TOOLS[this.state.tool];
-    const { x0, y0 } = footprintOrigin(tool, h.x, h.y);
+    // (an extra lander goes in the middle of the landing pad under the pointer)
+    const pad = tool.id === 'moon_lander' ? this.customs.at(h.x, h.y) : undefined;
+    const on = pad?.kind === 'moon_pad' ? onPad(pad) : null;
+    const { x0, y0 } = on ? { x0: on.x, y0: on.y } : footprintOrigin(tool, h.x, h.y);
     const fw = toolW(tool),
       fh = toolH(tool);
     let ok = this.state.funds >= tool.cost;
