@@ -495,6 +495,9 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   is free and the base's cargo gets a storage tank (`LANDER_SCRAP`); helium 3 stays. It takes crew at the base, and
   isn't allowed while crew live in it that the other landers can't seat. The dialog asks again for the last lander:
   it's the crew's way home.
+- An **extra lander** can be packed as cargo (Dec 17): 20 t, so one a launch. Once landed it waits in the cargo and is
+  placed on a free landing pad, nowhere else (`parkLanderRules`). From then on it's a parked lander like any other: 4
+  seats home, flown home or scrapped. A stranded crew boards it at once. It can't be packed up again.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
   none: a bare landing crashes 1 time in 4 (lander and money lost).
 - **Hops:** a parked lander can fly to any other base on the Moon, to a free pad (or bare, for a rescue). A hop takes
