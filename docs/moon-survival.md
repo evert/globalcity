@@ -459,7 +459,7 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   from its digger and its spoil heap (`client/src/minedust.ts`): a hint, the arrays are for them to connect.
 - **Free crew clean:** those who live in a habitat that runs and have no job. Crew given work have a job even while their
   module waits (off for the night, no water, short of power or of its shift), so they don't clean; nor do those living
-  in a lander. Each takes off 8 points of dust a day (`CLEAN_DAY`), so one keeps 8 arrays clean. They all work on one
+  in a lander. Each takes off 64 points of dust a day (`CLEAN_DAY`; 8 was too slow), so one keeps 64 arrays clean. They all work on one
   array, the dustiest (the first of equals), till it's clean, then take the next.
 - **Kept:** a number an array (`switches[key].dust`), and for the base the dust of the arrays in its cargo
   (`stockDust`: taking one up doesn't clean it), the array being cleaned, and when its mayor was last warned. An array
@@ -495,6 +495,9 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   is free and the base's cargo gets a storage tank (`LANDER_SCRAP`); helium 3 stays. It takes crew at the base, and
   isn't allowed while crew live in it that the other landers can't seat. The dialog asks again for the last lander:
   it's the crew's way home.
+- An **extra lander** can be packed as cargo (Dec 17): 20 t, so one a launch. Once landed it waits in the cargo and is
+  placed on a free landing pad, nowhere else (`parkLanderRules`). From then on it's a parked lander like any other: 4
+  seats home, flown home or scrapped. A stranded crew boards it at once. It can't be packed up again.
 - **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
   none: a bare landing crashes 1 time in 4 (lander and money lost).
 - **Hops:** a parked lander can fly to any other base on the Moon, to a free pad (or bare, for a rescue). A hop takes

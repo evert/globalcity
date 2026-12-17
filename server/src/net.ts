@@ -87,6 +87,7 @@ import {
   BODY,
   copy,
   venusGroundAt,
+  CARGO_IDS,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -2115,7 +2116,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       if (kind !== 'lander') return { t: 'launch', kind };
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};
-      for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, 16)) if (isInt(v)) manifest[k] = v;
+      for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, CARGO_IDS.length)) if (isInt(v)) manifest[k] = v;
       return { t: 'launch', kind, manifest: manifest as Manifest, crew: isInt(m.crew) ? m.crew : 0 };
     }
     case 'moonSite':

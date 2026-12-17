@@ -8,6 +8,7 @@ import {
   MILESTONE_BUILDINGS,
   isMilestoneTool,
   applyBuildRules,
+  parkLanderRules,
   countCustomIn,
   countMilestoneIn,
   chunkKey,
@@ -19,6 +20,8 @@ import {
   type BuildRng,
   type BuildWorld,
   type BuildOpts,
+  type BuildResult,
+  type MyMoonBase,
   type CustomBuilding,
   type PlayerStats,
   type ToolId,
@@ -40,6 +43,8 @@ export interface PredictState {
   readonly stats: PlayerStats | null;
   /** the world's research (absent: not known yet) */
   readonly science?: { pool: number } | null;
+  /** my Moon base: its pads' landers */
+  readonly myMoonBase?: Pick<MyMoonBase, 'life'> | null;
   /** the plots on the world built on (worldview.ts) */
   readonly here: {
     ownsChunk(cx: number, cy: number): boolean;
@@ -126,7 +131,7 @@ export class Predictor {
    */
   predict(seq: number, tool: ToolId, x: number, y: number, opts: BuildOpts = {}): number | null {
     const world = new ScratchWorld(this.map, this.customs);
-    const r = applyBuildRules(world, this.player(world), tool, x, y, this.withBase(opts), this.rng);
+    const r = this.rules(world, tool, x, y, opts, this.rng);
     const ok = r.ok && !world.missing;
     this.pending.push({ seq, at: this.now(), cost: ok ? r.cost : 0 });
     this.startTimer();
@@ -144,14 +149,20 @@ export class Predictor {
    */
   /** a Moon base is built here (lunar.ts): only its modules */
   moonBase = false;
-  private withBase(opts: BuildOpts): BuildOpts {
-    return this.moonBase ? { ...opts, moonBase: true } : opts;
+  private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng): BuildResult {
+    const p = this.player(world);
+    // (an extra lander goes on a free pad)
+    if (this.moonBase && tool === 'moon_lander') {
+      const mods = this.state.myMoonBase?.life?.modules;
+      return parkLanderRules(world, p, x, y, (pad) => mods?.find((m) => m.x === pad.x && m.y === pad.y)?.lander);
+    }
+    return applyBuildRules(world, p, tool, x, y, this.moonBase ? { ...opts, moonBase: true } : opts, rng);
   }
   canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
-    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}`;
+    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.myMoonBase?.life?.padsFree ?? 0}`;
     if (key === this.placeKey) return this.placeOk;
     const world = new ScratchWorld(this.map, this.customs);
-    const r = applyBuildRules(world, this.player(world), tool, x, y, this.withBase(opts), () => 0);
+    const r = this.rules(world, tool, x, y, opts, () => 0);
     this.placeKey = key;
     this.placeOk = world.missing ? null : r.ok;
     return this.placeOk;

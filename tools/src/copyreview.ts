@@ -28,6 +28,7 @@ const SCREENS: [name: string, files: string[]][] = [
   ['City news', ['cityEvents', 'disasterEvents', 'disasters', 'replies']],
   ['Notifications', ['inbox', 'push', 'pushSettings']],
   ['Missions', ['missions', 'launchEvents']],
+  ['Venus', ['venusMissions', 'venus']],
   ['Moon base panels', ['moonPanel']],
   ['Moon modules', ['moonModules', 'moonBuildings', 'lunarlife', 'rover']],
   ['Moon news', ['moonEvents', 'moonreset']],

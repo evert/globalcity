@@ -104,7 +104,8 @@ describe('packing a lander', () => {
     expect(checkManifest({ solar: 21 }, 0)).toMatch(/Too heavy. A lander carries 30 t, this is 31.5 t/);
     expect(checkManifest({ solar: 20 }, 0)).toBeNull();
     expect(checkManifest({ solar: 20 }, 1), 'crew weigh 100 kg each').toMatch(/this is 30.1 t/);
-    expect(checkManifest({ lander: 1 }, 0)).toMatch(/can't be packed/);
+    expect(checkManifest({ lander: 1, habitat: 1 }, 0), 'an extra lander: heavy').toBeNull();
+    expect(checkManifest({ lander: 2 }, 0), 'one a launch').toMatch(/Too heavy/);
     expect(checkManifest({ rocket: 1 }, 0)).toMatch(/can't be packed/);
     expect(checkManifest({ solar: 1.5 }, 0)).toMatch(/Bad count/);
     expect(checkManifest({ solar: -1 }, 0)).toMatch(/Bad count/);

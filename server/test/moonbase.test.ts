@@ -72,7 +72,8 @@ describe('a Moon base', () => {
     };
     await refused({ manifest: { control: 1 } }, /control can't be packed/); // (disabled till it does something)
     await refused({ manifest: { solar: 21 } }, /Too heavy/);
-    await refused({ manifest: { lander: 1 } }, /can't be packed/);
+    await refused({ manifest: { canister: 1 } }, /can't be packed/);
+    await refused({ manifest: { lander: 2 } }, /Too heavy/);
     await refused({ manifest: { solar: 1 }, crew: 2 }, /needs a habitat/);
     await refused({ manifest: { habitat: 1 }, crew: 5 }, /seats 4/);
     await refused({ manifest: { habitat: 1, solar: 3 } }, /first lander needs a crew/);

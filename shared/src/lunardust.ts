@@ -14,8 +14,8 @@ export const BLAST_REACH_BARE = 16;
 /** What a helium 3 mine at work throws in a day on a clean array right beside it, falling to nothing this many tiles away. */
 export const MINE_DUST_DAY = 0.03;
 export const MINE_REACH = 8;
-/** What one crew member cleans off in a day: what eight arrays gather. */
-export const CLEAN_DAY = 0.08;
+/** What one crew member cleans off in a day: what 64 arrays gather. */
+export const CLEAN_DAY = 0.64;
 /** The map shows an array dusty from here, and very dusty from here. */
 export const DUSTY = 0.05;
 export const VERY_DUSTY = 0.2;

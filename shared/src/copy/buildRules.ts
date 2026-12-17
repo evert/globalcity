@@ -10,6 +10,7 @@ export const buildRules = {
     onlyBaseModulesAndPower: 'Only base modules and power lines can be built on the Moon',
     nothingRemoveHere: 'Nothing to remove here',
     landerCantBeMoved: 'The lander can’t be moved',
+    landerGoesOnPad: 'An extra lander goes on a landing pad',
     moonBaseModulesBuiltOn: 'Moon base modules are built on the Moon',
     moonRockMuseumUnlocksWhen: 'The Moon rock museum unlocks when your city builds a base on the Moon',
     yourCityAlreadyHasMoon: 'Your city already has a Moon rock museum (one per city)',
