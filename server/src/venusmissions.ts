@@ -106,7 +106,8 @@ export class VenusMissions {
     busy(): void;
   } = { toast: () => {}, changed: () => {}, mine: () => {}, minute: () => {}, answered: () => {}, shipDone: () => {}, busy: () => {} };
 
-  /** file: where it is saved; sites: where things are there (null: no Venus here, nothing lands); dev: a test server's, its mayors may start over (devVenus). */
+  /** file: where it is saved; sites: where things are there (null: no Venus here, nothing lands); dev: a test server's,
+   *  its mayors may start over (devVenus). */
   constructor(
     private readonly file: string,
     private readonly players: Players,
