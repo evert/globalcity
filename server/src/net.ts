@@ -1771,7 +1771,7 @@ export class Net {
       const record = v.record(p.id, msg.n);
       if (record) this.send(client, { t: 'venusRecord', record });
     } else if (msg.t === 'venusDrop') {
-      const why = v.drop(p, msg.x, msg.y, msg.pack, msg.jobs);
+      const why = v.drop(p, msg.x, msg.y, msg.pack, msg.jobs, Date.now(), msg.quick);
       if (why) this.toast(client, why, 'error');
     }
   }
@@ -2146,7 +2146,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.n) ? { t: 'venusRecord', n: m.n } : null;
     case 'venusDrop':
       // (its pack and jobs are checked in full as it lands: venuslander.ts packFrom, jobsFrom)
-      return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs } : null;
+      return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs, quick: m.quick === true } : null;
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

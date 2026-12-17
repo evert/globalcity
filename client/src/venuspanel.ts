@@ -406,6 +406,7 @@ export class VenusPanel {
   private go(s: Step): void {
     this.step = s;
     if (s !== 'spot') this.half = false; // (more to see than fits)
+    if (s === 'pack' || s === 'jobs') this.warm();
     this.body.scrollTop = 0;
     this.render();
   }
@@ -701,13 +702,22 @@ export class VenusPanel {
   }
   private land(): void {
     const { x, y, pack, jobs } = this.plan;
-    if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs })) return;
+    const space = this.inSpace();
+    if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs, quick: !space })) return;
     this.plan = blank();
     this.save();
     this.spot = null;
     this.step = 'spot';
-    this.look(x, y);
+    if (!space) return this.look(x, y);
+    this.half = isSheet(); // (main.ts follows it down, to the middle of the map)
+    this.render();
   }
+  /** (main.ts) can its way down be followed from space? */
+  inSpace: () => boolean = () => false;
+  /** (main.ts) get the space view ready for that */
+  warm: () => void = () => {};
+  /** (main.ts) follow my lander on its way down, if it still is */
+  follow: () => boolean = () => false;
 
   // ---- a lander at work
   private running(r: VenusRecord | undefined): HTMLElement[] {
@@ -731,7 +741,7 @@ export class VenusPanel {
         'div',
         'vp-row',
         el('span', over ? 'bad' : erupts ? 'erupt' : '', `${erupts ? T.run.erupting : ''}${doing}${r.tipped && down && !over ? T.run.onItsSide : ''}`),
-        el('span', 'muted', now ? T.run.outside(now.outside) : ''),
+        down ? el('span', 'muted', now ? T.run.outside(now.outside) : '') : button('btn', T.run.show, () => this.follow() || this.look(r.x, r.y)),
       ),
       el('div', 'vp-chips', ...chips.map((z) => el('span', `vp-chip${dead.has(z) || over ? ' dead' : ''}`, T.fragile[z]))),
       ...(r.pack.coolant ? [row2(T.run.coolant, `${Math.round(100 * (now?.coolant ?? (over ? 0 : 1)))}%`), bar(now?.coolant ?? (over ? 0 : 1))] : []),
@@ -740,7 +750,7 @@ export class VenusPanel {
       row2(T.run.held, T.panel.mb((now?.held ?? 0).toFixed(1))),
       row2(T.run.sent, T.panel.mb(sent.toFixed(1))),
       this.runStrip(r),
-      failures(r),
+      ...(down ? [failures(r)] : []),
     ];
   }
   private runStrip(r: VenusRecord): HTMLElement {

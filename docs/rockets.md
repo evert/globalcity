@@ -269,7 +269,7 @@ coming down), or pick it in the Missions dialog. The flat map goes up with it, s
 scale, and the flat map where it comes down takes over as it shows there; for the other world that page is connected to
 20 s ahead and opened in place. The camera stays where it came down. Dragging the map, going elsewhere or Escape lets
 go; zooming doesn't. In the cockpit the flat map waits for the touchdown. Without an observatory it ends as the rocket
-leaves the map.
+leaves the map. A Venus lander on its way down is followed the same way (docs/venus.md).
 
 ## Helium 3 and fusion power (Dec 13)
 

@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  LANDER_DROP,
   LANDER_FALL,
   MISSIONS,
   RECORDS_KEPT,
@@ -22,6 +23,7 @@ import {
   mendAsks,
   packFrom,
   pickAsks,
+  type FlightInfo,
   type LanderFinding,
   type LanderJobId,
   type LanderPack,
@@ -91,6 +93,8 @@ export class VenusMissions {
   private readonly runs = new Map<string, LanderRun>();
   /** the last minute of each that was told */
   private readonly told = new Map<string, number>();
+  /** those still on their way down, and their cities' names (everyone hears as they land) */
+  private readonly falling = new Map<string, string>();
   private era: number | null = null;
   hooks: Pick<MoonBaseHooks, 'toast'> & {
     /** everyone's list changed: a lander down, or done; another volcano */
@@ -189,8 +193,9 @@ export class VenusMissions {
     return c.records.at(-1)?.gain ? c.records.at(-1) : undefined;
   }
 
-  /** Land one of p's landers at (x, y) with what its page sent. Returns why not, or null. */
-  drop(p: PlayerRecord, x: number, y: number, rawPack: unknown, rawJobs: unknown, now = Date.now()): string | null {
+  /** Land one of p's landers at (x, y) with what its page sent: its run starts as it touches down, once it has been
+   *  seen to come down from space (`quick`: only on the map). Returns why not, or null. */
+  drop(p: PlayerRecord, x: number, y: number, rawPack: unknown, rawJobs: unknown, now = Date.now(), quick = false): string | null {
     const c = this.cities.get(p.id),
       why = copy.venusMissions.cantDrop;
     if (!c?.ship || c.ship.landers < 1) return why.noLander;
@@ -211,7 +216,7 @@ export class VenusMissions {
     c.ship = { landers: c.ship.landers - 1, hold: holdLess(c.ship.hold, pack) };
     c.records.push({
       n: ++c.sent,
-      at: now + LANDER_FALL * config.landerMinuteMs,
+      at: now + (quick ? LANDER_FALL : LANDER_DROP) * config.landerMinuteMs,
       x,
       y,
       pack,
@@ -235,11 +240,18 @@ export class VenusMissions {
     this.runs.set(p.id, run);
     this.save();
     log(`${p.name} (${p.cityName}) landed lander ${c.sent} at ${x},${y} on Venus`);
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, cityOf(p)) });
+    this.falling.set(p.id, cityOf(p));
     this.hooks.changed();
     this.hooks.mine(p.id);
     this.hooks.busy();
     return null;
+  }
+
+  /** Mayor `id`'s ship as everyone sees it: the landers it has left, and where its last one goes. */
+  ship(id: string): FlightInfo['venus'] {
+    const c = this.cities.get(id),
+      rec = c && this.working(c);
+    return c?.ship ? { left: c.ship.landers, ...(rec ? { drop: { n: rec.n, x: rec.x, y: rec.y, at: rec.at } } : {}) } : undefined;
   }
 
   /** The landers' minutes as they go by, and another volcano when it's time. Whether any lander is at work. */
@@ -248,7 +260,12 @@ export class VenusMissions {
     for (const [id, c] of this.cities) {
       const rec = this.working(c);
       if (!rec) continue;
-      const m = Math.floor((now - rec.at) / config.landerMinuteMs);
+      const m = Math.floor((now - rec.at) / config.landerMinuteMs),
+        city = this.falling.get(id);
+      if (city !== undefined && m >= 0) {
+        this.falling.delete(id);
+        this.hooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, city) });
+      }
       if (m >= rec.end) {
         this.over(id, c, rec);
         continue;

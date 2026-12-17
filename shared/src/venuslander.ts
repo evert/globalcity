@@ -10,7 +10,9 @@ export const LANDER_LAST = 180;
 /** A lander's minute on the ground takes this long (real ms): its whole run one to two minutes. */
 export const LANDER_MINUTE_MS = 750;
 /** How long it is seen to come down before its first (of those minutes). */
-export const LANDER_FALL = 4;
+export const LANDER_FALL = 7;
+/** How long before its first it is sent, seen all the way down from space (venusdrop.ts). */
+export const LANDER_DROP = 25;
 
 export type LanderPart = 'insulation' | 'coolant' | 'battery' | 'antenna' | 'ring' | 'camera' | 'drill' | 'air' | 'mic';
 export type LanderPack = Record<LanderPart, number>;

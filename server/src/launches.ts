@@ -112,7 +112,8 @@ export class Launches {
       ended: (f) => this.ended(f),
       describe: (f) => {
         const o = f.ownerId ? this.players.players.get(f.ownerId) : undefined;
-        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff' };
+        const venus = f.kind === 'venus' && f.arrived && f.ownerId ? this.venus?.ship(f.ownerId) : undefined;
+        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus };
       },
     });
     try {

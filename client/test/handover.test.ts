@@ -12,6 +12,8 @@ import {
   configureWorld,
   groundLegs,
   onPad,
+  withDrops,
+  DROP_MS,
   EARTH_H,
   EARTH_W,
   MOON_H,
@@ -59,7 +61,10 @@ const flights = (): FlightInfo[] => {
     };
   };
   const base = { cx: 20, cy: 10, land: onPad({ x: 1300, y: 660 }) };
+  // (a Venus lander, let go by its ship)
+  const drop = { n: 1, x: 700, y: 240, at: T + DROP_MS };
   return [
+    ...withDrops([make('venus', { venus: { left: 4, drop } })], T).filter((f) => f.drop),
     ...MISSION_KINDS.map((k) => make(k, k === 'lander' ? base : {})),
     make('lander', { ...base, id: 'home', home: true, pad: undefined, splash: { x: 4100, y: 1520 } }),
   ];
@@ -93,8 +98,13 @@ function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLe
       this.isShown = true;
       journey.followed(id);
     },
+    show() {
+      this.isShown = true;
+    },
     follow: (id: string) => journey.followed(id),
-    toGround(_: unknown, done: () => void) {
+    middle: null as { x: number; y: number } | null,
+    toGround(tile: () => { x: number; y: number }, done: () => void) {
+      this.middle = tile();
       this.going = { at: performance.now() + 2000, done };
     },
     hide() {
@@ -144,7 +154,7 @@ describe('a flight followed over a hand-over', () => {
   afterEach(() => void vi.useRealTimers());
 
   it('is tried on every world a craft lands on or leaves', () => {
-    expect([...new Set(legs.map(({ leg }) => `${leg.world} ${leg.way}`))].sort()).toEqual(['earth down', 'earth up', 'moon down', 'moon up']);
+    expect([...new Set(legs.map(({ leg }) => `${leg.world} ${leg.way}`))].sort()).toEqual(['earth down', 'earth up', 'moon down', 'moon up', 'venus down']);
   });
 
   for (const { f, leg } of legs)
@@ -174,6 +184,37 @@ describe('a flight followed over a hand-over', () => {
         expect(map).toBeGreaterThan(20);
         if (down) expect(r.isTileMode() && r.cam.zoom >= TILE_MODE_ZOOM).toBe(true);
       });
+
+  it('hands over a craft near the edge of the map where the map has it: off its middle', () => {
+    const { f } = legs.find((l) => l.leg.world === 'venus')!;
+    const polar = { ...f, drop: { ...f.drop!, y: 50 } },
+      leg = groundLegs(polar)[0];
+    vi.setSystemTime(leg.from - 9000);
+    const { journey, globe, r, frame } = page('venus', 390, 780, polar, leg);
+    globe.isShown = true;
+    journey.followed(f.id);
+    while (globe.isShown) frame();
+    const half = 780 / 2 / 16 / globe.handoverZoom();
+    expect(globe.middle!.y).toBeCloseTo(half, 6);
+    expect(r.cam.y).toBeCloseTo(half, 6);
+    journey.letGo();
+  });
+
+  it('goes up to a Venus lander on its ship from the zoomed-out map, unless the player moves that', () => {
+    const { f, leg } = legs.find((l) => l.leg.world === 'venus')!;
+    for (const moved of [false, true]) {
+      vi.setSystemTime(leg.from - 9000);
+      const { journey, globe, r, frame } = page('venus', 390, 780, f, leg);
+      r.flyTo = (x: number, y: number, zoom: number) => r.setCamera(x, y, zoom);
+      journey.follow(f.id);
+      expect(globe.isShown).toBe(false);
+      if (moved) r.setCamera(leg.x, leg.y, 1);
+      vi.advanceTimersByTime(1000);
+      expect([globe.isShown, journey.active]).toEqual([!moved, !moved]);
+      if (!moved) frame();
+      journey.letGo();
+    }
+  });
 
   it('goes down with my own first lander, which opens the map; another city’s stays in space while it is closed to me', () => {
     const { f, leg } = legs.find((l) => l.leg.world === 'moon' && l.leg.way === 'down')!;

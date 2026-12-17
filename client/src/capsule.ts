@@ -72,10 +72,33 @@ export const PROBE: Pixels = {
   palette: { k: OUT, w: WHITE, g: GREY },
 };
 
-/** The round capsule a Venus lander goes in with, off its craft (venuscraft.ts, as big as it is on that). */
+/** The round capsule a Venus lander goes in with, its heat shield (brown) down; and as small as it is on its ship
+ *  (venuscraft.ts). */
 export const VENUS_CAPSULE: Pixels = {
-  rows: ['..kkk..', '.kwwgk.', 'kwwwggk', 'kwwgggk', 'kwgggdk', '.kggdk.', '..kkk..'],
-  palette: { k: OUT, w: WHITE, g: GREY, d: DARK },
+  rows: ['..kkk..', '.kwwgk.', 'kwwwggk', 'kwwgggk', 'ksssshk', '.kshhk.', '..kkk..'],
+  palette: { k: OUT, w: WHITE, g: GREY, s: '#a8693a', h: SHIELD },
+};
+export const VENUS_POD: Pixels = { rows: ['.kkk.', 'kwwgk', 'kwggk', 'kshhk', '.kkk.'], palette: VENUS_CAPSULE.palette };
+/** The lander under its three parachutes (from far off). */
+export const VENUS_CHUTES: Pixels = {
+  rows: [
+    '.....kkk.....',
+    '.kkkkowokkkk.',
+    'kowkowwwokwok',
+    'kowkowwwokwok',
+    '.k.kkkkkkk.k.',
+    '..k..k.k..k..',
+    '...k.k.k.k...',
+    '....kkkkk....',
+    '.....k.k.....',
+    '...kkwwkk....',
+    '..kwwwgggk...',
+    '...kkyokk....',
+    '...kyyook....',
+    '..kwwwgggk...',
+    '...kkkkkk....',
+  ],
+  palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, y: '#ffff00' },
 };
 /** A Venus lander, small (venuslanders.ts draws it on the map): its aerial, brake disc, gold sphere and broad landing
  *  ring; and its wreck. */

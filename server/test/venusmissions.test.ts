@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  LANDER_DROP,
   LANDER_FALL,
   VENUS_LANDERS,
   VENUS_MILESTONE,
@@ -93,6 +94,27 @@ describe('a city’s work on Venus', () => {
     expect(v.list(T0)).toEqual([]);
   });
 
+  it('gives it time to be seen coming down from space: everyone hears when, and that it is there only then', () => {
+    const { v, p, toasts } = setup();
+    v.shipThere('p1');
+    expect(v.ship('p1')).toEqual({ left: SHIP_LANDERS });
+    expect(v.ship('p2')).toBeUndefined();
+    const at = T0 + LANDER_DROP * LANDER_MINUTE_MS;
+    expect(v.drop(p, top.x, top.y, PACK, JOBS, T0)).toBeNull();
+    expect(v.ship('p1')).toEqual({ left: SHIP_LANDERS - 1, drop: { n: 1, x: top.x, y: top.y, at } });
+    expect(v.list(T0)[0].at).toBe(at);
+    v.tick(at - 1);
+    expect(toasts).toEqual([]);
+    v.tick(at);
+    v.tick(at + 1);
+    expect(toasts).toMatchObject([{ playerId: '*', except: 'p1' }]);
+  });
+  it('brings it down at once for a page that can’t follow it from space', () => {
+    const { v, p } = setup();
+    v.shipThere('p1');
+    v.drop(p, top.x, top.y, PACK, JOBS, T0, true);
+    expect(v.ship('p1')!.drop!.at).toBe(T0 + FALL);
+  });
   it('lands one, tells its mayor no more than has happened, and keeps the record', () => {
     const { v, p, minutes, levels, toasts } = setup();
     v.devSet('p1', { asks: ['peak', 'smoke', 'rocks', 'airs'] });

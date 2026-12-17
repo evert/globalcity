@@ -16,7 +16,7 @@ export interface VenusLanderNow extends VenusLanderInfo {
 }
 
 /** It comes into view this high (art px). */
-const HIGH_PX = 110;
+const HIGH_PX = 160;
 /** The middle of its ring on the ground (art px; FOOT of venus.py), which is the middle of its tile, and how far the
  *  ring reaches. */
 const FOOT = { x: 15, y: 22 },
@@ -27,6 +27,7 @@ const DUST_MS = 5_000,
 const DUST = ['#dcb057', '#c3943f', '#a77a30'],
   SMOKE = ['#404040', '#7f7f7f', '#bfbfbf'];
 const SPRITE = 32;
+export const VENUS_LANDER_FRAMES = 6;
 /** The strips have those on their side after those that stand: so many looks, so many wrecks. */
 const LOOKS = 3,
   WRECKS = 4;
@@ -77,6 +78,8 @@ export function nextLander<T extends { n: number }>(mine: readonly T[], seen: La
 }
 
 const heightOf = (l: { down: number }): number => Math.round(HIGH_PX * (1 - l.down));
+/** How far the middle of its sprite is from the middle of its tile (tiles), followed on its way down (journey.ts). */
+export const fallOffset = (down: number): { x: number; y: number } => ({ x: (SPRITE / 2 - FOOT.x) / 16, y: (SPRITE / 2 - FOOT.y - heightOf({ down })) / 16 });
 
 /** A small hash in 0..1. */
 const hash = (a: number, b: number): number => {
@@ -85,7 +88,8 @@ const hash = (a: number, b: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
 };
 
-/** Lander `l` with its tile's top-left corner at (tx, ty) (device px), `s` device px to an art pixel; `t`: ms. Returns
+/** Lander `l` with its tile's top-left corner at (tx, ty) (device px), `s` device px to an art pixel; `t`: ms; `followed`: in sight
+ *  from the start. Returns
  *  whether it moves (the next frame as soon as may be). */
 export function drawVenusLander(
   g: CanvasRenderingContext2D,
@@ -96,6 +100,7 @@ export function drawVenusLander(
   ty: number,
   s: number,
   t: number,
+  followed = false,
 ): boolean {
   const size = SPRITE * s,
     x = Math.round(tx + (8 - FOOT.x) * s),
@@ -132,7 +137,7 @@ export function drawVenusLander(
   const { craft, shadow } = partsOf(img);
   const look = (BROWNS.filter((k) => l.age >= k * LANDER_MINUTE_MS).length + (lies ? LOOKS : 0)) * SPRITE;
   const up = heightOf(l),
-    seen = Math.min(1, l.down / 0.06);
+    seen = followed ? 1 : Math.min(1, l.down / 0.06);
   if (up > 0) {
     // (in the air the whole of it shades the ground; the sprite's own shadow is what shows beside it as it stands)
     g.globalAlpha = seen * 0.31 * (0.3 + 0.7 * (1 - up / HIGH_PX) ** 2);
