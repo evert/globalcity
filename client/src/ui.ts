@@ -103,7 +103,7 @@ import {
   techById,
   hasTech,
   techTitle,
-  techUnlocks,
+  techUnlocksFor,
   isResearched,
   nextTech,
   isSpaceTech,
@@ -123,7 +123,7 @@ import {
 } from '@globalcity/shared';
 import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
-import type { Minimap, SpriteSheet } from './assets.ts';
+import { versioned, type Minimap, type SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
@@ -3028,8 +3028,10 @@ export class UI {
       const done = sci.pool >= t.cost;
       const prev = TECHS[TECHS.indexOf(t) - 1]?.cost ?? 0;
       const pct = done ? 100 : Math.max(0, Math.min(100, ((sci.pool - prev) / (t.cost - prev)) * 100));
-      const icon = el('canvas', { class: 'ms-icon' });
-      this.icons.paint(icon, techIcon(t), 72);
+      let icon: HTMLElement;
+      if (t.picture) icon = el('img', { class: 'ms-icon', src: versioned(`/assets/ui/${t.picture}.png`), alt: '' });
+      else this.icons.paint((icon = el('canvas', { class: 'ms-icon' })), techIcon(t), 72);
+      const unlocks = techUnlocksFor(t, this.state.space);
       const status = done
         ? el('div', {
             class: 'ms-status ready',
@@ -3055,7 +3057,7 @@ export class UI {
           { class: 'ms-body' },
           el('div', { class: 'ms-head' }, el('strong', { text: techTitle(t) }), el('span', { class: 'chip' }, sciAmount(t.need))),
           el('div', { class: 'muted', text: t.first }),
-          el('div', { class: 'ms-meta', text: copy.progress.research.unlocks(techUnlocks(t)) }),
+          ...(unlocks ? [el('div', { class: 'ms-meta', text: copy.progress.research.unlocks(unlocks) })] : []),
           status,
         ),
       );

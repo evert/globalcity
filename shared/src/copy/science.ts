@@ -107,6 +107,22 @@ export const science = {
         citiesCanNowBuildFusion: 'Cities that have mined helium 3 on the Moon can now build fusion power plants.',
       },
     },
+    heatproof: {
+      name: {
+        heatProofElectronics: 'Heat-proof electronics',
+      },
+      first: {
+        cleveland: 'Cleveland, Ohio: NASA’s silicon carbide chips run for 521 hours at 460 °C',
+      },
+      unlocks: {
+        // only for a mayor who has the Venus landers in Missions; the others see no “Unlocks” line
+        venusLanders: 'Venus landers, launched from a spaceport',
+      },
+      news: {
+        // everyone's news: nothing of Venus
+        electronicsCanNowWork: 'Electronics can now work at 460 °C.',
+      },
+    },
   },
   scienceMilestone: {
     name: 'Contribute to science',

@@ -3,7 +3,7 @@
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
-// missions rather than buildings (missions.ts `tech`): the satellites, the Moon base's landers and the Mars probe.
+// missions rather than buildings (missions.ts `tech`): the satellites and the Venus landers.
 import { copy } from './copy/index.ts';
 import { TOOLS, type ToolId } from './tools.ts';
 
@@ -25,6 +25,8 @@ export interface TechDef {
   unlocks?: string;
   /** the tool whose icon shows it, when it has no tools of its own */
   icon?: ToolId;
+  /** a picture of its own instead: /assets/ui/<picture>.png, 36x36 (art/icons/) */
+  picture?: string;
   /** the news when it's researched, when it unlocks no buildings ("Spaceports can now launch ...") */
   news?: string;
   /** kept secret until this technology is researched: the Research panel doesn't list it before then */
@@ -40,104 +42,123 @@ export const techIcon = (t: TechDef): ToolId => t.icon ?? t.tools[0] ?? 'univers
 export const FIRST_TECH_NEED = 40_000;
 /** ... and each one after it this much more science than the one before. */
 export const TECH_NEED_GROWTH = 1.75;
+/** Heat-proof electronics has a need of its own (1.75 times Fusion power's would be 10.8M). Set at its release, Dec 17
+ *  2026, for 7 to 8 days: the pool is at about 14.8M then, past Fusion power's 14.3M, and 13,000 to 15,000 an hour come in. */
+export const HEATPROOF_NEED = 3_000_000;
 
-/** The technologies in the order they are researched (each takes TECH_NEED_GROWTH times the science of the one
- *  before). Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
- *  after Offshore wind before its year was Sputnik's). */
-export const TECHS: readonly TechDef[] = (() => {
-  const list: Omit<TechDef, 'need' | 'cost'>[] = [
-    {
-      id: 'bikelanes',
-      name: copy.science.techs.bikelanes.name.bikeLanes,
-      year: 1894,
-      first: copy.science.techs.bikelanes.first.oceanParkway,
-      tools: ['bikelane'],
-    },
-    {
-      id: 'fission',
-      name: copy.science.techs.fission.name.nuclearFission,
-      year: 1954,
-      first: copy.science.techs.fission.first.obninskUssrFirstNuclearPower,
-      tools: ['nuclear'],
-    },
-    { id: 'wind', name: copy.science.techs.wind.name.windTurbines, year: 1980, first: copy.science.techs.wind.first.crotchedMountain, tools: ['windfarm'] },
-    {
-      id: 'photovoltaics',
-      name: copy.science.techs.photovoltaics.name.photovoltaics,
-      year: 1982,
-      first: copy.science.techs.photovoltaics.first.hesperiaCaliforniaFirstMegawattSolar,
-      tools: ['solar'],
-    },
-    {
-      id: 'offshore',
-      name: copy.science.techs.offshore.name.offshoreWind,
-      year: 1991,
-      first: copy.science.techs.offshore.first.vindebyDenmarkFirstOffshoreWind,
-      tools: ['offshore'],
-    },
-    {
-      id: 'spaceflight',
-      name: copy.science.techs.spaceflight.name.spaceMissions,
-      year: 1957,
-      first: copy.science.techs.spaceflight.first.baikonurUssrSputnik1Goes,
-      tools: ['spaceport'],
-      unlocks: copy.science.techs.spaceflight.unlocks.spaceportAndLaunchesMoonFrom, // (MOON_TECH)
-      news: copy.science.techs.spaceflight.news.citiesThatHaveFoundMoon,
-    },
-    // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
-    // spaceflight is in. Append new ones here.
-    {
-      id: 'weathersat',
-      name: copy.science.techs.weathersat.name.weatherSatellites,
-      year: 1960,
-      first: copy.science.techs.weathersat.first.capeCanaveral,
-      tools: [],
-      icon: 'spaceport',
-      unlocks: copy.science.techs.weathersat.unlocks.weatherSatellites,
-      news: copy.science.techs.weathersat.news.spaceportsCanNowLaunchWeather,
-      hiddenUntil: 'spaceflight',
-    },
-    {
-      id: 'commsat',
-      name: copy.science.techs.commsat.name.communicationsSatellites,
-      year: 1964,
-      first: copy.science.techs.commsat.first.capeCanaveral,
-      tools: [],
-      icon: 'spaceport',
-      unlocks: copy.science.techs.commsat.unlocks.communicationsSatellites,
-      news: copy.science.techs.commsat.news.spaceportsCanNowLaunchCommunications,
-      hiddenUntil: 'spaceflight',
-    },
-    {
-      id: 'he3',
-      name: copy.science.techs.he3.name.helium3Mining,
-      year: null,
-      first: copy.science.techs.he3.first.notDoneYet,
-      tools: [],
-      icon: 'spaceport',
-      unlocks: copy.science.techs.he3.unlocks.helium3Mine,
-      news: copy.science.techs.he3.news.moonBasesCanNowMine,
-      hiddenUntil: 'spaceflight',
-    },
-    {
-      id: 'fusion',
-      name: copy.science.techs.fusion.name.fusionPower,
-      year: null,
-      first: copy.science.techs.fusion.first.notOnGridYet,
-      tools: ['fusion'],
-      news: copy.science.techs.fusion.news.citiesCanNowBuildFusion,
-      hiddenUntil: 'spaceflight',
-    },
-  ];
-  let need = FIRST_TECH_NEED,
+/** A technology as listed below: with a `need` of its own, or else TECH_NEED_GROWTH times the one before it. */
+export type TechEntry = Omit<TechDef, 'need' | 'cost'> & { need?: number };
+/** The list with each one's need and cost. */
+export function withCosts(list: readonly TechEntry[]): TechDef[] {
+  let next = FIRST_TECH_NEED,
     cost = 0;
   return list.map((t) => {
-    cost += Math.round(need); // (the rounded needs add up to the cost exactly)
-    const def: TechDef = Object.assign(t, { need: Math.round(need), cost });
-    need *= TECH_NEED_GROWTH;
-    return def;
+    const exact = t.need ?? next,
+      need = Math.round(exact); // (the rounded needs add up to the cost exactly)
+    cost += need;
+    next = exact * TECH_NEED_GROWTH;
+    return { ...t, need, cost };
   });
-})();
+}
+
+/** The technologies in the order they are researched. Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
+ *  after Offshore wind before its year was Sputnik's). */
+export const TECHS: readonly TechDef[] = withCosts([
+  {
+    id: 'bikelanes',
+    name: copy.science.techs.bikelanes.name.bikeLanes,
+    year: 1894,
+    first: copy.science.techs.bikelanes.first.oceanParkway,
+    tools: ['bikelane'],
+  },
+  {
+    id: 'fission',
+    name: copy.science.techs.fission.name.nuclearFission,
+    year: 1954,
+    first: copy.science.techs.fission.first.obninskUssrFirstNuclearPower,
+    tools: ['nuclear'],
+  },
+  { id: 'wind', name: copy.science.techs.wind.name.windTurbines, year: 1980, first: copy.science.techs.wind.first.crotchedMountain, tools: ['windfarm'] },
+  {
+    id: 'photovoltaics',
+    name: copy.science.techs.photovoltaics.name.photovoltaics,
+    year: 1982,
+    first: copy.science.techs.photovoltaics.first.hesperiaCaliforniaFirstMegawattSolar,
+    tools: ['solar'],
+  },
+  {
+    id: 'offshore',
+    name: copy.science.techs.offshore.name.offshoreWind,
+    year: 1991,
+    first: copy.science.techs.offshore.first.vindebyDenmarkFirstOffshoreWind,
+    tools: ['offshore'],
+  },
+  {
+    id: 'spaceflight',
+    name: copy.science.techs.spaceflight.name.spaceMissions,
+    year: 1957,
+    first: copy.science.techs.spaceflight.first.baikonurUssrSputnik1Goes,
+    tools: ['spaceport'],
+    unlocks: copy.science.techs.spaceflight.unlocks.spaceportAndLaunchesMoonFrom, // (MOON_TECH)
+    news: copy.science.techs.spaceflight.news.citiesThatHaveFoundMoon,
+  },
+  // After the spaceport: missions rather than buildings (missions.ts `tech`), kept from the Research panel until
+  // spaceflight is in. Append new ones here.
+  {
+    id: 'weathersat',
+    name: copy.science.techs.weathersat.name.weatherSatellites,
+    year: 1960,
+    first: copy.science.techs.weathersat.first.capeCanaveral,
+    tools: [],
+    icon: 'spaceport',
+    unlocks: copy.science.techs.weathersat.unlocks.weatherSatellites,
+    news: copy.science.techs.weathersat.news.spaceportsCanNowLaunchWeather,
+    hiddenUntil: 'spaceflight',
+  },
+  {
+    id: 'commsat',
+    name: copy.science.techs.commsat.name.communicationsSatellites,
+    year: 1964,
+    first: copy.science.techs.commsat.first.capeCanaveral,
+    tools: [],
+    icon: 'spaceport',
+    unlocks: copy.science.techs.commsat.unlocks.communicationsSatellites,
+    news: copy.science.techs.commsat.news.spaceportsCanNowLaunchCommunications,
+    hiddenUntil: 'spaceflight',
+  },
+  {
+    id: 'he3',
+    name: copy.science.techs.he3.name.helium3Mining,
+    year: null,
+    first: copy.science.techs.he3.first.notDoneYet,
+    tools: [],
+    icon: 'spaceport',
+    unlocks: copy.science.techs.he3.unlocks.helium3Mine,
+    news: copy.science.techs.he3.news.moonBasesCanNowMine,
+    hiddenUntil: 'spaceflight',
+  },
+  {
+    id: 'fusion',
+    name: copy.science.techs.fusion.name.fusionPower,
+    year: null,
+    first: copy.science.techs.fusion.first.notOnGridYet,
+    tools: ['fusion'],
+    news: copy.science.techs.fusion.news.citiesCanNowBuildFusion,
+    hiddenUntil: 'spaceflight',
+  },
+  {
+    id: 'heatproof',
+    name: copy.science.techs.heatproof.name.heatProofElectronics,
+    year: 2016,
+    first: copy.science.techs.heatproof.first.cleveland,
+    need: HEATPROOF_NEED,
+    tools: [],
+    picture: 'heatproof',
+    unlocks: copy.science.techs.heatproof.unlocks.venusLanders, // (only for those who know of them: missions.ts techUnlocksFor)
+    news: copy.science.techs.heatproof.news.electronicsCanNowWork, // (the same for everyone: no word of Venus)
+    hiddenUntil: 'spaceflight',
+  },
+]);
 
 /** Space missions and every technology after it: space stays a secret, so their news goes only to the mayors of
  *  cities that have discovered the Moon or have a spaceport (server/src/net.ts). */

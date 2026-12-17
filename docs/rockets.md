@@ -42,21 +42,21 @@ Decided Dec 10 2026, and changed Dec 13:
 
 Times are at the real pace; the server flies them `MISSION_SPEED` (10) times faster, as it does the landers.
 
-| Mission                  | Needs                                     |    Price | Science | Flight                                   | What it brings                                                                           |
-| ------------------------ | ----------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Probe                    | —                                         | $240,000 |  60,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
-| Weather satellite        | probe, Weather satellites research        | $400,000 |  90,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
-| Communications satellite | probe, Communications satellites research | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
-| Crewed orbit             | probe                                     | $800,000 | 150,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 20% less science                                  |
-| Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 150,000                         |
-| Mars probe               | probe (Mars found)                        |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
-| Venus probe              | probe (Venus found)                       |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
-| Venus lander             | the Venus probe at Venus                  |    $2.0M |    none | 20 days from 120M km (Dec 15), stays     | Four a city, one at a time, each a way to fight fire for good: docs/venus.md             |
+| Mission                  | Needs                                        |    Price | Science | Flight                                   | What it brings                                                                           |
+| ------------------------ | -------------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Probe                    | —                                            | $240,000 |  60,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
+| Weather satellite        | probe, Weather satellites research           | $400,000 |  90,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
+| Communications satellite | probe, Communications satellites research    | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
+| Crewed orbit             | probe                                        | $800,000 | 150,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 20% less science                                  |
+| Moon base lander         | crewed orbit                                 |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 150,000                         |
+| Mars probe               | probe (Mars found)                           |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
+| Venus probe              | probe (Venus found)                          |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
+| Venus lander             | Venus probe, Heat-proof electronics (Dec 16) |    $2.0M |    none | 20 days from 120M km (Dec 15), stays     | Four a city, one at a time, each a way to fight fire for good: docs/venus.md             |
 
 **Rules**
 
-- Every mission needs a powered spaceport and the Space missions research, as the landers do; the satellites and the
-  satellites each need their own research too (the landers' went Dec 15).
+- Every mission needs a powered spaceport and the Space missions research, as the landers do; the satellites and
+  the Venus landers each need their own research too (the Moon landers' went Dec 15).
 - Missions fly at the same time, one of each kind: a mission that depends on another waits until that one is done.
   (A flight counts as under way on its way up, or with crew aboard.)
 - **One rocket at a time (Dec 16).** After any launch, the landers' too, the spaceport's next rocket arrives 10 real
@@ -151,7 +151,8 @@ that grows. News of other cities' flights goes to everyone, and their craft are 
 Mars probe had a locked row, "Find Mars".) Venus: docs/venus.md.
 
 **Research for the missions (Dec 13).** Technologies come after Space missions in `TECHS`, each 1.75 times the
-one before as always. The probe and crewed orbit need only the spaceport (Space missions).
+one before as always, unless it has a `need` of its own (Heat-proof electronics, Dec 16). The
+probe and crewed orbit need only the spaceport (Space missions).
 
 | Technology                |    Science | Gates                         | History                                                                                  |
 | ------------------------- | ---------: | ----------------------------- | ---------------------------------------------------------------------------------------- |
@@ -159,12 +160,18 @@ one before as always. The probe and crewed orbit need only the spaceport (Space 
 | Communications satellites |  4,638,073 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies       |
 | Helium 3 mining           |  8,156,628 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3             |
 | Fusion power              | 14,314,100 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in |
+| Heat-proof electronics    | 17,314,100 | the Venus landers             | NASA Glenn, Cleveland (2016): silicon carbide chips run for 521 hours at 460 °C          |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.
 - From when Space missions is researched: with 20 funded universities, Weather satellites take 3.3 days, then
   Communications satellites 5.8 more (9.1 in all), then the Moon base 10.2 more (19.3 in all). With 50: 1.3, 3.7 and
   7.7 days in all.
+- **Heat-proof electronics (Dec 16)** takes 3,000,000 (`HEATPROOF_NEED`), not 1.75 times Fusion power's 6.2M, as missions
+  add half of what they did. It is set at its release on Dec 17 for 7 to 8 days: the pool is at about 14.8M then, and
+  13,000 to 15,000 science an hour come in. One after it takes 1.75 times this, or has a `need` of its own too.
+- What it unlocks is a secret within the secret: docs/venus.md. It has a picture of its own (`TechDef.picture`,
+  `art/icons/heatproof.py`).
 - `TechDef.year` can be null (nothing built yet); `first` then says what came closest. `hiddenUntil: 'spaceflight'`
   keeps them out of the Research panel (which shows the research under way and the one after it) until Space
   missions is in. `news` is their breakthrough text ("Spaceports can now launch weather satellites."), and the

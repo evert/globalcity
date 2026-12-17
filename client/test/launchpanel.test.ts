@@ -46,6 +46,10 @@ describe('a locked mission in the Launch panel', () => {
     expect(MISSIONS.venus.needs).toBe('venusprobe');
     expect(MISSION_KINDS.indexOf('venus')).toBe(MISSION_KINDS.indexOf('venusprobe') + 1);
     expect(missionLock('venus', program(['probe', 'venusprobe']))).toBeNull();
+    expect(missionLock('venus', program(['probe', 'venusprobe'], { venus: 'Heat-proof electronics' }))).toEqual({
+      text: '🔒 Research',
+      why: 'Needs Heat-proof electronics research',
+    });
     expect(missionLock('venus', program(['probe', 'venus'])), 'flown before there was a probe').toBeNull();
   });
 });
