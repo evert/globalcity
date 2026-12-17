@@ -60,98 +60,154 @@ const routeLength = (pts: number[]): number => {
   return len;
 };
 
-/** All ships at sea at `now` (server clock ms). Routes are followed from a to b, or reversed. */
-export function activeVoyages(ports: readonly PortInfo[], routes: readonly SeaRoute[], now: number): Voyage[] {
-  if (ports.length < 2 || routes.length === 0) return [];
+/** A way from a port to another city's. */
+interface Course {
+  to: number;
+  pts: number[];
+  len: number;
+}
+/** A city's ship that leaves at `depart`: from which port, where to. */
+interface Sailing {
+  key: string;
+  from: PortInfo;
+  to: PortInfo;
+  course: Course;
+  depart: number;
+  duration: number;
+}
+interface City {
+  owner: string;
+  /** when its first ship leaves (ms; then one every period) */
+  phase: number;
+  /** its ports that have routes to other cities, in port order */
+  own: number[];
+  /** its sailings worked out so far, by number (those that may be at sea: sailing) */
+  sailings: Map<number, Sailing>;
+}
+/** What the ships are worked out from that stays as long as the ports and the routes do. */
+interface Plan {
+  ports: readonly PortInfo[];
+  courses: Map<number, Course[]>;
+  cities: City[];
+  period: number;
+  /** no ship is at sea for longer (ms) */
+  longest: number;
+}
+
+function planOf(ports: readonly PortInfo[], routes: readonly SeaRoute[]): Plan {
   // routes from each port (both directions), in a stable order
-  const from = new Map<number, { to: number; pts: number[]; len: number }[]>();
+  const courses = new Map<number, Course[]>();
+  let longest = -Infinity;
   for (const r of routes) {
     const len = routeLength(r.pts);
+    longest = Math.max(longest, len);
     const rev: number[] = [];
     for (let i = r.pts.length - 2; i >= 0; i -= 2) rev.push(r.pts[i], r.pts[i + 1]);
-    (from.get(r.a) ?? from.set(r.a, []).get(r.a)!).push({ to: r.b, pts: r.pts, len });
-    (from.get(r.b) ?? from.set(r.b, []).get(r.b)!).push({ to: r.a, pts: rev, len });
+    (courses.get(r.a) ?? courses.set(r.a, []).get(r.a)!).push({ to: r.b, pts: r.pts, len });
+    (courses.get(r.b) ?? courses.set(r.b, []).get(r.b)!).push({ to: r.a, pts: rev, len });
   }
   // the cities with somewhere to sail, and their ports that have routes (in port order)
-  const cities = new Map<string, number[]>();
+  const ownPorts = new Map<string, number[]>();
   ports.forEach((p, i) => {
-    if ((from.get(i) ?? []).some((o) => ports[o.to] && ports[o.to].ownerId !== p.ownerId))
-      (cities.get(p.ownerId) ?? cities.set(p.ownerId, []).get(p.ownerId)!).push(i);
+    if ((courses.get(i) ?? []).some((o) => ports[o.to] && ports[o.to].ownerId !== p.ownerId))
+      (ownPorts.get(p.ownerId) ?? ownPorts.set(p.ownerId, []).get(p.ownerId)!).push(i);
   });
-  const period = shipPeriodS(cities.size) * 1000;
-  const longest = (Math.max(...routes.map((r) => routeLength(r.pts))) / SHIP_SPEED) * 1000 + 1000;
-  // rendezvous hashing: the candidate with the highest hash for this departure. A port or route appearing or
-  // vanishing only moves the departures that prefer it; every other ship stays on its course.
-  const pick = <T>(items: readonly T[], name: (t: T) => string, k: number): T => {
-    let best = items[0],
-      top = -1;
-    for (const it of items) {
-      const h = hash(name(it), k);
-      if (h > top) {
-        top = h;
-        best = it;
-      }
+  const period = shipPeriodS(ownPorts.size) * 1000;
+  const cities = [...ownPorts].map(([owner, own]) => ({ owner, phase: hash(owner, 0x5e) % period, own, sailings: new Map<number, Sailing>() }));
+  return { ports, courses, cities, period, longest: (longest / SHIP_SPEED) * 1000 + 1000 };
+}
+
+// rendezvous hashing: the candidate with the highest hash for this departure. A port or route appearing or
+// vanishing only moves the departures that prefer it; every other ship stays on its course.
+function pick<T>(items: readonly T[], name: (t: T) => string, k: number): T {
+  let best = items[0],
+    top = -1;
+  for (const it of items) {
+    const h = hash(name(it), k);
+    if (h > top) {
+      top = h;
+      best = it;
     }
-    return best;
+  }
+  return best;
+}
+
+/** City `c`'s sailing number k. */
+function sailing({ ports, courses, period }: Plan, c: City, k: number): Sailing {
+  let s = c.sailings.get(k);
+  if (s) return s;
+  const { owner } = c;
+  const ai = pick(c.own, (i) => `${owner}@${keyOf(ports[i])}`, k);
+  const from = ports[ai];
+  const opts = (courses.get(ai) ?? []).filter((o) => ports[o.to] && ports[o.to].ownerId !== owner);
+  // a city first (each as likely as any other), then one of its ports
+  const dest = pick([...new Set(opts.map((o) => ports[o.to].ownerId))].sort(), (id) => `${keyOf(from)}>${id}`, k);
+  const course = pick(
+    opts.filter((o) => ports[o.to].ownerId === dest),
+    (o) => `${keyOf(from)}>${keyOf(ports[o.to])}`,
+    k,
+  );
+  const to = ports[course.to];
+  s = {
+    key: `${keyOf(from)}>${keyOf(to)}#${k}`,
+    from,
+    to,
+    course,
+    depart: k * period + c.phase,
+    duration: Math.max(SHIP_MIN_S * 1000, (course.len / SHIP_SPEED) * 1000),
   };
+  c.sailings.set(k, s);
+  return s;
+}
+
+/** The plan for a list of routes (and the ports they were worked out with: another list of either, another plan). */
+const plans = new WeakMap<readonly SeaRoute[], Plan>();
+
+/** All ships at sea at `now` (server clock ms). Routes are followed from a to b, or reversed. Called every frame: what
+ *  only depends on the ports and the routes is kept by these two arrays, which are replaced when they change, never
+ *  changed themselves. */
+export function activeVoyages(ports: readonly PortInfo[], routes: readonly SeaRoute[], now: number): Voyage[] {
+  if (ports.length < 2 || routes.length === 0) return [];
+  let plan = plans.get(routes);
+  if (plan?.ports !== ports) plans.set(routes, (plan = planOf(ports, routes)));
+  const { period, longest } = plan;
   const out: Voyage[] = [];
-  for (const [owner, own] of cities) {
-    const phase = hash(owner, 0x5e) % period;
-    const kMax = Math.floor((now - phase) / period),
-      kMin = Math.floor((now - longest - phase) / period);
+  for (const city of plan.cities) {
+    const kMax = Math.floor((now - city.phase) / period),
+      kMin = Math.floor((now - longest - city.phase) / period);
+    // (those long in port are forgotten: the same routes can last for months)
+    if (city.sailings.size > 2 * (kMax - kMin + 1)) for (const k of city.sailings.keys()) if (k < kMin || k > kMax) city.sailings.delete(k);
     for (let k = kMin; k <= kMax; k++) {
-      const depart = k * period + phase;
-      const ai = pick(own, (i) => `${owner}@${keyOf(ports[i])}`, k);
-      const p = ports[ai];
-      const opts = (from.get(ai) ?? []).filter((o) => ports[o.to] && ports[o.to].ownerId !== owner);
-      // a city first (each as likely as any other), then one of its ports
-      const dest = pick([...new Set(opts.map((o) => ports[o.to].ownerId))].sort(), (id) => `${keyOf(p)}>${id}`, k);
-      const o = pick(
-        opts.filter((c) => ports[c.to].ownerId === dest),
-        (c) => `${keyOf(p)}>${keyOf(ports[c.to])}`,
-        k,
-      );
-      const duration = Math.max(SHIP_MIN_S * 1000, (o.len / SHIP_SPEED) * 1000);
+      const { key, from, to, course, depart, duration } = sailing(plan, city, k);
       const t = (now - depart) / duration;
       if (t < 0 || t >= 1) continue;
       // walk the polyline to distance t * len
-      let left = t * o.len,
+      const { pts, len } = course;
+      let left = t * len,
         i = 2,
-        x = o.pts[0],
-        y = o.pts[1],
+        x = pts[0],
+        y = pts[1],
         vx = 1,
         vy = 0;
-      const trail = [o.pts[0], o.pts[1]];
-      for (; i < o.pts.length; i += 2) {
-        const sx = o.pts[i] - o.pts[i - 2],
-          sy = o.pts[i + 1] - o.pts[i - 1],
+      const trail = [pts[0], pts[1]];
+      for (; i < pts.length; i += 2) {
+        const sx = pts[i] - pts[i - 2],
+          sy = pts[i + 1] - pts[i - 1],
           seg = Math.hypot(sx, sy) || 1;
         vx = sx / seg;
         vy = sy / seg;
         if (left <= seg) {
-          x = o.pts[i - 2] + vx * left;
-          y = o.pts[i - 1] + vy * left;
+          x = pts[i - 2] + vx * left;
+          y = pts[i - 1] + vy * left;
           break;
         }
         left -= seg;
-        trail.push(o.pts[i], o.pts[i + 1]);
-        x = o.pts[i];
-        y = o.pts[i + 1];
+        trail.push(pts[i], pts[i + 1]);
+        x = pts[i];
+        y = pts[i + 1];
       }
       trail.push(x, y);
-      out.push({
-        key: `${keyOf(p)}>${keyOf(ports[o.to])}#${k}`,
-        x: ((x % WORLD_W) + WORLD_W) % WORLD_W,
-        y,
-        vx,
-        vy,
-        progress: t,
-        duration,
-        trail,
-        from: p,
-        to: ports[o.to],
-        depart,
-      });
+      out.push({ key, x: ((x % WORLD_W) + WORLD_W) % WORLD_W, y, vx, vy, progress: t, duration, trail, from, to, depart });
     }
   }
   return out;
