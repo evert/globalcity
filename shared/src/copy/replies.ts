@@ -77,6 +77,6 @@ export const replies = {
     crewed: 'Your astronauts are on their way to orbit.',
     mars: 'Your probe is on its way to Mars.',
     venusprobe: 'Your probe is on its way to Venus.',
-    venus: 'Your lander is on its way to Venus.',
+    venus: 'Your ship is on its way to Venus.',
   },
 };

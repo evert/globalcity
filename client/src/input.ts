@@ -154,7 +154,8 @@ export class Input {
   }
 
   private updateHover(cssX: number, cssY: number): void {
-    if (!this.renderer.isTileMode()) {
+    // (Venus' landing squares are big enough to point at from further out)
+    if (!this.renderer.isTileMode() && this.state.here.def.arrivals !== 'venus') {
       this.renderer.setHover(null);
       return;
     }
@@ -352,6 +353,9 @@ export class Input {
           }
         }
       }
+    } else if (this.mode === 'maybe-click' && p && p.button === 0 && this.state.here.def.arrivals === 'venus') {
+      // (Venus zoomed out, where its mountains are looked for: a landing spot there too)
+      this.hooks.onCraft(e.clientX, e.clientY, false);
     }
     if (this.mode === 'paint' && this.area) {
       // the box is dropped: fill it (a click without a drag builds its one tile and lets the server explain a no)

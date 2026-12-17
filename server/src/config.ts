@@ -15,6 +15,7 @@
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
 //   UNPOWERED_WARN_STEPS   steps a building goes without power before it counts as unpowered (default UNPOWERED_WARN_STEPS)
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
+//   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
 //                          (players.ts allowNew); the tests turn it off
@@ -23,6 +24,7 @@ import {
   MISSION_SPEED,
   FLIGHT_LEAST_MS,
   BARE_CRASH_ODDS,
+  LANDER_MINUTE_MS,
   RADIATION_MEAN_MS,
   SMALL_CITY_RELEASE_MS,
   REGROW_MS,
@@ -48,6 +50,7 @@ export interface Config {
   missionSpeed: number;
   /** the least time (ms) a flight from the Earth takes, whatever the pace: its rocket seen to leave the pad first (liftoff.ts) */
   liftoffMs: number;
+  landerMinuteMs: number;
   bareCrashOdds: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
   launchFails: boolean;
@@ -83,6 +86,7 @@ export function configFromEnv(): Config {
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
     liftoffMs: envZeroOk('LIFTOFF_MS', FLIGHT_LEAST_MS),
+    landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
     routeCheck: process.env.ROUTE_CHECK !== '0',

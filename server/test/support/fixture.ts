@@ -18,7 +18,7 @@
 // plot 14,4 freezes from December to March (ice.bin: the frozen sea is ice all year, all other water never freezes).
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASE_FROZEN, BASE_TREES, BASE_WATER, Biome, CHUNK, Disaster, ICE_BLOCK, hazardBit } from '@globalcity/shared';
+import { BASE_FROZEN, BASE_TREES, BASE_WATER, Biome, CHUNK, Disaster, ICE_BLOCK, VENUS_H, VENUS_W, hazardBit } from '@globalcity/shared';
 
 export const FIXTURE_W = 1024,
   FIXTURE_H = 512;
@@ -191,6 +191,20 @@ export function writeMoonFixture(dir: string): void {
   for (let y = 0; y < MOON_H; y++) for (let x = 0; x < MOON_W; x++) base[y * MOON_W + x] = Biome.Regolith0 + Math.floor((x / MOON_W) * 6);
   fs.writeFileSync(path.join(dir, 'base.bin'), base);
   fs.writeFileSync(path.join(dir, 'base.json'), JSON.stringify({ w: MOON_W, h: MOON_H, version: 2, planet: 'moon', generatedAt: 'moon-fixture' }));
+}
+
+/** A plain Venus (VENUS_DIR), with one mountain: Maat Mons, VENUS_TOP. */
+export const VENUS_TOP = { x: 41, y: 253 };
+export function writeVenusFixture(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+  const n = VENUS_W * VENUS_H,
+    top = VENUS_TOP.y * VENUS_W + VENUS_TOP.x,
+    elevation = Buffer.alloc(n * 2);
+  elevation.writeInt16LE(9500, top * 2);
+  fs.writeFileSync(path.join(dir, 'base.bin'), new Uint8Array(n).fill(Biome.Basalt0));
+  fs.writeFileSync(path.join(dir, 'elevation.bin'), elevation);
+  fs.writeFileSync(path.join(dir, 'roughness.bin'), new Uint8Array(n).fill(2));
+  fs.writeFileSync(path.join(dir, 'base.json'), JSON.stringify({ w: VENUS_W, h: VENUS_H, version: 2, planet: 'venus', generatedAt: 'venus-fixture' }));
 }
 
 /** Write the fixture world into `dir` as a world directory the server can play on (WORLD_DIR). */

@@ -1,7 +1,7 @@
 // What is different about each world, in one place: its looks, what of a mayor's stands there, what its land is called.
 // The rest of the client asks the world on the screen (state.here.def) and never which world that is. (Its rules for
 // building are the server's; predict.ts and the Moon's toolbar in moonui.ts have their own.)
-import { lunarSurface, marsSurface, tileToLonLat, venusSurface, type WorldId, copy } from '@globalcity/shared';
+import { lunarSurface, marsSurface, tileToLonLat, venusSurface, VENUS_ROUGH_MAX, type WorldId, copy } from '@globalcity/shared';
 import { sunNow } from './night.ts';
 
 /** A line of a queried tile's card. */
@@ -23,6 +23,8 @@ export interface WorldDef {
   craft: 'rocket' | 'lander' | null;
   /** real weather (weather.ts) */
   weather: boolean;
+  /** its map views (overlays.ts viewsOf): a city's, or the ground's, which show zoomed out too */
+  views: 'city' | 'ground';
   /** its buildings are on a power grid of their city's: a tile's card says whether it has power */
   grid: boolean;
   /** whose land a tile is, and nobody's */
@@ -32,7 +34,7 @@ export interface WorldDef {
   wire?: string;
   elevation(m: number): string;
   /** the ground there now (the Earth: its weather, weather.ts) */
-  surface(x: number, y: number, metres?: number): Row[];
+  surface(x: number, y: number, metres?: number, rough?: number): Row[];
   /** the longitude the globe opens facing, when there's nothing of mine to show */
   facing(): number;
 }
@@ -48,6 +50,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     arrivals: 'splashdowns',
     craft: 'rocket',
     weather: true,
+    views: 'city',
     grid: true,
     owned: (who) => copy.worlddefs.worldDefs.earth.owned.owner(who),
     free: copy.worlddefs.worldDefs.earth.free,
@@ -63,6 +66,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     arrivals: 'landings',
     craft: 'lander',
     weather: false,
+    views: 'city',
     grid: false, // (a module's dialog says)
     owned: (who) => who,
     free: copy.worlddefs.worldDefs.moon.free,
@@ -96,6 +100,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     arrivals: null,
     craft: null,
     weather: false,
+    views: 'city',
     grid: false,
     owned: (who) => who,
     free: copy.worlddefs.worldDefs.mars.free,
@@ -125,13 +130,17 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     arrivals: 'venus',
     craft: 'lander',
     weather: false,
+    views: 'ground',
     grid: false,
     owned: (who) => who,
     free: copy.worlddefs.worldDefs.venus.free,
     elevation: from(copy.worlddefs.worldDefs.venus.elevation),
-    surface: (_x, _y, elev = 0) => {
+    surface: (_x, _y, elev = 0, rough) => {
       const { tempC, bar } = venusSurface(elev);
-      return [{ text: copy.worlddefs.worldDefs.venus.surface(Math.round(tempC), Math.round(bar)) }];
+      return [
+        { text: copy.worlddefs.worldDefs.venus.surface(Math.round(tempC), Math.round(bar)) },
+        ...(rough ? [{ text: copy.worlddefs.worldDefs.venus.rough(rough, VENUS_ROUGH_MAX) }] : []),
+      ];
     },
     facing: () => 0,
   },

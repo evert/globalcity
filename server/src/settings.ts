@@ -6,8 +6,9 @@
 //                      SMALL_CITY_MAX_ITEMS things built) after SMALL_CITY_RELEASE_MS away (sim.ts); false: never,
 //                      e.g. in the last days before a world reset
 //   venusLanders       true: a city whose Venus probe has arrived can send landers (shared venus.ts), and gets what they
-//                      bring; false: nobody is told of that mission or can fly it (launches.ts knows). What a city has
-//                      of them by then it keeps, and one under way finishes.
+//                      bring; false: nobody can fly that mission, and it is only shown, locked, while it waits for its
+//                      research (launches.ts knows). What a city has of them by then it keeps, and one under way
+//                      finishes.
 import fs from 'node:fs';
 import path from 'node:path';
 import { log, warn } from './util.ts';

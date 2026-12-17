@@ -72,19 +72,57 @@ export const PROBE: Pixels = {
   palette: { k: OUT, w: WHITE, g: GREY },
 };
 
-/** The round capsule a Venus lander goes in with, off its craft (venuscraft.ts, as big as it is on that). */
+/** The round capsule a Venus lander goes in with, its heat shield (brown) down; and as small as it is on its ship
+ *  (venuscraft.ts). */
 export const VENUS_CAPSULE: Pixels = {
-  rows: ['..kkk..', '.kwwgk.', 'kwwwggk', 'kwwgggk', 'kwgggdk', '.kggdk.', '..kkk..'],
-  palette: { k: OUT, w: WHITE, g: GREY, d: DARK },
+  rows: ['..kkk..', '.kwwgk.', 'kwwwggk', 'kwwgggk', 'ksssshk', '.kshhk.', '..kkk..'],
+  palette: { k: OUT, w: WHITE, g: '#9fb3c8', s: '#a8693a', h: SHIELD },
 };
-/** A Venus lander, small (venuslanders.ts draws it on the map): its brake disc, sphere and landing ring; and its wreck. */
+export const VENUS_POD: Pixels = { rows: ['.kkk.', 'kwwgk', 'kwggk', 'kshhk', '.kkk.'], palette: VENUS_CAPSULE.palette };
+/** The lander under its three parachutes (from far off). */
+export const VENUS_CHUTES: Pixels = {
+  rows: [
+    '.....kkk.....',
+    '.kkkkowokkkk.',
+    'kowkowwwokwok',
+    'kowkowwwokwok',
+    '.k.kkkkkkk.k.',
+    '..k..k.k..k..',
+    '...k.k.k.k...',
+    '....kkkkk....',
+    '.....k.k.....',
+    '...kkwwkk....',
+    '..kwwwgggk...',
+    '...kssgtk....',
+    '...kyyook....',
+    '..kwwwgggk...',
+    '...kkkkkk....',
+  ],
+  palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, y: GOLD, s: '#c4d2e2', t: '#7c8898' },
+};
+/** A Venus lander, small (venuslanders.ts draws it on the map): its aerial, brake disc, steel sphere with its band of
+ *  gold foil, and broad landing ring; and its wreck. In venus.py's colours. */
+const STEEL = { w: WHITE, g: '#9fb3c8', s: '#c4d2e2', t: '#7c8898', y: GOLD, o: '#a8693a' };
 export const VENUS_LANDER: Pixels = {
-  rows: ['....k....', '...kwk...', 'kkkkwkkkk', 'kwwwwgggk', 'kkkkkkkkk', '..kwwgk..', '..kwggk..', '.kkkkkkk.', '.kwwwggk.', '.kkkkkkk.'],
-  palette: { k: OUT, w: WHITE, g: GREY },
+  rows: [
+    '.....k.....',
+    '....kwk....',
+    '..kkkwkkk..',
+    '.kwwwwgggk.',
+    '..kkkkkkk..',
+    '..kssggtk..',
+    '..kyyyook..',
+    '.kwksgtkgk.',
+    'kw..kkk..gk',
+    'kww.....ggk',
+    '.kwwwwwggk.',
+    '..kkkkkkk..',
+  ],
+  palette: { k: OUT, ...STEEL },
 };
 export const VENUS_WRECK: Pixels = {
-  rows: ['......k..', '..kk.kgk.', '.kgdkkgdk', 'kgddkdkgk', 'kkdkkkkdk', '.kk.kk.kk'],
-  palette: { k: OUT, g: '#a88a5e', d: DARK },
+  rows: ['...kk......', '..kggkk.k..', '.kgggddkgk.', '..kktskkk..', '.kdkyookdk.', 'kd..kkk..dk', 'kdd....kk..', '.kddddk..k.'],
+  palette: { k: OUT, g: GREY, d: DARK, s: '#7c8898', t: '#5a6478', y: GOLD, o: '#a8693a' },
 };
 
 /** A satellite: its body between two solar panels on grey struts, its dish on top, all in one outline (so it reads

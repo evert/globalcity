@@ -84,6 +84,7 @@ export const toolbar = {
     mapViewNamed: (infoName: string) => `Map view: ${infoName}`,
     mapViewLabel: 'Map view',
     mapViews: 'Map views: power, fire hazard, crime, facilities, traffic, pollution, land value, density (V)',
+    mapViewsVenus: 'Map views: height, heat, rough ground (V)',
     mapViewTitle: '🗺 Map view',
     cloudsOnWorldMap:
       "Clouds on the world map: this hour's real weather (NOAA forecast). Zoomed in, rain and snow always show. On the globe, clouds need a weather satellite of your own.",

@@ -51,7 +51,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Moon base lander         | crewed orbit                                 |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 150,000                         |
 | Mars probe               | probe (Mars found)                           |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
 | Venus probe              | probe (Venus found)                          |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
-| Venus lander             | Venus probe, Heat-proof electronics (Dec 16) |    $2.0M |    none | 20 days from 120M km (Dec 15), stays     | Four a city, one at a time, each a way to fight fire for good: docs/venus.md             |
+| Venus landers            | Venus probe, Heat-proof electronics (Dec 16) |    $4.0M |    none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
 
 **Rules**
 
@@ -289,7 +289,7 @@ coming down), or pick it in the Missions dialog. The flat map goes up with it, s
 scale, and the flat map where it comes down takes over as it shows there; for the other world that page is connected to
 20 s ahead and opened in place. The camera stays where it came down. Dragging the map, going elsewhere or Escape lets
 go; zooming doesn't. In the cockpit the flat map waits for the touchdown. Without an observatory it ends as the rocket
-leaves the map.
+leaves the map. A Venus lander on its way down is followed the same way (docs/venus.md).
 
 ## Helium 3 and fusion power (Dec 13)
 

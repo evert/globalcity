@@ -1,11 +1,10 @@
 // The spaceports' missions but for the Moon base landers (shared/src/missions.ts, docs/rockets.md): the probe, the
-// weather and communications satellites, the Mars and Venus probes, the Venus landers and crewed orbit. One unlocks
+// weather and communications satellites, the Mars and Venus probes, the ships with Venus landers and crewed orbit. One unlocks
 // the next for its city. Each flies at the real pace (scaled on a sped-up server), and may fail on its climb
 // (failChance, rolled at launch and kept from everyone till it happens). The probe beeps a few days and re-enters;
 // crew come home and splash down; the satellites stay and work, till a space hazard destroys one: debris strikes in
 // Earth orbit, rolled once a real day for each, and solar storms now and then that put every satellite at risk at
-// once. A Venus lander works till the heat gets it: its wreck stays (its flight is kept), and its city's fire level
-// goes up (venus.ts). Kept with the Earth's save (launches.json: what each city has flown, and the hazards' clock);
+// once. A ship with Venus landers waits in orbit there till they are gone (venusmissions.ts has them). Kept with the Earth's save (launches.json: what each city has flown, and the hazards' clock);
 // the flights themselves are in the one store of flights (spaceflights.ts), which brings each step in its time to this
 // module. A city's go with it when it ends. The spaceport, research and money checks are the Moon bases' (moonbases.ts
 // cantFly), as the landers share them.
@@ -14,8 +13,6 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   DEBRIS_PER_DAY,
-  MISSION_SPEED,
-  VENUS_LANDERS,
   MISSIONS,
   STORM_EVERY_DAYS,
   failChance,
@@ -45,6 +42,7 @@ import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
 import { SpaceFlights, type FlightRec } from './spaceflights.ts';
 import type { Splashdowns } from './splash.ts';
+import type { VenusMissions } from './venusmissions.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
@@ -96,6 +94,8 @@ export class Launches {
   } = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   /** the Moon bases: the checks every launch shares */
   site: LaunchSite | null = null;
+  /** the cities' work on Venus */
+  venus: VenusMissions | null = null;
 
   /** file: where they are saved; players: the Earth's mayors; rand: the dice (failures, hazards; seeded in tests);
    *  store: every flight (spaceflights.ts; by default one of its own, beside `file`). */
@@ -112,7 +112,8 @@ export class Launches {
       ended: (f) => this.ended(f),
       describe: (f) => {
         const o = f.ownerId ? this.players.players.get(f.ownerId) : undefined;
-        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff' };
+        const venus = f.kind === 'venus' && f.arrived && f.ownerId ? this.venus?.ship(f.ownerId) : undefined;
+        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus };
       },
     });
     try {
@@ -134,19 +135,24 @@ export class Launches {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
-    // (a lander's end is saved with the flights at once, its city's level with the players a little later: should the
-    // server have died in between, the level catches up here)
-    for (const f of store.all()) if (f.kind === 'venus' && f.left) this.raiseFireLevel(f);
+    // (the Venus landers flew one by one till Dec 16: those flights are over)
+    store.dropWhere((f) => f.kind === 'venus' && f.n !== undefined);
   }
-  /** Venus lander `f` has done its work: its city's fire level is at least its number (so a step that comes twice, after
-   *  a crash, raises it once). */
-  private raiseFireLevel(f: FlightRec): void {
-    const p = this.players.players.get(f.ownerId!),
-      n = f.n ?? 1;
+
+  /** Mayor `id`'s city has had `n` requests answered on Venus: its fire level is at least that. */
+  venusAnswered(id: string, n: number): void {
+    const p = this.players.players.get(id);
     if (!p || (p.fireLevel ?? 0) >= n) return;
     p.fireLevel = n;
     this.players.dirty = true;
     this.hooks.cityChanged?.(p);
+    this.hooks.changedFor(id);
+  }
+  /** The ship of mayor `id` at Venus has no landers left: it's gone. */
+  venusShipDone(id: string): void {
+    this.store.dropWhere((f) => f.kind === 'venus' && f.ownerId === id && !!f.arrived);
+    this.hooks.changed();
+    this.hooks.changedFor(id);
   }
 
   private save(): void {
@@ -190,11 +196,11 @@ export class Launches {
   working(id: string, kind: SatelliteKind): boolean {
     return this.flights.some((f) => f.ownerId === id && f.kind === kind && f.arrived);
   }
-  /** Mayor `id`'s flight of this kind in progress, if any: one still on its way up, with crew aboard, or a Venus lander
-   *  still at work (a satellite at work or a probe beeping in orbit doesn't count). Other kinds may fly at the same time:
+  /** Mayor `id`'s flight of this kind in progress, if any: one still on its way up, or with crew aboard (a satellite at
+   *  work or a probe beeping in orbit doesn't count). Other kinds may fly at the same time:
    *  what depends on a mission waits for it to be done anyway. */
   private flying(id: string, kind: LaunchKind): FlightRec | undefined {
-    return this.flights.find((f) => f.ownerId === id && f.kind === kind && (!f.arrived || MISSIONS[f.kind].crew > 0 || (kind === 'venus' && !f.left)));
+    return this.flights.find((f) => f.ownerId === id && f.kind === kind && (!f.arrived || MISSIONS[f.kind].crew > 0));
   }
 
   /** The research mission `kind` still waits for (its name), or null. */
@@ -212,10 +218,14 @@ export class Launches {
     );
   }
   /** Is p shown mission `kind`, and may launch it? Those to a planet only once they have found it; the Venus landers once
-   *  their own probe has got there (or they have flown one: from before the probe), while the venusLanders setting is on. */
+   *  their own probe has got there (or they have a ship out), while the venusLanders setting is on; with it off, only as
+   *  something to look forward to, locked for as long as it waits for its research. */
   knows(p: PlayerRecord, kind: MissionKind): boolean {
     if (kind === 'venus')
-      return settings.venusLanders && (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'));
+      return (
+        (settings.venusLanders || !!this.waitsFor('venus')) &&
+        (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'))
+      );
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
 
@@ -229,7 +239,9 @@ export class Launches {
     const tech = this.waitsFor(kind);
     if (tech) return needsResearch(tech);
     if (kind === 'venus') {
-      if ((p.fireLevel ?? 0) >= VENUS_LANDERS.length) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
+      if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
+      if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
+      if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
     } else if (m.satellite) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
@@ -248,9 +260,7 @@ export class Launches {
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
     // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
     const arriveAt = now + Math.max(pace(flightMsAt(kind, now)), config.liftoffMs);
-    const n = kind === 'venus' ? (p.fireLevel ?? 0) + 1 : 0;
-    const stay = n ? VENUS_LANDERS[n - 1].lastsMs * MISSION_SPEED : m.stayMs;
-    const leaveAt = stay === null ? null : arriveAt + pace(stay);
+    const leaveAt = m.stayMs === null ? null : arriveAt + pace(m.stayMs);
     const f: FlightRec = {
       id: crypto.randomUUID(),
       ownerId: p.id,
@@ -258,8 +268,7 @@ export class Launches {
       launchAt: now,
       arriveAt,
       leaveAt,
-      endAt: leaveAt === null || n ? null : leaveAt + pace(m.homeMs), // (a Venus lander stays where it is)
-      ...(n ? { n } : {}),
+      endAt: leaveAt === null ? null : leaveAt + pace(m.homeMs),
     };
     if (config.launchFails && this.rand() < this.failChance(p.id)) f.fails = true;
     const pad = this.site?.padOf?.(p);
@@ -295,7 +304,12 @@ export class Launches {
   private failed(f: FlightRec, _now: number): void {
     this.hooks.changedFor(f.ownerId!);
     log(`${this.cityOf(f.ownerId!)}'s ${missionLower(f.kind)} failed on its climb`);
-    this.own(f, copy.launchEvents.failed.launchFailed, copy.launchEvents.failed.yourSRocketFailedOn(missionLower(f.kind)), 'error');
+    this.own(
+      f,
+      copy.launchEvents.failed.launchFailed,
+      f.kind === 'venus' ? copy.launchEvents.failed.yourVenusShip : copy.launchEvents.failed.yourSRocketFailedOn(missionLower(f.kind)),
+      'error',
+    );
     this.all(f, copy.launchEvents.failed.sRocketFailedOnIts(this.cityOf(f.ownerId!)));
   }
 
@@ -315,8 +329,10 @@ export class Launches {
       this.own(f, copy.launchEvents.arrived.yourProbeAtVenus, copy.launchEvents.arrived.yourProbeReachedVenusAnd(m.emoji, sci));
       this.all(f, copy.launchEvents.arrived.sProbeReachedVenus(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'venus') {
-      this.own(f, copy.launchEvents.arrived.landedOnVenus, copy.launchEvents.arrived.yourLanderOnVenus(m.emoji));
-      this.all(f, copy.launchEvents.arrived.sLanderOnVenus(m.emoji, this.cityOf(id)));
+      this.succeeded(id, 'venus');
+      this.venus?.shipThere(id);
+      this.own(f, copy.venusMissions.news.shipTitle, copy.venusMissions.news.ship(m.emoji));
+      this.all(f, copy.venusMissions.news.sShip(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'probe') {
       const sci = this.succeeded(id, 'probe');
       this.own(f, copy.launchEvents.arrived.probeInOrbit, copy.launchEvents.arrived.yourProbeInOrbitAnd(this.afterProbe(), sci));
@@ -332,17 +348,8 @@ export class Launches {
     this.save();
   }
 
-  /** Flight `f`'s stay is over: the probe re-enters and burns up (its flight ends with it), crew head for home. The
-   *  heat got a Venus lander: its wreck stays, and what it learned is its city's. */
+  /** Flight `f`'s stay is over: the probe re-enters and burns up (its flight ends with it), crew head for home. */
   private left(f: FlightRec): void {
-    if (f.kind === 'venus') {
-      this.raiseFireLevel(f);
-      this.succeeded(f.ownerId!, 'venus');
-      this.save();
-      const { name, news } = VENUS_LANDERS[(f.n ?? 1) - 1];
-      this.own(f, name, copy.launchEvents.left.yourVenusLander(MISSIONS.venus.emoji, news));
-      return;
-    }
     if (f.kind !== 'probe') return;
     this.store.drop(f);
     this.hooks.changedFor(f.ownerId!);
@@ -493,6 +500,7 @@ export class Launches {
   cityEnded(p: PlayerRecord): void {
     const gone = this.store.dropWhere((s) => s.kind !== 'lander' && s.ownerId === p.id);
     const had = [this.done, this.madeIt, this.flown].map((m) => m.delete(p.id)).some(Boolean);
+    this.venus?.cityEnded(p.id); // (last: they aren't told of the landers any more)
     if (!gone && !had) return;
     this.save();
     this.hooks.changed();
@@ -506,15 +514,14 @@ export class Launches {
   /** devSpace: p has flown these missions (tests, and a test server's cities). */
   devDone(p: PlayerRecord, kinds: MissionKind[]): void {
     for (const k of kinds) {
-      // (a Venus lander: one more wreck in its field, and its city's level up)
-      if (k === 'venus' && (p.fireLevel ?? 0) < VENUS_LANDERS.length) {
+      // (a Venus ship: in orbit there, full; a probe at work there, as after its flight)
+      if ((k === 'venus' || k === 'venusprobe') && !this.flights.some((f) => f.kind === k && f.ownerId === p.id && f.arrived)) {
         const at = this.now() - 60_000;
-        const n = (p.fireLevel ?? 0) + 1;
-        const f: FlightRec = { id: crypto.randomUUID(), kind: k, ownerId: p.id, launchAt: at - 60_000, arriveAt: at - 30_000, leaveAt: at, endAt: null, n };
-        this.store.add({ ...f, arrived: true, left: true });
-        this.raiseFireLevel(f);
+        this.store.dropWhere((f) => f.kind === k && f.ownerId === p.id);
+        this.store.add({ id: crypto.randomUUID(), kind: k, ownerId: p.id, launchAt: at - 60_000, arriveAt: at, leaveAt: null, endAt: null, arrived: true });
         this.hooks.changed();
       }
+      if (k === 'venus') this.venus?.shipThere(p.id);
       this.markDone(p.id, k);
     }
     this.save();

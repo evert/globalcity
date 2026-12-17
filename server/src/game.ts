@@ -12,11 +12,12 @@ import { Net } from './net.ts';
 import { History } from './history.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { Launches } from './launches.ts';
+import { VenusMissions } from './venusmissions.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
-import { resetConfig } from './config.ts';
+import { config, resetConfig } from './config.ts';
 import { log, warn } from './util.ts';
 
 export interface GameOptions {
@@ -46,6 +47,9 @@ export class Game {
   moonBases: MoonBases | null = null;
   /** the other missions: probe, satellites, the Mars probe, crewed orbit */
   launches: Launches | null = null;
+  /** the cities' landers on Venus, and what goes on there */
+  venus: VenusMissions | null = null;
+  private venusTimer: NodeJS.Timeout | null = null;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
   private readonly places = new Places();
@@ -131,6 +135,32 @@ export class Game {
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
     launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
+    const venusMap = this.maps.get('venus');
+    const venus =
+      (this.venus =
+      launches.venus =
+        new VenusMissions(
+          path.join(saveDir, 'venus.json'),
+          players,
+          venusMap?.ground?.sites ?? null,
+          this.opts.devHooks,
+          Math.random,
+          (x, y) => venusMap?.elevation.at(x, y) ?? 0,
+        ));
+    venus.hooks = {
+      toast: hooks.toast,
+      changed: (c, id) => {
+        net.venusChanged(c, id);
+        net.moonBasesChanged(); // (the landers each ship has left, and their way down: every flight is in there)
+      },
+      mine: (id) => net.myVenusChanged(id),
+      minute: (id, record) => net.venusMinute(id, record),
+      answered: (id, n) => launches.venusAnswered(id, n),
+      shipDone: (id) => launches.venusShipDone(id),
+      busy: () => this.watchVenus(),
+    };
+    for (const [id, n] of venus.answers()) launches.venusAnswered(id, n);
+    this.watchVenus();
     launches.placeOldInRing(); // (satellites from before their places were picked)
     bases.launches = launches;
     sim.space = { taxBonus: (id) => (launches.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => launches.working(id, 'weather') };
@@ -140,13 +170,31 @@ export class Game {
     };
   }
 
+  /** While a lander is at work on Venus, its minutes go by. */
+  private watchVenus(): void {
+    this.venusTimer ??= setInterval(
+      () => {
+        let busy = true;
+        try {
+          busy = this.venus!.tick();
+        } catch (e) {
+          warn('Venus:', e);
+        }
+        if (busy) return;
+        clearInterval(this.venusTimer!);
+        this.venusTimer = null;
+      },
+      Math.max(5, config.landerMinuteMs / 3),
+    ).unref();
+  }
+
   /** A world whose landscape was made while the server runs. */
   addMap(map: WorldMap): void {
     this.maps.set(map.id, map);
     this.net.addMap(map);
     if (map.savedChunks > 0) this.saved.add(map.id);
     if (this.started) map.persist.start();
-    if (map.id === 'moon') this.startSpace();
+    if (map.id === 'moon' || map.id === 'venus') this.startSpace();
   }
 
   /** One step of the game, and what came of it to the clients; a failing simulation step is logged and the next tick
@@ -162,6 +210,7 @@ export class Game {
     if (this.moonBases) this.flights?.tick(this.moonBases.now());
     this.moonBases?.tick();
     this.launches?.tick();
+    if (this.venus?.tick()) this.watchVenus();
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
@@ -212,6 +261,7 @@ export class Game {
     for (const m of this.maps.values()) m.persist.start();
     this.moonBases?.reset();
     this.launches?.reset();
+    this.venus?.reset();
     this.flights?.reset();
     this.startSpace(); // (with the new players)
     resetConfig();

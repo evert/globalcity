@@ -1,5 +1,5 @@
 // Venus (worlds.ts, venus.ts, sun.ts): the sun over it against its place in the solar system, its dim nights, its
-// ground, and the cities' landing fields on its map.
+// ground, and what a city's answers bring.
 import { describe, it, expect } from 'vitest';
 import {
   BASE_BIOME_MASK,
@@ -7,7 +7,6 @@ import {
   CHUNK,
   GROUND_PALETTES,
   VENUS_H,
-  VENUS_LANDERS,
   VENUS_W,
   fireBoons,
   fireHelicopters,
@@ -15,23 +14,15 @@ import {
   fireStationRange,
   MISSIONS,
   copy,
-  nextLanderBetter,
-  groundLegAt,
   nightLevelOn,
   planetsSeenFrom,
   skyFrameJ2000,
   subsolarPointOn,
   sunElevation,
   sunSeenFrom,
-  venusDown,
-  venusSite,
-  venusSpot,
   venusSurface,
   wildfireGear,
-  type FlightInfo,
 } from '../src/index.ts';
-
-const MIN = 60_000;
 
 describe('the sun on Venus', () => {
   it('is overhead where the solar system has it', () => {
@@ -79,27 +70,8 @@ describe("Venus' ground", () => {
   });
 });
 
-describe("the cities' landing fields", () => {
-  it('are on the map, off the poles, each lander clear of the others', () => {
-    expect([VENUS_W % 256, VENUS_H % 256, VENUS_W % CHUNK]).toEqual([0, 0, 0]);
-    for (let i = 0; i < 2000; i++) {
-      const at = VENUS_LANDERS.map((_, n) => venusSpot(`mayor-${i}`, n + 1));
-      for (const [n, p] of at.entries()) {
-        expect(p.x).toBeGreaterThanOrEqual(0);
-        expect(p.x + 2).toBeLessThanOrEqual(VENUS_W);
-        expect(Math.abs(venusSite({ ownerId: `mayor-${i}`, n: n + 1 }).lat)).toBeLessThan(56);
-        for (const q of at.slice(n + 1)) expect(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y))).toBeGreaterThanOrEqual(3);
-      }
-    }
-  });
-
-  it('show a lander from under the clouds on, and its wreck for good', () => {
-    const f = { kind: 'venus', ownerId: 'o', n: 2, launchAt: 0, arriveAt: 2000 * MIN, leaveAt: 2127 * MIN } as FlightInfo;
-    const d = venusDown(f)!;
-    expect(d.at - d.from).toBe(MIN);
-    expect(groundLegAt(f, d.from - 1)).toBeNull();
-    for (const t of [d.from, d.at, 3000 * MIN, 1e7 * MIN]) expect(groundLegAt(f, t)).toMatchObject({ world: 'venus', way: 'down', x: d.x + 1, y: d.y + 1 });
-  });
+it('has a map that tiles', () => {
+  expect([VENUS_W % 256, VENUS_H % 256, VENUS_W % CHUNK]).toEqual([0, 0, 0]);
 });
 
 it('each lander brings its own help against fire', () => {
@@ -111,8 +83,8 @@ it('each lander brings its own help against fire', () => {
 
 it('what the landers bring is told after them, not before', () => {
   for (const k of ['venusprobe', 'venus'] as const) expect(`${MISSIONS[k].name} ${MISSIONS[k].where} ${MISSIONS[k].does}`).not.toMatch(/fire|learn|city/i);
-  expect([0, 1, 2, 3, 4].map(nextLanderBetter), 'the scientists: after the first, till the last').toEqual([false, true, true, true, false]);
-  expect(copy.moonPanel.missionAbout.nextLanderBetter).not.toMatch(/fire|\d/i);
+  const { news: _n, ...told } = copy.venusMissions;
+  expect(JSON.stringify(told), 'nor anywhere in their panel').not.toMatch(/\bfires?\b|reward|helicopter/i);
 });
 
 it("a fire station's card has what its city's landers brought by now", () => {

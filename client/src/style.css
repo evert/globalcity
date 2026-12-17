@@ -351,11 +351,13 @@ a {
 }
 /* desktop: dialogs move by their title (draggable.ts) */
 @media (pointer: fine) and (min-width: 700px) {
-  .card h2 {
+  .card h2,
+  .side-head {
     cursor: move;
     user-select: none;
   }
-  .card.dragging {
+  .card.dragging,
+  .side.dragging {
     opacity: 0.92;
   }
 }
@@ -556,13 +558,15 @@ a {
 
 /* leaderboard */
 #world,
-#moonStats {
+#moonStats,
+#venusStats {
   width: min(620px, calc(100vw - 32px));
   height: min(680px, calc(100vh - 80px));
   display: flex;
   flex-direction: column;
 } /* fixed height: switching tabs doesn't move it */
-#moonStats {
+#moonStats,
+#venusStats {
   height: auto;
   max-height: min(680px, calc(100vh - 80px));
 } /* (no tabs: as tall as its bases) */
@@ -623,6 +627,24 @@ a {
 .moon-bases .lb-head,
 .moon-bases .lb-row {
   grid-template-columns: 14px minmax(0, 1fr) 48px 60px 120px 58px;
+}
+/* the Venus stats' cities (venusstats.ts): swatch, city, landers, requests */
+#venusStats {
+  width: min(440px, calc(100vw - 32px));
+}
+.venus-cities .lb-head,
+.venus-cities .lb-row {
+  grid-template-columns: 14px minmax(0, 1fr) 64px 72px;
+}
+.venus-cities {
+  padding-bottom: 2px; /* (my row's outline) */
+}
+.venus-cities .landed,
+.venus-cities .answered {
+  text-align: right;
+}
+.venus-cities .answered.all {
+  color: var(--good);
 }
 .lb-row .status,
 .lb-head .status {
@@ -959,7 +981,7 @@ a {
 #ui:not([data-home='city']) #welcome,
 #ui:not([data-home='city']) #discordInvite,
 #ui:not([data-home='city']) #testDisastersBtn,
-#ui:not([data-home='city']) #overlays .ov-toggle:not(.globe-btn),
+#ui:not([data-home='city'], [data-views='ground']) #overlays .ov-toggle:not(.globe-btn),
 /* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
 #ui:not([data-home='city'], .has-city) #fundsStat,
 #ui:not([data-home='city'], .has-city) #popStat,
@@ -1628,6 +1650,30 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   height: 100%;
   background: var(--accent, #5f8bff);
 }
+/* (Venus' milestone: a bar and its percentage for each step) */
+.ms-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11px;
+  text-align: right;
+  color: var(--muted, #aab);
+  font-variant-numeric: tabular-nums;
+}
+.ms-steps .ms-bar {
+  margin-bottom: 2px;
+}
+.ms-steps .on {
+  color: var(--fg);
+}
+.ms-steps > :not(.on) .ms-fill {
+  width: 0;
+}
+.ms-steps + .ms-benefits span {
+  display: inline-block; /* (onto the next line as a whole, on a phone) */
+}
 .tool.locked {
   opacity: 0.45;
 }
@@ -1912,7 +1958,8 @@ a.btn {
   border-radius: 4px;
 }
 #world .ws-view,
-#moonStats .ws-view {
+#moonStats .ws-view,
+#venusStats .ws-view {
   overflow-y: auto;
   scrollbar-width: thin;
   min-height: 0;
@@ -2892,6 +2939,32 @@ a.btn {
   box-shadow: inset 0 -2px 0 #ff6b5c;
   animation: mb-pulse 1.6s ease-in-out infinite;
 }
+/* Venus' (UI.refreshDock): a lander's run ended while its panel was closed */
+.dock-btn.news,
+#topMenu .btn.news,
+#menuBtn.news {
+  position: relative;
+}
+.dock-btn.news::after,
+#topMenu .btn.news::after,
+#menuBtn.news::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  background: #ffd23a;
+  box-shadow: 0 0 0 2px #000;
+}
+#topMenu .btn.news::after {
+  top: calc(50% - 3px);
+  right: 10px;
+}
+#menuBtn.news::after {
+  top: 2px;
+  right: 2px;
+}
 @keyframes mb-pulse {
   50% {
     background: rgba(255, 107, 92, 0.3);
@@ -3162,5 +3235,581 @@ body.scenic canvas {
 @media (max-width: 480px) {
   #modulePanel .mb-holds .mb-holds-ico {
     display: block;
+  }
+}
+
+/* the Venus landers' panel, beside Venus' map (venuspanel.ts) */
+#venusPanel {
+  position: fixed;
+  z-index: 20;
+  top: 48px;
+  left: 8px;
+  width: 394px; /* (a photo at twice its size) */
+  /* (moved down it gets lower, so that its buttons stay in sight) */
+  max-height: max(280px, calc(100vh - var(--top, 48px) - 8px));
+  max-height: max(280px, calc(100dvh - var(--top, 48px) - 8px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#venusPanel .vp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 0 12px;
+}
+#venusPanel .vp-head strong {
+  color: var(--accent);
+  font-size: 15px;
+}
+#venusPanel .vp-count {
+  flex: 1;
+  color: var(--muted);
+}
+#venusPanel .vp-fold {
+  width: 48px;
+  height: 38px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+#venusPanel .vp-fold:hover {
+  color: var(--fg);
+}
+#venusPanel.folded .vp-fold {
+  transform: scaleY(-1);
+}
+#venusPanel.folded .vp-body,
+#venusPanel.folded .vp-foot {
+  display: none;
+}
+#venusPanel .vp-body {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 2px 12px 10px;
+  scrollbar-gutter: stable;
+}
+#venusPanel .vp-foot {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--panel-border);
+}
+#venusPanel h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--accent);
+}
+#venusPanel .small,
+.vp-asks .small {
+  font-size: 11px;
+}
+#venusPanel .vp-ship {
+  display: block;
+  width: 100%;
+  height: 88px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.vp-asks {
+  margin-bottom: 10px;
+}
+.vp-ask {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+  line-height: 1.35;
+}
+.vp-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  font-size: 12px;
+  line-height: 13px;
+  text-align: center;
+}
+.vp-ask.done .vp-box,
+.vp-answer .vp-box:not(:empty) {
+  border-color: var(--good);
+  color: var(--good);
+}
+/* (what's wanted and the steps stay in sight while the rest scrolls, where there's room) */
+@media (min-width: 700px) and (min-height: 700px) {
+  #venusPanel .vp-top {
+    position: sticky;
+    top: -2px;
+    z-index: 1;
+    padding-top: 2px;
+    background: #0e121c; /* (--panel, solid) */
+  }
+}
+#venusPanel .vp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 10px;
+}
+#venusPanel .vp-steps .btn.on {
+  background: rgba(88, 196, 255, 0.15);
+  border-color: var(--accent);
+}
+#venusPanel .vp-hint {
+  padding: 10px 0;
+  text-align: center;
+  font-weight: bold;
+}
+#venusPanel .vp-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 14px;
+  margin: 2px 0;
+}
+#venusPanel .vp-kv > :nth-child(odd) {
+  color: var(--muted);
+}
+#venusPanel .vp-kv > :nth-child(even) {
+  text-align: right;
+}
+#venusPanel .vp-go {
+  width: 100%;
+  padding: 8px 10px;
+  font-weight: bold;
+}
+#venusPanel .vp-line {
+  display: grid;
+  grid-template-columns: 22px 64px 1fr auto;
+  align-items: baseline;
+  align-content: center;
+  width: 100%;
+  min-height: 34px;
+  margin-bottom: 2px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#venusPanel .vp-line:hover {
+  border-color: var(--accent);
+}
+#venusPanel .vp-num {
+  color: var(--accent);
+  font-weight: bold;
+}
+#venusPanel .vp-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+#venusPanel .vp-hold {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+#venusPanel .vp-hold > span {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  column-gap: 8px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+}
+#venusPanel .vp-hold i {
+  grid-column: 1 / 3;
+  font-size: 11px;
+  font-style: normal;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#venusPanel .vp-hold .none {
+  opacity: 0.4;
+}
+#venusPanel .vp-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  margin-bottom: 2px;
+  padding: 2px 4px 2px 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+}
+#venusPanel .vp-part .name {
+  flex: 1;
+  min-width: 0;
+}
+#venusPanel .vp-part.off .name {
+  opacity: 0.6;
+}
+#venusPanel .vp-part > .small {
+  white-space: nowrap;
+}
+#venusPanel .vp-count2 {
+  display: grid;
+  grid-template-columns: 34px 22px 34px;
+  align-items: center;
+  justify-items: center;
+  color: var(--muted);
+}
+#venusPanel .vp-count2 .on {
+  color: var(--fg);
+  font-weight: bold;
+}
+#venusPanel .vp-count2 .btn,
+#venusPanel .btn.sq {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+#venusPanel .vp-part .btn.sq + .btn.sq {
+  margin-left: -4px;
+}
+#venusPanel .vp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+#venusPanel .vp-row.big {
+  font-size: 22px;
+  font-weight: bold;
+}
+#venusPanel .vp-top {
+  align-items: center;
+  margin-bottom: 8px;
+}
+#venusPanel .vp-bar {
+  height: 8px;
+  margin: 4px 0 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+#venusPanel .vp-bar > i {
+  display: block;
+  height: 100%;
+  background: #7fb2ff;
+}
+#venusPanel .vp-bar > i.warn {
+  background: #ff8a5c;
+}
+#venusPanel .vp-adds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0;
+}
+#venusPanel .vp-add {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 2px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: #1a2233;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#venusPanel .vp-add:hover:enabled {
+  border-color: var(--accent);
+}
+#venusPanel .vp-add:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#venusPanel .vp-add .small {
+  display: block;
+  font-size: 10px;
+  white-space: nowrap;
+}
+#venusPanel .vp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 10px;
+}
+#venusPanel .vp-chip {
+  padding: 2px 7px;
+  border: 1px solid #2f9a56;
+  border-radius: 4px;
+  font-size: 12px;
+}
+#venusPanel .vp-chip.dead {
+  border-color: #a83a3a;
+  color: var(--bad);
+  text-decoration: line-through;
+}
+#venusPanel .erupt {
+  color: #ff9a3c;
+  font-weight: bold;
+}
+#venusPanel .vp-failed {
+  margin: 6px 0;
+  line-height: 1.45;
+}
+#venusPanel .vp-answer {
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid #2f9a56;
+  border-left-width: 3px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  line-height: 1.4;
+}
+#venusPanel .vp-answer.half {
+  border-color: var(--panel-border);
+}
+#venusPanel .vp-answer .what {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+#venusPanel .vp-answer .gain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: var(--good);
+}
+#venusPanel .vp-reward {
+  flex: none;
+  image-rendering: pixelated;
+}
+#venusPanel .vp-none {
+  margin: 8px 0;
+  font-weight: bold;
+}
+#venusPanel .vp-photo {
+  margin-top: 8px;
+  overflow: hidden;
+}
+#venusPanel .vp-photo canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+#venusPanel .vp-photo .sides {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  width: 112.5%;
+  margin-left: -6.25%;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+#venusPanel .vp-cap {
+  margin: 2px 0 8px;
+  color: var(--muted);
+}
+#venusPanel .vp-dev {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+}
+#venusPanel .vp-dev .btn {
+  flex: 1;
+  padding: 4px;
+  font-size: 11px;
+}
+/* a plan or a run along its time: the ship overhead, the jobs, how hot it got, what is known of the eruptions */
+#venusPanel .vp-strip {
+  position: relative;
+  height: 62px;
+  margin: 6px 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: #0b0f17;
+}
+#venusPanel .vp-strip.hot {
+  height: 112px;
+}
+#venusPanel .vp-strip > * {
+  position: absolute;
+}
+#venusPanel .vp-strip svg {
+  inset: 0 0 auto;
+  width: 100%;
+  height: calc(100% - 14px);
+}
+#venusPanel .pass {
+  top: 0;
+  bottom: 14px;
+  border: 1px solid var(--accent);
+  border-width: 0 1px;
+  background: rgba(88, 196, 255, 0.2);
+}
+#venusPanel .job {
+  top: 10px;
+  height: 22px;
+  border-right: 1px solid #0b0f17;
+  border-radius: 2px;
+}
+#venusPanel .job.cut {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 25%, 100% 50%, calc(100% - 4px) 75%, 100% 100%, 0 100%);
+  border-right: 2px solid var(--bad);
+  opacity: 0.6;
+}
+#venusPanel .job.torn {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 17%, 100% 33%, calc(100% - 4px) 50%, 100% 67%, calc(100% - 4px) 83%, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, #e6e9f0 0 45%, #5d6575 45%);
+}
+#venusPanel .job.lacks {
+  min-width: 6px;
+  border: 1px dashed var(--bad);
+  background: none;
+}
+#venusPanel .skip {
+  top: 34px;
+  height: 9px;
+  border: 1px solid var(--bad);
+  background-image: repeating-linear-gradient(135deg, #0b0f17 0 3px, transparent 3px 5px);
+  opacity: 0.85;
+}
+#venusPanel .flat {
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid var(--bad);
+  background: rgba(8, 10, 15, 0.72);
+}
+#venusPanel .tick {
+  bottom: 0;
+  height: 13px;
+  padding-left: 2px;
+  border-left: 1px solid var(--panel-border);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 13px;
+}
+#venusPanel .vp-strip .now {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #fff;
+}
+#venusPanel .broke {
+  top: 50px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--bad);
+}
+#venusPanel .mark {
+  bottom: 15px;
+  height: 8px;
+  min-width: 3px;
+}
+#venusPanel .mark.puff,
+#venusPanel .vp-key i {
+  background: #ff7f00;
+}
+#venusPanel .vp-key i {
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+  margin-right: 6px;
+}
+#venusPanel .vp-dot {
+  flex: none;
+  width: 6px;
+  height: 30px;
+  border-radius: 2px;
+}
+#venusPanel .j-photo {
+  background-color: #58c4ff;
+}
+#venusPanel .j-air {
+  background-color: #c9b3ff;
+}
+#venusPanel .j-drill {
+  background-color: #ffb347;
+}
+#venusPanel .j-listen {
+  background-color: #7ddc5c;
+}
+#venusPanel .j-send {
+  background-color: #e6e9f0;
+}
+#venusPanel .j-wait {
+  background-color: #4a5670;
+}
+#venusPanel .j-hold {
+  background: repeating-linear-gradient(90deg, #e6e9f0 0 2px, transparent 2px 5px);
+}
+/* (news over the map, not over the panel) */
+body.on-venus #toasts {
+  top: 56px;
+  bottom: auto;
+  left: calc(50% + 200px);
+  max-width: calc(100vw - 420px);
+}
+@media (max-width: 760px) {
+  body.on-venus #toasts {
+    top: 124px;
+    left: 50%;
+    max-width: none;
+  }
+}
+/* (clear of the dock at the bottom) */
+@media (max-width: 1320px) {
+  #venusPanel {
+    max-height: max(280px, calc(100vh - var(--top, 48px) - 90px));
+    max-height: max(280px, calc(100dvh - var(--top, 48px) - 90px));
+  }
+}
+/* a phone: along the bottom, the map above it */
+@media (max-width: 760px) {
+  #venusPanel {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: 56vh;
+    max-height: 56dvh;
+    padding-bottom: var(--safe-bottom);
+    border-width: 1px 0 0;
+    border-radius: 10px 10px 0 0;
+  }
+  #venusPanel.half {
+    max-height: 30vh;
+    max-height: 30dvh;
+  }
+  #venusPanel .vp-head {
+    position: relative;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+  }
+  /* (its handle) */
+  #venusPanel .vp-head::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
+    opacity: 0.5;
+  }
+  #venusPanel .vp-fold {
+    height: 46px;
+  }
+  #venusPanel .vp-ship {
+    display: none;
   }
 }

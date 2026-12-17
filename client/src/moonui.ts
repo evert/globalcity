@@ -47,7 +47,6 @@ import {
   planetOf,
   isPlanetKind,
   VENUS_LANDERS,
-  nextLanderBetter,
   FIRST_LANDING_SCIENCE,
   missionLock,
   missionsShown,
@@ -95,6 +94,7 @@ import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
 import { hasMoonToolIcon, paintMoonToolIcon } from './moontools.ts';
 import { goToWorld, worldLink } from './address.ts';
+import { venusAsks } from './venuspanel.ts';
 import {
   baysLine,
   bayWater,
@@ -183,6 +183,8 @@ export interface FlightFinder {
   follow(id: string): void;
   /** to tile (x, y) of the Earth's flat map (a capsule at sea) */
   toSea(x: number, y: number): void;
+  /** to Venus' map, with my landers' panel */
+  toVenus(): void;
   /** the mayor whose missions these are (for the 🔔), and how to tell them something went wrong */
   mayor(): PushPlayer;
   toast(msg: string, kind: 'error'): void;
@@ -271,11 +273,13 @@ export class LaunchPanel {
     );
     this.panels.register(this.root);
     state.on('moon', () => this.render());
+    state.on('venus', () => this.render());
   }
 
   toggle(): void {
     if (this.panels.toggle(this.root)) {
       this.actions.askMoonBase();
+      this.actions.askVenus();
       // (Active, once nothing is under way any more: back to the missions)
       if (this.tab === 'active' && !this.activeCards().length) this.tab = 'missions';
       this.render();
@@ -457,18 +461,17 @@ export class LaunchPanel {
   private fireLevel(): number {
     return this.state.space?.fireLevel ?? 0;
   }
-  /** The way to my landing field on Venus, once a lander is down. */
-  private landingField(): HTMLElement[] {
-    const last = this.myFlights()
-      .filter((f) => f.kind === 'venus' && this.now() >= f.arriveAt)
-      .at(-1);
-    if (!last || !this.finder.canFollow() || this.finder.locked()) return [];
-    const b = el('button', { class: 'btn small', type: 'button', text: copy.moonPanel.landingField.view });
+  /** What the scientists want of my Venus landers, and the way to them once my ship is there. */
+  private venusWork(): HTMLElement[] {
+    const mine = this.state.myVenus;
+    if (!mine) return [];
+    if (!mine.open) return [venusAsks(mine)];
+    const b = el('button', { class: 'btn primary', type: 'button', text: copy.venusMissions.panel.open });
     b.onclick = () => {
       this.panels.close(this.root, false);
-      this.finder.follow(last.id);
+      this.finder.toVenus();
     };
-    return [el('div', { class: 'mb-field' }, b)];
+    return [venusAsks(mine), el('div', { class: 'mb-field' }, b)];
   }
   /** The mission picked, or the next one to do: the first open one not done yet, else the landers. */
   private picked(): MissionKind {
@@ -482,7 +485,8 @@ export class LaunchPanel {
   private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
     const mine = this.underWay(k);
-    if (mine && k === 'venus' && flightStage(mine, this.now()) === 'there') return { text: copy.moonPanel.status.onVenus, cls: 'go' };
+    if (mine && k === 'venus' && flightStage(mine, this.now()) === 'there')
+      return { text: copy.venusMissions.panel.left(this.state.myVenus?.ship?.landers ?? 0), cls: 'go' };
     // (one that others follow on from is done once it's there)
     if (mine && flightStage(mine, this.now()) === 'there' && !m.crew)
       return { text: MISSION_KINDS.some((j) => MISSIONS[j].needs === k) ? copy.moonPanel.status.done : copy.moonPanel.status.inOrbit, cls: 'ok' };
@@ -555,8 +559,7 @@ export class LaunchPanel {
     return [
       el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
       el('p', { text: `${m.does}.` }),
-      ...(k === 'venus' && !this.underWay(k) && nextLanderBetter(this.fireLevel()) ? [el('p', { text: copy.moonPanel.missionAbout.nextLanderBetter })] : []),
-      ...(k === 'venus' ? this.landingField() : []),
+      ...(k === 'venus' ? this.venusWork() : []),
       ...science,
       el('p', { class: 'muted small', text: facts.join(' · ') }),
       ...(k === 'lander' || over
@@ -612,11 +615,9 @@ export class LaunchPanel {
       line =
         f.kind === 'mars'
           ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
-          : f.kind === 'venus'
-            ? copy.moonPanel.flightCard.landsIn(fmtDuration(f.arriveAt - now))
-            : f.kind === 'venusprobe'
-              ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+          : f.kind === 'venus' || f.kind === 'venusprobe'
+            ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
+            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: a full bar)
       from = to = f.arriveAt;
@@ -631,10 +632,9 @@ export class LaunchPanel {
           ? copy.moonPanel.flightCard.atVenusFor(fmtDuration(now - f.arriveAt))
           : copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
     } else if (stage === 'there' && f.kind === 'venus') {
-      // (how long it will last, the heat decides: no countdown)
       from = to = f.arriveAt;
-      head = copy.moonPanel.flightCard.onVenus;
-      line = copy.venus.field.working(fmtDuration(now - f.arriveAt));
+      head = copy.moonPanel.flightCard.shipRoundVenus;
+      line = copy.venusMissions.panel.left(this.state.myVenus?.ship?.landers ?? 0);
     } else if (stage === 'there') {
       from = f.arriveAt;
       to = f.leaveAt ?? f.arriveAt;

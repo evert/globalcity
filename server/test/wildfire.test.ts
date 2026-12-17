@@ -106,13 +106,13 @@ describe('wildfire surge', () => {
     await F.close();
   });
 
-  it('a city whose Venus landers gave its firefighters the suits holds a wildfire from the start', { timeout: 60_000 }, async () => {
+  it('a city whose first answer from Venus gave its firefighters the suits holds a wildfire from the start', { timeout: 60_000 }, async () => {
     // (the wildfire's own fires start in the woods, off the park and away from the power plant)
     await A.close();
     await town(true);
     const [fx, fy] = at('forest');
     expect(await A.tryClaim(fx, fy), 'the woods are the city’s').toBe(true);
-    A.sendRaw({ t: 'devSpace', done: ['probe', 'venus'] });
+    A.sendRaw({ t: 'devVenus', fresh: true, answer: 1 });
     const n = A.toasts.length;
     A.sendRaw({ t: 'devDisaster', kind: Disaster.Wildfire });
     await A.toastAfter(n, /devDisaster/);

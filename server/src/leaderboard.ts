@@ -4,8 +4,17 @@
 // Each entry says whether its mayor is connected now: recompute() again when someone connects or leaves.
 
 import { unlockedOf } from './players.ts';
-import { LEADERBOARD_SIZE, milestonePercent, parseChunkKey, type LeaderboardEntry, type MonumentEntry, type ServerMsg } from '@globalcity/shared';
+import {
+  LEADERBOARD_SIZE,
+  milestonePercent,
+  missionWaitsFor,
+  parseChunkKey,
+  type LeaderboardEntry,
+  type MonumentEntry,
+  type ServerMsg,
+} from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
+import { settings } from './settings.ts';
 
 export class Leaderboard {
   entries: LeaderboardEntry[] = [];
@@ -27,6 +36,8 @@ export class Leaderboard {
       .filter((p) => p.stats.population > 0 && p.chunks.length > 0 && !p.monument)
       .sort((a, b) => b.stats.population - a.stats.population || b.chunks.length - a.chunks.length || a.id.localeCompare(b.id));
     this.ranks = new Map(ranked.map((p, k) => [p.id, k + 1]));
+    // (nobody can answer a thing on Venus before its research is done: till then it doesn't count)
+    const venusOpen = settings.venusLanders && missionWaitsFor('venus', this.players.science) === null;
     const entries = ranked.slice(0, LEADERBOARD_SIZE).map((p): LeaderboardEntry => {
       const c = centroid(p);
       return {
@@ -39,7 +50,7 @@ export class Leaderboard {
         cx: c.cx,
         cy: c.cy,
         fires: p.stats.fires,
-        milestones: milestonePercent(unlockedOf(p), this.players.science),
+        milestones: milestonePercent(unlockedOf(p), this.players.science, venusOpen ? (p.fireLevel ?? 0) : null),
         online: this.isOnline(p.id),
       };
     });

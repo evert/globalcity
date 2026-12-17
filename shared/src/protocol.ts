@@ -11,6 +11,7 @@ import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, TankHolds } from
 import type { FlightInfo, MissionKind, SpaceProgram, PadWait } from './missions.ts';
 import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
+import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import { CHUNK } from './constants.ts';
 
@@ -317,6 +318,8 @@ export interface QueryInfo {
   zoneKind?: 'res' | 'com' | 'ind';
   /** height above sea level in metres (below zero: under the sea; from the world's elevation map) */
   elev?: number;
+  /** on Venus: how rough the ground is, 1 to 5 (venusground.ts) */
+  rough?: number;
   /** a university: its research funding (science.ts FUNDING_LEVELS), the science it makes an hour at that funding
    *  (0 without power) and what the funding costs a game year */
   research?: { funding: number; perHour: number; costPerYear: number };
@@ -395,6 +398,14 @@ export type ClientMsg =
   | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
   /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
   | { t: 'moonScrap'; x: number; y: number }
+  /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
+  | { t: 'myVenus' }
+  /** when my ship is overhead at a tile of Venus, for a plan (answered with 'venusSpot') */
+  | { t: 'venusSpot'; x: number; y: number }
+  /** my lander number `n`'s record (answered with 'venusRecord') */
+  | { t: 'venusRecord'; n: number }
+  /** land one of my ship's landers on a tile of Venus, with this pack and these jobs (packFrom, jobsFrom check them) */
+  | { t: 'venusDrop'; x: number; y: number; pack: unknown; jobs: unknown; quick?: boolean } // quick: not seen from space, down at once
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -502,6 +513,17 @@ export type ServerMsg =
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; bursts?: BurstInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket; `bursts`: rockets just lost on their climb (burst.ts)
   /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
   | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
+  /** on Venus' map: every city's landers there, the last to land in each square (`older`: how many more came down there,
+   *  by square: its number, row-major), what each city has done, and the volcano that smokes now; on starting to watch it, and when that changes */
+  | { t: 'venus'; landers: VenusLanderInfo[]; older: [number, number][]; cities: VenusCityInfo[]; smoke: { x: number; y: number } | null; now: number }
+  /** on Venus' map: landers that are new or changed, those that are only counted from now on, and the counts; what their city has done now */
+  | { t: 'venusLanders'; landers: VenusLanderInfo[]; gone: number[]; older: [number, number][]; cities: VenusCityInfo[]; now: number }
+  /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
+  | { t: 'myVenus'; mine: MyVenus | null }
+  /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
+  | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
+  /** one of my landers: on asking, and every minute of its as it works */
+  | { t: 'venusRecord'; record: VenusRecord }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */
   | { t: 'inbox'; items: InboxItem[]; seen: number; now: number }
   | { t: 'inboxItem'; item: InboxItem } // a new item for my inbox (its toast comes too)

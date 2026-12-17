@@ -1,9 +1,12 @@
 // A city's fire level (players.ts fireLevel; raised by launches.ts as its Venus landers are done): saved with its
 // mayor, told with each of its plots, kept by a monument, and gone when the mayor starts over.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MILESTONE_TOTAL, techById, VENUS_MILESTONE } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Places } from '../src/places.ts';
-import { Players, type PlayerRecord } from '../src/players.ts';
+import { Players, unlockedOf, type PlayerRecord } from '../src/players.ts';
+import { Leaderboard } from '../src/leaderboard.ts';
+import { settings } from '../src/settings.ts';
 
 function city(): { players: Players; p: PlayerRecord; world: World } {
   const world = new World(256, 128);
@@ -21,6 +24,32 @@ function city(): { players: Players; p: PlayerRecord; world: World } {
 }
 
 describe('a city’s fire level', () => {
+  const was = settings.venusLanders; // (shared with the other files' tests)
+  afterEach(() => void (settings.venusLanders = was));
+  it('is so many milestones in the top list, while the landers fly, and one in its unlocked list at the last', () => {
+    const { players, p } = city();
+    p.stats.population = 1000;
+    const of = (level: number): { pct: number; ids: string[] } => {
+      p.fireLevel = level;
+      return { pct: new Leaderboard(players).entries[0].milestones!, ids: unlockedOf(p) };
+    };
+    const flat = (why: string): number => {
+      const pcts = [0, 1, 2, 3, 4].map((n) => of(n).pct);
+      expect(new Set(pcts).size, why).toBe(1);
+      return pcts[0];
+    };
+    settings.venusLanders = true;
+    players.science = techById('heatproof')!.cost - 1;
+    flat('still to be researched');
+    players.science++;
+    settings.venusLanders = false;
+    const had = (flat('switched off') * MILESTONE_TOTAL) / 100;
+    settings.venusLanders = true;
+    const on = [0, 1, 2, 3, 4].map(of);
+    expect(on.map((x) => x.pct)).toEqual([0, 1, 2, 3, 4].map((n) => Math.round((100 * (Math.round(had) + n)) / (MILESTONE_TOTAL + 4))));
+    for (const n of [1, 2, 3]) expect(on[n].ids).toEqual(on[0].ids);
+    expect(on[4].ids).toEqual([...on[0].ids, VENUS_MILESTONE.id, 'helibase']);
+  });
   it('is told with each of its plots, and kept over a restart', () => {
     const { players, p, world } = city();
     expect(players.claimInfosOf(p).map((c) => c.fireLevel)).toEqual([3, 3]);

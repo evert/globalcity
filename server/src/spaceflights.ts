@@ -52,8 +52,7 @@ export interface FlightRec {
   base?: string;
   /** flying home from its base, to splash down at arriveAt */
   home?: boolean;
-  /** its base's launch number, 1 for the first (flying home: the launch it came on; 0 unknown); a Venus lander's, its
-   *  city's */
+  /** its base's launch number, 1 for the first (flying home: the launch it came on; 0 unknown) */
   n?: number;
   /** what it carries out */
   manifest?: Manifest;
@@ -90,8 +89,8 @@ export interface FlightSteps {
   /** its flight is over (splashdown): it's gone (dropped before this) */
   ended?(f: FlightRec, now: number): void;
   /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down
-   *  or lifted off from) */
-  describe(f: FlightRec): { cityName: string; mayor: string; color: string; cx?: number | null; cy?: number | null; land?: { x: number; y: number } };
+   *  or lifted off from; a Venus ship's landers) */
+  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus'>;
 }
 
 export class SpaceFlights {
@@ -269,7 +268,7 @@ export class SpaceFlights {
       ...(f.pad ? { pad: f.pad } : {}),
       ...(f.splash ? { splash: f.splash } : {}),
       ...(f.slot !== undefined ? { slot: f.slot } : {}),
-      ...(f.kind === 'venus' ? { n: f.n ?? 1 } : {}),
+      ...(d.venus ? { venus: d.venus } : {}),
       ...(f.kind === 'lander'
         ? {
             home: !!f.home,

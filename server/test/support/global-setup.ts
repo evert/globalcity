@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { TestProject } from 'vitest/node';
-import { writeFixture, writeMoonFixture } from './fixture.ts';
+import { writeFixture, writeMoonFixture, writeVenusFixture } from './fixture.ts';
 
 const TICK_MS = 500;
 /** Settings the tests set themselves (devConfig): never inherited from the shell running the tests. */
@@ -54,6 +54,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
   writeFixture(worldDir);
   const moonDir = path.join(work, 'moon');
   writeMoonFixture(moonDir);
+  const venusDir = path.join(work, 'venus');
+  writeVenusFixture(venusDir);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     DEV_HOOKS: '1',
@@ -63,7 +65,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     WORLD_DIR: worldDir,
     MOON_DIR: moonDir,
     MARS_DIR: path.join(work, 'no-mars'), // (no Mars on test servers: a world without a landscape is skipped)
-    VENUS_DIR: path.join(work, 'no-venus'), // (nor Venus)
+    VENUS_DIR: venusDir,
     GENERATE_WORLDS: '0', // (and none generated)
     WEATHER: 'off',
     ENV_FILE: '', // never the developer's .env
@@ -74,6 +76,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
   env.ROUTE_CHECK = '0';
   // missions in the tests fly a hundred thousand times faster than real: no wait for the pad's liftoff
   env.LIFTOFF_MS = '0';
+  // and a Venus lander's hour goes by in a second
+  env.LANDER_MINUTE_MS = '15';
   // every test connects mayor after mayor from one address: no new mayor limit unless a test turns it on
   env.NEW_MAYOR_LIMIT = '0';
   const procs: ChildProcess[] = [];

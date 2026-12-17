@@ -1,4 +1,8 @@
 {
+  "buildRules.applyBuildRules.landerGoesOnPad": {
+    "text": "An extra lander goes on a landing pad",
+    "new": "Landers must be placed on landing pads"
+  },
   "buildRules.applyBuildRules.moonRockMuseumUnlocksWhen": {
     "text": "The Moon rock museum unlocks when your city builds a base on the Moon",
     "new": "The Moon rock museum unlocks when you build a Moon base"
@@ -228,6 +232,34 @@
     "text": "The graph fills in as the months go by.",
     "new": "Grows month by month."
   },
+  "cityEvents.cityStep.lifelineRepaidInFull": {
+    "text": "Lifeline repaid in full. Well done, mayor!",
+    "new": "Lifeline repaid in full"
+  },
+  "cityEvents.creditScience.putScienceIntoWorldsResearch": {
+    "text": "put {need} science into the world's research",
+    "new": "added {need} science to the world's research"
+  },
+  "cityEvents.creditScience.yourUniversitiesHavePutScience": {
+    "text": "🔬 Your universities have put {need} science into the world's research. You can build the observatory!",
+    "new": "🔬 Your universities have added {need} science to the world's research. You can build the observatory!"
+  },
+  "cityEvents.outbreak.fireBlazeBrokeOutIn": {
+    "text": "Fire! A blaze broke out in your city",
+    "new": "Fire in your city!"
+  },
+  "cityEvents.tick.yourCityWasReleasedAfter": {
+    "text": "Your city was released after {idle} days without a visit: whoever claims its plots gets everything built there. Claim a plot anywhere to start again (your old ones too, if nobody has taken them).",
+    "new": "Your city was released after {idle} days without a visit. Claim a plot to start again (your old ones too, if they're still free)."
+  },
+  "cityEvents.tick.yourPlotWasReleasedBecause": {
+    "text": "Your plot was released because fewer than {smallCityMaxItems} things were built there and you were away for over an hour. Claim a new plot anywhere to start again (your old one too, if nobody has taken it).",
+    "new": "Your plot was released: you were away for over an hour with fewer than {smallCityMaxItems} things built. Claim a plot to start again (your old one too, if it's still free)."
+  },
+  "cityPanels.cityHistory.orClickCityWithQuery": {
+    "text": "Or click a city with the Query tool. One point a game month.",
+    "new": "Or click a city with the Query tool."
+  },
   "common.banners.newVersionGlobalcityAvailable": {
     "text": "✨ A new version of GlobalCity is available.",
     "new": "✨ New version available"
@@ -247,6 +279,78 @@
   "common.trafficHelp": {
     "text": "Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.",
     "new": "Traffic on your roads."
+  },
+  "inbox.inbox.nothingYet": {
+    "text": "Nothing yet. News of your city comes here: milestones, disasters, research breakthroughs and more.",
+    "new": "Nothing yet"
+  },
+  "mayorPanel.discordInvite.maybeLater": {
+    "text": "Maybe later",
+    "comment": "maybe later sounds like a dark pattern"
+  },
+  "mayorPanel.lifeline.notNow": {
+    "text": "Not now",
+    "comment": "check how this is used"
+  },
+  "mayorPanel.lifeline.nothingTakenInMonthsThat": {
+    "text": "Nothing is taken in months that run at a loss",
+    "new": "Nothing to repay in months that run at a loss"
+  },
+  "mayorPanel.lifeline.repaidAutomaticallyFromEachMonths": {
+    "text": "Repaid automatically from {lifelineRepayShare}% of each month's surplus",
+    "new": "Repaid from {lifelineRepayShare}% of each month's surplus"
+  },
+  "mayorPanel.lifeline.yourCityHasLessThan": {
+    "text": "Your city has less than {lifelineMaxFunds}. Take an emergency loan of {lifelineAmount} to get it running again: enough for a power plant and repairs.",
+    "new": "Your city has less than {lifelineMaxFunds}. Take an emergency loan of {lifelineAmount} to get it running again."
+  },
+  "mayorPanel.monument.cityStaysOnMapForever": {
+    "text": "The city stays on the map forever under your name, exactly as it is now",
+    "new": "The city and your name stays on the map forever"
+  },
+  "moonPanel.power.notNow": {
+    "text": "Not now",
+    "comment": "check how this is used"
+  },
+  "moonStats.list.noBasesOnMoonYet": {
+    "text": "No bases on the Moon yet. Launch a lander from your spaceport to build the first.",
+    "new": "No bases on the Moon yet"
+  },
+  "moonStats.moonStats.allTold": {
+    "text": "All told",
+    "comment": "This is a weird one"
+  },
+  "moonStats.moonStats.helium3BasesMinesHave": {
+    "text": "Helium 3 the bases’ mines have dug",
+    "new": "Helium 3 dug by the mines"
+  },
+  "moonStats.moonStats.helium3LandersHaveBrought": {
+    "text": "Helium 3 landers have brought home to the Earth, for fusion power",
+    "new": "Helium 3 brought to the Earth"
+  },
+  "moonStats.moonStats.landersStandingAtBases": {
+    "text": "Landers standing at the bases, each a lifeboat of {landerSeats} seats",
+    "new": "Landers at the bases, {landerSeats} seats each"
+  },
+  "moonStats.moonStats.modulesStandingAtBases": {
+    "text": "Modules standing at the bases: habitats, labs, mines, solar arrays, pads and the rest",
+    "new": "Modules at the bases"
+  },
+  "moonStats.moonStats.peopleLostOnMoon": {
+    "text": "People lost on the Moon. Memorials stand at their bases",
+    "new": "People lost on the Moon"
+  },
+  "moonStats.moonStats.scienceBasesResearchLabsHave": {
+    "text": "{science} science the bases’ research labs have added to the world’s research",
+    "new": "{science} science from the research labs"
+  },
+  "moonStats.moonStats.scienceFromRockSamplesBases": {
+    "text": "{rover} science from the rock samples the bases’ rovers found",
+    "new": "{rover} science from the rovers’ rock samples"
+  },
+  "moonStats.status.itsFirstLanderOrbitingMoon": {
+    "text": "Its first lander is orbiting the Moon, waiting for its mayor to pick a plot",
+    "new": "Its first lander is orbiting the Moon"
   },
   "overlays.overlayInfo.crime.note": {
     "text": "Powered police stations cover {policeRange} tiles, or {policeRange2} in a city with a powered university. Homes in range bring the city's crime down (a city hall does too). High crime puts people off moving in, costs taxes, and lots outside police range lose land value.",
@@ -283,6 +387,22 @@
   "overlays.overlayInfo.wind.note": {
     "text": "The real wind 10 m above the ground (NOAA GFS, this hour), in the squares the game reads it in; arrows point the way it blows, longer the stronger it is. Turbines higher up catch more: offshore ones start a little later.",
     "new": "The real wind this hour (NOAA GFS), 10 m above the ground. Offshore turbines start a little later."
+  },
+  "push.enablePush.serverCouldNotSaveYour": {
+    "text": "The server could not save your sign-up. Please try again later.",
+    "new": "Could not save your sign-up. Try again later."
+  },
+  "push.enablePush.thisBrowserCouldNotSign": {
+    "text": "This browser could not sign up for notifications. Please try again later.",
+    "new": "Could not turn notifications on. Try again later."
+  },
+  "pushSettings.pushBell.addGlobalcityYourHomeScreen": {
+    "text": "🔔 Add GlobalCity to your home screen to get notifications",
+    "new": "🔔 Add GlobalCity to your home screen for notifications"
+  },
+  "query.turbineRow.stormKmHShutDown": {
+    "text": "🌀 Storm ({kmh} km/h): shut down to be safe",
+    "new": "🌀 Storm ({kmh} km/h): shut down"
   },
   "space.card.inOrbitBeeping": {
     "text": "In orbit, beeping",
@@ -563,6 +683,10 @@
   "welcome.welcome.meetYourNeighbours": {
     "text": "Meet your neighbours and suggest features: [our Discord].",
     "new": "Meet your neighbours and suggest features on "
+  },
+  "worldPanel.climateSection.co2InAtmosphere": {
+    "text": "CO2 in the atmosphere, parts per million (296 in 1900)",
+    "new": "CO₂ in the air, parts per million (296 in 1900)"
   },
   "worldPanel.climateSection.shareWorldsPowerFromWind": {
     "text": "Share of the world's power from wind, offshore wind and nuclear: no CO2",

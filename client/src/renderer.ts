@@ -7,6 +7,7 @@ import {
   WORLD_W,
   WORLD_H,
   TILE_PX,
+  VENUS_SQUARE,
   MAX_SUBSCRIBED_CHUNKS,
   LOMASK,
   ZONEBIT,
@@ -56,7 +57,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
-import { BURST_MS, MODULES, fireStationRange, onPad } from '@globalcity/shared';
+import { BURST_MS, dropId, MODULES, fireStationRange, onPad } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -75,7 +76,8 @@ import { drawBurst } from './burst.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
-import { OverlayLayer } from './overlays.ts';
+import { OVERLAY_DIM, OverlayLayer } from './overlays.ts';
+import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews } from './venusviews.ts';
 import {
   CustomLayer,
   DUSTY_SOLAR,
@@ -84,10 +86,23 @@ import {
   OFFSHORE_ROTOR_FRAMES,
   ROCKET_IMAGE,
   VENUS_LANDER_IMAGE,
+  VENUS_SCRAP_IMAGE,
   VENUS_WRECK_IMAGE,
   workKey,
 } from './custom.ts';
-import { VENUS_REACH_TILES, VenusLanders, drawVenusLander } from './venuslanders.ts';
+import {
+  VENUS_LANDER_FRAMES,
+  VenusLanders,
+  drawVenusLander,
+  drawVenusLanderSmall,
+  drawVenusScrapSmall,
+  drawVenusSmoke,
+  drawVenusSpot,
+  stands,
+  type VenusLanderNow,
+} from './venuslanders.ts';
+import { VenusScrapLayer } from './venusscrap.ts';
+import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
@@ -100,6 +115,7 @@ import { StationTiles } from './firestations.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
+const DIM = `rgba(${OVERLAY_DIM.join(',')})`;
 /** How strong the city lights are on the world map once they are on. */
 const NIGHT_MAP_LIGHTS = 0.8;
 /** Night level (0..1) at which a plot's lights switch on: halfway through dusk, the sun about 4° below the horizon. */
@@ -137,7 +153,7 @@ export { TILE_MODE_ZOOM, MAX_ZOOM };
 /** A craft the camera stays with (journey.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'venus' | 'capsule';
+  look: 'rocket' | 'lander' | 'capsule' | 'venus';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -381,13 +397,15 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly fireHelis = new FireHeliLayer();
   /** landers coming down on the Moon (the Moon's map) */
   readonly landingLayer = new LandingLayer();
-  /** the cities' landers on Venus (Venus' map) */
+  /** the cities' landers on Venus, and the spot picked for my next (Venus' map) */
   readonly venusLayer = new VenusLanders();
+  private readonly venusScrap = new VenusScrapLayer();
+  venusSpot: TilePos | null = null;
   /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
   wakeForDescents(): void {
     if (this.descentTimer) clearTimeout(this.descentTimer);
     this.descentTimer = null;
-    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity, this.venusLayer.nextIn() ?? Infinity);
+    const ms = Math.min(this.splashLayer.nextIn() ?? Infinity, this.landingLayer.nextIn() ?? Infinity);
     if (ms === Infinity) return;
     // (a timer holds 24 days at most: a later one is set again then)
     this.descentTimer = setTimeout(
@@ -407,6 +425,7 @@ export class Renderer extends Emitter<RendererEvents> {
   })();
   /** map overlays (power, fire, crime, traffic, land value), zoomed-in view only */
   overlay!: OverlayLayer;
+  private readonly venusSurface = new VenusSurfaceLayer(venusGroundLoader);
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
   /** the Moon's rovers and the ice they found (rovers.ts) */
@@ -430,6 +449,7 @@ export class Renderer extends Emitter<RendererEvents> {
       Object.assign(this.minimap, { image: img, width: img.width, height: img.height, procedural: false });
       this.onMinimap();
     };
+    if (this.state.here.def.views === 'ground') void venusGroundLoader.load().then(() => this.invalidate());
     if (!this.animated) return;
     m.snow = this.sky; // it shows the snow lying on the ground
     m.maybeRefresh();
@@ -642,12 +662,9 @@ export class Renderer extends Emitter<RendererEvents> {
     return [...new Set(levels)].sort((a, b) => a - b);
   }
 
-  setCamera(x: number, y: number, zoom: number): void {
+  setCamera(atX: number, atY: number, zoom: number): void {
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
-    const halfW = this.cssW / 2 / (TILE_PX * zoom);
-    const halfH = this.cssH / 2 / (TILE_PX * zoom);
-    x = halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(x, halfW, WORLD_W - halfW);
-    y = halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(y, halfH, WORLD_H - halfH);
+    const { x, y } = this.within(atX, atY, zoom);
     const changed = x !== this.cam.x || y !== this.cam.y || zoom !== this.cam.zoom;
     this.cam = { x, y, zoom };
     if (changed) {
@@ -659,6 +676,16 @@ export class Renderer extends Emitter<RendererEvents> {
       this.settleTimer = null;
       this.emit('settle', this.cam);
     }, SETTLE_MS);
+  }
+
+  /** The middle of the map (tiles) when it is to show (x, y) there at `zoom`: no further than its edges. */
+  within(x: number, y: number, zoom: number): { x: number; y: number } {
+    const halfW = this.cssW / 2 / (TILE_PX * zoom);
+    const halfH = this.cssH / 2 / (TILE_PX * zoom);
+    return {
+      x: halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(x, halfW, WORLD_W - halfW),
+      y: halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(y, halfH, WORLD_H - halfH),
+    };
   }
 
   // ---------- following a craft ----------
@@ -732,7 +759,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (z) {
       const t = clamp((now - z.t0) / z.ms, 0, 1);
       // (the zoom first: where the craft shows goes by it)
-      this.cam = { ...this.cam, zoom: z.from * (z.to / z.from) ** z.ease(t) };
+      this.cam = { ...this.cam, zoom: t < 1 ? z.from * (z.to / z.from) ** z.ease(t) : z.to };
       if (t >= 1) {
         this.trackGlide = null;
         this.trackOut = z.hold;
@@ -793,15 +820,15 @@ export class Renderer extends Emitter<RendererEvents> {
         drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night);
       }
       if (img) drawRocketFar(g, img, x, y, s, this.wall);
-    } else if (t.look === 'venus') {
-      const img = this.customs.ready(VENUS_LANDER_IMAGE);
-      if (img) drawLanderFar(g, img, x, y, s, 3);
     } else if (t.look === 'lander') {
       // (on the map the night's shade falls on it, in the space view it doesn't: from the one to the other on the way)
       const img = this.customs.ready('moon_lander'),
         map = this.handing,
         lit = shaded || map === null || !this.isTileMode() ? 1 : clamp(Math.log(map / this.cam.zoom) / Math.log(map / TILE_MODE_ZOOM), 0, 1);
       if (img) drawLanderFar(g, img, x, y, s, 1, this.wall, lit);
+    } else if (t.look === 'venus') {
+      const img = this.customs.ready(VENUS_LANDER_IMAGE);
+      if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
     } else {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
@@ -1047,7 +1074,8 @@ export class Renderer extends Emitter<RendererEvents> {
     this.fireHelis.set([], Date.now(), true);
     this.landingLayer.set([], 0);
     this.bursts = [];
-    this.venusLayer.set([], 0);
+    this.venusLayer.set([], [], null, 0);
+    this.venusSpot = null;
     this.wakeForDescents();
     this.customs.settle();
     this.customs.set([]);
@@ -1260,6 +1288,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.renderTiles(g, now);
     } else this.renderOverview(g);
     this.renderFlights(g);
+    if (this.state.here.def.arrivals === 'venus') this.drawVenus(g);
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
@@ -1619,6 +1648,7 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     });
+    if (this.state.here.def.views === 'ground' && !isGroundMode(this.overlay.mode)) this.drawVenusSurface(g, r);
     lap('r.chunks');
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
@@ -1714,7 +1744,6 @@ export class Renderer extends Emitter<RendererEvents> {
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
-    this.drawVenusLanders(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -1810,13 +1839,17 @@ export class Renderer extends Emitter<RendererEvents> {
     // 1a. map overlay: dim the city, then one pixel per tile from the overlay layer
     if (this.overlay.mode !== 'none') {
       this.overlay.ownCrime = this.state.stats?.crime ?? 0;
-      g.fillStyle = 'rgba(6,8,14,0.55)';
+      g.fillStyle = DIM;
       g.fillRect(0, 0, W, H);
       g.imageSmoothingEnabled = false;
-      this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
-        const oc = this.overlay.canvasFor(cx, cy);
-        if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
-      });
+      if (isGroundMode(this.overlay.mode)) {
+        this.drawGroundView(g, 0, 0, W, H);
+        this.drawVenusSurface(g, r); // (over the view, so that both are read at once)
+      } else
+        this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+          const oc = this.overlay.canvasFor(cx, cy);
+          if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
+        });
       if (this.overlay.mode === 'wind') this.drawWindArrows(g);
     }
     // 1b. sprites above the tiles, below outlines / labels / cursor
@@ -1902,7 +1935,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
-    if (!h || !inWorld(h.x, h.y)) return;
+    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus') return; // (Venus' is a landing square: drawVenus)
     const tool = TOOLS[this.state.tool];
     // (an extra lander goes in the middle of the landing pad under the pointer)
     const pad = tool.id === 'moon_lander' ? this.customs.at(h.x, h.y) : undefined;
@@ -1988,7 +2021,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const zoom = this.cam.zoom,
       zooming = zoom !== this.ovLastZoom;
     this.ovLastZoom = zoom;
-    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}|${this.passing}`;
+    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}|${this.overlay.mode}${venusGroundLoader.get() ? 1 : 0}|${this.passing}`;
     let c = this.ovCache;
     // the cache's position is kept relative to the world's top-left corner, so it moves with the map
     const fits = !!c && c.key === key && vx0 - left >= c.x && vy0 - top >= c.y && vx1 - left <= c.x + c.canvas.width && vy1 - top <= c.y + c.canvas.height;
@@ -2044,6 +2077,38 @@ export class Renderer extends Emitter<RendererEvents> {
     const sx = (v: number) => ((v - left) / (right - left)) * iw,
       sy = (v: number) => ((v - top) / (bottom - top)) * ih;
     g.drawImage(img, sx(x0), sy(y0), sx(x1) - sx(x0), sy(y1) - sy(y0), x0, y0, x1 - x0, y1 - y0);
+  }
+
+  /** What lies on Venus' ground (venussurface.ts), over its chunks `r`. */
+  private drawVenusSurface(g: CanvasRenderingContext2D, r: ChunkRect): void {
+    const budget = { left: 1 }, // (chunks drawn anew a frame)
+      half = chunkRes(this.tilePx() * this.dpr) < TILE_PX;
+    const was = g.imageSmoothingEnabled;
+    g.imageSmoothingEnabled = false;
+    this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
+      const c = this.venusSurface.chunk(cx, cy, half, isGroundMode(this.overlay.mode), budget);
+      if (c) g.drawImage(c, x0, y0, x1 - x0, y1 - y0);
+      else if (c === undefined && venusGroundLoader.get()) this.pendingBuilds++;
+    });
+    g.imageSmoothingEnabled = was;
+  }
+  /** Venus' height, heat or roughness (venusviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
+  private drawGroundView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
+    const mode = this.overlay.mode,
+      px = this.tilePx() * this.dpr;
+    if (!isGroundMode(mode)) return;
+    const img = venusViews.image(mode, VenusViews.levelFor(px));
+    if (!img) return;
+    this.drawWorldImage(g, img, img.width, img.height, rx0, ry0, rx1, ry1);
+    for (const { at, size } of venusViews.smallTops(mode, px, this.dpr)) {
+      const x = this.dx(at.x * VENUS_SQUARE) - (size >> 1),
+        y = this.dy(at.y * VENUS_SQUARE) - (size >> 1),
+        b = Math.max(1, Math.round(this.dpr));
+      g.fillStyle = '#000';
+      g.fillRect(x - b, y - b, size + 2 * b, size + 2 * b);
+      g.fillStyle = GROUND_STEPS.height.colour.at(-1)!;
+      g.fillRect(x, y, size, size);
+    }
   }
 
   /** Chunks under a rectangle of the screen (device pixels). */
@@ -2110,6 +2175,14 @@ export class Renderer extends Emitter<RendererEvents> {
       this.drawWorldImage(g, clouds, clouds.width, clouds.height, rx0, ry0, rx1, ry1);
     }
     g.imageSmoothingEnabled = false;
+    // Venus' map views show out here too (a city's only over its tiles)
+    if (isGroundMode(this.overlay.mode)) {
+      g.fillStyle = DIM;
+      g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      this.drawGroundView(g, rx0, ry0, rx1, ry1);
+      const on = this.venusSurface.world();
+      if (on) this.drawWorldImage(g, on, on.width, on.height, rx0, ry0, rx1, ry1);
+    }
     // chunk grid at the higher overview zooms
     if (this.cam.zoom >= 0.125 && !this.passing) {
       const r = vr;
@@ -2479,20 +2552,58 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (seen) this.invalidateMoving();
   }
-  /** The cities' landers on Venus, and their wrecks (venuslanders.ts), each named for its city. */
-  private drawVenusLanders(g: CanvasRenderingContext2D): void {
-    const all = this.venusLayer.now(this.wall);
-    const img = all.length ? this.customs.ready(VENUS_LANDER_IMAGE) : null,
-      wreck = this.customs.ready(VENUS_WRECK_IMAGE);
-    if (!img || !wreck) return;
-    const s = (this.tilePx() * this.dpr) / TILE_PX,
+  /** What goes on on Venus (venuslanders.ts), over its map views: they stay as they are, and can be told from the
+   *  ground, while a spot is picked by those. */
+  private drawVenus(g: CanvasRenderingContext2D): void {
+    const t = performance.now(),
+      tile = this.tilePx() * this.dpr,
+      close = this.isTileMode(),
+      s = tile / TILE_PX,
+      px = Math.max(1, Math.round(this.dpr)),
       v = this.viewRect(),
-      r = VENUS_REACH_TILES;
+      reach = (close ? 9 : 40 / this.tilePx()) + 2;
+    const near = (p: TilePos): boolean => p.x > v.x0 - reach && p.x < v.x1 + reach && p.y > v.y0 - reach && p.y < v.y1 + reach;
     let moves = false;
-    const here = all.filter(
-      (l) => l.x + 2 > v.x0 - r && l.x < v.x1 + r && l.y + 2 > v.y0 - r && l.y < v.y1 + r && !(this.trackedFar && l.id === this.track!.id),
-    );
-    for (const l of here) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, performance.now(), l.id === this.track?.id) || moves;
+    const { smoke } = this.venusLayer;
+    if (smoke && near(smoke)) {
+      drawVenusSmoke(g, this.dx(smoke.x), this.dy(smoke.y), Math.max(s, px), t, 1.5);
+      moves = true;
+    }
+    const img = this.customs.ready(VENUS_LANDER_IMAGE),
+      wreck = this.customs.ready(VENUS_WRECK_IMAGE),
+      scrap = this.customs.ready(VENUS_SCRAP_IMAGE),
+      size = VENUS_SQUARE * tile;
+    const followed = (l: VenusLanderNow): boolean => this.track?.id === dropId(l.ownerId, l.n);
+    if (img && wreck && scrap)
+      for (const q of this.venusLayer.now(near, this.wall)) {
+        const [x0, y0] = [this.dx(q.x), this.dy(q.y)],
+          fallen = q.landers.filter((l) => !stands(l)),
+          standing = q.landers.filter((l) => stands(l) && l.down > 0 && !(this.trackedFar && followed(l))); // (drawTracked)
+        if (q.landers.some((l) => l.down === 0)) moves = true; // (in space still: till its turn)
+        if (close) {
+          const c = this.venusScrap.square(q.no, fallen, q.older, scrap);
+          g.imageSmoothingEnabled = false;
+          if (c) g.drawImage(c, x0, y0, this.dx(q.x + VENUS_SQUARE) - x0, this.dy(q.y + VENUS_SQUARE) - y0);
+          for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x))
+            moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t, followed(l)) || moves;
+        } else {
+          const { lander: l, scrap: mine } = this.venusLayer.farOut({ ...q, landers: q.landers.filter((a) => !(this.trackedFar && followed(a))) }, followed);
+          if (l) drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
+          else if (mine) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, mine);
+          moves ||= !!l && l.dead < 0;
+        }
+      }
+    if (!this.scenic) {
+      const at = this.hover;
+      if (at && inWorld(at.x, at.y)) {
+        const [x0, y0] = [at.x, at.y].map((v) => v - (v % VENUS_SQUARE));
+        g.lineWidth = Math.max(1, Math.round(1.5 * this.dpr));
+        g.strokeStyle = 'rgba(255,255,255,0.8)';
+        g.strokeRect(this.dx(x0) + 0.5, this.dy(y0) + 0.5, Math.round(size) - 1, Math.round(size) - 1);
+      }
+      const p = this.venusSpot;
+      if (p) drawVenusSpot(g, this.dx(p.x - (p.x % VENUS_SQUARE)), this.dy(p.y - (p.y % VENUS_SQUARE)), size, this.dpr);
+    }
     if (moves) this.invalidateMoving();
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */

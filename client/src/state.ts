@@ -16,6 +16,12 @@ import {
   type SplashInfo,
   type BurstInfo,
   type PadWait,
+  type MyVenus,
+  landerJobNow,
+  type LanderJobId,
+  type VenusCityInfo,
+  type VenusLanderInfo,
+  type VenusRecord,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -38,6 +44,8 @@ export type StateEvents = {
   science: void;
   /** the Moon bases, the landers on their way, or my own base changed (lunar.ts) */
   moon: void;
+  /** what goes on on Venus, or my own work there, changed (venuslander.ts) */
+  venus: void;
 };
 
 export interface LeaderboardMe {
@@ -197,12 +205,13 @@ export class AppState extends Emitter<StateEvents> {
     return b.cx !== null || (!!b.inFlight[0] && awaitingSite(b.inFlight[0], Date.now() + this.serverOffset));
   }
   /** Is world `w`'s flat map open to me? The Earth's is; any other's once something of my city's has landed there (the
-   *  Moon's: once my lander has reached it). Till then there is its globe only, with what is on its way to it. */
+   *  Moon's: once my lander has reached it; Venus': once its first ship is in orbit). Till then there is its globe only, with what is on its way to it. */
   canLookAt(w: WorldId = this.here.world): boolean {
     const { home } = WORLD_DEFS[w];
     return home === 'city' || (home === 'base' ? this.moonReached() : this.landedOn(w));
   }
   private landedOn(w: WorldId): boolean {
+    if (w === 'venus') return !!this.myVenus?.open;
     const now = Date.now() + this.serverOffset,
       id = this.me?.id;
     return this.flights.some((f) => {
@@ -214,9 +223,56 @@ export class AppState extends Emitter<StateEvents> {
   /** What I have on the world on the screen isn't known yet (my base: asked for as we get there; else the flights). */
   get homeUnheard(): boolean {
     const { home } = this.here.def;
-    return !!this.me && home !== 'city' && (home === 'base' ? this.myMoonBase === undefined : !this.flightsHeard);
+    return (
+      !!this.me &&
+      home !== 'city' &&
+      (home === 'base' ? this.myMoonBase === undefined : this.here.world === 'venus' ? this.myVenus === undefined : !this.flightsHeard)
+    );
   }
   private flightsHeard = false;
+  /** my city's work on Venus (null: it isn't told of it; undefined: not heard), and its landers' records as far as asked */
+  myVenus: MyVenus | null | undefined = undefined;
+  readonly venusRecords = new Map<number, VenusRecord>();
+  /** every city's landers on Venus and how many more there were (by square), what each city has done there, and where it
+   *  smokes, while its map is watched */
+  venusLanders: VenusLanderInfo[] = [];
+  readonly venusOlder = new Map<number, number>();
+  venusCities: VenusCityInfo[] = [];
+  venusSmoke: { x: number; y: number } | null = null;
+  setVenus(landers: VenusLanderInfo[], older: [number, number][], cities: VenusCityInfo[], smoke: { x: number; y: number } | null, now: number): void {
+    this.venusLanders = landers;
+    this.venusOlder.clear();
+    for (const [no, n] of older) this.venusOlder.set(no, n);
+    this.venusCities = cities;
+    this.venusSmoke = smoke;
+    this.serverOffset = now - Date.now();
+    this.emit('venus', undefined);
+  }
+  /** Landers there that are new or changed, those only counted from now on, the counts, and what their city has done. */
+  changeVenus(landers: VenusLanderInfo[], gone: number[], older: [number, number][], cities: VenusCityInfo[], now: number): void {
+    const out = new Set([...gone, ...landers.map((l) => l.id)]);
+    this.venusLanders = [...this.venusLanders.filter((l) => !out.has(l.id)), ...landers];
+    for (const [no, n] of older) this.venusOlder.set(no, n);
+    this.venusCities = [...this.venusCities.filter((c) => !cities.some((x) => x.ownerId === c.ownerId)), ...cities];
+    this.serverOffset = now - Date.now();
+    this.emit('venus', undefined);
+  }
+  /** What my lander at work does now. */
+  myVenusJob(): { id: number; job: LanderJobId | null } | null {
+    const l = this.venusLanders.find((x) => x.ownerId === this.me?.id && x.end === undefined),
+      r = l && this.venusRecords.get(l.n);
+    return l && r ? { id: l.id, job: landerJobNow(r) } : null;
+  }
+  setMyVenus(mine: MyVenus | null): void {
+    this.myVenus = mine;
+    // (started over: none of them are there)
+    for (const n of this.venusRecords.keys()) if (n > (mine?.records.at(-1)?.n ?? 0) + 1) this.venusRecords.delete(n);
+    this.emit('venus', undefined);
+  }
+  setVenusRecord(r: VenusRecord): void {
+    this.venusRecords.set(r.n, r);
+    this.emit('venus', undefined);
+  }
   /** My base, while its world is on the screen. */
   get baseHere(): MyMoonBase | null {
     return (this.here.def.home === 'base' && this.myMoonBase) || null;

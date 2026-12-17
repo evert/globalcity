@@ -1,0 +1,447 @@
+// Is Venus a fair puzzle? Bots that play it on the real map (docs/venus.md): npx tsx tools/src/venus-bots.ts [cities]
+//   - whether every request can be done, and how many places and plans do it
+//   - a learner, who knows what a mayor can see (heights, roughness, what lies where, the smoke) and finds out the rest:
+//     how many ships and landers it takes, what parts run out; and how often a first plan for one thing does it
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  LANDER_LAST,
+  ASK_APART,
+  ASK_FLOOR,
+  ASK_HIGH,
+  ASK_LATE,
+  ASK_LOW,
+  ASK_PEAK,
+  LANDER_LIMIT,
+  LANDER_PARTS,
+  SHIP_HOLD,
+  SHIP_LANDERS,
+  VENUS_ASKS,
+  VENUS_H,
+  VENUS_W,
+  emptyPack,
+  holdLess,
+  landerTimetable,
+  packWeight,
+  packetHome,
+  pickAsks,
+  venusGroundMap,
+  type LanderJob,
+  type LanderPack,
+  type LanderPart,
+  type VenusAsk,
+  type VenusTask,
+} from '@globalcity/shared';
+import { VenusSites, namedMountains, squaresOf, type Square } from '../../server/src/venussites.ts';
+import {
+  CRUST,
+  TIPS_AT,
+  asksMet,
+  flyLander,
+  spotAt,
+  rollEruptions,
+  eruption,
+  type LanderRun,
+  type Spot,
+  type VenusActivity,
+} from '../../server/src/venusrun.ts';
+
+const DIR = resolve(import.meta.dirname, '../../data/world-venus');
+const bytes = readFileSync(resolve(DIR, 'elevation.bin'));
+export const sites = new VenusSites(
+  squaresOf(
+    venusGroundMap(
+      new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)),
+      new Uint8Array(readFileSync(resolve(DIR, 'roughness.bin'))),
+      VENUS_W,
+      VENUS_H,
+    ),
+  ),
+  namedMountains(resolve(DIR, 'places.json')),
+);
+
+function dice(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = <T>(a: readonly T[], r: () => number): T => a[Math.min(a.length - 1, Math.floor(r() * a.length))];
+const some = <T>(a: readonly T[], n: number, r: () => number): T[] => (a.length <= n ? [...a] : Array.from({ length: n }, () => pick(a, r)));
+
+// --- what the server rolls (venusmissions.ts) ---
+export function activity(r: () => number): VenusActivity {
+  return { volcano: Math.floor(r() * sites.volcanoes.length), eruptions: rollEruptions(r) };
+}
+
+const times = (first: number, round: number): number[] => Array.from({ length: 6 }, (_, i) => Math.round(first + i * round)).filter((t) => t < LANDER_LAST);
+
+// --- plans ---
+const NEED: Record<VenusTask, LanderPart | null> = {
+  frost: 'drill',
+  twice: 'camera',
+  late: null,
+  gas: 'air',
+  smoke: 'camera',
+  peak: 'camera',
+  channel: 'drill',
+  floor: 'drill',
+  mountain: 'drill',
+  folds: 'drill',
+  hour: 'mic',
+  high: 'air',
+  low: 'air',
+};
+const SEND: LanderJob = { id: 'send' };
+const many = (n: number, id: LanderJob['id']): LanderJob[] => Array.from({ length: n }, () => ({ id }));
+/** The ways to go about `ts` in one run. */
+function orders(spot: Spot, ts: readonly VenusTask[], antenna: number): LanderJob[][] {
+  const pack = { ...emptyPack(), antenna, camera: 1, drill: 1, air: 1, mic: 1, ring: 1 };
+  const out: LanderJob[][] = [];
+  const step = (jobs: LanderJob[], left: readonly (VenusTask | 'again')[], first: number): void => {
+    if (!left.length) return void out.push([...jobs, SEND, SEND]);
+    for (const q of left) {
+      if (q === 'late' && left.length > 1) continue; // (the late signal is the last thing it does)
+      const rest = left.filter((z) => z !== q);
+      for (const sent of jobs.length && jobs.at(-1)!.id !== 'send' ? [false, true] : [false]) {
+        const so = sent ? [...jobs, SEND] : jobs,
+          t = landerTimetable(spot.passes, pack, so).minutes.length;
+        const till = (m: number): LanderJob[] => (m > t ? [{ id: 'wait', min: 5 * Math.ceil((m - t) / 5) }] : []);
+        if (q === 'gas' || q === 'smoke') {
+          for (const p of spot.eruptions)
+            if (p.from >= t - 2 && p.from < 110) step([...so, ...till(q === 'gas' ? p.from - 2 : p.from), { id: q === 'gas' ? 'air' : 'photo' }], rest, first);
+        } else if (q === 'hour') step([...so, ...many(3, 'listen')], rest, first);
+        else if (q === 'twice') step([...so, { id: 'photo' }], [...rest, 'again'], t);
+        else if (q === 'again') step([...so, ...till(first + ASK_APART), { id: 'photo' }], rest, first);
+        else if (q === 'late') {
+          const any: LanderJob[] = sent || !jobs.length ? [{ id: 'air' }] : [];
+          step([...so, ...any, ...till(ASK_LATE - (any.length ? 8 : 0))], rest, first);
+        } else
+          step(
+            [
+              ...so,
+              ...many(
+                q === 'channel' || q === 'frost' || (q === 'mountain' && spot.frost) ? CRUST : 1,
+                NEED[q] === 'drill' ? 'drill' : NEED[q] === 'air' ? 'air' : 'photo',
+              ),
+            ],
+            rest,
+            first,
+          );
+      }
+    }
+  };
+  step([], ts, 0);
+  return out;
+}
+/** Every pack for some instruments, coolant as much as will go. */
+function packs(need: readonly LanderPart[], rough: number, left: LanderPack): LanderPack[] {
+  const out: LanderPack[] = [];
+  for (const antenna of [0, 1])
+    for (let battery = 0; battery <= 4; battery++)
+      for (let insulation = 0; insulation <= 5; insulation++) {
+        const p = { ...emptyPack(), antenna, battery, insulation, ring: rough >= TIPS_AT ? 1 : 0 };
+        for (const n of need) p[n] = 1;
+        const room = LANDER_LIMIT - packWeight(p);
+        if (room < 0 || LANDER_PARTS.some((q) => p[q.id] > left[q.id])) continue;
+        p.coolant = Math.min(6, left.coolant, Math.floor(room / 6));
+        out.push(p);
+      }
+  return out;
+}
+interface Plan {
+  pack: LanderPack;
+  jobs: LanderJob[];
+}
+const needs = (ts: readonly VenusTask[]): LanderPart[] => [...new Set(ts.flatMap((q) => NEED[q] ?? (ts.length > 1 ? [] : ['air' as const])))];
+export function solve(spot: Spot, ts: readonly VenusTask[], left: LanderPack, leak: number, enough = Infinity): Plan[] {
+  const out: Plan[] = [];
+  for (const antenna of [0, 1]) {
+    const os = orders(spot, ts, antenna);
+    for (const pack of packs(needs(ts), spot.rough, left).filter((p) => p.antenna === antenna))
+      for (const jobs of os) {
+        const r = flyLander(spot, pack, jobs, leak);
+        if (!ts.every((q) => r.did.has(q))) continue;
+        out.push({ pack, jobs });
+        if (out.length >= enough) return out;
+      }
+  }
+  return out;
+}
+
+// --- where to go ---
+const { w: W, h: H } = sites.map;
+const squares: Square[] = Array.from({ length: W * H }, (_, i) => ({ x: i % W, y: Math.floor(i / W) })).filter((p) => p.y >= 5 && p.y < 110);
+const high = (p: Square): number => sites.ground(p).metres,
+  rough = (p: Square): number => sites.ground(p).rough;
+export const LIST = {
+  peak: sites.tops.filter((p) => high(p) >= ASK_PEAK),
+  highTop: sites.tops.filter((p) => high(p) >= ASK_HIGH),
+  highFlat: squares.filter((p) => high(p) >= ASK_HIGH && rough(p) < TIPS_AT),
+  low: squares.filter((p) => high(p) <= ASK_LOW && rough(p) < TIPS_AT),
+  floor: squares.filter((p) => high(p) <= ASK_FLOOR),
+  mountain: sites.tops.filter((p) => high(p) >= 3000),
+  folds: squares.filter((p) => sites.rock(p) === 'folds'),
+  frost: squares.filter((p) => sites.frost(p)),
+  channel: squares.filter((p) => sites.channel(p)),
+};
+interface Guess {
+  p: Square;
+  sure: number;
+}
+interface Known {
+  eruptions: Set<number>;
+}
+const guesses = (q: VenusTask, a: VenusActivity, r: () => number): Guess[] => {
+  const all = (l: readonly Square[], sure = 1): Guess[] => l.map((p) => ({ p, sure }));
+  const vents = sites.vents(a.volcano);
+  switch (q) {
+    case 'peak':
+      return all(some(LIST.peak, 4, r));
+    case 'high':
+      return all([...some(LIST.highTop, 2, r), ...some(LIST.highFlat, 3, r)]);
+    case 'low':
+    case 'late':
+      return all(some(LIST.low, 4, r));
+    case 'floor':
+      return all(some(LIST.floor, 5, r));
+    case 'mountain':
+      return all(some(LIST.mountain, 4, r));
+    case 'folds':
+      return all(some(LIST.folds, 4, r));
+    case 'twice':
+    case 'hour':
+      return all([...some(LIST.peak, 2, r), ...some(LIST.highTop, 2, r), ...some(LIST.highFlat, 2, r)]);
+    case 'gas':
+      return all(some(vents, 2, r));
+    case 'smoke':
+      return all([
+        ...some(vents, 1, r),
+        ...some(
+          vents.flatMap((v) => sites.near(v, 1, (t) => rough(t) < TIPS_AT)),
+          3,
+          r,
+        ),
+      ]);
+    case 'frost':
+      return all(some(LIST.frost, 5, r));
+    case 'channel':
+      return all(some(LIST.channel, 5, r));
+  }
+};
+
+interface Played {
+  runs: LanderRun[];
+  packs: LanderPack[];
+  done: boolean;
+  met: number[];
+  asks: VenusAsk[];
+}
+export function learn(seed: number, ships = 4): Played {
+  const r = dice(seed * 7919 + 13),
+    a = activity(r),
+    asks = pickAsks(r),
+    all = asks.flatMap((q) => VENUS_ASKS[q]),
+    gauss = (): number => (r() + r() + r() - 1.5) * 1.6;
+  const k: Known = { eruptions: new Set() };
+  const runs: LanderRun[] = [],
+    flown: LanderPack[] = [],
+    done = new Set<VenusTask>(),
+    met: number[] = [];
+  let left = SHIP_HOLD;
+  const tried = new Map<string, number>();
+  while (runs.length < ships * SHIP_LANDERS && asksMet(asks, done).length < asks.length) {
+    const n = runs.length;
+    if (n % SHIP_LANDERS === 0) left = SHIP_HOLD;
+    const open = all.filter((q) => !done.has(q)),
+      leak = Math.max(0.6, 1 + (gauss() * 0.3) / (n + 1));
+    // the volcano's times: those it has seen (two give the rest), or a guess
+    const guess = (known: Iterable<number>, real: readonly number[], first: number, round: number): number[] => {
+      const t = [...known].sort((x, y) => x - y);
+      return t.length > 1 ? [...real] : t.length ? [t[0], t[0] + round, t[0] + 2 * round] : times(first * (0.5 + r()), round);
+    };
+    const eruptions = guess(
+      k.eruptions,
+      a.eruptions.map((e) => e.from),
+      36,
+      45,
+    ).map(eruption);
+    const options: { ts: VenusTask[]; g: Guess; worth: number }[] = [];
+    for (const q of open)
+      for (const g of guesses(q, a, r)) {
+        const sure = (q === 'gas' || q === 'smoke') && !k.eruptions.size ? 0.5 : 1;
+        options.push({ ts: [q], g, worth: g.sure * sure + 0.12 * r() - (rough(g.p) >= TIPS_AT ? 0.05 : 0) });
+        // what else could be done there
+        for (const o of open) {
+          if (o === q) continue;
+          const h = high(g.p),
+            there =
+              (o === 'peak' && h >= ASK_PEAK) ||
+              (o === 'high' && h >= ASK_HIGH) ||
+              ((o === 'low' || o === 'late') && h <= ASK_LOW) ||
+              (o === 'floor' && h <= ASK_FLOOR) ||
+              o === 'twice' ||
+              o === 'hour' ||
+              (o === 'mountain' && (q === 'frost' || q === 'peak' || (h >= 4000 && q !== 'folds' && r() < 0.5)));
+          if (there) options.push({ ts: [q, o], g, worth: g.sure * sure + 0.85 + 0.12 * r() });
+        }
+      }
+    // (not again where it came to nothing; and a few places for each thing are enough)
+    for (const o of options) o.worth *= 0.6 ** (tried.get(`${o.g.p.x},${o.g.p.y}`) ?? 0);
+    options.sort((x, y) => y.worth - x.worth);
+    const of = new Map<string, number>(),
+      short = options.filter((o) => {
+        const key = o.ts.join();
+        of.set(key, (of.get(key) ?? 0) + 1);
+        return of.get(key)! <= 4;
+      });
+    let plan: (Plan & { p: Square }) | null = null;
+    const deaf = open.some((q) => q === 'gas' || q === 'smoke') && !k.eruptions.size;
+    const price = (p: LanderPack): number => LANDER_PARTS.reduce((s, w) => s + p[w.id] / Math.max(1, left[w.id]), 0);
+    for (const spare of n < 2 ? [1.15, 1.02] : [1.1, 1]) {
+      for (const o of short.slice(0, spare > 1.05 ? 24 : 60)) {
+        const real = spotAt(sites, a, o.g.p),
+          believed: Spot = { ...real, eruptions };
+        const ok = solve(believed, o.ts, left, leak * spare);
+        if (!ok.length) continue;
+        let best = ok.sort((x, y) => price(x.pack) - price(y.pack))[0];
+        const works = (p: Plan): LanderRun | null => {
+          const v = flyLander(believed, p.pack, p.jobs, leak * spare);
+          return o.ts.every((q) => v.did.has(q)) ? v : null;
+        };
+        const trim = (p: Plan, good: (p: Plan) => boolean): Plan => {
+          for (const w of ['coolant', 'battery', 'insulation'] as const)
+            while (p.pack[w] > 0) {
+              const less = { ...p, pack: { ...p.pack, [w]: p.pack[w] - 1 } };
+              if (!good(less)) break;
+              p = less;
+            }
+          return p;
+        };
+        best = trim(best, (p) => !!works(p));
+        // a listen along the way, while there is something left to find
+        for (const [part, job, want] of [['mic', 'listen', deaf]] as const) {
+          if (!want || best.pack[part] || !left[part]) continue;
+          const tools = (['camera', 'drill', 'air', 'mic'] as const).filter((q) => best.pack[q] || q === part);
+          const more: Plan[] = [];
+          const good = (p: Plan): boolean => !!works(p)?.packets.some((w) => w.job === job && packetHome(w));
+          for (const pack of packs(tools, real.rough, left))
+            for (let at = 0; at < best.jobs.length; at++) {
+              const p = { pack, jobs: [...best.jobs.slice(0, at), { id: job } as LanderJob, ...best.jobs.slice(at), SEND] };
+              if (good(p)) more.push(p);
+            }
+          const b = more.sort((x, y) => price(x.pack) - price(y.pack))[0];
+          if (b) best = trim(b, good);
+        }
+        plan = { ...best, p: o.g.p };
+        break;
+      }
+      if (plan) break;
+    }
+    if (!plan) {
+      // nothing it can do with what is left: a look round with what there is
+      const pack = emptyPack();
+      for (const w of ['camera', 'insulation', 'coolant', 'coolant', 'battery'] as const)
+        if (pack[w] < left[w] && packWeight(pack) + 12 <= LANDER_LIMIT) pack[w]++;
+      plan = { p: options[0].g.p, pack, jobs: [{ id: pack.camera ? 'photo' : 'wait' }, SEND] };
+    }
+    const spot = spotAt(sites, a, plan.p),
+      run = flyLander(spot, plan.pack, plan.jobs);
+    left = holdLess(left, plan.pack);
+    runs.push(run);
+    flown.push(plan.pack);
+    if (![...run.did.keys()].some((q) => open.includes(q))) tried.set(`${plan.p.x},${plan.p.y}`, (tried.get(`${plan.p.x},${plan.p.y}`) ?? 0) + 1);
+    for (const q of run.did.keys()) done.add(q);
+    while (met.length < asksMet(asks, done).length) met.push(runs.length);
+    // what it knows now
+    if (spot.vent) for (const e of a.eruptions) if (e.from < run.end.at) k.eruptions.add(e.from);
+    for (const p of run.packets.filter(packetHome)) {
+      const f = p.finding;
+      if (f.job === 'photo') {
+        if (f.erupts) for (const e of a.eruptions) if (e.from < p.to && e.to > p.from) k.eruptions.add(e.from);
+      }
+      if (f.job === 'listen') {
+        for (const t of f.eruptions) k.eruptions.add(t);
+      }
+    }
+  }
+  return { runs, packs: flown, done: asksMet(asks, done).length === asks.length, met, asks };
+}
+
+/** A first lander sent for `q` alone, by someone who sees the map and guesses the rest: does it do it? */
+function first(q: VenusTask, seed: number): boolean {
+  const r = dice(seed * 104_729 + 7),
+    a = activity(r),
+    leak = Math.max(0.6, 1 + (r() + r() + r() - 1.5) * 0.48);
+  for (const spare of [1.15, 1.02])
+    for (const { p } of guesses(q, a, r).sort((x, y) => +(rough(x.p) >= TIPS_AT) - +(rough(y.p) >= TIPS_AT))) {
+      const real = spotAt(sites, a, p),
+        believed: Spot = { ...real, eruptions: times(36 * (0.5 + r()), 45).map(eruption) };
+      const ok = solve(believed, [q], SHIP_HOLD, leak * spare, 400);
+      if (!ok.length) continue;
+      const weight = (p: LanderPack): number => packWeight(p);
+      const plan = ok.sort((x, y) => weight(x.pack) - weight(y.pack))[Math.floor(ok.length / 2)];
+      return flyLander(real, plan.pack, plan.jobs).did.has(q);
+    }
+  return false;
+}
+
+// --- the report ---
+if (import.meta.filename === process.argv[1]) {
+  const N = Number(process.argv[2]) || 200;
+  const pct = (n: number, of: number): string => `${Math.round((100 * n) / Math.max(1, of))}%`;
+  const r = dice(5);
+  console.log('what can be done, at places that are right for it (with a fresh hold), and the plans that do it:');
+  const WHERE: Record<VenusTask, () => Square> = {
+    frost: () => pick(LIST.frost, r),
+    twice: () => pick(LIST.highTop, r),
+    late: () => pick(LIST.low, r),
+    gas: () => ({ x: 0, y: 0 }),
+    smoke: () => ({ x: 0, y: 0 }),
+    peak: () => pick(LIST.peak, r),
+    channel: () => pick(LIST.channel, r),
+    floor: () => pick(LIST.floor, r),
+    mountain: () => pick(LIST.mountain, r),
+    folds: () => pick(LIST.folds, r),
+    hour: () => pick(LIST.highTop, r),
+    high: () => pick(LIST.highTop, r),
+    low: () => pick(LIST.low, r),
+  };
+  for (const q of Object.keys(WHERE) as VenusTask[]) {
+    const counts: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      const a = activity(r),
+        p = q === 'gas' || q === 'smoke' ? pick(sites.vents(a.volcano), r) : WHERE[q]();
+      counts.push(solve(spotAt(sites, a, p), [q], SHIP_HOLD, 1).length);
+    }
+    counts.sort((x, y) => x - y);
+    console.log(
+      `  ${q.padEnd(9)} at ${pct(counts.filter((c) => c).length, counts.length).padStart(4)} of places; plans: median ${counts[12]}, least ${counts[0]}`,
+    );
+  }
+  console.log('a first lander for that alone does it:');
+  for (const q of Object.keys(VENUS_ASKS) as VenusAsk[])
+    console.log(
+      `  ${q.padEnd(8)} ${VENUS_ASKS[q].map((t) => `${t} ${pct(Array.from({ length: 60 }, (_, i) => first(t, i + 1)).filter(Boolean).length, 60)}`).join(', ')}`,
+    );
+  const ls = Array.from({ length: N }, (_, i) => learn(i + 1));
+  const within = (s: number): string => pct(ls.filter((l) => l.done && l.runs.length <= s * SHIP_LANDERS).length, N);
+  console.log(`the learner: one ship ${within(1)}, two ${within(2)}, three ${within(3)}, four ${within(4)}`);
+  const n = ls.map((l) => (l.done ? l.runs.length : 99)).sort((x, y) => x - y);
+  console.log(`  landers: median ${n[N >> 1]}, middle 80% ${n[Math.floor(N * 0.1)]} to ${n[Math.floor(N * 0.9)]}`);
+  console.log(`  a request met by the first lander: ${pct(ls.filter((l) => l.met[0] === 1).length, N)}`);
+  for (const q of Object.keys(VENUS_ASKS) as VenusAsk[]) {
+    const w = ls.filter((l) => l.asks.includes(q));
+    console.log(
+      `  ${q.padEnd(8)} in ${String(w.length).padStart(3)} cities: one ship ${pct(w.filter((l) => l.done && l.runs.length <= SHIP_LANDERS).length, w.length)}, two ${pct(w.filter((l) => l.done && l.runs.length <= 2 * SHIP_LANDERS).length, w.length)}`,
+    );
+  }
+  const five = ls.filter((l) => l.runs.length >= SHIP_LANDERS);
+  console.log(
+    `none left for a fifth lander that was needed: ${LANDER_PARTS.map((w) => `${w.id} ${pct(five.filter((l) => l.packs.slice(0, SHIP_LANDERS - 1).reduce((s, p) => s + p[w.id], 0) >= SHIP_HOLD[w.id]).length, five.length)}`).join(', ')}`,
+  );
+}

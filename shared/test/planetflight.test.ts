@@ -1,7 +1,6 @@
 // The way to another planet (planetflight.ts): a flight climbs from its spaceport to a parking orbit, leaves from there
-// and crosses to the planet round the sun. A probe arrives in its orbit round the planet, where it then stays; a Venus
-// lander goes round to over its city's field and down to it. A smooth way, with no loops, at any time of year and any
-// speed.
+// and crosses to the planet round the sun. It arrives in its orbit round the planet, where it then stays. A smooth way,
+// with no loops, at any time of year and any speed.
 import { describe, it, expect } from 'vitest';
 import {
   AU_KM,
@@ -14,10 +13,6 @@ import {
   flightMsAt,
   planetAt,
   planetOf,
-  bodyFrame,
-  applyFrame,
-  venusDownAt,
-  venusSite,
   cruiseStart,
   cruiseView,
   planetProbeAt,
@@ -79,32 +74,11 @@ for (const kind of ['mars', 'venusprobe', 'venus'] as const) {
         expect(len(sub(start, earthAt(t0)))).toBeCloseTo(EARTH_KM + PARK_ALT_KM, 0);
       });
 
-      if (kind !== 'venus')
-        it('arrives in its orbit round the planet, and stays in it', () => {
-          for (const t of [f.arriveAt - 1, f.arriveAt, f.arriveAt + 3_600_000, f.arriveAt + 30 * 86_400_000]) {
-            expect(Math.abs(len(sub(planetProbeAt(tr, t, clock), planetAt(planet, t))) - PLANET_ORBIT[kind].orbitKm)).toBeLessThan(50);
-          }
-        });
-      else
-        it('arrives round Venus, goes round to over its field and down to it, and stays there', () => {
-          const { r, orbitKm } = PLANET_ORBIT.venus;
-          const up = (t: number): number => len(sub(planetProbeAt(tr, t, clock), planetAt('venus', t)));
-          const down = venusDownAt(f);
-          expect(Math.abs(up(down - 1) - orbitKm)).toBeLessThan(50);
-          let last = orbitKm;
-          for (let i = 0; i <= 50; i++) {
-            const h = up(down + ((f.arriveAt - down) * i) / 50);
-            expect(h).toBeLessThanOrEqual(last + 1);
-            last = h;
-          }
-          for (const t of [f.arriveAt - 1, f.arriveAt, f.arriveAt + 9 * 86_400_000]) {
-            expect(up(t)).toBeCloseTo(r, 0);
-            const at = applyFrame(bodyFrame('venus', t), sub(planetProbeAt(tr, t, clock), planetAt('venus', t)));
-            const { lat, lon } = venusSite(f);
-            expect((Math.asin(at[1] / len(at)) * 180) / Math.PI).toBeCloseTo(lat, 1);
-            expect((Math.atan2(at[0], at[2]) * 180) / Math.PI).toBeCloseTo(lon, 1);
-          }
-        });
+      it('arrives in its orbit round the planet, and stays in it', () => {
+        for (const t of [f.arriveAt - 1, f.arriveAt, f.arriveAt + 3_600_000, f.arriveAt + 30 * 86_400_000]) {
+          expect(Math.abs(len(sub(planetProbeAt(tr, t, clock), planetAt(planet, t))) - PLANET_ORBIT[kind].orbitKm)).toBeLessThan(50);
+        }
+      });
 
       it('goes round the sun between the two orbits, moving on smoothly', () => {
         let last = planetProbeAt(tr, t0, clock);

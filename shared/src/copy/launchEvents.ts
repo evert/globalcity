@@ -20,6 +20,7 @@ export const launchEvents = {
   failed: {
     launchFailed: 'Launch failed',
     yourSRocketFailedOn: (kind: string) => `💥 Your ${kind}'s rocket failed on the way up. Try again when you're ready.`,
+    yourVenusShip: "💥 Your Venus ship's rocket failed on the way up. Try again when you're ready.",
     sRocketFailedOnIts: (ownerId: string) => `💥 ${ownerId}'s rocket failed on its way up`,
   },
   arrived: {
@@ -29,8 +30,6 @@ export const launchEvents = {
     yourProbeAtVenus: 'Your probe is at Venus',
     yourProbeReachedVenusAnd: (emoji: string, sci: string) => `${emoji} Your probe reached Venus and is at work in orbit, sending back pictures.${sci}`,
     sProbeReachedVenus: (emoji: string, id: string) => `${emoji} ${id}'s probe reached Venus`,
-    landedOnVenus: 'Landed on Venus',
-    yourLanderOnVenus: (emoji: string) => `${emoji} Your lander has landed on Venus.`,
     sLanderOnVenus: (emoji: string, id: string) => `${emoji} ${id}'s lander has landed on Venus`,
     probeInOrbit: 'Probe in orbit',
     yourProbeInOrbitAnd: (afterProbe: string, sci: string) => `📻 Your probe is in orbit and beeping! ${afterProbe}${sci}`,
@@ -44,7 +43,6 @@ export const launchEvents = {
   },
   left: {
     yourProbeReEnteredAtmosphere: '📻 Your probe re-entered the atmosphere and burned up, as planned.',
-    yourVenusLander: (emoji: string, news: string) => `${emoji} The heat got your Venus lander. ${news}`,
   },
   ended: {
     splashdown: 'Splashdown!',

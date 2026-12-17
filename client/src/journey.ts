@@ -7,9 +7,9 @@
 import { cameDownAt, groundLegAt, landersNow, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
 import { landingOffset } from './landings.ts';
-import { venusOffset } from './venuslanders.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
+import { fallOffset } from './venuslanders.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
 import { closeZoom } from './zoom.ts';
 import type { AppState } from './state.ts';
@@ -26,6 +26,8 @@ const RISE_LEAD_MS = 2100,
   RISE_MS = 2600;
 /** Zoomed out, it waits for the space view's map to load for this many looks at most. */
 const WARM_TRIES = 30;
+/** Off to a Venus lander on its ship, the flat map zooms out to the space view's scale in this long. */
+const UP_MS = 800;
 /** The flat map zooms in on a landing in this long. */
 const ZOOM_IN_MS = 2200;
 /** The flat map has a landing from this share of its part on (it fades in there), or this long into it. */
@@ -106,10 +108,25 @@ export class Journey {
     if (this.host.spaceLocked(true)) return;
     if (!this.globe.isShown) {
       this.letGo();
+      if (f.drop) return this.upTo(id);
       this.globe.show(s.renderer.cam.x, s.renderer.cam.y);
       s.globeShown(true);
     }
     this.globe.follow(id);
+  }
+
+  /** From the flat map up to Venus lander `id` without a cut: out to the space view's scale, and from there to it. (Not if
+   *  the player moves the map meanwhile.) */
+  private upTo(id: string): void {
+    const r = this.host.renderer,
+      zoom = Math.min(r.cam.zoom, this.globe.handoverZoom());
+    r.flyTo(r.cam.x, r.cam.y, zoom, UP_MS);
+    setTimeout(() => {
+      if (this.globe.isShown || this.f || Math.abs(r.cam.zoom / zoom - 1) > 0.01) return;
+      this.globe.show(r.cam.x, r.cam.y, zoom);
+      this.host.globeShown(true);
+      this.globe.follow(id, true);
+    }, UP_MS + 60);
   }
 
   /** Is a craft drawn on the flat map at (x, y) (CSS px)? `follow` it, double-clicked. */
@@ -277,7 +294,12 @@ export class Journey {
     }
     if (left > DESCEND_MS) return;
     this.over = true;
-    this.globe.toGround(under, () => {
+    // (near the map's edge the craft isn't in the middle of it: nor in the space view as it hands over)
+    const middle = (): { x: number; y: number } => {
+      const u = under();
+      return s.renderer.within(u.x, u.y, this.globe.handoverZoom());
+    };
+    this.globe.toGround(middle, () => {
       if (this.f?.id !== id) return;
       this.over = this.ready = this.inSpace = false;
       const r = s.renderer,
@@ -316,17 +338,18 @@ export class Journey {
 }
 
 const lookOf = (leg: GroundLeg): CameraTrack['look'] =>
-  leg.world === 'venus' ? 'venus' : leg.world === 'moon' ? 'lander' : leg.way === 'up' ? 'rocket' : 'capsule';
+  leg.world === 'moon' ? 'lander' : leg.world === 'venus' ? 'venus' : leg.way === 'up' ? 'rocket' : 'capsule';
 
 /** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
 function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
-  if (leg.world === 'earth') {
-    if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
-    const d = capsuleOffset(Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))));
+  const share = Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from)));
+  if (leg.world === 'venus') {
+    const d = fallOffset(share);
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
-  if (leg.world === 'venus') {
-    const d = venusOffset({ down: Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))) });
+  if (leg.world === 'earth') {
+    if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
+    const d = capsuleOffset(share);
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
   // (off the Moon and out of the map's sight: as high as it got, till the space view has it)

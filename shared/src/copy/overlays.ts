@@ -153,5 +153,19 @@ export const overlays = {
       },
       note: 'The real wind 10 m above the ground (NOAA GFS, this hour), in the squares the game reads it in; arrows point the way it blows, longer the stronger it is. Turbines higher up catch more: offshore ones start a little later.',
     },
+    // Venus' three
+    height: {
+      name: 'Height',
+      legend: (from: number | null, to: number | null) =>
+        (from === null ? `Below ${to} km` : to === null ? `Over ${from} km` : from < 0 ? `${from} to ${to} km` : `${from}–${to} km`).replace('-', '−'),
+    },
+    heat: {
+      name: 'Heat',
+      legend: (from: number | null, to: number | null) => (from === null ? `Under ${to} °C` : to === null ? `Over ${from} °C` : `${from}–${to} °C`),
+    },
+    rough: {
+      name: 'Rough ground',
+      legend: (rough: number) => (rough === 1 ? '1 Smooth' : rough === 5 ? '5 Rough' : `${rough}`),
+    },
   },
 };

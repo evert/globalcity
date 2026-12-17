@@ -70,7 +70,7 @@ renderer, the interface, the space view. Going to another world changes what the
   `spaceOpen`), and not which world it is. What names one: the Moon's own building rules (`actions.ts`, `predict.ts`,
   `moonui.ts`) and how each craft lands (`journey.ts`).
 - A world's flat map opens once something of the city's has landed there (`canLookAt`, Dec 16): the Moon's with its first
-  lander, Venus' with its first lander; Mars' for nobody yet, and so for any world added later. The Earth's is always
+  lander, Venus' when its first ship gets there; Mars' for nobody yet, and so for any world added later. The Earth's is always
   open. Till then there is the globe: zooming in stops there, the Globe button is hidden, links and other cities' landers
   stay in space. Only the Moon says why (`lockHint` in `main.ts`). The server sends a closed world's map as any other's:
   which view of it there is, is the page's business. Finding a planet in space counts as ever (`bodiesSeen`, or the page
