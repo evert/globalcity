@@ -3407,6 +3407,12 @@ export class UI {
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow((c) => this.icons.paint(c, 'fusion', 72), M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
   }
+  /** What Venus brought my city's fire stations; of another's, nothing (it would give away what's to be had there). */
+  private fireStationRows(info: { x: number; y: number; tile: number; powered: boolean }): HTMLElement[] {
+    const claim = this.state.here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK));
+    if (!isFireStationTile(info.tile) || !claim || claim.ownerId !== this.state.me?.id) return [];
+    return fireStationRows(claim.fireLevel ?? 0, info.powered).map((r) => el('div', { class: `qrow${r.on ? ' good' : ''}`, text: r.text }));
+  }
   /** Venus' milestone (venus.ts), a step for each request: nothing of it before the city's first ship got there, nor of
    *  what is still to come (venusmilestone.ts). */
   private venusRow(): HTMLDivElement | null {
@@ -4011,11 +4017,7 @@ export class UI {
           ]
         : []),
       ...this.landerRows(info.x, info.y),
-      ...(isFireStationTile(info.tile)
-        ? fireStationRows(this.state.here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK))?.fireLevel ?? 0, info.powered).map((r) =>
-            el('div', { class: `qrow${r.on ? ' good' : ''}`, text: r.text }),
-          )
-        : []),
+      ...this.fireStationRows(info),
       ...this.heliBaseRow(info),
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
