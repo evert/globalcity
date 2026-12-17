@@ -4,7 +4,8 @@
 // way it is in space. The client's journey.ts moves the camera over from one to the other by this.
 import { CHUNK } from './constants.ts';
 import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
-import { LIFTOFF_MS, type FlightInfo } from './missions.ts';
+import { LIFTOFF_MS } from './liftoff.ts';
+import type { FlightInfo } from './missions.ts';
 import { capsuleDown } from './splash.ts';
 import { venusDown } from './venus.ts';
 

@@ -9,6 +9,7 @@
 // Earth's pole, the spaceport where it was at liftoff and the splashdown spot where it will be at splashdown. Times
 // are the server's (ms epoch), each step of the flight already at the server's pace; the orbits themselves go round
 // at their real periods.
+import { climbAt, climbMs } from './liftoff.ts';
 import { EARTH_KM } from './lunar.ts';
 import { flightMsAt, isPlanetKind, MISSIONS, type FlightInfo, type MissionKind, type PlanetKind } from './missions.ts';
 
@@ -25,11 +26,16 @@ export const ORBIT_INC: Partial<Record<MissionKind, number>> = { probe: 65, weat
 export const CLIMB_RAD = 0.35;
 /** The communications satellite and what flies to a planet climb to a parking orbit this high (km) before the transfer. */
 export const PARK_ALT_KM = 300;
-/** The climb's share of a flight to a planet: ten minutes at the real pace, as the other climbs (the rest, the
+/** The climb's share of the time of a flight to a planet: ten minutes at the real pace, as the other climbs (the rest, the
  *  cruise: planetflight.ts). */
 export const planetClimb = (k: PlanetKind, launchAt: number): number => (10 * 60_000) / flightMsAt(k, launchAt);
 /** The climb's share of the communications satellite's way up (the rest: the transfer, half an ellipse). */
 const COMMS_CLIMB = 10 / (10 + 5.3 * 60);
+/** When flight `f`'s climb ends (server ms): it is in orbit, or in its parking orbit. */
+export function climbEnd(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt'>): number {
+  const share = f.kind === 'comms' ? COMMS_CLIMB : isPlanetKind(f.kind) ? planetClimb(f.kind, f.launchAt) : 1;
+  return f.launchAt + climbMs(f.arriveAt - f.launchAt, share);
+}
 /** How far round the Earth the way down goes, the burn out of orbit to the splashdown (radians, ~5,500 km). */
 export const ENTRY_RAD = 0.85;
 
@@ -140,8 +146,8 @@ export function orbitPlan(
     pad = norm(onPlane({ ...base, E }, i0, (((seed >>> 12) % 3600) / 3600) * 2 * Math.PI, 1));
   }
   let plane = planeThrough(pad, P, f.kind === 'comms' ? 0 : inc, north);
-  const climbEnd = plane.uPad + CLIMB_RAD;
-  let uArrive = f.kind === 'comms' ? climbEnd + Math.PI : climbEnd;
+  const uUp = plane.uPad + CLIMB_RAD;
+  let uArrive = f.kind === 'comms' ? uUp + Math.PI : uUp;
   let rate = (2 * Math.PI) / periodMs(r);
   let target: number[] | null = null;
   if (f.kind === 'crewed' && f.leaveAt !== null) {
@@ -241,19 +247,15 @@ export function transferAt(rp: number, ra: number, k: number): { r: number; nu: 
 /** Flight `f` at `t` (server ms), on the orbit `plan` (orbitPlan). */
 export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt'>, plan: OrbitPlan, t: number): OrbitState {
   const quiet = { burning: false, fire: 0, chutes: 0 };
-  const climb = (s: number, alt: number, inc: number): OrbitState => {
-    // straight up at first, then bending over: height quickest at first, the way round speeding up
-    const h = alt * (1 - (1 - s) ** 2);
-    return { pos: onPlane(plan, inc, plan.uPad + CLIMB_RAD * s * s, EARTH_KM + h), step: 'climb', burning: true, fire: 0, chutes: 0 };
-  };
   if (t < f.arriveAt) {
-    const k = clamp01((t - f.launchAt) / Math.max(1, f.arriveAt - f.launchAt));
+    const up = climbEnd(f);
     // (to a planet: only its climb is round the Earth, its parking orbit reached at the end of it)
-    if (isPlanetKind(f.kind)) return climb(Math.min(1, k / planetClimb(f.kind, f.launchAt)), plan.r - EARTH_KM, plan.inc);
-    if (f.kind !== 'comms') return climb(k, plan.r - EARTH_KM, plan.inc);
-    if (k < COMMS_CLIMB) return climb(k / COMMS_CLIMB, PARK_ALT_KM, plan.inc);
+    if (f.kind !== 'comms' || t < up) {
+      const { km, along } = climbAt(Math.max(0, t - f.launchAt), Math.max(1, up - f.launchAt), f.kind === 'comms' ? PARK_ALT_KM : plan.r - EARTH_KM);
+      return { pos: onPlane(plan, plan.inc, plan.uPad + CLIMB_RAD * along, EARTH_KM + km), step: 'climb', burning: true, fire: 0, chutes: 0 };
+    }
     // the transfer: its plane levels out to the equator on the way up; the burns at each end
-    const kt = (k - COMMS_CLIMB) / (1 - COMMS_CLIMB);
+    const kt = clamp01((t - up) / Math.max(1, f.arriveAt - up));
     const { r, nu } = transferAt(EARTH_KM + PARK_ALT_KM, plan.r, kt);
     const inc = plan.inc * (1 - smooth(nu / Math.PI));
     return {

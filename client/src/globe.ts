@@ -62,6 +62,7 @@ import {
   orbitRing,
   descentOf,
   missionLower,
+  climbEnd,
   cruiseStart,
   planetTransfer,
   cruiseView,
@@ -1997,7 +1998,10 @@ export class GlobeView {
       this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
       this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
       const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
-      if (!this.drawRocket(g, dpr, at, W(orbitAt(f, plan, serverNow + dt).pos), st.burning, 2, '#ffe2a8', key)) return null;
+      // (still on its pad: its nose up)
+      const ahead = orbitAt(f, plan, serverNow + dt).pos,
+        stands = len(sub(ahead, st.pos)) < 1e-3;
+      if (!this.drawRocket(g, dpr, at, W(stands ? st.pos.map((v) => v * 1.001) : ahead), st.burning, 2, '#ffe2a8', key)) return null;
       const lp = this.place(at)!;
       this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
       return { x: lp.x, y: lp.y, r: 12, at };
@@ -2236,10 +2240,9 @@ export class GlobeView {
 
   /** The times (server ms) to draw a flight's way up through: closer together in its climb. */
   private climbTimes(f: FlightInfo): number[] {
-    const span = f.arriveAt - f.launchAt;
-    const climbEnd = f.kind === 'comms' ? f.launchAt + span * (10 / (10 + 5.3 * 60)) : toPlanet(f) ? cruiseStart(f) : f.arriveAt;
-    const out = Array.from({ length: 33 }, (_, i) => f.launchAt + ((climbEnd - f.launchAt) * i) / 32);
-    if (climbEnd < f.arriveAt) for (let i = 1; i <= 64; i++) out.push(climbEnd + ((f.arriveAt - climbEnd) * i) / 64);
+    const up = climbEnd(f);
+    const out = Array.from({ length: 33 }, (_, i) => f.launchAt + ((up - f.launchAt) * i) / 32);
+    if (up < f.arriveAt) for (let i = 1; i <= 64; i++) out.push(up + ((f.arriveAt - up) * i) / 64);
     return out;
   }
 

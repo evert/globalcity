@@ -325,12 +325,6 @@ export const FAIL_FIRST = 0.2;
 export const FAIL_STEP = 0.05;
 export const FAIL_MIN = 0.05;
 export const failChance = (madeIt: number): number => Math.max(FAIL_MIN, FAIL_FIRST - FAIL_STEP * madeIt);
-/** A rocket on its city's spaceport pad (the map's, rockets.ts): its engines lit this long before it rises, then
- *  rising this long until out of sight. A mission gets to its orbit no sooner than that, at any pace, so the news of
- *  it never comes before the rocket has left. */
-export const PAD_IGNITE_MS = 5_000;
-export const PAD_ASCENT_MS = 18_000;
-export const LIFTOFF_MS = PAD_IGNITE_MS + PAD_ASCENT_MS;
 /** After each launch from a city's spaceport (every mission, and the Moon base landers) its next rocket arrives this
  *  much later: none can launch till then. Real time, at the server's usual pace (MISSION_SPEED). */
 export const SPACEPORT_COOLDOWN_MS = 10 * MIN;
@@ -347,7 +341,8 @@ export function rocketArrives(ms: number): string {
   return copy.launchEvents.cantLaunch.nextRocketArrivesIn(s < 60 ? `${s} s` : `${Math.ceil(s / 60)} min`);
 }
 
-/** A launch that fails does so this long after liftoff, on the climb (at the real pace, ms). */
+/** A launch that fails does so this long after liftoff, on the climb (at the real pace, ms), but not before its rocket has
+ *  left the flat map (FAIL_LEAST_MS). */
 export const FAIL_AFTER_MS = 2 * MIN;
 
 /** Debris strikes each satellite in Earth orbit with this chance per real day (about 3% a month)... */

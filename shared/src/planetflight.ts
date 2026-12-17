@@ -17,7 +17,7 @@ import { AU_KM, heliocentric } from './sky.ts';
 import { applyFrame, bodyFrame } from './solar.ts';
 import { isPlanetKind, planetOf, type FlightInfo, type MissionKind, type MissionPlanet, type PlanetKind } from './missions.ts';
 import { venusDownAt, venusSite } from './venus.ts';
-import { planetClimb, orbitAt, type OrbitPlan } from './orbits.ts';
+import { climbEnd, orbitAt, type OrbitPlan } from './orbits.ts';
 import { arcPoint, hermite, makeTrack, trackAt, trackPath, type Arc, type Track } from './flightplan.ts';
 
 type Vec3 = readonly number[];
@@ -54,8 +54,7 @@ export type PlanetFlight = Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'leaveAt' 
 export const toPlanet = <F extends { kind: MissionKind }>(f: F): f is F & { kind: PlanetKind } => isPlanetKind(f.kind);
 
 /** When flight `f`'s cruise starts: its climb done (server ms). */
-export const cruiseStart = (f: Pick<PlanetFlight, 'kind' | 'launchAt' | 'arriveAt'>): number =>
-  f.launchAt + (f.arriveAt - f.launchAt) * planetClimb(f.kind, f.launchAt);
+export const cruiseStart = (f: Pick<PlanetFlight, 'kind' | 'launchAt' | 'arriveAt'>): number => climbEnd(f);
 
 /** A flight's way to a planet, worked out once (planetTransfer). */
 export interface PlanetTransfer {

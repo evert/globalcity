@@ -108,6 +108,7 @@ export const moonBuildings = {
     firstLanderNeedsCrew: 'The first lander needs a crew',
   },
   phaseNames: {
+    climb: 'Climbing to orbit',
     earthOrbit: 'In Earth orbit',
     coast: 'Coasting to the Moon',
     lunarOrbit: 'In lunar orbit',

@@ -14,7 +14,20 @@
 //
 // Times are the server's (ms epoch), each flight at the server's pace; the worlds go round at their real pace, on the
 // sky's clock (`clock`: the page's sunAt, the identity on the server and in tests).
-import { ENTRY_H, FLIGHT_BURN_H, FLIGHT_H, EARTH_KM, HOME_H, LUNAR_ORBIT_KM, MOON_R_KM, PARKING_ORBIT_KM, coastHour, kmFromPad, kmRoundMoon } from './lunar.ts';
+import {
+  ENTRY_H,
+  FLIGHT_BURN_H,
+  FLIGHT_H,
+  EARTH_KM,
+  LUNAR_ORBIT_KM,
+  MOON_R_KM,
+  PARKING_ORBIT_KM,
+  coastHour,
+  kmFromPad,
+  kmRoundMoon,
+  landerClimb,
+  missionTimeAt,
+} from './lunar.ts';
 import type { FlightInfo } from './missions.ts';
 import { entryAt } from './orbits.ts';
 import { moonFromEarthKm } from './sky.ts';
@@ -209,9 +222,9 @@ const POLE_TURN_H = 8;
  *  (km, J2000 axes, not turning with the Earth). */
 export interface LunarPlan {
   home: boolean;
-  /** server ms at flight hour 0 (launch, or liftoff from the Moon) and for each flight hour */
+  /** its launch, or liftoff from the Moon, and its arrival (server ms) */
   launchAt: number;
-  msPerH: number;
+  arriveAt: number;
   /** the flight's plane: its pole (n), the way to the coast's Earth end (e1), a quarter turn on round n (e2) */
   e1: number[];
   e2: number[];
@@ -266,9 +279,8 @@ const COAST_END_HOME = FLIGHT_H.land - FLIGHT_H.tli;
  */
 export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>, from: LunarPlanFrom): LunarPlan {
   const home = !!m.home;
-  const msPerH = (m.arriveAt - m.launchAt) / (home ? HOME_H : FLIGHT_H.land);
   // (server ms at flight hour `hx` of the flight out: flying home, its timeline backwards)
-  const timeAt = (hx: number): number => m.launchAt + (home ? FLIGHT_H.land - hx : hx) * msPerH;
+  const timeAt = (hx: number): number => missionTimeAt(m, home ? FLIGHT_H.land - hx : hx);
   const moon = (t: number): number[] => moonFromEarthKm(from.clock(t));
   const tMoon = timeAt(FLIGHT_H.loi);
   const moonEnd = moon(tMoon);
@@ -382,7 +394,7 @@ export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>,
   return {
     home,
     launchAt: m.launchAt,
-    msPerH,
+    arriveAt: m.arriveAt,
     e1,
     e2,
     n,
@@ -404,7 +416,7 @@ export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>,
  *  out's backwards. */
 const outHour = (p: LunarPlan, h: number): number => (p.home ? FLIGHT_H.land - h : h);
 /** When (server ms) plan `p` is at its own flight hour `h`. */
-export const lunarTime = (p: LunarPlan, h: number): number => p.launchAt + h * p.msPerH;
+export const lunarTime = (p: LunarPlan, h: number): number => missionTimeAt(p, h);
 
 /**
  * Where the lander of plan `p` is at its flight hour `h` (missionHours: held in lunar orbit while it waits for a plot),
@@ -415,12 +427,12 @@ export function lunarAt(p: LunarPlan, h: number, moonNow: Vec3): number[] {
   if (p.home && h >= COAST_END_HOME) return entryAt(p.entry!.from, p.entry!.to, (h - COAST_END_HOME) / ENTRY_H).pos;
   const hx = outHour(p, h);
   if (hx < FLIGHT_H.tli) {
-    // up from the pad (rising quickest at first) and round the parking orbit to the burn, coming into its plane
-    const f = Math.min(1, hx / FLIGHT_BURN_H.ascent),
-      r = EARTH_KM + (PARKING_ORBIT_KM - EARTH_KM) * (1 - (1 - f) * (1 - f));
-    const u = p.uPad + (p.parkSweep * kmFromPad(hx)) / kmFromPad(FLIGHT_H.tli);
+    // up from the pad (liftoff.ts) and round the parking orbit to the burn, coming into its plane
+    const up = hx < FLIGHT_BURN_H.ascent ? landerClimb(lunarTime(p, h) - p.launchAt, p.arriveAt - p.launchAt) : null,
+      r = up ? EARTH_KM + up.km : PARKING_ORBIT_KM;
+    const u = p.uPad + (p.parkSweep * (up ? kmFromPad(FLIGHT_BURN_H.ascent) * up.along : kmFromPad(hx))) / kmFromPad(FLIGHT_H.tli);
     const inPlane = plus(scale(p.e1, Math.cos(u)), p.e2, Math.sin(u));
-    return scale(norm(plus(scale(inPlane, Math.sqrt(1 - p.padOff ** 2)), p.n, p.padOff * (1 - smooth(f)))), r);
+    return scale(norm(plus(scale(inPlane, Math.sqrt(1 - p.padOff ** 2)), p.n, p.padOff * (1 - smooth(up?.along ?? 1)))), r);
   }
   if (hx < FLIGHT_H.loi) return trackAt(p.coast, lunarTime(p, h), [moonNow]);
   // round the Moon (the coast ends on its orbit), then down to the surface; home, up from it and round the other way

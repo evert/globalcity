@@ -1,7 +1,7 @@
 // Rockets at spaceports: one stands on each pad. When its city launches (missions.ts) it lifts off and flies out of
 // sight, and the pad stands empty till the next one is rolled out from the assembly building, there in time for the
 // next launch (PadWait). Everyone sees the same at the same moment: the times are the server's.
-import { LIFTOFF_MS, PAD_ASCENT_MS, PAD_IGNITE_MS, TILE_PX, TOOLS, type CustomBuilding, type PadWait } from '@globalcity/shared';
+import { LIFTOFF_MS, PAD_ASCENT_MS, PAD_IGNITE_MS, liftoffShare, TILE_PX, TOOLS, type CustomBuilding, type PadWait } from '@globalcity/shared';
 
 /** On the pad with its engines lit before it rises, then rising until out of sight. */
 const IGNITE_MS = PAD_IGNITE_MS,
@@ -54,8 +54,8 @@ export function launchedRocketAt(pad: { x: number; y: number }, t: number): { x:
   const half = Math.floor(TOOLS.spaceport.w! / 2);
   return { x: pad.x - half + (PAD.x + climb * DRIFT + ROCKET.baseY / 2) / TILE_PX, y: pad.y - half + (PAD.y - climb - ROCKET.baseY / 2) / TILE_PX };
 }
-/** How high (art px) a rocket is `t` ms after ignition (speeding up). */
-const climbAt = (t: number): number => CLIMB_PX * Math.max(0, Math.min(1, (t - IGNITE_MS) / ASCENT_MS)) ** 2;
+/** How high (art px) a rocket is `t` ms after ignition, as the space view has it then (liftoff.ts). */
+const climbAt = (t: number): number => CLIMB_PX * liftoffShare(t);
 
 /** How long the roll-out to a pad waiting as `w` takes: none is under way before the last rocket is out of sight. */
 const rollMs = (w: Wait): number => Math.max(0, Math.min(ROLL_MS, w.readyAt - w.launchAt - LIFTOFF_MS));
