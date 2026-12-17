@@ -9,7 +9,7 @@ const N = VENUS_SQUARE * 16,
 /** Of the parts: the big ones, then the small ones. */
 const BIG = 9,
   SMALL = 8;
-const CRUMBS = ['#404040', '#7f7f7f', '#7f5b20', '#404040', '#bfbfbf', '#ff7f00'];
+const CRUMBS = ['#404040', '#7f7f7f', '#7b4b23', '#37474f', '#bfbfbf', '#a8693a'];
 
 /** A landing that fell apart, and how far. */
 export interface Broken {
