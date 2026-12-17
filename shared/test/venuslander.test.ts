@@ -101,11 +101,12 @@ describe('the requests', () => {
     expect([...seen].sort()).toEqual(Object.keys(VENUS_ASKS).sort());
   });
   it('are mended when one is dropped from the game', () => {
-    const asks = mendAsks(['peak', 'gone', 'rocks', 7], dice(3));
+    const asks = mendAsks(['peak', 'gone', 'rocks', 7], [], dice(3));
     expect(asks[0]).toBe('peak');
     expect(asks[2]).toBe('rocks');
     expect(ASK_POOL[1]).toContain(asks[1]);
     expect(ASK_POOL[3]).toContain(asks[3]);
+    for (let i = 0; i < 20; i++) expect(mendAsks(['peak', 'gas', 'rocks', 'gone'], ['hour', 'high', 'low'], dice(i))[3], 'not one it has done').toBe('late');
   });
   it('take a job that a lander has', () => {
     const jobs: LanderJob[] = [{ id: 'listen' }];

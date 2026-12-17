@@ -116,13 +116,6 @@ function paintPhoto(sights: readonly LanderSight[], rough: number, seed: number,
         put(x + u, yy - 1, GROUND[5]);
         for (let k = 0; k < th; k++) put(x + u, Math.min(PHOTO_H - 1, yy + k), k === th - 1 ? SPECK[0] : GROUND[0]);
       }
-    if (s.what === 'rift')
-      for (let u = -r; u <= r; u++) {
-        const yy = y + Math.round(2 * hash(Math.round(u / 3), 1, seed) + 1.5 * hash(u, 2));
-        put(x + u, yy, BLACK);
-        if (s.far < 1.6) put(x + u, Math.min(PHOTO_H - 1, yy + 1), BLACK);
-        if (u % 7 === 0) for (let k = 1; k < 4; k++) put(x + u + k, Math.min(PHOTO_H - 1, yy + k), BLACK);
-      }
     if (s.what === 'folds')
       for (let u = -r; u <= r; u++) {
         const k = Math.round(2 + 2 * Math.abs(Math.sin(u / 3)));
@@ -221,8 +214,8 @@ function paintCore(ground: string, holes: number, seed: number): HTMLCanvasEleme
   for (let k = 1; k < holes; k++) dot(q, 8 + Math.round((L * k) / holes), 2, YELLOW, 1, 26);
   return c;
 }
-/** What the microphone heard from `from` to `to`: wind, beats (`near` ones shake the lot) and eruptions. */
-function paintTrace(f: { from: number; to: number; beats: readonly number[]; near: boolean; tremors: readonly number[] }, seed: number): HTMLCanvasElement {
+/** What the microphone heard from `from` to `to`: wind, and eruptions. */
+function paintTrace(f: { from: number; to: number; eruptions: readonly number[] }, seed: number): HTMLCanvasElement {
   const [c, q] = canvas(PHOTO_W, SLIP_H);
   dot(q, 0, 0, '#141a26', PHOTO_W, SLIP_H);
   for (let x = 0; x < PHOTO_W; x += 8) dot(q, x, SLIP_H / 2, '#2c3446', 4, 1);
@@ -231,11 +224,7 @@ function paintTrace(f: { from: number; to: number; beats: readonly number[]; nea
       w = ((f.to - f.from) / 20) * 0.9;
     let a = 1 + hash(x, 1, seed) * 1.6,
       col = LIGHT;
-    for (const b of f.beats) {
-      const d = t - b;
-      if (d >= 0 && d < 5 * w) [a, col] = [a + (f.near ? 13 : 5) * Math.exp(-d / w) * (0.4 + 0.6 * hash(x, 2, seed)), '#7ddc5c'];
-    }
-    for (const b of f.tremors) {
+    for (const b of f.eruptions) {
       const d = t - b;
       if (d >= 0 && d < 7 * w) [a, col] = [a + 6 * Math.sin((Math.PI * d) / (7 * w)) * hash(x, 3, seed), ORANGE];
     }
@@ -266,5 +255,5 @@ export function paintFinding(p: LanderPacket, f: LanderFinding, rough: number, s
   if (f.job === 'photo') return paintPhoto(f.sights, rough, seed, f.tipped, f.erupts);
   if (f.job === 'air') return paintAir(f.ppm, seed + p.to);
   if (f.job === 'drill') return paintCore(f.ground, f.through ? 2 : 1, seed + p.to);
-  return paintTrace({ from: p.from, to: p.to, beats: f.quakes, near: f.here, tremors: f.eruptions }, seed + p.to);
+  return paintTrace({ from: p.from, to: p.to, eruptions: f.eruptions }, seed + p.to);
 }

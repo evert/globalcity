@@ -11,7 +11,7 @@ const maat = tileOf(0.5, 194.6),
 elev[maat.y * VENUS_W + maat.x] = 9500;
 rough[maat.y * VENUS_W + maat.x] = 5;
 const sites = new VenusSites(venusGroundMap(elev, rough, VENUS_W, VENUS_H));
-const act: VenusActivity = { volcano: 0, eruptions: [30, 70, 110, 150].map(eruption), quakes: () => [10, 35, 60, 85] };
+const act: VenusActivity = { volcano: 0, eruptions: [30, 70, 110, 150].map(eruption) };
 const plain = { x: 500, y: 330 };
 const photo: LanderJob[] = [{ id: 'photo' }, { id: 'send' }];
 const cam = { ...emptyPack(), camera: 1, insulation: 2, coolant: 3, battery: 2, antenna: 1 };
@@ -57,8 +57,7 @@ describe('a run', () => {
       const p = { x: i % VENUS_W, y: Math.floor(i / VENUS_W) },
         seen = venusSurfaces(sites.bits[i]);
       const r = flyLander(spotAt(sites, act, p), { ...drill, ring: 1 }, [{ id: 'drill' }]).packets[0].finding;
-      expect(r.job === 'drill' && r.ground, `${p.x},${p.y}`).toBe(seen.map((s) => (s === 'rift' ? null : at[s])).find(Boolean) ?? 'plain');
-      expect(sites.rift(p) !== null).toBe(seen.includes('rift'));
+      expect(r.job === 'drill' && r.ground, `${p.x},${p.y}`).toBe(seen.map((s) => at[s])[0] ?? 'plain');
     }
   });
 });

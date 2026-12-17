@@ -15,7 +15,7 @@ const drawn = (px: Uint8ClampedArray, x: number, y: number): number => {
 
 describe('what lies on Venus', () => {
   it('is drawn on every tile that has it, and on no other', () => {
-    for (const what of ['frost', 'folds', 'rift', 'channel'] as const) {
+    for (const what of ['frost', 'folds', 'channel'] as const) {
       const m = map(),
         at = (x: number, y: number): boolean => Math.hypot(x - 20, y - 20) < 5 || (x === 40 && y === 40);
       for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) if (at(x, y)) m.on[y * W + x] = VENUS_ON[what];
@@ -37,9 +37,9 @@ describe('what lies on Venus', () => {
   });
   it('is on the zoomed-out map too, and has its names', () => {
     const m = map();
-    m.on.set([VENUS_ON.frost | VENUS_ON.mountain, VENUS_ON.channel, VENUS_ON.rift | VENUS_ON.folds]);
-    expect([0, 1, 2, 3].map((i) => venusLook(m, i))).toEqual(['frost', 'channel', 'rift', null]);
-    expect([...venusMapIndices(m).slice(0, 4)]).toEqual([...(['frost', 'channel', 'rift'] as const).map((l) => MAP_VENUS + 2 * VENUS_LOOK_IDS.indexOf(l)), 0]);
-    expect([0, 1, 2, 3].map((i) => venusSurfaces(m.on[i]))).toEqual([['frost'], ['channel'], ['rift', 'folds'], []]);
+    m.on.set([VENUS_ON.frost | VENUS_ON.mountain, VENUS_ON.channel]);
+    expect([0, 1, 2, 3].map((i) => venusLook(m, i))).toEqual(['frost', 'channel', null, null]);
+    expect([...venusMapIndices(m).slice(0, 3)]).toEqual([...(['frost', 'channel'] as const).map((l) => MAP_VENUS + 2 * VENUS_LOOK_IDS.indexOf(l)), 0]);
+    expect([0, 1, 2, 3].map((i) => venusSurfaces(m.on[i]))).toEqual([['frost'], ['channel'], [], []]);
   });
 });

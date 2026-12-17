@@ -10,11 +10,11 @@ export const VENUS_HEIGHT_STEP = 10;
 export const VENUS_ROUGH_MAX = 5;
 /** What lies on a tile, for all to see on the map (bits; a tile can be more than one: frost is on mountains only). What a
  *  lander finds there goes by the same bits, so what shows is what counts. */
-export const VENUS_ON = { mountain: 1, folds: 2, frost: 4, channel: 8, rift: 16 } as const;
+export const VENUS_ON = { mountain: 1, folds: 2, frost: 4, channel: 8 } as const;
 export type VenusSurface = keyof typeof VENUS_ON;
 /** What `on` says of a tile, what is told first first (a mountain under frost is just frost). */
 export const venusSurfaces = (on: number): VenusSurface[] =>
-  (['frost', 'channel', 'rift', 'folds', 'mountain'] as const).filter((s) => on & VENUS_ON[s] && !(s === 'mountain' && on & VENUS_ON.frost));
+  (['frost', 'channel', 'folds', 'mountain'] as const).filter((s) => on & VENUS_ON[s] && !(s === 'mountain' && on & VENUS_ON.frost));
 /** Where the client gets the map (packVenusGround). */
 export const VENUS_GROUND_URL = '/map/venus/ground';
 
@@ -119,7 +119,6 @@ const promised = (a: Int16Array, i: number, w: number): number => {
 export const VENUS_LOOKS = {
   frost: [0xffffff, 0xd2dade],
   channel: [0x1c0e05, 0x1c0e05],
-  rift: [0x0c0603, 0x3a1e0e],
   foldLit: [0xe8c070, 0xd0a050],
   foldDark: [0x3a2510, 0x2c1a0a],
   slopeLit: [0xe2b866, 0xd2a44e],
@@ -132,7 +131,6 @@ export function venusLook(m: VenusGroundMap, i: number): VenusLook | null {
   const on = m.on[i];
   if (!on) return null;
   if (on & VENUS_ON.frost) return 'frost';
-  if (on & VENUS_ON.rift) return 'rift';
   if (on & VENUS_ON.channel) return 'channel';
   const x = i % m.w,
     y = Math.floor(i / m.w);
