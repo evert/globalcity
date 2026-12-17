@@ -34,7 +34,8 @@ the city's scientists believe the next lander will be more successful (`nextLand
 
 **Every reward from space has to show in the city (Dec 16)**, in some way that anyone can see: the user's rule, for
 these and any later ones. Each of the first three landers builds up every fire station of its city: taller, then another floor, then three
-truck doors; all of them have a fire truck in an open door (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
+truck doors; these three have a fire truck in an open door, and a city
+without any keeps the station there always was (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
 the picture changes, never the saved tiles (the fourth brings a building of its own, below):
 `client/src/firestations.ts` draws them by the city's fire level (below), again when it changes.
 

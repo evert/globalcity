@@ -66,7 +66,7 @@ def truck(big):
     return [e for (x, y, _, c, a) in station_truck.truck(big) for e in (('colour', c), ('wash', x, y, x, y, a))] + [('colour', SOFT)]
 def sign_lit(x0, y0, x1, y1): return [('colour', (255, 236, 120)), ('pixwash', x0, y0, x1, y1, {YELLOW}, 80), ('colour', SOFT)]
 
-# Approved in review: round 1 (as detected), rounds 2 to 6: all 70 (FIRE done again and FIRE1 to FIRE3: Dec 16)
+# Approved in review: round 1 (as detected), rounds 2 to 6: all 70 (FIRE1 to FIRE3: Dec 16)
 APPROVED = {'H01', 'H02', 'H03', 'H04', 'H06', 'R14', 'I01', 'I05',
             'C01', 'C02', 'C03', 'C11', 'C17', 'GC', 'H05', 'H07', 'H08', 'H09', 'H10', 'H11', 'H12', 'HOS', 'I03', 'I04',
             'I06', 'NUC', 'PORT', 'R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R08', 'R12', 'R13', 'R16', 'SCH', 'STAD', 'STAD2', 'UNI',
@@ -142,10 +142,12 @@ EDITS = {
     'PORT': [('none',), ('row', 17, 45, 38, 3)],
     'COAL': [('clear', 7, 0, 40, 43), ('clear', 7, 44, 40, 54)],
     'NUC': [('clear', 16, 0, 63, 46)],
-    # fire stations (the first as everyone starts, the others after each Venus lander): a few windows on, no two
+    # fire stations (the first as everyone starts, below; the others after each Venus lander): a few windows on, no two
     # alike and none in step, a truck door open with its light on the drive, a lamp over the doors, the sign lit a little
-    'FIRE': [('none',), *rooms([(7, 14), (11, 17), (9, 24)], [(5, 29), (6, 10)], [(8, 18), (7, 35)]),
-             *truck_door(20, 24, 3), *truck(False), *sign_lit(16, 19, 31, 30), ('colour', LAMP), ('add', [(26, 36)]), ('colour', HALL_GLOW), ('wash', 31, 40, 31, 40, 190)],
+    # (Micropolis' own) even windows on the red side wall (two columns), the annex's blue window and small windows on the
+    # lower front; the truck bays and the wall above them stay dark
+    'FIRE': [('none',), ('add', [(6, 11)]), ('add', [(x, y) for y in (16, 20, 24, 28, 32) for x in (5, 10)]),
+             ('pix', 40, 6, 42, 7, {BLUE}, 1), ('dots', 30, 40, 43, 41, {DGREY})],
     'FIRE1': [('none',), *rooms([(6, 8), (7, 14), (11, 17), (9, 24)], [(5, 29), (5, 20)], [(8, 18), (7, 35), (6, 13)]),
               *truck_door(20, 24, 3), *truck(False), *sign_lit(16, 19, 31, 30), ('colour', LAMP), ('add', [(26, 36)]), ('colour', HALL_GLOW), ('wash', 31, 40, 31, 40, 190)],
     'FIRE2': [('none',), *rooms([(6, 14), (10, 10), (14, 18), (6, 34)], [(10, 22), (6, 30)], [(10, 26), (14, 30)]),
