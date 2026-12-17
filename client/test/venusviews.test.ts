@@ -27,10 +27,22 @@ describe("Venus' map views", () => {
       };
       expect(at('height', 5, 3)).toBe(GROUND_STEPS.height.from.length);
       expect(at('heat', 5, 3)).toBe(0);
-      expect(at('height', 10, 1)).toBe(1); // 0 to 1 km
+      expect(at('height', 10, 1)).toBe(2); // 0 to 1 km
     }
     expect(groundSteps(ground(), 'rough', 0).steps[3 * W + 5]).toBe(4);
     expect(groundSteps(ground(), 'rough', 2).steps[1]).toBe(0); // (one rough tile in sixteen)
+  });
+
+  it('show ground that counts as below −1 km, at every zoom', () => {
+    const e = new Int16Array(W * H).fill(-400);
+    e[3 * W + 5] = -960; // (−1.0 km on its card)
+    e[3 * W + 9] = -940;
+    for (const level of [0, 1, 2]) {
+      const s = groundSteps(venusGroundMap(e, null, W, H), 'height', level);
+      const at = (x: number, y: number) => s.steps[(y >> level) * s.w + (x >> level)];
+      expect([at(5, 3), at(9, 3)]).toEqual([0, 1]);
+    }
+    expect(OVERLAY_INFO.height.legend.slice(0, 3).map((l) => l.label)).toEqual(['Below −1 km', '−1 to 0 km', '0–1 km']);
   });
 
   it('count a top over the date line once', () => {

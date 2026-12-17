@@ -156,7 +156,8 @@ export const overlays = {
     // Venus' three
     height: {
       name: 'Height',
-      legend: (from: number | null, to: number | null) => (from === null ? `Below ${to} km` : to === null ? `Over ${from} km` : `${from}–${to} km`),
+      legend: (from: number | null, to: number | null) =>
+        (from === null ? `Below ${to} km` : to === null ? `Over ${from} km` : from < 0 ? `${from} to ${to} km` : `${from}–${to} km`).replace('-', '−'),
     },
     heat: {
       name: 'Heat',

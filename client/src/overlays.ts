@@ -220,7 +220,9 @@ export const OVERLAY_INFO: Record<OverlayMode, { name: string; icon: string; leg
   height: {
     name: copy.overlays.overlayInfo.height.name,
     icon: '⛰',
-    legend: steps('height', (from, to) => copy.overlays.overlayInfo.height.legend(from === null ? null : from / 1000, to === null ? null : to / 1000)),
+    legend: steps('height', (from, to) =>
+      copy.overlays.overlayInfo.height.legend(from === null ? null : Math.round(from / 1000), to === null ? null : Math.round(to / 1000)),
+    ),
   },
   heat: {
     name: copy.overlays.overlayInfo.heat.name,
