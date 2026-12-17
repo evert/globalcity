@@ -26,6 +26,7 @@ import {
   raDecOf,
   missionFlight,
   missionHours,
+  missionTimeAt,
   engineBurning,
   FLIGHT_BURN_H,
   FLIGHT_H,
@@ -95,7 +96,7 @@ import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawLanderFar } from './landings.ts';
 import { cameraUp } from './cameraup.ts';
-import { climbNose } from './rockets.ts';
+import { climbNose, climbSmoke, drawTail } from './rockets.ts';
 import { SpaceGL, type BodyTextures, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
 import { WORLD_DEFS, type WorldDef } from './worlddefs.ts';
@@ -1468,9 +1469,9 @@ export class GlobeView {
     pole = len(pole) > 1e-9 ? unitVec(pole) : this.earthPole();
     const earth = this.sys.get('earth')?.pos,
       planet = toPlanet(f) ? this.sys.get(planetOf(f.kind))?.pos : undefined;
-    // (the camera's up: the northern end of it)
+    // (the camera's up: north, and round a planet the northern end of it)
     const north = this.earthPole(),
-      up = toPlanet(f) ? (here.body ? (dot(pole, north) < 0 ? pole.map((v) => -v) : pole) : north) : undefined;
+      up = toPlanet(f) ? (here.body && here.body !== 'earth' ? (dot(pole, north) < 0 ? pole.map((v) => -v) : pole) : north) : undefined;
     if (here.body || !earth || !planet) return { pos, near, pole, up };
     // (from the Earth's side of it round to the planet's as it goes, about the pole of its way round the sun)
     const a = unitVec(sub(pos, earth)),
@@ -1748,7 +1749,18 @@ export class GlobeView {
     const sheet = m.home ? this.homewardSheet : this.rocketSheet;
     const climbs = !m.home && h < FLIGHT_BURN_H.ascent;
     const ahead = climbs ? add(here, climbNose(here, sub(fl.next(0.0005), here), this.earthPole()), NOSE_KM) : fl.next(0.02);
-    this.drawRocket(g, dpr, at, W(ahead), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
+    this.drawRocket(
+      g,
+      dpr,
+      at,
+      W(ahead),
+      engineBurning(m.home ? FLIGHT_H.land - h : h),
+      k,
+      tint,
+      key,
+      sheet,
+      climbs ? climbSmoke(serverNow - m.launchAt, missionTimeAt(m, FLIGHT_BURN_H.ascent) - m.launchAt) : undefined,
+    );
     return { x: lp.x, y: lp.y, r: 6 * k, at };
   }
 
@@ -1915,7 +1927,7 @@ export class GlobeView {
 
   /** The spaceport's rocket (lander-flight.png; or another craft's `sheet`, laid out alike) at `at` (km from the sun),
    *  its nose towards `ahead`, shorter as it flies towards or away from us, its engine lit or not, at `k` times its
-   *  pixels. False when it is out of sight. */
+   *  pixels; `smoke`: its trail, so long after ignition and so thin (rockets.ts drawTail). False when it is out of sight. */
   private drawRocket(
     g: CanvasRenderingContext2D,
     dpr: number,
@@ -1926,6 +1938,7 @@ export class GlobeView {
     tint: string,
     key?: string,
     sheet: FlightSheet = this.rocketSheet,
+    smoke?: { t: number; thin: number },
   ): boolean {
     const lp = this.place(at);
     if (!lp) return false;
@@ -1958,6 +1971,10 @@ export class GlobeView {
       cy = -Math.sin(angle),
       tail = burning ? sheet.flame : sheet.tail;
     this.solid(x + cx * sheet.nose * f, y + cy * sheet.nose * f, x - cx * tail * f, y - cy * tail * f, sheet.half * k * dpr, key);
+    if (smoke && smoke.thin < 1) {
+      const earth = this.sys.get('earth')!.pos;
+      drawTail(g, x, y, angle, (k / 2) * dpr, smoke.t, dot(sub(at, earth), earth) > 0, smoke.thin, sheet.lengths[row % LANDER_LENGTHS]);
+    }
     const img = sheet.img;
     if (img.complete && img.naturalWidth) {
       const cell = sheet.cell,
@@ -2021,7 +2038,21 @@ export class GlobeView {
       const dt = climbs ? 100 : Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
       const ahead = orbitAt(f, plan, serverNow + dt).pos;
       const nose = climbs ? add(st.pos, climbNose(st.pos, sub(ahead, st.pos), this.earthPole()), NOSE_KM) : ahead;
-      if (!this.drawRocket(g, dpr, at, W(nose), st.burning, 2, '#ffe2a8', key)) return null;
+      if (
+        !this.drawRocket(
+          g,
+          dpr,
+          at,
+          W(nose),
+          st.burning,
+          2,
+          '#ffe2a8',
+          key,
+          undefined,
+          climbs ? climbSmoke(serverNow - f.launchAt, climbEnd(f) - f.launchAt) : undefined,
+        )
+      )
+        return null;
       const lp = this.place(at)!;
       this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
       return { x: lp.x, y: lp.y, r: 12, at };

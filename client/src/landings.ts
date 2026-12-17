@@ -80,8 +80,8 @@ function flame(dot: Dot, up: number, t: number, most = Infinity): void {
   }
 }
 /** The lander alone, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out map, and in the
- *  space view on the way to or from there (of a strip of `frames`, the first). `t` (ms): on its engine, for the flame. */
-export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, frames = 1, t?: number): void {
+ *  space view on the way to or from there (of a strip of `frames`, the first). `t` (ms): on its engine, for the flame. `lit` (0..1): how much of the night's shade is off it. */
+export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, frames = 1, t?: number, lit = 1): void {
   const { craft } = partsOf(img);
   const w = craft.width / frames;
   g.imageSmoothingEnabled = false;
@@ -98,7 +98,9 @@ export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement
       t,
     );
   }
+  g.globalAlpha = lit;
   g.drawImage(craft, 0, 0, w, craft.height, Math.round(x - (w * s) / 2), Math.round(y - (craft.height * s) / 2), w * s, craft.height * s);
+  g.globalAlpha = 1;
 }
 
 /**

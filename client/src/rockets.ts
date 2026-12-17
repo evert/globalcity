@@ -176,10 +176,13 @@ function puffSprite(r: number, shape: number, night: boolean): PuffSprite {
   return sprite;
 }
 
+/** The trail has a puff every so far up (art px). */
+const TRAIL_PX = 5;
 type Puff = { x: number; y: number; r: number; shape: number };
 
-/** The smoke of a launch `t` ms after ignition, in art px of the spaceport image, with the rocket `climb` px up. */
-function smokeOf(t: number, climb: number): Puff[] {
+/** The smoke of a launch `t` ms after ignition, in art px of the spaceport image, with the rocket `climb` px up
+ *  (none of the last `apart` px of its trail). */
+function smokeOf(t: number, climb: number, apart: number): Puff[] {
   const out: Puff[] = [];
   const ascentEnd = IGNITE_MS + ASCENT_MS;
   const after = Math.max(0, t - ascentEnd); // ms the rocket has been gone
@@ -205,9 +208,8 @@ function smokeOf(t: number, climb: number): Puff[] {
     });
   }
   // the trail: a puff every few px of the climb, small and tight behind the flame, swelling and drifting east with age
-  const top = t < ascentEnd ? climb : CLIMB_PX;
-  const SPACING = 5;
-  for (let k = 0, h = 6; h <= top; k++, h += SPACING) {
+  const top = (t < ascentEnd ? climb : CLIMB_PX) - apart;
+  for (let k = 0, h = 6; h <= top; k++, h += TRAIL_PX) {
     if (gone(k, 7)) continue;
     const emitted = IGNITE_MS + Math.sqrt(h / CLIMB_PX) * ASCENT_MS; // when the rocket was at height h
     const age = Math.max(0, (t - emitted) / 1000);
@@ -225,7 +227,8 @@ function smokeOf(t: number, climb: number): Puff[] {
 /**
  * Draw pad b's rocket: `x0, y0` the building's top left on the canvas, `s` canvas px per art px. `lit`: only what
  * shines (drawn after the night shade: the flame, the climbing rocket and its smoke, in night colours when `night`);
- * else only the rocket standing on its pad, or on its way there.
+ * else only the rocket standing on its pad, or on its way there. `apart`: the rocket is drawn
+ * by itself (drawRocketFar), with the trail this far behind it (art px): only the rest of the smoke.
  */
 export function drawRocket(
   g: CanvasRenderingContext2D,
@@ -237,13 +240,14 @@ export function drawRocket(
   now: number,
   lit: boolean,
   night = false,
+  apart = 0,
 ): void {
   const p = rocketPhase(b.x, b.y, now);
   const standing = p.kind === 'pad' || p.kind === 'rolling';
   if (standing === lit) return;
   if (p.kind !== 'pad' && p.kind !== 'rolling') {
     const climb = p.kind === 'rising' ? p.climb : 0;
-    const smoke = p.t < IGNITE_MS + ASCENT_MS + LINGER_MS ? smokeOf(p.t, climb) : [];
+    const smoke = p.t < IGNITE_MS + ASCENT_MS + LINGER_MS ? smokeOf(p.t, climb, apart) : [];
     const cw = g.canvas.width,
       ch = g.canvas.height;
     const shown: [PuffSprite, number, number][] = [];
@@ -259,7 +263,7 @@ export function drawRocket(
     g.imageSmoothingEnabled = false;
     for (const [sp, px, py] of shown) g.drawImage(sp.outline, px, py, sp.outline.width * s, sp.outline.height * s);
     for (const [sp, px, py] of shown) g.drawImage(sp.fill, px, py, sp.fill.width * s, sp.fill.height * s);
-    if (p.kind === 'gone') return;
+    if (p.kind === 'gone' || apart) return;
   }
   const fw = img.naturalWidth / ROCKET.frames,
     fh = img.naturalHeight;
@@ -269,6 +273,39 @@ export function drawRocket(
     by = y0 + (at.y - climb) * s;
   const frame = standing ? 0 : 1 + (Math.floor(now / 80) % 2);
   g.drawImage(img, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
+}
+
+/** The trail in the space view (drawTail), `t` ms after ignition on a climb of `climb` ms: whole till the rocket has left
+ *  the flat map, then shorter and gone before half of the rest. */
+export const climbSmoke = (t: number, climb: number): { t: number; thin: number } => ({
+  t,
+  thin: Math.max(0, Math.min(1, (t - LIFTOFF_MS) / ((climb - LIFTOFF_MS) * 0.45))),
+});
+
+/** Its trail behind a rocket that is drawn apart from its pad, `t` ms after ignition: on the zoomed-out map and in the
+ *  space view (globe.ts). The puffs the map has there, the last TAIL_PX of the climb, tapering off; `thin` (0..1): how far
+ *  it has got out of the air. From (x, y), the rocket's middle (device px), back along `angle` (its nose: radians,
+ *  counter-clockwise from the right), `s` device px to an art pixel; `seen`: how much of its length shows. */
+export const TAIL_PX = 85;
+export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angle: number, s: number, t: number, night: boolean, thin = 0, seen = 1): void {
+  // (past the map's sight it goes on as fast as it left it)
+  const climb = climbAt(t) + Math.max(0, t - LIFTOFF_MS) * ((2 * CLIMB_PX) / ASCENT_MS),
+    long = Math.min(climb, TAIL_PX * (1 - thin));
+  const shown: [PuffSprite, number, number][] = [];
+  for (let k = Math.max(0, Math.ceil((climb - long - 6) / TRAIL_PX)); 6 + k * TRAIL_PX <= climb; k++) {
+    const back = climb - 6 - k * TRAIL_PX,
+      r = Math.round((2 + hash(k, 9) * 2 + back * 0.01) * Math.sqrt(Math.max(0, 1 - back / long)));
+    if (r < 1) continue;
+    const sp = puffSprite(r, (k * 3) % SHAPES, night),
+      off = (hash(k, 8) - 0.5) * 2.5,
+      along = (ROCKET.baseY / 2 + back) * Math.SQRT2 * seen;
+    const px = -Math.cos(angle) * along - Math.sin(angle) * off,
+      py = Math.sin(angle) * along - Math.cos(angle) * off;
+    shown.push([sp, Math.round(x + (Math.round(px) - sp.half) * s), Math.round(y + (Math.round(py) - sp.half) * s)]);
+  }
+  g.imageSmoothingEnabled = false;
+  for (const [sp, px, py] of shown) g.drawImage(sp.outline, px, py, sp.outline.width * s, sp.outline.height * s);
+  for (const [sp, px, py] of shown) g.drawImage(sp.fill, px, py, sp.fill.width * s, sp.fill.height * s);
 }
 
 /** The rocket alone, flying, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out

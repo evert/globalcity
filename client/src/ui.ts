@@ -2293,7 +2293,7 @@ export class UI {
   /** Zoomed in: the map view menu; zoomed out: the weather switch. In space, whatever the flat map's zoom (a flight
    *  followed from the Missions dialog leaves it zoomed in), never the map views. */
   private refreshOverlayMode(): void {
-    const tile = this.renderer.isTileMode() && !this.globeOpen;
+    const tile = (this.renderer.isTileMode() || this.renderer.passing) && !this.globeOpen; // (passing: no switches for a second or two)
     if (tile === this.overlayTileMode) return;
     this.overlayTileMode = tile;
     // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
@@ -3362,7 +3362,7 @@ export class UI {
       owned >= MAX_CHUNKS_PER_PLAYER
         ? copy.welcome.claimButtons.yourCityHasReachedMaximum(MAX_CHUNKS_PER_PLAYER)
         : copy.welcome.claimButtons.plotsClaimed(MAX_CHUNKS_PER_PLAYER);
-    const tileMode = this.renderer.isTileMode();
+    const tileMode = this.renderer.isTileMode() && !this.renderer.tracking;
     let showClaim = false,
       showFind = false;
     let findTitle = copy.welcome.claimButtons.findRandomFreePlotSomewhere;
@@ -4205,6 +4205,7 @@ export class UI {
       g.stroke();
     }
     // viewport
+    if (this.renderer.passing) return;
     const v = this.renderer.viewRect();
     const x0 = Math.max(0, v.x0 * sx),
       y0 = Math.max(0, v.y0 * sy);

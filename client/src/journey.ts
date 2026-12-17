@@ -309,6 +309,7 @@ export class Journey {
       at: (t) => craftAt(this.f?.id === f.id ? this.f : f, leg, t + this.host.flights().offset),
       under: () => this.globe.craftTile(f.id) ?? leg,
       minZoom: this.globe.handoverZoom(),
+      ...(lookOf(leg) === 'rocket' && { pad: { x: leg.x, y: leg.y, since: (t: number) => t + this.host.flights().offset - leg.from } }),
       letGo: () => this.letGo(),
     };
   }

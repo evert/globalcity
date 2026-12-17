@@ -91,7 +91,7 @@ import { CleanerLayer } from './cleaner.ts';
 import { drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
-import { CLIMB_TILES, drawRocket, drawRocketFar, rocketRedrawIn } from './rockets.ts';
+import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
@@ -143,6 +143,8 @@ export interface CameraTrack {
    *  there) the map shows it there, and on the way in between between the two */
   under(): { x: number; y: number };
   minZoom: number;
+  /** the pad a rocket left (its middle tile), and how long ago at `now` (ms) */
+  pad?: { x: number; y: number; since(now: number): number };
   /** the player moved the map, or flew somewhere else */
   letGo(): void;
 }
@@ -677,12 +679,14 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** Zoom on the craft followed. */
   trackZoom(to: number, ms: number, ease: (t: number) => number, hold = false, done?: () => void): void {
+    this.trackOut = false;
     this.trackGlide = { from: this.cam.zoom, to: clamp(to, this.minZoom(), MAX_ZOOM), t0: performance.now(), ms, ease, hold, done };
     this.invalidate();
   }
   /** Follow no craft: the camera stays where it is. */
   untrack(): void {
     this.track = this.trackFrom = this.trackGlide = null;
+    this.trackOut = false;
   }
   private letGo(): void {
     const t = this.track;
@@ -691,8 +695,28 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** Is the craft followed still on its way between the space view's picture and the map's own (zoom.ts)? */
   private get trackedFar(): boolean {
-    return !!this.track && (!this.isTileMode() || closeness(this.cam.zoom, this.track.minZoom) < 1);
+    return !!this.track && (!this.isTileMode() || closeness(this.cam.zoom, this.track.minZoom) < 1 || this.handing !== null);
   }
+  /** Zooming out to the space view with a rocket or a Moon lander, or in from it: the zoom at the map's end. */
+  private get handing(): number | null {
+    const z = this.trackGlide,
+      t = this.track;
+    if (!z || !t || (t.look !== 'rocket' && t.look !== 'lander')) return null;
+    return z.hold ? z.from : z.from <= t.minZoom * 1.01 ? z.to : null;
+  }
+  /** How big the craft followed is drawn then (CSS px to an art px): as on the map at the one end and as in the space view
+   *  at the other, all the way between. */
+  private handedScale(t: CameraTrack): number {
+    const map = this.handing;
+    return map === null ? craftScale(this.cam.zoom, t.minZoom) : map ** (1 - clamp(Math.log(map / this.cam.zoom) / Math.log(map / t.minZoom), 0, 1));
+  }
+  /** Is the map on its way to or from the space view, following a craft? (Nothing else is shown then that comes and goes.) */
+  get passing(): boolean {
+    const z = this.trackGlide;
+    return !!this.track && (z ? z.hold || z.from <= this.track.minZoom * 1.01 : this.trackOut);
+  }
+  /** it has zoomed all the way out, and waits for the space view */
+  private trackOut = false;
   /** Where the craft followed shows at the zoom now (tiles). */
   private trackedAt(now: number): { x: number; y: number } | null {
     const t = this.track;
@@ -710,6 +734,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.cam = { ...this.cam, zoom: z.from * (z.to / z.from) ** z.ease(t) };
       if (t >= 1) {
         this.trackGlide = null;
+        this.trackOut = z.hold;
         done = z.done;
       } else this.invalidate();
     }
@@ -729,23 +754,53 @@ export class Renderer extends Emitter<RendererEvents> {
     this.invalidateMoving();
     done?.();
   }
-  /** The craft followed, while it isn't drawn with the map's others (trackedFar). */
-  private drawTracked(g: CanvasRenderingContext2D): void {
+  /** The trail from `pad` to its rocket at (x, y), too far out for its puffs: a thin white line, going as it gets there. */
+  private drawFarTrail(g: CanvasRenderingContext2D, pad: { x: number; y: number }, x: number, y: number, night: boolean): void {
+    const w = 8 * this.cam.zoom * this.dpr;
+    g.globalAlpha = Math.min(1, w / 1.5);
+    for (const [colour, wide] of night
+      ? ([
+          ['#1a1d29', 2],
+          ['#8c93ad', 0],
+        ] as const)
+      : ([
+          ['#3f3f3f', 2],
+          ['#ffffff', 0],
+        ] as const)) {
+      g.strokeStyle = colour;
+      g.lineWidth = Math.max(1, w) + (w > 2 ? wide : 0);
+      g.beginPath();
+      g.moveTo(this.dx(pad.x + 1), this.dy(pad.y + 1));
+      g.lineTo(x, y);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+  /** The craft followed, while it isn't drawn with the map's others (trackedFar). `shaded`: under the night's shade. */
+  private drawTracked(g: CanvasRenderingContext2D, shaded = false): void {
     const t = this.track,
       p = this.trackedAt(this.wall);
     if (!t || !p) return;
     const x = this.dx(p.x),
       y = this.dy(p.y);
-    const s = this.dpr * craftScale(this.cam.zoom, t.minZoom);
+    const s = this.dpr * this.handedScale(t);
     if (t.look === 'rocket') {
       const img = this.customs.ready(ROCKET_IMAGE);
+      if (img && t.pad) {
+        const night = this.nightAtChunk(Math.floor(t.pad.x / CHUNK), Math.floor(t.pad.y / CHUNK)) >= LIGHTS_ON;
+        if (!this.isTileMode()) this.drawFarTrail(g, t.pad, x, y, night);
+        drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night);
+      }
       if (img) drawRocketFar(g, img, x, y, s, this.wall);
     } else if (t.look === 'venus') {
       const img = this.customs.ready(VENUS_LANDER_IMAGE);
       if (img) drawLanderFar(g, img, x, y, s, 3);
     } else if (t.look === 'lander') {
-      const img = this.customs.ready('moon_lander');
-      if (img) drawLanderFar(g, img, x, y, s, 1, this.wall);
+      // (on the map the night's shade falls on it, in the space view it doesn't: from the one to the other on the way)
+      const img = this.customs.ready('moon_lander'),
+        map = this.handing,
+        lit = shaded || map === null || !this.isTileMode() ? 1 : clamp(Math.log(map / this.cam.zoom) / Math.log(map / TILE_MODE_ZOOM), 0, 1);
+      if (img) drawLanderFar(g, img, x, y, s, 1, this.wall, lit);
     } else {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
@@ -1647,6 +1702,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (rovers) this.drawRovers(g, rovers);
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
+    if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
     this.drawVenusLanders(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
@@ -1721,7 +1777,10 @@ export class Renderer extends Emitter<RendererEvents> {
           const x0 = this.dx(b.x),
             x1 = this.dx(b.x + b.w);
           const night = this.nightAtChunk(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) >= LIGHTS_ON;
-          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night);
+          const pad = this.trackedFar ? this.track!.pad : undefined,
+            own = !!pad && b.x + (b.w >> 1) === pad.x && b.y + (b.h >> 1) === pad.y,
+            apart = own ? (TAIL_PX * this.handedScale(this.track!)) / this.cam.zoom : 0;
+          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
       // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
@@ -1918,7 +1977,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const zoom = this.cam.zoom,
       zooming = zoom !== this.ovLastZoom;
     this.ovLastZoom = zoom;
-    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}`;
+    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}|${this.passing}`;
     let c = this.ovCache;
     // the cache's position is kept relative to the world's top-left corner, so it moves with the map
     const fits = !!c && c.key === key && vx0 - left >= c.x && vy0 - top >= c.y && vx1 - left <= c.x + c.canvas.width && vy1 - top <= c.y + c.canvas.height;
@@ -2035,13 +2094,13 @@ export class Renderer extends Emitter<RendererEvents> {
       g.drawImage(lc, rx0, ry0);
       g.globalAlpha = 1;
     }
-    if (this.sky.cloudsShown) {
+    if (this.sky.cloudsShown && !this.passing) {
       const clouds = this.sky.shadedClouds(this.night.canvas, this.night.version);
       this.drawWorldImage(g, clouds, clouds.width, clouds.height, rx0, ry0, rx1, ry1);
     }
     g.imageSmoothingEnabled = false;
     // chunk grid at the higher overview zooms
-    if (this.cam.zoom >= 0.125) {
+    if (this.cam.zoom >= 0.125 && !this.passing) {
       const r = vr;
       g.strokeStyle = 'rgba(255,255,255,0.06)';
       g.lineWidth = 1;
@@ -2060,10 +2119,10 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // claims
     const me = this.state.me;
-    const showNames = this.cam.zoom >= 0.25;
+    const showNames = this.cam.zoom >= 0.25 && !this.passing;
     // at the two most zoomed-out levels cities are just their own pixels: no coloured square or outline around them
     const levels = this.zoomLevels();
-    const farOut = this.cam.zoom <= (levels[1] ?? levels[0]) + 1e-9;
+    const farOut = this.passing || this.cam.zoom <= (levels[1] ?? levels[0]) + 1e-9;
     const v = vr;
     g.textBaseline = 'middle';
     g.textAlign = 'center';

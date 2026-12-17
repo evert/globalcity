@@ -26,7 +26,7 @@ import {
   type FlightInfo,
   type MissionKind,
 } from '@globalcity/shared';
-import { CLIMB_TILES, climbNose, launchedRocketAt } from '../src/rockets.ts';
+import { CLIMB_TILES, climbNose, climbSmoke, launchedRocketAt } from '../src/rockets.ts';
 
 vi.stubGlobal(
   'Image',
@@ -161,5 +161,11 @@ describe('a lander at the Moon and a capsule at sea, on the flat map and in spac
     const f = info({ arriveAt: T + FLIGHT_MS / 10 });
     expect(missionFlight(f, T + LIFTOFF_MS).phase).toBe('climb');
     expect(missionFlight(f, T + 10 * LIFTOFF_MS).phase).toBe('earth-orbit');
+  });
+  it('keeps its smoke till it has left the flat map, and has none long before it is in orbit', () => {
+    const climb = 1.6 * LIFTOFF_MS;
+    expect(climbSmoke(LIFTOFF_MS, climb).thin).toBe(0);
+    expect(climbSmoke(LIFTOFF_MS + 0.2 * (climb - LIFTOFF_MS), climb).thin).toBeLessThan(1);
+    expect(climbSmoke(LIFTOFF_MS + 0.5 * (climb - LIFTOFF_MS), climb).thin).toBe(1);
   });
 });
