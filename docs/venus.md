@@ -71,6 +71,47 @@ is caught up from the finished landers at the next start.
 A lander's flight stays in the store when it is over (`left`), at most four a city, gone with the city: only its wreck, to
 be seen on Venus.
 
+## The lander puzzle (Dec 16)
+
+The four landers above become a puzzle: the city's scientists have four requests, and every lander is planned to answer
+them before the heat gets it. A prototype was played first (branch `venus-puzzle`). Behind the same setting,
+`venusLanders`, off. Each request answered is one step of the fire level: the rewards above, in the same order.
+
+- **The ship.** The mission costs $4M and waits in orbit round Venus with five landers and one hold of parts
+  (`SHIP_HOLD`). A next one can go once its landers are gone, and none after the last request is answered. The Venus map
+  opens for a city when its first ship gets there.
+- **A drop** is a tile, a pack (56 kg at most) and up to 16 jobs, done one after another. It counts at once, and its
+  run is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
+  restart or a closed page loses nothing.
+- **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is
+  overhead count. What a mayor can look up: heights, heat and rough ground (the map views), the names, the smoke, when
+  the ship is overhead, and the timetable a plan comes to. What they have to find out: how fast the heat gets in, what
+  gives out when, what the jobs warm, and what lies where.
+- **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venus.ts`): twelve in four groups,
+  a city has one of each group, always one about a volcano and one easy one. To drop or add one, change the pool: a
+  city that had one that is gone gets another of its group.
+- **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
+  what was sent and what was left; from a list or the wreck, and one can be the start of the next plan.
+- **Who sees what.** Where a lander came down, its run and its wreck: everyone. What it found: its own city. The page is
+  never sent what its city hasn't found, nor how a run under way ends. No rule of the heat is in the page's code:
+  those are in `server/src/venusrun.ts` and `venussites.ts`.
+- **The volcano at work** smokes for everyone to see, and is another one every two weeks. When it erupts is for who has
+  found out.
+
+### Spoilers: what is where, and how fair it is
+
+Places come from the real map and the gazetteer (`venussites.ts`): folds are the rough ground of the tesserae; mountains
+are ground well above what's around it, or called Mons or Tholus; frost lies on them between 4.4 and 8.6 km, here and
+there; channels follow the valles (Baltis Vallis by hand) and quakes the chasmata, over the lowest ground between their
+ends. The far south, with Magellan's gaps, is needed for nothing.
+
+`npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
+bot that knows what a mayor sees and learns the rest. Of 300 cities 51% are done with one ship and 98% with two (aim:
+half, nearly all), 5 landers in the middle; per request one ship does 31% (channel) to 66% (an hour's listening). Even
+the tightest three (two photos an hour apart, the late signal, the hour) leave 10 to 35% to spare in the heat at most
+places. Against the prototype: a third microphone in the hold, as two ran out before a needed fifth lander in 59% of
+cities; coolant takes up a fifth more; the late signal at 90 minutes, not 110.
+
 ## The fire helicopters and their base (Dec 16)
 
 The fourth lander lets its city build **firefighter helicopter bases** (`helibase`, 4x4, $5,000, `UPKEEP_HELIBASE`), as
