@@ -23,8 +23,8 @@ to a planet stay out of sight"; Dec 16):
    keeps it, and can send the probe too. $2M each, about 1.3 days there now (0.7 to 4.3, as Venus comes and goes).
 
 **Heat-proof electronics (Dec 16)**, the world's research after Fusion power (docs/rockets.md), opens the landers: the
-heat is what kills them. NASA Glenn in Cleveland ran silicon carbide chips for 521 hours in Venus' conditions, in April
-2016. Till it is done the lander's row is there but locked, "Needs Heat-proof electronics research", also for a city
+heat is what kills them. In April 2016 NASA Glenn in Cleveland ran silicon carbide chips for 521 hours in Venus'
+conditions. Till it is done the lander's row is there but locked, "Needs Heat-proof electronics research", also for a city
 that has flown one before; the probe needs none. Space stays a secret: everyone who sees the space techs sees this one,
 but its texts and its news never mention Venus, and its "Unlocks: Venus landers" line is only there for a mayor who has
 the landers' row (`techUnlocksFor`): Venus found, the probe there, `venusLanders` on.
