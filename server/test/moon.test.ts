@@ -19,7 +19,7 @@ describe('the Moon', () => {
     expect(w.visitor).toBe(true);
     expect(w.player.id).toBe('visitor');
     expect(w.claims).toEqual([]);
-    expect(w.worlds, 'the worlds this server has').toEqual(['earth', 'moon']);
+    expect(w.worlds, 'the worlds this server has').toEqual(['earth', 'moon', 'venus']);
   });
 
   it('its chunks are regolith, a shade a band', async () => {

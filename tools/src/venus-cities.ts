@@ -126,6 +126,7 @@ if (!set.ok) throw new Error(`settings: ${set.status}`);
 // (all the world's research done, so that a next ship can go: by someone who was there before them, or it's news to them)
 const scientist = await Mayor.join('Scientist');
 scientist.send({ t: 'devScience', amount: TECHS.at(-1)!.cost });
-await scientist.heard((m) => m.t === 'toast' && m.msg.includes(TECHS.at(-1)!.name));
+await new Promise((ok) => setTimeout(ok, 3000)); // (the server's next tick counts it; the news of it isn't for someone without a spaceport)
+scientist.ws.close();
 for (const c of CITIES) console.log(await city(c));
 process.exit(0);

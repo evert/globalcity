@@ -3299,6 +3299,7 @@ body.scenic canvas {
   display: grid;
   grid-template-columns: 22px 64px 1fr auto;
   align-items: baseline;
+  align-content: center;
   width: 100%;
   min-height: 34px;
   margin-bottom: 2px;
