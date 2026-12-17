@@ -1,6 +1,6 @@
 // A Venus lander's run (venusrun.ts), on a made-up ground.
 import { describe, expect, it } from 'vitest';
-import { VENUS_H, VENUS_W, emptyPack, packetHome, venusGroundMap, type LanderJob } from '@globalcity/shared';
+import { VENUS_H, VENUS_W, emptyPack, packetHome, venusGroundMap, venusSurfaces, type LanderJob } from '@globalcity/shared';
 import { VenusSites, tileOf } from '../src/venussites.ts';
 import { asksMet, flyLander, spotAt, eruption, type VenusActivity } from '../src/venusrun.ts';
 
@@ -47,11 +47,18 @@ describe('a run', () => {
     expect(asksMet(['rocks'], new Set(['mountain']))).toEqual([]);
     expect(flyLander(s, { ...cam, ring: 1 }, [{ id: 'photo' }]).did.size).toBe(0);
   });
-  it('finds a channel where its name is, and its glass beside it', () => {
+  it('finds a channel where its name is, and as the map has it', () => {
     const drill = { ...emptyPack(), drill: 1, insulation: 1, coolant: 3, battery: 2, antenna: 1 };
     const jobs: LanderJob[] = [{ id: 'drill' }, { id: 'drill' }, { id: 'send' }, { id: 'send' }];
     expect(flyLander(spotAt(sites, act, baltis), drill, jobs).did.has('channel')).toBe(true);
-    const near = sites.near(baltis, 4, (q) => !sites.channel(q) && sites.rock(q) === 'plain')[0];
-    expect(spotAt(sites, act, near).beads).not.toBeNull();
+    // (what the page is sent, tile by tile, is what a drill finds)
+    const at = { frost: 'frost', channel: 'channel', folds: 'folds', mountain: 'mountain' } as const;
+    for (let i = 0; i < sites.bits.length; i += 37) {
+      const p = { x: i % VENUS_W, y: Math.floor(i / VENUS_W) },
+        seen = venusSurfaces(sites.bits[i]);
+      const r = flyLander(spotAt(sites, act, p), { ...drill, ring: 1 }, [{ id: 'drill' }]).packets[0].finding;
+      expect(r.job === 'drill' && r.ground, `${p.x},${p.y}`).toBe(seen.map((s) => (s === 'rift' ? null : at[s])).find(Boolean) ?? 'plain');
+      expect(sites.rift(p) !== null).toBe(seen.includes('rift'));
+    }
   });
 });

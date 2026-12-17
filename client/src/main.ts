@@ -589,6 +589,7 @@ async function boot(): Promise<void> {
   const firstLook = (): void => {
     whenHeard = null;
     if (linked) showHashView(linked);
+    else if (state.here.world === 'venus' && state.canLookAt() && state.myVenus?.ship) chooseView('flat'); // (its map, where my landers go down)
     else if (globe.supported && state.canLookAt() && !state.here.myChunks().length && !renderer.isTileMode()) {
       // with nothing of mine here: the globe, turning slowly
       globe.show(((state.here.def.facing() + 180) / 360) * WORLD_W, WORLD_H / 2); // (on the equator: no hemisphere first)

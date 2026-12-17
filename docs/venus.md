@@ -41,16 +41,19 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
   run is seen by everyone looking, a minute of it in 0.75 s. The server works out the whole run at the drop, so a
   restart or a closed page loses nothing.
 - **Nothing is left to chance**: the same plan at the same place does the same. Only results sent while the ship is
-  overhead count. What a mayor can look up: heights, heat and rough ground (the map views), the names, the smoke, when
-  the ship is overhead, and the timetable a plan comes to. What they have to find out: how fast the heat gets in, what
-  gives out when, what the jobs warm, and what lies where.
+  overhead count. What a mayor can look up: what lies on the ground, heights, heat and rough ground (the map views), the
+  names, the smoke, when the ship is overhead, and the timetable a plan comes to. What they have to find out: how fast
+  the heat gets in, what gives out when, what the jobs warm, what is under a crust, and when it erupts and quakes.
+- **The surface is there to see (after the first playtest, Dec 16)**, on the map, for everyone, from the start: having to
+  take a picture to see a mountain's frost felt wrong. A photo finds nothing new and shows what the map has. A drill that
+  brings none of what was asked for says so: "basalt, no frost".
 - **Requests** (`VENUS_ASKS`, `ASK_POOL` in `shared/src/venuslander.ts`, words in `copy/venusMissions.ts`): twelve in four groups,
   a city has one of each group, always one about a volcano and one easy one. To drop or add one, change the pool: a
   city that had one that is gone gets another of its group.
 - **Records.** A mayor has every lander they sent, failed ones too: where, pack, jobs, temperatures, what broke when,
   what was sent and what was left; from a list or the wreck, and one can be the start of the next plan.
 - **Who sees what.** Where a lander came down, its run and its wreck: everyone. What it found: its own city. The page is
-  never sent what its city hasn't found, nor how a run under way ends. No rule of the heat is in the page's code:
+  never sent when the volcano erupts or the ground quakes before its city has recorded it, nor how a run under way ends. No rule of the heat is in the page's code:
   those are in `server/src/venusrun.ts` and `venussites.ts`.
 - **The milestone.** The fourth answer is one, Venus science, told to everyone: that the city has completed it, nothing
   of what it found or what it brought. The first three are the city's own news. It counts towards a city's milestones
@@ -63,14 +66,26 @@ sent one by one, never flown on the live server; a prototype is on the branch `v
 Places come from the real map and the gazetteer (`venussites.ts`): folds are the rough ground of the tesserae; mountains
 are ground well above what's around it, or called Mons or Tholus; frost lies on them between 4.4 and 8.6 km, here and
 there; channels follow the valles (Baltis Vallis by hand) and quakes the chasmata, over the lowest ground between their
-ends. The far south, with Magellan's gaps, is needed for nothing.
+ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
+the same tiles that the server goes by (`VenusSites.bits`, `VENUS_ON`).
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
-bot that knows what a mayor sees and learns the rest. Of 300 cities 52% are done with one ship and 97% with two (aim:
-half, nearly all), 5 landers in the middle; per request one ship does 31% (channel) to 66% (an hour's listening). Even
-the tightest three (two photos an hour apart, the late signal, the hour) leave 10 to 35% to spare in the heat at most
-places. Against the prototype: a third microphone in the hold, as two ran out before a needed fifth lander in 59% of
-cities; coolant takes up a fifth more; the late signal at 90 minutes, not 110.
+bot that knows what a mayor sees and learns the rest. Of 300 cities 63% are done with one ship and 99% with two, 5
+landers in the middle (52% and 97% while places had to be found). A sensible first plan for one request alone does it
+nearly always, except for air from the volcano as it erupts (33%) and a photo of that (23%), as its times have to be heard
+first. Each can be done at every place that is right for it.
+
+Ways to make it harder, tried with the bots, none built:
+
+| Change                                                 | One ship | Two ships | Landers |
+| ------------------------------------------------------ | -------- | --------- | ------- |
+| as it is                                               | 63%      | 99%       | 5       |
+| the heat gets in 20% faster (`LEAK` 0.0162)            | 48%      | 99%       | 6       |
+| 7 insulation, 10 coolant, 5 batteries, not 9, 13 and 7 | 40%      | 99%       | 6       |
+| four landers a ship                                    | 37%      | 99%       | 5       |
+
+A lighter lander (54 or 50 kg) hardly changes that, and at 50 kg two photos an hour apart can't be done at most places.
+Three drills through a crust, not two, can't be done at most places with frost.
 
 ### To try it out
 
@@ -172,12 +187,19 @@ The landers, the wrecks and the smoke on it come from `venusmissions.ts` (`Serve
 
 - Its flat map opens for a city when its first ship is in orbit, for good, with everyone's landers and wrecks on it
   (`canLookAt`, docs/one-simulation.md). Before that, and with `venusLanders` off, there is the globe only.
-- The panel is beside the map (`client/src/venuspanel.ts`), on a phone below it: a click on the map picks the next
+- The panel is beside the map (`client/src/venuspanel.ts`) and moves by its title, as the dialogs do (`draggable.ts`); on a
+  phone it is a sheet along the bottom, pulled up, half up or down by its title. The map never makes room for it: it has
+  the limits it has everywhere. A city with a ship there opens Venus on this map. A click on the map picks the next
   lander's spot, zoomed out too, or opens the record of one's own lander there.
 - The space view has the ship's flight out and its orbit (`planetflight.ts`); landings are seen on the flat map only.
 - `client/src/venuslanders.ts` draws them, over the map views too, with sprites of `art/prototype/venus`: no flame, as it
   sinks under a brake disc in air as thick as water, and dust that hangs about. It does its jobs for all to see, gives
   way, smokes for a while, and its wreck stays. The tile's card says whose it was and how long it lasted.
+- **What lies on the ground** is drawn into it: frost, lava channels, folded hills, chasmata and the mountains' slopes.
+  The server works it out as it starts (`venussites.ts`, about 0.3 s) and sends it with the ground (`VenusGroundMap.on`).
+  Close up it is `client/src/venussurface.ts`, over a map view too (without the slopes there); the flat map further out,
+  the globe and the minimap have it in the map's pictures (`venusMapIndices`, `shared/src/maptiles.ts`). White is frost
+  and nothing else, so the map views have no white.
 - **Map views (Dec 16).** Its Map view menu has three of its own instead of a city's: Height, Heat and Rough ground
   (`client/src/venusviews.ts`; `views` in `worlddefs.ts`). They show at every zoom, as that is where a mountain is looked
   for: further out a pixel is the highest of its tiles (the average, for roughness), and ground over 8 km is never drawn

@@ -56,6 +56,8 @@ export class MapTiles {
   constructor(
     private readonly world: World,
     private worldId: string,
+    /** what lies on the ground, as palette indices (venusMapIndices); 0: nothing */
+    private readonly over: Uint8Array | null = null,
   ) {
     const t0 = performance.now();
     this.size = { w: world.W, h: world.H };
@@ -124,7 +126,9 @@ export class MapTiles {
   /** Recompute levels 1.. for the world rectangle (tile units, multiples of 2^(mapLevels(this.size)-1) or whole chunks). */
   private updateRect(x0: number, y0: number, w: number, h: number): void {
     const t = this.world.tiles,
-      b = this.world.base;
+      b = this.world.base,
+      o = this.over;
+    const at = (i: number): number => (o && o[i]) || mapIndex(t[i], b[i]);
     // level 1 from the tiles
     {
       const lv = this.levels[1],
@@ -135,7 +139,7 @@ export class MapTiles {
         for (let px = x0 >> 1; px < (x0 + w) >> 1; px++) {
           const i0 = r0 + px * 2,
             i1 = r1 + px * 2;
-          lv[py * lw + px] = mapPick4(mapIndex(t[i0], b[i0]), mapIndex(t[i0 + 1], b[i0 + 1]), mapIndex(t[i1], b[i1]), mapIndex(t[i1 + 1], b[i1 + 1]));
+          lv[py * lw + px] = mapPick4(at(i0), at(i0 + 1), at(i1), at(i1 + 1));
         }
       }
     }
@@ -215,7 +219,7 @@ export class MapTiles {
       for (let y = 0; y < h; y++) {
         const row = (oy + y) * this.world.W + ox;
         for (let x = 0; x < w; x++) {
-          const i = mapIndex(t[row + x], b[row + x]);
+          const i = this.over?.[row + x] || mapIndex(t[row + x], b[row + x]);
           px[y * w + x] = i >= MAP_TERRAIN_BASE && mapSpeckAt(ox + x, oy + y) ? i + 1 : i;
         }
       }

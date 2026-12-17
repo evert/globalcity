@@ -1,14 +1,17 @@
 // Venus' ground for the server (shared venusground.ts): read from the world's elevation.bin and roughness.bin when it
-// boots, and sent packed to the clients that open its map (net.ts serveMap).
+// boots, with what lies on it (venussites.ts), and sent packed to the clients that open its map (net.ts serveMap).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { packVenusGround, venusGroundMap, type VenusGroundMap } from '@globalcity/shared';
-import { warn } from './util.ts';
+import { VENUS_H, VENUS_W, packVenusGround, venusGroundMap, type VenusGroundMap } from '@globalcity/shared';
+import { VenusSites, namedMountains } from './venussites.ts';
+import { timed, warn } from './util.ts';
 
 export class VenusGroundFile {
   readonly map: VenusGroundMap;
+  /** where things are on it (null: not Venus' size) */
+  readonly sites: VenusSites | null;
   private packed: { raw: Buffer; gz: Buffer; etag: string } | null = null;
 
   constructor(dir: string, w: number, h: number) {
@@ -17,6 +20,9 @@ export class VenusGroundFile {
     if (e) for (let i = 0; i < elevation.length; i++) elevation[i] = e.readInt16LE(i * 2);
     const rough = read(path.join(dir, 'roughness.bin'), w * h);
     this.map = venusGroundMap(elevation, rough && new Uint8Array(rough), w, h);
+    this.sites =
+      w === VENUS_W && h === VENUS_H ? timed('venus: what lies where', () => new VenusSites(this.map, namedMountains(path.join(dir, 'places.json')))) : null;
+    if (this.sites) this.map.on = this.sites.bits;
   }
 
   /** As the clients get it (it never changes while the server runs). */

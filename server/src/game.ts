@@ -13,8 +13,6 @@ import { History } from './history.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
-import { namedMountains } from './venussites.ts';
-import { settings } from './settings.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
@@ -137,17 +135,10 @@ export class Game {
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
     launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
-    const ground = this.maps.get('venus');
     const venus =
       (this.venus =
       launches.venus =
-        new VenusMissions(
-          path.join(saveDir, 'venus.json'),
-          players,
-          ground?.ground?.map ?? null,
-          ground ? namedMountains(path.join(ground.dir, 'places.json')) : [],
-          this.opts.devHooks,
-        ));
+        new VenusMissions(path.join(saveDir, 'venus.json'), players, this.maps.get('venus')?.ground?.sites ?? null, this.opts.devHooks));
     venus.hooks = {
       toast: hooks.toast,
       changed: () => {
@@ -161,8 +152,6 @@ export class Game {
       busy: () => this.watchVenus(),
     };
     for (const [id, n] of venus.answers()) launches.venusAnswered(id, n);
-    // (where things are on Venus takes a second to work out: not in the middle of the game)
-    if (settings.venusLanders) void venus.sites;
     this.watchVenus();
     launches.placeOldInRing(); // (satellites from before their places were picked)
     bases.launches = launches;

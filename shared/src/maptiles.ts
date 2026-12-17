@@ -14,6 +14,7 @@ import { Biome, BIOME_COUNT, BASE_WATER, baseBiome, baseIsFrozen } from './terra
 import { OvClass, OV_DARK, OV_CLASS_MASK, overviewClass, overviewByte, OVERVIEW_PALETTE } from './overview.ts';
 import { biomeMapColours, ICE_RGB, ICE_SPECK_RGB } from './biomeart.ts';
 import { LOMASK } from './tiles.ts';
+import { VENUS_LOOKS, VENUS_LOOK_IDS, venusLook, type VenusGroundMap } from './venusground.ts';
 
 export const MAP_REGION = 256;
 /** Levels 0..mapLevels()-1; the top one shows the whole world in one image. (Functions, not constants: they follow
@@ -60,10 +61,12 @@ export function mapRegionVersion(v: ArrayLike<number>, level: number, rx: number
 // 0..15: the overview classes (buildings, roads, ...; the Dirt/Water/Trees entries are replaced by terrain below)
 // 16 + biome*4 + 0 ground, +1 ground speck, +2 trees, +3 trees speck
 // MAP_WATER (+1 speck), MAP_ICE (+1 speck)
+// MAP_VENUS + look*2 (+1 speck): what lies on Venus (venusground.ts VENUS_LOOKS)
 export const MAP_TERRAIN_BASE = 16;
 export const MAP_WATER = MAP_TERRAIN_BASE + BIOME_COUNT * 4;
 export const MAP_ICE = MAP_WATER + 2;
-export const MAP_PALETTE_SIZE = MAP_ICE + 2;
+export const MAP_VENUS = MAP_ICE + 2;
+export const MAP_PALETTE_SIZE = MAP_VENUS + VENUS_LOOK_IDS.length * 2;
 export const MAP_PALETTE: readonly (readonly [number, number, number])[] = (() => {
   const p: [number, number, number][] = OVERVIEW_PALETTE.map((c) => [c[0], c[1], c[2]]);
   for (let b = 0; b < BIOME_COUNT; b++) {
@@ -72,6 +75,7 @@ export const MAP_PALETTE: readonly (readonly [number, number, number])[] = (() =
     p.push([...c.ground], [...c.speck], [...c.trees], darker(c.trees));
   }
   p.push([0x66, 0x66, 0xe6], [0x33, 0x33, 0xc8], [...ICE_RGB], [...ICE_SPECK_RGB]);
+  for (const l of VENUS_LOOK_IDS) for (const c of VENUS_LOOKS[l]) p.push([c >> 16, (c >> 8) & 255, c & 255]);
   return p;
 })();
 
@@ -96,11 +100,23 @@ export function mapIndex(v: number, terrain: number): number {
   return c;
 }
 
+/** Day palette indices (without speck) of what lies on Venus, a byte a tile; 0: nothing, its ground shows. */
+export function venusMapIndices(m: VenusGroundMap): Uint8Array {
+  const out = new Uint8Array(m.w * m.h);
+  for (let i = 0; i < out.length; i++) {
+    const l = venusLook(m, i);
+    if (l) out[i] = MAP_VENUS + VENUS_LOOK_IDS.indexOf(l) * 2;
+  }
+  return out;
+}
+
 /** How much a palette index should win when 2x2 pixels become one: buildings over roads over landscape. */
 export const MAP_WEIGHT: Uint8Array = (() => {
   const w = new Uint8Array(MAP_PALETTE_SIZE).fill(1);
   for (const c of [OvClass.Res, OvClass.Com, OvClass.Ind, OvClass.Civic, OvClass.Power, OvClass.Special, OvClass.Fire]) w[c] = 4;
   for (const c of [OvClass.Road, OvClass.Traffic, OvClass.Rail, OvClass.Wire, OvClass.Park, OvClass.Rubble]) w[c] = 2;
+  // (Venus: its lines, a tile wide, stay whole)
+  for (const l of ['channel', 'rift', 'frost'] as const) w[MAP_VENUS + VENUS_LOOK_IDS.indexOf(l) * 2] = 4;
   return w;
 })();
 

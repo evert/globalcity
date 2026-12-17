@@ -72,7 +72,6 @@ function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLe
   const heard: (() => void)[] = [];
   // oxlint-disable-next-line typescript/no-explicit-any
   const r: any = Object.assign(Object.create(Renderer.prototype), {
-    covered: { left: 0, bottom: 0 },
     ...{ cssW: w, cssH: h, dpr: 1, cam: { x: leg.x, y: leg.y, zoom: 1 }, track: null, trackFrom: null, trackGlide: null, trackSettled: 0, settleTimer: null },
     ...{ invalidate() {}, invalidateMoving() {}, emit: (e: string) => e === 'camera' && heard.forEach((x) => x()) },
     render() {

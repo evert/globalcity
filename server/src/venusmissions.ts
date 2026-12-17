@@ -23,15 +23,15 @@ import {
   packFrom,
   pickAsks,
   type FlightInfo,
+  type LanderFinding,
   type LanderJobId,
   type LanderPack,
   type LanderSpan,
   type MyVenus,
   type VenusAsk,
-  type VenusGroundMap,
   type VenusLanderInfo,
-  type VenusMark,
   type VenusRecord,
+  type VenusGroundTask,
   type VenusTask,
 } from '@globalcity/shared';
 import { config } from './config.ts';
@@ -45,15 +45,9 @@ import { log, warn } from './util.ts';
 
 /** A volcano is at work this long, then another. */
 export const VOLCANO_MS = 14 * 86_400_000;
-/** What a city knows of the ground: at most so many tiles, the latest. */
-const MARKS_KEPT = 400;
 
-interface Mark extends Tile {
-  what: VenusMark;
-}
 /** What a run adds to what its city knows, once it is over. */
 interface Gain {
-  marks: Mark[];
   /** the eruptions it recorded, and of which volcano's time (era) */
   era: number;
   eruptions: number[];
@@ -70,7 +64,6 @@ interface City {
   /** landers it ever sent */
   sent: number;
   records: Kept[];
-  marks: Mark[];
   eruptions: { era: number; at: number[] };
   quakes: Record<number, number[]>;
 }
@@ -100,7 +93,6 @@ export class VenusMissions {
   /** the last minute of each that was told */
   private readonly told = new Map<string, number>();
   private era: number | null = null;
-  private made: VenusSites | null = null;
   hooks: Pick<MoonBaseHooks, 'toast'> & {
     /** everyone's list changed: a lander down, or done; another volcano */
     changed(): void;
@@ -116,13 +108,12 @@ export class VenusMissions {
     busy(): void;
   } = { toast: () => {}, changed: () => {}, mine: () => {}, minute: () => {}, answered: () => {}, shipDone: () => {}, busy: () => {} };
 
-  /** file: where it is saved; ground: the world's (null: no Venus here, nothing lands); named: venussites.ts
-   *  namedMountains; dev: a test server's, its mayors may start over (devVenus). */
+  /** file: where it is saved; sites: where things are there (null: no Venus here, nothing lands); dev: a test server's,
+   *  its mayors may start over (devVenus). */
   constructor(
     private readonly file: string,
     private readonly players: Players,
-    private readonly ground: VenusGroundMap | null,
-    private readonly named: readonly Tile[] = [],
+    readonly sites: VenusSites | null,
     private readonly dev = false,
     private readonly rand: () => number = Math.random,
   ) {
@@ -139,15 +130,6 @@ export class VenusMissions {
 
   private save(): void {
     atomicWrite(this.file, JSON.stringify({ seed: this.seed, cities: Object.fromEntries(this.cities) } satisfies SaveFile));
-  }
-  /** Where things are (worked out when first needed: about a second). */
-  get sites(): VenusSites | null {
-    if (!this.made && this.ground) {
-      const t = performance.now();
-      this.made = new VenusSites(this.ground, this.named);
-      log(`Venus: its places found in ${(performance.now() - t).toFixed(0)} ms`);
-    }
-    return this.made;
   }
 
   // ---- what goes on there
@@ -178,7 +160,7 @@ export class VenusMissions {
   private of(id: string): City {
     let c = this.cities.get(id);
     if (!c) {
-      c = { asks: pickAsks(this.rand), have: [], ship: null, sent: 0, records: [], marks: [], eruptions: { era: 0, at: [] }, quakes: {} };
+      c = { asks: pickAsks(this.rand), have: [], ship: null, sent: 0, records: [], eruptions: { era: 0, at: [] }, quakes: {} };
       this.cities.set(id, c);
       this.save();
     }
@@ -223,6 +205,7 @@ export class VenusMissions {
       run = flyLander(spot, pack, jobs);
     const had = new Set(c.have),
       before = asksMet(c.asks, had);
+    const asked = c.asks.flatMap((a) => VENUS_ASKS[a]).filter((t) => !had.has(t));
     const every = (a: readonly number[]): number[] => a.filter((_, i) => i % RECORD_EVERY === RECORD_EVERY - 1);
     c.ship = { landers: c.ship.landers - 1, hold: holdLess(c.ship.hold, pack) };
     c.records.push({
@@ -242,7 +225,7 @@ export class VenusMissions {
       power: every(run.minutes.map((m) => Math.round(m.power))),
       broke: run.broke.map((b) => ({ ...b, temp: Math.round(b.temp) })),
       eruptions: spot.vent ? spot.eruptions.map((e) => e.from).filter((t) => t < run.end.at) : [],
-      packets: run.packets.map(({ finding, ...q }) => ({ ...q, sent: round(q.sent), ...(q.home ? { finding } : {}) })),
+      packets: run.packets.map(({ finding, ...q }) => ({ ...q, sent: round(q.sent), ...(q.home ? { finding: missed(finding, run, asked) } : {}) })),
       did: [...run.did.keys()],
       answered: asksMet(c.asks, new Set([...had, ...run.did.keys()])).filter((a) => !before.includes(a)),
       gain: gainOf(spot, run, era),
@@ -295,7 +278,7 @@ export class VenusMissions {
       this.hooks.minute(id, so, jobNow(so));
     }
     const era = this.eraAt(now);
-    if (this.made && this.era !== null && era !== this.era) this.hooks.changed();
+    if (this.sites && this.era !== null && era !== this.era) this.hooks.changed();
     this.era = era;
     return busy;
   }
@@ -307,9 +290,6 @@ export class VenusMissions {
     this.told.delete(id);
     const n = this.answeredOf(c).length;
     c.have = [...new Set([...c.have, ...rec.did])];
-    const key = (m: Mark): string => `${m.x},${m.y},${m.what}`,
-      fresh = new Set(g.marks.map(key));
-    c.marks = [...c.marks.filter((m) => !fresh.has(key(m))), ...g.marks].slice(-MARKS_KEPT);
     if (g.eruptions.length) c.eruptions = { era: g.era, at: merged(c.eruptions.era === g.era ? c.eruptions.at : [], g.eruptions) };
     if (g.chasma !== null && g.quakes.length) c.quakes[g.chasma] = merged(c.quakes[g.chasma] ?? [], g.quakes);
     const last = c.ship?.landers === 0;
@@ -421,7 +401,6 @@ export class VenusMissions {
           sent: packets.filter((q) => q.home).length,
           made: packets.length,
         })),
-      marks: c.marks,
       working: !!this.working(c),
       open: !!c.ship || c.sent > 0,
       ...(this.dev ? { dev: true } : {}),
@@ -442,7 +421,7 @@ export class VenusMissions {
       at = spotAt(s, this.activity(era), { x, y });
     return {
       passes: at.passes,
-      eruptions: c.eruptions.era === era && at.volcanoSide ? c.eruptions.at : [],
+      eruptions: c.eruptions.era === era && at.earshot ? c.eruptions.at : [],
       quakes: at.chasma === null ? [] : (c.quakes[at.chasma] ?? []),
     };
   }
@@ -486,25 +465,26 @@ const jobNow = (r: VenusRecord): LanderJobId | null => {
   return id && id !== 'wait' ? id : null;
 };
 
+const GROUNDS: readonly VenusGroundTask[] = ['frost', 'channel', 'mountain', 'folds'];
+/** A drill's finding with what of the things `asked` for isn't in that ground, if it brought none of them. */
+function missed(f: LanderFinding, run: LanderRun, asked: readonly VenusTask[]): LanderFinding {
+  if (f.job !== 'drill' || asked.some((t) => run.did.get(t)?.some((p) => p.finding.job === 'drill'))) return f;
+  const not = GROUNDS.filter((t) => asked.includes(t) && f.ground !== t && !(t === 'mountain' && f.ground === 'frost'));
+  return not.length ? { ...f, not } : f;
+}
+
 /** What `run` at `spot` adds to what its city knows: only of what it sent home. */
 function gainOf(spot: Spot, run: LanderRun, era: number): Gain {
-  const g: Gain = { marks: [], era, eruptions: [], chasma: spot.chasma, quakes: [] };
-  const here = (what: VenusMark): void => void g.marks.push({ x: spot.x, y: spot.y, what });
+  const g: Gain = { era, eruptions: [], chasma: spot.chasma, quakes: [] };
   for (const { home, from, to, finding: f } of run.packets) {
     if (!home) continue;
     if (f.job === 'photo') {
-      // (on its side it sees what is to its east)
-      for (const { x, y, what, east } of spot.close) if (east || !f.tipped || (x === spot.x && y === spot.y)) g.marks.push({ x, y, what });
       if (f.erupts) g.eruptions.push(...spot.eruptions.filter((e) => e.from < to && e.to > from).map((e) => e.from));
-    } else if (f.job === 'drill') {
-      if (f.ground !== 'plain' && f.ground !== 'mountain') here(f.ground);
     } else if (f.job === 'listen') {
-      if (f.here) here('rift');
       g.eruptions.push(...f.eruptions);
       g.quakes.push(...f.quakes);
-    } else if (f.fresh) g.eruptions.push(...spot.eruptions.filter((e) => inSpan([{ from: from - 6, to }], e.from)).map((e) => e.from));
+    } else if (f.job === 'air' && f.fresh) g.eruptions.push(...spot.eruptions.filter((e) => inSpan([{ from: from - 6, to }], e.from)).map((e) => e.from));
   }
-  g.marks = [...new Map(g.marks.map((m) => [`${m.x},${m.y},${m.what}`, m])).values()];
   g.eruptions = merged(g.eruptions, []);
   g.quakes = merged(g.quakes, []);
   return g;

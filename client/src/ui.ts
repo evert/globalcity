@@ -97,6 +97,7 @@ import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from 
 import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
 import { VenusPanel } from './venuspanel.ts';
+import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { paintMoonToolIcon } from './moontools.ts';
@@ -3969,12 +3970,11 @@ export class UI {
     this.placeQuery();
   }
 
-  /** What is on a tile of Venus: landers or their wrecks, whose and how long they lasted; the volcano at work; what my
-   *  landers found there. */
+  /** What is on a tile of Venus: landers or their wrecks, whose and how long they lasted; the volcano at work; and what
+   *  lies there. */
   private landerRows(x: number, y: number): HTMLElement[] {
     const { map, record } = copy.venusMissions,
       { venusSmoke: s } = this.state;
-    const mark = this.state.myVenus?.marks.find((m) => m.x === x && m.y === y);
     return [
       ...this.renderer.venusLayer
         .at(x, y)
@@ -3983,7 +3983,7 @@ export class UI {
           l.end === undefined ? map.working : record.lasted(`${Math.floor(l.end / 60)}:${String(l.end % 60).padStart(2, '0')}`),
         ]),
       ...(s && s.x === x && s.y === y ? [map.volcano] : []),
-      ...(mark ? [map.marks[mark.what]] : []),
+      ...venusOn(x, y),
     ].map((text) => el('div', { class: 'qrow', text }));
   }
   /** A fire helicopter base's card: is its helicopter home? Kept up to date while the card is open. */
@@ -4184,7 +4184,7 @@ export class UI {
     const w = q.offsetWidth,
       h = q.offsetHeight;
     const x = Math.min(window.innerWidth - w - pad, this.queryPos.x + 14);
-    const y = Math.min(window.innerHeight - h - pad, this.queryPos.y + 14);
+    const y = Math.min(window.innerHeight - this.venus.sheetHeight - h - pad, this.queryPos.y + 14);
     q.style.left = `${Math.max(pad, x)}px`;
     q.style.top = `${Math.max(pad, y)}px`;
     if (this.queryTimer) clearTimeout(this.queryTimer);

@@ -25,7 +25,6 @@ import {
   type LanderTimetable,
   type VenusAsk,
   type VenusFragile,
-  type VenusMark,
   type VenusTask,
 } from '@globalcity/shared';
 import { toward, type Rock, type Tile, type VenusSites } from './venussites.ts';
@@ -51,12 +50,9 @@ export const CRUST = 2;
 /** How much hotter the ground is at a volcano's vents, and during an eruption on top of that. */
 const VENT_HOT = 30,
   ERUPTION_HOT = 25;
-/** How far a photo shows things (tiles), and what is so near that it goes on the map; how far quakes are heard, and
- *  a channel's glass lies strewn. */
+/** How far a photo shows things (tiles), and how far quakes are heard. */
 const SIGHT = 4.3,
-  NEAR = 1.5,
-  HEARD = 9,
-  STREWN = 5;
+  HEARD = 9;
 
 /** What is going on under the ground: the volcano at work with its eruptions, and when each chasma quakes (minutes after
  *  a touchdown: they keep time with the ship, so it is the same for every lander). */
@@ -99,16 +95,12 @@ export interface Spot extends Tile {
   quakes: readonly number[];
   quakesHere: boolean;
   quakeSide: LanderSide | null;
-  /** it's on a vent of the volcano at work; its eruptions, and where it lies */
+  /** it's on a vent of the volcano at work; its eruptions, whether they are heard, and how far it is (tiles) */
   vent: boolean;
   eruptions: readonly LanderSpan[];
-  volcanoSide: LanderSide | null;
+  earshot: boolean;
   volcanoFar: number;
-  /** which way the glass beads came that lie here */
-  beads: LanderSide | null;
   sights: LanderSight[];
-  /** what is close by, for the map: tiles and what they are */
-  close: (Tile & { what: VenusMark; east: boolean })[];
   /** the chasma whose quakes it hears */
   chasma: number | null;
 }
@@ -118,7 +110,6 @@ const sideOf = (dx: number, dy: number): LanderSide => SIDES[((Math.round(Math.a
 export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
   const nearest = (r: number, is: (q: Tile) => boolean): ReturnType<VenusSites['near']>[number] | undefined => s.near(p, r, is).sort((x, y) => x.d - y.d)[0];
   const rift = nearest(HEARD, (q) => s.rift(q) !== null),
-    channel = nearest(STREWN, (q) => s.channel(q)),
     v = toward(p, s.volcanoes[a.volcano]);
   return {
     x: p.x,
@@ -133,18 +124,9 @@ export function spotAt(s: VenusSites, a: VenusActivity, p: Tile): Spot {
     quakeSide: rift ? sideOf(rift.dx, rift.dy) : null,
     vent: s.vents(a.volcano).some((q) => q.x === p.x && q.y === p.y),
     eruptions: a.eruptions,
-    volcanoSide: v.d <= EARSHOT ? sideOf(v.dx, v.dy) : null,
+    earshot: v.d <= EARSHOT,
     volcanoFar: v.d,
-    beads: channel && channel.d > 0 ? sideOf(channel.dx, channel.dy) : null,
     sights: panorama(s, a, p),
-    close: (
-      [
-        ['frost', (q) => s.frost(q)],
-        ['channel', (q) => s.channel(q)],
-        ['rift', (q) => s.rift(q) !== null],
-        ['folds', (q) => s.rock(q) === 'folds'],
-      ] as [Spot['close'][number]['what'], (q: Tile) => boolean][]
-    ).flatMap(([what, is]) => s.near(p, NEAR, is).map(({ x, y, dx }) => ({ x, y, what, east: dx > 0 }))),
     chasma: rift ? s.rift(rift) : null,
   };
 }
@@ -268,15 +250,14 @@ function look(s: Spot, p: LanderPacket, tipped: boolean, hole: number): LanderFi
         fresh: s.vent && during,
       };
     case 'drill':
-      return { job: 'drill', through: hole >= CRUST, ground: s.frost ? 'frost' : s.channel ? 'channel' : s.rock, beads: s.channel ? null : s.beads };
+      return { job: 'drill', through: hole >= CRUST, ground: s.frost ? 'frost' : s.channel ? 'channel' : s.rock };
     default:
       return {
         job: 'listen',
         quakes: s.quakes.filter((t) => t >= p.from && t < p.to),
         side: s.quakeSide,
         here: s.quakesHere,
-        eruptions: s.volcanoSide ? s.eruptions.map((e) => e.from).filter((t) => t >= p.from && t < p.to) : [],
-        volcano: s.vent ? null : s.volcanoSide,
+        eruptions: s.earshot ? s.eruptions.map((e) => e.from).filter((t) => t >= p.from && t < p.to) : [],
       };
   }
 }

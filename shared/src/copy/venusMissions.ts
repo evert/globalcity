@@ -97,6 +97,7 @@ export const venusMissions = {
     ground: 'Ground',
     groundIs: (tempC: number, bar: number) => `${tempC} °C, ${bar} bar`,
     rough: 'Rough',
+    surface: 'Surface',
     roughIs: (rough: number, max: number) => `${rough} of ${max}`,
     overhead: 'Ship overhead',
     eruptions: 'Eruptions',
@@ -174,7 +175,9 @@ export const venusMissions = {
     frost: 'frost on a mountain',
     folds: 'folded hills',
     air: (ppm: number, fresh: boolean) => `Air: ${ppm} ppm sulphur dioxide${fresh ? ', fresh' : ''}`,
-    drill: (rock: string, beads: string) => `Drill: ${rock}${beads ? `, glass beads blown from ${beads}` : ''}`,
+    drill: (found: string) => `Drill: ${found}`,
+    // a drill where what was asked for isn’t: “basalt, no frost”
+    not: { frost: 'no frost', channel: 'no lava channel', mountain: 'no mountain', folds: 'no folded hills' },
     rock: {
       plain: 'basalt',
       folds: 'old folded rock',
@@ -187,7 +190,7 @@ export const venusMissions = {
     listen: (what: string) => `Microphone: ${what || 'wind'}`,
     quakeHere: (many: boolean, times: string) => `${many ? 'quakes' : 'one quake'} right below, at ${times}`,
     quakeFar: (many: boolean, times: string, side: string) => `${many ? 'faint quakes' : 'a faint quake'} at ${times}, ${side}`,
-    eruption: (time: string, side: string | null) => `an eruption at ${time}${side ? `, ${side}` : ''}`,
+    eruption: (time: string) => `an eruption at ${time}`,
     and: ' and ',
   },
   // on the map
@@ -195,6 +198,7 @@ export const venusMissions = {
     lander: (city: string, n: number) => `${city} · Lander ${n}`,
     working: 'At work',
     volcano: 'Smoking volcano',
-    marks: { frost: 'Frost', channel: 'Lava channel', rift: 'Quakes', folds: 'Folded hills' },
+    // what lies on a tile, on its card and for a landing spot
+    surface: { frost: 'Metal frost', channel: 'Lava channel', rift: 'Chasm', folds: 'Folded hills', mountain: 'Mountain', plain: 'Lava plain' },
   },
 };

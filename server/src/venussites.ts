@@ -1,10 +1,11 @@
 // Where things are on Venus, for the landers (docs/venus.md): the old folded hills (the tesserae), the mountains, the
 // metal frost high on them, the lava channels (Baltis Vallis and others), the chasmata where the ground quakes, and the
 // volcanoes that can be at work. From the real map (the world's heights and roughness) and the real names' places, sizes
-// and extents (USGS Gazetteer of Planetary Nomenclature). Worked out once, when first asked for. Kept on the server:
-// a city hears of a place's frost, channel or quakes when one of its landers has been there (venusmissions.ts).
+// and extents (USGS Gazetteer of Planetary Nomenclature). Worked out once, as the server
+// starts. What lies where is on the map for all to see (VENUS_ON: the ground file and the map's images, worldmap.ts); when it
+// quakes or erupts is the city's that recorded it (venusmissions.ts).
 import fs from 'node:fs';
-import { VENUS_H, VENUS_W, venusGround, venusSurface, type LanderSpan, type VenusGroundMap } from '@globalcity/shared';
+import { VENUS_H, VENUS_ON, VENUS_W, venusGround, venusSurface, type LanderSpan, type VenusGroundMap } from '@globalcity/shared';
 
 const W = VENUS_W,
   H = VENUS_H,
@@ -116,7 +117,7 @@ const CHASMATA: readonly Named[] = [
   ['Kottravey', 30.5, 77.9, 744, [27.1, 32.8, 75.9, 77.7]],
   ['Vires Akka', 75.6, 341.6, 742, [74.5, 76.8, 334, 349.1]],
   ['Heng o', 6.6, 355.5, 734, [5.6, 6.8, 352, 358.9]],
-  ['Daura', 73.8, 53.8, 729, [0, 0, 44.4, 63.3]],
+  ['Daura', 73.8, 53.8, 729, [73, 74.6, 44.4, 63.3]],
   ['Aranyani', 69.3, 74.4, 718, [67.3, 72, 72.9, 74.8]],
   ['Lasdona', 69.3, 36.8, 697, [66.3, 72.5, 33.1, 35.7]],
   ['Olapa', -42, 208.5, 650],
@@ -277,10 +278,7 @@ export interface Beside extends Tile {
 
 /** What a tile is made of. */
 export type Rock = 'plain' | 'folds' | 'mountain';
-const MOUNTAIN = 1,
-  FOLDS = 2,
-  FROST = 4,
-  CHANNEL = 8;
+const { mountain: MOUNTAIN, folds: FOLDS, frost: FROST, channel: CHANNEL, rift: RIFT } = VENUS_ON;
 /** Frost lies from this height (m) up to this one, here and there. */
 const FROST_FROM = 4400,
   FROST_TO = 8600;
@@ -288,7 +286,8 @@ const FROST_FROM = 4400,
 const ROUND = 40;
 
 export class VenusSites {
-  private readonly bits = new Uint8Array(W * H);
+  /** what lies on each tile (VENUS_ON) */
+  readonly bits = new Uint8Array(W * H);
   /** which chasma a tile is in (its number and one) */
   private readonly rifts = new Uint8Array(W * H);
   /** the volcanoes' highest tiles */
@@ -332,12 +331,12 @@ export class VenusSites {
         around({ x: on % W, y: Math.floor(on / W) }, 1.5, (i) => {
           if (i !== on && m[i] > local[i] - 100) return;
           this.rifts[i] = n + 1;
-          this.bits[i] &= ~(MOUNTAIN | FROST);
+          this.bits[i] = (this.bits[i] & ~(MOUNTAIN | FROST)) | RIFT;
         });
     });
     const channels = [
-      ...CHANNELS.flatMap((c) => course(c, m, local)),
-      ...BALTIS.slice(1).flatMap((p, k) => lowRoute(m, local, tileOf(...BALTIS[k]), tileOf(...p))),
+      ...CHANNELS.flatMap((c) => course(c, m, local, true)),
+      ...BALTIS.slice(1).flatMap((p, k) => lowRoute(m, local, tileOf(...BALTIS[k]), tileOf(...p), true)),
     ];
     for (const i of channels) if (!this.rifts[i] && !(this.bits[i] & (MOUNTAIN | FOLDS))) this.bits[i] |= CHANNEL;
     const tops: Tile[] = [];
@@ -449,7 +448,7 @@ function blurred(a: ArrayLike<number>, r: number): Float32Array {
 }
 /** The tiles a channel or chasma runs over: from end to end through its middle, where the ground is lowest. Its ends
  *  are those of its extents, or as far apart as it is long, whichever way round lies lower. */
-function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array): number[] {
+function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array, winds = false): number[] {
   const c = best(tileOf(lat, lon), 2, (i) => local[i] - m[i]);
   const ends: [Tile, Tile][] = [];
   if (ext) {
@@ -479,10 +478,10 @@ function course([, lat, lon, km, ext]: Named, m: Int16Array, local: Float32Array
   const [a, b] = ends.map((e) => ({ e, h: height(e[0]) + height(e[1]) })).sort((p, q) => p.h - q.h)[0].e;
   // (where its name stands on the map it is too)
   const label = tileOf(lat, lon);
-  return [...lowRoute(m, local, a, c), ...lowRoute(m, local, c, label), ...lowRoute(m, local, c, b)];
+  return [...lowRoute(m, local, a, c, winds), ...lowRoute(m, local, c, label), ...lowRoute(m, local, c, b, winds)];
 }
-/** The way from a to b that keeps to low ground (Dijkstra in a box round them). */
-function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile): number[] {
+/** The way from a to b that keeps to low ground (Dijkstra in a box round them); `winds`: as lava ran, in bends. */
+function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile, winds = false): number[] {
   const PAD = 6,
     t = toward(a, b),
     x0 = Math.min(0, t.dx) - PAD,
@@ -520,7 +519,13 @@ function lowRoute(m: Int16Array, local: Float32Array, a: Tile, b: Tile): number[
         const q = y * w + x,
           i = tile(q),
           // (low ground first; and some wandering, where it is all as low)
-          e = d + (1 + Math.max(0, m[i] - local[i] + 900) / 180 + 5 * patch(2 * (i % W), 2 * Math.floor(i / W))) * Math.hypot(dx, dy);
+          e =
+            d +
+            (1 +
+              Math.max(0, m[i] - local[i] + 900) / 180 +
+              5 * patch(2 * (i % W), 2 * Math.floor(i / W)) +
+              (winds ? 60 * patch(0.9 * (i % W), 0.9 * Math.floor(i / W)) ** 2 : 0)) *
+              Math.hypot(dx, dy);
         if (e >= far[q]) continue;
         far[q] = e;
         from[q] = k;
