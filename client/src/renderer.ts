@@ -121,6 +121,8 @@ const NIGHT_MAP_LIGHTS = 0.8;
 /** Night level (0..1) at which a plot's lights switch on: halfway through dusk, the sun about 4° below the horizon. */
 const LIGHTS_ON = 0.5;
 import { MapTileLayer } from './maptiles.ts';
+import { AHEAD_MS, BAND, BUILD_MS, BUILD_STILL_MS, Heading, buildOrder, buildUntil, plainPixels, type Wanted } from './chunkbuild.ts';
+import { PUT_DONE, PUT_NOT } from './skins.ts';
 import { perfEnd, perfNow } from './perf.ts';
 import { WORLD_W as FLIGHT_WORLD_W, flightTrail } from '@globalcity/shared';
 
@@ -183,7 +185,6 @@ const TRACK_MS = 700,
  *  (zoomed out to the tile view's limit on a standard-density screen), which is a quarter of the pixels. */
 const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_PX / 2 + 1e-6 ? TILE_PX / 2 : TILE_PX);
 const MAX_CHUNK_CANVASES = 120;
-const CHUNK_BUILD_BUDGET = 8; // chunk canvases built per frame
 const SETTLE_MS = 150;
 /** A zoom step (the wheel, the keys) glides to its level in this long (ms). */
 const ZOOM_GLIDE_MS = 220;
@@ -223,6 +224,19 @@ interface ChunkCanvas {
   snowVer: number;
   /** per tile: what about it can make or break a roundabout (roundaboutClass), as last drawn */
   ring: Uint8Array;
+  /** tile index -> the piece of a roundabout drawn there */
+  round: Map<number, number>;
+  /** to be drawn anew (its tiles came again, or have another owner); it stands in until that is done */
+  stale: boolean;
+}
+
+/** A plot being drawn (buildStep): the rows of tiles before `row` are. */
+interface ChunkBuild {
+  cc: ChunkCanvas;
+  cx: number;
+  cy: number;
+  tiles: Uint32Array;
+  row: number;
 }
 
 /**
@@ -237,6 +251,7 @@ export function snowyLook(look: number): number {
 }
 
 const RING_W = ringWidth(CHUNK);
+const sameSnow = (a: Uint8Array | null, b: Uint8Array | null): boolean => a === b || (!!a && !!b && a.every((v, i) => v === b[i]));
 
 export function isFireTile(v: number): boolean {
   const id = v & LOMASK;
@@ -376,6 +391,9 @@ export class Renderer extends Emitter<RendererEvents> {
   private checker: CanvasPattern | null = null;
   private fly: { from: Camera; to: Camera; t0: number; ms: number } | null = null;
   private pendingBuilds = 0;
+  /** the plot being drawn, and where the camera is going (chunkbuild.ts) */
+  private building: ChunkBuild | null = null;
+  private readonly heading = new Heading();
   readonly animated: boolean;
   /** tile animation: steps taken so far, chunk canvases with animated tiles blitted in the last frame, pending timer */
   animStep = 0;
@@ -572,6 +590,7 @@ export class Renderer extends Emitter<RendererEvents> {
     map.on('tiles', () => this.invalidate());
     map.on('drop', (key) => {
       this.chunkCanvases.delete(key);
+      if (this.building?.cc.key === key) this.building = null;
       this.invalidate();
     });
     state.on('claims', () => {
@@ -584,7 +603,8 @@ export class Renderer extends Emitter<RendererEvents> {
     state.on('moon', () => this.invalidate()); // (my base's modules: what they're doing, landers on pads)
     state.on('tool', () => this.invalidate());
     state.on('me', () => {
-      this.chunkCanvases.clear();
+      for (const key of this.chunkCanvases.keys()) this.redraw(key);
+      this.building = null;
       this.overlay.invalidate(); // (which plots are your own)
       this.claimsVersion++;
       this.invalidate();
@@ -852,7 +872,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.pendingBuilds > 0) return false;
     let ok = true;
     this.forVisibleChunks(this.visibleChunkRect(0), (cx, cy) => {
-      if (!this.chunkCanvases.has(chunkKey(cx, cy))) ok = false;
+      if (this.chunkCanvases.get(chunkKey(cx, cy))?.stale !== false) ok = false;
     });
     return ok;
   }
@@ -1063,6 +1083,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.setTouchCursor(null);
     this.setPlan(null);
     this.chunkCanvases.clear();
+    this.building = null;
     this.visibleAnim = this.visibleRotors = [];
     this.ovCache = null;
     this.subscribed = new Set();
@@ -1618,43 +1639,37 @@ export class Renderer extends Emitter<RendererEvents> {
     const r = this.visibleChunkRect(0);
     const W = this.canvas.width,
       H = this.canvas.height;
-    const res = chunkRes(this.tilePx() * this.dpr);
-    this.pendingBuilds = 0;
-    let built = 0;
     // (perf overlay: each pass timed on its own, r.*)
     let tp = perfNow();
     const lap = (name: string): void => {
       perfEnd(name, tp);
       tp = perfNow();
     };
+    this.buildChunks(r, now);
+    lap('r.build');
     // 1. chunk blits
     this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
       const key = chunkKey(cx, cy);
-      let cc = this.chunkCanvases.get(key);
-      if (!cc || cc.res < res || cc.snowVer !== this.sky.snowVersion) {
-        // missing, or too coarse for this zoom (the coarse one stands in until the sharper one is built)
-        const tiles = this.map.getChunk(cx, cy);
-        if (tiles && built < CHUNK_BUILD_BUDGET) {
-          cc = this.buildChunkCanvas(key, cx, cy, tiles, res);
-          built++;
-        } else if (tiles) this.pendingBuilds++;
-      }
+      const cc = this.chunkCanvases.get(key);
       if (cc) {
         cc.lastUse = this.frame;
         if (cc.anim.size) this.visibleAnim.push(cc);
         if (cc.rotors.size) this.visibleRotors.push(cc);
         if (cc.stations.at.size && cc.stations.changed(this.fireLevelAt(cx, cy))) this.redrawStations(cc, cx, cy);
         g.drawImage(cc.canvas, 0, 0, cc.canvas.width, cc.canvas.height, x0, y0, x1 - x0, y1 - y0);
-      } else {
+        return;
+      }
+      // not here or not drawn yet: as the zoomed-out map has it, where that is known
+      if (!this.mapTiles.drawPiece(g, cx * CHUNK, cy * CHUNK, CHUNK, x0, y0, x1 - x0, y1 - y0)) {
         g.fillStyle = this.getChecker(g) ?? '#0c1018';
         g.fillRect(x0, y0, x1 - x0, y1 - y0);
-        if (this.subscribed.has(key)) {
-          g.fillStyle = 'rgba(255,255,255,0.35)';
-          g.font = `${Math.round(11 * this.dpr)}px ui-monospace, monospace`;
-          g.textBaseline = 'middle';
-          g.textAlign = 'center';
-          g.fillText(copy.renderer.tiles.loading, (x0 + x1) / 2, (y0 + y1) / 2);
-        }
+      }
+      if (this.subscribed.has(key) && !this.map.has(cx, cy)) {
+        g.fillStyle = 'rgba(255,255,255,0.35)';
+        g.font = `${Math.round(11 * this.dpr)}px ui-monospace, monospace`;
+        g.textBaseline = 'middle';
+        g.textAlign = 'center';
+        g.fillText(copy.renderer.tiles.loading, (x0 + x1) / 2, (y0 + y1) / 2);
       }
     });
     if (this.state.here.def.views === 'ground' && !isGroundMode(this.overlay.mode)) this.drawVenusSurface(g, r);
@@ -2687,46 +2702,84 @@ export class Renderer extends Emitter<RendererEvents> {
     return own && (v & ZONEBIT) !== 0 && (v & PWRBIT) === 0;
   }
 
-  /** Blit sprite `frameId` (plus the power-bolt overlay for tile value `v`) at chunk index `idx`. */
+  /** The look of tile `idx` (biome, ice, border: looks.ts), from the chunk's landscape, with the snow lying on it. */
+  private lookOf(cc: ChunkCanvas, terrain: Uint8Array, idx: number, kind: number): number {
+    const look = lookIn(terrain, RING_W, ringIndex(idx % CHUNK, Math.floor(idx / CHUNK), CHUNK), kind);
+    return cc.snow?.[idx] ? snowyLook(look) : look; // snow lying (real weather): the tile in the snowy biome's art
+  }
+  /** Tile `idx` was drawn with a stand-in for its look. */
+  private waitFor(cc: ChunkCanvas, look: number, idx: number): void {
+    const w = (cc.waiting ??= new Map());
+    const list = w.get(look);
+    if (list) list.push(idx);
+    else w.set(look, [idx]);
+  }
+
+  /** Blit sprite `frameId` (plus the power-bolt overlay for tile value `v`) at chunk index `idx`. (putTile: the same.) */
   private drawFrame(cc: ChunkCanvas, v: number, idx: number, frameId: number, own: boolean): void {
     const r = cc.res,
       tx = (idx % CHUNK) * r,
       ty = Math.floor(idx / CHUNK) * r;
-    // the tile in its look (biome, ice, border: looks.ts), from the chunk's landscape; the plain sheet without one. A
-    // custom building's tiles show the bare ground of their biome: its image is drawn on top, and where the image
-    // is transparent (the Christmas tree's grounds) the local sand, grass or snow shows through.
+    // the tile in its look; the plain sheet without a landscape. A custom building's tiles show the bare ground of
+    // their biome: its image is drawn on top, and where the image is transparent (the Christmas tree's grounds) the
+    // local sand, grass or snow shows through.
     const custom = isCustomTile(v),
       kind = custom ? DIRT : frameId;
     const terrain = this.skins ? this.map.terrain.get(cc.key) : undefined;
     if (terrain) {
-      let look = lookIn(terrain, RING_W, ringIndex(idx % CHUNK, Math.floor(idx / CHUNK), CHUNK), custom ? DIRT : v & LOMASK);
-      if (cc.snow?.[idx]) look = snowyLook(look); // snow lying (real weather): the tile in the snowy biome's art
-      if (!this.skins!.draw(cc.g, look, artKind(kind), tx, ty, r, r)) {
-        const w = (cc.waiting ??= new Map());
-        const list = w.get(look);
-        if (list) list.push(idx);
-        else w.set(look, [idx]);
-      }
+      const look = this.lookOf(cc, terrain, idx, custom ? DIRT : v & LOMASK);
+      if (!this.skins!.draw(cc.g, look, artKind(kind), tx, ty, r, r)) this.waitFor(cc, look, idx);
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
     // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
     // see-through art would show this one)
     if (!custom && this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 
-  /** Draw the stored tile at `idx` (first frame) and re-evaluate its animation membership. */
-  private drawTileAt(cc: ChunkCanvas, tiles: Uint32Array, idx: number, own: boolean): void {
-    const v = tiles[idx];
+  /** What drawFrame draws, into the pixels `out` (`stride` a row) at place `o`; false: not to be had, draw it. */
+  private putTile(
+    cc: ChunkCanvas,
+    terrain: Uint8Array | undefined,
+    v: number,
+    idx: number,
+    frameId: number,
+    own: boolean,
+    out: Uint32Array,
+    o: number,
+    stride: number,
+  ): boolean {
+    const custom = isCustomTile(v),
+      kind = artKind(custom ? DIRT : frameId);
+    if (terrain) {
+      const look = this.lookOf(cc, terrain, idx, custom ? DIRT : v & LOMASK);
+      const put = this.skins!.put(out, o, stride, look, kind, cc.res);
+      if (put === PUT_NOT) return false;
+      if (put !== PUT_DONE) this.waitFor(cc, look, idx);
+    } else if (!plainPixels(this.sheet).put(out, o, stride, kind < this.sheet.count ? kind : 0, cc.res)) return false;
+    return custom || !this.shouldBolt(v, own) || plainPixels(this.sheet).put(out, o, stride, LIGHTNINGBOLT, cc.res);
+  }
+
+  /** The picture of the stored tile `v` at `idx`, world tile (x, y) (its first frame); what else the chunk keeps of it
+   *  is set. */
+  private frameFor(
+    cc: ChunkCanvas,
+    v: number,
+    idx: number,
+    x: number,
+    y: number,
+    get: (x: number, y: number) => number | undefined,
+    fireLevel: number | null,
+  ): number {
     cc.ring[idx] = roundaboutClass(v);
     // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it)
-    const { cx, cy } = parseChunkKey(cc.key);
-    const ra = cc.ring[idx] ? roundaboutTile(this.mapGet, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK)) : null;
+    const ra = cc.ring[idx] ? roundaboutTile(get, x, y) : null;
+    if (ra !== null) cc.round.set(idx, ra);
+    else if (cc.round.size) cc.round.delete(idx);
     // (a fire station: as its city's Venus landers have built it up)
     let station: number | null = null;
-    if (isFireStationTile(v)) station = cc.stations.put(idx, v, this.fireLevelAt(cx, cy));
+    if (isFireStationTile(v)) station = cc.stations.put(idx, v, fireLevel ?? this.fireLevelAt(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
     else cc.stations.drop(idx);
-    this.drawFrame(cc, v, idx, ra ?? station ?? v & LOMASK, own);
     if ((v & LOMASK) === OFFSHORE) cc.rotors.add(idx);
-    else cc.rotors.delete(idx);
+    else if (cc.rotors.size) cc.rotors.delete(idx);
     if (ra === null && isAnimatedTile(v)) {
       cc.anim.add(idx);
       cc.frame.set(idx, v & LOMASK);
@@ -2734,6 +2787,14 @@ export class Renderer extends Emitter<RendererEvents> {
       cc.anim.delete(idx);
       cc.frame.delete(idx);
     }
+    return ra ?? station ?? v & LOMASK;
+  }
+
+  /** Draw the stored tile at `idx` (first frame) and re-evaluate its animation membership. */
+  private drawTileAt(cc: ChunkCanvas, tiles: Uint32Array, idx: number, own: boolean): void {
+    const v = tiles[idx],
+      { cx, cy } = parseChunkKey(cc.key);
+    this.drawFrame(cc, v, idx, this.frameFor(cc, v, idx, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), this.mapGet, null), own);
   }
 
   /** The fire level of the city that owns plot (cx, cy). */
@@ -2758,44 +2819,141 @@ export class Renderer extends Emitter<RendererEvents> {
     this.nightLights?.markDirty(cc.key);
   }
 
-  private buildChunkCanvas(key: string, cx: number, cy: number, tiles: Uint32Array, res = TILE_PX): ChunkCanvas {
-    const t0 = perfNow();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = CHUNK * res;
-    const g = canvas.getContext('2d', { alpha: false })!;
-    g.imageSmoothingEnabled = false;
-    const cc: ChunkCanvas = {
-      key,
-      canvas,
-      g,
-      lastUse: this.frame,
-      anim: new Set(),
-      frame: new Map(),
-      rotors: new Set(),
-      stations: new StationTiles(),
-      res,
-      waiting: null,
-      snow: null,
-      snowVer: this.sky.snowVersion,
-      ring: new Uint8Array(CHUNK * CHUNK),
-    };
-    if (this.sky.ready) {
-      const ts = perfNow();
-      const snow = new Uint8Array(CHUNK * CHUNK);
-      let any = false;
-      for (let i = 0; i < CHUNK * CHUNK; i++)
-        if (this.sky.isSnowy(cx * CHUNK + (i % CHUNK) + 0.5, cy * CHUNK + Math.floor(i / CHUNK) + 0.5)) {
-          snow[i] = 1;
-          any = true;
-        }
-      if (any) cc.snow = snow;
-      perfEnd('build.snow', ts);
+  /** Draw the plots on the screen (`r`) that aren't yet, or are to be drawn anew, for as long as a frame has time, and
+   *  then those about to come into view (chunkbuild.ts). */
+  private buildChunks(r: ChunkRect, now: number): void {
+    const res = chunkRes(this.tilePx() * this.dpr);
+    const { moving } = this.heading;
+    this.heading.frame(this.cam.x, this.cam.y, this.cam.zoom, now);
+    const t0 = performance.now();
+    const step = (w: Wanted): boolean => this.buildStep(w, res);
+    const draw = (want: Wanted[], ms: number): number =>
+      buildUntil(buildOrder(want, this.cam.x / CHUNK, this.cam.y / CHUNK, this.building?.cc.key), step, this.animated ? t0 + ms : Infinity);
+    const want: Wanted[] = [];
+    this.forVisibleChunks(r, (cx, cy) => this.wantChunk(cx, cy, res, want));
+    if (want.length) {
+      this.pendingBuilds = draw(want, moving || this.heading.moving ? BUILD_MS : BUILD_STILL_MS);
+      return;
     }
-    const own = this.state.here.ownsChunk(cx, cy);
-    for (let i = 0; i < CHUNK * CHUNK; i++) this.drawTileAt(cc, tiles, i, own);
-    this.chunkCanvases.set(key, cc);
+    this.pendingBuilds = 0;
+    const by = this.heading.ahead();
+    if (!this.animated || (!by.x && !by.y)) return;
+    const s = this.tilePx() * this.dpr,
+      a = this.chunkRectOf(by.x * s, by.y * s, this.canvas.width + by.x * s, this.canvas.height + by.y * s);
+    for (let cy = a.cy0; cy <= a.cy1; cy++)
+      for (let cx = a.cx0; cx <= a.cx1; cx++) if (cx < r.cx0 || cx > r.cx1 || cy < r.cy0 || cy > r.cy1) this.wantChunk(cx, cy, res, want);
+    if (want.length) draw(want, AHEAD_MS);
+  }
+
+  /** Add plot (cx, cy) to `want` when it is here but not drawn, not as sharp as this zoom takes, or out of date. */
+  private wantChunk(cx: number, cy: number, res: number, want: Wanted[]): void {
+    const key = chunkKey(cx, cy),
+      cc = this.chunkCanvases.get(key);
+    if (cc && !cc.stale && cc.res >= res) {
+      if (cc.snowVer === this.sky.snowVersion) return;
+      // (a new hour's weather, and mostly the same snow)
+      if (sameSnow(cc.snow, this.snowOn(cx, cy))) {
+        cc.snowVer = this.sky.snowVersion;
+        return;
+      }
+      cc.stale = true;
+    }
+    const tiles = this.map.getChunk(cx, cy);
+    if (tiles) want.push({ key, cx, cy, tiles, stands: !!cc });
+  }
+
+  /** Per tile of plot (cx, cy): does snow lie there (real weather); null: nowhere. */
+  private snowOn(cx: number, cy: number): Uint8Array | null {
+    if (!this.sky.ready) return null;
+    const t0 = perfNow();
+    const snow = new Uint8Array(CHUNK * CHUNK);
+    let any = false;
+    for (let i = 0; i < CHUNK * CHUNK; i++)
+      if (this.sky.isSnowy(cx * CHUNK + (i % CHUNK) + 0.5, cy * CHUNK + Math.floor(i / CHUNK) + 0.5)) {
+        snow[i] = 1;
+        any = true;
+      }
+    perfEnd('build.snow', t0);
+    return any ? snow : null;
+  }
+
+  /** Draw the next rows of tiles of a plot; true: it is done, and on the map from now on. */
+  private buildStep(w: Wanted, res: number): boolean {
+    const t0 = perfNow();
+    let b = this.building;
+    if (!b || b.cc.key !== w.key || b.cc.res !== res || b.tiles !== w.tiles || b.cc.snowVer !== this.sky.snowVersion) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = CHUNK * res;
+      const g = canvas.getContext('2d', { alpha: false })!;
+      g.imageSmoothingEnabled = false;
+      const cc: ChunkCanvas = {
+        key: w.key,
+        canvas,
+        g,
+        lastUse: this.frame,
+        anim: new Set(),
+        frame: new Map(),
+        rotors: new Set(),
+        stations: new StationTiles(),
+        res,
+        waiting: null,
+        snow: this.snowOn(w.cx, w.cy),
+        snowVer: this.sky.snowVersion,
+        ring: new Uint8Array(CHUNK * CHUNK),
+        round: new Map(),
+        stale: false,
+      };
+      b = this.building = { cc, cx: w.cx, cy: w.cy, tiles: w.tiles, row: 0 };
+    }
+    const { cc, tiles } = b,
+      N = CHUNK * res;
+    if (this.band?.width !== N) this.band = new ImageData(N, BAND * res);
+    const out = new Uint32Array(this.band.data.buffer);
+    const own = this.state.here.ownsChunk(b.cx, b.cy),
+      level = this.fireLevelAt(b.cx, b.cy),
+      terrain = this.skins ? this.map.terrain.get(w.key) : undefined;
+    const x0 = b.cx * CHUNK,
+      y0 = b.cy * CHUNK;
+    // (most looks at the map are at this plot's own tiles)
+    const get = (x: number, y: number): number | undefined =>
+      x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? tiles[(y - y0) * CHUNK + x - x0] : this.map.get(x, y);
+    const drawn: number[] = []; // (index, picture): no pixels to be had
+    for (let ty = 0, idx = b.row * CHUNK; ty < BAND; ty++)
+      for (let tx = 0; tx < CHUNK; tx++, idx++) {
+        const v = tiles[idx],
+          f = this.frameFor(cc, v, idx, x0 + tx, y0 + b.row + ty, get, level);
+        if (!this.putTile(cc, terrain, v, idx, f, own, out, ty * res * N + tx * res, N)) drawn.push(idx, f);
+      }
+    cc.g.putImageData(this.band, 0, b.row * res);
+    for (let i = 0; i < drawn.length; i += 2) this.drawFrame(cc, tiles[drawn[i]], drawn[i], drawn[i + 1], own);
+    b.row += BAND;
+    const done = b.row >= CHUNK;
+    if (done) {
+      cc.lastUse = this.frame;
+      this.chunkCanvases.set(w.key, cc);
+      this.building = null;
+    }
     perfEnd(`build${res}`, t0);
-    return cc;
+    return done;
+  }
+  /** the pixels of the rows being drawn */
+  private band: ImageData | null = null;
+
+  /** Draw a plot anew when it is on the screen next; what there is of it stands in meanwhile. */
+  private redraw(key: string): void {
+    const cc = this.chunkCanvases.get(key);
+    if (cc) cc.stale = true;
+    if (this.building?.cc.key === key) this.building = null;
+  }
+
+  /** The pictures of a plot that tile `idx` is drawn on: the one on the map, the one being drawn if it has got there. */
+  private drawnOn(key: string, idx: number): ChunkCanvas[] {
+    const out: ChunkCanvas[] = [];
+    const cc = this.chunkCanvases.get(key),
+      b = this.building;
+    if (cc) out.push(cc);
+    if (b?.cc.key === key && idx < b.row * CHUNK) out.push(b.cc);
+    return out;
   }
 
   private processDirty(): void {
@@ -2804,25 +2962,22 @@ export class Renderer extends Emitter<RendererEvents> {
     const dirty = this.map.takeDirty();
     for (const [key, idxs] of dirty) {
       this.nightLights?.markDirty(key);
-      const cc = this.chunkCanvases.get(key);
-      if (!cc) continue;
-      if (idxs.length && idxs[0] === DIRTY_ALL) {
-        this.chunkCanvases.delete(key);
-        continue;
-      }
+      if (!this.chunkCanvases.has(key) && this.building?.cc.key !== key) continue;
       const { cx, cy } = parseChunkKey(key);
       const tiles = this.map.getChunk(cx, cy);
-      if (!tiles) {
-        this.chunkCanvases.delete(key);
+      if (!tiles || idxs[0] === DIRTY_ALL) {
+        this.redraw(key);
+        if (!tiles) this.chunkCanvases.delete(key);
         continue;
       }
       const own = this.state.here.ownsChunk(cx, cy);
-      for (const idx of idxs) {
-        const was = cc.ring[idx];
-        this.drawTileAt(cc, tiles, idx, own);
-        // a road came or went (traffic doesn't count): roundabouts round it may have too
-        if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
-      }
+      for (const idx of idxs)
+        for (const cc of this.drawnOn(key, idx)) {
+          const was = cc.ring[idx];
+          this.drawTileAt(cc, tiles, idx, own);
+          // a road came or went (traffic doesn't count): roundabouts round it may have too
+          if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
+        }
     }
     perfEnd('dirty', t0);
   }
@@ -2901,11 +3056,12 @@ export class Renderer extends Emitter<RendererEvents> {
       for (let tx = x - rx; tx <= x + rx; tx++) {
         const cx = Math.floor(tx / CHUNK),
           cy = Math.floor(ty / CHUNK);
-        const cc = this.chunkCanvases.get(chunkKey(cx, cy));
         const idx = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK);
-        if (!cc || !cc.ring[idx]) continue;
-        const tiles = this.map.getChunk(cx, cy);
-        if (tiles) this.drawTileAt(cc, tiles, idx, this.state.here.ownsChunk(cx, cy));
+        for (const cc of this.drawnOn(chunkKey(cx, cy), idx)) {
+          if (!cc.ring[idx] || (roundaboutTile(this.mapGet, tx, ty) ?? undefined) === cc.round.get(idx)) continue;
+          const tiles = this.map.getChunk(cx, cy);
+          if (tiles) this.drawTileAt(cc, tiles, idx, this.state.here.ownsChunk(cx, cy));
+        }
       }
   }
 
@@ -2931,10 +3087,17 @@ export class Renderer extends Emitter<RendererEvents> {
   /** A look's sheet of tile pictures came (skins.ts): draw again the tiles that stood in for it. */
   skinArrived(look: number): void {
     let any = false;
-    for (const cc of this.chunkCanvases.values()) {
+    const b = this.building;
+    for (const cc of b ? [...this.chunkCanvases.values(), b.cc] : this.chunkCanvases.values()) {
       const idxs = cc.waiting?.get(look);
       if (!idxs) continue;
       cc.waiting!.delete(look);
+      // (most of a plot: all of it, in its turn)
+      if (idxs.length > (CHUNK * CHUNK) / 4) {
+        this.redraw(cc.key);
+        any = true;
+        continue;
+      }
       const tiles = this.map.chunks.get(cc.key);
       if (!tiles) continue;
       const { cx, cy } = parseChunkKey(cc.key);
@@ -2950,7 +3113,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   rebuildChunk(cx: number, cy: number): void {
-    this.chunkCanvases.delete(chunkKey(cx, cy));
+    this.redraw(chunkKey(cx, cy));
     this.invalidate();
   }
 

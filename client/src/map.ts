@@ -23,6 +23,12 @@ interface Predicted {
   seq: number;
 }
 
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
 export class TileMap extends Emitter<MapEvents> {
   readonly chunks = new Map<string, Uint32Array>();
   /** chunkKey -> the chunk's landscape and a tile all round it (ringWidth(CHUNK) square), when the server sent it */
@@ -69,6 +75,8 @@ export class TileMap extends Emitter<MapEvents> {
 
   setChunk(cx: number, cy: number, tiles: Uint32Array, terrain?: Uint8Array): void {
     const key = chunkKey(cx, cy);
+    const was = this.chunks.get(key),
+      land = this.terrain.get(key);
     if (terrain) this.terrain.set(key, terrain);
     // predictions in this chunk stay on top of the fresh tiles
     for (const [i, p] of this.predicted) {
@@ -82,7 +90,7 @@ export class TileMap extends Emitter<MapEvents> {
     this.chunks.set(key, tiles);
     this.revision++;
     this.lastUse.set(key, ++this.tick);
-    this.dirty.set(key, [DIRTY_ALL]);
+    this.markChanged(key, was && (!terrain || (land && sameBytes(land, terrain))) ? was : null, tiles);
     this.emit('chunk', { cx, cy });
     this.evict();
   }
@@ -166,6 +174,17 @@ export class TileMap extends Emitter<MapEvents> {
       d.length = 0;
       d.push(DIRTY_ALL);
     }
+  }
+
+  /** A chunk came in again (the view is back over it): only the tiles that changed since are dirty. `was`: its tiles
+   *  until now; null: all of it is new. */
+  private markChanged(key: string, was: Uint32Array | null, tiles: Uint32Array): void {
+    const d = this.dirty.get(key);
+    if (d?.[0] === DIRTY_ALL) return;
+    const all = [...(d ?? [])];
+    if (was) for (let i = 0; i < tiles.length; i++) if (tiles[i] !== was[i]) all.push(i);
+    if (!was || all.length > (CHUNK * CHUNK) / 4) this.dirty.set(key, [DIRTY_ALL]);
+    else if (all.length) this.dirty.set(key, all);
   }
 
   /** Mark a chunk dirty (e.g. ownership changed so the power overlay must be redrawn). */

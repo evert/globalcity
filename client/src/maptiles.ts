@@ -324,6 +324,23 @@ export class MapTileLayer {
     return missing;
   }
 
+  /** Draw the world's tiles (tx, ty) and n on, both ways, from the closest day image that is here (nothing is fetched,
+   *  nothing worked out for it), over a rectangle of the screen. False: there is none. */
+  drawPiece(g: CanvasRenderingContext2D, tx: number, ty: number, n: number, x: number, y: number, w: number, h: number): boolean {
+    if (!this.manifest) return false;
+    for (let level = 0; level < mapLevels(this.sz); level++) {
+      const span = MAP_REGION << level,
+        rx = Math.floor(tx / span),
+        ry = Math.floor(ty / span);
+      const e = this.bitmaps.get(`day/${level}/${rx}/${ry}`);
+      if (!e) continue;
+      const px = n / 2 ** level;
+      g.drawImage((e.snowVer === this.snow?.snowVersion && e.snowy) || e.img, (tx - rx * span) / 2 ** level, (ty - ry * span) / 2 ** level, px, px, x, y, w, h);
+      return true;
+    }
+    return false;
+  }
+
   /** Test hook: number of decoded region images held. */
   get bitmapCount(): number {
     return this.bitmaps.size;

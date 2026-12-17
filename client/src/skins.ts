@@ -6,6 +6,7 @@
 // older server, offline), the pictures are made here instead, on atlas pages, as they were before there were sheets.
 import { TILE_PX, ART_KINDS, LOOK_SHEET_COLS, describeLook, lookPixels, lookSheetKinds, skinLook } from '@globalcity/shared';
 import { drawTile, versioned, type SpriteSheet } from './assets.ts';
+import { SheetPixels, plainPixels } from './chunkbuild.ts';
 import { perfCount, perfEnd, perfNow } from './perf.ts';
 
 /** Sheets fetched at once. */
@@ -17,7 +18,14 @@ interface Sheet {
   failed: boolean;
   /** art kind -> place on the sheet (-1: not on it); null: the kind itself (a plain biome's sheet, laid out as tiles.png) */
   index: Int16Array | null;
+  /** its pictures' pixels, for put() */
+  px: SheetPixels | null;
 }
+
+/** What put() did: nothing (draw() it), the picture, or a stand-in for it (see draw). */
+export const PUT_NOT = 0,
+  PUT_DONE = 1,
+  PUT_STAND_IN = 2;
 
 export class TileSkins {
   private readonly sheets = new Map<number, Sheet>();
@@ -50,11 +58,31 @@ export class TileSkins {
       return true;
     }
     // on its way: the nearest look there is a sheet of (a border's or ice's own biome), else the plain tile
-    const d = describeLook(look);
-    const near = d.kind === 'ground' ? skinLook(d.a, false) : d.kind === 'ice' ? skinLook(d.biome, true) : null;
-    const ns = near === null ? undefined : this.sheets.get(near);
+    const ns = this.near(look);
     if (!ns || !this.blit(g, ns, kind, dx, dy, dw, dh)) drawTile(g, this.sheet, kind, dx, dy, dw, dh);
     return false;
+  }
+
+  /** The same into `out` (pixels, `stride` a row) from place `o`, `res` px wide and high: PUT_*. */
+  put(out: Uint32Array, o: number, stride: number, look: number, kind: number, res: number): number {
+    if (kind < 0 || kind >= this.sheet.count) kind = 0;
+    const s = this.want(look);
+    if (this.putFrom(s, out, o, stride, kind, res)) return PUT_DONE;
+    if (s.img || s.failed) return PUT_NOT;
+    const ns = this.near(look);
+    return (ns && this.putFrom(ns, out, o, stride, kind, res)) || plainPixels(this.sheet).put(out, o, stride, kind, res) ? PUT_STAND_IN : PUT_NOT;
+  }
+  private putFrom(s: Sheet, out: Uint32Array, o: number, stride: number, kind: number, res: number): boolean {
+    if (!s.img) return false;
+    const i = s.index ? s.index[kind] : kind;
+    return i >= 0 && (s.px ??= new SheetPixels(s.img, LOOK_SHEET_COLS, s.img.height)).put(out, o, stride, i, res);
+  }
+
+  /** The sheet nearest to a look's whose own is on its way, if there is one to look for. */
+  private near(look: number): Sheet | undefined {
+    const d = describeLook(look);
+    const near = d.kind === 'ground' ? skinLook(d.a, false) : d.kind === 'ice' ? skinLook(d.biome, true) : null;
+    return near === null ? undefined : this.sheets.get(near);
   }
 
   /** Draw from a sheet that is here and has the kind; false otherwise. */
@@ -77,7 +105,7 @@ export class TileSkins {
       index = new Int16Array(ART_KINDS).fill(-1);
       kinds.forEach((k, i) => (index![k] = i));
     }
-    s = { img: null, failed: false, index };
+    s = { img: null, failed: false, index, px: null };
     this.sheets.set(look, s);
     this.queue.push(look);
     this.pump();
