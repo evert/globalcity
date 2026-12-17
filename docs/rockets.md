@@ -260,6 +260,10 @@ Following it from the one to the other (Dec 17), the rocket keeps its size and t
 the flat map leaves out its clouds, outlines and names while it zooms. The camera stays as close as it was on the map
 at first, and draws back over the rest of the climb (`client/src/climbrange.ts`).
 
+**The stages drop in orbit** (Dec 17): as the climb ends the rocket's stages fall behind and its nose opens, for every
+mission, and what it carried flies on: the Moon lander as it looks on the Moon's map, turned round to brake there, the
+crew's craft, a satellite or a probe (`globe.ts` `dropStages`; both sheets by `art/prototype/moon/rocket/stages_sheet.py`).
+
 **A failed launch is seen** (Dec 17, `shared/src/burst.ts`, `client/src/burst.ts`): a burst where the rocket is and its
 pieces falling for six seconds, on the globe and on the flat map at the ground under it. The server keeps the failure to
 itself till it happens, then sends it along as `bursts` in the `moonBases` message.

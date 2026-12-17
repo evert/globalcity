@@ -137,6 +137,15 @@ export const DESCEND_MS = 2000;
 const SWING_MS = 450;
 /** Looking along a rocket's nose, this far ahead (km). */
 const NOSE_KM = 50;
+/** In orbit the rocket's stages and the halves of its nose drift off for so long (ms): where each is in the rocket and how
+ *  fast it goes (px of its sheet, a second), and its turning (radians a second). Their pictures: rocket-stages.png. */
+const DROP_MS = 6000,
+  STAGES_CELL = 25,
+  STAGES = [
+    { along: -5, across: 0, back: -5, out: 0, spin: 0.12 },
+    { along: 10.6, across: -0.8, back: -1.6, out: -4.5, spin: 0.9 },
+    { along: 10.6, across: 0.8, back: -1.6, out: 4.5, spin: -0.9 },
+  ] as const;
 /** How far off it follows one `r` Earth radii from the nearest world (km). */
 const rangeFor = (r: number): number => Math.max(0.6, Math.min(60, 0.35 * r + 1.5)) * EARTH_KM;
 /** ...and how big it is drawn meanwhile (screen px to an art px). */
@@ -187,8 +196,9 @@ const LANDER_CELL = 42,
   LANDER_LENGTHS = 3;
 /** A craft's sheet in flight, laid out as lander-flight.png: cells `cell` px, a column per heading (LANDER_HEADINGS,
  *  counter-clockwise from its nose right), a row per share of its length showing (`lengths`), then the same with its
- *  engine lit; how far its nose, tail and flame reach from its middle along it, and its half width (its px). */
-type FlightSheet = { img: HTMLImageElement; cell: number; lengths: readonly number[]; nose: number; tail: number; flame: number; half: number };
+ *  engine lit; how far its nose, tail and flame reach from its middle along it, and its half width (its px);
+ *  `fine`: its pixels half as big as the others'. */
+type FlightSheet = { img: HTMLImageElement; cell: number; lengths: readonly number[]; nose: number; tail: number; flame: number; half: number; fine?: true };
 /** satellite.png (art/prototype/space/satellite_sheet.py): cells this size (px), a column per heading (counter-clockwise
  *  from its dish up), a row per view: side-on, its dish partly towards or away from us, its panels partly towards or
  *  away from us, end-on with its dish away from us, end-on with its dish towards us. */
@@ -1777,17 +1787,21 @@ export class GlobeView {
     // twice its pixels; followed, it grows as the camera comes closer (whole pixels, to stay crisp)
     const following = this.focus.kind === 'flight' && this.focus.key === key;
     const k = following ? this.followedSize() : 2;
-    // (by the Moon's flat map, between the two: the lander alone, as it is there)
+    // (home, by the Moon's flat map, between the two: the lander alone, as it is there)
     const alone = this.landerImg;
-    if (following && this.ground && this.low > 0.3 && this.craftHere === 'lander' && alone.complete && alone.naturalWidth) {
+    if (m.home && following && this.ground && this.low > 0.3 && this.craftHere === 'lander' && alone.complete && alone.naturalWidth) {
       drawLanderFar(g, alone, lp.x * dpr, lp.y * dpr, dpr, 1, performance.now());
       this.solid(lp.x * dpr, lp.y * dpr, lp.x * dpr, lp.y * dpr, 14 * dpr, key);
       return { x: lp.x, y: lp.y, r: 14, at };
     }
-    // (home: what is left of the stack, the command and service module, not the whole rocket)
-    const sheet = m.home ? this.homewardSheet : this.rocketSheet;
     const climbs = !m.home && h < FLIGHT_BURN_H.ascent;
-    const ahead = climbs ? add(here, climbNose(here, sub(fl.next(0.0005), here), this.earthPole()), NOSE_KM) : fl.next(0.02);
+    // (home: what is left of the stack, the command and service module; out: the rocket up to its orbit, and from there
+    // the lander alone, turned round to brake by the Moon)
+    const sheet = m.home ? this.homewardSheet : climbs ? this.rocketSheet : this.landerSheet;
+    let ahead = climbs ? add(here, climbNose(here, sub(fl.next(0.0005), here), this.earthPole()), NOSE_KM) : fl.next(0.02);
+    const back = m.home ? 0 : Math.max(0, Math.min(1, 1 - (FLIGHT_H.loi - h) / 0.25));
+    if (back) ahead = add(here, turn(sub(ahead, here), lunarPole(plan, h), Math.PI * back));
+    const off = climbs || m.home ? undefined : this.dropStages(g, dpr, at, W(ahead), key, serverNow - missionTimeAt(m, FLIGHT_BURN_H.ascent), k);
     this.drawRocket(
       g,
       dpr,
@@ -1799,6 +1813,7 @@ export class GlobeView {
       key,
       sheet,
       climbs ? climbSmoke(serverNow - m.launchAt, missionTimeAt(m, FLIGHT_BURN_H.ascent) - m.launchAt) : undefined,
+      off,
     );
     return { x: lp.x, y: lp.y, r: 6 * k, at };
   }
@@ -1978,32 +1993,25 @@ export class GlobeView {
     key?: string,
     sheet: FlightSheet = this.rocketSheet,
     smoke?: { t: number; thin: number },
+    off = { x: 0, y: 0 },
   ): boolean {
     const lp = this.place(at);
     if (!lp) return false;
-    const c = this.cam;
-    const dv = sub(ahead, at);
-    const v = unitVec([dot(dv, c.right), dot(dv, c.up), dot(dv, c.back)]);
-    const np = this.place(ahead, false);
-    let angle = np && Math.hypot(np.x - lp.x, np.y - lp.y) > 0.05 ? Math.atan2(-(np.y - lp.y), np.x - lp.x) : Math.atan2(v[1], v[0]);
-    let side = Math.hypot(v[0], v[1]);
-    // (up from the flat map: turning from the way it is drawn there)
-    if (
-      this.ground &&
-      !this.ground.down &&
-      this.craftHere === 'rocket' &&
-      sheet === this.rocketSheet &&
-      this.focus.kind === 'flight' &&
-      this.focus.key === key
-    ) {
-      const by = Math.PI / 4 - angle;
-      angle += Math.atan2(Math.sin(by), Math.cos(by)) * this.low;
-      side += (1 - side) * this.low;
+    if (sheet.fine) k = Math.max(1, Math.round(k / 2));
+    let { angle, side } = this.headingOf(at, ahead, lp);
+    // (up from the flat map, or a lander down to it: turning from the way it is drawn there, or to it)
+    const leans =
+      this.ground && (this.ground.down ? this.craftHere === 'lander' && sheet === this.landerSheet : this.craftHere === 'rocket' && sheet === this.rocketSheet);
+    if (leans && this.focus.kind === 'flight' && this.focus.key === key) {
+      const by = Math.PI / 4 - angle,
+        e = this.ground!.down ? Math.min(1, this.low * 1.5) : this.low;
+      angle += Math.atan2(Math.sin(by), Math.cos(by)) * e;
+      side += (1 - side) * e;
     }
     const row = (burning ? LANDER_LENGTHS : 0) + (side > 0.85 ? 0 : side > 0.55 ? 1 : 2);
     const col = ((Math.round((angle / (2 * Math.PI)) * LANDER_HEADINGS) % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
-    const x = lp.x * dpr,
-      y = lp.y * dpr;
+    const x = lp.x * dpr + off.x,
+      y = lp.y * dpr + off.y;
     // (what it covers, for the names: the nose and the tail, its flame too, on the line it points along)
     const f = sheet.lengths[row % LANDER_LENGTHS] * k * dpr,
       cx = Math.cos(angle),
@@ -2028,6 +2036,72 @@ export class GlobeView {
     }
     return true;
   }
+
+  /** The way a craft at `at` (`lp` on the screen) points, towards `ahead`: its angle there (radians, counter-clockwise from
+   *  the right), and how much of its length shows (0..1). */
+  private headingOf(at: readonly number[], ahead: readonly number[], lp: { x: number; y: number }): { angle: number; side: number } {
+    const c = this.cam,
+      dv = sub(ahead, at);
+    const v = unitVec([dot(dv, c.right), dot(dv, c.up), dot(dv, c.back)]);
+    const np = this.place(ahead, false);
+    return {
+      angle: np && Math.hypot(np.x - lp.x, np.y - lp.y) > 0.05 ? Math.atan2(-(np.y - lp.y), np.x - lp.x) : Math.atan2(v[1], v[0]),
+      side: Math.hypot(v[0], v[1]),
+    };
+  }
+
+  /** In orbit, `t` ms on (DROP_MS in all): the rocket's stages fall behind and its nose opens in two, in the rocket's own
+   *  place and size at first (`k` CSS px to one of its px). Drawn behind the craft it carried; how far from its place
+   *  that is (device px): in the nose at first. */
+  private dropStages(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    at: readonly number[],
+    ahead: readonly number[],
+    key: string,
+    t: number,
+    k: number,
+  ): { x: number; y: number } {
+    const lp = t >= 0 && t < DROP_MS ? this.place(at) : null,
+      img = this.stagesImg;
+    if (!lp || !img.complete || !img.naturalWidth) return { x: 0, y: 0 };
+    this.invalidate();
+    const { angle, side } = this.headingOf(at, ahead, lp),
+      row = side > 0.85 ? 0 : side > 0.55 ? 1 : 2,
+      px = k * dpr,
+      s = t / 1000,
+      long = this.rocketSheet.lengths[row];
+    const spot = (along: number, across: number): { x: number; y: number } => ({
+      x: (Math.cos(angle) * along * long + Math.sin(angle) * across) * px,
+      y: (-Math.sin(angle) * along * long + Math.cos(angle) * across) * px,
+    });
+    const x = lp.x * dpr,
+      y = lp.y * dpr,
+      cell = STAGES_CELL * px;
+    g.imageSmoothingEnabled = false;
+    g.globalAlpha = Math.min(1, (DROP_MS - t) / 1200);
+    STAGES.forEach((p, n) => {
+      const o = spot(p.along + p.back * s, p.across + p.out * s);
+      const col = Math.round(((angle + p.spin * s) / (2 * Math.PI)) * LANDER_HEADINGS);
+      const c = ((col % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
+      g.drawImage(
+        img,
+        c * STAGES_CELL,
+        (n * LANDER_LENGTHS + row) * STAGES_CELL,
+        STAGES_CELL,
+        STAGES_CELL,
+        Math.round(x + o.x - cell / 2),
+        Math.round(y + o.y - cell / 2),
+        cell,
+        cell,
+      );
+      this.solid(x + o.x, y + o.y, x + o.x, y + o.y, 4 * px, key);
+    });
+    g.globalAlpha = 1;
+    const e = Math.min(1, t / 2200);
+    return spot(STAGES[1].along * (1 - e * e * (3 - 2 * e)), 0);
+  }
+  private readonly stagesImg = Object.assign(new Image(), { src: versioned('/assets/rocket-stages.png') });
 
   /**
    * A probe, satellite or crew in Earth orbit (missions.ts, orbits.ts), or the Mars probe climbing to its parking
@@ -2073,35 +2147,23 @@ export class GlobeView {
       this.dashed(g, dpr, place, orbitRing(f, plan, 96).map(W), 'rgba(255,200,120,0.16)');
       this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
       this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
-      const climbs = serverNow < climbEnd(f);
-      const dt = climbs ? 100 : Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
-      const ahead = orbitAt(f, plan, serverNow + dt).pos;
-      const nose = climbs ? add(st.pos, climbNose(st.pos, sub(ahead, st.pos), this.earthPole()), NOSE_KM) : ahead;
-      if (
-        !this.drawRocket(
-          g,
-          dpr,
-          at,
-          W(nose),
-          st.burning,
-          2,
-          '#ffe2a8',
-          key,
-          undefined,
-          climbs ? climbSmoke(serverNow - f.launchAt, climbEnd(f) - f.launchAt) : undefined,
-        )
-      )
+    }
+    const climbs = serverNow < climbEnd(f);
+    if (climbs) {
+      const nose = add(st.pos, climbNose(st.pos, sub(orbitAt(f, plan, serverNow + 100).pos, st.pos), this.earthPole()), NOSE_KM);
+      if (!this.drawRocket(g, dpr, at, W(nose), st.burning, 2, '#ffe2a8', key, undefined, climbSmoke(serverNow - f.launchAt, climbEnd(f) - f.launchAt)))
         return null;
       const lp = this.place(at)!;
       this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
       return { x: lp.x, y: lp.y, r: 12, at };
     }
-    // there: round and round
+    // there, round and round, or still on its way out to there: what the rocket carried
     const lp = this.place(at);
     if (!lp) return null;
-    const x = lp.x * dpr,
-      y = lp.y * dpr;
-    const ahead = W(orbitAt(f, plan, serverNow + 20_000).pos);
+    const ahead = W(orbitAt(f, plan, serverNow + (stage === 'up' ? Math.max(50, (f.arriveAt - f.launchAt) * 0.004) : 20_000)).pos);
+    const from = this.dropStages(g, dpr, at, ahead, key, serverNow - climbEnd(f), 2);
+    const x = lp.x * dpr + from.x,
+      y = lp.y * dpr + from.y;
     const look = THERE_LOOK;
     let off = 6 * dpr;
     if (look === 'rocket') {
@@ -2126,7 +2188,8 @@ export class GlobeView {
     }
     // its name (and city colour) only while the mouse is on it: the sky stays quiet
     this.orbiterHits.push({ key, x: lp.x, y: lp.y });
-    if (this.hoverOrbiter === key) this.nameBeside(g, dpr, key, x, y, off, label, 'rgba(210,222,240,0.85)', f.color, { dist: lp.dist });
+    if (stage === 'up' || this.hoverOrbiter === key)
+      this.nameBeside(g, dpr, key, x, y, off, label, stage === 'up' ? '#ffe2a8' : 'rgba(210,222,240,0.85)', f.color, { dist: lp.dist });
     return { x: lp.x, y: lp.y, r: 8, at };
   }
 
@@ -2228,6 +2291,9 @@ export class GlobeView {
     }
     const lp = this.place(at);
     if (!lp) return null;
+    const from = this.dropStages(g, dpr, at, add(at, unitVec(way), NOSE_KM), f.id, serverNow - tr.t0, 2);
+    lp.x += from.x / dpr;
+    lp.y += from.y / dpr;
     const x = lp.x * dpr,
       y = lp.y * dpr;
     let r = 4,
@@ -2539,6 +2605,17 @@ export class GlobeView {
   private readonly landerImg = Object.assign(new Image(), { src: versioned('/assets/buildings/moon_lander.png') });
   /** the crew on their way home from the Moon, the command and service module, every heading (homeward.png,
    *  art/prototype/space/homeward_sheet.py: capsule.ts HOMEWARD) */
+  /** the Moon lander on its own (art/prototype/moon/rocket/stages_sheet.py), as big as on the Moon's map */
+  private readonly landerSheet: FlightSheet = {
+    img: Object.assign(new Image(), { src: versioned('/assets/lander-space.png') }),
+    cell: 45,
+    lengths: [1, 0.86, 0.72],
+    nose: 14,
+    tail: 18,
+    flame: 18,
+    half: 9,
+    fine: true,
+  };
   private readonly homewardSheet: FlightSheet = {
     img: Object.assign(new Image(), { src: versioned('/assets/homeward.png') }),
     cell: 37,
