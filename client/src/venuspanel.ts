@@ -371,6 +371,7 @@ export class VenusPanel {
   private go(s: Step): void {
     this.step = s;
     if (s !== 'spot') this.half = false; // (more to see than fits)
+    if (s === 'pack' || s === 'jobs') this.warm();
     this.body.scrollTop = 0;
     this.render();
   }
@@ -678,6 +679,8 @@ export class VenusPanel {
   }
   /** (main.ts) can its way down be followed from space? */
   inSpace: () => boolean = () => false;
+  /** (main.ts) get the space view ready for that */
+  warm: () => void = () => {};
   /** (main.ts) follow my lander on its way down, if it still is */
   follow: () => boolean = () => false;
 

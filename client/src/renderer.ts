@@ -2489,6 +2489,10 @@ export class Renderer extends Emitter<RendererEvents> {
     if (img && wreck)
       for (const l of this.venusLayer.now(this.wall)) {
         if (!near(l)) continue;
+        if (l.down === 0) {
+          moves = true; // (in space still: till its turn)
+          continue;
+        }
         const followed = this.track?.id === dropId(l.ownerId, l.n);
         if (followed && this.trackedFar) continue; // (drawTracked)
         if (close) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t, followed) || moves;

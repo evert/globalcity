@@ -256,6 +256,12 @@ async function boot(): Promise<void> {
     if (!spaceLocked(false) || groundLegAt(f, Date.now() + state.serverOffset)) journey.follow(f.id);
   };
   ui.venus.inSpace = () => globe.supported && !spaceLocked(false);
+  let warming = 0;
+  ui.venus.warm = () => {
+    clearInterval(warming);
+    let tries = 50;
+    warming = window.setInterval(() => (globe.warm(renderer.cam) || !tries--) && clearInterval(warming), 100);
+  };
   ui.venus.follow = () => {
     const f = myDrop();
     if (f) journey.follow(f.id);

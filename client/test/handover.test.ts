@@ -98,6 +98,9 @@ function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLe
       this.isShown = true;
       journey.followed(id);
     },
+    show() {
+      this.isShown = true;
+    },
     follow: (id: string) => journey.followed(id),
     middle: null as { x: number; y: number } | null,
     toGround(tile: () => { x: number; y: number }, done: () => void) {
@@ -195,6 +198,22 @@ describe('a flight followed over a hand-over', () => {
     expect(globe.middle!.y).toBeCloseTo(half, 6);
     expect(r.cam.y).toBeCloseTo(half, 6);
     journey.letGo();
+  });
+
+  it('goes up to a Venus lander on its ship from the zoomed-out map, unless the player moves that', () => {
+    const { f, leg } = legs.find((l) => l.leg.world === 'venus')!;
+    for (const moved of [false, true]) {
+      vi.setSystemTime(leg.from - 9000);
+      const { journey, globe, r, frame } = page('venus', 390, 780, f, leg);
+      r.flyTo = (x: number, y: number, zoom: number) => r.setCamera(x, y, zoom);
+      journey.follow(f.id);
+      expect(globe.isShown).toBe(false);
+      if (moved) r.setCamera(leg.x, leg.y, 1);
+      vi.advanceTimersByTime(1000);
+      expect([globe.isShown, journey.active]).toEqual([!moved, !moved]);
+      if (!moved) frame();
+      journey.letGo();
+    }
   });
 
   it('goes down with my own first lander, which opens the map; another city’s stays in space while it is closed to me', () => {

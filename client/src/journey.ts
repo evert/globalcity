@@ -26,6 +26,8 @@ const RISE_LEAD_MS = 2100,
   RISE_MS = 2600;
 /** Zoomed out, it waits for the space view's map to load for this many looks at most. */
 const WARM_TRIES = 30;
+/** Off to a Venus lander on its ship, the flat map zooms out to the space view's scale in this long. */
+const UP_MS = 800;
 /** The flat map zooms in on a landing in this long. */
 const ZOOM_IN_MS = 2200;
 /** The flat map has a landing from this share of its part on (it fades in there), or this long into it. */
@@ -106,10 +108,25 @@ export class Journey {
     if (this.host.spaceLocked(true)) return;
     if (!this.globe.isShown) {
       this.letGo();
+      if (f.drop) return this.upTo(id);
       this.globe.show(s.renderer.cam.x, s.renderer.cam.y);
       s.globeShown(true);
     }
     this.globe.follow(id);
+  }
+
+  /** From the flat map up to Venus lander `id` without a cut: out to the space view's scale, and from there to it. (Not if
+   *  the player moves the map meanwhile.) */
+  private upTo(id: string): void {
+    const r = this.host.renderer,
+      zoom = Math.min(r.cam.zoom, this.globe.handoverZoom());
+    r.flyTo(r.cam.x, r.cam.y, zoom, UP_MS);
+    setTimeout(() => {
+      if (this.globe.isShown || this.f || Math.abs(r.cam.zoom / zoom - 1) > 0.01) return;
+      this.globe.show(r.cam.x, r.cam.y, zoom);
+      this.host.globeShown(true);
+      this.globe.follow(id, true);
+    }, UP_MS + 60);
   }
 
   /** Is a craft drawn on the flat map at (x, y) (CSS px)? `follow` it, double-clicked. */

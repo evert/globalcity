@@ -588,9 +588,10 @@ export class GlobeView {
   }
 
   /** Follow a flight, as a double-click on it does (the Missions dialog's Active tab): the camera flies to it, its card
-   *  up; followed already, into it (a lander: the cockpit). Space closed to us: setFocus says why. */
-  follow(key: string): void {
+   *  up; followed already, into it (a lander: the cockpit). `opened`: just now, the camera to start from where that is. Space closed to us: setFocus says why. */
+  follow(key: string, opened = false): void {
     if (!this.shown) return;
+    if (opened) this.draw();
     if (this.inCockpit && this.focus.kind === 'flight' && this.focus.key === key) return;
     if (this.focus.kind === 'flight' && this.focus.key === key && !this.fly) return this.enterCockpit();
     this.setFocus({ kind: 'flight', key });
