@@ -587,6 +587,26 @@ export class Net {
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
+    if (url.pathname === '/map/ground' && map?.ground) {
+      // Venus' heights and roughness (shared venusground.ts), for its map views
+      const { raw, gz, etag } = map.ground.file;
+      const headers = { etag, 'cache-control': 'no-cache', vary: 'accept-encoding' };
+      if (req.headers['if-none-match']?.includes(etag)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+      const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+      const body = gzip ? gz : raw;
+      res.writeHead(200, {
+        ...headers,
+        'content-type': 'application/octet-stream',
+        'content-length': body.length,
+        ...(gzip ? { 'content-encoding': 'gzip' } : {}),
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
     if (url.pathname === '/map/top.png') {
       // the whole world in one image (its top level), for drawing it as a ball (the other world in the globe's sky)
       const { png } = m.image('day', m.topLevel, 0, 0);

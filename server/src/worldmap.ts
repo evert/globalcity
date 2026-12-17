@@ -9,6 +9,7 @@ import { seasonMonth } from './players.ts';
 import { Persist } from './persist.ts';
 import { MapTiles } from './maptiles.ts';
 import { Elevation } from './elevation.ts';
+import { VenusGroundFile } from './venusground.ts';
 import { log, warn, timed } from './util.ts';
 
 /** A world's description (base.json): its size, format version, and generatedAt, which identifies it. */
@@ -51,6 +52,8 @@ export class WorldMap {
   readonly dir: string;
   readonly world: World;
   readonly elevation: Elevation;
+  /** Venus' ground (height, roughness, heat: shared venusGround); null for the other worlds */
+  readonly ground: VenusGroundFile | null;
   readonly mapTiles: MapTiles;
   readonly persist: Persist;
   /** saved chunks it booted with */
@@ -82,6 +85,7 @@ export class WorldMap {
     }
     this.mapTiles = timed(`${id}: map tiles`, () => new MapTiles(world, this.mapWorldId()));
     this.elevation = new Elevation(path.join(dir, 'elevation.bin'), world.W, world.H);
+    this.ground = id === 'venus' ? new VenusGroundFile(dir, world.W, world.H) : null;
   }
 
   /** Names the landscape for the map images: the world, the generated landscape, and the month of its ice. */
