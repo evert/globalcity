@@ -77,8 +77,8 @@ describe('research costs', () => {
     // satellite none either: its tax bonus is its reward (Dec 15)
     expect(MISSIONS.lander.science).toBe(0);
     expect(MISSIONS.comms.science).toBe(0);
-    expect(FIRST_LANDING_SCIENCE).toBe(300_000);
-    expect(chain.reduce((n, k) => n + MISSIONS[k].science, FIRST_LANDING_SCIENCE)).toBe(900_000);
+    expect(FIRST_LANDING_SCIENCE).toBe(150_000);
+    expect(chain.reduce((n, k) => n + MISSIONS[k].science, FIRST_LANDING_SCIENCE)).toBe(450_000);
     // a university's science at its cheapest funding: research budget and upkeep per step, over its science per step
     const perSci = Math.min(...FUNDING_LEVELS.filter((f) => f > 0).map((f) => (RESEARCH_COST * f + UPKEEP_UNIVERSITY) / 12 / scienceAt(f)));
     // (a spaceport is the city's way to push the world's research: its crewed orbits, the mission that repeats for

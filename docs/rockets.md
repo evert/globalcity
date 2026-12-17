@@ -44,13 +44,13 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 
 | Mission                  | Needs                                     |    Price | Science | Flight                                   | What it brings                                                                           |
 | ------------------------ | ----------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Probe                    | —                                         | $240,000 | 120,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
-| Weather satellite        | probe, Weather satellites research        | $400,000 | 180,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
+| Probe                    | —                                         | $240,000 |  60,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
+| Weather satellite        | probe, Weather satellites research        | $400,000 |  90,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
 | Communications satellite | probe, Communications satellites research | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
-| Crewed orbit             | probe                                     | $800,000 | 300,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 10% less science                                  |
-| Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 300,000                         |
-| Mars probe               | probe (Mars found)                        |    $2.0M | 400,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
-| Venus probe              | probe (Venus found)                       |    $2.0M | 400,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
+| Crewed orbit             | probe                                     | $800,000 | 150,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 20% less science                                  |
+| Moon base lander         | crewed orbit                              |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 150,000                         |
+| Mars probe               | probe (Mars found)                        |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
+| Venus probe              | probe (Venus found)                       |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
 | Venus lander             | the Venus probe at Venus                  |    $2.0M |    none | 20 days from 120M km (Dec 15), stays     | Four a city, one at a time, each a way to fight fire for good: docs/venus.md             |
 
 **Rules**
@@ -88,11 +88,11 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
 - When: the probe and the satellites once in orbit, crewed orbit at splashdown, a Moon base lander at each touchdown
   (not one that crashes). A failed launch adds nothing.
 - Once a city: a satellite that replaces one lost to a hazard adds nothing. The landers and crewed orbit repeat: crewed
-  orbit can be flown again (Dec 14), one at a time, for 10% less science each time (Dec 15, `missionScience`):
-  300,000, 270,000, 243,000, counted per city.
-- `MissionDef.science`, growing up the chain: 120,000, 180,000, none for the communications satellite (Dec 15: its
-  tax bonus is its reward), 300,000, none for the landers (Dec 15) and
-  400,000 each for the Mars and Venus probes. The toast of a mission that made it says how much ("+120,000 science for the world's
+  orbit can be flown again (Dec 14), one at a time, for 20% less science each time (`missionScience`; 10% till
+  Dec 16): 150,000, 120,000, 96,000, counted per city, so at most 750,000 in all.
+- `MissionDef.science`, growing up the chain: 60,000, 90,000, none for the communications satellite (Dec 15: its
+  tax bonus is its reward), 150,000, none for the landers (Dec 15) and
+  200,000 each for the Mars and Venus probes. The toast of a mission that made it says how much ("+60,000 science for the world's
   research"), and so does the
   mission's facts line in the panel.
 - **The first Moon landing (Dec 14).** A city's first lander to touch down adds `FIRST_LANDING_SCIENCE` (18,000)
@@ -102,6 +102,8 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
 - **Dec 15:** the first landing adds `FIRST_LANDING_SCIENCE` = 300,000 and nothing else (the lander's own 360,000
   and the 360,000 bonus went: a few landings unlocked everything). The Moon base research went too: landers need only
   the crewed orbit.
+- **Dec 16: every mission's science halved**, the first landing's too (150,000), and the crewed orbit's drop doubled to
+  20%: in the last 18 hours before Fusion power, 20 crewed orbits made 82% of the world's science.
 - **Only the first lander (Dec 14, later).** The landers after a city's first add no science: it's the crewed orbit
   that repeats for science. The panel says the first landing's science and nothing once it has landed.
 

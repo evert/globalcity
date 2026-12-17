@@ -15,7 +15,7 @@ Two missions at the spaceport (missions.ts), each out of sight till it opens, as
 to a planet stay out of sight"; Dec 16):
 
 1. **Venus probe** (`venusprobe`), once the mayor has found Venus in space (a double-click on it). As the Mars probe: $2M,
-   400,000 science, one a city, one way; it stays in orbit round Venus. Finding Venus says nothing of it: the row is
+   200,000 science, one a city, one way; it stays in orbit round Venus. Finding Venus says nothing of it: the row is
    just there.
 2. **Venus lander** (`venus`), once the city's own probe has got there: its row appears under
    the probe's, one step further in (Dec 16), as the Moon base lander's is under the crewed orbit's; the probe's says
