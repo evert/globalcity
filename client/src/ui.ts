@@ -304,6 +304,10 @@ function discordIcon(): SVGSVGElement {
 const discordLink = (text: string, cls = ''): HTMLAnchorElement =>
   el('a', { href: DISCORD_URL, target: '_blank', rel: 'noopener noreferrer', ...(cls ? { class: cls } : {}) }, text);
 
+/** A text whose words in [brackets] are a link, in parts. */
+const linked = (text: string, link: (words: string) => HTMLElement): (string | HTMLElement)[] =>
+  text.split(/\[([^\]]*)\]/).map((part, i) => (i % 2 ? link(part) : part));
+
 export function fmtMoney(n: number): string {
   const s = Math.abs(Math.round(n)).toLocaleString('en-US');
   return (n < 0 ? '-$' : '$') + s;
@@ -1051,7 +1055,7 @@ export class UI {
       }),
       el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
       this.welcomeStatus,
-      el('p', { class: 'muted community' }, copy.welcome.welcome.meetYourNeighbours, ': ', discordLink(copy.welcome.welcome.ourDiscord), '.'),
+      el('p', { class: 'muted community' }, ...linked(copy.welcome.welcome.meetYourNeighbours, (t) => discordLink(t))),
     );
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
@@ -1071,29 +1075,11 @@ export class UI {
       close,
       el('h2', { text: copy.welcome.about.aboutGlobalcity }),
       el('p', {}, copy.welcome.about.massivelyMultiplayerSimcityClassicStyle),
-      el(
-        'p',
-        {},
-        copy.welcome.about.tileArtworkOriginalSimcityClassic,
-        link('https://github.com/SimHacker/micropolis', copy.welcome.about.micropolis),
-        copy.welcome.about.gplv3ReleaseSimcityThatElectronic,
-      ),
-      el(
-        'p',
-        {},
-        copy.welcome.about.mapDataDerivedFrom,
-        link('https://www.naturalearthdata.com/', copy.welcome.about.naturalEarth),
-        copy.welcome.about.publicDomain,
-      ),
+      el('p', {}, ...linked(copy.welcome.about.tileArtwork, (t) => link('https://github.com/SimHacker/micropolis', t))),
+      el('p', {}, ...linked(copy.welcome.about.mapData, (t) => link('https://www.naturalearthdata.com/', t))),
       el('p', {}, copy.welcome.about.simcityTrademarkElectronicArts),
-      el('p', {}, copy.welcome.about.communityBugReportsAndFeature, discordLink(copy.welcome.about.joinGlobalcityDiscord), '.'),
-      el(
-        'p',
-        {},
-        copy.welcome.about.globalcityFreeSoftware,
-        el('a', { href: '/ATTRIBUTION.md' }, copy.welcome.about.attributionMd),
-        copy.welcome.about.forDetails,
-      ),
+      el('p', {}, ...linked(copy.welcome.about.community, (t) => discordLink(t))),
+      el('p', {}, ...linked(copy.welcome.about.freeSoftware, (t) => el('a', { href: '/ATTRIBUTION.md' }, t))),
       el('p', { class: 'muted' }, copy.welcome.about.controlsDragPanQueryTool),
     );
     this.panels.register(this.about);
