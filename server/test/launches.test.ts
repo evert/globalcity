@@ -365,6 +365,21 @@ describe('launches', () => {
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
   });
 
+  it('flies a Venus lander only once Heat-proof electronics is researched; the probe needs no research', () => {
+    const { l, p, players } = setup();
+    players.science = techById('fusion')!.cost;
+    fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['venus'];
+    fly(l, p, 'venusprobe', T0 + DAY);
+    const at = T0 + 40 * DAY,
+      funds = p.funds;
+    expect(l.knows(p, 'venus'), 'on show, locked').toBe(true);
+    expect(l.launch(p, 'venus', at)).toBe('Needs Heat-proof electronics research');
+    expect(p.funds).toBe(funds);
+    players.science = techById('heatproof')!.cost;
+    expect(l.launch(p, 'venus', at)).toBeNull();
+  });
+
   it('tells nobody of the landers, and flies none, while they are switched off; a ship under way gets there', () => {
     settings.venusLanders = false;
     try {

@@ -771,13 +771,9 @@ export interface MoonLife {
    *  they can't work */
   housed: number;
   inLander: number;
-  /** when the habitats will no longer house all the crew (the power runs short), within a lunar day: null if not, or
-   *  some already live in the landers */
-  toLander: number | null;
-  /** when the hydroponics bays first stop for want of water, within a lunar day: null if not, or some stand dry now */
+  /** when the hydroponics bays stop for want of water at the rate it goes now, within a lunar day: null if not, or some
+   *  stand dry now */
   toDry: number | null;
-  /** when dust on the solar arrays gets the base in trouble, within a lunar day (lunarlife.ts LifeForecast); null if not */
-  toDust: number | null;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */
   landers: number;
   pads: number;
@@ -789,7 +785,7 @@ export interface MoonLife {
   rates: LifeStocks;
   sunUp: boolean;
   sunChange: { sunUp: boolean; at: number };
-  /** as it's set up now, the first thing to run out within a lunar day, and when */
+  /** the first supply to run out at the rate they go now, within a lunar day, and when (lunarlife.ts forecastLife) */
   runsOut: { resource: Resource; at: number } | null;
   /** kW */
   power: { load: number; solar: number; fuelCell: number; split: number; waste: number };

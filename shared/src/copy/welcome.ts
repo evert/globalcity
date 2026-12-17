@@ -9,8 +9,8 @@ export const welcome = {
     welcomeGlobalcity: 'Welcome to GlobalCity',
     wholeEarthOneGiantSimcity:
       'One SimCity map of the whole Earth, shared by everyone. Claim a 64×64 plot (the first is free) and build a city next to your neighbours.',
-    meetYourNeighbours: 'Meet your neighbours and suggest features',
-    ourDiscord: 'our Discord',
+    // the words in [brackets] are a link
+    meetYourNeighbours: 'Meet your neighbours and suggest features: [our Discord].',
     youFounded: (city: string) => `You founded ${city}!`,
     plotClaimedHappyBuilding: 'Plot claimed',
   },
@@ -18,22 +18,16 @@ export const welcome = {
     close: 'Close',
     aboutGlobalcity: 'About GlobalCity',
     massivelyMultiplayerSimcityClassicStyle: 'A massively multiplayer game in the style of SimCity Classic, on a map of the whole Earth.',
-    // One sentence with the next two; “Micropolis” is a link
-    tileArtworkOriginalSimcityClassic: 'Tile artwork is the original SimCity Classic art by Will Wright and Maxis (1989), used via ',
-    micropolis: 'Micropolis',
-    gplv3ReleaseSimcityThatElectronic: ', the GPLv3 release of SimCity that Electronic Arts open-sourced in 2008 through the work of Don Hopkins.',
-    // One sentence with the next two; “Natural Earth” is a link
-    mapDataDerivedFrom: 'Map data is derived from ',
-    naturalEarth: 'Natural Earth',
-    publicDomain: ' (public domain).',
+    // the words in [brackets] are a link
+    tileArtwork:
+      'Tile artwork is the original SimCity Classic art by Will Wright and Maxis (1989), used via [Micropolis], the GPLv3 release of SimCity that Electronic Arts open-sourced in 2008 through the work of Don Hopkins.',
+    // the words in [brackets] are a link
+    mapData: 'Map data is derived from [Natural Earth] (public domain).',
     simcityTrademarkElectronicArts: 'SimCity is a trademark of Electronic Arts. This project is not affiliated with or endorsed by EA or Maxis.',
-    // One sentence with the next; “join the GlobalCity Discord” is a link
-    communityBugReportsAndFeature: 'Community, bug reports and feature ideas: ',
-    joinGlobalcityDiscord: 'join the GlobalCity Discord',
-    // One sentence with the next two; “ATTRIBUTION.md” is a link
-    globalcityFreeSoftware: 'GlobalCity is free software, licensed GPL-3.0-or-later. See ',
-    attributionMd: 'ATTRIBUTION.md',
-    forDetails: ' for details.',
+    // the words in [brackets] are a link
+    community: 'Community, bug reports and feature ideas: [join the GlobalCity Discord].',
+    // the words in [brackets] are a link
+    freeSoftware: 'GlobalCity is free software, licensed GPL-3.0-or-later. See [ATTRIBUTION.md] for details.',
     controlsDragPanQueryTool:
       'Controls: drag to pan (query tool, middle/right button or hold Space) or use WASD / the arrow keys, wheel or +/- to zoom, H shows the whole world, G goes to your city, double-click a plot in the world view to zoom in, hotkeys select tools, drag roads, rail, power lines, parks and zones to lay several at once (Shift for a freeform line), Esc returns to query.',
   },

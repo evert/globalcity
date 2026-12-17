@@ -19,8 +19,15 @@ to a planet stay out of sight"; Dec 16):
    just there.
 2. **Venus lander** (`venus`), once the city's own probe has got there: its row appears under
    the probe's, one step further in (Dec 16), as the Moon base lander's is under the crewed orbit's; the probe's says
-   Done. The probe works on in orbit and stays in the Active tab. A city that flew a lander before there was a probe
+   Done. It waits for the world's Heat-proof electronics research (below). The probe works on in orbit and stays in the Active tab. A city that flew a lander before there was a probe
    keeps it, and can send the probe too. $2M each, about 1.3 days there now (0.7 to 4.3, as Venus comes and goes).
+
+**Heat-proof electronics (Dec 16)**, the world's research after Fusion power (docs/rockets.md), opens the landers: the
+heat is what kills them. NASA Glenn in Cleveland ran silicon carbide chips for 521 hours in Venus' conditions, in April
+2016. Till it is done the lander's row is there but locked, "Needs Heat-proof electronics research", also for a city
+that has flown one before; the probe needs none. Space stays a secret: everyone who sees the space techs sees this one,
+but its texts and its news never mention Venus, and its "Unlocks: Venus landers" line is only there for a mayor who has
+the landers' row (`techUnlocksFor`): Venus found, the probe there, `venusLanders` on.
 
 A city flies four landers, one at a time, and no more: after the fourth the row says Done, with nothing to launch. Each
 works on the ground till the heat gets it, and what it taught is then the city's for good (`venus.ts`, `VENUS_LANDERS`;
@@ -34,7 +41,8 @@ the city's scientists believe the next lander will be more successful (`nextLand
 
 **Every reward from space has to show in the city (Dec 16)**, in some way that anyone can see: the user's rule, for
 these and any later ones. Each of the first three landers builds up every fire station of its city: taller, then another floor, then three
-truck doors; all of them have a fire truck in an open door (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
+truck doors; these three have a fire truck in an open door, and a city
+without any keeps the station there always was (`fireStationKind`, tile kinds from `FIRE_STATION_BASE`; `art/prototype/venus/firestation/steps.py`). Only
 the picture changes, never the saved tiles (the fourth brings a building of its own, below):
 `client/src/firestations.ts` draws them by the city's fire level (below), again when it changes.
 

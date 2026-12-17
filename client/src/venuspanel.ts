@@ -102,7 +102,9 @@ export function venusAsks(mine: MyVenus): HTMLElement {
           '',
           T.asks[ask],
           ...(done ? [el('div', 'small muted', T.answers[ask])] : []),
-          ...(done || VENUS_ASKS[ask].length < 2 ? [] : have.map((t) => el('div', 'small muted', T.panel.half((T.halves as Partial<Record<VenusTask, string>>)[t]!)))),
+          ...(done || VENUS_ASKS[ask].length < 2
+            ? []
+            : have.map((t) => el('div', 'small muted', T.panel.half((T.halves as Partial<Record<VenusTask, string>>)[t]!)))),
         ),
       ),
     ),
@@ -715,7 +717,9 @@ export class VenusPanel {
           'div',
           'vp-answer half',
           el('div', 'what', el('span', 'vp-box', ''), T.asks[a.ask]),
-          ...VENUS_ASKS[a.ask].filter((t) => r.did.includes(t)).map((t) => el('div', 'good', T.panel.half((T.halves as Partial<Record<VenusTask, string>>)[t]!))),
+          ...VENUS_ASKS[a.ask]
+            .filter((t) => r.did.includes(t))
+            .map((t) => el('div', 'good', T.panel.half((T.halves as Partial<Record<VenusTask, string>>)[t]!))),
         ),
       );
     if (!r.answered.length && !halves.length) out.push(el('div', 'vp-none', home.length || part.length ? T.record.noAnswer : T.record.nothing));

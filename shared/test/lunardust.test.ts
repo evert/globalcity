@@ -7,9 +7,10 @@ import {
   advanceLife,
   blasted,
   dustLook,
-  forecastLife,
+  dustTrouble,
   lifeCaps,
   lifeFlows,
+  mineDust,
   moveDust,
   newLifeModule,
   nextSunChange,
@@ -69,6 +70,26 @@ describe('dust on the solar arrays', () => {
     expect(tilesApart(pad, { x: 14, y: 11, w: 2, h: 2 })).toBe(0);
     expect(tilesApart(pad, { x: 22, y: 11, w: 2, h: 2 })).toBe(BLAST_REACH);
     expect(tilesApart(pad, { x: 5, y: 2, w: 2, h: 2 })).toBe(6);
+  });
+  it('is thrown by helium 3 mines at work: the most beside one, nothing from 8 tiles', () => {
+    expect([0, 4, 8, 20].map((t) => +mineDust(t).toFixed(4))).toEqual([0.03, 0.015, 0, 0]);
+    const b = base(0, 12);
+    const at = b.modules.length;
+    const run = (mine: Partial<LifeModule>) => {
+      const modules = b.modules.map((m, i) => (i === at - 1 ? { ...m, mines: [{ mine: at, dust: mineDust(0) }] } : m));
+      // (nobody free to clean)
+      const c = { ...b, crew: 12 + (mine.workers ?? 3), modules: [...modules, mod('he3mine', { workers: 3, night: true, ...mine })] };
+      const r = advanceLife(c, full(c), SUNRISE, SUNRISE + DAY / 4);
+      return dustOf(c, r.dust);
+    };
+    // (only the last array is in its reach)
+    const [far, near] = run({}).slice(-2);
+    expect(far).toBeCloseTo(0.0025, 4);
+    expect(near).toBeCloseTo(0.01, 3);
+    for (const idle of [{ on: false }, { workers: 2 }]) {
+      const [a, c] = run(idle).slice(-2);
+      expect(c).toBe(a);
+    }
   });
   it('looks clean, dusty, then very dusty', () => {
     expect([0, 0.049, 0.05, 0.19, 0.2, 0.4].map(dustLook)).toEqual([0, 0, 1, 1, 2, 2]);
@@ -156,22 +177,21 @@ describe('a base and its dust', () => {
     const b = { ...base(0, 3, 0.1), crew: 0 };
     expect(dustOf(b, advanceLife(b, full(b), SUNRISE, SUNRISE + 9 * DAY).dust)).toEqual([0.1, 0.1, 0.1]);
   });
-  it('is in the forecast, which says when dust is what brings the trouble', () => {
+  it('is known ahead as what brings the trouble, for the news to a mayor who’s away', () => {
     const b = base(0, 8, 0.36);
     const low = { ...full(b), hydrogen: 100, oxygen: 1200 };
-    const f = forecastLife(b, low, SUNRISE);
-    expect(f.toDust).not.toBeNull();
-    expect(f.toDust).toBe(f.toLander);
+    const at = dustTrouble(b, low, SUNRISE)!;
+    expect(at).not.toBeNull();
     // (the simulation, step by step, gets there then)
-    const before = advanceLife(b, low, SUNRISE, f.toDust!),
-      after = advanceLife(b, low, SUNRISE, f.toDust! + LIFE_STEP_MS);
+    const before = advanceLife(b, low, SUNRISE, at),
+      after = advanceLife(b, low, SUNRISE, at + LIFE_STEP_MS);
     expect(before.lander).toBeNull();
-    expect(after.lander).toBe(f.toDust);
+    expect(after.lander).toBe(at);
     // (clean, or with crew to clean it, the base gets through)
-    expect(forecastLife(base(0), low, SUNRISE).toDust).toBeNull();
-    expect(forecastLife({ ...base(1, 8, 0.36), crew: 15 }, low, SUNRISE).toDust).toBeNull();
+    expect(dustTrouble(base(0), low, SUNRISE)).toBeNull();
+    expect(dustTrouble({ ...base(1, 8, 0.36), crew: 15 }, low, SUNRISE)).toBeNull();
     // (trouble that clean arrays have too isn't the dust's)
     const hungry = { ...low, food: 60 };
-    expect(forecastLife(b, hungry, SUNRISE)).toMatchObject({ runsOut: { resource: 'food' }, toDust: null });
+    expect(dustTrouble(b, hungry, SUNRISE)).toBeNull();
   });
 });

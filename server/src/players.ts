@@ -56,7 +56,9 @@ import {
   MOONBASE_MILESTONE,
   HELIUM3_MILESTONE,
   FUSION_MILESTONE,
-  venusMilestones,
+  fireHelicopters,
+  venusDone,
+  VENUS_MILESTONE,
   bikeSetForCountry,
   type RoadSet,
   type InboxItem,
@@ -382,7 +384,8 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
-      ...venusMilestones(p.fireLevel ?? 0),
+      ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
+      ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
     ]),
   ];
 }

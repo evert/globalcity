@@ -1669,9 +1669,9 @@ export class Net {
           cant: Object.fromEntries(
             MISSION_KINDS.filter((k) => l.knows(p, k)).map((k) => [k, k === 'lander' ? cantLaunch : l.cantLaunch(p, k)]),
           ) as SpaceProgram['cant'],
-          // (once the mission before it is done)
+          // (once the mission before it is done; of one kept from them, nothing)
           research: Object.fromEntries(
-            MISSION_KINDS.flatMap((k) => {
+            MISSION_KINDS.filter((k) => l.knows(p, k)).flatMap((k) => {
               const m = MISSIONS[k];
               const tech = !m.needs || l.hasDone(p.id, m.needs) ? l.waitsFor(k) : null;
               return tech ? [[k, tech]] : [];

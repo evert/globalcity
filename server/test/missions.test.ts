@@ -170,9 +170,20 @@ describe('missions', () => {
     // the landers are switched off: not a word, and none flies; switched on, they are there at once
     expect(await shown()).toEqual(['venusprobe']);
     await refused('venus');
+    expect((await mine(a)).space!.research, 'nor a word of the research').toEqual({});
     l = a.log.length;
     await adminSet({ venusLanders: true });
-    expect((await unasked(l, 'venus')).space!.cant.venus).toBeNull();
+    const locked = (await unasked(l, 'venus')).space!;
+    expect(locked.cant.venus).toBe('Needs Heat-proof electronics research');
+    expect(locked.research).toEqual({ venus: 'Heat-proof electronics' });
+    // researched: news for those who have found the Moon or have a spaceport, and none of it says Venus
+    const r = a.toasts.length,
+      rb = b.toasts.length;
+    a.sendRaw({ t: 'devScience', amount: techById('heatproof')!.cost });
+    await a.toastAfter(r, /New research: Heat-proof electronics! Electronics can now work at 460 °C\.$/, 20_000);
+    await b.sync();
+    expect(b.hasToast(/Heat-proof/, rb)).toBe(false);
+    expect((await mine(a)).space!.cant.venus).toBeNull();
     expect(await shown(), 'the lander under the probe').toEqual(['venusprobe', 'venus']);
     expect((await mine(a)).space!.cant.venusprobe).toBe('Your city already has a Venus probe');
     expect(

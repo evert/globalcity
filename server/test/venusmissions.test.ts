@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   LANDER_FALL,
-  copy,
+  VENUS_MILESTONE,
   LANDER_MINUTE_MS,
   RECORDS_KEPT,
   SHIP_HOLD,
@@ -150,31 +150,31 @@ describe('a city’s work on Venus', () => {
     expect(three.levels).toEqual(one.levels);
   });
 
-  it('tells everyone else of each answer once, with the last that it can build the base, and no one where or how', () => {
+  it('tells everyone else once, of the last answer alone, and nothing of what it was or brought', () => {
     const news = (s: ReturnType<typeof setup>): string[] => s.toasts.filter((t) => t.playerId === '*' && t.msg.includes('🏛')).map((t) => t.msg);
-    const ms = copy.venusMissions.milestones;
     const first = setup();
     first.v.devSet('p1', { asks: ['peak', 'smoke', 'rocks', 'airs'] });
     first.v.shipThere('p1');
     first.v.drop(first.p, top.x, top.y, PACK, JOBS, T0);
-    const t = run(first.v, T0);
-    expect(news(first)).toEqual([`🏛 Testville (Mayor) ${ms.peak.did}`]);
-    // the same again answers nothing new; nor does a restart
-    first.v.drop(first.p, top.x, top.y, PACK, JOBS, t);
-    run(first.v, t);
-    expect(news(first)).toHaveLength(1);
-    const again = setup(first.file);
-    run(again.v, t + 1e9);
-    expect(news(again)).toEqual([]);
+    run(first.v, T0);
+    expect(first.levels).toEqual([1]);
+    expect(news(first), 'the first three are its own').toEqual([]);
 
     const last = setup();
     last.v.devSet('p1', { asks: ['smoke', 'rocks', 'airs', 'peak'], answer: 3 });
     last.v.shipThere('p1');
     last.v.drop(last.p, top.x, top.y, PACK, JOBS, T0);
-    run(last.v, T0);
-    expect(news(last), 'one message').toEqual([`🏛 Testville (Mayor) ${copy.venusMissions.news.andBase(ms.peak.did)}`]);
-    expect(last.toasts.filter((x) => x.playerId === 'p1')).toHaveLength(1);
-    for (const { did } of Object.values(ms)) expect(did).not.toMatch(/fire|\d|km|helicopter/i);
+    const t = run(last.v, T0);
+    expect(last.levels.at(-1)).toBe(4);
+    expect(news(last)).toEqual(['🏛 Testville (Mayor) has completed its Venus science']);
+    expect(last.toasts.filter((x) => x.playerId === 'p1').map((x) => x.msg)).toEqual([expect.stringMatching(/helicopter/)]);
+    // the same again answers nothing new; nor does a restart
+    last.v.drop(last.p, top.x, top.y, PACK, JOBS, t);
+    run(last.v, t);
+    expect(news(last)).toHaveLength(1);
+    const again = setup(last.file);
+    run(again.v, t + 1e9);
+    expect(news(again)).toEqual([]);
   });
 
   it('lets the ship go with its last lander, and keeps so many records and no more', () => {
@@ -245,11 +245,13 @@ describe('through the server', () => {
     const rec = (await waitFor(() => a.log.find((m): m is Of<'venusRecord'> => m.t === 'venusRecord' && !!m.record.why), 'its record', 15_000)).record;
     expect(rec.answered).toContain('peak');
     await waitFor(() => last(b, 'venus')?.landers[0].end === rec.end, 'its wreck');
-    await b.toastAfter(0, /took a photo from high up on Venus/);
-    await waitFor(() => a.stats?.unlocked?.includes('venus1'), 'its milestone');
-    expect(a.stats!.unlocked).not.toContain('venus2');
+    expect(b.hasToast(/Venus science/)).toBe(false);
+    expect(last(a, 'myVenus')!.mine!.records).toHaveLength(1);
+    a.sendRaw({ t: 'devVenus', answer: 4 });
+    await waitFor(() => a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'its milestone');
+    a.sendRaw({ t: 'devVenus', fresh: true });
+    await waitFor(() => !a.stats?.unlocked?.includes(VENUS_MILESTONE.id), 'to be earned again');
     expect(b.log.some((m) => m.t === 'venusRecord' || (m.t === 'myVenus' && m.mine))).toBe(false);
     expect(JSON.stringify(b.log.filter((m) => m.t === 'venus' || m.t === 'venusJob'))).not.toMatch(/finding|eruptions|sights|answered|pack/);
-    expect(last(a, 'myVenus')!.mine!.records).toHaveLength(1);
   });
 });

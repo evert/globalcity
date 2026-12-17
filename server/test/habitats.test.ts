@@ -154,11 +154,10 @@ describe('habitats', () => {
     expect(build('icemine', T(6, 3)).ok).toBe(true);
     const mine = life().modules.find((m) => m.id === 'icemine')!;
     expect(mb.setSwitch(p, mine.x, mine.y, undefined, true, 3, undefined, DAY_T)).toBeNull();
-    expect(life().toLander, 'the forecast: they move into the lander at sunset').toBe(nextSunChange(lat, lon, DAY_T).at);
     mb.tick(NIGHT_T);
     const night = mb.mine(p, NIGHT_T)!;
     expect(night).toMatchObject({ crew: 4, stranded: null });
-    expect(night.life).toMatchObject({ room: 0, housed: 0, inLander: 4, toLander: null, free: 0 });
+    expect(night.life).toMatchObject({ room: 0, housed: 0, inLander: 4, free: 0 });
     expect(night.life!.modules.find((m) => m.id === 'habitat')!.state).toBe('shed');
     // (crew in a lander get no work: the ice mine's is freed, and the mayor told)
     expect(night.life!.modules.find((m) => m.id === 'icemine')).toMatchObject({ workers: 0 });
@@ -407,7 +406,7 @@ describe('a habitat switched off', () => {
     expect(life()).toMatchObject({ crew: 0, room: 10 });
   });
 
-  it('the power lost in the only one on: said ahead, and switching the other on gets the stranded crew out of it', () => {
+  it('the power lost in the only one on: switching the other on gets the stranded crew out of it', () => {
     // habitat A in the sun; habitat B apart on a charged fuel cell plant, off
     const { mb, p, build, life } = setup(6, 0, { habitat: 2, solar: 1, fuelcell: 1 }, DAY_T);
     const b = (mb as unknown as { bases: Map<string, { stocks: { hydrogen: number; oxygen: number } }> }).bases.get('b1')!;
@@ -421,10 +420,9 @@ describe('a habitat switched off', () => {
       hab = at('habitat', 1);
     expect(mb.setSwitch(p, fc.x, fc.y, undefined, undefined, 1, undefined, DAY_T)).toBeNull();
     const dusk = nextSunChange(lat, lon, DAY_T).at;
-    expect(life().runsOut?.at ?? Infinity).toBeGreaterThan(dusk + 86_400_000);
     expect(mb.setSwitch(p, hab.x, hab.y, false, undefined, undefined, undefined, DAY_T)).toBeNull();
-    const out = life().runsOut!;
-    expect(out).toEqual({ resource: 'power', at: dusk + LIFE_STEP_MS });
+    expect(life().runsOut?.resource, 'not said ahead').not.toBe('power');
+    const out = { at: dusk + LIFE_STEP_MS };
     mb.tick(out.at);
     expect(mb.mine(p, out.at)).toMatchObject({ crew: 6, stranded: { resource: 'power' } });
     expect(mb.setSwitch(p, hab.x, hab.y, true, undefined, undefined, undefined, out.at)).toBeNull();

@@ -120,6 +120,9 @@ export interface LifeModule {
   rich?: boolean;
   /** a solar array's dust (lunardust.ts): the share of its power it loses; absent: clean */
   dust?: number;
+  /** the helium 3 mines near a solar array (indices into the base's modules), and what each throws on it in a day while
+   *  it works (lunardust.ts mineDust) */
+  mines?: readonly { mine: number; dust: number }[];
 }
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
@@ -470,7 +473,7 @@ function step(
   s: LifeStocks,
   ms: number,
   cap: LifeStocks,
-): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean } {
+): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean; running: number[] } {
   const f = lifeFlows(base, s, sunAt(base, ms));
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
@@ -513,12 +516,13 @@ function step(
     inLander: f.inLander,
     idle: f.idle,
     dry: f.dry.length > 0,
+    running: f.running,
   };
 }
 
 /** The base from `from` to `to` (the stocks are as of `from`, a grid time): its stocks then, or when something ran
  *  out (the advance stops there). A crew of 0 (standby) uses and makes nothing, and its arrays gather no dust.
- *  `dustless`: as if the arrays were clean and stayed so (forecastLife). */
+ *  `dustless`: as if the arrays were clean and stayed so (dustTrouble). */
 export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to: number, dustless = false): LifeResult {
   let s = { ...stocks },
     t = gridFloor(from),
@@ -532,6 +536,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   const modules = base.modules.map((m, i) => (m.id === 'solar' ? (arrays.push(i), { ...m, dust: dustless ? 0 : (m.dust ?? 0) }) : m));
   const now = { ...base, modules };
   const dust = arrays.map((i) => modules[i].dust ?? 0);
+  const mined = arrays.some((i) => modules[i].mines?.length);
   let cleaning = base.cleaning === undefined ? -1 : arrays.indexOf(base.cleaning);
   const done = (at: number, ranOut: Resource | null): LifeResult => ({
     stocks: s,
@@ -552,7 +557,8 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     labHours += r.labs * STEP_H;
     roverHours += r.rover * STEP_H;
     if (!dustless && arrays.length) {
-      cleaning = moveDust(dust, STEP_H, r.idle, cleaning);
+      const thrown = mined ? arrays.map((i) => (modules[i].mines ?? []).reduce((sum, m) => sum + (r.running.includes(m.mine) ? m.dust : 0), 0)) : undefined;
+      cleaning = moveDust(dust, STEP_H, r.idle, cleaning, thrown);
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
     }
     if (r.inLander > 0) lander ??= t;
@@ -577,42 +583,60 @@ export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeS
 }
 
 export interface LifeForecast {
-  /** the first thing to run out within the horizon, and when */
+  /** the first of the crew's supplies to run out at the rate they go now, and when (null: none within the horizon) */
   runsOut: { resource: Resource; at: number } | null;
   /** the next sunrise or sunset */
   sunChange: { sunUp: boolean; at: number };
   /** the base as it runs now */
   now: LifeFlows;
-  /** when the habitats will no longer house all the crew, who then move into the landers (null: not within the
-   *  horizon, or some already live there now) */
-  toLander: number | null;
-  /** when the hydroponics bays first stop for want of water (null: not within the horizon, or some stand dry now) */
+  /** when the hydroponics bays stop for want of water, at the rate it goes now (null: not within the horizon, or some
+   *  stand dry now) */
   toDry: number | null;
-  /** when dust on the solar arrays gets the base in trouble: the first of runsOut and toLander, where with clean arrays
-   *  neither would come by then, nor for a day after, nor in the rest of that night (null: none, or not for the dust) */
-  toDust: number | null;
 }
 
-/** What lies ahead for the base, as it's set up now: run forward up to `horizonMs` (default a lunar day). */
+/** How long the base's supplies last at the rate they go now, up to `horizonMs` (default a lunar day). On purpose no
+ *  more than that: it knows nothing of the night to come, nor of the power. Getting through the night is the mayor's
+ *  to work out (Dec 16). */
 export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): LifeForecast {
   const t0 = gridFloor(from);
-  const r = advanceLife(base, stocks, t0, t0 + horizonMs);
   const now = lifeFlows(base, stocks, sunAt(base, t0));
-  // (crew already living in a lander: no trouble still to come)
-  const trouble = (q: LifeResult) => (now.inLander > 0 ? null : q.lander) ?? (q.ranOut ? q.at : null);
-  let toDust = base.modules.some((m) => m.id === 'solar') ? trouble(r) : null;
-  if (toDust !== null) {
-    // (clean arrays have to get it a day further, or through that night: else the night's too long for it anyway)
-    const sun = nextSunChange(base.lat, base.lon, toDust);
-    const through = Math.max(toDust + 86_400_000, sun.sunUp ? sun.at : 0);
-    if (trouble(advanceLife(base, stocks, t0, through, true)) !== null) toDust = null;
+  const rates = lifeRates(base, stocks, t0);
+  // (the water a fuel cell plant splits doesn't count: it stops by itself, well above the crew's reserve)
+  rates.water += now.splitKw / SPLIT_KWH_PER_KG;
+  /** when `k` is down to `floor` */
+  const until = (k: LifeStock, floor = 0): number | null => {
+    if (rates[k] > -1e-6) return null;
+    const ms = (Math.max(0, stocks[k] - floor) / -rates[k]) * 3_600_000;
+    return ms <= horizonMs ? t0 + ms : null;
+  };
+  let runsOut: LifeForecast['runsOut'] = null;
+  for (const resource of ['oxygen', 'water', 'food'] as const) {
+    const at = until(resource);
+    if (at !== null && (!runsOut || at < runsOut.at)) runsOut = { resource, at };
   }
+  const bays = now.running.some((i) => base.modules[i].id === 'hydroponics');
   return {
-    runsOut: r.ranOut ? { resource: r.ranOut, at: r.at } : null,
+    runsOut,
     sunChange: nextSunChange(base.lat, base.lon, t0),
     now,
-    toLander: now.inLander > 0 ? null : r.lander,
-    toDry: now.dry.length > 0 ? null : r.dry,
-    toDust,
+    toDry: bays && !now.dry.length ? until('water', base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS) : null,
   };
+}
+
+/** When dust on the solar arrays gets the base in trouble (a supply or the power runs out, or crew have to move into the
+ *  landers), run forward step by step up to `horizonMs`, where with clean arrays that wouldn't come by then, nor for a
+ *  day after, nor in the rest of that night; null: none, or not for the dust. Only for the news to a mayor who may be
+ *  away for weeks (moonbases.ts warnDust): the panels don't say it. */
+export function dustTrouble(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): number | null {
+  if (!base.modules.some((m) => m.id === 'solar')) return null;
+  const t0 = gridFloor(from);
+  // (crew already living in a lander: no trouble still to come)
+  const housed = lifeFlows(base, stocks, sunAt(base, t0)).inLander === 0;
+  const trouble = (q: LifeResult) => (housed ? q.lander : null) ?? (q.ranOut ? q.at : null);
+  const at = trouble(advanceLife(base, stocks, t0, t0 + horizonMs));
+  if (at === null) return null;
+  // (clean arrays have to get it a day further, or through that night: else the night's too long for it anyway)
+  const sun = nextSunChange(base.lat, base.lon, at);
+  const through = Math.max(at + 86_400_000, sun.sunUp ? sun.at : 0);
+  return trouble(advanceLife(base, stocks, t0, through, true)) === null ? at : null;
 }

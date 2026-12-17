@@ -15,7 +15,7 @@
 // their probe is there (missionsShown).
 import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
-import { hasTech, techById } from './science.ts';
+import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
 import { AU_KM, heliocentric } from './sky.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
@@ -186,7 +186,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: copy.missions.missions.venus.where,
     does: copy.missions.missions.venus.does,
     needs: 'venusprobe', // (no row till it is there: launches.ts knows)
-    tech: null,
+    tech: 'heatproof',
     science: 0, // (what it teaches its city is its reward: venus.ts)
     price: 4_000_000,
     legs: ['climb'],
@@ -294,6 +294,12 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
  *  haven't found, and the Venus landers till their probe is there: launches.ts knows); before it has told, none to a
  *  planet. */
 export const missionsShown = (space: SpaceProgram | null): MissionKind[] => MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k)));
+/** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
+ *  planet they aren't told of (missionsShown). */
+export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
+  const secret = MISSION_KINDS.some((k) => isPlanetKind(k) && MISSIONS[k].tech === t.id && !missionsShown(space).includes(k));
+  return secret ? null : techUnlocks(t);
+}
 /** A mission flown again adds this share of the science its city's last one did. */
 export const REPEAT_SCIENCE = 0.8; // (Dec 16; was 0.9)
 /** The science a city's next mission `k` adds, after `flown` that made it (none again for one that isn't repeatable). */

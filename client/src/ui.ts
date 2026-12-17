@@ -83,7 +83,16 @@ import {
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
 import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
-import { FUSION_POWER, UPKEEP_FUSION, FUSION_BURN_KG_DAY, HELIUM3_MILESTONE, FUSION_MILESTONE, fmtHe3, type He3Stats } from '@globalcity/shared';
+import {
+  FUSION_POWER,
+  UPKEEP_FUSION,
+  FUSION_BURN_KG_DAY,
+  HELIUM3_MILESTONE,
+  FUSION_MILESTONE,
+  VENUS_MILESTONE,
+  fmtHe3,
+  type He3Stats,
+} from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
@@ -105,7 +114,7 @@ import {
   techById,
   hasTech,
   techTitle,
-  techUnlocks,
+  techUnlocksFor,
   isResearched,
   nextTech,
   isSpaceTech,
@@ -125,7 +134,7 @@ import {
 } from '@globalcity/shared';
 import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
-import type { Minimap, SpriteSheet } from './assets.ts';
+import { versioned, type Minimap, type SpriteSheet } from './assets.ts';
 import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
@@ -305,6 +314,10 @@ function discordIcon(): SVGSVGElement {
 }
 const discordLink = (text: string, cls = ''): HTMLAnchorElement =>
   el('a', { href: DISCORD_URL, target: '_blank', rel: 'noopener noreferrer', ...(cls ? { class: cls } : {}) }, text);
+
+/** A text whose words in [brackets] are a link, in parts. */
+const linked = (text: string, link: (words: string) => HTMLElement): (string | HTMLElement)[] =>
+  text.split(/\[([^\]]*)\]/).map((part, i) => (i % 2 ? link(part) : part));
 
 export function fmtMoney(n: number): string {
   const s = Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -1054,7 +1067,7 @@ export class UI {
       }),
       el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
       this.welcomeStatus,
-      el('p', { class: 'muted community' }, copy.welcome.welcome.meetYourNeighbours, ': ', discordLink(copy.welcome.welcome.ourDiscord), '.'),
+      el('p', { class: 'muted community' }, ...linked(copy.welcome.welcome.meetYourNeighbours, (t) => discordLink(t))),
     );
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
@@ -1074,29 +1087,11 @@ export class UI {
       close,
       el('h2', { text: copy.welcome.about.aboutGlobalcity }),
       el('p', {}, copy.welcome.about.massivelyMultiplayerSimcityClassicStyle),
-      el(
-        'p',
-        {},
-        copy.welcome.about.tileArtworkOriginalSimcityClassic,
-        link('https://github.com/SimHacker/micropolis', copy.welcome.about.micropolis),
-        copy.welcome.about.gplv3ReleaseSimcityThatElectronic,
-      ),
-      el(
-        'p',
-        {},
-        copy.welcome.about.mapDataDerivedFrom,
-        link('https://www.naturalearthdata.com/', copy.welcome.about.naturalEarth),
-        copy.welcome.about.publicDomain,
-      ),
+      el('p', {}, ...linked(copy.welcome.about.tileArtwork, (t) => link('https://github.com/SimHacker/micropolis', t))),
+      el('p', {}, ...linked(copy.welcome.about.mapData, (t) => link('https://www.naturalearthdata.com/', t))),
       el('p', {}, copy.welcome.about.simcityTrademarkElectronicArts),
-      el('p', {}, copy.welcome.about.communityBugReportsAndFeature, discordLink(copy.welcome.about.joinGlobalcityDiscord), '.'),
-      el(
-        'p',
-        {},
-        copy.welcome.about.globalcityFreeSoftware,
-        el('a', { href: '/ATTRIBUTION.md' }, copy.welcome.about.attributionMd),
-        copy.welcome.about.forDetails,
-      ),
+      el('p', {}, ...linked(copy.welcome.about.community, (t) => discordLink(t))),
+      el('p', {}, ...linked(copy.welcome.about.freeSoftware, (t) => el('a', { href: '/ATTRIBUTION.md' }, t))),
       el('p', { class: 'muted' }, copy.welcome.about.controlsDragPanQueryTool),
     );
     this.panels.register(this.about);
@@ -3063,8 +3058,10 @@ export class UI {
       const done = sci.pool >= t.cost;
       const prev = TECHS[TECHS.indexOf(t) - 1]?.cost ?? 0;
       const pct = done ? 100 : Math.max(0, Math.min(100, ((sci.pool - prev) / (t.cost - prev)) * 100));
-      const icon = el('canvas', { class: 'ms-icon' });
-      this.icons.paint(icon, techIcon(t), 72);
+      let icon: HTMLElement;
+      if (t.picture) icon = el('img', { class: 'ms-icon', src: versioned(`/assets/ui/${t.picture}.png`), alt: '' });
+      else this.icons.paint((icon = el('canvas', { class: 'ms-icon' })), techIcon(t), 72);
+      const unlocks = techUnlocksFor(t, this.state.space);
       const status = done
         ? el('div', {
             class: 'ms-status ready',
@@ -3090,7 +3087,7 @@ export class UI {
           { class: 'ms-body' },
           el('div', { class: 'ms-head' }, el('strong', { text: techTitle(t) }), el('span', { class: 'chip' }, sciAmount(t.need))),
           el('div', { class: 'muted', text: t.first }),
-          el('div', { class: 'ms-meta', text: copy.progress.research.unlocks(techUnlocks(t)) }),
+          ...(unlocks ? [el('div', { class: 'ms-meta', text: copy.progress.research.unlocks(unlocks) })] : []),
           status,
         ),
       );
@@ -3139,7 +3136,7 @@ export class UI {
   toggleMilestones(): void {
     if (!this.panels.toggle(this.milestones)) return;
     this.refreshMilestones();
-    this.actions.askVenus(); // (its own milestones: venusRows)
+    this.actions.askVenus(); // (venusRow)
   }
   private msIcon(b: MilestoneBuilding): HTMLCanvasElement {
     const c = el('canvas', { class: 'ms-icon' });
@@ -3203,7 +3200,8 @@ export class UI {
     if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(this.moonBaseRow());
     if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(this.helium3Row());
     if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(this.fusionRow());
-    rows.unshift(...moon, ...this.venusRows());
+    const venus = this.venusRow();
+    rows.unshift(...moon, ...(venus ? [venus] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
     if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
@@ -3339,42 +3337,16 @@ export class UI {
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow((c) => this.icons.paint(c, 'fusion', 72), M.name, copy.progress.goalRow.power, done ? 'done' : 'locked', parts);
   }
-  /** Venus' milestones (venus.ts): nothing of them before the city's first ship got there; then its answered requests
-   *  and that there is another to answer. What the last one unlocks, only once it's earned. */
-  private venusRows(): HTMLDivElement[] {
-    const mine = this.state.myVenus,
-      ms = copy.venusMissions.milestones,
-      rows: HTMLDivElement[] = [];
-    if (this.state.stats?.unlocked?.includes('helibase')) {
-      const t = TOOLS.helibase,
-        built = (this.state.stats.built?.helibase ?? 0) > 0;
-      rows.push(
-        this.goalRow(
-          (c) => this.icons.paint(c, 'helibase', 72),
-          copy.venusMissions.news.base,
-          copy.venusMissions.nextMilestone.chip,
-          built ? 'done' : 'ready',
-          [
-            el('ul', { class: 'ms-benefits' }, el('li', { text: copy.venusMissions.news.unlocksBase })),
-            el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
-          ],
-        ),
-      );
-    }
-    if (!mine?.open) return rows;
-    const row = (name: string, cls: 'locked' | 'done', part: HTMLElement): HTMLDivElement =>
-      this.goalRow((c) => paintLanderIcon(c, 72), name, copy.venusMissions.nextMilestone.chip, cls, [part]);
-    if (mine.asks.some((a) => !a.done))
-      rows.push(
-        row(
-          copy.venusMissions.nextMilestone.next,
-          'locked',
-          el('div', { class: 'ms-status locked', text: `${mine.asks.filter((a) => a.done).length}/${mine.asks.length}` }),
-        ),
-      );
-    for (const { ask, done } of mine.asks)
-      if (done) rows.push(row(ms[ask].name, 'done', el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })));
-    return rows;
+  /** Venus' milestone (venus.ts): nothing of it before the city's first ship got there, nor of what it brings. */
+  private venusRow(): HTMLDivElement | null {
+    const asks = this.state.myVenus?.open ? this.state.myVenus.asks : [],
+      done = this.state.stats?.unlocked?.includes(VENUS_MILESTONE.id) ?? false;
+    if (!done && !asks.length) return null;
+    const M = VENUS_MILESTONE;
+    const parts = done
+      ? [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })]
+      : [el('div', { class: 'ms-status locked', text: `${M.unlock}: ${asks.filter((a) => a.done).length}/${asks.length}` })];
+    return this.goalRow((c) => paintLanderIcon(c, 72), M.name, copy.venusMissions.milestone.chip, done ? 'done' : 'locked', parts);
   }
   /** What to do to reach a goal, and the research it needs while the world is still at it. */
   private goalStatus(unlock: string, tech: string): HTMLElement {

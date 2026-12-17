@@ -19,14 +19,9 @@ export const VENUS_LANDERS: readonly VenusLander[] = [
   { name: helicopters.name, news: helicopters.news },
 ];
 
-/** The milestones of Venus (tools.ts SPECIAL_MILESTONES), for good: each of a city's requests answered, by how many it has
- *  had (its fire level), and with the last the fire helicopter base. */
-export const VENUS_MILESTONES: readonly string[] = [...VENUS_LANDERS.map((_, i) => `venus${i + 1}`), 'helibase'];
-/** Those of a city at fire level `level`. */
-export const venusMilestones = (level: number): string[] => [
-  ...VENUS_MILESTONES.slice(0, Math.min(level, VENUS_LANDERS.length)),
-  ...(fireHelicopters(level) ? ['helibase'] : []),
-];
+/** The milestone of Venus (tools.ts milestonePercent), for good: all of a city's requests answered. */
+export const VENUS_MILESTONE = { id: 'venusscience', name: copy.venusMissions.milestone.name, unlock: copy.venusMissions.milestone.unlock } as const;
+export const venusDone = (level: number): boolean => level >= VENUS_LANDERS.length;
 
 /** Fire stations work from a wildfire's start, with the suits (lander 1), not only once it has stopped surging
  *  (WILDFIRE_SURGE_MS). */

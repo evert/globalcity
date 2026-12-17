@@ -172,27 +172,22 @@ describe('with a fuel cell plant', () => {
 });
 
 describe('the forecast', () => {
-  it('says when the bays stop and the water runs out, as it then comes to pass', () => {
+  it('says when the bays stop and the water runs out, at the rate it goes now', () => {
+    // (the tanks full: nothing to split into)
     const b = base(6, m('habitat'), m('fuelcell', 1), m('hydroponics', 3), ...suns(5));
-    const s = has({ water: 250 });
+    const caps = lifeCaps(b.modules);
+    const s = has({ water: 250, hydrogen: caps.hydrogen, oxygen: caps.oxygen + 500 });
     const fc = forecastLife(b, s, SUNRISE);
-    expect(fc.toDry).not.toBeNull();
+    const day = -lifeRates(b, s, SUNRISE).water * 24;
+    expect(day).toBeGreaterThan(15);
     expect(fc.runsOut?.resource).toBe('water');
-    expect(fc.runsOut!.at).toBeGreaterThan(fc.toDry! + DAY);
-    let q = s,
-      t = SUNRISE,
-      dry: number | null = null,
-      out: number | null = null;
-    while (out === null) {
-      if (lifeFlows(b, q, true).dry.length) dry ??= t;
-      const r = advanceLife(b, q, t, t + LIFE_STEP_MS);
-      q = r.stocks;
-      t = r.at;
-      if (r.ranOut) out = t;
-    }
-    expect([dry, out]).toEqual([fc.toDry, fc.runsOut!.at]);
+    expect((fc.runsOut!.at - SUNRISE) / DAY).toBeCloseTo(250 / day, 6);
+    expect(fc.toDry!).toBeLessThan(fc.runsOut!.at);
+    let dry = SUNRISE;
+    for (let q = s; !lifeFlows(b, q, true).dry.length; dry += LIFE_STEP_MS) q = advanceLife(b, q, dry, dry + LIFE_STEP_MS).stocks;
+    expect(Math.abs(dry - fc.toDry!)).toBeLessThan(DAY / 4);
     // once dry it's now, not ahead
-    const then = forecastLife(b, advanceLife(b, s, SUNRISE, dry!).stocks, dry!);
+    const then = forecastLife(b, advanceLife(b, s, SUNRISE, dry).stocks, dry);
     expect(then.now.dry).toEqual([2]);
     expect(then.toDry).toBeNull();
   });

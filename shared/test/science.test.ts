@@ -1,8 +1,12 @@
 // Research costs (science.ts): the first technology (bike lanes) takes 40,000 science, about five and a half hours for
-// ten universities at standard funding, and each after it takes 1.75 times the science of the one before.
+// ten universities at standard funding, and each after it takes 1.75 times the science of the one before, or a need
+// of its own.
 import { describe, it, expect } from 'vitest';
 import {
   TECHS,
+  FIRST_TECH_NEED,
+  HEATPROOF_NEED,
+  withCosts,
   FIRST_LANDING_SCIENCE,
   scienceAt,
   SCIENCE_PER_STEP,
@@ -12,6 +16,10 @@ import {
   techIcon,
   techShown,
   techTitle,
+  techUnlocksFor,
+  MISSION_KINDS,
+  isPlanetKind,
+  type SpaceProgram,
   missionWaitsFor,
   needsResearch,
   MISSIONS,
@@ -30,9 +38,9 @@ describe('research costs', () => {
     expect(TECHS[1]).toMatchObject({ id: 'fission', need: 70_000, cost: 110_000 });
   });
 
-  it('each next one needs 1.75 times as much, and the pool thresholds add up', () => {
+  it('each next one needs 1.75 times as much, but for those with a need of their own, and the pool thresholds add up', () => {
     for (let i = 1; i < TECHS.length; i++) {
-      expect(TECHS[i].need / TECHS[i - 1].need).toBeCloseTo(1.75, 3);
+      if (TECHS[i].id !== 'heatproof') expect(TECHS[i].need / TECHS[i - 1].need).toBeCloseTo(1.75, 3);
       expect(TECHS[i].cost).toBe(TECHS[i - 1].cost + TECHS[i].need);
     }
     // in history's order, but for Space missions (Sputnik, 1957): it keeps its place after Offshore wind, as a world's
@@ -43,14 +51,33 @@ describe('research costs', () => {
     expect(space).toEqual([...space].sort((a, b) => a - b));
   });
 
+  it('a need of its own: Heat-proof electronics, and any after it', () => {
+    expect(techById('fusion')!.cost, 'those before it cost what they did').toBe(14_314_100);
+    expect(techById('heatproof')).toMatchObject({ need: HEATPROOF_NEED, cost: 14_314_100 + HEATPROOF_NEED });
+    // about a week for the live world at its release
+    for (const perHour of [13_000, 15_000]) {
+      const days = (techById('heatproof')!.cost - 14_800_000) / perHour / 24;
+      expect(days).toBeGreaterThan(6.5);
+      expect(days).toBeLessThan(8.5);
+    }
+    const t = (id: string, need?: number) => ({ id, name: id, year: null, first: '', tools: [], ...(need ? { need } : {}) });
+    expect(withCosts([t('a'), t('b', 1000), t('c', 500), t('d')]).map((x) => [x.need, x.cost])).toEqual([
+      [FIRST_TECH_NEED, FIRST_TECH_NEED],
+      [1000, FIRST_TECH_NEED + 1000],
+      [500, FIRST_TECH_NEED + 1500],
+      [875, FIRST_TECH_NEED + 2375],
+    ]);
+  });
+
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
     const at = TECHS.findIndex((t) => t.id === 'spaceflight');
-    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion']);
+    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof']);
     const flight = techById('spaceflight')!;
     for (const t of TECHS.slice(at + 1)) {
       // (the fusion plant is the one building: its own icon)
       expect(t.tools, t.id).toEqual(t.id === 'fusion' ? ['fusion'] : []);
-      expect(techIcon(t), 'an icon all the same').toBe(t.id === 'fusion' ? 'fusion' : 'spaceport');
+      if (t.id === 'heatproof') expect(t.picture).toBe('heatproof');
+      else expect(techIcon(t), 'an icon all the same').toBe(t.id === 'fusion' ? 'fusion' : 'spaceport');
       expect(techShown(t, flight.cost - 1), 'secret before spaceflight').toBe(false);
       expect(techShown(t, flight.cost)).toBe(true);
     }
@@ -67,6 +94,19 @@ describe('research costs', () => {
     expect(missionWaitsFor('weather', cost('weathersat'))).toBeNull();
     expect(missionWaitsFor('comms', cost('weathersat'))).toBe('Communications satellites');
     expect(missionWaitsFor('lander', open), 'landers: no research of their own (Dec 15)').toBeNull();
+    expect(missionWaitsFor('venusprobe', open)).toBeNull();
+    expect(missionWaitsFor('venus', cost('heatproof') - 1)).toBe('Heat-proof electronics');
+    expect(missionWaitsFor('venus', cost('heatproof'))).toBeNull();
+  });
+
+  it('says nothing of Venus: what Heat-proof electronics unlocks is only for a mayor told of the landers', () => {
+    const t = techById('heatproof')!;
+    const told = (planets: string[]): SpaceProgram =>
+      ({ cant: Object.fromEntries(MISSION_KINDS.filter((k) => !isPlanetKind(k) || planets.includes(k)).map((k) => [k, null])) }) as SpaceProgram;
+    expect(`${t.name} ${t.first} ${t.news}`).not.toMatch(/venus|lander|mission|planet/i);
+    for (const space of [null, told([]), told(['mars']), told(['venusprobe'])]) expect(techUnlocksFor(t, space)).toBeNull();
+    expect(techUnlocksFor(t, told(['venusprobe', 'venus']))).toBe('Venus landers, launched from a spaceport');
+    for (const x of TECHS) if (x !== t) expect(techUnlocksFor(x, null), x.id).toBeTruthy();
   });
 
   it('missions add science, more up the chain; since Dec 14 (20×) far cheaper than a university, on purpose', () => {

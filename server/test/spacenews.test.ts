@@ -40,6 +40,16 @@ describe('space news is a secret', () => {
     expect(b.hasToast(/Space missions|Weather satellites|[Ss]paceport/, nb), 'nothing of space').toBe(false);
   });
 
+  it('Heat-proof electronics is news without a word of Venus, in the inbox too', async () => {
+    const na = a.toasts.length,
+      nb = b.toasts.length;
+    a.sendRaw({ t: 'devScience', amount: techById('heatproof')!.cost });
+    await a.toastAfter(na, /New research: Heat-proof electronics! Electronics can now work at 460 °C\.$/, 20_000);
+    await b.sync();
+    expect(b.hasToast(/Heat-proof/, nb)).toBe(false);
+    for (const c of [a, b]) expect(JSON.stringify(c.log.filter((m) => m.t === 'toast' || m.t === 'inbox'))).not.toMatch(/Venus/);
+  });
+
   it('nor when they come back after being away', async () => {
     const back = await TestClient.connect('Traveller', { resume: away });
     await back.sync();

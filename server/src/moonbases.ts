@@ -77,6 +77,7 @@ import {
   STAFF_ORDER,
   supplyKg,
   forecastLife,
+  dustTrouble,
   lifeCaps,
   isFuelCellMode,
   isTankHolds,
@@ -111,6 +112,7 @@ import {
   DUST_SEEN,
   dustLook,
   tilesApart,
+  mineDust,
   toClean,
   type DustLook,
   type DepositKind,
@@ -578,12 +580,21 @@ export class MoonBases {
     const grid = this.grids(b, placed);
     // (a mine on or beside a rich patch of what it digs: rover.ts)
     const rich = (p: (typeof placed)[number]) => !!b.survey?.deposits.some((d) => DEPOSIT_MINE[d.kind] === p.id && touches(p, d));
+    // (the helium 3 mines close enough to throw dust on an array: lunardust.ts)
+    const mines = (p: (typeof placed)[number]): Pick<LifeModule, 'mines'> => {
+      const near = placed.flatMap((m, mine) => {
+        const dust = m.id === 'he3mine' ? mineDust(tilesApart(m, p)) : 0;
+        return dust > 0 ? [{ mine, dust }] : [];
+      });
+      return near.length ? { mines: near } : {};
+    };
     const modules: LifeModule[] = placed.map((p, i) => ({
       ...newLifeModule(p.id),
       ...b.switches[p.key],
       grid: grid[i],
       ...(p.contents ? { contents: p.contents } : {}),
       ...(rich(p) ? { rich: true } : {}),
+      ...(p.id === 'solar' ? mines(p) : {}),
     }));
     const cleaning = b.cleaning === undefined ? -1 : placed.findIndex((p) => p.key === b.cleaning);
     return {
@@ -1277,13 +1288,13 @@ export class MoonBases {
     return this.roverNow(b, now) || dust !== was;
   }
   private readonly dustWas = new Map<string, string>();
-  /** Tell its mayor when dust gets the base in trouble within a lunar day (lunarlife.ts toDust). */
+  /** Tell its mayor when dust gets the base in trouble within a lunar day (lunarlife.ts dustTrouble). */
   private warnDust(b: BaseRec): void {
     if (!b.ownerId || b.crew <= 0 || b.emergency || b.lifeAt < (b.dustTold ?? 0) + DUST_TELL_MS) return;
-    const { toDust } = forecastLife(this.lifeBase(b), b.stocks, b.lifeAt);
-    if (toDust === null) return;
+    const at = dustTrouble(this.lifeBase(b), b.stocks, b.lifeAt);
+    if (at === null) return;
     b.dustTold = b.lifeAt;
-    this.tell(b, copy.moonEvents.dust.powerRunsShort(Math.max(1, Math.round((toDust - b.lifeAt) / (24 * HOUR_MS)))), {
+    this.tell(b, copy.moonEvents.dust.powerRunsShort(Math.max(1, Math.round((at - b.lifeAt) / (24 * HOUR_MS)))), {
       title: copy.moonEvents.dust.title,
       flight: `dust-${b.id}`,
       url: MOON_PAGE,
@@ -1967,9 +1978,7 @@ export class MoonBases {
       room,
       housed,
       inLander: b.crew - housed,
-      toLander: b.crew > 0 && !b.emergency ? fc.toLander : null,
       toDry: b.crew > 0 && !b.emergency ? fc.toDry : null,
-      toDust: b.crew > 0 && !b.emergency ? fc.toDust : null,
       landers: b.landers.length,
       pads,
       padsFree: this.freePads(b).length,

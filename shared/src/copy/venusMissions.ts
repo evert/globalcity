@@ -58,23 +58,8 @@ export const venusMissions = {
     sender: 'Transmitter',
     computer: 'Computer',
   },
-  // a milestone, by the request answered: its name, and what the other mayors hear its city did
-  milestones: {
-    frost: { name: 'A core of Venus’ frost', did: 'sampled the frost on Venus' },
-    twice: { name: 'An hour in two photos', did: 'photographed Venus twice, an hour apart' },
-    late: { name: 'A lander that lasted', did: 'kept a lander on Venus going for an hour and a half' },
-    peak: { name: 'A photo from high up', did: 'took a photo from high up on Venus' },
-    gas: { name: 'Gas from an eruption', did: 'sampled the gas of an eruption on Venus' },
-    smoke: { name: 'A photo of an eruption', did: 'photographed an eruption on Venus' },
-    floor: { name: 'Rock from deep down', did: 'sampled the lowest ground on Venus' },
-    channel: { name: 'Under a lava channel', did: 'sampled a lava channel on Venus' },
-    rocks: { name: 'Young rock and old', did: 'sampled young rock and old on Venus' },
-    quakes: { name: 'Two quakes', did: 'recorded two quakes on Venus' },
-    hour: { name: 'An hour of sound', did: 'recorded an hour of sound on Venus' },
-    airs: { name: 'Air, high and low', did: 'sampled the air of Venus, high and low' },
-  },
-  // a milestone still to reach
-  nextMilestone: { chip: 'Venus', next: 'Answer a request on Venus' },
+  // the milestone, with the last request answered; everyone else hears “Amsterdam (Mayor) has completed its Venus science”
+  milestone: { name: 'Venus science', chip: 'Venus', unlock: 'Answer all four requests on Venus', did: 'has completed its Venus science' },
   // why the server turns a landing down
   cantDrop: {
     noLander: 'No lander in orbit of Venus',
@@ -85,10 +70,6 @@ export const venusMissions = {
     landersLeft: 'Your ship at Venus still has landers',
   },
   news: {
-    base: 'Fire helicopter base',
-    unlocksBase: 'Unlocks the fire helicopter base',
-    // the last answer's news to the others: “recorded two quakes on Venus and can now build a fire helicopter base”
-    andBase: (did: string) => `${did} and can now build a fire helicopter base`,
     shipTitle: 'Your ship is at Venus',
     ship: (emoji: string) => `${emoji} Your ship is in orbit of Venus with five landers.`,
     sShip: (emoji: string, city: string) => `${emoji} ${city}'s ship is in orbit of Venus`,

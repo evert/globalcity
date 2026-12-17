@@ -306,11 +306,10 @@ export class VenusMissions {
         big: true,
         msg: copy.venusMissions.news.answered(MISSIONS.venus.emoji, copy.venusMissions.asks[a], news),
       });
-      // (a milestone: everyone hears what its city brought back, not where or how, and with the last what it can build)
-      const { milestones: ms } = copy.venusMissions,
-        p = this.players.players.get(id);
-      if (p) this.hooks.toast(milestoneNews(p, n + i + 1 === VENUS_LANDERS.length ? copy.venusMissions.news.andBase(ms[a].did) : ms[a].did));
     });
+    // (the last one: a milestone, and all that the others hear of it)
+    const p = this.players.players.get(id);
+    if (p && rec.answered.length && answered === c.asks.length) this.hooks.toast(milestoneNews(p, copy.venusMissions.milestone.did));
     if (!rec.answered.length) this.hooks.toast({ playerId: id, kind: 'info', msg: copy.venusMissions.news.done(MISSIONS.venus.emoji, rec.end) });
     this.hooks.mine(id);
   }

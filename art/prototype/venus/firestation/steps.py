@@ -6,9 +6,9 @@
   3  a third truck door, in a wing built for it, with its drive; all three bigger
 
 (The fourth brings a building of its own: ../helibase.)
-They add up. All of them, and today's, have a fire truck coming out of one door (truck.py). The walls are cast as
-Micropolis' are: the front and the left side show, a pixel of height is one up and one to the right. Writes fire_0.png
-(today's, in place of Micropolis' tiles FIRESTBASE on), fire_1.png to fire_3.png (FIRE_STATION_BASE on:
+They add up. All of them have a fire truck coming out of one door (truck.py). The walls are cast as
+Micropolis' are: the front and the left side show, a pixel of height is one up and one to the right. A city without
+landers keeps Micropolis' own. Writes fire_1.png to fire_3.png (FIRE_STATION_BASE on:
 art/sheet/build_sheet.py) and sheet.png, all of them by day and by night. The lit windows are art/nightlights/lights.py's:
 run that after build_sheet.py, then this again for the sheet.
 (Tried first and dropped: a few pixels changed a step, too subtle; a watch tower.)
@@ -99,7 +99,7 @@ def vents(i, j):
 
 def step(n):
     old = block(DAY, FIRE, 3)
-    if n == 0: return opened(old, False), night_of(0)
+    if n == 0: return old, night_of(0)
     im = old.copy()
     p, o = im.load(), old.load()
     up = 5 if n >= 2 else 0                          # the new floor
@@ -217,5 +217,5 @@ def make_sheet(G, names):
 
 if __name__ == '__main__':
     G = [step(s) for s in range(4)]
-    for k in range(4): G[k][0].save(os.path.join(HERE, f'fire_{k}.png'))
+    for k in range(1, 4): G[k][0].save(os.path.join(HERE, f'fire_{k}.png'))
     make_sheet(G, ['Today', 'Lander 1: expands up', 'Lander 2: new floor', 'Lander 3: three doors'])
