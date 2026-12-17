@@ -26,7 +26,7 @@ import {
   type FlightInfo,
   type MissionKind,
 } from '@globalcity/shared';
-import { CLIMB_TILES, launchedRocketAt } from '../src/rockets.ts';
+import { CLIMB_TILES, climbNose, launchedRocketAt } from '../src/rockets.ts';
 
 vi.stubGlobal(
   'Image',
@@ -89,6 +89,23 @@ describe('a launch on the flat map and in space', () => {
         }
         expect(offPad(last)).toBeGreaterThan(1500);
       });
+  for (const kind of MISSION_KINDS)
+    it(`${kind}: its nose leans as on the map, then turns to the way it goes, never about`, () => {
+      const { at, climb } = inSpace(kind, 10);
+      const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((s, v, i) => s + v * b[i], 0);
+      const way = (t: number): number[] => at(t + 100).map((v, i) => v - at(t)[i]);
+      const nose = (t: number): number[] => climbNose(at(t), way(t), POLE);
+      const east = [-Math.sin(1), Math.cos(1), 0],
+        north = [-0.6 * Math.cos(1), -0.6 * Math.sin(1), 0.8];
+      for (let t = 0; t <= LIFTOFF_MS - 200; t += 500) {
+        expect(dot(nose(t), east), `${t / 1000} s`).toBeCloseTo(0.5, 2);
+        expect(dot(nose(t), north), `${t / 1000} s`).toBeCloseTo(0.5, 2);
+        expect(dot(nose(t), PAD), `${t / 1000} s`).toBeCloseTo(Math.SQRT1_2, 2);
+      }
+      for (let t = 0; t < climb - 400; t += 100) expect(dot(nose(t), nose(t + 100)), `no leap, ${t / 1000} s`).toBeGreaterThan(Math.cos(0.15));
+      const w = way(climb - 200);
+      expect(dot(nose(climb - 200), w) / len(w)).toBeCloseTo(1, 3);
+    });
 });
 
 describe('a lander at the Moon and a capsule at sea, on the flat map and in space', () => {

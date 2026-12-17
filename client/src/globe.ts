@@ -27,6 +27,7 @@ import {
   missionFlight,
   missionHours,
   engineBurning,
+  FLIGHT_BURN_H,
   FLIGHT_H,
   MOON_DIST_KM,
   MOON_R_KM,
@@ -93,6 +94,7 @@ import { VENUS_CRAFT_CELL, turnedBack, venusCraftBurn, venusCraftFrame, type Ven
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawLanderFar } from './landings.ts';
+import { climbNose } from './rockets.ts';
 import { SpaceGL, type BodyTextures, type DrawBody } from './spacegl.ts';
 import { SpaceMaps } from './spacetex.ts';
 import { WORLD_DEFS, type WorldDef } from './worlddefs.ts';
@@ -127,6 +129,8 @@ const RISE_MS = 1800;
 export const DESCEND_MS = 2000;
 /** The camera following a flight swings over to another way to look at it in about this long (ms). */
 const SWING_MS = 450;
+/** Looking along a rocket's nose, this far ahead (km). */
+const NOSE_KM = 50;
 /** How far off it follows one `r` Earth radii from the nearest world (km). */
 const rangeFor = (r: number): number => Math.max(0.6, Math.min(60, 0.35 * r + 1.5)) * EARTH_KM;
 /** ...and how big it is drawn meanwhile (screen px to an art px). */
@@ -1730,7 +1734,9 @@ export class GlobeView {
     }
     // (home: what is left of the stack, the command and service module, not the whole rocket)
     const sheet = m.home ? this.homewardSheet : this.rocketSheet;
-    this.drawRocket(g, dpr, at, W(fl.next(0.02)), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
+    const climbs = !m.home && h < FLIGHT_BURN_H.ascent;
+    const ahead = climbs ? add(here, climbNose(here, sub(fl.next(0.0005), here), this.earthPole()), NOSE_KM) : fl.next(0.02);
+    this.drawRocket(g, dpr, at, W(ahead), engineBurning(m.home ? FLIGHT_H.land - h : h), k, tint, key, sheet);
     return { x: lp.x, y: lp.y, r: 6 * k, at };
   }
 
@@ -1999,11 +2005,11 @@ export class GlobeView {
       this.dashed(g, dpr, place, orbitRing(f, plan, 96).map(W), 'rgba(255,200,120,0.16)');
       this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
       this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
-      const dt = Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
-      // (still on its pad: its nose up)
-      const ahead = orbitAt(f, plan, serverNow + dt).pos,
-        stands = len(sub(ahead, st.pos)) < 1e-3;
-      if (!this.drawRocket(g, dpr, at, W(stands ? st.pos.map((v) => v * 1.001) : ahead), st.burning, 2, '#ffe2a8', key)) return null;
+      const climbs = serverNow < climbEnd(f);
+      const dt = climbs ? 100 : Math.max(50, (f.arriveAt - f.launchAt) * 0.004);
+      const ahead = orbitAt(f, plan, serverNow + dt).pos;
+      const nose = climbs ? add(st.pos, climbNose(st.pos, sub(ahead, st.pos), this.earthPole()), NOSE_KM) : ahead;
+      if (!this.drawRocket(g, dpr, at, W(nose), st.burning, 2, '#ffe2a8', key)) return null;
       const lp = this.place(at)!;
       this.nameBeside(g, dpr, key, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * 2 * dpr, label, '#ffe2a8', f.color, { dist: lp.dist });
       return { x: lp.x, y: lp.y, r: 12, at };

@@ -57,6 +57,29 @@ export function launchedRocketAt(pad: { x: number; y: number }, t: number): { x:
 /** How high (art px) a rocket is `t` ms after ignition, as the space view has it then (liftoff.ts). */
 const climbAt = (t: number): number => CLIMB_PX * liftoffShare(t);
 
+/** Which way a rocket's nose is drawn on its climb in the space view (unit; north is `pole`'s way, all from the Earth's
+ *  middle), `at` (km) and moving along `way`. Straight up it would be seen end on from above, pointing any way off the
+ *  middle of the screen: it leans as the flat map has it, half over to the north-east, and turns from there to the way
+ *  it goes as it bends over. */
+export function climbNose(at: readonly number[], way: readonly number[], pole: readonly number[]): number[] {
+  const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a: readonly number[]): number[] => a.map((v) => v / (Math.hypot(a[0], a[1], a[2]) || 1));
+  const up = unit(at),
+    flat = (a: readonly number[]): number[] => a.map((v, i) => v - up[i] * dot(a, up));
+  const north = unit(flat(pole)),
+    east = [north[1] * up[2] - north[2] * up[1], north[2] * up[0] - north[0] * up[2], north[0] * up[1] - north[1] * up[0]];
+  const along = flat(way);
+  // how far over it goes: 0 straight up, 1 level; by half over it points just the way it goes
+  const over = Math.hypot(way[0], way[1], way[2]) > 1e-6 ? Math.atan2(Math.hypot(along[0], along[1], along[2]), dot(way, up)) / (Math.PI / 2) : 0,
+    t = Math.max(0, Math.min(1, over * 2)),
+    turn = t * t * (3 - 2 * t);
+  const to = turn > 0 ? Math.atan2(dot(along, north), dot(along, east)) : Math.PI / 4,
+    by = to - Math.PI / 4;
+  const a = Math.PI / 4 + Math.atan2(Math.sin(by), Math.cos(by)) * turn,
+    lean = Math.max(0.5, over) * (Math.PI / 2);
+  return up.map((v, i) => v * Math.cos(lean) + (east[i] * Math.cos(a) + north[i] * Math.sin(a)) * Math.sin(lean));
+}
+
 /** How long the roll-out to a pad waiting as `w` takes: none is under way before the last rocket is out of sight. */
 const rollMs = (w: Wait): number => Math.max(0, Math.min(ROLL_MS, w.readyAt - w.launchAt - LIFTOFF_MS));
 /** The spot `k` (0..1) of the way along the crawlerway. */
