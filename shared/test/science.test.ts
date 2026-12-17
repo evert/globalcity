@@ -4,9 +4,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   TECHS,
-  FIRST_TECH_NEED,
-  HEATPROOF_NEED,
-  withCosts,
   FIRST_LANDING_SCIENCE,
   scienceAt,
   SCIENCE_PER_STEP,
@@ -38,9 +35,9 @@ describe('research costs', () => {
     expect(TECHS[1]).toMatchObject({ id: 'fission', need: 70_000, cost: 110_000 });
   });
 
-  it('each next one needs 1.75 times as much, but for those with a need of their own, and the pool thresholds add up', () => {
+  it('each next one needs 1.75 times as much, and the pool thresholds add up', () => {
     for (let i = 1; i < TECHS.length; i++) {
-      if (TECHS[i].id !== 'heatproof') expect(TECHS[i].need / TECHS[i - 1].need).toBeCloseTo(1.75, 3);
+      expect(TECHS[i].need / TECHS[i - 1].need).toBeCloseTo(1.75, 3);
       expect(TECHS[i].cost).toBe(TECHS[i - 1].cost + TECHS[i].need);
     }
     // in history's order, but for Space missions (Sputnik, 1957): it keeps its place after Offshore wind, as a world's
@@ -49,24 +46,6 @@ describe('research costs', () => {
     const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null).map((t) => t.year!);
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(space).toEqual([...space].sort((a, b) => a - b));
-  });
-
-  it('a need of its own: Heat-proof electronics, and any after it', () => {
-    expect(techById('fusion')!.cost, 'those before it cost what they did').toBe(14_314_100);
-    expect(techById('heatproof')).toMatchObject({ need: HEATPROOF_NEED, cost: 14_314_100 + HEATPROOF_NEED });
-    // about a week for the live world at its release
-    for (const perHour of [13_000, 15_000]) {
-      const days = (techById('heatproof')!.cost - 14_800_000) / perHour / 24;
-      expect(days).toBeGreaterThan(6.5);
-      expect(days).toBeLessThan(8.5);
-    }
-    const t = (id: string, need?: number) => ({ id, name: id, year: null, first: '', tools: [], ...(need ? { need } : {}) });
-    expect(withCosts([t('a'), t('b', 1000), t('c', 500), t('d')]).map((x) => [x.need, x.cost])).toEqual([
-      [FIRST_TECH_NEED, FIRST_TECH_NEED],
-      [1000, FIRST_TECH_NEED + 1000],
-      [500, FIRST_TECH_NEED + 1500],
-      [875, FIRST_TECH_NEED + 2375],
-    ]);
   });
 
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {

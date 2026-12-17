@@ -160,16 +160,15 @@ probe and crewed orbit need only the spaceport (Space missions).
 | Communications satellites |  4,638,073 | the communications satellite  | Syncom 3 (1964), Cape Canaveral: the first geostationary one, as the mission flies       |
 | Helium 3 mining           |  8,156,628 | the helium 3 mine on the Moon | none yet: no year. Apollo 11's samples (1969) showed the dust holds helium 3             |
 | Fusion power              | 14,314,100 | the fusion power plant        | none on a grid: no year. NIF (2022) got more out of a fusion shot than its lasers put in |
-| Heat-proof electronics    | 17,314,100 | the Venus landers             | NASA Glenn, Cleveland (2016): silicon carbide chips run for 521 hours at 460 °C          |
+| Heat-proof electronics    | 25,089,676 | the Venus landers             | NASA Glenn, Cleveland (2016): silicon carbide chips run for 521 hours at 460 °C          |
 
 - Syncom 3 rather than Telstar 1 (1962): the communications satellite here goes to geostationary orbit, and Syncom 3
   was the first there. Telstar was in a low, elliptical orbit.
 - From when Space missions is researched: with 20 funded universities, Weather satellites take 3.3 days, then
   Communications satellites 5.8 more (9.1 in all), then the Moon base 10.2 more (19.3 in all). With 50: 1.3, 3.7 and
   7.7 days in all.
-- **Heat-proof electronics (Dec 16)** takes 3,000,000 (`HEATPROOF_NEED`), not 1.75 times Fusion power's 6.2M, as missions
-  add half of what they did. It is set at its release on Dec 17 for 7 to 8 days: the pool is at about 14.8M then, and
-  13,000 to 15,000 science an hour come in. One after it takes 1.75 times this, or has a `need` of its own too.
+- **Heat-proof electronics (Dec 16)** takes the usual 1.75 times the one before it: 10,775,576. At the 13,000 to 15,000
+  science an hour of that day, about a month.
 - What it unlocks is a secret within the secret: docs/venus.md. It has a picture of its own (`TechDef.picture`,
   `art/icons/heatproof.py`).
 - `TechDef.year` can be null (nothing built yet); `first` then says what came closest. `hiddenUntil: 'spaceflight'`
