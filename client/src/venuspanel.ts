@@ -218,6 +218,12 @@ export class VenusPanel {
     } catch {
       /* (a new plan) */
     }
+    // (the map's edge can be brought out from under it)
+    new ResizeObserver(() => {
+      const b = this.root.getBoundingClientRect(),
+        low = b.width > innerWidth * 0.8;
+      renderer.setCovered(low ? 0 : b.width && b.right, low ? b.height : 0);
+    }).observe(this.root);
     state.on('venus', () => this.changed());
     state.on('world', () => this.changed());
     state.on('me', () => {
@@ -241,7 +247,7 @@ export class VenusPanel {
     if (this.state.here.world === 'venus' && !this.globe) return;
     // (to the last lander, or all of it)
     const last = this.state.myVenus?.records.at(-1);
-    goToWorld('venus', false, last ? { x: last.x + 0.5, y: last.y + 0.5, zoom: 1 } : { x: 512, y: 256, zoom: 0.01 });
+    goToWorld('venus', false, last ? { x: last.x + 0.5, y: last.y + 0.5, zoom: 1 } : { x: 0, y: 256, zoom: 0.01 });
   }
   private fold(on: boolean): void {
     this.folded = on;

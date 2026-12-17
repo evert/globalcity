@@ -645,12 +645,22 @@ export class Renderer extends Emitter<RendererEvents> {
     return [...new Set(levels)].sort((a, b) => a - b);
   }
 
+  /** What a panel that stays up covers of the map (CSS px): its edge can be brought out from under there. */
+  private covered = { left: 0, bottom: 0 };
+  setCovered(left: number, bottom: number): void {
+    if (this.covered.left === left && this.covered.bottom === bottom) return;
+    this.covered = { left, bottom };
+    this.setCamera(this.cam.x, this.cam.y, this.cam.zoom);
+  }
+
   setCamera(x: number, y: number, zoom: number): void {
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
     const halfW = this.cssW / 2 / (TILE_PX * zoom);
     const halfH = this.cssH / 2 / (TILE_PX * zoom);
-    x = halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(x, halfW, WORLD_W - halfW);
-    y = halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(y, halfH, WORLD_H - halfH);
+    const left = this.covered.left / (TILE_PX * zoom),
+      low = this.covered.bottom / (TILE_PX * zoom);
+    x = halfW * 2 >= WORLD_W ? clamp(x, WORLD_W / 2 - left, WORLD_W / 2) : clamp(x, halfW - left, WORLD_W - halfW);
+    y = halfH * 2 >= WORLD_H ? clamp(y, WORLD_H / 2, WORLD_H / 2 + low) : clamp(y, halfH, WORLD_H - halfH + low);
     const changed = x !== this.cam.x || y !== this.cam.y || zoom !== this.cam.zoom;
     this.cam = { x, y, zoom };
     if (changed) {
@@ -2451,7 +2461,7 @@ export class Renderer extends Emitter<RendererEvents> {
     let moves = false;
     if (!this.scenic)
       for (const m of this.state.myVenus?.marks ?? [])
-        if (near(m)) drawVenusMark(g, m.what, this.dx(m.x) + tile / 2, this.dy(m.y) + tile / 2, close ? Math.max(1, Math.round(s)) : px * 0.5);
+        if (near(m)) drawVenusMark(g, m.what, this.dx(m.x) + tile / 2, this.dy(m.y) + tile / 2, close ? Math.max(1, Math.round(s)) : px);
     const { smoke } = this.venusLayer;
     if (smoke && near(smoke)) {
       drawVenusSmoke(g, this.dx(smoke.x) + tile / 2, this.dy(smoke.y) + tile / 2, Math.max(s, px), t, 1.5);
@@ -2464,7 +2474,7 @@ export class Renderer extends Emitter<RendererEvents> {
         if (!near(l)) continue;
         if (close) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t) || moves;
         else {
-          drawVenusLanderSmall(g, l, Math.round(this.dx(l.x) + tile / 2), Math.round(this.dy(l.y) + tile / 2), px, t);
+          drawVenusLanderSmall(g, l, Math.round(this.dx(l.x) + tile / 2), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
           moves ||= l.dead < 0;
         }
       }
