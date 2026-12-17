@@ -256,6 +256,10 @@
     "text": "Your plot was released because fewer than {smallCityMaxItems} things were built there and you were away for over an hour. Claim a new plot anywhere to start again (your old one too, if nobody has taken it).",
     "new": "Your plot was released: you were away for over an hour with fewer than {smallCityMaxItems} things built. Claim a plot to start again (your old one too, if it's still free)."
   },
+  "cityPanels.cityHistory.orClickCityWithQuery": {
+    "text": "Or click a city with the Query tool. One point a game month.",
+    "new": "Or click a city with the Query tool."
+  },
   "common.banners.newVersionGlobalcityAvailable": {
     "text": "✨ A new version of GlobalCity is available.",
     "new": "✨ New version available"
@@ -279,6 +283,34 @@
   "inbox.inbox.nothingYet": {
     "text": "Nothing yet. News of your city comes here: milestones, disasters, research breakthroughs and more.",
     "new": "Nothing yet"
+  },
+  "mayorPanel.discordInvite.maybeLater": {
+    "text": "Maybe later",
+    "comment": "maybe later sounds like a dark pattern"
+  },
+  "mayorPanel.lifeline.notNow": {
+    "text": "Not now",
+    "comment": "check how this is used"
+  },
+  "mayorPanel.lifeline.nothingTakenInMonthsThat": {
+    "text": "Nothing is taken in months that run at a loss",
+    "new": "Nothing to repay in months that run at a loss"
+  },
+  "mayorPanel.lifeline.repaidAutomaticallyFromEachMonths": {
+    "text": "Repaid automatically from {lifelineRepayShare}% of each month's surplus",
+    "new": "Repaid from {lifelineRepayShare}% of each month's surplus"
+  },
+  "mayorPanel.lifeline.yourCityHasLessThan": {
+    "text": "Your city has less than {lifelineMaxFunds}. Take an emergency loan of {lifelineAmount} to get it running again: enough for a power plant and repairs.",
+    "new": "Your city has less than {lifelineMaxFunds}. Take an emergency loan of {lifelineAmount} to get it running again."
+  },
+  "mayorPanel.monument.cityStaysOnMapForever": {
+    "text": "The city stays on the map forever under your name, exactly as it is now",
+    "new": "The city and your name stays on the map forever"
+  },
+  "moonPanel.power.notNow": {
+    "text": "Not now",
+    "comment": "check how this is used"
   },
   "moonStats.list.noBasesOnMoonYet": {
     "text": "No bases on the Moon yet. Launch a lander from your spaceport to build the first.",
@@ -367,6 +399,10 @@
   "pushSettings.pushBell.addGlobalcityYourHomeScreen": {
     "text": "🔔 Add GlobalCity to your home screen to get notifications",
     "new": "🔔 Add GlobalCity to your home screen for notifications"
+  },
+  "query.turbineRow.stormKmHShutDown": {
+    "text": "🌀 Storm ({kmh} km/h): shut down to be safe",
+    "new": "🌀 Storm ({kmh} km/h): shut down"
   },
   "space.card.inOrbitBeeping": {
     "text": "In orbit, beeping",
