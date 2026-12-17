@@ -384,8 +384,8 @@ export class VenusPanel {
     this.go('record');
   }
   /** The map to a tile, for a look at it. */
-  private look(x: number, y: number): void {
-    this.actions.flyToTile(x + 0.5, y + 0.5, Math.max(this.renderer.cam.zoom, 2));
+  look(x: number, y: number, ms?: number): void {
+    this.actions.flyToTile(x + 0.5, y + 0.5, Math.max(this.renderer.cam.zoom, 2), ms);
     if (!isSheet() || this.half) return;
     this.half = true; // (out of the way of the middle of the map)
     this.render();
@@ -669,13 +669,16 @@ export class VenusPanel {
   }
   private land(): void {
     const { x, y, pack, jobs } = this.plan;
-    if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs })) return;
+    const seen = this.seenDown();
+    if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs, quick: !seen })) return;
     this.plan = blank();
     this.save();
     this.spot = null;
     this.step = 'spot';
-    this.look(x, y);
+    if (!seen) this.look(x, y); // (else venusdrop.ts takes the camera there)
   }
+  /** (main.ts) is its way down watched from space (venusdrop.ts)? */
+  seenDown: () => boolean = () => false;
 
   // ---- a lander at work
   private running(r: VenusRecord | undefined): HTMLElement[] {

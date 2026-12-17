@@ -11,15 +11,16 @@ const R_KM = 6_051.8;
 /** From letting go to touchdown (ms), and how long before that Land is pressed: for the camera to get to the ship. */
 export const DROP_MS = 14_000;
 export const DROP_LEAD_MS = LANDER_DROP * LANDER_MINUTE_MS - DROP_MS;
-/** Its steps, ms from letting go: it sets off round the planet, the air takes hold, the fire is over, its shell comes
- *  off and the parachutes open, the clouds close over it, the flat map's turn, the parachutes are let go (in the clouds). */
+/** Its steps, ms from letting go: it sets off round the planet, the air takes hold, the fire is over, its shell comes off,
+ *  the parachutes open and are let go, the clouds close over it, the flat map's turn. */
 export const DROP = {
   away: 900,
   fire: 5_000,
-  slow: 7_700,
-  shell: 8_000,
-  open: 8_500,
-  clouds: 10_200,
+  slow: 7_500,
+  shell: 7_700,
+  open: 8_100,
+  cut: 9_150,
+  clouds: 10_100,
   ground: DROP_MS - LANDER_FALL * LANDER_MINUTE_MS,
 } as const;
 /** How high (km): where the fire starts, where the parachutes open, the top of the clouds and where the flat map has it. */
@@ -29,7 +30,6 @@ const FIRE_KM = 130,
 
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const scale = (a: Vec3, k: number): number[] => [a[0] * k, a[1] * k, a[2] * k];
 const plus = (a: Vec3, b: Vec3, k = 1): number[] => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const norm = (a: Vec3): number[] => scale(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));

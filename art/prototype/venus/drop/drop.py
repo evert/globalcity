@@ -1,12 +1,12 @@
 """What one sees of a Venus lander's drop from close by in space (client/src/venusdrop.ts): the ship side-on with the frame
 its landers hang from, the round capsule at every size it is seen at, its two half shells, its parachutes as they open,
-and the clouds it goes into. After Venera 9 to 14: a ball with a heat shield all round, whose halves come off 65 km up,
+the lander in it, and the clouds it goes into. After Venera 9 to 14: a ball with a heat shield all round, whose halves come off 65 km up,
 three parachutes side by side till 50 km, through the clouds; below them the lander (venus_lander.png) sinks under its
 brake disc alone.
 
 Flat colours of the Micropolis kind (capsule.ts), lit from above and the left, with a dark outline. Writes into
 client/public/assets: venus-drop.png (its parts' places: PARTS below, as venusdrop.ts has them) and venus-clouds.png,
-from the top two ridges of cloud, each repeating sideways, then a stretch of nothing but cloud that repeats both ways. And previews here.
+two ridges of cloud, one above the other, each repeating sideways. And previews here.
 
     python3 art/prototype/venus/drop/drop.py    (needs numpy)
 """
@@ -243,8 +243,56 @@ def chutes(stage):
     return p.im
 
 
+# --- the lander itself, side-on (the map's is seen from above: venus_lander.png) ---------------------------------------------
+LANDER = (32, 34)
+
+
+def lander():
+    p = Pic(*LANDER)
+    X = 15
+    # its antenna, a coil on a drum, and the brake disc round the foot of that
+    p.box(X - 2, 2, X + 2, 8, METAL[2])
+    p.box(X - 2, 2, X - 1, 8, METAL[0])
+    p.box(X + 2, 2, X + 2, 8, METAL[4])
+    for y in (3, 5, 7):
+        p.box(X - 2, y, X + 2, y, FOIL[2])
+    for x in range(X - 11, X + 12):
+        k = abs(x - X) / 11
+        p.put(x, 9, METAL[0] if x < X + 5 else METAL[1])
+        p.put(x, 10, METAL[1 if x < X else 2])
+        p.put(x, 11, METAL[3 if x % 3 else 4])
+        if k < 0.72:
+            p.put(x, 12, METAL[4])
+    p.box(X - 3, 13, X + 3, 14, METAL[3])
+    p.box(X - 3, 13, X - 2, 14, METAL[1])
+    # its ball, a gold band round it
+    R = 7
+    for y in range(-R, R + 1):
+        for x in range(-R, R + 1):
+            if x * x + y * y > (R + 0.3) ** 2:
+                continue
+            lit = (-x * 0.62 - y * 0.78) / R
+            i = 0 if lit > 0.62 else 1 if lit > 0.15 else 2 if lit > -0.25 else 3 if lit > -0.65 else 4
+            p.put(X + x, 20 + y, METAL[i])
+            if y in (1, 2):
+                p.put(X + x, 20 + y, FOIL[min(5, i + (y == 2))])
+    p.box(X - 3, 16, X - 2, 17, METAL[5])  # (its windows)
+    p.box(X + 2, 17, X + 3, 18, METAL[5])
+    # the ring it stands on, and its struts
+    for side in (-1, 1):
+        for k in (-1, 0):
+            p.line(X + side * 6 + k, 24, X + side * 9 + k, 29, METAL[2 if side < 0 else 4])
+    for x in range(X - 11, X + 12):
+        k = abs(x - X) / 11
+        top = 29 + (k > 0.9)
+        low = 32 - (k > 0.82)
+        for y in range(top, low + 1):
+            p.put(x, y, METAL[0] if y == top else METAL[2 if x < X + 4 else 3] if y < low else METAL[4])
+    return p.outline().im
+
+
 # --- the clouds ----------------------------------------------------------------------------------------------------------
-CLOUD_W, RIDGE_H, BODY_H = 256, 72, 128
+CLOUD_W, RIDGE_H = 256, 72
 
 
 def tidy(a):
@@ -280,37 +328,25 @@ def bank(seed, base, big=1.0):
     return top
 
 
-def banks(h, rows, wrap):
-    """Banks of cloud one before the other, the furthest first: each flat, with bright tops to its heads, brightest
-    on the side the light comes from."""
-    ys, xs = np.mgrid[0:h, 0:CLOUD_W]
-    a = np.full((h, CLOUD_W), -1, np.int8)
-    if wrap:
-        rows = [(seed, base, big, oy) for oy in (-h, 0, h) for seed, base, big in rows]
-    for seed, base, big, *oy in rows:
-        top = bank(seed, base, big)
-        for oy in oy or (0,):
-            inside = lambda dx, dy: ys - dy - oy >= top[(xs - dx) % CLOUD_W]
-            on = inside(0, 0)
-            t = np.zeros_like(a)
-            for tone, d in ((1, 2), (2, 6), (3, 15)):
-                # (as its outline moved down and to the right: the light's side keeps more of the bright tone)
-                t[inside(round(d * 0.7), d) & inside(0, max(1, round(d * 0.55)))] = tone
-            a[on] = t[on]
-    return a
-
-
 def ridge(seed):
-    return tidy(banks(RIDGE_H, [(seed, 30, 1.0), (seed + 1, 48, 0.9), (seed + 2, 66, 0.8)], False))
-
-
-def body():
-    rows = [(60 + i, i * BODY_H / 6 + 5 * noise(i, 5), 0.8 + 0.35 * noise(i, 6)) for i in range(6)]
-    return tidy(banks(BODY_H, rows, True))
+    """Banks of cloud one before the other, the furthest first: each flat, with bright tops to its heads, brightest on
+    the side the light comes from. (Drawn every 34 px down, the next ridge hides this one's foot.)"""
+    ys, xs = np.mgrid[0:RIDGE_H, 0:CLOUD_W]
+    a = np.full((RIDGE_H, CLOUD_W), -1, np.int8)
+    for s, base, big in ((seed, 30, 1.0), (seed + 1, 48, 0.9)):
+        top = bank(s, base, big)
+        inside = lambda dx, dy: ys - dy >= top[(xs - dx) % CLOUD_W]
+        t = np.zeros_like(a)
+        for tone, d in ((1, 2), (2, 6), (3, 15)):
+            # (as its outline moved down and to the right: the light's side keeps more of the bright tone)
+            t[inside(round(d * 0.7), d) & inside(0, max(1, round(d * 0.55)))] = tone
+        on = inside(0, 0)
+        a[on] = t[on]
+    return tidy(a)
 
 
 def cloud_sheet():
-    a = np.vstack([ridge(1), ridge(4), body()])
+    a = np.vstack([ridge(1), ridge(4)])
     out = np.zeros(a.shape + (4,), np.uint8)
     for i, c in enumerate(CLOUD):
         out[a == i] = (*c, 255)
@@ -330,6 +366,7 @@ def main():
     W = BALL * (len(RADII) + 2)
     out = Image.new('RGBA', (W, SHIP[1] + CHUTE[1] + BALL))
     out.paste(ship(), (0, 0))
+    out.paste(lander(), (SHIP[0] + 4, 0))
     for i in range(4):
         out.paste(chutes(i), (i * CHUTE[0], SHIP[1]))
     for i, b in enumerate([ball(r) for r in RADII] + [ball(13, 'top'), ball(13, 'low')]):

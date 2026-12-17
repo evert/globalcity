@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { venusCraftBurn, venusCraftFrame } from '../src/venuscraft.ts';
 
 const CAM = { right: [1, 0, 0], up: [0, 1, 0], back: [0, 0, 1] };
-const frame = (nose: number[], sun: number[], look: 'coasting' | 'firing' | 'empty' = 'coasting') => {
+const frame = (nose: number[], sun: number[], look: 'coasting' | 'firing' = 'coasting') => {
   const { col, row } = venusCraftFrame(nose, sun, CAM, look);
   return { heading: col, look: Math.floor(row / 20), pitch: Math.floor((row % 20) / 4), roll: row % 4 };
 };
@@ -28,8 +28,8 @@ describe('the Venus craft', () => {
   it('has a frame whichever way it and the sun are', () => {
     for (let i = 0; i < 2000; i++) {
       const v = (k: number) => [Math.sin(i * k), Math.cos(i * k * 1.7), Math.sin(i * k * 2.3 + 1)];
-      const { col, row } = venusCraftFrame(v(0.37), v(0.91), CAM, 'empty');
-      expect(col >= 0 && col < 32 && row >= 40 && row < 60 && Number.isInteger(row)).toBe(true);
+      const { col, row } = venusCraftFrame(v(0.37), v(0.91), CAM, 'firing');
+      expect(col >= 0 && col < 32 && row >= 20 && row < 40 && Number.isInteger(row)).toBe(true);
     }
   });
   it('burns out of the Earth’s orbit and, turned round, at Venus', () => {

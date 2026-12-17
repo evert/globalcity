@@ -29,6 +29,7 @@ import { setSeenSender } from './bodiesseen.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
 import { Journey } from './journey.ts';
+import { VenusDrop } from './venusdrop.ts';
 import { addShortcuts } from './keys.ts';
 
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
@@ -231,7 +232,18 @@ async function boot(): Promise<void> {
     watch: (world) => travel({ world, push: true }),
     stay: () => stayHere(),
   });
-  addShortcuts({ key: 'escape', run: () => journey.escape() });
+  // my lander's way down to Venus, seen from close by
+  const venusDrop = new VenusDrop(globe, {
+    state,
+    renderer,
+    flights: flightsNow,
+    spaceLocked: () => spaceLocked(false),
+    globeShown,
+    look: (x, y, ms) => ui.venus.look(x, y, ms),
+    skip: () => net.send({ t: 'venusSkip' }),
+  });
+  ui.venus.seenDown = () => venusDrop.wanted;
+  addShortcuts({ key: 'escape', run: () => venusDrop.skip() || journey.escape() });
 
   // ---- the address: where the view is, kept up to date as it settles ----
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -431,7 +443,7 @@ async function boot(): Promise<void> {
     };
     // anything that flies the flat map into a city (My city, a link) closes the globe
     renderer.on('camera', () => {
-      if (globe.isShown && renderer.isTileMode() && state.canLookAt() && !journey.quiet) {
+      if (globe.isShown && renderer.isTileMode() && state.canLookAt() && !journey.quiet && !venusDrop.quiet) {
         journey.letGo();
         globe.hide();
         globeShown(false);

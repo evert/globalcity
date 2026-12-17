@@ -119,7 +119,7 @@ def view(ax, variant):
                     put(t, ok, np.array(GOLD, np.uint8))
                 elif what == 'frame':
                     # (its braces: gold between light rails)
-                    put(t, ok, np.where((np.floor(at[..., 0]) % 2 == 0)[..., None], np.array(GOLD, np.uint8), np.array(GREY, np.uint8)))
+                    put(t, ok, np.where((np.floor(at[..., 0] / 2 + 0.1) % 2 == 0)[..., None], np.array(GOLD, np.uint8), np.array(GREY, np.uint8)))
                 else:
                     put(t, ok, metal(n, (DARK,) * 3 if what == 'bell' else METAL))
             # its ends
