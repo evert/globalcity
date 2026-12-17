@@ -28,9 +28,9 @@ export const missions = {
       does: 'A probe flies to Venus and stays there in orbit, sending back pictures',
     },
     venus: {
-      name: 'Venus lander',
-      where: 'The surface of Venus, 460 °C',
-      does: 'Lands on Venus and works until the heat destroys it',
+      name: 'Venus landers',
+      where: 'Venus orbit',
+      does: 'A ship with five landers. It stays in orbit while you land them one at a time',
     },
     crewed: {
       name: 'Crewed orbit',

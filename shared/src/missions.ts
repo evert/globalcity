@@ -188,7 +188,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'venusprobe', // (no row till it is there: launches.ts knows)
     tech: 'heatproof',
     science: 0, // (what it teaches its city is its reward: venus.ts)
-    price: 2_000_000,
+    price: 4_000_000,
     legs: ['climb'],
     flightMs: VENUS_FLIGHT_MS,
     stayMs: null, // (each lander lasts longer than the one before: venus.ts lastsMs)

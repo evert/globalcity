@@ -384,7 +384,29 @@ describe('launches', () => {
     expect(l.launch(p, 'venus', at)).toBeNull();
   });
 
-  it('tells nobody of the landers, and flies none, while they are switched off; one under way finishes', () => {
+  it('shows the landers, locked, to a city whose probe is there, switched off too, till their research is done', () => {
+    settings.venusLanders = false;
+    try {
+      const { l, p, players } = setup();
+      players.science = techById('heatproof')!.cost - 1;
+      fly(l, p, 'probe', T0);
+      p.bodiesSeen = ['venus'];
+      expect(l.knows(p, 'venus'), 'no probe there yet').toBe(false);
+      fly(l, p, 'venusprobe', T0 + DAY);
+      const at = T0 + 40 * DAY,
+        funds = p.funds;
+      expect(l.knows(p, 'venus')).toBe(true);
+      expect(l.launch(p, 'venus', at)).toBe('Needs Heat-proof electronics research');
+      expect(p.funds).toBe(funds);
+      players.science++;
+      expect(l.knows(p, 'venus'), 'researched, still switched off').toBe(false);
+      expect(l.launch(p, 'venus', at)).toBe('No such mission');
+    } finally {
+      settings.venusLanders = true;
+    }
+  });
+
+  it('flies none of the landers while they are switched off; one under way finishes', () => {
     settings.venusLanders = false;
     try {
       const { l, p } = setup();
@@ -435,7 +457,7 @@ describe('launches', () => {
       l.tick(f.arriveAt);
       expect(p.fireLevel ?? 0, 'at work: nothing learned yet').toBe(i);
       const funds = p.funds;
-      expect(l.launch(p, 'venus', f.arriveAt), 'one at a time, the last too').toMatch(/Your city's Venus lander is under way/);
+      expect(l.launch(p, 'venus', f.arriveAt), 'one at a time, the last too').toMatch(/Your city's Venus landers is under way/);
       expect(p.funds).toBe(funds);
       l.tick(f.leaveAt!);
       expect(p.fireLevel, 'one more').toBe(i + 1);
