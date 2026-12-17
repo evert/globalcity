@@ -30,7 +30,7 @@ export const emptyPack = (): LanderPack => ({ insulation: 0, coolant: 0, battery
 
 /** What a ship brings: its landers, and one hold of parts for all of them. */
 export const SHIP_LANDERS = 5;
-export const SHIP_HOLD: LanderPack = { insulation: 9, coolant: 13, battery: 7, antenna: SHIP_LANDERS, ring: 4, camera: 3, drill: 4, air: 3, mic: 3 };
+export const SHIP_HOLD: LanderPack = { insulation: 9, coolant: 13, battery: 9, antenna: SHIP_LANDERS, ring: 4, camera: 3, drill: 4, air: 3, mic: 3 };
 /** What is left of hold `h` once a lander has taken `p`. */
 export const holdLess = (h: LanderPack, p: LanderPack): LanderPack => Object.fromEntries(LANDER_PARTS.map((q) => [q.id, h[q.id] - p[q.id]])) as LanderPack;
 

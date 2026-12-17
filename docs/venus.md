@@ -70,12 +70,13 @@ ends. The far south, with Magellan's gaps, is needed for nothing. The map shows
 the same tiles that the server goes by (`VenusSites.bits`, `VENUS_ON`).
 
 `npx tsx tools/src/venus-bots.ts 300` plays it: whether each thing can be done at places that are right for it, and a
-bot that knows what a mayor sees and learns the rest. Of 300 cities 63% are done with one ship and 99% with two, 5
+bot that knows what a mayor sees and learns the rest. Of 300 cities 62% are done with one ship and 99% with two, 5
 landers in the middle (52% and 97% while places had to be found). A sensible first plan for one request alone does it
 nearly always, except for air from the volcano as it erupts (33%) and a photo of that (23%), as its times have to be heard
 first. Each can be done at every place that is right for it.
 
-Ways to make it harder, tried with the bots, none built:
+Ways to make it harder, tried with the bots when a ship carried three drills and seven batteries (now four and nine, which
+changes nothing for them: 62%), none built:
 
 | Change                                                 | One ship | Two ships | Landers |
 | ------------------------------------------------------ | -------- | --------- | ------- |
