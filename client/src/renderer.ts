@@ -2446,14 +2446,10 @@ export class Renderer extends Emitter<RendererEvents> {
     };
     // (the cleaners too; nobody comes out of a habitat of my base that isn't running)
     const off = new Set(life?.modules.filter((m) => m.id === 'habitat' && m.state !== 'running').map((m) => `${m.x},${m.y}`));
-    // (dust thrown by the helium 3 mines at work at my base)
+    // (dust over the helium 3 mines at work at my base)
     const digging = (this.animated && life?.modules.filter((m) => m.id === 'he3mine' && m.state === 'running')) || [];
     const v = this.roverView();
-    const ms = Math.min(
-      this.rovers.drawRovers(g, bases, v, now, dim),
-      this.cleaners.draw(g, bases, v, now, off),
-      drawMineDust(g, digging, this.customs, v, now),
-    );
+    const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now));
     if (ms < Infinity && this.animated && !this.roverTimer)
       this.roverTimer = setTimeout(
         () => {
