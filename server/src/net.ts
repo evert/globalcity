@@ -1099,7 +1099,6 @@ export class Net {
       case 'venusSpot':
       case 'venusRecord':
       case 'venusDrop':
-      case 'venusSkip':
         if (this.venus) this.onVenusMessage(client, p, this.venus, msg);
         break;
       case 'inboxSeen': {
@@ -1774,7 +1773,7 @@ export class Net {
     } else if (msg.t === 'venusDrop') {
       const why = v.drop(p, msg.x, msg.y, msg.pack, msg.jobs, Date.now(), msg.quick);
       if (why) this.toast(client, why, 'error');
-    } else if (msg.t === 'venusSkip') v.hurry(p.id);
+    }
   }
 
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */
@@ -2148,8 +2147,6 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'venusDrop':
       // (its pack and jobs are checked in full as it lands: venuslander.ts packFrom, jobsFrom)
       return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs, quick: m.quick === true } : null;
-    case 'venusSkip':
-      return { t: 'venusSkip' };
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

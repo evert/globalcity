@@ -79,7 +79,7 @@ export const VENUS_CAPSULE: Pixels = {
   palette: { k: OUT, w: WHITE, g: GREY, s: '#a8693a', h: SHIELD },
 };
 export const VENUS_POD: Pixels = { rows: ['.kkk.', 'kwwgk', 'kwggk', 'kshhk', '.kkk.'], palette: VENUS_CAPSULE.palette };
-/** The lander under its three parachutes, and the cloud that closes over it (from far off). */
+/** The lander under its three parachutes (from far off). */
 export const VENUS_CHUTES: Pixels = {
   rows: [
     '.....kkk.....',
@@ -99,10 +99,6 @@ export const VENUS_CHUTES: Pixels = {
     '...kkkkkk....',
   ],
   palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, y: '#ffff00' },
-};
-export const VENUS_CLOUD: Pixels = {
-  rows: ['......ww.......', '...wwwyyww.....', '..wyyyyyyywww..', '.wyyyyyyyyyyyw.', 'wyyyssyyyyssyyw', '.ssssssssssss..'],
-  palette: { w: '#fff8e0', y: '#f7e4b0', s: '#e9ca86' },
 };
 /** A Venus lander, small (venuslanders.ts draws it on the map): its aerial, brake disc, gold sphere and broad landing
  *  ring; and its wreck. */

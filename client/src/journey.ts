@@ -9,6 +9,7 @@ import { DESCEND_MS, type GlobeView } from './globe.ts';
 import { landingOffset } from './landings.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
+import { fallOffset } from './venuslanders.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
 import { closeZoom } from './zoom.ts';
 import type { AppState } from './state.ts';
@@ -276,7 +277,12 @@ export class Journey {
     }
     if (left > DESCEND_MS) return;
     this.over = true;
-    this.globe.toGround(under, () => {
+    // (near the map's edge the craft isn't in the middle of it: nor in the space view as it hands over)
+    const middle = (): { x: number; y: number } => {
+      const u = under();
+      return s.renderer.within(u.x, u.y, this.globe.handoverZoom());
+    };
+    this.globe.toGround(middle, () => {
       if (this.f?.id !== id) return;
       this.over = this.ready = this.inSpace = false;
       const r = s.renderer,
@@ -313,13 +319,19 @@ export class Journey {
   }
 }
 
-const lookOf = (leg: GroundLeg): CameraTrack['look'] => (leg.world === 'moon' ? 'lander' : leg.way === 'up' ? 'rocket' : 'capsule');
+const lookOf = (leg: GroundLeg): CameraTrack['look'] =>
+  leg.world === 'moon' ? 'lander' : leg.world === 'venus' ? 'venus' : leg.way === 'up' ? 'rocket' : 'capsule';
 
 /** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
 function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
+  const share = Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from)));
+  if (leg.world === 'venus') {
+    const d = fallOffset(share);
+    return { x: leg.x + d.x, y: leg.y + d.y };
+  }
   if (leg.world === 'earth') {
     if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
-    const d = capsuleOffset(Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from))));
+    const d = capsuleOffset(share);
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
   const l = landersNow([f], now)[0];

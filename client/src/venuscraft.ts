@@ -47,7 +47,7 @@ export function venusCraftFrame(
 
 /** Where the first `left` of its landers are on the screen, from the middle of that frame (art px, y down), the furthest
  *  from us first; `z` below 0: behind the craft. */
-export function venusPods(frame: { col: number; row: number; roll: number }, left: number): { x: number; y: number; z: number }[] {
+export function venusPods(frame: { col: number; row: number; roll: number }, left: number): { x: number; y: number; z: number; i: number }[] {
   const h = (frame.col / HEADINGS) * 2 * Math.PI,
     p = (PITCHES[Math.floor(frame.row / ROLLS) % PITCHES.length] * Math.PI) / 180,
     r = (frame.roll * Math.PI) / ROLLS;
@@ -57,7 +57,7 @@ export function venusPods(frame: { col: number; row: number; roll: number }, lef
     side = flat.map((v, i) => v * Math.cos(r) + up[i] * Math.sin(r));
   return PODS.slice(0, Math.max(0, left))
     .map((x) => nose.map((v, i) => v * x + side[i] * POD_SIDE))
-    .map(([x, y, z]) => ({ x, y: -y, z }))
+    .map(([x, y, z], i) => ({ x, y: -y, z, i }))
     .sort((a, b) => a.z - b.z);
 }
 

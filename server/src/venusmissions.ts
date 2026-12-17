@@ -243,23 +243,11 @@ export class VenusMissions {
     return null;
   }
 
-  /** Mayor `id` has seen enough of their lander's way down: it's on the ground as soon as the map can show it. */
-  hurry(id: string, now = Date.now()): void {
-    const c = this.cities.get(id),
-      rec = c && this.working(c),
-      at = now + LANDER_FALL * config.landerMinuteMs;
-    if (!rec || rec.at <= at) return;
-    rec.at = at;
-    this.save();
-    this.hooks.changed();
-    // (its record, for the panel)
-    this.hooks.minute(id, this.soFar(id, rec, now), null);
-  }
   /** Mayor `id`'s ship as everyone sees it: the landers it has left, and where its last one goes. */
   ship(id: string): FlightInfo['venus'] {
     const c = this.cities.get(id),
       rec = c && this.working(c);
-    return c?.ship ? { left: c.ship.landers, ...(rec ? { drop: { x: rec.x, y: rec.y, at: rec.at } } : {}) } : undefined;
+    return c?.ship ? { left: c.ship.landers, ...(rec ? { drop: { n: rec.n, x: rec.x, y: rec.y, at: rec.at } } : {}) } : undefined;
   }
 
   /** The landers' minutes as they go by, and another volcano when it's time. Whether any lander is at work. */

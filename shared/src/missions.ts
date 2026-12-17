@@ -416,6 +416,8 @@ export interface FlightInfo {
   // ---- a ship's with Venus landers, there ----
   /** the landers it has left, and the one on its way down or at work (venusdrop.ts) */
   venus?: { left: number; drop?: VenusDropInfo };
+  // ---- one of those on its way down, as a flight of its own (venusdrop.ts withDrops; never sent) ----
+  drop?: VenusDropInfo;
 }
 
 /** Communications satellites keep at least this far apart round the geostationary ring (degrees): about 11,000 km,

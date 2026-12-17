@@ -56,7 +56,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
-import { MODULES, fireStationRange } from '@globalcity/shared';
+import { dropId, MODULES, fireStationRange } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -87,7 +87,7 @@ import {
   VENUS_WRECK_IMAGE,
   workKey,
 } from './custom.ts';
-import { VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusSmoke, drawVenusSpot } from './venuslanders.ts';
+import { VENUS_LANDER_FRAMES, VenusLanders, drawVenusLander, drawVenusLanderSmall, drawVenusSmoke, drawVenusSpot } from './venuslanders.ts';
 import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { drawMineDust } from './minedust.ts';
@@ -140,7 +140,7 @@ export { TILE_MODE_ZOOM, MAX_ZOOM };
 /** A craft the camera stays with (journey.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'capsule';
+  look: 'rocket' | 'lander' | 'capsule' | 'venus';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -647,12 +647,9 @@ export class Renderer extends Emitter<RendererEvents> {
     return [...new Set(levels)].sort((a, b) => a - b);
   }
 
-  setCamera(x: number, y: number, zoom: number): void {
+  setCamera(atX: number, atY: number, zoom: number): void {
     zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
-    const halfW = this.cssW / 2 / (TILE_PX * zoom);
-    const halfH = this.cssH / 2 / (TILE_PX * zoom);
-    x = halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(x, halfW, WORLD_W - halfW);
-    y = halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(y, halfH, WORLD_H - halfH);
+    const { x, y } = this.within(atX, atY, zoom);
     const changed = x !== this.cam.x || y !== this.cam.y || zoom !== this.cam.zoom;
     this.cam = { x, y, zoom };
     if (changed) {
@@ -664,6 +661,16 @@ export class Renderer extends Emitter<RendererEvents> {
       this.settleTimer = null;
       this.emit('settle', this.cam);
     }, SETTLE_MS);
+  }
+
+  /** The middle of the map (tiles) when it is to show (x, y) there at `zoom`: no further than its edges. */
+  within(x: number, y: number, zoom: number): { x: number; y: number } {
+    const halfW = this.cssW / 2 / (TILE_PX * zoom);
+    const halfH = this.cssH / 2 / (TILE_PX * zoom);
+    return {
+      x: halfW * 2 >= WORLD_W ? WORLD_W / 2 : clamp(x, halfW, WORLD_W - halfW),
+      y: halfH * 2 >= WORLD_H ? WORLD_H / 2 : clamp(y, halfH, WORLD_H - halfH),
+    };
   }
 
   // ---------- following a craft ----------
@@ -715,7 +722,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (z) {
       const t = clamp((now - z.t0) / z.ms, 0, 1);
       // (the zoom first: where the craft shows goes by it)
-      this.cam = { ...this.cam, zoom: z.from * (z.to / z.from) ** z.ease(t) };
+      this.cam = { ...this.cam, zoom: t < 1 ? z.from * (z.to / z.from) ** z.ease(t) : z.to };
       if (t >= 1) {
         this.trackGlide = null;
         done = z.done;
@@ -751,6 +758,9 @@ export class Renderer extends Emitter<RendererEvents> {
     } else if (t.look === 'lander') {
       const img = this.customs.ready('moon_lander');
       if (img) drawLanderFar(g, img, x, y, s);
+    } else if (t.look === 'venus') {
+      const img = this.customs.ready(VENUS_LANDER_IMAGE);
+      if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
     } else {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
@@ -2479,7 +2489,9 @@ export class Renderer extends Emitter<RendererEvents> {
     if (img && wreck)
       for (const l of this.venusLayer.now(this.wall)) {
         if (!near(l)) continue;
-        if (close) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t) || moves;
+        const followed = this.track?.id === dropId(l.ownerId, l.n);
+        if (followed && this.trackedFar) continue; // (drawTracked)
+        if (close) moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t, followed) || moves;
         else {
           drawVenusLanderSmall(g, l, Math.round(this.dx(l.x) + tile / 2), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
           moves ||= l.dead < 0;
