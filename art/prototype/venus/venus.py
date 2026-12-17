@@ -1,8 +1,8 @@
 """The Venus landers (shared/src/venus.ts), on see-through ground so they stand on Venus' own basalt, as the Moon base's
 modules do on its regolith (../moon): the same palette, light and shadows. But they stand upright, seen from a little
 above, everything over the middle of the ring: a ship is small, and the buildings' slant pulls it apart. After the
-Venera landers: a broad ring that crushes as it sets down, splayed legs, a round pressure vessel in gold quilt, the flat
-disc that brakes it in the thick air, and the spiral of its aerial on top.
+Venera landers: a broad ring that crushes as it sets down, splayed legs, a round pressure vessel of steel with a band of
+dull gold foil, the flat disc that brakes it in the thick air, and the spiral of its aerial on top.
 
   venus_lander  2x2, six side by side: just down, browned by the heat, nearly done; and the same three on their side
   venus_wreck   2x2, eight side by side (a city's 1st to 4th, and those on their side): the vessel stove in and sunk into
@@ -18,9 +18,27 @@ from _moon import *  # noqa: F401,F403
 import _moon
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-CLEAN = dict(hi=WHITE, lit=LIGHT, mid=MID, dark=DARK, out=BLACK, gold=YELLOW, gold2=ORANGE, edge=DARK)
-BROWN = dict(hi=LIGHT, lit=MID, mid=MID, dark=DARK, out=BLACK, gold=ORANGE, gold2=SAND, edge=DARK)
-BURNT = dict(hi=MID, lit=MID, mid=DARK, dark=DARK, out=BLACK, gold=MID, gold2=DARK, edge=BLACK)
+# besides the Micropolis colours, some that the game's other art has (shared/src/biomeart.ts, client/src/capsule.ts):
+# blue-grey steel, light to dark, and foil that gleams but isn't yellow
+STEEL = [(0xc4, 0xd2, 0xe2), (0xb4, 0xbc, 0xc8), (0x9f, 0xb3, 0xc8), (0x7c, 0x88, 0x98), (0x5a, 0x64, 0x78), (0x37, 0x47, 0x4f)]
+GOLD, BRONZE, BROWNED, GLOW = (0xd8, 0xa8, 0x38), (0xa8, 0x69, 0x3a), (0x7b, 0x4b, 0x23), (0xd8, 0x3c, 0x00)
+PALETTE.extend(STEEL + [GOLD, BRONZE, BROWNED, GLOW])
+
+
+def tones(shine, lit, upper, lower, edge, band):
+    """The vessel's colours, by the letters of BALL: `upper` and `lower` half each (middle, shade); the band's three."""
+    return dict(W=shine, A=lit, E=upper[0], F=upper[1], B=lower[0], C=lower[1], D=edge, a=band[0], b=band[1], c=band[2])
+
+
+# its looks: the steel it came with; its upper half gone bronze and the band hot; charred, with the band glowing. The
+# wrecks are as charred, but cold.
+CLEAN = dict(hi=WHITE, lit=STEEL[1], mid=STEEL[3], dark=DARK, out=BLACK,
+             ball=tones(WHITE, STEEL[0], STEEL[2:4], STEEL[2:4], STEEL[4], (GOLD, BRONZE, BROWNED)))
+BROWN = dict(hi=LIGHT, lit=MID, mid=MID, dark=DARK, out=BLACK,
+             ball=tones(GOLD, BRONZE, (BRONZE, BROWNED), STEEL[3:5], STEEL[5], (ORANGE, ORANGE, GLOW)))
+BURNT = dict(hi=MID, lit=MID, mid=DARK, dark=DARK, out=BLACK,
+             ball=tones(STEEL[3], STEEL[4], (STEEL[5], DARK), (STEEL[5], DARK), BLACK, (ORANGE, GLOW, GLOW)))
+COLD = dict(BURNT, ball=tones(STEEL[2], STEEL[3], (STEEL[4], STEEL[5]), (STEEL[4], STEEL[5]), BLACK, (GOLD, BRONZE, BROWNED)))
 FOOT = CX, CY = 15, 22
 GROUND = (KEY, KEY_SHADE, KEY_DEEP)
 NONE = frozenset()
@@ -51,17 +69,17 @@ def ring(im, cx, cy, m, rx=11, ry=5, gap=NONE):
             elif y >= 0 and within(x, y - 2, rx, ry): px(im, cx + x, cy + y, m['out'])
 
 
-BALL = ['...YYYYO...',
-        '..YYYYYOO..',
-        '.YYYYYYOOO.',
-        'YWWYYYYOOOD',
-        'YWYYYYYOOOD',
-        'YYYYYYYOOOD',
-        'LLLLLMMMMDD',
-        '.YYYYYYOOD.',
-        '.YYYYYOOOD.',
-        '..YYYYOOD..',
-        '...YOOOD...']
+BALL = ['...EEEFF...',
+        '..EEEEEFF..',
+        '.EEEEEFFFD.',
+        'AWWAAEEFFFD',
+        'AWAAAEEEFFD',
+        'aaaaabbbbcD',
+        'bbbbbccccDD',
+        '.ABBBBCCCD.',
+        '.BBBBCCCDD.',
+        '..BBCCCDD..',
+        '...CCDDD...']
 # stove in: the hole (K) and its torn edge (W)
 HOLE = ['...........',
         '.....WW....',
@@ -73,15 +91,11 @@ HOLE = ['...........',
 
 
 def ball(im, cx, cy, m, hole=False):
-    """The pressure vessel in its quilt, the steel seam round it."""
-    col = dict(Y=m['gold'], O=m['gold2'], W=SAND if m is BURNT else m['hi'], L=SAND if m is BURNT else m['lit'], M=m['mid'], D=m['edge'], K=BLACK)
-    for rows in (BALL, HOLE) if hole else (BALL,):
+    """The pressure vessel, the band of foil round it."""
+    for rows, col in ((BALL, m['ball']), (HOLE if hole else [], dict(W=m['hi'], K=BLACK))):
         for j, row in enumerate(rows):
             for i, c in enumerate(row):
                 if c != '.': px(im, cx - 5 + i, cy - 5 + j, col[c])
-    if hole:                                           # what is left of its quilt
-        for j, a, b in [(2, 1, 1), (3, 0, 2), (4, 0, 3), (5, 1, 3), (7, 1, 4), (8, 2, 4), (9, 3, 4)]:
-            for i in range(a, b + 1): px(im, cx - 5 + i, cy - 5 + j, ORANGE if i < b else SAND)
 
 
 def disc(im, cx, cy, m, rx=7, ry=2, slope=0.0):
@@ -151,7 +165,7 @@ def burst(n): return {(x, y) for x in range(-13, 14) for y in range(-7, 9) if [x
 
 
 def wreck(n):
-    m = BURNT
+    m = COLD
     b = dict(BURNT, lit=DARK)                          # the ring, charred
     im = canvas(2, 2)
     scorch(im, CX, CY, 14, f'wreck{n}')
@@ -175,7 +189,7 @@ def wreck(n):
             for w in range(-1 if k < 4 else 0, 2 if k < 4 else 1): px(im, x0 + k, y0 + w, DARK if k % 2 else LIGHT)
     for k in range(8):
         x, y = 2 + rnd(k, n, 'sx') % 28, 14 + rnd(k, n, 'sy') % 16
-        if im.getpixel((x, y)) in GROUND: px(im, x, y, [SAND, DARK, m['hi'], ORANGE][k % 4]); deep(im, x + 1, y + 1)
+        if im.getpixel((x, y)) in GROUND: px(im, x, y, [SAND, DARK, m['hi'], BRONZE][k % 4]); deep(im, x + 1, y + 1)
     return im
 
 
@@ -192,7 +206,7 @@ def strip(name, frames):
 if __name__ == '__main__':
     states = (CLEAN, BROWN, BURNT)
     a = strip('venus_lander', [lander(m) for m in states] + [lying(m) for m in states])
-    b = strip('venus_wreck', [wreck(n) for n in range(4)] + [lying(BURNT, True, burst(n), f'wreck{n}') for n in range(4)])
+    b = strip('venus_wreck', [wreck(n) for n in range(4)] + [lying(COLD, True, burst(n), f'wreck{n}') for n in range(4)])
     # on Venus' ground, beside the Moon's lander for its size and look
     sheet = Image.new('RGBA', (268, 78), (0xa7, 0x7a, 0x30, 255))
     for y in range(sheet.height):

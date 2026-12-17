@@ -19,7 +19,10 @@ from pixlib import (BLACK, BLUE, DARK, DIRT, FOREST, GRASS, LIGHT, MID, ORANGE, 
                     WATER, WHITE, YELLOW)
 
 C = {'K': BLACK, 'D': DARK, 'M': MID, 'L': LIGHT, 'W': WHITE, 'd': DIRT, 's': SAND, 'g': GRASS, 'f': FOREST,
-     'w': WATER, 'b': BLUE, 'r': RED, 'y': YELLOW, 'o': ORANGE}
+     'w': WATER, 'b': BLUE, 'r': RED, 'y': YELLOW, 'o': ORANGE,
+     # the Venus lander's blue-grey steel, light to dark, and its foil
+     '1': (0xc4, 0xd2, 0xe2), '2': (0x9f, 0xb3, 0xc8), '3': (0x7c, 0x88, 0x98), '4': (0x5a, 0x64, 0x78), 'G': (0xd8, 0xa8, 0x38), 'B': (0xa8, 0x69, 0x3a),
+     'n': (0x7b, 0x4b, 0x23)}
 
 # '.' is clear; the outline pass turns clear pixels next to a shape black
 ICONS = {
@@ -198,7 +201,8 @@ ICONS = {
         '................',
         '................',
     ],
-    # My landers (Venus' page, for My city): one as it stands there, its mast and brake disc over the gold ball, on its ring
+    # My landers (Venus' page, for My city): one as it stands there, its mast and brake disc over the steel ball with its band of gold
+    # foil, on its ring (the colours of art/prototype/venus/venus.py)
     'landers': [
         '................',
         '.......W........',
@@ -207,11 +211,11 @@ ICONS = {
         '......WLM.......',
         '...WWLLLLLMM....',
         '....MMMMMMD.....',
-        '......yyyo......',
-        '.....yWyyyo.....',
-        '.....MMMMMD.....',
-        '.....yyyyoo.....',
-        '...WWyyyooMMM...',
+        '......1233......',
+        '.....1W1233.....',
+        '.....GGGBBn.....',
+        '.....122334.....',
+        '...WW22334MMM...',
         '..WLLLLLLLLLMM..',
         '..LLWLLLLLMLMD..',
         '...MMMMMMMMMD...',

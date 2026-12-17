@@ -76,7 +76,7 @@ export const PROBE: Pixels = {
  *  (venuscraft.ts). */
 export const VENUS_CAPSULE: Pixels = {
   rows: ['..kkk..', '.kwwgk.', 'kwwwggk', 'kwwgggk', 'ksssshk', '.kshhk.', '..kkk..'],
-  palette: { k: OUT, w: WHITE, g: GREY, s: '#a8693a', h: SHIELD },
+  palette: { k: OUT, w: WHITE, g: '#9fb3c8', s: '#a8693a', h: SHIELD },
 };
 export const VENUS_POD: Pixels = { rows: ['.kkk.', 'kwwgk', 'kwggk', 'kshhk', '.kkk.'], palette: VENUS_CAPSULE.palette };
 /** The lander under its three parachutes (from far off). */
@@ -93,15 +93,16 @@ export const VENUS_CHUTES: Pixels = {
     '.....k.k.....',
     '...kkwwkk....',
     '..kwwwgggk...',
-    '...kkyokk....',
+    '...kssgtk....',
     '...kyyook....',
     '..kwwwgggk...',
     '...kkkkkk....',
   ],
-  palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, y: '#ffff00' },
+  palette: { k: OUT, w: WHITE, o: ORANGE, g: GREY, y: GOLD, s: '#c4d2e2', t: '#7c8898' },
 };
-/** A Venus lander, small (venuslanders.ts draws it on the map): its aerial, brake disc, gold sphere and broad landing
- *  ring; and its wreck. */
+/** A Venus lander, small (venuslanders.ts draws it on the map): its aerial, brake disc, steel sphere with its band of
+ *  gold foil, and broad landing ring; and its wreck. In venus.py's colours. */
+const STEEL = { w: WHITE, g: '#9fb3c8', s: '#c4d2e2', t: '#7c8898', y: GOLD, o: '#a8693a' };
 export const VENUS_LANDER: Pixels = {
   rows: [
     '.....k.....',
@@ -109,19 +110,19 @@ export const VENUS_LANDER: Pixels = {
     '..kkkwkkk..',
     '.kwwwwgggk.',
     '..kkkkkkk..',
-    '...kyyok...',
+    '..kssggtk..',
     '..kyyyook..',
-    '.kwkyookgk.',
+    '.kwksgtkgk.',
     'kw..kkk..gk',
     'kww.....ggk',
     '.kwwwwwggk.',
     '..kkkkkkk..',
   ],
-  palette: { k: OUT, w: WHITE, g: GREY, y: '#ffff00', o: ORANGE },
+  palette: { k: OUT, ...STEEL },
 };
 export const VENUS_WRECK: Pixels = {
-  rows: ['...kk......', '..kggkk.k..', '.kgggddkgk.', '..kkkookkk.', '.kdkoookdk.', 'kd..kkk..dk', 'kdd....kk..', '.kddddk..k.'],
-  palette: { k: OUT, g: GREY, d: DARK, o: ORANGE },
+  rows: ['...kk......', '..kggkk.k..', '.kgggddkgk.', '..kktskkk..', '.kdkyookdk.', 'kd..kkk..dk', 'kdd....kk..', '.kddddk..k.'],
+  palette: { k: OUT, g: GREY, d: DARK, s: '#7c8898', t: '#5a6478', y: GOLD, o: '#a8693a' },
 };
 
 /** A satellite: its body between two solar panels on grey struts, its dish on top, all in one outline (so it reads

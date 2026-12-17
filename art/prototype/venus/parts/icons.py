@@ -1,13 +1,13 @@
-"""The puzzle's icons: what a lander can carry, and waiting; 32x32 each on Venus' ground, one strip (icons.png), in the
+"""The puzzle's icons: what a lander can carry, and waiting; 32x32 each on Venus' ground, one strip (venus-parts.png), in the
 game's palette and oblique view with the Moon modules' helpers.
 
-Run: python3 tools/prototype/venus-puzzle/icons.py
+Run: python3 art/prototype/venus/parts/icons.py
 """
 import os, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'art', 'prototype', 'moon'))
-sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'art', 'prototype', 'venus'))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'moon'))
+sys.path.insert(0, os.path.join(HERE, '..'))
 from _moon import *  # noqa: F401,F403
 from _style import cylinder
 import venus as v
@@ -29,19 +29,19 @@ def tube(im, cx, cy, r, h, body, top, rim):
 
 
 def insulation(im):
-    # a roll of blanket, quilted in gold
+    # a roll of blanket, quilted in dull gold foil, as the lander's band
     for k in range(12):
         for y in range(-6, 7):
-            c = YELLOW if y < -2 else ORANGE if y < 4 else SAND
-            if (k % 4 == 0) and y > -6: c = ORANGE if y < -2 else SAND
+            c = v.GOLD if y < -2 else v.BRONZE if y < 4 else v.BROWNED
+            if (k % 4 == 0) and y > -6: c = v.BRONZE if y < -2 else v.BROWNED
             px(im, 11 + k, 18 + y - k // 3, c)
     shade_poly(im, [(12, 25), (24, 21), (28, 23), (18, 28), (10, 27)])
-    ellipse(im, 5, 12, 14, 24, ORANGE, YELLOW)
-    for (a, b) in [((8, 16), (11, 16)), ((11, 17), (11, 20)), ((8, 21), (10, 21)), ((7, 18), (7, 20))]: line(im, [a, b], SAND)
+    ellipse(im, 5, 12, 14, 24, v.BRONZE, v.GOLD)
+    for (a, b) in [((8, 16), (11, 16)), ((11, 17), (11, 20)), ((8, 21), (10, 21)), ((7, 18), (7, 20))]: line(im, [a, b], v.BROWNED)
     px(im, 9, 18, BLACK); px(im, 9, 19, BLACK)
-    poly(im, [(22, 20), (29, 23), (25, 28), (17, 25)], YELLOW)
-    line(im, [(22, 20), (29, 23)], WHITE); line(im, [(17, 25), (25, 28)], SAND); line(im, [(25, 28), (29, 23)], ORANGE)
-    line(im, [(20, 22), (27, 25)], ORANGE)
+    poly(im, [(22, 20), (29, 23), (25, 28), (17, 25)], v.GOLD)
+    line(im, [(22, 20), (29, 23)], WHITE); line(im, [(17, 25), (25, 28)], v.BROWNED); line(im, [(25, 28), (29, 23)], v.BRONZE)
+    line(im, [(20, 22), (27, 25)], v.BRONZE)
 
 
 def coolant(im):
@@ -73,7 +73,7 @@ def antenna(im):
 
 def ring(im):
     shade_ellipse(im, 6, 14, 30, 29)
-    v.ring(im, 15, 17, 12, v.CLEAN)
+    v.ring(im, 15, 17, v.CLEAN, 12, 8)
     for (a, b) in [((4, 17), (15, 14)), ((26, 18), (15, 14)), ((12, 25), (15, 14))]: line(im, [a, b], DARK)
     ellipse(im, 12, 11, 18, 16, MID, LIGHT)
 
@@ -129,5 +129,5 @@ for i, n in enumerate(ORDER):
     im = canvas(2, 2)
     globals()[n](im)
     out.alpha_composite(finish(im), (i * 32, 0))
-out.save(os.path.join(HERE, 'icons.png'))
+out.save(os.path.join(HERE, '..', '..', '..', '..', 'client', 'public', 'assets', 'venus-parts.png'))
 if len(sys.argv) > 1: out.resize((out.width * 4, 128), Image.NEAREST).save(sys.argv[1])
