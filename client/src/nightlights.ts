@@ -7,6 +7,7 @@ import { CHUNK, LOMASK, PWRBIT, fireStationKind, isFireStationTile, isParkKind }
 import type { SpriteSheet } from './assets.ts';
 import { versioned } from './assets.ts';
 import { perfEnd, perfNow } from './perf.ts';
+import { BAND } from './chunkbuild.ts';
 
 /** lit plots kept beyond the ones on screen (plots on screen are never evicted, so a big view can't thrash) */
 const CACHE_MAX = 16;
@@ -131,8 +132,11 @@ export class NightLights {
 
   /** Lights image for a chunk (one pixel per art pixel), built or refreshed as needed; null before the art loads
    *  or when nothing in the chunk is lit. `frame` is the renderer's frame number: chunks used this frame stay cached.
-   *  `fireLevel`: its city's, for its fire stations' look (markDirty when that changes). */
-  canvasFor(key: string, tiles: Uint32Array, frame: number, fireLevel = 0): NightImage | null {
+   *  `fireLevel`: its city's, for its fire stations' look (markDirty when that changes). A plot's lights are drawn a
+   *  few rows at a time until `end` (performance.now(); one band at least), one plot at a time: until they are done
+   *  its last ones are given (if any), and `put` is false. */
+  canvasFor(key: string, tiles: Uint32Array, frame: number, fireLevel = 0, end = Infinity): NightImage | null {
+    this.put = true;
     if (!this.sheet) return null;
     let e = this.cache.get(key);
     if (e && !e.stale) {
@@ -146,13 +150,47 @@ export class NightLights {
       e.lastFrame = frame;
       return e.im;
     }
-    const t0 = perfNow();
-    const im = sig === 0 ? null : this.draw(tiles, e?.im ?? null, fireLevel);
-    if (im) perfEnd('night', t0);
+    let im: NightImage | null = null;
+    if (sig !== 0) {
+      let j = this.job;
+      if (!j || j.key !== key || j.sig !== sig || j.tiles !== tiles || j.level !== fireLevel) {
+        // (another plot's, on with this frame: this one after it)
+        if (j && j.key !== key && j.frame === frame) {
+          this.put = false;
+          return e?.im ?? null;
+        }
+        j = this.job = { key, sig, tiles, level: fireLevel, row: 0, frame, im: this.blank() };
+      }
+      j.frame = frame;
+      const t0 = perfNow();
+      do {
+        this.draw(j.tiles, j.im, j.level, j.row, j.row + BAND);
+        j.row += BAND;
+      } while (j.row < CHUNK && performance.now() < end);
+      perfEnd('night', t0);
+      if (j.row < CHUNK) {
+        this.put = false;
+        return e?.im ?? null;
+      }
+      this.job = null;
+      im = j.im;
+    }
     e = { sig, im, stale: false, lastFrame: frame };
     this.cache.set(key, e);
     this.evict(frame);
     return im;
+  }
+  /** what the last canvasFor did: false when it gave what there was, the lights as they are now still to be drawn */
+  put = true;
+  /** the plot whose lights are being drawn (canvasFor): the rows before `row` are, the last frame it was on */
+  private job: { key: string; sig: number; tiles: Uint32Array; level: number; row: number; frame: number; im: NightImage } | null = null;
+
+  /** A plot's lights, nothing on them yet. */
+  private blank(): NightImage {
+    const canvas = document.createElement('canvas'),
+      glow = document.createElement('canvas');
+    canvas.width = canvas.height = glow.width = glow.height = CHUNK * this.T;
+    return { canvas, glow };
   }
 
   /** Hash of the chunk's lit, powered tiles (position and id); 0 when there are none. */
@@ -168,20 +206,15 @@ export class NightLights {
     return h;
   }
 
-  /** Draw a chunk's lights (into `reuse` when given), and its glow from each lit tile's ready-made halos. */
-  private draw(tiles: Uint32Array, reuse: NightImage | null, fireLevel: number): NightImage {
+  /** Draw rows y0 to y1 of a chunk's lights into `im`, and their glow from each lit tile's ready-made halos. */
+  private draw(tiles: Uint32Array, im: NightImage, fireLevel: number, y0: number, y1: number): void {
     const sheet = this.sheet!,
       T = this.T,
       cols = this.cols;
-    const canvas = reuse?.canvas ?? document.createElement('canvas');
-    const glow = reuse?.glow ?? document.createElement('canvas');
-    canvas.width = canvas.height = glow.width = glow.height = CHUNK * T;
-    const g = canvas.getContext('2d')!,
-      gg = glow.getContext('2d')!;
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    gg.clearRect(0, 0, glow.width, glow.height);
+    const g = im.canvas.getContext('2d')!,
+      gg = im.glow.getContext('2d')!;
     gg.globalCompositeOperation = 'lighten'; // overlapping halos don't add up
-    for (let i = 0; i < tiles.length; i++) {
+    for (let i = y0 * CHUNK; i < y1 * CHUNK; i++) {
       const id = isFireStationTile(tiles[i]) ? fireStationKind(tiles[i], fireLevel) : tiles[i] & LOMASK;
       if (!(tiles[i] & PWRBIT) && !isParkKind(id)) continue; // no power, no lights (park lamps aren't wired)
       if (!this.perTile[id]) continue;
@@ -191,7 +224,6 @@ export class NightLights {
       gg.drawImage(this.tileGlow(id), tx * T - HALO_R, ty * T - HALO_R);
     }
     gg.globalCompositeOperation = 'source-over';
-    return { canvas, glow };
   }
 
   private tileGlow(id: number): HTMLCanvasElement {

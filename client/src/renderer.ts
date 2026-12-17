@@ -185,6 +185,8 @@ const TRACK_MS = 700,
  *  (zoomed out to the tile view's limit on a standard-density screen), which is a quarter of the pixels. */
 const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_PX / 2 + 1e-6 ? TILE_PX / 2 : TILE_PX);
 const MAX_CHUNK_CANVASES = 120;
+/** Time for drawing plots' night lights anew in a frame (ms; one at least). */
+const LIGHTS_MS = 4;
 const SETTLE_MS = 150;
 /** A zoom step (the wheel, the keys) glides to its level in this long (ms). */
 const ZOOM_GLIDE_MS = 220;
@@ -1791,12 +1793,16 @@ export class Renderer extends Emitter<RendererEvents> {
       const lights = this.nightLights;
       if (lights) {
         let blinkMs = Infinity;
+        // (a plot's lights drawn anew take a while: as many as there is time for this frame, one at least)
+        const end = this.animated ? performance.now() + LIGHTS_MS : Infinity;
         this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
           if (!this.lightsOnAt(cx, cy)) return;
-          const tiles = this.map.getChunk(cx, cy);
-          if (!tiles) return;
+          const key = chunkKey(cx, cy),
+            tiles = this.map.getChunk(cx, cy);
+          if (!tiles || !this.chunkCanvases.has(key)) return; // (not drawn yet: nor are its lights)
           const level = this.fireLevelAt(cx, cy);
-          const im = lights.canvasFor(chunkKey(cx, cy), tiles, this.frame, level);
+          const im = lights.canvasFor(key, tiles, this.frame, level, end);
+          if (!lights.put) this.pendingBuilds++;
           if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
         });
         // (a module of my base that's stopped, greyed by day (drawModuleState), has its lights off: no kiln aglow)
