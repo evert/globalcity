@@ -69,12 +69,35 @@ const heightOf = (l: LanderNow): number => Math.round(HIGH_PX * (1 - l.down) ** 
 
 /** How far lander `l` is drawn from its spot (tiles): up and to the right. */
 export const landingOffset = (l: LanderNow): { x: number; y: number } => ({ x: heightOf(l) / 16, y: -heightOf(l) / 16 });
+type Dot = (ax: number, ay: number, c: string) => void;
+/** The flame out of the bell of a lander `up` art px up, the way it points (down-left), at most `most` px long. */
+function flame(dot: Dot, up: number, t: number, most = Infinity): void {
+  const n = Math.min(most, 7 + (Math.floor(t / 70) % 3));
+  for (let i = 0; i < n; i++) {
+    const c = FLAME[Math.min(FLAME.length - 1, Math.floor((i / n) * FLAME.length))];
+    const half = i < 1 ? 1 : i < n * 0.6 ? 2 : 1;
+    for (let k = -half; k <= half; k++) dot(BELL.x + up - i + Math.ceil(k / 2), BELL.y - up + i + Math.floor(k / 2), Math.abs(k) === 2 ? '#ff7f00' : c);
+  }
+}
 /** The lander alone, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out map, and in the
- *  space view on the way to or from there (of a strip of `frames`, the first). */
-export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, frames = 1): void {
+ *  space view on the way to or from there (of a strip of `frames`, the first). `t` (ms): on its engine, for the flame. */
+export function drawLanderFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, frames = 1, t?: number): void {
   const { craft } = partsOf(img);
   const w = craft.width / frames;
   g.imageSmoothingEnabled = false;
+  if (t !== undefined) {
+    const x0 = Math.round(x - (w * s) / 2),
+      y0 = Math.round(y - (craft.height * s) / 2),
+      size = Math.max(1, Math.round(s));
+    flame(
+      (ax, ay, c) => {
+        g.fillStyle = c;
+        g.fillRect(Math.round(x0 + ax * s), Math.round(y0 + ay * s), size, size);
+      },
+      0,
+      t,
+    );
+  }
   g.drawImage(craft, 0, 0, w, craft.height, Math.round(x - (w * s) / 2), Math.round(y - (craft.height * s) / 2), w * s, craft.height * s);
 }
 
@@ -96,23 +119,14 @@ export function drawLanding(
 ): void {
   const up = heightOf(l);
   const size = Math.max(1, Math.round(s));
-  const dot = (ax: number, ay: number, c: string): void => {
+  const dot: Dot = (ax, ay, c) => {
     g.fillStyle = c;
     g.fillRect(Math.round(x + ax * s), Math.round(y + ay * s), size, size);
   };
   if (lit) {
     if (up <= 0 && !l.up) return;
-    // the flame, out of the bell the way it points (down-left), never past the ground under it
-    const n = Math.min(up + 1, 7 + (Math.floor(t / 70) % 3));
-    for (let i = 0; i < n; i++) {
-      const c = FLAME[Math.min(FLAME.length - 1, Math.floor((i / n) * FLAME.length))];
-      const half = i < 1 ? 1 : i < n * 0.6 ? 2 : 1;
-      for (let k = -half; k <= half; k++) {
-        const ax = BELL.x + up - i + Math.ceil(k / 2),
-          ay = BELL.y - up + i + Math.floor(k / 2);
-        dot(ax, ay, Math.abs(k) === 2 ? '#ff7f00' : c);
-      }
-    }
+    // (never past the ground under it)
+    flame(dot, up, t, up + 1);
     return;
   }
   const { craft, shadow } = partsOf(img);

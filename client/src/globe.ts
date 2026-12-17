@@ -904,6 +904,8 @@ export class GlobeView {
     } else {
       this.yaw = -0.2;
       this.pitch = 0.25;
+      // (just opened, from the flat map: nothing placed yet to tell how far off to look from)
+      this.sys = solarSystem(sunNow());
       const l = this.flightNow(f.key);
       const r = l ? len(sub(l.pos, l.near)) / EARTH_KM : 4;
       this.dist = rangeFor(r);
@@ -1722,7 +1724,7 @@ export class GlobeView {
     // (by the Moon's flat map, between the two: the lander alone, as it is there)
     const alone = this.landerImg;
     if (following && this.ground && this.low > 0.3 && this.craftHere === 'lander' && alone.complete && alone.naturalWidth) {
-      drawLanderFar(g, alone, lp.x * dpr, lp.y * dpr, dpr);
+      drawLanderFar(g, alone, lp.x * dpr, lp.y * dpr, dpr, 1, performance.now());
       this.solid(lp.x * dpr, lp.y * dpr, lp.x * dpr, lp.y * dpr, 14 * dpr, key);
       return { x: lp.x, y: lp.y, r: 14, at };
     }

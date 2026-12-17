@@ -745,7 +745,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (img) drawLanderFar(g, img, x, y, s, 3);
     } else if (t.look === 'lander') {
       const img = this.customs.ready('moon_lander');
-      if (img) drawLanderFar(g, img, x, y, s);
+      if (img) drawLanderFar(g, img, x, y, s, 1, this.wall);
     } else {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
