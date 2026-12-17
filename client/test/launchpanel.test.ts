@@ -8,7 +8,7 @@ const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): 
   cant: Object.fromEntries(MISSION_KINDS.map((k) => [k, null])) as SpaceProgram['cant'],
   research,
   failChance: 0.2,
-  crewedScience: 300_000,
+  crewedScience: 150_000,
   fireLevel: 0,
 });
 

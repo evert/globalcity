@@ -83,7 +83,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: copy.missions.missions.probe.does,
     needs: null,
     tech: null,
-    science: 120_000,
+    science: 60_000, // (Dec 16: every mission's science halved)
     price: 240_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
@@ -103,7 +103,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: copy.missions.missions.weather.does,
     needs: 'probe',
     tech: 'weathersat',
-    science: 180_000,
+    science: 90_000,
     price: 400_000,
     legs: ['climbPolar'],
     flightMs: 15 * MIN,
@@ -144,7 +144,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: copy.missions.missions.mars.does,
     needs: 'probe',
     tech: null, // (the Space probes research is gone, Dec 15: Mars found and the probe flown are enough)
-    science: 400_000,
+    science: 200_000,
     price: 2_000_000,
     legs: ['climb'],
     // A real transfer to Mars takes about 7 months (Mariner 4: 228 days). A month here: at the server's pace (10x)
@@ -167,7 +167,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: copy.missions.missions.venusprobe.does,
     needs: 'probe',
     tech: null,
-    science: 400_000, // (as the Mars probe)
+    science: 200_000, // (as the Mars probe)
     price: 2_000_000,
     legs: ['climb'],
     flightMs: VENUS_FLIGHT_MS,
@@ -207,7 +207,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: copy.missions.missions.crewed.does,
     needs: 'probe',
     tech: null,
-    science: 300_000,
+    science: 150_000,
     price: 800_000,
     legs: ['climb'],
     flightMs: 10 * MIN,
@@ -244,7 +244,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
 export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 /** The first Moon base lander a city lands adds this much science on top of its own: its city's first Moon landing.
  *  (A Moon landing mission came before the landers and added it, till Dec 14.) */
-export const FIRST_LANDING_SCIENCE = 300_000; // (Dec 15; was 360,000 plus the lander's own 360,000)
+export const FIRST_LANDING_SCIENCE = 150_000; // (Dec 16; was 300,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
 /** The planets missions fly to, and the missions that do (planetflight.ts), each to its planet. */
@@ -295,13 +295,13 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
  *  planet. */
 export const missionsShown = (space: SpaceProgram | null): MissionKind[] => MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k)));
 /** A mission flown again adds this share of the science its city's last one did. */
-export const REPEAT_SCIENCE = 0.9;
+export const REPEAT_SCIENCE = 0.8; // (Dec 16; was 0.9)
 /** The science a city's next mission `k` adds, after `flown` that made it (none again for one that isn't repeatable). */
 export function missionScience(k: MissionKind, flown: number): number {
   const m = MISSIONS[k];
   return flown > 0 && !m.repeatable ? 0 : Math.round(m.science * REPEAT_SCIENCE ** flown);
 }
-/** "+120,000 science for the world's research", for a mission's news. */
+/** "+60,000 science for the world's research", for a mission's news. */
 export const scienceNews = (n: number): string => copy.missions.scienceNews.scienceForWorldsResearch(n);
 
 /** The missions launches.ts flies (the Moon base landers are moonbases.ts's); all of them fly through the one store

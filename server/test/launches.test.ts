@@ -130,23 +130,23 @@ describe('launches', () => {
     expect(l.hasDone(p.id, 'crewed')).toBe(true);
     expect(MISSIONS.lander.needs).toBe('crewed');
 
-    // crewed orbit flies again, for 10% less science each time; what it opened is said only the first time
+    // crewed orbit flies again, for 20% less science each time; what it opened is said only the first time
     expect(l.cantLaunch(p, 'crewed'), 'again').toBeNull();
     const before = science.length;
     const n = toasts.length;
     const t = fly(l, p, 'crewed', c.endAt!);
-    expect(science.slice(before)).toEqual([{ id: p.id, n: 270_000 }]);
-    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+270,000 science/);
+    expect(science.slice(before)).toEqual([{ id: p.id, n: 120_000 }]);
+    expect(toasts.slice(n).join()).toMatch(/Splashdown! Your astronauts are home\. \+120,000 science/);
     // (counted across a restart; a save from before the count has it as flown once; a new city starts over)
     const again = setup(file);
-    expect(again.l.nextScience(p.id, 'crewed')).toBe(243_000);
+    expect(again.l.nextScience(p.id, 'crewed')).toBe(96_000);
     fly(again.l, again.p, 'crewed', t);
-    expect(again.science).toEqual([{ id: p.id, n: 243_000 }]);
+    expect(again.science).toEqual([{ id: p.id, n: 96_000 }]);
     const { flown: _, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
     fs.writeFileSync(file, JSON.stringify(old));
-    expect(setup(file).l.nextScience(p.id, 'crewed')).toBe(270_000);
+    expect(setup(file).l.nextScience(p.id, 'crewed')).toBe(120_000);
     again.l.cityEnded(again.p);
-    expect(again.l.nextScience(p.id, 'crewed')).toBe(300_000);
+    expect(again.l.nextScience(p.id, 'crewed')).toBe(150_000);
     expect(toasts.slice(n).join()).not.toMatch(/launch landers/);
 
     // a lander's first touchdown is the city's first Moon landing: once (moonbases.ts adds its science)
@@ -235,7 +235,7 @@ describe('launches', () => {
     expect(science, 'not before it is in orbit').toEqual([]);
     l.tick(f.arriveAt);
     expect(science).toEqual([{ id: p.id, n: MISSIONS.probe.science }]);
-    expect(toasts.join()).toMatch(/\+120,000 science for the world's research/);
+    expect(toasts.join()).toMatch(/\+60,000 science for the world's research/);
 
     // crew: at splashdown, not in orbit
     expect(l.launch(p, 'crewed', f.leaveAt!)).toBeNull();
@@ -304,7 +304,7 @@ describe('launches', () => {
     l.tick(f.arriveAt);
     expect(found, 'Mars discovered').toEqual([`${p.id}:mars`]);
     expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.mars.science }]);
-    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+400,000 science/);
+    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+200,000 science/);
     expect(l.hasDone(p.id, 'mars')).toBe(true);
     expect(l.working(p.id, 'mars')).toBe(true);
     delete p.discovered;
@@ -362,7 +362,7 @@ describe('launches', () => {
     expect([MISSIONS.venusprobe.price, MISSIONS.venusprobe.science], 'as the Mars probe').toEqual([MISSIONS.mars.price, MISSIONS.mars.science]);
     expect(science.slice(n)).toEqual([{ id: p.id, n: MISSIONS.venusprobe.science }]);
     const news = toasts.find((t) => t.includes('Your probe reached Venus'))!;
-    expect(news).toMatch(/Your probe reached Venus and is at work in orbit, sending back pictures\. \+400,000 science/);
+    expect(news).toMatch(/Your probe reached Venus and is at work in orbit, sending back pictures\. \+200,000 science/);
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
   });
 

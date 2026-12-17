@@ -110,7 +110,7 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSite', cx: PX, cy: PY });
     await m.toastAfter(0, /Touchdown/, 15_000);
     // (the city's first Moon landing: more science than the landers after it)
-    expect(m.toastText(0)).toMatch(/\+300,000 science for the world's research/);
+    expect(m.toastText(0)).toMatch(/\+150,000 science for the world's research/);
     await waitFor(() => (a.stats!.science ?? 0) >= sci + MISSIONS.lander.science + FIRST_LANDING_SCIENCE, 'the lander’s science, credited to its mayor');
     await waitFor(() => m.log.some((x) => x.t === 'claims' && x.claims.some((c) => c.cx === PX && c.cy === PY)), 'its plot shows on the Moon');
     const b = (await mine(m)).base!;
