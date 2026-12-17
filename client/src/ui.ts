@@ -1528,7 +1528,6 @@ export class UI {
     });
     this.renderer.on('camera', () => {
       this.hideQuery();
-      this.miniDirty = true;
       this.scheduleMini();
     });
     this.renderer.on('settle', () => this.refreshClaimButtons());
@@ -4312,16 +4311,38 @@ export class UI {
     this.miniScheduled = true;
     requestAnimationFrame(() => {
       this.miniScheduled = false;
-      if (this.miniDirty) this.drawMini();
+      this.drawMini();
     });
   }
 
+  /** what the corner map was last drawn from: its images, the world, the view's outline */
+  private miniFrom: unknown[] = [];
+
+  /** Draw the corner map, when something on it changed: as the camera moves that is when the view's outline is a pixel
+   *  further, every few dozen frames. */
   private drawMini(): void {
-    this.miniDirty = false;
     const c = this.mini;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cssW = 256,
       cssH = 128;
+    // real-time night over the corner map too
+    const { night } = this.renderer;
+    night.update();
+    const sx = cssW / WORLD_W,
+      sy = cssH / WORLD_H;
+    let view: [number, number, number, number] | null = null;
+    if (!this.renderer.passing) {
+      const v = this.renderer.viewRect();
+      const x0 = Math.max(0, v.x0 * sx),
+        y0 = Math.max(0, v.y0 * sy);
+      const x1 = Math.min(cssW, v.x1 * sx),
+        y1 = Math.min(cssH, v.y1 * sy);
+      view = [Math.round(x0) + 0.5, Math.round(y0) + 0.5, Math.max(2, Math.round(x1 - x0) - 1), Math.max(2, Math.round(y1 - y0) - 1)];
+    }
+    const from = [this.minimap.image, night.canvas, night.version, this.state.here, dpr, `${view}`];
+    if (!this.miniDirty && from.every((v, i) => v === this.miniFrom[i])) return;
+    this.miniDirty = false;
+    this.miniFrom = from;
     if (c.width !== cssW * dpr) {
       c.width = cssW * dpr;
       c.height = cssH * dpr;
@@ -4330,13 +4351,9 @@ export class UI {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.imageSmoothingEnabled = true;
     g.drawImage(this.minimap.image, 0, 0, this.minimap.width, this.minimap.height, 0, 0, cssW, cssH);
-    // real-time night over the corner map too
-    this.renderer.night.update();
     g.imageSmoothingEnabled = true;
-    g.drawImage(this.renderer.night.canvas, 0, 0, cssW, cssH);
+    g.drawImage(night.canvas, 0, 0, cssW, cssH);
     g.imageSmoothingEnabled = false;
-    const sx = cssW / WORLD_W,
-      sy = cssH / WORLD_H;
     // claimed chunks as tiny dots
     for (const cl of this.state.here.claims.values()) {
       g.fillStyle = withAlpha(cl.color, 0.9);
@@ -4354,15 +4371,10 @@ export class UI {
       g.stroke();
     }
     // viewport
-    if (this.renderer.passing) return;
-    const v = this.renderer.viewRect();
-    const x0 = Math.max(0, v.x0 * sx),
-      y0 = Math.max(0, v.y0 * sy);
-    const x1 = Math.min(cssW, v.x1 * sx),
-      y1 = Math.min(cssH, v.y1 * sy);
+    if (!view) return;
     g.strokeStyle = 'rgba(255,255,255,0.9)';
     g.lineWidth = 1;
-    g.strokeRect(Math.round(x0) + 0.5, Math.round(y0) + 0.5, Math.max(2, Math.round(x1 - x0) - 1), Math.max(2, Math.round(y1 - y0) - 1));
+    g.strokeRect(...view);
   }
 
   // ---------- helpers ----------
