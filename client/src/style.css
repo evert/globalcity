@@ -2980,6 +2980,25 @@ body.scenic,
 body.scenic canvas {
   cursor: none !important;
 }
+/* Box window (boxwindow.ts): the box being drawn (whole tiles), and the popup, the map alone */
+#boxWindow {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  cursor: crosshair;
+  touch-action: none;
+}
+#boxWindow .bw-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #fff;
+  outline: 1px solid #000;
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+body.bare > :not(canvas) {
+  display: none !important;
+}
 #scenicFade {
   position: fixed;
   inset: 0;
