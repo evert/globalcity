@@ -22,6 +22,7 @@ import {
 import { setPadWaits } from './rockets.ts';
 import { setGlobeClouds } from './spacetex.ts';
 import { Actions } from './actions.ts';
+import { BoxWindow, readBare, startBare } from './boxwindow.ts';
 import { addressOf, hashFor, readHash, setWorldGoer, worldOf, type HashView, type WorldSpot } from './address.ts';
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
@@ -489,6 +490,9 @@ async function boot(): Promise<void> {
     return true;
   });
   addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
+  // a Ctrl+drag on the map: a popup over the box, showing those tiles alone (boxwindow.ts)
+  const bare = readBare(location.search);
+  if (!bare) BoxWindow.attach(renderer, () => state.canLookAt() && !globe.isShown && !scenic.active);
 
   // ---- flights: their dots on the globe move, and the rocket on the launching city's spaceport lifts off ----
   // the clouds on the globe come with a weather satellite at work (the flat map's weather is everyone's)
@@ -625,6 +629,7 @@ async function boot(): Promise<void> {
   const linked = readHash();
   renderer.showWorld();
   if (linked?.kind === 'flat') renderer.setCamera(linked.x, linked.y, linked.z);
+  if (bare) startBare(renderer, bare, linked?.kind === 'flat' ? linked : null);
   // what came before everything was built (the welcome and what followed it), in order
   state.setConnected(net.connected);
   for (const e of held.splice(0)) {
