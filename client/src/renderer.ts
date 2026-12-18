@@ -1872,6 +1872,7 @@ export class Renderer extends Emitter<RendererEvents> {
     // 1a. map overlay: dim the city, then one pixel per tile from the overlay layer
     if (this.overlay.mode !== 'none') {
       this.overlay.ownCrime = this.state.stats?.crime ?? 0;
+      this.overlay.ownPeak = this.state.stats?.peakPop ?? 0;
       g.fillStyle = DIM;
       g.fillRect(0, 0, W, H);
       g.imageSmoothingEnabled = false;

@@ -4,10 +4,13 @@
 // A lot with pollution >= POLLUTION_HIGH loses one land value step, >= POLLUTION_SEVERE a second one.
 // Coal is by far the dirtiest source, to make wind and nuclear worth their price.
 import * as T from './tiles.ts';
+import { MILESTONE_BUILDINGS } from './tools.ts';
 
 export const POLLUTION_HIGH = 60;
 export const POLLUTION_SEVERE = 150;
 export const POLLUTION_MAX_RADIUS = 12; // the server's land value scan covers 12 tiles
+/** A city feels smog and nearby industry from this peak population on (the first milestone). */
+export const SMOG_FROM_PEAK = MILESTONE_BUILDINGS.fire.pop;
 
 /** Pollution emitted by a tile, or null. Buildings emit from their centre tile (ZONEBIT); roads per tile. */
 export function pollutionSource(v: number): { strength: number; radius: number } | null {

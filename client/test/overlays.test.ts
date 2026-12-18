@@ -1,7 +1,8 @@
-// The overlays' coverage (overlays.ts): a fire station's reach is worked out again when its city's Venus landers have
-// given it more (lander 3), whether the fire view is open then or opened later.
+// The overlays (overlays.ts): a fire station's reach is worked out again when its city's Venus landers have
+// given it more (lander 3), whether the fire view is open then or opened later; a small city's own plots feel no smog
+// in the land value view.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHUNK, FIRESTATION, PWRBIT, ZONEBIT, fireStationRange } from '@globalcity/shared';
+import { CHUNK, COALSMOKE1, FIRESTATION, PWRBIT, SMOG_FROM_PEAK, ZONEBIT, fireStationRange } from '@globalcity/shared';
 import { OverlayLayer } from '../src/overlays.ts';
 import { TileMap } from '../src/map.ts';
 
@@ -67,5 +68,40 @@ describe('the fire view', () => {
     expect(reach()).toBe(14);
     elsewhere();
     expect(reach()).toBe(14);
+  });
+});
+
+describe('the land value view', () => {
+  let map: TileMap, overlay: OverlayLayer, own: boolean;
+  beforeEach(() => {
+    own = true;
+    map = new TileMap();
+    overlay = new OverlayLayer(map);
+    overlay.isOwn = () => own;
+    // a coal plant's chimney: heavy smog four tiles away
+    const t = new Uint32Array(CHUNK * CHUNK);
+    t[20 * CHUNK + 20] = COALSMOKE1;
+    map.setChunk(0, 0, t);
+  });
+  /** The red of the value drawn four tiles from the chimney. */
+  const red = (): number => {
+    expect(overlay.canvasFor(0, 0)).toBeTruthy();
+    return drawn![(20 * CHUNK + 24) * 4];
+  };
+  const LOW = 192,
+    LOWER_MID = 230;
+
+  it("leaves a small city's own plots unhurt by smog, and the step comes with its peak", () => {
+    overlay.ownPeak = SMOG_FROM_PEAK - 1;
+    overlay.setMode('value');
+    expect(red()).toBe(LOWER_MID);
+    overlay.ownPeak = SMOG_FROM_PEAK;
+    expect(red()).toBe(LOW);
+  });
+  it("and doesn't know other cities' peaks", () => {
+    own = false;
+    overlay.ownPeak = 0;
+    overlay.setMode('value');
+    expect(red()).toBe(LOW);
   });
 });
