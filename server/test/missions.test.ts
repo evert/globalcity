@@ -120,7 +120,7 @@ describe('missions', () => {
     expect(a.toastText(t)).toContain(hit('', '', 'x', true).slice(hit('', '', 'x', false).length));
   });
 
-  it('sends a probe to Mars once its city has found Mars (no research of its own since Dec 15)', async () => {
+  it('sends a probe to Mars once its city has found Mars (no research of its own since Dec 15), news only for those in space', async () => {
     const b = await TestClient.connect('Stargazer');
     expect(missionsShown((await mine(a)).space!), 'Mars still to find').not.toContain('mars');
     const r = a.toasts.length;
@@ -140,7 +140,8 @@ describe('missions', () => {
     a.sendRaw({ t: 'launch', kind: 'mars' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Mars/);
     await a.toastAfter(n, textRe(copy.launchEvents.arrived.yourProbeReachedMarsAnd(MISSIONS.mars.emoji, ` ${scienceNews(MISSIONS.mars.science)}.`)), 15_000);
-    await b.toastAfter(nb, /probe reached Mars/);
+    await b.sync();
+    expect(b.hasToast(/probe reached Mars/, nb), 'not for a city that hasn’t got to space').toBe(false);
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     const m = await mine(a);
     expect(m.space!.done).toContain('mars');
@@ -203,11 +204,11 @@ describe('missions', () => {
       lastBases(a)?.flights.some((f) => f.kind === 'venusprobe' && f.ownerId === a.id),
       'the probe is still at work',
     ).toBe(true);
-    // the news is for everyone, Venus found or not
-    await b.toastAfter(nb, /launches a Venus probe/);
-    await b.toastAfter(nb, /probe reached Venus/, 15_000);
+    // the news is for everyone in space, Venus found or not: not for a city that hasn't got there (Dec 18)
     a.sendRaw({ t: 'launch', kind: 'venus' });
-    await b.toastAfter(nb, /ship is in orbit of Venus/, 15_000);
+    await a.toastAfter(n, /ship is in orbit of Venus/, 15_000);
+    await b.sync();
+    expect(b.hasToast(/launches a Venus probe|probe reached Venus|ship is in orbit of Venus/, nb)).toBe(false);
     // a request answered: the city's fire level goes up, for everyone to see (its fire stations change)
     const seen = (): (number | undefined)[] => [...b.claims.values()].filter((c) => c.ownerId === a.id).map((c) => c.fireLevel);
     a.sendRaw({ t: 'devVenus', answer: 1 });

@@ -35,12 +35,13 @@ describe('mining the first helium 3, on a server', () => {
     a = await TestClient.connect('Mayor-Digger');
     b = await TestClient.connect('Mayor-Other');
     site = await settle(a, [at('inland')], 24, 12);
-    await settle(b, [at('east')], 12, 10);
+    const siteB = await settle(b, [at('east')], 12, 10);
     for (const c of [a, b]) {
       c.sendRaw({ t: 'bodiesSeen', ids: ['moon'] }); // (in on space: they'd hear of its research)
       c.sendRaw({ t: 'devFunds', amount: 50_000_000 });
     }
     a.sendRaw({ t: 'devPlace', tool: 'spaceport', x: site.x + 15, y: site.y + 1 });
+    b.sendRaw({ t: 'devPlace', tool: 'spaceport', x: siteB.x + 2, y: siteB.y + 1 }); // (in space too: it hears the Moon's news)
     expect((await a.build('coal', site.x + 11, site.y + 5)).ok).toBe(true);
     expect((await a.build('residential', site.x + 9, site.y + 1)).ok).toBe(true);
     for (let i = 0; i < 50 && !(await a.query(site.x + 15, site.y + 1)).powered; i++) await a.waitTicks(1);

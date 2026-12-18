@@ -121,7 +121,8 @@ export class Game {
       changed: () => net.moonBasesChanged(),
       changedFor: (id) => net.moonBaseChangedFor(id),
       toast: ({ push, ...t }) => {
-        net.deliverToast(t);
+        // (everyone's news from space only for those who have got there themselves)
+        net.deliverToast(t.playerId === '*' ? { ...t, space: true } : t);
         // (each flight's steps come once, restarts and all: spaceflights.ts)
         if (push && t.playerId !== '*') void notify.sendMission(t.playerId, missionNotice(t.msg, push)).catch((e: unknown) => warn('mission push:', e));
       },

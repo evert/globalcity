@@ -1450,13 +1450,20 @@ export class Net {
     client.lastStatsJson = JSON.stringify(p.stats);
   }
 
+  /** Has p's city got to space: built a spaceport, flown a mission or got a base on the Moon? (As the client's dock
+   *  shows the Missions button.) */
+  private inSpace(p: PlayerRecord): boolean {
+    const bases = this.moonBases;
+    return (p.stats.built?.spaceport ?? 0) > 0 || !!bases?.baseOf(p.id) || (bases?.launches?.doneBy(p.id).length ?? 0) > 0;
+  }
+
   /** A message of the game (the simulation, the Moon bases, the launches) for one player, or (playerId '*') for everyone
    *  playing except `except`. One player's is their news: kept in their inbox, played or not (unless only `passing`). */
   deliverToast(t: SimToast): void {
     const p = t.playerId === '*' || t.passing ? undefined : this.players.players.get(t.playerId);
     if (p) this.keep(p, t);
     for (const c of this.clients) {
-      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs))) continue;
+      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.inSpace(c.player))) continue;
       if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big);
     }
   }
