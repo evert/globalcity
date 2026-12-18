@@ -275,6 +275,8 @@ const DENSITY: RGBA[] = [
 ];
 const DENSITY_STEP = 160; // people per colour step: a full lot of houses is one step, the densest lots five
 const isBuilding = (v: number): boolean => isZoneTile(v) || isHouse(v);
+/** Where crime is: homes, shops and industry (no wind farm, plant or park has any). */
+const hasCrime = (v: number): boolean => isHouse(v) || isResZone(v) || isComZone(v) || isIndZone(v);
 const ROUTE_RESULTS: readonly RouteResult[] = ['ok', 'none', 'noRoad'];
 
 /** What a plot holds that reaches past its own tiles: powered fire/police stations and schools (x, y, kind, range;
@@ -296,7 +298,7 @@ const ROUTE_REACH = Math.ceil(ROUTE_BUDGET / RAIL_ROUTE_COST) + 2;
 const MODE_FEATURE: Record<Exclude<OverlayMode, 'none'>, { feature: (v: number) => number; ring: number }> = {
   power: { feature: (v) => (v & CONDBIT ? (v & PWRBIT ? 2 : 1) : 0), ring: 0 },
   fire: { feature: (v) => (isBuilding(v) ? (v & BURNBIT ? 2 : 1) : 0) | (isCustomTile(v) && v & PWRBIT ? 4 : 0), ring: 0 }, // (a base: with power)
-  crime: { feature: (v) => (isBuilding(v) ? 1 : 0), ring: 0 },
+  crime: { feature: (v) => (hasCrime(v) ? 1 : 0), ring: 0 },
   // what counts as a park (a 2x2 park is a custom tile), and the homes (a park reaches into the plots around)
   facilities: { feature: (v) => (isParkLike(v) ? 1 : 0) | (isCustomTile(v) ? 2 : 0) | (v & ZONEBIT && isResZone(v) ? 4 : 0), ring: 1 },
   traffic: {
@@ -681,7 +683,7 @@ export class OverlayLayer {
           else if (this.fireCover.has(k)) put(i, BLUE);
           break;
         case 'crime':
-          if (isBuilding(v) && !this.policeCover.has(k)) {
+          if (hasCrime(v) && !this.policeCover.has(k)) {
             const a = own ? Math.round(90 + 140 * Math.min(1, this.crime * 2)) : 150;
             put(i, [ORANGE[0], ORANGE[1], ORANGE[2], a]);
           } else if (this.policeCover.has(k)) put(i, BLUE);
