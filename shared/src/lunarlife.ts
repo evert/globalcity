@@ -375,15 +375,27 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
     const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i]) : 0), 0);
     let deficit = load() - solar;
     // (the habitats last: life support. A grid with no power at all has every module dark, habitats too)
+    const off: number[] = [];
     for (const id of [...SHED_ORDER, 'habitat' as const]) {
       for (let k = on.length - 1; k >= 0 && deficit > fcMax + 1e-9; k--) {
         const i = on[k];
         if (mods[i].id !== id || !run[i]) continue;
         run[i] = false;
-        (sources ? f.shed : f.dark).push(i);
+        off.push(i);
         deficit -= moduleKw(id, workers[i]);
       }
     }
+    // then back on, the most needed first, whatever still fits (a big module shed after a small one leaves room)
+    if (sources)
+      for (let k = off.length - 1; k >= 0; k--) {
+        const i = off[k];
+        const kw = moduleKw(mods[i].id, workers[i]);
+        if (deficit + kw > fcMax + 1e-9) continue;
+        run[i] = true;
+        deficit += kw;
+        off.splice(k, 1);
+      }
+    (sources ? f.shed : f.dark).push(...off);
     f.solarKw += solar;
     f.loadKw += load();
     if (deficit > 0) {
