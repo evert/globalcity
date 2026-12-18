@@ -979,7 +979,8 @@ export class UI {
   private layoutToolGroups(): void {
     for (const g of this.toolGroups) {
       const visible = g.def.members.filter((id) => !this.toolButtons.get(id)!.classList.contains('hidden'));
-      const usable = visible.filter((id) => this.toolUnlocked(id));
+      // (until the city's stats come, nothing counts as usable: the group shows its first member)
+      const usable = this.state.stats ? visible.filter((id) => this.toolUnlocked(id)) : [];
       const unlocked = usable.length ? usable : visible;
       const grouped = visible.length >= 2;
       if (grouped !== g.grouped) {
