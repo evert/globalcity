@@ -8,7 +8,7 @@ import {
   MINE,
   SENSORS,
   boot,
-  fail,
+  halt,
   parse,
   size,
   step,
@@ -322,11 +322,11 @@ export function yardStep(l: Level, t: YardTest, p: Program, r: YardRun, g: Groun
   if (here !== tileAt(t, ev.from.x, ev.from.y)) r.tracks.push([tileAt(t, ev.from.x, ev.from.y), here]);
   if (ev.op === 'SCAN') {
     r.scanned.set(here, ev.value!);
-    if (l.goal === 'scan' && !m.end && !t.marks.includes(here)) fail(m, 'unmarked');
+    if (l.goal === 'scan' && !m.end && !t.marks.includes(here)) halt(m, 'unmarked');
   }
   if (ev.op === 'DRL') {
     r.drilled.set(here, ev.value!);
-    if (l.goal === 'drill' && !m.end && (!t.marks.includes(here) || t.ice[here] !== shallowest(t))) fail(m, 'drill', t.ice[here]);
+    if (l.goal === 'drill' && !m.end && (!t.marks.includes(here) || t.ice[here] !== shallowest(t))) halt(m, 'drill', t.ice[here]);
   }
   if (!m.end && done(l, t, r)) m.end = 'pass';
   return ev;

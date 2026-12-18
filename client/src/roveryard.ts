@@ -371,7 +371,15 @@ export class RoverYardPanel {
       svg.append(path, head);
     });
     this.listingBox.replaceChildren(svg, ...rows, end);
-    if (running >= 0 && !matchMedia(NARROW).matches) rows[running]?.scrollIntoView({ block: 'nearest' });
+    // (the line running kept in sight, in the listing alone: the page stays where it is)
+    const row = running >= 0 ? rows[running] : undefined;
+    if (row) {
+      const box = this.listingBox,
+        top = row.offsetTop,
+        bottom = top + row.offsetHeight;
+      if (top < box.scrollTop) box.scrollTop = top - ROW;
+      else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + ROW;
+    }
   }
   private options(kind: string): string[] {
     if (kind === 'reg') return [...MINE];
@@ -550,7 +558,7 @@ export class RoverYardPanel {
     // registers
     const cell = (r: Reg): HTMLElement => el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', r), String(m.regs[r]));
     const info: HTMLElement[] = [el('div', 'ry-row ry-regline', ...readable(l.id).map(cell))];
-    info.push(el('div', 'ry-row ry-small muted', T.cyclesN(m.cycles), el('span', 'ry-spacer'), T.powerN(m.used, t.cap)));
+    info.push(el('div', 'ry-row ry-small muted', T.cyclesN(m.cycles), el('span', 'ry-spacer'), T.powerN(m.used, kitOf(l.id).ops.has('WAIT') ? null : t.cap)));
     if (this.pick >= 0) info.push(el('div', 'ry-row ry-small muted', T.tile(this.pick % t.w, Math.floor(this.pick / t.w))));
     this.regs.replaceChildren(...info);
     // solved
@@ -639,9 +647,10 @@ export class RoverYardPanel {
     this.view.width = p.w;
     this.view.height = p.h;
     const narrow = matchMedia(NARROW).matches;
-    const room = Math.max(200, this.stage.clientWidth || (narrow ? innerWidth - 40 : 640));
+    const room = Math.max(200, (this.stage.clientWidth || (narrow ? innerWidth - 20 : 640)) - 2);
     let k = room / p.w;
-    k = k >= 2 ? Math.min(4, Math.floor(k)) : Math.max(1, k);
+    // (whole pixels where there's room; a wide map on a phone a little smaller than its art)
+    if (k >= 2) k = Math.min(4, Math.floor(k));
     this.view.style.width = `${Math.floor(p.w * k)}px`;
     this.view.style.height = `${Math.floor(p.h * k)}px`;
   }

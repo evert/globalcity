@@ -3969,7 +3969,6 @@ body.on-venus #toasts {
   image-rendering: pixelated;
   border: 1px solid var(--panel-border);
   cursor: crosshair;
-  max-width: 100%;
 }
 #roverYard .ry-result .ry-row {
   padding: 2px 0;
@@ -4278,6 +4277,7 @@ body.on-venus #toasts {
   }
   #roverYard .ry-listing {
     flex: none;
+    max-height: 30vh;
   }
   #roverYard .ry-tabs {
     flex-wrap: wrap;

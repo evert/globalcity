@@ -69,7 +69,7 @@ city's rover.
 | 8   | Base site   | scan a 4x4 square at (a, b)              | ADD SUB     |     3 |  14 |
 | 9   | Shallow ice | drill the marked tile with the least ice | DRL (D)     |     3 |   – |
 | 10  | Battery     | the flag, 20 tiles off                   | WAIT (P)    |     3 |   8 |
-| 11  | Long haul   | scan a tile a east, b south, past rocks  | –           |     3 |  24 |
+| 11  | Long haul   | scan a tile a east, b south, past rocks  | –           |     3 |  26 |
 
 - **Battery** (10): a long straight drive on a small battery that the sun charges a bit with each WAIT; capacity and sun
   differ from test to test. More FWDs than the level's limit, so it takes a loop that waits when P runs low.
@@ -102,13 +102,15 @@ send a few a minute at most (a token bucket per socket); each run is at most `MA
 `roveryard`, 4x4, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research
 and the city has found Mars (`milestone: 'discover_mars'`: before that there is no such tool, space stays a secret). In
 the toolbar's Education group, by the observatory. The art (`art/prototype/mars/roveryard.py`): a field of red sand
-with a few rocks and tracks in it, fenced, a small control shed in the oblique view, and the twin rover (the Moon rover's
-sprite, upright) on the field.
+with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
+oblique view, and the twin rover (the Moon rover's sprite, upright) on the field. No fence: it read as a footprint box.
 
 Clicking the city's own yard with the query tool opens the **Test yard** panel: a dialog (`.panel.card`) with the
 prototype's page rebuilt inside it (`client/src/roveryard.ts`, `client/src/roverpaint.ts`): the goal and limits, the
-tests as tabs, the map, the listing with its arcs, the instruction keys, Run, Step, Stop, Reset and the speed, and the
-levels. On a phone it fills the screen and the listing goes under the map. Programs being written are kept in the
+tests as tabs, the map, the registers, the listing with its arcs, the instruction keys, Run, Step, Stop (which resets)
+and the speed, and the levels, whose list ends with what the city's rover can use by now ("Rover FWD LFT RGT ...").
+On a phone it fills the screen and the program goes under the map, its listing short enough that the map stays in
+sight while it runs. Programs being written are kept in the
 browser (`localStorage`), solved ones on the server. Other mayors' yards show their card only.
 
 The maps are pieces of the game's own Mars (Deuteronilus Mensae, `client/src/rovercrop.ts`, baked from `data/world-mars`

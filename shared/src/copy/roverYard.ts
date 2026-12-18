@@ -51,7 +51,8 @@ export const roverYard = {
     // the columns of a solved level's scores in the level list
     scoreKey: 'instructions · cycles · power',
     cyclesN: (n: number) => `Cycles ${n}`,
-    powerN: (used: number, cap: number) => `Power ${used} / ${cap}`,
+    // (the battery's size too, where nothing charges it)
+    powerN: (used: number, cap: number | null) => (cap === null ? `Power ${used}` : `Power ${used} / ${cap}`),
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     // the instructions and registers the city's Mars rover can use
     firmware: 'Rover',

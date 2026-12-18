@@ -55,8 +55,8 @@ describe('research costs', () => {
     expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof', 'marsrovers']);
     const flight = techById('spaceflight')!;
     for (const t of TECHS.slice(at + 1)) {
-      // (the fusion plant is the one building: its own icon)
-      expect(t.tools, t.id).toEqual(t.id === 'fusion' ? ['fusion'] : []);
+      // (the fusion plant and the rover test yard are the buildings; the plant has its own icon, the yard the spaceport's)
+      expect(t.tools, t.id).toEqual(t.id === 'fusion' ? ['fusion'] : t.id === 'marsrovers' ? ['roveryard'] : []);
       if (t.id === 'heatproof') expect(t.picture).toBe('heatproof');
       else expect(techIcon(t), 'an icon all the same').toBe(t.id === 'fusion' ? 'fusion' : 'spaceport');
       expect(techShown(t, flight.cost - 1), 'secret before spaceflight').toBe(false);

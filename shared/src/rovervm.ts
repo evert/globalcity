@@ -202,7 +202,7 @@ export function boot(start: Pose, regs: Partial<Record<Mine, number>>, cap: numb
     why: '',
   };
 }
-export function fail(m: Machine, why: Why, n?: number): void {
+export function halt(m: Machine, why: Why, n?: number): void {
   m.end = 'fail';
   m.why = why;
   if (n !== undefined) m.whyN = n;
@@ -215,11 +215,11 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
   if (m.end) return null;
   while (m.pc < p.length && p[m.pc].op === 'LABEL') m.pc++;
   if (m.pc >= p.length) {
-    fail(m, 'end');
+    halt(m, 'end');
     return null;
   }
   if (m.cycles >= maxCycles) {
-    fail(m, 'time');
+    halt(m, 'time');
     return null;
   }
   const line = m.pc,
@@ -227,7 +227,7 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     from = { ...m.pose },
     spec = SPEC[ins.op];
   if (m.regs.P < spec.power) {
-    fail(m, 'power');
+    halt(m, 'power');
     return null;
   }
   m.regs.P -= spec.power;
@@ -243,13 +243,13 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     case 'BCK': {
       const d = ins.op === 'FWD' ? m.pose.dir : (((m.pose.dir + 2) % 4) as Dir);
       const what = ahead(d);
-      if (what === AHEAD.edge) fail(m, 'edge');
-      else if (what === AHEAD.rock) fail(m, 'rock');
+      if (what === AHEAD.edge) halt(m, 'edge');
+      else if (what === AHEAD.rock) halt(m, 'rock');
       else {
         m.pose = { x: m.pose.x + DX[d], y: m.pose.y + DY[d], dir: m.pose.dir };
         m.regs.X = m.pose.x;
         m.regs.Y = m.pose.y;
-        if (what === AHEAD.sand) fail(m, 'sand');
+        if (what === AHEAD.sand) halt(m, 'sand');
       }
       break;
     }
@@ -291,7 +291,7 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
       if (ins.op === 'JMP' || compare(value(m, ins.args[0]), ins.args[1], value(m, ins.args[2]))) {
         const to = ins.args[ins.args.length - 1];
         const target = p.findIndex((x) => x.op === 'LABEL' && x.args[0] === to);
-        if (target < 0) fail(m, 'label');
+        if (target < 0) halt(m, 'label');
         else m.pc = target;
       }
       break;
