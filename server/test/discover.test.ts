@@ -1,8 +1,8 @@
 // The discoveries (discover.ts): a world found in the Earth's sky, by going to its page or flying to it there. Its page
 // says hello with the Earth mayor's identity; the Earth's server credits the hidden milestone once, tells that page, and tells everyone else.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { milestonePercent, MILESTONE_TOTAL, techById } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor, settle } from './support/client.ts';
+import { copy, milestonePercent, MILESTONE_TOTAL, techById } from '@globalcity/shared';
+import { TestClient, resetServer, waitFor, settle, textRe, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('discovering the Moon', () => {
@@ -105,7 +105,7 @@ describe('the spaceport comes with the Moon, not Mars', () => {
   let a: TestClient, b: TestClient;
   let site: { x: number; y: number };
   const ready = async (c: TestClient) => {
-    const site = await settle(c, [at('inland')], 9, 9);
+    const site = await settle(c, [at('inland')], 9, 12);
     c.sendRaw({ t: 'devFunds', amount: 5_000_000 });
     c.sendRaw({ t: 'devPeak', pop: 600_000 });
     await c.sync();
@@ -138,7 +138,12 @@ describe('the spaceport comes with the Moon, not Mars', () => {
   });
 
   it('the Moon does: the spaceport, with its research and population', async () => {
+    const na = a.toasts.length;
     site = await ready(a);
+    expect((await a.build('residential', site.x + 1, site.y + 10)).ok, 'a zone: a city that is simulated').toBe(true);
+    // (the Moon came first: the spaceport is news when its 600,000 people come)
+    const news = copy.cityEvents.cityStep.people(600_000, copy.discoveries.discoveries.discover_moon.news.spaceport);
+    await a.toastAfter(na, textRe(news), ticks(3));
     expect((await a.build('spaceport', site.x + 1, site.y + 1)).ok).toBe(true);
     const n = b.toasts.length;
     b.sendRaw({ t: 'bodiesSeen', ids: ['moon'] });

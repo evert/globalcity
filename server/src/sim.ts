@@ -247,7 +247,9 @@ import {
   SPACEPORT_DANGER_RANGE,
   tideShare,
   discoveryOf,
+  DISCOVERIES,
   type DiscoveryDef,
+  type DiscoveryUnlock,
   type WorldId,
   RADTILE,
   RADIATION_REACH,
@@ -646,7 +648,13 @@ export class Sim {
     }
     // Milestones must not depend on a city being simulated (frozen cities skip ticks): derive peak
     // population, standing milestone buildings and grandfathering for every city straight from the save.
-    for (const p of players.players.values()) if (p.chunks.length > 0) this.initMilestones(p);
+    for (const p of players.players.values())
+      if (p.chunks.length > 0) {
+        this.initMilestones(p);
+        // what its discoveries unlock that it could build when the server stopped is no news (from before the
+        // spaceport's news when its population came after the Moon, Dec 18 2026; or a restart before its city's step)
+        this.takeDiscoveryUnlocks(p);
+      }
     this.shipping = new ShippingPlanner(world, opts.shippingWater);
     // Seed ports and airports from the save (frozen cities are not scanned until their mayor returns).
     const seed: PortInfo[] = [];
@@ -767,6 +775,28 @@ export class Sim {
     refreshMilestoneStats(p);
     this.players.dirty = true;
     return d;
+  }
+
+  /**
+   * The buildings p's discoveries unlock (discover.ts) that it can build now (its peak population, the world's research)
+   * and hasn't been told of: marked told (p.announced, one entry per building, so bounded), returned. The discovery's
+   * own news names those it unlocks at once (net.ts); the rest come in its city's step, when the last of them is met.
+   */
+  takeDiscoveryUnlocks(p: PlayerRecord): DiscoveryUnlock[] {
+    const out: DiscoveryUnlock[] = [];
+    for (const d of DISCOVERIES) {
+      if (!p.discovered?.includes(d.id)) continue;
+      for (const u of d.unlocks) {
+        const id = `discovery:${u.tool}`;
+        if (p.announced?.includes(id)) continue;
+        if (u.pop !== undefined && (p.peakPop ?? 0) < u.pop) continue;
+        if (!isResearched(u.tool, this.players.science)) continue;
+        (p.announced ??= []).push(id);
+        this.players.dirty = true;
+        out.push(u);
+      }
+    }
+    return out;
   }
 
   /** One university's science this tick: into the world's pool, credited to its mayor and city (the science milestone,
@@ -1929,6 +1959,11 @@ export class Sim {
         msg: isSeasonal(b) ? copy.cityEvents.cityStep.its(m.seasonName, m.news) : copy.cityEvents.cityStep.people(m.pop, m.news),
       });
       if (!isSeasonal(b)) this.announceMilestone(p, copy.cityEvents.cityStep.reachedPeople(m.pop));
+    }
+    // the buildings its discoveries unlock that waited on its population or the world's research (the spaceport)
+    for (const u of this.takeDiscoveryUnlocks(p)) {
+      if ((p.grandfathered ?? []).includes(u.tool) || (s.built?.[u.tool] ?? 0) > 0) continue; // they already have one
+      this.toasts.push({ playerId: p.id, kind: 'success', msg: u.pop !== undefined ? copy.cityEvents.cityStep.people(u.pop, u.news) : u.news });
     }
 
     // 6. Random fire outbreak: p = BASE * sqrt(zones/30), capped; bigger cities burn more often.
