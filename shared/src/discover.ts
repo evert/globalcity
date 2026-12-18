@@ -15,6 +15,8 @@ export interface DiscoveryUnlock {
   pop?: number;
   /** its line in the Milestones panel (what else there is to know is in its toolbar tooltip: tools.ts tradeoff) */
   line: string;
+  /** the news when the city can build it, if that comes after the discovery (its population, the world's research) */
+  news: string;
 }
 
 export interface DiscoveryDef {
@@ -41,9 +43,9 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
     icon: '🌙',
     announce: text.announce(text.planet.moon),
     unlocks: [
-      { tool: 'tidal', line: text.discover_moon.unlocks.tidal },
+      { tool: 'tidal', line: text.discover_moon.unlocks.tidal, news: text.discover_moon.news.tidal },
       // (kept out of sight until the world has researched space missions, as the toolbar does)
-      { tool: 'spaceport', pop: 600_000, line: text.discover_moon.unlocks.spaceport },
+      { tool: 'spaceport', pop: 600_000, line: text.discover_moon.unlocks.spaceport, news: text.discover_moon.news.spaceport },
     ],
   },
   {

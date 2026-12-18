@@ -78,7 +78,6 @@ import {
   type SpaceProgram,
   MISSION_KINDS,
   MISSIONS,
-  isResearched,
   isSpaceTech,
   HE3_CITY_MAX_KG,
   type DiscoveryDef,
@@ -1305,8 +1304,9 @@ export class Net {
   }
   /** p's city discovered a world: its news kept in p's inbox (returned, for p's toast) and told to everyone else. */
   private discoveryNews(p: PlayerRecord, found: DiscoveryDef): string {
-    // what it unlocks, but for a building still waiting on research (the spaceport: space stays a secret till then)
-    const tools = found.unlocks.map((u) => u.tool).filter((t) => isResearched(t, this.players.science));
+    // what it unlocks that the city can build now: not a building still waiting on research (the spaceport: space stays
+    // a secret till then) or on its population; those are news in its city's step when they come (sim.ts)
+    const tools = this.sim.takeDiscoveryUnlocks(p).map((u) => u.tool);
     const what = tools.map((t) => withArticle(TOOLS[t].name.toLowerCase())).join(copy.replies.discoveryNews.and);
     const msg = copy.replies.discoveryNews.youYouCanBuildNow(found.icon, found.announce, what);
     this.keep(p, { msg, kind: 'success' });
