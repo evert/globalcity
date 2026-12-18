@@ -82,6 +82,8 @@ export interface PlayerRecord {
   grandfathered?: string[];
   /** milestone unlocks the mayor has been told about */
   announced?: string[];
+  /** the city's unlocked list (unlockedOf) in the order it got them, first first (refreshMilestoneStats) */
+  unlockOrder?: string[];
   /** lifeline still owed */
   debt?: number;
   /** the city's rail has reached another mayor's city at least once (unlocks Grand Central for good) */
@@ -395,13 +397,24 @@ export function seasonMonth(at = Date.now()): number {
   return config.seasonMonth !== null ? config.seasonMonth - 1 : new Date(at).getUTCMonth();
 }
 
+/** The city's unlocks in the order it got them: kept in p.unlockOrder; one taken back (a fresh start, a Moon reset)
+ *  leaves it, and goes to the end when won again. A save from before it was kept starts in unlockedOf's order. */
+export function orderUnlocks(p: PlayerRecord): string[] {
+  const now = unlockedOf(p);
+  const have = new Set(now);
+  const order = (p.unlockOrder ?? []).filter((id) => have.delete(id));
+  for (const id of now) if (have.has(id)) order.push(id);
+  p.unlockOrder = order;
+  return [...order];
+}
+
 /** Recompute the milestone part of a player's stats from their record. */
 export function refreshMilestoneStats(p: PlayerRecord): void {
   const peak = p.peakPop ?? 0;
   const s = p.stats;
   s.peakPop = peak;
   s.nextMilestone = nextMilestone(peak)?.pop ?? null;
-  s.unlocked = unlockedOf(p);
+  s.unlocked = orderUnlocks(p);
   s.inSeason = seasonalInSeason(seasonMonth());
   refreshLifeline(p);
 }
@@ -728,6 +741,7 @@ export class Players {
     p.peakPop = 0;
     p.grandfathered = [];
     p.announced = [];
+    p.unlockOrder = [];
     delete p.facilityMonths;
     p.railLinked = false;
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
@@ -758,6 +772,7 @@ export class Players {
       peakPop: p.peakPop,
       grandfathered: p.grandfathered,
       announced: p.announced,
+      unlockOrder: p.unlockOrder,
       railLinked: p.railLinked,
       citySci: p.citySci,
       ...(p.helium3 ? { helium3: true } : {}),

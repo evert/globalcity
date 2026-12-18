@@ -3258,7 +3258,7 @@ export class UI {
       const t = TOOLS[m.tool];
       return el(
         'div',
-        { class: `ms-row ${status.cls}` },
+        { class: `ms-row ${status.cls}`, 'data-ms': b },
         this.msIcon(b),
         el(
           'div',
@@ -3277,22 +3277,26 @@ export class UI {
         ),
       );
     });
-    rows.unshift(this.grandCentralRow());
+    const tag = (r: HTMLDivElement, id: string): HTMLDivElement => ((r.dataset.ms = id), r);
+    rows.unshift(tag(this.grandCentralRow(), 'grandcentral'));
     // a base on the Moon: once the city has a spaceport to launch from (or has its base); then one at a time: its
     // first helium 3, then fusion power
     const has = (id: string): boolean => st?.unlocked?.includes(id) ?? false;
     const moon: HTMLDivElement[] = [];
-    if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(this.moonBaseRow());
-    if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(this.helium3Row());
-    if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(this.fusionRow());
+    if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(tag(this.moonBaseRow(), MOONBASE_MILESTONE.id));
+    if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(tag(this.helium3Row(), HELIUM3_MILESTONE.id));
+    if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(tag(this.fusionRow(), FUSION_MILESTONE.id));
     const venus = this.venusRow();
-    rows.unshift(...moon, ...(venus ? [venus] : []));
+    rows.unshift(...moon, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
-    for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(this.discoveryRow(d));
-    if (st?.unlocked?.includes('university')) rows.unshift(this.scienceMilestoneRow()); // research needs a university first
-    // what is still to unlock first (not reached yet, or reached but waiting on research or people), in the same order
+    for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
+    if (st?.unlocked?.includes('university')) rows.unshift(tag(this.scienceMilestoneRow(), SCIENCE_MILESTONE.id)); // research needs a university first
+    // what is still to unlock first (not reached yet, or reached but waiting on research or people), in the same order;
+    // then what the city has, the latest first (stats.unlocked is in the order it got them)
     const pending = (r: HTMLElement): boolean => r.classList.contains('locked') || r.querySelector('.ms-status.locked') !== null;
-    this.msRows.replaceChildren(...rows.filter(pending), ...rows.filter((r) => !pending(r)));
+    const got = (r: HTMLElement): number => st?.unlocked?.indexOf(r.dataset.ms ?? '') ?? -1;
+    const done = rows.filter((r) => !pending(r)).sort((a, b) => got(b) - got(a)); // stable: ties keep the panel order
+    this.msRows.replaceChildren(...rows.filter(pending), ...done);
   }
 
   /** The science milestone's row: reached by a city's universities, not by population. */

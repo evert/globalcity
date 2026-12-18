@@ -159,7 +159,7 @@ export interface PlayerStats {
   // Milestones
   peakPop: number; // highest population reached (milestones are based on it)
   nextMilestone: number | null; // population needed for the next unlock (null when all are reached)
-  unlocked: string[]; // milestone buildings this city may build (reached or grandfathered), and the special milestones reached
+  unlocked: string[]; // milestone buildings this city may build (reached or grandfathered), and the special milestones reached, in the order the city got them
   science?: number; // science this city's universities have put into the world's research (the science milestone)
   inSeason?: string[]; // seasonal buildings that can be built this month (absent from old servers)
   built: Record<string, number>; // milestone buildings currently standing, by id (seaport/airport/cityhall)
