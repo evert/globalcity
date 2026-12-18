@@ -76,7 +76,8 @@ always on its path. Each path is a smooth arc from where it really starts to whe
 - Home: off the Moon where it is then, the long way round, to come down into the sea at the splash spot where that is
   as it lands, the entry following on from the coast in the same plane, never turning back.
 - To Mars and Venus: from the parking orbit to the planet where it will be, the short way round the sun, swinging into
-  its polar orbit there (a probe) or round to its landing field (a Venus lander).
+  its orbit there (a probe) or round to its landing field (a Venus lander). Each flight's orbit is near-polar in a plane
+  of its own (Dec 18, `orbitTurn`: turned round the pole and tipped up to 10° off it, from its mayor and launch time).
 
 Near the Moon (or the Earth and Mars) the path moves with it, so it always leaves from and arrives at the world, at
 any mission speed. The tests (flightplan.test.ts, planetflight.test.ts) check the ends, that there are no jumps, loops

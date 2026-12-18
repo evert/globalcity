@@ -19,6 +19,8 @@ import {
   planetTransfer,
   orbitAt,
   orbitPlan,
+  orbitTurn,
+  orbitSeed,
   type FlightInfo,
   type PlanetKind,
 } from '../src/index.ts';
@@ -134,3 +136,64 @@ for (const kind of ['mars', 'venusprobe', 'venus'] as const) {
     });
   }
 }
+
+describe('each flight its own orbit round the planet', () => {
+  const flight = (id: string, kind: PlanetKind, launchAt = Date.UTC(2026, 11, 14)): FlightInfo & { kind: PlanetKind } => ({
+    id,
+    kind,
+    ownerId: 'o',
+    cityName: 'KeyTown',
+    mayor: 'Mayor',
+    color: '#f00',
+    crew: 0,
+    launchAt,
+    arriveAt: launchAt + flightMsAt(kind, launchAt) / 10,
+    leaveAt: null,
+    endAt: null,
+  });
+  const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a: readonly number[], b: readonly number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  /** the orbit's plane, as its normal */
+  const plane = (f: FlightInfo & { kind: PlanetKind }): number[] => {
+    const tr = planetTransfer(f, orbitPlan(f, P, pad), clock);
+    return cross(tr.a, tr.b);
+  };
+  const deg = (r: number): number => (r * 180) / Math.PI;
+
+  for (const kind of ['mars', 'venusprobe'] as const)
+    it(`${kind}: two flights arriving together get different planes; one flight always the same, near the poles`, () => {
+      // (a minute apart, or the same minute from another city: as good as arriving together)
+      const t = Date.UTC(2026, 11, 14);
+      const fs = [flight('a', kind, t), flight('b', kind, t + 60_000), flight('c', kind, t + 120_000), { ...flight('d', kind, t), ownerId: 'other' }];
+      const normals = fs.map(plane);
+      for (let i = 0; i < fs.length; i++) {
+        expect(plane({ ...fs[i] }), 'the same each time').toEqual(normals[i]);
+        expect(plane({ ...fs[i], id: 'drop-1' }), 'a lander letting go of its ship: the ship’s').toEqual(normals[i]);
+        for (let j = 0; j < i; j++) expect(deg(Math.acos(Math.min(1, Math.abs(dot(normals[i], normals[j]))))), `${i} / ${j}`).toBeGreaterThan(1);
+      }
+      for (const f of fs) {
+        const { turn, tilt } = orbitTurn(orbitSeed(f));
+        expect(orbitTurn(orbitSeed(f))).toEqual({ turn, tilt });
+        expect(turn).toBeGreaterThanOrEqual(0);
+        expect(turn).toBeLessThan(2 * Math.PI);
+        expect(Math.abs(deg(tilt))).toBeLessThanOrEqual(10);
+      }
+      // (spread round the pole: of 40 flights, planes turned every way)
+      const turns = Array.from({ length: 40 }, (_, i) => orbitTurn(orbitSeed({ ownerId: 'o', launchAt: t + i * 60_000 })).turn);
+      for (let q = 0; q < 4; q++) expect(turns.some((u) => u >= (q * Math.PI) / 2 && u < ((q + 1) * Math.PI) / 2)).toBe(true);
+    });
+
+  it('joins its orbit smoothly, whatever its plane', () => {
+    for (const kind of ['mars', 'venusprobe'] as const)
+      for (let i = 0; i < 12; i++) {
+        const f = flight(`join-${i}`, kind, Date.UTC(2026, 11, 14) + i * 3_600_000);
+        const tr = planetTransfer(f, orbitPlan(f, P, pad), clock);
+        const near = (t: number): number[] => sub(planetProbeAt(tr, t, clock), planetAt(planetOf(kind), t));
+        const step = 1000;
+        const before = sub(near(f.arriveAt - 1), near(f.arriveAt - 1 - step)),
+          after = sub(near(f.arriveAt + step), near(f.arriveAt));
+        const turned = deg(Math.acos(Math.max(-1, Math.min(1, dot(before, after) / (len(before) * len(after))))));
+        expect(turned, `${kind} join-${i}`).toBeLessThan(2); // (its heading the same a second either side)
+      }
+  });
+});
