@@ -19,7 +19,6 @@ import {
   type LifeStocks,
   type ModuleId,
   type MoonModuleInfo,
-  copy,
 } from '@globalcity/shared';
 
 const M = copy.moonModules.moduleNow;
