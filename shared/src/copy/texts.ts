@@ -34,6 +34,7 @@ export { queryServer } from './queryServer.ts';
 export { renderer } from './renderer.ts';
 export { replies } from './replies.ts';
 export { rover } from './rover.ts';
+export { roverYard } from './roverYard.ts';
 export { science } from './science.ts';
 export { sky } from './sky.ts';
 export { space } from './space.ts';

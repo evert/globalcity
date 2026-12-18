@@ -33,6 +33,8 @@ export * from './lunar.ts';
 export * from './lunarlife.ts';
 export * from './lunardust.ts';
 export * from './rover.ts';
+export * from './rovervm.ts';
+export * from './roveryard.ts';
 export * from './solar.ts';
 export * from './liftoff.ts';
 export * from './missions.ts';
