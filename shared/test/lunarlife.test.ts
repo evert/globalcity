@@ -354,6 +354,16 @@ describe('power grids', () => {
     expect(dry.shed.sort()).toEqual([0, 3]);
     expect(dry.powerOut).toBe(true);
   });
+  it('keeps a small module running when a bigger one shed after it leaves room', () => {
+    const b = base(7, 'habitat', 'fuelcell', 'hydroponics', 'hydroponics');
+    b.modules.forEach((m) => (m.night = true));
+    b.modules[2].workers = 3; // 18 kW
+    b.modules[3].workers = 1; // 6 kW: shed first, but fits once the big bay is off
+    const f = lifeFlows(b, lifeCaps(b.modules), false);
+    expect(f.shed).toEqual([2]);
+    expect(f.fuelCellKw).toBe(MODULES.habitat.kw + MODULES.hydroponics.kw);
+  });
+
   it('sheds the habitats last, after every other module', () => {
     const b = base(5, 'habitat', 'habitat', 'fuelcell', 'icemine');
     b.modules[3].workers = 3;
