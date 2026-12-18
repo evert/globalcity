@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The rover test yard (docs/mars-rover.md), 4x4: where a city practises for its Mars rover. A fenced field of red
+"""The rover test yard (docs/mars-rover.md), 5x3: where a city practises for its Mars rover. A fenced field of red
 sand with a few rocks, a dune, a marked tile and a flag, the twin of the city's rover out on it with its tracks
 behind it, and a small control shed with a dish in the corner. The shed is cast as the originals' buildings are
 (_civ.block: the lit west wall and the darker south wall slant down-left from the roof, shadows fall east); the
@@ -23,36 +23,51 @@ from _civ import SHADE, block
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))   # (the space helpers' own HERE came in with the * import)
 
-N = 64
-SHED = dict(x=42, y=3, w=17, d=10, h=9)       # roof's top left, size, wall height
+W, H = 80, 48                                 # 5x3 tiles
+SHED = dict(x=58, y=3, w=19, d=9, h=8)       # roof's top left, size, wall height
+# The highest level its mayor has solved, painted on the roof by the game (client/src/yardnumber.ts): 3x5 digits in
+# dark grey, centred on this spot (x the centre column, y the top row). Not part of the picture.
+NUMBER = dict(x=63, y=5)
+FONT = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111',
+        '4': '101101111001001', '5': '111100111001111', '6': '111100111101111', '7': '111001001001001',
+        '8': '111101111101111', '9': '111101111001111'}
+
+
+def number(im, n):
+    """The roof's number as the game paints it (for the previews)."""
+    s = str(n)
+    x0 = NUMBER['x'] - (len(s) * 4 - 1) // 2
+    for i, ch in enumerate(s):
+        for k, bit in enumerate(FONT[ch]):
+            if bit == '1': im.putpixel((x0 + i * 4 + k % 3, NUMBER['y'] + k // 3), DARK)
 
 
 def in_field(x, y):
     """The field of red sand: most of the plot, ragged at its edges, clear of the shed in the top right corner."""
     j = (rnd(x // 2, y // 2, 'edge') % 3) - 1
-    if not (2 + j <= x <= 60 + j and 13 + j <= y <= 61 + j): return False
-    if x + j >= 33 and y + j <= 24: return False                      # the shed and its apron
+    if not (2 + j <= x <= 77 + j and 12 + j <= y <= 45 + j): return False
+    if x + j >= 47 and y + j <= 22: return False                      # the shed and its apron
     return True
 
 
 def field(im):
     p = im.load()
-    for y in range(N):
-        for x in range(N):
+    for y in range(H):
+        for x in range(W):
             if not in_field(x, y): continue
             r = rnd(x, y, 'mars') % 100
             # red sand: dirt with specks of sand and stone
             p[x, y] = SAND if r < 6 else DARK if r < 7 and x % 3 == 0 else DIRT
     # a dune across the lower left: ripples of sand
-    for y in range(46, 60):
-        for x in range(4, 24):
-            d = ((x - 13) / 9.5) ** 2 + ((y - 53) / 6) ** 2
+    for y in range(36, 47):
+        for x in range(3, 28):
+            d = ((x - 14) / 11) ** 2 + ((y - 42) / 4.5) ** 2
             if d < 1 and in_field(x, y) and (x + 2 * y) % 5 in (0, 1): p[x, y] = SAND
 
 
 def tracks(im):
     """Two tread lines behind the rover, from the shed's door round the rocks to where it stands."""
-    path = [(34, 25), (30, 28), (26, 31), (22, 33), (19, 36), (18, 39)]
+    path = [(49, 22), (45, 25), (40, 27), (35, 29), (30, 31), (26, 33)]
     pts = []
     for (ax, ay), (bx, by) in zip(path, path[1:]):
         n = max(abs(bx - ax), abs(by - ay))
@@ -108,7 +123,7 @@ def shed(im):
     x, y, w, d, h = s['x'], s['y'], s['w'], s['d'], s['h']
     # its concrete apron, out to the field
     for yy in range(y + d - 1, 26):
-        for xx in range(x - h - 4, N - 1):
+        for xx in range(x - h - 4, W - 1):
             if not in_field(xx, yy): im.putpixel((xx, yy), LIGHT if rnd(xx, yy, 'apron') % 9 else MID)
     block(im, x, y, w, d, h, roof=LIGHT, west=WHITE, south=MID, sh=(3, 2))
     # a long window looking out over the field, the door at the west end of the south wall
@@ -119,28 +134,28 @@ def shed(im):
         for u in (1, 2, 3):
             im.putpixel((x + u - v, y + d - 1 + v), DARK)
     # a dish on the roof, its bowl turned up-right at the sky, on a short post
-    cx, cy = x + 11, y + 2
+    cx, cy = x + 12, y + 2
     for j, row in enumerate([' .ww', '.wll', 'wllm', 'lmmd', ' dd ', '  k ']):
         for i, k in enumerate(row):
             if k != ' ': im.putpixel((cx + i, cy + j), {'.': LIGHT, 'w': WHITE, 'l': LIGHT, 'm': MID, 'd': DARK, 'k': BLACK}[k])
     im.putpixel((cx + 3, cy + 6), MID)
-    # an aerial with its red light
-    for k in range(7): im.putpixel((x + 4 + k // 4, y + 3 - k), MID if k < 6 else RED)
+    # an aerial with its red light, at the roof's east end (the west end is kept for the number: NUMBER)
+    for k in range(7): im.putpixel((x + 17 + k // 4, y + 3 - k), MID if k < 6 else RED)
 
 
 def base():
-    im = grass(4, 4, 'roveryard')
+    im = grass(5, 3, 'roveryard')
     field(im)
     tracks(im)
-    marked(im, 40, 46)
-    for (cx, cy, rx, ry, s) in ((29, 38, 3, 2, 'a'), (14, 24, 2, 2, 'b'), (50, 33, 3, 2, 'c'), (54, 52, 2, 2, 'd'), (30, 52, 2, 1, 'e')):
+    marked(im, 58, 31)
+    for (cx, cy, rx, ry, s) in ((38, 39, 3, 2, 'a'), (30, 18, 2, 2, 'b'), (48, 30, 2, 1, 'c'), (72, 38, 2, 2, 'd'), (52, 41, 2, 1, 'e')):
         rock(im, cx, cy, rx, ry, s)
-    flag(im, 8, 30)
-    for (x, y) in ((5, 17), (5, 60), (60, 60), (60, 28)): cone(im, x, y)
+    flag(im, 7, 30)
+    for (x, y) in ((5, 15), (5, 44), (76, 44), (76, 25)): cone(im, x, y)
     shed(im)
     # the twin rover, facing east, on the field (its sprite is see-through round it)
     rover = Image.open(os.path.join(HERE, '..', 'moon', 'moon-rover.png')).convert('RGBA').crop((0, 0, 14, 10))
-    put(im, rover, 13, 37)
+    put(im, rover, 15, 29)
     return im
 
 
@@ -163,7 +178,7 @@ def lights():
     lit[(x + 1, y + d + 1)] = WARM                           # the lamp over the door
     for k, a in enumerate((90, 60, 35)):
         for dx in (-1, 0, 1): lit[(x - 8 + dx - k, y + d + 9 + k)] = (255, 214, 120, a)
-    lit[(x + 5, y - 3)] = BEACON                             # the aerial's light
+    lit[(x + 18, y - 3)] = BEACON                            # the aerial's light
     return [lit]
 
 
@@ -171,15 +186,18 @@ if __name__ == '__main__':
     im = base()
     check_palette(im, 'roveryard')
     im.save(os.path.join(HERE, 'roveryard.png'))
-    im.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(HERE, 'roveryard@4x.png'))
+    im.resize((W * 4, H * 4), Image.NEAREST).save(os.path.join(HERE, 'roveryard@4x.png'))
     im.save(os.path.join(BUILDINGS, 'roveryard.png'))
-    night = Image.new('RGBA', (N, N), (0, 0, 0, 0))
+    night = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     for (x, y), c in lights()[0].items(): night.putpixel((x, y), c)
     for d in (HERE, BUILDINGS): night.save(os.path.join(d, 'roveryard-night.png'))
     # beside the originals it has to fit in with
     others = ['observatory', 'helibase', 'moonrockmuseum']
     ims = [Image.open(os.path.join(BUILDINGS, f'{n}.png')).convert('RGBA') for n in others]
-    comp = Image.new('RGBA', (N * 4 + 24, N), (0, 0, 0, 255))
-    for k, o in enumerate([im.convert('RGBA')] + ims): comp.alpha_composite(o, (k * (N + 8), 0))
+    shown = im.copy(); number(shown, 7)
+    comp = Image.new('RGBA', (W + sum(o.width + 8 for o in ims), max([H] + [o.height for o in ims])), (0, 0, 0, 255))
+    x = 0
+    for o in [shown.convert('RGBA')] + ims:
+        comp.alpha_composite(o, (x, comp.height - o.height)); x += o.width + 8
     comp.resize((comp.width * 4, comp.height * 4), Image.NEAREST).save(os.path.join(HERE, 'composite@4x.png'))
     print('wrote roveryard.png, roveryard-night.png, roveryard@4x.png, composite@4x.png')

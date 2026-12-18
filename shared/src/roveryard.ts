@@ -367,6 +367,8 @@ export interface YardBest {
   cycles: number;
   power: number;
   program: string;
+  /** when it was first solved (ms; absent on the first records kept) */
+  at?: number;
 }
 /** What the server keeps of a mayor's yard, and sends them. */
 export interface YardInfo {
@@ -384,7 +386,17 @@ export function checkSolution(id: number, text: string, solved: (id: number) => 
   return s.pass.every(Boolean) ? s : null;
 }
 /** The best after a solve: each score the least so far, the program the latest. */
-export const better = (b: YardBest | undefined, s: Score, program: string): YardBest =>
+export const better = (b: YardBest | undefined, s: Score, program: string, now: number): YardBest =>
   b
-    ? { size: Math.min(b.size, s.size), cycles: Math.min(b.cycles, s.cycles), power: Math.min(b.power, s.power), program }
-    : { size: s.size, cycles: s.cycles, power: s.power, program };
+    ? {
+        size: Math.min(b.size, s.size),
+        cycles: Math.min(b.cycles, s.cycles),
+        power: Math.min(b.power, s.power),
+        program,
+        ...(b.at !== undefined ? { at: b.at } : {}),
+      }
+    : { size: s.size, cycles: s.cycles, power: s.power, program, at: now };
+
+/** The highest level solved (0: none), painted on the yard's roof for everyone to see (ClaimInfo yardLevel). */
+export const topLevel = (solved: Record<number, YardBest> | undefined): number =>
+  solved ? Object.keys(solved).reduce((m, k) => Math.max(m, Number(k) || 0), 0) : 0;

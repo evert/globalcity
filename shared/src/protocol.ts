@@ -36,6 +36,8 @@ export interface ClaimInfo {
   monument?: boolean;
   /** the city's fire level (venus.ts), 1 to 4: its fire stations' look and reach (absent: 0) */
   fireLevel?: number;
+  /** the highest rover yard level its mayor has solved (roveryard.ts topLevel), on its yard's roof (absent: 0) */
+  yardLevel?: number;
 }
 
 /** The whole planet at a glance (the world stats dialog). Counted over every claimed plot, refreshed every 30 s. */

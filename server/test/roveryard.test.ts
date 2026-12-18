@@ -53,10 +53,19 @@ describe('rover test yard', () => {
     expect(await solve(a, 2, GOOD[2]), 'level 2 is not open yet').toBeNull();
     expect(await solve(a, 1, 'FWD; FWD; FWD'), 'not at the flag').toBeNull();
     expect(await solve(a, 1, 'FWD; LOOK'), 'not in its kit').toBeNull();
+    const t0 = Date.now();
     const y = await solve(a, 1, GOOD[1]);
     expect(y?.yard.solved[1]).toMatchObject({ size: 9, program: GOOD[1].replaceAll('; ', '\n') });
+    const first = y!.yard.solved[1].at!;
+    expect(first).toBeGreaterThanOrEqual(t0);
+    const seen = b.log.length;
     const y2 = await solve(a, 2, GOOD[2]);
     expect(Object.keys(y2!.yard.solved)).toEqual(['1', '2']);
+    // (solved again: still the first time)
+    expect((await solve(a, 1, GOOD[1]))!.yard.solved[1].at).toBe(first);
+    // another mayor sees the highest level on the city's claims (the yard's roof)
+    const mine = (m: ServerMsg) => m.t === 'claims' && m.claims.some((c) => c.ownerId === a.id && c.yardLevel === 2);
+    await waitFor(() => b.log.slice(seen).some(mine) || null, "the city's yard level");
   });
 
   it("doesn't take solutions from a city without a yard", async () => {

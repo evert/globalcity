@@ -89,6 +89,7 @@ import {
   copy,
   venusGroundAt,
   CARGO_IDS,
+  topLevel,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -1837,9 +1838,12 @@ export class Net {
    *  (roveryard.ts); then all of p's pages hear. One that doesn't count is told so. */
   private onYardSolve(client: Client, p: PlayerRecord, level: number, program: string): void {
     if (client.yardTries.take() > 0) return;
+    const top = topLevel(p.roverYard);
     if (countCustom(this.earth.world, p, 'roveryard') < 1 || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
     this.players.dirty = true;
     for (const c of this.socketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
+    // (a new highest level: everyone sees it on the yard's roof)
+    if (topLevel(p.roverYard) !== top && p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }
 
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */

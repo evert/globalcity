@@ -263,9 +263,9 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     id: 'roveryard',
     name: copy.buildings.tools.roveryard.name,
     cost: 25_000,
-    size: 4,
-    w: 4,
-    h: 4,
+    size: 5,
+    w: 5,
+    h: 3,
     custom: 'roveryard',
     milestone: 'discover_mars',
     hotkey: '',
@@ -794,8 +794,8 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
   // the rover test yard (art/prototype/mars/roveryard.py): its panel is client/src/roveryard.ts
   roveryard: {
     name: copy.buildings.customBuildings.roveryard.name,
-    w: 4,
-    h: 4,
+    w: 5,
+    h: 3,
     image: '/assets/buildings/roveryard.png',
     nightFrames: 1,
     noPower: true,

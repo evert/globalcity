@@ -107,6 +107,7 @@ import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
+import { drawYardNumber } from './yardnumber.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
@@ -1721,6 +1722,11 @@ export class Renderer extends Emitter<RendererEvents> {
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
+        // a rover test yard: its mayor's highest level solved, on its roof
+        if (img && b.kind === 'roveryard') {
+          const n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.yardLevel;
+          if (n) drawYardNumber(g, n, x0, y0, x1, y1);
+        }
         if (img && b.kind === 'helibase' && !this.fireHelis.out(b.x + 1, b.y + 1)) {
           // its helicopter, on its pad while it isn't out
           const parked = this.customs.ready(HELI_PARKED);

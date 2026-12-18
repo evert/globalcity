@@ -64,6 +64,7 @@ import {
   type RoadSet,
   type InboxItem,
   copy,
+  topLevel,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
@@ -923,6 +924,8 @@ export class Players {
     };
     if (p.monument) info.monument = true;
     if (p.fireLevel) info.fireLevel = p.fireLevel;
+    const yard = topLevel(p.roverYard);
+    if (yard) info.yardLevel = yard;
     return info;
   }
 

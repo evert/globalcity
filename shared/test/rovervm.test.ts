@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AHEAD, MAX_LINES, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
-import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelOpen, readable, runTest } from '../src/roveryard.ts';
+import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelOpen, readable, runTest, topLevel } from '../src/roveryard.ts';
 
 /** A reference solution for every level (the prototype's for 1 to 9). */
 export const GOOD: Record<number, string> = {
@@ -151,8 +151,12 @@ describe('rover test yard', () => {
   });
 
   it('keeps the best of each score', () => {
-    const b = better(undefined, { pass: [true], size: 9, cycles: 40, power: 300 }, 'x');
-    expect(better(b, { pass: [true], size: 7, cycles: 50, power: 200 }, 'y')).toEqual({ size: 7, cycles: 40, power: 200, program: 'y' });
+    const b = better(undefined, { pass: [true], size: 9, cycles: 40, power: 300 }, 'x', 1000);
+    // (the time it was first solved stays)
+    expect(better(b, { pass: [true], size: 7, cycles: 50, power: 200 }, 'y', 2000)).toEqual({ size: 7, cycles: 40, power: 200, program: 'y', at: 1000 });
+    expect(better({ size: 9, cycles: 40, power: 300, program: 'x' }, { pass: [true], size: 9, cycles: 9, power: 9 }, 'y', 2000).at).toBeUndefined();
+    expect(topLevel(undefined)).toBe(0);
+    expect(topLevel({ 1: b, 2: b, 10: b })).toBe(10);
   });
 
   it("unlocks the solved levels' instructions for the rover", () => {

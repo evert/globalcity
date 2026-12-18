@@ -99,7 +99,7 @@ send a few a minute at most (a token bucket per socket); each run is at most `MA
 
 ### The building
 
-`roveryard`, 4x4, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research
+`roveryard`, 5x3, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research
 and the city has found Mars (`milestone: 'discover_mars'`: before that there is no such tool, space stays a secret). In
 the toolbar's Education group, by the observatory. The art (`art/prototype/mars/roveryard.py`): a field of red sand
 with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
@@ -115,6 +115,10 @@ browser (`localStorage`), solved ones on the server. Other mayors' yards show th
 
 The maps are pieces of the game's own Mars (Deuteronilus Mensae, `client/src/rovercrop.ts`, baked from `data/world-mars`
 by the prototype's build).
+
+The highest level its mayor has solved is painted on the shed's roof (`client/src/yardnumber.ts`, the art's 3x5 digits),
+for everyone looking at the city: it goes with the city's claims (`ClaimInfo.yardLevel`), sent again when it changes.
+Each level solved keeps the time it was first solved (`YardBest.at`).
 
 ## Phase 2: the real rover (plan)
 
