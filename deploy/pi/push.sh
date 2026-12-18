@@ -78,7 +78,9 @@ ssh "$TARGET" "set -e
     sudo -u globalcity npm ci --no-audit --no-fund
     sudo -u globalcity npm run build
     if [ $RESTART = 1 ]; then
-      sudo systemctl restart globalcity; sleep 3; echo 'restarted:'; curl -s http://127.0.0.1:8787/health; echo
+      sudo systemctl restart globalcity; echo 'restarted, waiting for it to listen (it fetches the weather first):'
+      # (up to 90 s: a start takes about 20)
+      for i in \$(seq 90); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done; echo
     else
       echo 'Synced and built. Server NOT restarted (client changes are live on next page load; server'
       echo 'changes need: deploy/pi/push.sh node05 --restart).'
