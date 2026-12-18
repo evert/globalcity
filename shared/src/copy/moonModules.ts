@@ -70,7 +70,7 @@ export const moonModules = {
     growingFoodFor: (feeds: string, feedsText: string) => `Growing food for ${feeds} (${feedsText} an hour)`,
     butFoodStoresFull: (text: string) => `${text}. The food stores are full: the rest is lost`,
     butBasesFoodFallsHour: (text: string, r: string, crew: string, crewText: string) =>
-      `${text}. The base’s food still falls ${r} an hour: its ${crew} eat ${crewText}`,
+      `${text}. The base’s food still falls ${r} an hour: its ${crew} eat ${crewText} an hour`,
     forWorldsResearch: (working: string) => `${working} for the world’s research`,
     home: (crew: string, habitatRoom: number) => `Home to ${crew}, room for ${habitatRoom}`,
     noOneLivesHere: (habitatRoom: number) => `No one lives here: room for ${habitatRoom}`,

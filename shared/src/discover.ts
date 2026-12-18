@@ -31,27 +31,29 @@ export interface DiscoveryDef {
   line?: string;
 }
 
+const text = copy.discoveries.discoveries;
+
 export const DISCOVERIES: readonly DiscoveryDef[] = [
   {
     id: 'discover_moon',
     world: 'moon',
-    name: copy.discoveries.discoveries.discover_moon.name,
+    name: text.name(text.planet.moon),
     icon: '🌙',
-    announce: copy.discoveries.discoveries.discover_moon.announce,
+    announce: text.announce(text.planet.moon),
     unlocks: [
-      { tool: 'tidal', line: copy.discoveries.discoveries.discover_moon.unlocks.tidal },
+      { tool: 'tidal', line: text.discover_moon.unlocks.tidal },
       // (kept out of sight until the world has researched space missions, as the toolbar does)
-      { tool: 'spaceport', pop: 600_000, line: copy.discoveries.discoveries.discover_moon.unlocks.spaceport },
+      { tool: 'spaceport', pop: 600_000, line: text.discover_moon.unlocks.spaceport },
     ],
   },
   {
     id: 'discover_mars',
     world: 'mars',
-    name: copy.discoveries.discoveries.discover_mars.name,
+    name: text.name(text.planet.mars),
     icon: '🔴',
-    announce: copy.discoveries.discoveries.discover_mars.announce,
+    announce: text.announce(text.planet.mars),
     unlocks: [],
-    line: copy.discoveries.discoveries.discover_mars.youFoundMarsInEarths,
+    line: text.youFoundInEarthsSky(text.planet.mars),
   },
 ];
 
