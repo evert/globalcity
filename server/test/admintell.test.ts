@@ -34,7 +34,7 @@ describe('admin message to a mayor', () => {
     const a = await TestClient.connect('Online');
     const r = await admin({ name: 'Online', msg: 'Tip one' });
     expect(r.body).toMatchObject({ ok: true, name: 'Online', shown: true });
-    await waitFor(() => a.toasts.some((t) => t.msg === 'Tip one' && t.big), 'the toast');
+    await waitFor(() => a.toasts.some((t) => t.msg === 'Tip one' && t.kind === 'info'), 'the toast');
     const again = await TestClient.connect('Online', { resume: { id: a.welcome!.player.id, token: a.welcome!.player.token } });
     await again.waitTicks(1);
     expect(
@@ -54,7 +54,7 @@ describe('admin message to a mayor', () => {
     const r = await admin({ city: 'smogville', msg: 'Tip two' });
     expect(r.body).toMatchObject({ ok: true, name: 'Away', cityName: 'Smogville', shown: false });
     const back = await TestClient.connect('Away', { resume });
-    await waitFor(() => back.toasts.some((t) => t.msg === 'Tip two' && t.big), 'the toast on the next visit');
+    await waitFor(() => back.toasts.some((t) => t.msg === 'Tip two' && t.kind === 'info'), 'the toast on the next visit');
     const later = await TestClient.connect('Away', { resume });
     await later.waitTicks(1);
     expect(

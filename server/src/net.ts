@@ -448,9 +448,9 @@ export class Net {
   private adminTell(who: Who, msg: string): TellResult {
     const p = this.adminPlayer(who);
     if (typeof p === 'string') return { ok: false, error: p };
-    this.keep(p, { msg, kind: 'info', big: true });
+    this.keep(p, { msg, kind: 'info' });
     const sockets = [...this.socketsOf(p.id)];
-    for (const c of sockets) this.send(c, { t: 'toast', kind: 'info', big: true, msg });
+    for (const c of sockets) this.send(c, { t: 'toast', kind: 'info', msg });
     if (!sockets.length) (p.tellOnVisit ??= []).push(msg);
     this.players.dirty = true;
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, shown: sockets.length > 0 };
@@ -1398,7 +1398,7 @@ export class Net {
     this.sendInbox(client, p);
     // what the admin told them while they were away (adminTell)
     if (p.tellOnVisit) {
-      for (const msg of p.tellOnVisit) this.send(client, { t: 'toast', kind: 'info', big: true, msg });
+      for (const msg of p.tellOnVisit) this.send(client, { t: 'toast', kind: 'info', msg });
       delete p.tellOnVisit;
       this.players.dirty = true;
     }
