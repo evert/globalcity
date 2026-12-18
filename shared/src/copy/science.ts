@@ -129,7 +129,7 @@ export const science = {
     unlock: "Have your universities add 1,000 science to the world's research",
     benefits: {
       unlocksObservatory: 'Unlocks the Observatory: lots within 12 tiles gain land value',
-      withObservatory: 'With an observatory: unlocks the 🌐 Globe view',
+      withObservatory: 'Unlocks the 🌐 Globe view',
       onePerCity: 'One per city',
       needsPower: 'Needs power',
     },

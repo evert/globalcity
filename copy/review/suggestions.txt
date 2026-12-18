@@ -271,6 +271,7 @@ topRowShiftItNeeds: The top row is the minimum: with fewer than {min} it stops
 itCantBeMovedWhile: Can’t be moved while its crew has nowhere else to live
 nextLanderHomeFliesIt: Flies to your city with the next lander
 ## moonPanel.power
+notNow: Now: idle
 inSunlight: ☀ {solarKw} in sunlight, nothing at night
 keepItRunningInLunar: Keep it running at night, on the fuel cells
 ## moonPanel.flyHome
