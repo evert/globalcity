@@ -49,6 +49,7 @@ export const space = {
     sLander: (cityName: string, count: string, home: undefined | boolean) => `${cityName}’s lander${count}${home ? ', flying home' : ''}`,
     moon: (at: string) => `${at} to the Moon`,
     noOneAboard: 'no one aboard',
+    he3Aboard: (he3: string) => `${he3} of helium 3 aboard`,
     landerSplashdownIn: (arriveAt: string) => `splashdown in ${arriveAt}`,
     atSeaMayor: (arriveAt: string, mayor: string) => `at sea ${arriveAt} · mayor ${mayor}`,
     orbitingUntilItsMayorPicks: 'orbiting until its mayor picks a plot',

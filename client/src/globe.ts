@@ -10,6 +10,8 @@
 import {
   WORLD_H,
   WORLD_W,
+  fmtHe3,
+  shownHe3,
   TILE_PX,
   AU_KM,
   BODY,
@@ -2910,7 +2912,9 @@ export class GlobeView {
       if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
       if (moon) line(copy.space.card.moon(km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))));
       if (m.home) {
-        line(m.crew ? copy.space.card.crewAboard(m.crew) : copy.space.card.noOneAboard);
+        if (m.crew) line(copy.space.card.crewAboard(m.crew));
+        if (shownHe3(m.he3)) line(copy.space.card.he3Aboard(fmtHe3(shownHe3(m.he3))));
+        else if (!m.crew) line(copy.space.card.noOneAboard);
         line(copy.space.card.landerSplashdownIn(fmtDuration(m.arriveAt - serverNow)));
         line(copy.space.card.atSeaMayor(when(m.arriveAt), m.mayor), true);
       } else if (awaitingSite(m, serverNow)) {
