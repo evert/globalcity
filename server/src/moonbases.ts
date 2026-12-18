@@ -530,7 +530,10 @@ export class MoonBases {
 
   private save(): void {
     atomicWrite(this.file, JSON.stringify([...this.bases.values()]));
+    this.saves++;
   }
+  /** saves so far: what's kept of the bases from before one may be out of date (stoppedSeen) */
+  private saves = 0;
 
   /** Base `b`'s landers on their way to it, in the order they flew. */
   private out(b: BaseRec): FlightRec[] {
@@ -1281,15 +1284,35 @@ export class MoonBases {
         : undefined;
     return { ...(looks.length ? { dust: looks } : {}), ...(at ? { cleaning: { x: at.x, y: at.y } } : {}) };
   }
-  /** Whether what everyone sees of the base moving by itself changed since last asked: its rover (roverNow), the dust on
-   *  its arrays, who cleans them. */
-  private changedNow(b: BaseRec, now: number): boolean {
-    const dust = JSON.stringify(this.dustSeen(b)),
-      was = this.dustWas.get(b.id) ?? '{}';
-    this.dustWas.set(b.id, dust);
-    return this.roverNow(b, now) || dust !== was;
+  /** What everyone sees of its modules at work: those that need power or crew and stand still now, as its panel has
+   *  them (life), each its top-left tile. Kept till the bases are saved or its life steps on; `fresh`: worked out anew. */
+  private stoppedSeen(b: BaseRec, now = this.now(), fresh = false): Pick<MoonBaseInfo, 'stopped'> {
+    if (b.cx === null) return {};
+    const at = `${this.saves}|${gridFloor(Math.max(now, b.lifeAt))}`,
+      was = this.stoppedKept.get(b.id);
+    if (was && was.at === at && !fresh) return was.seen;
+    const { lb, f } = this.flowsNow(b, now);
+    const lit = new Set(lb.modules.filter((m) => m.id === 'solar' || m.id === 'fuelcell').map((m) => m.grid));
+    const stopped = lb.modules.flatMap((m, i): [number, number][] => {
+      const def = MODULES[m.id];
+      if (!(def.kw || def.workers) || (b.crew > 0 && f.running.includes(i) && !isDark(m, lit))) return [];
+      const [x, y] = lb.keys[i].split(',').map(Number);
+      return [[x, y]];
+    });
+    const seen = stopped.length ? { stopped } : {};
+    this.stoppedKept.set(b.id, { at, seen });
+    return seen;
   }
-  private readonly dustWas = new Map<string, string>();
+  private readonly stoppedKept = new Map<string, { at: string; seen: Pick<MoonBaseInfo, 'stopped'> }>();
+  /** Whether what everyone sees of the base moving by itself changed since last asked: its rover (roverNow), the dust on
+   *  its arrays, who cleans them, which modules stand still. */
+  private changedNow(b: BaseRec, now: number): boolean {
+    const seen = JSON.stringify({ ...this.dustSeen(b), ...this.stoppedSeen(b, now, true) }),
+      was = this.seenWas.get(b.id) ?? '{}';
+    this.seenWas.set(b.id, seen);
+    return this.roverNow(b, now) || seen !== was;
+  }
+  private readonly seenWas = new Map<string, string>();
   /** Tell its mayor when dust gets the base in trouble within a lunar day (lunarlife.ts dustTrouble). */
   private warnDust(b: BaseRec): void {
     if (!b.ownerId || b.crew <= 0 || b.emergency || b.lifeAt < (b.dustTold ?? 0) + DUST_TELL_MS) return;
@@ -1948,6 +1971,7 @@ export class MoonBases {
       ...(b.ice ? { ice: { ...b.ice } } : {}),
       ...(b.survey ? { survey: { ...b.survey, deposits: b.survey.deposits.map((d) => ({ ...d })), log: b.survey.log.map((f) => ({ ...f })) } } : {}),
       ...(b.cx === null ? {} : this.dustSeen(b)),
+      ...this.stoppedSeen(b),
       ...(() => {
         const r = this.roverInfo(b);
         return r ? { rover: r } : {};

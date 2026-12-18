@@ -56,7 +56,7 @@ import {
   windShare,
   copy,
 } from '@globalcity/shared';
-import type { ClaimInfo, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, ToolId, Voyage } from '@globalcity/shared';
+import type { ClaimInfo, CustomBuilding, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId, Voyage } from '@globalcity/shared';
 import { BURST_MS, dropId, MODULES, fireStationRange, onPad } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
@@ -104,7 +104,7 @@ import {
 import { VenusScrapLayer } from './venusscrap.ts';
 import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
-import { drawMineDust } from './minedust.ts';
+import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
@@ -1682,26 +1682,29 @@ export class Renderer extends Emitter<RendererEvents> {
     const rovers = this.state.here.def.home === 'base' ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
     const landings = this.landingLayer.now(this.wall);
-    // (on the Moon: the dust on every base's solar arrays)
+    // (on the Moon: the dust on every base's solar arrays, and the modules standing still)
     const dusty = new Map(rovers?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
+    const stopped = rovers ? this.stoppedModules() : null;
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
       const life = this.state.baseHere?.life ?? null;
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
-        const look = b.kind === 'moon_solar' ? dusty.get(`${b.x},${b.y}`) : undefined;
+        const at = stopped && (`${b.x},${b.y}` as const);
+        const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
         const img = (look && this.customs.ready(DUSTY_SOLAR[look])) || this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
           y0 = this.dy(b.y),
           x1 = this.dx(b.x + b.w),
           y1 = this.dy(b.y + b.h);
         const def = CUSTOM_BUILDINGS[b.kind];
-        const mod = mods?.get(`${b.x},${b.y}`);
-        // at work (a module of my base that runs): its work frames (CustomDef.workFrames), each on its own frame
+        const mod = at ? mods?.get(at) : undefined;
+        // at work (a module its base doesn't list as standing still): its work frames (CustomDef.workFrames), each on its own frame
+        const still = !!at && stopped.has(at);
         const wn = def?.workFrames ?? 0,
           wms = def?.workFrameMs ?? 0;
-        const work = img && wn && wms && mod?.state === 'running' ? this.customs.ready(workKey(b.kind)) : null;
+        const work = img && at && wn && wms && !still ? this.customs.ready(workKey(b.kind)) : null;
         if (work) {
           const fw = work.naturalWidth / wn;
           const f = (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
@@ -1732,6 +1735,8 @@ export class Renderer extends Emitter<RendererEvents> {
         // (a pad's lander coming down now is drawn over it, not its ghost)
         if (mod && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
+        // (another base's module standing still: greyed as mine are, without the chip that says why)
+        else if (!mod && still && img) g.drawImage(this.dimmedImage(b.kind, img), x0, y0, x1 - x0, y1 - y0);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1805,14 +1810,12 @@ export class Renderer extends Emitter<RendererEvents> {
           if (!lights.put) this.pendingBuilds++;
           if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
         });
-        // (a module of my base that's stopped, greyed by day (drawModuleState), has its lights off: no kiln aglow)
-        const life = this.state.baseHere?.life ?? null;
-        const stopped = new Set(life?.modules.filter((m) => m.state !== 'running' && (MODULES[m.id].kw || MODULES[m.id].workers)).map((m) => `${m.x},${m.y}`));
+        // (a module that's stopped, greyed by day, has its lights off: no kiln aglow)
         for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
           const def = CUSTOM_BUILDINGS[b.kind];
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
-          if (stopped.has(`${b.x},${b.y}`)) continue;
+          if (stopped?.has(`${b.x},${b.y}`)) continue;
           const frames = lights.forCustom(def.image, def.nightFrames ?? 1);
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
@@ -2648,6 +2651,17 @@ export class Renderer extends Emitter<RendererEvents> {
     if (!mine) return all;
     return all.some((b) => b.id === mine.id) ? all.map((b) => (b.id === mine.id ? mine : b)) : [...all, mine];
   }
+  /** The Moon's modules standing still (MoonBaseInfo.stopped), "x,y": every base's, mine from its own message. Kept
+   *  till either news changes. */
+  private stoppedModules(): ReadonlySet<string> {
+    const { moonBases, myMoonBase } = this.state,
+      was = this.stoppedFrom;
+    if (was?.bases === moonBases && was.mine === myMoonBase) return was.set;
+    const set = new Set(this.moonRoverBases().flatMap((b) => (b.stopped ?? []).map(([x, y]) => `${x},${y}`)));
+    this.stoppedFrom = { bases: moonBases, mine: myMoonBase, set };
+    return set;
+  }
+  private stoppedFrom: { bases: readonly MoonBaseInfo[]; mine: MyMoonBase | null | undefined; set: ReadonlySet<string> } | null = null;
   private roverView(): RoverView {
     const v = this.viewRect();
     return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr };
@@ -2655,19 +2669,17 @@ export class Renderer extends Emitter<RendererEvents> {
   /** The rovers (rovers.ts) and the crew cleaning solar arrays (cleaner.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
   private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[]): void {
     this.rovers.prune(bases);
-    const life = this.state.myMoonBase?.life;
     const now = Date.now() + this.state.serverOffset;
-    // (a garage of my base that isn't running: its parked rover greyed with it)
+    // (a garage that isn't running: its parked rover greyed with it; nobody comes out of a habitat that isn't)
+    const off = this.stoppedModules();
     const dim = (x: number, y: number): CanvasImageSource | null => {
-      const m = life?.modules.find((q) => q.x === x && q.y === y && q.id === 'garage');
       const img = this.customs.ready(ROVER_IMAGE);
-      return m && img && m.state !== 'running' ? this.dimmedImage(ROVER_IMAGE, img) : null;
+      return img && off.has(`${x},${y}`) ? this.dimmedImage(ROVER_IMAGE, img) : null;
     };
-    // (the cleaners too; nobody comes out of a habitat of my base that isn't running)
-    const off = new Set(life?.modules.filter((m) => m.id === 'habitat' && m.state !== 'running').map((m) => `${m.x},${m.y}`));
-    // (dust over the helium 3 mines at work at my base)
-    const digging = (this.animated && life?.modules.filter((m) => m.id === 'he3mine' && m.state === 'running')) || [];
     const v = this.roverView();
+    // (dust over the helium 3 mines at work)
+    const digging: CustomBuilding[] = [];
+    if (this.animated && v.tile >= MINE_DUST_MIN_TILE) for (const m of this.customs.ofKind('moon_he3mine')) if (!off.has(`${m.x},${m.y}`)) digging.push(m);
     const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now));
     if (ms < Infinity && this.animated && !this.roverTimer)
       this.roverTimer = setTimeout(
