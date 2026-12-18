@@ -3,6 +3,7 @@
 // of its own.
 import { describe, it, expect } from 'vitest';
 import {
+  copy,
   TECHS,
   FIRST_LANDING_SCIENCE,
   scienceAt,
@@ -84,7 +85,7 @@ describe('research costs', () => {
       ({ cant: Object.fromEntries(MISSION_KINDS.filter((k) => !isPlanetKind(k) || planets.includes(k)).map((k) => [k, null])) }) as SpaceProgram;
     expect(`${t.name} ${t.first} ${t.news}`).not.toMatch(/venus|lander|mission|planet/i);
     for (const space of [null, told([]), told(['mars']), told(['venusprobe'])]) expect(techUnlocksFor(t, space)).toBeNull();
-    expect(techUnlocksFor(t, told(['venusprobe', 'venus']))).toBe('Venus landers, launched from a spaceport');
+    expect(techUnlocksFor(t, told(['venusprobe', 'venus']))).toBe(copy.science.techs.heatproof.unlocks.venusLanders);
     for (const x of TECHS) if (x !== t) expect(techUnlocksFor(x, null), x.id).toBeTruthy();
   });
 

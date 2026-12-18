@@ -52,6 +52,19 @@ export const TICK = inject('tickMs');
 /** Long enough for n ticks to have happened. */
 export const ticks = (n: number): number => n * TICK + 500;
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** A RegExp that finds this text word for word (a text from the copy table, for toastAfter and hasToast). */
+export const textRe = (s: string): RegExp => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+/** A value left open in a copy text for textReWith: any words or figures go there. */
+export const ANY = '\u0000';
+export const ANY_N = ANY as unknown as number;
+/** textRe, with whatever stands where ANY (or ANY_N) went. */
+export const textReWith = (s: string): RegExp =>
+  new RegExp(
+    s
+      .split(ANY)
+      .map((p) => textRe(p).source)
+      .join('.+?'),
+  );
 
 /** Poll `pred` every 20 ms until it returns something truthy; reject after `ms`. */
 export function waitFor<T>(pred: () => T | null | undefined | false, label: string, ms = 5000): Promise<T> {

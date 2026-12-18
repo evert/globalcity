@@ -14,20 +14,20 @@ export const progress = {
     soFar: ' so far · ',
     // “1.2M science so far · 4,000 science an hour from 3 funded universities”
     hourFromFundedUniversitY: (universities: number) => ` an hour from ${universities} funded universit${universities === 1 ? 'y' : 'ies'}`,
-    researchedEveryCityCanBuild: 'Researched: every city can build it once it reaches its milestone',
+    researchedEveryCityCanBuild: 'Researched: cities can build it once they reach its milestone',
     researchedOpenEveryCity: 'Researched: open to every city',
     // “30,000 science to go: about 2 days”
     go: (cost: string) => ` to go: ${cost}`,
     afterAtTodaysRate: (techName: string, cost: string) => `after ${techName}: ${cost} at today's rate`,
     unlocks: (t: string) => `Unlocks: ${t}`,
-    nobodyYet: 'Nobody yet: a university comes at 200,000 people.',
-    everyTechnologyHasBeenResearched: 'Every technology has been researched.',
+    nobodyYet: 'Nobody yet',
+    everyTechnologyHasBeenResearched: 'Everything is researched.',
     topContributors: 'Top contributors',
   },
   milestones: {
     close: 'Close',
     milestones: '🏛 Milestones',
-    asYourCityGrowsIt: 'As your city grows it unlocks special buildings. Here is what you have unlocked, and the next one to work towards.',
+    asYourCityGrowsIt: 'Your city unlocks special buildings as it grows.',
     builtOnePerCity: 'Built (one per city)',
     reachedIt: (waitingText: string) => `Reached: it ${waitingText}`,
     unlockedBuildItFromToolbar: 'Unlocked: build it from the toolbar',
@@ -76,6 +76,6 @@ export const progress = {
     noScienceWithoutPower: 'No science without power',
     researchFunding: 'Research funding:',
     year: (costPerYear: string) => `${costPerYear} a year`,
-    noResearch: 'No research: the university still teaches',
+    noResearch: 'No research; it still counts as a school',
   },
 };

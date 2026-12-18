@@ -2,6 +2,7 @@
 // crew free to add, and a fuel cell plant's two ways.
 import { describe, expect, it } from 'vitest';
 import {
+  copy,
   FC_IN_KW,
   FC_KWH_PER_KG_H2,
   FC_OUT_KW,
@@ -19,6 +20,9 @@ import {
   type ModuleId,
   type MoonModuleInfo,
 } from '@globalcity/shared';
+
+const M = copy.moonModules.moduleNow;
+const { crewMembers } = copy.moonModules.workOutput;
 import {
   arraysMake,
   baysLine,
@@ -71,7 +75,7 @@ describe('a Moon module dialog', () => {
     expect(workLine('icemine', 0, []).sub, 'none: what one would make').toBe(`1 worker → ${ICE_KG_DAY} kg of water a day`);
     expect(workLine('he3mine', 0, []).sub, 'none: what the shift it needs would make').toBe('3 workers → 1.5 kg of helium 3 a day');
     expect(workLine('he3mine', 2, []), 'too few to run').toEqual({
-      text: 'Needs 3 workers to run: with 2 it makes nothing',
+      text: copy.moonModules.workLine.needsWorkersRun(3, 2),
       sub: '3 workers → 1.5 kg of helium 3 a day',
     });
     expect(workLine('he3mine', 9, []).text).toBe('9 workers → 4.5 kg of helium 3 a day');
@@ -83,19 +87,15 @@ describe('a Moon module dialog', () => {
     // 6 crew, room for 10: 5 jobs given
     const life = { crew: 6, coming: 0, free: 1, room: 10, modules: [mod({ workers: 2 }), mod({ id: 'icemine', workers: 3 })] };
     expect(cantAddWorker(mod({}), life)).toBeNull();
-    expect(cantAddWorker(mod({}), life, 2), 'a seat two on').toBe('Everyone has a job: take someone off another module first');
+    expect(cantAddWorker(mod({}), life, 2), 'a seat two on').toBe(copy.moonModules.cantAddWorker.everyoneHasJob);
     const full = { ...life, free: 0, modules: [mod({ workers: 3 }), mod({ id: 'icemine', workers: 3 })] };
-    expect(cantAddWorker(mod({}), full)).toBe('Everyone has a job: take someone off another module first');
+    expect(cantAddWorker(mod({}), full)).toBe(copy.moonModules.cantAddWorker.everyoneHasJob);
     // crew on their way can be given work ahead
     expect(cantAddWorker(mod({}), { ...full, coming: 4, free: 4 })).toBeNull();
     // only the crew the habitats with power house work: none in a lander
-    expect(cantAddWorker(mod({}), { ...full, crew: 12, room: 6 })).toBe(
-      'The habitats with power house 6, and all of them have a job: take someone off another module first. Crew in the lander can’t work',
-    );
-    expect(cantAddWorker(mod({}), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBe(
-      'No one can work: the crew lives in the lander until a habitat with power houses them',
-    );
-    expect(cantAddWorker(mod({}), { crew: 0, coming: 0, free: 0, room: 0, modules: [] })).toBe('There’s no crew at the base');
+    expect(cantAddWorker(mod({}), { ...full, crew: 12, room: 6 })).toBe(copy.lunarlife.cantHire.habitatsWithPowerHouse(6));
+    expect(cantAddWorker(mod({}), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBe(copy.lunarlife.cantHire.noOneCanWork);
+    expect(cantAddWorker(mod({}), { crew: 0, coming: 0, free: 0, room: 0, modules: [] })).toBe(copy.lunarlife.cantHire.theresNoCrewAtBase);
     // a fuel cell plant by night whose worker would give a habitat power: they can
     expect(cantAddWorker(mod({ id: 'fuelcell', hire: true }), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBeNull();
   });
@@ -206,7 +206,9 @@ describe('a Moon module dialog', () => {
       expect(now(base(plant('power', 0)), { hydrogen: 0 }, false).text).toBe('Make power: idle. The tanks are empty');
       expect(now(base(plant('power', 0)), { oxygen: 0 }, false).text).toBe('Make power: idle. No oxygen left to burn');
       expect(now(base(plant('hydrogen', 0)), {}, false).text).toBe('Make hydrogen: idle. No spare sunlight at night');
-      expect(now(base(plant('power')), {}, true).text).toBe('Make power: idle. Nothing is short, so the spare sunlight goes to waste');
+      expect(now(base(plant('power')), {}, true).text).toBe(
+        copy.moonModules.fuelCellNow.idle(copy.moonModules.fcModeNames.power, copy.moonModules.fuelCellNow.nothingShortSunWasted),
+      );
       // (an Auto plant makes up what the one array falls short; this one only splits)
       const short = [place('habitat'), place('solar'), plant('hydrogen'), plant(), place('icemine', { workers: 3 })];
       expect(now(short, {}, true, 5).text).toBe('Make hydrogen: idle. No spare sunlight: the solar arrays fall short');
@@ -242,7 +244,10 @@ describe('a Moon module dialog', () => {
         modules: [m],
         power: { load: 5, solar: 20, fuelCell: 0, split: 0, waste: 15 },
       };
-      expect(fuelCellNow(m, life)).toEqual({ text: 'Auto: idle. The tanks are full and nothing is short', on: false });
+      expect(fuelCellNow(m, life)).toEqual({
+        text: copy.moonModules.fuelCellNow.idle(copy.moonModules.fcModeNames.auto, copy.moonModules.fuelCellNow.tanksFullAndNothingShort),
+        on: false,
+      });
     });
 
     it('says how many plants the base’s figures are for when more than one is at it', () => {
@@ -302,16 +307,15 @@ describe('what a running module is doing now', () => {
     // (the plant splits more than the mine digs: the water falls, and it says who takes it)
     const falls = at('icemine', life(ice(3), { rates: { water: -1.5 } }))!;
     expect(falls.level).toBe('warn');
-    expect(falls.text).toMatch(
-      /^Digging 150 kg of ice \(water\) a day \(6\.3 kg an hour\), but the base’s water falls 1\.5 kg an hour: the fuel cell plant splits [\d.]+ kg an hour$/,
-    );
+    const split = /([\d.]+ kg)\D*$/.exec(falls.text)![1];
+    expect(falls.text).toBe(M.butBasesWaterFallsHour(M.diggingKgIce(150, '6.3 kg'), '1.5 kg', M.fuelCellPlantsSplitFuel(1, split)));
     // (no plant splitting: the crew drinks it)
     const noPlant = life([place('habitat'), place('icemine', 3), ...arrays(2)], { rates: { water: -0.2 }, stocks: { water: 100 } });
     expect(at('icemine', noPlant)!.text).toMatch(/: the crew drinks 0\.13 kg an hour$/);
     // (full stores: the rest is lost)
     const full = life(ice(3));
-    expect(moduleNow(full.infos[2], { ...full.life, stocks: { ...full.life.stocks, water: full.life.caps.water } })!.text).toMatch(
-      /but the base’s water stores are full: the rest is lost$/,
+    expect(moduleNow(full.infos[2], { ...full.life, stocks: { ...full.life.stocks, water: full.life.caps.water } })!.text).toBe(
+      M.butBasesWaterStoresFull(M.diggingKgIce(150, '6.3 kg')),
     );
     // problems are moduleStatus's: with nobody there it isn't running, and moduleNow has nothing to say
     const none = life(ice(0));
@@ -359,13 +363,13 @@ describe('what a running module is doing now', () => {
     const l = life([place('habitat'), place('he3mine', 3), ...arrays(3)], { crew: 3 });
     expect(at('he3mine', l)).toEqual({
       icon: '⚛',
-      text: 'Digging 1.5 kg of helium 3 a day. Stored: 12 kg of 25 kg; the next lander home takes it',
+      text: M.storedNextLanderHomeTakes(M.diggingHelium3Day('1.5 kg'), '12 kg', '25 kg'),
       level: 'ok',
     });
     const full = { ...l.life, stocks: { ...l.life.stocks, he3: 25 } };
     expect(moduleNow(l.infos[1], full)).toMatchObject({
       level: 'warn',
-      text: 'Digging 1.5 kg of helium 3 a day, but its tanks are full (25 kg): it digs nothing more till a lander takes it home',
+      text: M.butItsTanksFull(M.diggingHelium3Day('1.5 kg'), '25 kg'),
     });
   });
 
@@ -373,13 +377,13 @@ describe('what a running module is doing now', () => {
     const l = life([place('habitat'), place('hydroponics', 3), place('lab', 2), place('control'), place('garage', 1), ...arrays(4)], { crew: 6 });
     expect(at('hydroponics', l)).toEqual({ icon: '🌱', text: 'Growing food for 12 crew members (0.9 kg an hour)', level: 'ok' });
     expect(at('hydroponics', life([place('habitat'), place('hydroponics', 1), ...arrays(2)], { rates: { food: -0.15 } }))!.text).toBe(
-      'Growing food for 4 crew members (0.3 kg an hour), but the base’s food falls 0.15 kg an hour: its 6 crew members eat 0.45 kg an hour',
+      M.butBasesFoodFallsHour(M.growingFoodFor(crewMembers(4), '0.3 kg'), '0.15 kg', crewMembers(6), '0.45 kg'),
     );
     expect(at('lab', l)).toEqual({ icon: '🔬', text: '1,440 science an hour for the world’s research', level: 'ok' });
     expect(at('habitat', l)).toEqual({ icon: '🏠', text: 'Home to 6 crew members, room for 10', level: 'ok' });
     expect(at('control', l), 'disabled till it does something').toEqual({
       icon: '📡',
-      text: 'Idle: it does nothing for now, and taken up it’s gone',
+      text: M.idleItDoesNothingFor,
       level: 'idle',
     });
     expect(at('garage', l, 'Rover looking for ice · 40 tiles')).toEqual({ icon: '🚙', text: 'Rover looking for ice · 40 tiles', level: 'ok' });

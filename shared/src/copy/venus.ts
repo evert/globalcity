@@ -7,12 +7,12 @@ export const venus = {
     },
     sensors: {
       name: 'Heat sensors',
-      news: 'Science from the mission led to heat sensors that stop random fires near your fire stations.',
+      news: 'Science from the mission led to heat sensors that eliminates random fires near your fire stations.',
       does: 'No random fires within reach',
     },
     pumps: {
       name: 'Heat-proof pumps',
-      news: 'Science from the mission led to heat-proof pumps that give your fire stations a longer reach.',
+      news: 'Science from the mission led to heat-proof pumps that give your fire stations a longer range.',
       does: (range: number) => `Reaches ${range} tiles`,
     },
     helicopters: {
@@ -27,6 +27,6 @@ export const venus = {
   base: {
     home: 'Helicopter is ready',
     out: 'Helicopter is out',
-    noPower: "No power: its helicopter can't take off",
+    noPower: "No power: helicopter can't take off",
   },
 };

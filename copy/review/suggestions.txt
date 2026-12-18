@@ -280,6 +280,7 @@ itDoesntComeBack: It doesn’t come back. Its pad becomes free.{?he3 > 0:  It ta
 nightOnThisPlot: Night here: no solar power until sunrise.
 daylightHereForAnother: Daylight for another {left}
 ## moonStats.moonStats
+allTold: Totals
 landersStandingAtBases: Landers at the bases, {landerSeats} seats each
 modulesStandingAtBases: Modules at the bases
 helium3BasesMinesHave: Helium 3 dug by the mines

@@ -3,8 +3,8 @@ export const push = {
     couldNotCheckNotifications: 'Could not check notifications.',
   },
   enablePush: {
-    thisBrowserCouldNotSign: 'This browser could not sign up for notifications. Please try again later.',
-    serverCouldNotSaveYour: 'The server could not save your sign-up. Please try again later.',
+    thisBrowserCouldNotSign: 'Could not turn notifications on. Try again later.',
+    serverCouldNotSaveYour: 'Could not save your sign-up. Try again later.',
   },
   disablePush: {
     couldNotTurnNotificationsOff: 'Could not turn notifications off. Try again later.',

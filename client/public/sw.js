@@ -23,8 +23,8 @@ self.addEventListener('fetch', (e) => {
 // World reset notification (server/src/notify.ts). That push carries no payload, so the text lives here; a push with
 // a JSON payload { title, body, url, tag } (news such as a research breakthrough) is shown as given.
 const RESET_NOTIFICATION = {
-  title: 'The new GlobalCity world is open!',
-  body: 'Four times the land, new biomes and natural disasters. Claim your spot before the best ones are taken.',
+  title: 'News from GlobalCity',
+  body: 'Open the game to see it.',
   url: '/',
 };
 

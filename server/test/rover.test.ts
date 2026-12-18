@@ -19,6 +19,7 @@ import {
   SURVEY_LOG_MAX,
   ROVER_MARGIN,
   ROVER_STRETCH_MS,
+  copy,
   moduleTool,
   nextSunChange,
   tileToLonLat,
@@ -177,7 +178,7 @@ describe('the rover', () => {
   it('parks at night, unless its garage is switched to run at night', () => {
     const { mb, p, mine, drive, garage } = base(NIGHT_T, () => 0.999);
     // (on the sun alone, the habitat houses no one at night: the crew lives in the lander, and gets no work)
-    expect(drive()).toMatch(/^No one can work/);
+    expect(drive()).toBe(copy.lunarlife.cantHire.noOneCanWork);
     expect(garage().state).not.toBe('running');
     mb.tick(NIGHT_T + H);
     expect(mine(NIGHT_T + H).rover!.driven).toBe(0);

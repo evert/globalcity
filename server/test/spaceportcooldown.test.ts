@@ -6,7 +6,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, FAIL_AFTER_MS, MISSION_SPEED, MOON_TECH, PWRBIT, SPACEPORT_COOLDOWN_MS, TECHS, type LaunchKind } from '@globalcity/shared';
+import { CHUNK, FAIL_AFTER_MS, MISSION_SPEED, MOON_TECH, PWRBIT, SPACEPORT_COOLDOWN_MS, TECHS, copy, type LaunchKind } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { Launches } from '../src/launches.ts';
 import { SpaceFlights } from '../src/spaceflights.ts';
@@ -101,7 +101,7 @@ describe('a spaceport’s next rocket', () => {
     const s = boot(dir);
     expect(s.mission('weather', s.p, T0 + 5 * MIN)).toBe('Next rocket arrives in 5 min');
     const [old] = s.ports.splice(0, 1);
-    expect(s.mission('weather', s.p, T0 + 5 * MIN)).toBe('Your city needs a spaceport to launch from');
+    expect(s.mission('weather', s.p, T0 + 5 * MIN)).toBe(copy.moonEvents.cantFly.yourCityNeedsSpaceportLaunch);
     s.ports.push({ ...old, x: 4, y: 4 });
     expect(s.mission('weather', s.p, T0 + 5 * MIN)).toBe('Next rocket arrives in 5 min');
     expect(s.mission('weather', s.p, T0 + COOLDOWN)).toBeNull();

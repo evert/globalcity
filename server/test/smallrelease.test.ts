@@ -2,7 +2,7 @@
 // SMALL_CITY_RELEASE_MS; a city with more is kept; the mayor is told why on the next visit. What was built on
 // the released plot stays there for the next claimant.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK } from '@globalcity/shared';
+import { CHUNK, SMALL_CITY_MAX_ITEMS, copy } from '@globalcity/shared';
 import { TestClient, resetServer, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -61,16 +61,17 @@ describe('small city release', () => {
   });
 
   it('tells the returning mayor why, once', async () => {
+    const why = copy.cityEvents.tick.yourPlotWasReleasedBecause(SMALL_CITY_MAX_ITEMS);
     const S2 = await TestClient.connect('Small', { resume: { id: sId, token: sTok } });
     await S2.sync(); // (the notice comes with the welcome)
     expect(
-      S2.toasts.some((t) => /released because fewer than 5/.test(t.msg)),
+      S2.toasts.some((t) => t.msg.includes(why)),
       `notice on return (got: ${S2.toastText()})`,
     ).toBe(true);
     const S3 = await TestClient.connect('Small', { resume: { id: sId, token: sTok } });
     await S3.sync();
     expect(
-      S3.toasts.some((t) => /released because/.test(t.msg)),
+      S3.toasts.some((t) => t.msg.includes(why)),
       'notice shown twice',
     ).toBe(false);
   });

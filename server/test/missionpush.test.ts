@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { FAIL_AFTER_MS, SPACEPORT_COOLDOWN_MS, FLIGHT_H, MOON_TECH, PWRBIT, TECHS, missionTimeAt, type LaunchKind } from '@globalcity/shared';
+import { FAIL_AFTER_MS, SPACEPORT_COOLDOWN_MS, FLIGHT_H, MISSIONS, MOON_TECH, PWRBIT, TECHS, copy, missionTimeAt, type LaunchKind } from '@globalcity/shared';
 import { Notify, TOPIC_RESEARCH, TOPIC_WORLD_RESET, TOPIC_MISSIONS, missionNotice, type PushNotice } from '../src/notify.ts';
 import { Launches } from '../src/launches.ts';
 import { MoonBases, type MoonBaseHooks } from '../src/moonbases.ts';
@@ -95,6 +95,8 @@ function boot(dir: string, dice: { v: number } = { v: 0.999 }) {
   return { flights, mb, l, sent, tick, p1 };
 }
 const said = (s: PushNotice[]): string[] => s.map((n) => `${n.title} | ${n.body}`);
+/** How a mission's news (with no science) reads as a push. */
+const asPush = (title: string, msg: string): string => said([missionNotice(msg, { title, flight: '' })])[0];
 
 describe('the missions’ pushes', () => {
   it('say when a mission gets there, comes home or fails, each once, restarts and all', () => {
@@ -122,12 +124,18 @@ describe('the missions’ pushes', () => {
     fly('crewed', T0 + 2 * DAY);
     fly('mars', T0 + 2 * DAY + SPACEPORT_COOLDOWN_MS);
     expect(all.map((s) => s.replace(/ \+[\d,]+ science.*$/, ''))).toEqual([
-      'Probe in orbit | Your probe is in orbit and beeping! Crewed flight and the satellites are unlocked at your spaceport.',
+      asPush(
+        copy.launchEvents.arrived.probeInOrbit,
+        copy.launchEvents.arrived.yourProbeInOrbitAnd(copy.launchEvents.afterProbe.crewedFlightAndSatellitesUnlocked, ''),
+      ),
       expect.stringMatching(/^Weather satellite in orbit \| Your weather satellite is in orbit\. Clouds on your globe/),
       expect.stringMatching(/^Communications satellite in orbit \| Your communications satellite is in orbit\. /),
-      'Crew in orbit | Your astronauts are in orbit!',
-      'Splashdown! | Your astronauts are home. You can now launch landers to build a Moon base from your spaceport.',
-      'Your probe is at Mars | Your probe reached Mars and is at work in orbit, sending back pictures.',
+      asPush(copy.launchEvents.arrived.crewInOrbit, copy.launchEvents.arrived.yourAstronautsInOrbit),
+      asPush(
+        copy.launchEvents.ended.splashdown,
+        copy.launchEvents.ended.splashdownYourAstronautsHome(` ${copy.launchEvents.afterCrewed.youCanNowLaunchLanders}`, ''),
+      ),
+      asPush(copy.launchEvents.arrived.yourProbeAtMars, copy.launchEvents.arrived.yourProbeReachedMarsAnd(MISSIONS.mars.emoji, '')),
     ]);
   });
 
@@ -169,8 +177,11 @@ describe('the missions’ pushes', () => {
     expect(g.sent).toEqual([
       {
         to: 'p1',
-        title: 'Pick a landing plot',
-        body: 'Your lander is orbiting the Moon. Pick a free plot on the Moon’s page to land on.',
+        ...missionNotice(copy.moonEvents.nearMoon.yourLanderOrbitingMoon, {
+          title: copy.moonEvents.nearMoon.pickLandingPlot,
+          flight: f.id,
+          url: '/?world=moon',
+        }),
         url: '/?world=moon',
         tag: `mission-${f.id}`,
       },

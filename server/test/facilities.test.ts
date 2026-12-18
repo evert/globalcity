@@ -1,8 +1,12 @@
 // Facilities (facilities.ts): a big city's residents expect a park (woods, water) and a powered elementary school near
 // home (a university counts as a school). The mayor is warned before, told when it starts, and the city's stats say how many homes have each.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, PARK_REACH, PARKS_FROM, isParkLike } from '@globalcity/shared';
-import { TestClient, resetServer, settle, waitFor } from './support/client.ts';
+import { CHUNK, PARK_REACH, PARKS_FROM, SCHOOL_RANGE, UNIVERSITY_SCHOOL_RANGE, copy, isParkLike } from '@globalcity/shared';
+import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
+
+const news = copy.cityEvents.facilityNews;
+const PARK_TEXT = news.park(PARK_REACH);
+const SCHOOL_TEXT = news.poweredSchoolNearHome(SCHOOL_RANGE, UNIVERSITY_SCHOOL_RANGE);
 import { at } from './support/fixture.ts';
 
 describe('facilities', () => {
@@ -33,7 +37,7 @@ describe('facilities', () => {
 
   it('warns the mayor before residents start to care', async () => {
     a.sendRaw({ t: 'devPeak', pop: PARKS_FROM - 10_000 });
-    await a.toastAfter(0, /From 75,000 people your residents will expect a park, woods or water within 6 tiles/, 10_000);
+    await a.toastAfter(0, textRe(news.parkSoon(PARKS_FROM, PARK_TEXT)), 10_000);
     await waitFor(() => a.stats?.facilities, 'the facilities in the stats');
     expect(a.stats!.facilities).toMatchObject({ school: 0, park: 0, schoolStrength: 0, parkStrength: 0 });
   });
@@ -41,12 +45,8 @@ describe('facilities', () => {
   it('bites, after a grace period, once the city is big', async () => {
     const n = a.toasts.length;
     a.sendRaw({ t: 'devPeak', pop: 400_000 });
-    await a.toastAfter(n, /Your residents now expect a park, woods or water within 6 tiles of home: 0% of homes have one/, 10_000);
-    await a.toastAfter(
-      n,
-      /Your residents now expect a powered school near home \(an elementary school within 16 tiles, or a university within 32\): 0% of homes have one/,
-      10_000,
-    );
+    await a.toastAfter(n, textRe(news.yourResidentsNowExpectHome(PARK_TEXT, '0%')), 10_000);
+    await a.toastAfter(n, textRe(news.yourResidentsNowExpect(SCHOOL_TEXT, '0%')), 10_000);
     // a month a step on the test servers: the grace (12 game months) is over in a few seconds
     await waitFor(() => a.stats?.facilities?.schoolStrength === 1 && a.stats.facilities.parkStrength === 1, 'in full', 20_000);
   });

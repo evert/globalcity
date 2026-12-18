@@ -2,7 +2,7 @@
 // December, refused in November though unlocked. It is not a milestone (a city can reach every milestone in any month):
 // it doesn't count towards them, and its notice comes when December does.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { LOMASK, ZONEBIT, CUSTOMFILL, CUSTOMCENTRE } from '@globalcity/shared';
+import { LOMASK, ZONEBIT, CUSTOMFILL, CUSTOMCENTRE, MILESTONE_BUILDINGS, copy } from '@globalcity/shared';
 import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -46,8 +46,9 @@ function climbToTheTree(month: number): { A: () => TestClient; at: () => { X: nu
       A.toasts.some((t) => /🏛 20,000/.test(t.msg)),
       'not announced as a milestone',
     ).toBe(false);
-    const notice = A.toasts.find((t) => t.kind === 'success' && /Christmas tree/.test(t.msg));
-    if (month === 12) expect(notice?.msg).toMatch(/🎄 It's December! You can put up a Christmas tree. People love living near one./);
+    const tree = MILESTONE_BUILDINGS.christmastree;
+    const notice = A.toasts.find((t) => t.kind === 'success' && t.msg === copy.cityEvents.cityStep.its(tree.seasonName, tree.news));
+    if (month === 12) expect(notice, 'the December notice').toBeDefined();
     else expect(notice, 'announced when December comes, not before').toBeUndefined();
   });
 

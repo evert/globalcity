@@ -55,7 +55,7 @@ export const charts = {
     mt: (mt: number, mt2: number, mtText: string) => `${mt >= 10 ? n(mt2) : mtText} Mt`,
   },
   stackedChart: {
-    graphFillsInAsMonths: 'The graph fills in as the months go by.',
+    graphFillsInAsMonths: 'Grows month by month.',
   },
   warmingChart: {
     label: {
@@ -63,7 +63,7 @@ export const charts = {
     },
   },
   lineChart: {
-    graphFillsInAsYears: 'The graph fills in as the years go by.',
+    graphFillsInAsYears: 'Grows year by year.',
   },
   rates: {
     crime: {
@@ -81,7 +81,7 @@ export const charts = {
   },
   ratesChart: {
     notYet: 'not yet',
-    graphFillsInAsMonths: 'The graph fills in as the months go by.',
+    graphFillsInAsMonths: 'Grows month by month.',
     from: (city: string, t0: number, t1: number, rates: string) => `${city} from ${t0} to ${t1}, now: ` + rates,
   },
 };

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, PWRBIT, moduleTool, nextSunChange, onPad, tileToLonLat, type Manifest } from '@globalcity/shared';
+import { CHUNK, PWRBIT, copy, moduleTool, nextSunChange, onPad, tileToLonLat, type Manifest } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
@@ -57,8 +57,8 @@ describe('an extra lander', () => {
 
   it('nowhere else, and only from the cargo', () => {
     const { build, mine } = setup({ lander: 1 });
-    expect(build('lander', T(40, 40))).toMatchObject({ ok: false, msg: 'An extra lander goes on a landing pad' });
-    expect(build('lander', T(21, 21))).toMatchObject({ ok: false, msg: 'There’s a lander on this pad' });
+    expect(build('lander', T(40, 40))).toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.landerGoesOnPad });
+    expect(build('lander', T(21, 21))).toMatchObject({ ok: false, msg: copy.moonEvents.moonBases.theresLanderOnThisPad });
     expect(mine().stock.lander).toBe(1);
     expect(build('lander', T(31, 21)).ok).toBe(true);
     expect(build('lander', T(31, 21))).toMatchObject({ ok: false, msg: 'No extra lander at the base. Send one on a launch' });

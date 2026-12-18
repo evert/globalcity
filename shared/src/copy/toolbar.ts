@@ -33,8 +33,7 @@ export const toolbar = {
       isResearched: boolean,
       est: string,
       unlocked: undefined | boolean,
-    ) =>
-      `needs ${name}${year === null ? '' : ` (${year})`}, which the world's universities are researching together: ${pct}% done, ${isResearched ? 'ready' : est}${unlocked ? ' (see 🔬 Research)' : ''}`,
+    ) => `needs ${name}${year === null ? '' : ` (${year})`}: ${pct}% researched, ${isResearched ? 'ready' : est}${unlocked ? ' (see 🔬 Research)' : ''}`,
   },
   layoutToolGroups: {
     tool: (name: string, key: string, unlocked: boolean) => `${name} (${key})${unlocked ? '' : ', locked'}`,
@@ -54,40 +53,35 @@ export const toolbar = {
       parkReach: number,
       park: string,
       parkStrength: string,
-      facilityEnough: string,
     ) =>
-      `Homes with a powered school (elementary within ${schoolRange} tiles, university within ${universitySchoolRange}): ${school} (${schoolStrength}). ` +
-      `With a park, woods or water within ${parkReach}: ${park} (${parkStrength}). ` +
-      `Homes without a school stop at medium height, without a park they get cheaper buildings, and both put people off moving in, until ${facilityEnough} of homes have one. Click for the Facilities map view.`,
+      `Homes with a school (elementary within ${schoolRange} tiles, university within ${universitySchoolRange}): ${school} (${schoolStrength}). ` +
+      `With a park, woods or water within ${parkReach}: ${park} (${parkStrength}). Click for the map view.`,
   },
   tools: {
     built: 'Built',
-    observatoryYourCityAlreadyHas: 'Observatory: your city already has one (one per city). It can be rebuilt if it is destroyed.',
-    observatory: (id: string, hotkey: string, benefits: string) => `Observatory — ${id} (${hotkey}). ${benefits}.`,
-    moonRockMuseumBuilt: 'Moon rock museum: your city already has one (one per city). It can be rebuilt if it is destroyed.',
-    moonRockMuseumHelp: (id: string, benefits: string) => `Moon rock museum — ${id}. ${benefits}.`,
+    observatoryYourCityAlreadyHas: 'Observatory: already built (one per city)',
+    observatory: (id: string, hotkey: string, benefits: string) => `Observatory: ${id} (${hotkey}). ${benefits}.`,
+    moonRockMuseumBuilt: 'Moon rock museum: already built (one per city)',
+    moonRockMuseumHelp: (id: string, benefits: string) => `Moon rock museum: ${id}. ${benefits}.`,
     findMoon: '🔒 Find the Moon',
     pop: (pop: string) => `🔒 ${pop} pop`,
-    unlocksWhenYourCityDiscovers: (idName: string) =>
-      `${idName}: unlocks when your city discovers the Moon. With an observatory, open the 🌐 Globe and double-click the Moon.`,
+    unlocksWhenYourCityDiscovers: (idName: string) => `${idName}: unlocks when you discover the Moon. Open the 🌐 Globe and double-click it.`,
     unlocksAtPeople: (idName: string, pop: number, tradeoff: undefined | string) => `${idName}: unlocks at ${n(pop)} people. ${tradeoff}`,
-    spaceportYourCityAlreadyHas: 'Spaceport: your city already has one (one per city). It can be rebuilt if it is destroyed.',
-    grandCentralBuilt: 'Grand Central: your city already has one (one per city). It can be rebuilt if it is destroyed.',
-    grandCentralHelp: (id: string, hotkey: string, benefits: string) =>
-      `Grand Central — ${id} (${hotkey}). Click your east-west rail line: the track runs through the station. ${benefits}.`,
+    spaceportYourCityAlreadyHas: 'Spaceport: already built (one per city)',
+    grandCentralBuilt: 'Grand Central: already built (one per city)',
+    grandCentralHelp: (id: string, hotkey: string, benefits: string) => `Grand Central: ${id} (${hotkey}). Click your east-west rail line. ${benefits}.`,
     unlocksAtPeopleAnd: (name: string, pop: number, waiting: string | undefined, benefits: string) =>
       `${name}: unlocks at ${n(pop)} people${waiting ? `, and ${waiting}` : ''}. ${benefits}.`,
-    yourCityAlreadyHasOne: (name: string) => `${name}: your city already has one (one per city). It can be rebuilt if it is destroyed.`,
+    yourCityAlreadyHasOne: (name: string) => `${name}: already built (one per city)`,
   },
   overlayBar: {
     normal: 'Normal',
     mapViewNamed: (infoName: string) => `Map view: ${infoName}`,
     mapViewLabel: 'Map view',
-    mapViews: 'Map views: power, fire hazard, crime, facilities, traffic, pollution, land value, density (V)',
+    mapViews: 'Map views (V)',
     mapViewsVenus: 'Map views: height, heat, rough ground (V)',
     mapViewTitle: '🗺 Map view',
-    cloudsOnWorldMap:
-      "Clouds on the world map: this hour's real weather (NOAA forecast). Zoomed in, rain and snow always show. On the globe, clouds need a weather satellite of your own.",
+    cloudsOnWorldMap: 'Real clouds on the world map (NOAA forecast). On the globe they need your own weather satellite.',
     weather: '🌦 Weather',
     seeWorldAsGlobe: 'See the world as a globe',
     globe: '🌐 Globe',
@@ -123,6 +117,6 @@ export const toolbar = {
     now: 'now',
     cmSnowOnGround: (cm: number) => `${cm} cm of snow on the ground`,
     windKmH: (kmh: number) => `wind ${kmh} km/h`,
-    realWeatherHereAt: (when: string) => `Real weather here at ${when}: NOAA GFS forecast`,
+    realWeatherHereAt: (when: string) => `Real weather at ${when} (NOAA GFS)`,
   },
 };

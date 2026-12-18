@@ -2,8 +2,8 @@
 // their city's stats, the research, their rank, their news and every answer are the same there as on the Earth's page,
 // and what they ask for their city means the same. Only a place is the watched world's: a road goes on the map they see.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { TECHS, MOON_TECH, Disaster, chunkKey, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor, settle, sleep } from './support/client.ts';
+import { STARTING_FUNDS, TECHS, MOON_TECH, Disaster, chunkKey, copy, type ServerMsg } from '@globalcity/shared';
+import { TestClient, resetServer, waitFor, settle, sleep, textRe } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Of<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
@@ -198,7 +198,7 @@ describe('my city on another world’s page', () => {
     await waitFor(() => m.welcomes > n, 'the welcome again');
     expect(m.welcome!.world.id).toBe('moon');
     expect(m.welcome!.stats.chunks).toBe(0);
-    expect(m.hasToast(/You left Homeport/)).toBe(true);
+    expect(m.hasToast(textRe(copy.replies.message.youLeft('Homeport', STARTING_FUNDS)))).toBe(true);
     await waitFor(() => b.unclaims.includes(chunkKey(site.cx, site.cy)), 'the plot free again, on the Earth');
     await b.close();
   });

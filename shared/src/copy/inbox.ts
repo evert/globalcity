@@ -12,6 +12,6 @@ export const inbox = {
     notificationsNew: (count: number) => `Notifications: ${count} new`,
     goThere: 'Go there ›',
     goTile: (x: number, y: number) => `Go to tile ${x}, ${y}`,
-    nothingYet: 'Nothing yet. News of your city comes here: milestones, disasters, research breakthroughs and more.',
+    nothingYet: 'Nothing yet',
   },
 };

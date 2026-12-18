@@ -4,8 +4,8 @@
 // milestone, which unlocks the Moon rock museum on the Earth. Its crew lives on the real clock (here skipped ahead with
 // devMoon): when something runs out they fly home on the parked landers, and any left over wait for rescue.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, FIRST_LANDING_SCIENCE, LAUNCH_COST, MISSIONS, TECHS, MOON_TECH, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, configure, waitFor, settle, moonSkip } from './support/client.ts';
+import { CHUNK, FIRST_LANDING_SCIENCE, LAUNCH_COST, MISSIONS, TECHS, MOON_TECH, copy, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import { ANY, TestClient, resetServer, configure, waitFor, settle, moonSkip, textReWith } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
@@ -362,7 +362,7 @@ describe('a Moon base', () => {
     const b = (await mine(m)).base!;
     expect(b).toMatchObject({ crew: 0, stranded: null, lost: 0 });
     expect(b.life!.landers).toBe(0);
-    await m.toastAfter(n, /ran out of .*\. The crew left on the landers/);
+    await m.toastAfter(n, textReWith(copy.moonEvents.runOut.ranOutCrewLeft(ANY)));
     await m.toastAfter(n, /Splashdown! Your 4 crew are back/, 15_000);
     expect(m.log.some((x) => x.t === 'building' && x.op === 'remove' && x.b.kind === 'moon_lander')).toBe(true);
   });

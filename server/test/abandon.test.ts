@@ -3,9 +3,12 @@
 // crumbles: the town stays as it was, and a new mayor who claims the plot gets it, buildings and all, for the normal
 // plot price (the first plot is free), with its power and zones working.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { LOMASK, ZONEBIT, ROADBASE, chunkKey, isRubble } from '@globalcity/shared';
-import { TestClient, resetServer, settle, waitFor, TICK } from './support/client.ts';
+import { ABANDON_RECLAIM_DAYS, LOMASK, ZONEBIT, ROADBASE, STARTING_FUNDS, chunkKey, copy, isRubble } from '@globalcity/shared';
+import { ANY, ANY_N, TestClient, resetServer, settle, textRe, textReWith, waitFor, TICK } from './support/client.ts';
 import { at } from './support/fixture.ts';
+
+/** The reply to abandoning a city, whatever its name. */
+const LEFT = textReWith(`info: ${copy.replies.message.youLeft(ANY, STARTING_FUNDS)}`);
 
 /** The latest toast as "kind: msg". */
 const last = (c: TestClient): string => {
@@ -50,9 +53,9 @@ describe('abandoning a city', () => {
     const before = A.welcomes,
       n = A.toasts.length;
     A.send({ t: 'abandon' });
-    await A.toastAfter(n, /You left/); // the reply: after the fresh welcome, and the news for everyone else
+    await A.toastAfter(n, LEFT); // the reply: after the fresh welcome, and the news for everyone else
     await B.sync();
-    expect(last(A), 'the toast says the plots can be claimed with their buildings').toMatch(/Anyone can claim its plots and everything built on them/);
+    expect(last(A), 'the reply comes last').toMatch(LEFT);
     expect(A.welcomes, 'a fresh welcome').toBe(before + 1);
     expect({ funds: A.stats!.funds, debt: A.stats!.debt, chunks: A.stats!.chunks }, 'the mayor starts over').toEqual({ funds: 20000, debt: 0, chunks: 0 });
     expect(B.unclaims, 'the plot is released').toContain(key);
@@ -61,10 +64,10 @@ describe('abandoning a city', () => {
   it('refuses abandoning again, and reclaiming the plot just left', async () => {
     A.send({ t: 'abandon' });
     await A.sync();
-    expect(last(A)).toMatch(/You have no city to abandon/);
+    expect(last(A)).toMatch(textRe(copy.replies.message.youHaveNoCityAbandon));
     // no free restart with the old town: the mayor can't claim the plot they just left
     expect(await A.tryClaim(spot.cx, spot.cy), 'claiming the plot just left').toBe(false);
-    expect(last(A)).toMatch(/You left this plot when you abandoned your city: you can claim it again in 7 days/);
+    expect(last(A)).toMatch(textRe(copy.mayors.claim.youLeftThisPlotWhen(ABANDON_RECLAIM_DAYS)));
     expect(A.stats!.chunks, 'the mayor did not get their old plot back').toBe(0);
   });
 
@@ -98,7 +101,9 @@ describe('abandoning a city', () => {
     await B.sync();
     await waitFor(() => B.stats?.chunks === 1, "the newcomer's stats").catch(() => undefined); // (checked below)
     const claimToast = B.toastText(nB);
-    expect(claimToast, 'the claim toast mentions the buildings taken over').toMatch(/^success: Welcome, Mayor!.*zones and buildings already standing there/);
+    expect(claimToast, 'the claim toast mentions the buildings taken over').toMatch(
+      textReWith(`success: ${copy.replies.claim.welcomeMayorYouFoundedYour(spot.cx, spot.cy, copy.replies.claim.withBuildingZonesAndBuildings(ANY_N))}`),
+    );
     expect(B.stats!.chunks, 'the newcomer owns the plot').toBe(1);
     // power and zones keep working for the new owner: the homes are powered and people live there
     await waitFor(() => (B.stats?.population ?? 0) > 0 && (B.stats?.powerSupply ?? 0) > 0, 'people and power', 20 * TICK).catch(() => undefined);
@@ -123,8 +128,8 @@ describe('abandoning a city', () => {
     expect(R.stats!.chunks, `restless mayor has a plot (${last(R)})`).toBe(1);
     const n = R.toasts.length;
     R.send({ t: 'abandon' });
-    await R.toastAfter(n, /You left/);
-    expect(last(R)).toMatch(/Anyone can claim its plots/);
+    await R.toastAfter(n, LEFT);
+    expect(last(R)).toMatch(LEFT);
     expect(R.stats!.chunks).toBe(0);
     const next = await R.findFree(...at('east'));
     expect(next).not.toBeNull();

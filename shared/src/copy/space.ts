@@ -31,7 +31,7 @@ export const space = {
     atWorkRoundMars: 'At work round Mars',
     atWorkRoundVenus: 'At work round Venus',
     shipRoundVenus: 'Ship in orbit of Venus',
-    inOrbitBeeping: 'In orbit, beeping',
+    inOrbitBeeping: 'Beeping from orbit',
     atWorkInOrbit: 'At work in orbit',
     inOrbitOnly: 'In orbit',
     fromEarth: (at: string) => `${at} from the Earth`,

@@ -22,8 +22,13 @@ import {
   flightStage,
   techById,
   GEO_SLOT_SEP,
+  copy,
+  scienceNews,
   type LaunchKind,
 } from '@globalcity/shared';
+
+/** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
+const LANDERS_OPEN = copy.launchEvents.ended.splashdownYourAstronautsHome(` ${copy.launchEvents.afterCrewed.youCanNowLaunchLanders}`, '');
 import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
@@ -129,7 +134,7 @@ describe('launches', () => {
     l.tick(c.arriveAt);
     l.tick(c.leaveAt!);
     l.tick(c.endAt!);
-    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. You can now launch landers to build a Moon base/);
+    expect(toasts.join()).toContain(LANDERS_OPEN);
     expect(l.hasDone(p.id, 'crewed')).toBe(true);
     expect(MISSIONS.lander.needs).toBe('crewed');
 
@@ -163,7 +168,7 @@ describe('launches', () => {
     players.science = techById('spaceflight')!.cost;
     l.devDone(p, ['probe']);
     fly(l, p, 'crewed', T0);
-    expect(toasts.join()).toMatch(/Splashdown! Your astronauts are home\. You can now launch landers to build a Moon base from your spaceport\./);
+    expect(toasts.join()).toContain(LANDERS_OPEN);
   });
 
   it('shares the spaceport’s checks, and wants the money', () => {
@@ -312,7 +317,7 @@ describe('launches', () => {
     l.tick(f.arriveAt);
     expect(found, 'Mars discovered').toEqual([`${p.id}:mars`]);
     expect(science.slice(before)).toEqual([{ id: p.id, n: MISSIONS.mars.science }]);
-    expect(toasts.join('\n')).toMatch(/Your probe reached Mars and is at work in orbit, sending back pictures\. \+200,000 science/);
+    expect(toasts).toContain(copy.launchEvents.arrived.yourProbeReachedMarsAnd(MISSIONS.mars.emoji, ` ${scienceNews(MISSIONS.mars.science)}.`));
     expect(l.hasDone(p.id, 'mars')).toBe(true);
     expect(l.working(p.id, 'mars')).toBe(true);
     delete p.discovered;
@@ -369,8 +374,8 @@ describe('launches', () => {
     expect(l.cantLaunch(p, 'venusprobe'), 'once a city').toBe('Your city already has a Venus probe');
     expect([MISSIONS.venusprobe.price, MISSIONS.venusprobe.science], 'as the Mars probe').toEqual([MISSIONS.mars.price, MISSIONS.mars.science]);
     expect(science.slice(n)).toEqual([{ id: p.id, n: MISSIONS.venusprobe.science }]);
-    const news = toasts.find((t) => t.includes('Your probe reached Venus'))!;
-    expect(news).toMatch(/Your probe reached Venus and is at work in orbit, sending back pictures\. \+200,000 science/);
+    const news = copy.launchEvents.arrived.yourProbeReachedVenusAnd(MISSIONS.venusprobe.emoji, ` ${scienceNews(MISSIONS.venusprobe.science)}.`);
+    expect(toasts).toContain(news);
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
   });
 

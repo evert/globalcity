@@ -1,6 +1,7 @@
 // Pure rules from shared/: plot prices and land rules, Santa's route, and the build rules on a small world.
 import { describe, it, expect } from 'vitest';
 import {
+  copy,
   CHUNK,
   WORLD_W,
   WORLD_H,
@@ -203,7 +204,7 @@ describe('build rules', () => {
 
   it('only builds on claimed land', () => {
     const r = applyBuildRules(new World(), player(1e6), 'road', X0 + CHUNK, Y0 + 5, {}, rng);
-    expect(r).toMatchObject({ ok: false, msg: 'You can only build on land you have claimed' });
+    expect(r).toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.youCanOnlyBuildOn });
     // a zone whose footprint pokes out of the plot
     expect(applyBuildRules(new World(), player(1e6), 'residential', X0, Y0 + 5, {}, rng).ok).toBe(false);
   });

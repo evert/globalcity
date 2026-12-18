@@ -93,7 +93,7 @@ export const science = {
         helium3Mine: 'The helium 3 mine, a Moon base module',
       },
       news: {
-        moonBasesCanNowMine: 'Moon bases can now mine helium 3, and landers fly it home.',
+        moonBasesCanNowMine: 'Moon bases can now mine helium 3',
       },
     },
     fusion: {
@@ -116,7 +116,7 @@ export const science = {
       },
       unlocks: {
         // only for a mayor who has the Venus landers in Missions; the others see no “Unlocks” line
-        venusLanders: 'Venus landers, launched from a spaceport',
+        venusLanders: 'Venus landers',
       },
       news: {
         // everyone's news: nothing of Venus
@@ -126,17 +126,17 @@ export const science = {
   },
   scienceMilestone: {
     name: 'Contribute to science',
-    unlock: "Have your universities put 1,000 science into the world's research",
+    unlock: "Have your universities add 1,000 science to the world's research",
     benefits: {
       unlocksObservatory: 'Unlocks the Observatory: lots within 12 tiles gain land value',
-      withObservatory: 'With an observatory, the 🌐 Globe view opens',
+      withObservatory: 'Unlocks the 🌐 Globe view',
       onePerCity: 'One per city',
       needsPower: 'Needs power',
     },
   },
   estimateText: {
     researched: 'researched',
-    stalledNoFundedUniversitiesRight: 'stalled: no funded universities right now',
+    stalledNoFundedUniversitiesRight: 'stalled: no funded universities',
     aboutMinutes: (h: number) => `about ${h} minutes`,
     aboutHourS: (h: number) => `about ${h} hour${h === 1 ? '' : 's'}`,
     aboutDays: (d: number) => `about ${d} days`,

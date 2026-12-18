@@ -19,14 +19,14 @@ export const query = {
   },
   plantRow: {
     helium3: (stock: string) => `Helium 3: ${stock}`,
-    coalPlantBurns: 'A coal plant burns (and pays for fuel for) only what the grid draws of it',
+    coalPlantBurns: 'Burns only the coal it needs',
     making: (now: string, max: number, now2: number) => `🏭 Making ${now}${max > 0 ? ` (${now2}%)` : ''}`,
-    eachFusionPlantBurnsHelium: (fusionBurnKgDay: string) => `Each fusion plant burns ${fusionBurnKgDay} of helium 3 a day, and makes nothing without it`,
+    eachFusionPlantBurnsHelium: (fusionBurnKgDay: string) => `A fusion plant burns ${fusionBurnKgDay} of helium 3 a day, and stops without it`,
   },
   turbineRow: {
     windKmH: (kmh: number) => `🌀 Wind ${kmh} km/h`,
     windKmH2: (kmh: number, peak: string) => `🌀 Wind ${kmh} km/h: making ${peak}`,
-    stormKmHShutDown: (kmh: number) => `🌀 Storm (${kmh} km/h): shut down to be safe`,
+    stormKmHShutDown: (kmh: number) => `🌀 Storm (${kmh} km/h): shut down`,
     tooCalm: (kmh: number, needs: number) => `🌀 Too calm (${kmh} km/h): turbines start at ${needs} km/h`,
   },
   vehicle: {

@@ -1024,7 +1024,6 @@ export class UI {
       PARK_REACH,
       pct(f.park),
       state(f.parkStrength, PARKS_FROM),
-      pct(FACILITY_ENOUGH),
     );
   }
 

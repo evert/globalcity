@@ -3,8 +3,20 @@
 // warns of storms (half the damage), and one at work shows in everyone's list of flights. (Launches never fail here,
 // and fly a hundred thousand times faster than real.)
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Disaster, MISSIONS, MOON_TECH, TECHS, missionLock, missionsShown, techById, type ServerMsg } from '@globalcity/shared';
-import { TestClient, resetServer, configure, waitFor, settle, adminSet } from './support/client.ts';
+import {
+  Disaster,
+  MISSIONS,
+  MOON_TECH,
+  TECHS,
+  copy,
+  missionLock,
+  missionLower,
+  missionsShown,
+  scienceNews,
+  techById,
+  type ServerMsg,
+} from '@globalcity/shared';
+import { TestClient, resetServer, configure, waitFor, settle, adminSet, textRe } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
@@ -57,11 +69,9 @@ describe('missions', () => {
     a.sendRaw({ t: 'launch', kind: 'probe' });
     await a.toastAfter(n, /Liftoff! Your probe/);
     await waitFor(() => a.stats!.funds <= funds - MISSIONS.probe.price, 'paid for');
-    await a.toastAfter(
-      n,
-      /probe is in orbit and beeping! Crewed flight is unlocked at your spaceport\. The weather satellite and the communications satellite wait for research\. \+60,000 science for the world's research\./,
-      15_000,
-    );
+    const after = copy.launchEvents.afterProbe;
+    const opened = after.unlockedAtYourSpaceport([after.crewedFlight], [after.theFirst(missionLower('weather')), after.the(missionLower('comms'))]);
+    await a.toastAfter(n, textRe(copy.launchEvents.arrived.yourProbeInOrbitAnd(opened, ` ${scienceNews(MISSIONS.probe.science)}.`)), 15_000);
     let m = await mine(a);
     expect(m.space!.done).toEqual(['probe']);
     expect(m.space!.cant.crewed).toBeNull();
@@ -105,7 +115,9 @@ describe('missions', () => {
     const t = a.toasts.length;
     a.sendRaw({ t: 'devDisaster', kind: Disaster.Tornado });
     await a.toastAfter(t, /devDisaster/);
-    expect(a.toastText(t)).toMatch(/weather satellite gave warning, so it does half the damage/);
+    // (what a warning adds to the news)
+    const hit = copy.disasterEvents.start.yourCity;
+    expect(a.toastText(t)).toContain(hit('', '', 'x', true).slice(hit('', '', 'x', false).length));
   });
 
   it('sends a probe to Mars once its city has found Mars (no research of its own since Dec 15)', async () => {
@@ -127,7 +139,7 @@ describe('missions', () => {
       nb = b.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'mars' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Mars/);
-    await a.toastAfter(n, /Your probe reached Mars and is at work in orbit, sending back pictures\. \+200,000 science/, 15_000);
+    await a.toastAfter(n, textRe(copy.launchEvents.arrived.yourProbeReachedMarsAnd(MISSIONS.mars.emoji, ` ${scienceNews(MISSIONS.mars.science)}.`)), 15_000);
     await b.toastAfter(nb, /probe reached Mars/);
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     const m = await mine(a);

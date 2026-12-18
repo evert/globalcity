@@ -35,16 +35,16 @@ export const cityPanels = {
     operatingResult: 'Operating result',
     net: 'Net',
     taxesWhatHomesAndJobs:
-      'Taxes: what homes and jobs pay, plus the city hall and comms satellite bonuses, less what crime leaves unpaid. Services: fire and police stations, schools, the university, city hall and Grand Central. Construction: building and bulldozing. Net: how your funds changed.',
+      'Taxes: homes and jobs, plus city hall and comms satellite bonuses, minus what crime costs. Services: fire, police, schools, university, city hall, Grand Central. Net: how your funds changed.',
   },
   cityHistory: {
     close: 'Close',
     findCity: 'Find a city…',
     city: 'City',
     cityHistory: '📈 City history',
-    orClickCityWithQuery: 'Or click a city with the Query tool. One point a game month.',
+    orClickCityWithQuery: 'Or click a city with the Query tool.',
     loading: 'Loading…',
-    noCityYet: 'No city yet: pick one from the list.',
+    noCityYet: 'No city yet. Pick one from the list.',
     unnamed: '(unnamed)',
     // After the city’s name in bold
     people: (mayor: string, last: number, last2: number) => ` — ${mayor} · ${n(last)} people · $${n(last2)}`,
@@ -58,7 +58,7 @@ export const cityPanels = {
   },
   cityEnergyView: {
     overTime: 'Over time',
-    noEnergyFiguresFromThis: 'No energy figures from this server.',
+    noEnergyFiguresFromThis: 'No energy figures',
   },
   energy: {
     close: 'Close',

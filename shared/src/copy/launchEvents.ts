@@ -25,12 +25,12 @@ export const launchEvents = {
   },
   arrived: {
     yourProbeAtMars: 'Your probe is at Mars',
-    yourProbeReachedMarsAnd: (emoji: string, sci: string) => `${emoji} Your probe reached Mars and is at work in orbit, sending back pictures.${sci}`,
+    yourProbeReachedMarsAnd: (emoji: string, sci: string) => `${emoji} Your probe reached Mars and is sending back pictures.${sci}`,
     sProbeReachedMars: (emoji: string, id: string) => `${emoji} ${id}'s probe reached Mars`,
     yourProbeAtVenus: 'Your probe is at Venus',
-    yourProbeReachedVenusAnd: (emoji: string, sci: string) => `${emoji} Your probe reached Venus and is at work in orbit, sending back pictures.${sci}`,
+    yourProbeReachedVenusAnd: (emoji: string, sci: string) => `${emoji} Your probe reached Venus and is sending back pictures.${sci}`,
     sProbeReachedVenus: (emoji: string, id: string) => `${emoji} ${id}'s probe reached Venus`,
-    sLanderOnVenus: (emoji: string, id: string) => `${emoji} ${id}'s lander has landed on Venus`,
+    sLanderOnVenus: (emoji: string, id: string) => `${emoji} ${id} landed on Venus`,
     probeInOrbit: 'Probe in orbit',
     yourProbeInOrbitAnd: (afterProbe: string, sci: string) => `📻 Your probe is in orbit and beeping! ${afterProbe}${sci}`,
     sProbeInOrbit: (id: string) => `📻 ${id}'s probe is in orbit`,
@@ -42,7 +42,7 @@ export const launchEvents = {
     sAstronautsInOrbit: (id: string) => `👩‍🚀 ${id}'s astronauts are in orbit`,
   },
   left: {
-    yourProbeReEnteredAtmosphere: '📻 Your probe re-entered the atmosphere and burned up, as planned.',
+    yourProbeReEnteredAtmosphere: '📻 Your probe burned up in the atmosphere, as planned.',
   },
   ended: {
     splashdown: 'Splashdown!',
@@ -50,19 +50,19 @@ export const launchEvents = {
     sAstronautsSplashedDown: (id: string) => `🌊 ${id}'s astronauts splashed down`,
   },
   afterProbe: {
-    crewedFlightAndSatellitesUnlocked: 'Crewed flight and the satellites are unlocked at your spaceport.',
+    crewedFlightAndSatellitesUnlocked: 'Crewed flight and the satellites are unlocked.',
     crewedFlight: 'Crewed flight',
     the: (k: string) => `the ${k}`,
     theFirst: (k: string) => `The ${k}`,
     unlockedAtYourSpaceport: (open: string[], waiting: string[]) =>
-      `${and(open)} ${open.length > 1 ? 'are' : 'is'} unlocked at your spaceport. ${and(waiting)} ${waiting.length > 1 ? 'wait' : 'waits'} for research.`,
+      `${and(open)} ${open.length > 1 ? 'are' : 'is'} unlocked. ${and(waiting)} ${waiting.length > 1 ? 'wait' : 'waits'} for research.`,
   },
   afterCrewed: {
-    landersBuildMoonBaseWait: (tech: string) => `Landers to build a Moon base wait for the ${tech} research.`,
-    youCanNowLaunchLanders: 'You can now launch landers to build a Moon base from your spaceport.',
+    landersBuildMoonBaseWait: (tech: string) => `Moon base landers wait for the ${tech} research.`,
+    youCanNowLaunchLanders: 'You can now launch landers to build a Moon base.',
   },
   hazards: {
-    solarStormSweepingPastEarth: '☀️ A solar storm is sweeping past the Earth. Satellites are at risk',
+    solarStormSweepingPastEarth: '☀️ A solar storm is passing the Earth. Satellites are at risk',
   },
   cityOf: {
     mayorSCity: (name: undefined | string) => `${name ?? 'a mayor'}'s city`,

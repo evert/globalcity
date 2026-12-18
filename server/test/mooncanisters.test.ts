@@ -15,6 +15,7 @@ import {
   LHPOWER,
   PWRBIT,
   canisterKind,
+  copy,
   moduleTool,
   nextSunChange,
   tileToLonLat,
@@ -129,7 +130,7 @@ describe('supply canisters', () => {
 
   it('can’t be placed by hand', () => {
     const { build } = base({}, {});
-    expect(build('canister', T(20, 20)).msg).toMatch(/Supply canisters aren’t placed/);
+    expect(build('canister', T(20, 20)).msg).toBe(copy.moonEvents.moonBases.supplyCanistersArentPlaced);
     expect(build(canisterKind('food'), T(20, 20)).ok).toBe(false);
   });
 

@@ -8,7 +8,7 @@ export const moonPanel = {
     missionNotifications: 'Mission notifications',
     spaceport: '🚀 Spaceport',
     askingMissionControl: 'Asking mission control…',
-    nothingUnderWay: 'Nothing under way. Launch a mission from the Missions tab.',
+    nothingUnderWay: 'Nothing under way',
     landerCarriesAndSeatsCrew: (payloadPerLaunch: string, landerSeats: number, landsIn: string, landerScience: string) =>
       `A lander carries ${payloadPerLaunch} and seats ${landerSeats} crew. It lands ${landsIn}. ${landerScience}`,
   },
@@ -23,7 +23,7 @@ export const moonPanel = {
     splashedDown: 'Splashed down. A ship is on its way',
   },
   landerScience: {
-    yourCitysFirstLandingAdds: (science: number) => `Your city’s first landing adds ${n(science)} science to the world’s research.`,
+    yourCitysFirstLandingAdds: (science: number) => `Your first landing: +${n(science)} science for the world’s research.`,
   },
   status: {
     inOrbit: 'In orbit',
@@ -34,8 +34,8 @@ export const moonPanel = {
     landerComingIn: 'Lander coming in',
     free: 'Free',
     parkedSeats: (landerSeats: number) => `Parked · seats ${landerSeats}`,
-    landersFlightTimeSetAt: 'A lander’s flight time is set at liftoff: one already on its way keeps it if the dish stops.',
-    notTracking: (trackedTrip: number) => `Not tracking: landers launched now take the usual time. Running, it shortens their flights by ${trackedTrip}%.`,
+    landersFlightTimeSetAt: 'The flight time is set at liftoff.',
+    notTracking: (trackedTrip: number) => `Not tracking: landers take the usual time. Running, flights are ${trackedTrip}% shorter.`,
     lunarDayLunarNightSunrise: (sunUp: boolean, sunSunUp: boolean, sun: string) =>
       `${sunUp ? '☀ Lunar day' : '🌑 Lunar night'} · ${sunSunUp ? 'sunrise' : 'sunset'} in ${sun}`,
   },
@@ -50,7 +50,7 @@ export const moonPanel = {
     scienceEarnedForWorldsResearch: (sci: string) => `🔬 ${sci} science earned for the world’s research`,
     scienceForResearch: (sci: string) => `🔬 +${sci} science for the world’s research`,
     aboutLaunchesFailOnWay: (fail: number, crew: number) =>
-      `About ${fail}% of launches fail on the way up${crew ? ' (the crew gets away safely)' : ''}. Your crews get better with each launch that makes it.`,
+      `About ${fail}% of launches fail${crew ? ' (the crew always gets away)' : ''}. The chance drops with each success.`,
   },
   missionFooter: {
     askingMissionControl: 'Asking mission control…',
@@ -67,7 +67,7 @@ export const moonPanel = {
     reachesVenusIn: (arriveAt: string) => `reaches Venus in ${arriveAt}`,
     inOrbitIn: (arriveAt: string) => `in orbit in ${arriveAt}`,
     roundMars: 'round Mars, at work',
-    roundVenus: 'round Venus, at work',
+    roundVenus: 'in orbit of Venus',
     atVenusFor: (now: string) => `at Venus for ${now}`,
     inOrbitAtWork: 'in orbit, at work',
     atMarsUpFor: (isMars: boolean, now: string) => `${isMars ? 'at Mars' : 'up'} for ${now}`,
@@ -88,19 +88,18 @@ export const moonPanel = {
     waiting: 'waiting',
     atMoonIn: (m: string) => `at the Moon in ${m}`,
     landsIn: (arriveAt: string) => `lands in ${arriveAt}`,
-    orbitingMoon: 'Orbiting the Moon. Pick a free plot on the Moon’s page to land on',
+    orbitingMoon: 'Orbiting the Moon. Pick a plot to land on',
     kmFromEarthKmS: (km: number, kmS: string, crew: number) => `${n(km)} km from the Earth · ${kmS} km/s${crew ? ` · ${crew} crew aboard` : ''}`,
   },
   site: {
-    noLandingPadAtYour: (bareCrashOdds: number) =>
-      `⚠ No landing pad at your base. This lander will land beside it, and ${bareCrashOdds} in 4 of those landings crash.`,
+    noLandingPadAtYour: (bareCrashOdds: number) => `⚠ No landing pad at your base: ${bareCrashOdds} in 4 landings beside it crash.`,
     landsOnFreePadAt: (cx: number, cy: null | number, padsFree: number, crew: number) =>
       `Lands on a free pad at your base (plot ${cx},${cy}): ${padsFree} free · ${crew} crew there`,
-    yourFirstLanderOrbitsMoon: 'Your first lander orbits the Moon until you pick a plot on the Moon’s page.',
-    eachLanderAfterItNeeds: 'Each lander after it needs a free landing pad: pack one.',
+    yourFirstLanderOrbitsMoon: 'Your first lander orbits the Moon until you pick a plot.',
+    eachLanderAfterItNeeds: 'The next landers need a landing pad: pack one.',
   },
   landsIn: {
-    afterLiftoffTracked: (t: string, trackedTrip: number) => `${t} after liftoff (${trackedTrip}% sooner: your base’s radio dish tracks it)`,
+    afterLiftoffTracked: (t: string, trackedTrip: number) => `${t} after liftoff (${trackedTrip}% sooner with your radio dish)`,
     afterLiftoff: (t: string) => `${t} after liftoff`,
   },
   stepper: {
@@ -122,7 +121,7 @@ export const moonPanel = {
     youPlaceThemAfterLanding: 'you place them after landing',
     kwByDay: (solarKw: number) => `${solarKw} kW by day`,
     alreadyThere: 'already there',
-    roverGarageWithPowerAnd: (name: string, iceLock: string) => `${name}: ${iceLock}. A rover garage with power and a driver sends its rover out to look.`,
+    roverGarageWithPowerAnd: (name: string, iceLock: string) => `${name}: ${iceLock}.`,
     tiles: (name: string, blurb: string, w: number, h: number) => `${name}: ${blurb}. ${w}×${h} tiles.`,
   },
   crewProblem: {
@@ -148,7 +147,7 @@ export const moonPanel = {
     outIn: (what: string, left: string, noSeat: number) => `⚠ ${what} out in ${left}${noSeat > 0 ? `, and ${noSeat} crew won’t have a seat home` : ''}`,
   },
   basePanel: {
-    nothingFoundSinceIce: 'Nothing found yet since the ice',
+    nothingFoundSinceIce: 'Nothing found yet',
     close: 'Close',
     moonBase: '🌙 Moon base',
     askingMissionControl: 'Asking mission control…',
@@ -160,7 +159,7 @@ export const moonPanel = {
     goFirstThemAndOpen: 'Go to the first of them and open it',
     goThere: 'Go there ›',
     itDoesntTheyDontWork: (darkCount: string, darkDarkCount: number) =>
-      `⚡ ${darkCount}. ${darkDarkCount === 1 ? 'It doesn’t' : 'They don’t'} work until a power line links ${darkDarkCount === 1 ? 'it' : 'them'} to a solar array or fuel cell plant.`,
+      `⚡ ${darkCount}. Link ${darkDarkCount === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line.`,
     goHabitatAndOpenIt: 'Go to the habitat and open it',
     modules: 'Modules',
     clickOneManageIt: 'click one to manage it',
@@ -202,13 +201,13 @@ export const moonPanel = {
     inLanderIdle: (crew: number, room: number, inLander: number, idle: number) =>
       `${crew}/${room}${inLander ? ` · ${inLander} in lander` : idle ? ` · ${idle} idle` : ''}`,
     crewRoomForInHabitats: (crew: number, room: number, lander: { text: string; fix: string } | null, idle: number, homeward: number) =>
-      `${crew} crew, room for ${room} in the habitats with power${lander ? `. ${lander.text}${lander.fix ? `. ${lander.fix}` : ''}` : ''}${idle ? `. ${idle} have no work, click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
+      `${crew} crew, room for ${room} in habitats with power${lander ? `. ${lander.text}${lander.fix ? `. ${lander.fix}` : ''}` : ''}${idle ? `. ${idle} without work: click a module to assign them` : ''}${homeward ? `. ${homeward} on the way home` : ''}`,
     landerSParked: (landers: number, seats: number, crew: number, short: number) =>
       `${landers} lander${landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < crew ? ` (${short} short)` : ''}. Click a lander to fly it home or scrap it.`,
     freeLandingPadS: (padsFree: number, pads: number) => `${padsFree} free landing pad${padsFree === 1 ? '' : 's'} of ${pads}`,
-    noFreeLandingPad: 'No free landing pad: no lander can fly here till one is free. Place another pad, scrap a lander or fly one home',
-    noLandingPad: 'No landing pad: no other lander can fly here till you place one',
-    noLandingPadCrashRisk: (bareCrashOdds: number) => `No landing pad. The next lander will land beside the base, and 1 in ${bareCrashOdds} of those crash`,
+    noFreeLandingPad: 'No free landing pad: place another, or fly a lander home',
+    noLandingPad: 'No landing pad: no other lander can fly here',
+    noLandingPadCrashRisk: (bareCrashOdds: number) => `No landing pad: 1 in ${bareCrashOdds} landings beside the base crash`,
     lunarDaySunset: (left: string) => `Lunar day, sunset in ${left}`,
     lunarNight: (left: string) => `Lunar night, sunrise in ${left}`,
     made: (solar: string) => `☀ ${solar} made`,
@@ -219,7 +218,7 @@ export const moonPanel = {
     oxygen: (oxygen: string, oxygenText: string) => `Oxygen: ${oxygen} of ${oxygenText}`,
     food: (food: string, foodText: string) => `Food: ${food} of ${foodText}`,
     fuelCells: (hydrogen: string, hydrogenText: string) => `Fuel cells: ${hydrogen} of ${hydrogenText}`,
-    helium3: (he3: string, he3Text: string) => `Helium 3: ${he3} of ${he3Text}. The next lander home takes it all`,
+    helium3: (he3: string, he3Text: string) => `Helium 3: ${he3} of ${he3Text}. Flies home with the next lander`,
     used: (load: string, made: string) => `⚡ ${load} used · ${made}`,
     crewIdle: (idle: number) => `👷 ${idle} crew idle`,
     crewCleaning: (idle: number) => `👷 ${idle} crew cleaning arrays`,
@@ -232,7 +231,7 @@ export const moonPanel = {
   },
   rover: {
     rover: 'Rover',
-    parkedBasesRoverDrivesFrom: '🅿 Parked: the base’s rover drives from another garage',
+    parkedBasesRoverDrivesFrom: '🅿 The base’s rover drives from another garage',
     surveying: 'surveying',
     lookingForIce: 'looking for ice',
     science: (kind: string, what: string, whatText: string, science: undefined | number, science2: number) =>
@@ -242,18 +241,17 @@ export const moonPanel = {
     goThere: 'Go there ›',
     itsFlagMarksSpot: (mined: boolean) => `🚩 Its flag marks the spot.${mined ? '' : ' Pack an ice mine on your next launch.'}`,
     surveyingHelp: (depositsMax: number, richBonus: number, he3Unknown: boolean) =>
-      `With a driver and power it goes on surveying the plot by day (or at night, switched to run then), a trip of two hours at a time, and finds something about every two hours: rock samples for the world’s research, now and then a rich patch (at most ${depositsMax}) where a mine digs ${richBonus}% more${he3Unknown ? '. Helium 3-rich patches it can tell once Helium 3 mining is researched' : ''}.`,
-    lookingForIceHelp:
-      'With a driver and power it drives out over the plot by day (switch it to run at night to keep going on the fuel cells). Every stretch it may find ice, and the more it has seen the likelier: most rovers find it within two or three hours.',
+      `With a driver and power it surveys the plot by day (by night if switched to), and finds something about every two hours: rock samples for science, or a rich patch (at most ${depositsMax}) where a mine digs ${richBonus}% more${he3Unknown ? '. Helium 3 patches need Helium 3 mining research' : ''}.`,
+    lookingForIceHelp: 'With a driver and power it looks for ice by day (by night if switched to). Most rovers find it within two or three hours.',
   },
   mode: {
     mode: 'Mode',
     auto: '◐ Auto',
-    storesSpareSunAsHydrogen: 'Stores spare sun as hydrogen, and makes power when the base runs short: by day and by night',
+    storesSpareSunAsHydrogen: 'Stores spare sun as hydrogen, and makes power when the base runs short',
     makeHydrogen: '☀ Make hydrogen',
-    onlySplitsWaterIntoHydrogen: 'Only splits water into hydrogen and oxygen, never burns them',
+    onlySplitsWaterIntoHydrogen: 'Only splits water into hydrogen and oxygen',
     makePower: '🔋 Make power',
-    onlyBurnsHydrogenAndOxygen: 'Only burns hydrogen and oxygen into power, never splits water',
+    onlyBurnsHydrogenAndOxygen: 'Only burns hydrogen and oxygen into power',
   },
   tank: {
     itHolds: (v: string) => `It holds ${v}`,
@@ -282,7 +280,7 @@ export const moonPanel = {
     itsFull: 'It’s full',
     workers: 'Workers',
     run: (w: number, most: number, min: number) => `${w} of ${most}${min > 1 ? `, ${min} to run` : ''}`,
-    topRowShiftItNeeds: (min: number) => `The top row is the shift it needs: with fewer than ${min} it stops`,
+    topRowShiftItNeeds: (min: number) => `The top row is the minimum: with fewer than ${min} it stops`,
     whenItRuns: (madeText: string) => `${madeText}, when it runs`,
   },
   stores: {
@@ -292,7 +290,7 @@ export const moonPanel = {
     noOneLivesHere: '🧑‍🚀 No one lives here: a habitat without power houses no one',
     base: (housed: number, crew: number, room: number) => `🏠 The base: ${housed} of ${crew} crew in the habitats with power, room for ${room}`,
     withoutWork: (idle: number) => `${idle} without work: click a module to give them some`,
-    itCantBeMovedWhile: 'It can’t be moved while its crew has nowhere else to go: room in another habitat with power, or a lander',
+    itCantBeMovedWhile: 'Can’t be moved while its crew has nowhere else to live',
     tanks: 'Tanks',
     wholeBases: 'the whole base’s',
     hydrogenKgKg: (hydrogen: string, hydrogenText: string, hydrogen2: string) => `🔋 Hydrogen: ${hydrogen} kg (${hydrogenText}) of ${hydrogen2} kg`,
@@ -300,13 +298,13 @@ export const moonPanel = {
     water: (water: string, waterText: string) => `💧 Water: ${water} of ${waterText}`,
     stored: 'Stored',
     helium3: (he3: string, he3Text: string) => `⚛ ${he3} of helium 3, of ${he3Text}`,
-    nextLanderHomeFliesIt: 'The next lander home flies it to your city',
+    nextLanderHomeFliesIt: 'Flies to your city with the next lander',
   },
   power: {
     onHelium3RichPatch: (percent: number) => `⚛ On a helium 3-rich patch: +${percent}%`,
     onIceRichPatch: (percent: number) => `🧊 On an ice-rich patch: +${percent}%`,
     power: 'Power',
-    inSunlight: (solarKw: string) => `☀ ${solarKw} in sunlight, nothing in the lunar night`,
+    inSunlight: (solarKw: string) => `☀ ${solarKw} in sunlight, nothing at night`,
     inSunlightDusty: (solarKw: string, percent: number) => `☀ ${solarKw} in sunlight, ${percent}% lost to dust`,
     crewCleaning: (idle: number) => `👷 ${idle} crew cleaning`,
     noFreeCrewToClean: '👷 No free crew to clean it',
@@ -316,7 +314,7 @@ export const moonPanel = {
     splitsKgWaterHour: (kw: string, water: string) => `${kw} splits ${water} kg of water an hour`,
     kgHydrogenKgOxygen: (hydrogen: string, oxygen: string) => `→ ${hydrogen} kg hydrogen + ${oxygen} kg oxygen`,
     nowStoring: (power: string) => `Now: storing ${power}`,
-    notNow: 'Not now',
+    notNow: 'Idle',
     makingPower: '🔋 Making power',
     fuelCellsBurnThemBack: 'The fuel cells burn them back',
     kgHydrogenKgOxygenHour: (hydrogen: string, oxygen: string, kw: string) => `${hydrogen} kg hydrogen + ${oxygen} kg oxygen an hour → ${kw}`,
@@ -328,7 +326,7 @@ export const moonPanel = {
     switchItOn: 'Switch it on',
     on: '⏻ On',
     off: '⏻ Off',
-    keepItRunningInLunar: 'Keep it running in the lunar night, on the fuel cells',
+    keepItRunningInLunar: 'Keep it running at night, on the fuel cells',
     runsAtNight: '🌙 Runs at night',
     offAtNight: '🌙 Off at night',
     atNightOnlyFuelCells: 'At night only the fuel cells give power',
@@ -337,13 +335,13 @@ export const moonPanel = {
     crew: (k: number) => `${k} crew`,
     oneCrewMemberLess: 'One crew member less',
     oneCrewMemberMore: 'One crew member more',
-    landerFliesEarthAndDoesnt: 'The lander flies to Earth and doesn’t come back. Its pad becomes free',
+    landerFliesEarthAndDoesnt: 'The lander doesn’t come back. Its pad becomes free',
     flyHomeWithCrew: (count: number, he3: boolean) =>
       `🚀 Fly home${count ? ` with ${count} crew${he3 ? ' and helium 3' : ''}` : he3 ? ' with helium 3' : ', empty'}`,
     flyHome: 'Fly home',
     seats: (landerSeats: number) => `${landerSeats} seats`,
     itDoesntComeBack: (he3: number, he3Text: string) =>
-      `It doesn’t come back, and its pad becomes free.${he3 > 0 ? ` It takes the base’s ${he3Text} of helium 3 along.` : ''}`,
+      `It doesn’t come back. Its pad becomes free.${he3 > 0 ? ` It takes the base’s ${he3Text} of helium 3 along.` : ''}`,
   },
   scrap: {
     scrap: 'Scrap',
@@ -369,7 +367,7 @@ export const moonPanel = {
   land: {
     landHereNight: (left: string) => `🌙 Land here · 🌑 night, sunrise in ${left}`,
     landHereDay: (left: string) => `🌙 Land here · ☀ day, sunset in ${left}`,
-    nightOnThisPlot: 'Night on this plot. Solar arrays make nothing until sunrise.',
-    daylightHereForAnother: (left: string) => `Daylight here for another ${left}`,
+    nightOnThisPlot: 'Night here: no solar power until sunrise.',
+    daylightHereForAnother: (left: string) => `Daylight for another ${left}`,
   },
 };

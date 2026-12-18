@@ -17,7 +17,7 @@ export const moonEvents = {
   },
   fitHoused: {
     someYourMoonCrewMoved: (freed: number) =>
-      `🚀 Some of your Moon crew moved into the lander: no habitat with power has room for them. ${freed === 1 ? 'One job was' : `${freed} jobs were`} freed, as crew in a lander can’t work`,
+      `🚀 Some of your Moon crew moved into the lander: no habitat with power has room. Crew in a lander can’t work: ${freed === 1 ? 'one job is' : `${freed} jobs are`} open`,
   },
   dust: {
     title: 'Moon base',
@@ -31,7 +31,7 @@ export const moonEvents = {
   cantFly: {
     monumentDoesntLaunch: 'A monument doesn’t launch',
     worldHasntResearchedYet: (techName: string) => `The world hasn’t researched ${techName} yet (see 🔬 Research)`,
-    yourCityNeedsSpaceportLaunch: 'Your city needs a spaceport to launch from',
+    yourCityNeedsSpaceportLaunch: 'Your city needs a spaceport to launch rockets',
     yourSpaceportNeedsPower: 'Your spaceport needs power',
   },
   cantLaunch: {
@@ -53,11 +53,11 @@ export const moonEvents = {
     thisPlotTaken: 'This plot is taken',
   },
   nearMoon: {
-    yourLanderOrbitingMoon: '🌙 Your lander is orbiting the Moon. Pick a free plot on the Moon’s page to land on.',
+    yourLanderOrbitingMoon: '🌙 Your lander is orbiting the Moon. Pick a free plot to land on.',
     pickLandingPlot: 'Pick a landing plot',
   },
   touchDown: {
-    touchdownYourLanderOnMoon: (news: string) => `🌙 Touchdown! Your lander is on the Moon. Place what it brought from the toolbar on the Moon’s page.${news}`,
+    touchdownYourLanderOnMoon: (news: string) => `🌙 Touchdown! Your lander is on the Moon. Place its cargo from the toolbar.${news}`,
     touchdownLanderDownBesideYour: (bare: undefined | boolean, crew: number, news: string) =>
       `🌙 Touchdown! A lander is ${bare ? 'down beside your base' : 'on your base’s pad'}${crew ? ` with ${crew} crew` : ''}.${news}`,
     touchdown: 'Touchdown!',
@@ -91,10 +91,9 @@ export const moonEvents = {
       `🪨 Your rover found ${name}: +${n(sci)} science${rare ? '. A rare find!' : ''}`,
   },
   runOut: {
-    ranOutCrewLeft: (what: string) =>
-      `🚨 Your Moon base ran out of ${what}. The crew left on the landers, and the base is on standby until a new crew arrives.`,
+    ranOutCrewLeft: (what: string) => `🚨 Your Moon base ran out of ${what}. The crew flew home, and the base is on standby until a new crew arrives.`,
     ranOutCrewStranded: (what: string, crew: number) =>
-      `🚨 Your Moon base ran out of ${what}, and ${crew} crew have no seat home. They can last 48 hours. Get a lander there before then.`,
+      `🚨 Your Moon base ran out of ${what}, and ${crew} crew have no seat home. Get a lander there within 48 hours.`,
     crewStrandedAtSMoon: (crew: number, cityName: string, what: string) => `🚨 ${crew} crew are stranded at ${cityName}'s Moon base, out of ${what}.`,
   },
   relieve: {
@@ -102,8 +101,7 @@ export const moonEvents = {
     rescuedLastYourMoonCrew: `✅ Rescued! The last of your Moon crew is on the way home. The base is on standby.`,
   },
   lose: {
-    yourMoonCrewWasLost: (count: number) =>
-      `🕯 Your Moon crew of ${count} was lost. A memorial stands at the base, which is on standby until a new crew arrives.`,
+    yourMoonCrewWasLost: (count: number) => `🕯 Your Moon crew of ${count} was lost. The base is on standby until a new crew arrives.`,
     lostCrewOnMoon: (cityName: string, count: number) => `🕯 ${cityName} lost ${count} crew on the Moon.`,
   },
   switch: {
@@ -129,7 +127,7 @@ export const moonEvents = {
     noLanderOnThisPad: 'No lander on this pad',
     thatIsntLander: 'That isn’t a lander',
     crewLiveInLanderS: (inLander: number, landersCount: number, must: number) =>
-      `${inLander} crew live in the lander${landersCount === 1 ? '' : 's'}, with no room in a habitat with power. Take ${must === 1 ? 'one' : must} of them home on it, or make room in a habitat first`,
+      `${inLander} crew live in the lander${landersCount === 1 ? '' : 's'}. Take ${must === 1 ? 'one' : must} of them home on it, or make room in a habitat with power first`,
   },
   scrapLander: {
     noCrew: 'Scrapping a lander takes crew at the base',
@@ -143,7 +141,7 @@ export const moonEvents = {
     moduleHasModulesHaveNo: (cut: number, cutText: string) => `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${cutText}`,
     noPowerLineLeftAt: 'No power line left at the base. Send more on a launch',
     onlyBasesModulesCanBe: 'Only the base’s modules can be built on the Moon',
-    supplyCanistersArentPlaced: 'Supply canisters aren’t placed: the base fills them with landed supplies its stores can’t hold',
+    supplyCanistersArentPlaced: 'Supply canisters can’t be placed: the base puts them down when its stores are full',
     noAtBase: (modName: string) => `No ${modName} at the base. Send one on a launch`,
     baseOnlyGetsOne: (modName: string) => `The base only gets one ${modName}`,
     notPoweredYet: (linkIt: string) => `Not powered yet. ${linkIt}`,

@@ -1,6 +1,6 @@
 export const pushSettings = {
   pushBell: {
-    addGlobalcityYourHomeScreen: '🔔 Add GlobalCity to your home screen to get notifications',
+    addGlobalcityYourHomeScreen: '🔔 Add GlobalCity to your home screen for notifications',
     notificationsBlockedInYourBrowser: '🔕 Notifications are blocked in your browser',
     turnOff: 'Turn off',
     turnOn: 'Turn on',

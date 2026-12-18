@@ -15,9 +15,10 @@ import {
   isRoad,
   isZoneTile,
   isHouse,
+  copy,
   type ClaimInfo,
 } from '@globalcity/shared';
-import { TestClient, resetServer, waitFor, ticks } from './support/client.ts';
+import { TestClient, resetServer, textRe, waitFor, ticks } from './support/client.ts';
 import { site as siteNamed, type SiteName } from './support/fixture.ts';
 
 /** Sites with lots of land around, for the 15-plot city and the abandoned town. */
@@ -275,7 +276,7 @@ describe('social', () => {
     expect(next, 'a candidate for one plot too many').not.toBeNull();
     const n = C.toasts.length;
     expect(await C.tryClaim(next!.cx, next!.cy), 'one plot too many is refused').toBe(false);
-    await C.toastAfter(n, new RegExp(`^error: Your city is at the maximum of ${MAX_CHUNKS_PER_PLAYER} plots`));
+    await C.toastAfter(n, textRe(`error: ${copy.mayors.claim.yourCityAtMaximumPlots(MAX_CHUNKS_PER_PLAYER)}`));
   });
 
   it('shows an idle town as abandoned, then releases it as it stands to the next mayor', async () => {
@@ -315,7 +316,10 @@ describe('social', () => {
     const eFunds = E.stats!.funds,
       nE = E.toasts.length;
     expect(await E.tryClaim(dSite.cx, dSite.cy), 'E claims the released chunk').toBe(true);
-    await E.toastAfter(nE, /^success: Welcome, Mayor!.*with the 6 zones and buildings already standing there/);
+    await E.toastAfter(
+      nE,
+      textRe(`success: ${copy.replies.claim.welcomeMayorYouFoundedYour(dSite.cx, dSite.cy, copy.replies.claim.withBuildingZonesAndBuildings(6))}`),
+    );
     await A.waitTicks(6);
     intact('after E claimed it');
     expect(E.stats!.chunks).toBe(1);

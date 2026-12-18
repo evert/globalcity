@@ -10,14 +10,13 @@ export const buildings = {
     },
     road: {
       name: 'Road',
-      tradeoff: (upkeepRoad: number) => `$10 a tile to build, $${upkeepRoad} a year a tile to keep up`,
+      tradeoff: (upkeepRoad: number) => `$10 a tile, $${upkeepRoad} a year upkeep`,
     },
     bikelane: {
       name: 'Road with bike lanes',
       tradeoff: (upkeepBikeLane: number, upkeepRoad: number, bikeTripMax: number, bikeLandValueRange: number) =>
-        `$25 a tile to paint the lanes on a road ($35 laid new), $${upkeepBikeLane} a year a tile to keep up ` +
-        `(a road: $${upkeepRoad}). Trips of ${bikeTripMax} tiles or less on bike lanes mostly go by bike, ` +
-        `and lots within ${bikeLandValueRange} tiles gain land value`,
+        `$25 a tile on a road you have, $35 new, $${upkeepBikeLane} a year upkeep (a road: $${upkeepRoad}). ` +
+        `Most trips of ${bikeTripMax} tiles or less go by bike. Lots within ${bikeLandValueRange} tiles gain land value`,
     },
     rail: {
       name: 'Rail',
@@ -45,11 +44,11 @@ export const buildings = {
     },
     coal: {
       name: 'Coal power plant',
-      tradeoff: (coalPower: string) => `Cheap power, ${coalPower}, but its smog drags down land value for a dozen tiles around.`,
+      tradeoff: (coalPower: string) => `${coalPower}, cheap. Its smog lowers land value for a dozen tiles around.`,
     },
     nuclear: {
       name: 'Nuclear plant',
-      tradeoff: (nuclearPower: string, cost: number) => `${nuclearPower} of clean power, if you can find the $${n(cost)} up front.`,
+      tradeoff: (nuclearPower: string, cost: number) => `${nuclearPower} of clean power for $${n(cost)}.`,
     },
     stadium: {
       name: 'Stadium',
@@ -69,16 +68,15 @@ export const buildings = {
     windfarm: {
       name: 'Wind turbine',
       tradeoff: (windPower: string, windTurbinePeak: string) =>
-        `Clean and cheap to run, but it follows the real wind: about ${windPower} on a typical day, up to ${windTurbinePeak} in a gale, little in a calm.`,
+        `Clean and cheap, but depends on the real wind: about ${windPower} on a typical day, up to ${windTurbinePeak}.`,
     },
     offshore: {
       name: 'Offshore wind farm',
-      tradeoff: (offshorePower: string) =>
-        `About ${offshorePower} of clean power in the steadier sea wind: dearer than turbines on land, but takes no usable land!`,
+      tradeoff: (offshorePower: string) => `About ${offshorePower} of clean power, steadier than on land. Costs more, but uses no land.`,
     },
     solar: {
       name: 'Solar farm',
-      tradeoff: (solarPeak: string) => `Clean power from the real sun: up to ${solarPeak} at noon under a clear sky, less under clouds, nothing at night.`,
+      tradeoff: (solarPeak: string) => `Up to ${solarPeak} of clean power at noon under a clear sky, less under clouds, none at night.`,
     },
     university: {
       name: 'University',
@@ -98,7 +96,7 @@ export const buildings = {
     tidal: {
       name: 'Tidal power plant',
       tradeoff: (tidalPower: string, tidalPeak: string) =>
-        `Clean power from the real Moon's tides, about ${tidalPower} and up to ${tidalPeak}: most between high and low water, none at slack water, more near new and full moon. On the coast of the open sea.`,
+        `Clean power from the real tides: about ${tidalPower}, up to ${tidalPeak}, none at slack water. Must stand on the sea coast.`,
     },
     spaceport: {
       name: 'Spaceport',
@@ -107,7 +105,7 @@ export const buildings = {
     fusion: {
       name: 'Fusion power plant',
       tradeoff: (fusionPower: string, fusionBurnKgDay: number) =>
-        `${fusionPower} of clean power, steady, but only while it has helium 3: ${fusionBurnKgDay} kg a day, flown home from your Moon base. Without it, it stops.`,
+        `${fusionPower} of clean, steady power. Burns ${fusionBurnKgDay} kg of helium 3 a day, flown home from your Moon base.`,
     },
     moonrockmuseum: {
       name: 'Moon rock museum',
@@ -122,20 +120,20 @@ export const buildings = {
       name: 'Fire station',
       news: 'You can build a fire station now.',
       benefits: {
-        firesCanBreakOutFrom: 'Fires can break out from this size on',
-        protects12TilesAroundIt: 'Protects 12 tiles around it: most fires there never start, the rest spread slower and burn out sooner',
+        firesCanBreakOutFrom: 'Fires can break out from now on',
+        protects12TilesAroundIt: 'Covers 12 tiles: fewer fires, and they spread slower',
         needsPower: 'Needs power',
       },
     },
     christmastree: {
       name: 'Christmas tree',
       lower: 'Christmas tree',
-      news: 'You can put up a Christmas tree. People love living near one.',
+      news: 'You can put up a Christmas tree.',
       seasonName: 'December',
       benefits: {
         lotsWithinTilesGainLand: (christmasTreeRange: number) => `Lots within ${christmasTreeRange} tiles gain land value`,
-        canOnlyBeBuiltIn: 'Can only be built in December',
-        itsLightsGlowAtNight: 'Its lights glow at night',
+        canOnlyBeBuiltIn: 'Only in December',
+        itsLightsGlowAtNight: 'Lights up at night',
         needsPower: 'Needs power',
       },
     },
@@ -143,23 +141,23 @@ export const buildings = {
       name: 'Police station',
       news: 'You can build a police station now. It keeps crime down.',
       benefits: {
-        covers14Tiles: 'Covers 14 tiles: less crime for the homes there, and no crime penalty on land value',
+        covers14Tiles: 'Covers 14 tiles: less crime, and lots keep their land value',
         needsPower: 'Needs power',
       },
     },
     cityhall: {
       name: 'City hall',
-      news: 'You gained City status and can build a city hall. It brings in 10% more taxes.',
+      news: 'Your town is now a city. You can build a city hall: 10% more taxes.',
       benefits: {
         n10TaxIncome: '+10% tax income',
-        crime40LowerAcrossCity: 'Crime 40% lower across the city',
+        crime40LowerAcrossCity: '40% less crime in the whole city',
         onePerCity: 'One per city',
         needsPower: 'Needs power',
       },
     },
     school: {
       name: 'Elementary school',
-      news: 'You can build an elementary school now. People like to live close to one.',
+      news: 'You can build an elementary school now. It raises land value around it.',
       benefits: {
         lotsWithinTilesGainLand: (schoolRange: number) => `Lots within ${schoolRange} tiles gain land value`,
         needsPower: 'Needs power',
@@ -168,21 +166,18 @@ export const buildings = {
     bikelane: {
       name: 'Road with bike lanes',
       lower: 'road with bike lanes',
-      news: 'You can build bike lanes now. Bike lanes take cars off the road for short commutes and increase land value.',
+      news: 'You can build bike lanes now. They take cars off the road and raise land value.',
       benefits: {
-        layItNew: 'Lay it new, or paint the lanes on a road you have',
-        peopleWhoseTripWorkOr: (bikeTripMax: number) =>
-          `People whose trip to work or home runs on bike lanes for ${bikeTripMax} tiles or less mostly cycle (fewer in rain, snow and cold), off the roads`,
+        peopleWhoseTripWorkOr: (bikeTripMax: number) => `Most trips of ${bikeTripMax} tiles or less go by bike (fewer in bad weather)`,
         lotsWithinTilesGainLand: (bikeLandValueRange: number) => `Lots within ${bikeLandValueRange} tiles gain land value`,
-        yearTileKeepUp: (upkeepBikeLane: number, upkeepRoad: number) =>
-          `$${n(upkeepBikeLane)} a year a tile to keep up, three times a road's $${n(upkeepRoad)}`,
+        yearTileKeepUp: (upkeepBikeLane: number, upkeepRoad: number) => `$${n(upkeepBikeLane)} a year a tile (a road: $${n(upkeepRoad)})`,
       },
     },
     seaport: {
       name: 'Seaport',
-      news: 'You can build a seaport now. It boosts industrial productivity and tax income.',
+      news: 'You can build a seaport now. Industry pays more tax.',
       benefits: {
-        industryPaysMoreTax: (seaportIndTaxBoost: number) => `Industry pays ${seaportIndTaxBoost}% more tax; only one seaport counts`,
+        industryPaysMoreTax: (seaportIndTaxBoost: number) => `Industry pays ${seaportIndTaxBoost}% more tax (only one seaport counts)`,
         mustBeWithin6Tiles: 'Must be within 6 tiles of water',
         somePollution: 'Some pollution',
         needsPower: 'Needs power',
@@ -190,52 +185,50 @@ export const buildings = {
     },
     nuclear: {
       name: 'Nuclear plant',
-      news: 'You can build a nuclear plant now: clean power, day and night, whatever the weather.',
+      news: 'You can build a nuclear plant now: clean, steady power.',
       benefits: {
-        clean: (nuclearPower: string) => `${nuclearPower} of clean, steady power: enough for a big city, day and night, whatever the weather`,
-        needsWorldHaveResearchedNuclear: 'Needs the world to have researched nuclear fission (🔬 Research)',
-        meltsDownIfItCatches:
-          'Melts down if it catches fire or an earthquake or tornado brings it down, and very rarely by itself: radiation for hours all round it (keep a fire station near)',
+        clean: (nuclearPower: string) => `${nuclearPower} of clean, steady power`,
+        needsWorldHaveResearchedNuclear: 'Needs nuclear fission (🔬 Research)',
+        meltsDownIfItCatches: 'Melts down if a fire, earthquake or tornado destroys it, and very rarely by itself. Keep a fire station near',
         build: (cost: number) => `$${n(cost)} to build`,
       },
     },
     university: {
       name: 'University',
-      news: 'You can build a university now. It lets you take part in world research projects.',
+      news: "You can build a university now and join the world's research.",
       benefits: {
         lotsWithin12TilesGain: 'Lots within 12 tiles gain land value',
-        industrialDemandBoost: 'Industrial demand boost (research jobs)',
-        reducesNeedForPolice: 'Reduces need for police',
-        nuclearPlantsMeltDownHalf: 'Nuclear plants melt down half as often',
+        industrialDemandBoost: 'More industrial demand',
+        reducesNeedForPolice: 'Police stations cover more tiles',
+        nuclearPlantsMeltDownHalf: 'Nuclear meltdowns half as likely',
         onePerCity: 'One per city',
         needsPower: 'Needs power',
       },
     },
     stadium: {
       name: 'Stadium',
-      news: 'You can build a stadium now. It boosts residential demand.',
+      news: 'You can build a stadium now. It raises residential demand.',
       benefits: {
-        residentialDemandBoost: 'Residential demand boost',
-        hostsFootballGames: 'Hosts football games',
+        residentialDemandBoost: 'More residential demand',
+        hostsFootballGames: 'Hosts sportsball games',
         needsPower: 'Needs power',
       },
     },
     airport: {
       name: 'Airport',
-      news: 'You can build an airport now. It boosts commercial demand once another city has one too.',
+      news: 'You can build an airport now. It raises commercial demand once another city has one.',
       benefits: {
-        commercialDemandBoostOnceAnother: 'Commercial demand boost once another mayor has an airport',
-        planesFlyBetweenYourCity: 'Planes fly between your city and theirs',
+        commercialDemandBoostOnceAnother: 'More commercial demand once another mayor has one',
+        planesFlyBetweenYourCity: 'Planes fly between your cities',
         somePollution: 'Some pollution',
         needsPower: 'Needs power',
       },
     },
     offshore: {
       name: 'Offshore wind farm',
-      news: 'You can build offshore wind farms now: clean power from the steadier sea wind.',
+      news: 'You can build offshore wind farms now: clean, steady power.',
       benefits: {
-        aboutCleanPowerFromSteadier: (offshorePower: string) =>
-          `About ${offshorePower} of clean power from the steadier sea wind, on water you can't build on anyway`,
+        aboutCleanPowerFromSteadier: (offshorePower: string) => `About ${offshorePower} of clean power, steadier than on land`,
         mustBePlacedEntirelyOn: 'Must be placed entirely on water',
         connectItShoreWithUnderwater: 'Connect it to shore with an underwater power line',
         yearRun: (upkeepOffshore: number) => `$${n(upkeepOffshore)} a year to run`,
@@ -301,9 +294,9 @@ export const buildings = {
   grandCentral: {
     unlock: "Connect your rail network to another mayor's city",
     benefits: {
-      homesAndBusinessesWithin20: 'Homes and businesses within 20 tiles count as served by rail: fewer car trips',
-      railLinkedNeighboursBring50: 'Rail-linked neighbours bring 50% more demand',
-      builtOverEastWestRail: 'Built over an east-west rail line: the track stays, and trains run through',
+      homesAndBusinessesWithin20: 'Fewer car trips within 20 tiles',
+      railLinkedNeighboursBring50: 'Neighbours linked by rail bring 50% more demand',
+      builtOverEastWestRail: 'Goes over an east-west rail line; trains run through it',
     },
   },
 };

@@ -1,11 +1,11 @@
 // Fusion power (helium3.ts, sim.ts he3Step): a fusion plant makes its 3 GW only while its own city has helium 3, and
 // burns it as it runs. There is no trade in it: a city without any gets none from others, and its plants stop.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { FUSION_POWER, HE3_CITY_MAX_KG, techById } from '@globalcity/shared';
+import { FUSION_POWER, HE3_CITY_MAX_KG, copy, techById } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Places } from '../src/places.ts';
 import { Players } from '../src/players.ts';
-import { TestClient, resetServer, configure, settle, waitFor } from './support/client.ts';
+import { TestClient, resetServer, configure, settle, textRe, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 describe('fusion power on helium 3', () => {
@@ -69,7 +69,7 @@ describe('fusion power on helium 3', () => {
     expect(fusion(a)?.count).toBe(1);
     expect(fusion(a)?.mw).toBe(0);
     expect(a.stats!.he3).toEqual({ kg: 0, plants: 1, fuel: 0 });
-    expect(a.hasToast(/fusion plant is out of helium 3.*Fly some home from your Moon base/)).toBe(true);
+    expect(a.hasToast(textRe(copy.cityEvents.he3Step.yourFusionPlantPlantsOut(1)))).toBe(true);
     const s = (a as TestClient & { spot: { x: number; y: number } }).spot;
     const q = await a.query(s.x + 5, s.y + 6);
     expect(q.power).toMatchObject({ now: 0, max: FUSION_POWER, he3: { kg: 0, plants: 1, fuel: 0 } });

@@ -10,7 +10,7 @@ export const welcome = {
     wholeEarthOneGiantSimcity:
       'One SimCity map of the whole Earth, shared by everyone. Claim a 64×64 plot (the first is free) and build a city next to your neighbours.',
     // the words in [brackets] are a link
-    meetYourNeighbours: 'Meet your neighbours and suggest features: [our Discord].',
+    meetYourNeighbours: 'Meet your neighbours and suggest features on [our Discord].',
     youFounded: (city: string) => `You founded ${city}!`,
     plotClaimedHappyBuilding: 'Plot claimed',
   },
@@ -31,48 +31,47 @@ export const welcome = {
     // the words in [brackets] are a link
     freeSoftware: 'GlobalCity is free software, licensed GPL-3.0-or-later. See [ATTRIBUTION.md] for details.',
     controlsDragPanQueryTool:
-      'Controls: drag to pan (query tool, middle/right button or hold Space) or use WASD / the arrow keys, wheel or +/- to zoom, H shows the whole world, G goes to your city, double-click a plot in the world view to zoom in, hotkeys select tools, drag roads, rail, power lines, parks and zones to lay several at once (Shift for a freeform line), Esc returns to query.',
+      'Controls: drag or WASD / arrow keys to move, wheel or +/- to zoom, H for the whole world, G for your city. Drag roads, rail, power lines, parks and zones to lay several at once (Shift for a freeform line). Esc goes back to the Query tool.',
   },
   rangePicker: {
     timeRange: 'Time range',
   },
   claimButtons: {
-    yourCityHasReachedMaximum: (maxChunksPerPlayer: number) => `Your city has reached the maximum of ${maxChunksPerPlayer} plots`,
-    plotsClaimed: (maxChunksPerPlayer: number) => `Plots claimed (a city is at most ${maxChunksPerPlayer} plots)`,
-    findRandomFreePlotSomewhere: 'Find a random free plot somewhere in the world',
+    yourCityHasReachedMaximum: (maxChunksPerPlayer: number) => `Your city has the maximum of ${maxChunksPerPlayer} plots`,
+    plotsClaimed: (maxChunksPerPlayer: number) => `Your plots (at most ${maxChunksPerPlayer})`,
+    findRandomFreePlotSomewhere: 'Find a random free plot',
     tooLittleLandHereFor: (minLand: number, land: number) =>
-      `Too little land here for a first plot: it needs at least ${n(minLand)} land tiles, this one has ${n(land)}. Find a random free plot with plenty of land somewhere in the world.`,
+      `Too little land for a first plot: it needs ${n(minLand)} land tiles, this one has ${n(land)}. Find a random free plot instead.`,
     claimThisPlot: 'Claim this plot (free)',
     claimPlot: (owned: number, cost: string) => `Claim plot #${owned} (${cost})`,
     notEnoughFunds: (owned: number, cost: string) => `Not enough funds: plot #${owned} costs ${cost}`,
-    claimChunk: (cx: number, cy: number) => `Claim chunk ${cx},${cy}. Each extra plot costs more than the last.`,
+    claimChunk: (cx: number, cy: number) => `Claim plot ${cx},${cy}. Each extra plot costs more.`,
   },
   claimCenter: {
-    notConnectedCannotClaimRight: 'Not connected — cannot claim right now.',
+    notConnectedCannotClaimRight: 'Not connected. Try again in a moment.',
   },
   findRandom: {
-    lookingForFreePlotSomewhere: 'Looking for a free plot somewhere in the world…',
-    notConnectedTryAgainIn: 'Not connected — try again in a moment.',
+    lookingForFreePlotSomewhere: 'Looking for a free plot…',
+    notConnectedTryAgainIn: 'Not connected. Try again in a moment.',
   },
   useMyLocation: {
-    geolocationNotAvailableInThis: 'Geolocation is not available in this browser. Pick a spot on the map instead.',
+    geolocationNotAvailableInThis: "This browser can't share your location. Pick a spot on the map instead.",
     locatingYou: 'Locating you…',
-    plotAtYourLocationBelongs: (ownerName: string) => `The plot at your location belongs to ${ownerName}. Try a plot next to it, or "Find a random free plot".`,
-    foundYou:
-      'Found you! Use "Claim this plot" in the top bar once the map has loaded. If there is too little land there (a first plot needs plenty), "Find free plot" in the top bar finds one somewhere else.',
+    plotAtYourLocationBelongs: (ownerName: string) => `The plot at your location belongs to ${ownerName}. Try one next to it.`,
+    foundYou: 'Found you! Press "Claim this plot" in the top bar.',
     permissionDenied: 'permission denied',
     positionUnavailable: 'position unavailable',
     timedOut: 'timed out',
-    couldNotGetYourLocation: (why: string) => `Could not get your location (${why}). No problem — pick a spot on the map or find a free plot instead.`,
+    couldNotGetYourLocation: (why: string) => `Could not get your location (${why}). Pick a spot on the map instead.`,
   },
   pickOnMap: {
-    doubleClickAnywhereOnWorld: 'Double-click anywhere on the world to zoom in, then press "Claim this plot" in the top bar.',
+    doubleClickAnywhereOnWorld: 'Double-click the map to zoom in, then press "Claim this plot" in the top bar.',
   },
   freeSpot: {
-    noFreePlotLeftAnywhere: 'No free plot left anywhere in the world.',
-    foundFreePlotPressClaim: 'Found a free plot — press "Claim this plot" in the top bar.',
+    noFreePlotLeftAnywhere: 'No free plots left.',
+    foundFreePlotPressClaim: 'Found a free plot. Press "Claim this plot" in the top bar.',
   },
   unclaim: {
-    yourPlot: (cx: number, cy: number) => `Your plot ${cx},${cy} was released after inactivity. Anyone can now claim it with what you built there.`,
+    yourPlot: (cx: number, cy: number) => `Your plot ${cx},${cy} was released after inactivity. Anyone can claim it.`,
   },
 };

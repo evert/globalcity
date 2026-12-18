@@ -27,10 +27,10 @@ export const common = {
     comms: 'Comms satellite',
     crime: 'Lost to crime',
   },
-  powerTradeHelp: 'Power flows over wires across plot borders; surplus is sold at $1 per MW per month.',
-  neighbourHelp: 'Cities next to yours, and cities your rail reaches. Rail connecting your zones to theirs boosts commerce.',
-  policeHelp: 'Police stations cover 14 tiles: homes in range bring crime down, and lots in range keep their land value. A city hall lowers crime too.',
-  trafficHelp: 'Traffic on your roads: zones send cars along nearby roads; busy roads are drawn with traffic.',
+  powerTradeHelp: 'Surplus power flows to neighbours over wires, at $1 per MW a month.',
+  neighbourHelp: 'Cities next to yours or linked by rail. Rail links raise commercial demand.',
+  policeHelp: 'Police stations cover 14 tiles: less crime, and lots keep their land value. A city hall lowers crime too.',
+  trafficHelp: 'Traffic on your roads.',
   sciAmount: {
     science: 'science',
   },
@@ -45,7 +45,7 @@ export const common = {
   },
   banners: {
     dismiss: 'Dismiss',
-    newVersionGlobalcityAvailable: '✨ A new version of GlobalCity is available.',
+    newVersionGlobalcityAvailable: '✨ New version available',
   },
   updateBanner: {
     reload: 'Reload',

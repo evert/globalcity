@@ -8,14 +8,14 @@ export const cityEvents = {
   },
   creditScience: {
     yourUniversitiesHavePutScience: (need: number) =>
-      `🔬 Your universities have put ${n(need)} science into the world's research. You can build the observatory!`,
-    putScienceIntoWorldsResearch: (need: number) => `put ${n(need)} science into the world's research`,
+      `🔬 Your universities have added ${n(need)} science to the world's research. You can build the observatory!`,
+    putScienceIntoWorldsResearch: (need: number) => `added ${n(need)} science to the world's research`,
   },
   tick: {
     yourPlotWasReleasedBecause: (smallCityMaxItems: number) =>
-      `Your plot was released because fewer than ${smallCityMaxItems} things were built there and you were away for over an hour. Claim a new plot anywhere to start again (your old one too, if nobody has taken it).`,
+      `Your plot was released: you were away for over an hour with fewer than ${smallCityMaxItems} things built. Claim a plot to start again (your old one too, if it's still free).`,
     yourCityWasReleasedAfter: (idle: number) =>
-      `Your city was released after ${idle} days without a visit: whoever claims its plots gets everything built there. Claim a plot anywhere to start again (your old ones too, if nobody has taken them).`,
+      `Your city was released after ${idle} days without a visit. Claim a plot to start again (your old ones too, if they're still free).`,
   },
   neighbourhoodStep: {
     yourRailReaches: (map: string) => `🚆 Your rail reaches ${map}! You can build Grand Central.`,
@@ -29,13 +29,13 @@ export const cityEvents = {
     neighbour: 'a neighbour',
   },
   cityStep: {
-    lifelineRepaidInFull: 'Lifeline repaid in full. Well done, mayor!',
+    lifelineRepaidInFull: 'Lifeline repaid in full',
     its: (seasonName: undefined | string, news: string) => `🎄 It's ${seasonName}! ${news}`,
     people: (pop: number, news: string) => `🏛 ${n(pop)} people! ${news}`,
     reachedPeople: (pop: number) => `reached ${n(pop)} people`,
   },
   outbreak: {
-    fireBlazeBrokeOutIn: 'Fire! A blaze broke out in your city',
+    fireBlazeBrokeOutIn: 'Fire in your city!',
   },
   fireStep: {
     fireOut: 'The fire is out.',
@@ -45,23 +45,23 @@ export const cityEvents = {
     poweredSchoolNearHome: (schoolRange: number, universitySchoolRange: number) =>
       `a powered school near home (an elementary school within ${schoolRange} tiles, or a university within ${universitySchoolRange})`,
     parkSoon: (parksFrom: number, parkText: string) =>
-      `🌳 From ${n(parksFrom)} people your residents will expect ${parkText} of home. Homes without one get cheaper buildings, and fewer people want to move in. See 🏫 Facilities in the map views.`,
+      `🌳 From ${n(parksFrom)} people, residents expect ${parkText} of home. Without one, homes have a lower value and fewer people move in. See 🏫 Facilities in the map views.`,
     yourResidentsNowExpectHome: (parkText: string, park: string) =>
-      `🌳 Your residents now expect ${parkText} of home: ${park} of homes have one. See 🏫 Facilities in the map views.`,
+      `🌳 Residents now expect ${parkText} of home: ${park} of homes have one. See 🏫 Facilities in the map views.`,
     schoolSoon: (schoolsFrom: number, schoolText: string) =>
-      `🏫 From ${n(schoolsFrom)} people your residents will expect ${schoolText}. Homes without one stop growing past medium height, and fewer people want to move in.`,
+      `🏫 From ${n(schoolsFrom)} people, residents expect ${schoolText}. Without one, homes stop at medium height and fewer people move in.`,
     yourResidentsNowExpect: (schoolText: string, school: string) =>
-      `🏫 Your residents now expect ${schoolText}: ${school} of homes have one. See 🏫 Facilities in the map views.`,
+      `🏫 Residents now expect ${schoolText}: ${school} of homes have one. See 🏫 Facilities in the map views.`,
     parkWoodsOrWater: 'park, woods or water',
-    residentsComplain: (share: string, what: string) => `Residents complain: ${share} homes have no ${what} nearby.`,
+    residentsComplain: (share: string, what: string) => `${share} homes have no ${what} nearby.`,
   },
   crimeNews: {
     crimeHurtingYourCity:
-      '👮 Crime is hurting your city: fewer people want to move in, some taxes go unpaid, and lots outside police cover lose land value. Police stations near homes and a city hall bring it down. See 👮 Crime in the map views.',
+      '👮 Crime is hurting your city: fewer people move in, less tax comes in, and unpoliced lots lose land value. Build police stations near homes. See 👮 Crime in the map views.',
   },
   he3Step: {
     yourFusionPlantPlantsOut: (count: number) =>
-      `⚛ Your fusion ${count === 1 ? 'plant is' : 'plants are'} out of helium 3, so ${count === 1 ? 'it makes' : 'they make'} no power. Fly some home from your Moon base.`,
+      `⚛ Your fusion ${count === 1 ? 'plant has' : 'plants have'} no helium 3 and ${count === 1 ? 'makes' : 'make'} no power. Fly some home from your Moon base.`,
   },
   firstFusion: {
     yourCityRunsOnFusion: '⚛ Your city runs on fusion power!',

@@ -25,11 +25,11 @@ export const moonBuildings = {
     },
     icemine: {
       name: 'Ice mine',
-      blurb: 'Digs icy regolith out of a pit and bakes the water out of it',
+      blurb: 'Digs icy ground and bakes the water out of it',
     },
     he3mine: {
       name: 'Helium 3 mine',
-      blurb: 'Heats moon dust to free helium 3, fuel for fusion plants. Landers fly it home',
+      blurb: 'Heats moon dust to free helium 3, the fuel for fusion plants',
     },
     fuelcell: {
       name: 'Fuel cell plant',
@@ -46,11 +46,11 @@ export const moonBuildings = {
     },
     dish: {
       name: 'Radio dish',
-      blurb: 'Tracking station: flights to and from the base take 10% less time',
+      blurb: 'Flights to and from the base take 10% less time',
     },
     garage: {
       name: 'Rover garage',
-      blurb: 'Its rover surveys the plot, first of all for ice. Needs a driver',
+      blurb: 'Its rover looks for ice, then surveys the plot. Needs a driver',
     },
     pad: {
       name: 'Landing pad',
@@ -83,7 +83,7 @@ export const moonBuildings = {
     unlock: 'Place a habitat, research lab, hydroponics bay and a solar array on the Moon',
     benefits: {
       unlocksMoonRockMuseum: 'Unlocks the Moon rock museum: lots within 12 tiles gain land value',
-      commercialDemandBoost: 'Commercial demand boost (tourism)',
+      commercialDemandBoost: 'More commercial demand',
       onePerCity: 'One per city',
       needsPower: 'Needs power',
     },

@@ -470,7 +470,6 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     pop: 65_000,
     centres: [],
     benefits: [
-      copy.buildings.milestoneBuildings.bikelane.benefits.layItNew,
       copy.buildings.milestoneBuildings.bikelane.benefits.peopleWhoseTripWorkOr(BIKE_TRIP_MAX),
       copy.buildings.milestoneBuildings.bikelane.benefits.lotsWithinTilesGainLand(BIKE_LAND_VALUE_RANGE),
       copy.buildings.milestoneBuildings.bikelane.benefits.yearTileKeepUp(gameYearAmount(UPKEEP_BIKE_LANE), gameYearAmount(UPKEEP_ROAD)),

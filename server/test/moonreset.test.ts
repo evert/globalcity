@@ -19,6 +19,7 @@ import {
   ZONEBIT,
   applyBuildRules,
   configureWorld,
+  copy,
   isParkTile,
   moduleKind,
   moduleOfKind,
@@ -190,7 +191,7 @@ describe('the Moon reset', () => {
       peakPop: 1e9,
     };
     const again = applyBuildRules(one.earth.world, builder, 'moonrockmuseum', CHUNK + 20, 20);
-    expect(again.ok ? '' : again.msg).toMatch(/unlocks when your city builds a base on the Moon/);
+    expect(again.ok ? '' : again.msg).toBe(copy.buildRules.applyBuildRules.moonRockMuseumUnlocksWhen);
 
     // the news: one inbox item each, a toast on their next visit, a push to their own sign-ups
     expect(ada.inbox?.map((i) => i.msg)).toEqual([resetNews(2, 6_000_000, true)]);

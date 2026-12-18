@@ -13,7 +13,7 @@ export const replies = {
     yourCityReceivedFromGlobalcity: (amount: number) => `🎁 Your city received $${n(amount)} from the GlobalCity team`,
   },
   adminResetCity: {
-    globalcityTeamClearedYourCity: (city: string) => `The GlobalCity team cleared ${city || 'your city'}. Claim a plot anywhere to start again.`,
+    globalcityTeamClearedYourCity: (city: string) => `The GlobalCity team cleared ${city || 'your city'}. Claim a plot to start again.`,
   },
   testDisaster: {
     sCity: (targetName: string) => `${targetName}'s city`,
@@ -25,14 +25,13 @@ export const replies = {
     youAlreadyOwe: (owed: number, lifelineMaxDebt: number) => `You already owe $${n(owed)}: the limit is $${n(lifelineMaxDebt)}`,
     claimPlotFirst: 'Claim a plot first',
     lifelineOnlyForCitiesWith: (lifelineMaxFunds: number) => `A lifeline is only for cities with less than $${n(lifelineMaxFunds)}`,
-    lifelineAddedItRepaidFrom: (lifelineAmount: number) => `🛟 Lifeline: $${n(lifelineAmount)} added. It is repaid from a quarter of each month's surplus.`,
+    lifelineAddedItRepaidFrom: (lifelineAmount: number) => `🛟 $${n(lifelineAmount)} added. Repaid from a quarter of each month's surplus.`,
     onlyCityMoreThanPeople: (min: number) => `Only a city of more than ${n(min)} people can become a monument`,
     sCity: (name: string) => `${name}'s city`,
-    nowMonumentAndWillStand: (city: string) => `🏛 ${city} is now a monument and will stand forever. Claim a plot anywhere to start a new city.`,
+    nowMonumentAndWillStand: (city: string) => `🏛 ${city} is now a monument. Claim a plot to start a new city.`,
     retiredPeopleAsMonument: (name: string, city: string, pop: number) => `🏛 ${name} retired ${city} (${n(pop)} people) as a monument`,
     youHaveNoCityAbandon: 'You have no city to abandon',
-    youLeft: (city: string, startingFunds: number) =>
-      `You left ${city}. Anyone can claim its plots and everything built on them. Claim a plot anywhere to start again with $${n(startingFunds)}.`,
+    youLeft: (city: string, startingFunds: number) => `You abandoned ${city}. Claim a plot to start again with $${n(startingFunds)}.`,
     invalidCityName: 'Invalid city name',
     yourCityNowCalled: (name: string) => `Your city is now called ${name}`,
   },
@@ -41,17 +40,16 @@ export const replies = {
     youYouCanBuildNow: (icon: string, announce: string, what: string) => `${icon} You ${announce}!${what ? ` You can build ${what} now.` : ''}`,
   },
   hello: {
-    serverBusy: 'The server is busy: too many new mayors at once. Trying again shortly.',
+    serverBusy: 'The server is busy. Trying again shortly.',
     tooManyNewMayors: 'too many new mayors',
   },
   welcomeMsg: {
     visitor: 'Visitor',
   },
   claim: {
-    withBuildingZonesAndBuildings: (inherited: number) =>
-      `, with the ${inherited === 1 ? 'building' : `${inherited} zones and buildings`} already standing there`,
-    claimedChunk: (cx: number, cy: number, cost: number, took: string) => `Claimed chunk ${cx},${cy} for $${cost}${took}`,
-    welcomeMayorYouFoundedYour: (cx: number, cy: number, took: string) => `Welcome, Mayor! You founded your city at chunk ${cx},${cy}${took}`,
+    withBuildingZonesAndBuildings: (inherited: number) => `, with ${inherited === 1 ? 'the building' : `${inherited} zones and buildings`} on it`,
+    claimedChunk: (cx: number, cy: number, cost: number, took: string) => `Claimed plot ${cx},${cy} for $${cost}${took}`,
+    welcomeMayorYouFoundedYour: (cx: number, cy: number, took: string) => `Welcome, mayor! You founded your city at plot ${cx},${cy}${took}`,
     newCity: (cityName: string, name: string) => `🏙 A new city: ${cityName || `${name}'s city`}, founded by ${name}`,
   },
   moonMessage: {

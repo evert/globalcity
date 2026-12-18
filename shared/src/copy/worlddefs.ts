@@ -12,7 +12,7 @@ export const worlddefs = {
     },
     moon: {
       free: 'No base here',
-      wire: '⚡ Carries power between modules that don’t touch. “Pick up” puts it back in the cargo',
+      wire: '⚡ Links modules that don’t touch. Bulldozing it puts it back in the cargo',
       elevation: "the Moon's mean radius",
       surface: {
         hours: (daysToChange: number) => `${daysToChange} hours`,
@@ -29,7 +29,7 @@ export const worlddefs = {
         },
         groundsTemperature: {
           title: {
-            groundsTemperature: 'The ground’s temperature: a model after NASA’s LRO Diviner measurements (no air: no weather)',
+            groundsTemperature: 'Ground temperature, modelled on NASA’s LRO Diviner measurements',
           },
         },
         sunsetSunriseIn: {
@@ -55,7 +55,7 @@ export const worlddefs = {
         },
         groundsTemperature: {
           title: {
-            groundsTemperature: 'The ground’s temperature: a rough model after the rovers’ measurements (no dust storms)',
+            groundsTemperature: 'Ground temperature, modelled on the rovers’ measurements',
           },
         },
         localTime: {
