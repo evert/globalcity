@@ -4,7 +4,19 @@
 // milestone, which unlocks the Moon rock museum on the Earth. Its crew lives on the real clock (here skipped ahead with
 // devMoon): when something runs out they fly home on the parked landers, and any left over wait for rescue.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, FIRST_LANDING_SCIENCE, LAUNCH_COST, MISSIONS, MODULES, TECHS, MOON_TECH, copy, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import {
+  CHUNK,
+  FIRST_LANDING_SCIENCE,
+  LAUNCH_COST,
+  MISSIONS,
+  MODULES,
+  TECHS,
+  MOON_TECH,
+  copy,
+  techById,
+  type MyMoonBase,
+  type ServerMsg,
+} from '@globalcity/shared';
 import { ANY, TestClient, resetServer, configure, waitFor, settle, moonSkip, textReWith } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
