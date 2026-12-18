@@ -111,7 +111,7 @@ import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
 import { log, warn } from './util.ts';
-import { Admin, type Announcement, type GrantResult, type ResetCityResult, type ScienceResult, type Who } from './admin.ts';
+import { Admin, type Announcement, type GrantResult, type ResetCityResult, type ScienceResult, type TellResult, type Who } from './admin.ts';
 import type { Notify } from './notify.ts';
 import { addToInbox, trimInbox } from './inbox.ts';
 import type { Weather } from './weather.ts';
@@ -320,6 +320,7 @@ export class Net {
       },
       (who) => this.adminResetCity(who),
       (who, amount) => this.adminScience(who, amount),
+      (who, msg) => this.adminTell(who, msg),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -441,6 +442,18 @@ export class Net {
       this.sendStatsIfChanged(c);
     }
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, funds: p.funds };
+  }
+
+  /** Admin message to one mayor: into their inbox, and a toast now if they're on, else on their next visit. */
+  private adminTell(who: Who, msg: string): TellResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    this.keep(p, { msg, kind: 'info', big: true });
+    const sockets = [...this.socketsOf(p.id)];
+    for (const c of sockets) this.send(c, { t: 'toast', kind: 'info', big: true, msg });
+    if (!sockets.length) (p.tellOnVisit ??= []).push(msg);
+    this.players.dirty = true;
+    return { ok: true, id: p.id, name: p.name, cityName: p.cityName, shown: sockets.length > 0 };
   }
 
   /** Admin science grant: into the world's pool, credited to one mayor in the contributors list (not their city's
@@ -1383,6 +1396,12 @@ export class Net {
     if (!this.pushLeaderboard()) this.send(client, this.leaderboard.messageFor(p));
     this.send(client, this.scienceMsg());
     this.sendInbox(client, p);
+    // what the admin told them while they were away (adminTell)
+    if (p.tellOnVisit) {
+      for (const msg of p.tellOnVisit) this.send(client, { t: 'toast', kind: 'info', big: true, msg });
+      delete p.tellOnVisit;
+      this.players.dirty = true;
+    }
     // research breakthroughs since this mayor was last told (they were away when the news came)
     const techs = researchedTechs(this.players.science);
     for (const tech of techs.slice(p.techsSeen ?? techs.length))

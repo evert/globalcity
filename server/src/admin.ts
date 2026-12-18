@@ -11,6 +11,7 @@
 // POST /admin/notify-reset {again?}: send the "new world is open" notification to everyone who signed up.
 // GET /admin/settings, POST /admin/settings {name: value}: server settings (settings.ts), kept across restarts.
 // GET /admin/mayors: every mayor, most recently seen first, with the browser they last played from (User-Agent).
+// Tell one mayor: POST /admin/tell {name | id (prefix) | city, msg}: into their inbox, and a toast now or on their next visit.
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 import fs from 'node:fs';
@@ -30,6 +31,7 @@ export interface Announcement {
 }
 export type GrantResult = { ok: true; id: string; name: string; cityName: string; funds: number } | { ok: false; error: string };
 export type ResetCityResult = { ok: true; id: string; name: string; cityName: string; plots: number; tiles: number } | { ok: false; error: string };
+export type TellResult = { ok: true; id: string; name: string; cityName: string; shown: boolean } | { ok: false; error: string };
 export type ScienceResult = { ok: true; id: string; name: string; science: number; pool: number } | { ok: false; error: string };
 export type Who = { id?: string; name?: string; city?: string };
 
@@ -50,6 +52,7 @@ export class Admin {
     private readonly onSettings: () => void = () => {},
     private readonly onResetCity: (who: Who) => ResetCityResult = () => ({ ok: false, error: 'resets not available' }),
     private readonly onScience: (who: Who, amount: number) => ScienceResult = () => ({ ok: false, error: 'science grants not available' }),
+    private readonly onTell: (who: Who, msg: string) => TellResult = () => ({ ok: false, error: 'messages not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -319,6 +322,37 @@ export class Admin {
         }
         const r = this.onScience(who, amount);
         if (r.ok) log(`admin: ${amount} science from ${r.name} (${r.id.slice(0, 8)}); pool now ${r.pool}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/tell') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { id?: unknown; name?: unknown; city?: unknown; msg?: unknown };
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const msg = typeof j.msg === 'string' ? j.msg.trim() : '';
+        if (!msg || msg.length > 500) {
+          reply(400, { error: 'msg must be 1 to 500 characters' });
+          return;
+        }
+        const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+        const who = { id: str(j.id), name: str(j.name), city: str(j.city) };
+        if (!who.id && !who.name && !who.city) {
+          reply(400, { error: 'name, id or city required' });
+          return;
+        }
+        const r = this.onTell(who, msg);
+        if (r.ok) log(`admin: told ${r.name} (${r.id.slice(0, 8)}, ${r.cityName || 'no city'}) ${r.shown ? 'now' : 'for their next visit'}: ${msg}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

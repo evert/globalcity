@@ -80,6 +80,8 @@ export interface PlayerRecord {
   peakPop?: number;
   /** milestone buildings the city already had before milestones existed (unlocked without reaching the milestone) */
   grandfathered?: string[];
+  /** admin messages (admin.ts /admin/tell) to show as they next connect */
+  tellOnVisit?: string[];
   /** milestone unlocks the mayor has been told about */
   announced?: string[];
   /** the city's unlocked list (unlockedOf) in the order it got them, first first (refreshMilestoneStats) */
