@@ -1082,7 +1082,9 @@ export class GlobeView {
     this.bodyNames = [];
     this.orbiterHits = [];
     this.drawNames(top, dpr);
-    this.drawFlights(top, dpr);
+    // (a newcomer's first look, the globe turning by itself: no flights, no paths, no arrows to give space away)
+    if (this.spinning) this.flightHits = [];
+    else this.drawFlights(top, dpr);
     // (every craft's name asked for above: placed now, over all the sprites)
     this.placeNames(top, dpr);
     // (inside a craft: the view alone, no other players' names on it, no card)
