@@ -287,6 +287,9 @@ has to make its own soon (hydroponics, the ice mine, the fuel cell plant splitti
 
 ### Night: the fuel cell plant
 
+**Its name (Dec 18):** players see it as the "Hydrogen plant", and its stock as hydrogen in kg everywhere (no
+more "fuel cells" or kWh for it). The ids (`fuelcell`, `FuelCellMode`, `FC_*`) stay.
+
 - **By day,** spare solar power splits water into hydrogen and oxygen, which go into the plant's tanks.
 - **At night,** the fuel cells combine them back into power and water.
 - Each round trip loses some water; the ice mine makes it up.

@@ -364,11 +364,11 @@ export const fmtAmount = (v: number): string => (v >= 10 ? n(Math.round(v)) : St
 /** Below this a stock counts as steady, kg an hour (a gram). */
 export const RATE_EPS = 1e-3;
 /** A stock's rate (MoonLife.rates), for the small + or − beside it: rising or falling, and by how much ("−1.2 kg an
- *  hour"; the fuel cells' hydrogen as power, "+36 kWh an hour"). Null when it's steady, or full and not changing. */
+ *  hour"). Null when it's steady, or full and not changing. */
 export function rateMark(k: LifeStock, kgPerHour: number | undefined): { up: boolean; text: string } | null {
   if (kgPerHour === undefined || !Number.isFinite(kgPerHour) || Math.abs(kgPerHour) < RATE_EPS) return null;
   const a = Math.abs(kgPerHour);
-  const amount = k === 'hydrogen' ? `${fmtAmount(a * FC_KWH_PER_KG_H2)} kWh` : a < 0.1 ? `${fmtAmount(a * 1000)} g` : `${fmtAmount(a)} kg`;
+  const amount = a < 0.1 ? `${fmtAmount(a * 1000)} g` : `${fmtAmount(a)} kg`;
   return { up: kgPerHour > 0, text: copy.moonModules.rateMark.hour(kgPerHour, amount) };
 }
 

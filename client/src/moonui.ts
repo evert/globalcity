@@ -826,7 +826,7 @@ export class LaunchPanel {
           el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
           sup.name,
           id === 'hydrogen'
-            ? copy.moonPanel.cargo.kwhWithOxygen(Math.round(supplyKg(id, 1) * FC_KWH_PER_KG_H2), Math.round(supplyKg(id, 1) * 8))
+            ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(supplyKg(id, 1) * 8))
             : id === 'water'
               ? copy.moonPanel.cargo.waterForDays(
                   crewFor,
@@ -1364,14 +1364,14 @@ export class MoonHud {
         ? copy.moonPanel.moonHud.madeOf(Math.round(make.kw), kw(make.clean))
         : copy.moonPanel.moonHud.made(kw(p.solar))
       : p.fuelCell > 0
-        ? copy.moonPanel.moonHud.fromFuelCells(kw(p.fuelCell))
+        ? copy.moonPanel.moonHud.fromHydrogen(kw(p.fuelCell))
         : copy.moonPanel.moonHud.noSun;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
       row('water', copy.moonPanel.moonHud.water(kg(st.water), kg(cap.water)), kg(st.water), out === 'water' || low('water')),
       row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen')),
       row('food', copy.moonPanel.moonHud.food(kg(st.food), kg(cap.food)), kg(st.food), out === 'food' || low('food')),
-      row('hydrogen', copy.moonPanel.moonHud.fuelCells(kwh(st.hydrogen), kwh(cap.hydrogen)), kwh(st.hydrogen), !life.sunUp && low('hydrogen')),
+      row('hydrogen', copy.moonPanel.moonHud.hydrogen(kg(st.hydrogen), kg(cap.hydrogen)), kg(st.hydrogen), !life.sunUp && low('hydrogen')),
       // (once the base mines it)
       ...(cap.he3 > 0 || st.he3 > 0 ? [row('he3', copy.moonPanel.moonHud.helium3(fmtHe3(st.he3), fmtHe3(cap.he3)), fmtHe3(st.he3), false)] : []),
       el('div', { class: 'mb-hud-power', text: copy.moonPanel.moonHud.used(kw(p.load), made) }),

@@ -249,7 +249,7 @@ describe('a Moon base', () => {
     const fc = (await mine(m)).base!.life!.modules.find((x) => x.id === 'fuelcell')!;
     const n = m.toasts.length;
     m.send({ t: 'moonSwitch', x: fc.x, y: fc.y, on: false });
-    await m.toastAfter(n, /fuel cell plant can’t be switched off/);
+    await m.toastAfter(n, textReWith(copy.moonEvents.switch.cantBeSwitchedOff(MODULES.fuelcell.name.toLowerCase())));
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: true });
   });
 

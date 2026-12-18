@@ -32,7 +32,7 @@ export const moonBuildings = {
       blurb: 'Heats moon dust to free helium 3, the fuel for fusion plants',
     },
     fuelcell: {
-      name: 'Fuel cell plant',
+      name: 'Hydrogen plant',
       blurb: 'Stores spare daytime power as hydrogen, for the night',
     },
     tank: {
