@@ -23,6 +23,10 @@
     "text": "All time",
     "comment": "This is a weird one"
   },
+  "science.techs.marsRovers.first.aresVallis": {
+    "text": "Ares Vallis, Mars: Sojourner, from Mars Pathfinder, drives off its lander",
+    "comment": "rewrite this plz"
+  },
   "toolbar.researchLock.needsWhichWorldsUniversitiesResearching": {
     "text": "needs {name}{?year = null:  |  ({year})}: {pct}% researched, {?isResearched: ready | {est}}{?unlocked:  (see 🔬 Research)}",
     "new": "needs {name} ({year}): {pct}% researched, {?isResearched: ready | {est}}{?unlocked:  (see 🔬 Research)}"
