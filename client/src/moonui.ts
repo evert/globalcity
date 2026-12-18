@@ -451,12 +451,17 @@ export class LaunchPanel {
   /** Mission k has nothing more to fly for: done, and not one that goes again. */
   private finished(k: MissionKind): boolean {
     if (k === 'venus') return this.fireLevel() >= VENUS_LANDERS.length;
-    if (isPlanetKind(k)) return this.done(k); // (a probe stays at its planet: one is all a city sends)
+    if (isPlanetKind(k) && !MISSIONS[k].repeatable) return this.done(k);
     return this.done(k) && !MISSIONS[k].satellite && !MISSIONS[k].repeatable;
   }
-  /** My flight of kind k, unless it is over (a wreck on Venus). */
+  /** My flight of kind k, unless it is over (a wreck on Venus); of a probe that flies again, the one on its way (the
+   *  last one at work doesn't stop the next). */
   private underWay(k: MissionKind): FlightInfo | undefined {
-    return this.myFlights().find((f) => f.kind === k && flightStage(f, this.now()) !== 'over');
+    const m = MISSIONS[k];
+    return this.myFlights().find((f) => {
+      const stage = flightStage(f, this.now());
+      return f.kind === k && stage !== 'over' && !(m.satellite && m.repeatable && stage === 'there');
+    });
   }
   /** My city's: how many Venus landers have done their work (venus.ts). */
   private fireLevel(): number {
@@ -540,7 +545,7 @@ export class LaunchPanel {
       facts.push(copy.moonPanel.missionAbout.backAfterLiftoff(fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)));
     // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
     // repeatable one's, every flight)
-    const sci = (k === 'crewed' ? (this.state.space?.crewedScience ?? m.science) : m.science).toLocaleString('en-US');
+    const sci = (this.state.space?.nextScience?.[k] ?? m.science).toLocaleString('en-US');
     const science =
       m.science <= 0 || (k === 'lander' && !this.landerScience())
         ? []

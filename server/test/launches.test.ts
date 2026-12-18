@@ -24,6 +24,7 @@ import {
   GEO_SLOT_SEP,
   copy,
   scienceNews,
+  missionLower,
   type LaunchKind,
 } from '@globalcity/shared';
 
@@ -83,7 +84,7 @@ const failsAfter = (): number => Math.max(pace(FAIL_AFTER_MS), FAIL_LEAST_MS);
 /** fly mission k from `at` to its end (or into place), ticking at each step; returns when it's over */
 function fly(l: Launches, p: PlayerRecord, k: LaunchKind, at: number): number {
   expect(l.launch(p, k, at)).toBeNull();
-  const f = l.list().find((x) => x.kind === k)!;
+  const f = l.list().find((x) => x.kind === k && x.launchAt === at)!; // (not a probe flown before, at work)
   for (const t of [f.arriveAt, f.leaveAt, f.endAt]) if (t !== null) l.tick(t);
   return f.endAt ?? f.arriveAt;
 }
@@ -322,7 +323,7 @@ describe('launches', () => {
     expect(l.working(p.id, 'mars')).toBe(true);
     delete p.discovered;
     expect(l.knows(p, 'mars'), 'a probe there: known').toBe(true);
-    expect(l.cantLaunch(p, 'mars'), 'once a city').toBe('Your city already has a Mars probe');
+    expect(l.cantLaunch(p, 'mars'), 'flies again (Dec 18)').toBeNull();
     expect(l.cantLaunch(p, 'crewed'), 'at work, not under way').toBeNull();
     // out of the hazards' way: a year of debris rolls and storms, with dice that always hit
     const s = setup();
@@ -371,12 +372,80 @@ describe('launches', () => {
     expect(told(), 'the lander too').toEqual(['venusprobe', 'venus']);
     expect(l.cantLaunch(p, 'venus')).toBeNull();
     expect(l.working(p.id, 'venusprobe')).toBe(true);
-    expect(l.cantLaunch(p, 'venusprobe'), 'once a city').toBe('Your city already has a Venus probe');
+    expect(l.cantLaunch(p, 'venusprobe'), 'flies again (Dec 18)').toBeNull();
     expect([MISSIONS.venusprobe.price, MISSIONS.venusprobe.science], 'as the Mars probe').toEqual([MISSIONS.mars.price, MISSIONS.mars.science]);
     expect(science.slice(n)).toEqual([{ id: p.id, n: MISSIONS.venusprobe.science }]);
     const news = copy.launchEvents.arrived.yourProbeReachedVenusAnd(MISSIONS.venusprobe.emoji, ` ${scienceNews(MISSIONS.venusprobe.science)}.`);
     expect(toasts).toContain(news);
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
+  });
+
+  for (const k of ['mars', 'venusprobe'] as const)
+    it(`flies the ${k} probe again for 20% less science each time, one on its way at a time; its first opens what it opens once`, () => {
+      const { l, p, toasts, science, found, file } = setup();
+      p.discovered = [discoveryOf('mars')!.id];
+      p.bodiesSeen = ['venus'];
+      found.push(`${p.id}:mars`); // (found in the sky: its probe tells no milestone)
+      fly(l, p, 'probe', T0);
+      const ours = () => l.list().filter((f) => f.kind === k && f.ownerId === p.id);
+      const news = (sci: number): string =>
+        k === 'mars'
+          ? copy.launchEvents.arrived.yourProbeReachedMarsAnd(MISSIONS.mars.emoji, ` ${scienceNews(sci)}.`)
+          : copy.launchEvents.arrived.yourProbeReachedVenusAnd(MISSIONS.venusprobe.emoji, ` ${scienceNews(sci)}.`);
+      let at = T0 + DAY;
+      const sums: number[] = [];
+      for (const want of [200_000, 160_000, 128_000]) {
+        expect(l.nextScience(p.id, k)).toBe(want);
+        const n = science.length,
+          t = toasts.length;
+        expect(l.launch(p, k, at)).toBeNull();
+        expect(l.cantLaunch(p, k), 'one on its way at a time').toBe(copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(k)));
+        const f = ours().find((x) => flightStage(x, at) === 'up')!;
+        l.tick(f.arriveAt);
+        sums.push(...science.slice(n).map((x) => x.n));
+        expect(toasts.slice(t)).toContain(news(want));
+        expect(
+          ours().map((x) => x.id),
+          'the new one takes over at the planet',
+        ).toEqual([f.id]);
+        expect(l.working(p.id, k)).toBe(true);
+        expect(l.cantLaunch(p, k)).toBeNull();
+        at = f.arriveAt + DAY;
+      }
+      expect(sums).toEqual([200_000, 160_000, 128_000]);
+      expect(found, 'Mars found once').toEqual([`${p.id}:mars`]);
+      // (counted across a restart)
+      expect(setup(file).l.nextScience(p.id, k)).toBe(102_400);
+    });
+
+  it('discovers Mars with the first Mars probe only', () => {
+    const { l, p, found, toasts } = setup();
+    p.bodiesSeen = ['mars'];
+    fly(l, p, 'probe', T0);
+    const t1 = fly(l, p, 'mars', T0 + DAY);
+    expect(found).toEqual([`${p.id}:mars`]);
+    const n = toasts.length;
+    fly(l, p, 'mars', t1 + DAY);
+    expect(found, 'once').toEqual([`${p.id}:mars`]);
+    expect(toasts.slice(n), 'others hear of the probe').toContain(copy.launchEvents.arrived.sProbeReachedMars(MISSIONS.mars.emoji, p.cityName));
+  });
+
+  it('opens the Venus landers with the first Venus probe, and a second changes nothing there', () => {
+    const { l, p, players } = setup();
+    players.science = techById('heatproof')!.cost;
+    p.bodiesSeen = ['venus'];
+    fly(l, p, 'probe', T0);
+    expect(l.knows(p, 'venus')).toBe(false);
+    const t1 = fly(l, p, 'venusprobe', T0 + DAY);
+    expect(l.knows(p, 'venus')).toBe(true);
+    expect(l.cantLaunch(p, 'venus')).toBeNull();
+    fly(l, p, 'venusprobe', t1 + DAY);
+    expect(l.knows(p, 'venus')).toBe(true);
+    expect(l.cantLaunch(p, 'venus')).toBeNull();
+    expect(
+      l.doneBy(p.id).filter((k) => k === 'venusprobe'),
+      'done once',
+    ).toHaveLength(1);
   });
 
   it('flies a Venus lander only once Heat-proof electronics is researched; the probe needs no research', () => {

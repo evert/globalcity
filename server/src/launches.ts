@@ -242,7 +242,7 @@ export class Launches {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
-    } else if (m.satellite) {
+    } else if (m.satellite && !m.repeatable) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
     if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
@@ -318,6 +318,8 @@ export class Launches {
     const m = MISSIONS[f.kind];
     const id = f.ownerId!;
     this.madeIt.set(id, (this.madeIt.get(id) ?? 0) + 1);
+    // (a probe flown again takes over from its city's last one there: one at work at each planet)
+    if (m.satellite && m.repeatable) this.store.dropWhere((x) => x !== f && x.ownerId === id && x.kind === f.kind && !!x.arrived);
     if (f.kind === 'mars') {
       // at work in Mars orbit (its city found Mars before it could fly; a probe from before that rule finds it now)
       const sci = this.succeeded(id, 'mars');
