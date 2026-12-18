@@ -5,7 +5,19 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, ICE_KG_DAY, LIFE_STEP_MS, PWRBIT, SOLAR_NIGHT, lunarSurface, moduleTool, nextSunChange, tileToLonLat, type Manifest } from '@globalcity/shared';
+import {
+  CHUNK,
+  ICE_KG_DAY,
+  LIFE_STEP_MS,
+  PWRBIT,
+  SOLAR_NIGHT,
+  copy,
+  lunarSurface,
+  moduleTool,
+  nextSunChange,
+  tileToLonLat,
+  type Manifest,
+} from '@globalcity/shared';
 import { config } from '../src/config.ts';
 import { MoonBases } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
@@ -203,28 +215,50 @@ describe('habitats', () => {
     expect(work('lab', 0)).toBeNull();
   });
 
-  it('crew on their way can be given work ahead, as far as the habitats have room for them', () => {
-    const { mb, p, build, life } = setup(8, 1, { habitat: 1, solar: 2, he3mine: 1, lab: 1 }, DAY_T, 4);
-    // habitat 2..4 x 2..4, the helium 3 mine 5..12 x 2..9 beside it, the lab beside that, the arrays below
-    expect(build('habitat', T(3, 3)).ok).toBe(true);
-    expect(build('he3mine', T(6, 3)).ok).toBe(true);
-    expect(build('lab', T(14, 3)).ok).toBe(true);
-    expect(build('solar', T(3, 6)).ok).toBe(true);
-    expect(build('solar', T(3, 8)).ok).toBe(true);
-    const mine = () => life().modules.find((m) => m.id === 'he3mine')!;
-    const work = (n: number) => mb.setSwitch(p, mine().x, mine().y, undefined, undefined, n, undefined, DAY_T);
-    // 8 there and 4 coming, room for 10: 10 jobs at most
-    expect(life()).toMatchObject({ crew: 8, coming: 4, room: 10, housed: 8, free: 10 });
-    expect(work(9)).toBeNull();
-    expect(life()).toMatchObject({ idle: 0, free: 1 });
-    expect(mine().workers).toBe(9);
-    // (one more there, and the 2 left of those coming would live in the lander: they get none)
-    const lab = life().modules.find((m) => m.id === 'lab')!;
-    expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 1, undefined, DAY_T)).toBeNull();
-    expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 2, undefined, DAY_T)).toBe(
-      'The habitats with power house 10, and all of them have a job: take someone off another module first. Crew in the lander can’t work',
-    );
-    expect(life().free).toBe(0);
+  it('crew on their way get no work till they land', () => {
+    const odds = config.bareCrashOdds;
+    config.bareCrashOdds = 0;
+    try {
+      const { mb, p, build, life, toasts, open } = setup(8, 1, { habitat: 1, solar: 2, he3mine: 1, lab: 1 }, DAY_T, 4);
+      mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
+      // habitat 2..4 x 2..4, the helium 3 mine 5..12 x 2..9 beside it, the lab beside that, the arrays below
+      expect(build('habitat', T(3, 3)).ok).toBe(true);
+      expect(build('he3mine', T(6, 3)).ok).toBe(true);
+      expect(build('lab', T(14, 3)).ok).toBe(true);
+      expect(build('solar', T(3, 6)).ok).toBe(true);
+      expect(build('solar', T(3, 8)).ok).toBe(true);
+      const mine = (now = DAY_T) => life(now).modules.find((m) => m.id === 'he3mine')!;
+      const work = (n: number, now = DAY_T) => mb.setSwitch(p, mine(now).x, mine(now).y, undefined, undefined, n, undefined, now);
+      // 8 there and 4 coming, room for 10: only the 8 there can work
+      expect(life()).toMatchObject({ crew: 8, room: 10, housed: 8, free: 8 });
+      expect(work(9)).toBe(copy.lunarlife.cantHire.everyoneHasJob);
+      expect(work(8)).toBeNull();
+      expect(life()).toMatchObject({ idle: 0, free: 0 });
+      // a save from before, with work given ahead to those on their way: freed on load, and the mayor isn't told
+      const b = (mb as unknown as { bases: Map<string, { switches: Record<string, { workers?: number }> }> }).bases.get('b1')!;
+      b.switches[`${mine().x},${mine().y}`].workers = 10;
+      (mb as unknown as { save(): void }).save();
+      const told = toasts.length;
+      expect(
+        open()
+          .mine(p, DAY_T)!
+          .life!.modules.find((m) => m.id === 'he3mine'),
+      ).toMatchObject({ workers: 8 });
+      expect(toasts.length, 'not told').toBe(told);
+      b.switches[`${mine().x},${mine().y}`].workers = 8;
+      // landed (its flight takes 8 hours): 12 there, room for 10, so 2 more can work, given by the mayor
+      const now = DAY_T + 9 * 3_600_000;
+      mb.tick(now);
+      expect(life(now)).toMatchObject({ crew: 12, room: 10, free: 2 });
+      expect(mine(now).workers).toBe(8);
+      expect(work(9, now)).toBeNull();
+      const lab = life(now).modules.find((m) => m.id === 'lab')!;
+      expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 1, undefined, now)).toBeNull();
+      expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 2, undefined, now)).toBe(copy.lunarlife.cantHire.habitatsWithPowerHouse(10));
+      expect(life(now).free).toBe(0);
+    } finally {
+      config.bareCrashOdds = odds;
+    }
   });
 
   it('a habitat’s power taken: the work of the crew who move into the lander is freed', () => {
@@ -354,7 +388,8 @@ describe('a habitat switched off', () => {
     (mb as unknown as { earth: { players: { science: number } } }).earth.players.science = 1e15;
     expect(set(1, false)).toBeNull();
     expect(mb.launch(p, { water: 1 }, 4, DAY_T)).toBeNull();
-    expect(mb.mine(p, DAY_T)!.life).toMatchObject({ room: 10, coming: 4 });
+    expect(mb.mine(p, DAY_T)!.life).toMatchObject({ room: 10 });
+    expect(mb.mine(p, DAY_T)!.inFlight[0]).toMatchObject({ crew: 4 });
   });
 
   it('crew who land while it’s off live in their lander till it’s on', () => {
@@ -364,7 +399,7 @@ describe('a habitat switched off', () => {
       const { set, mb, p, life } = two(10, 0, 4);
       mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
       expect(set(1, false)).toBeNull();
-      expect(life()).toMatchObject({ crew: 10, coming: 4, room: 10, free: 10 });
+      expect(life()).toMatchObject({ crew: 10, room: 10, free: 10 });
       // (its flight takes 8 hours)
       const now = DAY_T + 9 * 3_600_000;
       mb.tick(now);

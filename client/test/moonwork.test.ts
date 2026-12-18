@@ -18,6 +18,7 @@ import {
   type LifeStocks,
   type ModuleId,
   type MoonModuleInfo,
+  copy,
 } from '@globalcity/shared';
 import {
   arraysMake,
@@ -62,8 +63,9 @@ describe('a Moon module dialog', () => {
     const mine = (o: Partial<MoonModuleInfo>) => moduleStatus(mod({ id: 'he3mine', state: 'unstaffed', ...o }), { sunUp: true });
     expect(mine({ workers: 2 })).toEqual({ icon: '⚠', text: 'Needs 3 workers to run: 2 assigned', level: 'warn' });
     expect(mine({ workers: 0 }).text).toBe('No workers: it needs 3 to run');
-    expect(mine({ workers: 3 }), 'given work ahead').toEqual({ icon: '⏳', text: 'Its workers are on the way', level: 'idle' });
-    expect(moduleStatus(mod({ state: 'unstaffed', workers: 1 }), { sunUp: true }).text).toBe('Its worker is on the way');
+    // all it takes but none at work (a habitat lost its power, before the server frees their work): no workers
+    expect(mine({ workers: 3 })).toEqual({ icon: '⚠', text: copy.moonModules.moduleStatus.noWorkers(3), level: 'warn' });
+    expect(moduleStatus(mod({ state: 'unstaffed', workers: 1 }), { sunUp: true }).text).toBe(copy.moonModules.moduleStatus.noWorkersAssign);
   });
 
   it('says what its workers make, in all and each', () => {
@@ -81,23 +83,23 @@ describe('a Moon module dialog', () => {
 
   it('says why no one more can be given work: never more jobs than workers', () => {
     // 6 crew, room for 10: 5 jobs given
-    const life = { crew: 6, coming: 0, free: 1, room: 10, modules: [mod({ workers: 2 }), mod({ id: 'icemine', workers: 3 })] };
+    const life = { crew: 6, free: 1, room: 10, modules: [mod({ workers: 2 }), mod({ id: 'icemine', workers: 3 })] };
     expect(cantAddWorker(mod({}), life)).toBeNull();
     expect(cantAddWorker(mod({}), life, 2), 'a seat two on').toBe('Everyone has a job: take someone off another module first');
     const full = { ...life, free: 0, modules: [mod({ workers: 3 }), mod({ id: 'icemine', workers: 3 })] };
     expect(cantAddWorker(mod({}), full)).toBe('Everyone has a job: take someone off another module first');
-    // crew on their way can be given work ahead
-    expect(cantAddWorker(mod({}), { ...full, coming: 4, free: 4 })).toBeNull();
+    // crew on their way get no work till they land: the server says none are free
+    expect(cantAddWorker(mod({}), { ...full, room: 10 })).toBe(copy.moonModules.cantAddWorker.everyoneHasJob);
     // only the crew the habitats with power house work: none in a lander
     expect(cantAddWorker(mod({}), { ...full, crew: 12, room: 6 })).toBe(
       'The habitats with power house 6, and all of them have a job: take someone off another module first. Crew in the lander can’t work',
     );
-    expect(cantAddWorker(mod({}), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBe(
+    expect(cantAddWorker(mod({}), { crew: 4, free: 0, room: 0, modules: [] })).toBe(
       'No one can work: the crew lives in the lander until a habitat with power houses them',
     );
-    expect(cantAddWorker(mod({}), { crew: 0, coming: 0, free: 0, room: 0, modules: [] })).toBe('There’s no crew at the base');
+    expect(cantAddWorker(mod({}), { crew: 0, free: 0, room: 0, modules: [] })).toBe('There’s no crew at the base');
     // a fuel cell plant by night whose worker would give a habitat power: they can
-    expect(cantAddWorker(mod({ id: 'fuelcell', hire: true }), { crew: 4, coming: 0, free: 0, room: 0, modules: [] })).toBeNull();
+    expect(cantAddWorker(mod({ id: 'fuelcell', hire: true }), { crew: 4, free: 0, room: 0, modules: [] })).toBeNull();
   });
 
   it('says why the crew lives in the lander, and what to do', () => {
@@ -243,6 +245,10 @@ describe('a Moon module dialog', () => {
         power: { load: 5, solar: 20, fuelCell: 0, split: 0, waste: 15 },
       };
       expect(fuelCellNow(m, life)).toEqual({ text: 'Auto: idle. The tanks are full and nothing is short', on: false });
+      // (its worker given but not at work, a habitat short of power, till the server frees the work: no workers)
+      expect(fuelCellNow({ ...m, state: 'unstaffed' }, life).text).toBe(
+        copy.moonModules.fuelCellNow.idle(copy.moonModules.fcModeNames.auto, copy.moonModules.fuelCellNow.itHasNoWorkers),
+      );
     });
 
     it('says how many plants the base’s figures are for when more than one is at it', () => {

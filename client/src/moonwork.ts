@@ -67,14 +67,9 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
       return { icon: '✅', text: copy.moonModules.moduleStatus.running, level: 'ok' };
     case 'unstaffed': {
       const min = moduleMinWorkers(m.id);
-      // (given work ahead: they start when they land)
-      if (m.workers >= Math.max(1, min))
-        return {
-          icon: '⏳',
-          text: m.workers === 1 ? copy.moonModules.moduleStatus.itsWorkerOnWay : copy.moonModules.moduleStatus.itsWorkersOnWay,
-          level: 'idle',
-        };
-      if (m.workers > 0) return { icon: '⚠', text: copy.moonModules.moduleStatus.needsWorkersRun(min, m.workers), level: 'warn' };
+      // (too few for its shift; with all it takes but none at work, a habitat lost its power and they live in a
+      // lander till the server frees their work: no workers)
+      if (m.workers > 0 && m.workers < min) return { icon: '⚠', text: copy.moonModules.moduleStatus.needsWorkersRun(min, m.workers), level: 'warn' };
       return { icon: '⚠', text: min > 1 ? copy.moonModules.moduleStatus.noWorkers(min) : copy.moonModules.moduleStatus.noWorkersAssign, level: 'warn' };
     }
     case 'shed':
@@ -127,11 +122,11 @@ export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleIn
 
 /** Why `more` crew can't be given work at module `m` (its + in the dialog, or a seat further on), or null if they
  *  can: the server's rule (lunarlife.ts cantHire), said at once. Only the crew the habitats with power house work;
- *  crew on their way can be given work ahead, as far as there's room for them. */
-export function cantAddWorker(m: Pick<MoonModuleInfo, 'hire'>, life: Pick<MoonLife, 'crew' | 'coming' | 'free' | 'room' | 'modules'>, more = 1): string | null {
+ *  crew on their way get work once they've landed. */
+export function cantAddWorker(m: Pick<MoonModuleInfo, 'hire'>, life: Pick<MoonLife, 'crew' | 'free' | 'room' | 'modules'>, more = 1): string | null {
   if (life.free >= more || (m.hire && more === 1)) return null;
   const jobs = life.modules.reduce((t, q) => t + q.workers, 0);
-  return cantHire(jobs + more, life.crew + life.coming, life.room) ?? copy.moonModules.cantAddWorker.everyoneHasJob;
+  return cantHire(jobs + more, life.crew, life.room) ?? copy.moonModules.cantAddWorker.everyoneHasJob;
 }
 
 /** The crew living in the landers (the habitats with power have no room for them), in words: what it means, and what
@@ -296,9 +291,8 @@ export function fuelCellNow(
   const breath = life.crew * CREW_O2_KG_DAY * stepDays;
   const empty = st.hydrogen <= tiny ? copy.moonModules.fuelCellNow.tanksEmpty : st.oxygen <= breath + tiny ? copy.moonModules.fuelCellNow.noOxygenLeftBurn : '';
   if (m.state === 'unstaffed') {
-    if (m.workers) return idle(copy.moonModules.fuelCellNow.itsWorkerOnWay);
-    // (by night the habitats may have no power, so the crew lives in the lander and none can work here: what the
-    // plant couldn't do anyway is the reason to say)
+    // (by night the habitats may have no power, so the crew lives in the lander and none can work here, its worker
+    // too till the server frees their work: what the plant couldn't do anyway is the reason to say)
     if (!life.sunUp && burns && empty) return idle(empty);
     if (!life.sunUp && !burns) return idle(copy.moonModules.fuelCellNow.noSpareSunlightAtNight);
     return idle(copy.moonModules.fuelCellNow.itHasNoWorkers);
