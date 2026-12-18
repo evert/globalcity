@@ -141,6 +141,18 @@ export const TECHS: readonly TechDef[] = (() => {
       news: copy.science.techs.heatproof.news.electronicsCanNowWork, // (the same for everyone: no word of Venus)
       hiddenUntil: 'spaceflight',
     },
+    {
+      // (its mission, a rover sent to Mars, is still to be built: it has to be there before the world gets this far)
+      id: 'marsrovers',
+      name: copy.science.techs.marsRovers.name.marsRovers,
+      year: 1997,
+      first: copy.science.techs.marsRovers.first.aresVallis,
+      tools: [],
+      icon: 'spaceport',
+      unlocks: copy.science.techs.marsRovers.unlocks.marsRover,
+      news: copy.science.techs.marsRovers.news.spaceportsCanNowSendRovers,
+      hiddenUntil: 'spaceflight',
+    },
   ];
   let need = FIRST_TECH_NEED,
     cost = 0;

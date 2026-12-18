@@ -42,16 +42,17 @@ describe('research costs', () => {
       expect(TECHS[i].cost).toBe(TECHS[i - 1].cost + TECHS[i].need);
     }
     // in history's order, but for Space missions (Sputnik, 1957): it keeps its place after Offshore wind, as a world's
-    // progress is a place in the list. The space techs after it keep their own order (a Moon base has no year yet)
+    // progress is a place in the list. The space techs after it keep their own order (a Moon base has no year yet), but
+    // for Mars rovers (Sojourner, 1997): lined up after Heat-proof electronics, the world already being that far
     const years = TECHS.filter((t) => t.id !== 'spaceflight' && t.year !== null && !t.hiddenUntil).map((t) => t.year!);
-    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null).map((t) => t.year!);
+    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null && t.id !== 'marsrovers').map((t) => t.year!);
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(space).toEqual([...space].sort((a, b) => a - b));
   });
 
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
     const at = TECHS.findIndex((t) => t.id === 'spaceflight');
-    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof']);
+    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof', 'marsrovers']);
     const flight = techById('spaceflight')!;
     for (const t of TECHS.slice(at + 1)) {
       // (the fusion plant is the one building: its own icon)

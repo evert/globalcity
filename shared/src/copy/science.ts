@@ -123,6 +123,20 @@ export const science = {
         electronicsCanNowWork: 'Electronics can now work at 460 °C.',
       },
     },
+    marsRovers: {
+      name: {
+        marsRovers: 'Mars rovers',
+      },
+      first: {
+        aresVallis: 'Ares Vallis, Mars: Sojourner, from Mars Pathfinder, drives off its lander',
+      },
+      unlocks: {
+        marsRover: 'Mars rover',
+      },
+      news: {
+        spaceportsCanNowSendRovers: 'Spaceports can now send rovers to Mars.',
+      },
+    },
   },
   scienceMilestone: {
     name: 'Contribute to science',
