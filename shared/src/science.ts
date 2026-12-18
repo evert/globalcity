@@ -147,7 +147,7 @@ export const TECHS: readonly TechDef[] = (() => {
       name: copy.science.techs.marsRovers.name.marsRovers,
       year: 1997,
       first: copy.science.techs.marsRovers.first.aresVallis,
-      tools: [],
+      tools: ['roveryard'], // (a secret until the city has found Mars: tools.ts milestone)
       icon: 'spaceport',
       unlocks: copy.science.techs.marsRovers.unlocks.marsRover,
       news: copy.science.techs.marsRovers.news.spaceportsCanNowSendRovers,

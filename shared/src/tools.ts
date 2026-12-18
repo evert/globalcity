@@ -62,6 +62,7 @@ export type ToolId =
   | 'spaceport'
   | 'moonrockmuseum'
   | 'helibase'
+  | 'roveryard'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
   | 'moon_lander'
   | 'moon_habitat'
@@ -257,6 +258,20 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.helibase.tradeoff,
   },
+  // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until the city has found Mars
+  roveryard: {
+    id: 'roveryard',
+    name: copy.buildings.tools.roveryard.name,
+    cost: 25_000,
+    size: 4,
+    w: 4,
+    h: 4,
+    custom: 'roveryard',
+    milestone: 'discover_mars',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.roveryard.tradeoff,
+  },
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
@@ -304,6 +319,7 @@ export const TOOL_ORDER: ToolId[] = [
   'university',
   'observatory',
   'moonrockmuseum',
+  'roveryard',
   'stadium',
   'seaport',
   'airport',
@@ -773,6 +789,16 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     image: '/assets/buildings/helibase.png',
     nightFrames: 3,
     nightFrameMs: 700,
+    biomeArt: true,
+  },
+  // the rover test yard (art/prototype/mars/roveryard.py): its panel is client/src/roveryard.ts
+  roveryard: {
+    name: copy.buildings.customBuildings.roveryard.name,
+    w: 4,
+    h: 4,
+    image: '/assets/buildings/roveryard.png',
+    nightFrames: 1,
+    noPower: true,
     biomeArt: true,
   },
   ...moduleBuildings(),

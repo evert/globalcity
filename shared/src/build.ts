@@ -504,6 +504,10 @@ export function applyBuildRules(
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
   if (toolId === 'helibase' && !opts.ignoreMilestones && !p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
+  // The rover test yard: one per city (it needs the research and Mars found: below).
+  if (toolId === 'roveryard' && !opts.ignoreMilestones && p.countCustom('roveryard') >= 1)
+    return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasRoverYard);
+
   // The fusion plant: hidden until the city's Moon base has mined helium 3 (helium3.ts); before that, no such tool.
   if (!opts.ignoreMilestones && toolHidden(toolId, p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
@@ -578,6 +582,7 @@ export function applyBuildRules(
     case 'christmastree':
     case 'moonrockmuseum':
     case 'helibase':
+    case 'roveryard':
     case 'tidal':
     case 'fusion':
     case 'spaceport':

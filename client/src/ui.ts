@@ -203,7 +203,7 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
   { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
-  { id: 'education', name: copy.toolbar.toolGroups.education.name, members: ['school', 'university', 'observatory', 'moonrockmuseum'] },
+  { id: 'education', name: copy.toolbar.toolGroups.education.name, members: ['school', 'university', 'observatory', 'moonrockmuseum', 'roveryard'] },
   { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {

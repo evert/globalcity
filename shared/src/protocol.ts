@@ -13,6 +13,7 @@ import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
+import type { YardInfo } from './roveryard.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -406,6 +407,10 @@ export type ClientMsg =
   | { t: 'venusRecord'; n: number }
   /** land one of my ship's landers on a tile of Venus, with this pack and these jobs (packFrom, jobsFrom check them) */
   | { t: 'venusDrop'; x: number; y: number; pack: unknown; jobs: unknown; quick?: boolean } // quick: not seen from space, down at once
+  /** my rover test yard's solved levels (answered with 'roverYard'; roveryard.ts) */
+  | { t: 'roverYard' }
+  /** a solution of yard level `level` (the server runs it on every test before it counts; answered with 'roverYard') */
+  | { t: 'roverSolve'; level: number; program: string }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -524,6 +529,8 @@ export type ServerMsg =
   | { t: 'venusLanders'; landers: VenusLanderInfo[]; gone: number[]; older: [number, number][]; cities: VenusCityInfo[]; now: number }
   /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
   | { t: 'myVenus'; mine: MyVenus | null }
+  /** my rover test yard: the levels I have solved (roveryard.ts) */
+  | { t: 'roverYard'; yard: YardInfo }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
   | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */

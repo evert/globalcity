@@ -21,6 +21,7 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   isWorldId,
+  MAX_TEXT,
   type WorldId,
   WORLD_IDS,
   SCIENCE_TOP,
@@ -107,7 +108,8 @@ import {
   type PlayerRecord,
 } from './players.ts';
 import { milestoneNews, type Sim, type TickResult, type SimToast } from './sim.ts';
-import { applyBuild, queryTile, type BuildCtx } from './tools.ts';
+import { applyBuild, countCustom, queryTile, type BuildCtx } from './tools.ts';
+import { solveLevel, yardOf } from './roveryard.ts';
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
 import { log, warn } from './util.ts';
@@ -142,6 +144,9 @@ const QUERY_PER_SEC = 0.5;
 /** Messages about Venus (a spot, a record, a landing) a socket may send: a few at once, then so many a second. */
 const VENUS_BURST = 20;
 const VENUS_PER_SEC = 5;
+/** solutions sent from the rover test yard: each is run on all of its level's tests */
+const YARD_BURST = 10;
+const YARD_PER_SEC = 0.5;
 /** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
 const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
@@ -168,6 +173,8 @@ interface Client {
   queryTimer: NodeJS.Timeout | null;
   /** questions about Venus (VENUS_BURST) */
   venusAsks: TokenBucket;
+  /** rover test yard solutions (YARD_BURST) */
+  yardTries: TokenBucket;
   /** its mayor; null: an onlooker, who can only look (a hello to another world without a mayor's id and token) */
   player: PlayerRecord | null;
   /** the world it watches: whose map (tiles, claims, presence, ...) it gets; null until its hello */
@@ -203,6 +210,7 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queryWaiting: new Map(),
     queryTimer: null,
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
+    yardTries: new TokenBucket(YARD_BURST, YARD_PER_SEC),
     player: null,
     world: null,
     subs: new Set(),
@@ -1116,6 +1124,12 @@ export class Net {
       case 'venusDrop':
         if (this.venus) this.onVenusMessage(client, p, this.venus, msg);
         break;
+      case 'roverYard':
+        this.send(client, { t: 'roverYard', yard: yardOf(p) });
+        break;
+      case 'roverSolve':
+        this.onYardSolve(client, p, msg.level, msg.program);
+        break;
       case 'inboxSeen': {
         // (never past now: a client's clock can't mark news that hasn't come yet as read)
         const seen = Math.min(msg.time, Date.now());
@@ -1819,6 +1833,15 @@ export class Net {
     }
   }
 
+  /** A rover test yard solution from p's page: it counts once it runs through every test here, for a city with a yard
+   *  (roveryard.ts); then all of p's pages hear. One that doesn't count is told so. */
+  private onYardSolve(client: Client, p: PlayerRecord, level: number, program: string): void {
+    if (client.yardTries.take() > 0) return;
+    if (countCustom(this.earth.world, p, 'roveryard') < 1 || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
+    this.players.dirty = true;
+    for (const c of this.socketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
+  }
+
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */
   private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number, opts: BuildOpts = {}): void {
     const moon = client.world === 'moon' ? this.moonBases : null;
@@ -2190,6 +2213,10 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'venusDrop':
       // (its pack and jobs are checked in full as it lands: venuslander.ts packFrom, jobsFrom)
       return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs, quick: m.quick === true } : null;
+    case 'roverYard':
+      return { t: 'roverYard' };
+    case 'roverSolve':
+      return isInt(m.level) && typeof m.program === 'string' && m.program.length <= MAX_TEXT ? { t: 'roverSolve', level: m.level, program: m.program } : null;
     case 'bodiesSeen':
       return Array.isArray(m.ids) ? { t: 'bodiesSeen', ids: m.ids.filter((x): x is string => typeof x === 'string').slice(0, 64) } : null;
     case 'testDisaster':

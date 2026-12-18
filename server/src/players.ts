@@ -2,6 +2,7 @@
 
 import crypto from 'node:crypto';
 import {
+  type YardBest,
   STARTING_FUNDS,
   startClimate,
   climateYear,
@@ -108,6 +109,9 @@ export interface PlayerRecord {
   /** how good the city is at fighting fire: how many Venus landers have done their work for it (venus.ts), 0 (absent)
    *  to 4. The only thing their effects, and its fire stations' look, go by; raised by launches.ts */
   fireLevel?: number;
+  /** the rover test yard's levels the mayor has solved (roveryard.ts), by level: the best scores and the program
+   *  that last solved it. The mayor's: kept through a fresh start, not handed to a monument */
+  roverYard?: Record<number, YardBest>;
   /** set by the admin: the mayor and city names can no longer be changed by the player */
   namesLocked?: boolean;
   /** a retired city kept as a monument (a record of its own, no player behind it): frozen, never released */
