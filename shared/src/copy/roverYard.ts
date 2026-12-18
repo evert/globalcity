@@ -51,7 +51,7 @@ export const roverYard = {
     // the columns of a solved level's scores in the level list
     scoreKey: 'instructions · cycles · power',
     cyclesN: (n: number) => `Cycles ${n}`,
-    powerN: (used: number) => `Power ${used}`,
+    powerN: (used: number, cap: number) => `Power ${used} / ${cap}`,
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     // the instructions and registers the city's Mars rover can use
     firmware: 'Rover',
@@ -59,6 +59,7 @@ export const roverYard = {
     moveDown: 'Move down',
     remove: 'Remove',
     speed: 'Speed',
+    speedN: (n: number) => `${n}×`,
   },
   // the server didn't take a solution
   notSolved: 'Not solved',

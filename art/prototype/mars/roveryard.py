@@ -41,8 +41,8 @@ def field(im):
         for x in range(N):
             if not in_field(x, y): continue
             r = rnd(x, y, 'mars') % 100
-            # red sand: dirt with specks of orange, sand and stone
-            p[x, y] = ORANGE if r < 6 else SAND if r < 8 else DARK if r < 9 and x % 3 == 0 else DIRT
+            # red sand: dirt with specks of sand and stone
+            p[x, y] = SAND if r < 6 else DARK if r < 7 and x % 3 == 0 else DIRT
     # a dune across the lower left: ripples of sand
     for y in range(46, 60):
         for x in range(4, 24):
@@ -109,7 +109,7 @@ def shed(im):
     # its concrete apron, out to the field
     for yy in range(y + d - 1, 26):
         for xx in range(x - h - 4, N - 1):
-            if not in_field(xx, yy): im.putpixel((xx, yy), MID if rnd(xx, yy, 'apron') % 11 else DARK)
+            if not in_field(xx, yy): im.putpixel((xx, yy), LIGHT if rnd(xx, yy, 'apron') % 9 else MID)
     block(im, x, y, w, d, h, roof=LIGHT, west=WHITE, south=MID, sh=(3, 2))
     # a long window looking out over the field, the door at the west end of the south wall
     for u in range(5, w - 1):

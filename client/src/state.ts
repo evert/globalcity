@@ -22,6 +22,7 @@ import {
   type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
+  type YardInfo,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -46,6 +47,8 @@ export type StateEvents = {
   moon: void;
   /** what goes on on Venus, or my own work there, changed (venuslander.ts) */
   venus: void;
+  /** my rover test yard's solved levels came (roveryard.ts) */
+  roverYard: void;
 };
 
 export interface LeaderboardMe {
@@ -268,6 +271,12 @@ export class AppState extends Emitter<StateEvents> {
     // (started over: none of them are there)
     for (const n of this.venusRecords.keys()) if (n > (mine?.records.at(-1)?.n ?? 0) + 1) this.venusRecords.delete(n);
     this.emit('venus', undefined);
+  }
+  /** my rover test yard: the levels solved (null: not heard yet) */
+  roverYard: YardInfo | null = null;
+  setRoverYard(y: YardInfo): void {
+    this.roverYard = y;
+    this.emit('roverYard', undefined);
   }
   setVenusRecord(r: VenusRecord): void {
     this.venusRecords.set(r.n, r);

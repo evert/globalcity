@@ -60,6 +60,15 @@ export class Actions {
     return this.net.send({ t: 'myVenus' });
   }
 
+  /** Ask for my rover test yard (answered with 'roverYard'). */
+  askRoverYard(): boolean {
+    return this.net.send({ t: 'roverYard' });
+  }
+  /** A solution of a test yard level, for the server to check and keep (answered with 'roverYard'). */
+  solveYard(level: number, program: string): boolean {
+    return this.net.send({ t: 'roverSolve', level, program });
+  }
+
   /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */
   landOnMoon(cx: number, cy: number): boolean {
     return this.net.send({ t: 'moonSite', cx, cy });

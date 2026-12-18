@@ -112,6 +112,7 @@ import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type Bod
 import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
+import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
@@ -2595,6 +2596,8 @@ export class UI {
   // ---------- Moon bases (moonui.ts) ----------
   /** the spaceport's missions */
   private launchPanel!: LaunchPanel;
+  /** the rover test yard's practice panel (roveryard.ts) */
+  roverYard!: RoverYardPanel;
   /** a Moon module's dialog */
   private modulePanel!: ModulePanel;
   /** the Moon: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
@@ -2614,6 +2617,7 @@ export class UI {
       toast,
     });
     this.venus = new VenusPanel(this.state, this.actions, this.renderer, this.sheet);
+    this.roverYard = new RoverYardPanel(this.state, this.actions, this.panels);
     const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
     const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
@@ -2636,7 +2640,7 @@ export class UI {
     bar.openBase = () => base.toggle();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
-    this.root.append(this.launchPanel.root, bar.root, base.root, mods.root, hud.box, stats.root, this.venus.root, this.venusStats.root);
+    this.root.append(this.launchPanel.root, this.roverYard.root, bar.root, base.root, mods.root, hud.box, stats.root, this.venus.root, this.venusStats.root);
     this.backBtn.after(bar.landBtn);
     bar.refresh();
   }
@@ -3977,6 +3981,12 @@ export class UI {
     const mod = this.renderer.customs.at(info.x, info.y);
     if (mod && this.modulePanel.open(mod.kind, mod.x, mod.y, this.ownerLine(info))) {
       this.hideQuery();
+      return;
+    }
+    // my rover test yard opens its practice panel (others' show their card)
+    if (mod?.kind === 'roveryard' && info.owner && info.owner.id === this.state.me?.id) {
+      this.hideQuery();
+      this.roverYard.open();
       return;
     }
     // Clicking a fire or police station shows its coverage map; clicking elsewhere drops a map view opened that way.

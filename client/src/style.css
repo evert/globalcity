@@ -3842,3 +3842,460 @@ body.on-venus #toasts {
     display: none;
   }
 }
+
+/* the rover test yard's practice panel (roveryard.ts): the map and its tests on the left, the program on the right; on a
+   phone all of the screen, the program under the map */
+#roverYard {
+  width: min(1180px, calc(100vw - 32px));
+  height: min(820px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+}
+#roverYard .ry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 36px;
+  margin-bottom: 8px;
+}
+#roverYard .ry-head h2 {
+  margin: 0;
+}
+#roverYard .ry-lname {
+  font-weight: 700;
+}
+#roverYard .ry-spacer {
+  flex: 1;
+}
+#roverYard .ry-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#roverYard .ry-small {
+  font-size: 12px;
+}
+#roverYard .ry-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+#roverYard .ry-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+#roverYard .ry-right {
+  width: 380px;
+  flex: none;
+  display: flex;
+  min-height: 0;
+}
+#roverYard .ry-goal,
+#roverYard .ry-result,
+#roverYard .ry-prog {
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: rgba(7, 10, 16, 0.6);
+  padding: 8px 10px;
+}
+#roverYard .ry-gtext {
+  font-size: 14px;
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+#roverYard .ry-facts {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+#roverYard .ry-new {
+  color: var(--accent);
+}
+#roverYard .ry-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 28px;
+  margin-bottom: -8px;
+  padding-left: 4px;
+}
+#roverYard .ry-tabs > .muted {
+  align-self: center;
+}
+#roverYard .ry-status {
+  align-self: center;
+}
+#roverYard .ry-tab {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
+  border-bottom: none;
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 4px 4px 0 0;
+  font: 13px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+#roverYard .ry-tab.on {
+  height: 32px;
+  color: var(--fg);
+  background: #0b0f17;
+  border-color: var(--accent);
+  border-bottom: 2px solid #0b0f17;
+  margin-bottom: -1px;
+  position: relative;
+  z-index: 1;
+}
+#roverYard .ry-tab.pass {
+  background: #1d3a26;
+  color: var(--good);
+}
+#roverYard .ry-tab.fail {
+  background: #3e1d1d;
+  color: var(--bad);
+}
+#roverYard .ry-stage {
+  flex: none;
+  line-height: 0;
+}
+#roverYard .ry-view {
+  image-rendering: pixelated;
+  border: 1px solid var(--panel-border);
+  cursor: crosshair;
+  max-width: 100%;
+}
+#roverYard .ry-result .ry-row {
+  padding: 2px 0;
+}
+#roverYard .ry-big {
+  font-size: 15px;
+}
+#roverYard .ry-val {
+  font-weight: 700;
+  min-width: 40px;
+  text-align: right;
+}
+#roverYard .ry-best {
+  min-width: 70px;
+  text-align: right;
+  font-size: 12px;
+}
+#roverYard .ry-wide {
+  width: 100%;
+  margin-top: 6px;
+}
+#roverYard .btn.small {
+  padding: 2px 8px;
+  min-width: 0;
+}
+#roverYard .btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* the program */
+#roverYard .ry-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+}
+#roverYard .ry-count {
+  font-size: 13px;
+}
+#roverYard .ry-regline {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+#roverYard .ry-reg {
+  font-size: 14px;
+  background: #0b0f17;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 2px 6px;
+  min-width: 46px;
+  display: inline-flex;
+  gap: 6px;
+}
+#roverYard .ry-reg b {
+  color: var(--accent);
+}
+#roverYard .ry-reg.ro b {
+  color: var(--warn);
+}
+#roverYard .ry-listing {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  background: #070a10;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+#roverYard .ry-listing .arcs {
+  position: absolute;
+  left: 30px;
+  top: 4px;
+  pointer-events: none;
+}
+#roverYard .arc {
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0.75;
+}
+#roverYard .arc.on {
+  stroke-width: 2.5;
+  opacity: 1;
+}
+#roverYard .ry-line {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#roverYard .ry-line .num {
+  width: 26px;
+  text-align: right;
+  color: #4a5468;
+  font-size: 12px;
+  margin-right: 36px;
+  flex: none;
+}
+#roverYard .ry-line.label .num {
+  margin-right: 30px;
+}
+#roverYard .ry-line .op,
+#roverYard .ry-edit .op {
+  font-weight: 700;
+  min-width: 48px;
+}
+#roverYard .ry-line .arg {
+  color: #c9d3e6;
+}
+#roverYard .ry-line .lab {
+  font-weight: 700;
+}
+#roverYard .ry-line.sel {
+  background: #16233a;
+}
+#roverYard .ry-line.now {
+  background: #3a3212;
+}
+#roverYard .ry-line.now .num {
+  color: var(--warn);
+}
+#roverYard .ry-line.end .muted {
+  color: #4a5468;
+}
+/* one colour for each label */
+#roverYard .lA {
+  color: #58c4ff;
+  stroke: #58c4ff;
+  fill: #58c4ff;
+}
+#roverYard .lB {
+  color: #ff9f43;
+  stroke: #ff9f43;
+  fill: #ff9f43;
+}
+#roverYard .lC {
+  color: #7bd88f;
+  stroke: #7bd88f;
+  fill: #7bd88f;
+}
+#roverYard .lD {
+  color: #e07be0;
+  stroke: #e07be0;
+  fill: #e07be0;
+}
+#roverYard .lE {
+  color: #ffd75e;
+  stroke: #ffd75e;
+  fill: #ffd75e;
+}
+#roverYard .lF,
+#roverYard .lG,
+#roverYard .lH {
+  color: #c9d3e6;
+  stroke: #c9d3e6;
+  fill: #c9d3e6;
+}
+#roverYard path.arc {
+  fill: none;
+}
+#roverYard path.head {
+  stroke: none;
+}
+#roverYard .ry-edit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  background: #16233a;
+  border-radius: 3px;
+  font-size: 14px;
+}
+#roverYard .ry-pick {
+  font: 14px var(--font);
+  background: #0b0f17;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 3px 4px;
+}
+#roverYard .ry-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#roverYard .ry-key {
+  font: 700 13px var(--font);
+  background: #1b2333;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 5px 7px;
+  min-width: 44px;
+  cursor: pointer;
+}
+#roverYard .ry-key.new {
+  border-color: var(--accent);
+}
+#roverYard .ry-key:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#roverYard .ry-text {
+  flex: 1;
+  min-height: 200px;
+  background: #070a10;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  font: 14px/24px var(--font);
+  padding: 4px 8px;
+  resize: none;
+}
+#roverYard .ry-text.error {
+  border-color: var(--bad);
+}
+#roverYard .ry-controls .btn {
+  min-width: 56px;
+}
+
+/* the levels, over the panel */
+#roverYard .ry-picker {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 52px;
+  z-index: 2;
+  border-radius: 6px;
+}
+#roverYard .ry-levels {
+  width: min(560px, calc(100% - 20px));
+  padding: 10px 12px;
+}
+#roverYard .ry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+#roverYard .ry-lvl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px;
+  background: #0b0f17;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+#roverYard .ry-lvl b {
+  font-size: 18px;
+}
+#roverYard .ry-lvl.on {
+  border-color: var(--accent);
+}
+#roverYard .ry-lvl.solved b {
+  color: var(--good);
+}
+#roverYard .ry-lvl:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#roverYard .ry-lbest {
+  font-size: 11px;
+  color: var(--muted);
+  min-height: 14px;
+}
+#roverYard .ry-firmware {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  #roverYard {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    padding: calc(8px + var(--safe-top)) 8px calc(8px + var(--safe-bottom));
+    overflow-y: auto;
+    display: block;
+  }
+  #roverYard .ry-main {
+    flex-direction: column;
+    gap: 8px;
+  }
+  #roverYard .ry-left {
+    overflow: visible;
+  }
+  #roverYard .ry-right {
+    width: auto;
+  }
+  #roverYard .ry-listing {
+    flex: none;
+  }
+  #roverYard .ry-tabs {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  #roverYard .ry-tabs .ry-status {
+    flex-basis: 100%;
+    order: -1;
+    min-height: 18px;
+  }
+  #roverYard .ry-key {
+    padding: 8px 6px;
+    min-width: 52px;
+  }
+  #roverYard .ry-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #roverYard .ry-picker {
+    position: fixed;
+  }
+}
