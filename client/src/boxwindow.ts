@@ -1,4 +1,4 @@
-// Box window (Ctrl+drag on the map, Cmd+drag on a Mac): drag a box over the map and a popup opens right over it, the size of
+// Box window (Alt+drag on the map, Option+drag on a Mac): drag a box over the map and a popup opens right over it, the size of
 // the box, showing the map alone (?bare=...): the same tiles at the same zoom. The box grows outwards to whole tiles.
 // A window can't place itself exactly when opened (the browser's own title and address bar), so the popup moves and
 // sizes itself once it is up, from the screen rectangle in its address. (Wayland lets no page place a window: there it
@@ -67,7 +67,8 @@ export function bareAddress(v: BareView, at: { pathname: string; search: string 
   return `${at.pathname}?${q.toString().replace(/%2C/g, ',')}#x=${v.x}&y=${v.y}&z=${v.zoom}`;
 }
 
-/** The box drawing, on the map page: a Ctrl+drag on the map draws one box, then the popup. */
+/** The box drawing, on the map page: an Alt+drag on the map draws one box, then the popup. (Not Ctrl: Firefox opens a
+ *  tab for a window opened on a Ctrl+click; nor Shift: a whole browser window.) */
 export class BoxWindow {
   private overlay: HTMLDivElement | null = null;
   private box: HTMLDivElement | null = null;
@@ -78,11 +79,11 @@ export class BoxWindow {
     /** false: not now (no map to look at) */
     private readonly canStart: () => boolean,
   ) {
-    // (before the map's own handlers: a Ctrl+drag neither pans nor builds)
+    // (before the map's own handlers: an Alt+drag neither pans nor builds)
     window.addEventListener('pointerdown', this.onMapDown, true);
   }
 
-  /** Ctrl+drag on the map from now on. */
+  /** Alt+drag on the map from now on. */
   static attach(renderer: Renderer, canStart: () => boolean): BoxWindow {
     return new BoxWindow(renderer, canStart);
   }
@@ -92,7 +93,7 @@ export class BoxWindow {
   }
 
   private onMapDown = (e: PointerEvent): void => {
-    if (e.target !== this.renderer.canvas || e.button !== 0 || e.pointerType !== 'mouse' || !(e.ctrlKey || e.metaKey)) return;
+    if (e.target !== this.renderer.canvas || e.button !== 0 || e.pointerType === 'touch' || !e.altKey) return;
     if (this.active || !this.canStart()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -107,7 +108,7 @@ export class BoxWindow {
     b.className = 'bw-box';
     b.hidden = true;
     o.append(b);
-    o.addEventListener('contextmenu', (e) => e.preventDefault()); // (Ctrl+click on a Mac)
+    o.addEventListener('contextmenu', (e) => e.preventDefault());
     o.addEventListener('pointermove', this.onMove);
     o.addEventListener('pointerup', this.onUp);
     o.addEventListener('pointercancel', () => this.stop());

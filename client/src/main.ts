@@ -490,7 +490,7 @@ async function boot(): Promise<void> {
     return true;
   });
   addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
-  // a Ctrl+drag on the map: a popup over the box, showing those tiles alone (boxwindow.ts)
+  // an Alt+drag on the map: a popup over the box, showing those tiles alone (boxwindow.ts)
   const bare = readBare(location.search);
   if (!bare) BoxWindow.attach(renderer, () => state.canLookAt() && !globe.isShown && !scenic.active);
 
