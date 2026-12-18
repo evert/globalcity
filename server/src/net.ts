@@ -457,15 +457,16 @@ export class Net {
   }
 
   /** Admin science grant: into the world's pool, credited to one mayor in the contributors list (not their city's
-   *  science milestone, nor the research rate). The next tick announces any breakthrough. */
-  private adminScience(who: Who, amount: number): ScienceResult {
-    const p = this.adminPlayer(who);
+   *  science milestone, nor the research rate), or (`who` null) to nobody. The next tick announces any breakthrough. */
+  private adminScience(who: Who | null, amount: number): ScienceResult {
+    const p = who ? this.adminPlayer(who) : null;
     if (typeof p === 'string') return { ok: false, error: p };
     this.players.science += amount;
-    p.science = (p.science ?? 0) + amount;
+    if (p) p.science = (p.science ?? 0) + amount;
     this.players.dirty = true;
     this.toMayors(this.scienceMsg());
-    return { ok: true, id: p.id, name: p.name, science: Math.round(p.science), pool: Math.round(this.players.science) };
+    const pool = Math.round(this.players.science);
+    return p ? { ok: true, id: p.id, name: p.name, science: Math.round(p.science ?? 0), pool } : { ok: true, pool };
   }
 
   /** Admin city reset (graffiti and the like): every plot of the city back to its untouched landscape, its buildings

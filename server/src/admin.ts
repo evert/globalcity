@@ -32,7 +32,8 @@ export interface Announcement {
 export type GrantResult = { ok: true; id: string; name: string; cityName: string; funds: number } | { ok: false; error: string };
 export type ResetCityResult = { ok: true; id: string; name: string; cityName: string; plots: number; tiles: number } | { ok: false; error: string };
 export type TellResult = { ok: true; id: string; name: string; cityName: string; shown: boolean } | { ok: false; error: string };
-export type ScienceResult = { ok: true; id: string; name: string; science: number; pool: number } | { ok: false; error: string };
+/** id and name: the mayor credited; absent for a grant to the world's pool alone ({ world: true }) */
+export type ScienceResult = { ok: true; id?: string; name?: string; science?: number; pool: number } | { ok: false; error: string };
 export type Who = { id?: string; name?: string; city?: string };
 
 export class Admin {
@@ -51,7 +52,7 @@ export class Admin {
     private readonly players: (() => Players) | null = null,
     private readonly onSettings: () => void = () => {},
     private readonly onResetCity: (who: Who) => ResetCityResult = () => ({ ok: false, error: 'resets not available' }),
-    private readonly onScience: (who: Who, amount: number) => ScienceResult = () => ({ ok: false, error: 'science grants not available' }),
+    private readonly onScience: (who: Who | null, amount: number) => ScienceResult = () => ({ ok: false, error: 'science grants not available' }),
     private readonly onTell: (who: Who, msg: string) => TellResult = () => ({ ok: false, error: 'messages not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
@@ -296,14 +297,14 @@ export class Admin {
       return true;
     }
     if (req.method === 'POST' && pathname === '/admin/science') {
-      // science into the world's research pool, credited to one mayor (the contributors list)
+      // science into the world's research pool, credited to one mayor (the contributors list), or to nobody ({ world: true })
       let body = '';
       req.on('data', (c) => {
         body += c;
         if (body.length > 4096) req.destroy();
       });
       req.on('end', () => {
-        let j: { id?: unknown; name?: unknown; amount?: unknown };
+        let j: { id?: unknown; name?: unknown; amount?: unknown; world?: unknown };
         try {
           j = JSON.parse(body);
         } catch {
@@ -315,13 +316,13 @@ export class Admin {
           reply(400, { error: 'amount must be a whole number from 1 to 10,000,000' });
           return;
         }
-        const who = { id: typeof j.id === 'string' ? j.id : undefined, name: typeof j.name === 'string' ? j.name : undefined };
-        if (!who.id && !who.name) {
-          reply(400, { error: 'name or id required' });
+        const who = j.world === true ? null : { id: typeof j.id === 'string' ? j.id : undefined, name: typeof j.name === 'string' ? j.name : undefined };
+        if (who && !who.id && !who.name) {
+          reply(400, { error: 'name, id or world required' });
           return;
         }
         const r = this.onScience(who, amount);
-        if (r.ok) log(`admin: ${amount} science from ${r.name} (${r.id.slice(0, 8)}); pool now ${r.pool}`);
+        if (r.ok) log(`admin: ${amount} science from ${r.name && r.id ? `${r.name} (${r.id.slice(0, 8)})` : 'the world'}; pool now ${r.pool}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;
