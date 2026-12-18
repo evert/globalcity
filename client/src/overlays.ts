@@ -35,6 +35,7 @@ import {
   pollutionAt,
   POLLUTION_HIGH,
   POLLUTION_SEVERE,
+  SMOG_FROM_PEAK,
   POLLUTION_MAX_RADIUS,
   FREEZ,
   RZB,
@@ -386,6 +387,8 @@ export class OverlayLayer {
   private routeCache = new Map<number, RouteResult>();
   /** crime level of the viewer's own city (0..1), for the crime/value overlays */
   private crime = 0;
+  /** peak population of the viewer's own city: below SMOG_FROM_PEAK its land value feels no smog or industry */
+  private peak = 0;
   isOwn: (cx: number, cy: number) => boolean = () => false;
 
   constructor(private readonly map: TileMap) {
@@ -404,6 +407,20 @@ export class OverlayLayer {
     const before = this.crimeLook(this.crime);
     this.crime = c;
     if ((this.mode !== 'crime' && this.mode !== 'value') || this.crimeLook(c) === before) return;
+    for (const [key, e] of this.canvases) {
+      const { cx, cy } = parseChunkKey(key);
+      if (this.isOwn(cx, cy)) e.stale = true;
+    }
+  }
+  get ownPeak(): number {
+    return this.peak;
+  }
+  /** The viewer's city's peak population: its plots are redrawn in the land value view when it passes SMOG_FROM_PEAK. */
+  set ownPeak(p: number) {
+    if (p === this.peak) return;
+    const before = this.peak >= SMOG_FROM_PEAK;
+    this.peak = p;
+    if (this.mode !== 'value' || p >= SMOG_FROM_PEAK === before) return;
     for (const [key, e] of this.canvases) {
       const { cx, cy } = parseChunkKey(key);
       if (this.isOwn(cx, cy)) e.stale = true;
@@ -832,7 +849,8 @@ export class OverlayLayer {
    * +1 park/forest/water within 3 tiles, +1 no industry within 12, +1 commerce within 8, +1 bike lanes within 3
    * (BIKE_LAND_VALUE_RANGE), +1 near a powered school
    * or Christmas tree, -1 (-2 when severe: crimeLandValueLoss) for a high-crime
-   * own city outside police cover. Box sums keep it to O(1) per tile.
+   * own city outside police cover. An own city below SMOG_FROM_PEAK feels no industry or smog. Box sums keep it to
+   * O(1) per tile.
    */
   private landValues(bx: number, by: number): Uint8Array {
     const M = 12,
@@ -866,7 +884,9 @@ export class OverlayLayer {
     };
     const out = new Uint8Array(CHUNK * CHUNK);
     const smog = this.pollution(bx, by);
-    const crimeLoss = this.isOwn(Math.floor(bx / CHUNK), Math.floor(by / CHUNK)) ? crimeLandValueLoss(this.crime) : 0;
+    const own = this.isOwn(Math.floor(bx / CHUNK), Math.floor(by / CHUNK));
+    const crimeLoss = own ? crimeLandValueLoss(this.crime) : 0;
+    const smogFelt = !own || this.peak >= SMOG_FROM_PEAK;
     for (let i = 0; i < out.length; i++) {
       const lx = i % CHUNK,
         ly = Math.floor(i / CHUNK),
@@ -874,13 +894,13 @@ export class OverlayLayer {
         y = ly + M;
       let val = 0;
       if (box(nat, x, y, 3) > 0) val++;
-      if (box(ind, x, y, 12) === 0) val++;
+      if (box(ind, x, y, 12) === 0 || !smogFelt) val++;
       if (box(com, x, y, 8) > 0) val++;
       if (box(bike, x, y, BIKE_LAND_VALUE_RANGE) > 0) val++;
       const wx = bx + lx,
         wy = by + ly;
-      if (smog[i] >= POLLUTION_HIGH) val--;
-      if (smog[i] >= POLLUTION_SEVERE) val--;
+      if (smogFelt && smog[i] >= POLLUTION_HIGH) val--;
+      if (smogFelt && smog[i] >= POLLUTION_SEVERE) val--;
       if (this.schoolCover.has(wy * 65536 + wx)) val++;
       if (this.xmasCover.has(wy * 65536 + wx)) val++;
       if (crimeLoss && !this.policeCover.has(wy * 65536 + wx)) val -= crimeLoss;

@@ -210,6 +210,7 @@ import {
   POLLUTION_HIGH,
   POLLUTION_SEVERE,
   POLLUTION_MAX_RADIUS,
+  SMOG_FROM_PEAK,
   NUCLEAR,
   MILESTONE_ORDER,
   CHRISTMAS_TREE_RANGE,
@@ -576,6 +577,8 @@ export class Sim {
   private nextGcCities = new Set<string>();
   /** crime level of the city whose step is running (last tick's stats.crime) */
   private curCrime = 0;
+  /** peak population of the city whose step is running: a small city feels no smog (SMOG_FROM_PEAK) */
+  private curPeak = 0;
   // Traffic (simplified makeTraffic): per-chunk density maps for claimed chunks only, created lazily.
   private readonly density = new Map<ChunkIndex, Uint8Array>();
   /** claimed chunks whose road tiles were normalised to their density since boot (persisted traffic variants reset) */
@@ -1560,6 +1563,7 @@ export class Sim {
     const wantCivic = prev.civic < Math.floor(prev.resZones / CIVIC_PER_RES_ZONES);
     const cityPop = p.stats.population;
     this.curCrime = p.stats.crime;
+    this.curPeak = p.peakPop ?? 0;
     // facilities (facilities.ts): how hard residents' expectations bite now, and the homes (by residents) with each
     const peak = p.peakPop ?? 0;
     const judge = peak >= PARKS_FROM - FACILITY_WARN_AHEAD;
@@ -2344,9 +2348,11 @@ export class Sim {
   /**
    * Land value 0..3 (cheap heuristic standing in for Micropolis' land-value map):
    * +1 nearby park/woods/water (7x7), +1 no industry within 12 tiles, +1 commerce within 8 tiles.
+   * A city below SMOG_FROM_PEAK feels no industry or smog.
    */
   private landValue(x: number, y: number): number {
     const w = this.world;
+    const smog = this.curPeak >= SMOG_FROM_PEAK;
     let value = 0;
     outer: for (let dy = -3; dy <= 3; dy++) {
       for (let dx = -3; dx <= 3; dx++) {
@@ -2375,11 +2381,11 @@ export class Sim {
         if (isIndZone(v)) industry = true;
         if (!commerce && Math.abs(dx) <= 8 && Math.abs(dy) <= 8 && isComZone(v)) commerce = true;
         if (!bikes && Math.abs(dx) <= BIKE_LAND_VALUE_RANGE && Math.abs(dy) <= BIKE_LAND_VALUE_RANGE && isBikeRoad(v)) bikes = true;
-        const src = pollutionSource(v);
+        const src = smog ? pollutionSource(v) : null;
         if (src) pollution += pollutionAt(src, Math.max(Math.abs(dx), Math.abs(dy)));
       }
     }
-    if (!industry) value++;
+    if (!industry || !smog) value++;
     if (commerce) value++;
     if (bikes) value++; // a road with bike lanes nearby
     if (pollution >= POLLUTION_HIGH) value--; // smog: coal plants, factories, heavy traffic, airports, seaports
@@ -2476,8 +2482,10 @@ export class Sim {
     });
   }
 
-  /** Smog caps how tall homes grow: one step in smog, none in heavy smog. Existing buildings don't shrink. */
+  /** Smog caps how tall homes grow: one step in smog, none in heavy smog (not in a small city). Existing buildings
+   *  don't shrink. */
   private resSmogCap(x: number, y: number): number {
+    if (this.curPeak < SMOG_FROM_PEAK) return 3;
     const p = this.smogAt(x, y);
     return p >= POLLUTION_SEVERE ? 0 : p >= POLLUTION_HIGH ? 1 : 3;
   }
