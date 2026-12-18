@@ -35,6 +35,18 @@ describe('inbox bounds and saving', () => {
     expect(p.inbox).toBeUndefined();
   });
 
+  it('moves the same news up to where it happened last (a second fire, not the first)', () => {
+    const players = new Players(world, new Places());
+    const p = players.create('Firefighter');
+    const now = Date.now();
+    addToInbox(p, { msg: 'Fire!', kind: 'error', at: { x: 10, y: 20 } }, now - 60_000);
+    const item = addToInbox(p, { msg: 'Fire!', kind: 'error', at: { x: 30, y: 40 } }, now);
+    expect(p.inbox!.length).toBe(1);
+    expect(item.at).toEqual({ x: 30, y: 40 });
+    addToInbox(p, { msg: 'Fire!', kind: 'error' }, now + 1000);
+    expect(p.inbox![0].at, 'news without a place leaves none behind').toBeUndefined();
+  });
+
   it('is saved with the player (read time too), bounded and cleaned on load, and pruned as it ages', () => {
     const players = new Players(world, new Places());
     const p = players.create('Saver');

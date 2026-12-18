@@ -109,6 +109,7 @@ import {
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId, type VenusLanderInfo } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
+import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
@@ -671,7 +672,7 @@ export class UI {
     this.inbox = new Inbox(
       this.panels,
       (m) => this.net.send(m),
-      (x, y) => this.goToEarthTile(x, y), // (the news is the Earth's)
+      (x, y, msg) => this.goToNews(msg, { world: 'earth', x, y }), // (the news is the Earth's)
     );
     const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: copy.topbar.topBar.aboutAttribution }, 'ⓘ');
     aboutBtn.onclick = () => this.panels.toggle(this.about);
@@ -1651,6 +1652,13 @@ export class UI {
   /** ... on the Earth (my city's news, the World panel's cities). */
   private goToEarthTile(x: number, y: number, zoom = 2): void {
     this.goToPlace({ world: 'earth', x, y }, zoom);
+  }
+  /** Where news happened; a fire's, to the fire burning now (firespot.ts). */
+  private goToNews(msg: string, at: Place): void {
+    if (at.world !== 'earth' || !isFireNews(msg)) return this.goToPlace(at);
+    const seen = !!this.renderer.map.getChunk(Math.floor(at.x / CHUNK), Math.floor(at.y / CHUNK));
+    const f = fireSpot(at, this.burningTiles(), seen);
+    this.goToEarthTile(f.x, f.y);
   }
   /** Mark the dock button whose dialog is open. */
   private watchDock(): void {
@@ -3919,23 +3927,26 @@ export class UI {
       void last.el.offsetWidth;
       last.el.classList.add('bump');
       last.timer = setTimeout(() => this.dismissToast(last.el), ms);
+      if (at) this.toastGoes(last.el, msg, at); // (to where it happened this time)
       return last.el;
     }
     const t = el('div', { class: `toast ${kind}${big ? ' big' : ''}`, text: msg });
-    if (at) {
-      t.classList.add('clickable');
-      t.setAttribute('role', 'button');
-      t.title = copy.common.toast.clickGoTile(at.x, at.y);
-      t.onclick = () => {
-        this.goToPlace(at);
-        this.dismissToast(t);
-      };
-    }
+    if (at) this.toastGoes(t, msg, at);
     this.toasts.append(t);
     while (this.toasts.children.length > 5) this.toasts.firstElementChild?.remove();
     const timer = setTimeout(() => this.dismissToast(t), ms);
     this.lastToast = { msg, kind, el: t, at: now, timer };
     return t;
+  }
+
+  private toastGoes(t: HTMLElement, msg: string, at: Place): void {
+    t.classList.add('clickable');
+    t.setAttribute('role', 'button');
+    t.title = copy.common.toast.clickGoTile(at.x, at.y);
+    t.onclick = () => {
+      this.goToNews(msg, at);
+      this.dismissToast(t);
+    };
   }
 
   private dismissToast(t: HTMLElement): void {
