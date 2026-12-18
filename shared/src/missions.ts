@@ -11,7 +11,8 @@
 // until a space hazard destroys one (debris in Earth orbit, a solar storm now and then for all at once); crew come
 // home and splash down at sea. A city has at most one satellite of each kind. The Mars and Venus probes count as one:
 // they stay at their planets and work there, out of the hazards' reach; the Mars probe discovers Mars for its city when
-// it gets there. A mayor isn't told of a planet's missions till they have found it, nor of the Venus landers till
+// it gets there. Crewed orbit and the two probes fly again for less science each time (missionScience); a city's new
+// probe takes over from its old one at the planet. A mayor isn't told of a planet's missions till they have found it, nor of the Venus landers till
 // their probe is there (missionsShown).
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
@@ -52,7 +53,7 @@ export interface MissionDef {
   crew: number;
   /** stays in place once there and works (one per city) */
   satellite: boolean;
-  /** may be flown again once done, for less science each time (crewed orbit; missionScience) */
+  /** may be flown again once done, for less science each time (crewed orbit, the Mars and Venus probes; missionScience) */
   repeatable?: true;
   /** in Earth orbit (debris can hit a satellite there), how high (km), and how exposed it is to solar storms */
   earthOrbit: boolean;
@@ -156,6 +157,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     homeMs: 0,
     crew: 0,
     satellite: true,
+    repeatable: true, // (Dec 18)
     earthOrbit: false,
     altKm: 0,
     stormLoss: 0,
@@ -176,6 +178,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     homeMs: 0,
     crew: 0,
     satellite: true,
+    repeatable: true, // (Dec 18)
     earthOrbit: false,
     altKm: 0,
     stormLoss: 0,
@@ -449,8 +452,8 @@ export interface SpaceProgram {
   research: Partial<Record<MissionKind, string>>;
   /** the chance its next launch fails (0..1) */
   failChance: number;
-  /** the science its next crewed orbit adds (missionScience) */
-  crewedScience: number;
+  /** the science its next flight of each repeatable mission adds (missionScience) */
+  nextScience: Partial<Record<MissionKind, number>>;
   /** its fire level: how many of its Venus requests are answered (venus.ts) */
   fireLevel: number;
 }

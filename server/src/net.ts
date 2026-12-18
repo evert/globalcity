@@ -1710,7 +1710,7 @@ export class Net {
             }),
           ),
           failChance: l.failChance(p.id),
-          crewedScience: l.nextScience(p.id, 'crewed'),
+          nextScience: Object.fromEntries(MISSION_KINDS.filter((k) => MISSIONS[k].repeatable).map((k) => [k, l.nextScience(p.id, k)])),
           fireLevel: p.fireLevel ?? 0,
         }
       : null;

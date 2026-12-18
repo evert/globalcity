@@ -76,7 +76,8 @@ always on its path. Each path is a smooth arc from where it really starts to whe
 - Home: off the Moon where it is then, the long way round, to come down into the sea at the splash spot where that is
   as it lands, the entry following on from the coast in the same plane, never turning back.
 - To Mars and Venus: from the parking orbit to the planet where it will be, the short way round the sun, swinging into
-  its polar orbit there (a probe) or round to its landing field (a Venus lander).
+  its orbit there (a probe) or round to its landing field (a Venus lander). Each flight's orbit is near-polar in a plane
+  of its own (Dec 18, `orbitTurn`: turned round the pole and tipped up to 10° off it, from its mayor and launch time).
 
 Near the Moon (or the Earth and Mars) the path moves with it, so it always leaves from and arrives at the world, at
 any mission speed. The tests (flightplan.test.ts, planetflight.test.ts) check the ends, that there are no jumps, loops
@@ -89,7 +90,9 @@ mayor as the Moon base lab's is (it shows in the Research panel's contributors a
   (not one that crashes). A failed launch adds nothing.
 - Once a city: a satellite that replaces one lost to a hazard adds nothing. The landers and crewed orbit repeat: crewed
   orbit can be flown again (Dec 14), one at a time, for 20% less science each time (`missionScience`; 10% till
-  Dec 16): 150,000, 120,000, 96,000, counted per city, so at most 750,000 in all.
+  Dec 16): 150,000, 120,000, 96,000, counted per city, so at most 750,000 in all. The Mars and Venus probes repeat the
+  same way (Dec 18): 200,000, 160,000, 128,000; one on its way at a time, and a new one takes over from the city's last
+  one at the planet when it gets there (one at work each). What the first opens (Mars found, the Venus landers) it opens once.
 - `MissionDef.science`, growing up the chain: 60,000, 90,000, none for the communications satellite (Dec 15: its
   tax bonus is its reward), 150,000, none for the landers (Dec 15) and
   200,000 each for the Mars and Venus probes. The toast of a mission that made it says how much ("+60,000 science for the world's
@@ -132,8 +135,8 @@ How the amounts were first sized:
   with how far Mars is at launch (`flightMsAt`): 2 real days at 101 million km (Feb 2027), 7 at 361 (May 2028). A real Hohmann transfer takes about 7 months
   (Mariner 4: 228 days), 21 real days at 10x: too long to wait. A month is 9 times a lander's flight, so it
   feels like a long voyage, and a player still sees it get there within the week.
-- **One way, once a city.** It stays in Mars orbit and works there, as the satellites do (`satellite: true`, one per
-  city), out of reach of debris and solar storms (`earthOrbit: false`, `stormLoss: 0`).
+- **One way.** It stays in Mars orbit and works there, as the satellites do (`satellite: true`, one at work per
+  city; flown again since Dec 18, a new one replaces it), out of reach of debris and solar storms (`earthOrbit: false`, `stormLoss: 0`).
 - **It discovers Mars** for its city when it gets there: the hidden `discover_mars` milestone, credited and announced
   as finding Mars in the Earth's sky is (net.ts `discoverByMission`), unless the city has it already. Others then hear
   "... discovered Mars" rather than of the probe.

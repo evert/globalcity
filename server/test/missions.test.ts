@@ -144,7 +144,8 @@ describe('missions', () => {
     await waitFor(() => a.stats?.unlocked?.includes('discover_mars'), 'the milestone in the stats');
     const m = await mine(a);
     expect(m.space!.done).toContain('mars');
-    expect(m.space!.cant.mars).toBe('Your city already has a Mars probe');
+    expect(m.space!.cant.mars, 'flies again (Dec 18)').not.toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('mars')));
+    expect(m.space!.nextScience.mars, 'for 20% less').toBe(MISSIONS.mars.science * 0.8);
     expect(
       lastBases(a)?.flights.some((f) => f.kind === 'mars' && f.ownerId === a.id),
       'at work, in the flights',
@@ -197,7 +198,7 @@ describe('missions', () => {
     expect(b.hasToast(/Heat-proof/, rb)).toBe(false);
     expect((await mine(a)).space!.cant.venus).toBeNull();
     expect(await shown(), 'the lander under the probe').toEqual(['venusprobe', 'venus']);
-    expect((await mine(a)).space!.cant.venusprobe).toBe('Your city already has a Venus probe');
+    expect((await mine(a)).space!.nextScience.venusprobe, 'flies again, for 20% less').toBe(MISSIONS.venusprobe.science * 0.8);
     expect(
       lastBases(a)?.flights.some((f) => f.kind === 'venusprobe' && f.ownerId === a.id),
       'the probe is still at work',

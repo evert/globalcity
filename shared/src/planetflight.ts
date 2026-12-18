@@ -1,6 +1,6 @@
 // The way to another planet (missions.ts: the Mars and Venus probes, the ships with Venus landers), for the space view: the climb
 // from its city's spaceport into a parking orbit (orbits.ts, as the other flights), then the cruise. Each goes round
-// and round its planet in a polar orbit, there to stay.
+// and round its planet in a near-polar orbit of its own (orbitTurn: each flight's plane its own), there to stay.
 //
 // The cruise is weeks long at the real pace (a real one takes months), so it can't be a true transfer orbit. It is
 // drawn as one looks (flightplan.ts): an arc round the sun from where the Earth is as it leaves to where the planet
@@ -49,6 +49,25 @@ export const planetAt = (k: MissionPlanet, ms: number): number[] => heliocentric
 
 /** A flight to a planet. */
 export type PlanetFlight = Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt' | 'ownerId'> & { kind: PlanetKind };
+
+const MAX_TILT = (10 * Math.PI) / 180;
+/** What picks a flight's orbit: its mayor and launch time, which a Venus lander on its way down shares with its ship
+ *  (venusdrop.ts withDrops gives it an id of its own). */
+export const orbitSeed = (f: Pick<PlanetFlight, 'ownerId' | 'launchAt'>): string => `${f.ownerId}:${f.launchAt}`;
+/** Each flight's orbit round its planet, from `seed` (orbitSeed), the same on the server, every page and in tests: how
+ *  far its plane is turned round the pole from the sun's direction at arrival (radians, 0..2π), and how far it is
+ *  tipped off the poles (radians, ±MAX_TILT), so craft at one planet don't all share a track. */
+export function orbitTurn(seed: string): { turn: number; tilt: number } {
+  // (FNV-1a, mixed at the end, twice: two numbers 0..1)
+  const hash = (salt: string): number => {
+    let h = 0x811c9dc5;
+    for (const c of salt + seed) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+  };
+  return { turn: hash('turn:') * 2 * Math.PI, tilt: (hash('tilt:') * 2 - 1) * MAX_TILT };
+}
 export const toPlanet = <F extends { kind: MissionKind }>(f: F): f is F & { kind: PlanetKind } => isPlanetKind(f.kind);
 
 /** When flight `f`'s cruise starts: its climb done (server ms). */
@@ -64,7 +83,7 @@ export interface PlanetTransfer {
   /** the cruise (km from the sun), moving with the Earth near its start and with the planet near its end */
   track: Track;
   /** its orbit round the planet, from `a` towards `b`: where round it arrives (radians from a) and how fast it goes
-   *  round (rad/ms): towards the sun at arrival (a) and the pole (b) */
+   *  round (rad/ms): `b` near the pole, `a` across it (orbitTurn) */
   a: number[];
   b: number[];
   u0: number;
@@ -108,10 +127,14 @@ export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: numb
   };
   const e = Math.abs(arc.r1 - arc.r0) / (arc.r1 + arc.r0);
   const inWay = norm(plus(arcPoint(arc, 1), arcPoint(arc, 0.999), -1));
-  // over the planet's poles, the plane through the sun at arrival
-  const b = applyFrame(bodyFrame(planet, clock(t1)), [0, 1, 0], true),
+  // near the planet's poles: the plane through the pole and the sun at arrival, turned round the pole and tipped off
+  // it by the flight's own amounts (orbitTurn)
+  const pole = applyFrame(bodyFrame(planet, clock(t1)), [0, 1, 0], true),
     sunward = scale(there, -1),
-    a = norm(plus(sunward, b, -dot(sunward, b)));
+    s0 = norm(plus(sunward, pole, -dot(sunward, pole))),
+    { turn, tilt } = orbitTurn(orbitSeed(f));
+  const a = plus(scale(s0, Math.cos(turn)), cross(pole, s0), Math.sin(turn)),
+    b = plus(scale(pole, Math.cos(tilt)), cross(a, pole), Math.sin(tilt));
   const rate = 1 / (Math.sqrt(orbitKm ** 3 / mu) * 1000);
   // into that orbit where it goes the way the arc comes in, as near as it can
   const u0 = Math.atan2(-dot(inWay, a), dot(inWay, b));
