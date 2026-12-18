@@ -29,6 +29,8 @@ export const iconDpr = (): number => Math.min(4, Math.max(1, window.devicePixelR
 
 export class ToolIcons {
   private readonly art = new Map<ToolId, Art>();
+  /** What each canvas was last asked to show, so an image that loads late redraws only a canvas still showing it. */
+  private readonly painted = new WeakMap<HTMLCanvasElement, ToolId>();
   private groundPx: number | null = null;
   constructor(
     private readonly sheet: SpriteSheet,
@@ -40,7 +42,9 @@ export class ToolIcons {
     const t = TOOLS[id];
     // (the offshore farm's blades are an image of their own, see artFor)
     const img = t.custom ? this.customs.images.get(t.custom) : id === 'offshore' ? this.customs.images.get(OFFSHORE_ROTOR) : undefined;
-    if (img && !(img.complete && img.naturalWidth)) img.addEventListener('load', () => this.paint(c, id, css, opts), { once: true });
+    this.painted.set(c, id);
+    if (img && !(img.complete && img.naturalWidth))
+      img.addEventListener('load', () => this.painted.get(c) === id && this.paint(c, id, css, opts), { once: true });
     const art = this.artFor(id);
     const box = Math.round(css * iconDpr());
     c.width = c.height = box;
