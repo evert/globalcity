@@ -4,6 +4,7 @@ One solid capitol block rather than a cluster: a long two-storey hall, a columne
 projecting from its south front, and a rotunda (a drum leaning with the view, under a dome and lantern) in
 the middle of the roof. Blocks are drawn back to front so nothing cuts through anything. A paved plaza with
 a fountain and flags lies south of the steps; trees frame the lot, more trees fill the north-east corner.
+No zone border: the lot's grass takes the biome's colours in the game, like the park tiles (shared/src/biomeart.ts).
 """
 from _civ import *
 
@@ -70,16 +71,14 @@ bx, by = south_px(PX, PY, PW, PD, PH, SK, 0, PH - 1)
 for i in range(3):
     line(im, [(bx - 1 - i, by + 1 + i), (bx + PW - i, by + 1 + i)], WHITE if i % 2 == 0 else LIGHT)
 
-# ---- flag on the dome lantern? no: two flagpoles leaning with the view at the steps, more in the plaza
-for (fx, fy, c) in [(20, 52, RED), (24, 52, BLUE), (38, 52, BLUE), (42, 52, RED)]:
-    for k in range(6): px(im, fx + k, fy - k, WHITE)
-    rect(im, fx + 6, fy - 6, fx + 7, fy - 5, c)
 # fountain in the plaza
 ellipse(im, 25, 47, 37, 55, WHITE, MID); ellipse(im, 26, 48, 36, 54, WATER)
 px(im, 31, 50, WHITE); px(im, 30, 51, WHITE); px(im, 32, 51, WHITE); px(im, 31, 51, BLUE)
+# ---- two pairs of flagpoles, leaning with the view, either side of the fountain (drawn after it: it never hides them)
+for (fx, fy, c) in [(14, 52, RED), (18, 52, BLUE), (38, 52, BLUE), (42, 52, RED)]:
+    for k in range(6): px(im, fx + k, fy - k, WHITE)
+    rect(im, fx + 6, fy - 6, fx + 7, fy - 5, c)
 for (x, y) in [(13, 49), (17, 55), (45, 48), (49, 54), (22, 57), (40, 56), (35, 45), (11, 53)]: px(im, x, y, BLACK)
-border(im, 'civic')
-rect(im, 27, 63, 34, 63, MID)
 save(im, 'city_hall_v3', 'City Hall (oblique, redrawn)',
      'Seat of government: +10% tax collection and lowers crime/unrest citywide, boosts nearby commercial land value.',
      'civic', 'civic')
