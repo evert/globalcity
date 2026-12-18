@@ -209,6 +209,7 @@ async function boot(): Promise<void> {
         if (glideTo) renderer.zoomStep(1);
       },
       spaceLocked,
+      noCity: () => !state.hasCity,
       cssSize: () => ({ w: innerWidth, h: innerHeight }),
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
       view: () => (state.canLookAt() ? renderer.overlay.mode : null),

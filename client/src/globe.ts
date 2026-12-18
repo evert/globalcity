@@ -339,6 +339,8 @@ export interface GlobeHost {
   flatLocked?(): boolean;
   /** is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (it says why) */
   spaceLocked?(tell: boolean): boolean;
+  /** do we have no city yet (then no flights show)? */
+  noCity?(): boolean;
   /** CSS px of the screen */
   cssSize(): { w: number; h: number };
   /** the map view that is on (overlays.ts); null: this world's map isn't open to us */
@@ -1082,8 +1084,8 @@ export class GlobeView {
     this.bodyNames = [];
     this.orbiterHits = [];
     this.drawNames(top, dpr);
-    // (a newcomer's first look, the globe turning by itself: no flights, no paths, no arrows to give space away)
-    if (this.spinning) this.flightHits = [];
+    // (no city yet: no flights, no paths, no arrows to give space away)
+    if (this.host.noCity?.()) this.flightHits = [];
     else this.drawFlights(top, dpr);
     // (every craft's name asked for above: placed now, over all the sprites)
     this.placeNames(top, dpr);
