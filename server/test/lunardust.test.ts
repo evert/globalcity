@@ -188,6 +188,47 @@ describe('dust on the server', () => {
     expect(far).toBeCloseTo(0.0099, 3);
   });
 
+  it('shows everyone which modules stand still, as the panel has them: a helium 3 mine at work, then not', () => {
+    const s = setup({ habitat: 1, he3mine: 1, solar: 6 }, 3);
+    Object.assign(s.p, { stats: {}, built: {} });
+    s.put('habitat', HAB);
+    for (const x of [6, 8, 10]) s.put('solar', T(x, 3));
+    for (const at of [T(3, 6), T(15, 9), T(24, 9)]) s.put('solar', at);
+    s.put('he3mine', T(3, 8));
+    /** what the panel has standing still: those that need power or crew and don't run */
+    const still = () =>
+      s
+        .life()
+        .modules.filter((m) => m.state !== 'running' && ['habitat', 'he3mine'].includes(m.id))
+        .map((m) => [m.x, m.y]);
+    const mine = s.life().modules.find((m) => m.id === 'he3mine')!;
+    const at = [mine.x, mine.y];
+    expect(mine.state).toBe('unstaffed');
+    expect(s.seen().stopped).toEqual(still());
+    expect(s.seen().stopped).toContainEqual(at);
+    let told = s.g.changed;
+    s.work('he3mine', 3);
+    expect(s.life().modules.find((m) => m.id === 'he3mine')?.state).toBe('running');
+    expect(s.seen().stopped ?? [], 'all at work').toEqual(still());
+    expect(s.seen().stopped ?? []).not.toContainEqual(at);
+    expect(s.g.changed, 'everyone hears').toBeGreaterThan(told);
+    // (a day on: as it was)
+    told = s.g.changed;
+    s.go(DAY);
+    expect(s.seen().stopped ?? []).toEqual(still());
+    expect(s.seen().stopped ?? []).not.toContainEqual(at);
+    // switched off: it stands still, and everyone hears
+    told = s.g.changed;
+    expect(s.mb().setSwitch(s.p, mine.x, mine.y, false, undefined, undefined, undefined, s.g.now)).toBeNull();
+    expect(s.seen().stopped).toContainEqual(at);
+    expect(s.seen().stopped).toEqual(still());
+    expect(s.g.changed).toBeGreaterThan(told);
+    // (nothing new: nothing to hear)
+    told = s.g.changed;
+    expect(s.mb().setSwitch(s.p, mine.x, mine.y, false, undefined, undefined, undefined, s.g.now)).toBeNull();
+    expect(s.g.changed).toBe(told);
+  });
+
   it('is cleaned by the crew with no job, where everyone can see', () => {
     const s = setup({ habitat: 1, solar: 2, lab: 1, pad: 1 });
     s.put('habitat', HAB);

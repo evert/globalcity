@@ -4,7 +4,7 @@
 // milestone, which unlocks the Moon rock museum on the Earth. Its crew lives on the real clock (here skipped ahead with
 // devMoon): when something runs out they fly home on the parked landers, and any left over wait for rescue.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CHUNK, FIRST_LANDING_SCIENCE, LAUNCH_COST, MISSIONS, TECHS, MOON_TECH, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import { CHUNK, FIRST_LANDING_SCIENCE, LAUNCH_COST, MISSIONS, MODULES, TECHS, MOON_TECH, techById, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, configure, waitFor, settle, moonSkip } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -301,6 +301,28 @@ describe('a Moon base', () => {
     expect(ice).toMatchObject({ workers: 1 });
     m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, workers: 4 });
     await m.toastAfter(n, /takes up to 3 workers/);
+  });
+
+  it('everyone on the Moon sees which modules stand still, as its panel has them', async () => {
+    const v = await TestClient.connect('Neighbour', { world: 'moon' });
+    const seen = () =>
+      [...v.log]
+        .reverse()
+        .find((x): x is Extract<ServerMsg, { t: 'moonBases' }> => x.t === 'moonBases')
+        ?.bases.find((b) => b.ownerId === a.welcome!.player.id);
+    const still = async () =>
+      (await mine(m)).base!.life!.modules.filter((x) => x.state !== 'running' && (MODULES[x.id].kw || MODULES[x.id].workers)).map((x) => [x.x, x.y]);
+    await waitFor(() => seen(), 'the bases, with the welcome');
+    const ice = (await mine(m)).base!.life!.modules.find((x) => x.id === 'icemine')!;
+    const iceStill = () => !!seen()?.stopped?.some(([x, y]) => x === ice.x && y === ice.y);
+    expect(seen()!.stopped ?? []).toEqual(await still());
+    expect(iceStill()).toBe(ice.state !== 'running');
+    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, on: false });
+    await waitFor(() => iceStill(), 'the ice mine stands still for the neighbour too');
+    expect(seen()!.stopped).toEqual(await still());
+    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, on: true });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.on, 'the ice mine is on again');
+    await waitFor(() => iceStill() === (lastMine(m)!.base!.life!.modules.find((x) => x.id === 'icemine')!.state !== 'running') || null, 'as its panel has it');
   });
 
   it('sends a lander home to free its pad: it flies home, and splashes down', async () => {

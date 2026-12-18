@@ -17,7 +17,8 @@ const SPECKS = 190,
   SPREAD = 20;
 const FRAME_MS = 80;
 /** smaller than this on the canvas (device px a tile) there's none to see */
-const MIN_TILE = 12;
+export const MINE_DUST_MIN_TILE = 12;
+const MIN_TILE = MINE_DUST_MIN_TILE;
 const LIGHT = '#a8a49c',
   MID = '#827e77';
 
@@ -60,14 +61,16 @@ export function mineSpecks(x: number, y: number, now: number): Speck[] {
 export function drawMineDust(g: CanvasRenderingContext2D, mines: readonly { x: number; y: number }[], v: RoverView, now: number): number {
   if (v.tile < MIN_TILE) return Infinity;
   const px = Math.max(1, Math.round(v.tile / 16));
-  let next = Infinity;
+  const specks: Speck[] = [];
   for (const m of mines) {
     if (m.x + SIZE + 2 < v.x0 || m.x > v.x1 || m.y + SIZE < v.y0 || m.y - 3 > v.y1) continue;
-    next = FRAME_MS;
-    for (const s of mineSpecks(m.x, m.y, now)) {
-      g.fillStyle = s.light ? LIGHT : MID;
-      g.fillRect(Math.round(v.dx(s.x / 16)), Math.round(v.dy(s.y / 16)), s.big ? 2 * px : px, px);
-    }
+    for (const s of mineSpecks(m.x, m.y, now)) specks.push(s);
   }
-  return next;
+  if (!specks.length) return Infinity;
+  // (a colour at a time: setting the fill is what costs)
+  for (const light of [true, false]) {
+    g.fillStyle = light ? LIGHT : MID;
+    for (const s of specks) if (s.light === light) g.fillRect(Math.round(v.dx(s.x / 16)), Math.round(v.dy(s.y / 16)), s.big ? 2 * px : px, px);
+  }
+  return FRAME_MS;
 }
