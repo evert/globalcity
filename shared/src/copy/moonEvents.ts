@@ -13,7 +13,7 @@ export const moonEvents = {
   },
   noRoom: (canistersMax: number) => `no room for more canisters (${canistersMax} at most)`,
   linkIt: {
-    linkItThemSolarArray: (count: number) => `Link ${count === 1 ? 'it' : 'them'} to a solar array or fuel cell plant with a power line`,
+    linkItThemSolarArray: (count: number) => `Link ${count === 1 ? 'it' : 'them'} to a solar array or hydrogen plant with a power line`,
   },
   fitHoused: {
     someYourMoonCrewMoved: (freed: number) =>
@@ -111,7 +111,7 @@ export const moonEvents = {
     crewDoesntFit: 'The crew doesn’t fit in the other habitats and landers',
     doesntUsePower: (name: string) => `The ${name} doesn’t use power`,
     hasNoModes: (name: string) => `The ${name} has no modes`,
-    fuelCellPlantsModeAuto: 'A fuel cell plant’s mode is auto, make hydrogen or make power',
+    fuelCellPlantsModeAuto: 'A hydrogen plant’s mode is auto, make hydrogen or make power',
     noOneWorksIn: (name: string) => `No one works in the ${name}`,
     takesOneWorkerUpWorkers: (name: string, workers: number) => `The ${name} takes ${workers === 1 ? 'one worker' : `up to ${workers} workers`}`,
   },

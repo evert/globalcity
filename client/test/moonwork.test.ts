@@ -136,7 +136,7 @@ describe('a Moon module dialog', () => {
     expect(rateMark('water', -1.234)).toEqual({ up: false, text: '−1.2 kg an hour' });
     expect(rateMark('food', 0.3)).toEqual({ up: true, text: '+0.3 kg an hour' });
     expect(rateMark('he3', 1.5 / 24)).toEqual({ up: true, text: '+63 g an hour' });
-    expect(rateMark('hydrogen', -5 / FC_KWH_PER_KG_H2)).toEqual({ up: false, text: '−5 kWh an hour' });
+    expect(rateMark('hydrogen', -0.5), 'in kg, like the others').toEqual({ up: false, text: copy.moonModules.rateMark.hour(-0.5, '0.5 kg') });
     expect(rateMark('oxygen', 0)).toBeNull();
     expect(rateMark('oxygen', 0.0004), 'under a gram an hour').toBeNull();
     expect(rateMark('oxygen', undefined), 'an older server').toBeNull();
@@ -400,9 +400,7 @@ describe('what a running module is doing now', () => {
     const l = life([place('habitat'), ...arrays(3)]);
     expect(at('solar', l)).toEqual({ icon: '☀', text: 'Making 10 kW. The base’s 3 arrays make 30 kW: 25 kW of it goes unused', level: 'ok' });
     // with a plant storing the spare: all used
-    expect(at('solar', life([place('habitat'), place('fuelcell', 1), place('solar')]))!.text).toBe(
-      'Making 10 kW: all of it is used, 5 kW stored by the fuel cells',
-    );
+    expect(at('solar', life([place('habitat'), place('fuelcell', 1), place('solar')]))!.text).toBe(M.making('10 kW', 1, '10 kW', M.allItUsed(5, '5 kW')));
     expect(at('solar', life([place('habitat'), ...arrays(3)], { sunUp: false })), 'night: moonui says dark').toBeNull();
   });
 

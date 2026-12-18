@@ -40,7 +40,7 @@ export const moonModules = {
   landerLine: {
     habitatsShortPower: 'The habitats are short of power: switch modules off, or add solar arrays',
     habitatsShortPowerForNight: 'The habitats are short of power for the night: switch modules off, or send hydrogen and oxygen',
-    linkHabitatSolarArrayOr: 'Link a habitat to a solar array or fuel cell plant with a power line',
+    linkHabitatSolarArrayOr: 'Link a habitat to a solar array or hydrogen plant with a power line',
     habitatsFull: 'The habitats are full: place another, with power',
     placeHabitatWithPower: 'Place a habitat with power',
     crewLivingInLanderS: (crew: number, landers: number) => `${crew} crew living in the lander${landers > 1 ? 's' : ''}: they can’t work`,
@@ -52,13 +52,13 @@ export const moonModules = {
   },
   moduleNow: {
     itGoesUnused: (waste: string) => `${waste} of it goes unused`,
-    allItUsed: (power: number, powerText: string) => `all of it is used${power > 0.05 ? `, ${powerText} stored by the fuel cells` : ''}`,
+    allItUsed: (power: number, powerText: string) => `all of it is used${power > 0.05 ? `, ${powerText} stored as hydrogen` : ''}`,
     making: (solarKw: string, arrays: number, total: string, use: string) =>
       `Making ${solarKw}${arrays > 1 ? `. The base’s ${arrays} arrays make ${total}` : ''}: ${use}`,
     idleItDoesNothingFor: 'Not in use yet',
     diggingKgIce: (working: number, made: string) => `Digging ${n(working)} kg of ice (water) a day (${made} an hour)`,
     butBasesWaterStoresFull: (text: string) => `${text}. The water stores are full: the rest is lost`,
-    fuelCellPlantsSplitFuel: (plants: number, split: string) => `${plants > 1 ? 'the fuel cell plants split' : 'the fuel cell plant splits'} ${split} an hour`,
+    fuelCellPlantsSplitFuel: (plants: number, split: string) => `${plants > 1 ? 'the hydrogen plants split' : 'the hydrogen plant splits'} ${split} an hour`,
     crewDrinksHour: (drink: string) => `the crew drinks ${drink} an hour`,
     hydroponicsUse: (bays: number, water: string) => `${bays > 1 ? 'the hydroponics bays use' : 'the hydroponics bay uses'} ${water} an hour`,
     butBasesWaterFallsHour: (text: string, r: string, who: string) => `${text}. The base’s water still falls ${r} an hour: ${who}`,
