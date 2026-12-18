@@ -2646,7 +2646,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (moves) this.invalidateMoving();
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */
-  private moonRoverBases(): MoonBaseInfo[] {
+  moonRoverBases(): MoonBaseInfo[] {
     const mine = this.state.myMoonBase;
     const all = this.state.moonBases;
     if (!mine) return all;

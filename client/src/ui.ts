@@ -44,6 +44,7 @@ import {
   FIRESTBASE,
   POLICESTBASE,
   CITYHALLBASE,
+  RICH_BONUS,
   LASTCITYHALL,
   chunkKey,
   shipCargo,
@@ -4023,6 +4024,7 @@ export class UI {
           ]
         : []),
       ...this.landerRows(info.x, info.y),
+      ...this.richPatchRows(info.x, info.y),
       ...this.fireStationRows(info),
       ...this.heliBaseRow(info),
       ...this.spaceportRow(info),
@@ -4066,6 +4068,15 @@ export class UI {
       ...venusOn(x, y),
       ...landedRows(this.renderer.venusLayer.in(x, y)),
     ].map((text) => el('div', { class: 'qrow', text }));
+  }
+  /** The rich patches the Moon's rovers marked on a tile (rover.ts Deposit), and what they're good for. */
+  private richPatchRows(x: number, y: number): HTMLElement[] {
+    if (this.state.here.def.home !== 'base') return [];
+    return this.renderer
+      .moonRoverBases()
+      .flatMap((b) => b.survey?.deposits ?? [])
+      .filter((d) => d.x === x && d.y === y)
+      .map((d) => el('div', { class: 'qrow', text: copy.query.query.richPatch(d.kind === 'ice', Math.round(RICH_BONUS * 100)) }));
   }
   /** A fire helicopter base's card: is its helicopter home? Kept up to date while the card is open. */
   private heliBaseRow(info: QueryInfo): HTMLElement[] {

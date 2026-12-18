@@ -16,6 +16,9 @@ export const query = {
     noRouteHomes: '🚗 No route to homes',
     renameCity: '✎ Rename city',
     missions: '🚀 Missions',
+    /** a tile a rover marked as a rich patch (rover.ts Deposit) */
+    richPatch: (isIce: boolean, pct: number) =>
+      `${isIce ? '🧊 Ice' : '⚛ Helium 3'}-rich patch: ${isIce ? 'an ice mine' : 'a helium 3 mine'} on it or beside it digs ${pct}% faster`,
   },
   plantRow: {
     helium3: (stock: string) => `Helium 3: ${stock}`,
