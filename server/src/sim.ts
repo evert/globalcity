@@ -341,6 +341,8 @@ export interface SimToast {
   passing?: boolean;
   /** only for mayors whose city has this milestone (its id): what it's about is a secret from the others */
   needs?: string;
+  /** news from space (launches, landings, the bases): only for mayors whose city has got there (net.ts inSpace) */
+  space?: boolean;
 }
 
 export interface TickResult {
