@@ -43,7 +43,7 @@ export class Inbox {
   constructor(
     private readonly panels: Panels,
     private readonly send: (m: ClientMsg) => void,
-    private readonly goTo: (x: number, y: number) => void,
+    private readonly goTo: (x: number, y: number, msg: string) => void,
   ) {
     this.badge = el('span', { class: 'inbox-badge hidden', 'aria-hidden': 'true' });
     this.button = el(
@@ -154,7 +154,7 @@ export class Inbox {
           li.title = copy.inbox.inbox.goTile(at.x, at.y);
           const go = (): void => {
             this.panels.close(this.panel, false);
-            this.goTo(at.x, at.y);
+            this.goTo(at.x, at.y, i.msg);
           };
           li.onclick = go;
           li.onkeydown = (e) => {

@@ -28,6 +28,9 @@ export function addToInbox(p: PlayerRecord, news: Omit<InboxItem, 'time'>, now =
   const last = list[list.length - 1];
   if (last && last.msg === news.msg && now - last.time < INBOX_REPEAT_MS) {
     last.time = now;
+    // where it happened this time (a second fire, not the first)
+    if (news.at) last.at = { x: news.at.x, y: news.at.y };
+    else delete last.at;
     return last;
   }
   const item: InboxItem = {
