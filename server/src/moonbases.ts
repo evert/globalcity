@@ -250,6 +250,9 @@ interface BaseRec {
   /** what its rover found after the ice (rover.ts SurveyInfo): totals, at most DEPOSITS_MAX rich patches and the last
    *  SURVEY_LOG_MAX finds */
   survey?: SurveyInfo;
+  /** when a lander last brought it supplies (food, water, oxygen or hydrogen), ms epoch; absent: none since this was
+   *  kept (Dec 18), unless the save's resupplied.json gave it */
+  suppliedAt?: number;
 }
 
 /** What the bases tell the rest of the server. */
@@ -259,6 +262,8 @@ export interface MissionPush {
   flight: string;
   url?: string;
 }
+/** Beside the save: the bases' last supplies from before they were kept (backfillSupplied). */
+export const RESUPPLIED_FILE = 'resupplied.json';
 /** The Moon's page, and the Earth's map at a tile (a push's link). */
 const MOON_PAGE = '/?world=moon';
 export const mapLink = (at: { x: number; y: number }): string => `/#x=${at.x}&y=${at.y}&z=1`;
@@ -368,6 +373,7 @@ export class MoonBases {
       flights.adopt(old);
       this.save();
     }
+    this.backfillSupplied(path.join(path.dirname(file), RESUPPLIED_FILE));
     // (bases from before the rovers that have an ice mine, placed, landed or on its way, have found their ice)
     for (const b of this.bases.values()) if (!b.ice && this.hasIceMine(b)) b.ice = { at: 0 };
     // (bases from before the helium 3 milestone that mined some: their city has it, no news)
@@ -1052,6 +1058,7 @@ export class MoonBases {
     const charge = (manifest as { charge?: number }).charge ?? 0;
     b.stocks.hydrogen += (charge * 1000) / 9;
     b.stocks.oxygen += (charge * 8000) / 9;
+    if (charge > 0 || SUPPLY_IDS.some((s) => (manifest[s] ?? 0) > 0)) b.suppliedAt = now;
     const modules = { ...manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
     b.stock = addManifest(b.stock, modules);
@@ -1943,6 +1950,30 @@ export class MoonBases {
     return o;
   }
 
+  /** Bases from before suppliedAt was kept (Dec 18): their time from `file` ({ base's city name: ms epoch }, made
+   *  from the server log's touchdowns at the deploy), once. */
+  private backfillSupplied(file: string): void {
+    if (!fs.existsSync(file)) return;
+    let at: Record<string, number>;
+    try {
+      at = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, number>;
+    } catch (e) {
+      warn(`Could not read ${file}: ${(e as Error).message}`);
+      return;
+    }
+    let n = 0;
+    for (const b of this.bases.values()) {
+      const t = at[b.cityName];
+      if (b.suppliedAt !== undefined || b.cx === null || typeof t !== 'number' || !Number.isFinite(t)) continue;
+      b.suppliedAt = t;
+      n++;
+    }
+    if (n) {
+      log(`moon bases: last supplies of ${n} base(s) from ${RESUPPLIED_FILE}`);
+      this.save();
+    }
+  }
+
   private info(b: BaseRec): MoonBaseInfo {
     this.refresh(b);
     return {
@@ -1968,6 +1999,7 @@ export class MoonBases {
       he3Mined: b.he3Mined ?? 0,
       he3Home: b.he3Home ?? 0,
       science: Math.round(b.science ?? 0),
+      ...(b.suppliedAt !== undefined ? { suppliedAt: b.suppliedAt } : {}),
       ...(b.ice ? { ice: { ...b.ice } } : {}),
       ...(b.survey ? { survey: { ...b.survey, deposits: b.survey.deposits.map((d) => ({ ...d })), log: b.survey.log.map((f) => ({ ...f })) } } : {}),
       ...(b.cx === null ? {} : this.dustSeen(b)),

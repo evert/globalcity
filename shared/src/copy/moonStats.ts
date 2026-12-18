@@ -37,11 +37,13 @@ export const moonStats = {
     noBasesOnMoonYet: 'No bases on the Moon yet',
     base: 'Base',
     population: 'Population',
+    supplied: 'Supplied',
     modules: 'Modules',
     status: 'Status',
   },
   row: {
     sCity: (mayor: string) => `${mayor}'s city`,
+    ago: 'ago',
     you: (mayor: string) => `${mayor} (you)`,
     monument: 'a monument: its city is gone',
     flyYourBaseSBase: (mine: boolean, city: string) => `Fly to ${mine ? 'your base' : `${city}’s base`}`,

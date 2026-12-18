@@ -765,6 +765,9 @@ export interface MoonBaseInfo {
   /** its modules that need power or crew and aren't running now (MoonModuleInfo.state), each [x, y], its top-left
    *  tile: drawn standing still on every map. Absent: all at work (or an older server) */
   stopped?: [x: number, y: number][];
+  /** when a lander last brought it supplies (food, water, oxygen or hydrogen), ms epoch. Absent: not known (or an
+   *  older server) */
+  suppliedAt?: number;
 }
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the

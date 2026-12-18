@@ -623,10 +623,14 @@ a {
 .mon-view .lb-row {
   grid-template-columns: 28px 14px 1fr 92px 48px 96px 58px;
 }
-/* the Moon stats' bases (moonstats.ts): swatch, base, crew, modules, status, Visit */
+/* the Moon stats' bases (moonstats.ts): swatch, base, crew, since supplies, modules, status, Visit */
 .moon-bases .lb-head,
 .moon-bases .lb-row {
-  grid-template-columns: 14px minmax(0, 1fr) 48px 60px 120px 58px;
+  grid-template-columns: 14px minmax(0, 1fr) 48px 100px 60px 120px 58px;
+}
+.moon-bases .supplied {
+  text-align: right;
+  white-space: nowrap;
 }
 /* the Venus stats' cities (venusstats.ts): swatch, city, landers, requests */
 #venusStats {
@@ -1381,8 +1385,13 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   }
   .moon-bases .lb-head,
   .moon-bases .lb-row {
-    grid-template-columns: 10px minmax(0, 1fr) 36px 88px 44px;
+    grid-template-columns: 10px minmax(0, 1fr) 72px 88px 44px;
     gap: 4px;
+  }
+  /* (on a phone when supplies came stands in for the crew) */
+  .moon-bases .pop,
+  .moon-bases .ago {
+    display: none;
   }
   #miniwrap {
     bottom: 70px;

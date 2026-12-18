@@ -19,6 +19,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 const n = (v: number): string => v.toLocaleString('en-US');
+/** Time since a base's last supplies, to the hour once it's an hour: 2 d 13 h, 8 h, 12 min. */
+const since = (ms: number): string => {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  return fmtDuration(min >= 60 ? Math.floor(min / 60) * 3_600_000 : min * 60_000);
+};
 const sum = (xs: readonly MoonBaseInfo[], f: (b: MoonBaseInfo) => number | undefined): number => xs.reduce((t, b) => t + (f(b) ?? 0), 0);
 
 export class MoonStats {
@@ -156,13 +161,17 @@ export class MoonStats {
     this.body.replaceChildren(...parts);
   }
 
-  /** The bases, the biggest first (those still on the way last), mine marked. */
+  /** The bases, mine marked: those with crew first, the longest since supplies came on top; then the stranded, those
+   *  on standby, the monuments and those still on the way, each the biggest first. */
   private list(all: readonly MoonBaseInfo[], now: number): HTMLElement {
     if (!all.length) return el('div', { class: 'lb-empty muted', text: copy.moonStats.list.noBasesOnMoonYet });
     const me = this.state.me?.id;
+    const group = (b: MoonBaseInfo): number => (b.cx === null ? 4 : !b.ownerId ? 3 : b.stranded ? 1 : b.crew > 0 ? 0 : 2);
+    const supplied = (b: MoonBaseInfo): number => (group(b) === 0 ? (b.suppliedAt ?? Number.MAX_SAFE_INTEGER) : 0);
     const sorted = [...all].sort(
       (a, b) =>
-        (a.cx === null ? 1 : 0) - (b.cx === null ? 1 : 0) ||
+        group(a) - group(b) ||
+        supplied(a) - supplied(b) ||
         (b.modules ?? 0) - (a.modules ?? 0) ||
         b.crew - a.crew ||
         b.launches - a.launches ||
@@ -177,6 +186,7 @@ export class MoonStats {
         el('span', { class: 'sw' }),
         el('span', { class: 'name', text: copy.moonStats.list.base }),
         el('span', { class: 'pop', text: copy.moonStats.list.population }),
+        el('span', { class: 'supplied', text: copy.moonStats.list.supplied }),
         el('span', { class: 'chunks', text: copy.moonStats.list.modules }),
         el('span', { class: 'status', text: copy.moonStats.list.status }),
         el('span', { class: 'visit' }),
@@ -209,6 +219,12 @@ export class MoonStats {
       lbSwatch(b.color),
       name,
       el('span', { class: 'pop', text: b.cx === null ? '' : n(b.crew) }),
+      // (on a phone without the "ago")
+      el(
+        'span',
+        { class: 'supplied' },
+        ...(b.cx === null || b.suppliedAt === undefined ? [] : [`${since(now - b.suppliedAt)} `, el('span', { class: 'ago', text: copy.moonStats.row.ago })]),
+      ),
       el('span', { class: 'chunks', text: b.cx === null || b.modules === undefined ? '' : n(b.modules) }),
       el('span', { class: `status ${st.level}`, text: st.text, title: st.title }),
       visit,
