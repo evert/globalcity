@@ -49,6 +49,7 @@ import {
   type ClaimInfo,
   type ClientMsg,
   type CityEnergy,
+  BUDGET_YEARS_SENT,
   type Place,
   type ServerMsg,
   type InboxItem,
@@ -1537,6 +1538,9 @@ export class Net {
         ...(y ? { lastYear: { year: y.year, power: y.power, powerSold: y.powerSold, powerBought: y.powerBought } } : {}),
       };
       msg.city = { id: c.id, cityName: c.cityName, mayor: c.name, history: months, years: this.cityYears(c, since), power, co2, rates, energy };
+      // its budget screen, for the Budget tab (a few years: bounded)
+      if (s.budget) msg.city.budget = { current: s.budget.current, years: s.budget.years.slice(-BUDGET_YEARS_SENT) };
+      msg.city.debt = s.debt;
     }
     if (list)
       msg.cities = [...this.players.players.values()]

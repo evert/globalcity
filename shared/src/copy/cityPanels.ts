@@ -55,6 +55,7 @@ export const cityPanels = {
     sCoYear: (name: string) => `${name}'s CO₂ a year`,
     history: '📈 History',
     energy: '⚡ Energy',
+    budget: '💰 Budget',
   },
   cityEnergyView: {
     overTime: 'Over time',

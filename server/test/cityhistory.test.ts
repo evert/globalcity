@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resetServer, closeAll, TestClient, waitFor, settle, sleep } from './support/client.ts';
 import { at } from './support/fixture.ts';
+import { BUDGET_YEARS_SENT, EXPENSE_LINES, INCOME_LINES } from '@globalcity/shared';
 
 describe('city history', () => {
   let a: TestClient, b: TestClient;
@@ -47,6 +48,23 @@ describe('city history', () => {
     expect(e.powerDemand).toBe(m.city!.power!.at(-1)!.used);
     for (const v of [e.powerSupply, e.powerImported, e.powerExported, e.powerTradeNet]) expect(Number.isFinite(v)).toBe(true);
     expect(e.lastYear, 'a completed year').toMatchObject({ year: expect.any(Number), power: expect.any(Number), powerSold: expect.any(Number) });
+  });
+
+  it("sends another mayor's budget, as their own Budget panel has it", async () => {
+    b.cityHistory = null;
+    b.send({ t: 'cityHistory', id: a.welcome!.player.id });
+    const m = await waitFor(() => b.cityHistory, 'cityHistory');
+    await a.waitTicks(1);
+    const mine = a.stats!.budget!;
+    const sent = m.city!.budget!;
+    expect(sent.years.length).toBeGreaterThan(0);
+    expect(sent.years.length).toBeLessThanOrEqual(BUDGET_YEARS_SENT);
+    // the completed years are a's own (a year may have closed since: compare the ones both have)
+    const both = sent.years.filter((y) => mine.years.some((o) => o.year === y.year));
+    expect(both.length).toBeGreaterThan(0);
+    for (const y of both) expect(y).toEqual(mine.years.find((o) => o.year === y.year));
+    for (const y of [...sent.years, sent.current]) for (const k of [...INCOME_LINES, ...EXPENSE_LINES]) expect(Number.isFinite(y[k])).toBe(true);
+    expect(m.city!.debt).toBe(0);
   });
 
   it('adds up the world’s CO2 and ranks the emitters', async () => {

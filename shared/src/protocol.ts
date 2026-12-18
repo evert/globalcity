@@ -503,6 +503,10 @@ export type ServerMsg =
         rates?: RatesMonth[];
         /** its power now, for the Energy tab (absent from old servers) */
         energy?: CityEnergy;
+        /** its budget screen, for the Budget tab: at most BUDGET_YEARS_SENT years and the year so far (absent from old servers) */
+        budget?: Budget;
+        /** its lifeline still owed (absent from old servers) */
+        debt?: number;
       };
       /** every city with land, biggest first (when asked with `list`) */
       cities?: { id: string; cityName: string; mayor: string; population: number }[];

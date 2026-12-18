@@ -1,5 +1,17 @@
 // DOM overlay: top bar, toolbar, RCI, toasts, query popover, welcome/about panels, minimap widget.
-import type { BudgetYear, TaxPart, CityEnergy, ClaimInfo, LeaderboardEntry, MonumentEntry, QueryInfo, ServerMsg, ToolId, WorldId } from '@globalcity/shared';
+import type {
+  Budget,
+  BudgetYear,
+  TaxPart,
+  CityEnergy,
+  ClaimInfo,
+  LeaderboardEntry,
+  MonumentEntry,
+  QueryInfo,
+  ServerMsg,
+  ToolId,
+  WorldId,
+} from '@globalcity/shared';
 import { OVERLAY_INFO, OVERLAY_MODES, viewsOf, type OverlayMode } from './overlays.ts';
 import { Panels } from './panels.ts';
 import {
@@ -177,8 +189,13 @@ const mtLabel = (mt: number): string =>
 /** Tabs of the World panel. */
 type WorldTab = 'stats' | 'top' | 'monuments';
 /** the City history dialog's tabs */
-const HISTORY_TABS = ['history', 'energy'] as const;
+const HISTORY_TABS = ['history', 'energy', 'budget'] as const;
 type HistoryTab = (typeof HISTORY_TABS)[number];
+const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
+  history: copy.cityPanels.cityHistory.history,
+  energy: copy.cityPanels.cityHistory.energy,
+  budget: copy.cityPanels.cityHistory.budget,
+};
 
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
@@ -2636,64 +2653,7 @@ export class UI {
     }
     // columns: the last completed years, then the year so far (3 on a desktop, 2 on a phone)
     const past = window.matchMedia('(max-width: 760px)').matches ? 1 : 2;
-    const cols: { y: BudgetYear; head: string }[] = [
-      ...b.years.slice(-past).map((y) => ({ y, head: String(y.year) })),
-      // the clock's year (a city without land never gets its book stamped)
-      { y: b.current, head: copy.cityPanels.budget.soFar(this.state.time.year) },
-    ];
-    const money = (n: number, sign: 1 | -1 = 1): HTMLElement => {
-      const v = n * sign;
-      return el('td', { class: `num ${v < 0 ? 'bad' : v > 0 ? 'good' : 'muted'}`, text: n === 0 ? '—' : `${v < 0 ? '−' : '+'}${fmtMoney(Math.abs(v))}` });
-    };
-    // a blank cell: a figure that year's books don't have (the taxes by part, before they were kept)
-    const row = (cls: string, label: string, get: (y: BudgetYear) => number | undefined, sign: 1 | -1 = 1): HTMLElement =>
-      el(
-        'tr',
-        { class: cls },
-        el('td', { text: label }),
-        ...cols.map((c) => {
-          const n = get(c.y);
-          return n === undefined ? el('td', { class: 'num muted' }) : money(n, sign);
-        }),
-      );
-    const any = (get: (y: BudgetYear) => number | undefined): boolean => cols.some((c) => (get(c.y) ?? 0) !== 0);
-    const rows = [
-      el('tr', { class: 'head' }, el('th', { text: '' }), ...cols.map((c) => el('th', { text: c.head }))),
-      row('income', copy.cityPanels.budget.taxes, (y) => y.taxes),
-    ];
-    // where the taxes come from, each part only when some year has it (they add up to the taxes)
-    for (const k of TAX_PARTS) {
-      const get = (y: BudgetYear): number | undefined => (y.taxBy ? (y.taxBy[k] ?? 0) : undefined);
-      if (any(get)) rows.push(row('detail', TAX_PART_LABELS[k], get));
-    }
-    rows.push(
-      row('sub', copy.cityPanels.budget.upkeep, (y) => budgetTotals(y).upkeep, -1),
-      row('detail', copy.cityPanels.budget.roads, (y) => y.roads, -1),
-      row('detail', copy.cityPanels.budget.rail, (y) => y.rail, -1),
-      row('detail', copy.cityPanels.budget.powerPlants, (y) => y.power, -1),
-      row('detail', copy.cityPanels.budget.services, (y) => y.services, -1),
-    );
-    if (any((y) => y.research ?? 0)) rows.push(row('sub', copy.cityPanels.budget.research, (y) => y.research ?? 0, -1));
-    if (any((y) => budgetTotals(y).trade)) rows.push(row('income', copy.cityPanels.budget.powerTrade, (y) => budgetTotals(y).trade));
-    if (any((y) => y.repaid) || (s?.debt ?? 0) > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));
-    // below the operating result: one-off money (building, land, loans, gifts), each row only when it happened
-    const extras: [string, (y: BudgetYear) => number, 1 | -1][] = [
-      [copy.cityPanels.budget.construction, (y) => y.construction, -1],
-      [copy.cityPanels.budget.newPlots, (y) => y.plots, -1],
-      [copy.cityPanels.budget.lifelineTaken, (y) => y.lifeline, 1],
-      [copy.cityPanels.budget.gifts, (y) => y.gifts, 1],
-    ];
-    const shown = extras.filter(([, get]) => any(get));
-    rows.push(
-      row(
-        shown.length ? 'subtotal' : 'total',
-        shown.length ? copy.cityPanels.budget.operatingResult : copy.cityPanels.budget.net,
-        (y) => budgetTotals(y).operating,
-      ),
-    );
-    for (const [label, get, sign] of shown) rows.push(row(sign < 0 ? 'sub' : 'income', label, get, sign));
-    if (shown.length) rows.push(row('total', copy.cityPanels.budget.net, (y) => budgetTotals(y).net));
-    this.budgetTable.replaceChildren(...rows);
+    this.budgetTable.replaceChildren(...budgetRows(b, s?.debt ?? 0, this.state.time.year, past));
     this.budgetTable.title = copy.cityPanels.budget.taxesWhatHomesAndJobs;
   }
 
@@ -2836,6 +2796,7 @@ export class UI {
         ...(c.co2?.length ? [el('h3', { text: copy.cityPanels.cityHistory.coYear }), co2Chart(c.co2, copy.cityPanels.cityHistory.sCoYear(name))] : []),
       ),
       energy: el('div', { class: 'ch-view', role: 'tabpanel' }, ...this.cityEnergyView(c, rangeButtons)),
+      budget: el('div', { class: 'ch-view', role: 'tabpanel' }, ...this.cityBudgetView(c)),
     };
     const tabs = el('div', { class: 'world-tabs ch-tabs', role: 'tablist' });
     const btns = new Map<HistoryTab, HTMLElement>();
@@ -2848,17 +2809,13 @@ export class UI {
       for (const t of HISTORY_TABS) views[t].classList.toggle('hidden', t !== tab);
     };
     for (const t of HISTORY_TABS) {
-      const b = el(
-        'button',
-        { class: 'btn world-tab', type: 'button', role: 'tab' },
-        t === 'history' ? copy.cityPanels.cityHistory.history : copy.cityPanels.cityHistory.energy,
-      );
+      const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, HISTORY_TAB_LABELS[t]);
       b.onclick = () => select(t);
       btns.set(t, b);
       tabs.append(b);
     }
     select(this.historyTab);
-    this.historyBody.replaceChildren(head, tabs, views.history, views.energy);
+    this.historyBody.replaceChildren(head, tabs, ...HISTORY_TABS.map((t) => views[t]));
   }
   /** the City history dialog's tab (kept as cities are picked) */
   private historyTab: HistoryTab = 'history';
@@ -2870,6 +2827,14 @@ export class UI {
     if (!c.energy) return [el('p', { class: 'muted', text: copy.cityPanels.cityEnergyView.noEnergyFiguresFromThis }), ...chart];
     const { meter, table, facts } = energyDetails(c.energy);
     return [meter, ...(table ? [table] : []), ...chart, facts];
+  }
+
+  /** The City history dialog's Budget tab: the Budget panel's table for that city (nothing from old servers). */
+  private cityBudgetView(c: NonNullable<Extract<ServerMsg, { t: 'cityHistory' }>['city']>): HTMLElement[] {
+    if (!c.budget) return [];
+    const past = window.matchMedia('(max-width: 760px)').matches ? 1 : 2;
+    const rows = budgetRows(c.budget, c.debt ?? 0, this.state.time.year, past);
+    return [el('table', { class: 'budget-table', title: copy.cityPanels.budget.taxesWhatHomesAndJobs }, ...rows)];
   }
 
   // ---------- energy (the power line in the city panel, or Shift+E) ----------
@@ -4433,6 +4398,68 @@ const HE3_OUT = copy.cityPanels.he3Out;
 
 const fmtDays = (d: number): string =>
   d >= 2 ? copy.common.fmtDays.days(Math.floor(d)) : d >= 1 / 24 ? `${Math.round(d * 24)} h` : `${Math.max(1, Math.round(d * 1440))} min`;
+
+/** The budget screen's rows (my city's Budget panel, any city's in the City history dialog): the last `past` completed
+ *  years, then the year so far (the clock's `year`: a city without land never gets its book stamped). */
+function budgetRows(b: Budget, debt: number, year: number, past: number): HTMLElement[] {
+  const cols: { y: BudgetYear; head: string }[] = [
+    ...b.years.slice(-past).map((y) => ({ y, head: String(y.year) })),
+    { y: b.current, head: copy.cityPanels.budget.soFar(year) },
+  ];
+  const money = (n: number, sign: 1 | -1 = 1): HTMLElement => {
+    const v = n * sign;
+    return el('td', { class: `num ${v < 0 ? 'bad' : v > 0 ? 'good' : 'muted'}`, text: n === 0 ? '—' : `${v < 0 ? '−' : '+'}${fmtMoney(Math.abs(v))}` });
+  };
+  // a blank cell: a figure that year's books don't have (the taxes by part, before they were kept)
+  const row = (cls: string, label: string, get: (y: BudgetYear) => number | undefined, sign: 1 | -1 = 1): HTMLElement =>
+    el(
+      'tr',
+      { class: cls },
+      el('td', { text: label }),
+      ...cols.map((c) => {
+        const n = get(c.y);
+        return n === undefined ? el('td', { class: 'num muted' }) : money(n, sign);
+      }),
+    );
+  const any = (get: (y: BudgetYear) => number | undefined): boolean => cols.some((c) => (get(c.y) ?? 0) !== 0);
+  const rows = [
+    el('tr', { class: 'head' }, el('th', { text: '' }), ...cols.map((c) => el('th', { text: c.head }))),
+    row('income', copy.cityPanels.budget.taxes, (y) => y.taxes),
+  ];
+  // where the taxes come from, each part only when some year has it (they add up to the taxes)
+  for (const k of TAX_PARTS) {
+    const get = (y: BudgetYear): number | undefined => (y.taxBy ? (y.taxBy[k] ?? 0) : undefined);
+    if (any(get)) rows.push(row('detail', TAX_PART_LABELS[k], get));
+  }
+  rows.push(
+    row('sub', copy.cityPanels.budget.upkeep, (y) => budgetTotals(y).upkeep, -1),
+    row('detail', copy.cityPanels.budget.roads, (y) => y.roads, -1),
+    row('detail', copy.cityPanels.budget.rail, (y) => y.rail, -1),
+    row('detail', copy.cityPanels.budget.powerPlants, (y) => y.power, -1),
+    row('detail', copy.cityPanels.budget.services, (y) => y.services, -1),
+  );
+  if (any((y) => y.research ?? 0)) rows.push(row('sub', copy.cityPanels.budget.research, (y) => y.research ?? 0, -1));
+  if (any((y) => budgetTotals(y).trade)) rows.push(row('income', copy.cityPanels.budget.powerTrade, (y) => budgetTotals(y).trade));
+  if (any((y) => y.repaid) || debt > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));
+  // below the operating result: one-off money (building, land, loans, gifts), each row only when it happened
+  const extras: [string, (y: BudgetYear) => number, 1 | -1][] = [
+    [copy.cityPanels.budget.construction, (y) => y.construction, -1],
+    [copy.cityPanels.budget.newPlots, (y) => y.plots, -1],
+    [copy.cityPanels.budget.lifelineTaken, (y) => y.lifeline, 1],
+    [copy.cityPanels.budget.gifts, (y) => y.gifts, 1],
+  ];
+  const shown = extras.filter(([, get]) => any(get));
+  rows.push(
+    row(
+      shown.length ? 'subtotal' : 'total',
+      shown.length ? copy.cityPanels.budget.operatingResult : copy.cityPanels.budget.net,
+      (y) => budgetTotals(y).operating,
+    ),
+  );
+  for (const [label, get, sign] of shown) rows.push(row(sign < 0 ? 'sub' : 'income', label, get, sign));
+  if (shown.length) rows.push(row('total', copy.cityPanels.budget.net, (y) => budgetTotals(y).net));
+  return rows;
+}
 
 /** The Energy panel's content for a city's power now (CityEnergy: my stats, or any city's from cityHistory): the
  *  in-use meter, the plants table (null without plants) and the facts list (clean share, trade, CO2, last year). */
