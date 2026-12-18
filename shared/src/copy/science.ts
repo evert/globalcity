@@ -128,7 +128,7 @@ export const science = {
         marsRovers: 'Mars rovers',
       },
       first: {
-        aresVallis: 'Ares Vallis, Mars: Sojourner, from Mars Pathfinder, drives off its lander',
+        aresVallis: 'Ares Vallis, Mars: Sojourner rolls off its lander, the first rover on another planet',
       },
       unlocks: {
         marsRover: 'Mars rover',
