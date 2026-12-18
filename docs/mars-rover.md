@@ -1,0 +1,157 @@
+# Mars rovers
+
+Status: Phase 1 (the shared machine, the home test yard and its levels) on branch `mars-rover-game`, Dec 18 2026.
+Phases 2 (the real rover on Mars) and 3 (its rewards) are plans.
+
+The world's research "Mars rovers" (`marsrovers`, science.ts) comes after Heat-proof electronics. A city programs its
+rover in a small assembly language and practises at home first. The prototype the user played is on branch
+`mars-rover` (`tools/prototype/mars-rover`).
+
+## Decided (Dec 18)
+
+- **A small assembly language**, the prototype's: `FWD BCK LFT RGT LOOK SCAN DRL SET ADD SUB INC DEC JMP JMPIF`, labels
+  `@A`..`@H`. Registers `a b c` are the program's; `X Y L S D P` can only be read. Each sensor's last reading has a
+  register of its own: `L` what LOOK saw ahead, `S` the ice depth SCAN found (cm), `D` the rock DRL brought up. The
+  listing is vertical, one instruction a line, with the jumps drawn as arcs in its margin.
+- **A home test yard**: a building in the city, for practice while the real rover flies (about 3 real days to Mars).
+  Practice levels as in the prototype: several test maps a level, Run, Step, Stop, Reset, scores. **Solving a level
+  unlocks its instructions for the city's real rover** (its firmware). The yard has a twin of the rover in its art.
+- **The real rover on the real Mars map** (Phase 2): one map, so no tests to pass. FWD takes 2 real minutes a tile
+  (a Mars tile is about 2.6 km), and some goals are far, so a long row of FWDs doesn't fit in its memory: it needs
+  loops. Power by the real Mars day and night where it is. Bad failures (an empty battery at night, deep sand, driving
+  blind into a rock) do damage that adds up; worn out, the rover is lost and the city can send another. Safe faults
+  (a slope too steep, a rock ahead seen by LOOK) only stop the program. Sending a program, and Stop, take the real
+  light time between the planets (4 to 24 minutes). The goals on Mars can be done in any order. Everyone sees the
+  rovers and their tracks on the shared Mars map.
+- **Three rewards** (Phase 3): a repair depot in the city whose robot crews rebuild the roads, rail and power lines a
+  disaster knocked down; then zoned buildings too; and a claimed Mars base site, where the city's future Mars base
+  goes. Clearing rubble alone was turned down: it solves no real problem.
+
+## Phase 1: the machine, the yard, its levels
+
+### The machine (`shared/src/rovervm.ts`)
+
+One machine for the yard and, later, the real rover. It knows nothing of levels or of Mars: the ground comes through
+an interface (`Ground`: what is at a tile, its ice, its rock, what the sun gives), and what a run is for (a flag, tiles
+to scan) is checked by whoever runs it, after each step.
+
+- `parse(text, kit)` and `programText`: one instruction a line (or split by `;`). A line that doesn't read, or uses an
+  instruction or register outside the kit, is an error at that line. Programs are at most `MAX_LINES` (64) lines.
+- `boot(start, regs, cap)` and `step(program, machine, ground)`: runs one instruction (labels are skipped) and says
+  what it did (`Event`: the line, the instruction, where from and to, the tile it read). Why a run stopped is an id
+  (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, and the level's own), never a sentence: the words are copy.
+- **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 10, turns 3, LOOK 2, SCAN 5, DRL 20,
+  the rest 1), and how long it takes on Mars (FWD 2 min, a turn 20 s, LOOK 10 s, SCAN 30 s, DRL 2 min, WAIT 10 min,
+  the rest a second). The yard goes by power alone.
+- **A battery** (`P`, chosen now so Mars can use the same machine). Every run starts with the battery full; an
+  instruction that costs more than is left stops the run (`power`). In the first nine levels the battery is the level's
+  power and nothing charges it, which is the prototype's power limit. **`WAIT`** stands still for a while and the sun
+  charges the battery (`Ground.sun`): in the yard a test's fixed amount, on Mars by the time of day there (nothing at
+  night). A run has at most `MAX_CYCLES` steps (`time`), so a loop of WAITs ends.
+
+That makes 16 instructions and 9 read-only registers in all; WAIT and P are the only ones the prototype didn't have.
+
+### The levels (`shared/src/roveryard.ts`)
+
+The prototype's nine, and two that get ready for Mars. Each has its tests (maps, starts and registers set), all of
+which must pass; a level opens once the one before is solved. What a level adds is what its solution unlocks for the
+city's rover.
+
+| #   | Level       | Goal                                     | Adds        | Tests | Max |
+| --- | ----------- | ---------------------------------------- | ----------- | ----: | --: |
+| 1   | Drive       | the flag                                 | FWD LFT RGT |     1 |   – |
+| 2   | Readings    | scan the marked tiles                    | SCAN (S)    |     1 |   – |
+| 3   | Long drive  | the flag                                 | JMP, labels |     1 |   2 |
+| 4   | Count       | scan the tile a ahead                    | DEC JMPIF   |     3 |   5 |
+| 5   | Survey line | scan every a-th tile                     | SET INC     |     3 |   8 |
+| 6   | Boulders    | the flag past rocks and sand             | LOOK (L)    |     3 |  14 |
+| 7   | Coordinates | the flag at (a, b)                       | BCK (X Y)   |     3 |  16 |
+| 8   | Base site   | scan a 4x4 square at (a, b)              | ADD SUB     |     3 |  14 |
+| 9   | Shallow ice | drill the marked tile with the least ice | DRL (D)     |     3 |   – |
+| 10  | Battery     | the flag, 20 tiles off                   | WAIT (P)    |     3 |   8 |
+| 11  | Long haul   | scan a tile a east, b south, past rocks  | –           |     3 |  24 |
+
+- **Battery** (10): a long straight drive on a small battery that the sun charges a bit with each WAIT; capacity and sun
+  differ from test to test. More FWDs than the level's limit, so it takes a loop that waits when P runs low.
+- **Long haul** (11): everything at once, as on Mars: a target given as a distance, rocks and sand on the way to see
+  with LOOK and go round, and a battery to look after. It adds no instruction; solving it is the yard's last step.
+
+Scores are as in the prototype: instructions, cycles (the slowest test) and power (the most a test used); the best of
+each is kept. **Solving gives no science** (the prototype gave some; see the questions).
+
+### What the server keeps
+
+Per mayor, `PlayerRecord.roverYard` (`server/src/roveryard.ts`): for each level solved, its best scores and the program
+that last solved it (at most `MAX_LINES` lines, so at most 11 short programs a mayor). It is the mayor's, as what they
+have learnt: kept through a fresh start and an abandoned city, not handed to a monument. The firmware, the
+instructions and registers the real rover may use, is worked out from it (`firmware`), never stored.
+
+**Unlocks can't be faked**: the page sends a program it ran, and the server parses it with that level's kit, checks the
+level is open and the program within the level's limit, and runs it on every test. Only then is it kept. A page can
+send a few a minute at most (a token bucket per socket); each run is at most `MAX_CYCLES` steps a test.
+
+### Protocol
+
+- `{ t: 'roverYard' }`: the page asks for the mayor's yard (on opening the panel); answered `{ t: 'roverYard', yard }`
+  with `yard.solved[level] = { size, cycles, power, program }`.
+- `{ t: 'roverSolve', level, program }`: a solution. Answered with `roverYard` (to every page of the mayor) when it
+  counts; a toast when it doesn't (`roverYard.notSolved`, which shouldn't happen from an honest page).
+
+### The building
+
+`roveryard`, 4x4, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research
+and the city has found Mars (`milestone: 'discover_mars'`: before that there is no such tool, space stays a secret). In
+the toolbar's Education group, by the observatory. The art (`art/prototype/mars/roveryard.py`): a field of red sand
+with a few rocks and tracks in it, fenced, a small control shed in the oblique view, and the twin rover (the Moon rover's
+sprite, upright) on the field.
+
+Clicking the city's own yard with the query tool opens the **Test yard** panel: a dialog (`.panel.card`) with the
+prototype's page rebuilt inside it (`client/src/roveryard.ts`, `client/src/roverpaint.ts`): the goal and limits, the
+tests as tabs, the map, the listing with its arcs, the instruction keys, Run, Step, Stop, Reset and the speed, and the
+levels. On a phone it fills the screen and the listing goes under the map. Programs being written are kept in the
+browser (`localStorage`), solved ones on the server. Other mayors' yards show their card only.
+
+The maps are pieces of the game's own Mars (Deuteronilus Mensae, `client/src/rovercrop.ts`, baked from `data/world-mars`
+by the prototype's build).
+
+## Phase 2: the real rover (plan)
+
+- **The mission**: `marsrover` at the spaceport, once the city's Mars probe is there and the world has the research.
+  About 3 days on the way (`flightMsAt`, by how far Mars is). It lands where the mayor picks.
+- **Server runner** (`server/src/marsrovers.ts`): per city, the rover's place, heading, battery, wear, registers, the
+  program and where it is in it, and when its next instruction is due. The same `step` runs it, one instruction when
+  its time comes (FWD 2 min, ...), from the simulation's tick; a restart picks up where it was, as the times are
+  saved. Its `Ground` is the Mars map: rocks and sand from its roughness and slopes (a slope too steep is a safe stop),
+  ice by latitude and height, the sun by the rover's own time of day (`sun.ts`).
+- **Memory**: the rover holds at most 24 instructions (labels free), so a far goal takes a loop, not a row of FWDs.
+- **Light time**: a program sent, and Stop, reach the rover `planetKm('mars', now) / c` later (4 to 24 min); what it
+  does reaches the Earth as late. The page shows both times.
+- **Damage**: an empty battery at night, driving into sand or into a rock not looked for each take a share of its
+  wear; worn out, it stops for good and stays where it is. The city can launch another.
+- **Goals**: places on the Mars map (ice to find, a site to survey, a long way to go), in any order, each one of the
+  rewards. Seen by everyone: every rover, its last few hundred tiles of tracks (bounded), its wreck.
+- **Messages**: `marsRover` (my rover, its program and log), `marsRovers` (everyone's, for the map), `roverUplink`,
+  `roverStop`.
+
+## Phase 3: the rewards (plan)
+
+1. **Repair depot**: a building whose robot crews drive out after a disaster and lay again the roads, rail and power
+   lines it knocked down, one tile at a time, for their price.
+2. Its crews then also rebuild **zoned buildings** that burned or fell.
+3. **A Mars base site**: a claimed plot on Mars, shown on the map, where the city's Mars base goes later.
+
+Each shows in the city (the depot, its crews at work) as every reward from space must.
+
+## Open questions
+
+1. Should solving yard levels give science, as the prototype did (20,000 to 120,000 a level)? Left out for now.
+2. The yard's progress is the mayor's and survives a fresh start. Or should it go with the city, as the fire level does?
+3. The yard's price ($25,000), and should it need power (and its panel not open without)?
+4. Hidden until the city has found Mars. Or open to every city once the research is in, as a way into space?
+5. Phase 2: 24 instructions of memory? More memory as another reward, or from the yard?
+6. Phase 2: how much wear each failure costs, and can a worn rover be repaired?
+7. Phase 2: where rocks and sand come from on the Mars map: its roughness alone, or a hash on top so they're there to
+   find?
+8. Phase 2: which goals on Mars, how far apart, and which reward each brings.
+9. Phase 2: does a lost rover stay on the map for everyone, and for how long?
+10. Phase 2: can a city have more than one rover at once?
