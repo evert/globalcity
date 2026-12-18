@@ -1855,8 +1855,9 @@ export class Sim {
     const schoolShare = homes > 0 ? homesSchool / homes : 1,
       parkShare = homes > 0 ? homesPark / homes : 1;
     r = clamp(r - FACILITY_DRAG * (schoolStrength * facilityShortfall(schoolShare) + parkStrength * facilityShortfall(parkShare)), -1, 1);
-    // crime (crime.ts): from the population, less with a city hall and police near homes; high, it puts people off
-    const crime = crimeLevel(displayPopulation(c.R, c.C, c.I), c.hall > 0, allHomes > 0 ? homesPolice / allHomes : 0),
+    // crime (crime.ts): from the population, less with a city hall and police near homes; high, it puts people off.
+    // None until the city can build police stations (their milestone).
+    const crime = unlockedOf(p).includes('police') ? crimeLevel(displayPopulation(c.R, c.C, c.I), c.hall > 0, allHomes > 0 ? homesPolice / allHomes : 0) : 0,
       bite = crimeBite(crime);
     r = clamp(r - CRIME_DRAG * bite, -1, 1);
     // An airport only helps once there is somewhere to fly: another mayor's powered airport (last tick's list).
