@@ -2372,8 +2372,15 @@ export class UI {
     this.refreshOverlayMode();
     this.renderer.on('camera', () => this.refreshOverlayMode());
   }
+  /** Map views on this world: a city's where there can be a city, the ground's on Venus (style.css hides the menu's button
+   *  elsewhere; this keeps its buttons and V from showing there too). */
+  private hasViews(): boolean {
+    const { def } = this.state.here;
+    return def.home === 'city' || def.views === 'ground';
+  }
   /** The next map view (V). */
   private cycleOverlay(): void {
+    if (!this.hasViews()) return;
     if (this.state.here.def.views === 'ground' && this.overlayToggle.classList.contains('hidden')) return;
     const modes = viewsOf(this.state.here.def).filter((m) => m !== 'routes' || this.routesView);
     const i = modes.indexOf(this.renderer.overlay.mode);
@@ -2401,8 +2408,8 @@ export class UI {
     // on the globe they follow what it looks at: Globe for a world with a flat map, Weather for the Earth (and its
     // clouds there need my weather satellite); following a craft, neither
     const focus = this.globeOpen ? this.globeFocus : this.state.here.world;
-    // (the ground's show at every zoom, and on its globe)
-    const views = tile || (def.views === 'ground' && !this.flatLocked && focus === this.state.here.world);
+    // (the ground's show at every zoom, and on its globe; a city's only where there can be one: not on the Moon)
+    const views = this.hasViews() && (tile || (def.views === 'ground' && !this.flatLocked && focus === this.state.here.world));
     this.weatherBtn.classList.toggle('hidden', tile || (!this.globeOpen && !def.weather) || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
     this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
     this.overlayToggle.classList.toggle('hidden', !views);
