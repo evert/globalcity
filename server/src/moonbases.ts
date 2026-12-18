@@ -387,10 +387,10 @@ export class MoonBases {
     this.growOldModules();
     this.capWorkers();
     this.dropControl();
-    // (bases from before crew in a lander got no work, Dec 14: the work of those living in one now is freed)
+    // (bases from before crew in a lander got no work, Dec 14, or crew on their way, Dec 17: their work is freed)
     for (const b of this.bases.values()) {
       const freed = b.cx === null ? 0 : this.fitWorkers(b);
-      if (freed) log(`moon base ${b.cityName}: ${freed} jobs freed, their crew lives in a lander`);
+      if (freed) log(`moon base ${b.cityName}: ${freed} jobs freed, their crew isn't housed at the base`);
     }
     // (bases from before supply canisters holding more than their stores do, the surplus of cargo: it goes into
     // canisters by the pad now; a base in line changes nothing)
@@ -660,17 +660,16 @@ export class MoonBases {
   private crewToCome(b: BaseRec): number {
     return b.crew + this.out(b).reduce((n, m) => n + (m.crew ?? 0), 0);
   }
-  /** Crew put to work on the base's modules (some may still be on their way). */
+  /** Crew put to work on the base's modules. */
   private assigned(b: BaseRec): number {
     return this.placed(b).reduce((n, p) => n + (b.switches[p.key]?.workers ?? 0), 0);
   }
-  /** The base's workforce (lunarlife.ts cantHire): its crew there and on their way, and the room the habitats with
-   *  power have for them, with the work as `lb` gives it (by night a fuel cell plant needs its worker to power the
-   *  habitats), at `now` (no earlier than its life). */
+  /** The base's workforce (lunarlife.ts cantHire): its crew there (not those on their way: they get work once they've
+   *  landed), and the room the habitats with power have for them, with the work as `lb` gives it (by night a fuel cell
+   *  plant needs its worker to power the habitats), at `now` (no earlier than its life). */
   private workforce(b: BaseRec, lb = this.lifeBase(b), now = b.lifeAt): { crew: number; room: number } {
-    const crew = this.crewToCome(b);
+    const crew = b.crew;
     if (crew <= 0) return { crew, room: 0 };
-    // (the room once those on their way are there too)
     const sunUp = lunarSurface(lb.lat, lb.lon, gridFloor(Math.max(now, b.lifeAt))).sunUp;
     return { crew, room: lifeFlows({ ...lb, crew }, b.stocks, sunUp).room };
   }
@@ -1136,7 +1135,6 @@ export class MoonBases {
   private crash(b: BaseRec, m: FlightRec): void {
     const crew = m.crew ?? 0;
     b.lost += crew;
-    this.fitWorkers(b); // (the work given ahead to its crew)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
     const lost = crew ? copy.moonEvents.crash.crewAndCargoWereLost(crew) : copy.moonEvents.crash.noOneWasAboard;
     this.tell(b, copy.moonEvents.crash.yourLanderCrashedLandingWithout(lost), { title: copy.moonEvents.crash.landerLost, flight: m.id, url: MOON_PAGE });
@@ -1564,8 +1562,8 @@ export class MoonBases {
     if (workers !== undefined) {
       if (!def.workers) return copy.moonEvents.switch.noOneWorksIn(name);
       if (!Number.isInteger(workers) || workers < 0 || workers > def.workers) return copy.moonEvents.switch.takesOneWorkerUpWorkers(name, def.workers);
-      // (only the crew the habitats with power house: crew on their way can be given work ahead, as far as there's
-      // room for them, and start when they land. Taking work away is always fine)
+      // (only the crew the habitats with power house: crew on their way get no work till they land. Taking work away
+      // is always fine)
       const why = workers > cur.workers ? this.cantWork(b, mod.key, workers, now) : null;
       if (why) return why;
       cur.workers = workers;
@@ -1903,7 +1901,6 @@ export class MoonBases {
     this.fitWorkers(b);
     b.emergency = null;
     this.flights.dropWhere((f) => f.base === b.id && !f.home);
-    this.fitWorkers(b);
     this.changedNow(b, this.now());
     b.ownerId = monument ? monument.id : null;
     // (its landers flying home go on, the monument's now)
@@ -1998,9 +1995,8 @@ export class MoonBases {
     const free = Math.max(0, Math.min(force.crew, force.room) - jobs);
     return {
       crew: b.crew,
-      // (those given no work: crew given work in a mine short of its shift wait there, as do those given work ahead)
+      // (those given no work: crew given work in a mine short of its shift wait there)
       idle: Math.max(0, housed - jobs),
-      coming: force.crew - b.crew,
       free,
       // (the habitats that work: one that's off or has no power houses no one)
       room,

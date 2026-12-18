@@ -140,7 +140,7 @@ export interface LifeBase {
   cleaning?: number;
 }
 
-/** Who works first when not everyone given work can (some still on the way): the most needed first. Taking work away
+/** Who works first when not everyone given work can (a habitat lost its power): the most needed first. Taking work away
  *  goes the other way (moonbases.ts fitWorkers). */
 export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
 const staffRank = (id: ModuleId): number => {
@@ -165,7 +165,7 @@ export function workersAt(base: LifeBase, crew = base.crew): number[] {
   return out;
 }
 /** Why `jobs` (one more than now) can't all be given at a base, or null if they can: the workforce is the crew there
- *  and on their way, as far as the habitats with power have `room` for them (crew living in a lander don't work, and
+ *  (crew on their way get work once they've landed), as far as the habitats with power have `room` for them (crew living in a lander don't work, and
  *  get no work). Taking work away is always fine. The server refuses with it (moonbases.ts setSwitch), and the
  *  module's dialog says it first. */
 export function cantHire(jobs: number, crew: number, room: number): string | null {

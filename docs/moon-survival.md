@@ -94,8 +94,7 @@ placed where nothing powered it was refused, and so was taking up cable or a mod
 habitat in the dark was the power running out for the whole base.)
 
 **Workers (Dec 13).** The mayor puts each crew member to work; nothing that needs workers runs without them, and new
-crew arrive with no work (crew still on their way can be given work ahead, as far as the habitats with power have
-room for them: Habitats, below). Never more jobs than workers: with everyone at work, the + in a module's dialog
+crew arrive with no work (crew still on their way get none till they land, Dec 17: the mayor comes back to give it). Never more jobs than workers: with everyone at work, the + in a module's dialog
 stays clickable but says at once "Everyone has a job: take someone off another module first" (an error toast, as the
 server's refusal), and the server refuses it the same way (`cantHire` in lunarlife.ts, for both); taking a
 worker off always works. The dialog has no free-crew line (Dec 14: not needed). The hydroponics bay and lab take 1 to 3

@@ -7,8 +7,6 @@ export const moonModules = {
   },
   moduleStatus: {
     running: 'Running',
-    itsWorkerOnWay: 'Its worker is on the way',
-    itsWorkersOnWay: 'Its workers are on the way',
     needsWorkersRun: (min: number, workers: number) => `Needs ${min} workers to run: ${workers} assigned`,
     noWorkers: (min: number) => `No workers: it needs ${min} to run`,
     noWorkersAssign: 'No workers: assign crew',
@@ -88,7 +86,6 @@ export const moonModules = {
     nobodyAtBase: 'Nobody is at the base',
     tanksEmpty: 'The tanks are empty',
     noOxygenLeftBurn: 'No oxygen left to burn',
-    itsWorkerOnWay: 'Its worker is on the way',
     noSpareSunlightAtNight: 'No spare sunlight at night',
     itHasNoWorkers: 'It has no workers',
     night: 'night',
