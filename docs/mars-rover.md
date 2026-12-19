@@ -502,5 +502,5 @@ Built with these defaults, to confirm:
     claim (default: no, the survey still counts)?
 14. Phase 3: the depot: which goal unlocks it (default: any of rim, riverbed, heat shield), and the ice for zones?
     Its price ($15,000), upkeep ($300 a year), 4 a city, 2 crews, 64 tiles of reach (128x128, set by the user Dec 19)? Should it count towards the
-    milestones' share? Should crews also rebuild custom buildings, or clear rubble on the way? The photo and the air
+    milestones' share? Crews don't rebuild service or custom buildings (decided Dec 19). The photo and the air
     samples still bring nothing.
