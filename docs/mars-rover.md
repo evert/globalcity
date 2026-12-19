@@ -1,7 +1,7 @@
 # Mars rovers
 
 Status: Phase 1 (the shared machine, the home test yard and its levels) on branch `mars-rover-game`, Dec 18 2026.
-Phases 2 (the real rover on Mars) and 3 (its rewards) are plans.
+Phase 2 (the real rover on Mars) on branch `mars-rover-mars`, built with defaults to confirm; Phase 3 (its rewards) is a plan.
 
 The world's research "Mars rovers" (`marsrovers`, science.ts) comes after Heat-proof electronics. A city programs its
 rover in a small assembly language and practises at home first. The prototype the user played is on branch
@@ -132,25 +132,60 @@ The highest level its mayor has solved is painted on the shed's roof (`client/sr
 for everyone looking at the city: it goes with the city's claims (`ClaimInfo.yardLevel`), sent again when it changes.
 Each level solved keeps the time it was first solved (`YardBest.at`).
 
-## Phase 2: the real rover (plan)
+## Phase 2: the real rover (branch `mars-rover-mars`)
 
-- **The mission**: `marsrover` at the spaceport, once the city's Mars probe is there and the world has the research.
-  About 3 days on the way (`flightMsAt`, by how far Mars is). It lands where the mayor picks.
-- **Server runner** (`server/src/marsrovers.ts`): per city, the rover's place, heading, battery, wear, registers, the
-  program and where it is in it, and when its next instruction is due. The same `step` runs it, one instruction when
-  its time comes (FWD 2 min, ...), from the simulation's tick; a restart picks up where it was, as the times are
-  saved. Its `Ground` is the Mars map: rocks and sand from its roughness and slopes (a slope too steep is a safe stop),
-  ice by latitude and height, the sun by the rover's own time of day (`sun.ts`).
-- **Memory**: the rover holds at most 24 instructions (labels free), so a far goal takes a loop, not a row of FWDs.
-- **Light time**: a program sent, and Stop, reach the rover `planetKm('mars', now) / c` later (4 to 24 min); what it
-  does reaches the Earth as late. The page shows both times.
-- **Damage**: an empty battery at night, driving into sand or into a rock not looked for each take a share of its
-  wear; worn out, it stops for good and stays where it is. The city can launch another.
-- **Goals**: places on the Mars map (ice to find, a site to survey, a long way to go), in any order, each one of the
-  rewards. Besides drilling: **photos** (of a place or a view) and **air samples**, measurements the yard doesn't
-  have, for the real rover only. Seen by everyone: every rover, its last few hundred tiles of tracks (bounded), its wreck.
-- **Messages**: `marsRover` (my rover, its program and log), `marsRovers` (everyone's, for the map), `roverUplink`,
-  `roverStop`.
+### Defaults, to confirm
+
+The user hasn't answered the Phase 2 questions yet. It is built with these:
+
+- **Memory**: 24 instructions, labels free.
+- **One rover a city** at a time: on its way, waiting in orbit, or on the ground. A lost one can be followed by another.
+- **No repair**. Worn out, a rover stops for good and its wreck stays on the map for everyone. Kept: the last 3 wrecks
+  of each city, 100 in all (the oldest go first).
+- **Rocks and sand** come from the Mars map's roughness and slopes and a hash of each tile, the same for everyone and
+  for every restart: there to be found, never drawn. A slope too steep (over 500 m to the next tile) is a safe stop.
+- **Damage adds up** (wear, 0 to 100; at 100 the rover is lost): driving into a rock it didn't LOOK at first 30, into
+  sand 20, the battery empty at night 25 (once a night). Safe stops cost nothing: a rock LOOK saw, a slope, the poles,
+  out of power, the end of the program.
+- **Time**: FWD and BCK 2 real minutes a tile; the other instructions as `SPEC`. Real time, not the server's mission pace.
+- **Light time**: a program sent, and Stop, reach the rover `planetKm('mars', now) / c` later (4 to 24 minutes). What it
+  does reaches the Earth as late: everyone sees it as of then.
+- **Battery** (`P`): 200 full. WAIT charges up to 30 at noon, less as the sun is lower, nothing at night; a rover with
+  no program charges the same way. At night its heaters take 10 an hour.
+- **Photo and air sample**, `PIC` and `AIR`, are the real rover's own, not the yard's: every rover has them. PIC 5
+  power, 1 minute; AIR 10 power, 5 minutes. Neither reads a register.
+- **The mission**: `marsrover` at the spaceport, $3,000,000, once the city's Mars probe is there and the world has the
+  Mars rovers research. About 3 days on the way (`flightMsAt`, as the Mars probe). It waits in orbit round Mars till its
+  mayor picks where it lands on the Mars map: a clear tile, not by the poles. Mars' flat map opens for its city then.
+
+### Goals (proposed)
+
+Each landing has its goals, picked from the landing tile (the same spot gives the same goals), in any order. Only the
+rover's own city sees them, on the Mars map and in its panel. Each is done once a city, and stays done for its next
+rover; the city keeps when (`done`), for Phase 3 to hook in. Distances are tiles from the landing (a tile is 2.6 km),
+each a different way; none is in reach of 24 FWDs, and every one past a battery's worth (20 FWDs), so each takes a loop
+that waits for power.
+
+| Goal      | What                                               | Where       | Reward (Phase 3, to confirm)      |
+| --------- | -------------------------------------------------- | ----------- | --------------------------------- |
+| Ice       | drill the shallowest tile of a marked 3x3 patch    | 25–30 tiles | depot crews rebuild buildings     |
+| Base site | drill all 16 tiles of a marked 4x4 site, all clear | 30–40 tiles | the Mars base site, claimed       |
+| Long way  | drive to a flag                                    | 60–80 tiles | the repair depot (roads, lines)   |
+| Photo     | PIC on a marked tile, facing the marked hill       | 20–30 tiles | a picture in the city (to decide) |
+| Air       | two air samples, one by day and one at night       | anywhere    | (to decide)                       |
+
+### How it is built
+
+- **The ground** (`shared/src/marsground.ts`): from a height lookup (the Mars elevation, metres) the rocks, sand, steep
+  slopes and ice of any tile, the sun a WAIT gets there at a time, and the goals of a landing. Ice by latitude: a few
+  tens of cm near the poles, a metre or two in the mid-latitudes, many metres at the equator.
+- **Server runner** (`server/src/marsrovers.ts`, `marsrovers.json`): per city its rover (place, heading, battery,
+  wear, the machine and its program, when the next instruction is due, what is on its way up), its goals and log, and
+  the wrecks. The tick runs each rover's instructions as their times come; a restart catches up from the saved times.
+- **Log and tracks**: the last 200 things it did (moves, turns, looks, drills, photos, samples, stops), with when they
+  reach the Earth; its last 300 tiles of tracks.
+- **Messages**: `marsRover` (my rover: as seen from the Earth, its program, log and goals), `marsRovers` (everyone's
+  rovers, tracks and wrecks, for the map), `roverUplink` (a program), `roverStop`, `roverLand` (the landing tile).
 
 ## Phase 3: the rewards (plan)
 
@@ -167,11 +202,11 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 2. The yard's progress is the mayor's and survives a fresh start. Or should it go with the city, as the fire level does?
 3. The yard's price ($25,000), and should it need power (and its panel not open without)?
 4. Hidden until the city has found Mars. Or open to every city once the research is in, as a way into space?
-5. Phase 2: 24 instructions of memory? More memory as another reward, or from the yard?
-6. Phase 2: how much wear each failure costs, and can a worn rover be repaired?
+5. Phase 2: 24 instructions of memory? More memory as another reward, or from the yard? (Default: 24.)
+6. Phase 2: how much wear each failure costs, and can a worn rover be repaired? (Default: as above; no repair.)
 7. Phase 2: where rocks and sand come from on the Mars map: its roughness alone, or a hash on top so they're there to
-   find?
-8. Phase 2: which goals on Mars, how far apart, and which reward each brings.
-9. Phase 2: does a lost rover stay on the map for everyone, and for how long?
-10. Phase 2: can a city have more than one rover at once?
-11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for.
+   find? (Default: both.)
+8. Phase 2: which goals on Mars, how far apart, and which reward each brings. (Proposed above.)
+9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
+10. Phase 2: can a city have more than one rover at once? (Default: no.)
+11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR, above.)
