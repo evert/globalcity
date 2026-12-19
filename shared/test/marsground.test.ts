@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AHEAD, boot, parse, step, type Dir } from '../src/rovervm.ts';
 import {
+  AIR_APART,
+  AIR_SAMPLES,
   GOAL_FAR,
   MARS_H,
   MARS_W,
@@ -157,13 +159,19 @@ describe('Landing goals', () => {
     const photo = g('photo');
     expect(met('PIC', photo.x, photo.y, ((photo.facing! + 1) % 4) as Dir)).toEqual([]);
     expect(met('PIC', photo.x, photo.y, photo.facing!)).toEqual(['photo']);
-    // air: one by day and one by night
-    let t = Date.UTC(2027, 0, 1);
-    while (sunAt(0, 0, t) <= 0) t += 600_000;
-    expect(met('AIR', 0, 0, 0, t)).toEqual([]);
-    expect(met('AIR', 0, 0, 0, t + 60_000)).toEqual([]);
-    while (sunAt(0, 0, t) > 0) t += 600_000;
-    expect(met('AIR', 0, 0, 0, t)).toEqual(['air']);
+    // air: AIR_SAMPLES samples, each AIR_APART from every one counted before (x wrapping), day or night alike
+    const y = 1500;
+    expect(met('AIR', 5, y)).toEqual([]);
+    expect(p.air.length).toBe(1);
+    expect(met('AIR', 5 + AIR_APART - 1, y)).toEqual([]);
+    expect(met('AIR', MARS_W - 9, y + 3)).toEqual([]); // (wrapped round: 14 tiles west, 3 south)
+    expect(p.air.length).toBe(1);
+    expect(met('AIR', 5 + AIR_APART, y, 0, 1)).toEqual([]);
+    expect(met('AIR', 5 + AIR_APART, y + AIR_APART - 1)).toEqual([]);
+    expect(p.air.length).toBe(2);
+    expect(met('AIR', 5 - AIR_APART, y)).toEqual(['air']);
+    expect(p.air).toEqual([[5, y], [5 + AIR_APART, y], [MARS_W + 5 - AIR_APART, y]]);
+    expect(AIR_SAMPLES).toBe(3);
   });
 });
 

@@ -202,7 +202,7 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   `SurveyReport`, saved): the site and its latitude, the shallowest ice drilled, the base site's ice on average once
   all drilled, the hours of daylight over the last sol and the longest night seen, the rocks and sand of the area
   surveyed (the box round the landing and its goals), the photo (when, and the hill's height above where it was
-  taken), and the air by day and at night (pressure from the height with Mars' 11.1 km scale height, 610 Pa at the
+  taken), and the air samples that counted for the air goal, one row each (pressure from the height with Mars' 11.1 km scale height, 610 Pa at the
   datum; temperature from the sun and the latitude; dust; each varies a little by place and sol, `marsground.ts
   airAt`). Facts only, no verdicts. Once a rover has done all its goals its survey is complete: it parks where it is
   for good (drawn as a rover, not a wreck, with its tracks; the last 3 a city, 100 in all), the news opens the
@@ -223,7 +223,15 @@ that waits for power.
 | Base site | drill all 16 tiles of a marked 4x4 site, all clear | 30–40 tiles | the Mars base site, claimed       |
 | Long way  | drive to a flag                                    | 60–80 tiles | the repair depot (roads, lines)   |
 | Photo     | PIC on a marked tile, facing the marked hill       | 20–30 tiles | a picture in the city (to decide) |
-| Air       | two air samples, one by day and one at night       | anywhere    | (to decide)                       |
+| Air       | air samples from 3 places, each 15 tiles apart     | anywhere    | (to decide)                       |
+
+- **Air samples from places apart** (Dec 19, the user): the goal was one sample by day and one at night, but that could
+  mean a long wait for night. Now it is 3 samples (`AIR_SAMPLES`), each counted only if taken at least 15 tiles
+  (`AIR_APART`, straight, x wrapping) from every one counted before; day or night doesn't matter. No map marker and no
+  hint where: the panel shows the count ("Air · 1 of 3"), and a sample too close still logs its readings, with "too
+  close to an earlier sample" next to them, no distance given. The rover keeps where its counted samples were
+  (`GoalProgress.air`, at most 3). Rovers saved before were counted again on load from their log, the oldest first;
+  `air` stayed done only if 3 counted (parked and lost rovers' goals kept as they were).
 
 ### How it is built
 
@@ -278,7 +286,8 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 8. Phase 2: which goals on Mars, how far apart, and which reward each brings. (Proposed above.)
 9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
 10. Phase 2: can a city have more than one rover at once? (Default: no.)
-11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR, above.)
+11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR,
+    above; the air goal is 3 samples 15 tiles apart since Dec 19, not day and night: is 15 tiles and 3 places right?)
 12. Phase 3: make the landing site matter. Partly settled Dec 18: a wrong pick is an inconvenience, not the end
     (dead ends are refused, no hibernation, and a finished survey can be followed by another rover at another site),
     and each site's report gives its numbers side by side (ice, sun, nights, ground, air). Still open: what those

@@ -66,6 +66,8 @@ export interface RoverLogEntry {
   goals?: MarsGoalKind[];
   /** AIR: what it read: pressure (Pa), temperature (°C), dust (optical depth) */
   air?: [number, number, number];
+  /** AIR: the sample didn't count for the air goal, too close to one that did */
+  close?: true;
   /** how long it took (ms): FWD's two minutes */
   ms: number;
 }
@@ -167,8 +169,8 @@ export interface SurveyReport {
   sand: number;
   /** the photo of the hill: when, and how much higher the hill is than where it was taken (m) */
   photo?: { at: number; hillM: number };
-  /** the latest air samples by day and at night */
-  air: { day?: AirSample; night?: AirSample };
+  /** the air samples that counted for its goal, the first first (at most AIR_SAMPLES) */
+  air: AirSample[];
   /** the sun: hours of daylight over the last sol at the site, the longest night the rover saw (h) */
   dayH?: number;
   nightH?: number;

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, ROVER_CAP, copy, ROVER_LANDING_MS, WEAR, groundAt, landable, lightMs, sunAt, type Heights } from '@globalcity/shared';
+import { AHEAD, AIR_SAMPLES, ROVER_CAP, copy, ROVER_LANDING_MS, WEAR, groundAt, landable, lightMs, sunAt, type Heights, type RoverLogEntry } from '@globalcity/shared';
 import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, TRACKS_MAX } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
@@ -266,31 +266,109 @@ describe('Mars rovers', () => {
     expect(again.mine(p, end)!.last!.x).toBe(at.x + 4);
   });
 
-  it('meets a goal and keeps it for its city', () => {
-    const { r } = rovers();
+  /** Rover m1 landed on a clear row; run(program) sends it and waits till it has run. */
+  function airRover(n = 40) {
+    const h = rovers();
     const p = mayor();
-    const at = clearRow(flat, 1);
-    r.land(p, at.x, at.y, T0);
-    // two air samples: now (by day or night), and twelve hours on
-    r.uplink(p, 'AIR', T0);
-    let t = T0 + 3 * lightMs(T0);
-    r.tick(t);
-    const day = sunAt(at.x, at.y, T0 + lightMs(T0)) > 0;
-    while (sunAt(at.x, at.y, t + lightMs(t)) > 0 === day) t += 30 * MIN;
-    r.uplink(p, 'AIR', t);
-    t += 3 * lightMs(t);
-    r.tick(t);
-    expect(r.mine(p, t)!.done.air).toBeDefined();
-    // (its report has both samples: the pressure on flat ground at the datum about 610 Pa)
-    const rep = r.mine(p, t)!.reports[0];
+    const at = clearRow(flat, n);
+    h.r.land(p, at.x, at.y, T0);
+    const w = { t: T0 + lightMs(T0) + ROVER_LANDING_MS + MIN, r: h.r };
+    w.r.tick(w.t);
+    // (a sol after each, to charge)
+    const run = (prog: string): void => {
+      expect(w.r.uplink(p, prog, w.t)).toBeNull();
+      w.t += lightMs(w.t) + 90 * MIN;
+      w.r.tick(w.t);
+      w.t += 25 * 60 * MIN;
+      w.r.tick(w.t);
+    };
+    const fwd = (k: number): string => Array(k).fill('FWD').join('; ');
+    const drive = (k: number): void => {
+      for (; k > 5; k -= 5) run(fwd(5));
+      run(fwd(k));
+    };
+    return { ...h, w, p, at, run, drive };
+  }
+
+  it('meets a goal and keeps it for its city', () => {
+    const { w, p, run, drive } = airRover();
+    // air: samples from three places, each 15 tiles from every one that counted; one too close is read but said so
+    const airs: RoverLogEntry[] = [];
+    const sample = (): void => {
+      run('AIR');
+      airs.push(w.r.mine(p, w.t)!.log.filter((e) => e.op === 'AIR').at(-1)!);
+    };
+    sample();
+    drive(5);
+    sample();
+    expect(w.r.mine(p, w.t)!.progress.air.length).toBe(1);
+    drive(10);
+    sample();
+    expect(w.r.mine(p, w.t)!.done.air).toBeUndefined();
+    drive(15);
+    sample();
+    const mine = w.r.mine(p, w.t)!;
+    expect(mine.done.air).toBeDefined();
+    expect(new Set(airs.map((e) => e.at)).size).toBe(4);
+    expect(airs.every((e) => e.air?.length === 3)).toBe(true);
+    expect(airs.map((e) => !!e.close)).toEqual([false, true, false, false]);
+    expect(airs[3].goals).toEqual(['air']);
+    // (its report has the three that counted: the pressure on flat ground at the datum about 610 Pa)
+    const rep = mine.reports[0];
     expect(rep.goals.air).toBeDefined();
-    for (const a of [rep.air.day!, rep.air.night!]) {
+    expect(rep.air.map((a) => a.at)).toEqual([airs[0].at, airs[2].at, airs[3].at]);
+    for (const a of rep.air) {
       expect(a.pa).toBeGreaterThan(580);
       expect(a.pa).toBeLessThan(640);
       expect(a.c).toBeLessThan(40);
     }
-    expect(rep.air.day!.c).toBeGreaterThan(rep.air.night!.c - 20);
-    expect(r.mine(p, t)!.log.filter((e) => e.op === 'AIR').every((e) => e.air?.length === 3)).toBe(true);
+  });
+
+  it('counts a rover saved before air wanted places apart again, from its log', () => {
+    const { w, p, file, run, drive } = airRover();
+    run('AIR');
+    drive(5);
+    run('AIR');
+    drive(10);
+    run('AIR');
+    w.r.flush();
+    // (as saved before Dec 19: one by day and one at night, both in, so done)
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const rv = f.rovers[0],
+      city = f.cities.m1,
+      airs = rv.log.filter((e: { op: string }) => e.op === 'AIR');
+    const doneAt = airs[2].at;
+    rv.progress = { site: 0, airDay: true, airNight: true };
+    rv.met = { air: doneAt };
+    city.done = { air: doneAt };
+    for (const e of airs) delete e.close;
+    airs[2].goals = ['air'];
+    const sample = (at: number) => ({ at, pa: 600, c: -60, dust: 0.5 });
+    city.reports[0].goals = { air: doneAt };
+    city.reports[0].air = { night: sample(airs[1].at), day: sample(airs[0].at) };
+    city.reports.unshift({ ...city.reports[0], id: 'old', done: true, air: { day: sample(5), night: sample(2) } });
+    fs.writeFileSync(file, JSON.stringify(f));
+    const again = rovers(flat, file).r;
+    const mine = again.mine(p, w.t)!;
+    // two count under the new rule: not done; the one too close said so
+    expect(mine.progress.air.length).toBe(2);
+    expect(mine.done.air).toBeUndefined();
+    again.flush();
+    const logged = (JSON.parse(fs.readFileSync(file, 'utf8')).rovers[0].log as RoverLogEntry[]).filter((e) => e.op === 'AIR');
+    expect(logged.map((e) => !!e.close)).toEqual([false, true, false]);
+    expect(logged.some((e) => e.goals)).toBe(false);
+    const [rep, old] = [mine.reports.find((q) => q.id !== 'old')!, mine.reports.find((q) => q.id === 'old')!];
+    expect(rep.goals.air).toBeUndefined();
+    expect(rep.air.map((a) => a.at)).toEqual([airs[0].at, airs[2].at]);
+    // (another rover's report: its samples kept, a list)
+    expect(old.air.map((a) => a.at)).toEqual([2, 5]);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).cities.m1.done.air).toBeUndefined();
+    // a third place: done
+    w.r = again;
+    drive(15);
+    run('AIR');
+    expect(again.mine(p, w.t)!.done.air).toBeDefined();
+    expect(again.mine(p, w.t)!.reports.find((q) => q.id !== 'old')!.air.length).toBe(3);
   });
 
   it('reports its survey, parks once every goal is done, and the city can send another', () => {
@@ -317,7 +395,7 @@ describe('Mars rovers', () => {
     expect(rep.ice!.cm).toBeGreaterThan(0);
     expect(rep.site!.iceCm).toBeGreaterThan(0);
     expect(rep.photo!.at).toBe(t);
-    expect(rep.air.day && rep.air.night).toBeTruthy();
+    expect(rep.air.length).toBe(AIR_SAMPLES);
     expect(rep.dayH).toBeGreaterThanOrEqual(0);
     // (its news opens the report)
     expect(news.some((n) => n.open === 'marsReport')).toBe(true);

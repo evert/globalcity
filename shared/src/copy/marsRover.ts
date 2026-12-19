@@ -8,7 +8,7 @@ export const marsRover = {
     site: 'Base site',
     far: 'Long drive',
     photo: 'Photo of the hill',
-    air: 'Air by day and night',
+    air: 'Air samples',
   },
   // why the server refused
   cant: {
@@ -89,7 +89,7 @@ export const marsRover = {
       site: (n: number, of: number) => `Drill · ${n} of ${of}`,
       far: 'Reach the flag',
       photo: 'Photo · facing the hill',
-      air: (day: string, night: string) => `Air · Day ${day} Night ${night}`,
+      air: (n: number, of: number) => `Air · ${n} of ${of}`,
     },
     program: 'Program',
     text: 'Text',
@@ -103,6 +103,8 @@ export const marsRover = {
     ice: (cm: number) => `Ice ${cm} cm`,
     // an air sample's readings, in the log
     air: (pa: number, c: number, dust: number) => `${pa} Pa · ${c} °C · Dust ${dust}`,
+    // an air sample that didn't count for the goal: too near one that did
+    tooClose: 'Too close to an earlier sample',
     hurt: (n: number) => `Wear +${n}%`,
     done: (goal: string) => `${goal} done`,
     devOrbit: 'Dev: new rover in orbit',
@@ -127,8 +129,7 @@ export const marsRover = {
       sand: 'Sand',
       photo: 'Photo',
       hill: 'Hill above stand',
-      airDay: 'Air by day',
-      airNight: 'Air at night',
+      air: (n: number) => `Air ${n}`,
       cm: (n: number) => `${n} cm`,
       h: (n: number) => `${n} h`,
       pct: (n: number) => `${n}%`,

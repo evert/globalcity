@@ -6,6 +6,7 @@
 // reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts). Under it all, the survey
 // reports of the city's landing sites, side by side; once a rover has done all its goals it parks, its survey done.
 import {
+  AIR_SAMPLES,
   CMPS,
   LABELS,
   MINE,
@@ -619,12 +620,11 @@ export class MarsPanel {
       ...m.goals.map((g) => {
         const done = m.done[g.kind] !== undefined;
         const b = button(`mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
-        const mark = (on: boolean): string => (on ? '✓' : '–');
         const what =
           g.kind === 'site'
             ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
             : g.kind === 'air'
-              ? how.air(mark(done || m.progress.airDay), mark(done || m.progress.airNight))
+              ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
               : how[g.kind];
         b.append(
           el('span', 'vp-box', done ? '✓' : ''),
@@ -654,6 +654,7 @@ export class MarsPanel {
       const what: string[] = [logWords(e)];
       if (e.op === 'DRL' && e.value !== undefined) what.push(T.ice(e.value));
       if (e.air) what.push(T.air(...e.air));
+      if (e.close) what.push(T.tooClose);
       if (e.why && e.op !== 'STOP' && e.op !== 'LOST') what.push(whyOf(e.why, e));
       if (e.hurt) what.push(T.hurt(e.hurt));
       for (const k of e.goals ?? []) what.push(T.done(copy.marsRover.goals[k]));
@@ -713,8 +714,7 @@ export class MarsPanel {
       [R.sand, (s) => [R.pct(s.sand)]],
       [R.photo, (s) => [s.photo ? when(s.photo.at) : dash]],
       [R.hill, (s) => [s.photo ? R.m(s.photo.hillM) : dash]],
-      [R.airDay, (s) => air(s.air.day)],
-      [R.airNight, (s) => air(s.air.night)],
+      ...Array.from({ length: AIR_SAMPLES }, (_, i): [string, (s: SurveyReport) => (string | Node)[]] => [R.air(i + 1), (s) => air(s.air[i])]),
     ];
     const table = el('table', 'mr-rtable');
     const top = el('tr', '', el('th', '', R.site));

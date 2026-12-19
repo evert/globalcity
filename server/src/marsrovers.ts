@@ -12,6 +12,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
   AHEAD,
+  AIR_SAMPLES,
+  airCounts,
   HEAT_PER_H,
   MARS_GOAL_KINDS,
   ROVER_CAP,
@@ -55,6 +57,7 @@ import {
   type MarsRoverInfo,
   type MarsWreck,
   type MarsParked,
+  type AirSample,
   type SurveyReport,
   type MyMarsRover,
   type Program,
@@ -202,6 +205,13 @@ export class MarsRovers {
         this.parked = f.parked ?? [];
         // (rovers from before the reports: theirs made from what they did)
         for (const r of this.rovers.values()) this.reportOf(r);
+        // (from before Dec 19, the air by day and at night: as a list)
+        for (const c of this.cities.values())
+          for (const rep of c.reports ?? []) {
+            const old = rep.air as unknown as AirSample[] | { day?: AirSample; night?: AirSample };
+            if (!Array.isArray(old)) rep.air = [old.day, old.night].filter((a) => !!a).sort((a, b) => a.at - b.at);
+          }
+        for (const r of this.rovers.values()) this.recountAir(r);
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -441,7 +451,8 @@ export class MarsRovers {
     }
     const moved = ev.from.x !== ev.to.x || ev.from.y !== ev.to.y;
     let goals: MarsGoalKind[] = [];
-    if ((moved || ev.op === 'DRL' || ev.op === 'PIC' || ev.op === 'AIR') && !(m.why === 'rock' || m.why === 'edge' || m.why === 'steep')) {
+    const counted = r.progress.air.length;
+    if ((moved || ev.op === 'DRL' || ev.op === 'PIC' || (ev.op === 'AIR' && !m.end)) && !(m.why === 'rock' || m.why === 'edge' || m.why === 'steep')) {
       const city = this.cities.get(r.ownerId) ?? { done: {} };
       this.cities.set(r.ownerId, city);
       const met = (r.met ??= {});
@@ -454,7 +465,9 @@ export class MarsRovers {
     }
     // (an air sample's readings: the air where it is, then)
     const air = ev.op === 'AIR' && !m.end ? airAt(h, m.pose.x, m.pose.y, t) : null;
-    this.survey(r, ev.op, t, m.pose.x, m.pose.y, ev.value, air, goals);
+    // (one that didn't count for the air goal, still to do: too close to one that did)
+    const close = !!air && r.progress.air.length === counted && r.met?.air === undefined && r.goals.some((g) => g.kind === 'air');
+    this.survey(r, ev.op, t, m.pose.x, m.pose.y, ev.value, air && r.progress.air.length > counted ? air : null, goals);
     if (hurt) this.hurt(r, hurt);
     if (m.end) r.running = false;
     if (OUT_THERE.has(ev.op) || m.end) {
@@ -464,6 +477,7 @@ export class MarsRovers {
         ...(hurt ? { hurt } : {}),
         ...(goals.length ? { goals } : {}),
         ...(air ? { air: [air.pa, air.c, air.dust] as [number, number, number] } : {}),
+        ...(close ? { close: true as const } : {}),
       });
     }
     if (moved) {
@@ -485,7 +499,7 @@ export class MarsRovers {
     const x = land?.x ?? r.m.pose.x,
       y = land?.y ?? r.m.pose.y;
     const share = this.heights ? groundShare(this.heights, x, y, r.goals) : { rock: 0, sand: 0 };
-    rep = { id: r.id, x, y, lat: Math.round(latOf(y) * 10) / 10, landedAt: r.landedAt, goals: { ...(r.met ?? {}) }, ...share, air: {} };
+    rep = { id: r.id, x, y, lat: Math.round(latOf(y) * 10) / 10, landedAt: r.landedAt, goals: { ...(r.met ?? {}) }, ...share, air: [] };
     list.push(rep);
     this.boundReports(city);
     if (!r.met) {
@@ -496,14 +510,55 @@ export class MarsRovers {
     }
     return rep;
   }
+  /** A rover saved before the air goal wanted samples from places apart (Dec 19; before, one by day and one at night):
+   *  a working rover's samples counted again from its log, the oldest first, its air goal done only if enough count;
+   *  a parked or lost one's goals and report kept as they were. */
+  private recountAir(r: Rover): void {
+    const city = this.cities.get(r.ownerId);
+    const p = r.progress as Partial<GoalProgress> & { airDay?: boolean; airNight?: boolean };
+    if (Array.isArray(p.air)) return;
+    r.progress = { site: p.site ?? 0, air: [] };
+    const rep = this.reportOf(r);
+    const working = !r.parked && !r.lost;
+    if (working) rep.air = [];
+    let third: RoverLogEntry | undefined;
+    for (const e of r.log) {
+      if (working && e.op === 'AIR' && e.goals?.includes('air')) {
+        e.goals = e.goals.filter((k) => k !== 'air');
+        if (!e.goals.length) delete e.goals;
+      }
+      if (e.op !== 'AIR' || !e.air) continue;
+      if (working) delete e.close;
+      if (!airCounts(r.progress, e.x, e.y)) {
+        if (working && r.progress.air.length < AIR_SAMPLES) e.close = true;
+        continue;
+      }
+      r.progress.air.push([wrapX(e.x), e.y]);
+      if (working) rep.air.push({ at: e.at, pa: e.air[0], c: e.air[1], dust: e.air[2] });
+      if (r.progress.air.length === AIR_SAMPLES) third = e;
+    }
+    if (!working) return;
+    const met = (r.met ??= {});
+    if (third) {
+      met.air ??= third.at;
+      rep.goals.air = met.air;
+      if (city) city.done.air ??= met.air;
+      (third.goals ??= []).push('air');
+    } else if (met.air !== undefined) {
+      if (city && city.done.air !== undefined && city.done.air >= r.landedAt) delete city.done.air;
+      delete met.air;
+      delete rep.goals.air;
+    }
+    this.dirty = true;
+  }
   /** What rover r found, into its report: the shallowest ice drilled, the base site's ice once all drilled, the photo
-   *  and the hill's height, the air by day and by night, the goals done. */
+   *  and the hill's height, the air samples that counted, the goals done. */
   private survey(r: Rover, op: string, t: number, x: number, y: number, value: number | undefined, air: ReturnType<typeof airAt> | null, goals: MarsGoalKind[]): void {
     const h = this.heights;
     if (!h) return;
     const rep = this.reportOf(r);
     if (op === 'DRL' && value !== undefined && (!rep.ice || value < rep.ice.cm)) rep.ice = { cm: value, x, y };
-    if (air) rep.air[sunAt(x, y, t) > 0 ? 'day' : 'night'] = { at: t, ...air };
+    if (air && rep.air.length < AIR_SAMPLES) rep.air.push({ at: t, ...air });
     for (const k of goals) {
       rep.goals[k] = t;
       const g = r.goals.find((q) => q.kind === k)!;
@@ -786,7 +841,7 @@ export class MarsRovers {
       if (rep.endAt !== undefined) rep.endAt = back(rep.endAt);
       for (const k of MARS_GOAL_KINDS) if (rep.goals[k] !== undefined) rep.goals[k] = back(rep.goals[k]!);
       if (rep.photo) rep.photo.at = back(rep.photo.at);
-      for (const a of [rep.air.day, rep.air.night]) if (a) a.at = back(a.at);
+      for (const a of rep.air) a.at = back(a.at);
     }
     if (r.met) for (const k of MARS_GOAL_KINDS) if (r.met[k] !== undefined) r.met[k] = back(r.met[k]!);
     this.tick(now);
@@ -811,14 +866,12 @@ export class MarsRovers {
         const b = shallowestOf(h, g);
         this.survey(r, 'DRL', now, b.x, b.y, b.cm, null, ['ice']);
       } else if (g.kind === 'air') {
-        // (a sample at the last sol's noon, and one at its midnight)
-        let noon = now,
-          midnight = now;
-        for (let t = now, k = 0; k < 148; k++, t -= 600_000) {
-          if (sunAt(x, y, t) > sunAt(x, y, noon)) noon = t;
-          if (sunAt(x, y, t) < sunAt(x, y, midnight)) midnight = t;
-        }
-        for (const t of [Math.min(noon, midnight), Math.max(noon, midnight)]) this.survey(r, 'AIR', t, x, y, undefined, airAt(h, x, y, t), []);
+        // (the samples still wanted, along the row east from where it is)
+        for (let dx = 0; r.progress.air.length < AIR_SAMPLES; dx++)
+          if (airCounts(r.progress, x + dx, y)) {
+            r.progress.air.push([wrapX(x + dx), y]);
+            this.survey(r, 'AIR', now, wrapX(x + dx), y, undefined, airAt(h, x + dx, y, now), []);
+          }
         this.survey(r, 'AIR', now, x, y, undefined, null, ['air']);
       } else this.survey(r, g.kind === 'photo' ? 'PIC' : 'DRL', now, x, y, undefined, null, [g.kind]);
     }

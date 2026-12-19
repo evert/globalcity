@@ -103,7 +103,7 @@ export function landable(h: Heights, x: number, y: number): boolean {
 // --- goals ---------------------------------------------------------------------------------------------------------------
 
 /** A landing's goals (docs/mars-rover.md): drill the shallowest tile of a patch, drill all of a base site, drive to a
- *  flag far away, a photo from a place facing a hill, and air samples by day and by night (anywhere). */
+ *  flag far away, a photo from a place facing a hill, and air samples from AIR_SAMPLES places AIR_APART apart (anywhere). */
 export type MarsGoalKind = 'ice' | 'site' | 'far' | 'photo' | 'air';
 export const MARS_GOAL_KINDS: readonly MarsGoalKind[] = ['ice', 'site', 'far', 'photo', 'air'];
 export interface MarsGoal {
@@ -117,6 +117,9 @@ export interface MarsGoal {
   hill?: { x: number; y: number };
   facing?: Dir;
 }
+/** Air samples the air goal needs, each this far (tiles, straight, x wrapping) from every one counted before. */
+export const AIR_SAMPLES = 3,
+  AIR_APART = 15;
 /** How far each goal is from the landing (tiles, from..to). */
 export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [number, number]>> = {
   ice: [25, 30],
@@ -290,13 +293,21 @@ export function shallowestOf(h: Heights, g: MarsGoal): { x: number; y: number; c
   return best;
 }
 
-/** How far a rover has got with its goals: the site's tiles drilled (a bit each, row by row), air samples taken. */
+/** How far a rover has got with its goals: the site's tiles drilled (a bit each, row by row), where the air samples
+ *  that counted were taken (x, y; at most AIR_SAMPLES). */
 export interface GoalProgress {
   site: number;
-  airDay: boolean;
-  airNight: boolean;
+  air: [number, number][];
 }
-export const noProgress = (): GoalProgress => ({ site: 0, airDay: false, airNight: false });
+export const noProgress = (): GoalProgress => ({ site: 0, air: [] });
+/** Does an air sample at (x, y) count: AIR_APART from every one counted before? */
+export function airCounts(p: GoalProgress, x: number, y: number): boolean {
+  return p.air.length < AIR_SAMPLES && p.air.every(([ax, ay]) => {
+    let dx = Math.abs(wrapX(x) - wrapX(ax));
+    if (dx > MARS_W / 2) dx = MARS_W - dx;
+    return Math.hypot(dx, y - ay) >= AIR_APART;
+  });
+}
 
 /** What one of the rover's steps did, as the goals see it. */
 export interface GoalStep {
@@ -322,10 +333,9 @@ export function goalsMet(h: Heights, goals: readonly MarsGoal[], done: ReadonlyS
       p.site |= 1 << ((s.y - g.y) * g.w + dx);
       if (p.site === (1 << (g.w * g.h)) - 1) out.push('site');
     } else if (g.kind === 'photo' && s.op === 'PIC' && inGoal(g, s.x, s.y) && s.dir === g.facing) out.push('photo');
-    else if (g.kind === 'air' && s.op === 'AIR') {
-      if (sunAt(s.x, s.y, s.at) > 0) p.airDay = true;
-      else p.airNight = true;
-      if (p.airDay && p.airNight) out.push('air');
+    else if (g.kind === 'air' && s.op === 'AIR' && airCounts(p, s.x, s.y)) {
+      p.air.push([wrapX(s.x), s.y]);
+      if (p.air.length >= AIR_SAMPLES) out.push('air');
     }
   }
   return out;
