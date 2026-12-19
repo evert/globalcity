@@ -4431,11 +4431,16 @@ body.on-venus #toasts {
 }
 :is(#roverYard, #marsPanel) .ry-note {
   color: #7d889c;
+  font-size: 13px;
   font-style: italic;
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
   min-width: 0;
+}
+:is(#roverYard, #marsPanel) .ry-edit .ry-note {
+  flex: 10 1 0;
+  white-space: nowrap;
 }
 :is(#roverYard, #marsPanel) .ry-edit {
   display: flex;
