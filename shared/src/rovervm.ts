@@ -198,8 +198,9 @@ const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner
 
 /** An operand as written: "@A" for a label. */
 export const argText = (l: Line, k: number): string => (SPEC[l.op].args[k] === 'label' ? `@${l.args[k]}` : l.args[k]);
-/** "JMPIF a < 3 @A", "@A:" */
-export const lineText = (l: Line): string => (l.op === 'LABEL' ? `@${l.args[0]}:` : [l.op, ...l.args.map((_, k) => argText(l, k))].join(' '));
+/** "JMPIF a < 3 @A", "@A:", "a = 0" */
+export const lineText = (l: Line): string =>
+  l.op === 'LABEL' ? `@${l.args[0]}:` : l.op === 'SET' ? `${l.args[0]} = ${l.args[1]}` : [l.op, ...l.args.map((_, k) => argText(l, k))].join(' ');
 /** The listing as text, the lines in an If or While indented two spaces a level (parse() reads it with or without). */
 export function programText(p: Program): string {
   const { depth } = blocks(p);
@@ -236,7 +237,9 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
   /** the blocks open: their lines */
   const open: number[] = [];
   for (let k = 0; k < lines.length; k++) {
-    const t = lines[k].replace(/:$/, '').split(/\s+/);
+    // ("a = 0" is Set a to 0)
+    const line = lines[k].replace(/^([a-z])\s*=\s*(\S+)$/i, 'SET $1 $2');
+    const t = line.replace(/:$/, '').split(/\s+/);
     if (/^@[A-H]$/i.test(t[0]) && t.length === 1) {
       if (!jumps) return { program, error: k };
       program.push({ op: 'LABEL', args: [t[0].slice(1).toUpperCase()] });

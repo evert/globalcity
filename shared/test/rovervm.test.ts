@@ -91,7 +91,7 @@ describe('rover machine', () => {
   it('reads and writes listings', () => {
     const { program, error } = parse('fwd\n@a:\nJMPIF a != 3 @A; set B x');
     expect(error).toBe(-1);
-    expect(programText(program)).toBe('FWD\n@A:\nJMPIF a ≠ 3 @A\nSET b X');
+    expect(programText(program)).toBe('FWD\n@A:\nJMPIF a ≠ 3 @A\nb = X');
     expect(size(program)).toBe(3);
     expect(parse('FWD; JMP').error).toBe(1);
     expect(parse('SET X 3').error).toBe(0); // (X can only be read)
@@ -140,6 +140,18 @@ describe('rover machine', () => {
     const { program, error } = parse('WHILE X < a\n  FORWARD\nEND\nright\nBack; Left; Drill; Photo\n@A\njump @A');
     expect(error).toBe(-1);
     expect(programText(program)).toBe('WHILE X < a\n  FWD\nEND\nRGT\nBCK\nLFT\nDRL\nPIC\n@A:\nJMP @A');
+  });
+
+  it('reads and writes Set as "a = 0"', () => {
+    const { program, error } = parse('a = 0\nb=X\nSET c 3\nIF a = 0\nEND');
+    expect(error).toBe(-1);
+    expect(program.slice(0, 3)).toEqual([
+      { op: 'SET', args: ['a', '0'] },
+      { op: 'SET', args: ['b', 'X'] },
+      { op: 'SET', args: ['c', '3'] },
+    ]);
+    expect(programText(program)).toBe('a = 0\nb = X\nc = 3\nIF a = 0\nEND');
+    expect(parse('X = 3').error).toBe(0); // (the sensors can't be set)
   });
 
   it('reads the battery shown as 🔋 as P', () => {
