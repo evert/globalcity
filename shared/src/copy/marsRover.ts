@@ -60,6 +60,11 @@ export const marsRover = {
     // the light time between Mars and the Earth: how long a command takes to get there
     light: 'One-way light',
     minutes: (m: number) => `${m} min`,
+    hoursMinutes: (h: number, m: number) => `${h} h ${m} min`,
+    // the battery, hovered: how long the sun takes to fill it if the rover is left alone
+    full: 'Full',
+    fullIn: (t: string) => `Full in ${t}`,
+    notFullSoon: 'Not full within 4 sols',
     // how long ago the last news from it left Mars
     heard: 'Last heard',
     ago: (t: string) => `${t} ago`,

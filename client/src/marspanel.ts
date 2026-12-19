@@ -12,6 +12,7 @@ import {
   MINE,
   OPS,
   ROVER_CAP,
+  HEAT_PER_H,
   ROVER_LANDING_MS,
   ROVER_MEMORY,
   ROVER_WORN,
@@ -24,6 +25,7 @@ import {
   programText,
   size,
   sunAt,
+  sunPower,
   type Kit,
   type Line,
   type MarsGoal,
@@ -88,6 +90,24 @@ const bar = (share: number, warn = false): HTMLElement => {
 /** A day and time, for the report. */
 const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${hhmm(ms)}`;
 const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60_000)));
+
+/** How long till a rover at (x, y) with `P` Wh is full, left to the sun as the server charges it (ten minutes at a time,
+ *  the heaters taking theirs at night): ms, 0 when full, null if not within a few sols. */
+export function untilFull(x: number, y: number, P: number, now: number): number | null {
+  const SEG = 600_000;
+  let wh = P;
+  for (let t = now; t < now + 4 * 88_775_000; t += SEG) {
+    if (wh >= ROVER_CAP) return t - now;
+    const mid = t + SEG / 2;
+    wh = sunAt(x, y, mid) <= 0 ? Math.max(0, wh - HEAT_PER_H / 6) : wh + sunPower(x, y, mid);
+  }
+  return null;
+}
+/** A time ahead, in hours and minutes. */
+const hoursMinutes = (ms: number): string => {
+  const m = Math.max(1, Math.round(ms / 60_000));
+  return m < 60 ? T.minutes(m) : T.hoursMinutes(Math.floor(m / 60), m % 60);
+};
 /** how long ago, to the minute past one */
 const ago = (ms: number): string => T.ago(fmtDuration(ms < 60_000 ? ms : Math.floor(ms / 60_000) * 60_000));
 /** the instruction that does each goal (its icon) */
@@ -414,7 +434,13 @@ export class MarsPanel {
         el(
           'div',
           'mr-stats',
-          stat(T.battery, el('span', P < ROVER_CAP / 5 ? 'bad' : '', T.batteryWh(P, ROVER_CAP)), bar(P / ROVER_CAP, P < ROVER_CAP / 5)),
+          (() => {
+            const b = stat(T.battery, el('span', P < ROVER_CAP / 5 ? 'bad' : '', T.batteryWh(P, ROVER_CAP)), bar(P / ROVER_CAP, P < ROVER_CAP / 5));
+            // (hovered: how long the sun takes to fill it, left alone)
+            const t = P >= ROVER_CAP ? 0 : untilFull(l.x, l.y, P, now);
+            b.title = t === 0 ? T.full : t === null ? T.notFullSoon : T.fullIn(hoursMinutes(t));
+            return b;
+          })(),
           stat(T.wear, el('span', l.wear >= ROVER_WORN / 2 ? 'bad' : '', `${l.wear}%`), bar(l.wear / ROVER_WORN, true)),
           stat(T.sun, this.sunEl),
           place,
