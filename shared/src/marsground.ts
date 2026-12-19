@@ -131,8 +131,9 @@ export interface MarsGoal {
 /** Air samples the air goal needs, each this far (tiles, straight, x wrapping) from every one counted before. */
 export const AIR_SAMPLES = 3,
   AIR_APART = 15;
-/** How far each goal is from the landing (tiles, from..to; rim and river straight, the rest as placed). The rim and
- *  the riverbed: past a battery's worth of driving (20 FWDs) and inside the reach (REACH_R), as the long drive was. */
+/** How far each goal is from the landing (tiles, from..to; rim and river straight, the rest as placed; the base site
+ *  at the landing, SITE_NEAR). The rim and the riverbed: from as near as the photo's place to inside the reach
+ *  (REACH_R), a battery and a half of driving at most. */
 export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [number, number]>> = {
   ice: [25, 30],
   site: [0, 3],

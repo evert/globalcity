@@ -265,9 +265,11 @@ so each takes a loop that waits for power.
   then "i like 2 and 3 if they are within a reasonable range. if neither are do 1"): the long drive (`far`, a flag
   60–80 tiles off) is gone for new landings. In its place a site gets the **crater rim** if a crater's rim is in range,
   the **old riverbed** if a channel's end is, either or both; with neither, the **heat shield**. Range: 20 to 90 tiles
-  straight from the landing (`GOAL_FAR`): past a battery's worth (200 Wh at 10 Wh a FWD) as every far goal, inside the
-  reach followed (`REACH_R`, 96, so nothing is placed that the dead-end check hasn't seen); 90 tiles is 900 Wh, four to
-  five batteries and their WAITs, about what the long drive's 60–80 tiles were, and under two minutes of driving.
+  straight from the landing (`GOAL_FAR`): from 20, as near as the photo's place and never in the base site's ground,
+  to 90, inside the reach followed (`REACH_R`, 96, so nothing is placed that the dead-end check hasn't seen); at 5 Wh a
+  FWD and a 300 Wh battery (Dec 19) 90 tiles is 450 Wh, a battery and a half and the WAITs between, a little more than
+  the long drive's 60–80 tiles, and under two minutes of driving (1.2 s a tile). Picked when FWD was 10 Wh and the
+  battery 200: 900 Wh, four to five batteries.
   - **Crater rim**: the IAU's named craters (`data/world-mars/places.json`, `marsPlaces`: its 4th field is the size
     weighted by kind, a crater's diameter² x 20) at least 2.5 tiles round, else bowls found in the heights (round dips,
     below), named after the named crater they are in. The rim is the highest tile 0.6 to 1.4 radii out along a few dozen
