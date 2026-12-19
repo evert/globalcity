@@ -2,7 +2,7 @@
 // The machine is rovervm.ts's, the ground and goals marsground.ts's; the server runs it (server/src/marsrovers.ts).
 // Everything about a rover reaches the Earth a light time after it happened, and everyone sees it as of then.
 import { planetKm } from './missions.ts';
-import { firmware } from './roveryard.ts';
+import { LEVELS, firmware } from './roveryard.ts';
 import type { Dir, Kit, Op, Why } from './rovervm.ts';
 import type { GoalProgress, MarsGoal, MarsGoalKind } from './marsground.ts';
 
@@ -15,17 +15,20 @@ export const HEAT_PER_H = 10;
 /** The wear a bad failure does (a rock not looked for, sand, an empty battery at night); at ROVER_WORN it is lost. */
 export const WEAR = { rock: 30, sand: 20, night: 25 } as const;
 export const ROVER_WORN = 100;
-/** The rover's own instructions, whatever the yard has taught: a photo and an air sample. */
-export const ROVER_OWN: readonly Op[] = ['PIC', 'AIR'];
+/** What every rover can run, whatever the yard has taught: drive, turn, drill, a photo and an air sample (enough for
+ *  every goal, a program at a time). The rest comes from the yard's levels. */
+export const ROVER_BASE: readonly Op[] = ['FWD', 'LFT', 'RGT', 'DRL', 'PIC', 'AIR'];
 
 /** How long light takes between the Earth and Mars at `ms` (ms): 3 to 22 minutes. */
 export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
 
-/** What a city's rover can run: what its mayor's yard has unlocked, and its own instructions. */
+/** What a city's rover can run: its base, and what its mayor's yard has unlocked. */
 export function roverKit(solved: Iterable<number>): Kit {
   const k = firmware(solved);
-  return { ops: new Set([...k.ops, ...ROVER_OWN]), regs: k.regs };
+  return { ops: new Set([...ROVER_BASE, ...k.ops]), regs: k.regs };
 }
+/** The yard level that unlocks each instruction the base hasn't (the first that adds it). */
+export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes(op))?.id ?? 0;
 
 /** Why a rover stopped, on top of the machine's: Stop from the Earth, a slope too steep, lost. */
 export type RoverWhy = Why | 'stop' | 'steep' | 'lost';

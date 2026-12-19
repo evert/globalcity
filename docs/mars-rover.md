@@ -154,6 +154,12 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   no program charges the same way. At night its heaters take 10 an hour.
 - **Photo and air sample**, `PIC` and `AIR`, are the real rover's own, not the yard's: every rover has them. PIC 5
   power, 1 minute; AIR 10 power, 5 minutes. Neither reads a register.
+- **A base kit** (Dec 18, the user: "Basic ones like forward, left, right and photo/air sample are the only ones truly
+  required to finish the real job"): every rover runs `FWD LFT RGT DRL PIC AIR` without the yard (`ROVER_BASE`). DRL is
+  in it because Shallow ice and Base site need it; the drill's depth shows in the log ("Ice 120 cm"), so `D` isn't
+  needed to find the shallowest tile. Everything else (BCK, LOOK, WAIT, labels and jumps, SET ADD SUB INC DEC, and the
+  registers X Y L D P) comes only from yard levels solved: more levels, shorter work. The panel shows the keys still
+  locked, dimmed, with the level that unlocks each.
 - **The mission**: `marsrover` at the spaceport, $3,000,000, once the city's Mars probe is there and the world has the
   Mars rovers research. About 3 days on the way (`flightMsAt`, as the Mars probe). It waits in orbit round Mars till its
   mayor picks where it lands on the Mars map: a clear tile, not by the poles. Mars' flat map opens for its city then.

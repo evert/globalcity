@@ -92,13 +92,15 @@ describe('Mars rovers', () => {
     expect(map.rovers[0].tracks).toEqual([at.x + 1, at.y, at.x + 2, at.y, at.x + 3, at.y]);
   });
 
-  it('runs only what the yard taught, and what fits in its memory', () => {
+  it('runs its base and what the yard taught, and what fits in its memory', () => {
     const { r } = rovers();
     const at = clearRow(flat, 1);
     const novice = mayor('m1', 0);
     r.land(novice, at.x, at.y, T0);
-    expect(r.uplink(novice, 'FWD', T0)).not.toBeNull();
-    expect(r.uplink(novice, 'PIC; AIR', T0)).toBeNull();
+    expect(r.uplink(novice, 'LOOK', T0)).not.toBeNull();
+    expect(r.uplink(novice, '@A; FWD; JMP @A', T0)).not.toBeNull();
+    expect(r.uplink(novice, 'FWD; LFT; RGT; DRL; PIC; AIR', T0)).toBeNull();
+    expect(r.mine(novice, T0)!.regs).toEqual(['a', 'b', 'c']);
     const p = mayor('m2');
     r.land(p, at.x + 10, at.y, T0);
     expect(r.uplink(p, Array(25).fill('LFT').join(';'), T0)).not.toBeNull();

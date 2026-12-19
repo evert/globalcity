@@ -21,7 +21,7 @@ import {
   type MarsGoal,
   type MarsGoalKind,
 } from '../src/marsground.ts';
-import { ROVER_MEMORY, lightMs, roverKit } from '../src/marsrover.ts';
+import { ROVER_MEMORY, lightMs, roverKit, unlockedBy } from '../src/marsrover.ts';
 
 /** Rolling ground: hills a few hundred metres high, a cliff at x = 4000. */
 const hills: Heights = { at: (x, y) => Math.round(300 * Math.sin(x / 37) + 200 * Math.cos(y / 23) + (x >= 4000 && x < 4010 ? 2000 : 0)) };
@@ -160,12 +160,19 @@ describe('Landing goals', () => {
 });
 
 describe('The rover', () => {
-  it('runs what the yard taught it, and its photo and air sample', () => {
+  it('drives, turns, drills, takes photos and air samples from the start, and runs what else the yard taught it', () => {
     const none = roverKit([]);
-    expect([...none.ops].sort()).toEqual(['AIR', 'PIC']);
+    expect([...none.ops].sort()).toEqual(['AIR', 'DRL', 'FWD', 'LFT', 'PIC', 'RGT']);
+    expect(none.regs.size).toBe(0);
+    expect(parse('FWD; LFT; RGT; DRL; PIC; AIR', none).error).toBe(-1);
+    expect(parse('FWD; @A; JMP @A', none).error).toBe(1);
+    expect(parse('BCK', none).error).toBe(0);
     const kit = roverKit([1, 2, 3]);
     expect(parse('@A; FWD; DRL; PIC; AIR; JMP @A', kit).error).toBe(-1);
     expect(parse('LOOK', kit).error).toBe(0);
+    expect(unlockedBy('JMP')).toBe(3);
+    expect(unlockedBy('LOOK')).toBe(6);
+    expect(unlockedBy('WAIT')).toBe(10);
   });
   it('is a few minutes of light away', () => {
     const ms = lightMs(Date.UTC(2026, 11, 18));
