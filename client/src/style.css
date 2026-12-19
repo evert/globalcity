@@ -4088,31 +4088,31 @@ body.on-venus #toasts {
   opacity: 1;
 }
 #roverYard .ry-line {
-  height: 24px;
+  height: 26px;
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
   white-space: nowrap;
 }
+#roverYard .ry-line {
+  padding-right: 8px;
+}
 #roverYard .ry-line .num {
   width: 26px;
   text-align: right;
   color: #4a5468;
   font-size: 12px;
-  margin-right: 36px;
+  margin-right: 30px;
   flex: none;
 }
-#roverYard .ry-line.label .num {
-  margin-right: 30px;
+#roverYard .ry-line .small {
+  font-size: 11px;
 }
 #roverYard .ry-line .op,
 #roverYard .ry-edit .op {
   font-weight: 700;
   min-width: 48px;
-}
-#roverYard .ry-line .arg {
-  color: #c9d3e6;
 }
 #roverYard .ry-line .lab {
   font-weight: 700;
@@ -4186,27 +4186,74 @@ body.on-venus #toasts {
   border-radius: 3px;
   padding: 3px 4px;
 }
+/* the instructions' keys, as the Venus lander's jobs (#venusPanel .vp-add) */
 #roverYard .ry-palette {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
-#roverYard .ry-key {
-  font: 700 13px var(--font);
-  background: #1b2333;
-  color: var(--fg);
+#roverYard .ry-add {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 2px;
   border: 1px solid var(--panel-border);
-  border-radius: 3px;
-  padding: 5px 7px;
-  min-width: 44px;
+  border-radius: 4px;
+  background: #1a2233;
+  color: inherit;
+  font: 12px var(--font);
+  line-height: 1.2;
+  text-align: left;
   cursor: pointer;
 }
-#roverYard .ry-key.new {
+#roverYard .ry-add:hover:enabled {
   border-color: var(--accent);
 }
-#roverYard .ry-key:disabled {
+#roverYard .ry-add.new {
+  border-color: var(--accent);
+  background: rgba(88, 196, 255, 0.12);
+}
+#roverYard .ry-add:disabled {
   opacity: 0.4;
-  cursor: default;
+  cursor: not-allowed;
+}
+#roverYard .ry-add .small {
+  display: block;
+  font-size: 10px;
+  white-space: nowrap;
+}
+#roverYard .ry-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+/* a line's dot, by what it does: the Venus jobs' colours (#venusPanel .j-drill ...) */
+#roverYard .ry-dot {
+  flex: none;
+  width: 6px;
+  height: 18px;
+  border-radius: 2px;
+}
+#roverYard .k-move {
+  background: #7ddc5c;
+}
+#roverYard .k-look {
+  background: #58c4ff;
+}
+#roverYard .k-drill {
+  background: #ffb347;
+}
+#roverYard .k-wait {
+  background: #4a5670;
+}
+#roverYard .k-sum {
+  background: #c9b3ff;
+}
+#roverYard .k-jump {
+  background: #e6e9f0;
 }
 #roverYard .ry-text {
   flex: 1;
@@ -4224,6 +4271,11 @@ body.on-venus #toasts {
 }
 #roverYard .ry-controls .btn {
   min-width: 56px;
+}
+/* (Run, bold as the Venus panel's go button) */
+#roverYard .ry-controls .btn.primary {
+  min-width: 80px;
+  font-weight: bold;
 }
 
 /* the levels, over the panel */
@@ -4317,10 +4369,6 @@ body.on-venus #toasts {
     flex-basis: 100%;
     order: -1;
     min-height: 18px;
-  }
-  #roverYard .ry-key {
-    padding: 8px 6px;
-    min-width: 52px;
   }
   #roverYard .ry-grid {
     grid-template-columns: repeat(2, 1fr);

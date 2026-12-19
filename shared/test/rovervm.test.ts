@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AHEAD, MAX_LINES, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
+import { AHEAD, MAX_LINES, OPS, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
 import { copy } from '../src/copy/index.ts';
 import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelOpen, readable, runTest, topLevel } from '../src/roveryard.ts';
 
@@ -94,7 +94,7 @@ describe('rover machine', () => {
     const p2 = parse('FWD; FWD').program;
     step(p2, n, open);
     expect(step(p2, n, open)).toBeNull();
-    expect([n.why, n.pose.x, n.regs.P]).toEqual(['power', 1, 5]);
+    expect([n.why, n.pose.x, n.regs.P, n.whyN]).toEqual(['power', 1, 5, 5]);
   });
 
   it('takes Mars time', () => {
@@ -135,6 +135,10 @@ describe('rover test yard', () => {
       );
       expect(new Set(keys).size, `level ${l.id}`).toBe(l.tests.length);
     }
+  });
+
+  it('has a name in the copy for every instruction', () => {
+    expect(Object.keys(copy.roverYard.ops).sort()).toEqual([...OPS].sort());
   });
 
   it("takes each level's name, goal and tip from the copy", () => {

@@ -10,7 +10,6 @@ import {
   MINE,
   OPS,
   SPEC,
-  argText,
   copy,
   firmware,
   fits,
@@ -34,6 +33,7 @@ import {
   type YardRun,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
+import { versioned } from './assets.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import type { AppState } from './state.ts';
@@ -42,7 +42,7 @@ const T = copy.roverYard.panel;
 const DRAFTS_KEY = 'globalcity.roverYard';
 /** a phone: the program under the map */
 const NARROW = '(max-width: 760px)';
-const ROW = 24;
+const ROW = 26;
 /** how long each instruction shows (ms), at 1× */
 const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, WAIT: 260 };
 
@@ -52,10 +52,17 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
   e.append(...kids);
   return e;
 }
-/** A level text: each `register` in backticks becomes a register, coloured as in the boxes over the listing. */
+/** A text: each `register` in backticks becomes a register, coloured as in the boxes over the listing; `@A` a label,
+ *  in its colour. */
 function rich(cls: string, text: string): HTMLElement {
   const parts = text.split('`');
-  return el(cls ? 'div' : 'span', cls, ...parts.map((p, i) => (i % 2 ? el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, p) : p)));
+  return el(
+    cls ? 'div' : 'span',
+    cls,
+    ...parts.map((p, i) =>
+      i % 2 === 0 ? p : p.startsWith('@') ? el('span', `lab l${p.slice(1)}`, p.slice(1)) : el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, p),
+    ),
+  );
 }
 function button(cls: string, text: string, on: () => void, off = false, label = ''): HTMLButtonElement {
   const b = el('button', cls, text) as HTMLButtonElement;
@@ -65,11 +72,46 @@ function button(cls: string, text: string, on: () => void, off = false, label = 
   if (label) b.setAttribute('aria-label', label);
   return b;
 }
-const opName = (o: Op): string => (o === 'LABEL' ? '@' : o);
+const opName = (o: Op): string => copy.roverYard.ops[o];
+/** each instruction's picture: a strip of them in OPS order (art/prototype/mars/roverops.py) */
+function opIcon(o: Op): HTMLElement {
+  const e = el('span', 'ry-icon');
+  e.style.backgroundImage = `url(${versioned('/assets/rover-ops.png')})`;
+  e.style.backgroundPosition = `${-32 * OPS.indexOf(o)}px 0`;
+  return e;
+}
+/** the colour of a line's dot, by what it does (as the Venus lander's jobs) */
+const KIND: Record<Op, string> = {
+  FWD: 'move',
+  BCK: 'move',
+  LFT: 'move',
+  RGT: 'move',
+  LOOK: 'look',
+  DRL: 'drill',
+  WAIT: 'wait',
+  SET: 'sum',
+  ADD: 'sum',
+  SUB: 'sum',
+  INC: 'sum',
+  DEC: 'sum',
+  LABEL: 'jump',
+  JMP: 'jump',
+  JMPIF: 'jump',
+};
+/** A line in words, its registers and labels in backticks for rich(): "Jump to `@A` if `a` > 0". */
+function lineWords(l: Line): string {
+  const a = l.args.map((v, k) => {
+    const kind = SPEC[l.op].args[k];
+    return kind === 'label' ? `\`@${v}\`` : kind === 'cmp' || /^-?\d+$/.test(v) ? v : `\`${v}\``;
+  });
+  const say = (copy.roverYard.line as Partial<Record<Op, (...s: string[]) => string>>)[l.op];
+  return say ? say(...a) : opName(l.op);
+}
 /** why a run stopped, in words */
-function whyText(why: string): string {
+function whyText(why: string, n?: number): string {
   const w = copy.roverYard.why;
-  return Object.hasOwn(w, why) ? w[why as keyof typeof w] : why;
+  if (why === 'power') return w.power(n ?? 0);
+  return Object.hasOwn(w, why) ? (w[why as Exclude<keyof typeof w, 'power'>] as string) : why;
 }
 
 interface Drafts {
@@ -349,12 +391,14 @@ export class RoverYardPanel {
     const running = this.mode !== '' || this.anim ? (this.anim ? this.anim.ev.line : this.run.m.pc) : -1;
     const rows = p.map((l, i) => {
       const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === running ? ' now' : ''}${l.op === 'LABEL' ? ' label' : ''}`);
-      row.append(el('span', 'num', String(i + 1)));
-      if (l.op === 'LABEL') row.append(el('span', `lab l${l.args[0]}`, `@${l.args[0]}:`));
-      else {
-        row.append(el('span', 'op', l.op));
-        l.args.forEach((_, k) => row.append(el('span', `arg${SPEC[l.op].args[k] === 'label' ? ` lab l${l.args[k]}` : ''}`, argText(l, k))));
-      }
+      const power = SPEC[l.op].power;
+      row.append(
+        el('span', 'num', String(i + 1)),
+        el('span', `ry-dot k-${KIND[l.op]}`),
+        rich('', lineWords(l)),
+        el('span', 'ry-spacer'),
+        el('span', 'small muted', power ? T.wh(power) : ''),
+      );
       row.onclick = () => {
         if (this.mode) return;
         this.sel = this.sel === i ? -1 : i;
@@ -418,7 +462,7 @@ export class RoverYardPanel {
   private editor(): void {
     const l = this.program[this.sel];
     if (!l || this.mode) return void this.editorBox.replaceChildren();
-    const parts: HTMLElement[] = [el('span', 'op', l.op === 'LABEL' ? '@' : l.op)];
+    const parts: HTMLElement[] = [el('span', 'op', opName(l.op))];
     SPEC[l.op].args.forEach((kind, k) => {
       const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
       const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
@@ -473,9 +517,11 @@ export class RoverYardPanel {
     const kit = kitOf(this.level.id);
     const jumps = kit.ops.has('JMP') || kit.ops.has('JMPIF');
     this.paletteBox.replaceChildren(
-      ...OPS.filter((o) => kit.ops.has(o) || (o === 'LABEL' && jumps)).map((o) =>
-        button(`ry-key${this.level.adds.includes(o) ? ' new' : ''}`, opName(o), () => this.insert(o), !!this.mode),
-      ),
+      ...OPS.filter((o) => kit.ops.has(o) || (o === 'LABEL' && jumps)).map((o) => {
+        const b = button(`ry-add${this.level.adds.includes(o) ? ' new' : ''}`, '', () => this.insert(o), !!this.mode);
+        b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', T.wh(SPEC[o].power))));
+        return b;
+      }),
     );
   }
   private changed(): void {
@@ -529,7 +575,7 @@ export class RoverYardPanel {
       name = many ? T.testN(this.test + 1) : '',
       m = this.run.m;
     if (this.score?.pass.every(Boolean)) return el('span', 'ry-status good', T.solved);
-    if (m.end === 'fail') return el('span', 'ry-status bad', many ? `${name} · ${whyText(m.why)}` : whyText(m.why));
+    if (m.end === 'fail') return el('span', 'ry-status bad', many ? `${name} · ${whyText(m.why, m.whyN)}` : whyText(m.why, m.whyN));
     if (m.end === 'pass') return el('span', 'ry-status good', `${name} ✓`);
     return el('span', 'ry-status muted', this.mode ? name : '');
   }
@@ -548,7 +594,7 @@ export class RoverYardPanel {
     const facts: string[] = [];
     if (l.max) facts.push(T.maxInstructions(l.max));
     facts.push(T.battery(t.cap));
-    const adds = [...l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP')).map(opName), ...l.reads];
+    const adds = [...l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP')).map(opName), ...l.reads.map((r) => `\`${r}\``)];
     this.tipText.replaceChildren(rich('', l.tip));
     this.goal.replaceChildren(
       rich('ry-gtext', l.text),
@@ -558,7 +604,7 @@ export class RoverYardPanel {
         'ry-row ry-facts',
         el('span', 'muted', facts.join(' · ')),
         el('span', 'ry-spacer'),
-        ...(adds.length ? [el('span', 'ry-new', T.newOps(adds.join(' ')))] : []),
+        ...(adds.length ? [rich('ry-new', T.newOps(adds.join(', ')))] : []),
       ),
     );
     // the tests
@@ -588,28 +634,36 @@ export class RoverYardPanel {
     // registers
     const cell = (r: Reg): HTMLElement => el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', r), String(m.regs[r]));
     const info: HTMLElement[] = [el('div', 'ry-row ry-regline', ...readable(l.id).map(cell))];
-    info.push(el('div', 'ry-row ry-small muted', T.cyclesN(m.cycles), el('span', 'ry-spacer'), T.powerN(m.used, kitOf(l.id).ops.has('WAIT') ? null : t.cap)));
+    info.push(
+      el(
+        'div',
+        'ry-row ry-small',
+        el('span', '', el('span', 'muted', `${T.cycles} `), String(m.cycles)),
+        el('span', 'ry-spacer'),
+        el('span', '', el('span', 'muted', `${T.power} `), el('span', m.why === 'power' ? 'bad' : '', T.powerIs(m.used, kitOf(l.id).ops.has('WAIT') ? null : t.cap))),
+      ),
+    );
     if (this.pick >= 0) info.push(el('div', 'ry-row ry-small muted', T.tile(this.pick % t.w, Math.floor(this.pick / t.w))));
     this.regs.replaceChildren(...info);
     // solved
     if (this.score?.pass.every(Boolean)) {
       const s = this.score,
         b = this.solved[l.id];
-      const row = (name: string, v: number, best: number | undefined): HTMLElement =>
+      const row = (name: string, v: number, best: number | undefined, unit: (n: number) => string = String): HTMLElement =>
         el(
           'div',
           'ry-row',
-          el('span', '', name),
+          el('span', 'muted', name),
           el('span', 'ry-spacer'),
-          el('span', 'ry-val', String(v)),
-          el('span', 'muted ry-best', best === undefined ? '' : T.best(best)),
+          el('span', 'ry-val', unit(v)),
+          el('span', 'muted ry-best', best === undefined ? '' : T.best(unit(best))),
         );
       const next = levelById(l.id + 1);
       this.result.replaceChildren(
         el('div', 'ry-row', el('strong', 'ry-big good', T.solved)),
         row(T.instructions, s.size, b?.size),
         row(T.cycles, s.cycles, b?.cycles),
-        row(T.power, s.power, b?.power),
+        row(T.power, s.power, b?.power, T.wh),
         next ? button('btn primary ry-wide', T.next(next.name), () => this.begin(next.id), !this.isLevelOpen(next.id)) : el('div', 'muted', T.lastLevel),
       );
       this.result.classList.remove('hidden');
@@ -652,20 +706,20 @@ export class RoverYardPanel {
       btn.append(
         el('b', '', String(l.id)),
         el('span', 'ry-lvlname', l.name),
-        el('span', 'ry-lbest', b ? `${b.size} · ${b.cycles} · ${b.power}` : ok ? '' : T.locked),
+        el('span', 'ry-lbest', b ? `${b.size} · ${b.cycles} · ${T.wh(b.power)}` : ok ? '' : T.locked),
       );
       return btn;
     });
     // what the city's rover can use: the instructions and registers of the levels solved
     const kit = firmware(Object.keys(this.solved).map(Number));
-    const have = [...OPS.filter((o) => o !== 'LABEL' && kit.ops.has(o)), ...[...kit.regs]];
+    const have = [...OPS.filter((o) => o !== 'LABEL' && kit.ops.has(o)).map(opName), ...[...kit.regs].map((r) => `\`${r}\``)];
     this.picker.replaceChildren(
       el(
         'section',
         'panel ry-levels',
         el('div', 'ry-row', el('strong', '', T.levels), el('span', 'ry-spacer'), el('span', 'muted ry-small', T.scoreKey)),
         el('div', 'ry-grid', ...items),
-        el('div', 'ry-row ry-firmware', el('span', 'muted', T.firmware), el('span', '', have.join(' ') || '–')),
+        el('div', 'ry-row ry-firmware', el('span', 'muted', T.firmware), rich('', have.join(', ') || '–')),
       ),
     );
   }

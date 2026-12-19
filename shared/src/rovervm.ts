@@ -173,7 +173,7 @@ export interface Machine {
   /** '' while it runs */
   end: '' | 'pass' | 'fail';
   why: Why;
-  /** a number that goes with why */
+  /** a number that goes with why (the battery left, out of power) */
   whyN?: number;
 }
 /** What one step did. */
@@ -224,7 +224,7 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     from = { ...m.pose },
     spec = SPEC[ins.op];
   if (m.regs.P < spec.power) {
-    halt(m, 'power');
+    halt(m, 'power', m.regs.P);
     return null;
   }
   m.regs.P -= spec.power;

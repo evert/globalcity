@@ -118,7 +118,10 @@ Clicking the city's own yard with the query tool opens the **Test yard** panel: 
 prototype's page rebuilt inside it (`client/src/roveryard.ts`, `client/src/roverpaint.ts`): the goal and limits, the
 tests as tabs, the map, the registers, the listing with its arcs, the instruction keys, Run, Step, Stop (which resets)
 and the speed, and the levels, whose list ends with what the city's rover can use by now ("Rover FWD LFT RGT ...").
-On a phone it fills the screen and the program goes under the map, its listing short enough that the map stays in
+It looks like the Venus lander's panel: the keys are its job buttons (an icon,
+`art/prototype/mars/roverops.py`, a plain name, the cost in Wh), the listing reads in words ("Jump to A if `a` > 0")
+with a coloured dot per kind of line, and power is in Wh throughout. The Text view keeps the assembly (`JMPIF a > 0
+@A`). On a phone it fills the screen and the program goes under the map, its listing short enough that the map stays in
 sight while it runs. Programs being written are kept in the
 browser (`localStorage`), solved ones on the server. Other mayors' yards show their card only.
 
