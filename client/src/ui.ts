@@ -164,7 +164,7 @@ import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { Hit } from './hits.ts';
-import { flightCard } from './flightcard.ts';
+import { flightCard, type FlightCard } from './flightcard.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
@@ -2764,6 +2764,7 @@ export class UI {
     this.venusStats = new VenusStats(this.state, this.panels);
     this.venus.onChange = () => this.refreshDock();
     this.mars.onChange = () => this.refreshDock();
+    this.mars.onCard = (card, x, y) => this.showCard(card, x, y);
     bar.openBase = () => base.toggle();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
@@ -4422,7 +4423,11 @@ export class UI {
     const { list, offset } = this.renderer.flights(),
       f = list.find((x) => x.id === id),
       card = f && flightCard(f, Date.now() + offset);
-    if (!card) return;
+    if (card) this.showCard(card, cssX, cssY);
+  }
+
+  /** A card of something on the map (flightcard.ts) as the Query tool's, at (cssX, cssY). */
+  showCard(card: FlightCard, cssX: number, cssY: number): void {
     this.queryPos = { x: cssX, y: cssY };
     this.queryPending = false;
     const name = el('div', { class: 'qname', text: card.title });

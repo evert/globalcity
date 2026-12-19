@@ -1,8 +1,8 @@
 // What a Query click finds over the tiles (hits.ts), and the card of a mission's craft it opens (flightcard.ts).
 import { describe, expect, it } from 'vitest';
-import { copy, LIFTOFF_MS, type FlightInfo } from '@globalcity/shared';
+import { copy, LIFTOFF_MS, type FlightInfo, type MarsRoverInfo } from '@globalcity/shared';
 import { HIT_MIN_PX, HIT_PAD_PX, Hits } from '../src/hits.ts';
-import { flightCard } from '../src/flightcard.ts';
+import { flightCard, roverCard } from '../src/flightcard.ts';
 
 describe('the hits of a frame', () => {
   it('finds the topmost box a point is in, and the tile a tile hit stands for', () => {
@@ -65,5 +65,17 @@ describe('a craft’s card', () => {
   });
   it('has none for a craft out in space', () => {
     expect(flightCard(flight({ pad: { x: 100, y: 100 } }), T + LIFTOFF_MS + 60_000)).toBeNull();
+  });
+});
+
+describe('a rover’s card', () => {
+  const rover: MarsRoverInfo = { ownerId: 'p', cityName: 'Springfield', color: '#0f0', x: 10, y: 20, dir: 1, tracks: [], landed: T };
+  it('says whose it is, and whether it is down yet', () => {
+    const c = roverCard(rover, T - 1000);
+    expect(c.title).toContain('Springfield');
+    expect(c.color).toBe('#0f0');
+    expect(c.rows.map((r) => r.text)).toEqual([copy.marsRover.card.landing]);
+    expect(roverCard(rover, T + 1000).rows.map((r) => r.text)).toEqual([copy.marsRover.card.landed]);
+    expect(roverCard({ ...rover, landed: undefined }, T).rows.map((r) => r.text)).toEqual([copy.marsRover.card.landed]);
   });
 });

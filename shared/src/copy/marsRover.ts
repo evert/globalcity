@@ -89,6 +89,12 @@ export const marsRover = {
     devOrbit: 'Dev: new rover in orbit',
     devSkip: (m: number) => `Dev: +${m} min`,
   },
+  // another city's rover clicked on Mars' map (the Query tool's card)
+  card: {
+    title: (city: string) => `${city}'s rover`,
+    landing: 'Landing',
+    landed: 'Landed',
+  },
   // what the log says of what it did, beside the instructions' own names
   log: {
     LAND: 'Landed',

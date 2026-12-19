@@ -12,6 +12,8 @@ export interface HitRefs {
   ship: Voyage;
   /** a mission's craft near the ground (shared/src/journey.ts): the flight's id */
   flight: string;
+  /** a rover on Mars (marsmap.ts): its mayor's id */
+  marsRover: string;
   /** something whose card is a tile's: the click goes to that tile (the hit's tx, ty), as if it landed there */
   tile: null;
 }

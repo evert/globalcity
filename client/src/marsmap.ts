@@ -131,6 +131,8 @@ export function drawMars(
     if (!inView(x, w.y, v, 1)) continue;
     if (close && (dim ?? img)) sprite(g, v, dim ?? img!, x + 0.5, w.y + 0.5, w.dir === 3 ? 1 : 0, u);
     else dot(g, v, x + 0.5, w.y + 0.5, '#777', u, close);
+    // (a click on it is one on its tile)
+    v.hits?.around('tile', null, v.dx(x + 0.5), v.dy(w.y + 0.5), close ? 8 * u : 6, w.x, w.y);
   }
   // the rovers, driving where they are on their way to the next tile
   for (const r of rovers) {
@@ -156,11 +158,16 @@ export function drawMars(
       }
       if (!landingInView(x, y, v)) continue;
       next = Math.min(next, drawMarsLanding(g, v, close, x, y, age, u, landing, r.x * 7 + r.y));
-      if (age < REVEAL_MS) continue;
+      // (still coming down: clicked at the tile it lands on)
+      if (age < REVEAL_MS) {
+        v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
+        continue;
+      }
     }
     if (!inView(x, y, v, 2)) continue;
     if (close && img) sprite(g, v, img, x, y, r.dir === 3 ? 1 : 0, u);
     else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
+    v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
   }
   // where I mean it to land
   if (mine?.pick) {

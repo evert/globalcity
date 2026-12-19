@@ -31,6 +31,7 @@ import {
 import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
+import { roverCard, type FlightCard } from './flightcard.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { lineWords, opIcon, opName, rich, whyText } from './roveryard.ts';
@@ -158,6 +159,8 @@ export class MarsPanel {
   private logAt = 0;
   /** it opened, closed, or has news (UI.refreshDock) */
   onChange: () => void = () => {};
+  /** another city's rover's card to show, by (cssX, cssY) (UI.showCard) */
+  onCard: (card: FlightCard, cssX: number, cssY: number) => void = () => {};
 
   constructor(
     private readonly state: AppState,
@@ -260,6 +263,16 @@ export class MarsPanel {
   private fold(on: boolean): void {
     this.folded = on;
     this.changed();
+  }
+
+  /** A rover was clicked on the map (hits.ts), at (cssX, cssY): mine opens this panel, another city's shows its card. */
+  showRover(ownerId: string, cssX: number, cssY: number): void {
+    if (ownerId === this.state.me?.id && this.there) {
+      this.closed = false;
+      return this.fold(false);
+    }
+    const r = this.state.marsRovers.find((o) => o.ownerId === ownerId);
+    if (r) this.onCard(roverCard(r, this.now), cssX, cssY);
   }
 
   /** The map was tapped at (x, y): in orbit, that's where it is to land. Whether it took it. */
