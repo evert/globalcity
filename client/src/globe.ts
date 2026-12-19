@@ -101,6 +101,7 @@ import { fmtDuration } from './moonui.ts';
 import { sunAt, sunNow } from './night.ts';
 import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, VENUS_CHUTES, VENUS_POD, drawPixels, drawPlasma } from './capsule.ts';
 import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type VenusCraftLook } from './venuscraft.ts';
+import { MARS_CRAFT_CELL, marsCraftFrame } from './marscraft.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawBurst } from './burst.ts';
@@ -2307,7 +2308,7 @@ export class GlobeView {
     const tr = this.planetTransferOf(f, offset);
     const key = f.id;
     let at: number[];
-    // the ship with the Venus landers: the way it flies and how far it is turned round, and its engine
+    // the ship with the Venus landers, the Mars rover's craft: the way it flies and how far it is turned round, and its engine
     let way: number[] = [1, 0, 0],
       turned = 0,
       look: VenusCraftLook = 'coasting';
@@ -2345,7 +2346,11 @@ export class GlobeView {
       y = lp.y * dpr;
     let r = 4,
       reach = 8;
-    if (f.kind !== 'venus') drawPixels(g, PROBE, x, y, px);
+    if (f.kind === 'marsrover' && this.drawMarsCraft(g, dpr, lp, turn(way, unitVec(cross(tr.a, tr.b)), Math.PI * turned), look, k)) {
+      r = 7;
+      reach = r * k;
+      this.solid(x, y, x, y, reach * dpr, key);
+    } else if (f.kind !== 'venus') drawPixels(g, PROBE, x, y, px);
     else {
       // (the one on its way hangs there till it is let go)
       const left = (f.venus?.left ?? SHIP_LANDERS) + (drop && serverNow < drop.at - DROP_MS ? 1 : 0);
@@ -2467,6 +2472,26 @@ export class GlobeView {
     for (const p of pods) if (p.z >= 0) hang(p);
     return pods;
   }
+  /** The Mars rover's craft (marscraft.ts) at `lp` on the screen, its heat shield along `way`; false till its picture is
+   *  in. */
+  private drawMarsCraft(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    lp: { x: number; y: number },
+    way: readonly number[],
+    look: VenusCraftLook,
+    k: number,
+  ): boolean {
+    const img = this.marsCraftImg;
+    if (!img.complete || !img.naturalWidth) return false;
+    const { col, row } = marsCraftFrame(way, this.cam, look),
+      C = MARS_CRAFT_CELL,
+      s = C * k * dpr;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, col * C, row * C, C, C, Math.round(lp.x * dpr - s / 2), Math.round(lp.y * dpr - s / 2), s, s);
+    return true;
+  }
+  private readonly marsCraftImg = Object.assign(new Image(), { src: versioned('/assets/mars-flight.png') });
   /** the lander alone, as Venus' flat map draws it */
   private readonly venusLanderImg = Object.assign(new Image(), { src: versioned(`/assets/buildings/${VENUS_LANDER_IMAGE}.png`) });
   private readonly venusCraftImg = Object.assign(new Image(), { src: versioned('/assets/venus-flight.png') });
