@@ -106,7 +106,7 @@ import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
-import { drawMars, type MarsMine } from './marsmap.ts';
+import { drawMars, drawMarsPick, type MarsMine } from './marsmap.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
@@ -1334,7 +1334,11 @@ export class Renderer extends Emitter<RendererEvents> {
     } else this.renderOverview(g);
     this.renderFlights(g);
     if (this.state.here.def.arrivals === 'venus') this.drawVenus(g);
-    if (this.state.here.world === 'mars') this.drawMarsRovers(g);
+    if (this.state.here.world === 'mars') {
+      // (zoomed in, the rovers are the ground's, drawn under the night's shade: renderTiles)
+      if (!this.isTileMode()) this.drawMarsRovers(g);
+      this.drawMarsPick(g);
+    }
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
@@ -1820,6 +1824,8 @@ export class Renderer extends Emitter<RendererEvents> {
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
+    // Mars' rovers, their tracks, wrecks and heat shields, and my rover's goals: on the ground, as its rocks
+    if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -2700,12 +2706,13 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (moves) this.invalidateMoving();
   }
-  /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
-  private drawMarsRovers(g: CanvasRenderingContext2D): void {
-    const { marsRovers, marsWrecks, marsShields, myMars, me } = this.state;
-    if (!marsRovers.length && !marsWrecks.length && !marsShields.length && !this.marsMine) return;
+  /** Where my rover is to land on Mars, and its plot (marsmap.ts): over the night's shade, and while it is picked the
+   *  night side darker again. */
+  private drawMarsPick(g: CanvasRenderingContext2D): void {
+    const mine = this.state.myMars ? this.marsMine : null;
+    if (!mine) return;
     // (picking where to land: the night side darker, in the night grid's own blocks)
-    if (myMars && this.marsMine?.shade) {
+    if (mine.shade) {
       this.night.update();
       const nc = this.night.canvas;
       g.imageSmoothingEnabled = false;
@@ -2713,6 +2720,12 @@ export class Renderer extends Emitter<RendererEvents> {
       this.drawWorldImage(g, nc, nc.width, nc.height, 0, 0, g.canvas.width, g.canvas.height);
       g.globalAlpha = 1;
     }
+    drawMarsPick(g, this.roverView(), this.isTileMode(), mine);
+  }
+  /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
+  private drawMarsRovers(g: CanvasRenderingContext2D): void {
+    const { marsRovers, marsWrecks, marsShields, myMars, me } = this.state;
+    if (!marsRovers.length && !marsWrecks.length && !marsShields.length && !this.marsMine) return;
     const img = this.customs.ready(MARS_ROVER.image);
     // (the server's clock as heard, eased: each message's own delay would make a driving rover jerk)
     const t = performance.now(),
@@ -2729,7 +2742,6 @@ export class Renderer extends Emitter<RendererEvents> {
       marsWrecks,
       myMars ? this.marsMine : null,
       img,
-      img ? this.dimmedImage(MARS_ROVER.image, img) : null,
       me?.id,
       this.customs.ready(LANDING_IMAGE),
       marsShields,

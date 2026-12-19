@@ -347,21 +347,19 @@ export function drawShieldFall(
     return 40;
   }
   if (t < hit) {
-    // dropping: its ground point slides off to the spot as it falls, faster and faster, a streak of hot air behind
+    // dropping: its ground point slides off to the spot as it falls, faster and faster, a streak of dots behind
     const h = hangAt(SHIELD_DROP_MS),
       sgx = gx0 + h.ax * u;
     const at = (k: number): [number, number] => [sgx + (gx1 - sgx) * k ** 1.5, gy0 + (gy1 - gy0) * k ** 1.5 - h.up * u * (1 - k * k)];
     const k = (t - SHIELD_DROP_MS) / SHIELD_FALL_MS;
-    g.lineWidth = Math.max(1, Math.round(1.5 * u));
-    for (let i = 1; i <= 10; i++) {
-      const a = at(Math.max(0, k - i * 0.025)),
-        b = at(Math.max(0, k - (i - 1) * 0.025));
-      g.globalAlpha = 0.7 * (1 - i / 11);
-      g.strokeStyle = '#f4ecdc';
-      g.beginPath();
-      g.moveTo(Math.round(a[0]), Math.round(a[1]));
-      g.lineTo(Math.round(b[0]), Math.round(b[1]));
-      g.stroke();
+    // (in whole art pixels, thinning out behind it)
+    const p = Math.max(1, Math.round(u));
+    g.fillStyle = '#ffffff';
+    for (let i = 1; i <= 16; i++) {
+      if (k - i * 0.016 < 0) break;
+      const [ax, ay] = at(k - i * 0.016);
+      g.globalAlpha = 0.65 * (1 - i / 17);
+      g.fillRect(Math.round(ax - p / 2), Math.round(ay - p / 2), p, p);
     }
     g.globalAlpha = 1;
     const [px, py] = at(k);
