@@ -2,7 +2,7 @@
 """The rover test yard's instruction icons (client/src/roveryard.ts), one 32x32 a rover instruction, on Mars' rust, in
 the order of rovervm.ts OPS: the keys look like the Venus lander's jobs (art/prototype/venus/parts/icons.py, whose
 camera, drill and clock they reuse) and are drawn the same way, upright and seen from a little above. Moves are arrows
-painted on the ground, the sums keys with their sign, a label a flag, jumps a looping arrow.
+painted on the ground, the sums keys with their sign, a label a tag with its letter, jumps a looping arrow.
 
 Writes client/public/assets/rover-ops.png (and roverops@4x.png here).
 Run: python3 art/prototype/mars/roverops.py
@@ -19,6 +19,7 @@ Image, ImageDraw, rnd = V['Image'], V['ImageDraw'], V['rnd']
 canvas, finish, px, line, rect, poly, box, shade_poly = V['canvas'], V['finish'], V['px'], V['line'], V['rect'], V['poly'], V['box'], V['shade_poly']
 BLACK, DARK, MID, LIGHT, WHITE = V['BLACK'], V['DARK'], V['MID'], V['LIGHT'], V['WHITE']
 YELLOW, ORANGE, RED = V['YELLOW'], V['ORANGE'], V['RED']
+WATER, BLUE = V['WATER'], V['BLUE']
 
 ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
@@ -66,11 +67,17 @@ def DEC(im): key(im, '-1')
 
 
 def LABEL(im):
-    # a flag on its pole, as on the yard
-    shade_poly(im, [(13, 27), (20, 27), (22, 29), (15, 29)])
-    line(im, [(12, 4), (12, 28)], WHITE); line(im, [(13, 5), (13, 28)], LIGHT)
-    poly(im, [(14, 4), (26, 8), (14, 13)], ORANGE)
-    line(im, [(14, 4), (26, 8)], YELLOW)
+    # a tag with its letter: what a jump goes to (not the flag, which is a goal on the yard)
+    pts = [(3, 16), (10, 8), (28, 8), (28, 24), (10, 24)]
+    shade_poly(im, [(x + 2, y + 2) for x, y in pts])
+    poly(im, pts, WATER)
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        line(im, [a, b], BLUE if b[0] - a[0] + b[1] - a[1] > 0 else WHITE)
+    # the string hole
+    rect(im, 8, 15, 9, 16, DARK)
+    for r, row in enumerate(['###', '# #', '###', '# #', '# #']):
+        for c, on in enumerate(row):
+            if on == '#': rect(im, 15 + c * 2, 11 + r * 2, 16 + c * 2, 12 + r * 2, BLACK)
 
 
 def loop(im):
