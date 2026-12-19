@@ -249,6 +249,7 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
         v = v === '!=' || v === '<>' ? '≠' : v === '==' ? '=' : v;
         ok = (CMPS as readonly string[]).includes(v);
       } else {
+        if (v === '🔋') v = 'P'; // (the battery as the panels show it)
         if (/^[a-z]$/i.test(v)) v = /^[abc]$/i.test(v) ? v.toLowerCase() : v.toUpperCase();
         ok = /^-?\d{1,4}$/.test(v) || isMine(v) || (isSensor(v) && (!kit || kit.regs.has(v)));
         if (ok && /^-?\d+$/.test(v)) v = String(Number(v)); // (no -0, no leading zeros)

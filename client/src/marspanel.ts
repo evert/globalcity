@@ -50,7 +50,7 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, valueField } from './roverlisting.ts';
-import { opIcon, opName, whyText } from './roveryard.ts';
+import { opIcon, opName, regLabel, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.marsRover.panel,
@@ -475,7 +475,7 @@ export class MarsPanel {
                   'div',
                   'ry-row ry-regline',
                   ...regs.map((r) =>
-                    el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', r), String(l.regs[LOG_REGS.indexOf(r)])),
+                    el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(l.regs[LOG_REGS.indexOf(r)])),
                   ),
                 ),
               ]

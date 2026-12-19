@@ -136,6 +136,10 @@ describe('rover machine', () => {
     ).toBe(0);
   });
 
+  it('reads the battery shown as 🔋 as P', () => {
+    expect(parse('SET a 🔋').program).toEqual([{ op: 'SET', args: ['a', 'P'] }]);
+  });
+
   it('writes blocks back as it reads them', () => {
     const { program, error } = parse('while a < 3\n  if L != 0\n fwd\nend\nEnd');
     expect(error).toBe(-1);

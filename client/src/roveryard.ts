@@ -73,6 +73,8 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
 }
 /** A text: each `register` in backticks becomes a register, coloured as in the boxes over the listing; `@A` a label,
  *  in its colour. */
+/** A register as shown: the battery as 🔋, the rest by their letter (the text of a program keeps P). */
+export const regLabel = (r: string): string => (r === 'P' ? '🔋' : r);
 export function rich(cls: string, text: string): HTMLElement {
   const parts = text.split('`');
   return el(
@@ -83,7 +85,7 @@ export function rich(cls: string, text: string): HTMLElement {
         ? p
         : p.startsWith('@')
           ? el('span', `lab l${p.slice(1)}`, p.slice(1))
-          : el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, p),
+          : el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, regLabel(p)),
     ),
   );
 }
@@ -903,7 +905,8 @@ export class RoverYardPanel {
       this.status(),
     );
     // registers
-    const cell = (r: Reg): HTMLElement => el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', r), String(m.regs[r]));
+    const cell = (r: Reg): HTMLElement =>
+      el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(m.regs[r]));
     const info: HTMLElement[] = [el('div', 'ry-row ry-regline', ...readable(l.id).map(cell))];
     info.push(
       el(
@@ -1003,7 +1006,7 @@ export class RoverYardPanel {
         ),
         el('span', 'ry-lops', ...ops.map(opIcon), ...l.reads.map((r) => rich('', `\`${r}\``))),
       );
-      if (basic || ops.length || l.reads.length) btn.title = [...ops.map(opName), ...l.reads].join(', ');
+      if (basic || ops.length || l.reads.length) btn.title = [...ops.map(opName), ...l.reads.map(regLabel)].join(', ');
       if (!anySolved) return btn;
       // my best place on its leaderboard, which it opens (nothing by a level not solved)
       const r = b ? this.state.roverRanks[l.id] : undefined;

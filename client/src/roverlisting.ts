@@ -3,7 +3,7 @@
 // colour, its row a header ("While `a` > 0"), the lines in it indented behind a bar in that colour, and its End
 // closing it. Its edits (roveredit.ts) keep the blocks whole.
 import { MAX_NUMBER, blocks, copy, linePower, type Program } from '@globalcity/shared';
-import { lineWords, opIcon, rich } from './roveryard.ts';
+import { lineWords, opIcon, regLabel, rich } from './roveryard.ts';
 
 /** a row's height (px; style.css .ry-line) */
 export const ROW = 36;
@@ -138,10 +138,10 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
   const box = document.createElement('span');
   const list = document.createElement('datalist');
   list.id = `ry-vals-${++fields}`;
-  for (const r of regs) list.append(new Option(r, r));
+  for (const r of regs) list.append(new Option(regLabel(r), r));
   const f = document.createElement('input');
   f.className = 'ry-pick ry-val';
-  f.value = value;
+  f.value = regLabel(value);
   f.setAttribute('list', list.id);
   f.autocomplete = 'off';
   f.spellcheck = false;
@@ -149,12 +149,12 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
   const read = (t: string): string | null => {
     t = t.trim();
     if (/^-?\d+$/.test(t)) return Math.abs(Number(t)) <= MAX_NUMBER ? String(Number(t)) : null;
-    return regs.find((r) => r.toLowerCase() === t.toLowerCase()) ?? null;
+    return regs.find((r) => r.toLowerCase() === t.toLowerCase() || regLabel(r) === t) ?? null;
   };
   const take = (): void => {
     const v = read(f.value);
     f.classList.remove('bad');
-    if (v === null || v === value) f.value = value;
+    if (v === null || v === value) f.value = regLabel(value);
     else onChange(v); // (the editor is drawn again)
   };
   f.oninput = (e) => {
