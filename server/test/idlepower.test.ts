@@ -128,6 +128,9 @@ describe('an idle city’s power', () => {
     for (const m of fundsSince(B, from)) expect(m.funds, "B's funds stay put").toBe(funds);
     expect(B.stats!.funds).toBe(funds);
     for (const z of bZones()) expect(powered(S, z), `B's home at ${z} is dark`).toBe(false);
+    // all of each home, not just its centre: no lights left on at night
+    for (const [x, y] of bZones())
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) expect(powered(S, [x + dx, y + dy]), `B's home at ${x},${y} (${dx},${dy})`).toBe(false);
     // and its mayor back, it buys again
     const t0 = Date.now();
     while (Date.now() - t0 < 10 * TICK && !((B.stats?.powerImported ?? 0) > 0)) {

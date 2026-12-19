@@ -253,6 +253,7 @@ import {
   type WorldId,
   RADTILE,
   RADIATION_REACH,
+  zoneSizeForCenter,
   copy,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
@@ -1313,11 +1314,13 @@ export class Sim {
       });
     }
     // Apply PWRBIT to the settled cities' tiles (only changed tiles are written -> broadcast): a frozen city's zones
-    // browned out look unpowered. (A pass over its plots, as the seeding above already makes.)
+    // browned out look unpowered. (A pass over its plots, as the seeding above already makes.) A browned-out building
+    // loses power on its whole footprint, not just its centre, so none of it stays lit at night.
+    const dark = brownout.size > 0 ? this.footprintsOf(brownout) : brownout;
     for (const p of settled) {
       this.forEachChunkTile(p, (i, x, y) => {
         const v = tiles[i];
-        const want = (v & CONDBIT) !== 0 && grid.has(i) && !brownout.has(i);
+        const want = (v & CONDBIT) !== 0 && grid.has(i) && !dark.has(i);
         if (want !== ((v & PWRBIT) !== 0)) this.world.set(x, y, v ^ PWRBIT);
       });
     }
@@ -1367,6 +1370,29 @@ export class Sim {
       }
     }
     return { grid, brownout };
+  }
+
+  /** Every tile of the buildings whose centres are given (a centre at footprint offset (1,1)). */
+  private footprintsOf(centres: Set<number>): Set<number> {
+    const W = this.world.W,
+      tiles = this.world.tiles,
+      out = new Set<number>();
+    for (const i of centres) {
+      out.add(i);
+      const x = i % W,
+        y = (i - x) / W;
+      let x0 = x - 1,
+        y0 = y - 1,
+        w = 0,
+        h = 0;
+      if (isCustomTile(tiles[i])) {
+        const b = this.world.buildings.at(x, y);
+        if (b) ({ x: x0, y: y0, w, h } = b);
+      } else w = h = zoneSizeForCenter(tiles[i]);
+      for (let ty = Math.max(0, y0); ty < Math.min(this.world.H, y0 + h); ty++)
+        for (let tx = Math.max(0, x0); tx < Math.min(W, x0 + w); tx++) out.add(ty * W + tx);
+    }
+    return out;
   }
 
   /** Economics of one connected grid: own supply first, then surplus sold pro-rata to deficits that can pay. */
