@@ -67,7 +67,7 @@ export const marsRover = {
     day: 'Day',
     night: 'Night',
     // the light time between Mars and the Earth: how long a command takes to get there
-    light: 'One-way light',
+    light: 'Command delay',
     minutes: (m: number) => `${m} min`,
     hoursMinutes: (h: number, m: number) => `${h} h ${m} min`,
     // the battery, hovered: how long the sun takes to fill it if the rover is left alone

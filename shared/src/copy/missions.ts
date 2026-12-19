@@ -25,7 +25,7 @@ export const missions = {
     marsrover: {
       name: 'Mars rover',
       where: 'Mars',
-      does: 'A rover you program from Earth. You pick where it lands',
+      does: 'Land and remotely control a Mars rover',
     },
     venusprobe: {
       name: 'Venus probe',
