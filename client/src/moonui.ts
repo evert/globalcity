@@ -474,7 +474,7 @@ export class LaunchPanel {
   private marsWork(): HTMLElement[] {
     const stage = this.state.myMars?.stage;
     if (stage !== 'orbit' && stage !== 'ground') return [];
-    const b = el('button', { class: 'btn primary', type: 'button', text: copy.marsRover.panel.title });
+    const b = el('button', { class: 'btn primary', type: 'button', text: copy.marsRover.panel.open });
     b.onclick = () => {
       this.panels.close(this.root, false);
       this.finder.toMars();
