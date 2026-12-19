@@ -53,6 +53,7 @@ export class Game {
   /** the cities' rovers on Mars */
   mars: MarsRovers | null = null;
   private venusTimer: NodeJS.Timeout | null = null;
+  private marsTimer: NodeJS.Timeout | null = null;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
   private readonly places = new Places();
@@ -233,6 +234,23 @@ export class Game {
     } catch (e) {
       warn('Mars:', e);
     }
+    if (this.mars?.busy()) this.watchMars();
+  }
+
+  /** While a rover drives (a tile takes about a second) or something is on its way, Mars goes by the second. */
+  private watchMars(): void {
+    this.marsTimer ??= setInterval(() => {
+      let busy = false;
+      try {
+        this.mars!.tick();
+        busy = this.mars!.busy();
+      } catch (e) {
+        warn('Mars:', e);
+      }
+      if (busy) return;
+      clearInterval(this.marsTimer!);
+      this.marsTimer = null;
+    }, 1000).unref();
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */

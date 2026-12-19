@@ -16,7 +16,25 @@ export interface Pose {
   dir: Dir;
 }
 
-export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'DRL' | 'PIC' | 'AIR' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL' | 'LAND';
+export type Op =
+  | 'FWD'
+  | 'BCK'
+  | 'LFT'
+  | 'RGT'
+  | 'LOOK'
+  | 'DRL'
+  | 'PIC'
+  | 'AIR'
+  | 'WAIT'
+  | 'SET'
+  | 'ADD'
+  | 'SUB'
+  | 'INC'
+  | 'DEC'
+  | 'JMP'
+  | 'JMPIF'
+  | 'LABEL'
+  | 'LAND';
 /** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label */
 export type Arg = 'reg' | 'val' | 'cmp' | 'label';
 export interface OpSpec {
@@ -27,10 +45,10 @@ export interface OpSpec {
   secs: number;
 }
 export const SPEC: Readonly<Record<Op, OpSpec>> = {
-  FWD: { args: [], power: 10, secs: 12 },
-  BCK: { args: [], power: 10, secs: 12 },
-  LFT: { args: [], power: 3, secs: 2 },
-  RGT: { args: [], power: 3, secs: 2 },
+  FWD: { args: [], power: 10, secs: 1.2 },
+  BCK: { args: [], power: 10, secs: 1.2 },
+  LFT: { args: [], power: 3, secs: 0.2 },
+  RGT: { args: [], power: 3, secs: 0.2 },
   LOOK: { args: [], power: 2, secs: 10 },
   DRL: { args: [], power: 15, secs: 180 },
   // (a photo of the view ahead, in the yard from Turning on; an air sample, the real rover's own; marsrover.ts)
@@ -50,7 +68,26 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   LAND: { args: ['val', 'val'], power: 0, secs: 30 },
 };
 /** Every instruction, in the order the keys show them. */
-export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR', 'LAND'];
+export const OPS: readonly Op[] = [
+  'FWD',
+  'BCK',
+  'LFT',
+  'RGT',
+  'LOOK',
+  'DRL',
+  'WAIT',
+  'SET',
+  'ADD',
+  'SUB',
+  'INC',
+  'DEC',
+  'LABEL',
+  'JMP',
+  'JMPIF',
+  'PIC',
+  'AIR',
+  'LAND',
+];
 export const MINE = ['a', 'b', 'c'] as const;
 export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];

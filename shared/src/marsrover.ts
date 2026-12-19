@@ -66,7 +66,7 @@ export interface RoverLogEntry {
   goals?: MarsGoalKind[];
   /** AIR: what it read: pressure (Pa), temperature (°C), dust (optical depth) */
   air?: [number, number, number];
-  /** how long it took (ms): FWD's twelve seconds */
+  /** how long it took (ms): FWD's 1.2 seconds */
   ms: number;
 }
 
