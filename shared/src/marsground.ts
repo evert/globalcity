@@ -1,0 +1,249 @@
+// The ground of the real Mars rover (docs/mars-rover.md, Phase 2): what the rover's machine (rovervm.ts) drives over on
+// the game's Mars map, and the goals of a landing. All of it follows from the map's heights (MOLA, metres) and a hash of
+// each tile, the same for everyone, on every page and after every restart: rocks and sand are there to be found, never
+// drawn. Pure: the heights come through `Heights`, the time as a number.
+import { AHEAD, type Ahead, type Dir, type Ground, type Machine } from './rovervm.ts';
+import { marsSubsolarPoint, sunElevation } from './sun.ts';
+
+/** The Mars map (tiles): data/world-mars. A tile is about 2.6 km. */
+export const MARS_W = 8192,
+  MARS_H = 4096;
+/** Rows this close to the top or bottom (the polar caps, past 80°) are the edge: no driving, no landing. */
+export const POLE_ROWS = Math.round((10 / 180) * MARS_H);
+/** A step up or down more than this (m) is too steep: the rover won't drive it (a safe stop). */
+export const STEEP_M = 500;
+/** What a WAIT (10 minutes) charges with the sun straight overhead; less as it is lower, nothing at night. */
+export const SUN_PEAK = 30;
+
+/** How high a tile is (m). */
+export interface Heights {
+  at(x: number, y: number): number;
+}
+export const wrapX = (x: number): number => ((x % MARS_W) + MARS_W) % MARS_W;
+/** Off the drivable band (the poles), or off the map. */
+export const offMap = (y: number): boolean => y < POLE_ROWS || y >= MARS_H - POLE_ROWS;
+
+const hash = (a: number, b: number, c: number): number => {
+  let h = (a * 374_761_393 + b * 668_265_263 + c * 2_147_483_647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
+  h = Math.imul(h ^ (h >>> 15), 1_103_515_245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
+};
+
+/** How rough the ground is round a tile: the most its 3x3 differs in height (m). */
+export function relief(h: Heights, x: number, y: number): number {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const v = h.at(wrapX(x + dx), Math.max(0, Math.min(MARS_H - 1, y + dy)));
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  return hi - lo;
+}
+
+/** What lies on tile (x, y), slopes aside: clear, a rock, sand. Rougher ground has more rocks, smooth low plains more
+ *  sand (dunes). */
+export function groundAt(h: Heights, x: number, y: number): Ahead {
+  x = wrapX(x);
+  if (offMap(y)) return AHEAD.edge;
+  const r = relief(h, x, y);
+  const rock = Math.min(0.3, 0.04 + r / 2500),
+    sand = r < 150 ? 0.09 : 0.03;
+  const u = hash(x, y, 11);
+  return u < rock ? AHEAD.rock : u < rock + sand ? AHEAD.sand : AHEAD.clear;
+}
+/** Is the step from tile a to the next tile b too steep? */
+export const steep = (h: Heights, ax: number, ay: number, bx: number, by: number): boolean => Math.abs(h.at(wrapX(bx), by) - h.at(wrapX(ax), ay)) > STEEP_M;
+
+/** The latitude of row y (degrees, north +). */
+export const latOf = (y: number): number => 90 - ((y + 0.5) / MARS_H) * 180;
+export const lonOf = (x: number): number => ((wrapX(x) + 0.5) / MARS_W) * 360 - 180;
+
+/** How deep the ice is under tile (x, y) (cm): a few tens near the poles, a metre or so in the middle latitudes, many
+ *  metres by the equator, deeper on high ground; each tile a bit different. */
+export function iceAt(h: Heights, x: number, y: number): number {
+  x = wrapX(x);
+  const lat = Math.abs(latOf(y));
+  const base = lat >= 55 ? 20 + (90 - lat) * 3 : lat >= 35 ? 125 + (55 - lat) * 40 : 925 + (35 - lat) * 60;
+  const high = Math.max(0, h.at(x, y)) / 40;
+  return Math.max(5, Math.min(9999, Math.round((base + high) * (0.6 + 0.8 * hash(x, y, 23)))));
+}
+
+/** The sun's height over tile (x, y) at `ms` (degrees; below 0: night). */
+export const sunAt = (x: number, y: number, ms: number): number => sunElevation(latOf(y), lonOf(x), marsSubsolarPoint(ms));
+/** What ten minutes of sun charge at tile (x, y) at `ms` (a WAIT; a rover with no program charges as much). */
+export const sunPower = (x: number, y: number, ms: number): number => {
+  const e = sunAt(x, y, ms);
+  return e <= 0 ? 0 : Math.round(SUN_PEAK * Math.sin((e * Math.PI) / 180));
+};
+
+/** The rover's ground: `now` the time of the instruction being run (for a WAIT's sun). Ahead of the rover a step too
+ *  steep reads as the edge, as the poles do (marsrovers.ts tells them apart). */
+export function marsGround(h: Heights, m: () => Machine, now: () => number): Ground {
+  return {
+    at: (x, y) => {
+      if (offMap(y)) return AHEAD.edge;
+      const p = m().pose;
+      if (steep(h, p.x, p.y, x, y)) return AHEAD.edge;
+      return groundAt(h, x, y);
+    },
+    ice: (x, y) => iceAt(h, x, y),
+    sun: (mm) => sunPower(mm.pose.x, mm.pose.y, now()),
+  };
+}
+
+/** Can a rover land on (x, y)? Clear ground, off the poles, nothing too steep round it. */
+export function landable(h: Heights, x: number, y: number): boolean {
+  if (offMap(y - 1) || offMap(y + 1) || groundAt(h, x, y) !== AHEAD.clear) return false;
+  return !steep(h, x, y, x + 1, y) && !steep(h, x, y, x - 1, y) && !steep(h, x, y, x, y + 1) && !steep(h, x, y, x, y - 1);
+}
+
+// --- goals ---------------------------------------------------------------------------------------------------------------
+
+/** A landing's goals (docs/mars-rover.md): drill the shallowest tile of a patch, drill all of a base site, drive to a
+ *  flag far away, a photo from a place facing a hill, and air samples by day and by night (anywhere). */
+export type MarsGoalKind = 'ice' | 'site' | 'far' | 'photo' | 'air';
+export const MARS_GOAL_KINDS: readonly MarsGoalKind[] = ['ice', 'site', 'far', 'photo', 'air'];
+export interface MarsGoal {
+  kind: MarsGoalKind;
+  /** its area: top-left tile and size (the ice patch 3x3, the site 4x4, the flag and the photo's place 1x1); air: none */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** the photo's hill, and the way the rover must face from its place */
+  hill?: { x: number; y: number };
+  facing?: Dir;
+}
+/** How far each goal is from the landing (tiles, from..to). */
+export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [number, number]>> = {
+  ice: [25, 30],
+  site: [30, 40],
+  far: [60, 80],
+  photo: [20, 30],
+};
+const SIZE: Readonly<Record<MarsGoalKind, number>> = { ice: 3, site: 4, far: 1, photo: 1, air: 0 };
+
+/** Every tile of an area clear (and landable ground, so it can be driven onto and worked on). */
+function clearArea(h: Heights, x: number, y: number, n: number): boolean {
+  for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (!landable(h, x + dx, y + dy)) return false;
+  return true;
+}
+/** The nearest clear n x n area to (x, y), searching outwards up to `r` tiles; null if there is none. */
+function clearNear(h: Heights, x: number, y: number, n: number, r = 8): { x: number; y: number } | null {
+  for (let d = 0; d <= r; d++)
+    for (let dy = -d; dy <= d; dy++)
+      for (let dx = -d; dx <= d; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+        const cx = wrapX(x + dx),
+          cy = y + dy;
+        if (clearArea(h, cx, cy, n)) return { x: cx, y: cy };
+      }
+  return null;
+}
+/** The way to face from a to b: the larger of the two steps decides (x wraps round). */
+export function facingTo(a: { x: number; y: number }, b: { x: number; y: number }): Dir {
+  let dx = b.x - a.x;
+  if (dx > MARS_W / 2) dx -= MARS_W;
+  if (dx < -MARS_W / 2) dx += MARS_W;
+  const dy = b.y - a.y;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 3) : dy >= 0 ? 2 : 0;
+}
+
+/** The goals of a landing on (x, y): each a different way, its distance in GOAL_FAR; one that finds no clear ground
+ *  near where it should be is left out. The same for the same tile. */
+export function goalsFor(h: Heights, x: number, y: number): MarsGoal[] {
+  const out: MarsGoal[] = [];
+  const turn = hash(x, y, 31) * Math.PI * 2;
+  const kinds = ['ice', 'site', 'far', 'photo'] as const;
+  kinds.forEach((kind, k) => {
+    const [lo, hi] = GOAL_FAR[kind];
+    const d = lo + hash(x, y, 40 + k) * (hi - lo);
+    const a = turn + (k * Math.PI) / 2 + (hash(x, y, 50 + k) - 0.5) * 0.6;
+    const n = SIZE[kind];
+    const ty = Math.max(POLE_ROWS + 1, Math.min(MARS_H - POLE_ROWS - 1 - n, Math.round(y + d * Math.sin(a)))),
+      tx = wrapX(Math.round(x + d * Math.cos(a)));
+    const at = clearNear(h, tx, ty, n);
+    if (!at) return;
+    const g: MarsGoal = { kind, x: at.x, y: at.y, w: n, h: n };
+    if (kind === 'photo') {
+      // the highest ground 3 to 8 tiles round the place
+      let best = { x: at.x, y: at.y - 3 },
+        top = -Infinity;
+      for (let dy = -8; dy <= 8; dy++)
+        for (let dx = -8; dx <= 8; dx++) {
+          const r = Math.max(Math.abs(dx), Math.abs(dy));
+          if (r < 3 || offMap(at.y + dy)) continue;
+          const v = h.at(wrapX(at.x + dx), at.y + dy);
+          if (v > top) {
+            top = v;
+            best = { x: wrapX(at.x + dx), y: at.y + dy };
+          }
+        }
+      g.hill = best;
+      g.facing = facingTo(at, best);
+    }
+    out.push(g);
+  });
+  out.push({ kind: 'air', x, y, w: 0, h: 0 });
+  return out;
+}
+/** Is tile (x, y) in goal g's area? */
+export const inGoal = (g: MarsGoal, x: number, y: number): boolean => {
+  let dx = wrapX(x) - g.x;
+  if (dx < 0) dx += MARS_W;
+  return dx < g.w && y >= g.y && y < g.y + g.h;
+};
+/** The ice patch's shallowest tile (the first of them, row by row, if two are alike). */
+export function shallowestOf(h: Heights, g: MarsGoal): { x: number; y: number; cm: number } {
+  let best = { x: g.x, y: g.y, cm: Infinity };
+  for (let dy = 0; dy < g.h; dy++)
+    for (let dx = 0; dx < g.w; dx++) {
+      const cm = iceAt(h, g.x + dx, g.y + dy);
+      if (cm < best.cm) best = { x: wrapX(g.x + dx), y: g.y + dy, cm };
+    }
+  return best;
+}
+
+/** How far a rover has got with its goals: the site's tiles drilled (a bit each, row by row), air samples taken. */
+export interface GoalProgress {
+  site: number;
+  airDay: boolean;
+  airNight: boolean;
+}
+export const noProgress = (): GoalProgress => ({ site: 0, airDay: false, airNight: false });
+
+/** What one of the rover's steps did, as the goals see it. */
+export interface GoalStep {
+  op: string;
+  x: number;
+  y: number;
+  dir: Dir;
+  /** the time it was done (for the sun) */
+  at: number;
+}
+/** The goals that step `s` completes (of those not done yet), updating `p`. */
+export function goalsMet(h: Heights, goals: readonly MarsGoal[], done: ReadonlySet<MarsGoalKind>, p: GoalProgress, s: GoalStep): MarsGoalKind[] {
+  const out: MarsGoalKind[] = [];
+  for (const g of goals) {
+    if (done.has(g.kind)) continue;
+    if (g.kind === 'far' && (s.op === 'FWD' || s.op === 'BCK') && inGoal(g, s.x, s.y)) out.push('far');
+    else if (g.kind === 'ice' && s.op === 'DRL' && inGoal(g, s.x, s.y)) {
+      const b = shallowestOf(h, g);
+      if (b.x === wrapX(s.x) && b.y === s.y) out.push('ice');
+    } else if (g.kind === 'site' && s.op === 'DRL' && inGoal(g, s.x, s.y)) {
+      let dx = wrapX(s.x) - g.x;
+      if (dx < 0) dx += MARS_W;
+      p.site |= 1 << ((s.y - g.y) * g.w + dx);
+      if (p.site === (1 << (g.w * g.h)) - 1) out.push('site');
+    } else if (g.kind === 'photo' && s.op === 'PIC' && inGoal(g, s.x, s.y) && s.dir === g.facing) out.push('photo');
+    else if (g.kind === 'air' && s.op === 'AIR') {
+      if (sunAt(s.x, s.y, s.at) > 0) p.airDay = true;
+      else p.airNight = true;
+      if (p.airDay && p.airNight) out.push('air');
+    }
+  }
+  return out;
+}

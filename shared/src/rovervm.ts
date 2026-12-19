@@ -16,7 +16,7 @@ export interface Pose {
   dir: Dir;
 }
 
-export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'DRL' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL';
+export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'DRL' | 'PIC' | 'AIR' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL';
 /** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label */
 export type Arg = 'reg' | 'val' | 'cmp' | 'label';
 export interface OpSpec {
@@ -33,6 +33,9 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   RGT: { args: [], power: 3, secs: 20 },
   LOOK: { args: [], power: 2, secs: 10 },
   DRL: { args: [], power: 15, secs: 180 },
+  // (the real rover's own, not the yard's: a photo of the view ahead, an air sample; marsrover.ts)
+  PIC: { args: [], power: 5, secs: 60 },
+  AIR: { args: [], power: 10, secs: 300 },
   WAIT: { args: [], power: 0, secs: 600 },
   SET: { args: ['reg', 'val'], power: 1, secs: 1 },
   ADD: { args: ['reg', 'val'], power: 1, secs: 1 },
@@ -44,7 +47,7 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   LABEL: { args: ['label'], power: 0, secs: 0 },
 };
 /** Every instruction, in the order the keys show them. */
-export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF'];
+export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'PIC', 'AIR', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF'];
 export const MINE = ['a', 'b', 'c'] as const;
 export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
@@ -261,6 +264,9 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
       break;
     case 'DRL':
       ev.value = m.regs.D = g.ice(m.pose.x, m.pose.y);
+      break;
+    case 'PIC':
+    case 'AIR':
       break;
     case 'WAIT':
       m.regs.P = Math.min(m.cap, m.regs.P + Math.max(0, g.sun(m)));

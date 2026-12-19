@@ -1,0 +1,110 @@
+// The city's rover on the real Mars map (docs/mars-rover.md, Phase 2): its rules, and what the server tells pages of it.
+// The machine is rovervm.ts's, the ground and goals marsground.ts's; the server runs it (server/src/marsrovers.ts).
+// Everything about a rover reaches the Earth a light time after it happened, and everyone sees it as of then.
+import { planetKm } from './missions.ts';
+import { firmware } from './roveryard.ts';
+import type { Dir, Kit, Op, Why } from './rovervm.ts';
+import type { GoalProgress, MarsGoal, MarsGoalKind } from './marsground.ts';
+
+/** The most instructions a rover holds (labels free). */
+export const ROVER_MEMORY = 24;
+/** Its battery, full (register P). */
+export const ROVER_CAP = 200;
+/** What its heaters take at night, an hour. */
+export const HEAT_PER_H = 10;
+/** The wear a bad failure does (a rock not looked for, sand, an empty battery at night); at ROVER_WORN it is lost. */
+export const WEAR = { rock: 30, sand: 20, night: 25 } as const;
+export const ROVER_WORN = 100;
+/** The rover's own instructions, whatever the yard has taught: a photo and an air sample. */
+export const ROVER_OWN: readonly Op[] = ['PIC', 'AIR'];
+
+/** How long light takes between the Earth and Mars at `ms` (ms): 3 to 22 minutes. */
+export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
+
+/** What a city's rover can run: what its mayor's yard has unlocked, and its own instructions. */
+export function roverKit(solved: Iterable<number>): Kit {
+  const k = firmware(solved);
+  return { ops: new Set([...k.ops, ...ROVER_OWN]), regs: k.regs };
+}
+
+/** Why a rover stopped, on top of the machine's: Stop from the Earth, a slope too steep, lost. */
+export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
+
+/** Something the rover did, as it reaches the Earth: an instruction (only those that do something out there, and the
+ *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'NIGHT' the battery
+ *  ran out in the dark, 'LOST'). With where it was after it, its battery, wear and registers. */
+export interface RoverLogEntry {
+  /** when it happened on Mars (ms epoch); it reaches the Earth `seen` */
+  at: number;
+  seen: number;
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'NIGHT' | 'LOST';
+  /** the program's line (-1: none) */
+  line: number;
+  x: number;
+  y: number;
+  dir: Dir;
+  /** a b c L D P */
+  regs: [number, number, number, number, number, number];
+  wear: number;
+  /** a reading (DRL: ice depth, cm) */
+  value?: number;
+  /** the run ended here, and why */
+  why?: RoverWhy;
+  /** wear it did */
+  hurt?: number;
+  /** goals it met */
+  goals?: MarsGoalKind[];
+  /** how long it took (ms): FWD's two minutes */
+  ms: number;
+}
+
+/** What a mayor is told of their own rover (ServerMsg 'marsRover'), as the Earth sees it now. */
+export interface MyMarsRover {
+  /** on its way, in orbit round Mars waiting for a landing spot, on the ground, or lost (and none since) */
+  stage: 'flying' | 'orbit' | 'ground' | 'lost';
+  /** flying: when it gets there */
+  arriveAt?: number;
+  /** what it can run */
+  ops: Op[];
+  regs: string[];
+  /** the last thing seen of it (none yet: it is still landing, as far as the Earth knows) */
+  last: RoverLogEntry | null;
+  /** is a program running, as last seen */
+  running: boolean;
+  /** the program it has, as last seen */
+  program: string;
+  /** a program on its way to it: sent, arrives */
+  uplink: { program: string; at: number; arrives: number } | null;
+  /** Stop on its way */
+  stop: { at: number; arrives: number } | null;
+  /** the latest of what it did, the newest last */
+  log: RoverLogEntry[];
+  goals: MarsGoal[];
+  progress: GoalProgress;
+  /** the goals the city has done, and when (any of its rovers) */
+  done: Partial<Record<MarsGoalKind, number>>;
+  landedAt: number;
+  light: number;
+}
+/** A rover on everyone's Mars map (ServerMsg 'marsRovers'), as the Earth sees it now. */
+export interface MarsRoverInfo {
+  ownerId: string;
+  cityName: string;
+  color: string;
+  x: number;
+  y: number;
+  dir: Dir;
+  /** its last move, to draw it driving: from, starting at, for */
+  from?: { x: number; y: number; at: number; ms: number };
+  /** the tiles it drove over, oldest first: x, y pairs */
+  tracks: number[];
+}
+export interface MarsWreck {
+  cityName: string;
+  color: string;
+  x: number;
+  y: number;
+  dir: Dir;
+  /** lost when (ms) */
+  at: number;
+}
