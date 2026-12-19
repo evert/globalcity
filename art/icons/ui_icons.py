@@ -301,7 +301,7 @@ SHADE = [
     '................',
 ]
 PLANETS = {
-    # the Earth turned to the Americas: green land, a brown desert or two, white clouds over the blue sea
+    # the Earth turned to Africa: Europe across the top, the Sahara and Arabia, green to the south, Madagascar, clouds
     'earth': ({
         'o': (0x6666e6, 0x3c3ce6, 0x0000e6, 0x00008c),
         'g': (0x6cbc2c, 0x3f9a42, 0x2c7a32, 0x1d5c27),
@@ -309,20 +309,20 @@ PLANETS = {
         'c': (0xffffff, 0xffffff, 0xbfbfbf, 0x7f7f7f),
     }, [
         '................',
-        '.....oggcco.....',
-        '...ogggggocco...',
-        '..oggggggooooo..',
-        '..ogggddggoooo..',
-        '.oooggdddgoooco.',
-        '.ooooggddgoccoo.',
-        '.cooooggggooooo.',
-        '.cccoooogoooooo.',
-        '.ooooooogggoooo.',
-        '.oooooogggggooo.',
-        '..ooooogggdooo..',
-        '..ooooooggdocc..',
-        '...ooooogdooo...',
-        '.....oooogo.....',
+        '.....ogggco.....',
+        '...coggggggoo...',
+        '..ooogggoogggo..',
+        '..oogddddgoddo..',
+        '.ogdddddddoddoo.',
+        '.oogggdddggoooc.',
+        '.oooogggggggggo.',
+        '.oooooggggggggo.',
+        '.oooooggggggooo.',
+        '.ooooooggggoooo.',
+        '..ooooogggoogo..',
+        '..oooooggdoogo..',
+        '...ccoooggooo...',
+        '.....ooccoo.....',
         '................',
     ]),
     # the Moon's near side: its dark seas on the bright highlands, craters, and Tycho's rays low down
