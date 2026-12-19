@@ -163,6 +163,8 @@ import { PushBell } from './pushbell.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
+import type { Hit } from './hits.ts';
+import { flightCard } from './flightcard.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
 import { isFireTile, withAlpha } from './renderer.ts';
@@ -4373,7 +4375,7 @@ export class UI {
   }
 
   /** Where a plane or ship is going, where from, and what it carries (cargo is cosmetic, the same for everyone). */
-  showVehicle(v: NonNullable<ReturnType<Renderer['pickVehicle']>>, cssX: number, cssY: number): void {
+  showVehicle(v: Extract<Hit, { kind: 'plane' | 'ship' }>, cssX: number, cssY: number): void {
     this.queryPos = { x: cssX, y: cssY };
     this.queryPending = false;
     const city = (x: number, y: number): { text: string; color: string } => {
@@ -4392,7 +4394,7 @@ export class UI {
     };
     const q = this.query;
     if (v.kind === 'plane') {
-      const f = v.flight,
+      const f = v.ref,
         load = flightLoad(f.key);
       q.replaceChildren(
         el('div', { class: 'qname', text: copy.query.vehicle.flight(load.flight) }),
@@ -4402,7 +4404,7 @@ export class UI {
         el('div', { class: 'qrow muted', text: copy.query.vehicle.landsIn(eta(f.progress, f.duration)) }),
       );
     } else {
-      const s = v.voyage,
+      const s = v.ref,
         cargo = shipCargo(s.key);
       q.replaceChildren(
         el('div', { class: 'qname', text: `🚢 ${cargo.kind}` }),
@@ -4412,6 +4414,20 @@ export class UI {
         el('div', { class: 'qrow muted', text: copy.query.vehicle.docksIn(eta(s.progress, s.duration)) }),
       );
     }
+    this.placeQuery();
+  }
+
+  /** A mission's craft on the map (flightcard.ts): whose, and when it is down. */
+  showFlight(id: string, cssX: number, cssY: number): void {
+    const { list, offset } = this.renderer.flights(),
+      f = list.find((x) => x.id === id),
+      card = f && flightCard(f, Date.now() + offset);
+    if (!card) return;
+    this.queryPos = { x: cssX, y: cssY };
+    this.queryPending = false;
+    const name = el('div', { class: 'qname', text: card.title });
+    name.style.color = card.color;
+    this.query.replaceChildren(name, ...card.rows.map((r) => el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text })));
     this.placeQuery();
   }
 

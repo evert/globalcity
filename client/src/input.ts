@@ -18,6 +18,7 @@ import {
   isTree,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
+import type { Hit } from './hits.ts';
 import { addShortcuts, onControl, type Shortcut } from './keys.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -41,10 +42,13 @@ const AXIS_LOCK_TILES = 2;
 export interface InputHooks {
   /** called when the user clicks with the query tool; (cssX, cssY) is where to show the popover */
   onQueryClick(cssX: number, cssY: number): void;
-  /** a plane or ship was clicked (query tool, or anywhere on the world map) */
-  onVehicleClick(v: NonNullable<ReturnType<Renderer['pickVehicle']>>, cssX: number, cssY: number): void;
-  /** is a craft of a flight here? `follow`: double-clicked, the camera follows it */
-  onCraft(cssX: number, cssY: number, follow: boolean): boolean;
+  /** something drawn over the tiles was clicked (query tool, or anywhere on the world map): its card (hits.ts; a `tile`
+   *  hit is a click on its tile, and doesn't come here) */
+  onHit(hit: Exclude<Hit, { kind: 'tile' }>, cssX: number, cssY: number): void;
+  /** a mission's craft was double-clicked: the camera follows it */
+  onFollow(flightId: string): void;
+  /** tile (x, y) was clicked: does a panel take it (a Venus landing spot)? Else the tile's card shows */
+  onPickTile(x: number, y: number): boolean;
   /** right-click in query mode: turn off the map view (overlay); false when none was on */
   onClearOverlay(): boolean;
   /** G: to what is mine */
@@ -146,6 +150,13 @@ export class Input {
     window.addEventListener('blur', () => {
       this.spaceHeld = false;
     });
+  }
+
+  /** A click on tile (x, y), or on something whose card is that tile's (hits.ts): a panel's (a Venus landing spot), else
+   *  the tile's card (zoomed in). */
+  private clickTile(x: number, y: number, cssX: number, cssY: number): void {
+    if (this.hooks.onPickTile(x, y) || !this.renderer.isTileMode()) return;
+    if (this.actions.query(x, y)) this.hooks.onQueryClick(cssX, cssY);
   }
 
   private tileAt(cssX: number, cssY: number): { x: number; y: number } {
@@ -289,6 +300,7 @@ export class Input {
 
   private onPointerUp = (e: PointerEvent): void => {
     const p = this.pointers.get(e.pointerId);
+    let hit: Hit | null;
     this.pointers.delete(e.pointerId);
     try {
       this.renderer.canvas.releasePointerCapture(e.pointerId);
@@ -330,16 +342,16 @@ export class Input {
       this.mode === 'maybe-click' &&
       p &&
       (this.state.tool === 'query' || !this.renderer.isTileMode()) &&
-      this.renderer.pickVehicle(e.clientX, e.clientY)
+      (hit = this.renderer.pickAt(e.clientX, e.clientY))
     ) {
-      this.hooks.onVehicleClick(this.renderer.pickVehicle(e.clientX, e.clientY)!, e.clientX, e.clientY);
+      // a plane, a ship, a rover, a craft...: its own card, not the tile's under it
+      if (hit.kind === 'tile') this.clickTile(hit.tx, hit.ty, e.clientX, e.clientY);
+      else this.hooks.onHit(hit, e.clientX, e.clientY);
     } else if (this.mode === 'maybe-click' && p && this.renderer.isTileMode()) {
       const t = this.tileAt(e.clientX, e.clientY);
       if (inWorld(t.x, t.y)) {
-        if (this.state.tool === 'query' || p.button !== 0) {
-          // (not the ground behind a craft: its dialog would come up over it)
-          if (!this.hooks.onCraft(e.clientX, e.clientY, false) && this.actions.query(t.x, t.y)) this.hooks.onQueryClick(e.clientX, e.clientY);
-        } else if (p.type === 'touch') {
+        if (this.state.tool === 'query' || p.button !== 0) this.clickTile(t.x, t.y, e.clientX, e.clientY);
+        else if (p.type === 'touch') {
           // Two-tap placement: the finger hides the tile, so the first tap only aims the footprint
           // cursor; tapping the same tile again (or the Build button) commits.
           const h = this.renderer.hover;
@@ -355,7 +367,8 @@ export class Input {
       }
     } else if (this.mode === 'maybe-click' && p && p.button === 0 && (this.state.here.def.arrivals === 'venus' || this.state.here.world === 'mars')) {
       // (Venus zoomed out, where its mountains are looked for: a landing spot there too)
-      this.hooks.onCraft(e.clientX, e.clientY, false);
+      const t = this.tileAt(e.clientX, e.clientY);
+      this.hooks.onPickTile(t.x, t.y);
     }
     if (this.mode === 'paint' && this.area) {
       // the box is dropped: fill it (a click without a drag builds its one tile and lets the server explain a no)
@@ -617,7 +630,11 @@ export class Input {
   private onDblClick = (e: MouseEvent): void => {
     e.preventDefault();
     // a rocket, a lander or a capsule on its way: the camera stays with it
-    if ((this.state.tool === 'query' || !this.renderer.isTileMode()) && this.hooks.onCraft(e.clientX, e.clientY, true)) return this.hooks.onInteract();
+    const hit = this.state.tool === 'query' || !this.renderer.isTileMode() ? this.renderer.pickAt(e.clientX, e.clientY) : null;
+    if (hit?.kind === 'flight') {
+      this.hooks.onFollow(hit.ref);
+      return this.hooks.onInteract();
+    }
     if (this.renderer.isTileMode()) return;
     const t = this.renderer.screenToTile(e.clientX, e.clientY);
     if (!inWorld(Math.floor(t.x), Math.floor(t.y))) return;

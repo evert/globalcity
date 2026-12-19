@@ -197,7 +197,7 @@ export class CleanerLayer {
 
   /** Base `b`'s trip at `now`. One begun is finished, even when the array is clean before they're home; only then do
    *  they set out for the next. */
-  private trip(b: MoonBaseInfo, now: number, off: ReadonlySet<string>): { from: number; trip: CleanerTrip } | null {
+  private trip(b: MoonBaseInfo, now: number, off: ReadonlySet<string>): { x: number; y: number; from: number; trip: CleanerTrip } | null {
     const c = this.trips.get(b.id);
     if (c && now >= c.from && now < c.from + c.trip.ms && this.customs.at(c.x, c.y)?.kind === 'moon_solar') return c;
     this.trips.delete(b.id);
@@ -237,17 +237,13 @@ export class CleanerLayer {
         ay = p.y - BODY_Y;
       next = Math.min(next, p.next);
       if (ax + FRAME_W < v.x0 * 16 || ax > v.x1 * 16 || ay + FRAME_H < v.y0 * 16 || ay > v.y1 * 16) continue;
-      g.drawImage(
-        img,
-        p.frame * FRAME_W,
-        0,
-        FRAME_W,
-        FRAME_H,
-        Math.round(v.dx(ax / 16)),
-        Math.round(v.dy(ay / 16)),
-        Math.round(FRAME_W * u),
-        Math.round(FRAME_H * u),
-      );
+      const left = Math.round(v.dx(ax / 16)),
+        top = Math.round(v.dy(ay / 16)),
+        w = Math.round(FRAME_W * u),
+        h = Math.round(FRAME_H * u);
+      g.drawImage(img, p.frame * FRAME_W, 0, FRAME_W, FRAME_H, left, top, w, h);
+      // (a click on them: the array they clean)
+      v.hits?.add('tile', null, left, top, left + w, top + h, c.x, c.y);
     }
     return next;
   }

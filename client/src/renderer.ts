@@ -56,8 +56,8 @@ import {
   windShare,
   copy,
 } from '@globalcity/shared';
-import type { ClaimInfo, CustomBuilding, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId, Voyage } from '@globalcity/shared';
-import { BURST_MS, dropId, MODULES, fireStationRange, onPad } from '@globalcity/shared';
+import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
+import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -113,6 +113,8 @@ import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zo
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
+import { craftAt, lookOf } from './crafts.ts';
+import { Hits, type Hit } from './hits.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
@@ -460,6 +462,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private readonly marsRocks = new MarsRockLayer(() => this.invalidate());
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
+  /** what this frame drew over the tiles, for a click to find (pickAt) */
+  readonly hits = new Hits();
   /** the Moon's rovers and the ice they found (rovers.ts) */
   private readonly rovers = new RoverLayer(this.customs);
   /** the crew out cleaning the Moon's solar arrays (cleaner.ts) */
@@ -988,36 +992,32 @@ export class Renderer extends Emitter<RendererEvents> {
     const tp = this.tilePx();
     return { x: tx * tp + this.cornerX() / this.dpr, y: ty * tp + this.cornerY() / this.dpr };
   }
-  /** The plane or ship drawn under a screen point (CSS px), if any: the nearest within reach of its sprite. */
-  pickVehicle(cssX: number, cssY: number): { kind: 'plane'; flight: Flight } | { kind: 'ship'; voyage: Voyage } | null {
-    const reach = Math.max(14, this.isTileMode() ? this.tilePx() * 1.5 : 10);
-    let best: { kind: 'plane'; flight: Flight } | { kind: 'ship'; voyage: Voyage } | null = null,
-      bestD = reach;
-    const dist = (tx: number, ty: number): number => {
-      let d = Infinity;
-      for (const off of [0, -WORLD_W, WORLD_W]) {
-        const p = this.tileToScreen(tx + off, ty);
-        d = Math.min(d, Math.hypot(p.x - cssX, p.y - cssY));
-      }
-      return d;
-    };
-    if (this.flightLayer.interCity)
-      for (const f of this.flightLayer.flights()) {
-        const d = dist(f.x, f.y);
-        if (d < bestD) {
-          bestD = d;
-          best = { kind: 'plane', flight: f };
-        }
-      }
-    for (const v of this.shipLayer.voyages()) {
-      const d = dist(v.x, v.y);
-      if (d < bestD) {
-        bestD = d;
-        best = { kind: 'ship', voyage: v };
-      }
+  /** What was drawn over the tiles under a screen point (CSS px), if anything (hits.ts): what the last frame drew, and
+   *  the missions' crafts near the ground, over it all. */
+  pickAt(cssX: number, cssY: number): Hit | null {
+    const n = this.hits.size,
+      d = this.dpr;
+    // (the crafts: found from the flights, as the camera that follows one has them; only now, not each frame)
+    const { list, offset } = this.flights(),
+      now = Date.now() + offset,
+      here = this.state.here.world,
+      close = this.isTileMode(),
+      reach = Math.max(16, 1.6 * this.tilePx()) * d;
+    for (const f of list) {
+      const leg = groundLegAt(f, now);
+      if (!leg || leg.world !== here || now >= leg.to) continue;
+      // (zoomed out only the capsules show)
+      if (!close && lookOf(leg) !== 'capsule') continue;
+      const p = craftAt(f, leg, now),
+        at = this.tileToScreen(p.x, p.y);
+      this.hits.around('flight', f.id, at.x * d, at.y * d, reach);
     }
-    return best;
+    const hit = this.hits.at(cssX * d, cssY * d, d);
+    this.hits.cut(n);
+    return hit;
   }
+  /** The missions' flights (main.ts), and the server's clock less ours. */
+  flights: () => { list: readonly FlightInfo[]; offset: number } = () => ({ list: [], offset: 0 });
 
   /** Visible world rect in tile units. */
   viewRect(): { x0: number; y0: number; x1: number; y1: number } {
@@ -1318,6 +1318,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.visibleAnim.length = 0;
     this.visibleRotors.length = 0;
     this.drawnClaims.clear();
+    this.hits.clear();
     if (this.isTileMode()) {
       this.ovCache = null;
       this.ovLastZoom = NaN;
@@ -1432,8 +1433,20 @@ export class Renderer extends Emitter<RendererEvents> {
       return null;
     };
     let visible = 0;
-    for (const f of flights) if (toPx(f.x, f.y)) visible++;
-    for (const v of ships) if (toPx(v.x, v.y)) visible++;
+    // (a click on a plane or a ship: its card; the sprites are 3 tiles, zoomed out a 10 px arrow)
+    const reach = (tile ? 1.5 * this.tilePx() : 7) * d;
+    for (const f of flights) {
+      const at = toPx(f.x, f.y);
+      if (!at) continue;
+      visible++;
+      this.hits.around('plane', f, at.x, at.y, reach);
+    }
+    for (const v of ships) {
+      const at = toPx(v.x, v.y);
+      if (!at) continue;
+      visible++;
+      this.hits.around('ship', v, at.x, at.y, reach);
+    }
     if (sleigh && toPx(sleigh.x, sleigh.y)) visible++;
     const far = this.trackedFar ? this.track!.id : null;
     for (const c of capsules) {
@@ -1475,6 +1488,8 @@ export class Renderer extends Emitter<RendererEvents> {
         if (!at) continue;
         visible++;
         drawFireHeli(g, at.x, at.y, art, h, () => this.invalidate());
+        // (a click on it: its base's)
+        this.hits.around('tile', null, at.x, at.y, this.tilePx() * d, h.base[0], h.base[1]);
       }
       if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
@@ -2650,12 +2665,17 @@ export class Renderer extends Emitter<RendererEvents> {
           const c = this.venusScrap.square(q.no, fallen, q.older, scrap);
           g.imageSmoothingEnabled = false;
           if (c) g.drawImage(c, x0, y0, this.dx(q.x + VENUS_SQUARE) - x0, this.dy(q.y + VENUS_SQUARE) - y0);
-          for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x))
+          for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x)) {
             moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t, followed(l)) || moves;
+            // (a click on it: the tile it stands on; the sprite is 2 tiles, its foot a little left of and under its middle)
+            if (l.down >= 1) this.hits.add('tile', null, this.dx(l.x) - 7 * s, this.dy(l.y) - 14 * s, this.dx(l.x) + 25 * s, this.dy(l.y) + 18 * s, l.x, l.y);
+          }
         } else {
           const { lander: l, scrap: mine } = this.venusLayer.farOut({ ...q, landers: q.landers.filter((a) => !(this.trackedFar && followed(a))) }, followed);
-          if (l) drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
-          else if (mine) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, mine);
+          if (l) {
+            drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
+            if (l.down >= 1) this.hits.around('tile', null, this.dx(l.x + 1), this.dy(l.y) + tile / 2, 4 * px, l.x, l.y);
+          } else if (mine) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, mine);
           moves ||= !!l && l.dead < 0;
         }
       }
@@ -2725,7 +2745,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private stoppedFrom: { bases: readonly MoonBaseInfo[]; mine: MyMoonBase | null | undefined; set: ReadonlySet<string> } | null = null;
   private roverView(): RoverView {
     const v = this.viewRect();
-    return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr };
+    return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr, hits: this.hits };
   }
   /** The rovers (rovers.ts) and the crew cleaning solar arrays (cleaner.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
   private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[]): void {
