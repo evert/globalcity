@@ -27,7 +27,10 @@ DEST = os.path.join(ROOT, 'client', 'public', 'assets', 'mars-flight.png')
 HEADINGS = 32
 VARIANTS = ('coasting', 'firing')
 PITCHES = (65, 35, 0, -35, -65)
-CELL = 37
+CELL = 15
+# its size on the sheet: the parts below are drawn this many times smaller (Dec 19: at full size it was far heavier
+# than the other craft; then 0.6, still too big; now beside the satellite and the homeward capsule)
+SCALE = 0.35
 STEP = 8
 
 
@@ -80,7 +83,7 @@ def view(ax, variant):
     s = (np.arange(N) + 0.5) / STEP - CELL / 2
     X, Y = np.meshgrid(s, -s)
     M = np.stack(ax)  # rows: the craft's axes on the screen
-    P = np.stack([X, Y, np.full_like(X, 40.0)], -1) @ M.T
+    P = np.stack([X, Y, np.full_like(X, 40.0)], -1) @ M.T / SCALE
     D = -M[:, 2]
     best = np.full(X.shape, np.inf)
     col = np.zeros(X.shape + (4,), np.uint8)

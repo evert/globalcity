@@ -1,4 +1,4 @@
-"""Game-scale comparison: the probe, the Venus ship and the Mars craft, at 2x (as the globe draws them) and 6x.
+"""Game-scale comparison: the probe, the Moon lander's rocket, the Venus ship and the Mars craft, at 2x (as the globe draws them) and 6x.
 
     python3 art/prototype/space/mars_flight_compare.py . art/prototype/space/mars_flight_compare.png
 """
@@ -9,7 +9,9 @@ root = sys.argv[1]
 out = sys.argv[2]
 venus = Image.open(f'{root}/client/public/assets/venus-flight.png').convert('RGBA')
 mars = Image.open(f'{root}/client/public/assets/mars-flight.png').convert('RGBA')
-VC, MC = 41, 37
+rocket = Image.open(f'{root}/client/public/assets/lander-flight.png').convert('RGBA')
+RC = 42
+VC, MC = 41, 15
 PROBE = ['k......k', '.k....k.', '..kkkk..', '..kwgk..', '..kggk..', '..kkkk..', '.k....k.', 'k......k']
 pal = {'k': (31, 31, 31, 255), 'w': (236, 236, 236, 255), 'g': (168, 168, 168, 255)}
 probe = Image.new('RGBA', (8, 8))
@@ -31,7 +33,7 @@ def mframe(col, pitch_i, look=0):
 
 bg = (12, 14, 28, 255)
 # row A: at 2x: probe, venus ship (3 headings, pitch 0), mars craft (pitch 0 and 35, 6 headings, coasting + firing)
-items = [probe] + [vframe(c, 2) for c in (0, 4, 10)] + [mframe(c, p) for p in (2, 1) for c in (0, 4, 8, 12)] + [mframe(c, 2, 1) for c in (0, 6)]
+items = [probe, rocket.crop((0, 0, RC, RC)), rocket.crop((4 * RC, 0, 5 * RC, RC))] + [vframe(c, 2) for c in (0, 4, 10)] + [mframe(c, p) for p in (2, 1) for c in (0, 4, 8, 12)] + [mframe(c, 2, 1) for c in (0, 6)]
 W = sum(i.width * 2 + 16 for i in items) + 16
 H1 = 2 * VC + 32
 big = [mframe(c, p) for p, c in ((2, 0), (2, 4), (2, 8), (1, 6), (3, 2), (0, 0))] + [mframe(4, 2, 1)]

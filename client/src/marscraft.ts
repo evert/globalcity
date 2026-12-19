@@ -5,7 +5,7 @@
 type Vec = readonly number[];
 const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-export const MARS_CRAFT_CELL = 37;
+export const MARS_CRAFT_CELL = 15;
 const HEADINGS = 32,
   PITCHES = [65, 35, 0, -35, -65];
 /** The sheet's parts, as the script's VARIANTS. */

@@ -2347,7 +2347,7 @@ export class GlobeView {
     let r = 4,
       reach = 8;
     if (f.kind === 'marsrover' && this.drawMarsCraft(g, dpr, lp, turn(way, unitVec(cross(tr.a, tr.b)), Math.PI * turned), look, k)) {
-      r = 7;
+      r = 4;
       reach = r * k;
       this.solid(x, y, x, y, reach * dpr, key);
     } else if (f.kind !== 'venus') drawPixels(g, PROBE, x, y, px);
