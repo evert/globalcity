@@ -108,7 +108,8 @@ export function landable(h: Heights, x: number, y: number): boolean {
  *  with neither in range, a photo of the landing's heat shield where it fell (`shield`). `far` (drive to a flag far
  *  away) is the long drive of rovers landed before Dec 19: they keep it. */
 export type MarsGoalKind = 'ice' | 'site' | 'rim' | 'river' | 'shield' | 'far' | 'photo' | 'air';
-export const MARS_GOAL_KINDS: readonly MarsGoalKind[] = ['ice', 'site', 'rim', 'river', 'shield', 'far', 'photo', 'air'];
+/** The goals, in the order they are listed: the base site first, where the rover lands. */
+export const MARS_GOAL_KINDS: readonly MarsGoalKind[] = ['site', 'ice', 'rim', 'river', 'shield', 'far', 'photo', 'air'];
 export interface MarsGoal {
   kind: MarsGoalKind;
   /** its area: top-left tile and size (the ice patch 3x3, the site 4x4, the flag, the photo's place, the rim's place,
@@ -209,8 +210,7 @@ export function reachable(h: Heights, x: number, y: number, r = REACH_R): Reach 
   };
   if (offMap(y)) return reach;
   // (the heights, once: NaN off the drivable band)
-  for (let dy = -r; dy <= r; dy++)
-    for (let dx = -r; dx <= r; dx++) hs[(dy + r) * n + dx + r] = offMap(y + dy) ? NaN : h.at(wrapX(x + dx), y + dy);
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) hs[(dy + r) * n + dx + r] = offMap(y + dy) ? NaN : h.at(wrapX(x + dx), y + dy);
   const q = new Int32Array(n * n);
   let head = 0,
     tail = 0;
@@ -415,8 +415,7 @@ function rimOf(h: Heights, reach: Reach, cx: number, cy: number, r: number): { x
   const r0 = Math.max(1, Math.round(r * 0.4)),
     rx = Math.round(r0 / cos);
   for (let dy = -r0; dy <= r0; dy++)
-    for (let dx = -rx; dx <= rx; dx++)
-      if ((dx * cos) ** 2 + dy * dy <= r0 * r0 && !offMap(cy + dy)) floor = Math.min(floor, h.at(wrapX(cx + dx), cy + dy));
+    for (let dx = -rx; dx <= rx; dx++) if ((dx * cos) ** 2 + dy * dy <= r0 * r0 && !offMap(cy + dy)) floor = Math.min(floor, h.at(wrapX(cx + dx), cy + dy));
   if (floor === Infinity) return null;
   const rays = Math.max(16, Math.min(64, Math.round((2 * Math.PI * r) / cos)));
   const s0 = Math.max(1, Math.floor(r * 0.6)),
@@ -679,7 +678,8 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
     else if (rim) drive.push(rim);
   }
   if (!drive.length) drive.push({ kind: 'shield', x: shield.x, y: shield.y, w: 1, h: 1 });
-  out.splice(1, 0, { kind: 'site', x: site.x, y: site.y, w: SIZE.site, h: SIZE.site }, ...drive);
+  out.splice(0, 0, { kind: 'site', x: site.x, y: site.y, w: SIZE.site, h: SIZE.site });
+  out.splice(2, 0, ...drive);
   out.push({ kind: 'air', x, y, w: 0, h: 0 });
   return out;
 }
@@ -717,11 +717,14 @@ export interface GoalProgress {
 export const noProgress = (): GoalProgress => ({ site: 0, air: [] });
 /** Does an air sample at (x, y) count: AIR_APART from every one counted before? */
 export function airCounts(p: GoalProgress, x: number, y: number): boolean {
-  return p.air.length < AIR_SAMPLES && p.air.every(([ax, ay]) => {
-    let dx = Math.abs(wrapX(x) - wrapX(ax));
-    if (dx > MARS_W / 2) dx = MARS_W - dx;
-    return Math.hypot(dx, y - ay) >= AIR_APART;
-  });
+  return (
+    p.air.length < AIR_SAMPLES &&
+    p.air.every(([ax, ay]) => {
+      let dx = Math.abs(wrapX(x) - wrapX(ax));
+      if (dx > MARS_W / 2) dx = MARS_W - dx;
+      return Math.hypot(dx, y - ay) >= AIR_APART;
+    })
+  );
 }
 
 /** What one of the rover's steps did, as the goals see it. */

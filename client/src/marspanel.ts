@@ -11,6 +11,7 @@ import {
   LABELS,
   MINE,
   ROVER_CAP,
+  MARS_GOAL_KINDS,
   HEAT_PER_H,
   KEYS,
   ROVER_LANDING_MS,
@@ -615,23 +616,26 @@ export class MarsPanel {
     const m = this.mine!;
     const how = T.goalHow;
     this.goalsBox.replaceChildren(
-      ...m.goals.map((g) => {
-        const done = m.done[g.kind] !== undefined;
-        const b = button(`mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
-        const what =
-          g.kind === 'site'
-            ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
-            : g.kind === 'air'
-              ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
-              : how[g.kind];
-        b.append(
-          el('span', 'vp-box', done ? '✓' : ''),
-          opIcon(GOAL_OP[g.kind]),
-          el('span', 'mr-gtext', el('span', '', marsGoalName(g)), el('span', 'small muted', what)),
-          el('span', 'small muted', g.kind === 'air' ? '' : T.tile(g.x, g.y)),
-        );
-        return b;
-      }),
+      // (in the goals' order, the base site first: rovers landed before it was keep theirs as saved)
+      ...[...m.goals]
+        .sort((a, b) => MARS_GOAL_KINDS.indexOf(a.kind) - MARS_GOAL_KINDS.indexOf(b.kind))
+        .map((g) => {
+          const done = m.done[g.kind] !== undefined;
+          const b = button(`mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
+          const what =
+            g.kind === 'site'
+              ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
+              : g.kind === 'air'
+                ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
+                : how[g.kind];
+          b.append(
+            el('span', 'vp-box', done ? '✓' : ''),
+            opIcon(GOAL_OP[g.kind]),
+            el('span', 'mr-gtext', el('span', '', marsGoalName(g)), el('span', 'small muted', what)),
+            el('span', 'small muted', g.kind === 'air' ? '' : T.tile(g.x, g.y)),
+          );
+          return b;
+        }),
     );
   }
   private look(g: MarsGoal): void {
@@ -655,7 +659,15 @@ export class MarsPanel {
       if (e.close) what.push(T.tooClose);
       if (e.why && e.op !== 'STOP' && e.op !== 'LOST') what.push(whyOf(e.why, e));
       if (e.hurt) what.push(T.hurt(e.hurt));
-      for (const k of e.goals ?? []) what.push(T.done(marsGoalName(m.goals.find((g) => g.kind === k), k)));
+      for (const k of e.goals ?? [])
+        what.push(
+          T.done(
+            marsGoalName(
+              m.goals.find((g) => g.kind === k),
+              k,
+            ),
+          ),
+        );
       return el(
         'span',
         `mr-logline${e.hurt || e.op === 'LOST' ? ' bad' : e.goals ? ' good' : ''}`,

@@ -511,7 +511,7 @@ describe('Mars rovers', () => {
     };
     // a riverbed and a crater both in range: the riverbed alone
     const both = run(true);
-    expect(both.goals.map((g) => g.kind)).toEqual(['ice', 'site', 'river', 'photo', 'air']);
+    expect(both.goals.map((g) => g.kind)).toEqual(['site', 'ice', 'river', 'photo', 'air']);
     expect(both.goals.find((g) => g.kind === 'river')!.name).toBe('Test Vallis');
     expect(both.rep.river).toMatchObject({ name: 'Test Vallis' });
     expect(both.rep.river!.iceCm).toBeGreaterThan(0);
@@ -519,7 +519,7 @@ describe('Mars rovers', () => {
     expect(both.rep.shield).toBeUndefined();
     // the crater alone: its rim
     const crater = run(false);
-    expect(crater.goals.map((g) => g.kind)).toEqual(['ice', 'site', 'rim', 'photo', 'air']);
+    expect(crater.goals.map((g) => g.kind)).toEqual(['site', 'ice', 'rim', 'photo', 'air']);
     expect(crater.goals.find((g) => g.kind === 'rim')!.name).toBe('Testa');
     expect(crater.rep.rim).toMatchObject({ name: 'Testa' });
     expect(crater.rep.rim!.depthM).toBeGreaterThan(1000);
@@ -543,7 +543,7 @@ describe('Mars rovers', () => {
     fs.writeFileSync(file, JSON.stringify(f));
     const again = rovers(flat, file).r;
     const mine = again.mine(p, t)!;
-    expect(mine.goals.map((g) => g.kind)).toEqual(['ice', 'site', 'far', 'photo', 'air']);
+    expect(mine.goals.map((g) => g.kind)).toEqual(['site', 'ice', 'far', 'photo', 'air']);
     expect(again.map(t).shields).toEqual([]);
     expect(again.uplink(p, 'FWD; FWD', t)).toBeNull();
     const t2 = t + lightMs(t) + MIN;
