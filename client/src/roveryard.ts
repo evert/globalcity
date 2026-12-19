@@ -1,4 +1,5 @@
-// The rover test yard's panel (docs/mars-rover.md): a click on the city's own yard opens it. A level's map and its tests,
+// The rover test yard's panel (docs/mars-rover.md): a click on the city's own yard opens it, on the overview of its
+// levels (Basic Movement, Advanced Controls), a click on a level opens it. A level's map and its tests,
 // the registers, and the program as a listing beside it (under it on a phone), Run, Step, Stop; solved, the program goes
 // to the server, which runs it on every test before it unlocks the level's instructions for the city's Mars rover.
 // Rebuilt from the prototype (tools/prototype/mars-rover/game.ts, branch mars-rover). Programs being written are kept in
@@ -9,17 +10,19 @@ import {
   LEVELS,
   MINE,
   OPS,
+  ROVER_BASE,
   SPEC,
   copy,
-  firmware,
   fits,
   judge,
   kitOf,
   levelById,
+  levelGroups,
   levelOpen,
   parse,
   programText,
   readable,
+  roverKit,
   size,
   startRun,
   yardStep,
@@ -46,6 +49,8 @@ const ROW = 36;
 /** the jump arcs' lanes in the listing's margin: how far apart, how many */
 const LANE = 7;
 const LANES = 6;
+/** how long a level just solved, and the one it opened, light up in the overview (ms; as the CSS's ry-flash) */
+const FLASH_MS = 2400;
 /** how long each instruction shows (ms), at 1× */
 const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, WAIT: 260 };
 
@@ -156,10 +161,17 @@ export class RoverYardPanel {
   private readonly stepBtn: HTMLButtonElement;
   private readonly stopBtn: HTMLButtonElement;
   private readonly speedBtn: HTMLButtonElement;
-  private readonly picker = el('div', 'ry-picker hidden');
+  /** the overview of the levels, shown on opening and between levels */
+  private readonly overBox = el('div', 'ry-over');
+  private readonly main: HTMLElement;
+  private readonly backBtn: HTMLButtonElement;
   private readonly g: CanvasRenderingContext2D;
 
   private drafts: Drafts = { level: 1, programs: {} };
+  /** the overview shown, or a level */
+  private onOverview = true;
+  /** a level just solved, and the level it opened (0: none): lit up in the overview, from `at` (0: not shown yet) */
+  private fresh: { solved: number; opened: number; at: number } | null = null;
   private level: Level = LEVELS[0];
   private program: Program = [];
   private sel = -1;
@@ -180,8 +192,6 @@ export class RoverYardPanel {
   private waiting = 0;
   private frameId = 0;
   private ready = false;
-  /** a level was picked, a program changed or run since the panel opened */
-  private picked = true;
   private drag: Drag | null = null;
   /** a drag just ended: the click that follows it isn't one */
   private noClick = false;
@@ -193,7 +203,7 @@ export class RoverYardPanel {
   ) {
     this.g = this.view.getContext('2d')!;
     const close = button('btn ghost round close', '×', () => this.panels.close(this.root), false, T.close);
-    const levels = button('btn small', T.levels, () => this.togglePicker());
+    this.backBtn = button('btn ghost round ry-back', '←', () => this.showOverview(), false, T.back);
     this.textBtn = button('btn small', T.text, () => this.toggleText());
     this.runBtn = button('btn primary', T.run, () => this.start());
     this.stepBtn = button('btn', T.step, () => this.stepOnce());
@@ -204,7 +214,7 @@ export class RoverYardPanel {
     });
     this.speedBtn.setAttribute('aria-label', T.speed);
     this.stage.append(this.view);
-    const head = el('div', 'ry-head', el('h2', '', T.title), this.title, el('span', 'ry-spacer'), levels);
+    const head = el('div', 'ry-head', this.backBtn, el('h2', '', T.title), this.title, el('span', 'ry-spacer'));
     const left = el('div', 'ry-left', this.goal, this.tabs, this.stage, this.result);
     const prog = el(
       'section',
@@ -217,15 +227,13 @@ export class RoverYardPanel {
       this.paletteBox,
       el('div', 'ry-row ry-controls', this.runBtn, this.stepBtn, this.stopBtn, el('span', 'ry-spacer'), this.speedBtn),
     );
-    this.root = el('div', 'panel card hidden', close, head, el('div', 'ry-main', left, el('div', 'ry-right', prog)), this.picker);
+    this.main = el('div', 'ry-main', left, el('div', 'ry-right', prog));
+    this.root = el('div', 'panel card hidden', close, head, this.overBox, this.main);
     this.root.id = 'roverYard';
     this.text.spellcheck = false;
     this.text.setAttribute('autocapitalize', 'characters');
     this.text.addEventListener('input', () => this.readText(false));
     this.view.addEventListener('click', (e) => this.clickMap(e));
-    this.picker.addEventListener('click', (e) => {
-      if (e.target === this.picker) this.picker.classList.add('hidden');
-    });
     this.root.addEventListener('keydown', (e) => this.key(e));
     // (a drag on a touch screen: the page holds still, no menu for the long press)
     this.root.addEventListener(
@@ -252,10 +260,7 @@ export class RoverYardPanel {
       /* (no drafts) */
     }
     state.on('roverYard', () => {
-      if (!this.isOpen) return;
-      // (the city's progress came in after the panel opened, before anything was done in it: start where it's left)
-      if (this.ready && !this.picked && !this.mode && !this.anim) this.beginWhereLeft();
-      else this.render();
+      if (this.isOpen) this.render();
     });
     addEventListener('resize', () => {
       if (this.isOpen) this.fit();
@@ -265,23 +270,23 @@ export class RoverYardPanel {
   get isOpen(): boolean {
     return this.panels.isOpen(this.root);
   }
-  /** Open it on the level last played (or the first still open). */
+  /** Open it on the overview of its levels. */
   open(): void {
     this.actions.askRoverYard();
     this.panels.open(this.root);
+    this.showOverview();
     loadArt(() => {
       this.ready = true;
-      this.beginWhereLeft();
-      if (!this.frameId) this.frameId = requestAnimationFrame((t) => this.frame(t));
+      this.render();
     });
   }
-
-  /** The level last played while it's still unsolved, else the first one still to solve. */
-  private beginWhereLeft(): void {
-    const id = this.drafts.level,
-      next = LEVELS.find((l) => this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? LEVELS[LEVELS.length - 1].id;
-    this.begin(this.isLevelOpen(id) && !Object.hasOwn(this.solved, id) ? id : next);
-    this.picked = false;
+  /** Back to the overview: what runs stops. */
+  private showOverview(): void {
+    this.halt();
+    this.onOverview = true;
+    cancelAnimationFrame(this.frameId);
+    this.frameId = 0;
+    this.render();
   }
 
   // --- what is kept ------------------------------------------------------------------------------------------------------
@@ -292,7 +297,6 @@ export class RoverYardPanel {
     return levelOpen(id, (k) => Object.hasOwn(this.solved, k));
   }
   private save(): void {
-    this.picked = true;
     // (in the text view, what is typed, even if it doesn't read yet)
     this.drafts.programs[this.level.id] = this.textMode ? this.text.value : programText(this.program);
     try {
@@ -304,7 +308,10 @@ export class RoverYardPanel {
 
   // --- a level -----------------------------------------------------------------------------------------------------------
   private begin(id: number): void {
+    if (!this.ready) return;
     this.halt();
+    this.onOverview = false;
+    if (!this.frameId) this.frameId = requestAnimationFrame((t) => this.frame(t));
     this.level = levelById(id) ?? LEVELS[0];
     this.drafts.level = this.level.id;
     const text = this.drafts.programs[this.level.id] ?? this.solved[this.level.id]?.program ?? '';
@@ -387,7 +394,11 @@ export class RoverYardPanel {
     this.mode = '';
     this.score = judge(this.level, this.program);
     this.marks = this.score.pass.map((p) => (p ? 'pass' : 'fail'));
-    if (this.score.pass.every(Boolean)) this.actions.solveYard(this.level.id, programText(this.program));
+    if (this.score.pass.every(Boolean)) {
+      const after = levelById(this.level.id + 1);
+      this.fresh = { solved: this.level.id, opened: after && !this.isLevelOpen(after.id) ? after.id : 0, at: 0 };
+      this.actions.solveYard(this.level.id, programText(this.program));
+    }
     this.save();
     this.render();
   }
@@ -396,7 +407,6 @@ export class RoverYardPanel {
     if (this.mode === '' || this.run.m.end) this.reset();
     this.score = null;
     this.mode = 'run';
-    this.picked = true;
     if (!this.anim && !this.waiting) this.advance();
     this.render();
   }
@@ -407,7 +417,6 @@ export class RoverYardPanel {
       this.score = null;
     }
     this.mode = 'step';
-    this.picked = true;
     this.advance();
   }
   private stop(): void {
@@ -785,11 +794,7 @@ export class RoverYardPanel {
     this.counter();
   }
   private key(e: KeyboardEvent): void {
-    if (e.key === 'Escape' && !this.picker.classList.contains('hidden')) {
-      this.picker.classList.add('hidden');
-      e.stopPropagation();
-      return;
-    }
+    if (this.onOverview) return;
     if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || this.mode || this.textMode) return;
     if (e.key === 'ArrowUp') this.sel = Math.max(0, this.sel - 1);
     else if (e.key === 'ArrowDown') this.sel = Math.min(this.program.length, this.sel + 1);
@@ -816,6 +821,14 @@ export class RoverYardPanel {
     this.count.className = `ry-count${this.over ? ' bad' : ' muted'}`;
   }
   private render(): void {
+    this.root.classList.toggle('ry-inlevel', !this.onOverview);
+    this.overBox.classList.toggle('hidden', !this.onOverview);
+    this.main.classList.toggle('hidden', this.onOverview);
+    this.backBtn.classList.toggle('hidden', this.onOverview);
+    if (this.onOverview) {
+      this.title.textContent = '';
+      return this.overview();
+    }
     if (!this.ready) return;
     const l = this.level,
       t = l.tests[this.test],
@@ -894,13 +907,12 @@ export class RoverYardPanel {
           el('span', 'ry-val', unit(v)),
           el('span', 'muted ry-best', best === undefined ? '' : T.best(unit(best))),
         );
-      const next = levelById(l.id + 1);
       this.result.replaceChildren(
         el('div', 'ry-row', el('strong', 'ry-big good', T.solved)),
         row(T.instructions, s.size, b?.size),
         row(T.cycles, s.cycles, b?.cycles),
         row(T.power, s.power, b?.power, T.wh),
-        next ? button('btn primary ry-wide', T.next(next.name), () => this.begin(next.id), !this.isLevelOpen(next.id)) : el('div', 'muted', T.lastLevel),
+        button('btn primary ry-wide', `← ${T.levels}`, () => this.showOverview()),
       );
       this.result.classList.remove('hidden');
     } else this.result.classList.add('hidden');
@@ -921,44 +933,59 @@ export class RoverYardPanel {
     this.textBtn.disabled = !!this.mode;
     this.listingBox.classList.toggle('hidden', this.textMode);
     this.text.classList.toggle('hidden', !this.textMode);
-    if (!this.picker.classList.contains('hidden')) this.levelGrid();
   }
 
-  // --- the levels ------------------------------------------------------------------------------------------------------------
-  private togglePicker(): void {
-    this.levelGrid();
-    this.picker.classList.toggle('hidden');
-  }
-  private levelGrid(): void {
-    const items = LEVELS.map((l) => {
+  // --- the overview ----------------------------------------------------------------------------------------------------------
+  /** Every level in its group: its state (solved with its best, open, locked) and the instructions it unlocks for the
+   *  rover, or (basic) practises; the next to solve marked, one just solved and the one it opened lit up a moment. */
+  private overview(): void {
+    const groups = levelGroups(ROVER_BASE),
+      next = LEVELS.find((l) => this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? 0;
+    // (lit only once the server has the solve; from the first time it shows, so a redraw carries on where it was)
+    const f = this.fresh && Object.hasOwn(this.solved, this.fresh.solved) ? this.fresh : null;
+    if (f && !f.at) f.at = performance.now();
+    const lit = f ? performance.now() - f.at : 0;
+    if (f && lit > FLASH_MS) this.fresh = null;
+    const row = (l: Level, basic: boolean): HTMLElement => {
       const b = this.solved[l.id],
         ok = this.isLevelOpen(l.id);
-      const btn = button(
-        `ry-lvl${l.id === this.level.id ? ' on' : ''}${b ? ' solved' : ''}`,
-        '',
-        () => {
-          this.picker.classList.add('hidden');
-          this.begin(l.id);
-        },
-        !ok,
-      );
+      const btn = button(`ry-lvl${b ? ' solved' : ''}${l.id === next ? ' next' : ''}`, '', () => this.begin(l.id), !ok);
+      if (f && lit <= FLASH_MS && (l.id === f.solved || (l.id === f.opened && ok))) {
+        btn.classList.add('flash');
+        btn.style.animationDelay = `-${Math.round(lit)}ms`;
+      }
+      const ops = l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP'));
       btn.append(
         el('b', '', String(l.id)),
-        el('span', 'ry-lvlname', l.name),
-        el('span', 'ry-lbest', b ? `${b.size} · ${b.cycles} · ${T.wh(b.power)}` : ok ? '' : T.locked),
+        el(
+          'span',
+          'ry-linfo',
+          el('span', 'ry-lvlname', l.name),
+          el('span', `ry-lbest${b ? ' good' : ''}`, b ? `✓ ${b.size} · ${b.cycles} · ${T.wh(b.power)}` : ok ? '' : T.locked),
+        ),
+        el('span', 'ry-lops', ...ops.map(opIcon), ...l.reads.map((r) => rich('', `\`${r}\``))),
       );
+      if (basic || ops.length || l.reads.length) btn.title = [...ops.map(opName), ...l.reads].join(', ');
       return btn;
-    });
-    // what the city's rover can use: the instructions and registers of the levels solved
-    const kit = firmware(Object.keys(this.solved).map(Number));
+    };
+    const group = (name: string, over: string, ls: Level[], basic: boolean): HTMLElement[] =>
+      ls.length
+        ? [
+            el('div', 'ry-row ry-ghead', el('h3', '', name), el('span', 'ry-spacer'), el('span', 'muted ry-small', over)),
+            el('div', 'ry-grid', ...ls.map((l) => row(l, basic))),
+          ]
+        : [];
+    // what the city's rover can use: what every rover has, and the instructions and registers of the levels solved
+    const kit = roverKit(Object.keys(this.solved).map(Number));
     const have = [...OPS.filter((o) => o !== 'LABEL' && kit.ops.has(o)).map(opName), ...[...kit.regs].map((r) => `\`${r}\``)];
-    this.picker.replaceChildren(
+    this.overBox.replaceChildren(
+      ...group(T.basic, T.practises, groups.basic, true),
+      ...group(T.advanced, T.unlocks, groups.advanced, false),
       el(
-        'section',
-        'panel ry-levels',
-        el('div', 'ry-row', el('strong', '', T.levels), el('span', 'ry-spacer'), el('span', 'muted ry-small', T.scoreKey)),
-        el('div', 'ry-grid', ...items),
-        el('div', 'ry-row ry-firmware', el('span', 'muted', T.firmware), rich('', have.join(', ') || '–')),
+        'div',
+        'ry-overfoot',
+        ...(Object.keys(this.solved).length ? [el('div', 'muted ry-small', T.scoreKey)] : []),
+        el('div', 'ry-row ry-firmware', el('span', 'muted', T.firmware), rich('', have.join(', '))),
       ),
     );
   }
@@ -1023,6 +1050,7 @@ export class RoverYardPanel {
   debug(): unknown {
     return {
       begin: (id: number) => this.begin(id),
+      overview: () => this.showOverview(),
       setText: (s: string) => {
         this.program = parse(s, kitOf(this.level.id)).program;
         this.sel = -1;

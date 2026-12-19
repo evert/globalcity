@@ -84,6 +84,11 @@ city's rover.
   with LOOK and go round, and a battery to look after, with enough left for the drill at the end. It adds no
   instruction; solving it is the yard's last step.
 
+**Two groups** (`levelGroups`, Dec 19), worked out from the levels, not listed: **Basic Movement**, the levels played
+with only what every rover has (`ROVER_BASE`, no sensors), now 1 and 2; and **Advanced Controls (optional)**, the rest,
+each of which unlocks more for the real rover. A level that comes after an advanced one is advanced too (its kit holds
+what came before).
+
 Scores are as in the prototype: instructions, cycles (the slowest test) and power (the most a test used); the best of
 each is kept. **Solving gives no science** (the prototype gave some; see the questions).
 
@@ -114,10 +119,15 @@ with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks
 oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
 driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.
 
-Clicking the city's own yard with the query tool opens the **Test yard** panel: a dialog (`.panel.card`) with the
-prototype's page rebuilt inside it (`client/src/roveryard.ts`, `client/src/roverpaint.ts`): the goal and limits, the
-tests as tabs, the map, the registers, the listing with its arcs, the instruction keys, Run, Step, Stop (which resets)
-and the speed, and the levels, whose list ends with what the city's rover can use by now ("Rover FWD LFT RGT ...").
+Clicking the city's own yard with the query tool opens the **Rover Test Yard** panel (`client/src/roveryard.ts`), always
+on the **overview** of the levels (Dec 19): the two groups, a row a level with its number, name, state (solved with its
+best scores, open, or locked) and the icons of what it unlocks for the rover (Advanced) or practises (Basic); the next
+level to solve is outlined, and under the list is what the city's rover can use by now ("Rover Forward, Turn left ...").
+A click on a level opens it; a back arrow in the header goes back to the overview. A solved level shows its result
+with a button back to the overview, never the next level by itself; there the level just solved and the one it opened
+light up for a moment. A level is a dialog (`.panel.card`) with the prototype's page rebuilt inside it
+(`client/src/roverpaint.ts`): the goal and limits, the tests as tabs, the map, the registers, the listing with its
+arcs, the instruction keys, Run, Step, Stop (which resets) and the speed.
 It looks like the Venus lander's panel: the keys are its job buttons (an icon,
 `art/prototype/mars/roverops.py`, a plain name, the cost in Wh), the listing reads in words ("Jump to A if `a` > 0")
 with a coloured dot per kind of line, and power is in Wh throughout. The Text view keeps the assembly (`JMPIF a > 0

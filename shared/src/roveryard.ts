@@ -273,6 +273,17 @@ export const readable = (id: number): Reg[] => {
   const kit = kitOf(id);
   return [...MINE, ...SENSORS.filter((r) => kit.regs.has(r))];
 };
+/** The yard's overview in two groups: basic, the levels played with only what every rover has (`base`, marsrover.ts
+ *  ROVER_BASE; no sensors), and advanced, the rest, which unlock more for the real rover. Each in level order. */
+export function levelGroups(base: readonly Op[]): { basic: Level[]; advanced: Level[] } {
+  const basic: Level[] = [],
+    advanced: Level[] = [];
+  for (const l of LEVELS) {
+    const kit = kitOf(l.id);
+    (!kit.regs.size && [...kit.ops].every((o) => base.includes(o)) ? basic : advanced).push(l);
+  }
+  return { basic, advanced };
+}
 /** Is level `id` open, with these solved? The first always, the rest once the one before is solved. */
 export const levelOpen = (id: number, solved: (id: number) => boolean): boolean => !!levelById(id) && (id === 1 || solved(id - 1));
 

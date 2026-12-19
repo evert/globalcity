@@ -105,7 +105,15 @@ export const roverYard = {
     park: 'Ended off the shallowest ice',
   },
   panel: {
-    title: 'Test yard',
+    title: 'Rover Test Yard',
+    // the overview's two groups of levels: those with what every rover has, and those that unlock more
+    basic: 'Basic Movement',
+    advanced: 'Advanced Controls (optional)',
+    // over the instructions beside each level: what solving it unlocks for the rover, or (basic) what it practises
+    unlocks: 'Unlocks',
+    practises: 'Practises',
+    // the arrow back to the overview
+    back: 'Back',
     // opens the level's tip
     tip: 'Tip',
     close: 'Close',
@@ -118,8 +126,6 @@ export const roverYard = {
     test: 'Test',
     testN: (n: number) => `Test ${n}`,
     solved: 'Solved',
-    next: (name: string) => `Next: ${name}`,
-    lastLevel: 'Last level',
     locked: 'Locked',
     maxInstructions: (n: number) => `Max ${n} instructions`,
     battery: (wh: number) => `Battery ${wh} Wh`,

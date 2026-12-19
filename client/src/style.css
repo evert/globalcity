@@ -4452,34 +4452,50 @@ body.on-venus #toasts {
   font-weight: bold;
 }
 
-/* the levels, over the panel */
-#roverYard .ry-picker {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 52px;
-  z-index: 2;
-  border-radius: 6px;
+/* the overview of the levels, in their two groups: each a row with its number, name, state and the instructions it
+   unlocks (or practises) */
+/* (the overview alone: a narrower panel, as tall as its list) */
+#roverYard:not(.ry-inlevel) {
+  width: min(600px, calc(100vw - 32px));
+  height: auto;
+  max-height: min(820px, calc(100vh - 48px));
 }
-#roverYard .ry-levels {
-  width: min(560px, calc(100% - 20px));
-  padding: 10px 12px;
+#roverYard .ry-over {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 2px 8px;
+}
+#roverYard .ry-back {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+#roverYard .ry-ghead {
+  margin: 10px 0 6px;
+}
+#roverYard .ry-ghead:first-child {
+  margin-top: 2px;
+}
+#roverYard .ry-ghead h3 {
+  margin: 0;
+  font-size: 14px;
 }
 #roverYard .ry-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr;
   gap: 6px;
-  margin: 8px 0;
 }
 #roverYard .ry-lvl {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 8px;
   background: #0b0f17;
   color: var(--fg);
   border: 1px solid var(--panel-border);
@@ -4488,23 +4504,72 @@ body.on-venus #toasts {
   cursor: pointer;
   text-align: left;
 }
-#roverYard .ry-lvl b {
+#roverYard .ry-lvl:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+#roverYard .ry-lvl > b {
+  flex: none;
+  width: 22px;
   font-size: 18px;
+  text-align: center;
+  color: var(--muted);
 }
-#roverYard .ry-lvl.on {
-  border-color: var(--accent);
-}
-#roverYard .ry-lvl.solved b {
+#roverYard .ry-lvl.solved > b {
   color: var(--good);
 }
+#roverYard .ry-lvl.next {
+  border-color: var(--accent);
+}
+#roverYard .ry-lvl.next > b {
+  color: var(--accent);
+}
 #roverYard .ry-lvl:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: default;
+}
+#roverYard .ry-linfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#roverYard .ry-lvlname {
+  font-weight: 700;
 }
 #roverYard .ry-lbest {
   font-size: 11px;
   color: var(--muted);
-  min-height: 14px;
+}
+#roverYard .ry-lbest.good {
+  color: var(--good);
+}
+#roverYard .ry-lbest:empty {
+  display: none;
+}
+#roverYard .ry-lops {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* a level just solved, and the one it opened: lit up a moment (FLASH_MS) */
+#roverYard .ry-lvl.flash {
+  animation: ry-flash 2.4s ease-out both;
+}
+@keyframes ry-flash {
+  0%,
+  35% {
+    background: #1d3a26;
+    border-color: var(--good);
+    box-shadow: 0 0 0 2px rgba(125, 220, 92, 0.45);
+  }
+}
+#roverYard .ry-overfoot {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 #roverYard .ry-firmware {
   font-size: 12px;
@@ -4520,6 +4585,11 @@ body.on-venus #toasts {
     padding: calc(8px + var(--safe-top)) 8px calc(8px + var(--safe-bottom));
     overflow-y: auto;
     display: block;
+  }
+  #roverYard:not(.ry-inlevel) {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
   }
   #roverYard .ry-main {
     flex-direction: column;
@@ -4544,11 +4614,9 @@ body.on-venus #toasts {
     order: -1;
     min-height: 18px;
   }
-  #roverYard .ry-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  #roverYard .ry-picker {
-    position: fixed;
+  /* (in a level, the level's name alone beside the arrow) */
+  #roverYard.ry-inlevel .ry-head h2 {
+    display: none;
   }
 }
 

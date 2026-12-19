@@ -115,7 +115,7 @@ export const buildings = {
       tradeoff: 'Its helicopter puts out fires anywhere in your city. Needs power.',
     },
     roveryard: {
-      name: 'Rover test yard',
+      name: 'Rover Test Yard',
       tradeoff: 'Practice for your Mars rover. One per city.',
     },
   },
@@ -295,7 +295,7 @@ export const buildings = {
       name: 'Firefighter helicopter base',
     },
     roveryard: {
-      name: 'Rover test yard',
+      name: 'Rover Test Yard',
     },
   },
   grandCentral: {

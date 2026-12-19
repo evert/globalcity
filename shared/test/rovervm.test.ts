@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AHEAD, MAX_LINES, OPS, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
 import { copy } from '../src/copy/index.ts';
-import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelOpen, readable, runTest, topLevel } from '../src/roveryard.ts';
+import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelGroups, levelOpen, readable, runTest, topLevel } from '../src/roveryard.ts';
+import { ROVER_BASE } from '../src/marsrover.ts';
 
 /** A reference solution for every level (the prototype's for 1 to 9). */
 export const GOOD: Record<number, string> = {
@@ -187,5 +188,20 @@ describe('rover test yard', () => {
     // (reading D comes with Shallow ice)
     expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L', 'D']);
     expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(15);
+  });
+
+  it("splits the overview into what every rover has and the rest, from the levels' kits", () => {
+    const { basic, advanced } = levelGroups(ROVER_BASE);
+    expect([...basic, ...advanced].map((l) => l.id).sort((a, b) => a - b)).toEqual(LEVELS.map((l) => l.id));
+    expect(basic.length).toBeGreaterThan(0);
+    expect(advanced.length).toBeGreaterThan(0);
+    for (const l of basic) expect(l.adds.every((o) => ROVER_BASE.includes(o)) && !l.reads.length, `level ${l.id}`).toBe(true);
+    // (each advanced level is played with something the rover doesn't have from the start)
+    for (const l of advanced) {
+      const kit = kitOf(l.id);
+      expect(kit.regs.size > 0 || [...kit.ops].some((o) => !ROVER_BASE.includes(o)), `level ${l.id}`).toBe(true);
+    }
+    // (with every instruction in the base, every level is basic but those that read sensors)
+    expect(levelGroups(OPS).advanced.every((l) => kitOf(l.id).regs.size > 0)).toBe(true);
   });
 });
