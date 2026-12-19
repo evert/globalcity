@@ -1,0 +1,132 @@
+// The rover's program as a listing, the same in the test yard (roveryard.ts) and the Mars panel (marspanel.ts): a row
+// a line in words, the jumps as arcs in the margin in their labels' colours, and If and While as blocks: each its own
+// colour, its row a header ("While `a` > 0"), the lines in it indented behind a bar in that colour, and its End
+// closing it. Its edits (roveredit.ts) keep the blocks whole.
+import { blocks, copy, linePower, type Program } from '@globalcity/shared';
+import { lineWords, opIcon, rich } from './roveryard.ts';
+
+/** a row's height (px; style.css .ry-line) */
+export const ROW = 36;
+/** the jump arcs' lanes in the margin: how far apart, how many */
+const LANE = 7,
+  LANES = 6;
+/** block colours (style.css .bk0 ...) */
+const BLOCK_COLOURS = 4;
+
+function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids);
+  return e;
+}
+
+export interface ListingLook {
+  /** the line picked (-1: none; the length: the end row) */
+  sel: number;
+  /** the line lit as running (-1: none) */
+  lit: number;
+  /** the row after the last, to add to */
+  endRow: boolean;
+  /** each row once made: its remove button and what a click does */
+  row?: (row: HTMLElement, i: number) => void;
+  end?: (row: HTMLElement) => void;
+}
+
+/** Fills `box` with the listing of `p`; its rows. */
+export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLElement[] {
+  const b = blocks(p);
+  // (each block's colour, by the order of its If or While)
+  const colour = p.map(() => -1);
+  let k = 0;
+  p.forEach((l, i) => {
+    if (l.op === 'IF' || l.op === 'WHILE') colour[i] = k++ % BLOCK_COLOURS;
+    else if (l.op === 'END' && b.match[i] >= 0) colour[i] = colour[b.match[i]];
+  });
+  /** the blocks round line i, outermost first: their colours */
+  const around: number[] = [];
+  const rows = p.map((l, i) => {
+    if (l.op === 'END' && b.match[i] >= 0) around.pop();
+    const label = l.op === 'LABEL',
+      head = l.op === 'IF' || l.op === 'WHILE',
+      end = l.op === 'END';
+    const bk = colour[i] >= 0 ? ` blk bk${colour[i]}` : '';
+    const row = el('div', `ry-line${i === o.sel ? ' sel' : ''}${i === o.lit ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}${bk}${end ? ' bend' : ''}`);
+    const bars = around.length ? [el('span', 'ry-ind', ...around.map((c) => el('span', `ry-bar bk${c}`)))] : [];
+    const power = linePower(p, i);
+    // (a label heads what follows it: its letter and a rule in its colour, no picture; an End closes its block so)
+    if (label) row.append(el('span', 'num', String(i + 1)), ...bars, rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
+    else if (end)
+      row.append(
+        el('span', 'num', String(i + 1)),
+        ...bars,
+        el('span', 'ry-bhead', lineWords(l)),
+        el('span', 'ry-rule'),
+        el('span', 'small muted', power ? wh(power) : ''),
+      );
+    else
+      row.append(
+        el('span', 'num', String(i + 1)),
+        ...bars,
+        opIcon(l.op),
+        rich(head ? 'ry-bhead' : '', lineWords(l)),
+        el('span', 'ry-spacer'),
+        el('span', 'small muted', power ? wh(power) : ''),
+      );
+    if (head && b.match[i] >= 0) around.push(colour[i]);
+    o.row?.(row, i);
+    return row;
+  });
+  const ends: HTMLElement[] = [];
+  if (o.endRow) {
+    const end = el(
+      'div',
+      `ry-line end${o.sel === -1 || o.sel >= p.length ? ' sel' : ''}`,
+      el('span', 'num', String(p.length + 1)),
+      el('span', 'muted', p.length ? '' : '…'),
+    );
+    o.end?.(end);
+    ends.push(end);
+  }
+  // the jumps: arcs in the margin from each jump to its label, in the label's colour; each in its own lane, the
+  // shortest inside, one that spans others outside them
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'arcs');
+  const jumps = p
+    .map((l, i) => ({ l, i, to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1 }))
+    .filter((j) => j.to >= 0)
+    .sort((a, c) => Math.abs(a.i - a.to) - Math.abs(c.i - c.to));
+  const lanes: { lo: number; hi: number; lane: number }[] = [];
+  for (const j of jumps) {
+    const lo = Math.min(j.i, j.to),
+      hi = Math.max(j.i, j.to);
+    lanes.push({
+      lo,
+      hi,
+      lane: Math.min(
+        LANES - 1,
+        lanes.reduce((m, x) => (x.lo <= hi && lo <= x.hi ? Math.max(m, x.lane + 1) : m), 0),
+      ),
+    });
+  }
+  const gutter = Math.max(30, 10 + LANE * lanes.reduce((m, x) => Math.max(m, x.lane), 0));
+  box.style.setProperty('--gutter', `${gutter}px`);
+  svg.setAttribute('width', String(gutter));
+  svg.setAttribute('height', String((p.length + ends.length) * ROW));
+  jumps.forEach((j, n) => {
+    const x = gutter - 7 - LANE * lanes[n].lane,
+      y1 = j.i * ROW + ROW / 2,
+      y2 = j.to * ROW + ROW / 2,
+      lab = j.l.args[j.l.args.length - 1];
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M${gutter} ${y1} H${x} V${y2} H${gutter - 4}`);
+    path.setAttribute('class', `arc l${lab}${j.i === o.sel ? ' on' : ''}`);
+    const head = document.createElementNS(NS, 'path');
+    head.setAttribute('d', `M${gutter} ${y2} l-5 -4 v8 z`);
+    head.setAttribute('class', `head l${lab}`);
+    svg.append(path, head);
+  });
+  box.replaceChildren(svg, ...rows, ...ends);
+  return rows;
+}
+const wh = copy.roverYard.panel.wh;

@@ -10,14 +10,15 @@ import {
   CMPS,
   LABELS,
   MINE,
-  OPS,
   ROVER_CAP,
   HEAT_PER_H,
+  KEYS,
   ROVER_LANDING_MS,
   ROVER_MEMORY,
   ROVER_WORN,
   SPEC,
   copy,
+  kitHas,
   landingGoals,
   lightMs,
   parse,
@@ -46,7 +47,9 @@ import { LinkStatus, clock, hhmm } from './linkstatus.ts';
 import { landLine, linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
-import { lineWords, opIcon, opName, rich, whyText } from './roveryard.ts';
+import { insertLine, nudged, removeLine } from './roveredit.ts';
+import { drawListing } from './roverlisting.ts';
+import { opIcon, opName, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.marsRover.panel,
@@ -61,10 +64,6 @@ const FULL = 0.56,
   HALF = 0.3;
 /** Log lines shown. */
 const LOG_SHOWN = 20;
-/** a listing row's height (px; style.css .ry-line), and the jump arcs' lanes (as the yard's) */
-const ROW = 36,
-  LANE = 7,
-  LANES = 6;
 
 function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
@@ -452,7 +451,7 @@ export class MarsPanel {
       );
       if (!lost && !parked) {
         const ops = new Set(m.ops),
-          mine = ['SET', 'ADD', 'SUB', 'INC', 'DEC', 'JMPIF'].some((o) => ops.has(o as Op));
+          mine = ['SET', 'ADD', 'SUB', 'INC', 'DEC', 'IF', 'WHILE', 'JMPIF'].some((o) => ops.has(o as Op));
         const regs = m.regs.filter(
           (r) => (LOG_REGS as readonly string[]).includes(r) && (mine || !(MINE as readonly string[]).includes(r)),
         ) as (typeof LOG_REGS)[number][];
@@ -764,89 +763,32 @@ export class MarsPanel {
   }
   private listing(m: PanelModel): void {
     const p = m.lines;
-    const rows = p.map((l, i) => {
-      const label = l.op === 'LABEL';
-      const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === m.lit ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}`);
-      const power = SPEC[l.op].power;
-      // (as the yard's: a label heads what follows it, its letter and a rule in its colour)
-      if (label) row.append(el('span', 'num', String(i + 1)), rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
-      else
-        row.append(
-          el('span', 'num', String(i + 1)),
-          opIcon(l.op),
-          rich('', lineWords(l)),
-          el('span', 'ry-spacer'),
-          el('span', 'small muted', power ? Y.wh(power) : ''),
-        );
-      if (!m.editable) return row;
-      const x = button('ry-x', '✕', () => {}, false, Y.remove);
-      x.onclick = (e) => {
-        e.stopPropagation();
-        this.sel = i;
-        this.remove();
-      };
-      row.append(x);
-      row.onclick = () => {
-        this.sel = this.sel === i ? -1 : i;
-        this.render();
-      };
-      return row;
+    drawListing(this.listingBox, p, {
+      sel: this.sel,
+      lit: m.lit,
+      // (the line after the last, to add to: not where the program is one Land, nor while it can't be changed)
+      endRow: m.editable && !(m.landing && p.length),
+      row: (row, i) => {
+        if (!m.editable) return;
+        const x = button('ry-x', '✕', () => {}, false, Y.remove);
+        x.onclick = (e) => {
+          e.stopPropagation();
+          this.sel = i;
+          this.remove();
+        };
+        row.append(x);
+        row.onclick = () => {
+          this.sel = this.sel === i ? -1 : i;
+          this.render();
+        };
+      },
+      end: (end) => {
+        end.onclick = () => {
+          this.sel = p.length;
+          this.render();
+        };
+      },
     });
-    // (the line after the last, to add to: not where the program is one Land, nor while it can't be changed)
-    const end = el(
-      'div',
-      `ry-line end${this.sel === -1 || this.sel >= p.length ? ' sel' : ''}`,
-      el('span', 'num', String(p.length + 1)),
-      el('span', 'muted', p.length ? '' : '…'),
-    );
-    end.onclick = () => {
-      this.sel = p.length;
-      this.render();
-    };
-    const ends = m.editable && !(m.landing && p.length) ? [end] : [];
-    // the jumps: arcs in the margin from each jump to its label, each in its own lane (as the yard's)
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'arcs');
-    const jumps = p
-      .map((l, i) => ({
-        l,
-        i,
-        to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1,
-      }))
-      .filter((j) => j.to >= 0)
-      .sort((a, b) => Math.abs(a.i - a.to) - Math.abs(b.i - b.to));
-    const lanes: { lo: number; hi: number; lane: number }[] = [];
-    for (const j of jumps) {
-      const lo = Math.min(j.i, j.to),
-        hi = Math.max(j.i, j.to);
-      lanes.push({
-        lo,
-        hi,
-        lane: Math.min(
-          LANES - 1,
-          lanes.reduce((m, o) => (o.lo <= hi && lo <= o.hi ? Math.max(m, o.lane + 1) : m), 0),
-        ),
-      });
-    }
-    const gutter = Math.max(30, 10 + LANE * lanes.reduce((m, o) => Math.max(m, o.lane), 0));
-    this.listingBox.style.setProperty('--gutter', `${gutter}px`);
-    svg.setAttribute('width', String(gutter));
-    svg.setAttribute('height', String((p.length + ends.length) * ROW));
-    jumps.forEach((j, k) => {
-      const x = gutter - 7 - LANE * lanes[k].lane,
-        y1 = j.i * ROW + ROW / 2,
-        y2 = j.to * ROW + ROW / 2,
-        lab = j.l.args[j.l.args.length - 1];
-      const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', `M${gutter} ${y1} H${x} V${y2} H${gutter - 4}`);
-      path.setAttribute('class', `arc l${lab}${j.i === this.sel ? ' on' : ''}`);
-      const head = document.createElementNS(NS, 'path');
-      head.setAttribute('d', `M${gutter} ${y2} l-5 -4 v8 z`);
-      head.setAttribute('class', `head l${lab}`);
-      svg.append(path, head);
-    });
-    this.listingBox.replaceChildren(svg, ...rows, ...ends);
   }
   private options(kind: string): string[] {
     if (kind === 'reg') return [...MINE];
@@ -874,11 +816,11 @@ export class MarsPanel {
         };
         parts.push(s);
       });
-    const move = (d: number): void => {
-      const j = this.sel + d;
-      if (j < 0 || j >= this.program.length) return;
-      [this.program[this.sel], this.program[j]] = [this.program[j], this.program[this.sel]];
-      this.sel = j;
+    const move = (d: -1 | 1): void => {
+      const to = nudged(this.program, this.sel, d);
+      if (!to) return;
+      this.program = to.program as Line[];
+      this.sel = to.at;
       this.edited();
     };
     parts.push(
@@ -898,8 +840,8 @@ export class MarsPanel {
       return b;
     };
     // (in orbit only Land: the rest comes after touchdown)
-    const locked = m.landing ? [] : OPS.filter((o) => !kit.ops.has(o) && unlockedBy(o)).sort((a, b) => unlockedBy(a) - unlockedBy(b));
-    const out: HTMLElement[] = OPS.filter((o) => kit.ops.has(o)).map(key);
+    const locked = m.landing ? [] : KEYS.filter((o) => !kitHas(kit, o) && unlockedBy(o)).sort((a, b) => unlockedBy(a) - unlockedBy(b));
+    const out: HTMLElement[] = KEYS.filter((o) => kitHas(kit, o)).map(key);
     if (locked.length) {
       const t = button(`mr-more${this.lockedOpen ? ' open' : ''}`, '', () => {
         this.lockedOpen = !this.lockedOpen;
@@ -927,18 +869,8 @@ export class MarsPanel {
       this.sel = -1;
       return this.changed();
     }
-    const have = this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]);
-    const args = SPEC[op].args.map((kind) => {
-      if (kind === 'reg') return 'a';
-      if (kind === 'cmp') return '>';
-      if (kind === 'val') return '0';
-      if (op === 'LABEL') return LABELS.find((x) => !have.includes(x)) ?? 'A';
-      return have[have.length - 1] ?? 'A';
-    });
-    if (op === 'JMPIF') args[0] = 'a';
     const at = this.sel < 0 || this.sel >= this.program.length ? this.program.length : this.sel + 1;
-    this.program.splice(at, 0, { op, args });
-    this.sel = at;
+    this.sel = insertLine(this.program, op, at);
     this.edited();
   }
   private remove(): void {
@@ -948,8 +880,7 @@ export class MarsPanel {
       return this.changed();
     }
     if (this.sel < 0 || this.sel >= this.program.length) return;
-    this.program.splice(this.sel, 1);
-    this.sel = Math.min(this.sel, this.program.length - 1);
+    this.sel = removeLine(this.program, this.sel, this.sel);
     this.edited();
   }
   private edited(): void {

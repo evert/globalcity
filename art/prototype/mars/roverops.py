@@ -3,7 +3,8 @@
 the order of rovervm.ts OPS: the keys look like the Venus lander's jobs (art/prototype/venus/parts/icons.py, whose
 camera, drill and clock they reuse) and are drawn the same way, upright and seen from a little above. Each kind its own colour,
 all raised and lit from the upper left (`solid`): moves steel arrows, the sums dark calculator keys with their sign, a
-label a blue tag with its letter, jumps a gold looping arrow (Jump if: that, or carry on down).
+label a blue tag with its letter, jumps a gold looping arrow (Jump if: that, or carry on down), blocks green: If a
+decision's diamond with its question mark, While the looping arrow round it, End the bracket that closes them.
 
 Writes client/public/assets/rover-ops.png (and roverops@4x.png here).
 Run: python3 art/prototype/mars/roverops.py
@@ -22,8 +23,10 @@ BLACK, DARK, MID, LIGHT, WHITE = V['BLACK'], V['DARK'], V['MID'], V['LIGHT'], V[
 YELLOW, ORANGE, RED = V['YELLOW'], V['ORANGE'], V['RED']
 WATER, BLUE = V['WATER'], V['BLUE']
 SAND, ellipse = V['SAND'], V['ellipse']
+GRASS, FOREST = V['GRASS'], V['FOREST']
 
-ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR', 'LAND']
+ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'IF', 'WHILE', 'END', 'LABEL', 'JMP', 'JMPIF',
+         'PIC', 'AIR', 'LAND']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
@@ -65,6 +68,7 @@ def solid(im, m, top, lit, side, edge, depth=3):
 GREY = (LIGHT, WHITE, MID, DARK)        # moves: steel plates
 GOLD = (YELLOW, WHITE, ORANGE, SAND)    # jumps
 TAG = (WATER, WHITE, BLUE, DARK)        # labels
+GREEN = (GRASS, WHITE, FOREST, DARK)    # blocks
 
 
 def FWD(im): solid(im, mask([(15, 2), (16, 2), (27, 13), (19, 13), (19, 25), (12, 25), (12, 13), (4, 13)]), *GREY)
@@ -79,7 +83,7 @@ def WAIT(im): V['wait'](im)
 # glyphs, five high, drawn 2x
 GLYPH = {'=': ['     ', '#####', '     ', '#####', '     '], '+': ['  #  ', '  #  ', '#####', '  #  ', '  #  '],
          '-': ['     ', '     ', '#####', '     ', '     '], '1': [' # ', '## ', ' # ', ' # ', '###'],
-         'A': ['###', '# #', '###', '# #', '# #']}
+         'A': ['###', '# #', '###', '# #', '# #'], '?': ['###', '  #', ' ##', '   ', ' # ']}
 
 
 def glyphs(im, text, cx, y0, c):
@@ -127,6 +131,23 @@ def JMPIF(im):
     solid(im, loop(11, 13, 8, 4, 3), *GOLD)
     solid(im, mask([(23, 2), (27, 2), (27, 16), (31, 16), (25, 23), (19, 16), (23, 16)]), *GREY)
 
+
+
+def IF(im):
+    # a decision: a diamond, and its question
+    solid(im, mask([(16, 2), (29, 14), (16, 26), (3, 14)]), *GREEN)
+    glyphs(im, '?', 16, 9, DARK)
+
+
+def WHILE(im):
+    # round and back again while the question holds
+    solid(im, loop(16, 14, 11, 4, 4), *GREEN)
+    glyphs(im, '?', 16, 9, WHITE)
+
+
+def END(im):
+    # the bracket that closes a block
+    solid(im, mask(('rect', 7, 4, 12, 24), ('rect', 7, 19, 25, 24)), *GREEN)
 
 
 def PIC(im):

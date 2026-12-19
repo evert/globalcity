@@ -4361,6 +4361,60 @@ body.on-venus #toasts {
   stroke: #c9d3e6;
   fill: #c9d3e6;
 }
+/* If and While: each block its own colour (--bc), its row a header, the lines in it behind a bar, its End a rule */
+:is(#roverYard, #marsPanel) .bk0 {
+  --bc: #8fd16a;
+}
+:is(#roverYard, #marsPanel) .bk1 {
+  --bc: #f07f7f;
+}
+:is(#roverYard, #marsPanel) .bk2 {
+  --bc: #6fa8ff;
+}
+:is(#roverYard, #marsPanel) .bk3 {
+  --bc: #e8c26a;
+}
+:is(#roverYard, #marsPanel) .ry-line.blk {
+  background: color-mix(in srgb, var(--bc) 12%, transparent);
+}
+:is(#roverYard, #marsPanel) .ry-line.blk.sel {
+  background: color-mix(in srgb, var(--bc) 12%, #16233a);
+}
+:is(#roverYard, #marsPanel) .ry-line.blk.now {
+  background: #3a3212;
+}
+:is(#roverYard, #marsPanel) .ry-line .ry-bhead {
+  color: var(--bc);
+  font-weight: 700;
+}
+:is(#roverYard, #marsPanel) .ry-line.bend .ry-bhead {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+:is(#roverYard, #marsPanel) .ry-line.bend .ry-rule {
+  background: var(--bc);
+}
+/* (each bar under the icon of its If or While: a bar and the row's gap a level) */
+:is(#roverYard, #marsPanel) .ry-ind {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  margin-right: -8px;
+}
+:is(#roverYard, #marsPanel) .ry-bar {
+  position: relative;
+  width: 22px;
+}
+:is(#roverYard, #marsPanel) .ry-bar::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--bc);
+  opacity: 0.75;
+}
 :is(#roverYard, #marsPanel) path.arc {
   fill: none;
 }

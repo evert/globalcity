@@ -10,6 +10,7 @@
 import {
   CMPS,
   LABELS,
+  KEYS,
   LEVELS,
   MINE,
   OPS,
@@ -18,6 +19,7 @@ import {
   copy,
   fits,
   judge,
+  kitHas,
   kitOf,
   levelById,
   levelGroups,
@@ -44,6 +46,8 @@ import { LinkStatus } from './linkstatus.ts';
 import { linkView, type Link } from './marsprogram.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
+import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
+import { ROW, drawListing } from './roverlisting.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.roverYard.panel;
@@ -52,10 +56,6 @@ export const YARD_DELAY_MS = 5000;
 const DRAFTS_KEY = 'globalcity.roverYard';
 /** a phone: the program under the map */
 const NARROW = '(max-width: 760px)';
-const ROW = 36;
-/** the jump arcs' lanes in the listing's margin: how far apart, how many */
-const LANE = 7;
-const LANES = 6;
 /** how long a level just solved, and the one it opened, light up in the overview (ms; as the CSS's ry-flash) */
 const FLASH_MS = 2400;
 /** how long each instruction shows (ms), at 1× */
@@ -487,85 +487,34 @@ export class RoverYardPanel {
     this.listingBox.classList.toggle('locked', locked);
     // (the line it runs, if what is in the listing is what it runs)
     const running = (this.mode !== '' || this.anim) && programText(p) === programText(this.ran) ? (this.anim ? this.anim.ev.line : this.run.m.pc) : -1;
-    const rows = p.map((l, i) => {
-      const label = l.op === 'LABEL';
-      const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === running ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}`);
-      const power = SPEC[l.op].power;
-      // (a label heads what follows it: its letter and a rule in its colour, no picture)
-      if (label) row.append(el('span', 'num', String(i + 1)), rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
-      else
-        row.append(
-          el('span', 'num', String(i + 1)),
-          opIcon(l.op),
-          rich('', lineWords(l)),
-          el('span', 'ry-spacer'),
-          el('span', 'small muted', power ? T.wh(power) : ''),
-        );
-      const x = button('ry-x', '✕', () => {}, locked, T.remove);
-      x.onclick = (e) => {
-        e.stopPropagation();
-        if (!this.noClick && !this.locked) this.removeAt(i);
-      };
-      x.onpointerdown = (e) => e.stopPropagation();
-      row.append(x);
-      row.onclick = () => {
-        if (this.locked || this.noClick) return;
-        this.sel = this.sel === i ? -1 : i;
-        this.render();
-      };
-      row.onpointerdown = (e) => this.grab(e, row, { line: i });
-      return row;
+    const rows = drawListing(this.listingBox, p, {
+      sel: this.sel,
+      lit: running,
+      endRow: true,
+      row: (row, i) => {
+        const x = button('ry-x', '✕', () => {}, locked, T.remove);
+        x.onclick = (e) => {
+          e.stopPropagation();
+          if (!this.noClick && !this.locked) this.removeAt(i);
+        };
+        x.onpointerdown = (e) => e.stopPropagation();
+        row.append(x);
+        row.onclick = () => {
+          if (this.locked || this.noClick) return;
+          this.sel = this.sel === i ? -1 : i;
+          this.render();
+        };
+        row.onpointerdown = (e) => this.grab(e, row, { line: i });
+      },
+      // where it ends: insert here
+      end: (end) => {
+        end.onclick = () => {
+          if (this.locked || this.noClick) return;
+          this.sel = p.length;
+          this.render();
+        };
+      },
     });
-    // where it ends: insert here
-    const end = el(
-      'div',
-      `ry-line end${this.sel === -1 || this.sel >= p.length ? ' sel' : ''}`,
-      el('span', 'num', String(p.length + 1)),
-      el('span', 'muted', p.length ? '' : '…'),
-    );
-    end.onclick = () => {
-      if (this.locked || this.noClick) return;
-      this.sel = p.length;
-      this.render();
-    };
-    // the jumps: arcs in the margin from each jump to its label, in the label's colour; each in its own lane, the
-    // shortest inside, one that spans others outside them
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('class', 'arcs');
-    const jumps = p
-      .map((l, i) => ({ l, i, to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1 }))
-      .filter((j) => j.to >= 0)
-      .sort((a, b) => Math.abs(a.i - a.to) - Math.abs(b.i - b.to));
-    const lanes: { lo: number; hi: number; lane: number }[] = [];
-    for (const j of jumps) {
-      const lo = Math.min(j.i, j.to),
-        hi = Math.max(j.i, j.to);
-      const lane = Math.min(
-        LANES - 1,
-        lanes.reduce((m, o) => (o.lo <= hi && lo <= o.hi ? Math.max(m, o.lane + 1) : m), 0),
-      );
-      lanes.push({ lo, hi, lane });
-    }
-    const most = lanes.reduce((m, o) => Math.max(m, o.lane), 0),
-      gutter = Math.max(30, 10 + LANE * most);
-    this.listingBox.style.setProperty('--gutter', `${gutter}px`);
-    svg.setAttribute('width', String(gutter));
-    svg.setAttribute('height', String((p.length + 1) * ROW));
-    jumps.forEach((j, k) => {
-      const x = gutter - 7 - LANE * lanes[k].lane,
-        y1 = j.i * ROW + ROW / 2,
-        y2 = j.to * ROW + ROW / 2,
-        lab = j.l.args[j.l.args.length - 1];
-      const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', `M${gutter} ${y1} H${x} V${y2} H${gutter - 4}`);
-      path.setAttribute('class', `arc l${lab}${j.i === this.sel ? ' on' : ''}`);
-      const head = document.createElementNS(NS, 'path');
-      head.setAttribute('d', `M${gutter} ${y2} l-5 -4 v8 z`);
-      head.setAttribute('class', `head l${lab}`);
-      svg.append(path, head);
-    });
-    this.listingBox.replaceChildren(svg, ...rows, end);
     // (the line running kept in sight, in the listing alone: the page stays where it is)
     const row = running >= 0 ? rows[running] : undefined;
     if (row) {
@@ -600,11 +549,11 @@ export class RoverYardPanel {
       };
       parts.push(s);
     });
-    const move = (d: number): void => {
-      const j = this.sel + d;
-      if (j < 0 || j >= this.program.length) return;
-      [this.program[this.sel], this.program[j]] = [this.program[j], this.program[this.sel]];
-      this.sel = j;
+    const move = (d: -1 | 1): void => {
+      const to = nudged(this.program, this.sel, d);
+      if (!to) return;
+      this.program = to.program;
+      this.sel = to.at;
       this.changed();
     };
     parts.push(
@@ -618,35 +567,23 @@ export class RoverYardPanel {
   private remove(): void {
     this.removeAt(this.sel);
   }
-  /** Takes out line i; what was picked stays picked (the line after, if it was this one). */
+  /** Takes out line i (an If or While with its End); what was picked stays picked (the line after, if it was this
+   *  one). */
   private removeAt(i: number): void {
     if (i < 0 || i >= this.program.length) return;
-    this.program.splice(i, 1);
-    if (this.sel > i) this.sel--;
-    this.sel = Math.min(this.sel, this.program.length - 1);
+    this.sel = removeLine(this.program, i, this.sel);
     this.changed();
   }
-  /** A new line for `op`, after the line picked, or before line `at`. */
+  /** A new line for `op` (an If or While with its End), after the line picked, or before line `at`. */
   private insert(op: Op, at?: number): void {
-    const have = this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]);
-    const args = SPEC[op].args.map((kind) => {
-      if (kind === 'reg') return 'a';
-      if (kind === 'cmp') return '>';
-      if (kind === 'val') return '0';
-      if (op === 'LABEL') return LABELS.find((x) => !have.includes(x)) ?? 'A';
-      return have[have.length - 1] ?? 'A';
-    });
-    if (op === 'JMPIF') args[0] = 'a';
     at ??= this.sel < 0 || this.sel >= this.program.length ? this.program.length : this.sel + 1;
-    this.program.splice(at, 0, { op, args });
-    this.sel = at;
+    this.sel = insertLine(this.program, op, at);
     this.changed();
   }
   private palette(): void {
     const kit = kitOf(this.level.id);
-    const jumps = kit.ops.has('JMP') || kit.ops.has('JMPIF');
     this.paletteBox.replaceChildren(
-      ...OPS.filter((o) => kit.ops.has(o) || (o === 'LABEL' && jumps)).map((o) => {
+      ...KEYS.filter((o) => kitHas(kit, o)).map((o) => {
         const b = button(
           `ry-add${this.level.adds.includes(o) ? ' new' : ''}`,
           '',
@@ -740,7 +677,12 @@ export class RoverYardPanel {
     d.ghost = g;
     d.mark = el('div', 'ry-mark hidden');
     this.listingBox.append(d.mark);
-    if ('line' in d.what) d.src.classList.add('lifted');
+    if ('line' in d.what) {
+      // (an If or While takes its block with it)
+      const [s, e] = spanOf(this.program, d.what.line),
+        rows = this.listingBox.querySelectorAll('.ry-line');
+      for (let k = s; k <= e; k++) rows[k]?.classList.add('lifted');
+    }
     this.root.classList.add('ry-dragging');
     if (d.touch) navigator.vibrate?.(12);
     this.place();
@@ -772,7 +714,8 @@ export class RoverYardPanel {
     d.out = this.textMode || r.height === 0 || d.x < r.left - 16 || d.x > r.right + 16 || d.y < r.top - 24 || d.y > r.bottom + 24;
     d.gap = Math.max(0, Math.min(n, Math.round((d.y - r.top - box.clientTop + box.scrollTop - 4) / ROW)));
     const line = 'line' in d.what ? d.what.line : -1,
-      still = line >= 0 && (d.gap === line || d.gap === line + 1);
+      // (where it can't go: where it is, or where its blocks wouldn't close)
+      still = line >= 0 && !moved(this.program, line, d.gap);
     d.mark.classList.toggle('hidden', d.out || still);
     d.mark.style.top = `${4 + d.gap * ROW - 1}px`;
     // (the ghost is placed in the panel, which may be what `fixed` is measured from)
@@ -784,7 +727,7 @@ export class RoverYardPanel {
     g.style.top = `${Math.round(d.y - d.gy - oy)}px`;
     if (line >= 0) {
       g.classList.toggle('out', d.out);
-      d.src.classList.toggle('gone', d.out);
+      for (const lifted of this.listingBox.querySelectorAll('.ry-line.lifted')) lifted.classList.toggle('gone', d.out);
     } else g.classList.toggle('away', d.out);
   }
   /** Let go: dropped (moved, removed, inserted) or not. */
@@ -801,6 +744,7 @@ export class RoverYardPanel {
     d.ghost?.remove();
     d.mark?.remove();
     d.src.classList.remove('lifted', 'gone');
+    for (const r of this.listingBox.querySelectorAll('.ry-line.lifted')) r.classList.remove('lifted', 'gone');
     this.root.classList.remove('ry-dragging');
     if (!d.live) return;
     this.noClick = true;
@@ -809,11 +753,10 @@ export class RoverYardPanel {
     if ('op' in d.what) return d.out ? this.render() : this.insert(d.what.op, d.gap);
     const i = d.what.line;
     if (d.out) return this.removeAt(i);
-    if (d.gap === i || d.gap === i + 1) return this.render();
-    const [l] = this.program.splice(i, 1);
-    const to = d.gap > i ? d.gap - 1 : d.gap;
-    this.program.splice(to, 0, l);
-    this.sel = to;
+    const to = moved(this.program, i, d.gap);
+    if (!to) return this.render();
+    this.program = to.program;
+    this.sel = to.at;
     this.changed();
   }
 
@@ -1044,7 +987,7 @@ export class RoverYardPanel {
         : [];
     // what the city's rover can use: what every rover has, and the instructions and registers of the levels solved
     const kit = roverKit(Object.keys(this.solved).map(Number));
-    const have = [...OPS.filter((o) => o !== 'LABEL' && kit.ops.has(o)).map(opName), ...[...kit.regs].map((r) => `\`${r}\``)];
+    const have = [...KEYS.filter((o) => o !== 'LABEL' && kit.ops.has(o)).map(opName), ...[...kit.regs].map((r) => `\`${r}\``)];
     this.overBox.replaceChildren(
       ...group(T.basic, T.practises, groups.basic, true),
       ...group(T.advanced, T.unlocks, groups.advanced, false),
