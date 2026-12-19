@@ -4891,11 +4891,18 @@ body.on-venus #toasts {
     background: transparent;
   }
 }
-/* the foot: what is on its way, over Stop and Send */
-#marsPanel .vp-foot {
+/* what it does now, under the program; then what is on its way, over Stop and Send */
+#marsPanel .mr-statebox {
+  margin-top: 8px;
+}
+#marsPanel .mr-actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 10px;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--panel-border);
+  border-bottom: 1px solid var(--panel-border);
 }
 #marsPanel .mr-btns:empty,
 :is(#marsPanel, #roverYard) .mr-links:empty {
