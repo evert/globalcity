@@ -42,7 +42,7 @@ const T = copy.roverYard.panel;
 const DRAFTS_KEY = 'globalcity.roverYard';
 /** a phone: the program under the map */
 const NARROW = '(max-width: 760px)';
-const ROW = 26;
+const ROW = 36;
 /** how long each instruction shows (ms), at 1× */
 const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, WAIT: 260 };
 
@@ -80,24 +80,6 @@ function opIcon(o: Op): HTMLElement {
   e.style.backgroundPosition = `${-32 * OPS.indexOf(o)}px 0`;
   return e;
 }
-/** the colour of a line's dot, by what it does (as the Venus lander's jobs) */
-const KIND: Record<Op, string> = {
-  FWD: 'move',
-  BCK: 'move',
-  LFT: 'move',
-  RGT: 'move',
-  LOOK: 'look',
-  DRL: 'drill',
-  WAIT: 'wait',
-  SET: 'sum',
-  ADD: 'sum',
-  SUB: 'sum',
-  INC: 'sum',
-  DEC: 'sum',
-  LABEL: 'jump',
-  JMP: 'jump',
-  JMPIF: 'jump',
-};
 /** A line in words, its registers and labels in backticks for rich(): "Jump to `@A` if `a` > 0". */
 function lineWords(l: Line): string {
   const a = l.args.map((v, k) => {
@@ -394,7 +376,7 @@ export class RoverYardPanel {
       const power = SPEC[l.op].power;
       row.append(
         el('span', 'num', String(i + 1)),
-        el('span', `ry-dot k-${KIND[l.op]}`),
+        opIcon(l.op),
         rich('', lineWords(l)),
         el('span', 'ry-spacer'),
         el('span', 'small muted', power ? T.wh(power) : ''),

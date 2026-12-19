@@ -4088,7 +4088,7 @@ body.on-venus #toasts {
   opacity: 1;
 }
 #roverYard .ry-line {
-  height: 26px;
+  height: 36px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -4229,31 +4229,6 @@ body.on-venus #toasts {
   height: 32px;
   border-radius: 3px;
   image-rendering: pixelated;
-}
-/* a line's dot, by what it does: the Venus jobs' colours (#venusPanel .j-drill ...) */
-#roverYard .ry-dot {
-  flex: none;
-  width: 6px;
-  height: 18px;
-  border-radius: 2px;
-}
-#roverYard .k-move {
-  background: #7ddc5c;
-}
-#roverYard .k-look {
-  background: #58c4ff;
-}
-#roverYard .k-drill {
-  background: #ffb347;
-}
-#roverYard .k-wait {
-  background: #4a5670;
-}
-#roverYard .k-sum {
-  background: #c9b3ff;
-}
-#roverYard .k-jump {
-  background: #e6e9f0;
 }
 #roverYard .ry-text {
   flex: 1;
