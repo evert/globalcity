@@ -18,7 +18,7 @@ export const marsRover = {
     onItsWay: 'A program is already on its way',
     line: (n: number) => `Line ${n} won't run`,
     empty: 'The program is empty',
-    memory: (n: number) => `The rover holds ${n} instructions`,
+    memory: (n: number) => `Max ${n} instructions`,
   },
   // news, as it reaches the Earth
   news: {
@@ -38,9 +38,9 @@ export const marsRover = {
     dock: 'Rover',
     dockHelp: 'Your Mars rover (H)',
     reachesMars: (t: string) => `Reaches Mars in ${t}`,
-    pickSpot: 'Tap where it lands',
+    pickSpot: 'Pick where it lands',
     // the sun where it would land now, and how long till sunset or sunrise there
-    landDay: (t: string) => `Day · ${t} of light left`,
+    landDay: (t: string) => `Day · sunset in ${t}`,
     landNight: (t: string) => `Night · sunrise in ${t}`,
     land: 'Land here',
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
@@ -70,9 +70,9 @@ export const marsRover = {
     goals: 'Goals',
     // what does each goal, under its name, by the icon of its instruction
     goalHow: {
-      ice: 'Drill · shallowest of 3x3',
+      ice: 'Drill · shallowest of 3×3',
       site: (n: number, of: number) => `Drill · ${n} of ${of}`,
-      far: 'Drive onto the flag',
+      far: 'Reach the flag',
       photo: 'Photo · facing the hill',
       air: (day: string, night: string) => `Air · Day ${day} Night ${night}`,
     },

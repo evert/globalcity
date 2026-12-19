@@ -835,7 +835,7 @@ export class MarsPanel {
 }
 
 /** The sun where a rover lands now (it touches down as Land here reaches the server): day or night, and how long till
- *  that changes, to the minute ("Day · 5 h 20 min of light left"); just day or night where it doesn't change in a sol. */
+ *  that changes, to the minute ("Day · sunset in 5 h 20 min"); just day or night where it doesn't change in a sol. */
 function landingSun(x: number, y: number, now: number): string {
   const day = sunAt(x, y, now) > 0;
   const SOL = 24.7 * 3_600_000,

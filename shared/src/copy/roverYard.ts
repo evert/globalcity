@@ -5,17 +5,17 @@ export const roverYard = {
   levels: {
     drive: {
       name: 'Drive',
-      goal: 'Drive to the flag.',
+      goal: 'Reach the flag.',
       tip: 'Forward moves the rover one tile the way it faces. Turn left and Turn right turn it on the spot.',
     },
     readings: {
       name: 'Drill',
       goal: 'Drill the marked tiles and no others.',
-      tip: 'Drill works on the tile the rover is on, not the one ahead. Find a path over all three marks.',
+      tip: 'Drill works on the tile the rover is on, not the one ahead.',
     },
     longDrive: {
       name: 'Long drive',
-      goal: 'Drive to the flag.',
+      goal: 'Reach the flag.',
       tip: 'A label marks a line, and Jump goes back to it. A loop of two lines can drive any distance.',
     },
     count: {
@@ -30,12 +30,12 @@ export const roverYard = {
     },
     boulders: {
       name: 'Boulders',
-      goal: 'Drive to the flag, around rocks and sand.',
+      goal: 'Reach the flag, around rocks and sand.',
       tip: "Look before each Forward: `L` is 0 when the way is clear. Rocks never sit side by side, and the row above the rover's is always clear.",
     },
     coordinates: {
       name: 'Coordinates',
-      goal: 'Drive to the flag at `X` = `a`, `Y` = `b`.',
+      goal: 'Reach the flag at `X` = `a`, `Y` = `b`.',
       tip: 'Compare `X` with `a`, and drive forward or back until they match. Then turn and do the same with `Y` and `b`.',
     },
     baseSite: {
@@ -50,7 +50,7 @@ export const roverYard = {
     },
     battery: {
       name: 'Battery',
-      goal: 'Drive to the flag. `P` is the battery, and Wait charges it.',
+      goal: 'Reach the flag. `P` is the battery, and Wait charges it.',
       tip: 'Forward takes 10 Wh and a jump 1 Wh. Before each Forward, wait until `P` covers the whole loop.',
     },
     longHaul: {
