@@ -1,4 +1,12 @@
 {
+  "marsRover.panel.light": {
+    "text": "One-way light",
+    "new": "Command delay"
+  },
+  "missions.missions.marsrover.does": {
+    "text": "A rover you program from Earth. You pick where it lands",
+    "new": "Land and remotely control a Mars rover"
+  },
   "moonEvents.switch.noModuleYourBaseThere": {
     "text": "No module of your base there",
     "comment": "internal"
@@ -11,9 +19,21 @@
     "text": "{text}. The base’s food still falls {r} an hour: its {crew} eat {crewText} an hour",
     "new": "{text}. The base’s food still falls {r} an hour: its {crew} eat {crewText}"
   },
+  "moonPanel.basePanel.itDoesntTheyDontWork": {
+    "text": "⚡ {darkCount}. Link {?darkDarkCount = 1: it | them} to a solar array or hydrogen plant with a power line.",
+    "new": "⚡ {darkCount}. Link {?darkDarkCount = 1: it | them} to a solar array or fuel cell plant with a power line."
+  },
   "moonPanel.moonHud.crewRoomForInHabitats": {
     "text": "{crew} crew, room for {room} in habitats with power{?lander: . {lander.text}{?lander.fix: . {lander.fix}}}{?idle: . {idle} without work: click a module to assign them}{?homeward: . {homeward} on the way home}",
     "new": "{crew} crew, room for {room} in habitats with power{?lander: . {lander.text}. {lander.fix}}{?idle: . {idle} without work: click a module to assign them}{?homeward: . {homeward} on the way home}"
+  },
+  "moonPanel.power.fuelCellsBurnThemBack": {
+    "text": "The plant burns them back",
+    "new": "The plant burns them"
+  },
+  "moonPanel.power.keepItRunningInLunar": {
+    "text": "Keep it running at night, on hydrogen",
+    "new": "Keep it running at night using hydrogen cells"
   },
   "moonPanel.power.notNow": {
     "text": "Idle",
@@ -22,6 +42,10 @@
   "moonStats.moonStats.allTold": {
     "text": "All time",
     "comment": "This is a weird one"
+  },
+  "roverYard.levels.turning.tip": {
+    "text": "Turn left and Turn right turn the rover on the spot. A photo is of what the rover faces.",
+    "new": "Use turns to move the over to the marked spot and face the robot the right way to make a picture."
   },
   "toolbar.researchLock.needsWhichWorldsUniversitiesResearching": {
     "text": "needs {name}{?year = null:  |  ({year})}: {pct}% researched, {?isResearched: ready | {est}}{?unlocked:  (see 🔬 Research)}",
