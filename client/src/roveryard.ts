@@ -52,6 +52,11 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
   e.append(...kids);
   return e;
 }
+/** A level text: each `register` in backticks becomes a register, coloured as in the boxes over the listing. */
+function rich(cls: string, text: string): HTMLElement {
+  const parts = text.split('`');
+  return el(cls ? 'div' : 'span', cls, ...parts.map((p, i) => (i % 2 ? el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, p) : p)));
+}
 function button(cls: string, text: string, on: () => void, off = false, label = ''): HTMLButtonElement {
   const b = el('button', cls, text) as HTMLButtonElement;
   b.type = 'button';
@@ -540,9 +545,9 @@ export class RoverYardPanel {
     if (l.max) facts.push(T.maxInstructions(l.max));
     facts.push(T.battery(t.cap));
     const adds = [...l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP')).map(opName), ...l.reads];
-    this.tipText.textContent = l.tip;
+    this.tipText.replaceChildren(rich('', l.tip));
     this.goal.replaceChildren(
-      el('div', 'ry-gtext', l.text),
+      rich('ry-gtext', l.text),
       this.tip,
       el(
         'div',

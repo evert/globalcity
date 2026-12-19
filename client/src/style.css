@@ -4038,11 +4038,28 @@ body.on-venus #toasts {
   display: inline-flex;
   gap: 6px;
 }
-#roverYard .ry-reg b {
+#roverYard .ry-reg b,
+#roverYard .ry-var {
   color: var(--accent);
 }
-#roverYard .ry-reg.ro b {
+#roverYard .ry-reg.ro b,
+#roverYard .ry-var.ro {
   color: var(--warn);
+}
+#roverYard .ry-reg {
+  border-color: var(--accent);
+}
+#roverYard .ry-reg.ro {
+  border-color: var(--warn);
+}
+/* a register named in a level text: the same letter colour as its box, with a border in that colour */
+#roverYard .ry-var {
+  font-weight: bold;
+  background: #0b0f17;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin: 0 1px;
 }
 #roverYard .ry-listing {
   position: relative;

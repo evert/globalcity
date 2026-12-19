@@ -1,6 +1,7 @@
 // The rover test yard (docs/mars-rover.md): its levels and its panel.
 export const roverYard = {
   // each level's name, its goal over the map, and its tip (under the goal, closed until opened)
+  // a register in `backticks` shows as a register, as in the boxes over the listing
   levels: {
     drive: {
       name: 'Drive',
@@ -19,43 +20,43 @@ export const roverYard = {
     },
     count: {
       name: 'Count',
-      goal: 'Scan the marked tile and no other. It is a tiles ahead.',
-      tip: "Use a as a counter: DEC it after each FWD, and JMPIF back while it's above 0.",
+      goal: 'Scan the marked tile and no other. It is `a` tiles ahead.',
+      tip: "Use `a` as a counter: DEC it after each FWD, and JMPIF back while it's above 0.",
     },
     surveyLine: {
       name: 'Survey line',
-      goal: 'Scan the marked tiles and no others. There is one every a tiles ahead.',
-      tip: 'Count the tiles since the last scan in b. INC it after each FWD, and SET it back to 0 after each SCAN.',
+      goal: 'Scan the marked tiles and no others. There is one every `a` tiles ahead.',
+      tip: 'Count the tiles since the last scan in `b`. INC it after each FWD, and SET it back to 0 after each SCAN.',
     },
     boulders: {
       name: 'Boulders',
       goal: 'Drive to the flag, around rocks and sand.',
-      tip: "LOOK before each FWD: L is 0 when the way is clear. Rocks never sit side by side, and the row above the rover's is always clear.",
+      tip: "LOOK before each FWD: `L` is 0 when the way is clear. Rocks never sit side by side, and the row above the rover's is always clear.",
     },
     coordinates: {
       name: 'Coordinates',
-      goal: 'Drive to the flag at X = a, Y = b.',
-      tip: 'Compare X with a, and drive FWD or BCK until they match. Then turn and do the same with Y and b.',
+      goal: 'Drive to the flag at `X` = `a`, `Y` = `b`.',
+      tip: 'Compare `X` with `a`, and drive FWD or BCK until they match. Then turn and do the same with `Y` and `b`.',
     },
     baseSite: {
       name: 'Base site',
-      goal: 'Scan all 16 tiles of the site and no others. Its top left tile is at X = a, Y = b.',
-      tip: 'Keep the X of the right edge in c: a plus 3. Scan a row up to it, move down a row, and BCK to X = a.',
+      goal: 'Scan all 16 tiles of the site and no others. Its top left tile is at `X` = `a`, `Y` = `b`.',
+      tip: 'Keep the `X` of the right edge in `c`: `a` plus 3. Scan a row up to it, move down a row, and BCK to `X` = `a`.',
     },
     shallowIce: {
       name: 'Shallow ice',
-      goal: 'Drill the marked tile with the shallowest ice. A SCAN puts the ice depth in S.',
-      tip: 'Scan every marked tile, and keep the smallest S and its X in b and c. Then drive back to that X and drill.',
+      goal: 'Drill the marked tile with the shallowest ice. A SCAN puts the ice depth in `S`.',
+      tip: 'Scan every marked tile, and keep the smallest `S` and its `X` in `b` and `c`. Then drive back to that `X` and drill.',
     },
     battery: {
       name: 'Battery',
-      goal: 'Drive to the flag. P is the battery, and WAIT charges it.',
-      tip: 'FWD takes 10 power and a jump takes 1. Before each FWD, WAIT until P covers the whole loop.',
+      goal: 'Drive to the flag. `P` is the battery, and WAIT charges it.',
+      tip: 'FWD takes 10 power and a jump takes 1. Before each FWD, WAIT until `P` covers the whole loop.',
     },
     longHaul: {
       name: 'Long haul',
-      goal: 'Scan the marked tile and no other. It is a tiles east and b tiles south.',
-      tip: "First turn a and b into the tile's X and Y with ADD. Then WAIT for power, LOOK for rocks and sand, and turn south at that X.",
+      goal: 'Scan the marked tile and no other. It is `a` tiles east and `b` tiles south.',
+      tip: "First turn `a` and `b` into the tile's `X` and `Y` with ADD. Then WAIT for power, LOOK for rocks and sand, and turn south at that `X`.",
     },
   },
   // why a run stopped
