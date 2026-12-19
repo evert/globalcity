@@ -1520,6 +1520,8 @@ export class Net {
       this.sendDisasters(client);
       const helis = this.sim.helis.legs();
       if (helis.length) this.send(client, { t: 'fireHelis', legs: helis, now: Date.now(), all: true });
+      const crews = this.sim.depots.legs();
+      if (crews.length) this.send(client, { t: 'crews', legs: crews, now: Date.now(), all: true });
       this.send(client, this.airportsMsg());
       this.send(client, this.santaMsg());
       this.send(client, this.shippingMsg());
@@ -2202,6 +2204,8 @@ export class Net {
     if (result.disasters) this.toWatchers('earth', { t: 'disasters', list: result.disasters });
     const helis = this.sim.helis.takeStarted();
     if (helis.length) this.toWatchers('earth', { t: 'fireHelis', legs: helis, now: Date.now() });
+    const crews = this.sim.depots.takeStarted();
+    if (crews.length) this.toWatchers('earth', { t: 'crews', legs: crews, now: Date.now() });
     const aj = JSON.stringify(this.sim.airports);
     if (aj !== this.airportsJson) {
       this.airportsJson = aj;

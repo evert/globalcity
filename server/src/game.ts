@@ -3,9 +3,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, type WorldId } from '@globalcity/shared';
 import type { WorldMap } from './worldmap.ts';
 import { Players } from './players.ts';
+import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
 import { Net } from './net.ts';
@@ -77,7 +78,7 @@ export class Game {
       `${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'A fresh game'}; clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
     );
     this.history = new History(path.join(saveDir, 'history.db'));
-    this.simOptions = { randomFires: !devHooks, hazards: this.loadHazards(), elevation, weather, history: this.history };
+    this.simOptions = { randomFires: !devHooks, hazards: this.loadHazards(), elevation, weather, history: this.history, depotsFile: path.join(saveDir, 'depots.json') };
     // the books a save still holds (from before history.db) go there; the save keeps the last few years
     const carried = this.history.importBudgets(this.players.players.values(), BUDGET_YEARS_SENT);
     if (carried) {
@@ -182,8 +183,10 @@ export class Game {
       landed: (id) => launches.marsRoverLanded(id),
       flight: (id) => launches.marsRoverFlight(id),
       sites: () => net.marsSitesChanged(),
-      goals: () => {},
+      goals: (id) => this.marsRewards(id, true),
     };
+    // (the rewards of what the cities' rovers had done: no news)
+    for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
     this.watchVenus();
     launches.placeOldInRing(); // (satellites from before their places were picked)
     // (the rover milestone for cities from before it: those with a Rover Test Yard, or a rover sent)
@@ -200,6 +203,22 @@ export class Game {
       bases.cityEnded(p, m);
       launches.cityEnded(p);
     };
+  }
+
+  /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do
+   *  (depot.ts), with news of each when it comes (`news`). */
+  private marsRewards(id: string, news: boolean): void {
+    const p = this.players.players.get(id);
+    if (!p || !this.mars || p.monument) return;
+    const got = marsRewards(p, this.mars.doneOf(id));
+    if (!got) return;
+    this.players.dirty = true;
+    if (!news) return;
+    if (got.depot) {
+      log(`${p.name} (${p.cityName}) can build a Repair Depot`);
+      this.net.deliverToast({ playerId: id, kind: 'success', msg: copy.depot.news.unlocked });
+    }
+    if (got.zones) this.net.deliverToast({ playerId: id, kind: 'success', msg: copy.depot.news.zones });
   }
 
   /** While a lander is at work on Venus, its minutes go by. */
@@ -291,6 +310,7 @@ export class Game {
   /** The final save (shutdown). */
   flush(): void {
     this.mars?.flush();
+    this.sim.depots.flush();
     for (const m of this.maps.values())
       try {
         m.flush();
@@ -311,6 +331,7 @@ export class Game {
     for (const m of this.maps.values()) log(`devReset: ${m.id}: ${m.reset()} chunk(s) restored`);
     this.history.clear();
     this.players = this.earth.persist.players = new Players(this.earth.world, this.places);
+    fs.rmSync(this.simOptions.depotsFile!, { force: true });
     this.sim = this.newSim();
     this.net.reset();
     for (const m of this.maps.values()) m.persist.start();

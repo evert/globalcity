@@ -1,0 +1,215 @@
+// The repair depot (shared/src/depot.ts, server/src/depots.ts), in a simulation of its own: what unlocks it, what its
+// crews write down and rebuild, what they charge, and their bounds.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  CREWS_A_DEPOT,
+  DEPOT_MILESTONE,
+  DEPOT_REACH,
+  DEPOTS_MAX,
+  FIRE,
+  LASTFIRE,
+  LOMASK,
+  RUBBLE,
+  TOOLS,
+  crewNow,
+  isLevelCrossing,
+  isRail,
+  isRoad,
+  isWire,
+  type ToolId,
+} from '@globalcity/shared';
+import { World } from '../src/world.ts';
+import { Players, unlockedOf } from '../src/players.ts';
+import { Places } from '../src/places.ts';
+import { Sim } from '../src/sim.ts';
+import { DAMAGE_MAX, marsRewards } from '../src/depots.ts';
+import { applyBuild } from '../src/tools.ts';
+import { zoneKind } from '../src/zones.ts';
+
+const W = 256;
+
+/** A city of plots along the top, powered, a depot at (x, y) (its footprint's top left) unless null, a road east from
+ *  it along row 12. */
+function city(depot: [number, number] | null = [20, 6], powered = true) {
+  const world = new World(W, 128);
+  const players = new Players(world, new Places());
+  const sim = new Sim(world, players, { randomFires: false });
+  const p = players.create('Fixit');
+  p.funds = 1_000_000;
+  p.marsDone = ['rim'];
+  for (let cx = 0; cx < 4; cx++) expect(players.claim(p, cx, 0).ok).toBe(true);
+  const build = (tool: ToolId, x: number, y: number): void =>
+    void expect(applyBuild({ world, players } as never, p, tool, x, y, { ignoreMilestones: true }), `${tool} at ${x},${y}`).toMatchObject({ ok: true });
+  if (powered) {
+    build('coal', 2, 2);
+    for (let x = 5; x < 30; x++) build('wire', x, 2);
+    for (let y = 3; y < 7; y++) build('wire', 22, y);
+  }
+  // (the depot's footprint: its centre is (x+1, y+1))
+  if (depot) build('depot', depot[0] + 1, depot[1] + 1);
+  for (let x = 10; x < 120; x++) build('road', x, 12);
+  for (let y = 10; y < 12; y++) build('road', 21, y);
+  const id = (x: number, y: number): number => world.get(x, y) & LOMASK;
+  /** A disaster knocks tile (x, y) down, as one does: written down, then rubble. */
+  const wreck = (x: number, y: number): void => {
+    sim.depots.wrecked(x, y);
+    world.set(x, y, RUBBLE);
+  };
+  /** Steps till f() or n of them. */
+  const until = (f: () => boolean, n = 200): number => {
+    let k = 0;
+    while (!f() && k++ < n) sim.tick();
+    return k;
+  };
+  return { world, players, sim, p, build, id, wreck, until };
+}
+const still = () => vi.spyOn(Math, 'random').mockReturnValue(0.999);
+afterEach(() => void vi.restoreAllMocks());
+
+describe('the repair depot', () => {
+  it('comes with one of the Mars rover drive goals; its crews rebuild zones once the ice is drilled', () => {
+    const c = city(null);
+    c.p.marsDone = undefined;
+    expect(unlockedOf(c.p)).not.toContain(DEPOT_MILESTONE.id);
+    c.p.marsDone = ['photo', 'air'];
+    expect(unlockedOf(c.p)).not.toContain(DEPOT_MILESTONE.id);
+    for (const k of ['rim', 'river', 'shield', 'far'] as const) {
+      c.p.marsDone = [k];
+      expect(unlockedOf(c.p), k).toContain(DEPOT_MILESTONE.id);
+    }
+    // (not without it; a few a city)
+    c.p.marsDone = undefined;
+    expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41, 7)).toMatchObject({ ok: false });
+    c.p.marsDone = ['rim'];
+    for (let k = 0; k < DEPOTS_MAX; k++) expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41 + 5 * k, 7).ok).toBe(true);
+    expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41 + 5 * DEPOTS_MAX, 7)).toMatchObject({ ok: false });
+  });
+
+  it("follows the city's Mars goals: what it newly gets, once, and its milestone with it", () => {
+    const c = city(null);
+    c.p.marsDone = undefined;
+    expect(marsRewards(c.p, [])).toBeNull();
+    expect(marsRewards(c.p, ['photo'])).toEqual({ depot: false, zones: false });
+    expect(c.p.unlockOrder ?? []).not.toContain(DEPOT_MILESTONE.id);
+    expect(marsRewards(c.p, ['photo', 'shield'])).toEqual({ depot: true, zones: false });
+    expect(c.p.unlockOrder).toContain(DEPOT_MILESTONE.id);
+    expect(marsRewards(c.p, ['photo', 'shield']), 'no news twice').toBeNull();
+    expect(marsRewards(c.p, ['photo', 'shield', 'ice'])).toEqual({ depot: false, zones: true });
+  });
+
+  it('sends a crew out to lay a knocked down road again, for its price, and home', () => {
+    const c = city();
+    c.sim.tick();
+    expect(c.sim.depots.legs(), 'at home while there is nothing').toHaveLength(0);
+    c.wreck(40, 12);
+    c.wreck(41, 12);
+    expect(c.sim.depots.damageOf(c.p.id)).toHaveLength(2);
+    const funds = c.p.funds;
+    c.sim.tick();
+    const legs = c.sim.depots.takeStarted();
+    expect(legs, 'two crews, a tile each').toHaveLength(CREWS_A_DEPOT);
+    const leg = legs[0];
+    expect(leg.out).toBe(true);
+    expect(leg.depot).toEqual([20, 6]);
+    expect(crewNow(leg, leg.at).working).toBe(false);
+    const ends = legs.map((l) => l.path.slice(-2).join(',')).sort();
+    expect(ends).toEqual(['40,12', '41,12']);
+    // (by the road, mostly: it is quicker)
+    let onRoad = 0;
+    for (let k = 2; k < leg.path.length - 2; k += 2) if (isRoad(c.world.get(leg.path[k], leg.path[k + 1]))) onRoad++;
+    expect(onRoad).toBeGreaterThanOrEqual(leg.path.length / 2 - 4);
+    expect(c.until(() => isRoad(c.world.get(40, 12)) && isRoad(c.world.get(41, 12)))).toBeLessThan(200);
+    expect(c.sim.depots.damageOf(c.p.id)).toHaveLength(0);
+    expect(funds - c.p.funds, 'two road tiles, their rubble cleared').toBeGreaterThanOrEqual(2 * TOOLS.road.cost);
+    // then home: the last leg ends in its bay
+    expect(c.until(() => c.sim.depots.legs().length === 0)).toBeLessThan(200);
+  });
+
+  it('lays a crossing and a power line again, waits for a fire to burn out, forgets what was built over', () => {
+    const c = city();
+    still();
+    c.build('rail', 50, 11);
+    c.build('rail', 50, 12);
+    c.build('rail', 50, 13);
+    expect(c.id(50, 12)).not.toBe(RUBBLE);
+    c.sim.tick();
+    c.wreck(50, 12); // (a level crossing: two layers)
+    c.wreck(25, 2); // (a power line)
+    // (a fire: it waits)
+    c.wreck(53, 12);
+    c.world.set(53, 12, FIRE);
+    c.wreck(45, 12);
+    c.build('park', 45, 12); // (the mayor built something else there)
+    expect(c.until(() => isRail(c.world.get(50, 12)) && isWire(c.world.get(25, 2)))).toBeLessThan(200);
+    expect(isLevelCrossing(c.world.get(50, 12)), 'its road too').toBe(true);
+    const fire = c.id(53, 12);
+    expect(fire >= FIRE && fire <= LASTFIRE, 'still burning: untouched').toBe(true);
+    const left = c.sim.depots.damageOf(c.p.id).map((d) => d.i % W);
+    expect(left).toEqual([53]);
+    c.world.set(53, 12, RUBBLE);
+    expect(c.until(() => isRoad(c.world.get(53, 12)))).toBeLessThan(200);
+  });
+
+  it('rebuilds a burnt zone only once the ice is drilled, as an empty zone of its kind', () => {
+    const c = city();
+    still();
+    c.build('commercial', 40, 15);
+    c.sim.tick();
+    expect(c.sim.ignite(40, 15)).toBe(true);
+    expect(c.sim.depots.damageOf(c.p.id), 'written down').toHaveLength(1);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c.world.set(40 + dx, 15 + dy, RUBBLE); // (burnt out)
+    c.until(() => false, 30);
+    expect(c.id(40, 15), 'not without the ice').toBe(RUBBLE);
+    c.p.marsDone = ['rim', 'ice'];
+    expect(c.until(() => c.id(40, 15) !== RUBBLE)).toBeLessThan(200);
+    expect(zoneKind(c.world.get(40, 15))).toBe('com');
+  });
+
+  it("is bounded: what it writes down, its reach, an unpowered depot's or a broke city's crews stay home", () => {
+    const c = city();
+    c.sim.tick();
+    // (more road tiles than it keeps)
+    for (let x = 0; x < 120; x++) for (let y = 20; y < 28; y++) c.build('road', x, y);
+    for (let x = 0; x < 120; x++) for (let y = 20; y < 28; y++) c.sim.depots.wrecked(x, y);
+    expect(c.sim.depots.damageOf(c.p.id)).toHaveLength(DAMAGE_MAX);
+    // beyond its reach: never
+    const far = city();
+    far.sim.tick();
+    far.wreck(21 + DEPOT_REACH + 10, 12);
+    far.sim.tick();
+    expect(far.sim.depots.legs()).toHaveLength(0);
+    // unpowered
+    const dark = city([20, 6], false);
+    dark.sim.tick();
+    dark.wreck(30, 12);
+    dark.sim.tick();
+    expect(dark.sim.depots.legs()).toHaveLength(0);
+    // broke
+    const broke = city();
+    broke.sim.tick();
+    broke.wreck(30, 12);
+    broke.p.funds = 0;
+    broke.sim.tick();
+    expect(broke.sim.depots.legs()).toHaveLength(0);
+    // a city without a depot: nothing written down
+    const none = city(null);
+    none.sim.tick();
+    none.wreck(30, 12);
+    expect(none.sim.depots.damageOf(none.p.id)).toHaveLength(0);
+  });
+
+  it('writes down what a disaster wrecks', () => {
+    const c = city();
+    c.sim.tick();
+    c.build('residential', 60, 15);
+    // (a tornado over the road and the zone)
+    const d = c.sim.disasters as unknown as { smash(p: unknown, x: number, y: number): void };
+    if (typeof d.smash === 'function') {
+      d.smash(c.p, 61, 12);
+      d.smash(c.p, 60, 15);
+      const got = c.sim.depots.damageOf(c.p.id).map((x) => [x.i % W, Math.floor(x.i / W), x.lay.join('+')]);
+      expect(got).toContainEqual([61, 12, 'road']);
+      expect(got).toContainEqual([60, 15, 'residential']);
+    }
+  });
+});

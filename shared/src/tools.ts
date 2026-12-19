@@ -2,6 +2,7 @@ import { copy } from './copy/index.ts';
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
+import { DEPOT_MILESTONE } from './depot.ts';
 import { CANISTER_HOLDS, canisterKind, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
@@ -63,6 +64,7 @@ export type ToolId =
   | 'moonrockmuseum'
   | 'helibase'
   | 'roveryard'
+  | 'depot'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
   | 'moon_lander'
   | 'moon_habitat'
@@ -273,6 +275,21 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.roveryard.tradeoff,
   },
+  // the reward for the city's Mars rover's drive (depot.ts): its robot crews rebuild what disasters knock down; a
+  // secret till then
+  depot: {
+    id: 'depot',
+    name: copy.buildings.tools.depot.name,
+    cost: 15_000,
+    size: 4,
+    w: 4,
+    h: 4,
+    custom: 'depot',
+    milestone: DEPOT_MILESTONE.id,
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.depot.tradeoff,
+  },
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
@@ -307,6 +324,7 @@ export const TOOL_ORDER: ToolId[] = [
   'industrial',
   'fire',
   'helibase',
+  'depot',
   'police',
   'christmastree',
   'coal',
@@ -605,6 +623,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,
+  DEPOT_MILESTONE.id,
 ];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
@@ -803,6 +822,17 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     nightFrames: 2,
     nightFrameMs: 700,
     noPower: true,
+    biomeArt: true,
+  },
+  // the repair depot (art/prototype/mars/depot.py): its crews (crew.png) are drawn by client/src/crews.ts, parked in its
+  // bays while home
+  depot: {
+    name: copy.buildings.customBuildings.depot.name,
+    w: 4,
+    h: 4,
+    image: '/assets/buildings/depot.png',
+    nightFrames: 2,
+    nightFrameMs: 700,
     biomeArt: true,
   },
   ...moduleBuildings(),

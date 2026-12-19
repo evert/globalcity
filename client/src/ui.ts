@@ -99,6 +99,7 @@ import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcit
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
+  DEPOT_MILESTONE,
   discoveryFor,
   discoveryUnlock,
   TIDAL_PEAK,
@@ -2099,9 +2100,9 @@ export class UI {
           : copy.toolbar.tools.moonRockMuseumHelp(priceLabel(id), MOONBASE_MILESTONE.benefits.join('. '));
         continue;
       }
-      if (id === 'helibase') {
-        // the fourth Venus lander's (venus.ts); hidden until then
-        const unlocked = st?.unlocked?.includes(id) ?? false;
+      if (id === 'helibase' || id === 'depot') {
+        // the fourth Venus lander's (venus.ts), the Mars rover's drive's (depot.ts); hidden until then
+        const unlocked = st?.unlocked?.includes(id === 'depot' ? DEPOT_MILESTONE.id : id) ?? false;
         btn.classList.toggle('hidden', !unlocked);
         btn.title = `${TOOLS[id].name} — ${priceLabel(id)}. ${TOOLS[id].tradeoff}`;
         continue;
@@ -3507,6 +3508,7 @@ export class UI {
     // the rover to Mars: once its mission shows in the Launch panel (or the city has the milestone)
     const rover = this.state.space?.cant && 'marsrover' in this.state.space.cant;
     const mars = rover || has(ROVER_LAUNCH_MILESTONE.id) ? [tag(this.roverRow(), ROVER_LAUNCH_MILESTONE.id)] : [];
+    if (has(DEPOT_MILESTONE.id)) mars.push(tag(this.depotRow(), DEPOT_MILESTONE.id)); // (no word of it till then)
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
@@ -3654,6 +3656,15 @@ export class UI {
       done ? 'ready' : 'locked',
       parts,
     );
+  }
+  /** The repair depot's milestone's row (depot.ts): shown once earned. */
+  private depotRow(): HTMLDivElement {
+    const t = TOOLS.depot;
+    const parts = [
+      el('ul', { class: 'ms-benefits' }, el('li', { text: copy.depot.milestone.unlocksDepot })),
+      el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+    ];
+    return this.goalRow((c) => this.icons.paint(c, 'depot', 72), DEPOT_MILESTONE.name, copy.marsRover.milestone.chip, 'ready', parts);
   }
   /** The fusion power milestone's row: an achievement, it unlocks nothing. */
   private fusionRow(): HTMLDivElement {

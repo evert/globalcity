@@ -1081,6 +1081,7 @@ export class MarsRovers {
     this.save();
     this.hooks.map();
     this.hooks.sites();
+    this.hooks.goals(id);
   }
 
   /** devReset: none. */

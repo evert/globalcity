@@ -118,6 +118,10 @@ export const buildings = {
       name: 'Rover Test Yard',
       tradeoff: 'Practice for your Mars rover. One per city.',
     },
+    depot: {
+      name: 'Repair Depot',
+      tradeoff: 'Its robot crews rebuild what disasters knock down, for the price. Needs power.',
+    },
   },
   milestoneBuildings: {
     fire: {
@@ -296,6 +300,9 @@ export const buildings = {
     },
     roveryard: {
       name: 'Rover Test Yard',
+    },
+    depot: {
+      name: 'Repair Depot',
     },
   },
   grandCentral: {

@@ -308,11 +308,11 @@ so each takes a loop that waits for power.
 
 | Goal         | What                                                  | Where        | Reward (Phase 3, to confirm)      |
 | ------------ | ----------------------------------------------------- | ------------ | --------------------------------- |
-| Ice          | drill the shallowest tile of a marked 3x3 patch       | 25–30 tiles  | depot crews rebuild buildings     |
-| Base site    | drill all 16 tiles of a marked 4x4 site, all clear    | the landing  | the Mars base site, claimed       |
-| Crater rim   | PIC on a marked rim tile, facing the crater's middle  | 20–90 tiles  | the repair depot (roads, lines)   |
-| Old riverbed | DRL on a marked tile where a dry channel ends         | 20–90 tiles  | (as the rim: to decide)           |
-| Heat shield  | PIC from a tile beside it, facing it                  | 40–80 tiles  | (as the rim: to decide)           |
+| Ice          | drill the shallowest tile of a marked 3x3 patch       | 25–30 tiles  | depot crews rebuild zones (built) |
+| Base site    | drill all 16 tiles of a marked 4x4 site, all clear    | the landing  | the Mars base site, claimed (built) |
+| Crater rim   | PIC on a marked rim tile, facing the crater's middle  | 20–90 tiles  | the repair depot (built)          |
+| Old riverbed | DRL on a marked tile where a dry channel ends         | 20–90 tiles  | the repair depot (built)          |
+| Heat shield  | PIC from a tile beside it, facing it                  | 40–80 tiles  | the repair depot (built)          |
 | Photo        | PIC on a marked tile, facing the marked hill          | 20–30 tiles  | a picture in the city (to decide) |
 | Air          | air samples from 3 places, each 15 tiles apart        | anywhere     | (to decide)                       |
 
@@ -435,7 +435,43 @@ Built with these defaults, to confirm:
 - **Cities from before** (their site drilled before claims): on load, their first site drilled is claimed, if it can be.
 - A city that ends (abandoned, a fresh start) loses its claim with its Mars records (`cityEnded`).
 
-## Open questions
+### The repair depot and its crews (Dec 19)
+
+Built with these defaults, to confirm:
+
+- **Unlocked by the rover's drive**: any one of the far goals (crater rim, old riverbed, heat shield, or the old
+  rovers' long drive `far`) gives the city the milestone "Rover drive" (`DEPOT_MILESTONE`, `marsdepot`), which
+  unlocks the **Repair Depot**; news "You can build a Repair Depot now.". Before that there is no word of it (no
+  toolbar button, no milestone row), as for the helicopter base. The goal's done stays the city's
+  (`PlayerRecord.marsDone`, from `MarsRovers.doneOf`), till a fresh start. It counts in the milestones' share like the
+  other space milestones (one more, so a city at 100% drops a little till it has it).
+- **Zones with the ice**: once the city's rover has drilled its ice too, the crews rebuild zones as well; news "Repair
+  crews rebuild zones now.".
+- **The building**: 4x4, $15,000, $300 a year upkeep (services), needs power, at most 4 a city (`DEPOTS_MAX`), next to
+  the fire helicopter base in the toolbar. Art: `art/prototype/mars/depot.py` (`depot.png`, two night frames, oblique
+  skew 1): a hall with two open bay doors, a yellow and black roof band, a yard with two marked bays, rails, a cable
+  drum and slabs.
+- **Its crews**: two a depot (`CREWS_A_DEPOT`), small upright yellow robots on tracks (`crew.png`, 11x9, east and
+  west, driving and working). Parked in their bays while home. A crew with nothing to do takes the nearest thing to
+  rebuild within 32 tiles of its depot (`DEPOT_REACH`) it can drive to, drives there tile by tile (a road tile 0.4 s,
+  open ground 0.9 s: they keep to the roads), works there (4 s for a line, 10 s for a zone; done at the next
+  simulation step after), lays it again, then the next, or home. Everyone sees the same drive: the server sends each
+  leg as it starts (`{ t: 'crews', legs }`), the client plays it from the clock (`crewNow`).
+- **What they rebuild**: what a disaster (earthquake, tornado, storm, flood, blizzard, fallout) or a fire destroyed in
+  a city with a depot, written down as it goes: road, rail and power line tiles (a level crossing is both), and zones
+  (residential, commercial, industrial; placed again as an empty zone of that kind, which grows back as any does).
+  Not bridges or lines over water, not custom buildings, not what the mayor bulldozed.
+- **Each tile for its price**, as the mayor would pay (the tool's cost and clearing the rubble), from the city's funds.
+  A city that can't pay keeps its list; its crews stay home while its funds are at 0.
+- **Waiting and forgetting**: a tile still burning, flooded or under fallout waits; one the mayor built something else
+  on is forgotten. An unpowered depot's crews stay home.
+- **Bounds** (the server runs for months): at most 500 records a city (the oldest go first), 2 crews a depot and 4
+  depots a city, one search a crew a step over the depot's reach only (a 69x69 box). A city without a depot has
+  nothing written down; one that loses its last depot loses its list. The list is saved (`depots.json`), the crews
+  aren't (they are home after a restart).
+- **Drawing**: zoomed in only (12 device px a tile or more), only those in view, one sprite a crew plus a few spark
+  pixels while it works; nothing is made per frame. It redraws every frame only while a crew is driving in view.
+
 
 1. Should solving yard levels give science, as the prototype did (20,000 to 120,000 a level)? Left out for now.
 2. The yard's progress is the mayor's and survives a fresh start. Or should it go with the city, as the fire level does?
@@ -462,3 +498,7 @@ Built with these defaults, to confirm:
 13. Phase 3: the claim: claimed by itself the first time, then moved by the mayor (default), or always the mayor's pick?
     `CLAIM_APART` 30 tiles: enough room, too much? Should Land refuse a spot whose base site is too near another city's
     claim (default: no, the survey still counts)?
+14. Phase 3: the depot: which goal unlocks it (default: any of rim, riverbed, heat shield), and the ice for zones?
+    Its price ($15,000), upkeep ($300 a year), 4 a city, 2 crews, 32 tiles of reach? Should it count towards the
+    milestones' share? Should crews also rebuild custom buildings, or clear rubble on the way? The photo and the air
+    samples still bring nothing.

@@ -59,6 +59,9 @@ import {
   HELIUM3_MILESTONE,
   FUSION_MILESTONE,
   ROVER_LAUNCH_MILESTONE,
+  DEPOT_MILESTONE,
+  depotOf,
+  type MarsGoalKind,
   fireHelicopters,
   venusDone,
   VENUS_MILESTONE,
@@ -108,6 +111,9 @@ export interface PlayerRecord {
   /** ...and YARD_AFTER_LAUNCH_MS after that, the rover milestone (discover.ts ROVER_LAUNCH_MILESTONE), which unlocks
    *  the Rover Test Yard; for good. Given at once to a city from before it (a yard, a rover sent: launches.ts) */
   roverLaunched?: boolean;
+  /** the goals its Mars rovers have done (marsrovers.ts doneOf, as seen from the Earth): the depot's milestone and what
+   *  its crews do (depot.ts depotOf); till a fresh start */
+  marsDone?: MarsGoalKind[];
   /** the bodies of the solar system the mayor has flown to in space (double-clicked) (solar.ts ids): named from then on; the mayor's,
    *  kept through a fresh start */
   bodiesSeen?: string[];
@@ -404,6 +410,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(p.roverLaunched ? [ROVER_LAUNCH_MILESTONE.id] : []),
+      ...(depotOf(p.marsDone).depot ? [DEPOT_MILESTONE.id] : []),
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
     ]),
@@ -767,6 +774,7 @@ export class Players {
     delete p.fusionPower;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
+    delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)
     delete p.he3; // (its stock would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;

@@ -8,6 +8,7 @@ export { cityEvents } from './cityEvents.ts';
 export { cityPanels } from './cityPanels.ts';
 export { cockpit } from './cockpit.ts';
 export { common } from './common.ts';
+export { depot } from './depot.ts';
 export { disasterEvents } from './disasterEvents.ts';
 export { disasters } from './disasters.ts';
 export { discoveries } from './discoveries.ts';

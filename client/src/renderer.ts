@@ -108,6 +108,7 @@ import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
+import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
@@ -427,6 +428,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly splashLayer = new SplashLayer();
   /** the fire stations' helicopters, out to a fire (firehelis.ts) */
   readonly fireHelis = new FireHeliLayer();
+  /** the repair depots' crews (crews.ts) */
+  readonly crews = new CrewLayer();
   /** landers coming down on the Moon (the Moon's map) */
   readonly landingLayer = new LandingLayer();
   /** the cities' landers on Venus, and the spot picked for my next (Venus' map) */
@@ -1115,6 +1118,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
+    this.crews.set([], Date.now(), true);
     this.landingLayer.set([], 0);
     this.bursts = [];
     this.venusLayer.set([], [], null, 0);
@@ -1770,6 +1774,11 @@ export class Renderer extends Emitter<RendererEvents> {
           const rover = this.customs.ready(MARS_ROVER.image);
           if (rover) customAnimMs = Math.min(customAnimMs, drawYardRover(g, rover, b.x, b.y, x0, y0, x1, Date.now(), this.animated));
         }
+        if (img && b.kind === 'depot' && (x1 - x0) / b.w >= CREW_MIN_TILE) {
+          // its crews, parked in their bays while they aren't out
+          const crew = this.customs.ready(CREW_IMAGE);
+          if (crew) drawParked(g, crew, x0, y0, (x1 - x0) / (16 * b.w), (bay) => this.crews.out(b.x, b.y, bay));
+        }
         if (img && b.kind === 'helibase' && !this.fireHelis.out(b.x + 1, b.y + 1)) {
           // its helicopter, on its pad while it isn't out
           const parked = this.customs.ready(HELI_PARKED);
@@ -1797,6 +1806,18 @@ export class Renderer extends Emitter<RendererEvents> {
           const t = this.tilePx() * this.dpr;
           drawTile(g, this.sheet, LIGHTNINGBOLT, this.dx(b.x + 1), this.dy(b.y + 1), t, t);
         }
+      }
+    }
+    // the repair depots' crews out (crews.ts): driving, or at work where they stopped; zoomed in only, those in view
+    if (this.crews.any && this.isTileMode()) {
+      const crewPx = this.tilePx() * this.dpr;
+      const crew = crewPx >= CREW_MIN_TILE ? this.customs.ready(CREW_IMAGE) : null;
+      if (crew) {
+        const view = this.viewRect();
+        const to = (tx: number, ty: number): { x: number; y: number } | null =>
+          tx < view.x0 - 1 || tx > view.x1 + 1 || ty < view.y0 - 1 || ty > view.y1 + 1 ? null : { x: this.dx(tx), y: this.dy(ty) };
+        const ms = this.crews.draw(g, crew, to, crewPx / 16);
+        if (this.animated) customAnimMs = Math.min(customAnimMs, ms === 0 ? MOVING_FRAME_MS : ms);
       }
     }
     // offshore wind farms' rotors, turning with the wind like the land turbines' (over their tiles, drawn without blades)

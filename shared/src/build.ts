@@ -90,6 +90,7 @@ import {
 import { CHUNK } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
+import { DEPOTS_MAX } from './depot.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
 import {
@@ -508,6 +509,9 @@ export function applyBuildRules(
   if (toolId === 'roveryard' && !opts.ignoreMilestones && p.countCustom('roveryard') >= 1)
     return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasRoverYard);
 
+  // The repair depot: a few a city (its milestone: below).
+  if (toolId === 'depot' && !opts.ignoreMilestones && p.countCustom('depot') >= DEPOTS_MAX) return fail(copy.buildRules.applyBuildRules.depotsMax(DEPOTS_MAX));
+
   // The fusion plant: hidden until the city's Moon base has mined helium 3 (helium3.ts); before that, no such tool.
   if (!opts.ignoreMilestones && toolHidden(toolId, p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
@@ -583,6 +587,7 @@ export function applyBuildRules(
     case 'moonrockmuseum':
     case 'helibase':
     case 'roveryard':
+    case 'depot':
     case 'tidal':
     case 'fusion':
     case 'spaceport':

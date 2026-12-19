@@ -1,0 +1,489 @@
+// The repair depots' robot crews (shared/src/depot.ts, docs/mars-rover.md Phase 3). In a city with a depot, what a
+// disaster or a fire destroys is written down as it goes (`wrecked`, before the tile is overwritten): a road, rail or
+// power line tile (a crossing is two layers), or a zone's centre and kind (residential, commercial, industrial). Each
+// powered depot has CREWS_A_DEPOT crews. A crew with nothing to do looks for the nearest thing to rebuild within
+// DEPOT_REACH of its depot that it can drive to (roads first: a road tile is quicker than open ground), drives there
+// along its path, works, and lays it again for the tool's price; then the next, or home to its bay. Something not
+// ready yet (still burning, flooded, fallout) waits; something built over by the mayor is forgotten. Bounded: the
+// records (DAMAGE_MAX a city, the oldest go first), the crews (a few a depot, DEPOTS_MAX a city), one search a crew a
+// step at most, over the depot's reach only. The records are saved (depots.json); the crews are not (home after a
+// restart).
+import fs from 'node:fs';
+import {
+  CREWS_A_DEPOT,
+  CREW_OFFROAD_MS,
+  CREW_ROAD_MS,
+  CREW_WORK_MS,
+  DEPOT_REACH,
+  FIRE,
+  LASTFIRE,
+  LOMASK,
+  RADTILE,
+  RUBBLE,
+  TICK_MS,
+  TOOLS,
+  ZONE_LAYS,
+  crewLegMs,
+  findZoneCenter,
+  isBuildingTile,
+  isCustomTile,
+  isDirt,
+  isHouse,
+  isLevelCrossing,
+  isOverWater,
+  isRail,
+  isRoad,
+  isRubble,
+  isTree,
+  isWater,
+  isWire,
+  isZoneTile,
+  depotOf,
+  type CrewLeg,
+  type MarsGoalKind,
+  type RepairLay,
+} from '@globalcity/shared';
+import { atomicWrite } from './persist.ts';
+import { refreshMilestoneStats, type PlayerRecord } from './players.ts';
+import { warn } from './util.ts';
+import { zoneKind } from './zones.ts';
+import type { World } from './world.ts';
+
+/** Records kept a city at most (the oldest go first). */
+export const DAMAGE_MAX = 500;
+/** Saved at most this often. */
+const SAVE_MS = 30_000;
+/** Legs started and not yet taken (nobody takes them: a simulation on its own), at most. */
+const STARTED_MAX = 1000;
+
+/** What was destroyed on a tile: its index, what to lay there again in order, when. */
+export interface Damage {
+  i: number;
+  lay: RepairLay[];
+  at: number;
+}
+/** A depot as the simulation found it this step: its owner, its footprint's top left (tile index), powered or not. */
+export interface DepotSite {
+  ownerId: string;
+  i: number;
+  powered: boolean;
+}
+export interface DepotHost {
+  world: World;
+  /** the city whose tile (x, y) is */
+  ownerAt(x: number, y: number): string | undefined;
+  /** what a city may do: its crews go out (playing, not frozen), its funds, its crews rebuild zones too; frozen (its
+   *  mayor away: its depots weren't looked at, what it has to rebuild is kept) */
+  city(id: string): { working: boolean; frozen: boolean; funds: number; zones: boolean } | null;
+  /** lay `lay` on (x, y) for city `id`, charged its price: whether it was */
+  build(id: string, lay: RepairLay, x: number, y: number): boolean;
+}
+interface Crew {
+  id: number;
+  ownerId: string;
+  /** its depot's footprint top left (tile index), its bay there */
+  depot: number;
+  bay: number;
+  leg: CrewLeg;
+  /** what it's on its way to rebuild (null: home) */
+  target: Damage | null;
+  /** the tile it ends its leg on (-1: its bay) */
+  end: number;
+  /** its leg's first step, and the one it's done at */
+  from: number;
+  due: number;
+}
+type Ready = 'ready' | 'wait' | 'gone';
+
+const isFire = (v: number): boolean => (v & LOMASK) >= FIRE && (v & LOMASK) <= LASTFIRE;
+const isFlood = (v: number): boolean => (v & LOMASK) >= RUBBLE + 4 && (v & LOMASK) < RUBBLE + 8;
+/** A tile something can be laid on again: bare, rubble, burnt; one that will be (burning, flooded, fallout); or not. */
+function groundState(v: number): Ready {
+  if (isDirt(v) || isRubble(v)) return 'ready';
+  if (isFire(v) || isFlood(v) || (v & LOMASK) === RADTILE) return 'wait';
+  return 'gone';
+}
+/** How long a crew takes to drive onto tile v (ms, at the real step's pace), Infinity: it can't. */
+export function driveMs(v: number): number {
+  if (isRoad(v) || isLevelCrossing(v)) return CREW_ROAD_MS;
+  if (isWater(v) || isOverWater(v) || isFire(v) || isFlood(v) || (v & LOMASK) === RADTILE) return Infinity;
+  if (isBuildingTile(v) || isCustomTile(v) || isZoneTile(v) || isHouse(v)) return Infinity;
+  if (isDirt(v) || isRubble(v) || isTree(v) || isRail(v) || isWire(v)) return CREW_OFFROAD_MS;
+  return Infinity;
+}
+/** What to lay on a line tile again (a crossing is two layers), none if it isn't one. */
+function linesOf(v: number): RepairLay[] {
+  if (isOverWater(v)) return [];
+  const out: RepairLay[] = [];
+  if (isRoad(v) || isLevelCrossing(v)) out.push('road');
+  if (isRail(v)) out.push('rail');
+  if (isWire(v)) out.push('wire');
+  return out;
+}
+const ZONE_OF: Partial<Record<ReturnType<typeof zoneKind>, RepairLay>> = { res: 'residential', com: 'commercial', ind: 'industrial' };
+
+/** City p's Mars goals done are `done` now (marsrovers.ts doneOf): kept, its milestones with them. What it newly got
+ *  (the depot, its crews rebuilding zones), null if nothing changed. */
+export function marsRewards(p: PlayerRecord, done: MarsGoalKind[]): { depot: boolean; zones: boolean } | null {
+  if (done.length === (p.marsDone?.length ?? 0) && done.every((k) => p.marsDone!.includes(k))) return null;
+  const before = depotOf(p.marsDone),
+    after = depotOf(done);
+  p.marsDone = done;
+  if (after.depot !== before.depot) refreshMilestoneStats(p);
+  return { depot: after.depot && !before.depot, zones: after.zones && !before.zones };
+}
+
+export class Depots {
+  /** what is to be rebuilt, by city, the oldest first */
+  private readonly damage = new Map<string, Damage[]>();
+  /** by depot and bay ("i:bay") */
+  private readonly crews = new Map<string, Crew>();
+  /** the cities with a depot (powered or not), as of the last step: only theirs is written down */
+  private withDepot = new Set<string>();
+  private started: CrewLeg[] = [];
+  private nextId = 1;
+  private dirty = false;
+  private savedAt = 0;
+  /** how long a step takes (ms): a test server's are shorter, and its crews as much quicker */
+  static tickMs = TICK_MS;
+
+  constructor(
+    private readonly host: DepotHost,
+    private readonly file: string | null = null,
+  ) {
+    try {
+      if (file && fs.existsSync(file)) {
+        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { damage?: Record<string, Damage[]>; cities?: string[] };
+        for (const [id, list] of Object.entries(f.damage ?? {})) this.damage.set(id, list.slice(-DAMAGE_MAX));
+        this.withDepot = new Set(f.cities ?? []);
+      }
+    } catch (e) {
+      warn(`Could not load ${file}: ${(e as Error).message}`);
+    }
+  }
+  private save(): void {
+    if (!this.file) return;
+    atomicWrite(this.file, JSON.stringify({ damage: Object.fromEntries(this.damage), cities: [...this.withDepot] }));
+    this.dirty = false;
+  }
+  flush(): void {
+    if (this.dirty) this.save();
+  }
+
+  /** What is to be rebuilt in city id (for tests and the dev hook). */
+  damageOf(id: string): readonly Damage[] {
+    return this.damage.get(id) ?? [];
+  }
+  /** Every crew's leg now (for someone starting to watch). */
+  legs(): CrewLeg[] {
+    return [...this.crews.values()].map((c) => c.leg);
+  }
+  takeStarted(): CrewLeg[] {
+    const s = this.started;
+    this.started = [];
+    return s;
+  }
+
+  /** Tile (x, y) is about to be destroyed (a disaster, a fire): what stands there written down, in a city with a
+   *  depot. A building's whole footprint goes with it: its zone, at its centre. */
+  wrecked(x: number, y: number, now = Date.now()): void {
+    const w = this.host.world;
+    if (x < 0 || y < 0 || x >= w.W || y >= w.H) return;
+    const owner = this.host.ownerAt(x, y);
+    if (!owner || !this.withDepot.has(owner)) return;
+    const v = w.get(x, y);
+    if (isBuildingTile(v)) {
+      const z = findZoneCenter(w, x, y);
+      const lay = z && !isCustomTile(w.get(z.cx, z.cy)) ? ZONE_OF[zoneKind(w.get(z.cx, z.cy))] : undefined;
+      if (lay && z!.w === 3 && this.host.ownerAt(z!.cx, z!.cy) === owner) this.note(owner, z!.cy * w.W + z!.cx, [lay], now);
+      return;
+    }
+    const lay = linesOf(v);
+    if (lay.length) this.note(owner, y * w.W + x, lay, now);
+  }
+  private note(owner: string, i: number, lay: RepairLay[], now: number): void {
+    const list = this.damage.get(owner) ?? [];
+    if (list.some((d) => d.i === i)) return;
+    list.push({ i, lay, at: now });
+    if (list.length > DAMAGE_MAX) list.splice(0, list.length - DAMAGE_MAX);
+    this.damage.set(owner, list);
+    this.dirty = true;
+  }
+
+  /** Is damage d ready to be rebuilt, still to wait, or gone (built over, out of the city)? */
+  private ready(owner: string, d: Damage): Ready {
+    const w = this.host.world,
+      x = d.i % w.W,
+      y = Math.floor(d.i / w.W);
+    if (this.host.ownerAt(x, y) !== owner) return 'gone';
+    if (!ZONE_LAYS.includes(d.lay[0])) return groundState(w.get(x, y));
+    let state: Ready = 'ready';
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const s = groundState(w.get(x + dx, y + dy));
+        if (s === 'gone') return 'gone';
+        if (s === 'wait') state = 'wait';
+      }
+    return state;
+  }
+
+  /** One step of the simulation: crews done with their legs rebuild or are home; idle ones go out to the next thing,
+   *  or home. `depots`: every depot the simulation found this step. */
+  step(step: number, now: number, depots: readonly DepotSite[]): void {
+    const was = this.withDepot;
+    this.withDepot = new Set(depots.map((d) => d.ownerId));
+    // (a frozen city's depots weren't looked at: kept as they were)
+    for (const id of was) if (!this.withDepot.has(id) && this.host.city(id)?.frozen) this.withDepot.add(id);
+    if (was.size !== this.withDepot.size || [...was].some((id) => !this.withDepot.has(id))) this.dirty = true;
+    // (a city without a depot any more: its records go)
+    for (const id of this.damage.keys())
+      if (!this.withDepot.has(id)) {
+        this.damage.delete(id);
+        this.dirty = true;
+      }
+    const sites = new Map(depots.map((d) => [d.i, d]));
+    for (const [key, c] of this.crews) {
+      const site = sites.get(c.depot);
+      // its depot gone (or its city frozen): gone with it
+      if (!site || site.ownerId !== c.ownerId) {
+        this.crews.delete(key);
+        continue;
+      }
+      if (c.due > step) continue;
+      if (c.target) {
+        this.repair(c.ownerId, c.target);
+        c.target = null;
+      } else if (c.end < 0) this.crews.delete(key);
+    }
+    for (const d of depots) {
+      const city = this.host.city(d.ownerId);
+      for (let bay = 0; bay < CREWS_A_DEPOT; bay++) {
+        const key = `${d.i}:${bay}`;
+        const c = this.crews.get(key);
+        if (c && c.due > step) continue;
+        // (at home: nothing to do while it isn't powered, or its city can't pay or isn't playing)
+        const go = d.powered && !!city?.working && city.funds > 0;
+        const job = go ? this.nextJob(d, c, city!.zones) : null;
+        if (job) this.start(step, now, d, bay, c, job.path, job.damage);
+        else if (c && c.end >= 0) this.start(step, now, d, bay, c, this.pathHome(d, c.end), null);
+      }
+    }
+    if (this.dirty && now - this.savedAt >= SAVE_MS) {
+      this.savedAt = now;
+      this.save();
+    }
+  }
+
+  /** Lay damage d again for its city: every layer, each for its price. Done (or gone): forgotten; not ready, or the
+   *  city couldn't pay: kept for later. */
+  private repair(owner: string, d: Damage): void {
+    const list = this.damage.get(owner);
+    if (!list?.includes(d)) return;
+    const state = this.ready(owner, d);
+    if (state === 'wait') return;
+    const w = this.host.world,
+      x = d.i % w.W,
+      y = Math.floor(d.i / w.W);
+    if (state === 'ready')
+      for (const [n, lay] of d.lay.entries()) {
+        if (this.host.build(owner, lay, x, y)) continue;
+        // (the first layer not laid: for want of money, later; else it can't be any more)
+        if (n === 0 && (this.host.city(owner)?.funds ?? 0) < TOOLS[lay].cost + 9) return;
+        break;
+      }
+    list.splice(list.indexOf(d), 1);
+    this.dirty = true;
+  }
+
+  /** The nearest thing for a crew of depot d to rebuild (from where it is, or its depot), and the way there. */
+  private nextJob(d: DepotSite, c: Crew | undefined, zones: boolean): { damage: Damage; path: number[] } | null {
+    const list = this.damage.get(d.ownerId);
+    if (!list?.length) return null;
+    const W = this.host.world.W;
+    const dx0 = d.i % W,
+      dy0 = Math.floor(d.i / W);
+    const taken = new Set<number>();
+    for (const o of this.crews.values()) if (o.target && o !== c) taken.add(o.target.i);
+    const want = new Map<number, Damage>();
+    for (let k = list.length - 1; k >= 0; k--) {
+      const q = list[k];
+      if (taken.has(q.i) || (!zones && ZONE_LAYS.includes(q.lay[0]))) continue;
+      const x = q.i % W,
+        y = Math.floor(q.i / W);
+      if (Math.abs(x - dx0 - 1.5) > DEPOT_REACH + 2 || Math.abs(y - dy0 - 1.5) > DEPOT_REACH + 2) continue;
+      const s = this.ready(d.ownerId, q);
+      if (s === 'gone') {
+        list.splice(k, 1);
+        this.dirty = true;
+        continue;
+      }
+      if (s === 'ready') want.set(q.i, q);
+    }
+    if (!want.size) return null;
+    const from = c && c.end >= 0 ? [c.end] : this.exits(d);
+    const path = this.search(d, from, (i) => want.has(i));
+    return path ? { damage: want.get(path[path.length - 1])!, path } : null;
+  }
+  /** The way home from tile `at` to a tile by its depot. */
+  private pathHome(d: DepotSite, at: number): number[] {
+    const exits = new Set(this.exits(d));
+    return this.search(d, [at], (i) => exits.has(i)) ?? [at];
+  }
+  /** The tiles round a depot's footprint a crew leaves and comes home by: the south side first (its yard opens
+   *  south), those it can drive on. */
+  private exits(d: DepotSite): number[] {
+    const w = this.host.world,
+      x0 = d.i % w.W,
+      y0 = Math.floor(d.i / w.W);
+    const out: number[] = [];
+    const add = (x: number, y: number): void => {
+      if (x >= 0 && y >= 0 && x < w.W && y < w.H && driveMs(w.get(x, y)) < Infinity) out.push(y * w.W + x);
+    };
+    for (let x = x0; x < x0 + 4; x++) add(x, y0 + 4);
+    for (let y = y0 + 3; y >= y0; y--) {
+      add(x0 - 1, y);
+      add(x0 + 4, y);
+    }
+    for (let x = x0; x < x0 + 4; x++) add(x, y0 - 1);
+    return out;
+  }
+  /** The quickest drive (tile indices, the first a start) from any of `from` to a tile `goal` says yes to, within the
+   *  depot's reach: a road tile is quicker than open ground. The goal itself needn't be drivable (a zone's rubble is). */
+  private search(d: DepotSite, from: readonly number[], goal: (i: number) => boolean): number[] | null {
+    const w = this.host.world,
+      W = w.W;
+    const cx = (d.i % W) + 1,
+      cy = Math.floor(d.i / W) + 1;
+    const R = DEPOT_REACH + 2,
+      S = 2 * R + 1,
+      x0 = cx - R,
+      y0 = cy - R;
+    const loc = (i: number): number => {
+      const x = (i % W) - x0,
+        y = Math.floor(i / W) - y0;
+      return x < 0 || y < 0 || x >= S || y >= S ? -1 : y * S + x;
+    };
+    const dist = new Float64Array(S * S).fill(Infinity),
+      prev = new Int32Array(S * S).fill(-1);
+    // a binary heap of [cost, local index]
+    const heap: number[] = [];
+    const push = (cost: number, j: number): void => {
+      heap.push(cost, j);
+      let k = heap.length / 2 - 1;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (heap[2 * p] <= heap[2 * k]) break;
+        [heap[2 * p], heap[2 * k]] = [heap[2 * k], heap[2 * p]];
+        [heap[2 * p + 1], heap[2 * k + 1]] = [heap[2 * k + 1], heap[2 * p + 1]];
+        k = p;
+      }
+    };
+    const pop = (): [number, number] => {
+      const top: [number, number] = [heap[0], heap[1]];
+      const lc = heap.pop()!,
+        lj = heap.pop()!;
+      if (heap.length) {
+        heap[0] = lj;
+        heap[1] = lc;
+        let k = 0;
+        const n = heap.length / 2;
+        for (;;) {
+          const a = 2 * k + 1,
+            b = a + 1;
+          let m = k;
+          if (a < n && heap[2 * a] < heap[2 * m]) m = a;
+          if (b < n && heap[2 * b] < heap[2 * m]) m = b;
+          if (m === k) break;
+          [heap[2 * m], heap[2 * k]] = [heap[2 * k], heap[2 * m]];
+          [heap[2 * m + 1], heap[2 * k + 1]] = [heap[2 * k + 1], heap[2 * m + 1]];
+          k = m;
+        }
+      }
+      return top;
+    };
+    for (const i of from) {
+      const j = loc(i);
+      if (j < 0) continue;
+      dist[j] = 0;
+      push(0, j);
+    }
+    const back = (j: number): number[] => {
+      const path: number[] = [];
+      for (let k = j; k >= 0; k = prev[k]) path.push((y0 + Math.floor(k / S)) * W + x0 + (k % S));
+      return path.reverse();
+    };
+    while (heap.length) {
+      const [cost, j] = pop();
+      if (cost > dist[j]) continue;
+      const lx = j % S,
+        ly = Math.floor(j / S);
+      const i = (y0 + ly) * W + x0 + lx;
+      if (goal(i)) return back(j);
+      // (a goal is reached from beside it, whatever it is; other tiles only if they can be driven on)
+      if (cost > 0 && driveMs(w.tiles[i]) === Infinity) continue;
+      for (const [ax, ay] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const nx = lx + ax,
+          ny = ly + ay;
+        if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+        const gx = x0 + nx,
+          gy = y0 + ny;
+        if (gx < 0 || gy < 0 || gx >= W || gy >= w.H) continue;
+        const k = ny * S + nx,
+          gi = gy * W + gx;
+        const step = goal(gi) ? CREW_OFFROAD_MS : driveMs(w.tiles[gi]);
+        if (step === Infinity || cost + step >= dist[k]) continue;
+        dist[k] = cost + step;
+        prev[k] = j;
+        push(cost + step, k);
+      }
+    }
+    return null;
+  }
+
+  /** A crew's next leg: along `path` (tile indices), to rebuild `damage` at its end, or home (null). */
+  private start(step: number, now: number, d: DepotSite, bay: number, c: Crew | undefined, path: number[], damage: Damage | null): void {
+    const w = this.host.world,
+      W = w.W;
+    const k = Depots.tickMs / TICK_MS;
+    const out = !c || c.end < 0;
+    const tiles = out ? [path[0], ...path] : path;
+    const ms: number[] = [];
+    for (let n = 1; n < tiles.length; n++) ms.push(Math.round(k * (out && n === 1 ? CREW_ROAD_MS : driveMs(w.tiles[tiles[n]]) === Infinity ? CREW_OFFROAD_MS : driveMs(w.tiles[tiles[n]]))));
+    // (home: on into its bay from the last tile)
+    if (!damage) {
+      tiles.push(tiles[tiles.length - 1]);
+      ms.push(Math.round(k * CREW_ROAD_MS));
+    }
+    const work = damage ? Math.round(k * CREW_WORK_MS[ZONE_LAYS.includes(damage.lay[0]) ? 'zone' : 'line']) : 0;
+    const leg: CrewLeg = {
+      id: c?.id ?? this.nextId++,
+      depot: [d.i % W, Math.floor(d.i / W)],
+      bay,
+      path: tiles.flatMap((i) => [i % W, Math.floor(i / W)]),
+      ms,
+      at: now,
+      work,
+    };
+    if (out) leg.out = true;
+    if (!damage) leg.home = true;
+    const steps = Math.max(1, Math.ceil(crewLegMs(leg) / Depots.tickMs));
+    this.crews.set(`${d.i}:${bay}`, {
+      id: leg.id,
+      ownerId: d.ownerId,
+      depot: d.i,
+      bay,
+      leg,
+      target: damage,
+      end: damage ? path[path.length - 1] : -1,
+      from: step,
+      due: step + steps,
+    });
+    this.started.push(leg);
+    if (this.started.length > STARTED_MAX) this.started.shift();
+  }
+}

@@ -5,6 +5,7 @@ import { CUSTOM_BUILDINGS, workImage, type CustomBuilding } from '@globalcity/sh
 import { versioned } from './assets.ts';
 import { SOLAR_CLEANER } from './cleaner.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
+import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 
@@ -56,8 +57,8 @@ export class CustomLayer {
     rotor.onload = () => this.onChange();
     rotor.src = versioned('/assets/buildings/offshore-rotor.png');
     this.images.set(OFFSHORE_ROTOR, rotor);
-    // the Moon's dusty solar arrays, its rovers, the ice and the rich patches they find (rovers.ts), the Mars rover, Venus' landers, and a fire helicopter on its pad
-    const sprites = [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, VENUS_SCRAP_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES), MARS_ROVER.image, LANDING_IMAGE, SHIELD_IMAGE];
+    // the repair depots' crews (crews.ts); the Moon's dusty solar arrays, its rovers, the ice and the rich patches they find (rovers.ts), the Mars rover, Venus' landers, and a fire helicopter on its pad
+    const sprites = [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, VENUS_SCRAP_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES), MARS_ROVER.image, LANDING_IMAGE, SHIELD_IMAGE, CREW_IMAGE];
     for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER]) {
       const img = new Image();
       img.onload = () => this.onChange();

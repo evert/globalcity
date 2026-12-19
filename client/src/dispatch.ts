@@ -158,6 +158,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'presence':
       state.setPresence(Array.isArray(msg.players) ? msg.players : []);
       break;
+    case 'crews':
+      renderer.crews.set(msg.legs, msg.now, msg.all);
+      renderer.invalidate();
+      break;
     case 'fireHelis':
       renderer.fireHelis.set(msg.legs, msg.now, msg.all);
       renderer.invalidate();

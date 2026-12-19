@@ -226,6 +226,8 @@ import {
   UPKEEP_OBSERVATORY,
   UPKEEP_MUSEUM,
   UPKEEP_HELIBASE,
+  UPKEEP_DEPOT,
+  depotOf,
   MUSEUM_RANGE,
   MUSEUM_COM_BOOST,
   UNIVERSITY_POLICE_FACTOR,
@@ -263,12 +265,13 @@ import type { Weather } from './weather.ts';
 import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats, taxParts, bookTaxParts } from './players.ts';
 import { ShippingPlanner } from './shipping.ts';
 import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, isNuclearTile, clearFootprint } from './zones.ts';
-import { waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
+import { applyBuild, waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
 import { chance, randInt, log } from './util.ts';
 import { cityRates, type History } from './history.ts';
 import { Drawbridges, closeSavedBridges } from './drawbridges.ts';
 import { Disasters } from './disasters.ts';
 import { FireHelis } from './firehelis.ts';
+import { Depots, type DepotSite } from './depots.ts';
 import { Elevation } from './elevation.ts';
 import { config } from './config.ts';
 import { ClimateSurvey } from './climate.ts';
@@ -375,6 +378,8 @@ export interface SimOptions {
   weather?: Weather;
   /** where every city's month goes, for the graphs (history.db) */
   history?: History;
+  /** where the repair depots keep what is to be rebuilt (depots.ts), if anywhere */
+  depotsFile?: string;
 }
 
 interface PowerScan {
@@ -534,6 +539,10 @@ export class Sim {
   private stations: FireStation[] = [];
   /** the powered fire helicopter bases (centre tiles), found with them */
   private heliBases: number[] = [];
+  /** the repair depots found this step (depots.ts) */
+  private depotSites: DepotSite[] = [];
+  /** the repair depots' crews (depots.ts) */
+  readonly depots: Depots;
   /** the fire helicopters (the last Venus lander's) */
   readonly helis: FireHelis;
   /** powered airports found during the current tick, swapped into `airports` at the end of it */
@@ -633,11 +642,29 @@ export class Sim {
       burning: (x, y) => inWorld(x, y, world.W, world.H) && isFireTile(world.tiles[y * world.W + x]),
       putOut: (x, y) => this.burnOut(x, y),
     });
+    this.depots = new Depots(
+      {
+        world,
+        ownerAt: (x, y) => this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK))?.id,
+        city: (id) => {
+          const p = this.players.players.get(id);
+          if (!p) return null;
+          const frozen = this.frozen.has(id);
+          return { working: !frozen && !p.monument && p.chunks.length > 0, frozen, funds: p.funds, zones: depotOf(p.marsDone).zones };
+        },
+        build: (id, lay, x, y) => {
+          const p = this.players.players.get(id);
+          return !!p && applyBuild({ world: this.world, players: this.players }, p, lay, x, y, { ignoreMilestones: true }).ok;
+        },
+      },
+      opts.depotsFile ?? null,
+    );
     this.elevation = opts.elevation ?? new Elevation(null);
     this.weather = opts.weather ?? null;
     this.history = opts.history ?? null;
     this.disasters = new Disasters(world, players, opts.hazards ?? new Uint8Array(this.world.CX * this.world.CY), this.elevation, {
       ignite: (x, y) => this.ignite(x, y),
+      wrecked: (x, y) => this.depots.wrecked(x, y),
       wildfire: (id, until) => this.wildfireUntil.set(id, until),
       isFrozen: (id) => this.frozen.has(id),
       poweredUniversity: (id) => this.uniCities.has(id),
@@ -863,6 +890,7 @@ export class Sim {
     this.toasts = [];
     this.stations = [];
     this.heliBases = [];
+    this.depotSites = [];
     this.police = this.nextPolice;
     this.policeRange = this.nextPoliceRange;
     this.uniCities = this.nextUniCities;
@@ -1011,6 +1039,7 @@ export class Sim {
     this.helis.arrive(this.tickCount);
     this.fireStep();
     this.sendHelis();
+    this.depots.step(this.tickCount, Date.now(), this.depotSites);
     this.lap('fire');
     // natural disasters, only in cities whose mayor is playing right now, and has been for a while (DISASTER_JOIN_GRACE_MS)
     const playing = cities.filter((p) => now - p.lastSeen < FIRE_OWNER_ONLINE_MS);
@@ -1783,6 +1812,10 @@ export class Sim {
           c.upkeep.services += UPKEEP_HELIBASE;
           if (powered) this.heliBases.push(i);
         }
+        if (mb === 'depot') {
+          c.upkeep.services += UPKEEP_DEPOT;
+          this.depotSites.push({ ownerId: p.id, i: i - this.world.W - 1, powered });
+        }
         if (mb === 'spaceport') {
           c.upkeep.services += UPKEEP_SPACEPORT;
           const sp = CUSTOM_BUILDINGS.spaceport; // its middle (the centre tile is (1, 1) of the footprint)
@@ -2063,6 +2096,7 @@ export class Sim {
     const kind = isBuildingTile(v) ? w.buildings.at(x, y)?.kind : undefined;
     if (kind === 'fusion' || kind === 'spaceport') return false;
     const i = y * this.world.W + x;
+    this.depots.wrecked(x, y);
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);
       if (z) clearFootprint(w, z, () => rubbleTile()); // the ignited tile becomes fire below
