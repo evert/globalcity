@@ -38,7 +38,6 @@ import {
   type RoverLogEntry,
   type AirSample,
   type SurveyReport,
-  type Sensor,
   unlockedBy,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
@@ -46,11 +45,11 @@ import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
-import { landLine, linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
+import { linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
-import { drawListing } from './roverlisting.ts';
+import { drawListing, valueField } from './roverlisting.ts';
 import { opIcon, opName, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
@@ -81,8 +80,6 @@ function button(cls: string, text: string, on: () => void, off = false, label = 
   if (label) b.setAttribute('aria-label', label);
   return b;
 }
-const row2 = (a: string, b: string | Node, cls = ''): HTMLElement =>
-  el('div', `vp-row ${cls}`, el('span', 'muted', a), typeof b === 'string' ? el('span', '', b) : b);
 const bar = (share: number, warn = false): HTMLElement => {
   const i = el('i', warn ? 'warn' : '');
   i.style.width = `${Math.max(0, Math.min(100, share * 100))}%`;
@@ -842,6 +839,13 @@ export class MarsPanel {
     if (l.op === 'LAND') parts.push(el('span', '', T.tile(+l.args[0], +l.args[1])));
     else
       SPEC[l.op].args.forEach((kind, k) => {
+        if (kind === 'val')
+          return void parts.push(
+            valueField(l.args[k], this.mine?.regs ?? MINE, (v) => {
+              l.args[k] = v;
+              this.edited();
+            }),
+          );
         const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
         const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
         const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);

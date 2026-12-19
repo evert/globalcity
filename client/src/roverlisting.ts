@@ -2,7 +2,7 @@
 // a line in words, the jumps as arcs in the margin in their labels' colours, and If and While as blocks: each its own
 // colour, its row a header ("While `a` > 0"), the lines in it indented behind a bar in that colour, and its End
 // closing it. Its edits (roveredit.ts) keep the blocks whole.
-import { blocks, copy, linePower, type Program } from '@globalcity/shared';
+import { MAX_NUMBER, blocks, copy, linePower, type Program } from '@globalcity/shared';
 import { lineWords, opIcon, rich } from './roveryard.ts';
 
 /** a row's height (px; style.css .ry-line) */
@@ -130,3 +130,44 @@ export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLE
   return rows;
 }
 const wh = copy.roverYard.panel.wh;
+
+/** A value operand's field: any whole number (up to MAX_NUMBER either way) or one of `regs`, typed; the registers are
+ *  offered as it is typed. It is taken on Enter or when the field is left (a register picked from the offer at once);
+ *  what doesn't read is marked while typed, and put back. */
+export function valueField(value: string, regs: readonly string[], onChange: (v: string) => void): HTMLElement {
+  const box = document.createElement('span');
+  const list = document.createElement('datalist');
+  list.id = `ry-vals-${++fields}`;
+  for (const r of regs) list.append(new Option(r, r));
+  const f = document.createElement('input');
+  f.className = 'ry-pick ry-val';
+  f.value = value;
+  f.setAttribute('list', list.id);
+  f.autocomplete = 'off';
+  f.spellcheck = false;
+  f.size = 5;
+  const read = (t: string): string | null => {
+    t = t.trim();
+    if (/^-?\d+$/.test(t)) return Math.abs(Number(t)) <= MAX_NUMBER ? String(Number(t)) : null;
+    return regs.find((r) => r.toLowerCase() === t.toLowerCase()) ?? null;
+  };
+  const take = (): void => {
+    const v = read(f.value);
+    f.classList.remove('bad');
+    if (v === null || v === value) f.value = value;
+    else onChange(v); // (the editor is drawn again)
+  };
+  f.oninput = (e) => {
+    f.classList.toggle('bad', read(f.value) === null);
+    // (picked from the offer rather than typed)
+    if (!(e instanceof InputEvent) || e.inputType === 'insertReplacementText') take();
+  };
+  f.onchange = take;
+  f.onkeydown = (e) => {
+    e.stopPropagation(); // (the map's keys stay off while typing)
+    if (e.key === 'Enter') f.blur();
+  };
+  box.append(f, list);
+  return box;
+}
+let fields = 0;

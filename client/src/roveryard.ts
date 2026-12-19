@@ -51,7 +51,7 @@ import { linkView, type Link } from './marsprogram.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
-import { ROW, drawListing } from './roverlisting.ts';
+import { ROW, drawListing, valueField } from './roverlisting.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.roverYard.panel;
@@ -554,6 +554,13 @@ export class RoverYardPanel {
     if (!l || this.locked) return void this.editorBox.replaceChildren();
     const parts: HTMLElement[] = [el('span', 'op', opName(l.op))];
     SPEC[l.op].args.forEach((kind, k) => {
+      if (kind === 'val')
+        return void parts.push(
+          valueField(l.args[k], readable(this.level.id), (v) => {
+            l.args[k] = v;
+            this.changed();
+          }),
+        );
       const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
       const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
       const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);

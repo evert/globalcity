@@ -5194,3 +5194,14 @@ body.on-venus #toasts {
     display: none;
   }
 }
+/* a value operand typed: a number or a register (roverlisting.ts valueField) */
+:is(#roverYard, #marsPanel) .ry-val {
+  width: 8ch;
+  text-align: right;
+}
+:is(#roverYard, #marsPanel) .ry-val::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+:is(#roverYard, #marsPanel) .ry-val.bad {
+  border-color: #c0503a;
+}
