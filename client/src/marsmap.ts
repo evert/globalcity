@@ -6,7 +6,8 @@
 // from), yellow-topped pegs on the tiles to drill inside orange and white tape, the yard's black and white board on
 // the hill to photograph; once done the tape and pegs are gone, a green flag left, and the holes. The landings'
 // heat shields lie where they fell (marslanding.ts). The ground's things (drawMars) under the night's shade, as the
-// ground; where to land (drawMarsPick) over it.
+// ground, but for the goals' flags, pegs and board, which stand up off it: over the shade (drawMarsMarks), so that they
+// read at night, unless a rover is in front of one. Where to land (drawMarsPick) over it too.
 import {
   MARS_W,
   sunAt,
@@ -97,7 +98,17 @@ export function drawMars(
       const x = near(q.x, v);
       if (q.at <= now && inView(x, q.y, v, 1)) drawShield(g, v, shieldImg, x + 0.5, q.y + 0.5, u);
     }
-  if (mine && close) goals(g, v, mine, u);
+  // (where each rover is drawn, as boxes: a goal's marker behind one is drawn under it, not over the night's shade)
+  covers.length = 0;
+  if (mine && close)
+    for (let n = 0; n < rovers.length; n++) {
+      const pose = poses[n],
+        x = near(pose.x, v) + 0.5,
+        y = pose.y + 0.5;
+      if (landingAge(rovers[n].landed, now) < LANDING_SHOWN_MS) covers.push(x - 1, y - 12, x + 1, y + 1);
+      else covers.push(x - MID_X / 16 - 0.25, y - MID_Y / 16 - 0.25, x + (ROVER_W - MID_X) / 16 + 0.25, y + (ROVER_H - MID_Y) / 16 + 0.25);
+    }
+  if (mine && close) goals(g, v, mine, u, 'under');
   // wrecks: dusty, the mast snapped off (the sprite's own frames)
   for (const w of wrecks) {
     const x = near(w.x, v);
@@ -214,6 +225,18 @@ function shade(c: string): string {
       .padStart(2, '0');
   return `#${f(16)}${f(8)}${f(0)}`;
 }
+/** My rover's goals' markers that stand up off the ground (flags, pegs, the photo's board), over the night's shade, but
+ *  for those a rover stands in front of (drawn by drawMars, under it): after drawMars, in the same frame. */
+export function drawMarsMarks(g: CanvasRenderingContext2D, v: RoverView, close: boolean, mine: MarsMine | null): void {
+  if (mine && close) goals(g, v, mine, v.tile / 16, 'over');
+}
+/** Rover boxes of the frame drawMars drew last (tiles: x0, y0, x1, y1 each, as near the view as drawn). */
+const covers: number[] = [];
+/** Is the box (tiles) behind a rover drawn this frame? */
+function covered(x0: number, y0: number, x1: number, y1: number): boolean {
+  for (let i = 0; i < covers.length; i += 4) if (x0 < covers[i + 2] && covers[i] < x1 && y0 < covers[i + 3] && covers[i + 1] < y1) return true;
+  return false;
+}
 
 /** Where I mean my rover to land, and the plot of its base site: over the night's shade (as the panel's picking is). */
 export function drawMarsPick(g: CanvasRenderingContext2D, v: RoverView, close: boolean, mine: MarsMine | null): void {
@@ -308,8 +331,11 @@ const RUT: readonly (readonly [number, number])[] = [
   [4, -2],
 ];
 
-/** My rover's goals: open ones' survey gear, done ones' green flag and the holes left. */
-function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: number): void {
+/** My rover's goals: open ones' survey gear, done ones' green flag and the holes left. Drawn in two passes: 'under'
+ *  the night's shade, what lies on the ground (and the markers a rover stands in front of: covered); 'over' it, the
+ *  markers that stand up (Mark). */
+function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: number, pass: Pass): void {
+  const under = pass === 'under';
   for (const goal of mine.goals) {
     if (goal.kind === 'air') continue;
     const gx = near(goal.x, v);
@@ -317,33 +343,43 @@ function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: num
     // (the photo's hill a few tiles off, and the way to look at it from its place: in view on their own)
     if (goal.hill && !done) {
       const hx = near(goal.hill.x, v);
-      if (inView(gx, goal.y, v, 8) || inView(hx, goal.hill.y, v, 8)) sight(g, v, gx, goal.y, hx, goal.hill.y, u);
-      if (inView(hx, goal.hill.y, v, 2)) board(g, v, hx, goal.hill.y, u);
+      if (under && (inView(gx, goal.y, v, 8) || inView(hx, goal.hill.y, v, 8))) sight(g, v, gx, goal.y, hx, goal.hill.y, u);
+      if (inView(hx, goal.hill.y, v, 2)) board(g, v, hx, goal.hill.y, u, pass);
     }
     // (the crater's rim: the way in towards the crater's middle, a few tiles of it)
-    if (goal.kind === 'rim' && goal.centre && !done) {
+    if (under && goal.kind === 'rim' && goal.centre && !done) {
       const cx = near(goal.centre.x, v),
         k = Math.min(1, 4 / Math.max(1, Math.hypot(cx - gx, goal.centre.y - goal.y)));
       if (inView(gx, goal.y, v, 6)) sight(g, v, gx, goal.y, gx + (cx - gx) * k, goal.y + (goal.centre.y - goal.y) * k, u, true);
     }
     if (!inView(gx, goal.y, v, goal.w + 1)) continue;
-    if (goal.kind === 'far') flag(g, v, gx, goal.y, 6, u, done ? 'done' : 'drive');
-    else if (goal.kind === 'photo' || goal.kind === 'rim') flag(g, v, gx, goal.y, 6, u, done ? 'done' : 'photo');
+    if (goal.kind === 'far') flag(g, v, gx, goal.y, 6, u, done ? 'done' : 'drive', pass);
+    else if (goal.kind === 'photo' || goal.kind === 'rim') flag(g, v, gx, goal.y, 6, u, done ? 'done' : 'photo', pass);
     // (the heat shield's: beside it, at the tile's west edge, behind it)
-    else if (goal.kind === 'shield') flag(g, v, gx, goal.y, 0, u, done ? 'done' : 'photo', -4);
+    else if (goal.kind === 'shield') flag(g, v, gx, goal.y, 0, u, done ? 'done' : 'photo', pass, -4);
     else {
       // a drill area: taped round, a peg on each tile to drill, a hole once drilled; done: the holes, a green flag
-      if (!done) tape(g, v, gx, goal.y, goal.w, goal.h, u);
+      if (under && !done) tape(g, v, gx, goal.y, goal.w, goal.h, u);
       for (let dy = 0; dy < goal.h; dy++)
         for (let dx = 0; dx < goal.w; dx++) {
           const holed = (goal.kind === 'site' && (done || (mine.site >> (dy * goal.w + dx)) & 1)) || (goal.kind === 'river' && done);
-          if (holed) hole(g, v, gx + dx, goal.y + dy, u);
-          else if (!done) peg(g, v, gx + dx, goal.y + dy, 7, 6, u, YELLOW, YELLOW_DARK);
+          if (holed) {
+            if (under) hole(g, v, gx + dx, goal.y + dy, u);
+          } else if (!done) peg(g, v, gx + dx, goal.y + dy, 7, 6, u, YELLOW, YELLOW_DARK, pass);
         }
-      if (done) flag(g, v, gx, goal.y, 1, u, 'done');
+      if (done) flag(g, v, gx, goal.y, 1, u, 'done', pass);
     }
   }
 }
+/** A goals pass (goals()): under the night's shade or over it. */
+type Pass = 'under' | 'over';
+/** What of a marker standing up (art px from tile (tx, ty)'s top left: ax, ay, w, h) a pass draws: under the shade its
+ *  shadow, and all of it when a rover stands in front; over the shade the rest. */
+function mark(pass: Pass, tx: number, ty: number, ax: number, ay: number, w: number, h: number): Mark {
+  const behind = covered(tx + ax / 16, ty + ay / 16, tx + (ax + w) / 16, ty + (ay + h) / 16);
+  return pass === 'under' ? (behind ? 'all' : 'shadow') : behind ? 'none' : 'head';
+}
+type Mark = 'all' | 'shadow' | 'head' | 'none';
 
 function sprite(g: CanvasRenderingContext2D, v: RoverView, img: CanvasImageSource, x: number, y: number, frame: number, u: number): void {
   // (in whole screen pixels, not art ones: smooth on its way, a tile's middle the same either way; zoomed out to half an
@@ -471,9 +507,12 @@ type FlagKind = 'drive' | 'photo' | 'done';
 const FLAG: Record<FlagKind, readonly [string, string]> = { drive: [ORANGE, ORANGE_DARK], photo: [BLUE, BLUE_DARK], done: [GREEN, GREEN_DARK] };
 /** A flag on its pole, as on the yard (roverpaint.ts flag; still): its pole at art px `ax` of tile (tx, ty), its top
  *  at `ay`. */
-function flag(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, ax: number, u: number, kind: FlagKind, ay = 2): void {
+function flag(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, ax: number, u: number, kind: FlagKind, pass: Pass, ay = 2): void {
   const [c, dark] = FLAG[kind];
-  px(g, v, tx, ty, ax + 1, ay + 12, 3, 1, u, SHADOW);
+  const m = mark(pass, tx, ty, ax, ay, 6, 13);
+  if (m === 'none') return;
+  if (m !== 'head') px(g, v, tx, ty, ax + 1, ay + 12, 3, 1, u, SHADOW);
+  if (m === 'shadow') return;
   px(g, v, tx, ty, ax, ay, 1, 12, u, WHITE);
   px(g, v, tx, ty, ax + 1, ay, 5, 2, u, c);
   px(g, v, tx, ty, ax + 1, ay + 2, 4, 2, u, c);
@@ -481,8 +520,11 @@ function flag(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number,
 }
 /** A survey peg, its head at art px (ax, ay) of tile (tx, ty): a painted head (its shaded side from 2 screen pixels an
  *  art one) on a short white stake, its shadow. */
-function peg(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, ax: number, ay: number, u: number, c: string, dark: string): void {
-  px(g, v, tx, ty, ax + 1, ay + 3, 2, 1, u, SHADOW);
+function peg(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, ax: number, ay: number, u: number, c: string, dark: string, pass: Pass): void {
+  const m = mark(pass, tx, ty, ax, ay, 3, 4);
+  if (m === 'none') return;
+  if (m !== 'head') px(g, v, tx, ty, ax + 1, ay + 3, 2, 1, u, SHADOW);
+  if (m === 'shadow') return;
   px(g, v, tx, ty, ax, ay + 2, 1, 2, u, WHITE);
   px(g, v, tx, ty, ax, ay, 2, 2, u, c);
   if (u >= 2) px(g, v, tx, ty, ax + 1, ay + 1, 1, 1, u, dark);
@@ -553,9 +595,14 @@ function sight(g: CanvasRenderingContext2D, v: RoverView, ax: number, ay: number
   }
 }
 /** The photo's hill: the yard's target, a black and white board on a post (roverpaint.ts target). */
-function board(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number): void {
-  px(g, v, tx, ty, 9, 14, 4, 1, u, SHADOW);
-  px(g, v, tx, ty, 5, 10, 9, 2, u, SHADOW);
+function board(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number, pass: Pass): void {
+  const m = mark(pass, tx, ty, 3, 1, 11, 14);
+  if (m === 'none') return;
+  if (m !== 'head') {
+    px(g, v, tx, ty, 9, 14, 4, 1, u, SHADOW);
+    px(g, v, tx, ty, 5, 10, 9, 2, u, SHADOW);
+  }
+  if (m === 'shadow') return;
   px(g, v, tx, ty, 7, 9, 1, 5, u, '#c8c8c8');
   px(g, v, tx, ty, 8, 9, 1, 5, u, '#7a7a7a');
   px(g, v, tx, ty, 3, 1, 10, 10, u, '#000000');

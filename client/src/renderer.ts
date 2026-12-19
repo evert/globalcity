@@ -106,7 +106,7 @@ import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
-import { drawMars, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
+import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
@@ -1887,6 +1887,8 @@ export class Renderer extends Emitter<RendererEvents> {
         g.globalAlpha = 1;
       }
     }
+    // (my rover's goals' flags and pegs on Mars: over the shade, to read at night)
+    if (this.state.here.world === 'mars') this.drawMarsMarks(g);
     lap('r.night');
     // (the flames of landers coming down on the Moon shine by night too)
     if (landings.length) this.drawLandings(g, [], landings, true);
@@ -1942,7 +1944,9 @@ export class Renderer extends Emitter<RendererEvents> {
     lap('r.overlay');
     if (this.overlay.mode === 'none') this.renderSprites(g, now);
     lap('r.sprites');
-    // 2. chunk borders + claims (not in scenic mode: the map alone)
+    // 2. chunk borders + claims (not in scenic mode: the map alone); the borders only where a plot can be had (a city's on
+    // the Earth, a base's on the Moon): elsewhere they'd be seams in the ground
+    const plots = this.state.here.def.home !== null;
     g.lineWidth = Math.max(1, Math.round(this.dpr));
     const me = this.state.me;
     const labelFont = `${Math.round(12 * this.dpr)}px ui-monospace, Menlo, Consolas, monospace`;
@@ -2000,7 +2004,7 @@ export class Renderer extends Emitter<RendererEvents> {
           g.fillStyle = st.abandoned ? '#b8b8b8' : st.color;
           g.fillText(st.label, lx + px + px / 2, ly + py + Math.round(2 * this.dpr));
         }
-      } else {
+      } else if (plots) {
         g.strokeStyle = 'rgba(255,255,255,0.08)';
         g.lineWidth = Math.max(1, Math.round(this.dpr));
         g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
@@ -2274,8 +2278,8 @@ export class Renderer extends Emitter<RendererEvents> {
       const on = this.venusSurface.world();
       if (on) this.drawWorldImage(g, on, on.width, on.height, rx0, ry0, rx1, ry1);
     }
-    // chunk grid at the higher overview zooms
-    if (this.cam.zoom >= 0.125 && !this.passing) {
+    // chunk grid at the higher overview zooms (where a plot can be had: renderTiles)
+    if (this.cam.zoom >= 0.125 && !this.passing && this.state.here.def.home !== null) {
       const r = vr;
       g.strokeStyle = 'rgba(255,255,255,0.06)';
       g.lineWidth = 1;
@@ -2722,6 +2726,10 @@ export class Renderer extends Emitter<RendererEvents> {
       g.globalAlpha = 1;
     }
     drawMarsPick(g, this.roverView(), this.isTileMode(), mine);
+  }
+  /** My rover's goals' flags, pegs and board (marsmap.ts drawMarsMarks): after drawMarsRovers, over the night's shade. */
+  private drawMarsMarks(g: CanvasRenderingContext2D): void {
+    if (this.state.myMars && this.marsMine) drawMarsMarks(g, this.roverView(), this.isTileMode(), this.marsMine);
   }
   /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
   private drawMarsRovers(g: CanvasRenderingContext2D): void {
