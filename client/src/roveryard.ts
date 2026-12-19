@@ -77,6 +77,9 @@ export class RoverYardPanel {
   readonly root: HTMLElement;
   private readonly title = el('span', 'ry-lname');
   private readonly goal = el('section', 'ry-goal');
+  /** the level's tip, closed each time a level opens */
+  private readonly tipText = el('div', 'ry-tiptext');
+  private readonly tip = el('details', 'ry-tip', el('summary', '', T.tip), this.tipText) as HTMLDetailsElement;
   private readonly tabs = el('div', 'ry-tabs');
   private readonly stage = el('div', 'ry-stage');
   private readonly view = el('canvas', 'ry-view') as HTMLCanvasElement;
@@ -235,6 +238,7 @@ export class RoverYardPanel {
     this.marks = this.level.tests.map(() => '');
     this.score = null;
     this.pick = -1;
+    this.tip.open = false;
     if (this.textMode) this.text.value = programText(this.program);
     this.loadTest();
     this.save();
@@ -536,8 +540,10 @@ export class RoverYardPanel {
     if (l.max) facts.push(T.maxInstructions(l.max));
     facts.push(T.battery(t.cap));
     const adds = [...l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP')).map(opName), ...l.reads];
+    this.tipText.textContent = l.tip;
     this.goal.replaceChildren(
       el('div', 'ry-gtext', l.text),
+      this.tip,
       el(
         'div',
         'ry-row ry-facts',

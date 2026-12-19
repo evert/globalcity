@@ -52,6 +52,8 @@ export interface Level {
   name: string;
   /** the goal as shown */
   text: string;
+  /** a hint, shown when asked for */
+  tip: string;
   goal: Goal;
   /** the instructions it adds */
   adds: Op[];
@@ -88,7 +90,7 @@ export const tileAt = (t: { w: number }, x: number, y: number): number => y * t.
 const E = 1 as Dir;
 const words = copy.roverYard.levels;
 
-type LevelDef = Omit<Level, 'id' | 'tests' | 'name' | 'text' | 'reads'> & { reads?: Sensor[]; power: number };
+type LevelDef = Omit<Level, 'id' | 'tests' | 'name' | 'text' | 'tip' | 'reads'> & { reads?: Sensor[]; power: number };
 function levels(): Level[] {
   const L: Level[] = [];
   const add = (key: keyof typeof words, l: LevelDef, n: number, make: (k: number, r: () => number, cap: number) => YardTest): void => {
@@ -100,6 +102,7 @@ function levels(): Level[] {
       id,
       name: words[key].name,
       text: words[key].goal,
+      tip: words[key].tip,
       tests: Array.from({ length: n }, (_, k) => make(k, rng(id * 1000 + k), power)),
     });
   };

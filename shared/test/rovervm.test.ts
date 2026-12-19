@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AHEAD, MAX_LINES, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
+import { copy } from '../src/copy/index.ts';
 import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelOpen, readable, runTest, topLevel } from '../src/roveryard.ts';
 
 /** A reference solution for every level (the prototype's for 1 to 9). */
@@ -127,6 +128,12 @@ describe('rover test yard', () => {
       );
       expect(new Set(keys).size, `level ${l.id}`).toBe(l.tests.length);
     }
+  });
+
+  it("takes each level's name, goal and tip from the copy", () => {
+    const words = Object.values(copy.roverYard.levels);
+    expect(words).toHaveLength(LEVELS.length);
+    LEVELS.forEach((l, k) => expect([l.name, l.text, l.tip]).toEqual([words[k].name, words[k].goal, words[k].tip]));
   });
 
   it('cannot be done with a row of FWDs where a loop is meant', () => {

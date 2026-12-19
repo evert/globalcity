@@ -3909,6 +3909,19 @@ body.on-venus #toasts {
   line-height: 1.4;
   margin-bottom: 4px;
 }
+#roverYard .ry-tip {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+#roverYard .ry-tip summary {
+  width: max-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+#roverYard .ry-tiptext {
+  margin-top: 2px;
+  line-height: 1.4;
+}
 #roverYard .ry-facts {
   font-size: 12px;
   flex-wrap: wrap;
