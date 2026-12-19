@@ -47,6 +47,8 @@ export const marsRover = {
     landing: 'Landing',
     lost: 'Lost',
     battery: 'Battery',
+    // the battery's charge, of how much it holds
+    batteryWh: (wh: number, of: number) => `${wh} / ${of} Wh`,
     wear: 'Wear',
     place: 'Place',
     sun: 'Sun',

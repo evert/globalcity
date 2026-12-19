@@ -388,7 +388,7 @@ export class MarsPanel {
         el(
           'div',
           'mr-stats',
-          stat(T.battery, el('span', P < ROVER_CAP / 5 ? 'bad' : '', `${P} / ${ROVER_CAP} Wh`), bar(P / ROVER_CAP, P < ROVER_CAP / 5)),
+          stat(T.battery, el('span', P < ROVER_CAP / 5 ? 'bad' : '', T.batteryWh(P, ROVER_CAP)), bar(P / ROVER_CAP, P < ROVER_CAP / 5)),
           stat(T.wear, el('span', l.wear >= ROVER_WORN / 2 ? 'bad' : '', `${l.wear}%`), bar(l.wear / ROVER_WORN, true)),
           stat(T.sun, this.sunEl),
           place,
