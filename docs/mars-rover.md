@@ -228,3 +228,9 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
 10. Phase 2: can a city have more than one rover at once? (Default: no.)
 11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR, above.)
+12. Phase 3: make the landing site matter. Today a site changes the risk (rocks, sand, slopes), the power (sun by
+    latitude and season) and the ice depth (20–125 cm above 55°, metres nearer the equator), but the goals sit at the
+    same distances everywhere and the ice goal only asks for the shallowest tile of its patch, so a smooth equatorial
+    plain is always the safe pick. Proposal: the surveyed base site's ice depth (and maybe its sun) sets how good the
+    Mars base is: shallow ice far north is worth more but harder to reach, with less sun and longer nights. To agree
+    with the Mars base work (another session) on what the site's numbers feed into.
