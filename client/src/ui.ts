@@ -756,7 +756,7 @@ export class UI {
     this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
     this.venusBtn = dockBtn('venusBtn', 'orbiter', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
     // (on Mars: my rover's panel and my rover, as Venus' mission and landers)
-    this.marsBtn = dockBtn('marsBtn', 'control', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.mars.toggle());
+    this.marsBtn = dockBtn('marsBtn', 'control', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.openRover());
     this.myRoverBtn = dockBtn('myRoverBtn', 'rover', copy.topbar.topBar.myRover, copy.topbar.topBar.flyYourRover, () => this.toMyRover());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
@@ -837,7 +837,7 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
-      (this.marsItem = item('control', copy.marsRover.panel.dock, () => this.mars.toggle())),
+      (this.marsItem = item('control', copy.marsRover.panel.dock, () => this.openRover())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
@@ -1820,6 +1820,11 @@ export class UI {
     if (!at) return false;
     goToWorld('mars', false, { x: at.x + 0.5, y: at.y + 0.5, zoom: Math.max(this.renderer.cam.zoom, 2) });
     return true;
+  }
+  /** The dock's Rover: the panel open, and the map on my rover (the panel already open: only the map). */
+  private openRover(): void {
+    if (!this.mars.isOpen) this.mars.show();
+    else this.toMyRover();
   }
   /** G: my base, my landers or my rover, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
