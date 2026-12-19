@@ -157,7 +157,7 @@ export const marsRover = {
     LAND: 'Landed',
     UP: 'Program arrived',
     STOP: 'Stop arrived',
-    END: 'Ended',
+    DONE: 'Ended',
     NIGHT: 'Battery empty at night',
     LOST: 'Lost',
     PARK: 'Survey complete',

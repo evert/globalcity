@@ -213,6 +213,8 @@ export class MarsRovers {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
         for (const r of f.rovers ?? []) this.rovers.set(r.ownerId, seenAsDone(r));
+        // (from before the End instruction, Dec 19: a run's end was logged as 'END')
+        for (const r of this.rovers.values()) for (const e of r.log) if ((e.op as string) === 'END' && (e.why || e.line < 0)) e.op = 'DONE';
         for (const [id, c] of Object.entries(f.cities ?? {})) this.cities.set(id, c);
         this.wrecks = (f.wrecks ?? []).map((w) => ({ ...w, seen: w.at }));
         this.parked = f.parked ?? [];
@@ -452,7 +454,7 @@ export class MarsRovers {
     if (!ev) {
       // (ended without running one: the end of the listing, out of power, a label missing, too many steps)
       r.running = false;
-      this.entry(r, t, 'END', m.pc, 0, { why: m.why });
+      this.entry(r, t, 'DONE', m.pc, 0, { why: m.why });
       return;
     }
     if (m.pose.x !== wrapX(m.pose.x)) m.regs.X = m.pose.x = wrapX(m.pose.x);
@@ -919,7 +921,7 @@ export class MarsRovers {
         this.survey(r, 'AIR', now, x, y, undefined, null, ['air']);
       } else this.survey(r, g.kind === 'photo' ? 'PIC' : 'DRL', now, x, y, undefined, null, [g.kind]);
     }
-    this.entry(r, now, 'END', -1, 0, { goals: r.goals.map((g) => g.kind) });
+    this.entry(r, now, 'DONE', -1, 0, { goals: r.goals.map((g) => g.kind) });
     this.park(r, now);
     r.told = Math.min(r.told, now - 1); // (told of now too)
     this.tick(now);

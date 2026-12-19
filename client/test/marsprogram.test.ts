@@ -135,7 +135,7 @@ describe('a rover on the map, drawn a moment behind', () => {
     const up = entry({ op: 'UP', at: T0, seen: T0, line: 0 }),
       f1 = entry({ op: 'FWD', at: T0, seen: T0, line: 0, x: 11, ms: 1200 }),
       f2 = entry({ op: 'FWD', at: T0 + 1200, seen: T0 + 1200, line: 1, x: 12, ms: 1200 }),
-      end = entry({ op: 'END', at: T0 + 2400, seen: T0 + 2400, line: 2, x: 12, why: 'end' });
+      end = entry({ op: 'DONE', at: T0 + 2400, seen: T0 + 2400, line: 2, x: 12, why: 'end' });
     const m = base({ stage: 'ground', running: false, program: 'FWD\nFWD', last: end, log: [up, f1, f2, end], light: lt });
     // (the program's first line comes with the news of it)
     expect(shownRover({ ...m, running: true, last: f1, log: [up, f1] }, T0 + 500)).toMatchObject({ running: true, last: f1 });

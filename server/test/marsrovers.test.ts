@@ -262,6 +262,20 @@ describe('Mars rovers', () => {
     expect(r.map(end).rovers[0].tracks.length).toBeLessThanOrEqual(TRACKS_MAX * 2);
   });
 
+  it('runs If and While blocks, each logged with its line, and Jump if from the text', () => {
+    const { r } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 2);
+    r.land(p, at.x, at.y, T0);
+    expect(r.uplink(p, 'WHILE a < 2; INC a; IF a = 2; FWD; END; END; @A; JMPIF b > 0 @A', T0)).toBeNull();
+    r.tick(T0 + 3_600_000);
+    const log = r.mine(p, T0 + 3_600_000)!.log.filter((e) => e.op !== 'LAND' && e.op !== 'UP');
+    expect(log.map((e) => `${e.op} ${e.line}`)).toEqual(['WHILE 0', 'INC 1', 'IF 2', 'END 5', 'INC 1', 'IF 2', 'FWD 3', 'END 5', 'JMPIF 7', 'DONE 8']);
+    expect(log[log.length - 1].why).toBe('end');
+    // (no block level solved: no Jump if)
+    expect(r.uplink(mayor('m2', 3), 'JMPIF a > 0 @A; @A', T0)).not.toBeNull();
+  });
+
   it('picks up where it was after a restart', () => {
     const { r, file } = rovers();
     const p = mayor();
