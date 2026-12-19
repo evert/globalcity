@@ -46,6 +46,20 @@ import { Scenic } from './scenic.ts';
 import { Journey } from './journey.ts';
 import { addShortcuts } from './keys.ts';
 
+/** Dev only (?flare=earth|mars|none|any, with &ago=minutes back, &half=degrees each side): fire a solar flare once
+ *  connected (a DEV_HOOKS server), and take the asking out of the address so a reload doesn't fire another. */
+let devFlare: Record<string, unknown> | null = (() => {
+  if (!import.meta.env.DEV) return null;
+  const q = new URLSearchParams(location.search);
+  const aim = q.get('flare');
+  if (aim === null) return null;
+  const num = (k: string) => (q.get(k) !== null && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : undefined);
+  const ask = { t: 'devFlare', ...(aim === 'any' || aim === '' ? {} : { aim }), ago: num('ago'), half: num('half') };
+  for (const k of ['flare', 'ago', 'half']) q.delete(k);
+  history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+  return ask;
+})();
+
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
  *  their way home (in the burn out of the Moon's orbit, coasting, nearing the Earth). */
@@ -215,6 +229,7 @@ async function boot(): Promise<void> {
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
       view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
+      flares: () => ({ list: state.flares, offset: state.flaresOffset }),
       followed: (key) => journey.followed(key),
       landed: (key) => journey.landed(key),
       arrived: (id) => {
@@ -528,6 +543,11 @@ async function boot(): Promise<void> {
     ui.setFlatLocked(!state.canLookAt());
     if (!state.homeUnheard) whenHeard?.();
     followDrop();
+  });
+  state.on('flares', () => {
+    if (devFlare && net.send(devFlare as unknown as Parameters<typeof net.send>[0])) devFlare = null;
+    globe.invalidate();
+    renderer.setFlares(state.flares, state.flaresOffset);
   });
   state.on('venus', () => {
     if (state.here.world === 'venus') showDescents();

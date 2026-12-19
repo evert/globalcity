@@ -1,5 +1,6 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { HeliLeg } from './fireheli.ts';
+import type { FlareInfo } from './flares.ts';
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
 import type { ScienceInfo } from './science.ts';
@@ -512,6 +513,7 @@ export type ServerMsg =
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
+  | { t: 'flares'; list: FlareInfo[]; now: number } // solar flares that have flashed and still show (flares.ts): on hello, and when one flashes or is over
   | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; bursts?: BurstInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket; `bursts`: rockets just lost on their climb (burst.ts)

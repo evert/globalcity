@@ -48,4 +48,5 @@ export * from './venuslander.ts';
 export * from './venusdrop.ts';
 export * from './venusground.ts';
 export * from './fireheli.ts';
+export * from './flares.ts';
 export * from './copy/index.ts';

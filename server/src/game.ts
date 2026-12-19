@@ -14,6 +14,7 @@ import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { SpaceFlights } from './spaceflights.ts';
+import { Flares } from './flares.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
@@ -52,6 +53,8 @@ export class Game {
   private venusTimer: NodeJS.Timeout | null = null;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
+  /** the Sun's active regions and their flares (docs/solar-storms.md) */
+  readonly flares: Flares;
   private readonly places = new Places();
   private readonly simOptions: SimOptions;
   /** the parts of the save it booted from (the players, worlds built on): devReset refuses then */
@@ -73,6 +76,7 @@ export class Game {
       `${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'A fresh game'}; clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
     );
     this.history = new History(path.join(saveDir, 'history.db'));
+    this.flares = new Flares(path.join(saveDir, 'flares.json'));
     this.simOptions = { randomFires: !devHooks, hazards: this.loadHazards(), elevation, weather, history: this.history };
     // the books a save still holds (from before history.db) go there; the save keeps the last few years
     const carried = this.history.importBudgets(this.players.players.values(), BUDGET_YEARS_SENT);
@@ -212,6 +216,7 @@ export class Game {
     this.moonBases?.tick();
     this.launches?.tick();
     if (this.venus?.tick()) this.watchVenus();
+    if (this.flares.tick()) this.net.flaresChanged();
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
@@ -264,6 +269,7 @@ export class Game {
     this.launches?.reset();
     this.venus?.reset();
     this.flights?.reset();
+    this.flares.reset();
     this.startSpace(); // (with the new players)
     resetConfig();
     this.opts.weather.override = null;

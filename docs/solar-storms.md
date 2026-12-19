@@ -52,18 +52,18 @@ The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide
 
 ## Numbers (first proposals)
 
-| What                            | Proposal                                                    | Constant          |
-| ------------------------------- | ----------------------------------------------------------- | ----------------- |
-| Flares                          | 2–4 active regions, each firing every 40 h on average       | `REGION_*`        |
-| Cone half-width                 | 15–45°; 1 in 10 wide, 80–120°                               | `HALF_*`          |
-| Storms at the Earth and Moon    | about one flare in five aimed at us: every ~65 h on average |                   |
-| Warning (flare → storm)         | 3 h                                                         | `STORM_WARN`      |
-| Length                          | 6 h                                                         | `STORM_LENGTH`    |
-| Dose outside                    | 50 mSv an hour: 300 a storm                                 | `DOSE_OUT`        |
-| Dose in a work module or lander | 10 mSv an hour: 60 a storm                                  | `DOSE_IN`         |
-| Dose in a habitat               | 0                                                           |                   |
-| Limit                           | 600 mSv (NASA's career limit)                               | `DOSE_LIMIT`      |
-| Recovery                        | −10 mSv a day (an outside storm is gone in 30 days)         | `DOSE_HEAL`       |
+| What                            | Proposal                                                     | Constant       |
+| ------------------------------- | ------------------------------------------------------------ | -------------- |
+| Flares                          | 2–4 active regions, each firing every 30 h on average        | `REGION_*`     |
+| Cone half-width                 | 10–35°; 1 in 20 wide, 70–110°                                | `HALF_*`       |
+| Storms at the Earth and Moon    | about one flare in seven aimed at us: every ~72 h on average |                |
+| Warning (flare → storm)         | 3 h                                                          | `STORM_WARN`   |
+| Length                          | 6 h                                                          | `STORM_LENGTH` |
+| Dose outside                    | 50 mSv an hour: 300 a storm                                  | `DOSE_OUT`     |
+| Dose in a work module or lander | 10 mSv an hour: 60 a storm                                   | `DOSE_IN`      |
+| Dose in a habitat               | 0                                                            |                |
+| Limit                           | 600 mSv (NASA's career limit)                                | `DOSE_LIMIT`   |
+| Recovery                        | −10 mSv a day (an outside storm is gone in 30 days)          | `DOSE_HEAL`    |
 
 **Where crew are**, by the modules with staff in `lunar.ts` (`STAFF_ORDER`):
 
@@ -183,7 +183,7 @@ Working answers, not yet confirmed by the user (Dec 19: taken as given to build 
    member is eventually grounded even at a base that only takes inside doses.
 5. **Shared dose (lowest first) or fixed jobs?** Recommend **shared**. Crew are a count, not people, today. Sharing
    lasts longest, and the panel shows it coming. The catch is that the crew reaches the limit together.
-6. **Storm numbers:** every ~65–72 h on average at the Earth and Moon, 3 h warning, 6 h long. Recommend **these to
+6. **Storm numbers:** every ~72 h on average at the Earth and Moon, 3 h warning, 6 h long. Recommend **these to
    start**, to tune in play.
    If sheltering turns out too cheap, make storms longer before making them more frequent.
 7. **Regolith cover: over work modules (as above) or over habitats?** Habitats are already safe here, so recommend

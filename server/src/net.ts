@@ -9,7 +9,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3, {t:'devFlare', aim, half, ago} fires a solar flare. Any other time these messages are silently dropped like any
 // unknown message.
 
 import type { VenusMissions } from './venusmissions.ts';
@@ -855,6 +855,18 @@ export class Net {
       this.sendRaw(client, { t: 'devWeather', ok: true, weather: this.weather.override });
       return true;
     }
+    if (m.t === 'devFlare') {
+      // {t:'devFlare', aim?: 'earth'|'mars'|'none', half?, ago?}: a solar flare now (or `ago` minutes back), aimed at a
+      // world (or away from both; absent: anywhere), `half` degrees each side; answered {t:'devFlare', ok, flare}
+      const aim = m.aim === 'earth' || m.aim === 'mars' || m.aim === 'none' ? m.aim : null;
+      const half = isNum(m.half) && m.half > 0 && m.half <= 180 ? m.half : undefined;
+      const ago = isNum(m.ago) && m.ago > 0 ? m.ago * 60_000 : 0;
+      const flare = this.game.flares.devFire(Date.now(), aim, half, ago);
+      this.game.flares.tick();
+      this.flaresChanged();
+      this.sendRaw(client, { t: 'devFlare', ok: true, flare });
+      return true;
+    }
     if (m.t === 'devMoon') {
       // {t:'devMoon', hours, fill?}: the Moon's clock jumps ahead (Moon base life tests), with fill every base's
       // stocks filled to what it holds first; answered {t:'devMoon', ok}
@@ -1361,6 +1373,7 @@ export class Net {
     this.send(client, this.welcomeMsg(client, map));
     this.sendMap(client, map);
     if (map.id !== 'moon' && this.moonBases) this.send(client, this.moonBasesMsg());
+    this.send(client, this.flaresMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
     if (p) this.welcomeMayor(client, p, map);
     const ann = this.admin.active();
@@ -1723,6 +1736,13 @@ export class Net {
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, space, now: Date.now() };
+  }
+  private flaresMsg(): ServerMsg {
+    return { t: 'flares', list: this.game.flares.list(), now: Date.now() };
+  }
+  /** A solar flare flashed, or one is over: everyone hears (docs/solar-storms.md). */
+  flaresChanged(): void {
+    this.toAll(this.flaresMsg());
   }
   /** The bases changed: everyone hears, and those watching the Moon get its plots. */
   moonBasesChanged(): void {

@@ -1,0 +1,106 @@
+// Solar flares (docs/solar-storms.md). The flash goes everywhere; the particles follow the Sun's magnetic field, which
+// the turning Sun winds into a spiral (the Parker spiral), so a flare hits a world only when it is aimed where that
+// world's field line starts on the Sun: about 60 degrees west of the Sun's centre as seen from the Earth, more from
+// Mars. A flare is a direction on the Sun (heliocentric ecliptic longitude, J2000) and a half-width; its cone grows
+// out along the spiral. The server (server/src/flares.ts) keeps the Sun's active regions and fires them; clients hear
+// of a flare as it flashes, with whom it hits and when.
+import { AU_KM, eclToSky, heliocentric, skyToEcl } from './sky.ts';
+
+const RAD = Math.PI / 180;
+const HOUR_MS = 3_600_000;
+
+/** The Sun turns once in this many days (sidereal, at its active latitudes). */
+export const SUN_TURN_DAYS = 25.38;
+/** The solar wind's speed, km/s: how tightly the field is wound. */
+export const WIND_KMS = 400;
+/** Degrees the field line turns back by a distance of 1 AU: the Sun's turn while the wind crosses it (about 61). */
+export const SPIRAL = ((2 * Math.PI) / (SUN_TURN_DAYS * 86_400) / RAD) * (AU_KM / WIND_KMS);
+/** Hours from the flash to the storm at 1 AU (a game choice; really minutes to a few hours): in proportion further out. */
+export const STORM_WARN_MS = 3 * HOUR_MS;
+/** How long a storm lasts where it hits. */
+export const STORM_MS = 6 * HOUR_MS;
+/** How far out (AU) a flare's cone is drawn: past Mars. */
+export const FLARE_REACH_AU = 2;
+/** How long a flare is shown: its cone out to FLARE_REACH_AU, then a storm's length to fade. */
+export const FLARE_SHOWN_MS = STORM_WARN_MS * FLARE_REACH_AU + STORM_MS;
+
+/** The worlds a flare's storm matters on. The Moon shares the Earth's. */
+export type FlareWorld = 'earth' | 'mars';
+export const FLARE_WORLDS: readonly FlareWorld[] = ['earth', 'mars'];
+
+export interface FlareHit {
+  world: FlareWorld;
+  /** the storm there, ms epoch */
+  start: number;
+  end: number;
+}
+
+export interface FlareInfo {
+  id: number;
+  /** when it flashes, ms epoch */
+  at: number;
+  /** where it is aimed: heliocentric ecliptic longitude (J2000), degrees, 0..360 */
+  lon: number;
+  /** its active region's latitude on the Sun, degrees (where the flash shows on the disc) */
+  lat: number;
+  /** half its cone's width, degrees */
+  half: number;
+  /** the worlds it hits */
+  hits: FlareHit[];
+}
+
+/** a - b, -180..180 degrees. */
+export const lonApart = (a: number, b: number): number => ((((a - b) % 360) + 540) % 360) - 180;
+/** 0..360 degrees. */
+export const lonNorm = (a: number): number => ((a % 360) + 360) % 360;
+
+/** A world's place round the Sun at `ms`: heliocentric ecliptic longitude (degrees) and distance (AU). */
+export function eclipticPlace(world: FlareWorld, ms: number): { lon: number; r: number } {
+  const e = skyToEcl(heliocentric(world, ms));
+  return { lon: lonNorm(Math.atan2(e[1], e[0]) / RAD), r: Math.hypot(e[0], e[1], e[2]) };
+}
+
+/** Where on the Sun (heliocentric longitude) the field line through a world at `ms` starts. */
+export function footOf(world: FlareWorld, ms: number): number {
+  const p = eclipticPlace(world, ms);
+  return lonNorm(p.lon + SPIRAL * p.r);
+}
+
+/** The field line from longitude `foot` on the Sun: its longitude at `r` AU. */
+export const spiralLon = (foot: number, r: number): number => foot - SPIRAL * r;
+
+/** The worlds a flare at `at`, aimed at `lon` with `half`, hits, and when. */
+export function flareHits(lon: number, half: number, at: number): FlareHit[] {
+  const out: FlareHit[] = [];
+  for (const world of FLARE_WORLDS) {
+    if (Math.abs(lonApart(lon, footOf(world, at))) > half) continue;
+    const start = at + Math.round(STORM_WARN_MS * eclipticPlace(world, at).r);
+    out.push({ world, start, end: start + STORM_MS });
+  }
+  return out;
+}
+
+/** How far out (AU) a flare's particles are at `ms`. */
+export const flareFront = (f: Pick<FlareInfo, 'at'>, ms: number): number => Math.max(0, (ms - f.at) / STORM_WARN_MS);
+
+/** The storm on `world` at `ms` (the Moon: 'earth'), or null. */
+export function stormAt(flares: readonly FlareInfo[], world: FlareWorld, ms: number): FlareHit | null {
+  for (const f of flares) for (const h of f.hits) if (h.world === world && h.start <= ms && ms < h.end) return h;
+  return null;
+}
+
+/** The next storm on `world` from a flare that has flashed by `ms`, not yet over (the one on now first), or null. */
+export function stormNext(flares: readonly FlareInfo[], world: FlareWorld, ms: number): FlareHit | null {
+  let best: FlareHit | null = null;
+  for (const f of flares) {
+    if (f.at > ms) continue;
+    for (const h of f.hits) if (h.world === world && ms < h.end && (!best || h.start < best.start)) best = h;
+  }
+  return best;
+}
+
+/** A direction at ecliptic longitude and latitude (degrees) as a skyUnit vector (J2000 equator: solarSystem's axes). */
+export function eclipticDir(lon: number, lat = 0): [number, number, number] {
+  const c = Math.cos(lat * RAD);
+  return eclToSky([c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD)]);
+}
