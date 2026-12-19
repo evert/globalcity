@@ -29,6 +29,10 @@ import {
   type MarsSite,
   type MarsWreck,
   type MyMarsRover,
+  applyMarsMapDelta,
+  applyMyMarsDelta,
+  type MarsMapDelta,
+  type MyMarsDelta,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -296,8 +300,12 @@ export class AppState extends Emitter<StateEvents> {
   marsWrecks: MarsWreck[] = [];
   /** the landings' heat shields where they fell */
   marsShields: MarsShield[] = [];
-  setMyMars(mine: MyMarsRover | null, now: number): void {
+  /** the versions of the Mars map and of my rover as last heard (their changes come from there: marsdelta.ts) */
+  marsV = -1;
+  myMarsV = -1;
+  setMyMars(mine: MyMarsRover | null, now: number, v = -1): void {
     this.myMars = mine;
+    this.myMarsV = v;
     this.serverOffset = now - Date.now();
     this.emit('mars', undefined);
   }
@@ -307,12 +315,27 @@ export class AppState extends Emitter<StateEvents> {
     this.marsSites = sites;
     this.emit('mars', undefined);
   }
-  setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number, shields: MarsShield[] = []): void {
+  /** What changed of my rover; false: not from the version heard (ask for it all again). */
+  changeMyMars(d: MyMarsDelta, now: number): boolean {
+    const mine = this.myMars ? applyMyMarsDelta(this.myMars, this.myMarsV, d) : null;
+    if (!mine) return false;
+    this.setMyMars(mine, now, d.v);
+    return true;
+  }
+  setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number, shields: MarsShield[] = [], v = -1): void {
     this.marsRovers = rovers;
     this.marsWrecks = wrecks;
     this.marsShields = shields;
+    this.marsV = v;
     this.serverOffset = now - Date.now();
     this.emit('mars', undefined);
+  }
+  /** What changed on the Mars map; false: not from the version heard (ask for the whole map again). */
+  changeMarsRovers(d: MarsMapDelta, now: number): boolean {
+    const m = applyMarsMapDelta({ v: this.marsV, rovers: this.marsRovers, wrecks: this.marsWrecks, shields: this.marsShields }, d);
+    if (!m) return false;
+    this.setMarsRovers(m.rovers, m.wrecks, now, m.shields, m.v);
+    return true;
   }
   /** my rover test yard: the levels solved (null: not heard yet) */
   roverYard: YardInfo | null = null;

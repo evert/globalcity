@@ -14,6 +14,7 @@
 
 import type { VenusMissions } from './venusmissions.ts';
 import type { MarsRovers } from './marsrovers.ts';
+import { MarsFeed } from './marsfeed.ts';
 import type { LandingsChange } from './venuslandings.ts';
 import { settings } from './settings.ts';
 import http from 'node:http';
@@ -22,6 +23,8 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   isWorldId,
+  type MarsMapState,
+  type MyMarsRover,
   MAX_TEXT,
   type WorldId,
   WORLD_IDS,
@@ -158,6 +161,8 @@ const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
 /** a socket's asks for the Moon bases' list (the Moon stats, which also hear every change): at most one this often */
 const MOON_BASES_MS = 2_000;
+/** A page asks for the whole Mars map again at most this often (marsRovers). */
+const MARS_ASK_MS = 5_000;
 
 /** The address a socket comes from: Cloudflare's header when cloudflared (on this machine) passes it on, else the peer. */
 function clientAddr(req: http.IncomingMessage): string {
@@ -206,6 +211,12 @@ interface Client {
   presenceEmpty: boolean;
   /** when it last asked for the Moon bases (sendMoonBases) */
   moonBasesAt?: number;
+  /** the Mars map it was last sent, while it watches Mars: what changes is sent from there (marsdelta.ts) */
+  marsMap?: MarsMapState;
+  /** its mayor's rover as it was last sent, and that version */
+  marsMine?: { v: number; mine: MyMarsRover };
+  /** when it last asked for the whole Mars map */
+  marsAskedAt?: number;
 }
 
 /** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
@@ -233,6 +244,8 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     lastStatsJson: '',
     view: null,
     presenceEmpty: true,
+    marsMap: undefined,
+    marsMine: undefined,
   };
 }
 
@@ -303,6 +316,14 @@ export class Net {
   private leaderboard: Leaderboard;
   private worldStats: WorldStatsCounter;
   private readonly devHooks: boolean;
+  /** what the sockets are sent of Mars: the whole map, then what changed */
+  private readonly marsFeed = new MarsFeed(
+    (now) => this.mars!.map(now),
+    (page, s) => {
+      const c = page as Client;
+      if (c.ws.readyState === WebSocket.OPEN) c.ws.send(s);
+    },
+  );
   /** the tiles in their looks (/skins/<look>.png), from the tile sheet the client has */
   private readonly skins: SkinSheets;
 
@@ -1120,6 +1141,13 @@ export class Net {
       case 'watch':
         this.onWatch(client, msg.world);
         return;
+      case 'marsRovers':
+        // (a change came that was not from the version it has: the whole map again, a few times a minute at most)
+        if (client.world === 'mars' && this.mars && Date.now() - (client.marsAskedAt ?? 0) >= MARS_ASK_MS) {
+          client.marsAskedAt = Date.now();
+          this.sendMarsMap(client);
+        }
+        return;
     }
     if (!p) return;
     // a place on the watched world: cities are on the Earth, their bases on the Moon
@@ -1453,6 +1481,7 @@ export class Net {
     if (client.acks.length) this.flushTiles();
     client.subs = new Set();
     client.view = null;
+    this.marsFeed.leave(client);
     client.presenceEmpty = false; // (told who is on the next one, nobody too)
   }
 
@@ -1497,9 +1526,9 @@ export class Net {
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
     if (map.id === 'mars' && this.mars) {
-      this.send(client, this.marsRoversMsg());
+      this.sendMarsMap(client);
       this.send(client, this.marsSitesMsg());
-      if (client.player) this.send(client, this.myMarsRoverMsg(client.player));
+      if (client.player) this.sendMyMars(client, client.player, true);
     }
     if (map.id === 'venus' && this.venus) {
       this.send(client, this.venusMsg());
@@ -1534,7 +1563,8 @@ export class Net {
     if (p) this.keep(p, t);
     for (const c of this.clients) {
       if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.inSpace(c.player))) continue;
-      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
+      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId)
+        this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
     }
   }
 
@@ -1892,20 +1922,24 @@ export class Net {
   // Mars (marsrovers.ts)
   // ---------------------------------------------------------------------------
 
-  private marsRoversMsg(): ServerMsg {
-    const now = Date.now();
-    return { t: 'marsRovers', ...this.mars!.map(now), now };
+  /** The whole Mars map, to a socket starting to watch it (or asking again); its changes go from there. */
+  private sendMarsMap(client: Client): void {
+    if (this.mars) this.marsFeed.whole(client);
   }
   /** p's own rover: nothing while they aren't told of the mission (launches.ts knows). */
-  private myMarsRoverMsg(p: PlayerRecord): ServerMsg {
-    const now = Date.now();
+  private myMarsNow(p: PlayerRecord, now: number): MyMarsRover | null {
     const told = !!this.moonBases?.launches?.knows(p, 'marsrover');
     const mine = told && this.mars ? this.mars.mine(p, now) : null;
-    return { t: 'marsRover', mine: mine && this.devHooks ? { ...mine, dev: true } : mine, now };
+    return mine && this.devHooks ? { ...mine, dev: true } : mine;
   }
-  /** What everyone sees on Mars changed: those watching its map hear. */
+  /** p's rover to one of their sockets: what changed since it was last sent it, or all of it (whole). */
+  private sendMyMars(client: Client, p: PlayerRecord, whole = false): void {
+    const now = Date.now();
+    this.marsFeed.mine(client, this.myMarsNow(p, now), whole, now);
+  }
+  /** What everyone sees on Mars changed: those watching its map hear what changed since they were last told. */
   marsRoversChanged(): void {
-    if ([...this.clients].some((c) => c.world === 'mars')) this.toWatchers('mars', this.marsRoversMsg());
+    if (this.mars) this.marsFeed.changed([...this.clients].filter((c) => c.world === 'mars' && c.ws.readyState === WebSocket.OPEN));
   }
   /** The claimed base sites on Mars changed: those watching its map hear. */
   marsSitesChanged(): void {
@@ -1921,11 +1955,16 @@ export class Net {
     return { t: 'marsSites', sites };
   }
   myMarsRoverChanged(id: string): void {
-    for (const c of this.socketsOf(id)) this.send(c, this.myMarsRoverMsg(c.player!));
+    const now = Date.now();
+    let mine: MyMarsRover | null | undefined;
+    for (const c of this.socketsOf(id)) {
+      mine = mine === undefined ? this.myMarsNow(c.player!, now) : mine;
+      this.marsFeed.mine(c, mine, false, now);
+    }
   }
   private onMarsMessage(client: Client, p: PlayerRecord, mars: MarsRovers, msg: ClientMsg): void {
     if (client.venusAsks.take() > 0) return;
-    if (msg.t === 'marsRover') return this.send(client, this.myMarsRoverMsg(p));
+    if (msg.t === 'marsRover') return this.sendMyMars(client, p, true);
     let why: string | null = null;
     if (msg.t === 'roverLand') why = mars.land(p, msg.x, msg.y);
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
@@ -2329,6 +2368,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'roverYard' };
     case 'marsRover':
       return { t: 'marsRover' };
+    case 'marsRovers':
+      return { t: 'marsRovers' };
     case 'roverStop':
       return { t: 'roverStop' };
     case 'marsClaim':

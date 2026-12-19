@@ -64,6 +64,15 @@ export class Actions {
   askMars(): boolean {
     return this.net.send({ t: 'marsRover' });
   }
+  private marsAsked = { mine: 0, map: 0 };
+  /** A change to my rover or the Mars map came that was not from the version this page has: ask for all of it again
+   *  (once in a while: the changes keep coming till it is here). */
+  askMarsAgain(what: 'mine' | 'map'): void {
+    const now = Date.now();
+    if (now - this.marsAsked[what] < 3000) return;
+    this.marsAsked[what] = now;
+    this.net.send(what === 'mine' ? { t: 'marsRover' } : { t: 'marsRovers' });
+  }
   /** Ask for my rover test yard (answered with 'roverYard'). */
   askRoverYard(): boolean {
     return this.net.send({ t: 'roverYard' });

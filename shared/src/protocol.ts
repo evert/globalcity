@@ -15,6 +15,7 @@ import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord }
 import type { He3Stats } from './helium3.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
+import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -424,6 +425,8 @@ export type ClientMsg =
   | { t: 'roverRanks' }
   /** my rover on Mars (answered with 'marsRover'; marsrover.ts) */
   | { t: 'marsRover' }
+  /** the whole Mars map again (answered with 'marsRovers'): a change came that was not from the version this page has */
+  | { t: 'marsRovers' }
   /** land my rover, in orbit round Mars, on tile (x, y) of its map */
   | { t: 'roverLand'; x: number; y: number }
   /** send my rover a program; Stop it (each reaches it a light time later) */
@@ -556,9 +559,12 @@ export type ServerMsg =
   /** by level solved, my best rank on its leaderboard (of its three scores) */
   | { t: 'roverRanks'; ranks: Record<number, number> }
   /** my rover on Mars as the Earth sees it now (null: none) */
-  | { t: 'marsRover'; mine: MyMarsRover | null; now: number }
-  /** every rover and wreck on Mars, as the Earth sees them now: for those watching its map */
-  | { t: 'marsRovers'; rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; shields?: MarsShield[]; now: number }
+  | { t: 'marsRover'; mine: MyMarsRover | null; now: number; v?: number }
+  /** what changed of my rover since the 'marsRover' or change of version `base` (marsdelta.ts) */
+  | ({ t: 'marsRoverDelta'; now: number } & MyMarsDelta)
+  /** every rover and wreck on Mars, as the Earth sees them now: for those watching its map; then its changes */
+  | { t: 'marsRovers'; rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; shields?: MarsShield[]; now: number; v?: number }
+  | ({ t: 'marsRoversDelta'; now: number } & MarsMapDelta)
   /** every city's claimed base site on Mars: for those watching its map */
   | { t: 'marsSites'; sites: MarsSite[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */

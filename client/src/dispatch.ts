@@ -95,13 +95,19 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       state.setRoverRanks(msg.ranks);
       break;
     case 'marsRover':
-      state.setMyMars(msg.mine, msg.now);
+      state.setMyMars(msg.mine, msg.now, msg.v);
+      break;
+    case 'marsRoverDelta':
+      if (!state.changeMyMars(msg, msg.now)) ui.actions.askMarsAgain('mine');
       break;
     case 'marsSites':
       state.setMarsSites(msg.sites);
       break;
     case 'marsRovers':
-      state.setMarsRovers(msg.rovers, msg.wrecks, msg.now, msg.shields);
+      state.setMarsRovers(msg.rovers, msg.wrecks, msg.now, msg.shields, msg.v);
+      break;
+    case 'marsRoversDelta':
+      if (!state.changeMarsRovers(msg, msg.now)) ui.actions.askMarsAgain('map');
       break;
     case 'venusRecord':
       state.setVenusRecord(msg.record);
