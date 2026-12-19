@@ -5262,3 +5262,12 @@ body.on-venus #toasts {
   color: var(--bad);
   font-weight: bold;
 }
+/* Base site's other reward: the rover's memory */
+#roverYard .ry-mem {
+  font-size: 12px;
+  padding: 1px 5px;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  color: var(--fg);
+  white-space: nowrap;
+}

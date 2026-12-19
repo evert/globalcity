@@ -9,6 +9,7 @@ const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
   stage: 'orbit',
   ops: ['FWD', 'LFT', 'RGT', 'DRL', 'PIC', 'AIR', 'JMP', 'LABEL'],
   regs: ['a', 'b', 'c', 'X', 'Y'],
+  memory: 24,
   last: null,
   running: false,
   program: '',

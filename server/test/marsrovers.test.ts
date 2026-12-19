@@ -7,6 +7,8 @@ import {
   AIR_SAMPLES,
   MARS_TILE_KM,
   ROVER_CAP,
+  ROVER_MEMORY,
+  ROVER_MEMORY_MORE,
   copy,
   ROVER_LANDING_MS,
   SHIELD_DROP_MS,
@@ -50,7 +52,7 @@ function rovers(h: Heights = flat, file?: string): { r: MarsRovers; file: string
     file = path.join(dir, 'marsrovers.json');
   }
   const r = new MarsRovers(file, h);
-  const inOrbit = new Set<string>(['m1', 'm2']);
+  const inOrbit = new Set<string>(['m1', 'm2', 'big']);
   r.hooks.flight = (id) => (inOrbit.has(id) ? { arriveAt: 0, arrived: true } : null);
   r.hooks.landed = (id) => inOrbit.delete(id);
   return { r, file, inOrbit };
@@ -179,10 +181,34 @@ describe('Mars rovers', () => {
     expect(r.uplink(novice, '@A; FWD; JMP @A', T0)).not.toBeNull();
     expect(r.uplink(novice, 'FWD; LFT; RGT; DRL; PIC; AIR', T0)).toBeNull();
     expect(r.mine(novice, T0)!.regs).toEqual(['a', 'b', 'c']);
-    const p = mayor('m2');
+    // (24 instructions till Base site, level 8, is solved; then 50)
+    const p = mayor('m2', 7);
     r.land(p, at.x + 10, at.y, T0);
-    expect(r.uplink(p, Array(25).fill('LFT').join(';'), T0)).not.toBeNull();
-    expect(r.uplink(p, '@A; ' + Array(24).fill('LFT').join(';'), T0)).toBeNull();
+    expect(r.mine(p, T0)!.memory).toBe(ROVER_MEMORY);
+    expect(
+      r.uplink(
+        p,
+        Array(ROVER_MEMORY + 1)
+          .fill('LFT')
+          .join(';'),
+        T0,
+      ),
+    ).not.toBeNull();
+    expect(r.uplink(p, '@A; ' + Array(ROVER_MEMORY).fill('LFT').join(';'), T0)).toBeNull();
+    const q = mayor('big');
+    const qAt = clearRow(flat, 1, 2100);
+    r.land(q, qAt.x, qAt.y, T0);
+    expect(r.mine(q, T0)!.memory).toBe(ROVER_MEMORY_MORE);
+    expect(
+      r.uplink(
+        q,
+        Array(ROVER_MEMORY_MORE + 1)
+          .fill('LFT')
+          .join(';'),
+        T0,
+      ),
+    ).not.toBeNull();
+    expect(r.uplink(q, Array(ROVER_MEMORY_MORE).fill('LFT').join(';'), T0)).toBeNull();
   });
 
   it('keeps where a Call returns to over a restart mid-run, and comments in its program but not its log', () => {
@@ -363,7 +389,12 @@ describe('Mars rovers', () => {
     const airs: RoverLogEntry[] = [];
     const sample = (): void => {
       run('AIR');
-      airs.push(w.r.mine(p, w.t)!.log.filter((e) => e.op === 'AIR').at(-1)!);
+      airs.push(
+        w.r
+          .mine(p, w.t)!
+          .log.filter((e) => e.op === 'AIR')
+          .at(-1)!,
+      );
     };
     sample();
     drive(5);

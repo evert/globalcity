@@ -18,7 +18,7 @@ import {
   MARS_GOAL_KINDS,
   ROVER_CAP,
   ROVER_LANDING_MS,
-  ROVER_MEMORY,
+  roverMemory,
   SHIELD_DROP_MS,
   SHIELD_FALL_MS,
   MARS_TILE_KM,
@@ -274,7 +274,13 @@ export class MarsRovers {
   }
 
   private save(): void {
-    const f: SaveFile = { rovers: [...this.rovers.values()], cities: Object.fromEntries(this.cities), wrecks: this.wrecks, parked: this.parked, shields: this.shields };
+    const f: SaveFile = {
+      rovers: [...this.rovers.values()],
+      cities: Object.fromEntries(this.cities),
+      wrecks: this.wrecks,
+      parked: this.parked,
+      shields: this.shields,
+    };
     atomicWrite(this.file, JSON.stringify(f));
     this.dirty = false;
   }
@@ -357,10 +363,12 @@ export class MarsRovers {
     const r = this.rovers.get(p.id);
     if (!r || r.lost || r.parked) return copy.marsRover.cant.noRover;
     if (r.uplink) return copy.marsRover.cant.onItsWay;
-    const { program, error } = parse(String(text), roverKit(Object.keys(p.roverYard ?? {}).map(Number)));
+    const solved = Object.keys(p.roverYard ?? {}).map(Number);
+    const { program, error } = parse(String(text), roverKit(solved));
     if (error >= 0) return copy.marsRover.cant.line(error + 1);
     if (!program.length) return copy.marsRover.cant.empty;
-    if (size(program) > ROVER_MEMORY) return copy.marsRover.cant.memory(ROVER_MEMORY);
+    const memory = roverMemory(solved);
+    if (size(program) > memory) return copy.marsRover.cant.memory(memory);
     r.uplink = { program: programText(program), at: now, arrives: Math.max(r.landedAt, now + lightMs(now)) };
     this.save();
     this.hooks.mine(p.id);
@@ -743,7 +751,15 @@ export class MarsRovers {
         own(copy.marsRover.news.landed);
         this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sLanded(r.cityName) });
       }
-      for (const k of e.goals ?? []) own(copy.marsRover.news.goal(marsGoalName(r.goals.find((g) => g.kind === k), k)));
+      for (const k of e.goals ?? [])
+        own(
+          copy.marsRover.news.goal(
+            marsGoalName(
+              r.goals.find((g) => g.kind === k),
+              k,
+            ),
+          ),
+        );
       if (e.op === 'LOST') own(copy.marsRover.news.lost, 'error');
       if (e.op === 'PARK')
         this.hooks.toast({
@@ -763,10 +779,12 @@ export class MarsRovers {
 
   /** Mayor p's rover as the Earth sees it now (null: none, nor one on its way). */
   mine(p: PlayerRecord, now = Date.now()): MyMarsRover | null {
-    const kit = roverKit(Object.keys(p.roverYard ?? {}).map(Number));
+    const solved = Object.keys(p.roverYard ?? {}).map(Number);
+    const kit = roverKit(solved);
     const base = {
       ops: [...kit.ops],
       regs: [...MINE, ...SENSORS.filter((s) => kit.regs.has(s))],
+      memory: roverMemory(solved),
       light: lightMs(now),
       reports: this.reportsOf(p.id, now),
     };

@@ -10,6 +10,11 @@ import type { GoalProgress, MarsGoal, MarsGoalKind } from './marsground.ts';
 
 /** The most instructions a rover holds (labels free). */
 export const ROVER_MEMORY = 24;
+/** ...and once the city has solved the yard's Base site level (id 8): Dec 19, the user ("24 instructions does feel low") */
+export const ROVER_MEMORY_MORE = 50;
+export const MEMORY_LEVEL = 8;
+/** The instructions the city's rover holds, from the yard levels it has solved. */
+export const roverMemory = (solved: Iterable<number>): number => ([...solved].includes(MEMORY_LEVEL) ? ROVER_MEMORY_MORE : ROVER_MEMORY);
 /** Its battery, full (register P). */
 export const ROVER_CAP = 300;
 /** What its heaters take at night, an hour. */
@@ -92,9 +97,10 @@ export interface MyMarsRover {
   stage: 'flying' | 'orbit' | 'ground' | 'parked' | 'lost';
   /** flying: when it gets there */
   arriveAt?: number;
-  /** what it can run */
+  /** what it can run, and how many instructions it holds (roverMemory) */
   ops: Op[];
   regs: string[];
+  memory: number;
   /** the last thing seen of it (none yet: Land here on its way, or it is still coming down) */
   last: RoverLogEntry | null;
   /** is a program running, as last seen */

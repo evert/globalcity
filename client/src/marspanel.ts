@@ -540,7 +540,7 @@ export class MarsPanel {
       stopOn = !!m.stop && now < m.stop.arrives;
     this.sendBtn.disabled = p.landing
       ? m.stage !== 'orbit' || !this.spot || !this.spotOk
-      : upOn || !this.program.length || size(this.program) > ROVER_MEMORY || m.stage !== 'ground';
+      : upOn || !this.program.length || size(this.program) > this.memory || m.stage !== 'ground';
     this.sendBtn.classList.toggle('busy', upOn);
     this.stopBtn.disabled = stopOn || m.stage !== 'ground' || (!m.running && !m.uplink);
     this.stopBtn.classList.toggle('busy', stopOn);
@@ -770,6 +770,10 @@ export class MarsPanel {
   private get kit(): Kit {
     return this.model().kit;
   }
+  /** the instructions the rover holds (from a server older than this field: the first rover's) */
+  private get memory(): number {
+    return this.mine?.memory ?? ROVER_MEMORY;
+  }
   private renderProgram(p: PanelModel): void {
     const n = size(p.lines);
     const text = button(`btn small${this.textMode ? ' on' : ''}`, T.text, () => this.toggleText());
@@ -778,7 +782,7 @@ export class MarsPanel {
       'div',
       'mr-proghead',
       el('h3', '', T.program),
-      ...(p.head ? [el('span', `ry-count${n > ROVER_MEMORY ? ' bad' : ' muted'}`, T.memory(n, ROVER_MEMORY)), el('span', 'ry-spacer'), text] : []),
+      ...(p.head ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), text] : []),
     );
     if (this.textMode && p.head) {
       this.progBox.replaceChildren(tabs, this.textBox, this.textErr);

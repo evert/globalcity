@@ -243,7 +243,8 @@ Each level solved keeps the time it was first solved (`YardBest.at`).
 
 The user hasn't answered the Phase 2 questions yet. It is built with these:
 
-- **Memory**: 24 instructions, labels, Ends and comments free.
+- **Memory**: 24 instructions, labels, Ends and comments free; 50 once the city has solved the yard's Base site (level 8;
+  Dec 19, the user: "24 instructions does feel low").
 - **One rover a city** at a time: on its way, waiting in orbit, or on the ground. A lost one can be followed by another.
 - **No repair**. Worn out, a rover stops for good and its wreck stays on the map for everyone. Kept: the last 3 wrecks
   of each city, 100 in all (the oldest go first).
@@ -411,7 +412,7 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 2. The yard's progress is the mayor's and survives a fresh start. Or should it go with the city, as the fire level does?
 3. The yard's price ($25,000), and should it need power (and its panel not open without)?
 4. Hidden until the city has found Mars. Or open to every city once the research is in, as a way into space?
-5. Phase 2: 24 instructions of memory? More memory as another reward, or from the yard? (Default: 24.)
+5. Phase 2: memory. Decided Dec 19: 24, then 50 from the yard's Base site.
 6. Phase 2: how much wear each failure costs, and can a worn rover be repaired? (Default: as above; no repair.)
 7. Phase 2: where rocks and sand come from on the Mars map: its roughness alone, or a hash on top so they're there to
    find? (Default: both.)

@@ -13,6 +13,8 @@ import {
   KEYS,
   LEVELS,
   MINE,
+  MEMORY_LEVEL,
+  ROVER_MEMORY_MORE,
   OPS,
   ROVER_BASE,
   SPEC,
@@ -1020,9 +1022,17 @@ export class RoverYardPanel {
           el('span', 'ry-lvlname', l.name),
           el('span', `ry-lbest${b ? ' good' : ''}`, b ? `✓ ${b.size} · ${b.cycles} · ${T.wh(b.power)}` : ok ? '' : T.locked),
         ),
-        el('span', 'ry-lops', ...ops.map(opIcon), ...l.reads.map((r) => rich('', `\`${r}\``))),
+        el(
+          'span',
+          'ry-lops',
+          ...ops.map(opIcon),
+          ...l.reads.map((r) => rich('', `\`${r}\``)),
+          // (Base site: the rover's memory grows)
+          ...(l.id === MEMORY_LEVEL ? [el('span', 'ry-mem', T.memoryN(ROVER_MEMORY_MORE))] : []),
+        ),
       );
-      if (basic || ops.length || l.reads.length) btn.title = [...ops.map(opName), ...l.reads.map(regLabel)].join(', ');
+      const more = l.id === MEMORY_LEVEL ? [T.memoryN(ROVER_MEMORY_MORE)] : [];
+      if (basic || ops.length || l.reads.length || more.length) btn.title = [...ops.map(opName), ...l.reads.map(regLabel), ...more].join(', ');
       if (!anySolved) return btn;
       // my best place on its leaderboard, which it opens (nothing by a level not solved)
       const r = b ? this.state.roverRanks[l.id] : undefined;
