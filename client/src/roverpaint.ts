@@ -1,8 +1,9 @@
 // The test yard's pictures (roveryard.ts): a level's piece of Mars as seen from orbit (MOLA heights as terraces, the
 // game's six rusts), its rocks, sand, marked tiles and flag, the rover's tracks, what it found, and the rover (the
-// Moon rover's sprite). Art pixels, 16 to a tile, with the tiles' X and Y numbered along the top and left. From the
-// prototype (tools/prototype/mars-rover/paint.ts, branch mars-rover).
+// Mars rover's sprite, marsroversprite.ts). Art pixels, 16 to a tile, with the tiles' X and Y numbered along the top
+// and left. From the prototype (tools/prototype/mars-rover/paint.ts, branch mars-rover).
 import { versioned } from './assets.ts';
+import { MARS_ROVER } from './marsroversprite.ts';
 import { CROP } from './rovercrop.ts';
 import type { Dir, Level, YardRun, YardTest } from '@globalcity/shared';
 export const CELL = 16;
@@ -148,7 +149,7 @@ export function loadArt(then: () => void): void {
     roverImg = im;
     then();
   };
-  im.src = versioned('/assets/buildings/moon-rover.png');
+  im.src = versioned(`/assets/buildings/${MARS_ROVER.image}.png`);
 }
 /** the crop under a level's map, for drawing */
 const cropAt = (l: Level, x: number, y: number): number => (l.y0 + y) * CROP.w + l.x0 + x;
@@ -383,13 +384,13 @@ export class Painter {
     ])
       dot(g, cx + u, cy + v, c);
   }
-  /** A small chevron on the side the rover faces. */
+  /** A small chevron on the side the rover faces (east and west: clear of its deck's tips). */
   private tick(g: CanvasRenderingContext2D, cx: number, cy: number, dir: Dir): void {
     const [ox, oy] = [
       [0, -10],
-      [10, 0],
+      [11, 0],
       [0, 8],
-      [-10, 0],
+      [-11, 0],
     ][dir];
     const pts = [
       [
@@ -433,15 +434,18 @@ export class Painter {
         dy = [-1, 0, 1, 0][a.dir];
       for (let k = 6; k < 6 + Math.round(a.t * 14); k += 2) dot(g, x + dx * k, y - 1 + dy * k, '#ff5f5f');
     }
-    let sx = x - 7;
-    const sy = y - 6 + (a.sunk ? 2 : 0);
+    // (sunk: its wheels under the sand, the dune over its legs)
+    const { w, h, midX, midY } = MARS_ROVER,
+      sh = a.sunk ? h - 2 : h;
+    let sx = x - midX;
+    const sy = y - midY + (a.sunk ? 2 : 0);
     if (a.doing === 'drill' && a.t !== undefined) sx += Math.floor(now / 60) % 2;
-    if (roverImg) g.drawImage(roverImg, a.face > 0 ? 0 : 14, 0, 14, a.sunk ? 8 : 10, sx, sy, 14, a.sunk ? 8 : 10);
-    if (a.sunk) for (let k = 0; k < 14; k++) if (k % 3 !== 1) dot(g, sx + k, sy + 7, css(k % 2 ? DUNE : DUNE_CREST), 1, 2);
+    if (roverImg) g.drawImage(roverImg, a.face > 0 ? 0 : w, 0, w, sh, sx, sy, w, sh);
+    if (a.sunk) for (let k = 0; k < w; k++) if (k % 3 !== 1) dot(g, sx + k, sy + h - 3, css(k % 2 ? DUNE : DUNE_CREST), 1, 2);
     if (a.doing === 'drill' && a.t !== undefined)
       for (let k = 0; k < 6; k++) {
         const p = (a.t * 3 + k / 6) % 1;
-        dot(g, x + (a.face > 0 ? 5 : -6) + (hash(k, 1) - 0.5) * 6 * p, y + 4 - p * 7, css(SPECK[4 - (k % 3)]));
+        dot(g, x + (a.face > 0 ? 7 : -8) + (hash(k, 1) - 0.5) * 6 * p, y + 4 - p * 7, css(SPECK[4 - (k % 3)]));
       }
     this.tick(g, x, y, a.dir);
   }
