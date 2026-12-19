@@ -1,5 +1,5 @@
 // The test yard's pictures (roveryard.ts): a level's piece of Mars as seen from orbit (MOLA heights as terraces, the
-// game's six rusts), its rocks, sand, marked tiles and flag, the rover's tracks, what it found, and the rover (the
+// game's six rusts), its rocks, sand, marked tiles, flag and photo target, the rover's tracks, what it found, and the rover (the
 // Mars rover's sprite, marsroversprite.ts). Art pixels, 16 to a tile, with the tiles' X and Y numbered along the top
 // and left. From the prototype (tools/prototype/mars-rover/paint.ts, branch mars-rover).
 import { versioned } from './assets.ts';
@@ -186,7 +186,7 @@ export interface Anim {
   /** the way the picture faces: 1 east, -1 west */
   face: 1 | -1;
   sunk: boolean;
-  doing?: 'drill' | 'look';
+  doing?: 'drill' | 'look' | 'photo';
   /** how far through it (0..1) */
   t?: number;
 }
@@ -297,11 +297,14 @@ export class Painter {
     for (let x = 0; x < t.w; x++) number(g, x, midX(x), 1, MUTED);
     for (let y = 0; y < t.h; y++) number(g, y, ML / 2 - 0.5, midY(y) - 2, MUTED);
     for (let y = 1; y < t.h; y++) for (let x = 1; x < t.w; x++) dot(g, ML + x * CELL, MT + y * CELL, 'rgba(30,20,15,0.45)');
-    for (const i of t.marks) this.mark(g, i % t.w, Math.floor(i / t.w), m.drilled.has(i));
+    // (a photo's mark is done once the photo is taken)
+    const shot = this.level.goal === 'photo' && m.m.end === 'pass';
+    for (const i of t.marks) this.mark(g, i % t.w, Math.floor(i / t.w), m.drilled.has(i) || shot);
     if (pick >= 0) this.corners(g, pick % t.w, Math.floor(pick / t.w));
     for (const i of t.rocks) this.rock(g, i % t.w, Math.floor(i / t.w), i);
     for (const [i, ice] of m.drilled) this.hole(g, i % t.w, Math.floor(i / t.w), ice);
     if (t.flag >= 0) this.flag(g, t.flag % t.w, Math.floor(t.flag / t.w), now);
+    if (t.target >= 0) this.target(g, t.target % t.w, Math.floor(t.target / t.w));
     this.rover(g, a, now);
   }
 
@@ -356,6 +359,24 @@ export class Painter {
     dot(g, px + 1, py, ORANGE, 5, 2);
     dot(g, px + 1, py + 2, ORANGE, 4 + wave, 2);
     dot(g, px + 1, py + 4, '#c85a00', 3, 1);
+  }
+  /** the photo's target: a black and white board on a post, as surveyors set out, its shadow to the lower right */
+  private target(g: CanvasRenderingContext2D, x: number, y: number): void {
+    const x0 = ML + x * CELL,
+      y0 = MT + y * CELL;
+    // shadow: the post's and the board's
+    dot(g, x0 + 9, y0 + 14, css(SHADOW), 4, 1);
+    dot(g, x0 + 5, y0 + 10, css(SHADOW), 9, 2);
+    // the post, lit on its left
+    dot(g, x0 + 7, y0 + 9, '#c8c8c8', 1, 5);
+    dot(g, x0 + 8, y0 + 9, '#7a7a7a', 1, 5);
+    dot(g, x0 + 6, y0 + 14, '#45362d', 4, 1);
+    // the board: an outline, then 2x2 squares, black and white by turns
+    dot(g, x0 + 3, y0 + 1, BLACK, 10, 10);
+    for (let v = 0; v < 4; v++)
+      for (let u = 0; u < 4; u++) dot(g, x0 + 4 + u * 2, y0 + 2 + v * 2, (u + v) % 2 ? '#1c1c1c' : WHITE, 2, 2);
+    // (a red middle, to aim at)
+    dot(g, x0 + 7, y0 + 5, '#ff5f5f', 2, 2);
   }
   /** a drill hole, and by it a small diamond, the ice it found: the shallower, the lighter */
   private hole(g: CanvasRenderingContext2D, x: number, y: number, ice: number): void {
@@ -428,6 +449,18 @@ export class Painter {
   private rover(g: CanvasRenderingContext2D, a: Anim, now: number): void {
     const x = Math.round(a.x),
       y = Math.round(a.y);
+    if (a.doing === 'photo' && a.t !== undefined) {
+      // a flash, and what the camera takes in: a widening wedge ahead, gone as it ends
+      const dx = [0, 1, 0, -1][a.dir],
+        dy = [-1, 0, 1, 0][a.dir];
+      if (a.t < 0.6)
+        for (let k = 6; k < 6 + Math.round((a.t / 0.6) * 26); k += 2)
+          for (const s of [-1, 1]) {
+            const w = Math.round(((k - 6) / 26) * 9) * s;
+            dot(g, x + dx * k - dy * w, y - 1 + dy * k + dx * w, '#fff6c8');
+          }
+      if (a.t < 0.2) dot(g, x - 1 + dx * 4, y - 2 + dy * 4, WHITE, 3, 3);
+    }
     if (a.doing === 'look' && a.t !== undefined) {
       // a beam to the tile ahead
       const dx = [0, 1, 0, -1][a.dir],

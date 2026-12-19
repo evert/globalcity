@@ -52,7 +52,7 @@ const LANES = 6;
 /** how long a level just solved, and the one it opened, light up in the overview (ms; as the CSS's ry-flash) */
 const FLASH_MS = 2400;
 /** how long each instruction shows (ms), at 1× */
-const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, WAIT: 260 };
+const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, PIC: 600, WAIT: 260 };
 
 function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
@@ -395,7 +395,7 @@ export class RoverYardPanel {
     this.score = judge(this.level, this.program);
     this.marks = this.score.pass.map((p) => (p ? 'pass' : 'fail'));
     if (this.score.pass.every(Boolean)) {
-      const after = levelById(this.level.id + 1);
+      const after = LEVELS[LEVELS.indexOf(this.level) + 1];
       this.fresh = { solved: this.level.id, opened: after && !this.isLevelOpen(after.id) ? after.id : 0, at: 0 };
       this.actions.solveYard(this.level.id, programText(this.program));
     }
@@ -833,7 +833,7 @@ export class RoverYardPanel {
     const l = this.level,
       t = l.tests[this.test],
       m = this.run.m;
-    this.title.textContent = `${l.id} · ${l.name}`;
+    this.title.textContent = `${l.n} · ${l.name}`;
     // the goal, its limits, what it adds
     const facts: string[] = [];
     if (l.max) facts.push(T.maxInstructions(l.max));
@@ -956,7 +956,7 @@ export class RoverYardPanel {
       }
       const ops = l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP'));
       btn.append(
-        el('b', '', String(l.id)),
+        el('b', '', String(l.n)),
         el(
           'span',
           'ry-linfo',
@@ -1018,8 +1018,8 @@ export class RoverYardPanel {
         a.y = midY(ev.from.y) + (midY(ev.to.y) - midY(ev.from.y)) * e;
         a.sunk = a.sunk && share > 0.85;
       } else if (ev.op === 'LFT' || ev.op === 'RGT') a.dir = share > 0.5 ? ev.to.dir : ev.from.dir;
-      else if (ev.op === 'DRL' || ev.op === 'LOOK') {
-        a.doing = ev.op === 'DRL' ? 'drill' : 'look';
+      else if (ev.op === 'DRL' || ev.op === 'LOOK' || ev.op === 'PIC') {
+        a.doing = ev.op === 'DRL' ? 'drill' : ev.op === 'LOOK' ? 'look' : 'photo';
         a.t = share;
       }
       if (share >= 1) {

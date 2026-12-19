@@ -14,8 +14,8 @@ rover in a small assembly language and practises at home first. The prototype th
   register of its own: `L` what LOOK saw ahead, `D` how deep the ice is under the tile DRL drilled (cm). The listing
   is vertical, one instruction a line, with the jumps drawn as arcs in its margin.
 - **Drill, no scan** (Dec 18, the user: "I like drill instead of scan"): the prototype had SCAN (ice depth) and DRL
-  (a rock type no level used). Now DRL is the one measurement and reads the ice depth; the rock type is gone. Photos
-  and air samples are for the real rover on Mars (Phase 2), not the yard.
+  (a rock type no level used). Now DRL is the one measurement and reads the ice depth; the rock type is gone. Air
+  samples are for the real rover on Mars (Phase 2), not the yard; photos are in both (Dec 19).
 - **A home test yard**: a building in the city, for practice while the real rover flies (about 3 real days to Mars).
   Practice levels as in the prototype: several test maps a level, Run, Step, Stop, Reset, scores. **Solving a level
   unlocks its instructions for the city's real rover** (its firmware). The yard has a twin of the rover in its art.
@@ -62,8 +62,8 @@ city's rover.
 
 | #   | Level       | Goal                                     | Adds        | Tests | Max |
 | --- | ----------- | ---------------------------------------- | ----------- | ----: | --: |
-| 1   | Drive       | the flag                                 | FWD LFT RGT |     1 |   – |
-| 2   | Drill       | drill the marked tiles                   | DRL         |     1 |   – |
+| 1   | Forward     | drill the marked tile straight ahead     | FWD DRL     |     1 |   – |
+| 2   | Turning     | a photo of the target from a marked tile | LFT RGT PIC |     1 |   – |
 | 3   | Long drive  | the flag                                 | JMP, labels |     1 |   2 |
 | 4   | Count       | drill the tile a ahead                   | DEC JMPIF   |     3 |   5 |
 | 5   | Survey line | drill every a-th tile                    | SET INC     |     3 |   8 |
@@ -74,8 +74,17 @@ city's rover.
 | 10  | Battery     | the flag, 20 tiles off                   | WAIT (P)    |     3 |   8 |
 | 11  | Long haul   | drill a tile a east, b south, past rocks | –           |     3 |  26 |
 
-- **Drill** (2) brings DRL, but reading its depth (`D`) comes with **Shallow ice** (9): before that a drill only has to
-  be in the right place. Drilling an unmarked tile stops the run.
+- The levels are being redone one by one, from the first (Dec 19). **Forward** (1) and **Turning** (2) replaced Drive and
+  Drill. A level's `id` is what its solves are kept by, and its number (`n`) is where it is in the list: a redone level
+  gets a new id, never one used before, so solves of the old one don't carry over (Forward is 12, Turning 13; 1 and 2
+  are gone, and solves kept of them count for nothing). Levels 3 to 11 keep their ids.
+- **Forward** (1): Forward a few times on a clear row, then Drill. Drill brings DRL, but reading its depth (`D`) comes
+  with **Shallow ice** (9): before that a drill only has to be in the right place. Drilling an unmarked tile stops the
+  run.
+- **Turning** (2): the marked tile is off the rover's row and the target (a black and white board on a post, standing
+  in the way like a rock) is to its west, so it takes a turn to get there and another to face it. A photo (PIC, its
+  Mars cost, 5 Wh) passes from the marked tile facing the target (goal `photo`, as the Mars photo goal's `facing`);
+  one from anywhere else is just a photo.
 - **Shallow ice** (9): drill every marked tile, then end the program on the one with the shallowest ice: keep the
   least `D` and its `X`, and drive back.
 - **Battery** (10): a long straight drive on a small battery that the sun charges a bit with each WAIT; capacity and sun
@@ -85,7 +94,7 @@ city's rover.
   instruction; solving it is the yard's last step.
 
 **Two groups** (`levelGroups`, Dec 19), worked out from the levels, not listed: **Basic Movement**, the levels played
-with only what every rover has (`ROVER_BASE`, no sensors), now 1 and 2; and **Advanced Controls (optional)**, the rest,
+with only what every rover has (`ROVER_BASE`, no sensors), now Forward and Turning; and **Advanced Controls (optional)**, the rest,
 each of which unlocks more for the real rover. A level that comes after an advanced one is advanced too (its kit holds
 what came before).
 
@@ -162,7 +171,7 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   does reaches the Earth as late: everyone sees it as of then.
 - **Battery** (`P`): 200 full. WAIT charges up to 30 at noon, less as the sun is lower, nothing at night; a rover with
   no program charges the same way. At night its heaters take 10 an hour.
-- **Photo and air sample**, `PIC` and `AIR`, are the real rover's own, not the yard's: every rover has them. PIC 5
+- **Photo and air sample**, `PIC` and `AIR`: every rover has them. PIC is in the yard too since Dec 19 (Turning). PIC 5
   power, 1 minute; AIR 10 power, 5 minutes. Neither reads a register.
 - **A base kit** (Dec 18, the user: "Basic ones like forward, left, right and photo/air sample are the only ones truly
   required to finish the real job"): every rover runs `FWD LFT RGT DRL PIC AIR` without the yard (`ROVER_BASE`). DRL is

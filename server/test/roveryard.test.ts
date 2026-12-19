@@ -6,7 +6,8 @@ import { TestClient, resetServer, settle, textRe, waitFor } from './support/clie
 import { at } from './support/fixture.ts';
 
 type Yard = Extract<ServerMsg, { t: 'roverYard' }>;
-const GOOD = { 1: 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD', 2: 'FWD; FWD; DRL; FWD; FWD; DRL; RGT; FWD; FWD; DRL' };
+// (by level id: Forward and Turning, the first two)
+const GOOD = { 12: 'FWD; FWD; FWD; FWD; DRL', 13: 'FWD; FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC' };
 
 describe('rover test yard', () => {
   let a: TestClient, b: TestClient;
@@ -50,25 +51,26 @@ describe('rover test yard', () => {
     a.send({ t: 'roverYard' });
     await waitFor(() => yards(a)[0], 'the yard');
     expect(yards(a)[0].yard.solved).toEqual({});
-    expect(await solve(a, 2, GOOD[2]), 'level 2 is not open yet').toBeNull();
-    expect(await solve(a, 1, 'FWD; FWD; FWD'), 'not at the flag').toBeNull();
-    expect(await solve(a, 1, 'FWD; LOOK'), 'not in its kit').toBeNull();
+    expect(await solve(a, 13, GOOD[13]), 'level 2 is not open yet').toBeNull();
+    expect(await solve(a, 12, 'FWD; FWD; FWD; DRL'), 'not on the mark').toBeNull();
+    expect(await solve(a, 12, 'FWD; LOOK'), 'not in its kit').toBeNull();
+    expect(await solve(a, 1, 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD'), 'a level no longer there').toBeNull();
     const t0 = Date.now();
-    const y = await solve(a, 1, GOOD[1]);
-    expect(y?.yard.solved[1]).toMatchObject({ size: 9, program: GOOD[1].replaceAll('; ', '\n') });
-    const first = y!.yard.solved[1].at!;
+    const y = await solve(a, 12, GOOD[12]);
+    expect(y?.yard.solved[12]).toMatchObject({ size: 5, program: GOOD[12].replaceAll('; ', '\n') });
+    const first = y!.yard.solved[12].at!;
     expect(first).toBeGreaterThanOrEqual(t0);
     const seen = b.log.length;
-    const y2 = await solve(a, 2, GOOD[2]);
-    expect(Object.keys(y2!.yard.solved)).toEqual(['1', '2']);
+    const y2 = await solve(a, 13, GOOD[13]);
+    expect(Object.keys(y2!.yard.solved)).toEqual(['12', '13']);
     // (solved again: still the first time)
-    expect((await solve(a, 1, GOOD[1]))!.yard.solved[1].at).toBe(first);
+    expect((await solve(a, 12, GOOD[12]))!.yard.solved[12].at).toBe(first);
     // another mayor sees the highest level on the city's claims (the yard's roof)
     const mine = (m: ServerMsg) => m.t === 'claims' && m.claims.some((c) => c.ownerId === a.id && c.yardLevel === 2);
     await waitFor(() => b.log.slice(seen).some(mine) || null, "the city's yard level");
   });
 
   it("doesn't take solutions from a city without a yard", async () => {
-    expect(await solve(b, 1, GOOD[1])).toBeNull();
+    expect(await solve(b, 12, GOOD[12])).toBeNull();
   });
 });

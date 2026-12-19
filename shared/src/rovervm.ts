@@ -33,7 +33,7 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   RGT: { args: [], power: 3, secs: 20 },
   LOOK: { args: [], power: 2, secs: 10 },
   DRL: { args: [], power: 15, secs: 180 },
-  // (the real rover's own, not the yard's: a photo of the view ahead, an air sample; marsrover.ts)
+  // (a photo of the view ahead, in the yard from Turning on; an air sample, the real rover's own; marsrover.ts)
   PIC: { args: [], power: 5, secs: 60 },
   AIR: { args: [], power: 10, secs: 300 },
   WAIT: { args: [], power: 0, secs: 600 },

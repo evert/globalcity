@@ -3,15 +3,15 @@ export const roverYard = {
   // each level's name, its goal over the map, and its tip (under the goal, closed until opened)
   // a register in `backticks` shows as a register, as in the boxes over the listing
   levels: {
-    drive: {
-      name: 'Drive',
-      goal: 'Reach the flag.',
-      tip: 'Forward moves the rover one tile the way it faces. Turn left and Turn right turn it on the spot.',
+    forward: {
+      name: 'Forward',
+      goal: 'Drill the marked tile.',
+      tip: 'Forward moves the rover one tile the way it faces. Drill works on the tile the rover is on.',
     },
-    readings: {
-      name: 'Drill',
-      goal: 'Drill the marked tiles and no others.',
-      tip: 'Drill works on the tile the rover is on, not the one ahead.',
+    turning: {
+      name: 'Turning',
+      goal: 'Take a photo of the target from the marked tile.',
+      tip: 'Turn left and Turn right turn the rover on the spot. A photo is of what the rover faces.',
     },
     longDrive: {
       name: 'Long drive',

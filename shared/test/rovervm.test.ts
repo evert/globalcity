@@ -1,13 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { AHEAD, MAX_LINES, OPS, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
 import { copy } from '../src/copy/index.ts';
-import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelGroups, levelOpen, readable, runTest, topLevel } from '../src/roveryard.ts';
-import { ROVER_BASE } from '../src/marsrover.ts';
+import {
+  LEVELS,
+  better,
+  checkSolution,
+  firmware,
+  fits,
+  judge,
+  kitOf,
+  levelById,
+  levelGroups,
+  levelOpen,
+  readable,
+  runTest,
+  topLevel,
+} from '../src/roveryard.ts';
+import { ROVER_BASE, roverKit, unlockedBy } from '../src/marsrover.ts';
 
-/** A reference solution for every level (the prototype's for 1 to 9). */
+/** A reference solution for every level, by id (the prototype's for 3 to 9). */
 export const GOOD: Record<number, string> = {
-  1: 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD',
-  2: 'FWD; FWD; DRL; FWD; FWD; DRL; RGT; FWD; FWD; DRL',
+  12: 'FWD; FWD; FWD; FWD; DRL',
+  13: 'FWD; FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC',
   3: '@A; FWD; JMP @A',
   4: '@A; FWD; DEC a; JMPIF a > 0 @A; DRL',
   5: '@A; SET b 0; @B; FWD; INC b; JMPIF b < a @B; DRL; JMP @A',
@@ -22,6 +36,10 @@ export const GOOD: Record<number, string> = {
 };
 /** Programs that must not pass: hard-coded for one test, or wrong in some other plain way. */
 const BAD: Record<number, string[]> = {
+  // one short; one too far
+  12: ['FWD; FWD; FWD; DRL', 'FWD; FWD; FWD; FWD; FWD; DRL'],
+  // facing away; from the tile before; facing it, but from off the mark
+  13: ['FWD; FWD; FWD; FWD; LFT; FWD; FWD; PIC', 'FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC', 'FWD; FWD; FWD; FWD; LFT; FWD; LFT; PIC'],
   4: ['FWD; FWD; FWD; FWD; DRL', '@A; FWD; JMPIF a > 0 @A; DRL'],
   5: ['@A; FWD; FWD; FWD; DRL; JMP @A', '@A; FWD; DRL; JMP @A'],
   6: ['@A; LOOK; JMPIF L = 1 @B; FWD; JMP @A; @B; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A', '@A; FWD; JMP @A'],
@@ -65,7 +83,9 @@ describe('rover machine', () => {
     expect(parse('@A; FWD; DEC a; JMPIF a > 0 @A; DRL', kit).error).toBe(-1);
     expect(parse('FWD; LOOK', kit).error).toBe(1);
     expect(parse('JMPIF L = 0 @A', kit).error).toBe(0); // (L comes with LOOK, later)
-    expect(parse('@A', kitOf(2)).error).toBe(0); // (labels come with the jumps)
+    expect(parse('@A', kitOf(13)).error).toBe(0); // (labels come with the jumps)
+    expect(parse('PIC', kitOf(13)).error).toBe(-1); // (a photo in the yard, from Turning on)
+    expect(parse('LFT', kitOf(12)).error).toBe(0);
   });
 
   it('drives, turns, and stops at the edge', () => {
@@ -110,7 +130,7 @@ describe('rover machine', () => {
 describe('rover test yard', () => {
   it('has a reference solution that passes every test of every level, within its limit', () => {
     for (const l of LEVELS) {
-      const r = parse(GOOD[l.id], kitOf(l.id));
+      const r = parse(GOOD[l.id] ?? '', kitOf(l.id));
       expect(r.error, `level ${l.id}`).toBe(-1);
       expect(fits(l, r.program), `level ${l.id} size`).toBe(true);
       const why = l.tests.map((t) => runTest(l, t, r.program).m.why || 'ok');
@@ -120,7 +140,7 @@ describe('rover test yard', () => {
 
   it('fails the hard-coded and careless ones', () => {
     for (const [id, list] of Object.entries(BAD)) {
-      const l = LEVELS[Number(id) - 1];
+      const l = levelById(Number(id))!;
       for (const text of list) {
         const r = parse(text, kitOf(l.id));
         const passes = r.error < 0 && fits(l, r.program) && judge(l, r.program).pass.every(Boolean);
@@ -151,24 +171,26 @@ describe('rover test yard', () => {
   it('cannot be done with a row of FWDs where a loop is meant', () => {
     // Long drive and Battery: their limits are well under the drive
     for (const id of [3, 10]) {
-      const l = LEVELS[id - 1];
+      const l = levelById(id)!;
       expect(l.max).toBeLessThan(l.tests[0].w - 1);
     }
   });
 
   it('checks a solution as the server does', () => {
     const none = (): boolean => false;
-    expect(checkSolution(1, GOOD[1], none)).not.toBeNull();
-    expect(checkSolution(2, GOOD[2], none)).toBeNull(); // (not open yet)
-    const upTo = (n: number) => (id: number) => id <= n;
+    const first = LEVELS[0].id;
+    expect(checkSolution(first, GOOD[first], none)).not.toBeNull();
+    expect(checkSolution(13, GOOD[13], none)).toBeNull(); // (not open yet)
+    // (solved: the levels up to the n-th)
+    const upTo = (n: number) => (id: number) => (levelById(id)?.n ?? 99) <= n;
     expect(checkSolution(4, GOOD[4], upTo(3))?.size).toBe(4);
     expect(checkSolution(4, BAD[4][0], upTo(3))).toBeNull();
     expect(checkSolution(4, 'FWD; LOOK', upTo(3))).toBeNull(); // (not in the kit)
     expect(checkSolution(3, 'FWD; FWD; FWD; JMP @A; @A', upTo(2))).toBeNull(); // (over the limit)
-    expect(checkSolution(99, GOOD[1], upTo(99))).toBeNull();
+    expect(checkSolution(99, GOOD[first], upTo(99))).toBeNull();
     // (a program kept from when there was a SCAN is no solution, and no error)
-    expect(checkSolution(2, 'FWD; FWD; SCAN; FWD; FWD; SCAN; RGT; FWD; FWD; SCAN', upTo(1))).toBeNull();
-    expect(levelOpen(1, none)).toBe(true);
+    expect(checkSolution(12, 'FWD; FWD; SCAN; FWD; FWD; SCAN', none)).toBeNull();
+    expect(levelOpen(first, none)).toBe(true);
   });
 
   it('keeps the best of each score', () => {
@@ -177,22 +199,54 @@ describe('rover test yard', () => {
     expect(better(b, { pass: [true], size: 7, cycles: 50, power: 200 }, 'y', 2000)).toEqual({ size: 7, cycles: 40, power: 200, program: 'y', at: 1000 });
     expect(better({ size: 9, cycles: 40, power: 300, program: 'x' }, { pass: [true], size: 9, cycles: 9, power: 9 }, 'y', 2000).at).toBeUndefined();
     expect(topLevel(undefined)).toBe(0);
-    expect(topLevel({ 1: b, 2: b, 10: b })).toBe(10);
+    expect(topLevel({ 12: b, 13: b, 10: b })).toBe(10);
+    expect(topLevel({ 12: b })).toBe(1);
   });
 
   it("unlocks the solved levels' instructions for the rover", () => {
-    const kit = firmware([1, 2, 6]);
-    expect([...kit.ops].sort()).toEqual(['DRL', 'FWD', 'LFT', 'LOOK', 'RGT']);
+    const kit = firmware([12, 13, 6]);
+    expect([...kit.ops].sort()).toEqual(['DRL', 'FWD', 'LFT', 'LOOK', 'PIC', 'RGT']);
     expect([...kit.regs].sort()).toEqual(['L']);
     expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L']);
     // (reading D comes with Shallow ice)
     expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L', 'D']);
-    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(15);
+    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(16);
+  });
+
+  it('keeps solves of levels no longer there, and counts them for nothing', () => {
+    // (Drive and Drill were levels 1 and 2 until Dec 19)
+    const b = { size: 9, cycles: 9, power: 100, program: 'FWD' };
+    const old = { 1: b, 2: b };
+    expect(levelById(1)).toBeUndefined();
+    expect(levelById(2)).toBeUndefined();
+    expect(topLevel(old)).toBe(0);
+    expect(firmware(Object.keys(old).map(Number)).ops.size).toBe(0);
+    const has = (id: number): boolean => Object.hasOwn(old, id);
+    expect(LEVELS.filter((l) => levelOpen(l.id, has)).map((l) => l.n)).toEqual([1]);
+    expect(checkSolution(1, 'FWD', has)).toBeNull();
+    // (with level 3 kept from before, it's still solved, and 4 opens; 2 is still to do)
+    const later = (id: number): boolean => has(id) || id === 3;
+    expect(LEVELS.filter((l) => levelOpen(l.id, later)).map((l) => l.n)).toEqual([1, 4]);
+  });
+
+  it('numbers the levels in order, and never reuses an id', () => {
+    expect(LEVELS.map((l) => l.n)).toEqual(LEVELS.map((_, k) => k + 1));
+    expect(new Set(LEVELS.map((l) => l.id)).size).toBe(LEVELS.length);
+    expect(LEVELS.some((l) => l.id === 1 || l.id === 2)).toBe(false);
+  });
+
+  it('unlocks every instruction from a level, or has it on every rover', () => {
+    // (every rover drives, turns, drills and takes photos without the yard)
+    expect(['FWD', 'LFT', 'RGT', 'DRL', 'PIC'].every((o) => roverKit([]).ops.has(o as never))).toBe(true);
+    for (const o of OPS) {
+      if ((o as string) === 'LAND' || ROVER_BASE.includes(o)) continue;
+      expect(unlockedBy(o), o).toBeGreaterThan(0);
+    }
   });
 
   it("splits the overview into what every rover has and the rest, from the levels' kits", () => {
     const { basic, advanced } = levelGroups(ROVER_BASE);
-    expect([...basic, ...advanced].map((l) => l.id).sort((a, b) => a - b)).toEqual(LEVELS.map((l) => l.id));
+    expect([...basic, ...advanced].map((l) => l.n).sort((a, b) => a - b)).toEqual(LEVELS.map((l) => l.n));
     expect(basic.length).toBeGreaterThan(0);
     expect(advanced.length).toBeGreaterThan(0);
     for (const l of basic) expect(l.adds.every((o) => ROVER_BASE.includes(o)) && !l.reads.length, `level ${l.id}`).toBe(true);
