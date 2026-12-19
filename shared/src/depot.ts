@@ -23,9 +23,16 @@ export function depotOf(done: readonly MarsGoalKind[] | undefined): { depot: boo
 }
 
 /** What a crew lays again, one layer of a tile at a time (a crossing is two), or a zone it places again (the empty
- *  zone, which grows back as any does). */
-export type RepairLay = 'road' | 'rail' | 'wire' | 'residential' | 'commercial' | 'industrial';
+ *  zone, which grows back as any does). A road with bike lanes is laid as one, in the city's colour. */
+export type RepairLay = 'road' | 'bikelane' | 'rail' | 'wire' | 'residential' | 'commercial' | 'industrial';
 export const ZONE_LAYS: readonly RepairLay[] = ['residential', 'commercial', 'industrial'];
+/** Which damage a crew takes first (lower first, the nearest of it): power lines, then roads and rail, then zones. */
+export function repairOrder(lay: readonly RepairLay[]): number {
+  if (lay.includes('wire')) return 0;
+  return ZONE_LAYS.includes(lay[0]) ? 2 : 1;
+}
+/** How near a fire a crew doesn't work (tiles, either way): what is closer waits till it is out. */
+export const CREW_FIRE_CLEAR = 3;
 
 /** Depots a city may build. */
 export const DEPOTS_MAX = 4;

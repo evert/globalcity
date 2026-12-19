@@ -14,6 +14,7 @@ import {
   CREW_OFFROAD_MS,
   CREW_ROAD_MS,
   CREW_WORK_MS,
+  CREW_FIRE_CLEAR,
   DEPOT_REACH,
   FIRE,
   LASTFIRE,
@@ -29,6 +30,7 @@ import {
   isCustomTile,
   isDirt,
   isHouse,
+  isBikeRoad,
   isLevelCrossing,
   isOverWater,
   isRail,
@@ -41,6 +43,7 @@ import {
   depotOf,
   type CrewLeg,
   type MarsGoalKind,
+  repairOrder,
   type RepairLay,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
@@ -115,7 +118,7 @@ export function driveMs(v: number): number {
 function linesOf(v: number): RepairLay[] {
   if (isOverWater(v)) return [];
   const out: RepairLay[] = [];
-  if (isRoad(v) || isLevelCrossing(v)) out.push('road');
+  if (isRoad(v) || isLevelCrossing(v)) out.push(isBikeRoad(v) ? 'bikelane' : 'road');
   if (isRail(v)) out.push('rail');
   if (isWire(v)) out.push('wire');
   return out;
@@ -232,15 +235,23 @@ export class Depots {
       x = d.i % w.W,
       y = Math.floor(d.i / w.W);
     if (this.host.ownerAt(x, y) !== owner) return 'gone';
-    if (!ZONE_LAYS.includes(d.lay[0])) return groundState(w.get(x, y));
-    let state: Ready = 'ready';
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
-        const s = groundState(w.get(x + dx, y + dy));
-        if (s === 'gone') return 'gone';
-        if (s === 'wait') state = 'wait';
-      }
-    return state;
+    const zone = ZONE_LAYS.includes(d.lay[0]);
+    let state: Ready = zone ? 'ready' : groundState(w.get(x, y));
+    if (zone)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const s = groundState(w.get(x + dx, y + dy));
+          if (s === 'gone') return 'gone';
+          if (s === 'wait') state = 'wait';
+        }
+    // (nobody works near a fire: it waits till the fire is out)
+    return state === 'ready' && this.nearFire(x, y, CREW_FIRE_CLEAR + (zone ? 1 : 0)) ? 'wait' : state;
+  }
+  private nearFire(x: number, y: number, r: number): boolean {
+    const w = this.host.world;
+    for (let yy = Math.max(0, y - r); yy <= Math.min(w.H - 1, y + r); yy++)
+      for (let xx = Math.max(0, x - r); xx <= Math.min(w.W - 1, x + r); xx++) if (isFire(w.tiles[yy * w.W + xx])) return true;
+    return false;
   }
 
   /** One step of the simulation: crews done with their legs rebuild or are home; idle ones go out to the next thing,
@@ -337,8 +348,16 @@ export class Depots {
     }
     if (!want.size) return null;
     const from = c && c.end >= 0 ? [c.end] : this.exits(d);
-    const path = this.search(d, from, (i) => want.has(i));
-    return path ? { damage: want.get(path[path.length - 1])!, path } : null;
+    // (the first in repairOrder it can reach, the nearest of that)
+    const tiers = [...new Set([...want.values()].map((q) => repairOrder(q.lay)))].sort((a, b) => a - b);
+    for (const t of tiers) {
+      const path = this.search(d, from, (i) => {
+        const q = want.get(i);
+        return !!q && repairOrder(q.lay) === t;
+      });
+      if (path) return { damage: want.get(path[path.length - 1])!, path };
+    }
+    return null;
   }
   /** The way home from tile `at` to a tile by its depot. */
   private pathHome(d: DepotSite, at: number): number[] {
@@ -473,7 +492,8 @@ export class Depots {
     const out = !c || c.end < 0;
     const tiles = out ? [path[0], ...path] : path;
     const ms: number[] = [];
-    for (let n = 1; n < tiles.length; n++) ms.push(Math.round(k * (out && n === 1 ? CREW_ROAD_MS : driveMs(w.tiles[tiles[n]]) === Infinity ? CREW_OFFROAD_MS : driveMs(w.tiles[tiles[n]]))));
+    for (let n = 1; n < tiles.length; n++)
+      ms.push(Math.round(k * (out && n === 1 ? CREW_ROAD_MS : driveMs(w.tiles[tiles[n]]) === Infinity ? CREW_OFFROAD_MS : driveMs(w.tiles[tiles[n]]))));
     // (home: on into its bay from the last tile)
     if (!damage) {
       tiles.push(tiles[tiles.length - 1]);

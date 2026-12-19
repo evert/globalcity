@@ -453,12 +453,14 @@ Built with these defaults, to confirm:
   drum and slabs.
 - **Its crews**: two a depot (`CREWS_A_DEPOT`), small upright yellow robots on tracks (`crew.png`, 11x9, east and
   west, driving and working). Parked in their bays while home. A crew with nothing to do takes the nearest thing to
-  rebuild within 64 tiles of its depot (a 128x128 square) (`DEPOT_REACH`) it can drive to, drives there tile by tile (a road tile 0.4 s,
+  rebuild within 64 tiles of its depot (a 128x128 square) (`DEPOT_REACH`) it can drive to, power lines first, then
+  roads and rail, then zones (`repairOrder`, the user's order Dec 19), and nothing within 3 tiles of a fire
+  (`CREW_FIRE_CLEAR`) till it is out; drives there tile by tile (a road tile 0.4 s,
   open ground 0.9 s: they keep to the roads), works there (4 s for a line, 10 s for a zone; done at the next
   simulation step after), lays it again, then the next, or home. Everyone sees the same drive: the server sends each
   leg as it starts (`{ t: 'crews', legs }`), the client plays it from the clock (`crewNow`).
 - **What they rebuild**: what a disaster (earthquake, tornado, storm, flood, blizzard, fallout) or a fire destroyed in
-  a city with a depot, written down as it goes: road, rail and power line tiles (a level crossing is both), and zones
+  a city with a depot, written down as it goes: road, rail and power line tiles (a level crossing is both; a road with bike lanes is laid again with them), and zones
   (residential, commercial, industrial; placed again as an empty zone of that kind, which grows back as any does).
   Not bridges or lines over water, not custom buildings, not what the mayor bulldozed.
 - **Each tile for its price**, as the mayor would pay (the tool's cost and clearing the rubble), from the city's funds.

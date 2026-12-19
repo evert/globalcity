@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CREWS_A_DEPOT,
   DEPOT_MILESTONE,
+  CREW_FIRE_CLEAR,
   DEPOT_REACH,
   DEPOTS_MAX,
   FIRE,
@@ -16,6 +17,7 @@ import {
   isRail,
   isRoad,
   isWire,
+  roadSetOf,
   type ToolId,
 } from '@globalcity/shared';
 import { World } from '../src/world.ts';
@@ -136,18 +138,56 @@ describe('the repair depot', () => {
     c.wreck(50, 12); // (a level crossing: two layers)
     c.wreck(25, 2); // (a power line)
     // (a fire: it waits)
-    c.wreck(53, 12);
-    c.world.set(53, 12, FIRE);
+    c.wreck(60, 12);
+    c.world.set(60, 12, FIRE);
     c.wreck(45, 12);
     c.build('park', 45, 12); // (the mayor built something else there)
     expect(c.until(() => isRail(c.world.get(50, 12)) && isWire(c.world.get(25, 2)))).toBeLessThan(200);
     expect(isLevelCrossing(c.world.get(50, 12)), 'its road too').toBe(true);
-    const fire = c.id(53, 12);
+    const fire = c.id(60, 12);
     expect(fire >= FIRE && fire <= LASTFIRE, 'still burning: untouched').toBe(true);
     const left = c.sim.depots.damageOf(c.p.id).map((d) => d.i % W);
-    expect(left).toEqual([53]);
-    c.world.set(53, 12, RUBBLE);
-    expect(c.until(() => isRoad(c.world.get(53, 12)))).toBeLessThan(200);
+    expect(left).toEqual([60]);
+    c.world.set(60, 12, RUBBLE);
+    expect(c.until(() => isRoad(c.world.get(60, 12)))).toBeLessThan(200);
+  });
+
+  it('lays a road with bike lanes again as one, in the same colour, a power line over it too', () => {
+    const c = city();
+    c.build('bikelane', 40, 12);
+    c.build('bikelane', 41, 12);
+    c.build('wire', 41, 12);
+    const set = roadSetOf(c.id(40, 12));
+    expect(set).toBeGreaterThan(0);
+    expect(isWire(c.world.get(41, 12))).toBe(true);
+    c.sim.tick();
+    c.wreck(40, 12);
+    c.wreck(41, 12);
+    expect(c.until(() => isRoad(c.world.get(40, 12)) && isRoad(c.world.get(41, 12)) && isWire(c.world.get(41, 12)))).toBeLessThan(200);
+    expect(roadSetOf(c.id(40, 12))).toBe(set);
+    expect(roadSetOf(c.id(41, 12))).toBe(set);
+  });
+
+  it('takes power lines first, then roads, the nearest of each', () => {
+    const c = city();
+    c.sim.tick();
+    c.wreck(24, 12); // (a road by the depot)
+    c.wreck(29, 2); // (a power line further off)
+    c.sim.tick();
+    const legs = c.sim.depots.takeStarted();
+    expect(legs.map((l) => l.path.slice(-2).join(','))).toEqual(['29,2', '24,12']);
+  });
+
+  it("doesn't work near a fire: what is close waits till it is out", () => {
+    const c = city();
+    still();
+    c.sim.tick();
+    c.wreck(70, 12);
+    c.world.set(70 + CREW_FIRE_CLEAR, 13, FIRE);
+    c.sim.tick();
+    expect(c.sim.depots.takeStarted(), 'nobody goes').toHaveLength(0);
+    c.world.set(70 + CREW_FIRE_CLEAR, 13, RUBBLE);
+    expect(c.until(() => isRoad(c.world.get(70, 12)))).toBeLessThan(200);
   });
 
   it('rebuilds a burnt zone only once the ice is drilled, as an empty zone of its kind', () => {
