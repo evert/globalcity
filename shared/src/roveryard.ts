@@ -179,7 +179,7 @@ function levels(): Level[] {
     return t;
   });
   // 7: go to (a, b) from anywhere
-  add('coordinates', 7, { goal: 'flag', adds: ['BCK'], reads: ['X', 'Y'], max: 16, power: 900, x0: 28, y0: 18 }, 3, (k, r, cap) => {
+  add('coordinates', 7, { goal: 'flag', adds: ['BCK'], reads: ['X', 'Y'], max: 30, power: 900, x0: 28, y0: 18 }, 3, (k, r, cap) => {
     const t = blank(10, 8, { x: 0, y: 0, dir: E }, 70 + k, cap);
     const pick = (): [number, number] => [Math.floor(r() * 10), Math.floor(r() * 8)];
     let [sx, sy] = pick(),
@@ -194,7 +194,7 @@ function levels(): Level[] {
     return t;
   });
   // 8: every tile of a square somewhere
-  add('baseSite', 8, { goal: 'drill', adds: ['ADD', 'SUB'], max: 14, power: 1200, x0: 18, y0: 2 }, 3, (k, r, cap) => {
+  add('baseSite', 8, { goal: 'drill', adds: ['ADD', 'SUB'], max: 30, power: 1200, x0: 18, y0: 2 }, 3, (k, r, cap) => {
     const t = blank(10, 7, { x: 0, y: 0, dir: E }, 80 + k, cap);
     const a = [2, 1, 5][k],
       b = [1, 2, 0][k];
