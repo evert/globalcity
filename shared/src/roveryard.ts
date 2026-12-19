@@ -426,6 +426,30 @@ export const better = (b: YardBest | undefined, s: Score, program: string, now: 
       }
     : { size: s.size, cycles: s.cycles, power: s.power, program, at: now };
 
+/** One solve, kept for later (leaderboards): the program as it reads back, its scores, when it was sent. */
+export interface YardSolve {
+  program: string;
+  size: number;
+  cycles: number;
+  power: number;
+  at: number;
+}
+/** What is kept of a mayor's solves of one level: the first, the best by each score (of equals, the earliest) and
+ *  how many there were. Four programs at most: it can't grow. */
+export interface YardSolves {
+  first: YardSolve;
+  size: YardSolve;
+  cycles: YardSolve;
+  power: YardSolve;
+  count: number;
+}
+/** `runs` with the solve `run` taken in. */
+export function keepSolve(runs: YardSolves | undefined, run: YardSolve): YardSolves {
+  if (!runs) return { first: run, size: run, cycles: run, power: run, count: 1 };
+  const pick = (k: 'size' | 'cycles' | 'power'): YardSolve => (run[k] < runs[k][k] ? run : runs[k]);
+  return { first: runs.first, size: pick('size'), cycles: pick('cycles'), power: pick('power'), count: runs.count + 1 };
+}
+
 /** The highest level solved, by its number (0: none), painted on the yard's roof for everyone to see (ClaimInfo
  *  yardLevel). Solves of levels no longer there don't count. */
 export const topLevel = (solved: Record<number, YardBest> | undefined): number =>

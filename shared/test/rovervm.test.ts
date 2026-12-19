@@ -4,6 +4,7 @@ import { copy } from '../src/copy/index.ts';
 import {
   LEVELS,
   better,
+  keepSolve,
   checkSolution,
   firmware,
   fits,
@@ -191,6 +192,16 @@ describe('rover test yard', () => {
     // (a program kept from when there was a SCAN is no solution, and no error)
     expect(checkSolution(12, 'FWD; FWD; SCAN; FWD; FWD; SCAN', none)).toBeNull();
     expect(levelOpen(first, none)).toBe(true);
+  });
+
+  it('keeps the first solve and the program behind each best score', () => {
+    const r = (program: string, n: number, cycles: number, power: number, at: number) => ({ program, size: n, cycles, power, at });
+    let k = keepSolve(undefined, r('a', 9, 40, 300, 1));
+    k = keepSolve(k, r('b', 7, 50, 300, 2));
+    k = keepSolve(k, r('c', 7, 30, 200, 3));
+    expect(k.first.program).toBe('a');
+    // (of equals, the earliest stays)
+    expect([k.size.program, k.cycles.program, k.power.program, k.count]).toEqual(['b', 'c', 'c', 3]);
   });
 
   it('keeps the best of each score', () => {

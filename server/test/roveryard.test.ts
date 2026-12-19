@@ -4,6 +4,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { copy, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
+import { solveLevel } from '../src/roveryard.ts';
+import type { PlayerRecord } from '../src/players.ts';
 
 type Yard = Extract<ServerMsg, { t: 'roverYard' }>;
 // (by level id: Forward and Turning, the first two)
@@ -45,6 +47,18 @@ describe('rover test yard', () => {
     expect(r.ok, a.toastText()).toBe(true);
     r = await a.build('roveryard', spot.x + 7, spot.y + 2);
     expect(r.toasts.map((t) => t.msg)).toContain(copy.buildRules.applyBuildRules.yourCityAlreadyHasRoverYard);
+  });
+
+  it('keeps the programs behind the first and best solves, for leaderboards', () => {
+    const p = {} as PlayerRecord;
+    expect(solveLevel(p, 12, 'FWD; FWD; FWD; DRL', 1)).toBe(false);
+    expect(p.roverYardSolves).toBeUndefined();
+    expect(solveLevel(p, 12, GOOD[12], 1000)).toBe(true);
+    expect(solveLevel(p, 12, GOOD[12], 2000)).toBe(true);
+    const k = p.roverYardSolves![12];
+    expect(k.count).toBe(2);
+    expect(k.first).toMatchObject({ program: GOOD[12].replaceAll('; ', '\n'), at: 1000 });
+    expect(k.size.at).toBe(1000);
   });
 
   it('keeps a level solved only once the server has run it, in order', async () => {
