@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AHEAD, MAX_LINES, OPS, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
+import { AHEAD, MAX_LINES, OPS, SPEC, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
 import { copy } from '../src/copy/index.ts';
 import {
   LEVELS,
@@ -123,7 +123,7 @@ describe('rover machine', () => {
     const m = boot({ x: 0, y: 0, dir: 1 }, {}, 100);
     const { program } = parse('FWD; RGT; DRL');
     while (!m.end) step(program, m, open);
-    expect(m.secs).toBe(120 + 20 + 180);
+    expect(m.secs).toBe(SPEC.FWD.secs + SPEC.RGT.secs + SPEC.DRL.secs);
     expect(m.regs.D).toBe(100);
   });
 });

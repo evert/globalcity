@@ -27,10 +27,10 @@ export interface OpSpec {
   secs: number;
 }
 export const SPEC: Readonly<Record<Op, OpSpec>> = {
-  FWD: { args: [], power: 10, secs: 120 },
-  BCK: { args: [], power: 10, secs: 120 },
-  LFT: { args: [], power: 3, secs: 20 },
-  RGT: { args: [], power: 3, secs: 20 },
+  FWD: { args: [], power: 10, secs: 12 },
+  BCK: { args: [], power: 10, secs: 12 },
+  LFT: { args: [], power: 3, secs: 2 },
+  RGT: { args: [], power: 3, secs: 2 },
   LOOK: { args: [], power: 2, secs: 10 },
   DRL: { args: [], power: 15, secs: 180 },
   // (a photo of the view ahead, in the yard from Turning on; an air sample, the real rover's own; marsrover.ts)
