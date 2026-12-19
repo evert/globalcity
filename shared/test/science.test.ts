@@ -36,11 +36,11 @@ describe('research costs', () => {
     expect(TECHS[1]).toMatchObject({ id: 'fission', need: 70_000, cost: 110_000 });
   });
 
-  it('each next one needs 1.75 times as much up to Heat-proof electronics, then what Fusion took, and the pool thresholds add up', () => {
+  it('each next one needs 1.75 times as much up to Heat-proof electronics, then half what Fusion took, and the pool thresholds add up', () => {
     const last = TECHS.findIndex((t) => t.id === 'heatproof');
     for (let i = 1; i < TECHS.length; i++) {
       if (i <= last) expect(TECHS[i].need / TECHS[i - 1].need, TECHS[i].id).toBeCloseTo(1.75, 3);
-      else expect(TECHS[i].need, TECHS[i].id).toBe(TECHS[last - 1].need);
+      else expect(TECHS[i].need, TECHS[i].id).toBe(Math.round(TECHS[last - 1].need * 0.5));
       expect(TECHS[i].cost).toBe(TECHS[i - 1].cost + TECHS[i].need);
     }
     // in history's order, but for Space missions (Sputnik, 1957): it keeps its place after Offshore wind, as a world's

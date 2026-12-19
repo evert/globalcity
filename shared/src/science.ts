@@ -45,6 +45,8 @@ export const TECH_NEED_GROWTH = 1.75;
 /** ... up to this one: every technology after it takes the same science as the one before it (Dec 19: Mars rovers had
  *  grown too dear). */
 export const TECH_NEED_LAST_GROWN = 'heatproof';
+/** ... times this (Dec 19: halved again, the user's call). */
+export const TECH_NEED_AFTER = 0.5;
 
 /** The technologies in the order they are researched (each takes TECH_NEED_GROWTH times the science of the one
  *  before, till TECH_NEED_LAST_GROWN; then the need of the one before that). Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
@@ -166,7 +168,7 @@ export const TECHS: readonly TechDef[] = (() => {
     const def: TechDef = Object.assign(t, { need: Math.round(need), cost });
     if (t.id === TECH_NEED_LAST_GROWN) {
       growing = false;
-      need = before;
+      need = before * TECH_NEED_AFTER;
     }
     before = need;
     if (growing) need *= TECH_NEED_GROWTH;
