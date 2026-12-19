@@ -490,39 +490,135 @@ export class UI {
   );
   /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
   private readonly worldSwitch = this.makeWorldSwitch();
+  /** A link straight to world `w` (my city, my base); a plain click goes there in this page, then `after`. */
+  private worldOpt(w: WorldId, cls: string, title?: string, after?: () => void): HTMLAnchorElement {
+    const a = el(
+      'a',
+      { class: cls, href: worldUrl(w), 'data-world': w, ...(title ? { title } : {}) },
+      el('span', { class: 'ws-ico', text: WORLD_DEFS[w].icon }),
+      el('span', { class: 'ws-name', text: WORLD_NAMES[w] }),
+    );
+    a.addEventListener('click', (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      after?.();
+      if (w !== this.state.here.world) goToWorld(w, true);
+    });
+    return a;
+  }
   private makeWorldSwitch(): HTMLElement {
-    const opt = (w: WorldId, title: string): HTMLAnchorElement => {
-      const a = el(
-        'a',
-        { class: 'ws-opt', href: worldUrl(w), title, 'data-world': w },
-        el('span', { class: 'ws-ico', text: WORLD_DEFS[w].icon }),
-        el('span', { class: 'ws-name', text: WORLD_NAMES[w] }),
-      );
-      a.addEventListener('click', (e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        if (w !== this.state.here.world) goToWorld(w, true);
-      });
-      return a;
-    };
     return el(
       'nav',
       { class: 'world-switch hidden', 'aria-label': copy.topbar.worldSwitch.worlds },
-      opt('earth', copy.topbar.worldSwitch.yourCityOnEarth),
-      opt('moon', copy.topbar.worldSwitch.yourBaseOnMoon),
+      this.worldOpt('earth', 'ws-opt', copy.topbar.worldSwitch.yourCityOnEarth),
+      this.worldOpt('moon', 'ws-opt', copy.topbar.worldSwitch.yourBaseOnMoon),
     );
   }
+  /** In its place from three worlds on: the world on the screen, and a menu of every world open to my city. */
+  private readonly worldMenuBtn = el('button', {
+    class: 'btn world-menu-btn hidden',
+    id: 'worldMenuBtn',
+    type: 'button',
+    title: copy.topbar.worldSwitch.worlds,
+    'aria-haspopup': 'menu',
+    'aria-expanded': 'false',
+    'aria-controls': 'worldMenu',
+  });
+  private readonly worldMenu = el('div', { id: 'worldMenu', class: 'panel hidden', role: 'menu', 'aria-label': copy.topbar.worldSwitch.worlds });
+  private worldMenuKey = '';
+  /** closes the worlds menu; false when it was closed */
+  private closeWorldMenu(focusBtn = false): boolean {
+    if (this.worldMenu.classList.contains('hidden')) return false;
+    this.worldMenu.classList.add('hidden');
+    this.worldMenuBtn.setAttribute('aria-expanded', 'false');
+    if (focusBtn) this.worldMenuBtn.focus();
+    return true;
+  }
+  private openWorldMenu(focusFirst: boolean): void {
+    // just under the top bar (however many rows it wraps to on a phone), lined up with the button, on the screen
+    const r = this.worldMenuBtn.getBoundingClientRect(),
+      bar = this.worldMenuBtn.closest('#topbar')?.getBoundingClientRect();
+    this.worldMenu.classList.remove('hidden');
+    this.worldMenuBtn.setAttribute('aria-expanded', 'true');
+    const w = this.worldMenu.offsetWidth;
+    this.worldMenu.style.top = `${Math.round(bar?.bottom ?? r.bottom) + 6}px`;
+    this.worldMenu.style.left = `${Math.round(Math.max(8, Math.min(r.left, innerWidth - w - 8)))}px`;
+    const items = [...this.worldMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    if (focusFirst) (items.find((a) => a.classList.contains('on')) ?? items[0])?.focus();
+  }
+  private bindWorldMenu(): void {
+    // (from the keyboard, Enter or Space: into the menu, on the world on the screen)
+    this.worldMenuBtn.onclick = (e) => (this.closeWorldMenu() ? undefined : this.openWorldMenu(e.detail === 0));
+    this.worldMenuBtn.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      this.openWorldMenu(true);
+    });
+    // (a menu's keys: up and down, Home and End, Escape back to the button, Tab away closes it)
+    this.worldMenu.addEventListener('keydown', (e) => {
+      const items = [...this.worldMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')],
+        i = items.indexOf(document.activeElement as HTMLElement);
+      const to = (j: number): void => {
+        e.preventDefault();
+        e.stopPropagation();
+        items[(j + items.length) % items.length]?.focus();
+      };
+      if (e.key === 'ArrowDown') to(i + 1);
+      else if (e.key === 'ArrowUp') to(i - 1);
+      else if (e.key === 'Home') to(0);
+      else if (e.key === 'End') to(items.length - 1);
+      else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeWorldMenu(true);
+      } else if (e.key === 'Tab') this.closeWorldMenu();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.worldMenu.contains(e.target as Node) && !this.worldMenuBtn.contains(e.target as Node)) this.closeWorldMenu();
+    });
+  }
   private refreshWorldSwitch(): void {
-    const on = this.state.hasMoonBase();
+    const open = this.state.openWorlds(),
+      here = this.state.here.world;
+    // Earth and Moon: the switch; three or more: the menu
+    const menu = open.length >= 3,
+      on = !menu && open.includes('moon');
     this.worldSwitch.classList.toggle('hidden', !on);
     for (const a of this.worldSwitch.querySelectorAll<HTMLElement>('.ws-opt')) {
-      const here = a.dataset.world === this.state.here.world;
-      a.classList.toggle('on', here);
-      if (here) a.setAttribute('aria-current', 'page');
+      const isHere = a.dataset.world === here;
+      a.classList.toggle('on', isHere);
+      if (isHere) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    // (from the Moon with a base there, the switch is the way back)
-    this.backBtn.classList.toggle('hidden', on || this.state.here.def.home === 'city');
+    this.worldMenuBtn.classList.toggle('hidden', !menu);
+    if (!menu) this.closeWorldMenu();
+    const key = menu ? `${here}:${open.join()}` : '';
+    if (key !== this.worldMenuKey) {
+      this.worldMenuKey = key;
+      this.worldMenuBtn.setAttribute('aria-label', WORLD_NAMES[here]);
+      this.worldMenuBtn.replaceChildren(
+        el('span', { class: 'ws-ico', text: WORLD_DEFS[here].icon }),
+        el('span', { class: 'ws-name', text: WORLD_NAMES[here] }),
+        el('span', { class: 'ws-caret', 'aria-hidden': 'true', text: '▾' }),
+      );
+      const titles: Partial<Record<WorldId, string>> = {
+        earth: copy.topbar.worldSwitch.yourCityOnEarth,
+        moon: copy.topbar.worldSwitch.yourBaseOnMoon,
+      };
+      this.worldMenu.replaceChildren(
+        ...open.map((w) => {
+          const a = this.worldOpt(w, 'btn wm-opt', titles[w], () => this.closeWorldMenu());
+          a.setAttribute('role', 'menuitem');
+          if (w === here) {
+            a.classList.add('on');
+            a.setAttribute('aria-current', 'page');
+          }
+          return a;
+        }),
+      );
+    }
+    // (from another world with the switch or the menu there, that is the way back)
+    this.backBtn.classList.toggle('hidden', on || menu || this.state.here.def.home === 'city');
   }
   /** Another world is on the screen: its tools and buttons, and nothing left open of the last one's map. */
   private newWorld(): void {
@@ -779,13 +875,14 @@ export class UI {
       this.cityNameBtn,
       this.nameBtn,
       this.worldSwitch,
+      this.worldMenuBtn,
       this.backBtn,
       el('div', { class: 'bar-group' }, this.alerts.button, this.inbox.button), // (they wrap together on phones)
       discordBtn,
       aboutBtn,
     );
     this.offline = el('div', { id: 'offline', class: 'hidden', 'data-cockpit': '' }, copy.topbar.topBar.connectingServer);
-    this.root.append(bar, topMenu, this.alerts.panel, this.inbox.panel, this.dock, this.offline);
+    this.root.append(bar, topMenu, this.worldMenu, this.alerts.panel, this.inbox.panel, this.dock, this.offline);
     // what the bar holds changes (the city's name, Claim, the alerts, the funds): fit it again whenever it
     // does, or the window changes size
     let queued = false,
@@ -1461,7 +1558,7 @@ export class UI {
         whileTyping: true, // (in the mayor's name field: closes the dialog)
         priority: 1, // (before the map's Escape, which picks the query tool)
         run: () => {
-          if (this.closeTopMenu() || this.panels.closeTop()) return;
+          if (this.closeTopMenu() || this.closeWorldMenu() || this.panels.closeTop()) return;
           this.closeToolGroup();
           return false; // (and on to the map's: back to the query tool)
         },
@@ -1508,6 +1605,10 @@ export class UI {
     this.state.on('venus', () => this.refreshMilestones());
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
+    this.state.on('venus', () => this.refreshWorldSwitch());
+    this.state.on('worlds', () => this.refreshWorldSwitch());
+    setInterval(() => this.refreshWorldSwitch(), 5000); // (a landing opens its world by the clock)
+    this.bindWorldMenu();
     this.state.on('world', () => this.newWorld());
     this.state.on('me', () => {
       this.refreshName();
@@ -1614,8 +1715,11 @@ export class UI {
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
+    // (and whether Venus is open to it, for the worlds menu)
+    if (space && this.state.myVenus === undefined && !this.askedVenus) this.askedVenus = this.actions.askVenus();
   }
   private askedMoonBase = false;
+  private askedVenus = false;
   /** The dock's Base (and ☰'s): how my base is doing, in its title and a mark under it (its verdict). */
   private refreshBaseBtn(): void {
     const b = this.state.myMoonBase;

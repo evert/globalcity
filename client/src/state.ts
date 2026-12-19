@@ -1,7 +1,7 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
 import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, copy, groundLegAt } from '@globalcity/shared';
+import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, WORLD_IDS, copy, groundLegAt } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
@@ -286,6 +286,11 @@ export class AppState extends Emitter<StateEvents> {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;
     const id = this.me?.id;
     return !!id && this.moonBases.some((b) => b.ownerId === id && b.cx !== null);
+  }
+  /** The worlds my city can go to, in WORLD_IDS' order: the Earth, the Moon once my base stands there, any other once
+   *  its map is open to me (canLookAt). The top bar's world switch, or its menu from three on. */
+  openWorlds(): WorldId[] {
+    return WORLD_IDS.filter((w) => this.worlds.includes(w) && (w === 'earth' || (w === 'moon' ? this.hasMoonBase() : this.canLookAt(w))));
   }
   /** My lander is in lunar orbit, waiting for me to pick its plot. */
   moonLanderWaiting(): boolean {
