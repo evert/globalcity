@@ -1774,6 +1774,8 @@ export class Sim {
           c.upkeep.services += UPKEEP_SCHOOL;
           if (powered) this.nextSchools.push(i);
         }
+        // the rover test yard teaches the children around it as a school does (it needs no power)
+        if (mb === 'roveryard') this.nextSchools.push(i);
         if (id === STADIUM || id === FULLSTADIUM) {
           if (powered) c.stadium++;
           this.animateStadium(x, y, v);

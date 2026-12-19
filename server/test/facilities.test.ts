@@ -1,5 +1,5 @@
 // Facilities (facilities.ts): a big city's residents expect a park (woods, water) and a powered elementary school near
-// home (a university counts as a school). The mayor is warned before, told when it starts, and the city's stats say how many homes have each.
+// home (a university counts as a school; a rover test yard as a school and a park). The mayor is warned before, told when it starts, and the city's stats say how many homes have each.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CHUNK, PARK_REACH, PARKS_FROM, SCHOOL_RANGE, UNIVERSITY_SCHOOL_RANGE, copy, isParkLike } from '@globalcity/shared';
 import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
@@ -69,5 +69,14 @@ describe('facilities', () => {
     const r = await a.build('university', h.x - 2, h.y - 7);
     expect(r.ok, JSON.stringify(r.toasts)).toBe(true);
     await waitFor(() => a.stats?.facilities?.school === 1, 'the university counts', 15_000);
+  });
+
+  it('counts a rover test yard as a school and a park, without power', async () => {
+    const h = home();
+    await a.build('bulldozer', h.x + 4, h.y);
+    await a.build('bulldozer', h.x - 2, h.y - 7);
+    await waitFor(() => a.stats?.facilities?.school === 0 && a.stats?.facilities?.park === 0, 'no school, no park', 15_000);
+    a.sendRaw({ t: 'devPlace', tool: 'roveryard', x: h.x + 5, y: h.y + 4 });
+    await waitFor(() => a.stats?.facilities?.school === 1 && a.stats?.facilities?.park === 1, 'the yard counts as both', 15_000);
   });
 });

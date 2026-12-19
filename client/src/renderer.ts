@@ -575,6 +575,8 @@ export class Renderer extends Emitter<RendererEvents> {
       }
       return out;
     };
+    // (the rover test yard is a school too, with or without power)
+    this.overlay.yards = () => [...this.customs.ofKind('roveryard')].map((b) => ({ x: b.x + 1, y: b.y + 1 }));
     // the facilities view: a 2x2 park counts as a park for the homes around it
     this.overlay.windAt = (x, y) => this.sky.windAt(x, y);
     this.overlay.buildingKindAt = (x, y) => this.customs.at(x, y)?.kind;
