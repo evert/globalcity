@@ -165,7 +165,7 @@ export { TILE_MODE_ZOOM, MAX_ZOOM };
 /** A craft the camera stays with (journey.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'capsule' | 'venus';
+  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -876,6 +876,8 @@ export class Renderer extends Emitter<RendererEvents> {
     } else if (t.look === 'venus') {
       const img = this.customs.ready(VENUS_LANDER_IMAGE);
       if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
+    } else if (t.look === 'mars') {
+      // (the rovers' layer draws its landing, near and far: marslanding.ts)
     } else {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
@@ -1013,7 +1015,8 @@ export class Renderer extends Emitter<RendererEvents> {
       reach = Math.max(16, 1.6 * this.tilePx()) * d;
     for (const f of list) {
       const leg = groundLegAt(f, now);
-      if (!leg || leg.world !== here || now >= leg.to) continue;
+      // (a Mars rover coming down: the rovers' layer has it)
+      if (!leg || leg.world !== here || now >= leg.to || leg.world === 'mars') continue;
       // (zoomed out only the capsules show)
       if (!close && lookOf(leg) !== 'capsule') continue;
       const p = craftAt(f, leg, now),

@@ -95,13 +95,26 @@ import {
   dropId,
   dropPath,
   type DropPath,
+  MARS_W,
+  MARS_H,
+  MARS_ENTRY,
+  MARS_ENTRY_MS,
+  marsCruiseStageAt,
+  marsEntryAt,
+  marsEntryFire,
+  marsEntryFiring,
+  marsEntryPath,
+  marsEntryStart,
+  marsEntryTurned,
+  marsEntryWay,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
 import { sunAt, sunNow } from './night.ts';
 import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, VENUS_CHUTES, VENUS_POD, drawPixels, drawPlasma } from './capsule.ts';
 import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type VenusCraftLook } from './venuscraft.ts';
-import { MARS_CRAFT_CELL, marsCraftFrame } from './marscraft.ts';
+import { MARS_CRAFT_CELL, MARS_PART_X, marsCraftFrame, marsPartFrame, type MarsPart } from './marscraft.ts';
+import { drawMarsFar } from './marslanding.ts';
 import type { WeatherLayer } from './weather.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawBurst } from './burst.ts';
@@ -201,7 +214,7 @@ function slerp(a: readonly number[], b: readonly number[], t: number): number[] 
   const s = Math.sin(w);
   return unitVec([0, 1, 2].map((i) => (a[i] * Math.sin((1 - t) * w) + b[i] * Math.sin(t * w)) / s));
 }
-const GENERATED = { earth: { w: EARTH_W, h: EARTH_H }, moon: { w: MOON_W, h: MOON_H }, venus: { w: VENUS_W, h: VENUS_H } };
+const GENERATED = { earth: { w: EARTH_W, h: EARTH_H }, moon: { w: MOON_W, h: MOON_H }, venus: { w: VENUS_W, h: VENUS_H }, mars: { w: MARS_W, h: MARS_H } };
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** lander-flight.png: cells this size (px), a column per heading, rows by how much of its length shows (then the same
  *  with its engine lit). */
@@ -816,6 +829,9 @@ export class GlobeView {
     const drop = f.drop;
     if (drop) base *= 1.5 - 1.05 * ease((Date.now() + this.host.flights!().offset - drop.at + DROP_MS - 800) / (DROP.fire - 800));
     if (drop && !this.range) this.dist = base;
+    // (a Mars rover on its way down: closer in as it goes into the air)
+    const entry = this.marsEntryOf(f, Date.now() + this.host.flights!().offset);
+    if (entry) base *= 1 - 0.6 * ease((entry.t - MARS_ENTRY.part) / (MARS_ENTRY.fire - MARS_ENTRY.part));
     if (this.range && this.range !== base) {
       const k = base / this.range,
         least = (d: number): number => Math.max(Math.min(d, 0.6 * EARTH_KM), d * k);
@@ -1558,7 +1574,9 @@ export class GlobeView {
       }
     // (a Venus lander: the one pole from its ship to its spot)
     if (f.drop) return { pos, near, pole: this.dropPathOf(f, fs!.offset)!.pole };
-    let pole = ahead && ahead.body === here.body ? cross(here.p, sub(ahead.p, here.p)) : [0, 0, 0];
+    // (a Mars rover on its way down: the one pole from where it starts to its spot)
+    const entry = this.marsEntryOf(f, serverNow);
+    let pole = entry ? entry.path.pole : ahead && ahead.body === here.body ? cross(here.p, sub(ahead.p, here.p)) : [0, 0, 0];
     pole = len(pole) > 1e-9 ? unitVec(pole) : this.earthPole();
     const earth = this.sys.get('earth')?.pos,
       planet = toPlanet(f) ? this.sys.get(planetOf(f.kind))?.pos : undefined;
@@ -1579,6 +1597,8 @@ export class GlobeView {
    *  the sun (null: on its cruise to a planet); null once its flight is over. */
   private craftPlace(f: FlightInfo, t: number, offset: number): { body: 'earth' | MissionPlanet | null; p: number[] } | null {
     if (f.drop) return this.dropPlace(f, t, offset);
+    const entry = this.marsEntryOf(f, t);
+    if (entry) return { body: 'mars', p: marsEntryAt(entry.path, entry.t) };
     const stage = flightStage(f, t);
     if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) return null;
     if (toPlanet(f) && t >= cruiseStart(f)) {
@@ -2299,6 +2319,8 @@ export class GlobeView {
     const earth = this.sys.get('earth'),
       planet = this.sys.get(planetOf(f.kind));
     if (!earth || !planet) return null;
+    const entry = this.marsEntryOf(f, serverNow);
+    if (entry) return this.drawMarsEntry(g, dpr, f, entry.path, entry.t);
     const clock = (t: number): number => sunAt(t - offset);
     // (from a planet close up, most of the path is far off the screen: kept, for the canvas to cut, so that it runs
     // on to the edge)
@@ -2394,6 +2416,113 @@ export class GlobeView {
     if (!path || !toPlanet(f)) return null;
     return { body: 'venus', p: since < 0 ? planetOrbitAt(this.planetTransferOf(f, offset), t) : dropAt(path, since) };
   }
+  /** Mars rovers' ways down (marsentry.ts), worked out once each (from where its craft is as it starts). */
+  private readonly marsEntryPaths = new Map<string, DropPath>();
+  /** Flight `f` on its way down to Mars at server time `t`: its way, and how far into it (ms); null: it isn't. */
+  private marsEntryOf(f: FlightInfo, t: number): { path: DropPath; t: number } | null {
+    const start = f.kind === 'marsrover' ? marsEntryStart(f) : null;
+    if (start === null || t < start || !toPlanet(f) || !f.marsLand) return null;
+    let path = this.marsEntryPaths.get(f.id);
+    if (!path) {
+      if (this.marsEntryPaths.size > 32) this.marsEntryPaths.clear(); // (bounded)
+      const offset = this.host.flights?.().offset ?? 0;
+      const tr = this.planetTransferOf(f, offset),
+        ship = planetOrbitAt(tr, start);
+      const { w, h } = this.mapSize('mars'),
+        m = f.marsLand;
+      // (the spot as Mars is turned when the map takes over: it is over it then)
+      const spot = applyFrame(this.frameOf('mars', sunAt(m.at - offset)), unitOf(tileToLonLat(m.x + 0.5, m.y + 0.5, w, h)), true);
+      path = marsEntryPath(ship, sub(planetOrbitAt(tr, start + 60_000), ship), spot);
+      this.marsEntryPaths.set(f.id, path);
+    }
+    return { path, t: t - start };
+  }
+  /** A Mars rover on its way down (marsentry.ts), `t` ms in: on its dashed way, flown fainter, ahead brighter; its craft
+   *  turned round, the cruise stage's thrusters firing; the cruise stage let go, drifting off, tumbling; the aeroshell
+   *  turned heat shield first, glowing in the air, then under its parachute; by the flat map, as it is there. */
+  private drawMarsEntry(g: CanvasRenderingContext2D, dpr: number, f: FlightInfo, path: DropPath, t: number): Hit | null {
+    const mars = this.sys.get('mars');
+    if (!mars) return null;
+    const followed = this.focus.kind === 'flight' && this.focus.key === f.id;
+    if (!followed && ((mars.def.r * this.cam.f) / len(sub(mars.pos, this.cam.pos)) < 25 || t > MARS_ENTRY_MS + 3_000)) return null;
+    this.invalidate();
+    const W = (ms: number): number[] => add(mars.pos, marsEntryAt(path, ms));
+    const at = W(t);
+    const place = (p: readonly number[]) => this.place(p);
+    const { turn: from, chute: to } = MARS_ENTRY;
+    const times = Array.from({ length: 65 }, (_, i) => from + ((to - from) * i) / 64);
+    this.dashed(g, dpr, place, [...times.filter((k) => k < t).map(W), at], 'rgba(235,245,255,0.35)');
+    this.dashed(g, dpr, place, [at, ...times.filter((k) => k > t).map(W)], 'rgba(235,245,255,0.9)');
+    const lp = this.place(at);
+    if (!lp) return this.arrowTo(g, dpr, at, '#ffe2a8');
+    const k = followed ? this.followedSize() : 2,
+      px = Math.round(k * dpr),
+      x = Math.round(lp.x * dpr),
+      y = Math.round(lp.y * dpr);
+    const hit = { x: lp.x, y: lp.y, r: 6 * k, at };
+    this.solid(x, y, x, y, 6 * px, f.id);
+    // (zoomed in to the map: as the map draws it from far out)
+    if (followed && this.ground && this.low > 0.3) {
+      const ground = this.place(add(mars.pos, path.b, BODY.mars.r), false);
+      // (its ball as big as the map has it zoomed out that far: drawFar's least)
+      if (ground) drawMarsFar(g, Math.round(ground.x * dpr), Math.round(ground.y * dpr), Math.max(0, t - MARS_ENTRY_MS), 3);
+      return hit;
+    }
+    const way = marsEntryWay(path, t),
+      nose = turn(way, path.pole, Math.PI * marsEntryTurned(t)),
+      heading = this.screenAngle(at, add(at, way, 20));
+    if (t < MARS_ENTRY.part) {
+      const firing = marsEntryFiring(t);
+      // (the burn: thrusters first, slowing it down)
+      if (firing) drawPlasma(g, x, y, px, heading + Math.PI, 0.25, performance.now());
+      this.drawMarsCraft(g, dpr, lp, nose, firing ? 'firing' : 'coasting', k);
+      return hit;
+    }
+    // the cruise stage, let go, from where it was on the craft
+    const c = marsCruiseStageAt(path, t),
+      cp = c && this.place(add(mars.pos, c.at), false);
+    if (c && cp) {
+      const back = this.partOffset(nose, MARS_PART_X.cruise, k, dpr);
+      g.globalAlpha = c.shown;
+      this.drawMarsPart(g, 'cruise', cp.x * dpr + back.x, cp.y * dpr + back.y, c.nose, k, dpr);
+      g.globalAlpha = 1;
+    }
+    drawPlasma(g, x, y, px, heading, marsEntryFire(t), performance.now());
+    if (t >= MARS_ENTRY.chute) {
+      // (its parachute over it, as the map has it from far out: white and orange, opening)
+      const open = ease((t - MARS_ENTRY.chute) / 500),
+        w = Math.max(1, Math.round(4 * px * open)),
+        h = Math.max(1, Math.round(1.5 * px)),
+        top = y - Math.round(7 * px * (0.6 + 0.4 * open)) - h;
+      g.fillStyle = '#bfbfbf';
+      g.fillRect(x, top + h, Math.max(1, Math.round(dpr)), y - top - h - 2 * px);
+      g.fillStyle = '#1b1009';
+      g.fillRect(x - w - 1, top - 1, 2 * w + 2, h + 2);
+      g.fillStyle = '#ffffff';
+      g.fillRect(x - w, top, w, h);
+      g.fillStyle = '#ff7f00';
+      g.fillRect(x, top, w, h);
+    }
+    const shell = this.partOffset(nose, MARS_PART_X.aeroshell, k, dpr);
+    this.drawMarsPart(g, 'aeroshell', x + shell.x, y + shell.y, nose, k, dpr);
+    return hit;
+  }
+  /** Where a part's middle is on the screen from the craft's (device px), its nose along `nose`, `along` art px along it. */
+  private partOffset(nose: readonly number[], along: number, k: number, dpr: number): { x: number; y: number } {
+    const c = this.cam;
+    return { x: dot(nose, c.right) * along * k * dpr, y: -dot(nose, c.up) * along * k * dpr };
+  }
+  /** Part `part` of the Mars rover's craft alone (mars-entry.png), its middle at (x, y) (device px), nose along `nose`. */
+  private drawMarsPart(g: CanvasRenderingContext2D, part: MarsPart, x: number, y: number, nose: readonly number[], k: number, dpr: number): void {
+    const img = this.marsEntryImg;
+    if (!img.complete || !img.naturalWidth) return;
+    const { col, row } = marsPartFrame(nose, this.cam, part),
+      C = MARS_CRAFT_CELL,
+      s = C * k * dpr;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, col * C, row * C, C, C, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+  }
+  private readonly marsEntryImg = Object.assign(new Image(), { src: versioned('/assets/mars-entry.png') });
   /** A Venus lander on its way down from its ship (venusdrop.ts): on its dashed path, flown fainter, ahead brighter, in
    *  its round capsule, its engine burning, the fire behind its shield, its parachutes; by the flat map, as it is there. */
   private drawDrop(g: CanvasRenderingContext2D, dpr: number, f: FlightInfo, serverNow: number, offset: number): Hit | null {
@@ -2904,7 +3033,10 @@ export class GlobeView {
           return;
         }
         title(`${m.cityName}’s ${missionLower(m.kind)}`, m.color);
-        line(
+        // (a Mars rover on its way down)
+        const down = m.marsLand && serverNow >= m.marsLand.at - MARS_ENTRY_MS ? m.marsLand : null;
+        if (down) line(`${PHASE_NAMES.descent} · ${share(down.at - MARS_ENTRY_MS, down.down)}`);
+        else line(
           stage === 'up'
             ? (toMars ? copy.space.card.onItsWayToMars : copy.space.card.onItsWayUp)(share(m.launchAt, m.arriveAt))
             : stage === 'home'
@@ -2920,6 +3052,7 @@ export class GlobeView {
         if ((m.kind === 'mars' || m.kind === 'marsrover') && planet && (toMars || stage === 'there')) {
           if (stage === 'up' && earth) line(copy.space.card.fromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
           line(copy.space.card.aboveMars(km(Math.max(0, len(sub(l.at, planet)) - BODY.mars.r)), stage === 'there'));
+          if (m.marsLand) line(copy.space.card.touchdownIn(fmtDuration(Math.max(0, m.marsLand.down - serverNow))));
         } else if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
         if (m.crew) line(copy.space.card.crewAboard(m.crew));
         if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(m.kind === 'mars' || m.kind === 'marsrover', fmtDuration(m.arriveAt - serverNow)));

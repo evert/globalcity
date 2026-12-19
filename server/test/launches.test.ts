@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   discoveryOf,
+  ROVER_LANDING_MS,
   BURST_MS,
   FAIL_AFTER_MS,
   FAIL_FIRST,
@@ -644,6 +645,7 @@ describe('the Mars rover mission', () => {
     l.mars = mars;
     mars.hooks.flight = (id) => l.marsRoverFlight(id);
     mars.hooks.landed = (id) => l.marsRoverLanded(id);
+    mars.hooks.landing = (id) => l.marsRoverLanding(id);
     p.discovered = [discoveryOf('mars')!.id];
     fly(l, p, 'probe', T0);
     expect(l.knows(p, 'marsrover'), 'not before the probe is there').toBe(false);
@@ -661,9 +663,16 @@ describe('the Mars rover mission', () => {
     l.tick(f.arriveAt);
     expect(mars.mine(p, f.arriveAt)!.stage).toBe('orbit');
     expect(l.cantLaunch(p, 'marsrover', f.arriveAt)).not.toBeNull();
-    // it lands: its flight is over, its rover on the ground; another only once it is lost
+    // it lands: its flight stays in orbit, with its landing, till it is down (the space view shows it go down); then
+    // it is over, its rover on the ground; another only once it is lost
     let y = 2000;
     while (mars.land(p, 3000, y, f.arriveAt + 1)) y++;
+    const land = mars.landingOf(p.id, f.arriveAt + 1)!;
+    expect(land).toMatchObject({ x: 3000, y, at: land.down - ROVER_LANDING_MS });
+    expect(l.list().find((x) => x.kind === 'marsrover')?.marsLand).toEqual(land);
+    mars.tick(land.down - 1);
+    expect(l.list().some((x) => x.kind === 'marsrover')).toBe(true);
+    mars.tick(land.down);
     expect(l.list().some((x) => x.kind === 'marsrover')).toBe(false);
     expect(mars.mine(p, f.arriveAt + 1)!.stage).toBe('ground');
     expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('marsrover')));
@@ -674,6 +683,8 @@ describe('the Mars rover mission', () => {
     expect(l.launch(p, 'marsrover', done)).toBeNull();
     const g = l.list().find((x) => x.kind === 'marsrover')!;
     l.tick(g.arriveAt);
+    mars.tick(g.arriveAt + 1);
+    expect(l.list().some((x) => x.id === g.id), 'the next one stays in orbit').toBe(true);
     y = 2300;
     while (mars.land(p, 3000, y, g.arriveAt + 1)) y++;
     // its city gone: the working one a wreck, the parked one parked still

@@ -1,21 +1,26 @@
 // Where a mission's craft is drawn on a flat map near the ground (shared/src/journey.ts groundLegs): a rocket climbing
 // off its pad, a lander coming down on the Moon or lifting off it, a capsule under its parachutes, a Venus lander
-// falling. The renderer draws each where its own layer has it; this finds the same place from the flight, for the
+// falling, a Mars rover's lander under its parachute. The renderer draws each where its own layer has it; this finds the same place from the flight, for the
 // camera that follows one (journey.ts) and for a click on one (hits.ts).
 import { landersNow, type FlightInfo, type GroundLeg } from '@globalcity/shared';
 import { landingOffset } from './landings.ts';
+import { marsLandingOffset } from './marslanding.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
 import { fallOffset } from './venuslanders.ts';
 
-export type CraftLook = 'rocket' | 'lander' | 'capsule' | 'venus';
+export type CraftLook = 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars';
 
 export const lookOf = (leg: GroundLeg): CraftLook =>
-  leg.world === 'moon' ? 'lander' : leg.world === 'venus' ? 'venus' : leg.way === 'up' ? 'rocket' : 'capsule';
+  leg.world === 'moon' ? 'lander' : leg.world === 'venus' || leg.world === 'mars' ? leg.world : leg.way === 'up' ? 'rocket' : 'capsule';
 
 /** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
 export function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
   const share = Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from)));
+  if (leg.world === 'mars') {
+    const d = marsLandingOffset(now - leg.from);
+    return { x: leg.x + d.x, y: leg.y + d.y };
+  }
   if (leg.world === 'venus') {
     const d = fallOffset(share);
     return { x: leg.x + d.x, y: leg.y + d.y };

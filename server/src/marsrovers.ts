@@ -237,9 +237,11 @@ export class MarsRovers {
     map(): void;
     /** mayor `id`'s rover landed: their flight is over */
     landed(id: string): void;
+    /** mayor `id`'s rover was sent Land here: their flight (still in orbit) has its landing now (landingOf) */
+    landing(id: string): void;
     /** mayor `id`'s rover on its way (when it gets there), or in orbit; null: neither */
     flight(id: string): { arriveAt: number; arrived: boolean } | null;
-  } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, flight: () => null };
+  } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, landing: () => {}, flight: () => null };
 
   /** file: where it is saved; heights: the Mars map's (null: no Mars here, nothing lands); places: its craters and
    *  valleys (the goals' names) */
@@ -288,6 +290,15 @@ export class MarsRovers {
   hasRover(id: string): boolean {
     const r = this.rovers.get(id);
     return !!r && !r.lost && !r.parked;
+  }
+
+  /** Mayor `id`'s rover's landing, while its flight is still in orbit (Land here sent, not down yet): the spot, when
+   *  the landing the Mars map shows starts (Land here reaches it) and when it is down. */
+  landingOf(id: string, now = Date.now()): { x: number; y: number; at: number; down: number } | null {
+    const r = this.rovers.get(id),
+      land = r && landOf(r);
+    if (!r || !land || r.landSent === undefined || now >= r.landedAt) return null;
+    return { x: land.x, y: land.y, at: r.landedAt - ROVER_LANDING_MS, down: r.landedAt };
   }
 
   // --- what the mayor does -------------------------------------------------------------------------------------------
@@ -346,7 +357,8 @@ export class MarsRovers {
     this.cities.set(p.id, this.cities.get(p.id) ?? { done: {} });
     this.reportOf(r);
     log(`${p.name} (${p.cityName}) landed a rover on Mars at ${x},${y}`);
-    this.hooks.landed(p.id);
+    // (its flight stays in orbit till it is down: the space view shows it go down, client/src/marsentry.ts)
+    this.hooks.landing(p.id);
     this.save();
     this.hooks.mine(p.id);
     return null;
@@ -389,6 +401,8 @@ export class MarsRovers {
   tick(now = Date.now()): void {
     let map = false;
     for (const r of this.rovers.values()) {
+      // (down: its flight is over. Not the city's next one, in orbit as this one is parked or lost)
+      if (!r.lost && !r.parked && now >= r.landedAt && this.hooks.flight(r.ownerId)) this.hooks.landed(r.ownerId);
       if (!r.lost && !r.parked) this.advance(r, now);
       if (this.tell(r, now)) {
         map = true;
@@ -933,6 +947,7 @@ export class MarsRovers {
       for (const a of rep.air) a.at = back(a.at);
     }
     if (r.met) for (const k of MARS_GOAL_KINDS) if (r.met[k] !== undefined) r.met[k] = back(r.met[k]!);
+    if (now < r.landedAt) this.hooks.landing(id); // (its flight's landing moved too)
     this.tick(now);
     this.save();
     return true;

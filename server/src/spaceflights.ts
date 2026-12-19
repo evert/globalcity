@@ -90,7 +90,7 @@ export interface FlightSteps {
   ended?(f: FlightRec, now: number): void;
   /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down
    *  or lifted off from; a Venus ship's landers) */
-  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus'>;
+  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus' | 'marsLand'>;
 }
 
 export class SpaceFlights {
@@ -269,6 +269,7 @@ export class SpaceFlights {
       ...(f.splash ? { splash: f.splash } : {}),
       ...(f.slot !== undefined ? { slot: f.slot } : {}),
       ...(d.venus ? { venus: d.venus } : {}),
+      ...(d.marsLand ? { marsLand: d.marsLand } : {}),
       ...(f.kind === 'lander'
         ? {
             home: !!f.home,

@@ -651,6 +651,12 @@ export class LaunchPanel {
         f.kind === 'venusprobe'
           ? copy.moonPanel.flightCard.atVenusFor(fmtDuration(now - f.arriveAt))
           : copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
+    } else if (stage === 'there' && f.kind === 'marsrover' && f.marsLand) {
+      // (Land here sent: on its way down)
+      from = f.arriveAt;
+      to = f.marsLand.down;
+      head = copy.moonPanel.flightCard.roundMars;
+      line = copy.space.card.touchdownIn(fmtDuration(Math.max(0, f.marsLand.down - now)));
     } else if (stage === 'there' && f.kind === 'marsrover') {
       // (in orbit till I pick where it lands)
       from = to = f.arriveAt;

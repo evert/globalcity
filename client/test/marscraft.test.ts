@@ -1,7 +1,7 @@
 // Which frame of mars-flight.png the Mars rover's craft has (marscraft.ts): its heat shield the way it flies on the
-// screen; it is round about its length, so no roll.
+// screen; it is round about its length, so no roll. And its parts apart, as it comes down (mars-entry.png).
 import { describe, expect, it } from 'vitest';
-import { marsCraftFrame } from '../src/marscraft.ts';
+import { MARS_PART_X, marsCraftFrame, marsPartFrame } from '../src/marscraft.ts';
 
 const CAM = { right: [1, 0, 0], up: [0, 1, 0], back: [0, 0, 1] };
 const frame = (nose: number[], look: 'coasting' | 'firing' = 'coasting') => {
@@ -21,5 +21,13 @@ describe('the Mars craft', () => {
       const { col, row } = marsCraftFrame(v, CAM, 'firing');
       expect(col >= 0 && col < 32 && row >= 5 && row < 10 && Number.isInteger(row)).toBe(true);
     }
+  });
+  it('has its aeroshell and cruise stage apart, each turned as the craft would be, the aeroshell ahead', () => {
+    for (const nose of [[1, 0, 0], [0, 1, 2], [-1, -1, -1]]) {
+      const whole = marsCraftFrame(nose, CAM, 'coasting');
+      expect(marsPartFrame(nose, CAM, 'aeroshell')).toEqual(whole);
+      expect(marsPartFrame(nose, CAM, 'cruise')).toEqual({ col: whole.col, row: whole.row + 5 });
+    }
+    expect(MARS_PART_X.aeroshell).toBeGreaterThan(MARS_PART_X.cruise);
   });
 });

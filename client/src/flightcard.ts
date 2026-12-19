@@ -12,7 +12,8 @@ export interface FlightCard {
 /** Flight `f`'s card at `now` (the server's clock); null when no flat map shows it then. */
 export function flightCard(f: FlightInfo, now: number): FlightCard | null {
   const leg = groundLegAt(f, now);
-  if (!leg) return null;
+  // (a Mars rover coming down: the Mars map's own card has it, as a rover)
+  if (!leg || leg.world === 'mars') return null;
   const C = copy.space.card,
     n = (k: number | undefined): string => ((k ?? 1) > 1 ? ` ${k}` : ''),
     left = (t: number): string => fmtDuration(t - now),

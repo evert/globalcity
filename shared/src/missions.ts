@@ -437,6 +437,9 @@ export interface FlightInfo {
   // ---- a ship's with Venus landers, there ----
   /** the landers it has left, and the one on its way down or at work (venusdrop.ts) */
   venus?: { left: number; drop?: VenusDropInfo };
+  /** a Mars rover's, sent Land here: the tile it comes down on, when the landing the Mars map shows starts (Land here
+   *  reaches it; the space view shows it go down before that, marsentry.ts) and when it is down (server ms) */
+  marsLand?: { x: number; y: number; at: number; down: number };
   // ---- one of those on its way down, as a flight of its own (venusdrop.ts withDrops; never sent) ----
   drop?: VenusDropInfo;
 }
