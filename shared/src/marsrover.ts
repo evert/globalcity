@@ -9,12 +9,12 @@ import type { Dir, Kit, Op, Why } from './rovervm.ts';
 import type { GoalProgress, MarsGoal, MarsGoalKind } from './marsground.ts';
 
 /** The most instructions a rover holds (labels free). */
-export const ROVER_MEMORY = 24;
-/** ...and once the city has solved the yard's Base site level (id 8): Dec 19, the user ("24 instructions does feel low") */
-export const ROVER_MEMORY_MORE = 50;
-export const MEMORY_LEVEL = 8;
+export const ROVER_MEMORY = 10;
+/** ...and what it holds once the city has solved each yard level (by level id; the levels open in this order). Dec 19,
+ *  the user: "lets make instruction count fully dependent on the level. starting with 10 instructions". */
+export const MEMORY_BY_LEVEL: Readonly<Record<number, number>> = { 12: 12, 13: 14, 3: 16, 4: 20, 5: 24, 6: 28, 7: 32, 8: 38, 9: 42, 10: 46, 11: 50 };
 /** The instructions the city's rover holds, from the yard levels it has solved. */
-export const roverMemory = (solved: Iterable<number>): number => ([...solved].includes(MEMORY_LEVEL) ? ROVER_MEMORY_MORE : ROVER_MEMORY);
+export const roverMemory = (solved: Iterable<number>): number => Math.max(ROVER_MEMORY, ...[...solved].map((id) => MEMORY_BY_LEVEL[id] ?? 0));
 /** Its battery, full (register P). */
 export const ROVER_CAP = 300;
 /** What its heaters take at night, an hour. */

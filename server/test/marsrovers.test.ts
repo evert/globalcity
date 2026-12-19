@@ -7,8 +7,8 @@ import {
   AIR_SAMPLES,
   MARS_TILE_KM,
   ROVER_CAP,
+  MEMORY_BY_LEVEL,
   ROVER_MEMORY,
-  ROVER_MEMORY_MORE,
   copy,
   ROVER_LANDING_MS,
   SHIELD_DROP_MS,
@@ -181,34 +181,35 @@ describe('Mars rovers', () => {
     expect(r.uplink(novice, '@A; FWD; JMP @A', T0)).not.toBeNull();
     expect(r.uplink(novice, 'FWD; LFT; RGT; DRL; PIC; AIR', T0)).toBeNull();
     expect(r.mine(novice, T0)!.regs).toEqual(['a', 'b', 'c']);
-    // (24 instructions till Base site, level 8, is solved; then 50)
-    const p = mayor('m2', 7);
-    r.land(p, at.x + 10, at.y, T0);
-    expect(r.mine(p, T0)!.memory).toBe(ROVER_MEMORY);
+    // (10 instructions with no level solved, more with each one: MEMORY_BY_LEVEL)
+    expect(r.mine(novice, T0)!.memory).toBe(ROVER_MEMORY);
     expect(
       r.uplink(
-        p,
+        novice,
         Array(ROVER_MEMORY + 1)
           .fill('LFT')
           .join(';'),
         T0,
       ),
     ).not.toBeNull();
-    expect(r.uplink(p, '@A; ' + Array(ROVER_MEMORY).fill('LFT').join(';'), T0)).toBeNull();
+    const p = mayor('m2', 7);
+    r.land(p, at.x + 10, at.y, T0);
+    expect(r.mine(p, T0)!.memory).toBe(MEMORY_BY_LEVEL[7]);
     const q = mayor('big');
     const qAt = clearRow(flat, 1, 2100);
     r.land(q, qAt.x, qAt.y, T0);
-    expect(r.mine(q, T0)!.memory).toBe(ROVER_MEMORY_MORE);
+    const most = Math.max(...Object.values(MEMORY_BY_LEVEL));
+    expect(r.mine(q, T0)!.memory).toBe(most);
     expect(
       r.uplink(
         q,
-        Array(ROVER_MEMORY_MORE + 1)
+        Array(most + 1)
           .fill('LFT')
           .join(';'),
         T0,
       ),
     ).not.toBeNull();
-    expect(r.uplink(q, Array(ROVER_MEMORY_MORE).fill('LFT').join(';'), T0)).toBeNull();
+    expect(r.uplink(q, '@A; ' + Array(most).fill('LFT').join(';'), T0)).toBeNull();
   });
 
   it('keeps where a Call returns to over a restart mid-run, and comments in its program but not its log', () => {

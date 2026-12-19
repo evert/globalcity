@@ -13,8 +13,7 @@ import {
   KEYS,
   LEVELS,
   MINE,
-  MEMORY_LEVEL,
-  ROVER_MEMORY_MORE,
+  MEMORY_BY_LEVEL,
   OPS,
   ROVER_BASE,
   SPEC,
@@ -1027,11 +1026,11 @@ export class RoverYardPanel {
           'ry-lops',
           ...ops.map(opIcon),
           ...l.reads.map((r) => rich('', `\`${r}\``)),
-          // (Base site: the rover's memory grows)
-          ...(l.id === MEMORY_LEVEL ? [el('span', 'ry-mem', T.memoryN(ROVER_MEMORY_MORE))] : []),
+          // (and the rover's memory grows)
+          ...(MEMORY_BY_LEVEL[l.id] ? [el('span', 'ry-mem', T.memoryN(MEMORY_BY_LEVEL[l.id]))] : []),
         ),
       );
-      const more = l.id === MEMORY_LEVEL ? [T.memoryN(ROVER_MEMORY_MORE)] : [];
+      const more = MEMORY_BY_LEVEL[l.id] ? [T.memoryN(MEMORY_BY_LEVEL[l.id])] : [];
       if (basic || ops.length || l.reads.length || more.length) btn.title = [...ops.map(opName), ...l.reads.map(regLabel), ...more].join(', ');
       if (!anySolved) return btn;
       // my best place on its leaderboard, which it opens (nothing by a level not solved)

@@ -155,7 +155,7 @@ export const roverYard = {
     battery: (wh: number) => `Battery ${wh} Wh`,
     wh: (wh: number) => `${wh} Wh`,
     newOps: (ops: string) => `New: ${ops}`,
-    // what Base site adds to the city's rover besides instructions: room for more of them
+    // what each level gives the city's rover besides instructions: room for this many of them
     memoryN: (n: number) => `${n} instructions`,
     instructions: 'Instructions',
     cycles: 'Cycles',
