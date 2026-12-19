@@ -330,7 +330,7 @@ describe('Mars rovers', () => {
     expect(r.map(end).rovers[0].tracks.length).toBeLessThanOrEqual(TRACKS_MAX * 2);
   });
 
-  it('runs If and While blocks, each logged with its line, and Jump if from the text', () => {
+  it("runs If and While blocks, each logged with its line (an If's End too, for nothing), and Jump if from the text", () => {
     const { r } = rovers();
     const p = mayor();
     const at = clearRow(flat, 2);
@@ -338,7 +338,12 @@ describe('Mars rovers', () => {
     expect(r.uplink(p, 'WHILE a < 2; INC a; IF a = 2; FWD; END; END; @A; JMPIF b > 0 @A', T0)).toBeNull();
     r.tick(T0 + 3_600_000);
     const log = r.mine(p, T0 + 3_600_000)!.log.filter((e) => e.op !== 'LAND' && e.op !== 'UP');
-    expect(log.map((e) => `${e.op} ${e.line}`)).toEqual(['WHILE 0', 'INC 1', 'IF 2', 'END 5', 'INC 1', 'IF 2', 'FWD 3', 'END 5', 'JMPIF 7', 'DONE 8']);
+    expect(log.map((e) => `${e.op} ${e.line}`)).toEqual(['WHILE 0', 'INC 1', 'IF 2', 'END 4', 'END 5', 'INC 1', 'IF 2', 'FWD 3', 'END 4', 'END 5', 'JMPIF 7', 'DONE 8']);
+    // (the If's End: lit for as long as the While's, taking nothing from the battery)
+    const ifEnd = log.filter((e) => e.op === 'END' && e.line === 4);
+    expect(ifEnd.map((e) => e.ms)).toEqual([100, 100]);
+    const k = log.indexOf(ifEnd[0]);
+    expect(log[k].regs[5]).toBe(log[k - 1].regs[5]);
     expect(log[log.length - 1].why).toBe('end');
     // (no block level solved: no Jump if)
     expect(r.uplink(mayor('m2', 3), 'JMPIF a > 0 @A; @A', T0)).not.toBeNull();

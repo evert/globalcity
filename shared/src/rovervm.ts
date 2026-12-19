@@ -72,7 +72,8 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   INC: { args: ['reg'], power: 1, secs: 0.1 },
   DEC: { args: ['reg'], power: 1, secs: 0.1 },
   // (a block's condition is Jump if's, and costs what it does; a While's End costs a Jump: it is the jump back, which
-  // checks the condition again. An If's End is passed like a label, for nothing)
+  // checks the condition again. An If's End is a step of its own, as long as a While's, but for nothing: no power,
+  // not counted)
   IF: { args: ['val', 'cmp', 'val'], power: 1, secs: 0.1 },
   WHILE: { args: ['val', 'cmp', 'val'], power: 1, secs: 0.1 },
   END: { args: [], power: 1, secs: 0.1 },
@@ -217,7 +218,7 @@ function partner(p: Program, i: number): number {
   }
   return -1;
 }
-/** Is line i an End that closes an If (passed for nothing, as a label is)? */
+/** Is line i an End that closes an If (run for nothing: step())? */
 const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner(p, i)]?.op === 'IF';
 
 /** An operand as written: "@A" for a label. */
@@ -410,16 +411,18 @@ const labelLine = (p: Program, l: string): number => p.findIndex((x) => x.op ===
 const value = (m: Machine, v: string): number => (/^-?\d+$/.test(v) ? Number(v) : m.regs[v as Reg]);
 const compare = (a: number, c: string, b: number): boolean => (c === '<' ? a < b : c === '>' ? a > b : c === '=' ? a === b : a !== b);
 
-/** Runs one instruction (labels, comments and an If's End are skipped); null when it has ended or ends now without
- *  running one (a Return with nothing to go back to ends as the listing's end does). */
+/** Runs one instruction (labels and comments are skipped); null when it has ended or ends now without running one (a
+ *  Return with nothing to go back to ends as the listing's end does). An If's End is a step, so that the run is seen
+ *  passing it, but one for nothing: no power, not a cycle. */
 export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES): Event | null {
   if (m.end) return null;
-  while (m.pc < p.length && (p[m.pc].op === 'LABEL' || p[m.pc].op === 'NOTE' || ifEnd(p, m.pc))) m.pc++;
+  while (m.pc < p.length && (p[m.pc].op === 'LABEL' || p[m.pc].op === 'NOTE')) m.pc++;
   if (m.pc >= p.length) {
     halt(m, 'end');
     return null;
   }
-  if (m.cycles >= maxCycles) {
+  const free = ifEnd(p, m.pc);
+  if (!free && m.cycles >= maxCycles) {
     halt(m, 'time');
     return null;
   }
@@ -430,15 +433,16 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
   const line = m.pc,
     ins = p[line],
     from = { ...m.pose },
-    spec = SPEC[ins.op];
-  if (m.regs.P < spec.power) {
+    spec = SPEC[ins.op],
+    power = free ? 0 : spec.power;
+  if (m.regs.P < power) {
     halt(m, 'power', m.regs.P);
     return null;
   }
-  m.regs.P -= spec.power;
-  m.used += spec.power;
+  m.regs.P -= power;
+  m.used += power;
   m.secs += spec.secs;
-  m.cycles++;
+  if (!free) m.cycles++;
   m.pc++;
   const ev: Event = { line, op: ins.op, from, to: from };
   const ahead = (d: Dir): Ahead => g.at(m.pose.x + DX[d], m.pose.y + DY[d]);
@@ -493,16 +497,17 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
       break;
     case 'IF':
     case 'WHILE': {
-      // (false: on after its End)
+      // (false: an If's on to its End, passed next; a While's on after its End)
       if (!compare(value(m, ins.args[0]), ins.args[1], value(m, ins.args[2]))) {
         const end = partner(p, line);
         if (end < 0) halt(m, 'block');
-        else m.pc = end + 1;
+        else m.pc = ins.op === 'IF' ? end : end + 1;
       }
       break;
     }
     case 'END': {
-      // (a While's: back to the line after it while its condition holds)
+      // (an If's: on; a While's: back to the line after it while its condition holds)
+      if (free) break;
       const w = partner(p, line);
       if (w < 0) halt(m, 'block');
       else if (compare(value(m, p[w].args[0]), p[w].args[1], value(m, p[w].args[2]))) m.pc = w + 1;

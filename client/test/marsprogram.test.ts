@@ -1,7 +1,20 @@
 // The Mars rover panel's model (marsprogram.ts): orbit, the landing and the ground are one panel, the same listing,
 // keys, Send and status block, with only the data changed: in orbit a kit of one Land and a program of one line.
 import { describe, expect, it } from 'vitest';
-import { ROVER_LANDING_MS, lightMs, noProgress, parse, type MyMarsRover, type RoverLogEntry, type RoverStep } from '@globalcity/shared';
+import {
+  AHEAD,
+  ROVER_LANDING_MS,
+  SPEC,
+  boot,
+  lightMs,
+  noProgress,
+  parse,
+  programText,
+  step,
+  type MyMarsRover,
+  type RoverLogEntry,
+  type RoverStep,
+} from '@globalcity/shared';
 import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, linkView, linksOf, panelModel, shownNext, shownRover } from '../src/marsprogram.ts';
 
 const T0 = Date.UTC(2027, 0, 10, 12);
@@ -70,6 +83,27 @@ describe('the rover panel, one for every stage', () => {
     const m = base({ stage: 'ground', running: true, program: 'FWD\nLFT\nFWD', last: entry({ op: 'LFT', line: 1 }) });
     expect(panelModel(m, null, draft, T0).lit).toBe(1);
     expect(panelModel(m, null, parse('FWD').program, T0).lit).toBe(-1);
+  });
+
+  it("lights an If's End as the run passes it (true or false), as it does a While's", () => {
+    const clear = { at: () => AHEAD.clear, ice: () => 0, sun: () => 0 };
+    // (each line the run is seen on, from the log as the server keeps it: an entry a step, as long as the step)
+    const seen = (text: string): number[] => {
+      const p = parse(text).program,
+        m = boot({ x: 10, y: 20, dir: 1 }, {}, 200),
+        log: RoverLogEntry[] = [];
+      let t = T0;
+      for (let ev = step(p, m, clear); ev; ev = step(p, m, clear)) {
+        const ms = SPEC[ev.op].secs * 1000;
+        log.push(entry({ at: t, seen: t, op: ev.op, line: ev.line, ms }));
+        t += ms;
+      }
+      const r = base({ stage: 'ground', running: true, program: programText(p), log, last: log[log.length - 1] });
+      return log.map((e) => panelModel(shownRover(r, e.at + DRAWN_BEHIND_MS), null, p, e.at).lit);
+    };
+    expect(seen('IF a = 0; LFT; END; FWD')).toEqual([0, 1, 2, 3]);
+    expect(seen('IF a = 1; LFT; END; FWD')).toEqual([0, 2, 3]);
+    expect(seen('WHILE a < 1; INC a; END; FWD')).toEqual([0, 1, 2, 3]);
   });
 
   it('shows a command going out, then what it does, in one status block', () => {

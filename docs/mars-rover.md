@@ -48,11 +48,12 @@ to drill) is checked by whoever runs it, after each step.
 - `parse(text, kit)` and `programText`: one instruction a line (or split by `;`). A line that doesn't read, or uses an
   instruction or register outside the kit, is an error at that line. Programs are at most `MAX_LINES` (64) lines, and
   `MAX_TEXT` (8192) characters: room for any listing as `programText` writes it back.
-- **Blocks**: an If whose condition fails goes on after its End; a While's does the same. A While's End is the jump
+- **Blocks**: an If whose condition fails goes on to its End; a While's goes on after its End. A While's End is the jump
   back: it checks the condition again and goes back to the line after the While while it holds (so a While loop costs
-  what a Jump if loop does: the While once, then its lines and the End each time round). An If's End is passed like a
-  label. Costs: If and While 1 Wh and 0.1 s, as Jump if; a While's End 1 Wh and 0.1 s, as Jump; an If's End nothing (and,
-  like a label, it isn't logged or lit). On Mars each If, While and End run is logged and lit, as every instruction is.
+  what a Jump if loop does: the While once, then its lines and the End each time round). An If's End is a step of its
+  own (Dec 19: so that the run is seen passing it, lit and logged as a While's End is), but for nothing. Costs: If and
+  While 1 Wh and 0.1 s, as Jump if; a While's End 1 Wh and 0.1 s, as Jump; an If's End 0.1 s only: no power, and not a
+  cycle. On Mars each If, While and End run is logged and lit, as every instruction is.
   **Ends don't count** towards a program's size, as labels don't, so a block is no bigger than the jump it replaces.
   An End with no block, or a block with no End, is an error on that line (`blocks()`); jumps into and out of blocks
   are fine (blocks keep no stack).

@@ -230,16 +230,22 @@ describe('rover machine', () => {
     expect(linePower(w.program, 2)).toBe(SPEC.JMP.power);
     const old = run('@A; INC a; JMPIF a < 2 @A');
     expect(size(old.program)).toBe(size(w.program));
-    // (an If's End is passed, as a label is)
+    // (an If's End is a step, so that it is seen passed (lit, logged), but for nothing: no power, not a cycle)
     const t = run('IF a = 0; INC a; END; FWD');
-    expect(t.lines).toEqual([0, 1, 3]);
+    expect(t.lines).toEqual([0, 1, 2, 3]);
     expect(t.m.used).toBe(SPEC.IF.power + SPEC.INC.power + SPEC.FWD.power);
+    expect(t.m.cycles).toBe(3);
     expect(linePower(t.program, 2)).toBe(0);
     expect(size(t.program)).toBe(3);
-    // (false: on past its End)
+    // (false: on to its End, which is passed the same; a While's false: on past its End)
     const f = run('IF a = 1; INC a; END; FWD');
-    expect(f.lines).toEqual([0, 3]);
+    expect(f.lines).toEqual([0, 2, 3]);
+    expect([f.m.cycles, f.m.used]).toEqual([2, SPEC.IF.power + SPEC.FWD.power]);
     expect(run('WHILE a > 0; INC a; END; FWD').lines).toEqual([0, 3]);
+    // (the last line: passed, then the end; nested, each End in turn; one in a While, each time round)
+    expect(run('IF a = 0; INC a; END').lines).toEqual([0, 1, 2]);
+    expect(run('IF a = 0; IF a = 1; INC b; END; END; FWD').lines).toEqual([0, 1, 3, 4, 5]);
+    expect(run('WHILE a < 2; INC a; IF a = 9; FWD; END; END').lines).toEqual([0, 1, 2, 4, 5, 1, 2, 4, 5]);
   });
 
   it('still runs Jump if from the text', () => {
