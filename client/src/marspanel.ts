@@ -99,6 +99,8 @@ export class MarsPanel {
   private globe = false;
   /** the program being written, the line picked (-1: none), as text */
   private program: Program = [];
+  /** the program was written here (or taken from the rover once): an empty one stays empty */
+  private written = false;
   private sel = -1;
   private textMode = false;
   /** where it is to land (in orbit) */
@@ -130,7 +132,9 @@ export class MarsPanel {
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
     try {
-      this.program = parse(localStorage.getItem(DRAFT_KEY) ?? '').program;
+      const draft = localStorage.getItem(DRAFT_KEY);
+      this.written = draft !== null;
+      this.program = parse(draft ?? '').program;
     } catch {
       /* (a new one) */
     }
@@ -241,7 +245,10 @@ export class MarsPanel {
       if (this.spot) foot.push(this.landBtn);
     } else if (m.stage === 'ground' && m.last) {
       // (nothing written here yet: the program it runs, to start from)
-      if (!this.program.length && m.program && !this.textMode) this.program = parse(m.program, this.kit).program as Line[];
+      if (!this.written && m.program && !this.textMode) {
+        this.program = parse(m.program, this.kit).program as Line[];
+        this.written = true;
+      }
       this.renderGoals();
       this.renderProgram();
       parts.push(el('h3', '', T.goals), this.goalsBox, el('h3', '', T.program), this.progBox);
@@ -551,6 +558,7 @@ export class MarsPanel {
     this.render();
   }
   private saveDraft(): void {
+    this.written = true;
     try {
       localStorage.setItem(DRAFT_KEY, programText(this.program));
     } catch {
