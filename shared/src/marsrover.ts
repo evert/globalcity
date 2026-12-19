@@ -19,6 +19,10 @@ export const ROVER_WORN = 100;
  *  every goal, a program at a time). The rest comes from the yard's levels. */
 export const ROVER_BASE: readonly Op[] = ['FWD', 'LFT', 'RGT', 'DRL', 'PIC', 'AIR'];
 
+/** A landing, from high under its parachute to the rover standing on its opened lander (ms): it is on the ground, and
+ *  runs, only after. The Earth sees it a light time later, as it sees everything (client/src/marslanding.ts). */
+export const ROVER_LANDING_MS = 30_000;
+
 /** How long light takes between the Earth and Mars at `ms` (ms): 3 to 22 minutes. */
 export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
 
@@ -106,6 +110,8 @@ export interface MarsRoverInfo {
   from?: { x: number; y: number; at: number; ms: number };
   /** the tiles it drove over, oldest first: x, y pairs */
   tracks: number[];
+  /** when its landing is seen over (ms): it is seen coming down for ROVER_LANDING_MS before */
+  landed?: number;
 }
 export interface MarsWreck {
   cityName: string;

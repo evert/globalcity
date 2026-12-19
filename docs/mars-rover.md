@@ -188,6 +188,11 @@ that waits for power.
 - **Server runner** (`server/src/marsrovers.ts`, `marsrovers.json`): per city its rover (place, heading, battery,
   wear, the machine and its program, when the next instruction is due, what is on its way up), its goals and log, and
   the wrecks. The tick runs each rover's instructions as their times come; a restart catches up from the saved times.
+- **The landing** (`ROVER_LANDING_MS`, 30 s; `client/src/marslanding.ts`, art `art/prototype/mars/landing.py`): as
+  Spirit and Opportunity, a parachute, the lander let down on its bridle, the airbags, the backshell's rockets, the
+  ball dropped, bouncing three times with dust, the bags let down, the petals open and the rover on them. The rover is
+  on the ground, and its battery and programs count, only after; everyone watching sees it a light time later
+  (`MarsRoverInfo.landed`, pages told 10 s early so they show it from its start).
 - **Log and tracks**: the last 200 things it did (moves, turns, looks, drills, photos, samples, stops), with when they
   reach the Earth; its last 300 tiles of tracks.
 - **The panel** (`client/src/marspanel.ts`): in orbit the Mars map shades the night side, and the picked spot says

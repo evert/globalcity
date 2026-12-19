@@ -12,6 +12,7 @@ import {
   HEAT_PER_H,
   MARS_GOAL_KINDS,
   ROVER_CAP,
+  ROVER_LANDING_MS,
   ROVER_MEMORY,
   ROVER_WORN,
   SPEC,
@@ -63,6 +64,9 @@ const NIGHT_GAP_MS = 12 * H;
 export const LOG_MAX = 200,
   POWER_MAX = 12,
   TRACKS_MAX = 300;
+/** Pages hear of a landing this long before it is seen starting, so they show it from its start (the tick is a few
+ *  seconds); they draw nothing of it till then. */
+export const LANDING_LEAD_MS = 10_000;
 /** What a page is sent of the log. */
 export const LOG_SENT = 40;
 /** Wrecks kept: of each city, and in all. */
@@ -81,6 +85,7 @@ interface Rover {
   ownerId: string;
   cityName: string;
   color: string;
+  /** on the ground: its landing over (ROVER_LANDING_MS after it was told where) */
   landedAt: number;
   /** its pose, registers (P: the battery), the run */
   m: Machine;
@@ -122,6 +127,8 @@ interface SaveFile {
   wrecks: (MarsWreck & { ownerId: string; seen: number })[];
 }
 
+/** Its landing, while the log has it. */
+const landOf = (r: Rover): RoverLogEntry | undefined => (r.log[0]?.op === 'LAND' ? r.log[0] : r.log.find((e) => e.op === 'LAND'));
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
 
 export class MarsRovers {
@@ -186,17 +193,19 @@ export class MarsRovers {
     if (!landable(this.heights, x, y)) return copy.marsRover.cant.notThere;
     const m = boot({ x, y, dir: 1 }, {}, ROVER_CAP);
     m.end = 'pass';
+    // (it comes down first: on the ground, its battery and heaters and what it is sent count from then)
+    const down = now + ROVER_LANDING_MS;
     const r: Rover = {
       id: crypto.randomUUID(),
       ownerId: p.id,
       cityName: p.cityName,
       color: p.color,
-      landedAt: now,
+      landedAt: down,
       m,
       program: '',
       running: false,
-      busyUntil: now,
-      clock: now,
+      busyUntil: down,
+      clock: down,
       frac: 0,
       wear: 0,
       lost: false,
@@ -212,7 +221,7 @@ export class MarsRovers {
       tracks: [],
       told: now,
     };
-    this.entry(r, now, 'LAND', -1, 0);
+    this.entry(r, down, 'LAND', -1, 0);
     this.rovers.set(p.id, r);
     this.cities.set(p.id, this.cities.get(p.id) ?? { done: {} });
     log(`${p.name} (${p.cityName}) landed a rover on Mars at ${x},${y}`);
@@ -231,7 +240,7 @@ export class MarsRovers {
     if (error >= 0) return copy.marsRover.cant.line(error + 1);
     if (!program.length) return copy.marsRover.cant.empty;
     if (size(program) > ROVER_MEMORY) return copy.marsRover.cant.memory(ROVER_MEMORY);
-    r.uplink = { program: programText(program), at: now, arrives: now + lightMs(now) };
+    r.uplink = { program: programText(program), at: now, arrives: Math.max(r.landedAt, now + lightMs(now)) };
     this.save();
     this.hooks.mine(p.id);
     return null;
@@ -241,7 +250,7 @@ export class MarsRovers {
   stop(p: PlayerRecord, now = Date.now()): string | null {
     const r = this.rovers.get(p.id);
     if (!r || r.lost) return copy.marsRover.cant.noRover;
-    r.stop ??= { at: now, arrives: now + lightMs(now) };
+    r.stop ??= { at: now, arrives: Math.max(r.landedAt, now + lightMs(now)) };
     this.save();
     this.hooks.mine(p.id);
     return null;
@@ -447,7 +456,12 @@ export class MarsRovers {
   /** What of rover r has reached the Earth since it was last told: its news. True when anything has. */
   private tell(r: Rover, now: number): boolean {
     const fresh = (s: number): boolean => s > r.told && s <= now;
-    const any = r.log.some((e) => fresh(e.seen)) || r.power.some((e) => fresh(e[1])) || (!!r.uplink && fresh(r.uplink.at));
+    const land = landOf(r);
+    const any =
+      r.log.some((e) => fresh(e.seen)) ||
+      r.power.some((e) => fresh(e[1])) ||
+      (!!r.uplink && fresh(r.uplink.at)) ||
+      (!!land && fresh(land.seen - ROVER_LANDING_MS - LANDING_LEAD_MS));
     if (!any) return false;
     for (const e of r.log) {
       if (!fresh(e.seen)) continue;
@@ -544,11 +558,14 @@ export class MarsRovers {
     const rovers: MarsRoverInfo[] = [];
     for (const r of this.rovers.values()) {
       const seen = r.log.filter((e) => e.seen <= now);
-      const last = seen[seen.length - 1];
+      // (coming down, or about to be seen to: the landing's place till anything else of it is seen)
+      const land = landOf(r),
+        last = seen[seen.length - 1] ?? (land && now >= land.seen - ROVER_LANDING_MS - LANDING_LEAD_MS ? land : undefined);
       if (!last || seen.some((e) => e.op === 'LOST')) continue;
       const tracks: number[] = [];
       for (let i = 0; i < r.tracks.length; i += 3) if (r.tracks[i + 2] <= now) tracks.push(r.tracks[i], r.tracks[i + 1]);
       const info: MarsRoverInfo = { ownerId: r.ownerId, cityName: r.cityName, color: r.color, x: last.x, y: last.y, dir: last.dir, tracks };
+      if (land) info.landed = land.seen;
       const prev = seen[seen.length - 2];
       if ((last.op === 'FWD' || last.op === 'BCK') && prev && (prev.x !== last.x || prev.y !== last.y))
         info.from = { x: prev.x, y: prev.y, at: last.seen, ms: last.ms };

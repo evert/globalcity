@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, ROVER_CAP, WEAR, groundAt, landable, lightMs, sunAt, type Heights } from '@globalcity/shared';
-import { LOG_MAX, MarsRovers, TRACKS_MAX } from '../src/marsrovers.ts';
+import { AHEAD, ROVER_CAP, ROVER_LANDING_MS, WEAR, groundAt, landable, lightMs, sunAt, type Heights } from '@globalcity/shared';
+import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, TRACKS_MAX } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
 const flat: Heights = { at: () => 0 };
@@ -61,10 +61,44 @@ describe('Mars rovers', () => {
     expect(r.land(p, at.x, at.y, T0)).toBeNull();
     expect(r.land(p, at.x, at.y, T0)).not.toBeNull();
     expect(r.hasRover('m1')).toBe(true);
-    // the Earth hears of it a light time later
+    // it comes down, and the Earth hears of it a light time later
+    const down = T0 + ROVER_LANDING_MS;
     expect(r.mine(p, T0)!.last).toBeNull();
-    expect(r.mine(p, T0 + lightMs(T0) + 1)!.last?.op).toBe('LAND');
+    expect(r.mine(p, down + lightMs(down) - 1)!.last).toBeNull();
+    expect(r.mine(p, down + lightMs(down))!.last?.op).toBe('LAND');
     expect(r.mine(p, T0)!.goals.length).toBe(5);
+  });
+
+  it('is seen coming down for ROVER_LANDING_MS, a light time later, by everyone; on the ground only after', () => {
+    const { r, file } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 3);
+    const told: number[] = [];
+    r.hooks.map = () => told.push(1);
+    r.land(p, at.x, at.y, T0);
+    const down = T0 + ROVER_LANDING_MS,
+      seen = down + lightMs(down);
+    // not before its descent is about to be seen (pages are told a little early, and wait); then where it comes down,
+    // and when it is seen down
+    const start = seen - ROVER_LANDING_MS - LANDING_LEAD_MS;
+    r.tick(start - 1);
+    expect(told.length).toBe(0);
+    expect(r.map(start - 1).rovers).toEqual([]);
+    r.tick(start);
+    expect(told.length).toBe(1);
+    const coming = r.map(seen - 10_000).rovers[0];
+    expect(coming).toMatchObject({ x: at.x, y: at.y, landed: seen, tracks: [] });
+    r.tick(seen);
+    expect(told.length).toBe(2);
+    expect(r.map(seen).rovers[0].landed).toBe(seen);
+    // a restart knows it as well
+    r.flush();
+    const again = new MarsRovers(file, flat);
+    expect(again.map(seen - 10_000).rovers[0].landed).toBe(seen);
+    // its battery counts from the touchdown on: a program sent at once still runs after it
+    expect(r.uplink(p, 'FWD', T0 + 1)).toBeNull();
+    r.tick(T0 + 1 + 3 * lightMs(T0));
+    expect(r.mine(p, T0 + 1 + 3 * lightMs(T0))!.log.find((e) => e.op === 'UP')!.at).toBeGreaterThanOrEqual(down);
   });
 
   it('runs what it is sent a light time later, two minutes a tile, seen a light time after that', () => {

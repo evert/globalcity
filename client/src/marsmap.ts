@@ -1,12 +1,14 @@
 // The rovers on Mars' map (shared/src/marsrover.ts), as the Earth sees them: every city's rover with the tracks it
 // left, the wrecks of the lost ones, and for my own its goals, and where I mean it to land. Drawn by the renderer over
 // the map, only what is in view, with nothing made anew each frame. The rover is its own sprite with solar panels, upright
-// (marsroversprite.ts), its tracks two dark ruts, its goals small markers in the yard's pixel style: stakes, cones, a flag.
+// (marsroversprite.ts), coming down as marslanding.ts draws it; its tracks two dark ruts, its goals small markers in
+// the yard's pixel style: stakes, cones, a flag.
 import { MARS_W, type MarsGoal, type MarsGoalKind, type MarsRoverInfo, type MarsWreck } from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
+import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, landingAge, landingInView } from './marslanding.ts';
 
-/** The Mars rover's frames (art/prototype/mars/rover.py): facing east, then west; ROVER_W x ROVER_H art pixels. */
+/** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels. */
 const { w: ROVER_W, h: ROVER_H, midX: MID_X, midY: MID_Y } = MARS_ROVER;
 /** the tracks' and markers' colours (the Mars map's rust, darker; the yard's flag and cones) */
 const RUT = 'rgba(58,30,18,0.55)',
@@ -60,6 +62,7 @@ export function drawMars(
   img: CanvasImageSource | null,
   dim: CanvasImageSource | null,
   meId: string | undefined,
+  landing: CanvasImageSource | null = null,
 ): number {
   const u = v.tile / 16;
   let next = Infinity;
@@ -143,6 +146,17 @@ export function drawMars(
         y = f.y + 0.5 + (y - f.y - 0.5) * kk;
         if (inView(x, y, v, 2)) next = Math.min(next, Math.max(250, f.ms / 16));
       }
+    }
+    // (coming down: till the rover is out of its lander, the landing alone; nothing before it starts)
+    const age = landingAge(r.landed, now);
+    if (age < LANDING_SHOWN_MS) {
+      if (age < 0) {
+        next = Math.min(next, -age);
+        continue;
+      }
+      if (!landingInView(x, y, v)) continue;
+      next = Math.min(next, drawMarsLanding(g, v, close, x, y, age, u, landing, r.x * 7 + r.y));
+      if (age < REVEAL_MS) continue;
     }
     if (!inView(x, y, v, 2)) continue;
     if (close && img) sprite(g, v, img, x, y, r.dir === 3 ? 1 : 0, u);

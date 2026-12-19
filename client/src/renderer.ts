@@ -107,6 +107,7 @@ import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, type MarsMine } from './marsmap.ts';
+import { LANDING_IMAGE } from './marslanding.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
@@ -2687,6 +2688,7 @@ export class Renderer extends Emitter<RendererEvents> {
       img,
       img ? this.dimmedImage(MARS_ROVER.image, img) : null,
       me?.id,
+      this.customs.ready(LANDING_IMAGE),
     );
     if (ms < Infinity && this.animated && !this.marsTimer)
       this.marsTimer = setTimeout(() => {
