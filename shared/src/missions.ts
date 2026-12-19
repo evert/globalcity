@@ -322,7 +322,8 @@ export const missionsShown = (space: SpaceProgram | null): MissionKind[] => MISS
 /** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
  *  planet they aren't told of (missionsShown). */
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
-  // (the Mars rovers research is no secret: its test yard is built at home)
+  // (the Mars rovers research is no secret: its name says what it is for; its test yard is a secret till the city's
+  // rover has lifted off, tools.ts)
   const secret = MISSION_KINDS.some((k) => isPlanetKind(k) && k !== 'marsrover' && MISSIONS[k].tech === t.id && !missionsShown(space).includes(k));
   return secret ? null : techUnlocks(t);
 }

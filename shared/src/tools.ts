@@ -1,7 +1,7 @@
 import { copy } from './copy/index.ts';
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
-import { DISCOVERIES } from './discover.ts';
+import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { CANISTER_HOLDS, canisterKind, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
@@ -258,7 +258,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.helibase.tradeoff,
   },
-  // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until the city has found Mars
+  // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until 10 minutes after
+  // the city's first rover lifted off (discover.ts ROVER_LAUNCH_MILESTONE)
   roveryard: {
     id: 'roveryard',
     name: copy.buildings.tools.roveryard.name,
@@ -267,7 +268,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     w: 5,
     h: 3,
     custom: 'roveryard',
-    milestone: 'discover_mars',
+    milestone: ROVER_LAUNCH_MILESTONE.id,
     hotkey: '',
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.roveryard.tradeoff,
@@ -594,7 +595,8 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
  *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts), its first helium 3 and the city's
- *  first fusion power (helium3.ts). Venus' (venus.ts) counts by its steps, where its landers can fly. */
+ *  first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
+ *  where its landers can fly. */
 export const SPECIAL_MILESTONES: readonly string[] = [
   'grandcentral',
   'science',
@@ -602,6 +604,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   MOONBASE_MILESTONE.id,
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
+  ROVER_LAUNCH_MILESTONE.id,
 ];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;

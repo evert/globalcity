@@ -189,4 +189,13 @@ export const marsRover = {
     steep: 'Stopped: too steep',
     lost: 'Lost',
   },
+  // the milestone 10 minutes after the city's first rover lifts off: it unlocks the Rover Test Yard (Milestones panel)
+  milestone: {
+    name: 'Rover to Mars',
+    chip: '🔴 Mars',
+    unlock: 'Launch a rover to Mars',
+    unlocksYard: 'Unlocks the Rover Test Yard',
+    // the mayor's news when it can be built
+    news: 'You can build a Rover Test Yard now.',
+  },
 };

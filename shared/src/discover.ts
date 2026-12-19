@@ -3,7 +3,8 @@
 // milestones (SPECIAL_MILESTONES) from the start, and the rest of the world hears when someone reaches it. The Earth's
 // server credits it (server/src/net.ts): told the bodies found, or by the other world's page saying hello with the Earth
 // mayor's identity. The Moon unlocks the tidal plant and the spaceport; Mars, which brought the spaceport until Dec 13
-// 2026, is a milestone only for now (a spaceport built then is grandfathered: build.ts).
+// 2026, is a milestone only for now (a spaceport built then is grandfathered: build.ts). The rover's milestone, at the
+// end, is no discovery: the city's first Mars rover on its way.
 import { copy } from './copy/index.ts';
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
@@ -65,3 +66,14 @@ export const discoveryById = (id: string): DiscoveryDef | undefined => DISCOVERI
 export const discoveryFor = (tool: ToolId): DiscoveryDef | undefined => DISCOVERIES.find((d) => d.unlocks.some((u) => u.tool === tool));
 /** What a discovery says of a tool it unlocks (its population, its line). */
 export const discoveryUnlock = (tool: ToolId): DiscoveryUnlock | undefined => DISCOVERIES.flatMap((d) => d.unlocks).find((u) => u.tool === tool);
+
+/** The Mars rover milestone (docs/mars-rover.md, Dec 19 2026): YARD_AFTER_LAUNCH_MS after the city's first Mars rover lifts
+ *  off (one that fails on its climb too), it unlocks the Rover Test Yard, to practise in while the rover flies.
+ *  Granted by the server (launches.ts); kept for good (PlayerRecord.roverLaunched), till a fresh start. */
+export const ROVER_LAUNCH_MILESTONE = {
+  id: 'marsrover_launched',
+  name: copy.marsRover.milestone.name,
+  unlock: copy.marsRover.milestone.unlock,
+} as const;
+/** How long after its first Mars rover lifts off a city can build the Rover Test Yard. */
+export const YARD_AFTER_LAUNCH_MS = 10 * 60_000;

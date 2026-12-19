@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, COMMS_INCOME_BONUS, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, type WorldId } from '@globalcity/shared';
 import type { WorldMap } from './worldmap.ts';
 import { Players } from './players.ts';
 import { Places } from './places.ts';
@@ -184,6 +184,14 @@ export class Game {
     };
     this.watchVenus();
     launches.placeOldInRing(); // (satellites from before their places were picked)
+    // (the rover milestone for cities from before it: those with a Rover Test Yard, or a rover sent)
+    const yards = new Set<string>();
+    for (const b of this.earth.world.buildings.list())
+      if (b.kind === 'roveryard') {
+        const owner = players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
+        if (owner) yards.add(owner.id);
+      }
+    launches.grantOldRovers(yards);
     bases.launches = launches;
     sim.space = { taxBonus: (id) => (launches.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => launches.working(id, 'weather') };
     players.cityEnded = (p, m) => {

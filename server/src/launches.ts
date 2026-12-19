@@ -30,6 +30,7 @@ import {
   type MissionPlanet,
   geoSlot,
   scienceNews,
+  YARD_AFTER_LAUNCH_MS,
   type FlightInfo,
   type LaunchKind,
   type MissionKind,
@@ -37,7 +38,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
-import { spend, type Players, type PlayerRecord } from './players.ts';
+import { refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
 import { SpaceFlights, type FlightRec } from './spaceflights.ts';
@@ -297,6 +298,7 @@ export class Launches {
     const splash = pad && m.crew > 0 && f.endAt !== null ? this.site?.splashFor?.(pad, f.id, f.endAt) : null;
     if (splash) f.splash = splash;
     this.store.launch(f);
+    if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = now; // (the rover milestone's clock: roverYards)
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))) });
     this.hooks.changed();
@@ -304,11 +306,44 @@ export class Launches {
     return null;
   }
 
-  /** The hazards as their times come (the flights' own steps are the store's: spaceflights.ts). */
+  /** The hazards as their times come (the flights' own steps are the store's: spaceflights.ts), and the rover
+   *  milestones due. */
   tick(now = this.now()): void {
     if (this.hazards(now)) {
       this.save();
       this.hooks.changed();
+    }
+    this.roverYards(now);
+  }
+
+  /** YARD_AFTER_LAUNCH_MS after a city's first Mars rover lifted off: the rover milestone, which unlocks the Rover Test
+   *  Yard, with news for its mayor. */
+  private roverYards(now: number): void {
+    for (const p of this.players.players.values()) {
+      if (p.roverLiftoffAt === undefined || p.roverLaunched || p.monument || now < p.roverLiftoffAt + YARD_AFTER_LAUNCH_MS) continue;
+      p.roverLaunched = true;
+      refreshMilestoneStats(p);
+      this.players.dirty = true;
+      log(`${p.name} (${p.cityName}) reached the rover milestone`);
+      this.hooks.toast({ playerId: p.id, kind: 'success', msg: copy.marsRover.milestone.news });
+    }
+  }
+
+  /** On load: the rover milestone, without news, for the cities that had a Mars rover before it came (one sent before
+   *  lift-offs were kept, on its way or there, landed or lost) or have a Rover Test Yard (`yards`: their mayors' ids).
+   *  Nothing they had is taken away. */
+  grantOldRovers(yards: ReadonlySet<string>): void {
+    for (const p of this.players.players.values()) {
+      if (p.roverLaunched) continue;
+      const f = this.flights.find((x) => x.ownerId === p.id && x.kind === 'marsrover');
+      const sent = !!f && p.roverLiftoffAt === undefined;
+      if (sent) p.roverLiftoffAt = f.launchAt;
+      // (done: one got there)
+      const had = sent || yards.has(p.id) || this.hasDone(p.id, 'marsrover') || !!this.mars?.hasRover(p.id);
+      if (!had) continue;
+      p.roverLaunched = true;
+      refreshMilestoneStats(p);
+      this.players.dirty = true;
     }
   }
 
@@ -557,6 +592,8 @@ export class Launches {
         this.store.add({ id: crypto.randomUUID(), kind: k, ownerId: p.id, launchAt: at - 60_000, arriveAt: at, leaveAt: null, endAt: null, arrived: true });
         this.hooks.changed();
       }
+      // (as if it lifted off long ago: the rover milestone comes with the next tick)
+      if (k === 'marsrover') p.roverLiftoffAt ??= this.now() - YARD_AFTER_LAUNCH_MS;
       this.markDone(p.id, k);
     }
     this.save();

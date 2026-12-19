@@ -96,7 +96,17 @@ import {
   lonLatToTile,
 } from '@globalcity/shared';
 import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
-import { DISCOVERIES, discoveryFor, discoveryUnlock, TIDAL_PEAK, UPKEEP_TIDAL, toolW, toolH, type DiscoveryDef } from '@globalcity/shared';
+import {
+  DISCOVERIES,
+  ROVER_LAUNCH_MILESTONE,
+  discoveryFor,
+  discoveryUnlock,
+  TIDAL_PEAK,
+  UPKEEP_TIDAL,
+  toolW,
+  toolH,
+  type DiscoveryDef,
+} from '@globalcity/shared';
 import {
   FUSION_POWER,
   UPKEEP_FUSION,
@@ -3500,7 +3510,10 @@ export class UI {
     if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(tag(this.helium3Row(), HELIUM3_MILESTONE.id));
     if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(tag(this.fusionRow(), FUSION_MILESTONE.id));
     const venus = this.venusRow();
-    rows.unshift(...moon, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
+    // the rover to Mars: once its mission shows in the Launch panel (or the city has the milestone)
+    const rover = this.state.space?.cant && 'marsrover' in this.state.space.cant;
+    const mars = rover || has(ROVER_LAUNCH_MILESTONE.id) ? [tag(this.roverRow(), ROVER_LAUNCH_MILESTONE.id)] : [];
+    rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
     if (st?.unlocked?.includes('university')) rows.unshift(tag(this.scienceMilestoneRow(), SCIENCE_MILESTONE.id)); // research needs a university first
@@ -3629,6 +3642,24 @@ export class UI {
         ];
     // (the mine as the Moon's own panels show it, on the Moon's ground)
     return this.goalRow((c) => paintMoonToolIcon(c, 'he3mine', 72), M.name, copy.progress.moonBaseRow.moon, done ? 'ready' : 'locked', parts);
+  }
+  /** The rover milestone's row (discover.ts): what it unlocks, the Rover Test Yard, only once it's earned. */
+  private roverRow(): HTMLDivElement {
+    const t = TOOLS.roveryard;
+    const done = this.state.stats?.unlocked?.includes(ROVER_LAUNCH_MILESTONE.id) ?? false;
+    const parts = !done
+      ? [el('div', { class: 'ms-status locked', text: ROVER_LAUNCH_MILESTONE.unlock })]
+      : [
+          el('ul', { class: 'ms-benefits' }, el('li', { text: copy.marsRover.milestone.unlocksYard })),
+          el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+        ];
+    return this.goalRow(
+      (c) => this.icons.paint(c, 'roveryard', 72),
+      ROVER_LAUNCH_MILESTONE.name,
+      copy.marsRover.milestone.chip,
+      done ? 'ready' : 'locked',
+      parts,
+    );
   }
   /** The fusion power milestone's row: an achievement, it unlocks nothing. */
   private fusionRow(): HTMLDivElement {

@@ -20,7 +20,8 @@ rover in a small assembly language and practises at home first. The prototype th
 - **Drill, no scan** (Dec 18, the user: "I like drill instead of scan"): the prototype had SCAN (ice depth) and DRL
   (a rock type no level used). Now DRL is the one measurement and reads the ice depth; the rock type is gone. Air
   samples are for the real rover on Mars (Phase 2), not the yard; photos are in both (Dec 19).
-- **A home test yard**: a building in the city, for practice while the real rover flies (about 3 real days to Mars).
+- **A home test yard**: a building in the city, for practice while the real rover flies (about 3 real days to Mars). It
+  opens 10 minutes after the city's first rover lifts off (Dec 19; see The building).
   Practice levels as in the prototype: several test maps a level, Send (5 s delay), Step, Stop, Reset, scores. **Solving a level
   unlocks its instructions for the city's real rover** (its firmware). The yard has a twin of the rover in its art.
 - **The real rover on the real Mars map** (Phase 2): one map, so no tests to pass. FWD takes 2 real minutes a tile
@@ -164,8 +165,25 @@ on it shows that leaderboard in place of the list, on the score of that rank. Le
 ### The building
 
 `roveryard`, 5x3, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research
-and the city has found Mars (`milestone: 'discover_mars'`: before that there is no such tool, space stays a secret). In
-the toolbar's Education group, by the observatory. The art (`art/prototype/mars/roveryard.py`): a field of red sand
+and **10 minutes after the city's first Mars rover lifted off** (Dec 19, the user: "the test site should be unlocked 10
+minutes after the mars launcher takes off"), so the city practises while its rover flies (about 2 days 21 hours). Before
+that there is no such tool. In the toolbar's Education group, by the observatory.
+
+- **The rover milestone** (`ROVER_LAUNCH_MILESTONE`, `marsrover_launched`, discover.ts; the tool's `milestone`): the
+  server keeps when the city's first rover lifted off (`PlayerRecord.roverLiftoffAt`, at launch: a launch that fails on
+  its climb counts, as it lifted off) and, `YARD_AFTER_LAUNCH_MS` (10 min) later, gives the milestone on its tick
+  (`launches.ts roverYards`, by the Moon's clock, so `devMoon` skips it too): `PlayerRecord.roverLaunched`, for good
+  till a fresh start, and the mayor's news "You can build a Rover Test Yard now." Nobody else is told: they heard of
+  the launch. It counts among the special milestones; its row in the Milestones panel ("Rover to Mars") shows once the
+  rover mission is in the Launch panel, and says what it unlocks once reached.
+- **Cities from before** (`grantOldRovers`, on load): a city with a yard, a rover that reached Mars (landed, parked or
+  lost), or one on its way that lifted off before lift-offs were kept gets the milestone at once, with no news. A failed
+  launch from before left no record, so such a city gets it 10 minutes after its next one. A built yard works whatever
+  the milestone (its panel only asks that the city has one).
+- `devSpace` with `marsrover` (a rover in orbit at once) counts as a lift-off long ago: the milestone comes on the next
+  tick.
+- The Research panel still names the Mars rover as what the research unlocks: the research's own name says as much, so
+  it is no secret (missions.ts `techUnlocksFor`). The art (`art/prototype/mars/roveryard.py`): a field of red sand
 with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
 oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
 driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.

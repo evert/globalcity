@@ -1,7 +1,8 @@
-// The rover test yard (docs/mars-rover.md): a city builds it once the world has the Mars rovers research and the city
-// has found Mars; solutions sent from its panel count only once the server has run them on every test of their level.
+// The rover test yard (docs/mars-rover.md): a city builds it once the world has the Mars rovers research and 10 minutes
+// have gone by since its first rover lifted off; solutions sent from its panel count only once the server has run them
+// on every test of their level.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { copy, techById, type ServerMsg } from '@globalcity/shared';
+import { ROVER_LAUNCH_MILESTONE, copy, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 import { boardOf, ranksOf, solveLevel } from '../src/roveryard.ts';
@@ -34,7 +35,7 @@ describe('rover test yard', () => {
     a.sendRaw({ t: 'devFunds', amount: 1_000_000 });
   });
 
-  it('is no tool before Mars is found, and needs the research', async () => {
+  it('is no tool before its rover lifted off, and needs the research', async () => {
     let r = await a.build('roveryard', spot.x + 2, spot.y + 2);
     expect(r.ok).toBe(false);
     expect(r.toasts.map((t) => t.msg)).toContain(copy.buildRules.applyBuildRules.unknownTool);
@@ -44,6 +45,16 @@ describe('rover test yard', () => {
     expect(r.ok).toBe(false);
     a.sendRaw({ t: 'devScience', amount: techById('marsrovers')!.cost });
     await waitFor(() => [...a.log].reverse().find((x) => x.t === 'science' && x.pool >= techById('marsrovers')!.cost), 'researched', 20_000);
+    r = await a.build('roveryard', spot.x + 2, spot.y + 2);
+    expect(
+      r.toasts.map((t) => t.msg),
+      'not before its rover lifted off',
+    ).toContain(copy.buildRules.applyBuildRules.unknownTool);
+    // (a rover in orbit at Mars, as if it lifted off long ago: launches.test.ts has the 10 minutes)
+    const told = a.toasts.length;
+    a.sendRaw({ t: 'devSpace', done: ['probe', 'mars', 'marsrover'] });
+    await waitFor(() => a.stats?.unlocked.includes(ROVER_LAUNCH_MILESTONE.id) || null, 'the rover milestone');
+    await waitFor(() => a.hasToast(textRe(copy.marsRover.milestone.news), told) || null, 'its news');
     r = await a.build('roveryard', spot.x + 2, spot.y + 2);
     expect(r.ok, a.toastText()).toBe(true);
     r = await a.build('roveryard', spot.x + 7, spot.y + 2);
