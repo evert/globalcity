@@ -16,6 +16,7 @@ import {
   groundShare,
   hillHeight,
   groundAt,
+  heatShieldAt,
   iceAt,
   inGoal,
   landable,
@@ -447,6 +448,26 @@ describe('A drive with a reason', () => {
       expect(near(sh, x, y)).toBeGreaterThan(GOAL_FAR.shield[0] - 10);
       expect(near(sh, x, y)).toBeLessThan(GOAL_FAR.shield[1] + 10);
     }
+  });
+  it('drops the heat shield on clear ground, never a rock or sand, the same for everyone', () => {
+    // (rocky ground: up to 30% rocks; many landings on it)
+    const rocky: Heights = { at: (x, y) => hills.at(x, y) + ((x * 7 + y * 13) % 5) * 40 };
+    let n = 0,
+      beside = 0;
+    for (let k = 0; k < 60; k++) {
+      const x = 1200 + k * 11,
+        y = 1450 + ((k * 17) % 120);
+      if (!landable(rocky, x, y)) continue;
+      const s = heatShieldAt(rocky, x, y);
+      if (!s) continue;
+      n++;
+      expect(groundAt(rocky, s.x, s.y), `${x},${y}`).toBe(AHEAD.clear);
+      expect(heatShieldAt(rocky, x, y)).toEqual(s);
+      if ([0, 1, 2, 3].some((d) => groundAt(rocky, s.x + [0, 1, 0, -1][d], s.y + [-1, 0, 1, 0][d]) === AHEAD.rock)) beside++;
+    }
+    expect(n).toBeGreaterThan(20);
+    // (rocks there are all round: some shields lie beside one, none on one)
+    expect(beside).toBeGreaterThan(0);
   });
   it('are the same for the same tile', () => {
     const h = crater(2000, 2080, channel());
