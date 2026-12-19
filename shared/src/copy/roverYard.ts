@@ -51,7 +51,7 @@ export const roverYard = {
     battery: {
       name: 'Battery',
       goal: 'Reach the flag. `P` is the battery, and Wait charges it.',
-      tip: 'Forward takes 10 Wh and a jump 1 Wh. Before each Forward, wait until `P` covers the whole loop.',
+      tip: 'Forward takes 5 Wh and a jump 1 Wh. Before each Forward, wait until `P` covers the whole loop.',
     },
     longHaul: {
       name: 'Long haul',

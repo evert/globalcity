@@ -10,7 +10,7 @@ import type { GoalProgress, MarsGoal, MarsGoalKind } from './marsground.ts';
 /** The most instructions a rover holds (labels free). */
 export const ROVER_MEMORY = 24;
 /** Its battery, full (register P). */
-export const ROVER_CAP = 200;
+export const ROVER_CAP = 300;
 /** What its heaters take at night, an hour. */
 export const HEAT_PER_H = 10;
 /** The wear a bad failure does (a rock not looked for, sand, an empty battery at night); at ROVER_WORN it is lost. */

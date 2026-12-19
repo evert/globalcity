@@ -45,8 +45,8 @@ export interface OpSpec {
   secs: number;
 }
 export const SPEC: Readonly<Record<Op, OpSpec>> = {
-  FWD: { args: [], power: 10, secs: 1.2 },
-  BCK: { args: [], power: 10, secs: 1.2 },
+  FWD: { args: [], power: 5, secs: 1.2 },
+  BCK: { args: [], power: 5, secs: 1.2 },
   LFT: { args: [], power: 3, secs: 0.2 },
   RGT: { args: [], power: 3, secs: 0.2 },
   LOOK: { args: [], power: 2, secs: 10 },

@@ -217,9 +217,10 @@ function levels(): Level[] {
     return t;
   });
   // 10: a long way on a small battery: wait for the sun when it runs low
-  add('battery', 10, { goal: 'flag', adds: ['WAIT'], reads: ['P'], max: 8, power: 40, x0: 14, y0: 12 }, 3, (k, r) => {
-    const caps = [40, 60, 30],
-      suns = [10, 15, 6];
+  add('battery', 10, { goal: 'flag', adds: ['WAIT'], reads: ['P'], max: 8, power: 20, x0: 14, y0: 12 }, 3, (k, r) => {
+    // (halved with FWD's cost, Dec 19: a fixed rhythm of drives and waits still runs out on one of them)
+    const caps = [20, 30, 10],
+      suns = [5, 8, 3];
     const t = blank(22, 3, { x: 0, y: 1, dir: E }, 100 + k, caps[k]);
     t.sun = suns[k];
     t.flag = tileAt(t, 21, 1);

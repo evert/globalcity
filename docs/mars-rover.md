@@ -44,7 +44,7 @@ to drill) is checked by whoever runs it, after each step.
 - `boot(start, regs, cap)` and `step(program, machine, ground)`: runs one instruction (labels are skipped) and says
   what it did (`Event`: the line, the instruction, where from and to, the tile it read). Why a run stopped is an id
   (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, and the level's own), never a sentence: the words are copy.
-- **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 10, turns 3, LOOK 2, the rest 1),
+- **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 5 (10 before Dec 19), turns 3, LOOK 2, the rest 1; the battery 300 Wh),
   DRL 15, and how long it takes on Mars (FWD 1.2 s, a turn 0.2 s (100x faster from Dec 19; Mars ticks each second while a rover is busy), LOOK 10 s, DRL 3 min, WAIT 10 min, the rest a
   second). The yard goes by power alone.
 - **A battery** (`P`, chosen now so Mars can use the same machine). Every run starts with the battery full; an

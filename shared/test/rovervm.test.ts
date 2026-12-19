@@ -30,7 +30,7 @@ export const GOOD: Record<number, string> = {
   7: '@A; JMPIF X = a @B; JMPIF X < a @C; BCK; JMP @A; @C; FWD; JMP @A; @B; LFT; @D; JMPIF Y > b @E; BCK; JMP @D; @E; FWD; JMP @D',
   8: 'SET c a; ADD c 3; FWD; @A; DRL; JMPIF X = c @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > a @B; JMP @A',
   9: 'FWD; DRL; SET b D; SET c X; @A; FWD; DRL; JMPIF D > b @B; SET b D; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D',
-  10: '@A; JMPIF P > 11 @B; WAIT; JMP @A; @B; FWD; JMP @A',
+  10: '@A; JMPIF P > 6 @B; WAIT; JMP @A; @B; FWD; JMP @A',
   11:
     'ADD a X; ADD b Y; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; ' +
     '@C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
@@ -54,7 +54,7 @@ const BAD: Record<number, string[]> = {
     'FWD; DRL; SET b D; SET c X; @A; FWD; DRL; JMPIF D > b @B; SET b D; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D; FWD',
   ],
   // no battery care; waits too little (the JMPIF's own power); waits a fixed number of times
-  10: ['@A; FWD; JMP @A', '@A; JMPIF P > 9 @B; WAIT; JMP @A; @B; FWD; JMP @A', '@A; FWD; FWD; WAIT; WAIT; WAIT; JMP @A'],
+  10: ['@A; FWD; JMP @A', '@A; JMPIF P > 4 @B; WAIT; JMP @A; @B; FWD; JMP @A', '@A; FWD; FWD; WAIT; WAIT; WAIT; JMP @A'],
   11: [
     // never looks
     'ADD a X; ADD b Y; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; FWD; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
@@ -96,27 +96,30 @@ describe('rover machine', () => {
     step(program, m, open);
     expect(m.end).toBe('fail');
     expect(m.why).toBe('edge');
-    expect(m.used).toBe(13);
-    expect(m.regs.P).toBe(87);
+    expect(m.used).toBe(SPEC.LFT.power + SPEC.FWD.power);
+    expect(m.regs.P).toBe(100 - SPEC.LFT.power - SPEC.FWD.power);
   });
 
   it('runs on a battery that WAIT charges, and ends a loop that never does', () => {
-    const { program } = parse('FWD; WAIT; @A; WAIT; JMP @A');
+    const { program } = parse('FWD; FWD; WAIT; @A; WAIT; JMP @A');
     const m = boot({ x: 0, y: 0, dir: 1 }, {}, 20);
     step(program, m, open);
-    expect(m.regs.P).toBe(10);
     step(program, m, open);
-    expect(m.regs.P).toBe(17);
+    const low = 20 - 2 * SPEC.FWD.power;
+    expect(m.regs.P).toBe(low);
+    step(program, m, open);
+    expect(m.regs.P).toBe(low + 7);
     step(program, m, open);
     expect(m.regs.P).toBe(20); // (full)
     while (!m.end) step(program, m, open);
     expect(m.why).toBe('time');
     // out of power: the instruction isn't run
-    const n = boot({ x: 0, y: 0, dir: 1 }, {}, 15);
+    const left = SPEC.FWD.power - 1;
+    const n = boot({ x: 0, y: 0, dir: 1 }, {}, SPEC.FWD.power + left);
     const p2 = parse('FWD; FWD').program;
     step(p2, n, open);
     expect(step(p2, n, open)).toBeNull();
-    expect([n.why, n.pose.x, n.regs.P, n.whyN]).toEqual(['power', 1, 5, 5]);
+    expect([n.why, n.pose.x, n.regs.P, n.whyN]).toEqual(['power', 1, left, left]);
   });
 
   it('takes Mars time', () => {
