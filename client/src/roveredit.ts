@@ -10,6 +10,7 @@ export function newLine(p: Program, op: Op): Line {
     if (kind === 'reg') return 'a';
     if (kind === 'cmp') return '>';
     if (kind === 'val') return '0';
+    if (kind === 'text') return '';
     if (op === 'LABEL') return LABELS.find((x) => !have.includes(x)) ?? 'A';
     return have[have.length - 1] ?? 'A';
   });

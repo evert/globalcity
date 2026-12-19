@@ -841,6 +841,8 @@ export class MarsPanel {
     if (l.op === 'LAND') parts.push(el('span', '', T.tile(+l.args[0], +l.args[1])));
     else
       SPEC[l.op].args.forEach((kind, k) => {
+        // (a comment's text: edited in the text)
+        if (kind === 'text') return void parts.push(el('span', 'ry-note', l.args[k]));
         if (kind === 'val')
           return void parts.push(
             valueField(l.args[k], this.mine?.regs ?? MINE, (v) => {

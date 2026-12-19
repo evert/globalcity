@@ -185,6 +185,28 @@ describe('Mars rovers', () => {
     expect(r.uplink(p, '@A; ' + Array(24).fill('LFT').join(';'), T0)).toBeNull();
   });
 
+  it('keeps where a Call returns to over a restart mid-run, and comments in its program but not its log', () => {
+    const { r, file } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 3);
+    r.land(p, at.x, at.y, T0 - 30 * MIN);
+    expect(r.uplink(p, '# out and back\nCALL @A; FWD; RET\n@A:\nFWD # in it\nRET', T0)).toBeNull();
+    const lt = lightMs(T0);
+    // (in @A: its first Forward under way, the Return next)
+    const mid = T0 + lt + 500;
+    r.tick(mid);
+    expect(r.mine(p, mid)!.last).toMatchObject({ op: 'FWD', x: at.x + 1 });
+    r.flush();
+    const again = rovers(flat, file).r;
+    const end = T0 + lt + 10_000;
+    again.tick(end);
+    const seen = again.mine(p, end)!;
+    expect(seen.running).toBe(false);
+    expect(seen.last).toMatchObject({ x: at.x + 2, why: 'end' });
+    expect(seen.log.filter((e) => e.at >= T0 + lt).map((e) => e.op)).toEqual(['UP', 'CALL', 'FWD', 'RET', 'FWD', 'DONE']);
+    expect(seen.program).toBe('# out and back\nCALL @A\nFWD\nRET\n@A:\nFWD\n# in it\nRET');
+  });
+
   it('is hurt driving into a rock it did not look at, not one it did', () => {
     const { r } = rovers();
     const at = rockEast(flat);

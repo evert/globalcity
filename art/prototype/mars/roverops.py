@@ -3,8 +3,9 @@
 the order of rovervm.ts OPS: the keys look like the Venus lander's jobs (art/prototype/venus/parts/icons.py, whose
 camera, drill and clock they reuse) and are drawn the same way, upright and seen from a little above. Each kind its own colour,
 all raised and lit from the upper left (`solid`): moves steel arrows, the sums dark calculator keys with their sign, a
-label a blue tag with its letter, jumps a gold looping arrow (Jump if: that, or carry on down), blocks green: If a
-decision's diamond with its question mark, While the looping arrow round it, End the bracket that closes them.
+label a blue tag with its letter, jumps a gold looping arrow (Jump if: that, or carry on down; Call an arrow out and
+one back, Return the return key's hooked arrow), blocks green: If a decision's diamond with its question mark, While
+the looping arrow round it, End the bracket that closes them.
 
 Writes client/public/assets/rover-ops.png (and roverops@4x.png here).
 Run: python3 art/prototype/mars/roverops.py
@@ -26,7 +27,7 @@ SAND, ellipse = V['SAND'], V['ellipse']
 GRASS, FOREST = V['GRASS'], V['FOREST']
 
 ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'IF', 'WHILE', 'END', 'LABEL', 'JMP', 'JMPIF',
-         'PIC', 'AIR', 'LAND']
+         'PIC', 'AIR', 'LAND', 'CALL', 'RET']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
@@ -131,6 +132,17 @@ def JMPIF(im):
     solid(im, loop(11, 13, 8, 4, 3), *GOLD)
     solid(im, mask([(23, 2), (27, 2), (27, 16), (31, 16), (25, 23), (19, 16), (23, 16)]), *GREY)
 
+
+
+def CALL(im):
+    # out to the label, and back again after
+    solid(im, mask([(4, 5), (18, 5), (18, 1), (26, 8), (18, 15), (18, 11), (4, 11)]), *GOLD)
+    solid(im, mask([(27, 17), (13, 17), (13, 13), (5, 20), (13, 27), (13, 23), (27, 23)]), *GOLD)
+
+
+def RET(im):
+    # the return key's arrow: up from below, then back to the left
+    solid(im, mask(('rect', 20, 3, 25, 19), ('rect', 10, 14, 25, 19), [(11, 9), (3, 16), (3, 17), (11, 24)]), *GOLD)
 
 
 def IF(im):

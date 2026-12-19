@@ -1,8 +1,9 @@
 // The rover's program as a listing, the same in the test yard (roveryard.ts) and the Mars panel (marspanel.ts): a row
 // a line in words, the jumps as arcs in the margin in their labels' colours, and If and While as blocks: each its own
 // colour, its row a header ("While `a` > 0"), the lines in it indented behind a bar in that colour, and its End
-// closing it. Its edits (roveredit.ts) keep the blocks whole.
-import { MAX_NUMBER, blocks, copy, linePower, type Program } from '@globalcity/shared';
+// closing it. A Call's arc is dashed, with a head at both ends: there and back. Comments are rows of muted text, never
+// read as words (their text is the player's own, shown as text only). Its edits (roveredit.ts) keep the blocks whole.
+import { MAX_NUMBER, blocks, copy, linePower, pieces, type Program } from '@globalcity/shared';
 import { lineWords, opIcon, regLabel, rich } from './roveryard.ts';
 
 /** a row's height (px; style.css .ry-line) */
@@ -47,14 +48,22 @@ export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLE
   const rows = p.map((l, i) => {
     if (l.op === 'END' && b.match[i] >= 0) around.pop();
     const label = l.op === 'LABEL',
+      note = l.op === 'NOTE',
       head = l.op === 'IF' || l.op === 'WHILE',
       end = l.op === 'END';
     const bk = colour[i] >= 0 ? ` blk bk${colour[i]}` : '';
-    const row = el('div', `ry-line${i === o.sel ? ' sel' : ''}${i === o.lit ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}${bk}${end ? ' bend' : ''}`);
+    const row = el(
+      'div',
+      `ry-line${i === o.sel ? ' sel' : ''}${i === o.lit ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}${bk}${end ? ' bend' : ''}${note ? ' note' : ''}`,
+    );
     const bars = around.length ? [el('span', 'ry-ind', ...around.map((c) => el('span', `ry-bar bk${c}`)))] : [];
     const power = linePower(p, i);
     // (a label heads what follows it: its letter and a rule in its colour, no picture; an End closes its block so)
-    if (label) row.append(el('span', 'num', String(i + 1)), ...bars, rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
+    if (note) {
+      const t = el('span', 'ry-note', `# ${l.args[0] ?? ''}`);
+      t.title = l.args[0] ?? '';
+      row.append(el('span', 'num', String(i + 1)), ...bars, t);
+    } else if (label) row.append(el('span', 'num', String(i + 1)), ...bars, rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
     else if (end)
       row.append(
         el('span', 'num', String(i + 1)),
@@ -93,7 +102,11 @@ export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLE
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'arcs');
   const jumps = p
-    .map((l, i) => ({ l, i, to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1 }))
+    .map((l, i) => ({
+      l,
+      i,
+      to: l.op === 'JMP' || l.op === 'JMPIF' || l.op === 'CALL' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1,
+    }))
     .filter((j) => j.to >= 0)
     .sort((a, c) => Math.abs(a.i - a.to) - Math.abs(c.i - c.to));
   const lanes: { lo: number; hi: number; lane: number }[] = [];
@@ -120,11 +133,19 @@ export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLE
       lab = j.l.args[j.l.args.length - 1];
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('d', `M${gutter} ${y1} H${x} V${y2} H${gutter - 4}`);
-    path.setAttribute('class', `arc l${lab}${j.i === o.sel ? ' on' : ''}`);
+    const call = j.l.op === 'CALL';
+    path.setAttribute('class', `arc l${lab}${call ? ' call' : ''}${j.i === o.sel ? ' on' : ''}`);
     const head = document.createElementNS(NS, 'path');
     head.setAttribute('d', `M${gutter} ${y2} l-5 -4 v8 z`);
     head.setAttribute('class', `head l${lab}`);
     svg.append(path, head);
+    // (a Call comes back: a head into its own row too)
+    if (call) {
+      const back = document.createElementNS(NS, 'path');
+      back.setAttribute('d', `M${gutter} ${y1} l-5 -4 v8 z`);
+      back.setAttribute('class', `head l${lab}`);
+      svg.append(back);
+    }
   });
   box.replaceChildren(svg, ...rows, ...ends);
   return rows;
@@ -173,20 +194,13 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
 let fields = 0;
 
 /** Under a program's text: the line (counted as the text area shows them) of parse()'s `error`, the first piece that
- *  doesn't read (pieces are split by newlines and ;, blank ones left out); nothing when it all reads. */
+ *  doesn't read (pieces(): split by newlines and ;, a comment one piece); nothing when it all reads. */
 export function showTextError(area: HTMLTextAreaElement, box: HTMLElement, error: number): void {
   counters.get(area)?.();
   area.classList.toggle('error', error >= 0);
   box.classList.toggle('hidden', error < 0);
   if (error < 0) return void area.parentElement?.querySelector('.ry-textnums .bad')?.classList.remove('bad');
-  let piece = 0,
-    line = 1;
-  for (const row of area.value.split('\n')) {
-    const n = row.split(';').filter((s) => s.trim()).length;
-    if (piece + n > error) break;
-    piece += n;
-    line++;
-  }
+  const line = (pieces(area.value)[error]?.row ?? area.value.split('\n').length - 1) + 1;
   box.textContent = copy.roverYard.panel.textError(line);
   // (and its number marked, where the area has numbers)
   const nums = area.parentElement?.querySelector('.ry-textnums');

@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { AHEAD, KEYS, MAX_LINES, OPS, SPEC, blocks, boot, kitHas, linePower, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
+import {
+  AHEAD,
+  KEYS,
+  MAX_LINES,
+  MAX_NOTE,
+  MAX_STACK,
+  OPS,
+  SPEC,
+  TEXT_ONLY,
+  blocks,
+  boot,
+  kitHas,
+  linePower,
+  parse,
+  pieces,
+  programText,
+  size,
+  step,
+  type Ground,
+  type Program,
+} from '../src/rovervm.ts';
 import { copy } from '../src/copy/index.ts';
 import {
   LEVELS,
@@ -274,6 +294,124 @@ describe('rover machine', () => {
     while (!m.end) step(program, m, open);
     expect(m.secs).toBe(SPEC.FWD.secs + SPEC.RGT.secs + SPEC.DRL.secs);
     expect(m.regs.D).toBe(100);
+  });
+});
+
+describe('calls and comments', () => {
+  const clear: Ground = { at: () => AHEAD.clear, ice: () => 100, sun: () => 0 };
+  const run = (program: Program, cap = 1000) => {
+    const m = boot({ x: 0, y: 0, dir: 1 }, {}, cap);
+    const lines: number[] = [];
+    for (let ev = step(program, m, clear); ev; ev = step(program, m, clear)) lines.push(ev.line);
+    return { m, lines };
+  };
+
+  it('reads and writes Call, Return and comments, a ; in a comment kept', () => {
+    const text = '# the main part; it calls @A\nCALL @A; fwd # after; this too\nRET\n@A:\n  # inside\nWHILE a < 2\n # deeper; still\nINC a\nEND\nret';
+    const { program, error } = parse(text);
+    expect(error).toBe(-1);
+    expect(program.map((l) => l.op)).toEqual(['NOTE', 'CALL', 'FWD', 'NOTE', 'RET', 'LABEL', 'NOTE', 'WHILE', 'NOTE', 'INC', 'END', 'RET']);
+    expect(program[0].args).toEqual(['the main part; it calls @A']);
+    expect(program[3].args).toEqual(['after; this too']);
+    const back = programText(program);
+    expect(back.split('\n')).toEqual([
+      '# the main part; it calls @A',
+      'CALL @A',
+      'FWD',
+      '# after; this too',
+      'RET',
+      '@A:',
+      '# inside',
+      'WHILE a < 2',
+      '  # deeper; still',
+      '  a++',
+      'END',
+      'RET',
+    ]);
+    expect(parse(back).program).toEqual(program);
+    expect(parse('call @a; return').program).toEqual([
+      { op: 'CALL', args: ['A'] },
+      { op: 'RET', args: [] },
+    ]);
+    // (the pieces a text is read in, each with its row: a comment one, ; and all)
+    expect(pieces('FWD; LFT # a; b\n\n# c; d\n;RGT').map((x) => [x.text, x.row])).toEqual([
+      ['FWD', 0],
+      ['LFT', 0],
+      ['# a; b', 0],
+      ['# c; d', 2],
+      ['RGT', 3],
+    ]);
+    // (a comment is never read as an instruction, "a = 0" or any)
+    expect(parse('# a = 0\na = 1 # b = 2').program).toEqual([
+      { op: 'NOTE', args: ['a = 0'] },
+      { op: 'SET', args: ['a', '1'] },
+      { op: 'NOTE', args: ['b = 2'] },
+    ]);
+    expect(parse('#').program).toEqual([{ op: 'NOTE', args: [''] }]);
+    expect(programText(parse('#').program)).toBe('#');
+    // (a Call needs its label; Return and Note take nothing; NOTE isn't an instruction to type)
+    expect(parse('CALL').error).toBe(0);
+    expect(parse('RET @A').error).toBe(0);
+    expect(parse('NOTE hi').error).toBe(0);
+    expect(parse('FWD; CALL @Z').error).toBe(1);
+  });
+
+  it('keeps comments short and plain', () => {
+    const long = parse(`# ${'x'.repeat(MAX_NOTE + 20)}`).program[0].args[0];
+    expect(long.length).toBe(MAX_NOTE);
+    expect(parse('# a\u0007b\u202ec\r').program[0].args[0]).toBe('a b c');
+    // (the longest listing, deep in blocks and full of long comments, reads back as it is written)
+    const deep = [...Array(21).fill('WHILE -9999 ≠ -9999'), ...Array(22).fill(`# ${'x'.repeat(MAX_NOTE)}`), ...Array(21).fill('END')];
+    const full = parse(deep.join('\n'));
+    expect([full.error, full.program.length]).toEqual([-1, MAX_LINES]);
+    expect(parse(programText(full.program)).program).toEqual(full.program);
+    // (they count toward the longest listing)
+    expect(parse('# x\n'.repeat(MAX_LINES + 1)).error).toBe(MAX_LINES);
+  });
+
+  it('runs a call two deep and comes back to the line after each', () => {
+    const { program } = parse('CALL @A; FWD; RET; @A; INC a; CALL @B; INC a; RET; @B\n# b\nINC b; RET');
+    const { m, lines } = run(program);
+    expect([m.why, m.regs.a, m.regs.b, m.pose.x]).toEqual(['end', 2, 1, 1]);
+    expect(lines).toEqual([0, 4, 5, 10, 11, 6, 7, 1]);
+    expect(m.stack).toEqual([]);
+    expect(m.used).toBe(4 * SPEC.JMP.power + 3 * SPEC.INC.power + SPEC.FWD.power);
+    // (a comment's ; is the comment's: what follows it on its line isn't run)
+    expect(parse('# b; INC b').program).toEqual([{ op: 'NOTE', args: ['b; INC b'] }]);
+  });
+
+  it('halts a call too deep', () => {
+    const { m } = run(parse('@A; INC a; CALL @A').program);
+    expect([m.end, m.why, m.regs.a, m.stack?.length]).toEqual(['fail', 'stack', MAX_STACK + 1, MAX_STACK]);
+    expect(run(parse('CALL @C').program).m.why).toBe('label');
+  });
+
+  it('ends at a Return with nothing to return to, as at the end, for nothing', () => {
+    const { m, lines } = run(parse('FWD; RET; FWD').program);
+    expect([m.why, m.pose.x, lines]).toEqual(['end', 1, [0]]);
+    expect(m.used).toBe(SPEC.FWD.power);
+  });
+
+  it('costs nothing for comments, and a Jump for a Call or Return', () => {
+    const { program } = parse('# one\nFWD # two\n# three\nCALL @A\n@A:\nRET');
+    expect(size(program)).toBe(3);
+    expect(program.map((_, i) => linePower(program, i))).toEqual([0, SPEC.FWD.power, 0, 0, SPEC.JMP.power, 0, SPEC.JMP.power]);
+    for (const o of ['CALL', 'RET'] as const) expect([SPEC[o].power, SPEC[o].secs]).toEqual([SPEC.JMP.power, SPEC.JMP.secs]);
+    const { m, lines } = run(program);
+    expect(lines).toEqual([1, 4, 6]);
+    expect(m.cycles).toBe(3);
+    expect(m.secs).toBeCloseTo(SPEC.FWD.secs + 2 * SPEC.JMP.secs);
+  });
+
+  it('keeps Call and Return to where labels are, comments everywhere, and none of them on a key', () => {
+    for (const o of TEXT_ONLY) expect(KEYS.includes(o), o).toBe(false);
+    expect(parse('# hi; FWD', kitOf(12)).error).toBe(-1);
+    expect(parse('FWD; CALL @A', kitOf(13)).error).toBe(1);
+    expect(parse('RET', kitOf(13)).error).toBe(0);
+    expect(parse('CALL @A; RET; @A; RET', kitOf(3)).error).toBe(-1);
+    expect(kitHas(roverKit([]), 'CALL')).toBe(false);
+    expect(kitHas(roverKit([]), 'NOTE')).toBe(true);
+    expect(kitHas(roverKit([12, 13, 3]), 'RET')).toBe(true);
   });
 });
 

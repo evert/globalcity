@@ -60,4 +60,24 @@ describe('rover listing edits', () => {
     expect(nudged(P('IF a = 0; END'), 1, -1)).toBeNull();
     expect(T(nudged(P('FWD; LFT'), 1, -1)!.program)).toBe('LFT; FWD');
   });
+
+  it('moves and takes out comments, Calls and Returns as any line, the blocks kept whole', () => {
+    const p = P('# start\nCALL @A\nRET\n@A:\nWHILE a > 0\n# inside\nDEC a\nEND\nRET');
+    expect(spanOf(p, 0)).toEqual([0, 0]);
+    // (a comment into a block and out of it again)
+    const down = nudged(p, 3, 1)!;
+    expect(T(down.program)).toBe('# start; CALL @A; RET; WHILE a > 0; @A:; # inside; a--; END; RET');
+    const into = nudged(p, 5, -1)!;
+    expect([into.at, T(into.program)]).toEqual([4, '# start; CALL @A; RET; @A:; # inside; WHILE a > 0; a--; END; RET']);
+    expect(blocks(into.program).error).toBe(-1);
+    const call = nudged(p, 1, -1)!;
+    expect(T(call.program)).toBe('CALL @A; # start; RET; @A:; WHILE a > 0; # inside; a--; END; RET');
+    // (taken out: a comment, a Call; the While still closes)
+    const q = p.slice();
+    expect(removeLine(q, 5, 6)).toBe(5);
+    expect(removeLine(q, 1, 5)).toBe(4);
+    expect(T(q)).toBe('# start; RET; @A:; WHILE a > 0; a--; END; RET');
+    expect(blocks(q).error).toBe(-1);
+    expect(parse(programText(q)).program).toEqual(q);
+  });
 });

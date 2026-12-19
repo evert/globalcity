@@ -559,6 +559,8 @@ export class RoverYardPanel {
     if (!l || this.locked) return void this.editorBox.replaceChildren();
     const parts: HTMLElement[] = [el('span', 'op', opName(l.op))];
     SPEC[l.op].args.forEach((kind, k) => {
+      // (a comment's text: edited in the text)
+      if (kind === 'text') return void parts.push(el('span', 'ry-note', l.args[k]));
       if (kind === 'val')
         return void parts.push(
           valueField(l.args[k], readable(this.level.id), (v) => {

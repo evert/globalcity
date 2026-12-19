@@ -45,7 +45,8 @@ an interface (`Ground`: what is at a tile, its ice, what the sun gives), and wha
 to drill) is checked by whoever runs it, after each step.
 
 - `parse(text, kit)` and `programText`: one instruction a line (or split by `;`). A line that doesn't read, or uses an
-  instruction or register outside the kit, is an error at that line. Programs are at most `MAX_LINES` (64) lines.
+  instruction or register outside the kit, is an error at that line. Programs are at most `MAX_LINES` (64) lines, and
+  `MAX_TEXT` (8192) characters: room for any listing as `programText` writes it back.
 - **Blocks**: an If whose condition fails goes on after its End; a While's does the same. A While's End is the jump
   back: it checks the condition again and goes back to the line after the While while it holds (so a While loop costs
   what a Jump if loop does: the While once, then its lines and the End each time round). An If's End is passed like a
@@ -53,10 +54,24 @@ to drill) is checked by whoever runs it, after each step.
   like a label, it isn't logged or lit). On Mars each If, While and End run is logged and lit, as every instruction is.
   **Ends don't count** towards a program's size, as labels don't, so a block is no bigger than the jump it replaces.
   An End with no block, or a block with no End, is an error on that line (`blocks()`); jumps into and out of blocks
-  are fine (the machine keeps no stack).
-- `boot(start, regs, cap)` and `step(program, machine, ground)`: runs one instruction (labels are skipped) and says
+  are fine (blocks keep no stack).
+- **Functions** (Dec 19): `CALL @A` jumps to label A and remembers the line after it; `RET` goes back to the line after
+  the latest Call. The return stack (`Machine.stack`) holds at most `MAX_STACK` (8): a ninth Call halts the run
+  (`stack`). A Return with nothing to go back to ends the program as running past its last line does (`end`, for
+  nothing). Each costs what a Jump does (1 Wh, 0.1 s) and counts towards a program's size as a Jump does. They come
+  with labels (`kitHas`), and like Jump if they are in the text only: no key, but the listing shows them (a Call's arc
+  to its label dashed, with a head at both ends). The stack is part of the machine, which the server saves whole, so a
+  rover's run on Mars goes on after a restart.
+- **Comments** (Dec 19): `#` to the end of its line (a `;` in it is the comment's). A comment is a line of its own in
+  the program (`NOTE`, its text cleaned of control characters and cut to `MAX_NOTE`, 60); one written after an
+  instruction (`FWD # go`) becomes a comment line after it. Comments cost nothing, take no time, are skipped when run,
+  never logged, and don't count towards size or the rover's memory; they do count towards `MAX_LINES`. `programText`
+  writes them back as `# text`, indented with their block. In the text only; the listing shows them as muted rows
+  (their text as plain text, never read as words). Programs are never shown to other mayors (leaderboards send none),
+  so a comment is only ever seen by its writer.
+- `boot(start, regs, cap)` and `step(program, machine, ground)`: runs one instruction (labels and comments are skipped) and says
   what it did (`Event`: the line, the instruction, where from and to, the tile it read). Why a run stopped is an id
-  (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, and the level's own), never a sentence: the words are copy.
+  (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, `stack`, and the level's own), never a sentence: the words are copy.
 - **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 5 (10 before Dec 19), turns 3, LOOK 2, the rest 1; the battery 300 Wh),
   DRL 15, and how long it takes on Mars (FWD 1.2 s, a turn 0.2 s (100x faster from Dec 19; Mars ticks each second while a rover is busy), LOOK 10 s, DRL 3 min, WAIT 10 min, the sums and jumps
   0.1 s, LABEL nothing). The yard goes by power alone.
@@ -228,7 +243,7 @@ Each level solved keeps the time it was first solved (`YardBest.at`).
 
 The user hasn't answered the Phase 2 questions yet. It is built with these:
 
-- **Memory**: 24 instructions, labels and Ends free.
+- **Memory**: 24 instructions, labels, Ends and comments free.
 - **One rover a city** at a time: on its way, waiting in orbit, or on the ground. A lost one can be followed by another.
 - **No repair**. Worn out, a rover stops for good and its wreck stays on the map for everyone. Kept: the last 3 wrecks
   of each city, 100 in all (the oldest go first).

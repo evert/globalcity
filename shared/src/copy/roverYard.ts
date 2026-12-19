@@ -86,6 +86,11 @@ export const roverYard = {
     AIR: 'Air sample',
     // (the Mars rover's one instruction in orbit)
     LAND: 'Land',
+    // (in the text only: a jump to a label that Return comes back from, to the line after it)
+    CALL: 'Call',
+    RET: 'Return',
+    // (a comment line, "# text": in the text only, run as nothing; its name over its text when picked in the listing)
+    NOTE: 'Comment',
   },
   // a line of the program in words (the other instructions are their names): r a register, v a number or register,
   // l a label, c a comparison (< > = ≠)
@@ -101,6 +106,7 @@ export const roverYard = {
     JMP: (l: string) => `Jump to ${l}`,
     JMPIF: (v: string, c: string, w: string, l: string) => `Jump to ${l} if ${v} ${c} ${w}`,
     LAND: (x: string, y: string) => `Land at X ${x} · Y ${y}`,
+    CALL: (l: string) => `Call ${l}`,
   },
   // why a run stopped
   why: {
@@ -113,6 +119,8 @@ export const roverYard = {
     rock: 'Hit a rock',
     sand: 'Stuck in sand',
     time: 'Too many steps',
+    // a Call with too many Calls not yet returned from
+    stack: 'Too many calls',
     unmarked: 'Drilled an unmarked tile',
     park: 'Not on the shallowest ice',
   },

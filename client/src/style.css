@@ -4421,6 +4421,22 @@ body.on-venus #toasts {
 :is(#roverYard, #marsPanel) path.head {
   stroke: none;
 }
+/* a Call's arc: dashed, there and back */
+:is(#roverYard, #marsPanel) path.arc.call {
+  stroke-dasharray: 4 3;
+}
+/* a comment: muted text, not an instruction */
+:is(#roverYard, #marsPanel) .ry-line.note .num {
+  color: #333b4a;
+}
+:is(#roverYard, #marsPanel) .ry-note {
+  color: #7d889c;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
 :is(#roverYard, #marsPanel) .ry-edit {
   display: flex;
   align-items: center;

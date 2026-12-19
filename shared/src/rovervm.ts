@@ -4,7 +4,9 @@
 //
 // A program is a listing: one instruction a line, labels on lines of their own. If and While open a block that the
 // End after them closes (blocks nest): If's runs its lines once if its condition holds, While's over and over while
-// it holds. Jump if (JMPIF) is the same jump done by hand; it has no key but reads and runs from the text. Registers: a, b, c (the program's),
+// it holds. Jump if (JMPIF) is the same jump done by hand; it has no key but reads and runs from the text, as do Call
+// (CALL @A: a jump to the label that remembers the line after it) and Return (RET: back to the line after the latest
+// Call), and comments ("# text", a line of their own, run as nothing). Registers: a, b, c (the program's),
 // and, read only, X and Y (where the rover is), P (its battery) and one for each sensor's last reading: L (LOOK: what
 // is ahead), D (DRL: how deep the ice is under it, cm).
 
@@ -39,9 +41,13 @@ export type Op =
   | 'JMP'
   | 'JMPIF'
   | 'LABEL'
-  | 'LAND';
-/** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label */
-export type Arg = 'reg' | 'val' | 'cmp' | 'label';
+  | 'LAND'
+  | 'CALL'
+  | 'RET'
+  | 'NOTE';
+/** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label,
+ *  a comment's text */
+export type Arg = 'reg' | 'val' | 'cmp' | 'label' | 'text';
 export interface OpSpec {
   args: readonly Arg[];
   /** battery it takes */
@@ -76,6 +82,11 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   // (the Mars rover's one instruction in orbit, at the tile picked on the map: the server lands it, never the machine;
   // in no kit a program is parsed with: marsrover.ts ORBIT_KIT)
   LAND: { args: ['val', 'val'], power: 0, secs: 30 },
+  // (a Call and a Return cost what a Jump does)
+  CALL: { args: ['label'], power: 1, secs: 0.1 },
+  RET: { args: [], power: 1, secs: 0.1 },
+  // (a comment: skipped as a label is, for nothing)
+  NOTE: { args: ['text'], power: 0, secs: 0 },
 };
 /** Every instruction, in the order the keys show them. */
 export const OPS: readonly Op[] = [
@@ -100,10 +111,15 @@ export const OPS: readonly Op[] = [
   'PIC',
   'AIR',
   'LAND',
+  'CALL',
+  'RET',
+  'NOTE',
 ];
-/** The instructions with a key, in OPS order: all but End, which comes with each If and While, and Jump if, which
- *  only the text has. */
-export const KEYS: readonly Op[] = OPS.filter((o) => o !== 'END' && o !== 'JMPIF');
+/** The instructions only the text has (and the listing shows): Jump if, Call, Return, comments. */
+export const TEXT_ONLY: readonly Op[] = ['JMPIF', 'CALL', 'RET', 'NOTE'];
+/** The instructions with a key, in OPS order: all but End, which comes with each If and While, and those only the
+ *  text has. */
+export const KEYS: readonly Op[] = OPS.filter((o) => o !== 'END' && !TEXT_ONLY.includes(o));
 export const MINE = ['a', 'b', 'c'] as const;
 export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
@@ -120,10 +136,15 @@ export type Ahead = (typeof AHEAD)[keyof typeof AHEAD];
 
 /** The longest listing, labels counted. */
 export const MAX_LINES = 64;
-/** The longest program text read. */
-export const MAX_TEXT = 4000;
+/** The longest program text read: room for any listing as programText() writes it back, indented and its comments
+ *  MAX_NOTE long (the server keeps a program so, and reads it again). */
+export const MAX_TEXT = 8192;
 /** Numbers in a program: -9999 to 9999. */
 export const MAX_NUMBER = 9999;
+/** The most Calls not yet returned from: one more halts the run ('stack'). */
+export const MAX_STACK = 8;
+/** The longest comment (characters; more is cut). */
+export const MAX_NOTE = 60;
 /** The most steps of a run, unless its runner says otherwise (a loop of WAITs would never end). */
 export const MAX_CYCLES = 5000;
 
@@ -143,8 +164,11 @@ export interface Kit {
   ops: ReadonlySet<Op>;
   regs: ReadonlySet<Sensor>;
 }
-/** Can a program with this kit use `op`? End and Jump if come with If or While; labels with the jumps. */
+/** Can a program with this kit use `op`? End and Jump if come with If or While; labels with the jumps, and Call and
+ *  Return with labels; comments with anything. */
 export function kitHas(kit: Kit, op: Op): boolean {
+  if (op === 'NOTE') return true;
+  if (op === 'CALL' || op === 'RET') return kitHas(kit, 'LABEL');
   const block = kit.ops.has('IF') || kit.ops.has('WHILE');
   if (op === 'END') return block;
   if (op === 'JMPIF') return block || kit.ops.has('JMPIF');
@@ -198,7 +222,7 @@ const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner
 
 /** An operand as written: "@A" for a label. */
 export const argText = (l: Line, k: number): string => (SPEC[l.op].args[k] === 'label' ? `@${l.args[k]}` : l.args[k]);
-/** "JMPIF a < 3 @A", "@A:", "a = 0", "a++" */
+/** "JMPIF a < 3 @A", "@A:", "a = 0", "a++", "# a comment" */
 export const lineText = (l: Line): string =>
   l.op === 'LABEL'
     ? `@${l.args[0]}:`
@@ -206,14 +230,22 @@ export const lineText = (l: Line): string =>
       ? `${l.args[0]} = ${l.args[1]}`
       : l.op === 'INC' || l.op === 'DEC'
         ? `${l.args[0]}${l.op === 'INC' ? '++' : '--'}`
-        : [l.op, ...l.args.map((_, k) => argText(l, k))].join(' ');
+        : l.op === 'NOTE'
+          ? `#${l.args[0] ? ` ${l.args[0]}` : ''}`
+          : [l.op, ...l.args.map((_, k) => argText(l, k))].join(' ');
+/** A comment's text as kept: no control characters (nor ones that turn text round), trimmed, at most MAX_NOTE long. */
+export const noteText = (s: string): string =>
+  Array.from(s.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ').trim())
+    .slice(0, MAX_NOTE)
+    .join('')
+    .trim();
 /** The listing as text, the lines in an If or While indented two spaces a level (parse() reads it with or without). */
 export function programText(p: Program): string {
   const { depth } = blocks(p);
   return p.map((l, i) => '  '.repeat(depth[i]) + lineText(l)).join('\n');
 }
-/** Instructions, not counting labels and Ends. */
-export const size = (p: Program): number => p.filter((l) => l.op !== 'LABEL' && l.op !== 'END').length;
+/** Instructions, not counting labels, Ends and comments. */
+export const size = (p: Program): number => p.filter((l) => l.op !== 'LABEL' && l.op !== 'END' && l.op !== 'NOTE').length;
 /** What line i costs each time it runs (an If's End: nothing). */
 export const linePower = (p: Program, i: number): number => (ifEnd(p, i) ? 0 : SPEC[p[i].op].power);
 
@@ -227,22 +259,37 @@ const ALIASES: Readonly<Record<string, string>> = {
   DRILL: 'DRL',
   PHOTO: 'PIC',
   JUMP: 'JMP',
+  RETURN: 'RET',
 };
-/** The listing from text, one instruction a line (or split by ;). `error`: the first line (0 on) that doesn't read,
- *  uses what the kit hasn't got, or opens or closes a block that isn't closed or open (blocks()), -1 when all do;
- *  `program` has the lines before it. */
+/** A program's text in the pieces parse() reads, a line of the program each, and the row of the text (0 on) each is
+ *  on: its rows split by ;, blank pieces left out, but a # and what follows it on its row one piece (a comment). */
+export function pieces(text: string): { text: string; row: number }[] {
+  const out: { text: string; row: number }[] = [];
+  text.split('\n').forEach((line, row) => {
+    const h = line.indexOf('#');
+    for (const s of (h < 0 ? line : line.slice(0, h)).split(';')) if (s.trim()) out.push({ text: s.trim(), row });
+    if (h >= 0) out.push({ text: line.slice(h), row });
+  });
+  return out;
+}
+/** The listing from text, one instruction a line (or split by ;). A # starts a comment, to the end of its line (a ;
+ *  in it too): one after an instruction becomes a comment line of its own, after it. `error`: the first line (0 on)
+ *  that doesn't read, uses what the kit hasn't got, or opens or closes a block that isn't closed or open (blocks()),
+ *  -1 when all do; `program` has the lines before it. */
 export function parse(text: string, kit?: Kit): { program: Program; error: number } {
   const program: Program = [];
   if (text.length > MAX_TEXT) return { program, error: 0 };
-  const lines = text
-    .split(/[\n;]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const lines = pieces(text).map((x) => x.text);
   if (lines.length > MAX_LINES) return { program, error: MAX_LINES };
   const jumps = !kit || kitHas(kit, 'LABEL');
   /** the blocks open: their lines */
   const open: number[] = [];
   for (let k = 0; k < lines.length; k++) {
+    // (a comment, before anything else reads it)
+    if (lines[k].startsWith('#')) {
+      program.push({ op: 'NOTE', args: [noteText(lines[k].slice(1))] });
+      continue;
+    }
     // ("a = 0" is Set a to 0, "a++" Inc a, "a--" Dec a)
     const line = lines[k]
       .replace(/^([a-z])\s*=\s*(\S+)$/i, 'SET $1 $2')
@@ -255,7 +302,7 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
       continue;
     }
     const op = ALIASES[t[0].toUpperCase()] ?? t[0].toUpperCase();
-    if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || (kit && !kitHas(kit, op as Op))) return { program, error: k };
+    if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || op === 'NOTE' || (kit && !kitHas(kit, op as Op))) return { program, error: k };
     const spec = SPEC[op as Op].args;
     if (t.length - 1 !== spec.length) return { program, error: k };
     const args: string[] = [];
@@ -302,16 +349,19 @@ export interface Ground {
   sun(m: Machine): number;
 }
 
-/** Why a run stopped: the machine's own ('end' of the listing, a 'label' jumped to that isn't there, a 'block' with
- *  no End (or an End with no block: never in a listing that reads), out of 'power', the 'edge' of the map, a 'rock'
- *  driven into, stuck in 'sand', too many steps: 'time'), or its runner's. */
-export type Why = 'end' | 'label' | 'block' | 'power' | 'edge' | 'rock' | 'sand' | 'time' | (string & {});
+/** Why a run stopped: the machine's own ('end' of the listing, or a Return with no Call to go back to; a 'label'
+ *  jumped to that isn't there, a 'block' with no End (or an End with no block: never in a listing that reads), out of
+ *  'power', the 'edge' of the map, a 'rock' driven into, stuck in 'sand', too many steps: 'time', Calls too deep:
+ *  'stack'), or its runner's. */
+export type Why = 'end' | 'label' | 'block' | 'power' | 'edge' | 'rock' | 'sand' | 'time' | 'stack' | (string & {});
 
 export interface Machine {
   pose: Pose;
   regs: Record<Reg, number>;
   /** the line it runs next */
   pc: number;
+  /** the lines to go back to, the latest Call's last (absent in machines saved before Call) */
+  stack?: number[];
   /** steps run */
   cycles: number;
   /** battery used, all told (charging doesn't take it back) */
@@ -341,6 +391,7 @@ export function boot(start: Pose, regs: Partial<Record<Mine, number>>, cap: numb
     pose: { ...start },
     regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, L: UNREAD, D: UNREAD, P: cap },
     pc: 0,
+    stack: [],
     cycles: 0,
     used: 0,
     cap,
@@ -354,20 +405,26 @@ export function halt(m: Machine, why: Why, n?: number): void {
   m.why = why;
   if (n !== undefined) m.whyN = n;
 }
+/** The line of label `l` (-1: none). */
+const labelLine = (p: Program, l: string): number => p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l);
 const value = (m: Machine, v: string): number => (/^-?\d+$/.test(v) ? Number(v) : m.regs[v as Reg]);
 const compare = (a: number, c: string, b: number): boolean => (c === '<' ? a < b : c === '>' ? a > b : c === '=' ? a === b : a !== b);
 
-/** Runs one instruction (labels, and an If's End, are skipped); null when it has ended or ends now without running
- *  one. */
+/** Runs one instruction (labels, comments and an If's End are skipped); null when it has ended or ends now without
+ *  running one (a Return with nothing to go back to ends as the listing's end does). */
 export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES): Event | null {
   if (m.end) return null;
-  while (m.pc < p.length && (p[m.pc].op === 'LABEL' || ifEnd(p, m.pc))) m.pc++;
+  while (m.pc < p.length && (p[m.pc].op === 'LABEL' || p[m.pc].op === 'NOTE' || ifEnd(p, m.pc))) m.pc++;
   if (m.pc >= p.length) {
     halt(m, 'end');
     return null;
   }
   if (m.cycles >= maxCycles) {
     halt(m, 'time');
+    return null;
+  }
+  if (p[m.pc].op === 'RET' && !m.stack?.length) {
+    halt(m, 'end');
     return null;
   }
   const line = m.pc,
@@ -454,15 +511,29 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     case 'JMP':
     case 'JMPIF': {
       if (ins.op === 'JMP' || compare(value(m, ins.args[0]), ins.args[1], value(m, ins.args[2]))) {
-        const to = ins.args[ins.args.length - 1];
-        const target = p.findIndex((x) => x.op === 'LABEL' && x.args[0] === to);
+        const target = labelLine(p, ins.args[ins.args.length - 1]);
         if (target < 0) halt(m, 'label');
         else m.pc = target;
       }
       break;
     }
+    case 'CALL': {
+      const target = labelLine(p, ins.args[0]),
+        stack = (m.stack ??= []);
+      if (target < 0) halt(m, 'label');
+      else if (stack.length >= MAX_STACK) halt(m, 'stack');
+      else {
+        stack.push(m.pc);
+        m.pc = target;
+      }
+      break;
+    }
+    case 'RET':
+      m.pc = m.stack!.pop()!;
+      break;
     case 'LABEL':
     case 'LAND':
+    case 'NOTE':
       break;
   }
   // (registers stay in a sane range whatever a loop adds up)
