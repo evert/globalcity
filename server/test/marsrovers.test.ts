@@ -66,26 +66,30 @@ describe('Mars rovers', () => {
     const w = rovers(walled).r;
     expect(w.land(mayor('m2'), 3000, 2000, T0)).toBe(copy.marsRover.cant.notThere);
     expect(w.land(mayor('m2'), 3100, 2000, T0)).toBeNull();
-    // it comes down, and the Earth hears of it a light time later
-    const down = T0 + ROVER_LANDING_MS;
+    // Land here reaches it a light time later, and it comes down then, seen on the Earth as it happens
+    const arrives = T0 + lightMs(T0),
+      down = arrives + ROVER_LANDING_MS;
     expect(r.mine(p, T0)!.last).toBeNull();
-    expect(r.mine(p, down + lightMs(down) - 1)!.last).toBeNull();
-    expect(r.mine(p, down + lightMs(down))!.last?.op).toBe('LAND');
+    expect(r.mine(p, T0)!.landing).toEqual({ at: T0, arrives, down, x: at.x, y: at.y });
+    expect(r.mine(p, down)!.landing).toBeNull();
+    expect(r.mine(p, down - 1)!.last).toBeNull();
+    expect(r.mine(p, down)!.last?.op).toBe('LAND');
     expect(r.mine(p, T0)!.goals.length).toBe(5);
   });
 
-  it('is seen coming down for ROVER_LANDING_MS, a light time later, by everyone; on the ground only after', () => {
+  it('is seen coming down for ROVER_LANDING_MS once Land here reaches it, by everyone; on the ground only after', () => {
     const { r, file } = rovers();
     const p = mayor();
     const at = clearRow(flat, 3);
     const told: number[] = [];
     r.hooks.map = () => told.push(1);
     r.land(p, at.x, at.y, T0);
-    const down = T0 + ROVER_LANDING_MS,
-      seen = down + lightMs(down);
-    // not before its descent is about to be seen (pages are told a little early, and wait); then where it comes down,
-    // and when it is seen down
+    const down = T0 + lightMs(T0) + ROVER_LANDING_MS,
+      seen = down;
+    // not before its descent is about to start (pages are told a little early, and wait); then where it comes down,
+    // and when it is down
     const start = seen - ROVER_LANDING_MS - LANDING_LEAD_MS;
+    expect(start).toBe(T0 + lightMs(T0) - LANDING_LEAD_MS);
     r.tick(start - 1);
     expect(told.length).toBe(0);
     expect(r.map(start - 1).rovers).toEqual([]);
@@ -106,31 +110,29 @@ describe('Mars rovers', () => {
     expect(r.mine(p, T0 + 1 + 3 * lightMs(T0))!.log.find((e) => e.op === 'UP')!.at).toBeGreaterThanOrEqual(down);
   });
 
-  it('runs what it is sent a light time later, two minutes a tile, seen a light time after that', () => {
+  it('runs what it is sent a light time later, two minutes a tile, seen as it does', () => {
     const { r } = rovers();
     const p = mayor();
     const at = clearRow(flat, 3);
-    r.land(p, at.x, at.y, T0);
+    r.land(p, at.x, at.y, T0 - 30 * MIN);
     expect(r.uplink(p, 'FWD; FWD; FWD', T0)).toBeNull();
     expect(r.uplink(p, 'FWD', T0)).not.toBeNull(); // (one at a time)
     const lt = lightMs(T0);
     r.tick(T0 + lt - 1000);
     expect(r.mine(p, T0 + lt - 1000)!.running).toBe(false);
     expect(r.mine(p, T0 + lt - 1000)!.uplink?.arrives).toBe(T0 + lt);
-    expect(r.mine(p, T0 + lt - 1000)!.upBack).toBeNull();
-    r.tick(T0 + lt + 6 * MIN + 1000);
-    // on Mars it has driven 3 tiles; the Earth has seen none of that yet
-    const now = T0 + lt + 6 * MIN + 1000;
-    expect(r.mine(p, now)!.last!.x).toBe(at.x);
-    // (it has arrived, and when that is seen here is known)
-    expect(r.mine(p, now)!.uplink).toBeNull();
-    expect(r.mine(p, now)!.upBack).toEqual({ arrives: T0 + lt, seen: T0 + lt + lightMs(T0 + lt) });
-    const later = now + lt + 1000;
+    // (arrived: it runs, and the Earth sees each step as it starts)
+    r.tick(T0 + lt + 1000);
+    const first = r.mine(p, T0 + lt + 1000)!;
+    expect(first.uplink).toBeNull();
+    expect(first.running).toBe(true);
+    expect(first.last!.x).toBe(at.x + 1);
+    expect(first.last!.line).toBe(0);
+    const later = T0 + lt + 6 * MIN + 1000;
     r.tick(later);
     const seen = r.mine(p, later)!;
     expect(seen.last!.x).toBe(at.x + 3);
     expect(seen.running).toBe(false);
-    expect(seen.upBack).toBeNull();
     expect(seen.program).toBe('FWD\nFWD\nFWD');
     expect(seen.log.filter((e) => e.op === 'FWD').map((e) => e.at - (T0 + lt))).toEqual([0, 2 * MIN, 4 * MIN]);
     const map = r.map(later);

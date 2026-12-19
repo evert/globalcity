@@ -23,7 +23,7 @@ YELLOW, ORANGE, RED = V['YELLOW'], V['ORANGE'], V['RED']
 WATER, BLUE = V['WATER'], V['BLUE']
 SAND, ellipse = V['SAND'], V['ellipse']
 
-ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR']
+ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR', 'LAND']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
@@ -137,6 +137,22 @@ def PIC(im):
 
 
 def AIR(im): V['air'](im)
+
+
+def LAND(im):
+    # the rover's one instruction in orbit: its parachute, orange and white gores, and on its lines the lander in its
+    # airbags, coming down (upright, as small craft are)
+    V['shade_ellipse'](im, 12, 27, 26, 31)
+    m = mask([(3, 12), (5, 7), (9, 3), (16, 1), (23, 3), (27, 7), (29, 12)])
+    solid(im, m, ORANGE, YELLOW, RED, RED, 2)
+    for y in range(32):
+        for x in range(32):
+            if m.getpixel((x, y)) and (11 <= x <= 13 or 19 <= x <= 21) and im.getpixel((x, y))[:3] == ORANGE[:3]:
+                px(im, x, y, WHITE if x < 21 else LIGHT)
+    line(im, [(4, 13), (13, 21)], MID); line(im, [(16, 14), (16, 19)], MID); line(im, [(28, 13), (19, 21)], MID)
+    ellipse(im, 11, 19, 21, 28, LIGHT, DARK)
+    for (x, y) in [(13, 21), (14, 21), (13, 22), (17, 20), (12, 24), (16, 23), (17, 24), (14, 26), (19, 23)]: px(im, x, y, WHITE)
+    for (x, y) in [(15, 22), (15, 25), (18, 22), (19, 26), (13, 25), (17, 27)]: px(im, x, y, MID)
 
 
 out = Image.new('RGBA', (32 * len(ORDER), 32), GROUND)

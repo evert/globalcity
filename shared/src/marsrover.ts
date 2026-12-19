@@ -1,6 +1,7 @@
 // The city's rover on the real Mars map (docs/mars-rover.md, Phase 2): its rules, and what the server tells pages of it.
 // The machine is rovervm.ts's, the ground and goals marsground.ts's; the server runs it (server/src/marsrovers.ts).
-// Everything about a rover reaches the Earth a light time after it happened, and everyone sees it as of then.
+// Every command to a rover (Land here, a program, Stop) reaches it a light time after it is sent; what it does is seen
+// on the Earth as it happens (Dec 18: the delay is one way, the commands').
 import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
 import type { Dir, Kit, Op, Why } from './rovervm.ts';
@@ -18,12 +19,14 @@ export const ROVER_WORN = 100;
 /** What every rover can run, whatever the yard has taught: drive, turn, drill, a photo and an air sample (enough for
  *  every goal, a program at a time). The rest comes from the yard's levels. */
 export const ROVER_BASE: readonly Op[] = ['FWD', 'LFT', 'RGT', 'DRL', 'PIC', 'AIR'];
+/** What a rover in orbit runs: one Land, at the tile picked on the map (client marspanel.ts; the server's roverLand). */
+export const ORBIT_KIT: readonly Op[] = ['LAND'];
 
 /** A landing, from high under its parachute to the rover standing on its opened lander (ms): it is on the ground, and
- *  runs, only after. The Earth sees it a light time later, as it sees everything (client/src/marslanding.ts). */
+ *  runs, only after. It starts as Land here reaches Mars, and is seen as it happens (client/src/marslanding.ts). */
 export const ROVER_LANDING_MS = 30_000;
 
-/** How long light takes between the Earth and Mars at `ms` (ms): 3 to 22 minutes. */
+/** How long light takes between the Earth and Mars at `ms` (ms), one way: 3 to 22 minutes. A command takes as long. */
 export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
 
 /** What a city's rover can run: its base, and what its mayor's yard has unlocked. */
@@ -37,11 +40,11 @@ export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes
 /** Why a rover stopped, on top of the machine's: Stop from the Earth, a slope too steep, lost. */
 export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
 
-/** Something the rover did, as it reaches the Earth: an instruction (only those that do something out there, and the
+/** Something the rover did, as the Earth sees it: an instruction (only those that do something out there, and the
  *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'END' a run ended without an instruction, 'NIGHT' the battery
  *  ran out in the dark, 'LOST'). With where it was after it, its battery, wear and registers. */
 export interface RoverLogEntry {
-  /** when it happened on Mars (ms epoch); it reaches the Earth `seen` */
+  /** when it happened on Mars (ms epoch); `seen` is the same (seen as it happens; kept for saves and pages) */
   at: number;
   seen: number;
   op: Op | 'LAND' | 'UP' | 'STOP' | 'END' | 'NIGHT' | 'LOST';
@@ -74,7 +77,7 @@ export interface MyMarsRover {
   /** what it can run */
   ops: Op[];
   regs: string[];
-  /** the last thing seen of it (none yet: it is still landing, as far as the Earth knows) */
+  /** the last thing seen of it (none yet: Land here on its way, or it is still coming down) */
   last: RoverLogEntry | null;
   /** is a program running, as last seen */
   running: boolean;
@@ -84,9 +87,8 @@ export interface MyMarsRover {
   uplink: { program: string; at: number; arrives: number } | null;
   /** Stop on its way */
   stop: { at: number; arrives: number } | null;
-  /** a program, or Stop, that has reached it, what it did not yet seen on the Earth: when it arrived, and when that is seen */
-  upBack: { arrives: number; seen: number } | null;
-  stopBack: { arrives: number; seen: number } | null;
+  /** Land here on its way, or the rover coming down: sent, reaches Mars (the descent starts), touchdown, and where */
+  landing: { at: number; arrives: number; down: number; x: number; y: number } | null;
   /** the latest of what it did, the newest last */
   log: RoverLogEntry[];
   goals: MarsGoal[];
@@ -110,7 +112,7 @@ export interface MarsRoverInfo {
   from?: { x: number; y: number; at: number; ms: number };
   /** the tiles it drove over, oldest first: x, y pairs */
   tracks: number[];
-  /** when its landing is seen over (ms): it is seen coming down for ROVER_LANDING_MS before */
+  /** when its landing is over (ms): it is seen coming down for ROVER_LANDING_MS before */
   landed?: number;
 }
 export interface MarsWreck {

@@ -2829,6 +2829,16 @@ export class UI {
     this.venus.onChange = () => this.refreshDock();
     this.mars.onChange = () => this.refreshDock();
     this.mars.onCard = (card, x, y) => this.showCard(card, x, y);
+    // (20 s before a command reaches the rover: a toast with a button that takes the map there; a click anywhere on it too)
+    this.mars.onHeadsUp = (msg, label, go) => {
+      const t = this.toast(msg, 'info', 20_000);
+      t.classList.add('clickable');
+      t.append(' ', el('button', { class: 'btn small primary', type: 'button' }, label));
+      t.onclick = () => {
+        go();
+        this.dismissToast(t);
+      };
+    };
     bar.openBase = () => base.toggle();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);

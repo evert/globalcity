@@ -16,7 +16,7 @@ export interface Pose {
   dir: Dir;
 }
 
-export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'DRL' | 'PIC' | 'AIR' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL';
+export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'DRL' | 'PIC' | 'AIR' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL' | 'LAND';
 /** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label */
 export type Arg = 'reg' | 'val' | 'cmp' | 'label';
 export interface OpSpec {
@@ -45,9 +45,12 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   JMP: { args: ['label'], power: 1, secs: 1 },
   JMPIF: { args: ['val', 'cmp', 'val', 'label'], power: 1, secs: 1 },
   LABEL: { args: ['label'], power: 0, secs: 0 },
+  // (the Mars rover's one instruction in orbit, at the tile picked on the map: the server lands it, never the machine;
+  // in no kit a program is parsed with: marsrover.ts ORBIT_KIT)
+  LAND: { args: ['val', 'val'], power: 0, secs: 30 },
 };
 /** Every instruction, in the order the keys show them. */
-export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR'];
+export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR', 'LAND'];
 export const MINE = ['a', 'b', 'c'] as const;
 export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
@@ -297,6 +300,7 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
       break;
     }
     case 'LABEL':
+    case 'LAND':
       break;
   }
   // (registers stay in a sane range whatever a loop adds up)

@@ -39,12 +39,10 @@ export const marsRover = {
     dockHelp: 'Your Mars rover (H)',
     reachesMars: (t: string) => `Reaches Mars in ${t}`,
     pickSpot: 'Choose landing site',
-    // the sun where it would land now, and how long till sunset or sunrise there
+    // the sun where it would land, when it lands, and how long from now till sunset or sunrise there
     landDay: (t: string) => `Day · sunset in ${t}`,
     landNight: (t: string) => `Night · sunrise in ${t}`,
-    land: 'Land here',
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
-    landing: 'Landing',
     lost: 'Lost',
     battery: 'Battery',
     // the battery's charge, of how much it holds
@@ -54,19 +52,31 @@ export const marsRover = {
     sun: 'Sun',
     day: 'Day',
     night: 'Night',
-    light: 'Light time',
+    // the light time between Mars and the Earth: how long a command takes to get there
+    light: 'One-way light',
     minutes: (m: number) => `${m} min`,
     // how long ago the last news from it left Mars
     heard: 'Last heard',
     ago: (t: string) => `${t} ago`,
     running: (line: number) => `Running line ${line}`,
     idle: 'Waiting',
-    // a program or Stop sent, by the Send and Stop buttons, over a big countdown: on its way to Mars, then arrived and
-    // what it does on its way back
-    upTo: 'Program reaches Mars in',
-    upBack: 'Program arrived · seen in',
-    stopTo: 'Stop reaches Mars in',
-    stopBack: 'Stop arrived · seen in',
+    // a command on its way (Land, a program, Stop), over the buttons: what was sent, then a big countdown till it
+    // reaches Mars; then what it does there, seen as it happens: the landing till touchdown, a program as it runs
+    cmd: {
+      sent: { land: 'Landing command sent', up: 'Program sent', stop: 'Stop sent' },
+      running: { land: 'Landing', up: 'Program running' },
+      toMars: 'Reaches Mars in',
+      touchdown: 'Touchdown in',
+      runFor: 'Running for',
+    },
+    // 20 s before a command reaches Mars, when the player isn't watching: a toast (or a notification) and its button
+    headsUp: {
+      land: 'Landing starts in 20 s',
+      up: 'Program starts in 20 s',
+      watch: 'Watch',
+    },
+    // the tile picked to land on, its heights still loading (refused: cant.notThere)
+    checking: 'Checking…',
     goals: 'Goals',
     // what does each goal, under its name, by the icon of its instruction
     goalHow: {

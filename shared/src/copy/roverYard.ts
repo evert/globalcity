@@ -79,6 +79,8 @@ export const roverYard = {
     // (the real rover's own, on Mars)
     PIC: 'Photo',
     AIR: 'Air sample',
+    // (the Mars rover's one instruction in orbit)
+    LAND: 'Land',
   },
   // a line of the program in words (the other instructions are their names): r a register, v a number or register,
   // l a label, c a comparison (< > = ≠)
@@ -91,6 +93,7 @@ export const roverYard = {
     LABEL: (l: string) => `Label ${l}`,
     JMP: (l: string) => `Jump to ${l}`,
     JMPIF: (v: string, c: string, w: string, l: string) => `Jump to ${l} if ${v} ${c} ${w}`,
+    LAND: (x: string, y: string) => `Land at X ${x} · Y ${y}`,
   },
   // why a run stopped
   why: {

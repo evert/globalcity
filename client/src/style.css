@@ -4864,6 +4864,7 @@ body.on-venus #toasts {
   flex-direction: column;
   gap: 8px;
 }
+#marsPanel .mr-btns:empty,
 #marsPanel .mr-links:empty {
   display: none;
 }
@@ -4888,6 +4889,10 @@ body.on-venus #toasts {
   font-size: 13px;
   font-weight: bold;
   color: var(--lc);
+}
+#marsPanel .mr-leg {
+  font-size: 13px;
+  color: var(--muted);
 }
 #marsPanel .mr-clock {
   font-size: 26px;
@@ -4918,8 +4923,33 @@ body.on-venus #toasts {
   background: var(--fg);
 }
 #marsPanel .mr-times {
+  position: relative;
   display: flex;
   justify-content: space-between;
+}
+/* (the time it reaches Mars, under the notch) */
+#marsPanel .mr-times .mr-at {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+/* a program running: its part of the bar, after the notch, marching */
+#marsPanel .mr-track.running .fill {
+  background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
+  animation: mr-march 0.8s steps(3) infinite;
+}
+@keyframes mr-march {
+  to {
+    background-position: 6px 0;
+  }
+}
+/* in orbit, under the Land line: the sun where it lands, or that it can't */
+#marsPanel .mr-spot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+  font-size: 13px;
 }
 #marsPanel .mr-btns {
   display: flex;

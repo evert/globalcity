@@ -1,20 +1,24 @@
-// My rover on Mars (shared/src/marsrover.ts): its panel beside Mars' map, in the Venus lander panel's looks. In orbit,
-// a tap on the map picks where it lands; on the ground, how it is as last heard (battery, wear, where, the sun, the
-// light time), its goals, the program to send it (written as in the test yard: its lines in words, the keys of what it
-// can run, or as text) and Stop, and its log. Everything about it reaches the Earth a light time late: the server only
-// says what has (server/src/marsrovers.ts).
+// My rover on Mars (shared/src/marsrover.ts): its panel beside Mars' map, in the Venus lander panel's looks. One panel
+// for every stage (marsprogram.ts panelModel): its program, written as in the test yard (its lines in words, the keys
+// of what it can run, or as text), Send, and the status of a command on its way and of what it runs. In orbit the
+// program is a single Land, at the tile picked on the map, and the kit that one key; on the ground, how it is (battery,
+// wear, where, the sun, the light time), its goals, the program, Stop and its log. A command takes the light time to
+// reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts).
 import {
   CMPS,
   LABELS,
   MINE,
   OPS,
   ROVER_CAP,
+  ROVER_LANDING_MS,
   ROVER_MEMORY,
   ROVER_WORN,
   SPEC,
   copy,
+  landingGoals,
   lightMs,
   parse,
+  REACH_R,
   programText,
   size,
   sunAt,
@@ -32,6 +36,7 @@ import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, type FlightCard } from './flightcard.ts';
+import { MARS_AT, landLine, linkView, panelModel, type Link, type PanelModel } from './marsprogram.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { lineWords, opIcon, opName, rich, whyText } from './roveryard.ts';
@@ -93,20 +98,19 @@ const GOAL_OP: Readonly<Record<MarsGoal['kind'], Op>> = {
   photo: 'PIC',
   air: 'AIR',
 };
-/** A program or Stop sent: when it left, reaches the rover, and what it does there is seen here. */
-interface Link {
-  stop: boolean;
-  sent: number;
-  arrives: number;
-  seen: number;
-}
 /** a link as drawn, the parts the clock changes */
 interface LinkView {
   link: Link;
+  title: HTMLElement;
   label: HTMLElement;
   clock: HTMLElement;
   fill: HTMLElement;
+  track: HTMLElement;
 }
+/** A heads-up this long before a command reaches Mars, if the player isn't watching (ms). */
+const HEADS_UP_MS = 20_000;
+/** The zoom the map flies to, to watch the rover (its landing reads well there). */
+const WATCH_ZOOM = 3;
 /** The rover's registers in the log's order (RoverLogEntry regs). */
 const LOG_REGS = ['a', 'b', 'c', 'L', 'D', 'P'] as const;
 
@@ -131,7 +135,6 @@ export class MarsPanel {
   private readonly text = el('textarea', 'ry-text') as HTMLTextAreaElement;
   private readonly sendBtn: HTMLButtonElement;
   private readonly stopBtn: HTMLButtonElement;
-  private readonly landBtn: HTMLButtonElement;
   private folded = false;
   private closed = false;
   private half = true;
@@ -142,8 +145,15 @@ export class MarsPanel {
   private written = false;
   private sel = -1;
   private textMode = false;
-  /** where it is to land (in orbit) */
+  /** where it is to land (in orbit), and whether it can: a rover there would have its goals in reach (landingGoals);
+   *  null while the map's heights round it load */
   private spot: { x: number; y: number } | null = null;
+  private spotOk: boolean | null = null;
+  /** the panel as last drawn: what tick() compares with (a phase begun or ended, a line lit: drawn anew) */
+  private drawnKey = '';
+  /** the heads-up: its timer, and the arrivals already told of */
+  private headsTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly warned = new Set<number>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** what tick() changes in place: last heard, the sun, the countdowns (and which phases they were drawn in) */
   private heardEl: HTMLElement | null = null;
@@ -151,7 +161,6 @@ export class MarsPanel {
   /** the sun where it is to land (in orbit) */
   private spotSunEl: HTMLElement | null = null;
   private links: LinkView[] = [];
-  private linkKey = '';
   private logOpen = false;
   /** the keys still locked shown */
   private lockedOpen = false;
@@ -161,6 +170,8 @@ export class MarsPanel {
   onChange: () => void = () => {};
   /** another city's rover's card to show, by (cssX, cssY) (UI.showCard) */
   onCard: (card: FlightCard, cssX: number, cssY: number) => void = () => {};
+  /** a heads-up toast, its button's words, and what it (or a click on it) does (UI.toast) */
+  onHeadsUp: (msg: string, button: string, go: () => void) => void = () => {};
 
   constructor(
     private readonly state: AppState,
@@ -180,7 +191,6 @@ export class MarsPanel {
     this.root.setAttribute('aria-label', T.open);
     this.sendBtn = button('btn primary', T.send, () => this.send());
     this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send({ t: 'roverStop' }));
-    this.landBtn = button('btn primary vp-go', T.land, () => this.land());
     try {
       this.logOpen = localStorage.getItem(LOG_KEY) === '1';
     } catch {
@@ -213,7 +223,10 @@ export class MarsPanel {
         this.fold(s === 'folded');
       },
     );
-    state.on('mars', () => this.changed());
+    state.on('mars', () => {
+      this.changed();
+      this.headsUp();
+    });
     state.on('world', () => {
       this.closed = false; // (arriving opens it)
       this.changed();
@@ -279,6 +292,8 @@ export class MarsPanel {
   pick(x: number, y: number): boolean {
     if (!this.isOpen || this.folded || this.mine?.stage !== 'orbit') return false;
     this.spot = { x, y };
+    this.spotOk = null;
+    this.check();
     this.changed();
     return true;
   }
@@ -290,6 +305,8 @@ export class MarsPanel {
     this.onChange();
     const m = this.mine;
     if (m?.stage !== 'orbit') this.spot = null;
+    // (the tile it is to land on: picked, or Land on its way there)
+    const pick = m?.stage === 'orbit' ? this.spot : m?.landing && this.now < m.landing.arrives ? m.landing : null;
     this.renderer.marsMine =
       there && m
         ? {
@@ -297,7 +314,7 @@ export class MarsPanel {
             done: m.done,
             site: m.progress.site,
             shade: isOpen && m.stage === 'orbit',
-            pick: m.stage === 'orbit' ? this.spot : null,
+            pick: pick && { x: pick.x, y: pick.y },
           }
         : null;
     this.renderer.invalidate();
@@ -305,36 +322,48 @@ export class MarsPanel {
     else this.stopTimer();
   }
 
+  /** The panel now: one model for orbit, the landing and the ground (marsprogram.ts). */
+  private model(now = this.now): PanelModel {
+    return panelModel(this.mine!, this.spot, this.program, now);
+  }
+  /** What tick() redraws the panel for: the commands' phases, the line lit. */
+  private keyOf(p: PanelModel, now: number): string {
+    return `${p.links.map((k) => `${k.kind}${+(now < k.arrives)}${k.arrives}`).join()}|${p.lit}|${+p.landing}|${this.spotOk}`;
+  }
+
   // ---- what shows
   private render(): void {
-    const m = this.mine!;
+    const m = this.mine!,
+      now = this.now;
     this.root.classList.toggle('folded', this.folded);
     this.root.classList.toggle('half', this.half);
     this.arrow.setAttribute('aria-expanded', String(!this.folded));
-    this.linkKey = '?'; // (drawn anew)
+    const p = this.model(now);
+    this.drawnKey = this.keyOf(p, now);
+    this.links = [];
+    this.linkBox.replaceChildren();
     if (this.folded) {
-      this.heardEl = this.sunEl = null;
+      this.heardEl = this.sunEl = this.spotSunEl = null;
       return this.tick();
     }
     const scroll = this.body.scrollTop;
     const parts: HTMLElement[] = [this.live];
-    let foot = false;
-    this.renderLive();
-    if (m.stage === 'orbit') {
-      foot = !!this.spot;
-      this.btns.replaceChildren(this.landBtn);
-    } else if (m.stage === 'ground' && m.last) {
-      // (nothing written here yet: the program it runs, to start from)
-      if (!this.written && m.program && !this.textMode) {
-        this.program = parse(m.program, this.kit).program as Line[];
-        this.written = true;
-      }
-      this.renderGoals();
-      this.renderProgram();
-      parts.push(el('h3', '', T.goals), this.goalsBox, this.progBox);
-      foot = true;
-      this.btns.replaceChildren(this.stopBtn, el('span', 'ry-spacer'), this.sendBtn);
+    this.renderLive(p);
+    // (nothing written here yet: the program it runs, to start from)
+    if (!p.landing && m.stage === 'ground' && !this.written && m.program && !this.textMode) {
+      this.program = parse(m.program, p.kit).program as Line[];
+      this.written = true;
+      p.lines = this.program;
     }
+    if (p.goals) {
+      this.renderGoals();
+      parts.push(el('h3', '', T.goals), this.goalsBox);
+    }
+    if (p.buttons.length) {
+      this.renderProgram(p);
+      parts.push(this.progBox);
+    }
+    this.btns.replaceChildren(...p.buttons.flatMap((b, i) => (b === 'stop' ? [this.stopBtn] : i ? [el('span', 'ry-spacer'), this.sendBtn] : [this.sendBtn])));
     if (m.log.length) parts.push(this.renderLog());
     if (m.dev)
       parts.push(
@@ -342,13 +371,15 @@ export class MarsPanel {
           'div',
           'vp-dev',
           button('btn', T.devOrbit, () => this.dev({ clear: true, orbit: true })),
+          button('btn', T.devSkip(1), () => this.dev({ skip: 1 })),
           button('btn', T.devSkip(10), () => this.dev({ skip: 10 })),
           button('btn', T.devSkip(120), () => this.dev({ skip: 120 })),
         ),
       );
     this.body.replaceChildren(...parts);
+    this.renderLinks(p.links, now);
     this.foot.replaceChildren(this.linkBox, this.btns);
-    this.foot.classList.toggle('hidden', !foot);
+    this.foot.classList.toggle('hidden', !p.buttons.length);
     this.body.scrollTop = scroll;
     this.tick();
   }
@@ -360,20 +391,15 @@ export class MarsPanel {
     return Date.now() + this.state.serverOffset;
   }
 
-  /** How it is, as last heard: the stage, battery, wear, where, the sun, the light time, what it does, its registers. */
-  private renderLive(): void {
+  /** How it is: on the ground its readings (battery, wear, the sun, where, the light time, when last heard), what it
+   *  does and its registers; in orbit, before a site is picked, what to do. */
+  private renderLive(p: PanelModel): void {
     const m = this.mine!,
       now = this.now,
       out: HTMLElement[] = [];
     this.heardEl = this.sunEl = this.spotSunEl = null;
-    if (m.stage === 'orbit') {
-      out.push(el('div', 'vp-hint', T.pickSpot));
-      if (this.spot) {
-        this.spotSunEl = el('span', '', '');
-        out.push(row2(T.place, T.tile(this.spot.x, this.spot.y)), row2(T.sun, this.spotSunEl));
-      }
-    } else if (!m.last) out.push(el('div', 'vp-hint', T.landing));
-    else {
+    if (m.stage === 'orbit' && !this.spot) out.push(el('div', 'vp-hint', T.pickSpot));
+    else if (p.stats && m.last) {
       const l = m.last;
       const P = l.regs[5],
         lost = m.stage === 'lost';
@@ -427,94 +453,150 @@ export class MarsPanel {
     this.live.replaceChildren(...out);
   }
 
-  /** A program and Stop on their way, or arrived and not yet seen to. */
-  private linksNow(now: number): Link[] {
-    const m = this.mine;
-    if (!m || m.stage !== 'ground') return [];
-    const out: Link[] = [];
-    const add = (stop: boolean, on: { at: number; arrives: number } | null, back: { arrives: number; seen: number } | null): void => {
-      if (on)
-        out.push({
-          stop,
-          sent: on.at,
-          arrives: on.arrives,
-          seen: on.arrives + lightMs(on.arrives),
-        });
-      else if (back) out.push({ stop, sent: back.arrives - lightMs(back.arrives), ...back });
-    };
-    add(false, m.uplink, m.upBack);
-    add(true, m.stop, m.stopBack);
-    return out.filter((k) => now < k.seen);
-  }
-  /** The countdowns, drawn anew when one starts, changes leg or ends. */
+  /** The status of each command on its way, or running: what was sent, its leg and big clock, the bar (out to Mars, a
+   *  notch there, then the run). */
   private renderLinks(links: Link[], now: number): void {
     this.links = links.map((link) => {
-      const label = el('span', 'mr-what', ''),
+      const title = el('div', 'mr-what', ''),
+        label = el('span', 'mr-leg', ''),
         clk = el('b', 'mr-clock', ''),
-        fill = el('i', 'fill');
-      const mid = el('i', 'mid');
-      mid.style.left = `${(100 * (link.arrives - link.sent)) / (link.seen - link.sent)}%`;
+        fill = el('i', 'fill'),
+        mid = el('i', 'mid'),
+        track = el('div', 'mr-track', fill);
+      const v = linkView(link, now);
+      if (v.mid < 100) {
+        mid.style.left = `${v.mid}%`;
+        track.append(mid);
+      }
+      const times = [link.sent, link.arrives];
       const view = el(
         'div',
-        `mr-link${link.stop ? ' stop' : ''}${now < link.arrives ? ' up' : ' back'}`,
+        `mr-link ${link.kind}${now < link.arrives ? ' up' : ' run'}`,
+        title,
         el('div', 'mr-linkrow', label, clk),
-        el('div', 'mr-track', fill, mid),
-        el('div', 'mr-times small muted', el('span', '', hhmm(link.sent)), el('span', '', hhmm(link.arrives)), el('span', '', hhmm(link.seen))),
+        track,
+        el('div', 'mr-times small muted', ...times.map((t, i) => el('span', i === 1 && v.mid < 100 ? 'mr-at' : '', hhmm(t)))),
       );
+      const at = view.querySelector<HTMLElement>('.mr-at');
+      if (at) at.style.left = `${MARS_AT}%`;
       view.setAttribute('role', 'timer');
       this.linkBox.append(view);
-      return { link, label, clock: clk, fill };
+      return { link, title, label, clock: clk, fill, track };
     });
   }
-  /** What goes by the clock, changed in place: the countdowns, last heard, the sun, the buttons. Again in a second while
-   *  something counts down, else when last heard next changes; never while the panel is shut. */
+  /** What goes by the clock, changed in place: the commands' clocks, last heard, the sun, the buttons; the panel drawn
+   *  anew when a phase begins or ends. Again in a second while something counts, else when last heard next changes;
+   *  never while the panel is shut. */
   private tick(): void {
     this.stopTimer();
     const m = this.mine;
     if (!m || !this.isOpen) return;
     const now = this.now;
-    const links = this.linksNow(now);
-    const key = links.map((k) => `${+k.stop}${+(now < k.arrives)}${k.arrives}`).join();
-    if (key !== this.linkKey) {
-      this.linkKey = key;
-      this.linkBox.replaceChildren();
-      this.links = [];
-      if (!this.folded) this.renderLinks(links, now);
-    }
+    // (the site picked: can it land there, once the heights round it are here)
+    if (m.stage === 'orbit' && this.spot && this.spotOk === null) this.check();
+    const p = this.model(now);
+    if (this.keyOf(p, now) !== this.drawnKey) return this.changed();
     for (const v of this.links) {
-      const k = v.link,
-        up = now < k.arrives;
-      v.label.textContent = k.stop ? (up ? T.stopTo : T.stopBack) : up ? T.upTo : T.upBack;
-      v.clock.textContent = clock((up ? k.arrives : k.seen) - now);
-      v.fill.style.width = `${Math.min(100, (100 * (now - k.sent)) / (k.seen - k.sent))}%`;
+      const k = linkView(v.link, now);
+      v.title.textContent = k.title;
+      v.label.textContent = k.label;
+      v.clock.textContent = clock(k.clock);
+      v.fill.style.width = `${Math.min(100, k.fill)}%`;
+      v.track.classList.toggle('running', k.running);
     }
     const l = m.last;
     if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
-    if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now - lightMs(now)) > 0 ? T.day : T.night;
-    const spot = m.stage === 'orbit' && this.spotSunEl && this.spot;
-    if (spot) this.spotSunEl!.textContent = landingSun(spot.x, spot.y, now);
-    // (folded: the countdown in its head)
-    const first = links[0];
+    if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now) > 0 ? T.day : T.night;
+    const spot = m.stage === 'orbit' ? this.spot : null;
+    if (spot && this.spotSunEl) this.spotSunEl.textContent = landingSun(spot.x, spot.y, now);
+    // (folded: the clock in its head)
+    const first = p.links[0];
     const power = m.stage === 'ground' && l ? `${l.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
-    this.count.textContent = this.folded && first ? `${power} · ${clock((now < first.arrives ? first.arrives : first.seen) - now)}` : power;
-    this.buttons(now);
-    const wait = spot ? 30_000 : links.length ? 1000 - (now % 1000) + 10 : l && now - l.at >= 60_000 ? 60_000 - ((now - l.at) % 60_000) + 10 : l ? 1000 : 0;
+    this.count.textContent = this.folded && first ? [power, clock(linkView(first, now).clock)].filter(Boolean).join(' · ') : power;
+    this.buttons(p, now);
+    const wait =
+      spot && this.spotOk === null
+        ? 300
+        : p.links.length
+          ? 1000 - (now % 1000) + 10
+          : spot
+            ? 30_000
+            : l && now - l.at >= 60_000
+              ? 60_000 - ((now - l.at) % 60_000) + 10
+              : l
+                ? 1000
+                : 0;
     if (wait) this.timer = setTimeout(() => this.tick(), wait);
   }
   private stopTimer(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
-  /** Send while no program is on its way (busy while one is), Stop while there is something to stop. */
-  private buttons(now = this.now): void {
+  /** Send while nothing is on its way (busy while it is): in orbit a site it can land on, on the ground a program that
+   *  fits. Stop while there is something to stop. */
+  private buttons(p = this.model(), now = this.now): void {
     const m = this.mine;
     if (!m) return;
-    const upOn = !!m.uplink && now < m.uplink.arrives,
+    const upOn = (!!m.uplink && now < m.uplink.arrives) || (!!m.landing && now < m.landing.arrives),
       stopOn = !!m.stop && now < m.stop.arrives;
-    this.sendBtn.disabled = upOn || !this.program.length || size(this.program) > ROVER_MEMORY || m.stage !== 'ground';
+    this.sendBtn.disabled = p.landing
+      ? m.stage !== 'orbit' || !this.spot || !this.spotOk
+      : upOn || !this.program.length || size(this.program) > ROVER_MEMORY || m.stage !== 'ground';
     this.sendBtn.classList.toggle('busy', upOn);
-    this.stopBtn.disabled = stopOn || m.stage !== 'ground' || (!m.running && !m.uplink && !m.upBack);
+    this.stopBtn.disabled = stopOn || m.stage !== 'ground' || (!m.running && !m.uplink);
     this.stopBtn.classList.toggle('busy', stopOn);
+  }
+
+  /** Can it land on the tile picked? Its goals must all be in its reach (landingGoals), worked out from the map's
+   *  heights round it; while they load, not yet known (tick asks again). */
+  private check(): void {
+    const s = this.spot;
+    if (!s) return;
+    const h = this.renderer.marsHeights;
+    if (!h.ready(s.x - REACH_R - 2, s.y - REACH_R - 2, s.x + REACH_R + 2, s.y + REACH_R + 2)) return;
+    this.spotOk = landingGoals(h, s.x, s.y) !== null;
+  }
+
+  /** 20 s before a command reaches Mars (Land, a program), when what it does starts to show: if the player isn't
+   *  watching the rover's place, a toast that takes them there; with the page hidden, a notification instead, if this
+   *  browser already lets the game show them (never asked for here). */
+  private headsUp(): void {
+    if (this.headsTimer) clearTimeout(this.headsTimer);
+    this.headsTimer = null;
+    const m = this.mine;
+    if (!m) return;
+    const now = this.now;
+    const next = m.landing && now < m.landing.arrives ? { kind: 'land' as const, at: m.landing.arrives, x: m.landing.x, y: m.landing.y } : m.uplink && now < m.uplink.arrives && m.last ? { kind: 'up' as const, at: m.uplink.arrives, x: m.last.x, y: m.last.y } : null;
+    if (!next || this.warned.has(next.at)) return;
+    const wait = next.at - HEADS_UP_MS - now;
+    if (wait > 0) {
+      this.headsTimer = setTimeout(() => this.headsUp(), Math.min(wait, 2 ** 30));
+      return;
+    }
+    this.warned.add(next.at);
+    if (this.watching(next.x, next.y)) return;
+    const msg = T.headsUp[next.kind];
+    const go = (): void => this.watch(next.x, next.y);
+    if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+      const url = `/?world=mars#x=${next.x + 0.5}&y=${next.y + 0.5}&z=${WATCH_ZOOM}`;
+      void navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(T.title, { body: msg, tag: 'mars-rover', icon: '/icons/icon-192.png', data: { url } }))
+        .catch(() => {});
+    }
+    this.onHeadsUp(msg, T.headsUp.watch, go);
+  }
+  /** Is the player looking at tile (x, y): on Mars' map (not the globe), this panel open, the tile in view? */
+  private watching(x: number, y: number): boolean {
+    if (this.state.here.world !== 'mars' || this.globe || !this.isOpen || this.folded) return false;
+    const v = this.renderer.viewRect();
+    return x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1;
+  }
+  /** To the rover's place on Mars' map, close enough to watch it, with the panel open. */
+  private watch(x: number, y: number): void {
+    this.closed = false;
+    this.fold(false);
+    if (this.state.here.world === 'mars' && !this.globe) this.actions.flyToTile(x + 0.5, y + 0.5, WATCH_ZOOM);
+    else goToWorld('mars', false, { x: x + 0.5, y: y + 0.5, zoom: WATCH_ZOOM });
   }
 
   private renderGoals(): void {
@@ -594,40 +676,43 @@ export class MarsPanel {
     return el('div', 'mr-log open', head, el('div', 'mr-loglines', ...rows));
   }
 
-  // ---- the program: as in the test yard
+  // ---- the program: as in the test yard (in orbit, one Land)
   private get kit(): Kit {
-    const m = this.mine;
-    return {
-      ops: new Set((m?.ops ?? []) as Op[]),
-      regs: new Set((m?.regs ?? []).filter((r) => !(MINE as readonly string[]).includes(r)) as Sensor[]),
-    };
+    return this.model().kit;
   }
-  private renderProgram(): void {
-    const n = size(this.program);
+  private renderProgram(p: PanelModel): void {
+    const n = size(p.lines);
     const text = button(`btn small${this.textMode ? ' on' : ''}`, T.text, () => this.toggleText());
     text.setAttribute('aria-pressed', String(this.textMode));
     const tabs = el(
       'div',
       'mr-proghead',
       el('h3', '', T.program),
-      el('span', `ry-count${n > ROVER_MEMORY ? ' bad' : ' muted'}`, T.memory(n, ROVER_MEMORY)),
-      el('span', 'ry-spacer'),
-      text,
+      ...(p.head ? [el('span', `ry-count${n > ROVER_MEMORY ? ' bad' : ' muted'}`, T.memory(n, ROVER_MEMORY)), el('span', 'ry-spacer'), text] : []),
     );
-    if (this.textMode) {
+    if (this.textMode && p.head) {
       this.progBox.replaceChildren(tabs, this.text);
       return;
     }
-    this.listing();
-    this.editor();
-    this.palette();
-    this.progBox.replaceChildren(tabs, this.listingBox, this.editorBox, this.paletteBox);
+    this.listing(p);
+    this.editor(p);
+    this.palette(p);
+    this.progBox.replaceChildren(tabs, this.listingBox, ...this.spotLine(p), this.editorBox, this.paletteBox);
   }
-  private listing(): void {
-    const p = this.program;
+  /** In orbit, under the Land line: day or night where it would land, when it lands; or that it can't land there. */
+  private spotLine(p: PanelModel): HTMLElement[] {
+    const m = this.mine!;
+    if (!p.landing || m.stage !== 'orbit' || !this.spot) return [];
+    if (this.spotOk === false) return [el('div', 'mr-spot bad', copy.marsRover.cant.notThere)];
+    if (this.spotOk === null) return [el('div', 'mr-spot muted', T.checking)];
+    this.spotSunEl = el('span', '', landingSun(this.spot.x, this.spot.y, this.now));
+    return [el('div', 'mr-spot', el('span', 'muted', T.sun), this.spotSunEl)];
+  }
+  private listing(m: PanelModel): void {
+    const p = m.lines;
     const rows = p.map((l, i) => {
       const label = l.op === 'LABEL';
-      const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${label ? ` label l${l.args[0]}` : ''}`);
+      const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === m.lit ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}`);
       const power = SPEC[l.op].power;
       // (as the yard's: a label heads what follows it, its letter and a rule in its colour)
       if (label) row.append(el('span', 'num', String(i + 1)), rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
@@ -639,6 +724,7 @@ export class MarsPanel {
           el('span', 'ry-spacer'),
           el('span', 'small muted', power ? Y.wh(power) : ''),
         );
+      if (!m.editable) return row;
       const x = button('ry-x', '✕', () => {}, false, Y.remove);
       x.onclick = (e) => {
         e.stopPropagation();
@@ -652,6 +738,7 @@ export class MarsPanel {
       };
       return row;
     });
+    // (the line after the last, to add to: not where the program is one Land, nor while it can't be changed)
     const end = el(
       'div',
       `ry-line end${this.sel === -1 || this.sel >= p.length ? ' sel' : ''}`,
@@ -662,6 +749,7 @@ export class MarsPanel {
       this.sel = p.length;
       this.render();
     };
+    const ends = m.editable && !(m.landing && p.length) ? [end] : [];
     // the jumps: arcs in the margin from each jump to its label, each in its own lane (as the yard's)
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -690,7 +778,7 @@ export class MarsPanel {
     const gutter = Math.max(30, 10 + LANE * lanes.reduce((m, o) => Math.max(m, o.lane), 0));
     this.listingBox.style.setProperty('--gutter', `${gutter}px`);
     svg.setAttribute('width', String(gutter));
-    svg.setAttribute('height', String((p.length + 1) * ROW));
+    svg.setAttribute('height', String((p.length + ends.length) * ROW));
     jumps.forEach((j, k) => {
       const x = gutter - 7 - LANE * lanes[k].lane,
         y1 = j.i * ROW + ROW / 2,
@@ -704,7 +792,7 @@ export class MarsPanel {
       head.setAttribute('class', `head l${lab}`);
       svg.append(path, head);
     });
-    this.listingBox.replaceChildren(svg, ...rows, end);
+    this.listingBox.replaceChildren(svg, ...rows, ...ends);
   }
   private options(kind: string): string[] {
     if (kind === 'reg') return [...MINE];
@@ -712,11 +800,13 @@ export class MarsPanel {
     if (kind === 'label') return [...LABELS];
     return [...(this.mine?.regs ?? MINE), ...Array.from({ length: 17 }, (_, k) => String(k - 1))];
   }
-  private editor(): void {
-    const l = this.program[this.sel];
-    if (!l) return void this.editorBox.replaceChildren();
+  private editor(m: PanelModel): void {
+    const l = m.lines[this.sel];
+    if (!l || !m.editable) return void this.editorBox.replaceChildren();
     const parts: HTMLElement[] = [el('span', 'op', opName(l.op))];
-    SPEC[l.op].args.forEach((kind, k) => {
+    // (Land's tile is the one picked on the map)
+    if (l.op === 'LAND') parts.push(el('span', '', T.tile(+l.args[0], +l.args[1])));
+    else SPEC[l.op].args.forEach((kind, k) => {
       const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
       const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
       const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
@@ -738,21 +828,24 @@ export class MarsPanel {
     };
     parts.push(
       el('span', 'ry-spacer'),
-      button('btn small', '↑', () => move(-1), false, Y.moveUp),
-      button('btn small', '↓', () => move(1), false, Y.moveDown),
+      ...(m.lines.length > 1
+        ? [button('btn small', '↑', () => move(-1), false, Y.moveUp), button('btn small', '↓', () => move(1), false, Y.moveDown)]
+        : []),
       button('btn small danger', '✕', () => this.remove(), false, Y.remove),
     );
     this.editorBox.replaceChildren(el('div', 'ry-edit', ...parts));
   }
   /** The keys of what it can run; then, folded under a toggle, the ones the yard has yet to unlock, each with its level. */
-  private palette(): void {
-    const kit = this.kit;
+  private palette(m: PanelModel): void {
+    if (!m.editable) return void this.paletteBox.replaceChildren();
+    const kit = m.kit;
     const key = (o: Op): HTMLButtonElement => {
       const b = button('ry-add', '', () => this.insert(o));
-      b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', Y.wh(SPEC[o].power))));
+      b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', o === 'LAND' ? '' : Y.wh(SPEC[o].power))));
       return b;
     };
-    const locked = OPS.filter((o) => !kit.ops.has(o) && unlockedBy(o)).sort((a, b) => unlockedBy(a) - unlockedBy(b));
+    // (in orbit only Land: the rest comes after touchdown)
+    const locked = m.landing ? [] : OPS.filter((o) => !kit.ops.has(o) && unlockedBy(o)).sort((a, b) => unlockedBy(a) - unlockedBy(b));
     const out: HTMLElement[] = OPS.filter((o) => kit.ops.has(o)).map(key);
     if (locked.length) {
       const t = button(`mr-more${this.lockedOpen ? ' open' : ''}`, '', () => {
@@ -772,6 +865,15 @@ export class MarsPanel {
     this.paletteBox.replaceChildren(...out);
   }
   private insert(op: Op): void {
+    if (op === 'LAND') {
+      // (at the tile picked, else the middle of the view: picking on the map moves it)
+      const v = this.renderer.viewRect();
+      this.spot ??= { x: Math.floor((v.x0 + v.x1) / 2), y: Math.floor((v.y0 + v.y1) / 2) };
+      this.spotOk = null;
+      this.check();
+      this.sel = -1;
+      return this.changed();
+    }
     const have = this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]);
     const args = SPEC[op].args.map((kind) => {
       if (kind === 'reg') return 'a';
@@ -787,6 +889,11 @@ export class MarsPanel {
     this.edited();
   }
   private remove(): void {
+    if (this.model().landing) {
+      this.spot = null;
+      this.sel = -1;
+      return this.changed();
+    }
     if (this.sel < 0 || this.sel >= this.program.length) return;
     this.program.splice(this.sel, 1);
     this.sel = Math.min(this.sel, this.program.length - 1);
@@ -821,7 +928,13 @@ export class MarsPanel {
     else this.buttons();
   }
 
+  /** Send: in orbit the Land (roverLand), on the ground the program. */
   private send(): void {
+    if (this.mine?.stage === 'orbit') {
+      if (this.spot && this.spotOk) this.actions.net.send({ t: 'roverLand', x: this.spot.x, y: this.spot.y });
+      this.sel = -1;
+      return;
+    }
     if (this.textMode) this.readText(true);
     if (!this.program.length) return;
     this.actions.net.send({
@@ -829,20 +942,19 @@ export class MarsPanel {
       program: programText(this.program),
     });
   }
-  private land(): void {
-    if (this.spot) this.actions.net.send({ t: 'roverLand', x: this.spot.x, y: this.spot.y });
-  }
 }
 
-/** The sun where a rover lands now (it touches down as Land here reaches the server): day or night, and how long till
- *  that changes, to the minute ("Day · sunset in 5 h 20 min"); just day or night where it doesn't change in a sol. */
+/** The sun where a rover would land: Land here reaches Mars a light time from now and it touches down a landing later,
+ *  so day or night then, and how long from now till that changes, to the minute ("Day · sunset in 5 h 20 min"); just
+ *  day or night where it doesn't change in a sol. */
 function landingSun(x: number, y: number, now: number): string {
-  const day = sunAt(x, y, now) > 0;
+  const down = now + lightMs(now) + ROVER_LANDING_MS;
+  const day = sunAt(x, y, down) > 0;
   const SOL = 24.7 * 3_600_000,
     STEP = 600_000;
-  let t = now + STEP;
-  while (t < now + SOL && sunAt(x, y, t) > 0 === day) t += STEP;
-  if (t >= now + SOL) return day ? T.day : T.night;
+  let t = down + STEP;
+  while (t < down + SOL && sunAt(x, y, t) > 0 === day) t += STEP;
+  if (t >= down + SOL) return day ? T.day : T.night;
   // (to the minute, within the last ten)
   t -= STEP;
   while (sunAt(x, y, t) > 0 === day) t += 60_000;

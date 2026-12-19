@@ -108,7 +108,7 @@ import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, type MarsMine } from './marsmap.ts';
 import { LANDING_IMAGE } from './marslanding.ts';
-import { MarsRockLayer } from './marsrocks.ts';
+import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
@@ -460,6 +460,10 @@ export class Renderer extends Emitter<RendererEvents> {
   overlay!: OverlayLayer;
   private readonly venusSurface = new VenusSurfaceLayer(venusGroundLoader);
   private readonly marsRocks = new MarsRockLayer(() => this.invalidate());
+  /** Mars' heights as the rocks have them (the rover panel's check of a landing site). */
+  get marsHeights(): MarsHeights {
+    return this.marsRocks.heights;
+  }
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
   /** what this frame drew over the tiles, for a click to find (pickAt) */
