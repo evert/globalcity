@@ -21,6 +21,7 @@ const NAMES = [
   'venus',
   'venusstats',
   'phone',
+  'rover',
 ] as const;
 export type UiIcon = (typeof NAMES)[number];
 

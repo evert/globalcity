@@ -23,6 +23,9 @@ import {
   type VenusLanderInfo,
   type VenusRecord,
   type YardInfo,
+  type MarsRoverInfo,
+  type MarsWreck,
+  type MyMarsRover,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -49,6 +52,8 @@ export type StateEvents = {
   venus: void;
   /** my rover test yard's solved levels came (roveryard.ts) */
   roverYard: void;
+  /** the rovers on Mars, or my own, changed (marsrover.ts) */
+  mars: void;
 };
 
 export interface LeaderboardMe {
@@ -215,6 +220,7 @@ export class AppState extends Emitter<StateEvents> {
   }
   private landedOn(w: WorldId): boolean {
     if (w === 'venus') return !!this.myVenus?.open;
+    if (w === 'mars' && this.myMars && this.myMars.stage !== 'flying') return true;
     const now = Date.now() + this.serverOffset,
       id = this.me?.id;
     return this.flights.some((f) => {
@@ -229,7 +235,13 @@ export class AppState extends Emitter<StateEvents> {
     return (
       !!this.me &&
       home !== 'city' &&
-      (home === 'base' ? this.myMoonBase === undefined : this.here.world === 'venus' ? this.myVenus === undefined : !this.flightsHeard)
+      (home === 'base'
+        ? this.myMoonBase === undefined
+        : this.here.world === 'venus'
+          ? this.myVenus === undefined
+          : this.here.world === 'mars'
+            ? this.myMars === undefined && !this.flightsHeard
+            : !this.flightsHeard)
     );
   }
   private flightsHeard = false;
@@ -271,6 +283,22 @@ export class AppState extends Emitter<StateEvents> {
     // (started over: none of them are there)
     for (const n of this.venusRecords.keys()) if (n > (mine?.records.at(-1)?.n ?? 0) + 1) this.venusRecords.delete(n);
     this.emit('venus', undefined);
+  }
+  /** my rover on Mars as the Earth sees it (null: none, nor one on its way; undefined: not heard) */
+  myMars: MyMarsRover | null | undefined = undefined;
+  /** every rover and wreck on Mars, while its map is watched */
+  marsRovers: MarsRoverInfo[] = [];
+  marsWrecks: MarsWreck[] = [];
+  setMyMars(mine: MyMarsRover | null, now: number): void {
+    this.myMars = mine;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number): void {
+    this.marsRovers = rovers;
+    this.marsWrecks = wrecks;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
   }
   /** my rover test yard: the levels solved (null: not heard yet) */
   roverYard: YardInfo | null = null;

@@ -60,6 +60,10 @@ export class Actions {
     return this.net.send({ t: 'myVenus' });
   }
 
+  /** Ask for my rover on Mars (answered with 'marsRover'). */
+  askMars(): boolean {
+    return this.net.send({ t: 'marsRover' });
+  }
   /** Ask for my rover test yard (answered with 'roverYard'). */
   askRoverYard(): boolean {
     return this.net.send({ t: 'roverYard' });

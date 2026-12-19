@@ -88,6 +88,12 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'roverYard':
       state.setRoverYard(msg.yard);
       break;
+    case 'marsRover':
+      state.setMyMars(msg.mine, msg.now);
+      break;
+    case 'marsRovers':
+      state.setMarsRovers(msg.rovers, msg.wrecks, msg.now);
+      break;
     case 'venusRecord':
       state.setVenusRecord(msg.record);
       break;

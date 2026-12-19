@@ -2857,7 +2857,7 @@ export class GlobeView {
       if (m.kind !== 'lander') {
         // the probe, a satellite, crew in orbit, what flies to a planet
         const stage = flightStage(m, serverNow),
-          toMars = m.kind === 'mars' && toPlanet(m) && serverNow >= cruiseStart(m);
+          toMars = (m.kind === 'mars' || m.kind === 'marsrover') && toPlanet(m) && serverNow >= cruiseStart(m);
         if ((m.kind === 'venus' || m.kind === 'venusprobe') && planet && toPlanet(m) && serverNow >= cruiseStart(m)) {
           title(`${m.cityName}’s ${missionLower(m.kind)}`, m.color);
           if (stage === 'up') {
@@ -2892,12 +2892,12 @@ export class GlobeView {
                     ? copy.space.card.atWorkInOrbit
                     : copy.space.card.inOrbitOnly,
         );
-        if (m.kind === 'mars' && planet && (toMars || stage === 'there')) {
+        if ((m.kind === 'mars' || m.kind === 'marsrover') && planet && (toMars || stage === 'there')) {
           if (stage === 'up' && earth) line(copy.space.card.fromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
           line(copy.space.card.aboveMars(km(Math.max(0, len(sub(l.at, planet)) - BODY.mars.r)), stage === 'there'));
         } else if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
         if (m.crew) line(copy.space.card.crewAboard(m.crew));
-        if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(m.kind === 'mars', fmtDuration(m.arriveAt - serverNow)));
+        if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(m.kind === 'mars' || m.kind === 'marsrover', fmtDuration(m.arriveAt - serverNow)));
         else if (stage === 'there' && m.leaveAt !== null) line(copy.space.card.reEntersHeadsHomeIn(m.kind === 'probe', fmtDuration(m.leaveAt - serverNow)));
         else if (stage === 'home' && m.endAt !== null) line(copy.space.card.splashdownIn(fmtDuration(m.endAt - serverNow)));
         line(copy.space.card.atWorkSinceMayor(stage === 'there', m.leaveAt === null, when(m.arriveAt), m.mayor), true);

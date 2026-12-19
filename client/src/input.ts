@@ -353,7 +353,7 @@ export class Input {
           }
         }
       }
-    } else if (this.mode === 'maybe-click' && p && p.button === 0 && this.state.here.def.arrivals === 'venus') {
+    } else if (this.mode === 'maybe-click' && p && p.button === 0 && (this.state.here.def.arrivals === 'venus' || this.state.here.world === 'mars')) {
       // (Venus zoomed out, where its mountains are looked for: a landing spot there too)
       this.hooks.onCraft(e.clientX, e.clientY, false);
     }

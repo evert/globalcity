@@ -106,6 +106,7 @@ import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
+import { drawMars, type MarsMine } from './marsmap.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
@@ -423,6 +424,9 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly venusLayer = new VenusLanders();
   private readonly venusScrap = new VenusScrapLayer();
   venusSpot: TilePos | null = null;
+  /** my rover's goals on Mars, and where I mean it to land (marspanel.ts) */
+  marsMine: MarsMine | null = null;
+  private marsTimer: ReturnType<typeof setTimeout> | null = null;
   /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
   wakeForDescents(): void {
     if (this.descentTimer) clearTimeout(this.descentTimer);
@@ -1314,6 +1318,7 @@ export class Renderer extends Emitter<RendererEvents> {
     } else this.renderOverview(g);
     this.renderFlights(g);
     if (this.state.here.def.arrivals === 'venus') this.drawVenus(g);
+    if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
@@ -2653,6 +2658,29 @@ export class Renderer extends Emitter<RendererEvents> {
       if (p) drawVenusSpot(g, this.dx(p.x - (p.x % VENUS_SQUARE)), this.dy(p.y - (p.y % VENUS_SQUARE)), size, this.dpr);
     }
     if (moves) this.invalidateMoving();
+  }
+  /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
+  private drawMarsRovers(g: CanvasRenderingContext2D): void {
+    const { marsRovers, marsWrecks, myMars, me } = this.state;
+    if (!marsRovers.length && !marsWrecks.length && !this.marsMine) return;
+    const img = this.customs.ready(ROVER_IMAGE);
+    const ms = drawMars(
+      g,
+      this.roverView(),
+      this.isTileMode(),
+      Date.now() + this.state.serverOffset,
+      marsRovers,
+      marsWrecks,
+      myMars ? this.marsMine : null,
+      img,
+      img ? this.dimmedImage(ROVER_IMAGE, img) : null,
+      me?.id,
+    );
+    if (ms < Infinity && this.animated && !this.marsTimer)
+      this.marsTimer = setTimeout(() => {
+        this.marsTimer = null;
+        this.invalidate();
+      }, ms);
   }
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   moonRoverBases(): MoonBaseInfo[] {

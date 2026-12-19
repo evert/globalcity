@@ -57,13 +57,17 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
 }
 /** A text: each `register` in backticks becomes a register, coloured as in the boxes over the listing; `@A` a label,
  *  in its colour. */
-function rich(cls: string, text: string): HTMLElement {
+export function rich(cls: string, text: string): HTMLElement {
   const parts = text.split('`');
   return el(
     cls ? 'div' : 'span',
     cls,
     ...parts.map((p, i) =>
-      i % 2 === 0 ? p : p.startsWith('@') ? el('span', `lab l${p.slice(1)}`, p.slice(1)) : el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, p),
+      i % 2 === 0
+        ? p
+        : p.startsWith('@')
+          ? el('span', `lab l${p.slice(1)}`, p.slice(1))
+          : el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, p),
     ),
   );
 }
@@ -75,16 +79,16 @@ function button(cls: string, text: string, on: () => void, off = false, label = 
   if (label) b.setAttribute('aria-label', label);
   return b;
 }
-const opName = (o: Op): string => copy.roverYard.ops[o];
+export const opName = (o: Op): string => copy.roverYard.ops[o];
 /** each instruction's picture: a strip of them in OPS order (art/prototype/mars/roverops.py) */
-function opIcon(o: Op): HTMLElement {
+export function opIcon(o: Op): HTMLElement {
   const e = el('span', 'ry-icon');
   e.style.backgroundImage = `url(${versioned('/assets/rover-ops.png')})`;
   e.style.backgroundPosition = `${-32 * OPS.indexOf(o)}px 0`;
   return e;
 }
 /** A line in words, its registers and labels in backticks for rich(): "Jump to `@A` if `a` > 0". */
-function lineWords(l: Line): string {
+export function lineWords(l: Line): string {
   const a = l.args.map((v, k) => {
     const kind = SPEC[l.op].args[k];
     return kind === 'label' ? `\`@${v}\`` : kind === 'cmp' || /^-?\d+$/.test(v) ? v : `\`${v}\``;
@@ -93,7 +97,7 @@ function lineWords(l: Line): string {
   return say ? say(...a) : opName(l.op);
 }
 /** why a run stopped, in words */
-function whyText(why: string, n?: number): string {
+export function whyText(why: string, n?: number): string {
   const w = copy.roverYard.why;
   if (why === 'power') return w.power(n ?? 0);
   return Object.hasOwn(w, why) ? (w[why as Exclude<keyof typeof w, 'power'>] as string) : why;
@@ -475,7 +479,10 @@ export class RoverYardPanel {
     for (const j of jumps) {
       const lo = Math.min(j.i, j.to),
         hi = Math.max(j.i, j.to);
-      const lane = Math.min(LANES - 1, lanes.reduce((m, o) => (o.lo <= hi && lo <= o.hi ? Math.max(m, o.lane + 1) : m), 0));
+      const lane = Math.min(
+        LANES - 1,
+        lanes.reduce((m, o) => (o.lo <= hi && lo <= o.hi ? Math.max(m, o.lane + 1) : m), 0),
+      );
       lanes.push({ lo, hi, lane });
     }
     const most = lanes.reduce((m, o) => Math.max(m, o.lane), 0),
@@ -864,7 +871,12 @@ export class RoverYardPanel {
         'ry-row ry-small',
         el('span', '', el('span', 'muted', `${T.cycles} `), String(m.cycles)),
         el('span', 'ry-spacer'),
-        el('span', '', el('span', 'muted', `${T.power} `), el('span', m.why === 'power' ? 'bad' : '', T.powerIs(m.used, kitOf(l.id).ops.has('WAIT') ? null : t.cap))),
+        el(
+          'span',
+          '',
+          el('span', 'muted', `${T.power} `),
+          el('span', m.why === 'power' ? 'bad' : '', T.powerIs(m.used, kitOf(l.id).ops.has('WAIT') ? null : t.cap)),
+        ),
       ),
     );
     if (this.pick >= 0) info.push(el('div', 'ry-row ry-small muted', T.tile(this.pick % t.w, Math.floor(this.pick / t.w))));

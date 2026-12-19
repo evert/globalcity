@@ -112,6 +112,7 @@ import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type Bod
 import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
+import { MarsPanel } from './marspanel.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
@@ -393,6 +394,7 @@ export class UI {
   /** on Venus: my landers, the mission's panel and the stats in their place */
   private landersBtn!: HTMLButtonElement;
   private venusBtn!: HTMLButtonElement;
+  private marsBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
@@ -456,6 +458,7 @@ export class UI {
   private worldItem!: HTMLButtonElement;
   private moonStatsItem!: HTMLButtonElement;
   private venusItem!: HTMLButtonElement;
+  private marsItem!: HTMLButtonElement;
   private venusStatsItem!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
   private research!: HTMLElement;
@@ -635,6 +638,7 @@ export class UI {
     // (on Venus: my landers, the mission's panel and its stats)
     this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
     this.venusBtn = dockBtn('venusBtn', 'venus', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
+    this.marsBtn = dockBtn('marsBtn', 'rover', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.mars.toggle());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
@@ -661,6 +665,7 @@ export class UI {
       this.budgetBtn,
       this.baseBtn,
       this.venusBtn,
+      this.marsBtn,
       this.missionsBtn,
       this.worldBtn, // (last: the world's, not the city's)
       this.moonStatsBtn,
@@ -717,6 +722,7 @@ export class UI {
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
       (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
       (this.venusItem = item('venus', copy.worlds.worldNames.venus, () => this.venus.toggle())),
+      (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.mars.toggle())),
       (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
@@ -1472,6 +1478,7 @@ export class UI {
         key: 'h', // (as the Moon's: else the map's, which shows all of it)
         priority: 1,
         run: () => {
+          if (!this.marsBtn.classList.contains('hidden')) return void this.mars.toggle();
           if (this.venusBtn.classList.contains('hidden')) return false;
           this.venus.toggle();
         },
@@ -1598,6 +1605,7 @@ export class UI {
       [earth && city, this.budgetBtn, this.budgetItem],
       [landed, this.baseBtn, this.baseItem],
       [venus && open, this.venusBtn, this.venusItem],
+      [this.mars.available, this.marsBtn, this.marsItem],
       [space, this.missionsBtn, this.missionsItem],
       [earth, this.worldBtn, this.worldItem],
       [bases, this.moonStatsBtn, this.moonStatsItem],
@@ -1669,6 +1677,7 @@ export class UI {
       [this.moonStatsBtn, this.moon.stats.root],
       [this.venusStatsBtn, this.venusStats.root],
       [this.venusBtn, this.venus.root],
+      [this.marsBtn, this.mars.root],
       [this.msBtn, this.milestones],
       [this.researchBtn, this.research],
       [this.budgetBtn, this.budgetPanel],
@@ -2499,6 +2508,7 @@ export class UI {
   setGlobeShown(on: boolean): void {
     this.globeOpen = on;
     this.venus.setGlobe(on);
+    this.mars.setGlobe(on);
     this.root.classList.toggle('in-space', on); // (no tools, demand or minimap out there: style.css)
     // a toggle, like Weather beside it: lit while the globe is open, pressed again for the flat map
     this.globeBtn.classList.toggle('active', on);
@@ -2603,6 +2613,7 @@ export class UI {
   /** the Moon: its toolbar, my base's panel and the Moon stats (the dock's My base, Base and Moon stats) */
   /** my landers on Venus, beside its map */
   venus!: VenusPanel;
+  mars!: MarsPanel;
   private venusStats!: VenusStats;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
@@ -2613,10 +2624,12 @@ export class UI {
       follow: (id) => this.flightFollower?.follow(id),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
       toVenus: () => this.venus.show(),
+      toMars: () => this.mars.show(),
       mayor: () => this.net.identity,
       toast,
     });
     this.venus = new VenusPanel(this.state, this.actions, this.renderer, this.sheet);
+    this.mars = new MarsPanel(this.state, this.actions, this.renderer);
     this.roverYard = new RoverYardPanel(this.state, this.actions, this.panels);
     const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
@@ -2637,10 +2650,22 @@ export class UI {
     this.moon = { bar, base, stats };
     this.venusStats = new VenusStats(this.state, this.panels);
     this.venus.onChange = () => this.refreshDock();
+    this.mars.onChange = () => this.refreshDock();
     bar.openBase = () => base.toggle();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
-    this.root.append(this.launchPanel.root, this.roverYard.root, bar.root, base.root, mods.root, hud.box, stats.root, this.venus.root, this.venusStats.root);
+    this.root.append(
+      this.launchPanel.root,
+      this.roverYard.root,
+      bar.root,
+      base.root,
+      mods.root,
+      hud.box,
+      stats.root,
+      this.venus.root,
+      this.mars.root,
+      this.venusStats.root,
+    );
     this.backBtn.after(bar.landBtn);
     bar.refresh();
   }

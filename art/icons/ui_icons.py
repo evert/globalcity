@@ -278,6 +278,25 @@ ICONS = {
         '...LMMMMMMMMD...',
         '................',
     ],
+    # the rover on Mars (its panel, on Mars' map): solar panels, its mast and camera, six wheels
+    'rover': [
+        '................',
+        '................',
+        '...........WL...',
+        '...........M....',
+        '...........M....',
+        '..bwbwbw...M....',
+        '..wbwbwbLLLLLM..',
+        '...LLLLLLLLLLMD.',
+        '...LWLLLLLLLLMD.',
+        '...MMMMMMMMMMMD.',
+        '...MD....MD..MD.',
+        '..DLMD..DLMDDLMD',
+        '..DMMD..DMMDDMMD',
+        '...DD....DD..DD.',
+        '................',
+        '................',
+    ],
     # the menu button (phones)
     'menu': [
         '................',
@@ -298,7 +317,7 @@ ICONS = {
         '................',
     ],
 }
-NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats', 'phone']
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats', 'phone', 'rover']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 

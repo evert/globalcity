@@ -529,6 +529,11 @@ async function boot(): Promise<void> {
     if (!state.homeUnheard) whenHeard?.();
     followDrop();
   });
+  state.on('mars', () => {
+    ui.setFlatLocked(!state.canLookAt());
+    if (!state.homeUnheard) whenHeard?.();
+    renderer.invalidate();
+  });
   state.on('venus', () => {
     if (state.here.world === 'venus') showDescents();
     ui.setFlatLocked(!state.canLookAt());
@@ -546,6 +551,12 @@ async function boot(): Promise<void> {
     onInteract: () => ui.hideQuery(),
     onCraft: (x, y, follow) => {
       if (journey.pick(x, y, follow)) return true;
+      if (!follow && state.here.world === 'mars') {
+        const t = renderer.screenToTile(x, y);
+        if (!ui.mars.pick(Math.floor(t.x), Math.floor(t.y))) return false;
+        ui.hideQuery();
+        return true;
+      }
       if (follow || state.here.world !== 'venus') return false;
       const t = renderer.screenToTile(x, y);
       if (!ui.venus.pick(Math.floor(t.x), Math.floor(t.y))) return false;

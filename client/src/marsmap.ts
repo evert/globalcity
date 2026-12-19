@@ -1,0 +1,197 @@
+// The rovers on Mars' map (shared/src/marsrover.ts), as the Earth sees them: every city's rover with the tracks it
+// left, the wrecks of the lost ones, and for my own its goals, and where I mean it to land. Drawn by the renderer over
+// the map, only what is in view, with nothing made anew each frame. The rover is the Moon rover's sprite, upright
+// (rovers.ts), its tracks two dark ruts, its goals small markers in the yard's pixel style: stakes, cones, a flag.
+import { MARS_W, type MarsGoal, type MarsGoalKind, type MarsRoverInfo, type MarsWreck } from '@globalcity/shared';
+import type { RoverView } from './rovers.ts';
+
+/** The Moon rover's frames (art/prototype/moon/rover.py): facing east, then west; ROVER_W x ROVER_H art pixels. */
+const ROVER_W = 14,
+  ROVER_H = 10,
+  MID_X = 7,
+  MID_Y = 6;
+/** the tracks' and markers' colours (the Mars map's rust, darker; the yard's flag and cones) */
+const RUT = 'rgba(58,30,18,0.55)',
+  ORANGE = '#e8742c',
+  WHITE = '#f4ecdc',
+  DONE = '#7ccf6a',
+  SHADOW = 'rgba(0,0,0,0.35)';
+
+/** the two ruts either side of a tile's middle (art pixels) */
+const RUTS = [-3, 3] as const;
+/** the landing target's corners: art pixels from the tile's top left, and their size */
+const CORNERS: readonly (readonly [number, number, number, number])[] = [
+  [-2, -2, 5, 1],
+  [-2, -2, 1, 5],
+  [13, -2, 5, 1],
+  [17, -2, 1, 5],
+  [-2, 17, 5, 1],
+  [-2, 13, 1, 5],
+  [13, 17, 5, 1],
+  [17, 13, 1, 5],
+];
+
+/** What of my own is drawn: my rover's goals (done ones greyed), and the tile picked to land on. */
+export interface MarsMine {
+  goals: readonly MarsGoal[];
+  done: Partial<Record<MarsGoalKind, number>>;
+  pick: { x: number; y: number } | null;
+}
+
+/** A tile's x as close to the view as the map's wrap allows (the rover near x 0 seen from x 8191). */
+const near = (x: number, v: RoverView): number => {
+  const mid = (v.x0 + v.x1) / 2;
+  return x + Math.round((mid - x) / MARS_W) * MARS_W;
+};
+const inView = (x: number, y: number, v: RoverView, pad: number): boolean => x > v.x0 - pad && x < v.x1 + pad && y > v.y0 - pad && y < v.y1 + pad;
+
+/** Draws them; returns ms till a rover in view has moved an art pixel on (Infinity: none moving). `close`: the map's
+ *  tiles are drawn (else the overview: rovers as dots, no markers). */
+export function drawMars(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  close: boolean,
+  now: number,
+  rovers: readonly MarsRoverInfo[],
+  wrecks: readonly MarsWreck[],
+  mine: MarsMine | null,
+  img: CanvasImageSource | null,
+  dim: CanvasImageSource | null,
+  meId: string | undefined,
+): number {
+  const u = v.tile / 16;
+  let next = Infinity;
+  // tracks: two ruts from tile to tile
+  if (close) {
+    g.strokeStyle = RUT;
+    g.lineWidth = Math.max(1, Math.round(u));
+    g.beginPath();
+    for (const r of rovers) {
+      const t = r.tracks;
+      for (let i = 0; i + 3 < t.length; i += 2) {
+        const ax = near(t[i], v),
+          ay = t[i + 1];
+        let bx = near(t[i + 2], v);
+        if (Math.abs(bx - ax) > 1) bx = ax + Math.sign(bx - ax); // (across the wrap)
+        const by = t[i + 3];
+        if (!inView(ax, ay, v, 2)) continue;
+        for (const off of RUTS) {
+          const ox = ay === by ? 0 : off,
+            oy = ay === by ? off : 0;
+          g.moveTo(Math.round(v.dx(ax + 0.5) + ox * u), Math.round(v.dy(ay + 0.5) + oy * u));
+          g.lineTo(Math.round(v.dx(bx + 0.5) + ox * u), Math.round(v.dy(by + 0.5) + oy * u));
+        }
+      }
+    }
+    g.stroke();
+  }
+  // my goals
+  if (mine && close) {
+    for (const goal of mine.goals) {
+      if (goal.kind === 'air') continue;
+      const gx = near(goal.x, v);
+      const done = mine.done[goal.kind] !== undefined;
+      // (the photo's hill a few tiles off: in view on its own)
+      if (goal.hill && inView(near(goal.hill.x, v), goal.hill.y, v, 2)) peak(g, v, near(goal.hill.x, v), goal.hill.y, u, done);
+      if (!inView(gx, goal.y, v, goal.w + 1)) continue;
+      if (goal.kind === 'far') flag(g, v, gx, goal.y, u, done);
+      else if (goal.kind === 'photo') {
+        flag(g, v, gx, goal.y, u, done, true);
+      } else if (goal.kind === 'site') {
+        cone(g, v, gx, goal.y, u, done);
+        cone(g, v, gx + goal.w - 1, goal.y, u, done);
+        cone(g, v, gx, goal.y + goal.h - 1, u, done);
+        cone(g, v, gx + goal.w - 1, goal.y + goal.h - 1, u, done);
+      } else for (let dy = 0; dy < goal.h; dy++) for (let dx = 0; dx < goal.w; dx++) stake(g, v, gx + dx, goal.y + dy, u, done);
+    }
+  }
+  // wrecks: the rover greyed, on its side of the tile
+  for (const w of wrecks) {
+    const x = near(w.x, v);
+    if (!inView(x, w.y, v, 1)) continue;
+    if (close && (dim ?? img)) sprite(g, v, dim ?? img!, x + 0.5, w.y + 0.5, w.dir === 3 ? 1 : 0, u);
+    else dot(g, v, x + 0.5, w.y + 0.5, '#777', u, close);
+  }
+  // the rovers, driving where they are on their way to the next tile
+  for (const r of rovers) {
+    let x = near(r.x, v) + 0.5,
+      y = r.y + 0.5;
+    const f = r.from;
+    if (f) {
+      const k = (now - f.at) / f.ms;
+      if (k < 1) {
+        const fx = near(f.x, v) + 0.5;
+        const kk = Math.max(0, k);
+        x = fx + (x - fx) * kk;
+        y = f.y + 0.5 + (y - f.y - 0.5) * kk;
+        if (inView(x, y, v, 2)) next = Math.min(next, Math.max(250, f.ms / 16));
+      }
+    }
+    if (!inView(x, y, v, 2)) continue;
+    if (close && img) sprite(g, v, img, x, y, r.dir === 3 ? 1 : 0, u);
+    else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
+  }
+  // where I mean it to land
+  if (mine?.pick) {
+    const x = near(mine.pick.x, v);
+    if (inView(x, mine.pick.y, v, 1)) target(g, v, x, mine.pick.y, close ? u : Math.max(u, 1));
+  }
+  return next;
+}
+
+function sprite(g: CanvasRenderingContext2D, v: RoverView, img: CanvasImageSource, x: number, y: number, frame: number, u: number): void {
+  // (in whole art pixels, as the Moon's)
+  const left = Math.round(v.dx(Math.round(x * 16 - MID_X) / 16)),
+    top = Math.round(v.dy(Math.round(y * 16 - MID_Y) / 16));
+  g.drawImage(img, frame * ROVER_W, 0, ROVER_W, ROVER_H, left, top, Math.round(ROVER_W * u), Math.round(ROVER_H * u));
+}
+/** A rover far out: a dot in its city's colour, ringed (mine in white). */
+function dot(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, color: string, u: number, close: boolean, me = false): void {
+  const s = Math.max(3, Math.round(close ? 4 * u : 3 * Math.max(1, u * 4)));
+  const cx = Math.round(v.dx(x)),
+    cy = Math.round(v.dy(y));
+  g.fillStyle = me ? WHITE : '#1b1009';
+  g.fillRect(cx - s - 1, cy - s - 1, 2 * s + 2, 2 * s + 2);
+  g.fillStyle = color;
+  g.fillRect(cx - s, cy - s, 2 * s, 2 * s);
+}
+/** A rect in art pixels from tile (tx, ty)'s top left. */
+function px(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, ax: number, ay: number, w: number, h: number, u: number, c: string): void {
+  g.fillStyle = c;
+  const x0 = Math.round(v.dx(tx) + ax * u),
+    y0 = Math.round(v.dy(ty) + ay * u);
+  g.fillRect(x0, y0, Math.max(1, Math.round((ax + w) * u) - Math.round(ax * u)), Math.max(1, Math.round((ay + h) * u) - Math.round(ay * u)));
+}
+/** A flag on its pole, as on the yard (`photo`: a white one). */
+function flag(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number, done: boolean, photo = false): void {
+  px(g, v, tx, ty, 8, 14, 4, 1, u, SHADOW);
+  px(g, v, tx, ty, 7, 3, 1, 12, u, WHITE);
+  px(g, v, tx, ty, 8, 3, 5, 2, u, done ? DONE : photo ? '#4f8fe8' : ORANGE);
+  px(g, v, tx, ty, 8, 5, 3, 1, u, done ? DONE : photo ? '#4f8fe8' : ORANGE);
+}
+/** A traffic cone at a corner of the site. */
+function cone(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number, done: boolean): void {
+  const c = done ? DONE : ORANGE;
+  px(g, v, tx, ty, 6, 13, 6, 1, u, SHADOW);
+  px(g, v, tx, ty, 7, 6, 2, 2, u, c);
+  px(g, v, tx, ty, 6, 8, 4, 1, u, WHITE);
+  px(g, v, tx, ty, 6, 9, 4, 2, u, c);
+  px(g, v, tx, ty, 5, 11, 6, 2, u, c);
+}
+/** A small stake where to drill. */
+function stake(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number, done: boolean): void {
+  px(g, v, tx, ty, 8, 11, 2, 1, u, SHADOW);
+  px(g, v, tx, ty, 7, 7, 1, 4, u, WHITE);
+  px(g, v, tx, ty, 6, 6, 3, 2, u, done ? DONE : ORANGE);
+}
+/** The photo's hill: a little white peak. */
+function peak(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number, done: boolean): void {
+  const c = done ? DONE : WHITE;
+  px(g, v, tx, ty, 7, 5, 2, 1, u, c);
+  px(g, v, tx, ty, 6, 6, 4, 1, u, c);
+  px(g, v, tx, ty, 5, 7, 6, 1, u, c);
+}
+/** Where to land: four corners closing on the tile. */
+function target(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number): void {
+  for (const [ax, ay, w, h] of CORNERS) px(g, v, tx, ty, ax, ay, w, h, u, WHITE);
+}
