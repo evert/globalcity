@@ -1,4 +1,4 @@
-// The dock's and the ☰ menu's pixel-art icons: one sheet drawn by art/icons/ui_icons.py (16x16 icons in 18px cells).
+// The dock's, the ☰ menu's and the worlds' pixel-art icons: one sheet drawn by art/icons/ui_icons.py (16x16 icons in 18px cells).
 // Each is painted into a canvas at a whole number of device px per art px, chosen from the pixel density, and the
 // canvas is sized to show its pixels one to one. (A CSS-scaled background at a fractional density, from browser zoom
 // or desktop scaling such as Firefox's 1.04 or 1.25 on Linux, doubles some rows and drops others, which broke up the
@@ -18,9 +18,12 @@ const NAMES = [
   'base',
   'control',
   'landers',
-  'venus',
+  'orbiter',
   'venusstats',
   'phone',
+  'earth',
+  'mars',
+  'venus',
 ] as const;
 export type UiIcon = (typeof NAMES)[number];
 

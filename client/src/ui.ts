@@ -316,6 +316,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 /** A science amount: the number with the unit of science, a microscope ("1,234 🔬"). */
+/** World `w`'s planet, for the top bar's world switch and menu. */
+function worldIcon(w: WorldId): HTMLCanvasElement {
+  const c = uiIcon(WORLD_DEFS[w].icon, 1);
+  c.classList.add('ws-ico');
+  return c;
+}
+
 function sciAmount(v: number): HTMLSpanElement {
   return el('span', { class: 'sci', title: copy.common.sciAmount.science }, `${Math.round(v).toLocaleString('en-US')} 🔬`);
 }
@@ -485,7 +492,7 @@ export class UI {
   private welcomeDismissed = false;
   /** back to the Earth, from another world */
   private readonly backBtn = worldLink(
-    el('a', { class: 'btn primary hidden', id: 'backBtn', title: copy.common.ui.backEarth }, copy.common.ui.backToEarthButton),
+    el('a', { class: 'btn primary hidden', id: 'backBtn', title: copy.common.ui.backEarth }, worldIcon('earth'), copy.common.ui.backToEarthButton),
     'earth',
   );
   /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
@@ -495,7 +502,7 @@ export class UI {
     const a = el(
       'a',
       { class: cls, href: worldUrl(w), 'data-world': w, ...(title ? { title } : {}) },
-      el('span', { class: 'ws-ico', text: WORLD_DEFS[w].icon }),
+      worldIcon(w),
       el('span', { class: 'ws-name', text: WORLD_NAMES[w] }),
     );
     a.addEventListener('click', (e) => {
@@ -597,7 +604,7 @@ export class UI {
       this.worldMenuKey = key;
       this.worldMenuBtn.setAttribute('aria-label', WORLD_NAMES[here]);
       this.worldMenuBtn.replaceChildren(
-        el('span', { class: 'ws-ico', text: WORLD_DEFS[here].icon }),
+        worldIcon(here),
         el('span', { class: 'ws-name', text: WORLD_NAMES[here] }),
         el('span', { class: 'ws-caret', 'aria-hidden': 'true', text: '▾' }),
       );
@@ -729,7 +736,7 @@ export class UI {
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
     // (on Venus: my landers, the mission's panel and its stats)
     this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
-    this.venusBtn = dockBtn('venusBtn', 'venus', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
+    this.venusBtn = dockBtn('venusBtn', 'orbiter', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
@@ -811,7 +818,7 @@ export class UI {
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
       (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
-      (this.venusItem = item('venus', copy.worlds.worldNames.venus, () => this.venus.toggle())),
+      (this.venusItem = item('orbiter', copy.worlds.worldNames.venus, () => this.venus.toggle())),
       (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),

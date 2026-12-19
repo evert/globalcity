@@ -3187,6 +3187,11 @@ body.bare > :not(canvas) {
   color: var(--muted);
   font-size: 0.85em;
 }
+#topbar #backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 #worldMenu {
   position: fixed;
   top: var(--overlay-top, 48px);
