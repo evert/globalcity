@@ -154,6 +154,19 @@ describe('rover machine', () => {
     expect(parse('X = 3').error).toBe(0); // (the sensors can't be set)
   });
 
+  it('reads and writes Inc and Dec as "a++" and "a--"', () => {
+    const { program, error } = parse('a++\nb --\nINC c\nDEC a');
+    expect(error).toBe(-1);
+    expect(program).toEqual([
+      { op: 'INC', args: ['a'] },
+      { op: 'DEC', args: ['b'] },
+      { op: 'INC', args: ['c'] },
+      { op: 'DEC', args: ['a'] },
+    ]);
+    expect(programText(program)).toBe('a++\nb--\nc++\na--');
+    expect(parse('X++').error).toBe(0); // (the sensors can't be set)
+  });
+
   it('reads the battery shown as 🔋 as P', () => {
     expect(parse('SET a 🔋').program).toEqual([{ op: 'SET', args: ['a', 'P'] }]);
   });
