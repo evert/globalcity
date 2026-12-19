@@ -3,6 +3,7 @@
 // building are the server's; predict.ts and the Moon's toolbar in moonui.ts have their own.)
 import { lunarSurface, marsSurface, tileToLonLat, venusSurface, VENUS_ROUGH_MAX, type WorldId, copy } from '@globalcity/shared';
 import { sunNow } from './night.ts';
+import type { UiIcon } from './uiicons.ts';
 
 /** A line of a queried tile's card. */
 export interface Row {
@@ -13,7 +14,8 @@ export interface Row {
 
 export interface WorldDef {
   id: WorldId;
-  icon: string;
+  /** its planet in the top bar's world switch and menu (uiicons.ts) */
+  icon: UiIcon;
   /** what a mayor can have there: their city, its Moon base, or nothing built (what has landed there opens its flat map:
    *  state.ts canLookAt) */
   home: 'city' | 'base' | null;
@@ -45,7 +47,7 @@ const from = (datum: string) => (m: number) => `⛰ ${metres(m)} m ${m < 0 ? 'be
 export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
   earth: {
     id: 'earth',
-    icon: '🌍',
+    icon: 'earth',
     home: 'city',
     arrivals: 'splashdowns',
     craft: 'rocket',
@@ -61,7 +63,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
   },
   moon: {
     id: 'moon',
-    icon: '🌙',
+    icon: 'moon',
     home: 'base',
     arrivals: 'landings',
     craft: 'lander',
@@ -95,7 +97,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
   },
   mars: {
     id: 'mars',
-    icon: '🔴',
+    icon: 'mars',
     home: null,
     arrivals: null,
     craft: null,
@@ -125,7 +127,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
   },
   venus: {
     id: 'venus',
-    icon: '🟠',
+    icon: 'venus',
     home: null,
     arrivals: 'venus',
     craft: 'lander',

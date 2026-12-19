@@ -287,6 +287,24 @@ describe('what the world on the screen has', () => {
     expect([s.canLookAt(), s.canLookAt('mars')]).toEqual([true, false]);
   });
 
+  it('the worlds open to my city: the Earth, the Moon once my base stands, any other once its map is', () => {
+    const now = Date.now();
+    const s = at('earth');
+    s.setWorlds(['earth', 'moon', 'mars', 'venus']);
+    expect(s.openWorlds()).toEqual(['earth']);
+    s.setMyMoonBase(base(null), null, null, now);
+    expect(s.openWorlds(), 'a lander waiting in orbit is no base yet').toEqual(['earth']);
+    s.setMyMoonBase(base(3), null, null, now);
+    expect(s.openWorlds()).toEqual(['earth', 'moon']);
+    s.setMyVenus({ asks: [], past: 0, ship: null, records: [], working: false, open: true });
+    expect(s.openWorlds()).toEqual(['earth', 'moon', 'venus']);
+    const probe = { id: 'p', kind: 'mars', ownerId: 'me', launchAt: now - 1e9, arriveAt: now - 1e6, leaveAt: null, endAt: null } as unknown as FlightInfo;
+    s.setMoonBases([], [probe], now);
+    expect(s.openWorlds(), 'a probe in orbit of Mars opens no map').toEqual(['earth', 'moon', 'venus']);
+    s.setWorlds(['earth', 'moon']);
+    expect(s.openWorlds(), 'only the worlds the server has').toEqual(['earth', 'moon']);
+  });
+
   it('space beyond it: from the Earth, with an observatory', () => {
     const s = at('earth');
     expect(s.spaceOpen).toBe(false);

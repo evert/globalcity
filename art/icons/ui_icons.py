@@ -142,26 +142,6 @@ ICONS = {
         '.....wwwwww.....',
         '................',
     ],
-    # Moon stats (the Moon's page, for World stats): the Moon's near side, lit from the top left like the tiles, its
-    # dark seas on the light highlands and a bright young crater low down; the outline 4-way, a clean circle as the Earth
-    'moon': [
-        '................',
-        '.....WWWWLL.....',
-        '...WWLLLLLLMM...',
-        '..WLLMMLLLLLMM..',
-        '..WLMMMLLLLLMD..',
-        '.WLLMMLLLMMLLMD.',
-        '.WLLLLLLMMMLLMD.',
-        '.WLLLLLLLMLLMMD.',
-        '.WLMMLLLLLLLMMD.',
-        '.LLMMLLLLLLMMDD.',
-        '.LLLLLLLWMLMMDD.',
-        '..LLLLLLMMMMDD..',
-        '..MLLLLLLMMDDD..',
-        '...MMLLMMMDDD...',
-        '.....MMMDDDD....',
-        '................',
-    ],
     # My base (the Moon's page, for My city): a habitat dome with its airlock door, and a red flag on a mast
     'base': [
         '................',
@@ -221,8 +201,8 @@ ICONS = {
         '...MMMMMMMMMD...',
         '................',
     ],
-    # Venus (its page, for Budget: the mission's panel): the ship in orbit, its blue panels out, over the planet's edge
-    'venus': [
+    # Orbiter (Venus' page, for Budget: the mission's panel): the ship in orbit, its blue panels out, over the planet's edge
+    'orbiter': [
         '................',
         '......wbwb......',
         '......bwbw......',
@@ -317,7 +297,125 @@ ICONS = {
         '................',
     ],
 }
-NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'venus', 'venusstats', 'phone', 'rover']
+# The worlds (the world switch and menu in the top bar; the Moon's also for Moon stats): each a material map, lit by
+# SHADE from the top left, a highlight there and a crisp shadow down the bottom right. A material is its colours for
+# SHADE's 0 (highlight) to 3 (shadow), taken from the world's map (shared/src/biomeart.ts: the Earth's biomes and
+# Micropolis' water, the Moon's Regolith0..5, Mars' Rust0..5 and PolarCap, Venus' cloud tops in client/src/venuspaint.ts)
+SHADE = [
+    '................',
+    '.....111111.....',
+    '...1111111112...',
+    '..111111111122..',
+    '..110001111112..',
+    '.11100001111123.',
+    '.11100011111123.',
+    '.11110111111123.',
+    '.11111111111223.',
+    '.11111111111223.',
+    '.11111111112233.',
+    '..111111112233..',
+    '..221111222333..',
+    '...2222222333...',
+    '.....223333.....',
+    '................',
+]
+PLANETS = {
+    # the Earth turned to Africa: Europe across the top, the Sahara and Arabia, green to the south, Madagascar, clouds
+    'earth': ({
+        'o': (0x6666e6, 0x3c3ce6, 0x0000e6, 0x00008c),
+        'g': (0x6cbc2c, 0x3f9a42, 0x2c7a32, 0x1d5c27),
+        'd': (0xe6c68a, 0xc8a878, 0x997f4c, 0x5e4a2c),
+        'c': (0xffffff, 0xffffff, 0xbfbfbf, 0x7f7f7f),
+    }, [
+        '................',
+        '.....ogggco.....',
+        '...coggggggoo...',
+        '..ooogggoogggo..',
+        '..oogddddgoddo..',
+        '.ogdddddddoddoo.',
+        '.oogggdddggoooc.',
+        '.oooogggggggggo.',
+        '.oooooggggggggo.',
+        '.oooooggggggooo.',
+        '.ooooooggggoooo.',
+        '..ooooogggoogo..',
+        '..oooooggdoogo..',
+        '...ccoooggooo...',
+        '.....ooccoo.....',
+        '................',
+    ]),
+    # the Moon's near side: its dark seas on the bright highlands, craters, and Tycho's rays low down
+    'moon': ({
+        'h': (0xe6e3dd, 0xcecbc5, 0xb3b0aa, 0x6c6964),
+        'm': (0x9b9892, 0x84817b, 0x6c6964, 0x403e3a),
+        'k': (0x6c6964, 0x6c6964, 0x57544f, 0x403e3a),
+        'w': (0xffffff, 0xffffff, 0xe6e3dd, 0x9b9892),
+    }, [
+        '................',
+        '.....hhhhhh.....',
+        '...hhhkhhhhhh...',
+        '..hhhhwmmmhhhh..',
+        '..hmmmmmmhmmhh..',
+        '.hmmmmmmhhmmmhh.',
+        '.hmmmmhhhmmmmhh.',
+        '.mmmmhhhhhmmhhh.',
+        '.mmmhhhhhhhhhhh.',
+        '.hmmmhhmmhhkhhh.',
+        '.hhmhhhmmhhwhhh.',
+        '..hhhhhhhhhhhh..',
+        '..hhkhhhhkhhhh..',
+        '...hhwhhwwwhh...',
+        '.....hhhwhh.....',
+        '................',
+    ]),
+    # Mars: rust with its dark markings, the north polar cap on top
+    'mars': ({
+        'r': (0xcf9060, 0xc0663f, 0x9a4a30, 0x5b3326),
+        'm': (0xa3653f, 0x8b4a33, 0x6e3a2a, 0x3f2d24),
+        'p': (0xffffff, 0xf0e8e0, 0xcbb5a6, 0x8b7468),
+    }, [
+        '................',
+        '.....pppppp.....',
+        '...rrrpppprrr...',
+        '..rrrrrrrrrrrr..',
+        '..rrrrrrrrrmrr..',
+        '.rrmmmrrrrmmmrr.',
+        '.rrrmmmmrrrmmrr.',
+        '.rrrrrmmmmmrrrr.',
+        '.rrrrrrrmmrrrrr.',
+        '.rrrrrrrrrrrrrr.',
+        '.rrrrrrmrrrrrrr.',
+        '..rrrrrmmrrrrr..',
+        '..rrrrmmmmrrrr..',
+        '...rrrrmmmrrr...',
+        '.....rrrrrr.....',
+        '................',
+    ]),
+    # Venus: nothing but its pale clouds, in soft bands
+    'venus': ({
+        'a': (0xfff4d4, 0xf0d58f, 0xdcb057, 0x8b6126),
+        'b': (0xf0d58f, 0xdcb057, 0xc3943f, 0x6e4a1e),
+    }, [
+        '................',
+        '.....aaaaaa.....',
+        '...aaaaaaaaaa...',
+        '..aaaaaaaaaaaa..',
+        '..bbbaaaaaaabb..',
+        '.aaabbbbaaabbaa.',
+        '.aaaaaaabbbaaaa.',
+        '.aaaaaaaaaaaaaa.',
+        '.aaaaaaaaaaaaaa.',
+        '.bbaaaaaaaaabbb.',
+        '.aabbbbaaabbaaa.',
+        '..aaaabbbbaaaa..',
+        '..aaaaaaaaaaaa..',
+        '...bbbaaaabbb...',
+        '.....aaaaaa.....',
+        '................',
+    ]),
+}
+NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'orbiter', 'venusstats',
+         'phone', 'rover', 'earth', 'mars', 'venus']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 
@@ -325,16 +423,24 @@ PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 # icons drawn with only a drop shadow (down and right) instead of a whole outline
 SHADOW_ONLY = {'menu'}
 # icons outlined only where a clear pixel touches a shape side-on (not diagonally): a thinner, rounder outline
-OUTLINE_4 = {'world', 'moon', 'venusstats'}
+OUTLINE_4 = {'world', 'venusstats', *PLANETS}
 
 
-def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False) -> Image.Image:
+def rgb(c: int) -> tuple[int, int, int]:
+    return (c >> 16) & 255, (c >> 8) & 255, c & 255
+
+
+def draw(rows: list[str], shadow_only: bool = False, outline_4: bool = False, planet: dict | None = None) -> Image.Image:
     assert len(rows) == 16 and all(len(r) == 16 for r in rows), rows
     im = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
     p = im.load()
     for y, r in enumerate(rows):
         for x, ch in enumerate(r):
-            if ch != '.':
+            if planet:
+                assert (ch == '.') == (SHADE[y][x] == '.'), (x, y)
+                if ch != '.':
+                    p[x, y] = rgb(planet[ch][int(SHADE[y][x])]) + (255,)
+            elif ch != '.':
                 p[x, y] = C[ch] + (255,)
     # outline: every clear pixel touching a shape (8 ways, or 4 with outline_4) turns black; with shadow_only, only
     # those below / right of one
@@ -359,7 +465,8 @@ def main() -> None:
     root = os.path.join(os.path.dirname(__file__), '..', '..')
     sheet = Image.new('RGBA', (CELL * len(NAMES), CELL), (0, 0, 0, 0))
     for i, n in enumerate(NAMES):
-        sheet.paste(draw(ICONS[n], n in SHADOW_ONLY, n in OUTLINE_4), (i * CELL + 1, 1))
+        pal, rows = PLANETS.get(n, (None, ICONS.get(n)))
+        sheet.paste(draw(rows, n in SHADOW_ONLY, n in OUTLINE_4, pal), (i * CELL + 1, 1))
     dest = os.path.join(root, 'client', 'public', 'assets', 'ui', 'icons.png')
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     sheet.save(dest, optimize=True)

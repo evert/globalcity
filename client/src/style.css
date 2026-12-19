@@ -3166,6 +3166,58 @@ body.bare > :not(canvas) {
     display: none;
   }
 }
+/* from three worlds on, a menu in the switch's place (ui.ts): the world on the screen, ▾ */
+#topbar .world-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #121a28;
+}
+#topbar .world-menu-btn.hidden {
+  display: none;
+}
+#topbar .world-menu-btn[aria-expanded='true'] {
+  background: #26344f;
+  border-color: #3b4a66;
+}
+#topbar .world-menu-btn .ws-name {
+  font-weight: 700;
+}
+#topbar .world-menu-btn .ws-caret {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+#topbar #backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#worldMenu {
+  position: fixed;
+  top: var(--overlay-top, 48px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-width: 150px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+#worldMenu.hidden {
+  display: none;
+}
+#worldMenu .wm-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--fg);
+}
+#worldMenu .wm-opt.on {
+  background: #26344f;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent, #5bb4ff);
+}
 #moonHud .mb-hud-idle {
   color: #ffd27a;
 }
