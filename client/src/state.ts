@@ -325,7 +325,7 @@ export class AppState extends Emitter<StateEvents> {
     return !!id && this.moonBases.some((b) => b.ownerId === id && b.cx !== null);
   }
   /** The worlds my city can go to, in WORLD_IDS' order: the Earth, the Moon once my base stands there, any other once
-   *  its map is open to me (canLookAt). The top bar's world switch, or its menu from three on. */
+   *  its map is open to me (canLookAt). The top bar's world switch (just the Earth and the Moon), else its menu. */
   openWorlds(): WorldId[] {
     return WORLD_IDS.filter((w) => this.worlds.includes(w) && (w === 'earth' || (w === 'moon' ? this.hasMoonBase() : this.canLookAt(w))));
   }

@@ -593,9 +593,9 @@ export class UI {
   private refreshWorldSwitch(): void {
     const open = this.state.openWorlds(),
       here = this.state.here.world;
-    // Earth and Moon: the switch; three or more: the menu
-    const menu = open.length >= 3,
-      on = !menu && open.includes('moon');
+    // just the Earth and the Moon: the switch; any other two or more: the menu
+    const on = open.length === 2 && open.includes('earth') && open.includes('moon'),
+      menu = !on && open.length >= 2;
     this.worldSwitch.classList.toggle('hidden', !on);
     for (const a of this.worldSwitch.querySelectorAll<HTMLElement>('.ws-opt')) {
       const isHere = a.dataset.world === here;
@@ -1623,6 +1623,7 @@ export class UI {
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('venus', () => this.refreshWorldSwitch());
+    this.state.on('mars', () => this.refreshWorldSwitch());
     this.state.on('worlds', () => this.refreshWorldSwitch());
     setInterval(() => this.refreshWorldSwitch(), 5000); // (a landing opens its world by the clock)
     this.bindWorldMenu();
@@ -1735,9 +1736,12 @@ export class UI {
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
     // (and whether Venus is open to it, for the worlds menu)
     if (space && this.state.myVenus === undefined && !this.askedVenus) this.askedVenus = this.actions.askVenus();
+    // (and my rover on Mars)
+    if (space && this.state.myMars === undefined && !this.askedMars) this.askedMars = this.actions.askMars();
   }
   private askedMoonBase = false;
   private askedVenus = false;
+  private askedMars = false;
   /** The dock's Base (and ☰'s): how my base is doing, in its title and a mark under it (its verdict). */
   private refreshBaseBtn(): void {
     const b = this.state.myMoonBase;
