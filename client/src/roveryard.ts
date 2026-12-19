@@ -116,6 +116,8 @@ export class RoverYardPanel {
   private waiting = 0;
   private frameId = 0;
   private ready = false;
+  /** a level was picked, a program changed or run since the panel opened */
+  private picked = true;
 
   constructor(
     private readonly state: AppState,
@@ -172,7 +174,10 @@ export class RoverYardPanel {
       /* (no drafts) */
     }
     state.on('roverYard', () => {
-      if (this.isOpen) this.render();
+      if (!this.isOpen) return;
+      // (the city's progress came in after the panel opened, before anything was done in it: start where it's left)
+      if (this.ready && !this.picked && !this.mode && !this.anim) this.beginWhereLeft();
+      else this.render();
     });
     addEventListener('resize', () => {
       if (this.isOpen) this.fit();
@@ -188,10 +193,17 @@ export class RoverYardPanel {
     this.panels.open(this.root);
     loadArt(() => {
       this.ready = true;
-      const id = this.drafts.level;
-      this.begin(this.isLevelOpen(id) ? id : 1);
+      this.beginWhereLeft();
       if (!this.frameId) this.frameId = requestAnimationFrame((t) => this.frame(t));
     });
+  }
+
+  /** The level last played while it's still unsolved, else the first one still to solve. */
+  private beginWhereLeft(): void {
+    const id = this.drafts.level,
+      next = LEVELS.find((l) => this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? LEVELS[LEVELS.length - 1].id;
+    this.begin(this.isLevelOpen(id) && !Object.hasOwn(this.solved, id) ? id : next);
+    this.picked = false;
   }
 
   // --- what is kept ------------------------------------------------------------------------------------------------------
@@ -202,6 +214,7 @@ export class RoverYardPanel {
     return levelOpen(id, (k) => Object.hasOwn(this.solved, k));
   }
   private save(): void {
+    this.picked = true;
     this.drafts.programs[this.level.id] = programText(this.program);
     try {
       localStorage.setItem(DRAFTS_KEY, JSON.stringify(this.drafts));
@@ -298,6 +311,7 @@ export class RoverYardPanel {
     if (this.mode === '' || this.run.m.end) this.reset();
     this.score = null;
     this.mode = 'run';
+    this.picked = true;
     if (!this.anim && !this.waiting) this.advance();
     this.render();
   }
@@ -308,6 +322,7 @@ export class RoverYardPanel {
       this.score = null;
     }
     this.mode = 'step';
+    this.picked = true;
     this.advance();
   }
   private stop(): void {
