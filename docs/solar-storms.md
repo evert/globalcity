@@ -1,19 +1,46 @@
 # Solar storms
 
-Status: design, not built. A Moon hazard on top of Moon survival (docs/moon-survival.md).
+Status: design. Flares (step A) being built on branch solar-storms; the Moon's dose (step B) not yet. A Moon hazard
+on top of Moon survival (docs/moon-survival.md).
 
 ## Goal
 
-Now and then the Sun flares. Some hours later its particles reach the Moon and every base is under a storm for a few
-hours. Crew in a habitat are safe. Crew out at a mine or on the rover take a dose. The mayor's choice is to shelter
+Now and then the Sun flares. Most flares miss us. When one is aimed our way, some hours later its particles reach the
+Earth and the Moon, and every Moon base is under a storm for a few hours (the Earth gets auroras). Crew in a habitat are safe. Crew out at a mine or on the rover take a dose. The mayor's choice is to shelter
 (work stops) or to keep working (the dose adds up). A crew member over the limit stops working and has to fly home.
 A base with water and power to spare can sit a storm out without noticing. A tight one has to spend either output or
 crew.
 
+## Flares have a direction (Dec 19)
+
+The light of a flare goes everywhere: everyone sees the flash. Its particles don't. They follow the Sun's magnetic
+field, which the turning Sun winds into a spiral (the Parker spiral), so a world is hit only when the flare is "well
+connected" to it: about 60° west of the Sun's centre as seen from that world, near its western edge, not facing it.
+The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide one reaches worlds far apart.
+
+- **Every flare has a direction:** a longitude on the Sun (heliocentric, the ecliptic of J2000), its active region's
+  place at that moment, and a half-width. It hits a world when the world's field line starts within that half-width
+  of it. The field line from a world at longitude λ and distance r (AU) starts on the Sun at λ + 61.4° × r (`SPIRAL`:
+  the Sun's turn of 25.38 days, a 400 km/s wind). The game's own planet places (`heliocentric`, sky.ts) decide it.
+- **The Moon shares the Earth's storms.** The Earth's field and air shield it: no dose there, but **auroras** on the
+  Earth map, for everyone (no Moon base needed).
+- **Mars gets its own storms**, when a cone points its way: the Earth and Mars are mostly hit at different times, both
+  only near alignment or by a wide one. Mars's dose waits for the Mars crew stage; for now a flare only knows whether it
+  hits Mars.
+- **Active regions** (sunspot groups) live 10–40 days and turn with the Sun (25.38 days, sidereal). Each fires now and
+  then, each time aimed where it is then: one can hit the Earth and, about two weeks later, Mars (as in May 2024).
+  Two to four are active at a time.
+- **Arrival:** really minutes to a few hours; here `STORM_WARN` (3 h) at 1 AU, in proportion to the distance (Mars
+  about 4.6 h), as a game choice. A storm lasts `STORM_LENGTH` (6 h) wherever it hits.
+- **The server keeps the regions and the next flare** to itself (`DATA_DIR/flares.json`); clients hear of a flare as it
+  flashes (`{t:'flares'}`), with where it is aimed and whom it hits when. At most 6 regions and the last 20 flares of
+  the last two days are kept.
+
 ## What happens
 
-1. **Flare.** A storm is planned on the server (below). At its flare time the Sun in the space view flashes, and every
-   base's panel shows the storm and when it hits. Mayors whose crew would take a dose get a web push.
+1. **Flare.** At its flare time the Sun in the space view flashes, and its cone shows where it's aimed. When it is
+   aimed at the Earth, every base's panel shows the storm and when it hits. Mayors whose crew would take a dose get a
+   web push.
 2. **Waiting** (`STORM_WARN`, 3 h). Nothing changes yet. The mayor can switch modules to shelter.
 3. **Storm** (`STORM_LENGTH`, 6 h), at every Moon base at once, day or night. At the start, crew working in a module
    set to shelter walk to a habitat, and that module stands still, as it does when it's off for the night. Crew who
@@ -27,7 +54,9 @@ crew.
 
 | What                            | Proposal                                                    | Constant          |
 | ------------------------------- | ----------------------------------------------------------- | ----------------- |
-| How often                       | at random, 72 h apart on average, never closer than 12 h    | `STORM_GAP_*`     |
+| Flares                          | 2–4 active regions, each firing every 40 h on average       | `REGION_*`        |
+| Cone half-width                 | 15–45°; 1 in 10 wide, 80–120°                               | `HALF_*`          |
+| Storms at the Earth and Moon    | about one flare in five aimed at us: every ~65 h on average |                   |
 | Warning (flare → storm)         | 3 h                                                         | `STORM_WARN`      |
 | Length                          | 6 h                                                         | `STORM_LENGTH`    |
 | Dose outside                    | 50 mSv an hour: 300 a storm                                 | `DOSE_OUT`        |
@@ -67,8 +96,12 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
 
 ## What's visible
 
-- **Space view:** at the flare, a white flash on the Sun's disc that fades to a bright spot within a minute or two.
-  The spot stays until the storm ends. Only cities with an observatory see it, as with the rest of space.
+- **Space view:** at the flare, a white flash on the Sun at its active region that fades to a bright spot within a
+  minute or two. Its cone grows out from the Sun on the plane of the planets as the particles go, bent along the
+  spiral, so whoever looks can read whether it's aimed at them; it fades once it has passed. Only cities with an
+  observatory see it, as with the rest of space; no text says what it means.
+- **Earth map:** while a storm is at the Earth, auroras on the night side: a green band round each magnetic pole,
+  reaching about 55° magnetic latitude, zoomed out and zoomed in.
 - **Moon map:** at the storm's start, one astronaut per sheltering worker walks from their module to the nearest
   running habitat, and walks back at the all clear. This reuses the cleaner's walk and sprite (`client/src/cleaner.ts`)
   without the brush, worked out on each page from the storm's times, like the cleaner. The sheltering modules show as
@@ -104,35 +137,39 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
 
 ## Code
 
-- `shared/src/solarstorms.ts` (new): the constants, `doseRate(id, inside)` and `stormAt(storms, ms)`. Tests in
-  `shared/test/solarstorms.test.ts`.
-- `shared/src/lunarlife.ts`: `LifeBase` gets `storms` (start/end pairs) and `dose: number[]` (one per crew member).
-  In `lifeFlows`, a module set to shelter doesn't run while a storm is on (the night path) and `idle` doesn't clean.
-  `step` adds dose and recovery, lowest dose first, so a base stepped in pieces comes out the same as one stepped in
-  one go, as dust does. `LifeResult` returns the new doses.
-- `server/src/moonbases.ts`: `BaseRec.dose?: number[]` (absent means all 0; its length is the crew count) and
-  `switches[key].storm?: 'shelter'`. Storms are one record for the whole Moon: `{ next, storms }` in the bases' save,
-  holding the next flare (server only, never sent, so clients can't read the future) and the last 20 storms. Every
-  base is stepped each tick, so 20 is plenty. Events: the flare (push), the start, the end (grounding, push). Grounded
-  crew are seated first in `sendHome`, `leave` and rescue. Add `devFlare()` next to `devSkip`.
+- `shared/src/flares.ts` (new): `FlareInfo`, the spiral (`SPIRAL`, `footOf`), whom a flare hits (`flareHits`), the
+  cone's edges for drawing, and the dose constants. Tests in `shared/test/flares.test.ts`.
+- `server/src/flares.ts` (new): the active regions, the next flare (server only, never sent, so clients can't read the
+  future) and the last flares, saved in `DATA_DIR/flares.json`; `{t:'flares'}` to everyone on hello and when one
+  flashes or ends. `devFlare` (DEV_HOOKS) fires one now.
+- `shared/src/lunarlife.ts` (step B): `LifeBase` gets `storms` (start/end pairs at the Moon) and `dose: number[]` (one
+  per crew member). In `lifeFlows`, a module set to shelter doesn't run while a storm is on (the night path) and `idle`
+  doesn't clean. `step` adds dose and recovery, lowest dose first, so a base stepped in pieces comes out the same as one
+  stepped in one go, as dust does. `LifeResult` returns the new doses.
+- `server/src/moonbases.ts` (step B): `BaseRec.dose?: number[]` (absent means all 0; its length is the crew count) and
+  `switches[key].storm?: 'shelter'`. The storms come from the flares. Events: the flare (push), the start, the end
+  (grounding, push). Grounded crew are seated first in `sendHome`, `leave` and rescue.
 - `MoonBaseInfo` / `MyMoonBase`: the storm's `{ flare, start, end }` or null; the doses on `MyMoonBase` only.
-- Client: `globe.ts` / `spacegl.ts` for the Sun's flash and spot (`uMode 2`), `moonui.ts` for the panel, line and
-  switch, `cleaner.ts` for the walk in and out.
-- **Bounded:** the storm list is capped at 20, the doses are one number per crew member (clamped at 1,000), and the
-  next flare is a single time.
+- Client: `globe.ts` for the Sun's flash and the cone, `aurora.ts` (new) for the Earth map's auroras, `moonui.ts` for
+  the panel, line and switch, `cleaner.ts` for the walk in and out.
+- **Bounded:** at most 6 regions and 20 flares (two days), the doses are one number per crew member (clamped at
+  1,000), and the next flare is a single time per region.
 
 ## Later
 
 - **Regolith cover:** a rover garage job that banks regolith over a pressurised module (lab, hydroponics, fuel cell
   plant) over some rover-hours. A covered module works through storms with no dose. The mines can't be covered: they
   stay the real choice.
-- **Mars:** the same flares on the one solar-system clock, arriving some hours later. They're weaker at Mars: 1/r² at
-  1.52 AU (about 0.43), halved again by the atmosphere, for about 0.2× the Moon's dose. They only matter once a Mars
-  base has crew (robots come first).
+- **Mars:** its own storms from the flares aimed at it (above), on the one solar-system clock. Weaker there: 1/r² at
+  1.52 AU (about 0.43), halved again by the air, for about 0.2× the Moon's dose per storm. They matter once a Mars base
+  has crew (robots come first).
+- Sunspots on the Sun's disc for the active regions, so a region turning towards us can be watched.
 - Storms of different strength (the flare's class shown on the Sun as a true number), if a single size turns out
   dull.
 
 ## Open questions for the user
+
+Working answers, not yet confirmed by the user (Dec 19: taken as given to build on for now).
 
 1. **Default for the storm switch: Work or Shelter?** Recommend **Work**. Bases behave as they do today, and the hazard
    is real for a mayor who doesn't act. With Shelter as the default, storms cost about 8% of mine time and nothing
@@ -146,8 +183,9 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
    member is eventually grounded even at a base that only takes inside doses.
 5. **Shared dose (lowest first) or fixed jobs?** Recommend **shared**. Crew are a count, not people, today. Sharing
    lasts longest, and the panel shows it coming. The catch is that the crew reaches the limit together.
-6. **Storm numbers:** every 72 h on average, 3 h warning, 6 h long. Recommend **these to start**, to tune in play.
+6. **Storm numbers:** every ~65–72 h on average at the Earth and Moon, 3 h warning, 6 h long. Recommend **these to
+   start**, to tune in play.
    If sheltering turns out too cheap, make storms longer before making them more frequent.
 7. **Regolith cover: over work modules (as above) or over habitats?** Habitats are already safe here, so recommend
    **work modules**.
-8. **Mars:** recommend **the same flares at 0.2×**, built with the Mars crew stage, not now.
+8. **Mars:** its own storms from flares aimed at it (Dec 19), at about 0.2× the dose, built with the Mars crew stage.
