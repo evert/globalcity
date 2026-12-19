@@ -31,13 +31,13 @@ export function roverKit(solved: Iterable<number>): Kit {
 export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
 
 /** Something the rover did, as it reaches the Earth: an instruction (only those that do something out there, and the
- *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'NIGHT' the battery
+ *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'END' a run ended without an instruction, 'NIGHT' the battery
  *  ran out in the dark, 'LOST'). With where it was after it, its battery, wear and registers. */
 export interface RoverLogEntry {
   /** when it happened on Mars (ms epoch); it reaches the Earth `seen` */
   at: number;
   seen: number;
-  op: Op | 'LAND' | 'UP' | 'STOP' | 'NIGHT' | 'LOST';
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'END' | 'NIGHT' | 'LOST';
   /** the program's line (-1: none) */
   line: number;
   x: number;
