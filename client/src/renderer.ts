@@ -110,7 +110,7 @@ import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
-import { AuroraLayer, AURORA_OLD } from './aurora.ts';
+import { AuroraLayer } from './aurora.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
 import { StationTiles } from './firestations.ts';
@@ -1854,8 +1854,8 @@ export class Renderer extends Emitter<RendererEvents> {
         g.globalAlpha = 1;
       }
     }
-    // (dev, the first look of the auroras for comparing: a glow over the city, aurora.ts)
-    if (AURORA_OLD && this.auroraShown()) {
+    // auroras overhead, while a solar storm is at the Earth (aurora.ts)
+    if (this.auroraShown()) {
       g.imageSmoothingEnabled = true;
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = AURORA_CITY;
@@ -2237,13 +2237,11 @@ export class Renderer extends Emitter<RendererEvents> {
       const clouds = this.sky.shadedClouds(this.night.canvas, this.night.version);
       this.drawWorldImage(g, clouds, clouds.width, clouds.height, rx0, ry0, rx1, ry1);
     }
-    // auroras, high over the clouds: the map's own pixels (aurora.ts)
+    // auroras, high over the clouds (aurora.ts)
     if (this.auroraShown()) {
-      if (AURORA_OLD) {
-        g.globalCompositeOperation = 'lighter';
-        this.drawWorldImage(g, this.aurora.canvas, this.aurora.canvas.width, this.aurora.canvas.height, rx0, ry0, rx1, ry1);
-        g.globalCompositeOperation = 'source-over';
-      } else this.aurora.paint(g, level, view, rx0, ry0, rx1, ry1);
+      g.globalCompositeOperation = 'lighter';
+      this.drawWorldImage(g, this.aurora.canvas, this.aurora.canvas.width, this.aurora.canvas.height, rx0, ry0, rx1, ry1);
+      g.globalCompositeOperation = 'source-over';
     }
     g.imageSmoothingEnabled = false;
     // Venus' map views show out here too (a city's only over its tiles)
