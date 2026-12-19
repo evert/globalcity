@@ -1,15 +1,13 @@
 // The rovers on Mars' map (shared/src/marsrover.ts), as the Earth sees them: every city's rover with the tracks it
 // left, the wrecks of the lost ones, and for my own its goals, and where I mean it to land. Drawn by the renderer over
-// the map, only what is in view, with nothing made anew each frame. The rover is the Moon rover's sprite, upright
-// (rovers.ts), its tracks two dark ruts, its goals small markers in the yard's pixel style: stakes, cones, a flag.
+// the map, only what is in view, with nothing made anew each frame. The rover is its own sprite with solar panels, upright
+// (marsroversprite.ts), its tracks two dark ruts, its goals small markers in the yard's pixel style: stakes, cones, a flag.
 import { MARS_W, type MarsGoal, type MarsGoalKind, type MarsRoverInfo, type MarsWreck } from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
+import { MARS_ROVER } from './marsroversprite.ts';
 
-/** The Moon rover's frames (art/prototype/moon/rover.py): facing east, then west; ROVER_W x ROVER_H art pixels. */
-const ROVER_W = 14,
-  ROVER_H = 10,
-  MID_X = 7,
-  MID_Y = 6;
+/** The Mars rover's frames (art/prototype/mars/rover.py): facing east, then west; ROVER_W x ROVER_H art pixels. */
+const { w: ROVER_W, h: ROVER_H, midX: MID_X, midY: MID_Y } = MARS_ROVER;
 /** the tracks' and markers' colours (the Mars map's rust, darker; the yard's flag and cones) */
 const RUT = 'rgba(58,30,18,0.55)',
   ORANGE = '#e8742c',

@@ -2675,7 +2675,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.drawWorldImage(g, nc, nc.width, nc.height, 0, 0, g.canvas.width, g.canvas.height);
       g.globalAlpha = 1;
     }
-    const img = this.customs.ready(ROVER_IMAGE);
+    const img = this.customs.ready(MARS_ROVER.image);
     const ms = drawMars(
       g,
       this.roverView(),
@@ -2685,7 +2685,7 @@ export class Renderer extends Emitter<RendererEvents> {
       marsWrecks,
       myMars ? this.marsMine : null,
       img,
-      img ? this.dimmedImage(ROVER_IMAGE, img) : null,
+      img ? this.dimmedImage(MARS_ROVER.image, img) : null,
       me?.id,
     );
     if (ms < Infinity && this.animated && !this.marsTimer)
