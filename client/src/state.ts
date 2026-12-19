@@ -22,6 +22,7 @@ import {
   type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
+  type YardBoard,
   type YardInfo,
   type MarsRoverInfo,
   type MarsShield,
@@ -53,6 +54,8 @@ export type StateEvents = {
   venus: void;
   /** my rover test yard's solved levels came (roveryard.ts) */
   roverYard: void;
+  /** a yard level's leaderboard, or my ranks on them, came */
+  roverBoard: void;
   /** the rovers on Mars, or my own, changed (marsrover.ts) */
   mars: void;
 };
@@ -309,6 +312,18 @@ export class AppState extends Emitter<StateEvents> {
   setRoverYard(y: YardInfo): void {
     this.roverYard = y;
     this.emit('roverYard', undefined);
+  }
+  /** the yard's leaderboards heard, by level (null: refused, not solved by me) */
+  roverBoards = new Map<number, YardBoard | null>();
+  /** my best rank on each level I have solved */
+  roverRanks: Record<number, number> = {};
+  setRoverBoard(level: number, b: YardBoard | null): void {
+    this.roverBoards.set(level, b);
+    this.emit('roverBoard', undefined);
+  }
+  setRoverRanks(r: Record<number, number>): void {
+    this.roverRanks = r;
+    this.emit('roverBoard', undefined);
   }
   setVenusRecord(r: VenusRecord): void {
     this.venusRecords.set(r.n, r);

@@ -161,6 +161,13 @@ export const roverYard = {
     remove: 'Remove',
     speed: 'Speed',
     speedN: (n: number) => `${n}×`,
+    // each level's leaderboard: shown under a level's result once solved, and from the rank by it in the level list.
+    // Its tabs are the scores' own words (instructions, cycles, power)
+    board: 'Leaderboard',
+    // my own row's mayor
+    you: 'You',
+    // a place on a leaderboard; by a solved level in the list, my best place on its board
+    rankN: (n: number) => `#${n}`,
   },
   // the server didn't take a solution
   notSolved: 'Not solved',

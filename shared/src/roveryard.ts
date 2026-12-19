@@ -451,6 +451,30 @@ export function keepSolve(runs: YardSolves | undefined, run: YardSolve): YardSol
   return { first: runs.first, size: pick('size'), cycles: pick('cycles'), power: pick('power'), count: runs.count + 1 };
 }
 
+/** A leaderboard's scores: fewest instructions, fewest cycles, least power. */
+export type YardKey = 'size' | 'cycles' | 'power';
+export const YARD_KEYS: readonly YardKey[] = ['size', 'cycles', 'power'];
+/** How many mayors a leaderboard lists. */
+export const BOARD_TOP = 10;
+/** A mayor on a level's leaderboard: names and a score, never a program. */
+export interface YardBoardRow {
+  /** 1 the best; of equal scores the earlier is ahead */
+  rank: number;
+  name: string;
+  city: string;
+  color: string;
+  value: number;
+  /** when it was reached (ms; absent if not known) */
+  at?: number;
+  /** the asking mayor's own */
+  me?: boolean;
+}
+/** A level's leaderboard, by score: the top BOARD_TOP, and the asking mayor's own row (in the top or not). */
+export interface YardBoard {
+  level: number;
+  scores: Record<YardKey, { top: YardBoardRow[]; me: YardBoardRow }>;
+}
+
 /** The highest level solved, by its number (0: none), painted on the yard's roof for everyone to see (ClaimInfo
  *  yardLevel). Solves of levels no longer there don't count. */
 export const topLevel = (solved: Record<number, YardBest> | undefined): number =>

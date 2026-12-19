@@ -4624,6 +4624,132 @@ body.on-venus #toasts {
   font-size: 12px;
   flex-wrap: wrap;
 }
+/* each level's leaderboard (under a level solved, or from its rank in the list): a tab a score, the top ten */
+#roverYard .ry-lrow {
+  display: flex;
+  gap: 6px;
+}
+#roverYard .ry-lrow > .ry-lvl {
+  flex: 1;
+  min-width: 0;
+}
+#roverYard .ry-rank {
+  flex: none;
+  width: 46px;
+  padding: 0;
+  background: #0b0f17;
+  color: var(--muted);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font: 700 13px var(--font);
+  cursor: pointer;
+}
+#roverYard .ry-rank:hover {
+  border-color: var(--muted);
+  color: var(--fg);
+}
+#roverYard .ry-rank.none {
+  visibility: hidden;
+}
+#roverYard .ry-rank.r1,
+#roverYard .ry-brow.r1 .ry-brank {
+  color: #ffd54f;
+}
+#roverYard .ry-rank.r2,
+#roverYard .ry-brow.r2 .ry-brank {
+  color: #cfd8dc;
+}
+#roverYard .ry-rank.r3,
+#roverYard .ry-brow.r3 .ry-brank {
+  color: #d8a070;
+}
+#roverYard .ry-board {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
+}
+#roverYard .ry-boardpage .ry-board {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: none;
+}
+#roverYard .ry-bhead {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+#roverYard .ry-btabs {
+  display: flex;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#roverYard .ry-btab {
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  font: 12px var(--font);
+  cursor: pointer;
+}
+#roverYard .ry-btab + .ry-btab {
+  border-left: 1px solid var(--panel-border);
+}
+#roverYard .ry-btab.on {
+  background: #0b0f17;
+  color: var(--accent);
+}
+#roverYard .ry-blist {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+#roverYard .ry-brow {
+  display: grid;
+  grid-template-columns: 30px 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 3px;
+}
+#roverYard .ry-brow:nth-child(even) {
+  background: rgba(255, 255, 255, 0.03);
+}
+#roverYard .ry-brow.me {
+  background: rgba(88, 196, 255, 0.14);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+#roverYard .ry-brank {
+  color: var(--muted);
+  text-align: right;
+  font-weight: 700;
+}
+#roverYard .ry-sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+#roverYard .ry-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#roverYard .ry-who .muted {
+  margin-left: 6px;
+  font-size: 11px;
+}
+#roverYard .ry-bval {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#roverYard .ry-bgap {
+  text-align: center;
+  color: var(--muted);
+  line-height: 1;
+  padding: 1px 0;
+}
 
 @media (max-width: 760px) {
   #roverYard {

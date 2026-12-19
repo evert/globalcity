@@ -4,10 +4,11 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { copy, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
-import { solveLevel } from '../src/roveryard.ts';
+import { boardOf, ranksOf, solveLevel } from '../src/roveryard.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
 type Yard = Extract<ServerMsg, { t: 'roverYard' }>;
+type Board = Extract<ServerMsg, { t: 'roverBoard' }>;
 // (by level id: Forward and Turning, the first two)
 const GOOD = { 12: 'FWD; FWD; FWD; FWD; DRL', 13: 'FWD; FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC' };
 
@@ -86,5 +87,139 @@ describe('rover test yard', () => {
 
   it("doesn't take solutions from a city without a yard", async () => {
     expect(await solve(b, 12, GOOD[12])).toBeNull();
+  });
+
+  it("answers a level's leaderboard only to a mayor who has solved it, with no programs", async () => {
+    const boards = (c: TestClient): Board[] => c.log.filter((m): m is Board => m.t === 'roverBoard');
+    async function board(c: TestClient, level: number): Promise<Board> {
+      const n = boards(c).length;
+      c.send({ t: 'roverBoard', level });
+      return waitFor(() => boards(c)[n], `the board of ${level}`);
+    }
+    expect((await board(b, 12)).board, 'not solved by b').toBeUndefined();
+    expect((await board(a, 14)).board, 'not solved by a').toBeUndefined();
+    const r = await board(a, 12);
+    expect(r.board!.scores.size.top[0]).toMatchObject({ rank: 1, value: 5, me: true });
+    expect(r.board!.scores.size.me.rank).toBe(1);
+    expect(JSON.stringify(r)).not.toContain('FWD');
+    const n = a.log.length;
+    a.send({ t: 'roverRanks' });
+    const ranks = await waitFor(() => a.log.slice(n).find((m) => m.t === 'roverRanks'), 'the ranks');
+    expect(ranks).toMatchObject({ ranks: { 12: 1, 13: 1 } });
+  });
+});
+
+describe('rover yard leaderboards', () => {
+  let k = 0;
+  /** a mayor with level 12 solved at these scores (or with no record of it) */
+  const mayor = (best?: { size: number; cycles: number; power: number; at?: number }, extra: Partial<PlayerRecord> = {}): PlayerRecord =>
+    ({
+      id: `m${++k}`,
+      name: `Mayor ${k}`,
+      cityName: `City ${k}`,
+      color: '#123456',
+      ...(best ? { roverYard: { 12: { ...best, program: 'FWD\nDRL' } } } : {}),
+      ...extra,
+    }) as PlayerRecord;
+  /** a mayor whose solves are kept: each at its own time */
+  const solver = (...runs: { size: number; cycles: number; power: number; at: number }[]): PlayerRecord => {
+    const p = mayor();
+    for (const r of runs) {
+      const b = p.roverYard?.[12];
+      p.roverYard = {
+        12: b
+          ? { size: Math.min(b.size, r.size), cycles: Math.min(b.cycles, r.cycles), power: Math.min(b.power, r.power), program: 'x', at: b.at }
+          : { ...r, program: 'x' },
+      };
+      const s = p.roverYardSolves?.[12];
+      const run = { program: `SECRET${r.at}`, ...r };
+      const pick = (key: 'size' | 'cycles' | 'power') => (s && s[key][key] <= r[key] ? s[key] : run);
+      p.roverYardSolves = {
+        12: s
+          ? { first: s.first, size: pick('size'), cycles: pick('cycles'), power: pick('power'), count: s.count + 1 }
+          : { first: run, size: run, cycles: run, power: run, count: 1 },
+      };
+    }
+    return p;
+  };
+
+  it('is refused before solving', () => {
+    const me = mayor(),
+      other = mayor({ size: 5, cycles: 9, power: 3, at: 1 });
+    expect(boardOf([me, other], me, 12)).toBeNull();
+    expect(boardOf([me, other], other, 999), 'no such level').toBeNull();
+    expect(ranksOf([me, other], me)).toEqual({});
+  });
+
+  it('ranks by each score, the earlier ahead of an equal, from the exact best solves', () => {
+    const a = solver({ size: 6, cycles: 20, power: 9, at: 100 }, { size: 5, cycles: 30, power: 9, at: 300 });
+    const b = solver({ size: 5, cycles: 25, power: 8, at: 200 });
+    const c = solver({ size: 7, cycles: 20, power: 8, at: 50 });
+    const board = boardOf([a, b, c], a, 12)!;
+    const top = (key: 'size' | 'cycles' | 'power') => board.scores[key].top.map((r) => [r.name, r.value, r.at]);
+    // (a reached 5 instructions at 300, b at 200)
+    expect(top('size')).toEqual([
+      [b.name, 5, 200],
+      [a.name, 5, 300],
+      [c.name, 7, 50],
+    ]);
+    expect(top('cycles')).toEqual([
+      [c.name, 20, 50],
+      [a.name, 20, 100],
+      [b.name, 25, 200],
+    ]);
+    expect(top('power')).toEqual([
+      [c.name, 8, 50],
+      [b.name, 8, 200],
+      [a.name, 9, 100],
+    ]);
+    expect(board.scores.size.top.map((r) => r.rank)).toEqual([1, 2, 3]);
+    expect(board.scores.size.me).toMatchObject({ rank: 2, value: 5, me: true, city: a.cityName, color: '#123456' });
+    expect(board.scores.size.top.filter((r) => r.me)).toHaveLength(1);
+    expect(ranksOf([a, b, c], a)).toEqual({ 12: 2 });
+    expect(ranksOf([a, b, c], c)).toEqual({ 12: 1 });
+  });
+
+  it('falls back on the best scores kept from before solves were, and leaves out monuments', () => {
+    const old = mayor({ size: 4, cycles: 40, power: 2, at: 10 });
+    const older = mayor({ size: 4, cycles: 50, power: 2 });
+    const kept = solver({ size: 5, cycles: 30, power: 3, at: 20 });
+    // (its best from before, 4, is better than what it has sent since)
+    const both = solver({ size: 6, cycles: 35, power: 3, at: 30 });
+    both.roverYard![12].size = 4;
+    both.roverYard![12].at = 5;
+    const gone = mayor({ size: 1, cycles: 1, power: 1, at: 1 }, { monument: { at: 1, population: 9, founderId: 'x' } });
+    const board = boardOf([old, older, kept, both, gone], kept, 12)!;
+    expect(board.scores.size.top.map((r) => [r.name, r.value])).toEqual([
+      [older.name, 4],
+      [both.name, 4],
+      [old.name, 4],
+      [kept.name, 5],
+    ]);
+    expect(board.scores.size.top[0].at).toBeUndefined();
+    expect(board.scores.size.top[1].at).toBe(5);
+    expect(board.scores.cycles.top.map((r) => r.value)).toEqual([30, 35, 40, 50]);
+    expect(boardOf([gone], gone, 12), 'a monument asks nothing').toBeNull();
+  });
+
+  it('sends no programs', () => {
+    const a = solver({ size: 6, cycles: 20, power: 9, at: 100 });
+    const b = mayor({ size: 5, cycles: 25, power: 8, at: 200 });
+    const json = JSON.stringify(boardOf([a, b], a, 12));
+    expect(json).not.toContain('SECRET');
+    expect(json).not.toContain('FWD');
+    expect(json).not.toContain('program');
+  });
+
+  it('gives my own rank outside the top ten', () => {
+    const others = Array.from({ length: 14 }, (_, i) => mayor({ size: 5 + i, cycles: 10, power: 1, at: i }));
+    const me = mayor({ size: 30, cycles: 10, power: 1, at: 99 });
+    const board = boardOf([...others, me], me, 12)!;
+    expect(board.scores.size.top).toHaveLength(10);
+    expect(board.scores.size.top.some((r) => r.me)).toBe(false);
+    expect(board.scores.size.me).toMatchObject({ rank: 15, value: 30, me: true });
+    // (equal cycles and power: the earliest first, so me last)
+    expect(board.scores.cycles.me.rank).toBe(15);
+    expect(ranksOf([...others, me], me)).toEqual({ 12: 15 });
   });
 });

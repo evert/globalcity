@@ -115,7 +115,7 @@ export interface PlayerRecord {
    *  that last solved it. The mayor's: kept through a fresh start, not handed to a monument */
   roverYard?: Record<number, YardBest>;
   /** ...and, by level, the programs behind its first solve and its best scores, with when (shared keepSolve): for
-   *  leaderboards later. Kept on the server only */
+   *  the leaderboards (roveryard.ts boardOf). Kept on the server only */
   roverYardSolves?: Record<number, YardSolves>;
   /** set by the admin: the mayor and city names can no longer be changed by the player */
   namesLocked?: boolean;

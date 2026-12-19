@@ -38,7 +38,11 @@ import {
   type Program,
   type Reg,
   type Score,
+  type YardBoard,
+  type YardBoardRow,
+  type YardKey,
   type YardRun,
+  YARD_KEYS,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import { versioned } from './assets.ts';
@@ -179,6 +183,12 @@ export class RoverYardPanel {
   private drafts: Drafts = { level: 1, programs: {} };
   /** the overview shown, or a level */
   private onOverview = true;
+  /** on the overview: the level whose leaderboard is shown instead of the list (0: the list) */
+  private boardLevel = 0;
+  /** the leaderboard's score shown */
+  private boardKey: YardKey = 'size';
+  /** a board opened from its rank: shown, once it comes, on the score that rank is from */
+  private boardBest = false;
   /** a level just solved, and the level it opened (0: none): lit up in the overview, from `at` (0: not shown yet) */
   private fresh: { solved: number; opened: number; at: number } | null = null;
   private level: Level = LEVELS[0];
@@ -276,7 +286,14 @@ export class RoverYardPanel {
       /* (no drafts) */
     }
     state.on('roverYard', () => {
-      if (this.isOpen) this.render();
+      if (!this.isOpen) return;
+      // (the ranks, and a level's board just solved, as they are now)
+      if (Object.keys(this.solved).length) this.actions.askRoverRanks();
+      if (!this.onOverview && this.score?.pass.every(Boolean) && Object.hasOwn(this.solved, this.level.id)) this.actions.askRoverBoard(this.level.id);
+      this.render();
+    });
+    state.on('roverBoard', () => {
+      if (this.isOpen && (this.onOverview || this.score)) this.render();
     });
     addEventListener('resize', () => {
       if (this.isOpen) this.fit();
@@ -300,6 +317,7 @@ export class RoverYardPanel {
   private showOverview(): void {
     this.halt();
     this.onOverview = true;
+    this.boardLevel = 0;
     cancelAnimationFrame(this.frameId);
     this.frameId = 0;
     this.render();
@@ -825,10 +843,11 @@ export class RoverYardPanel {
     this.root.classList.toggle('ry-inlevel', !this.onOverview);
     this.overBox.classList.toggle('hidden', !this.onOverview);
     this.main.classList.toggle('hidden', this.onOverview);
-    this.backBtn.classList.toggle('hidden', this.onOverview);
+    this.backBtn.classList.toggle('hidden', this.onOverview && !this.boardLevel);
     if (this.onOverview) {
-      this.title.textContent = '';
-      return this.overview();
+      const bl = this.boardLevel ? levelById(this.boardLevel) : undefined;
+      this.title.textContent = bl ? `${bl.n} · ${bl.name}` : '';
+      return bl ? this.boardPage(bl) : this.overview();
     }
     if (!this.ready) return;
     const l = this.level,
@@ -913,6 +932,7 @@ export class RoverYardPanel {
         row(T.instructions, s.size, b?.size),
         row(T.cycles, s.cycles, b?.cycles),
         row(T.power, s.power, b?.power, T.wh),
+        ...(b ? [this.board(l.id)] : []),
         button('btn primary ry-wide', `← ${T.levels}`, () => this.showOverview()),
       );
       this.result.classList.remove('hidden');
@@ -956,6 +976,7 @@ export class RoverYardPanel {
     if (f && !f.at) f.at = performance.now();
     const lit = f ? performance.now() - f.at : 0;
     if (f && lit > FLASH_MS) this.fresh = null;
+    const anySolved = Object.keys(this.solved).length > 0;
     const row = (l: Level, basic: boolean): HTMLElement => {
       const b = this.solved[l.id],
         ok = this.isLevelOpen(l.id);
@@ -976,7 +997,14 @@ export class RoverYardPanel {
         el('span', 'ry-lops', ...ops.map(opIcon), ...l.reads.map((r) => rich('', `\`${r}\``))),
       );
       if (basic || ops.length || l.reads.length) btn.title = [...ops.map(opName), ...l.reads].join(', ');
-      return btn;
+      if (!anySolved) return btn;
+      // my best place on its leaderboard, which it opens (nothing by a level not solved)
+      const r = b ? this.state.roverRanks[l.id] : undefined;
+      const chip = b
+        ? button(`ry-rank${r && r <= 3 ? ` r${r}` : ''}`, r ? T.rankN(r) : '·', () => this.openBoard(l.id), false, T.board)
+        : el('span', 'ry-rank none');
+      if (b) chip.title = T.board;
+      return el('div', 'ry-lrow', btn, chip);
     };
     const group = (name: string, over: string, ls: Level[], basic: boolean): HTMLElement[] =>
       ls.length
@@ -998,6 +1026,75 @@ export class RoverYardPanel {
         el('div', 'ry-row ry-firmware', el('span', 'muted', T.firmware), rich('', have.join(', '))),
       ),
     );
+  }
+
+  // --- the leaderboards ------------------------------------------------------------------------------------------------------
+  /** From the overview: level `id`'s leaderboard in place of the list. */
+  private openBoard(id: number): void {
+    this.boardLevel = id;
+    this.boardBest = true;
+    this.actions.askRoverBoard(id);
+    this.render();
+  }
+  /** The overview's page of one level's leaderboard. */
+  private boardPage(l: Level): void {
+    this.overBox.replaceChildren(
+      el(
+        'div',
+        'ry-boardpage',
+        this.board(l.id),
+        button('btn primary ry-wide', `← ${T.levels}`, () => this.showOverview()),
+      ),
+    );
+  }
+  /** Level `id`'s leaderboard as last heard: a tab a score, its top ten, my row lit, and mine under them if I'm not in
+   *  it. Empty till it comes. */
+  private board(id: number): HTMLElement {
+    const box = el('div', 'ry-board');
+    const b: YardBoard | null | undefined = this.state.roverBoards.get(id);
+    const name = { size: T.instructions, cycles: T.cycles, power: T.power } satisfies Record<YardKey, string>;
+    const tabs = el(
+      'div',
+      'ry-btabs',
+      ...YARD_KEYS.map((k) =>
+        button(`ry-btab${k === this.boardKey ? ' on' : ''}`, name[k], () => {
+          this.boardKey = k;
+          this.render();
+        }),
+      ),
+    );
+    box.append(el('div', 'ry-row ry-bhead', el('strong', '', T.board), el('span', 'ry-spacer'), tabs));
+    if (!b) return box;
+    if (this.boardBest && this.onOverview) {
+      this.boardBest = false;
+      // (re-drawn with that tab lit)
+      const best = YARD_KEYS.reduce((a, k) => (b.scores[k].me.rank < b.scores[a].me.rank ? k : a));
+      if (best !== this.boardKey) {
+        this.boardKey = best;
+        return this.board(id);
+      }
+    }
+    const s = b.scores[this.boardKey],
+      unit = this.boardKey === 'power' ? T.wh : String;
+    const row = (r: YardBoardRow): HTMLElement => {
+      const sw = el('span', 'ry-sw');
+      sw.style.background = r.color;
+      const who = el('span', 'ry-who', el('b', '', r.city || r.name), ...(r.city ? [el('span', 'muted', r.me ? T.you : r.name)] : []));
+      who.style.color = r.color;
+      const e = el(
+        'div',
+        `ry-brow${r.me ? ' me' : ''}${r.rank <= 3 ? ` r${r.rank}` : ''}`,
+        el('span', 'ry-brank', T.rankN(r.rank)),
+        sw,
+        who,
+        el('span', 'ry-bval', unit(r.value)),
+      );
+      if (r.at) e.title = new Date(r.at).toLocaleString();
+      return e;
+    };
+    const inTop = s.top.some((r) => r.me);
+    box.append(el('div', 'ry-blist', ...s.top.map(row), ...(inTop ? [] : [el('div', 'ry-bgap', '⋮'), row(s.me)])));
+    return box;
   }
 
   // --- sizes and drawing -------------------------------------------------------------------------------------------------------

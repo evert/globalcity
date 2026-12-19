@@ -112,7 +112,7 @@ import {
 } from './players.ts';
 import { milestoneNews, type Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, countCustom, queryTile, type BuildCtx } from './tools.ts';
-import { solveLevel, yardOf } from './roveryard.ts';
+import { boardOf, ranksOf, solveLevel, yardOf } from './roveryard.ts';
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
 import { log, warn } from './util.ts';
@@ -150,6 +150,9 @@ const VENUS_PER_SEC = 5;
 /** solutions sent from the rover test yard: each is run on all of its level's tests */
 const YARD_BURST = 10;
 const YARD_PER_SEC = 0.5;
+/** questions about the yard's leaderboards: a page opening asks a few at once */
+const BOARD_BURST = 20;
+const BOARD_PER_SEC = 2;
 /** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
 const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
@@ -178,6 +181,8 @@ interface Client {
   venusAsks: TokenBucket;
   /** rover test yard solutions (YARD_BURST) */
   yardTries: TokenBucket;
+  /** rover test yard leaderboards asked for (BOARD_BURST) */
+  boardAsks: TokenBucket;
   /** its mayor; null: an onlooker, who can only look (a hello to another world without a mayor's id and token) */
   player: PlayerRecord | null;
   /** the world it watches: whose map (tiles, claims, presence, ...) it gets; null until its hello */
@@ -214,6 +219,7 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queryTimer: null,
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
     yardTries: new TokenBucket(YARD_BURST, YARD_PER_SEC),
+    boardAsks: new TokenBucket(BOARD_BURST, BOARD_PER_SEC),
     player: null,
     world: null,
     subs: new Set(),
@@ -1163,6 +1169,10 @@ export class Net {
       case 'roverSolve':
         this.onYardSolve(client, p, msg.level, msg.program);
         break;
+      case 'roverBoard':
+      case 'roverRanks':
+        this.onYardBoard(client, p, msg);
+        break;
       case 'marsRover':
       case 'roverLand':
       case 'roverUplink':
@@ -1920,6 +1930,14 @@ export class Net {
     if (topLevel(p.roverYard) !== top && p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }
 
+  /** A yard level's leaderboard, or p's ranks on all of theirs (roveryard.ts): a level's only once p has solved it. */
+  private onYardBoard(client: Client, p: PlayerRecord, msg: Extract<ClientMsg, { t: 'roverBoard' | 'roverRanks' }>): void {
+    if (client.boardAsks.take() > 0) return;
+    if (msg.t === 'roverRanks') return this.send(client, { t: 'roverRanks', ranks: ranksOf(this.players.players.values(), p) });
+    const board = boardOf(this.players.players.values(), p, msg.level);
+    this.send(client, board ? { t: 'roverBoard', level: msg.level, board } : { t: 'roverBoard', level: msg.level });
+  }
+
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */
   private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number, opts: BuildOpts = {}): void {
     const moon = client.world === 'moon' ? this.moonBases : null;
@@ -2301,6 +2319,10 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.x) && isInt(m.y) ? { t: 'roverLand', x: m.x, y: m.y } : null;
     case 'roverUplink':
       return typeof m.program === 'string' && m.program.length <= MAX_TEXT ? { t: 'roverUplink', program: m.program } : null;
+    case 'roverBoard':
+      return isInt(m.level) ? { t: 'roverBoard', level: m.level } : null;
+    case 'roverRanks':
+      return { t: 'roverRanks' };
     case 'roverSolve':
       return isInt(m.level) && typeof m.program === 'string' && m.program.length <= MAX_TEXT ? { t: 'roverSolve', level: m.level, program: m.program } : null;
     case 'bodiesSeen':

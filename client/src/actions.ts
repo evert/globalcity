@@ -72,6 +72,13 @@ export class Actions {
   solveYard(level: number, program: string): boolean {
     return this.net.send({ t: 'roverSolve', level, program });
   }
+  /** A yard level's leaderboard (answered with 'roverBoard'); my best rank on each level solved ('roverRanks'). */
+  askRoverBoard(level: number): boolean {
+    return this.net.send({ t: 'roverBoard', level });
+  }
+  askRoverRanks(): boolean {
+    return this.net.send({ t: 'roverRanks' });
+  }
 
   /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */
   landOnMoon(cx: number, cy: number): boolean {
