@@ -99,7 +99,7 @@ export const roverYard = {
   why: {
     end: 'End of program',
     label: 'No label',
-    power: (wh: number) => `Stopped: ${wh} Wh left`,
+    power: (wh: number) => `Battery too low: ${wh} Wh left`,
     edge: 'Stopped: edge',
     rock: 'Stopped: rock',
     sand: 'Stopped: sand',
