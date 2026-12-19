@@ -4,7 +4,7 @@ import { blocks, parse, programText, type Program } from '@globalcity/shared';
 import { insertLine, moved, nudged, removeLine, spanOf } from '../src/roveredit.ts';
 
 const P = (text: string): Program => parse(text).program;
-const T = (p: Program): string => programText(p).replace(/\n/g, '; ');
+const T = (p: Program): string => programText(p).replace(/\n */g, '; ');
 
 describe('rover listing edits', () => {
   it('adds an If or While with its End, its condition a register against a number', () => {

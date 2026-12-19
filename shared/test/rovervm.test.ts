@@ -140,7 +140,7 @@ describe('rover machine', () => {
     const { program, error } = parse('while a < 3\n  if L != 0\n fwd\nend\nEnd');
     expect(error).toBe(-1);
     const text = programText(program);
-    expect(text).toBe('WHILE a < 3\nIF L ≠ 0\nFWD\nEND\nEND');
+    expect(text).toBe('WHILE a < 3\n  IF L ≠ 0\n    FWD\n  END\nEND');
     expect(parse(text).program).toEqual(program);
   });
 

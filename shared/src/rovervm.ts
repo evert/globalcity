@@ -200,7 +200,11 @@ const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner
 export const argText = (l: Line, k: number): string => (SPEC[l.op].args[k] === 'label' ? `@${l.args[k]}` : l.args[k]);
 /** "JMPIF a < 3 @A", "@A:" */
 export const lineText = (l: Line): string => (l.op === 'LABEL' ? `@${l.args[0]}:` : [l.op, ...l.args.map((_, k) => argText(l, k))].join(' '));
-export const programText = (p: Program): string => p.map(lineText).join('\n');
+/** The listing as text, the lines in an If or While indented two spaces a level (parse() reads it with or without). */
+export function programText(p: Program): string {
+  const { depth } = blocks(p);
+  return p.map((l, i) => '  '.repeat(depth[i]) + lineText(l)).join('\n');
+}
 /** Instructions, not counting labels and Ends. */
 export const size = (p: Program): number => p.filter((l) => l.op !== 'LABEL' && l.op !== 'END').length;
 /** What line i costs each time it runs (an If's End: nothing). */
