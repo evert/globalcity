@@ -651,6 +651,14 @@ export class Net {
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
+    const hc = map?.elevation.available ? /^\/map\/heights\/(\d+)\/(\d+)$/.exec(url.pathname) : null;
+    if (hc && map && +hc[1] < map.world.W / CHUNK && +hc[2] < map.world.H / CHUNK) {
+      // a chunk of another world's heights (Int16 LE, m), as its rovers' ground has them (Mars' rocks: marsrocks.ts)
+      const h = map.elevation.chunk(+hc[1], +hc[2]);
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': h.byteLength, 'cache-control': 'public, max-age=86400' });
+      res.end(req.method === 'HEAD' ? undefined : Buffer.from(h.buffer, h.byteOffset, h.byteLength));
+      return;
+    }
     if (url.pathname === '/map/top.png') {
       // the whole world in one image (its top level), for drawing it as a ball (the other world in the globe's sky)
       const { png } = m.image('day', m.topLevel, 0, 0);

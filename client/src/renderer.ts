@@ -108,6 +108,7 @@ import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, type MarsMine } from './marsmap.ts';
 import { LANDING_IMAGE } from './marslanding.ts';
+import { MarsRockLayer } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
@@ -456,6 +457,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** map overlays (power, fire, crime, traffic, land value), zoomed-in view only */
   overlay!: OverlayLayer;
   private readonly venusSurface = new VenusSurfaceLayer(venusGroundLoader);
+  private readonly marsRocks = new MarsRockLayer(() => this.invalidate());
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
   /** the Moon's rovers and the ice they found (rovers.ts) */
@@ -1115,6 +1117,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.overlay.invalidate();
     this.sprites?.clear();
     this.night.setWorld(this.state.here.world);
+    this.marsRocks.clear();
     this.mapTiles.close();
     Object.assign(this.minimap, proceduralMinimap());
     this.openMap();
@@ -1686,6 +1689,7 @@ export class Renderer extends Emitter<RendererEvents> {
       }
     });
     if (this.state.here.def.views === 'ground' && !isGroundMode(this.overlay.mode)) this.drawVenusSurface(g, r);
+    if (this.state.here.world === 'mars') this.drawMarsRocks(g);
     lap('r.chunks');
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
@@ -2143,6 +2147,11 @@ export class Renderer extends Emitter<RendererEvents> {
       else if (c === undefined && venusGroundLoader.get()) this.pendingBuilds++;
     });
     g.imageSmoothingEnabled = was;
+  }
+  /** The rocks and sand on Mars (marsrocks.ts), over its ground. */
+  private drawMarsRocks(g: CanvasRenderingContext2D): void {
+    const v = this.viewRect();
+    this.pendingBuilds += this.marsRocks.draw(g, v.x0, v.y0, v.x1, v.y1, this.tilePx() * this.dpr, this.dx(0), this.dy(0), this.animated);
   }
   /** Venus' height, heat or roughness (venusviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
   private drawGroundView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
