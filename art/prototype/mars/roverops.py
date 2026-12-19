@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The rover test yard's instruction icons (client/src/roveryard.ts), one 32x32 a rover instruction, on Mars' rust, in
 the order of rovervm.ts OPS: the keys look like the Venus lander's jobs (art/prototype/venus/parts/icons.py, whose
-camera, drill and clock they reuse) and are drawn the same way, upright and seen from a little above. Moves are arrows
-painted on the ground, the sums keys with their sign, a label a tag with its letter, jumps a looping arrow.
+camera, drill and clock they reuse) and are drawn the same way, upright and seen from a little above. Each kind its own colour,
+all raised and lit from the upper left (`solid`): moves steel arrows, the sums dark calculator keys with their sign, a
+label a blue tag with its letter, jumps a gold looping arrow (Jump if: that, or carry on down).
 
 Writes client/public/assets/rover-ops.png (and roverops@4x.png here).
 Run: python3 art/prototype/mars/roverops.py
@@ -20,43 +21,81 @@ canvas, finish, px, line, rect, poly, box, shade_poly = V['canvas'], V['finish']
 BLACK, DARK, MID, LIGHT, WHITE = V['BLACK'], V['DARK'], V['MID'], V['LIGHT'], V['WHITE']
 YELLOW, ORANGE, RED = V['YELLOW'], V['ORANGE'], V['RED']
 WATER, BLUE = V['WATER'], V['BLUE']
+SAND, ellipse = V['SAND'], V['ellipse']
 
 ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
 
-def arrow(im, pts):
-    """An arrow painted on the ground: white, its shadow to the lower right."""
-    shade_poly(im, [(x + 2, y + 2) for x, y in pts])
-    poly(im, pts, WHITE)
-    for a, b in zip(pts, pts[1:] + pts[:1]):
-        if b[0] - a[0] + b[1] - a[1] > 0: line(im, [a, b], LIGHT)
+def mask(*shapes):
+    """A 32x32 mask from polygons [(x, y), ...] and ('arc', box, start, end, width) / ('rect', x0, y0, x1, y1) shapes."""
+    m = Image.new('L', (32, 32), 0)
+    d = ImageDraw.Draw(m)
+    for s in shapes:
+        if s[0] == 'arc': d.arc(s[1], s[2], s[3], fill=255, width=s[4])
+        elif s[0] == 'rect': d.rectangle(s[1:], fill=255)
+        elif s[0] == 'round': d.rounded_rectangle(s[1:5], s[5], fill=255)
+        else: d.polygon(s, fill=255, outline=255)
+    return m
 
 
-def FWD(im): arrow(im, [(15, 3), (26, 14), (19, 14), (19, 28), (12, 28), (12, 14), (5, 14)])
-def BCK(im): arrow(im, [(15, 28), (26, 17), (19, 17), (19, 3), (12, 3), (12, 17), (5, 17)])
-def LFT(im): arrow(im, [(3, 11), (11, 3), (11, 8), (24, 8), (24, 28), (17, 28), (17, 15), (11, 15), (11, 19)])
-def RGT(im): arrow(im, [(28, 11), (20, 3), (20, 8), (7, 8), (7, 28), (14, 28), (14, 15), (20, 15), (20, 19)])
+def solid(im, m, top, lit, side, edge, depth=3):
+    """A raised shape: its face `top` (edges to the light `lit`, to the right `edge`), `depth` of its `side` below,
+    and its shadow to the lower right."""
+    on = lambda x, y: 0 <= x < 32 and 0 <= y < 32 and m.getpixel((x, y))
+    body = lambda x, y: any(on(x, y - k) for k in range(depth + 1))
+    sh = Image.new('L', (32, 32), 0)
+    for y in range(32):
+        for x in range(32):
+            if body(x - 2, y - 2): sh.putpixel((x, y), 255)
+    from _civ import shade_mask
+    shade_mask(im, sh)
+    for y in range(32):
+        for x in range(32):
+            if on(x, y):
+                c = lit if not on(x - 1, y) or not on(x, y - 1) else edge if not on(x + 1, y) else top
+                px(im, x, y, c)
+            elif body(x, y):
+                # the side: lit at its top, darker at its foot and its right end
+                c = edge if not body(x, y + 1) or not body(x + 1, y) else side
+                px(im, x, y, c)
+
+
+GREY = (LIGHT, WHITE, MID, DARK)        # moves: steel plates
+GOLD = (YELLOW, WHITE, ORANGE, SAND)    # jumps
+TAG = (WATER, WHITE, BLUE, DARK)        # labels
+
+
+def FWD(im): solid(im, mask([(15, 2), (16, 2), (27, 13), (19, 13), (19, 25), (12, 25), (12, 13), (4, 13)]), *GREY)
+def BCK(im): solid(im, mask([(15, 25), (16, 25), (27, 14), (19, 14), (19, 2), (12, 2), (12, 14), (4, 14)]), *GREY)
+def LFT(im): solid(im, mask([(3, 10), (11, 2), (11, 7), (25, 7), (25, 25), (18, 25), (18, 14), (11, 14), (11, 18)]), *GREY)
+def RGT(im): solid(im, mask([(28, 10), (20, 2), (20, 7), (6, 7), (6, 25), (13, 25), (13, 14), (20, 14), (20, 18)]), *GREY)
 def LOOK(im): V['camera'](im)
 def DRL(im): V['drill'](im)
 def WAIT(im): V['wait'](im)
 
 
-# 3x5 glyphs, drawn 2x
-GLYPH = {'=': ['   ', '###', '   ', '###', '   '], '+': ['   ', ' # ', '###', ' # ', '   '], '-': ['   ', '   ', '###', '   ', '   '],
-         '1': [' # ', '## ', ' # ', ' # ', '###']}
+# glyphs, five high, drawn 2x
+GLYPH = {'=': ['     ', '#####', '     ', '#####', '     '], '+': ['  #  ', '  #  ', '#####', '  #  ', '  #  '],
+         '-': ['     ', '     ', '#####', '     ', '     '], '1': [' # ', '## ', ' # ', ' # ', '###'],
+         'A': ['###', '# #', '###', '# #', '# #']}
+
+
+def glyphs(im, text, cx, y0, c):
+    w = sum(len(GLYPH[ch][0]) * 2 + 2 for ch in text) - 2
+    x = cx - w // 2
+    for ch in text:
+        for r, row in enumerate(GLYPH[ch]):
+            for k, on in enumerate(row):
+                if on == '#': rect(im, x + k * 2, y0 + r * 2, x + k * 2 + 1, y0 + r * 2 + 1, c)
+        x += len(GLYPH[ch][0]) * 2 + 2
 
 
 def key(im, text):
     """A key, as on a calculator, with its sign on its face."""
-    box(im, 5, 11, 26, 26, 4, LIGHT, WHITE, MID)
-    w = len(text) * 8 - 2
-    x0 = 16 - w // 2
-    for i, ch in enumerate(text):
-        for r, row in enumerate(GLYPH[ch]):
-            for c, on in enumerate(row):
-                if on == '#': rect(im, x0 + i * 8 + c * 2, 14 + r * 2, x0 + i * 8 + c * 2 + 1, 15 + r * 2, BLACK)
+    solid(im, mask(('round', 4, 6, 27, 22, 3)), DARK, MID, BLACK, BLACK, 4)
+    glyphs(im, text, 16, 9, WHITE)
 
 
 def SET(im): key(im, '=')
@@ -67,37 +106,26 @@ def DEC(im): key(im, '-1')
 
 
 def LABEL(im):
-    # a tag with its letter: what a jump goes to (not the flag, which is a goal on the yard)
-    pts = [(3, 16), (10, 8), (28, 8), (28, 24), (10, 24)]
-    shade_poly(im, [(x + 2, y + 2) for x, y in pts])
-    poly(im, pts, WATER)
-    for a, b in zip(pts, pts[1:] + pts[:1]):
-        line(im, [a, b], BLUE if b[0] - a[0] + b[1] - a[1] > 0 else WHITE)
-    # the string hole
-    rect(im, 8, 15, 9, 16, DARK)
-    for r, row in enumerate(['###', '# #', '###', '# #', '# #']):
-        for c, on in enumerate(row):
-            if on == '#': rect(im, 15 + c * 2, 11 + r * 2, 16 + c * 2, 12 + r * 2, BLACK)
+    # a tag with its letter, on a string: what a jump goes to (not the flag, which is a goal on the yard)
+    solid(im, mask([(2, 14), (10, 6), (28, 6), (28, 22), (10, 22)]), *TAG, depth=2)
+    ellipse(im, 6, 12, 10, 16, LIGHT, WHITE); rect(im, 8, 14, 8, 14, BLACK); px(im, 9, 14, DARK)
+    glyphs(im, 'A', 19, 9, WHITE)
 
 
-def loop(im):
-    """An arrow that turns back on itself: up, over and down."""
-    d = ImageDraw.Draw(im)
-    d.arc([7, 6, 26, 25], 180, 90, fill=DARK, width=5)
-    d.arc([5, 4, 24, 23], 180, 90, fill=WHITE, width=5)
-    poly(im, [(14, 17), (14, 27), (6, 22)], WHITE)
-    line(im, [(14, 27), (6, 22)], LIGHT)
+def loop(cx, cy, r, w, head):
+    """A round arrow, clockwise, its head on the left pointing up."""
+    return mask(('arc', [cx - r, cy - r, cx + r, cy + r], 240, 165, w), [(cx - r - head, cy + 2), (cx - r + w + head - 1, cy + 2), (cx - r + w // 2, cy + 2 - head - 1)])
 
 
-def JMP(im): loop(im)
+def JMP(im):
+    # round and back again
+    solid(im, loop(16, 13, 10, 5, 4), *GOLD)
 
 
 def JMPIF(im):
-    loop(im)
-    # and a question: a yellow diamond
-    poly(im, [(24, 17), (30, 23), (24, 29), (18, 23)], YELLOW, ORANGE)
-    for (x, y) in [(22, 19), (23, 18), (24, 18), (25, 19), (25, 20), (24, 21), (23, 22), (23, 23), (23, 26)]: px(im, x, y, BLACK)
-    px(im, 23, 25, BLACK)
+    # round and back again, or carry on
+    solid(im, loop(11, 13, 8, 4, 3), *GOLD)
+    solid(im, mask([(23, 2), (27, 2), (27, 16), (31, 16), (25, 23), (19, 16), (23, 16)]), *GREY)
 
 
 out = Image.new('RGBA', (32 * len(ORDER), 32), GROUND)
