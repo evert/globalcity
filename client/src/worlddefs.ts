@@ -12,6 +12,24 @@ export interface Row {
   muted?: boolean;
 }
 
+/** A button of the dock (ui.ts refreshDock), with its ☰ menu item on phones. The my-… ones fly to what is mine there
+ *  (☰ has one item for them, homeItem); the rest open a panel. */
+export type DockItem =
+  | 'myCity'
+  | 'myBase'
+  | 'myLanders'
+  | 'myRover'
+  | 'milestones'
+  | 'research'
+  | 'budget'
+  | 'base'
+  | 'venus'
+  | 'rover'
+  | 'missions'
+  | 'worldStats'
+  | 'moonStats'
+  | 'venusStats';
+
 export interface WorldDef {
   id: WorldId;
   /** its planet in the top bar's world switch and menu (uiicons.ts) */
@@ -39,6 +57,8 @@ export interface WorldDef {
   surface(x: number, y: number, metres?: number, rough?: number): Row[];
   /** the longitude the globe opens facing, when there's nothing of mine to show */
   facing(): number;
+  /** its dock, in order (each shows once it means something: ui.ts refreshDock); what isn't here never shows there */
+  dock: readonly DockItem[];
 }
 
 const metres = (m: number): string => Math.abs(m).toLocaleString('en-US');
@@ -60,6 +80,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       m < 0 ? copy.worlddefs.worldDefs.earth.elevation.mBelowSeaLevel(metres(m)) : copy.worlddefs.worldDefs.earth.elevation.elevationM(metres(m)),
     surface: () => [],
     facing: () => (-new Date().getTimezoneOffset() / 60) * 15, // (our own part of the Earth, by the timezone)
+    dock: ['myCity', 'milestones', 'research', 'budget', 'missions', 'worldStats'],
   },
   moon: {
     id: 'moon',
@@ -94,6 +115,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       ];
     },
     facing: () => 0, // (the near side)
+    dock: ['myBase', 'milestones', 'research', 'base', 'missions', 'moonStats'],
   },
   mars: {
     id: 'mars',
@@ -124,6 +146,8 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       ];
     },
     facing: () => 0,
+    // (the world's panel first: what a mayor checks on most there)
+    dock: ['rover', 'myRover', 'missions', 'milestones', 'research'],
   },
   venus: {
     id: 'venus',
@@ -145,5 +169,6 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       ];
     },
     facing: () => 0,
+    dock: ['venus', 'myLanders', 'missions', 'milestones', 'research', 'venusStats'],
   },
 };

@@ -181,7 +181,7 @@ import {
   type Co2Source,
 } from './chart.ts';
 import { worldLink, worldUrl, goToWorld } from './address.ts';
-import { WORLD_DEFS, type Row } from './worlddefs.ts';
+import { WORLD_DEFS, type DockItem, type Row } from './worlddefs.ts';
 import type { AppState } from './state.ts';
 import { addShortcuts, setCockpitKeys } from './keys.ts';
 import { draggableDialogs } from './draggable.ts';
@@ -230,6 +230,13 @@ const priceLabel = (id: ToolId): string =>
 /** The fire view's key for helicopter bases, there only where some stand. */
 const HELI_BASE_KEY = { color: '#3ad16b', label: copy.overlays.overlayInfo.fire.legend.helicopterBase.label };
 
+/** ☰'s one item for the dock's my-… buttons: its icon and label, by which the world has. */
+const HOME_ITEM: Record<'myCity' | 'myBase' | 'myLanders' | 'myRover', readonly [UiIcon, string]> = {
+  myCity: ['city', copy.topbar.dock.myCity],
+  myBase: ['base', copy.topbar.dock.myBase],
+  myLanders: ['landers', copy.topbar.topBar.myLanders],
+  myRover: ['rover', copy.topbar.topBar.myRover],
+};
 /** Toolbar icon size in CSS px (16 px tiles at 2x); wide buildings are cropped to a square from their middle. */
 const TOOL_ICON_PX = 32;
 const TOOL_ICON_OPTS = { maxAspect: 1 };
@@ -403,7 +410,9 @@ export class UI {
   /** on Venus: my landers, the mission's panel and the stats in their place */
   private landersBtn!: HTMLButtonElement;
   private venusBtn!: HTMLButtonElement;
+  /** on Mars: my rover's panel, and my rover */
   private marsBtn!: HTMLButtonElement;
+  private myRoverBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
@@ -460,7 +469,7 @@ export class UI {
   private researchItem!: HTMLButtonElement;
   private msItem!: HTMLButtonElement;
   private budgetItem!: HTMLButtonElement;
-  /** ☰'s first: My city, My base or My landers, whichever the dock has (refreshDock) */
+  /** ☰'s My city, My base, My landers or My rover, whichever the dock has (refreshDock) */
   private homeItem!: HTMLButtonElement;
   private baseItem!: HTMLButtonElement;
   private missionsItem!: HTMLButtonElement;
@@ -470,6 +479,9 @@ export class UI {
   private marsItem!: HTMLButtonElement;
   private venusStatsItem!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
+  /** each of the dock's buttons and its ☰ item (homeItem for the my-… ones), and the order they're in now */
+  private dockEls!: Record<DockItem, readonly [HTMLButtonElement, HTMLButtonElement]>;
+  private dockOrder = '';
   private research!: HTMLElement;
   private researchBody!: HTMLElement;
   /** the 🔔: a push notification when a technology is researched */
@@ -743,7 +755,9 @@ export class UI {
     // (on Venus: my landers, the mission's panel and its stats)
     this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
     this.venusBtn = dockBtn('venusBtn', 'orbiter', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
-    this.marsBtn = dockBtn('marsBtn', 'rover', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.mars.toggle());
+    // (on Mars: my rover's panel and my rover, as Venus' mission and landers)
+    this.marsBtn = dockBtn('marsBtn', 'control', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.mars.toggle());
+    this.myRoverBtn = dockBtn('myRoverBtn', 'rover', copy.topbar.topBar.myRover, copy.topbar.topBar.flyYourRover, () => this.toMyRover());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
@@ -762,7 +776,9 @@ export class UI {
     this.dock = el(
       'nav',
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
-      this.marsBtn, // (first: the rover is what a mayor checks on most)
+      // (each world's in its own order: WORLD_DEFS dock, refreshDock)
+      this.marsBtn,
+      this.myRoverBtn,
       this.homeBtn,
       this.myBaseBtn,
       this.landersBtn,
@@ -772,7 +788,7 @@ export class UI {
       this.baseBtn,
       this.venusBtn,
       this.missionsBtn,
-      this.worldBtn, // (last: the world's, not the city's)
+      this.worldBtn,
       this.moonStatsBtn,
       this.venusStatsBtn,
     );
@@ -821,7 +837,7 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
-      (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.mars.toggle())),
+      (this.marsItem = item('control', copy.marsRover.panel.dock, () => this.mars.toggle())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
@@ -832,7 +848,23 @@ export class UI {
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
       (this.venusStatsItem = item('venusstats', copy.topbar.topBar.venusStats, () => this.venusStats.toggle())),
-    ); // (each shown by refreshDock)
+    ); // (each shown, and put in its world's order, by refreshDock)
+    this.dockEls = {
+      myCity: [this.homeBtn, this.homeItem],
+      myBase: [this.myBaseBtn, this.homeItem],
+      myLanders: [this.landersBtn, this.homeItem],
+      myRover: [this.myRoverBtn, this.homeItem],
+      milestones: [this.msBtn, this.msItem],
+      research: [this.researchBtn, this.researchItem],
+      budget: [this.budgetBtn, this.budgetItem],
+      base: [this.baseBtn, this.baseItem],
+      venus: [this.venusBtn, this.venusItem],
+      rover: [this.marsBtn, this.marsItem],
+      missions: [this.missionsBtn, this.missionsItem],
+      worldStats: [this.worldBtn, this.worldItem],
+      moonStats: [this.moonStatsBtn, this.moonStatsItem],
+      venusStats: [this.venusStatsBtn, this.venusStatsItem],
+    };
     if (appKind() === 'android') {
       const app = el(
         'a',
@@ -1687,50 +1719,61 @@ export class UI {
     this.drawMini();
   }
 
-  /** The dock's buttons (and the ☰ menu's on phones), each once it means something for this city; the dock hides
-   *  while none shows. */
+  /** The dock's buttons (and the ☰ menu's on phones): the world's own (WORLD_DEFS dock, in its order), each once it
+   *  means something for this city; the dock hides while none shows. */
   private refreshDock(): void {
     const s = this.state.stats,
-      city = this.state.hasCity;
+      city = this.state.hasCity,
+      layout = this.state.here.def.dock;
     // (on another world: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
     this.root.classList.toggle('has-city', city);
     // research shows once the city has reached the university (it can only watch before that)
     const uni = s?.unlocked?.includes('university') ?? false;
     // space stays a secret until the city builds a spaceport (or has flown, or has a base on the Moon)
     const space = (s?.built?.spaceport ?? 0) > 0 || !!this.state.myMoonBase || this.state.hasMoonBase() || !!this.state.space?.done.length;
-    // (where bases are: my base, once it stands, in place of my city and its budget, and the bases' stats)
-    const bases = this.state.here.def.home === 'base',
-      landed = this.moon.bar.landed();
-    // (on Venus, once it is open to us or others' landers are there: my landers, the mission's panel, the stats)
-    const open = !!this.state.myVenus?.open,
-      venus = this.state.here.def.arrivals === 'venus' && (open || this.state.venusCities.length > 0),
-      landers = venus && this.myLanders().length > 0,
-      earth = !bases && !venus;
-    for (const [on, ...els] of [
-      [earth && city, this.homeBtn],
-      [landed, this.myBaseBtn],
-      [landers, this.landersBtn],
-      [landed || landers || (earth && city), this.homeItem],
-      [city, this.msBtn, this.msItem],
-      [uni, this.researchBtn, this.researchItem],
-      [earth && city, this.budgetBtn, this.budgetItem],
-      [landed, this.baseBtn, this.baseItem],
-      [venus && open, this.venusBtn, this.venusItem],
-      [this.mars.available, this.marsBtn, this.marsItem],
-      [space, this.missionsBtn, this.missionsItem],
-      [earth, this.worldBtn, this.worldItem],
-      [bases, this.moonStatsBtn, this.moonStatsItem],
-      [venus, this.venusStatsBtn, this.venusStatsItem],
-    ] as const)
-      for (const e of els) e.classList.toggle('hidden', !on);
+    // (my base, once it stands; on Venus, once it is open to us or others' landers are there)
+    const landed = this.moon.bar.landed(),
+      open = !!this.state.myVenus?.open,
+      venus = open || this.state.venusCities.length > 0;
+    const shown: Record<DockItem, boolean> = {
+      myCity: city,
+      myBase: landed,
+      myLanders: venus && this.myLanders().length > 0,
+      myRover: !!this.myRoverAt(),
+      milestones: city,
+      research: uni,
+      budget: city,
+      base: landed,
+      venus: venus && open,
+      rover: this.mars.available,
+      missions: space,
+      worldStats: true,
+      moonStats: true,
+      venusStats: venus,
+    };
+    const here = (k: DockItem): boolean => layout.includes(k) && shown[k];
+    for (const k of Object.keys(this.dockEls) as DockItem[]) {
+      const [btn, item] = this.dockEls[k];
+      btn.classList.toggle('hidden', !here(k));
+      if (item !== this.homeItem) item.classList.toggle('hidden', !here(k));
+    }
+    const home = layout.find((k) => k.startsWith('my') && here(k));
+    this.homeItem.classList.toggle('hidden', !home);
+    if (home) {
+      const [ico, label] = HOME_ITEM[home as keyof typeof HOME_ITEM];
+      if (this.homeItem.textContent !== label) this.homeItem.replaceChildren(uiIcon(ico, 1), label);
+    }
+    // (in the world's order, ☰'s too; what isn't the world's after it, hidden)
+    const order = layout.join();
+    if (order !== this.dockOrder) {
+      this.dockOrder = order;
+      const rest = (Object.keys(this.dockEls) as DockItem[]).filter((k) => !layout.includes(k));
+      this.dock.append(...[...layout, ...rest].map((k) => this.dockEls[k][0]));
+      const items = [...new Set([...layout, ...rest].map((k) => this.dockEls[k][1]))];
+      this.homeItem.parentElement?.querySelector('.menu-brand')?.after(...items);
+    }
     if (landed) this.refreshBaseBtn();
-    for (const e of [this.venusBtn, this.venusItem, this.menuBtn]) e.classList.toggle('news', venus && this.venus.hasNews);
-    const [ico, home] = landed
-      ? (['base', copy.topbar.dock.myBase] as const)
-      : landers
-        ? (['landers', copy.topbar.topBar.myLanders] as const)
-        : (['city', copy.topbar.dock.myCity] as const);
-    if (this.homeItem.textContent !== home) this.homeItem.replaceChildren(uiIcon(ico, 1), home);
+    for (const e of [this.venusBtn, this.venusItem, this.menuBtn]) e.classList.toggle('news', layout.includes('venus') && venus && this.venus.hasNews);
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
     // the Moon base's news (the Missions panel, the alerts) needs my base: ask once there's a spaceport or a base
     if (space && this.state.myMoonBase === undefined && !this.askedMoonBase) this.askedMoonBase = this.actions.askMoonBase();
@@ -1766,9 +1809,21 @@ export class UI {
     this.venus.visit(next.lander);
     return true;
   }
-  /** G: my base or my landers, with their world on the screen, else my city (wherever we are). */
+  /** My rover where it was last seen, on Mars' map (open to us, as my landers on Venus'). */
+  private myRoverAt(): { x: number; y: number } | null {
+    const m = this.state.myMars;
+    return this.state.here.world === 'mars' && this.state.canLookAt() && m?.stage === 'ground' && m.last ? m.last : null;
+  }
+  /** Fly to my rover. */
+  private toMyRover(): boolean {
+    const at = this.myRoverAt();
+    if (!at) return false;
+    goToWorld('mars', false, { x: at.x + 0.5, y: at.y + 0.5, zoom: Math.max(this.renderer.cam.zoom, 2) });
+    return true;
+  }
+  /** G: my base, my landers or my rover, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
-    if (this.toNextLander()) return;
+    if (this.toNextLander() || this.toMyRover()) return;
     if (this.moon.bar.landed()) goToWorld('moon', true);
     else if (this.state.hasCity) goToWorld('earth', true);
   }
