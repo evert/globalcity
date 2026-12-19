@@ -2,6 +2,7 @@
 // The machine is rovervm.ts's, the ground and goals marsground.ts's; the server runs it (server/src/marsrovers.ts).
 // Every command to a rover (Land here, a program, Stop) reaches it a light time after it is sent; what it does is seen
 // on the Earth as it happens (Dec 18: the delay is one way, the commands').
+import { copy } from './copy/index.ts';
 import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
 import type { Dir, Kit, Op, Why } from './rovervm.ts';
@@ -25,6 +26,18 @@ export const ORBIT_KIT: readonly Op[] = ['LAND'];
 /** A landing, from high under its parachute to the rover standing on its opened lander (ms): it is on the ground, and
  *  runs, only after. It starts as Land here reaches Mars, and is seen as it happens (client/src/marslanding.ts). */
 export const ROVER_LANDING_MS = 30_000;
+/** Its heat shield lets go this long into the landing (under the parachute), and takes this long to hit the ground
+ *  where it falls (marsground.ts heatShieldAt): it is on the map from then (client/src/marslanding.ts draws its fall). */
+export const SHIELD_DROP_MS = 4_000,
+  SHIELD_FALL_MS = 5_000;
+
+/** A goal's name, as its row and its news give it: its crater's or valley's name when it has one. */
+export function marsGoalName(g: Pick<MarsGoal, 'kind' | 'name'> | undefined, kind: MarsGoalKind = g?.kind ?? 'air'): string {
+  const C = copy.marsRover;
+  if (g?.name && g.kind === 'rim') return C.named.rim(g.name);
+  if (g?.name && g.kind === 'river') return C.named.river(g.name);
+  return C.goals[kind];
+}
 
 /** How long light takes between the Earth and Mars at `ms` (ms), one way: 3 to 22 minutes. A command takes as long. */
 export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
@@ -124,6 +137,14 @@ export interface MarsRoverInfo {
   landed?: number;
   /** its survey done (when): parked there for good, drawn as a rover with its tracks */
   parked?: number;
+  /** coming down: where its heat shield falls */
+  shield?: { x: number; y: number };
+}
+/** A landing's heat shield where it fell, on everyone's map (kept as wrecks are): it hit the ground when (ms). */
+export interface MarsShield {
+  x: number;
+  y: number;
+  at: number;
 }
 /** A step of a rover (a log entry): what it was, its pose after it, its start and how long it took (ms). */
 export interface RoverStep {
@@ -179,6 +200,12 @@ export interface SurveyReport {
   sand: number;
   /** the photo of the hill: when, and how much higher the hill is than where it was taken (m) */
   photo?: { at: number; hillM: number };
+  /** the photo from a crater's rim: its name (if it has one), how much higher the rim is than its floor (m) */
+  rim?: { name?: string; depthM: number };
+  /** the drill at the end of an old riverbed: its name (if it has one), the ice there (cm) */
+  river?: { name?: string; iceCm: number };
+  /** the photo of the heat shield: how far it fell from the landing site (km) */
+  shield?: { km: number };
   /** the air samples that counted for its goal, the first first (at most AIR_SAMPLES) */
   air: AirSample[];
   /** the sun: hours of daylight over the last sol at the site, the longest night the rover saw (h) */

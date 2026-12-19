@@ -21,6 +21,7 @@ import {
   kitHas,
   landingGoals,
   lightMs,
+  marsGoalName,
   parse,
   REACH_R,
   programText,
@@ -113,6 +114,9 @@ const ago = (ms: number): string => T.ago(fmtDuration(ms < 60_000 ? ms : Math.fl
 const GOAL_OP: Readonly<Record<MarsGoal['kind'], Op>> = {
   ice: 'DRL',
   site: 'DRL',
+  rim: 'PIC',
+  river: 'DRL',
+  shield: 'PIC',
   far: 'FWD',
   photo: 'PIC',
   air: 'AIR',
@@ -611,7 +615,7 @@ export class MarsPanel {
         b.append(
           el('span', 'vp-box', done ? '✓' : ''),
           opIcon(GOAL_OP[g.kind]),
-          el('span', 'mr-gtext', el('span', '', copy.marsRover.goals[g.kind]), el('span', 'small muted', what)),
+          el('span', 'mr-gtext', el('span', '', marsGoalName(g)), el('span', 'small muted', what)),
           el('span', 'small muted', g.kind === 'air' ? '' : T.tile(g.x, g.y)),
         );
         return b;
@@ -639,7 +643,7 @@ export class MarsPanel {
       if (e.close) what.push(T.tooClose);
       if (e.why && e.op !== 'STOP' && e.op !== 'LOST') what.push(whyOf(e.why, e));
       if (e.hurt) what.push(T.hurt(e.hurt));
-      for (const k of e.goals ?? []) what.push(T.done(copy.marsRover.goals[k]));
+      for (const k of e.goals ?? []) what.push(T.done(marsGoalName(m.goals.find((g) => g.kind === k), k)));
       return el(
         'span',
         `mr-logline${e.hurt || e.op === 'LOST' ? ' bad' : e.goals ? ' good' : ''}`,
@@ -684,6 +688,14 @@ export class MarsPanel {
     if (!this.reportOpen) return el('div', 'mr-log mr-report', head);
     const dash = R.none;
     const air = (a: AirSample | undefined): (string | Node)[] => (a ? [R.pa(a.pa), el('br'), R.c(a.c), el('br'), R.dust(a.dust)] : [dash]);
+    const had = (k: 'rim' | 'river' | 'shield'): boolean => m.reports.some((s) => s[k] !== undefined) || m.goals.some((g) => g.kind === k);
+    const drive: [string, (s: SurveyReport) => (string | Node)[], boolean][] = [
+      [R.crater, (s) => [s.rim ? (s.rim.name ?? R.unnamed) : dash], had('rim')],
+      [R.rimHeight, (s) => [s.rim ? R.m(s.rim.depthM) : dash], had('rim')],
+      [R.riverbed, (s) => [s.river ? (s.river.name ?? R.unnamed) : dash], had('river')],
+      [R.riverIce, (s) => [s.river ? R.cm(s.river.iceCm) : dash], had('river')],
+      [R.shield, (s) => [s.shield ? R.km(s.shield.km) : dash], had('shield')],
+    ];
     const rows: [string, (s: SurveyReport) => (string | Node)[]][] = [
       [R.latitude, (s) => [R.lat(s.lat)]],
       [R.state, (s) => [s.lost ? R.lost : s.done ? R.done : R.working]],
@@ -695,6 +707,8 @@ export class MarsPanel {
       [R.sand, (s) => [R.pct(s.sand)]],
       [R.photo, (s) => [s.photo ? when(s.photo.at) : dash]],
       [R.hill, (s) => [s.photo ? R.m(s.photo.hillM) : dash]],
+      // (the drive's goals, those any of these sites had)
+      ...drive.filter(([, , any]) => any).map(([label, cell]): [string, (s: SurveyReport) => (string | Node)[]] => [label, cell]),
       ...Array.from({ length: AIR_SAMPLES }, (_, i): [string, (s: SurveyReport) => (string | Node)[]] => [R.air(i + 1), (s) => air(s.air[i])]),
     ];
     const table = el('table', 'mr-rtable');

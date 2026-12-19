@@ -13,7 +13,7 @@ import { History } from './history.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
-import { MarsRovers } from './marsrovers.ts';
+import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
@@ -170,7 +170,11 @@ export class Game {
     const mars =
       (this.mars =
       launches.mars =
-        new MarsRovers(path.join(saveDir, 'marsrovers.json'), marsMap?.elevation.available ? { at: (x, y) => marsMap.elevation.at(x, y) } : null));
+        new MarsRovers(
+          path.join(saveDir, 'marsrovers.json'),
+          marsMap?.elevation.available ? { at: (x, y) => marsMap.elevation.at(x, y) } : null,
+          marsMap ? readMarsPlaces(path.join(marsMap.dir, 'places.json')) : [],
+        ));
     mars.hooks = {
       toast: hooks.toast,
       mine: (id) => net.myMarsRoverChanged(id),

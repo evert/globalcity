@@ -24,6 +24,7 @@ import {
   type VenusRecord,
   type YardInfo,
   type MarsRoverInfo,
+  type MarsShield,
   type MarsWreck,
   type MyMarsRover,
 } from '@globalcity/shared';
@@ -289,14 +290,17 @@ export class AppState extends Emitter<StateEvents> {
   /** every rover and wreck on Mars, while its map is watched */
   marsRovers: MarsRoverInfo[] = [];
   marsWrecks: MarsWreck[] = [];
+  /** the landings' heat shields where they fell */
+  marsShields: MarsShield[] = [];
   setMyMars(mine: MyMarsRover | null, now: number): void {
     this.myMars = mine;
     this.serverOffset = now - Date.now();
     this.emit('mars', undefined);
   }
-  setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number): void {
+  setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number, shields: MarsShield[] = []): void {
     this.marsRovers = rovers;
     this.marsWrecks = wrecks;
+    this.marsShields = shields;
     this.serverOffset = now - Date.now();
     this.emit('mars', undefined);
   }

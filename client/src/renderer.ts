@@ -107,7 +107,7 @@ import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, type MarsMine } from './marsmap.ts';
-import { LANDING_IMAGE } from './marslanding.ts';
+import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
@@ -2700,8 +2700,8 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
   private drawMarsRovers(g: CanvasRenderingContext2D): void {
-    const { marsRovers, marsWrecks, myMars, me } = this.state;
-    if (!marsRovers.length && !marsWrecks.length && !this.marsMine) return;
+    const { marsRovers, marsWrecks, marsShields, myMars, me } = this.state;
+    if (!marsRovers.length && !marsWrecks.length && !marsShields.length && !this.marsMine) return;
     // (picking where to land: the night side darker, in the night grid's own blocks)
     if (myMars && this.marsMine?.shade) {
       this.night.update();
@@ -2730,6 +2730,8 @@ export class Renderer extends Emitter<RendererEvents> {
       img ? this.dimmedImage(MARS_ROVER.image, img) : null,
       me?.id,
       this.customs.ready(LANDING_IMAGE),
+      marsShields,
+      this.customs.ready(SHIELD_IMAGE),
     );
     // (one driving in view: every frame)
     if (ms <= 0) this.invalidate();

@@ -19,6 +19,14 @@ import {
   ROVER_CAP,
   ROVER_LANDING_MS,
   ROVER_MEMORY,
+  SHIELD_DROP_MS,
+  SHIELD_FALL_MS,
+  MARS_TILE_KM,
+  heatShieldAt,
+  iceAt,
+  marsGoalName,
+  marsPlaces,
+  marsApart,
   ROVER_WORN,
   SPEC,
   WEAR,
@@ -57,6 +65,8 @@ import {
   type MarsRoverInfo,
   type MarsWreck,
   type MarsParked,
+  type MarsPlace,
+  type MarsShield,
   type AirSample,
   type SurveyReport,
   type MyMarsRover,
@@ -94,6 +104,9 @@ export const WRECKS_A_CITY = 3,
 /** Parked rovers (their surveys done) kept, as wrecks: of each city, and in all. */
 export const PARKED_A_CITY = 3,
   PARKED_MAX = 100;
+/** Heat shields kept where they fell, a landing each, as wrecks: of each city, and in all. */
+export const SHIELDS_A_CITY = 3,
+  SHIELDS_MAX = 100;
 /** Survey reports a city keeps (the oldest done ones go first; never the working rover's). */
 export const REPORTS_A_CITY = 10;
 /** Saved at most this often while rovers drive (and at once when a mayor does something). */
@@ -149,6 +162,8 @@ interface Rover {
   parked?: boolean;
   /** the nights it has seen: the one it is in (since), the longest over (ms) */
   nights?: { start: number | null; longest: number };
+  /** where its heat shield fell (rovers landed before Dec 19 have none) */
+  shield?: { x: number; y: number };
 }
 interface City {
   /** the goals done by any of its rovers, the first time, and when (on Mars): Phase 3's rewards */
@@ -161,6 +176,7 @@ interface SaveFile {
   cities: Record<string, City>;
   wrecks: (MarsWreck & { ownerId: string; seen: number })[];
   parked?: (MarsParked & { ownerId: string })[];
+  shields?: (MarsShield & { ownerId: string })[];
 }
 const H_PER_MS = 1 / 3_600_000;
 
@@ -185,11 +201,32 @@ function pathOf(seen: readonly RoverLogEntry[], now: number): RoverStep[] | unde
 const landOf = (r: Rover): RoverLogEntry | undefined => (r.log[0]?.op === 'LAND' ? r.log[0] : r.log.find((e) => e.op === 'LAND'));
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
 
+/** The craters and valleys of Mars' places.json (data/world-mars), for the goals' names; none without it. */
+export function readMarsPlaces(file: string): MarsPlace[] {
+  try {
+    if (fs.existsSync(file)) return marsPlaces((JSON.parse(fs.readFileSync(file, 'utf8')) as { places: [string, number, number, number, string][] }).places);
+  } catch (e) {
+    warn(`Could not read ${file}: ${(e as Error).message}`);
+  }
+  return [];
+}
+/** At most `each` of a city's (the newest) and `max` in all (the oldest go first). */
+function bound<T extends { ownerId: string }>(list: T[], each: number, max: number): void {
+  const mine = new Map<string, number>();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const n = (mine.get(list[i].ownerId) ?? 0) + 1;
+    mine.set(list[i].ownerId, n);
+    if (n > each) list.splice(i, 1);
+  }
+  if (list.length > max) list.splice(0, list.length - max);
+}
+
 export class MarsRovers {
   private readonly rovers = new Map<string, Rover>();
   private readonly cities = new Map<string, City>();
   private wrecks: SaveFile['wrecks'] = [];
   private parked: NonNullable<SaveFile['parked']> = [];
+  private shields: NonNullable<SaveFile['shields']> = [];
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   private savedAt = 0;
@@ -204,10 +241,12 @@ export class MarsRovers {
     flight(id: string): { arriveAt: number; arrived: boolean } | null;
   } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, flight: () => null };
 
-  /** file: where it is saved; heights: the Mars map's (null: no Mars here, nothing lands) */
+  /** file: where it is saved; heights: the Mars map's (null: no Mars here, nothing lands); places: its craters and
+   *  valleys (the goals' names) */
   constructor(
     private readonly file: string,
     readonly heights: Heights | null,
+    private readonly places: readonly MarsPlace[] = [],
   ) {
     try {
       if (fs.existsSync(file)) {
@@ -218,6 +257,7 @@ export class MarsRovers {
         for (const [id, c] of Object.entries(f.cities ?? {})) this.cities.set(id, c);
         this.wrecks = (f.wrecks ?? []).map((w) => ({ ...w, seen: w.at }));
         this.parked = f.parked ?? [];
+        this.shields = f.shields ?? [];
         // (rovers from before the reports: theirs made from what they did)
         for (const r of this.rovers.values()) this.reportOf(r);
         // (from before Dec 19, the air by day and at night: as a list)
@@ -234,7 +274,7 @@ export class MarsRovers {
   }
 
   private save(): void {
-    const f: SaveFile = { rovers: [...this.rovers.values()], cities: Object.fromEntries(this.cities), wrecks: this.wrecks, parked: this.parked };
+    const f: SaveFile = { rovers: [...this.rovers.values()], cities: Object.fromEntries(this.cities), wrecks: this.wrecks, parked: this.parked, shields: this.shields };
     atomicWrite(this.file, JSON.stringify(f));
     this.dirty = false;
   }
@@ -258,8 +298,11 @@ export class MarsRovers {
     if (!this.heights || !f?.arrived || this.hasRover(p.id)) return copy.marsRover.cant.notInOrbit;
     x = wrapX(Math.round(x));
     y = Math.round(y);
-    const goals = landingGoals(this.heights, x, y);
+    const goals = landingGoals(this.heights, x, y, this.places);
     if (!goals) return copy.marsRover.cant.notThere;
+    // (its heat shield falls there whether or not it is a goal: landingGoals made sure it can)
+    const sg = goals.find((g) => g.kind === 'shield'),
+      shield = sg ? { x: sg.x, y: sg.y } : heatShieldAt(this.heights, x, y)!;
     const m = boot({ x, y, dir: 1 }, {}, ROVER_CAP);
     m.end = 'pass';
     // (Land here reaches it a light time later, as a program does, and it comes down then: on the ground, its battery
@@ -293,8 +336,12 @@ export class MarsRovers {
       told: now,
       met: {},
       nights: { start: null, longest: 0 },
+      shield,
     };
     this.entry(r, down, 'LAND', -1, 0);
+    // (on the map from when it hits the ground in the landing everyone sees)
+    this.shields.push({ ownerId: p.id, ...shield, at: down - ROVER_LANDING_MS + SHIELD_DROP_MS + SHIELD_FALL_MS });
+    bound(this.shields, SHIELDS_A_CITY, SHIELDS_MAX);
     this.rovers.set(p.id, r);
     this.cities.set(p.id, this.cities.get(p.id) ?? { done: {} });
     this.reportOf(r);
@@ -573,7 +620,8 @@ export class MarsRovers {
     this.dirty = true;
   }
   /** What rover r found, into its report: the shallowest ice drilled, the base site's ice once all drilled, the photo
-   *  and the hill's height, the air samples that counted, the goals done. */
+   *  and the hill's height, the crater's rim and the riverbed (their names, the rim's height, the ice at the riverbed's
+   *  end), how far the heat shield fell, the air samples that counted, the goals done. */
   private survey(
     r: Rover,
     op: string,
@@ -594,6 +642,9 @@ export class MarsRovers {
       const g = r.goals.find((q) => q.kind === k)!;
       if (k === 'site') rep.site = { x: g.x, y: g.y, w: g.w, h: g.h, iceCm: siteIce(h, g) };
       if (k === 'photo') rep.photo = { at: t, hillM: hillHeight(h, g) };
+      if (k === 'rim') rep.rim = { ...(g.name ? { name: g.name } : {}), depthM: g.depthM ?? 0 };
+      if (k === 'river') rep.river = { ...(g.name ? { name: g.name } : {}), iceCm: value ?? iceAt(h, g.x, g.y) };
+      if (k === 'shield') rep.shield = { km: Math.round(marsApart(rep.x, rep.y, g.x, g.y) * MARS_TILE_KM) };
     }
     this.dirty = true;
   }
@@ -623,13 +674,7 @@ export class MarsRovers {
     const tracks: number[] = [];
     for (let i = 0; i < r.tracks.length; i += 3) tracks.push(r.tracks[i], r.tracks[i + 1]);
     this.parked.push({ ownerId: r.ownerId, cityName: r.cityName, color: r.color, x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t, tracks });
-    const mine = new Map<string, number>();
-    for (let i = this.parked.length - 1; i >= 0; i--) {
-      const n = (mine.get(this.parked[i].ownerId) ?? 0) + 1;
-      mine.set(this.parked[i].ownerId, n);
-      if (n > PARKED_A_CITY) this.parked.splice(i, 1);
-    }
-    if (this.parked.length > PARKED_MAX) this.parked.splice(0, this.parked.length - PARKED_MAX);
+    bound(this.parked, PARKED_A_CITY, PARKED_MAX);
     log(`${r.cityName}'s Mars rover finished its survey at ${r.m.pose.x},${r.m.pose.y}`);
   }
   /** At most REPORTS_A_CITY: the oldest of those done go first. */
@@ -659,13 +704,7 @@ export class MarsRovers {
     log(`${r.cityName}'s Mars rover is lost at ${r.m.pose.x},${r.m.pose.y}`);
   }
   private boundWrecks(): void {
-    const mine = new Map<string, number>();
-    for (let i = this.wrecks.length - 1; i >= 0; i--) {
-      const n = (mine.get(this.wrecks[i].ownerId) ?? 0) + 1;
-      mine.set(this.wrecks[i].ownerId, n);
-      if (n > WRECKS_A_CITY) this.wrecks.splice(i, 1);
-    }
-    if (this.wrecks.length > WRECKS_MAX) this.wrecks.splice(0, this.wrecks.length - WRECKS_MAX);
+    bound(this.wrecks, WRECKS_A_CITY, WRECKS_MAX);
   }
 
   private entry(r: Rover, at: number, op: RoverLogEntry['op'], line: number, ms: number, more: Partial<RoverLogEntry> = {}): void {
@@ -704,7 +743,7 @@ export class MarsRovers {
         own(copy.marsRover.news.landed);
         this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sLanded(r.cityName) });
       }
-      for (const k of e.goals ?? []) own(copy.marsRover.news.goal(copy.marsRover.goals[k]));
+      for (const k of e.goals ?? []) own(copy.marsRover.news.goal(marsGoalName(r.goals.find((g) => g.kind === k), k)));
       if (e.op === 'LOST') own(copy.marsRover.news.lost, 'error');
       if (e.op === 'PARK')
         this.hooks.toast({
@@ -792,8 +831,8 @@ export class MarsRovers {
       .reverse();
   }
 
-  /** Every rover and wreck, as the Earth sees them now. */
-  map(now = Date.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[] } {
+  /** Every rover, wreck and heat shield, as the Earth sees them now. */
+  map(now = Date.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; shields: MarsShield[] } {
     const rovers: MarsRoverInfo[] = [],
       parkedPaths = new Map<string, RoverStep[]>();
     for (const r of this.rovers.values()) {
@@ -810,6 +849,7 @@ export class MarsRovers {
       const info: MarsRoverInfo = { ownerId: r.ownerId, cityName: r.cityName, color: r.color, x: last.x, y: last.y, dir: last.dir, tracks };
       if (land) info.landed = land.seen;
       if (path) info.path = path;
+      if (r.shield && land && now < land.seen) info.shield = { ...r.shield };
       rovers.push(info);
     }
     const wrecks = this.wrecks.filter((w) => w.seen <= now).map(({ ownerId: _o, seen: _s, ...w }) => w);
@@ -829,7 +869,9 @@ export class MarsRovers {
           ...(path ? { path } : {}),
         });
       }
-    return { rovers, wrecks };
+    // (all of them: a page draws one from when it hits the ground, `at`, in a landing it may be watching)
+    const shields = this.shields.map(({ ownerId: _o, ...q }) => q);
+    return { rovers, wrecks, shields };
   }
 
   // --- the rest ------------------------------------------------------------------------------------------------------
@@ -880,6 +922,7 @@ export class MarsRovers {
         w.seen = back(w.seen);
       }
     for (const w of this.parked) if (w.ownerId === id) w.at = back(w.at);
+    for (const w of this.shields) if (w.ownerId === id) w.at = back(w.at);
     if (r.nights?.start != null) r.nights.start = back(r.nights.start);
     const rep = c?.reports?.find((q) => q.id === r.id);
     if (rep) {
@@ -919,7 +962,7 @@ export class MarsRovers {
             this.survey(r, 'AIR', now, wrapX(x + dx), y, undefined, airAt(h, x + dx, y, now), []);
           }
         this.survey(r, 'AIR', now, x, y, undefined, null, ['air']);
-      } else this.survey(r, g.kind === 'photo' ? 'PIC' : 'DRL', now, x, y, undefined, null, [g.kind]);
+      } else this.survey(r, g.kind === 'photo' || g.kind === 'rim' || g.kind === 'shield' ? 'PIC' : 'DRL', now, x, y, undefined, null, [g.kind]);
     }
     this.entry(r, now, 'DONE', -1, 0, { goals: r.goals.map((g) => g.kind) });
     this.park(r, now);
@@ -934,6 +977,7 @@ export class MarsRovers {
     this.cities.delete(id);
     this.wrecks = this.wrecks.filter((w) => w.ownerId !== id);
     this.parked = this.parked.filter((w) => w.ownerId !== id);
+    this.shields = this.shields.filter((w) => w.ownerId !== id);
     this.save();
     this.hooks.map();
   }
@@ -944,6 +988,7 @@ export class MarsRovers {
     this.cities.clear();
     this.wrecks = [];
     this.parked = [];
+    this.shields = [];
     fs.rmSync(this.file, { force: true });
   }
 }

@@ -5,6 +5,7 @@ import {
   AIR_SAMPLES,
   GOAL_FAR,
   MARS_H,
+  MARS_TILE_KM,
   MARS_W,
   POLE_ROWS,
   airAt,
@@ -18,6 +19,8 @@ import {
   inGoal,
   landable,
   landingGoals,
+  marsApart,
+  marsPlaces,
   reachable,
   steep,
   offMap,
@@ -30,6 +33,7 @@ import {
   type Heights,
   type MarsGoal,
   type MarsGoalKind,
+  type MarsPlace,
 } from '../src/marsground.ts';
 import { ROVER_MEMORY, lightMs, roverKit, unlockedBy } from '../src/marsrover.ts';
 
@@ -122,7 +126,7 @@ describe('Landing goals', () => {
     expect(goalsFor(hills, landing.x + 50, landing.y)).not.toEqual(goals);
   });
   it('lie as far off as they should, on clear ground, out of reach of a row of FWDs', () => {
-    expect(goals.map((g) => g.kind).sort()).toEqual(['air', 'far', 'ice', 'photo', 'site']);
+    expect(goals.map((g) => g.kind).sort()).toEqual(['air', 'ice', 'photo', 'shield', 'site']);
     for (const g of goals) {
       if (g.kind === 'air') continue;
       const [lo, hi] = GOAL_FAR[g.kind];
@@ -140,9 +144,16 @@ describe('Landing goals', () => {
     const p = noProgress();
     const met = (op: string, x: number, y: number, dir: Dir = 0, at = 0): MarsGoalKind[] => goalsMet(hills, goals, done, p, { op, x, y, dir, at });
     const g = (k: MarsGoalKind): MarsGoal => goals.find((x) => x.kind === k)!;
-    // the flag: driven onto
-    expect(met('FWD', g('far').x, g('far').y)).toEqual(['far']);
-    expect(met('LFT', g('far').x, g('far').y)).toEqual([]);
+    // the heat shield: a photo from a tile beside it, facing it
+    const sh = g('shield');
+    expect(met('PIC', sh.x, sh.y, 0)).toEqual([]);
+    expect(met('PIC', sh.x - 1, sh.y, 3)).toEqual([]);
+    expect(met('FWD', sh.x - 1, sh.y, 1)).toEqual([]);
+    expect(met('PIC', sh.x - 1, sh.y, 1)).toEqual(['shield']);
+    // (a rover landed before Dec 19 keeps its long drive: the flag, driven onto)
+    const flag: MarsGoal = { kind: 'far', x: 50, y: 1500, w: 1, h: 1 };
+    expect(goalsMet(hills, [flag], done, p, { op: 'FWD', x: 50, y: 1500, dir: 1, at: 0 })).toEqual(['far']);
+    expect(goalsMet(hills, [flag], done, p, { op: 'LFT', x: 50, y: 1500, dir: 1, at: 0 })).toEqual([]);
     // the ice: only its shallowest tile
     const ice = g('ice'),
       best = shallowestOf(hills, ice);
@@ -210,6 +221,7 @@ describe('Dead ends', () => {
     expect(reachable(pocket, 2000, 2000).size).toBe(19 * 19);
     expect(landingGoals(pocket, 2000, 2000)).toBeNull();
     expect(landingGoals(flat, 2000, 2000)?.length).toBe(5);
+    expect(landingGoals(flat, 2000, 2000, [])?.length).toBe(5);
     // (outside the pocket, the same plain is open)
     expect(landingGoals(pocket, 2100, 2000)?.length).toBe(5);
   });
@@ -300,5 +312,135 @@ describe('Survey readings', () => {
     const hilly: Heights = { at: (x, y) => ((x * 7 + y * 13) % 11) * 40 };
     const g = goalsFor(hilly, 3000, 2000)!.find((q) => q.kind === 'photo')!;
     expect(hillHeight(hilly, g)).toBe(hilly.at(g.hill!.x, g.hill!.y) - hilly.at(g.x, g.y));
+  });
+});
+
+describe('A drive with a reason', () => {
+  /** A crater 12 tiles round (its middle at cx, cy): a floor 900 m down, a rim 300 m up, walls no step too steep. */
+  const R = 12;
+  const crater = (cx: number, cy: number, base: Heights = flat): Heights => ({
+    at: (x, y) => {
+      const d = Math.hypot(x - cx, y - cy) / R;
+      const v = d < 0.6 ? -900 : d < 1 ? -900 + 1200 * ((d - 0.6) / 0.4) : d < 1.6 ? 300 * (1 - (d - 1) / 0.6) : 0;
+      return Math.round(v) + base.at(x, y);
+    },
+  });
+  /** A dry channel from x 1900 east to 2040 along y 2000, 3 tiles wide, 400 m deep, its floor falling 8 m a tile. */
+  const channel = (base: Heights = flat): Heights => ({
+    at: (x, y) => base.at(x, y) + (x >= 1900 && x <= 2040 && Math.abs(y - 2000) <= 1 ? -400 - 8 * (x - 1900) : 0),
+  });
+  const places: MarsPlace[] = [
+    { name: 'Testa', kind: 'crater', x: 2000, y: 2000, km: 2 * R * MARS_TILE_KM },
+    { name: 'Test Vallis', kind: 'vallis', x: 1970, y: 2000, km: 140 * MARS_TILE_KM },
+  ];
+  const near = (g: MarsGoal, x: number, y: number): number => marsApart(g.x, g.y, x, y);
+
+  it('reads the craters and valleys of places.json', () => {
+    const rows: [string, number, number, number, string][] = [
+      ['Gusev', 8090, 2378, 500_070, 'Crater'],
+      ['Nirgal Vallis', 3147, 2688, 3_721_000, 'Vallis'],
+      ['Olympus Mons', 1, 2, 3, 'Mons'],
+    ];
+    const got = marsPlaces(rows);
+    expect(got.map((q) => [q.name, q.kind])).toEqual([
+      ['Gusev', 'crater'],
+      ['Nirgal Vallis', 'vallis'],
+    ]);
+    expect(got[0].km).toBeCloseTo(158, 0);
+    expect(got[1].km).toBeCloseTo(610, 0);
+  });
+  it('photographs into a crater from its rim, named when it has a name, found in the heights when not', () => {
+    const h = crater(2000, 2000);
+    const x = 2050,
+      y = 2000;
+    const goals = landingGoals(h, x, y, places)!;
+    const rim = goals.find((g) => g.kind === 'rim')!;
+    expect(rim.name).toBe('Testa');
+    expect(goals.some((g) => g.kind === 'shield')).toBe(false);
+    // (on the rim, nearest the landing, in range, facing the middle)
+    expect(near(rim, 2000, 2000)).toBeGreaterThan(R * 0.6);
+    expect(near(rim, 2000, 2000)).toBeLessThan(R * 1.4);
+    expect(near(rim, x, y)).toBeGreaterThanOrEqual(GOAL_FAR.rim[0]);
+    expect(near(rim, x, y)).toBeLessThanOrEqual(GOAL_FAR.rim[1]);
+    expect(rim.facing).toBe(3);
+    expect(rim.depthM).toBeGreaterThan(1000);
+    expect(reachable(h, x, y).has(rim.x, rim.y)).toBe(true);
+    expect(landable(h, rim.x, rim.y)).toBe(true);
+    // (a photo from there facing in; not facing away)
+    const p = noProgress();
+    expect(goalsMet(h, goals, new Set(), p, { op: 'PIC', x: rim.x, y: rim.y, dir: 1, at: 0 })).toEqual([]);
+    expect(goalsMet(h, goals, new Set(), p, { op: 'PIC', x: rim.x, y: rim.y, dir: rim.facing!, at: 0 })).toEqual(['rim']);
+    // unnamed: the same bowl, found in the heights
+    const plain = landingGoals(h, x, y, [])!.find((g) => g.kind === 'rim')!;
+    expect(plain.name).toBeUndefined();
+    expect(near(plain, 2000, 2000)).toBeLessThan(R * 1.5);
+    // too close to drive to (inside it), or too far: none
+    expect(landingGoals(crater(2000 + 200, 2000), x, y, places)!.some((g) => g.kind === 'rim')).toBe(false);
+  });
+  it('drills where an old riverbed ends, downhill', () => {
+    const h = channel();
+    const x = 1960,
+      y = 2025;
+    const goals = landingGoals(h, x, y, places)!;
+    const river = goals.find((g) => g.kind === 'river')!;
+    expect(river.name).toBe('Test Vallis');
+    expect(Math.abs(river.y - 2000)).toBeLessThanOrEqual(1);
+    // (its low end: as far east as it goes in range, clear and in reach)
+    const d = near(river, x, y);
+    expect(d).toBeGreaterThanOrEqual(GOAL_FAR.river[0]);
+    expect(d).toBeLessThanOrEqual(GOAL_FAR.river[1]);
+    expect(river.x).toBeGreaterThan(2020);
+    expect(reachable(h, x, y).has(river.x, river.y)).toBe(true);
+    expect(landable(h, river.x, river.y)).toBe(true);
+    const p = noProgress();
+    expect(goalsMet(h, goals, new Set(), p, { op: 'DRL', x: river.x - 3, y: river.y, dir: 1, at: 0 })).toEqual([]);
+    expect(goalsMet(h, goals, new Set(), p, { op: 'DRL', x: river.x, y: river.y, dir: 1, at: 0 })).toEqual(['river']);
+    // unnamed without the names
+    expect(landingGoals(h, x, y, [])!.find((g) => g.kind === 'river')!.name).toBeUndefined();
+    // a crater and a riverbed both in range: both
+    const both = landingGoals(crater(2000, 2080, h), x, y + 20, places)!;
+    expect(both.filter((g) => g.kind === 'rim' || g.kind === 'river').length).toBe(2);
+  });
+  it('falls back on the heat shield with neither in range', () => {
+    for (const [hh, x, y] of [
+      [flat, 3000, 2000],
+      [hills, 1200, 1500],
+      [crater(2000, 2000), 2300, 2000],
+    ] as const) {
+      const goals = landingGoals(hh, x, y, places)!;
+      expect(goals.some((g) => g.kind === 'rim' || g.kind === 'river')).toBe(false);
+      const sh = goals.find((g) => g.kind === 'shield')!;
+      const reach = reachable(hh, x, y);
+      expect(reach.has(sh.x, sh.y)).toBe(true);
+      expect([0, 1, 2, 3].some((k) => reach.has(sh.x + [0, 1, 0, -1][k], sh.y + [-1, 0, 1, 0][k]))).toBe(true);
+      expect(near(sh, x, y)).toBeGreaterThan(GOAL_FAR.shield[0] - 10);
+      expect(near(sh, x, y)).toBeLessThan(GOAL_FAR.shield[1] + 10);
+    }
+  });
+  it('are the same for the same tile', () => {
+    const h = crater(2000, 2080, channel());
+    for (const [x, y] of [
+      [1960, 2025],
+      [2050, 2000],
+      [3000, 2000],
+    ])
+      expect(landingGoals(h, x, y, places)).toEqual(landingGoals(h, x, y, places));
+    expect(landingGoals(h, 1960, 2025, places)).not.toEqual(landingGoals(h, 1990, 2025, places));
+  });
+  it('puts each found goal where the rover can drive to, on rough ground too', () => {
+    const rough: Heights = { at: (x, y) => hills.at(x, y) + crater(1300, 1500).at(x, y) + channel().at(x - 600, y + 500) };
+    let found = 0;
+    for (let k = 0; k < 20; k++) {
+      const x = 1240 + k * 7,
+        y = 1460 + ((k * 13) % 90);
+      const goals = landingGoals(rough, x, y, places);
+      if (!goals) continue;
+      const reach = reachable(rough, x, y);
+      for (const g of goals.filter((q) => q.kind === 'rim' || q.kind === 'river' || q.kind === 'shield')) {
+        found++;
+        expect(reach.has(g.x, g.y)).toBe(true);
+      }
+    }
+    expect(found).toBeGreaterThan(5);
   });
 });

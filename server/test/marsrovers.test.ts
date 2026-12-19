@@ -2,8 +2,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, AIR_SAMPLES, ROVER_CAP, copy, ROVER_LANDING_MS, SPEC, WEAR, groundAt, landable, lightMs, sunAt, type Heights, type RoverLogEntry } from '@globalcity/shared';
-import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, PATH_MAX, PATH_MS, TRACKS_MAX } from '../src/marsrovers.ts';
+import {
+  AHEAD,
+  AIR_SAMPLES,
+  MARS_TILE_KM,
+  ROVER_CAP,
+  copy,
+  ROVER_LANDING_MS,
+  SHIELD_DROP_MS,
+  SHIELD_FALL_MS,
+  SPEC,
+  WEAR,
+  groundAt,
+  landable,
+  lightMs,
+  sunAt,
+  type Heights,
+  type MarsGoal,
+  type RoverLogEntry,
+} from '@globalcity/shared';
+import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, PATH_MAX, PATH_MS, SHIELDS_A_CITY, TRACKS_MAX, readMarsPlaces } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
 const flat: Heights = { at: () => 0 };
@@ -417,7 +435,11 @@ describe('Mars rovers', () => {
     const rep = parked.reports[0];
     expect(rep.done).toBe(true);
     expect(rep.endAt).toBe(t);
-    expect(Object.keys(rep.goals).sort()).toEqual(['air', 'far', 'ice', 'photo', 'site']);
+    expect(Object.keys(rep.goals).sort()).toEqual(['air', 'ice', 'photo', 'shield', 'site']);
+    // (flat ground: no crater nor riverbed, the heat shield instead, as far from the landing as it fell)
+    const sh = working.goals.find((g) => g.kind === 'shield')!;
+    expect(rep.shield!.km).toBe(Math.round(Math.hypot(sh.x - at.x, sh.y - at.y) * MARS_TILE_KM));
+    expect(r.map(t).shields).toEqual([{ x: sh.x, y: sh.y, at: T0 + lightMs(T0) + SHIELD_DROP_MS + SHIELD_FALL_MS }]);
     expect(rep.ice!.cm).toBeGreaterThan(0);
     expect(rep.site!.iceCm).toBeGreaterThan(0);
     expect(rep.photo!.at).toBe(t);
@@ -448,6 +470,79 @@ describe('Mars rovers', () => {
     expect(again.map(t2).rovers.length).toBe(2);
   });
 
+  it('names its goals after the crater and valley they are at, and reports what it found there', () => {
+    // a crater 12 tiles round 50 tiles west of the landing, a channel falling east south of it
+    const R = 12;
+    const h: Heights = {
+      at: (x, y) => {
+        const d = Math.hypot(x - 2000, y - 2000) / R;
+        const c = d < 0.6 ? -900 : d < 1 ? -900 + 1200 * ((d - 0.6) / 0.4) : d < 1.6 ? 300 * (1 - (d - 1) / 0.6) : 0;
+        return Math.round(c) + (x >= 1960 && x <= 2100 && Math.abs(y - 2040) <= 1 ? -400 - 8 * (x - 1960) : 0);
+      },
+    };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsrovers-'));
+    dirs.push(dir);
+    const placesFile = path.join(dir, 'places.json');
+    fs.writeFileSync(
+      placesFile,
+      JSON.stringify({
+        places: [
+          ['Testa', 2000, 2000, Math.round((2 * R * MARS_TILE_KM) ** 2 * 20), 'Crater'],
+          ['Test Vallis', 2030, 2040, Math.round((140 * MARS_TILE_KM) ** 2 * 10), 'Vallis'],
+          ['Test Mons', 2010, 2010, 1000, 'Mons'],
+        ],
+      }),
+    );
+    const r = new MarsRovers(path.join(dir, 'marsrovers.json'), h, readMarsPlaces(placesFile));
+    r.hooks.flight = () => ({ arriveAt: 0, arrived: true });
+    const news: string[] = [];
+    r.hooks.toast = (q) => news.push(q.msg);
+    const p = mayor();
+    expect(r.land(p, 2050, 2010, T0)).toBeNull();
+    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    const goals = r.mine(p, t)!.goals;
+    expect(goals.map((g) => g.kind)).toEqual(['ice', 'site', 'rim', 'river', 'photo', 'air']);
+    expect(goals.find((g) => g.kind === 'rim')!.name).toBe('Testa');
+    expect(goals.find((g) => g.kind === 'river')!.name).toBe('Test Vallis');
+    // (its heat shield fell all the same, not a goal)
+    expect(r.map(t).shields.length).toBe(1);
+    expect(r.devDone('m1', t)).toBe(true);
+    const rep = r.mine(p, t)!.reports[0];
+    expect(rep.rim).toMatchObject({ name: 'Testa' });
+    expect(rep.rim!.depthM).toBeGreaterThan(1000);
+    expect(rep.river).toMatchObject({ name: 'Test Vallis' });
+    expect(rep.river!.iceCm).toBeGreaterThan(0);
+    expect(rep.shield).toBeUndefined();
+    expect(news).toContain(copy.marsRover.news.goal(copy.marsRover.named.rim('Testa')));
+  });
+
+  it("keeps an old rover's long drive, as it was", () => {
+    const { r, file } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 3);
+    r.land(p, at.x, at.y, T0);
+    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    r.flush();
+    // (as saved before Dec 19: a flag far off in place of the heat shield, which it never had)
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const rv = f.rovers[0];
+    rv.goals = rv.goals.map((g: MarsGoal) => (g.kind === 'shield' ? { kind: 'far', x: at.x + 2, y: at.y, w: 1, h: 1 } : g));
+    delete rv.shield;
+    delete f.shields;
+    fs.writeFileSync(file, JSON.stringify(f));
+    const again = rovers(flat, file).r;
+    const mine = again.mine(p, t)!;
+    expect(mine.goals.map((g) => g.kind)).toEqual(['ice', 'site', 'far', 'photo', 'air']);
+    expect(again.map(t).shields).toEqual([]);
+    expect(again.uplink(p, 'FWD; FWD', t)).toBeNull();
+    const t2 = t + lightMs(t) + MIN;
+    again.tick(t2);
+    expect(again.mine(p, t2)!.done.far).toBeDefined();
+    expect(again.mine(p, t2)!.reports[0].goals.far).toBeDefined();
+  });
+
   it('keeps reports and parked rovers bounded', () => {
     const { r, inOrbit } = rovers();
     const p = mayor();
@@ -462,6 +557,7 @@ describe('Mars rovers', () => {
     }
     expect(r.mine(p, t)!.reports.length).toBe(10);
     expect(r.map(t).rovers.length).toBeLessThanOrEqual(3);
+    expect(r.map(t).shields.length).toBe(SHIELDS_A_CITY);
   });
 
   it('can be run ahead for tests', () => {

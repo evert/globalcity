@@ -4,12 +4,19 @@
 // rolls on, throwing up dust each time; the bags let out their air, the petals open, and the rover stands on them.
 // The sprites (art/prototype/mars/landing.py) stand upright; the shadows close in from the east. Drawn by marsmap.ts
 // only while it is in view, from the cached strip, with nothing made anew each frame; marsmap.ts draws the rover
-// itself once it is out (REVEAL_MS on).
-import { ROVER_LANDING_MS } from '@globalcity/shared';
+// itself once it is out (REVEAL_MS on). Its heat shield, under the packed lander, lets go early and falls away to
+// where it crashes, far off (marsground.ts heatShieldAt), and lies there (art/prototype/mars/heatshield.py).
+import { ROVER_LANDING_MS, SHIELD_DROP_MS, SHIELD_FALL_MS } from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 
 /** The strip's name among custom.ts' images: /assets/buildings/mars-landing.png. */
 export const LANDING_IMAGE = 'mars-landing';
+/** The heat shield's (heatshield.py): /assets/buildings/mars-shield.png, SHIELD_CELL art px cells, falling and down,
+ *  each standing on its SHIELD_ANCHOR. */
+export const SHIELD_IMAGE = 'mars-shield';
+const SHIELD_CELL = 16,
+  SHIELD_AX = 8,
+  SHIELD_AY = 12;
 /** Its cells (landing.py FRAMES), each CELL art px square, and the point of each that is on the ground (ANCHOR), or for
  *  the chute the bridle's knot. */
 const CELL = 24,
@@ -270,4 +277,100 @@ function drawFar(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number
   g.fillStyle = t < SAG_AT ? '#ffffff' : '#bfbfbf';
   g.fillRect(cx - s, cy - up - s, 2 * s, 2 * s);
   return 80;
+}
+
+/** A heat shield lying where it fell, on the tile whose middle is (x, y). */
+export function drawShield(g: CanvasRenderingContext2D, v: RoverView, img: CanvasImageSource, x: number, y: number, artPx: number): void {
+  shieldCell(g, img, 1, Math.round(v.dx(x)), Math.round(v.dy(y) + GROUND_Y * artPx), artPx);
+}
+function shieldCell(g: CanvasRenderingContext2D, img: CanvasImageSource, f: number, gx: number, gy: number, artPx: number): void {
+  const left = gx - Math.round(SHIELD_AX * artPx),
+    top = gy - Math.round(SHIELD_AY * artPx);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, f * SHIELD_CELL, 0, SHIELD_CELL, SHIELD_CELL, left, top, Math.round(SHIELD_CELL * artPx), Math.round(SHIELD_CELL * artPx));
+}
+
+/** A landing's heat shield `t` ms into it, the landing on the tile whose middle is (x, y), the shield falling to (sx,
+ *  sy) (tiles; as near the view as the map's wrap allows): under the packed lander till SHIELD_DROP_MS, then dropping
+ *  away and streaking off to its spot over SHIELD_FALL_MS, the dust it throws up there settling. Drawn before the
+ *  landing (which hangs over it). Returns ms till its next frame (Infinity: over). */
+export function drawShieldFall(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  close: boolean,
+  x: number,
+  y: number,
+  sx: number,
+  sy: number,
+  t: number,
+  artPx: number,
+  img: CanvasImageSource | null,
+): number {
+  const hit = SHIELD_DROP_MS + SHIELD_FALL_MS;
+  if (t < 0 || t > hit + DUST_MS) return Infinity;
+  // (where it lets go: under the packed lander, as drawMarsLanding hangs it, art px from the landing's ground point)
+  const hangAt = (s: number): { ax: number; up: number } => {
+    const knot = HIGH_PX - (HIGH_PX - STOP_PX - 6) * (s / FIRE_AT);
+    return { ax: -WEST_PX + Math.round(Math.sin(s / 900)), up: knot - TALL[0] - 3 };
+  };
+  const gx0 = v.dx(x),
+    gy0 = v.dy(y) + GROUND_Y * artPx,
+    gx1 = v.dx(sx),
+    gy1 = v.dy(sy) + GROUND_Y * artPx;
+  if (!close) {
+    // (far out: a grey dot off to its spot, a faint streak behind it)
+    if (t < SHIELD_DROP_MS || t > hit) return t < SHIELD_DROP_MS ? SHIELD_DROP_MS - t : Infinity;
+    const k = (t - SHIELD_DROP_MS) / SHIELD_FALL_MS,
+      s = Math.max(2, Math.round(2 * Math.max(1, artPx * 4)));
+    const px = Math.round(gx0 + (gx1 - gx0) * k),
+      py = Math.round(gy0 + (gy1 - gy0) * k - 6 * s * (1 - k * k));
+    g.globalAlpha = 0.5;
+    g.strokeStyle = '#bfbfbf';
+    g.lineWidth = Math.max(1, Math.round(s / 2));
+    g.beginPath();
+    const k0 = Math.max(0, k - 0.12);
+    g.moveTo(Math.round(gx0 + (gx1 - gx0) * k0), Math.round(gy0 + (gy1 - gy0) * k0 - 6 * s * (1 - k0 * k0)));
+    g.lineTo(px, py);
+    g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = '#1b1009';
+    g.fillRect(px - s - 1, py - s - 1, 2 * s + 2, 2 * s + 2);
+    g.fillStyle = '#997f4c';
+    g.fillRect(px - s, py - s, 2 * s, 2 * s);
+    return 40;
+  }
+  if (!img) return 200;
+  u = artPx;
+  if (t < SHIELD_DROP_MS) {
+    const h = hangAt(t);
+    shieldCell(g, img, 0, Math.round(gx0 + h.ax * u), Math.round(gy0 - h.up * u), u);
+    return 40;
+  }
+  if (t < hit) {
+    // dropping: its ground point slides off to the spot as it falls, faster and faster, a streak of hot air behind
+    const h = hangAt(SHIELD_DROP_MS),
+      sgx = gx0 + h.ax * u;
+    const at = (k: number): [number, number] => [sgx + (gx1 - sgx) * k ** 1.5, gy0 + (gy1 - gy0) * k ** 1.5 - h.up * u * (1 - k * k)];
+    const k = (t - SHIELD_DROP_MS) / SHIELD_FALL_MS;
+    g.lineWidth = Math.max(1, Math.round(u));
+    for (let i = 1; i <= 6; i++) {
+      const a = at(Math.max(0, k - i * 0.03)),
+        b = at(Math.max(0, k - (i - 1) * 0.03));
+      g.globalAlpha = 0.35 * (1 - i / 7);
+      g.strokeStyle = '#f4ecdc';
+      g.beginPath();
+      g.moveTo(Math.round(a[0]), Math.round(a[1]));
+      g.lineTo(Math.round(b[0]), Math.round(b[1]));
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    const [px, py] = at(k);
+    shieldCell(g, img, 0, Math.round(px), Math.round(py), u);
+    return 40;
+  }
+  // down: the dust it threw up where it hit (the shield itself is the map's, marsmap.ts)
+  ox = Math.round(gx1);
+  oy = Math.round(gy1);
+  puff(g, 0, t - hit, 0.6, Math.round(sx * 13 + sy));
+  return 60;
 }

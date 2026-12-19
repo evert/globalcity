@@ -6,9 +6,18 @@ export const marsRover = {
   goals: {
     ice: 'Shallow ice',
     site: 'Base site',
+    rim: 'Crater rim',
+    river: 'Old riverbed',
+    shield: 'Heat shield',
+    // rovers landed before Dec 19 keep this goal
     far: 'Long drive',
     photo: 'Photo of the hill',
     air: 'Air samples',
+  },
+  // a goal's name when its crater or valley has an IAU name
+  named: {
+    rim: (crater: string) => `Rim of ${crater}`,
+    river: (valley: string) => valley,
   },
   // why the server refused
   cant: {
@@ -92,6 +101,9 @@ export const marsRover = {
     goalHow: {
       ice: 'Drill · shallowest of 3×3',
       site: (n: number, of: number) => `Drill · ${n} of ${of}`,
+      rim: 'Photo · facing in',
+      river: 'Drill · end of the channel',
+      shield: 'Photo · the heat shield',
       far: 'Reach the flag',
       photo: 'Photo · facing the hill',
       air: (n: number, of: number) => `Air · ${n} of ${of}`,
@@ -134,6 +146,15 @@ export const marsRover = {
       sand: 'Sand',
       photo: 'Photo',
       hill: 'Hill above stand',
+      // the drive's goals: the crater (its name), how high its rim is over its floor; the riverbed (its name), the ice
+      // drilled at its end; how far the heat shield fell from the landing site
+      crater: 'Crater',
+      rimHeight: 'Rim above floor',
+      riverbed: 'Riverbed',
+      riverIce: 'Riverbed ice',
+      shield: 'Heat shield',
+      unnamed: 'Unnamed',
+      km: (n: number) => `${n} km`,
       air: (n: number) => `Air ${n}`,
       cm: (n: number) => `${n} cm`,
       h: (n: number) => `${n} h`,
