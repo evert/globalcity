@@ -1,7 +1,8 @@
 # Mars rovers
 
 Status: Phase 1 (the shared machine, the home test yard and its levels) on branch `mars-rover-game`, Dec 18 2026.
-Phase 2 (the real rover on Mars) on branch `mars-rover-mars`, built with defaults to confirm; Phase 3 (its rewards) is a plan.
+Phase 2 (the real rover on Mars) on branch `mars-rover-mars`, built with defaults to confirm; Phase 3 (its rewards) on
+branch `mars-phase3`, built with defaults to confirm (Dec 19).
 
 The world's research "Mars rovers" (`marsrovers`, science.ts) comes after Heat-proof electronics. A city programs its
 rover in a small assembly language and practises at home first. The prototype the user played is on branch
@@ -398,14 +399,40 @@ so each takes a loop that waits for power.
 - **Messages**: `marsRover` (my rover: as seen from the Earth, its program, log and goals), `marsRovers` (everyone's
   rovers, tracks and wrecks, for the map), `roverUplink` (a program), `roverStop`, `roverLand` (the landing tile).
 
-## Phase 3: the rewards (plan)
+## Phase 3: the rewards (branch `mars-phase3`)
 
-1. **Repair depot**: a building whose robot crews drive out after a disaster and lay again the roads, rail and power
+1. **A Mars base site** (built first): a claimed plot on Mars, shown on the map, where the city's Mars base goes later.
+2. **Repair depot**: a building whose robot crews drive out after a disaster and lay again the roads, rail and power
    lines it knocked down, one tile at a time, for their price.
-2. Its crews then also rebuild **zoned buildings** that burned or fell.
-3. **A Mars base site**: a claimed plot on Mars, shown on the map, where the city's Mars base goes later.
+3. Its crews then also rebuild **zoned buildings** that burned or fell.
 
 Each shows in the city (the depot, its crews at work) as every reward from space must.
+
+### The claimed base site (Dec 19)
+
+Built with these defaults, to confirm:
+
+- **The first base site drilled is claimed by itself**: when a city's rover drills the last of its 4x4 base site (goal
+  `site`), and the city has no claim yet, that site is its claim (`MarsRovers.autoClaim`). The mayor hears "Your Mars
+  base site is claimed."; everyone else "<city> has claimed a base site on Mars." One claim a city (one colony a city,
+  docs/mars-colony.md).
+- **Moving it**: a later rover's site isn't claimed by itself. The report has a **Base** row: "Claimed" under the
+  claimed site, a **Claim** button under every other site whose base site was drilled (`{ t: 'marsClaim', id }`, the
+  report's id), "Too close" where it can't be. The claim can be moved as often as the mayor likes, till a Mars base
+  stands on it (stage 3 will lock it; there is no base yet).
+- **Room round each**: claimed sites of different cities are at least `CLAIM_APART` (30 tiles, 78 km, between their
+  middles) apart, room for a colony's domes (up to 19x19) and what goes between them. A site too near another city's
+  claim isn't claimed by itself and can't be claimed; landing there is still allowed (the survey is still worth doing).
+- **Its qualities** are the survey's numbers for that site, kept in its report: where, its latitude, the ice under the
+  base site (average of its 16 drills, cm), the daylight over a sol and the longest night the rover saw
+  (`MarsRovers.siteOf`, for the base to come). Not shown as a verdict anywhere: the report's columns side by side.
+  The claimed report is never dropped from the city's last 10.
+- **On everyone's Mars map** (`{ t: 'marsSites', sites }`, `MarsSite`, sent to those watching Mars when it changes):
+  close up a rope in the city's colour round the 4x4 plot, a white stake with a head in that colour at each corner, and
+  the city's flag by the north-east stake; far out, the plot's outline in the colour. A click on it shows a card
+  ("<city>'s base site", where); the mayor's own opens the report. Names and colours are the city's as they are now.
+- **Cities from before** (their site drilled before claims): on load, their first site drilled is claimed, if it can be.
+- A city that ends (abandoned, a fresh start) loses its claim with its Mars records (`cityEnded`).
 
 ## Open questions
 
@@ -427,7 +454,10 @@ Each shows in the city (the depot, its crews at work) as every reward from space
     above; the air goal is 3 samples 15 tiles apart since Dec 19, not day and night: is 15 tiles and 3 places right?)
 12. Phase 3: make the landing site matter. Partly settled Dec 18: a wrong pick is an inconvenience, not the end
     (dead ends are refused, no hibernation, and a finished survey can be followed by another rover at another site),
-    and each site's report gives its numbers side by side (ice, sun, nights, ground, air). Still open: what those
-    numbers feed into. Proposal: the claimed base site's ice depth (and maybe its sun) sets how good the Mars base is:
-    shallow ice far north is worth more but harder to reach, with less sun and longer nights. To agree with the Mars
-    base work (another session).
+    and each site's report gives its numbers side by side (ice, sun, nights, ground, air). Dec 19: the claimed base
+    site keeps its numbers (`siteOf`) for the Mars base. Still open, with the Mars base work (docs/mars-colony.md): how
+    they count. Proposal: the ice mine's yield follows the site's ice depth, solar its daylight, the batteries or fuel
+    cells its longest night: shallow ice far north is worth more but harder to reach, with less sun and longer nights.
+13. Phase 3: the claim: claimed by itself the first time, then moved by the mayor (default), or always the mayor's pick?
+    `CLAIM_APART` 30 tiles: enough room, too much? Should Land refuse a spot whose base site is too near another city's
+    claim (default: no, the survey still counts)?

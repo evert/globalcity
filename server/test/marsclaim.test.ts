@@ -1,0 +1,141 @@
+// The claimed Mars base site (docs/mars-rover.md, Phase 3): the city's first base site drilled is its claim, on
+// everyone's Mars map; it can move it to another site it surveyed, not too near another city's.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AHEAD, CLAIM_APART, ROVER_LANDING_MS, copy, groundAt, landable, landingGoals, lightMs, type Heights } from '@globalcity/shared';
+import { MarsRovers } from '../src/marsrovers.ts';
+import type { PlayerRecord } from '../src/players.ts';
+
+const flat: Heights = { at: () => 0 };
+const T0 = Date.UTC(2027, 0, 10, 12);
+const MIN = 60_000;
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
+const mayor = (id: string, cityName = `${id}ville`, color = '#ff0000'): PlayerRecord =>
+  ({ id, name: id, cityName, color, roverYard: {} }) as unknown as PlayerRecord;
+
+function rovers(file?: string): { r: MarsRovers; file: string; inOrbit: Set<string>; sites: number[]; news: { playerId: string; msg: string }[] } {
+  if (!file) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsclaim-'));
+    dirs.push(dir);
+    file = path.join(dir, 'marsrovers.json');
+  }
+  const r = new MarsRovers(file, flat);
+  const inOrbit = new Set<string>(['a', 'b']);
+  const sites: number[] = [],
+    news: { playerId: string; msg: string }[] = [];
+  r.hooks.flight = (id) => (inOrbit.has(id) ? { arriveAt: 0, arrived: true } : null);
+  r.hooks.landed = (id) => inOrbit.delete(id);
+  r.hooks.sites = () => sites.push(1);
+  r.hooks.toast = (t) => news.push({ playerId: t.playerId, msg: t.msg });
+  return { r, file, inOrbit, sites, news };
+}
+function landAt(x0: number, y: number): { x: number; y: number } {
+  for (let x = x0; x < 8000; x++) if (landable(flat, x, y) && groundAt(flat, x + 1, y) === AHEAD.clear && landingGoals(flat, x, y)) return { x, y };
+  throw new Error('nowhere');
+}
+/** Mayor p lands at (x0.., y) at t and its rover does all its goals: the time after. */
+function survey(r: MarsRovers, p: PlayerRecord, x0: number, y: number, t: number): number {
+  const at = landAt(x0, y);
+  expect(r.land(p, at.x, at.y, t)).toBeNull();
+  t += lightMs(t) + ROVER_LANDING_MS + MIN;
+  r.tick(t);
+  expect(r.devDone(p.id, t)).toBe(true);
+  return t;
+}
+
+describe('the claimed Mars base site', () => {
+  it("is the city's first base site drilled, on everyone's map, with news", () => {
+    const { r, sites, news } = rovers();
+    const a = mayor('a', 'Annville', '#00ff00');
+    expect(r.sites()).toEqual([]);
+    const t = survey(r, a, 1000, 2000, T0);
+    const mine = r.mine(a, t)!;
+    const rep = mine.reports[0];
+    expect(mine.claim).toBe(rep.id);
+    expect(r.sites()).toEqual([{ ownerId: 'a', cityName: 'Annville', color: '#00ff00', x: rep.site!.x, y: rep.site!.y, w: 4, h: 4 }]);
+    expect(sites.length).toBeGreaterThan(0);
+    // its mayor and everyone else hear of it
+    expect(news).toContainEqual({ playerId: 'a', msg: copy.marsRover.news.claimed });
+    expect(news.some((n) => n.playerId === '*' && n.msg === copy.marsRover.news.sClaimed('Annville'))).toBe(true);
+    // what the base will be built on: the site, its latitude, ice and sun
+    const q = r.siteOf('a', t)!;
+    expect(q).toMatchObject({ x: rep.site!.x, y: rep.site!.y, w: 4, h: 4, iceCm: rep.site!.iceCm, lat: rep.lat });
+    expect(q.dayH).toBeGreaterThanOrEqual(0);
+  });
+
+  it('moves to another site the city surveyed, never one too near another city', () => {
+    const { r, inOrbit, file } = rovers();
+    const a = mayor('a'),
+      b = mayor('b', 'Bobton', '#0000ff');
+    let t = survey(r, a, 1000, 2000, T0);
+    const first = r.mine(a, t)!.claim!;
+    // a second survey: its site isn't claimed by itself, the mayor claims it
+    inOrbit.add('a');
+    t = survey(r, a, 1000, 2400, t);
+    const reports = r.mine(a, t)!.reports;
+    expect(reports.length).toBe(2);
+    expect(r.mine(a, t)!.claim).toBe(first);
+    const second = reports.find((q) => q.id !== first)!;
+    expect(r.claim(a, 'nope', t)).toBe(copy.marsRover.cant.noSite);
+    expect(r.claim(a, second.id, t)).toBeNull();
+    expect(r.mine(a, t)!.claim).toBe(second.id);
+    expect(r.sites().map((s) => s.y)).toEqual([second.site!.y]);
+    // b lands within CLAIM_APART of a's claim: its site drilled isn't claimed, nor can it be
+    const near = second.site!.x + Math.floor(CLAIM_APART / 2);
+    t = survey(r, b, near, second.site!.y, t);
+    expect(r.mine(b, t)!.claim).toBeUndefined();
+    const bRep = r.mine(b, t)!.reports[0];
+    expect(r.claim(b, bRep.id, t)).toBe(copy.marsRover.cant.tooClose(a.cityName));
+    // a moves back to its first site: b's is free to claim now
+    expect(r.claim(a, first, t)).toBeNull();
+    expect(r.claim(b, bRep.id, t)).toBeNull();
+    expect(
+      r
+        .sites()
+        .map((s) => s.ownerId)
+        .sort(),
+    ).toEqual(['a', 'b']);
+    // kept over a restart
+    r.flush();
+    const again = rovers(file).r;
+    expect(again.sites()).toEqual(r.sites());
+    expect(again.mine(a, t)!.claim).toBe(first);
+    // a city gone: its claim with it
+    again.cityEnded('a', t);
+    expect(again.sites().map((s) => s.ownerId)).toEqual(['b']);
+  });
+
+  it('keeps the claimed report, however many sites come after', () => {
+    const { r, inOrbit } = rovers();
+    const a = mayor('a');
+    let t = T0;
+    for (let k = 0; k < 13; k++) {
+      inOrbit.add('a');
+      t = survey(r, a, 1000, 1000 + 40 * k, t);
+    }
+    const m = r.mine(a, t)!;
+    expect(m.reports.length).toBe(10);
+    expect(m.reports.some((q) => q.id === m.claim)).toBe(true);
+    expect(r.sites()[0].y).toBe(m.reports.find((q) => q.id === m.claim)!.site!.y);
+  });
+
+  it('is claimed on load for a city whose rover drilled its site before claims', () => {
+    const { r, file } = rovers();
+    const a = mayor('a');
+    const t = survey(r, a, 1000, 2000, T0);
+    r.flush();
+    // (as saved before Dec 19: no claim)
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete f.cities.a.claim;
+    fs.writeFileSync(file, JSON.stringify(f));
+    const again = rovers(file).r;
+    expect(again.mine(a, t)!.claim).toBe(again.mine(a, t)!.reports[0].id);
+    expect(again.sites().length).toBe(1);
+  });
+});

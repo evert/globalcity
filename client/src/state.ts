@@ -26,6 +26,7 @@ import {
   type YardInfo,
   type MarsRoverInfo,
   type MarsShield,
+  type MarsSite,
   type MarsWreck,
   type MyMarsRover,
 } from '@globalcity/shared';
@@ -298,6 +299,12 @@ export class AppState extends Emitter<StateEvents> {
   setMyMars(mine: MyMarsRover | null, now: number): void {
     this.myMars = mine;
     this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  /** every city's claimed base site on Mars, while its map is watched */
+  marsSites: MarsSite[] = [];
+  setMarsSites(sites: MarsSite[]): void {
+    this.marsSites = sites;
     this.emit('mars', undefined);
   }
   setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number, shields: MarsShield[] = []): void {

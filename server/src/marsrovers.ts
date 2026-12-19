@@ -69,7 +69,9 @@ import {
   type MarsShield,
   type AirSample,
   type SurveyReport,
+  type MarsSite,
   type MyMarsRover,
+  claimClash,
   type Program,
   type RoverLogEntry,
   type RoverStep,
@@ -170,6 +172,8 @@ interface City {
   done: Partial<Record<MarsGoalKind, number>>;
   /** its survey reports, a landing each, the oldest first */
   reports?: SurveyReport[];
+  /** its claimed base site (Phase 3): the report whose site it is, since when, and the city as it was then */
+  claim?: { id: string; at: number; cityName: string; color: string };
 }
 interface SaveFile {
   rovers: Rover[];
@@ -239,7 +243,11 @@ export class MarsRovers {
     landed(id: string): void;
     /** mayor `id`'s rover on its way (when it gets there), or in orbit; null: neither */
     flight(id: string): { arriveAt: number; arrived: boolean } | null;
-  } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, flight: () => null };
+    /** the claimed base sites changed */
+    sites(): void;
+    /** goals of mayor `id`'s city were done (as seen from the Earth): its rewards */
+    goals(id: string): void;
+  } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, flight: () => null, sites: () => {}, goals: () => {} };
 
   /** file: where it is saved; heights: the Mars map's (null: no Mars here, nothing lands); places: its craters and
    *  valleys (the goals' names) */
@@ -267,6 +275,12 @@ export class MarsRovers {
             if (!Array.isArray(old)) rep.air = [old.day, old.night].filter((a) => !!a).sort((a, b) => a.at - b.at);
           }
         for (const r of this.rovers.values()) this.recountAir(r);
+        // (cities whose rovers drilled a base site before claims, Dec 19: their first one claimed, if it can be)
+        for (const [id, c] of this.cities) {
+          if (c.claim) continue;
+          const r = this.rovers.get(id);
+          for (const rep of c.reports ?? []) if (rep.site && r && this.autoClaim(id, rep, rep.goals.site ?? rep.landedAt, r.cityName, r.color)) break;
+        }
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -648,7 +662,10 @@ export class MarsRovers {
     for (const k of goals) {
       rep.goals[k] = t;
       const g = r.goals.find((q) => q.kind === k)!;
-      if (k === 'site') rep.site = { x: g.x, y: g.y, w: g.w, h: g.h, iceCm: siteIce(h, g) };
+      if (k === 'site') {
+        rep.site = { x: g.x, y: g.y, w: g.w, h: g.h, iceCm: siteIce(h, g) };
+        this.autoClaim(r.ownerId, rep, t, r.cityName, r.color);
+      }
       if (k === 'photo') rep.photo = { at: t, hillM: hillHeight(h, g) };
       if (k === 'rim') rep.rim = { ...(g.name ? { name: g.name } : {}), depthM: g.depthM ?? 0 };
       if (k === 'river') rep.river = { ...(g.name ? { name: g.name } : {}), iceCm: value ?? iceAt(h, g.x, g.y) };
@@ -689,6 +706,8 @@ export class MarsRovers {
   private boundReports(c: City): void {
     const list = c.reports ?? [];
     const working = new Set([...this.rovers.values()].filter((r) => !r.lost && !r.parked).map((r) => r.id));
+    // (nor the claimed site's)
+    if (c.claim) working.add(c.claim.id);
     while (list.length > REPORTS_A_CITY) {
       const i = list.findIndex((s) => !working.has(s.id));
       list.splice(i < 0 ? 0 : i, 1);
@@ -744,6 +763,7 @@ export class MarsRovers {
       (!!r.uplink && fresh(r.uplink.at)) ||
       (!!land && fresh(land.seen - ROVER_LANDING_MS - LANDING_LEAD_MS));
     if (!any) return false;
+    let rewards = false;
     for (const e of r.log) {
       if (!fresh(e.seen)) continue;
       const own = (msg: string, kind: 'success' | 'error' | 'info' = 'success'): void => this.hooks.toast({ playerId: r.ownerId, kind, msg });
@@ -760,6 +780,12 @@ export class MarsRovers {
             ),
           ),
         );
+      if (e.goals?.length) rewards = true;
+      const claim = this.cities.get(r.ownerId)?.claim;
+      if (e.goals?.includes('site') && claim?.id === r.id && claim.at === e.at) {
+        own(copy.marsRover.news.claimed);
+        this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sClaimed(r.cityName) });
+      }
       if (e.op === 'LOST') own(copy.marsRover.news.lost, 'error');
       if (e.op === 'PARK')
         this.hooks.toast({
@@ -772,6 +798,7 @@ export class MarsRovers {
     }
     r.told = now;
     this.dirty = true;
+    if (rewards) this.hooks.goals(r.ownerId);
     return true;
   }
 
@@ -787,6 +814,7 @@ export class MarsRovers {
       memory: roverMemory(solved),
       light: lightMs(now),
       reports: this.reportsOf(p.id, now),
+      ...(this.cities.get(p.id)?.claim ? { claim: this.cities.get(p.id)!.claim!.id } : {}),
     };
     const f = this.hooks.flight(p.id);
     const r = this.rovers.get(p.id);
@@ -892,6 +920,57 @@ export class MarsRovers {
     return { rovers, wrecks, shields };
   }
 
+  // --- the claimed base sites (Phase 3) -------------------------------------------------------------------------------
+
+  /** Every city's claimed base site, for everyone's Mars map. */
+  sites(): MarsSite[] {
+    const out: MarsSite[] = [];
+    for (const [ownerId, c] of this.cities) {
+      const s = c.claim && c.reports?.find((q) => q.id === c.claim!.id)?.site;
+      if (s) out.push({ ownerId, cityName: c.claim!.cityName, color: c.claim!.color, x: s.x, y: s.y, w: s.w, h: s.h });
+    }
+    return out;
+  }
+  /** Mayor id's claimed base site and what its survey found there, for the Mars base to come (docs/mars-colony.md):
+   *  where, its latitude, the ice under it (cm), the sun (h of daylight over a sol, the longest night seen). */
+  siteOf(id: string, now = Date.now()): { x: number; y: number; w: number; h: number; lat: number; iceCm: number; dayH?: number; nightH?: number } | null {
+    const c = this.cities.get(id),
+      rep = c?.claim && this.reportsOf(id, now).find((q) => q.id === c.claim!.id);
+    if (!rep?.site) return null;
+    return { ...rep.site, lat: rep.lat, ...(rep.dayH !== undefined ? { dayH: rep.dayH } : {}), ...(rep.nightH !== undefined ? { nightH: rep.nightH } : {}) };
+  }
+  /** The city's first base site drilled is claimed by itself, unless it has one or another city's is too near.
+   *  Whether it was. */
+  private autoClaim(id: string, rep: SurveyReport, at: number, cityName: string, color: string): boolean {
+    const c = this.cities.get(id);
+    if (!c || c.claim || !rep.site || claimClash(this.sites(), id, rep.site)) return false;
+    c.claim = { id: rep.id, at, cityName, color };
+    this.dirty = true;
+    this.hooks.sites();
+    return true;
+  }
+  /** Mayor p claims the base site of their report `id` instead (till a base stands on the one claimed: there is none
+   *  yet). Why not, or null. */
+  claim(p: PlayerRecord, id: string, now = Date.now()): string | null {
+    const c = this.cities.get(p.id),
+      rep = c?.reports?.find((q) => q.id === id);
+    if (!c || !rep?.site) return copy.marsRover.cant.noSite;
+    if (c.claim?.id === id) return null;
+    const clash = claimClash(this.sites(), p.id, rep.site);
+    if (clash) return copy.marsRover.cant.tooClose(clash.cityName);
+    c.claim = { id, at: now, cityName: p.cityName, color: p.color };
+    log(`${p.name} (${p.cityName}) claimed a base site on Mars at ${rep.site.x},${rep.site.y}`);
+    this.save();
+    this.hooks.sites();
+    this.hooks.mine(p.id);
+    return null;
+  }
+  /** The goals mayor id's city has done on Mars (any of its rovers, as seen from the Earth by `now`). */
+  doneOf(id: string, now = Date.now()): MarsGoalKind[] {
+    const c = this.cities.get(id);
+    return c ? MARS_GOAL_KINDS.filter((k) => c.done[k] !== undefined && c.done[k]! <= now) : [];
+  }
+
   // --- the rest ------------------------------------------------------------------------------------------------------
 
   /** p's city is gone: its rover is left where it is, a wreck, and what it did with it. */
@@ -903,10 +982,12 @@ export class MarsRovers {
       r.wear = ROVER_WORN;
       this.checkLost(r, now);
     }
+    const claimed = !!this.cities.get(id)?.claim;
     this.rovers.delete(id);
     this.cities.delete(id);
     this.save();
     this.hooks.map();
+    if (claimed) this.hooks.sites();
   }
 
   /** devRover: mayor id's rover lives `ms` on at once (all its times moved back), so what it does is seen sooner. */
@@ -934,6 +1015,7 @@ export class MarsRovers {
     for (let i = 2; i < r.tracks.length; i += 3) r.tracks[i] = back(r.tracks[i]);
     const c = this.cities.get(id);
     if (c) for (const k of MARS_GOAL_KINDS) if (c.done[k] !== undefined) c.done[k] = back(c.done[k]!);
+    if (c?.claim?.id === r.id) c.claim.at = back(c.claim.at);
     for (const w of this.wrecks)
       if (w.ownerId === id) {
         w.at = back(w.at);
@@ -998,6 +1080,7 @@ export class MarsRovers {
     this.shields = this.shields.filter((w) => w.ownerId !== id);
     this.save();
     this.hooks.map();
+    this.hooks.sites();
   }
 
   /** devReset: none. */

@@ -14,6 +14,8 @@ export interface HitRefs {
   flight: string;
   /** a rover on Mars (marsmap.ts): its mayor's id */
   marsRover: string;
+  /** a city's claimed base site on Mars (marsmap.ts drawMarsSites): its mayor's id */
+  marsSite: string;
   /** something whose card is a tile's: the click goes to that tile (the hit's tx, ty), as if it landed there */
   tile: null;
 }

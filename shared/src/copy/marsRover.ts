@@ -28,6 +28,9 @@ export const marsRover = {
     line: (n: number) => `Line ${n} won't run`,
     empty: 'The program is empty',
     memory: (n: number) => `Max ${n} instructions`,
+    // claiming a surveyed base site
+    noSite: 'No base site there',
+    tooClose: (city: string) => `Too close to ${city}'s base site`,
   },
   // news, as it happens on Mars
   news: {
@@ -41,6 +44,9 @@ export const marsRover = {
     // all its goals done: it parks, and its report opens from the news
     surveyDone: 'Your Mars rover has finished its survey.',
     surveyTitle: 'Survey complete',
+    // the city's first base site drilled is its claimed one
+    claimed: 'Your Mars base site is claimed.',
+    sClaimed: (city: string) => `${city} has claimed a base site on Mars.`,
   },
   // the rover's panel, beside Mars' map
   panel: {
@@ -164,6 +170,11 @@ export const marsRover = {
       c: (n: number) => `${n} °C`,
       dust: (n: number) => `Dust ${n}`,
       none: '–',
+      // the city's claimed base site: which column's it is, and a button to claim another's instead
+      base: 'Base',
+      claimed: 'Claimed',
+      claim: 'Claim',
+      tooClose: 'Too close',
     },
   },
   // another city's rover clicked on Mars' map (the Query tool's card)
@@ -172,6 +183,10 @@ export const marsRover = {
     landing: 'Landing',
     landed: 'Landed',
     parked: 'Survey complete',
+  },
+  // a city's claimed base site clicked on Mars' map
+  siteCard: {
+    title: (city: string) => `${city}'s base site`,
   },
   // what the log says of what it did, beside the instructions' own names
   log: {

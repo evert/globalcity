@@ -5075,6 +5075,19 @@ body.on-venus #toasts {
   font-weight: bold;
   cursor: pointer;
 }
+/* the claimed base site: its column's head and its mark; a small Claim button on the other sites drilled */
+#marsPanel .mr-claimed {
+  color: var(--good);
+  font-weight: bold;
+}
+#marsPanel .mr-rtable th.mr-rclaim .mr-rsite {
+  color: var(--good);
+}
+#marsPanel .mr-claim {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+}
 #marsPanel .mr-logline.bad {
   color: #ff8a5c;
 }

@@ -7,6 +7,7 @@
 // reports of the city's landing sites, side by side; once a rover has done all its goals it parks, its survey done.
 import {
   AIR_SAMPLES,
+  claimClash,
   CMPS,
   LABELS,
   MINE,
@@ -43,7 +44,7 @@ import {
 import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
-import { roverCard, type FlightCard } from './flightcard.ts';
+import { roverCard, siteCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
 import { linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
 import { fmtDuration } from './moonui.ts';
@@ -308,6 +309,13 @@ export class MarsPanel {
     }
     const r = this.state.marsRovers.find((o) => o.ownerId === ownerId);
     if (r) this.onCard(roverCard(r, this.now), cssX, cssY);
+  }
+
+  /** A claimed base site clicked on the map: its card (my own: the report). */
+  showSite(ownerId: string, cssX: number, cssY: number): void {
+    if (ownerId === this.state.me?.id && this.there && this.mine?.reports.length) return this.openReport();
+    const s = this.state.marsSites.find((o) => o.ownerId === ownerId);
+    if (s) this.onCard(siteCard(s), cssX, cssY);
   }
 
   /** The map was tapped at (x, y): in orbit, that's where it is to land. Whether it took it. */
@@ -719,7 +727,16 @@ export class MarsPanel {
       [R.riverIce, (s) => [s.river ? R.cm(s.river.iceCm) : dash], had('river')],
       [R.shield, (s) => [s.shield ? R.km(s.shield.km) : dash], had('shield')],
     ];
+    const me = this.state.me?.id ?? '';
+    // (the city's claimed site; a button on each other site drilled, or why it can't be)
+    const base = (s: SurveyReport): (string | Node)[] => {
+      if (!s.site) return [dash];
+      if (m.claim === s.id) return [el('span', 'mr-claimed', R.claimed)];
+      if (claimClash(this.state.marsSites, me, s.site)) return [el('span', 'muted', R.tooClose)];
+      return [button('btn small mr-claim', R.claim, () => this.actions.net.send({ t: 'marsClaim', id: s.id }))];
+    };
     const rows: [string, (s: SurveyReport) => (string | Node)[]][] = [
+      [R.base, base],
       [R.latitude, (s) => [R.lat(s.lat)]],
       [R.state, (s) => [s.lost ? R.lost : s.done ? R.done : R.working]],
       [R.ice, (s) => [s.ice ? R.cm(s.ice.cm) : dash]],
@@ -738,7 +755,7 @@ export class MarsPanel {
     const top = el('tr', '', el('th', '', R.site));
     for (const s of m.reports) {
       const go = button('mr-rsite', T.tile(s.x, s.y), () => this.actions.flyToTile(s.x + 0.5, s.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
-      top.append(el('th', '', go));
+      top.append(el('th', m.claim === s.id ? 'mr-rclaim' : '', go));
     }
     table.append(top, ...rows.map(([label, cell]) => el('tr', '', el('th', 'muted', label), ...m.reports.map((s) => el('td', '', ...cell(s))))));
     return el('div', 'mr-log mr-report open', head, el('div', 'mr-rwrap', table));

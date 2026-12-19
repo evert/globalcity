@@ -6,7 +6,7 @@ import { copy } from './copy/index.ts';
 import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
 import type { Dir, Kit, Op, Why } from './rovervm.ts';
-import type { GoalProgress, MarsGoal, MarsGoalKind } from './marsground.ts';
+import { marsApart, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
 
 /** The most instructions a rover holds (labels free). */
 export const ROVER_MEMORY = 10;
@@ -121,6 +121,8 @@ export interface MyMarsRover {
   done: Partial<Record<MarsGoalKind, number>>;
   /** the city's survey reports, a landing each, the newest first (this rover's among them) */
   reports: SurveyReport[];
+  /** the report whose base site is the city's claimed one (MarsSite), if any */
+  claim?: string;
   landedAt: number;
   light: number;
   /** a test server's: its dev buttons */
@@ -226,4 +228,27 @@ export interface MarsWreck {
   dir: Dir;
   /** lost when (ms) */
   at: number;
+}
+
+// --- the claimed base site (Phase 3) ------------------------------------------------------------------------------------
+
+/** A city's claimed base site on Mars (docs/mars-rover.md, Phase 3): the 4x4 base site one of its rovers drilled, where
+ *  its Mars base goes (docs/mars-colony.md). On everyone's Mars map. One a city; moved to another site it surveyed
+ *  till a base stands on it. */
+export interface MarsSite {
+  ownerId: string;
+  cityName: string;
+  color: string;
+  /** its top-left tile and size (the base site's) */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Claimed sites of different cities are at least this far apart (tiles between their middles, straight, x wrapping):
+ *  room round each for a colony's domes (up to 19x19) and what goes between them. */
+export const CLAIM_APART = 30;
+/** Another city's claimed site too near a site at (x, y, w, h) for it to be claimed, if any. */
+export function claimClash(sites: readonly MarsSite[], ownerId: string, s: { x: number; y: number; w: number; h: number }): MarsSite | undefined {
+  return sites.find((o) => o.ownerId !== ownerId && marsApart(o.x + o.w / 2, o.y + o.h / 2, s.x + s.w / 2, s.y + s.h / 2) < CLAIM_APART);
 }

@@ -14,7 +14,7 @@ import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
-import type { MarsRoverInfo, MarsShield, MarsWreck, MyMarsRover } from './marsrover.ts';
+import type { MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -429,6 +429,8 @@ export type ClientMsg =
   /** send my rover a program; Stop it (each reaches it a light time later) */
   | { t: 'roverUplink'; program: string }
   | { t: 'roverStop' }
+  /** claim the base site of my survey report `id` as my city's on Mars (marsrover.ts MarsSite) */
+  | { t: 'marsClaim'; id: string }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -557,6 +559,8 @@ export type ServerMsg =
   | { t: 'marsRover'; mine: MyMarsRover | null; now: number }
   /** every rover and wreck on Mars, as the Earth sees them now: for those watching its map */
   | { t: 'marsRovers'; rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; shields?: MarsShield[]; now: number }
+  /** every city's claimed base site on Mars: for those watching its map */
+  | { t: 'marsSites'; sites: MarsSite[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
   | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */

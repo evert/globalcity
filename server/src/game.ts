@@ -181,6 +181,8 @@ export class Game {
       map: () => net.marsRoversChanged(),
       landed: (id) => launches.marsRoverLanded(id),
       flight: (id) => launches.marsRoverFlight(id),
+      sites: () => net.marsSitesChanged(),
+      goals: () => {},
     };
     this.watchVenus();
     launches.placeOldInRing(); // (satellites from before their places were picked)

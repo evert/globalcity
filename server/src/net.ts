@@ -1177,6 +1177,7 @@ export class Net {
       case 'roverLand':
       case 'roverUplink':
       case 'roverStop':
+      case 'marsClaim':
         if (this.mars) this.onMarsMessage(client, p, this.mars, msg);
         break;
       case 'inboxSeen': {
@@ -1497,6 +1498,7 @@ export class Net {
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
     if (map.id === 'mars' && this.mars) {
       this.send(client, this.marsRoversMsg());
+      this.send(client, this.marsSitesMsg());
       if (client.player) this.send(client, this.myMarsRoverMsg(client.player));
     }
     if (map.id === 'venus' && this.venus) {
@@ -1905,6 +1907,19 @@ export class Net {
   marsRoversChanged(): void {
     if ([...this.clients].some((c) => c.world === 'mars')) this.toWatchers('mars', this.marsRoversMsg());
   }
+  /** The claimed base sites on Mars changed: those watching its map hear. */
+  marsSitesChanged(): void {
+    if (this.mars && [...this.clients].some((c) => c.world === 'mars')) this.toWatchers('mars', this.marsSitesMsg());
+  }
+  /** The claimed base sites, each with its city's name and colour as they are now. */
+  private marsSitesMsg(): ServerMsg {
+    const sites = this.mars!.sites();
+    for (const s of sites) {
+      const p = this.players.players.get(s.ownerId);
+      if (p) Object.assign(s, { cityName: p.cityName || p.name, color: p.color });
+    }
+    return { t: 'marsSites', sites };
+  }
   myMarsRoverChanged(id: string): void {
     for (const c of this.socketsOf(id)) this.send(c, this.myMarsRoverMsg(c.player!));
   }
@@ -1915,6 +1930,7 @@ export class Net {
     if (msg.t === 'roverLand') why = mars.land(p, msg.x, msg.y);
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
     else if (msg.t === 'roverStop') why = mars.stop(p);
+    else if (msg.t === 'marsClaim') why = mars.claim(p, msg.id);
     if (why) this.toast(client, why, 'error');
   }
 
@@ -2315,6 +2331,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'marsRover' };
     case 'roverStop':
       return { t: 'roverStop' };
+    case 'marsClaim':
+      return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'marsClaim', id: m.id } : null;
     case 'roverLand':
       return isInt(m.x) && isInt(m.y) ? { t: 'roverLand', x: m.x, y: m.y } : null;
     case 'roverUplink':

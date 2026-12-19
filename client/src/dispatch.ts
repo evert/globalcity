@@ -97,6 +97,9 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'marsRover':
       state.setMyMars(msg.mine, msg.now);
       break;
+    case 'marsSites':
+      state.setMarsSites(msg.sites);
+      break;
     case 'marsRovers':
       state.setMarsRovers(msg.rovers, msg.wrecks, msg.now, msg.shields);
       break;

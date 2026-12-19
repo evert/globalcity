@@ -1,6 +1,6 @@
 // A mission's craft clicked on a flat map (hits.ts): whose it is and when it is down, in the space view's words for it
 // (globe.ts), as the Query tool's card. And another city's rover on Mars' map: whose, and whether it is down yet.
-import { copy, fmtHe3, groundLegAt, missionLower, shownHe3, type FlightInfo, type MarsRoverInfo } from '@globalcity/shared';
+import { copy, fmtHe3, groundLegAt, missionLower, shownHe3, type FlightInfo, type MarsRoverInfo, type MarsSite } from '@globalcity/shared';
 import { fmtDuration } from './moonui.ts';
 
 export interface FlightCard {
@@ -54,4 +54,8 @@ export function roverCard(r: MarsRoverInfo, now: number): FlightCard {
   const C = copy.marsRover.card;
   const text = r.parked !== undefined ? C.parked : r.landed !== undefined && now < r.landed ? C.landing : C.landed;
   return { title: C.title(r.cityName), color: r.color, rows: [{ text }] };
+}
+/** A city's claimed base site on Mars: whose, and where. */
+export function siteCard(s: MarsSite): FlightCard {
+  return { title: copy.marsRover.siteCard.title(s.cityName), color: s.color, rows: [{ text: copy.marsRover.panel.tile(s.x, s.y), muted: true }] };
 }

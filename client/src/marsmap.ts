@@ -15,6 +15,7 @@ import {
   type MarsGoalKind,
   type MarsRoverInfo,
   type MarsShield,
+  type MarsSite,
   type MarsWreck,
   type RoverStep,
 } from '@globalcity/shared';
@@ -146,6 +147,72 @@ export function drawMars(
     v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
   }
   return next;
+}
+
+/** The cities' claimed base sites, under the rovers: a rope in the city's colour round the plot between stakes at its
+ *  corners, and the city's flag at its north-east corner; far out, the plot's outline in that colour. */
+export function drawMarsSites(g: CanvasRenderingContext2D, v: RoverView, close: boolean, sites: readonly MarsSite[]): void {
+  const u = v.tile / 16;
+  for (const s of sites) {
+    const x = near(s.x, v);
+    if (!inView(x, s.y, v, s.w + 2)) continue;
+    if (!close || u < 0.5) {
+      // (an outline, a screen pixel or two wide, dark round it)
+      const x0 = Math.round(v.dx(x)),
+        y0 = Math.round(v.dy(s.y)),
+        w = Math.max(3, Math.round(v.dx(x + s.w)) - x0),
+        h = Math.max(3, Math.round(v.dy(s.y + s.h)) - y0);
+      g.fillStyle = '#1b1009';
+      g.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+      g.fillStyle = s.color;
+      g.fillRect(x0 - 1, y0 - 1, w + 2, h + 2);
+      g.fillStyle = '#1b1009';
+      if (w > 4 && h > 4) g.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
+      v.hits?.around('marsSite', s.ownerId, x0 + w / 2, y0 + h / 2, Math.max(w, 6));
+      continue;
+    }
+    const dark = shade(s.color);
+    // a rope in the city's colour round the plot, a little inside it, from stake to stake (its shadow east and south)
+    const x1 = 16 * s.w - 3,
+      y1 = 16 * s.h - 3;
+    px(g, v, x, s.y, 3, y1 + 1, x1 - 1, 1, u, SHADOW);
+    px(g, v, x, s.y, x1 + 1, 3, 1, y1 - 1, u, SHADOW);
+    px(g, v, x, s.y, 2, 2, x1 - 1, 1, u, s.color);
+    px(g, v, x, s.y, 2, y1, x1 - 1, 1, u, dark);
+    px(g, v, x, s.y, 2, 3, 1, y1 - 3, u, s.color);
+    px(g, v, x, s.y, x1, 3, 1, y1 - 3, u, dark);
+    // the stakes at its corners: a white post, its head in the colour (the north ones first)
+    for (const [ax, ay] of [
+      [1, 0],
+      [x1 - 1, 0],
+      [1, y1 - 2],
+      [x1 - 1, y1 - 2],
+    ]) {
+      px(g, v, x, s.y, ax + 1, ay + 5, 2, 1, u, SHADOW);
+      px(g, v, x, s.y, ax, ay + 1, 1, 5, u, WHITE);
+      px(g, v, x, s.y, ax, ay - 1, 2, 2, u, s.color);
+      px(g, v, x, s.y, ax + 1, ay, 1, 1, u, dark);
+    }
+    // the flag, tall, by the north-east stake (the north-west corner has the base site goal's own when it is done)
+    const fx = x1 - 5;
+    px(g, v, x, s.y, fx + 1, 16, 4, 1, u, SHADOW);
+    px(g, v, x, s.y, fx, -2, 1, 18, u, WHITE);
+    px(g, v, x, s.y, fx + 1, -2, 7, 2, u, s.color);
+    px(g, v, x, s.y, fx + 1, 0, 6, 2, u, s.color);
+    px(g, v, x, s.y, fx + 1, 2, 4, 1, u, dark);
+    v.hits?.around('marsSite', s.ownerId, v.dx(x + (fx + 3) / 16), v.dy(s.y + 0.4), 10 * u);
+  }
+}
+/** A city colour's darker side (the flag's fold): its channels at 0.6. */
+function shade(c: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c);
+  if (!m) return c;
+  const n = parseInt(m[1], 16);
+  const f = (k: number): string =>
+    Math.round(((n >> k) & 255) * 0.6)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${f(16)}${f(8)}${f(0)}`;
 }
 
 /** Where I mean my rover to land, and the plot of its base site: over the night's shade (as the panel's picking is). */

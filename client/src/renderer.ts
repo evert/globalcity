@@ -106,7 +106,7 @@ import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
-import { drawMars, drawMarsPick, type MarsMine } from './marsmap.ts';
+import { drawMars, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
@@ -1825,6 +1825,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (rovers) this.drawLandings(g, rovers, landings);
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
     // Mars' rovers, their tracks, wrecks and heat shields, and my rover's goals: on the ground, as its rocks
+    if (this.state.here.world === 'mars' && this.state.marsSites.length) drawMarsSites(g, this.roverView(), this.isTileMode(), this.state.marsSites);
     if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
