@@ -47,7 +47,7 @@ export interface RoverLogEntry {
   /** when it happened on Mars (ms epoch); `seen` is the same (seen as it happens; kept for saves and pages) */
   at: number;
   seen: number;
-  op: Op | 'LAND' | 'UP' | 'STOP' | 'END' | 'NIGHT' | 'LOST';
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'END' | 'NIGHT' | 'LOST' | 'PARK';
   /** the program's line (-1: none) */
   line: number;
   x: number;
@@ -64,14 +64,17 @@ export interface RoverLogEntry {
   hurt?: number;
   /** goals it met */
   goals?: MarsGoalKind[];
+  /** AIR: what it read: pressure (Pa), temperature (°C), dust (optical depth) */
+  air?: [number, number, number];
   /** how long it took (ms): FWD's two minutes */
   ms: number;
 }
 
 /** What a mayor is told of their own rover (ServerMsg 'marsRover'), as the Earth sees it now. */
 export interface MyMarsRover {
-  /** on its way, in orbit round Mars waiting for a landing spot, on the ground, or lost (and none since) */
-  stage: 'flying' | 'orbit' | 'ground' | 'lost';
+  /** on its way, in orbit round Mars waiting for a landing spot, on the ground, parked (its survey done) or lost (and
+   *  none since) */
+  stage: 'flying' | 'orbit' | 'ground' | 'parked' | 'lost';
   /** flying: when it gets there */
   arriveAt?: number;
   /** what it can run */
@@ -93,8 +96,10 @@ export interface MyMarsRover {
   log: RoverLogEntry[];
   goals: MarsGoal[];
   progress: GoalProgress;
-  /** the goals the city has done, and when (any of its rovers) */
+  /** the goals this rover has done, and when */
   done: Partial<Record<MarsGoalKind, number>>;
+  /** the city's survey reports, a landing each, the newest first (this rover's among them) */
+  reports: SurveyReport[];
   landedAt: number;
   light: number;
   /** a test server's: its dev buttons */
@@ -114,6 +119,59 @@ export interface MarsRoverInfo {
   tracks: number[];
   /** when its landing is over (ms): it is seen coming down for ROVER_LANDING_MS before */
   landed?: number;
+  /** its survey done (when): parked there for good, drawn as a rover with its tracks */
+  parked?: number;
+}
+/** A rover parked for good, its survey done (kept as wrecks are). */
+export interface MarsParked {
+  ownerId: string;
+  cityName: string;
+  color: string;
+  x: number;
+  y: number;
+  dir: Dir;
+  /** parked when (ms) */
+  at: number;
+  /** the tiles it drove over: x, y pairs */
+  tracks: number[];
+}
+/** An air sample: when, pressure (Pa), temperature (°C), dust (optical depth). */
+export interface AirSample {
+  at: number;
+  pa: number;
+  c: number;
+  dust: number;
+}
+/** What a rover's survey of its landing site found, facts only (server marsrovers.ts; shown in its panel). One a
+ *  landing, kept by the city: Phase 3 lets the city claim a surveyed site (`site`) as its Mars base's. */
+export interface SurveyReport {
+  /** the rover's */
+  id: string;
+  /** the landing site, and its latitude (degrees, north +) */
+  x: number;
+  y: number;
+  lat: number;
+  landedAt: number;
+  /** the survey over: when, and how (all goals done, or the rover lost) */
+  endAt?: number;
+  done?: boolean;
+  lost?: boolean;
+  /** its goals done, and when */
+  goals: Partial<Record<MarsGoalKind, number>>;
+  /** the shallowest ice it drilled (cm), and where */
+  ice?: { cm: number; x: number; y: number };
+  /** the base site, all drilled: where, and the ice under it on average (cm) */
+  site?: { x: number; y: number; w: number; h: number; iceCm: number };
+  /** the rocks and sand of the area surveyed (% of its tiles) */
+  rock: number;
+  sand: number;
+  /** the photo of the hill: when, and how much higher the hill is than where it was taken (m) */
+  photo?: { at: number; hillM: number };
+  /** the latest air samples by day and at night */
+  air: { day?: AirSample; night?: AirSample };
+  /** the sun: hours of daylight over the last sol at the site, the longest night the rover saw (h) */
+  dayH?: number;
+  nightH?: number;
 }
 export interface MarsWreck {
   cityName: string;

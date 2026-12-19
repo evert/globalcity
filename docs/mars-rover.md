@@ -23,9 +23,10 @@ rover in a small assembly language and practises at home first. The prototype th
   (a Mars tile is about 2.6 km), and some goals are far, so a long row of FWDs doesn't fit in its memory: it needs
   loops. Power by the real Mars day and night where it is. Bad failures (an empty battery at night, deep sand, driving
   blind into a rock) do damage that adds up; worn out, the rover is lost and the city can send another. Safe faults
-  (a slope too steep, a rock ahead seen by LOOK) only stop the program. Sending a program, and Stop, take the real
-  light time between the planets (4 to 24 minutes). The goals on Mars can be done in any order. Everyone sees the
-  rovers and their tracks on the shared Mars map.
+  (a slope too steep, a rock ahead seen by LOOK) only stop the program. Every command (Land, a program, Stop) takes
+  the real light time between the planets (4 to 24 minutes) to reach the rover; what it does then is seen on the
+  Earth at once (one-way delay, Dec 18). The goals on Mars can be done in any order. Everyone sees the rovers and
+  their tracks on the shared Mars map.
 - **Three rewards** (Phase 3): a repair depot in the city whose robot crews rebuild the roads, rail and power lines a
   disaster knocked down; then zoned buildings too; and a claimed Mars base site, where the city's future Mars base
   goes. Clearing rubble alone was turned down: it solves no real problem.
@@ -167,8 +168,10 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   sand 20, the battery empty at night 25 (once a night). Safe stops cost nothing: a rock LOOK saw, a slope, the poles,
   out of power, the end of the program.
 - **Time**: FWD and BCK 2 real minutes a tile; the other instructions as `SPEC`. Real time, not the server's mission pace.
-- **Light time**: a program sent, and Stop, reach the rover `planetKm('mars', now) / c` later (4 to 24 minutes). What it
-  does reaches the Earth as late: everyone sees it as of then.
+- **Light time, commands only** (Dec 18, the user: "i only want there to be a command delay, not a result-viewing
+  delay"): Land, a program and Stop reach the rover `planetKm('mars', now) / c` later (4 to 24 minutes). What it does
+  is seen on the Earth as it happens (`seen` is its time): its moves, readings, goals, news, wear, loss and tracks.
+  Rovers saved before keep working: their times are made seen-as-done on load.
 - **Battery** (`P`): 200 full. WAIT charges up to 30 at noon, less as the sun is lower, nothing at night; a rover with
   no program charges the same way. At night its heaters take 10 an hour.
 - **Photo and air sample**, `PIC` and `AIR`: every rover has them. PIC is in the yard too since Dec 19 (Turning). PIC 5
@@ -181,7 +184,30 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   locked, dimmed, with the level that unlocks each.
 - **The mission**: `marsrover` at the spaceport, $3,000,000, once the city's Mars probe is there and the world has the
   Mars rovers research. About 3 days on the way (`flightMsAt`, as the Mars probe). It waits in orbit round Mars till its
-  mayor picks where it lands on the Mars map: a clear tile, not by the poles. Mars' flat map opens for its city then.
+  mayor picks where it lands on the Mars map: a clear tile, not by the poles, and not a dead end (below). Mars' flat
+  map opens for its city then.
+- **No hibernation** (Dec 18, the user): a flat battery at night keeps costing wear; polar night stays fatal. A bad
+  site is a harder survey, not a broken one.
+- **Dead ends refused** (Dec 18): Land checks that the rover can drive to every goal. A flood fill from the landing
+  tile over drivable tiles (a step over 500 m, `steep`, and the pole rows are walls; rocks and sand are hazards, not
+  walls) within `REACH_R` (96 tiles: the farthest goal and its margin) gives the tiles in reach
+  (`marsground.ts reachable`); every goal, and the photo's hill, is placed only on those (other bearings, up to a
+  quarter turn, are tried first). If one doesn't fit, the site is refused (`cant.notThere`). The heights are read once
+  into a 193x193 grid: about 0.4 ms a fill, 0.5 ms a whole check on average and 12 ms at most (real Mars map), so
+  the panel checks every pick at once and the server checks again. Rovers already landed keep their goals.
+- **The landing is the first delayed command** (Dec 18): Land is a one-line program. It takes the light time to
+  reach Mars, then the 30 s descent plays, seen live; the rover is on the map, and its battery counts, from touchdown.
+  Day or night at the site is judged for when it lands.
+- **Survey reports, and another survey** (Dec 18): each landing has a report, kept by its city (the last 10,
+  `SurveyReport`, saved): the site and its latitude, the shallowest ice drilled, the base site's ice on average once
+  all drilled, the hours of daylight over the last sol and the longest night seen, the rocks and sand of the area
+  surveyed (the box round the landing and its goals), the photo (when, and the hill's height above where it was
+  taken), and the air by day and at night (pressure from the height with Mars' 11.1 km scale height, 610 Pa at the
+  datum; temperature from the sun and the latitude; dust; each varies a little by place and sol, `marsground.ts
+  airAt`). Facts only, no verdicts. Once a rover has done all its goals its survey is complete: it parks where it is
+  for good (drawn as a rover, not a wreck, with its tracks; the last 3 a city, 100 in all), the news opens the
+  report, and the city can launch another rover to survey another site (the launch rule: no rover at work). Phase 3
+  can let the mayor claim a surveyed site (`SurveyReport.site`) as the Mars base's.
 
 ### Goals (proposed)
 
@@ -210,15 +236,21 @@ that waits for power.
 - **The landing** (`ROVER_LANDING_MS`, 30 s; `client/src/marslanding.ts`, art `art/prototype/mars/landing.py`): as
   Spirit and Opportunity, a parachute, the lander let down on its bridle, the airbags, the backshell's rockets, the
   ball dropped, bouncing three times with dust, the bags let down, the petals open and the rover on them. The rover is
-  on the ground, and its battery and programs count, only after; everyone watching sees it a light time later
+  on the ground, and its battery and programs count, only after; everyone watching sees it as it happens
   (`MarsRoverInfo.landed`, pages told 10 s early so they show it from its start).
-- **Log and tracks**: the last 200 things it did (moves, turns, looks, drills, photos, samples, stops), with when they
-  reach the Earth; its last 300 tiles of tracks.
-- **The panel** (`client/src/marspanel.ts`): in orbit the Mars map shades the night side, and the picked spot says
-  day or night there now and how long till that changes (it lands as Land here reaches the server). On the ground:
-  its state in a compact grid, the goals each with the icon of the instruction that does it, the program, and the
-  log folded to its newest line (open or shut kept in the browser). Over Send and Stop, a countdown for a program or
-  Stop on its way: to Mars, then till what it does is seen here (`upBack`, `stopBack`), with a bar notched at Mars.
+- **Log and tracks**: the last 200 things it did (moves, turns, looks, drills, photos, samples with their readings,
+  stops); its last 300 tiles of tracks.
+- **The panel** (`client/src/marspanel.ts`, its model `client/src/marsprogram.ts`): one panel for every stage. In
+  orbit it is the program panel with a kit of one instruction, Land (`ORBIT_KIT`, its icon a parachute): picking a
+  tile on the map puts one Land line (X · Y) in the listing, picking again replaces it; under it day or night there
+  when it would land, or that it can't land there (Send stays off). The same Send sends it. On the ground the same
+  panel gains the rover's state, its goals, its instructions, Stop and the log. One status block for whatever command
+  is in flight (Land, a program, Stop): what was sent ("Landing command sent", "Program sent", "Stop sent"), the leg
+  ("Reaches Mars in", then "Touchdown in" or "Running for") with a big clock, and a bar notched where it reaches Mars;
+  the running line lights up (Land during the descent). 20 s before a command reaches Mars, if the player isn't
+  watching the spot (another world, the globe, scrolled away, the panel folded), a toast whose button (or a click on
+  it) flies the map there; a hidden tab gets the notification the player already allowed. The reports under it all,
+  a column a site; a dev build has +1, +10 and +120 min and "goals done" buttons.
   On the map, the drill goals are taped areas with a mark on each tile (a hole once drilled), the photo's place a
   blue flag with dots to its hill.
 - **Messages**: `marsRover` (my rover: as seen from the Earth, its program, log and goals), `marsRovers` (everyone's
@@ -247,9 +279,9 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
 10. Phase 2: can a city have more than one rover at once? (Default: no.)
 11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR, above.)
-12. Phase 3: make the landing site matter. Today a site changes the risk (rocks, sand, slopes), the power (sun by
-    latitude and season) and the ice depth (20–125 cm above 55°, metres nearer the equator), but the goals sit at the
-    same distances everywhere and the ice goal only asks for the shallowest tile of its patch, so a smooth equatorial
-    plain is always the safe pick. Proposal: the surveyed base site's ice depth (and maybe its sun) sets how good the
-    Mars base is: shallow ice far north is worth more but harder to reach, with less sun and longer nights. To agree
-    with the Mars base work (another session) on what the site's numbers feed into.
+12. Phase 3: make the landing site matter. Partly settled Dec 18: a wrong pick is an inconvenience, not the end
+    (dead ends are refused, no hibernation, and a finished survey can be followed by another rover at another site),
+    and each site's report gives its numbers side by side (ice, sun, nights, ground, air). Still open: what those
+    numbers feed into. Proposal: the claimed base site's ice depth (and maybe its sun) sets how good the Mars base is:
+    shallow ice far north is worth more but harder to reach, with less sun and longer nights. To agree with the Mars
+    base work (another session).

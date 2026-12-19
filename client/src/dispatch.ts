@@ -132,7 +132,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       ui.showQuery(msg.info);
       break;
     case 'toast':
-      ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.place, msg.big);
+      {
+        const t = ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.place, msg.big);
+        if (msg.open) ui.toastOpens(t, msg.open);
+      }
       break;
     case 'leaderboard':
       state.setLeaderboard(msg.entries, msg.me, msg.monuments);

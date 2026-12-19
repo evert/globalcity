@@ -1,7 +1,7 @@
 // The inbox (the 🔔 in the top bar): the mayor's own news the server kept (server inbox.ts), newest first, so a toast
 // that faded, or news that came while they were away, can still be read. The badge counts what came after the mayor
 // last opened it; opening it marks everything read (on the server, so their other devices hear too).
-import { INBOX_REPEAT_MS, type ClientMsg, type InboxItem, copy } from '@globalcity/shared';
+import { INBOX_REPEAT_MS, type ClientMsg, type InboxItem, type ToastOpen, copy } from '@globalcity/shared';
 import type { Panels } from './panels.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -44,6 +44,7 @@ export class Inbox {
     private readonly panels: Panels,
     private readonly send: (m: ClientMsg) => void,
     private readonly goTo: (x: number, y: number, msg: string) => void,
+    private readonly open: (what: ToastOpen) => void = () => {},
   ) {
     this.badge = el('span', { class: 'inbox-badge hidden', 'aria-hidden': 'true' });
     this.button = el(
@@ -143,18 +144,20 @@ export class Inbox {
             'div',
             { class: 'inbox-time' },
             el('span', { text: ago(now - i.time) }),
-            i.at ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.goThere }) : '',
+            i.open ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.open }) : i.at ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.goThere }) : '',
           ),
         );
-        const at = i.at;
-        if (at) {
+        const at = i.at,
+          what = i.open;
+        if (at || what) {
           li.classList.add('clickable');
           li.tabIndex = 0;
           li.setAttribute('role', 'button');
-          li.title = copy.inbox.inbox.goTile(at.x, at.y);
+          if (at && !what) li.title = copy.inbox.inbox.goTile(at.x, at.y);
           const go = (): void => {
             this.panels.close(this.panel, false);
-            this.goTo(at.x, at.y, i.msg);
+            if (what) this.open(what);
+            else if (at) this.goTo(at.x, at.y, i.msg);
           };
           li.onclick = go;
           li.onkeydown = (e) => {

@@ -141,6 +141,7 @@ import {
   type TankHolds,
   type ToolId,
   copy,
+  type ToastOpen,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { spend, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
@@ -283,6 +284,8 @@ export interface MoonBaseHooks {
     big?: boolean;
     at?: { x: number; y: number };
     push?: MissionPush;
+    /** what a click on it opens (the Mars rover's survey report) */
+    open?: ToastOpen;
   }): void;
   /** science for the world's pool, credited to mayor `ownerId` (a research lab's work, a mission that made it) */
   science(ownerId: string, amount: number): void;

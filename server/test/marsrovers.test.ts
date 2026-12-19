@@ -281,6 +281,83 @@ describe('Mars rovers', () => {
     t += 3 * lightMs(t);
     r.tick(t);
     expect(r.mine(p, t)!.done.air).toBeDefined();
+    // (its report has both samples: the pressure on flat ground at the datum about 610 Pa)
+    const rep = r.mine(p, t)!.reports[0];
+    expect(rep.goals.air).toBeDefined();
+    for (const a of [rep.air.day!, rep.air.night!]) {
+      expect(a.pa).toBeGreaterThan(580);
+      expect(a.pa).toBeLessThan(640);
+      expect(a.c).toBeLessThan(40);
+    }
+    expect(rep.air.day!.c).toBeGreaterThan(rep.air.night!.c - 20);
+    expect(r.mine(p, t)!.log.filter((e) => e.op === 'AIR').every((e) => e.air?.length === 3)).toBe(true);
+  });
+
+  it('reports its survey, parks once every goal is done, and the city can send another', () => {
+    const { r, inOrbit, file } = rovers();
+    const news: { msg: string; open?: string }[] = [];
+    r.hooks.toast = (t) => news.push(t);
+    const p = mayor();
+    const at = clearRow(flat, 1);
+    r.land(p, at.x, at.y, T0);
+    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    const working = r.mine(p, t)!;
+    expect(working.reports.length).toBe(1);
+    expect(working.reports[0]).toMatchObject({ x: at.x, y: at.y });
+    expect(working.reports[0].done).toBeUndefined();
+    expect(r.devDone('m1', t)).toBe(true);
+    const parked = r.mine(p, t)!;
+    expect(parked.stage).toBe('parked');
+    expect(r.hasRover('m1')).toBe(false);
+    const rep = parked.reports[0];
+    expect(rep.done).toBe(true);
+    expect(rep.endAt).toBe(t);
+    expect(Object.keys(rep.goals).sort()).toEqual(['air', 'far', 'ice', 'photo', 'site']);
+    expect(rep.ice!.cm).toBeGreaterThan(0);
+    expect(rep.site!.iceCm).toBeGreaterThan(0);
+    expect(rep.photo!.at).toBe(t);
+    expect(rep.air.day && rep.air.night).toBeTruthy();
+    expect(rep.dayH).toBeGreaterThanOrEqual(0);
+    // (its news opens the report)
+    expect(news.some((n) => n.open === 'marsReport')).toBe(true);
+    // parked on the map as a rover, not a wreck
+    const map = r.map(t);
+    expect(map.wrecks.length).toBe(0);
+    expect(map.rovers.length).toBe(1);
+    expect(map.rovers[0].parked).toBe(t);
+    // another rover: in orbit, the old report there to compare; it lands elsewhere, both on the map
+    inOrbit.add('m1');
+    expect(r.mine(p, t)!.stage).toBe('orbit');
+    expect(r.mine(p, t)!.reports.length).toBe(1);
+    const next = clearRow(flat, 1, at.y + 300);
+    expect(r.land(p, next.x, next.y, t)).toBeNull();
+    const t2 = t + lightMs(t) + ROVER_LANDING_MS + MIN;
+    r.tick(t2);
+    expect(r.mine(p, t2)!.stage).toBe('ground');
+    expect(r.mine(p, t2)!.reports.map((q) => q.x)).toEqual([next.x, at.x]);
+    expect(r.map(t2).rovers.length).toBe(2);
+    // all kept after a restart
+    r.flush();
+    const again = rovers(flat, file).r;
+    expect(again.mine(p, t2)!.reports).toEqual(r.mine(p, t2)!.reports);
+    expect(again.map(t2).rovers.length).toBe(2);
+  });
+
+  it('keeps reports and parked rovers bounded', () => {
+    const { r, inOrbit } = rovers();
+    const p = mayor();
+    let t = T0;
+    for (let k = 0; k < 14; k++) {
+      inOrbit.add('m1');
+      const at = clearRow(flat, 1, 1000 + 40 * k);
+      expect(r.land(p, at.x, at.y, t)).toBeNull();
+      t += lightMs(t) + ROVER_LANDING_MS + MIN;
+      r.tick(t);
+      expect(r.devDone('m1', t)).toBe(true);
+    }
+    expect(r.mine(p, t)!.reports.length).toBe(10);
+    expect(r.map(t).rovers.length).toBeLessThanOrEqual(3);
   });
 
   it('can be run ahead for tests', () => {

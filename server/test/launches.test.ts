@@ -660,9 +660,19 @@ describe('the Mars rover mission', () => {
     expect(l.list().some((x) => x.kind === 'marsrover')).toBe(false);
     expect(mars.mine(p, f.arriveAt + 1)!.stage).toBe('ground');
     expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('marsrover')));
-    // its city gone: a wreck
+    // its survey done, it parks: the city may send another, to survey another site
+    const done = f.arriveAt + DAY / 4;
+    expect(mars.devDone(p.id, done)).toBe(true);
+    expect(l.cantLaunch(p, 'marsrover', done)).toBeNull();
+    expect(l.launch(p, 'marsrover', done)).toBeNull();
+    const g = l.list().find((x) => x.kind === 'marsrover')!;
+    l.tick(g.arriveAt);
+    y = 2300;
+    while (mars.land(p, 3000, y, g.arriveAt + 1)) y++;
+    // its city gone: the working one a wreck, the parked one parked still
     l.cityEnded(p);
-    expect(mars.map(f.arriveAt + DAY).wrecks.length).toBe(1);
+    expect(mars.map(g.arriveAt + DAY).wrecks.length).toBe(1);
+    expect(mars.map(g.arriveAt + DAY).rovers.map((r) => r.parked)).toEqual([done]);
   });
 });
 const needsResearchFor = (id: string): string => copy.missions.needsResearch.needsResearch(techById(id)!.name);

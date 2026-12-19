@@ -4841,6 +4841,44 @@ body.on-venus #toasts {
 #marsPanel .mr-loglines .mr-logwhat {
   white-space: normal;
 }
+#marsPanel .vp-dev {
+  flex-wrap: wrap;
+}
+/* the survey reports: a column a landing site, sideways when there are many; the labels stay put */
+#marsPanel .mr-rwrap {
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 4px;
+}
+#marsPanel .mr-rtable {
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#marsPanel .mr-rtable :is(th, td) {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  font-weight: normal;
+}
+#marsPanel .mr-rtable tr > th:first-child {
+  position: sticky;
+  left: 0;
+  background: #0e121c;
+}
+#marsPanel .mr-rtable tr:first-child > * {
+  border-bottom: 1px solid var(--panel-border);
+}
+#marsPanel .mr-rsite {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+}
 #marsPanel .mr-logline.bad {
   color: #ff8a5c;
 }

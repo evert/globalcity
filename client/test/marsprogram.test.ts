@@ -19,6 +19,7 @@ const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
   goals: [],
   progress: noProgress(),
   done: {},
+  reports: [],
   landedAt: 0,
   light: lightMs(T0),
   ...o,

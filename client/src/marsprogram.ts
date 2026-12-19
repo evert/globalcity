@@ -72,7 +72,7 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
     buttons: ground ? ['stop', 'send'] : [],
     head: true,
     stats: true,
-    goals: ground,
+    goals: ground || m.stage === 'parked',
     links,
   };
 }

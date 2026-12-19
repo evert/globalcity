@@ -5,8 +5,12 @@ import {
   MARS_H,
   MARS_W,
   POLE_ROWS,
+  airAt,
+  daylightH,
   goalsFor,
   goalsMet,
+  groundShare,
+  hillHeight,
   groundAt,
   iceAt,
   inGoal,
@@ -254,5 +258,39 @@ describe('The rover', () => {
     const ms = lightMs(Date.UTC(2026, 11, 18));
     expect(ms).toBeGreaterThan(3 * 60_000);
     expect(ms).toBeLessThan(23 * 60_000);
+  });
+});
+
+describe('Survey readings', () => {
+  const T = Date.UTC(2027, 2, 1, 6);
+  it('reads the air: thinner up high, the same at the same place and time', () => {
+    const low: Heights = { at: () => -4000 },
+      high: Heights = { at: () => 8000 };
+    const a = airAt(low, 3000, 2000, T);
+    expect(airAt(low, 3000, 2000, T)).toEqual(a);
+    expect(a.pa).toBeGreaterThan(800);
+    expect(airAt(high, 3000, 2000, T).pa).toBeLessThan(400);
+    expect(a.c).toBeGreaterThan(-130);
+    expect(a.c).toBeLessThan(40);
+    expect(a.dust).toBeGreaterThanOrEqual(0.3);
+    expect(a.dust).toBeLessThanOrEqual(1.2);
+  });
+  it('counts the hours of sun over a sol: about half at the equator, none in polar night', () => {
+    const eq = daylightH(3000, MARS_H / 2, T);
+    expect(eq).toBeGreaterThan(9);
+    expect(eq).toBeLessThan(16);
+    const north = daylightH(3000, POLE_ROWS + 2, T),
+      south = daylightH(3000, MARS_H - POLE_ROWS - 3, T);
+    expect(Math.min(north, south)).toBeLessThan(eq);
+  });
+  it('measures the ground surveyed and the hill', () => {
+    const flat: Heights = { at: () => 0 };
+    const goals = goalsFor(flat, 3000, 2000)!;
+    expect(groundShare(flat, 3000, 2000, goals)).toEqual(
+      expect.objectContaining({ rock: expect.any(Number), sand: expect.any(Number) }),
+    );
+    const hilly: Heights = { at: (x, y) => ((x * 7 + y * 13) % 11) * 40 };
+    const g = goalsFor(hilly, 3000, 2000)!.find((q) => q.kind === 'photo')!;
+    expect(hillHeight(hilly, g)).toBe(hilly.at(g.hill!.x, g.hill!.y) - hilly.at(g.x, g.y));
   });
 });

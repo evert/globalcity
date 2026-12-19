@@ -39,6 +39,7 @@ export function addToInbox(p: PlayerRecord, news: Omit<InboxItem, 'time'>, now =
     kind: news.kind,
     ...(news.at ? { at: { x: news.at.x, y: news.at.y } } : {}),
     ...(news.big ? { big: true } : {}),
+    ...(news.open ? { open: news.open } : {}),
   };
   list.push(item);
   trimInbox(p, now);

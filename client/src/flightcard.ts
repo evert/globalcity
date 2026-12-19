@@ -52,5 +52,6 @@ export function flightCard(f: FlightInfo, now: number): FlightCard | null {
 /** Rover `r`'s card at `now` (the server's clock): whose, landing or landed (what the map's news of it says). */
 export function roverCard(r: MarsRoverInfo, now: number): FlightCard {
   const C = copy.marsRover.card;
-  return { title: C.title(r.cityName), color: r.color, rows: [{ text: r.landed !== undefined && now < r.landed ? C.landing : C.landed }] };
+  const text = r.parked !== undefined ? C.parked : r.landed !== undefined && now < r.landed ? C.landing : C.landed;
+  return { title: C.title(r.cityName), color: r.color, rows: [{ text }] };
 }

@@ -91,6 +91,7 @@ import {
   venusGroundAt,
   CARGO_IDS,
   topLevel,
+  type ToastOpen,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -823,7 +824,7 @@ export class Net {
   }
 
   /** Tell one socket; `place`: where it happened, whichever world they look at. */
-  private toast(client: Client, msg: string, kind: 'info' | 'error' | 'success', place?: Place, big = false): void {
+  private toast(client: Client, msg: string, kind: 'info' | 'error' | 'success', place?: Place, big = false, open?: ToastOpen): void {
     this.send(client, {
       t: 'toast',
       msg,
@@ -831,6 +832,7 @@ export class Net {
       ...(place ? { place } : {}),
       ...(place?.world === client.world ? { at: { x: place.x, y: place.y } } : {}), // (pages from before `place`: ServerMsg)
       ...(big ? { big } : {}),
+      ...(open ? { open } : {}),
     });
   }
 
@@ -912,8 +914,9 @@ export class Net {
       return true;
     }
     if (m.t === 'devRover') {
-      // {t:'devRover', orbit?, skip?, clear?}: this player's Mars rover: gone (clear), a new one in orbit there (orbit),
-      // run `skip` minutes ahead at once; answered {t:'devRover', ok}
+      // {t:'devRover', orbit?, skip?, clear?, done?}: this player's Mars rover: gone (clear), a new one in orbit there
+      // (orbit), run `skip` minutes ahead at once, all its goals done (done: its survey complete); answered
+      // {t:'devRover', ok}
       const l = this.moonBases?.launches;
       const ok = !!this.mars && !!l && !!client.player;
       if (ok) {
@@ -921,6 +924,7 @@ export class Net {
         if (m.clear === true) this.mars!.devClear(p.id);
         if (m.orbit === true) l.devDone(p, ['mars', 'marsrover']);
         if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) this.mars!.devSkip(p.id, m.skip * 60_000);
+        if (m.done === true) this.mars!.devDone(p.id);
         this.myMarsRoverChanged(p.id);
         this.marsRoversChanged();
       }
@@ -1518,7 +1522,7 @@ export class Net {
     if (p) this.keep(p, t);
     for (const c of this.clients) {
       if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.inSpace(c.player))) continue;
-      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big);
+      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
     }
   }
 

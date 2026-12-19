@@ -354,7 +354,11 @@ export interface InboxItem {
   kind: 'info' | 'error' | 'success';
   at?: { x: number; y: number };
   big?: boolean;
+  /** what a click on it opens, instead of a place */
+  open?: ToastOpen;
 }
+/** What news can open: the Mars rover's survey report (its panel). */
+export type ToastOpen = 'marsReport';
 /** the same news again this soon after (a second fire) moves its inbox item up to now instead of adding another */
 export const INBOX_REPEAT_MS = 10 * 60_000;
 
@@ -472,7 +476,7 @@ export type ServerMsg =
   /** `place`: clickable, go there (whichever world is on the screen); `at`: the same for pages from before `place`,
    *  which fly there on the map they show, so only with that world's map; `big`: news to notice (a disaster), shown
    *  larger and longer */
-  | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; place?: Place; at?: { x: number; y: number }; big?: boolean }
+  | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; place?: Place; at?: { x: number; y: number }; big?: boolean; open?: ToastOpen }
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver
   | { t: 'santa'; trees: SantaTree[]; now: number } // Christmas trees Santa visits: empty outside December or below SANTA_MIN_TREES; `now` = server clock ms

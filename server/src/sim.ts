@@ -256,7 +256,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
-import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo } from '@globalcity/shared';
+import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo, ToastOpen } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
 import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats, taxParts, bookTaxParts } from './players.ts';
@@ -343,6 +343,8 @@ export interface SimToast {
   needs?: string;
   /** news from space (launches, landings, the bases): only for mayors whose city has got there (net.ts inSpace) */
   space?: boolean;
+  /** what a click on it opens (the Mars rover's survey report), instead of a place */
+  open?: ToastOpen;
 }
 
 export interface TickResult {

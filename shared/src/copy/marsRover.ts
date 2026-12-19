@@ -20,7 +20,7 @@ export const marsRover = {
     empty: 'The program is empty',
     memory: (n: number) => `Max ${n} instructions`,
   },
-  // news, as it reaches the Earth
+  // news, as it happens on Mars
   news: {
     orbitTitle: 'Rover at Mars',
     orbit: (emoji: string) => `${emoji} Your rover is in orbit round Mars. Choose its landing site on the Mars map.`,
@@ -29,6 +29,9 @@ export const marsRover = {
     sLanded: (city: string) => `${city}'s rover has landed on Mars.`,
     goal: (goal: string) => `Your Mars rover: ${goal} done.`,
     lost: 'Your Mars rover is lost.',
+    // all its goals done: it parks, and its report opens from the news
+    surveyDone: 'Your Mars rover has finished its survey.',
+    surveyTitle: 'Survey complete',
   },
   // the rover's panel, beside Mars' map
   panel: {
@@ -44,6 +47,8 @@ export const marsRover = {
     landNight: (t: string) => `Night · sunrise in ${t}`,
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     lost: 'Lost',
+    // its survey done, parked for good
+    parked: 'Survey complete',
     battery: 'Battery',
     // the battery's charge, of how much it holds
     batteryWh: (wh: number, of: number) => `${wh} / ${of} Wh`,
@@ -96,16 +101,50 @@ export const marsRover = {
     stop: 'Stop',
     log: 'Log',
     ice: (cm: number) => `Ice ${cm} cm`,
+    // an air sample's readings, in the log
+    air: (pa: number, c: number, dust: number) => `${pa} Pa · ${c} °C · Dust ${dust}`,
     hurt: (n: number) => `Wear +${n}%`,
     done: (goal: string) => `${goal} done`,
     devOrbit: 'Dev: new rover in orbit',
     devSkip: (m: number) => `Dev: +${m} min`,
+    devDone: 'Dev: goals done',
+    // the survey reports, a column a landing site, folded under their head as the log is
+    report: {
+      title: 'Report',
+      count: (n: number) => `${n} ${n === 1 ? 'site' : 'sites'}`,
+      site: 'Site',
+      latitude: 'Latitude',
+      lat: (deg: number) => `${Math.abs(deg)}° ${deg >= 0 ? 'N' : 'S'}`,
+      state: 'Survey',
+      working: 'Under way',
+      done: 'Complete',
+      lost: 'Rover lost',
+      ice: 'Shallowest ice',
+      siteIce: 'Base site ice',
+      daylight: 'Daylight, last sol',
+      night: 'Longest night',
+      rock: 'Rock',
+      sand: 'Sand',
+      photo: 'Photo',
+      hill: 'Hill above stand',
+      airDay: 'Air by day',
+      airNight: 'Air at night',
+      cm: (n: number) => `${n} cm`,
+      h: (n: number) => `${n} h`,
+      pct: (n: number) => `${n}%`,
+      m: (n: number) => `${n} m`,
+      pa: (n: number) => `${n} Pa`,
+      c: (n: number) => `${n} °C`,
+      dust: (n: number) => `Dust ${n}`,
+      none: '–',
+    },
   },
   // another city's rover clicked on Mars' map (the Query tool's card)
   card: {
     title: (city: string) => `${city}'s rover`,
     landing: 'Landing',
     landed: 'Landed',
+    parked: 'Survey complete',
   },
   // what the log says of what it did, beside the instructions' own names
   log: {
@@ -115,6 +154,7 @@ export const marsRover = {
     END: 'Ended',
     NIGHT: 'Battery empty at night',
     LOST: 'Lost',
+    PARK: 'Survey complete',
   },
   // why it stopped, beside the yard's reasons
   why: {

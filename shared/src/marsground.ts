@@ -330,3 +330,74 @@ export function goalsMet(h: Heights, goals: readonly MarsGoal[], done: ReadonlyS
   }
   return out;
 }
+
+// --- what a survey finds (its report: server marsrovers.ts) ------------------------------------------------------------
+
+/** Mars' air at the datum (Pa), and its scale height (m). */
+const DATUM_PA = 610,
+  SCALE_M = 11_100;
+/** A sol (ms). */
+export const SOL_MS = 88_775_244;
+/** An air sample at tile (x, y) at `ms`: the pressure (Pa) from the height, the temperature (°C) from the sun and the
+ *  latitude, and the dust (its optical depth); each a little different by place and sol. */
+export function airAt(h: Heights, x: number, y: number, ms: number): { pa: number; c: number; dust: number } {
+  x = wrapX(x);
+  const sol = Math.floor(ms / SOL_MS);
+  const pa = Math.round(DATUM_PA * Math.exp(-h.at(x, y) / SCALE_M) * (0.97 + 0.06 * hash(x, y, sol)));
+  const sun = Math.max(0, Math.sin((sunAt(x, y, ms) * Math.PI) / 180));
+  const c = Math.round(-75 - 0.45 * Math.abs(latOf(y)) + 80 * sun + 6 * (hash(x, y, sol + 7) - 0.5));
+  const dust = Math.round((0.3 + 0.9 * hash(x >> 6, y >> 6, sol) ** 3) * 100) / 100;
+  return { pa, c, dust };
+}
+/** How deep the ice is under area g, on average (cm). */
+export function siteIce(h: Heights, g: MarsGoal): number {
+  let sum = 0;
+  for (let dy = 0; dy < g.h; dy++) for (let dx = 0; dx < g.w; dx++) sum += iceAt(h, g.x + dx, g.y + dy);
+  return Math.round(sum / Math.max(1, g.w * g.h));
+}
+/** How much higher the photo's hill is than its place (m). */
+export const hillHeight = (h: Heights, g: MarsGoal): number => (g.hill ? Math.round(h.at(wrapX(g.hill.x), g.hill.y) - h.at(wrapX(g.x), g.y)) : 0);
+/** The rocks and sand (% of the tiles) of a survey's area: the box round a landing on (x, y) and its goals. */
+export function groundShare(h: Heights, x: number, y: number, goals: readonly MarsGoal[]): { rock: number; sand: number } {
+  x = wrapX(x);
+  const rel = (gx: number): number => {
+    let d = wrapX(gx) - x;
+    if (d > MARS_W / 2) d -= MARS_W;
+    if (d < -MARS_W / 2) d += MARS_W;
+    return d;
+  };
+  let x0 = 0,
+    x1 = 0,
+    y0 = y,
+    y1 = y;
+  for (const g of goals) {
+    if (g.kind === 'air') continue;
+    for (const [px, py] of [[g.x, g.y], [g.x + g.w - 1, g.y + g.h - 1], ...(g.hill ? [[g.hill.x, g.hill.y]] : [])]) {
+      const d = rel(px);
+      x0 = Math.min(x0, d);
+      x1 = Math.max(x1, d);
+      y0 = Math.min(y0, py);
+      y1 = Math.max(y1, py);
+    }
+  }
+  let n = 0,
+    rock = 0,
+    sand = 0;
+  for (let ty = y0; ty <= y1; ty++) {
+    if (offMap(ty)) continue;
+    for (let dx = x0; dx <= x1; dx++) {
+      const g = groundAt(h, x + dx, ty);
+      n++;
+      if (g === AHEAD.rock) rock++;
+      else if (g === AHEAD.sand) sand++;
+    }
+  }
+  return { rock: n ? Math.round((100 * rock) / n) : 0, sand: n ? Math.round((100 * sand) / n) : 0 };
+}
+/** Hours of sun at tile (x, y) over the sol before `to`, to the ten minutes. */
+export function daylightH(x: number, y: number, to: number): number {
+  const STEP = 600_000;
+  let n = 0;
+  for (let t = to - SOL_MS + STEP / 2; t < to; t += STEP) if (sunAt(x, y, t) > 0) n++;
+  return (n * STEP) / 3_600_000;
+}

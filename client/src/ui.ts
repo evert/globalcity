@@ -108,7 +108,7 @@ import {
   type He3Stats,
 } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId, type VenusLanderInfo } from '@globalcity/shared';
+import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId, type ToastOpen, type VenusLanderInfo } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
@@ -801,6 +801,7 @@ export class UI {
       this.panels,
       (m) => this.net.send(m),
       (x, y, msg) => this.goToNews(msg, { world: 'earth', x, y }), // (the news is the Earth's)
+      (what) => this.openNews(what),
     );
     const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: copy.topbar.topBar.aboutAttribution }, 'ⓘ');
     aboutBtn.onclick = () => this.panels.toggle(this.about);
@@ -1839,6 +1840,19 @@ export class UI {
   /** ... on the Earth (my city's news, the World panel's cities). */
   private goToEarthTile(x: number, y: number, zoom = 2): void {
     this.goToPlace({ world: 'earth', x, y }, zoom);
+  }
+  /** What news opens: the Mars rover's survey report (its panel, on Mars). */
+  openNews(what: ToastOpen): void {
+    if (what === 'marsReport') this.mars.openReport();
+  }
+  /** A toast that opens something (its news') when clicked. */
+  toastOpens(t: HTMLElement, what: ToastOpen): void {
+    t.classList.add('clickable');
+    t.setAttribute('role', 'button');
+    t.onclick = () => {
+      this.openNews(what);
+      this.dismissToast(t);
+    };
   }
   /** Where news happened; a fire's, to the fire burning now (firespot.ts). */
   private goToNews(msg: string, at: Place): void {

@@ -3,7 +3,8 @@
 // of what it can run, or as text), Send, and the status of a command on its way and of what it runs. In orbit the
 // program is a single Land, at the tile picked on the map, and the kit that one key; on the ground, how it is (battery,
 // wear, where, the sun, the light time), its goals, the program, Stop and its log. A command takes the light time to
-// reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts).
+// reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts). Under it all, the survey
+// reports of the city's landing sites, side by side; once a rover has done all its goals it parks, its survey done.
 import {
   CMPS,
   LABELS,
@@ -29,6 +30,8 @@ import {
   type Op,
   type Program,
   type RoverLogEntry,
+  type AirSample,
+  type SurveyReport,
   type Sensor,
   unlockedBy,
 } from '@globalcity/shared';
@@ -47,6 +50,8 @@ const T = copy.marsRover.panel,
 const DRAFT_KEY = 'globalcity.marsRover';
 /** is the log open ('1'), kept in the browser */
 const LOG_KEY = 'globalcity.marsRover.log';
+/** is the report open ('1') */
+const REPORT_KEY = 'globalcity.marsRover.report';
 /** How much of a phone's height it takes, open and half open (style.css, as Venus'). */
 const FULL = 0.56,
   HALF = 0.3;
@@ -79,6 +84,8 @@ const bar = (share: number, warn = false): HTMLElement => {
   return el('div', 'vp-bar', i);
 };
 const hhmm = (ms: number): string => new Date(ms).toTimeString().slice(0, 5);
+/** A day and time, for the report. */
+const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${hhmm(ms)}`;
 const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60_000)));
 /** a countdown: "4:07", "1:02:07" */
 const clock = (ms: number): string => {
@@ -162,6 +169,7 @@ export class MarsPanel {
   private spotSunEl: HTMLElement | null = null;
   private links: LinkView[] = [];
   private logOpen = false;
+  private reportOpen = false;
   /** the keys still locked shown */
   private lockedOpen = false;
   /** the newest log entry drawn (a newer one flashes) */
@@ -193,6 +201,7 @@ export class MarsPanel {
     this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send({ t: 'roverStop' }));
     try {
       this.logOpen = localStorage.getItem(LOG_KEY) === '1';
+      this.reportOpen = localStorage.getItem(REPORT_KEY) === '1';
     } catch {
       /* (closed) */
     }
@@ -238,10 +247,10 @@ export class MarsPanel {
   private get mine(): MyMarsRover | null {
     return this.state.myMars ?? null;
   }
-  /** On Mars (its map or its globe), once my rover is there. */
+  /** On Mars (its map or its globe), once my rover is there (or while another is on its way, a survey reported). */
   private get there(): boolean {
     const m = this.mine;
-    return this.state.here.world === 'mars' && !!m && m.stage !== 'flying';
+    return this.state.here.world === 'mars' && !!m && (m.stage !== 'flying' || m.reports.length > 0);
   }
   get isOpen(): boolean {
     return this.there && !this.closed;
@@ -364,6 +373,7 @@ export class MarsPanel {
       parts.push(this.progBox);
     }
     this.btns.replaceChildren(...p.buttons.flatMap((b, i) => (b === 'stop' ? [this.stopBtn] : i ? [el('span', 'ry-spacer'), this.sendBtn] : [this.sendBtn])));
+    if (m.reports.length) parts.push(this.renderReport());
     if (m.log.length) parts.push(this.renderLog());
     if (m.dev)
       parts.push(
@@ -374,6 +384,7 @@ export class MarsPanel {
           button('btn', T.devSkip(1), () => this.dev({ skip: 1 })),
           button('btn', T.devSkip(10), () => this.dev({ skip: 10 })),
           button('btn', T.devSkip(120), () => this.dev({ skip: 120 })),
+          ...(m.stage === 'ground' && m.last ? [button('btn', T.devDone, () => this.dev({ done: true }))] : []),
         ),
       );
     this.body.replaceChildren(...parts);
@@ -402,8 +413,10 @@ export class MarsPanel {
     else if (p.stats && m.last) {
       const l = m.last;
       const P = l.regs[5],
-        lost = m.stage === 'lost';
+        lost = m.stage === 'lost',
+        parked = m.stage === 'parked';
       if (lost) out.push(el('div', 'vp-hint bad', T.lost));
+      if (parked) out.push(el('div', 'vp-hint good', T.parked));
       const stat = (label: string, value: HTMLElement | string, more?: HTMLElement): HTMLElement =>
         el('div', 'mr-stat', el('span', 'small muted', label), typeof value === 'string' ? el('span', '', value) : value, ...(more ? [more] : []));
       const place = button('mr-stat mr-place', '', () => this.actions.flyToTile(l.x + 0.5, l.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
@@ -422,7 +435,7 @@ export class MarsPanel {
           stat(T.heard, this.heardEl),
         ),
       );
-      if (!lost) {
+      if (!lost && !parked) {
         const ops = new Set(m.ops),
           mine = ['SET', 'ADD', 'SUB', 'INC', 'DEC', 'JMPIF'].some((o) => ops.has(o as Op));
         const regs = m.regs.filter(
@@ -640,6 +653,7 @@ export class MarsPanel {
     const line = (e: RoverLogEntry, tile: boolean): HTMLElement => {
       const what: string[] = [logWords(e)];
       if (e.op === 'DRL' && e.value !== undefined) what.push(T.ice(e.value));
+      if (e.air) what.push(T.air(...e.air));
       if (e.why && e.op !== 'STOP' && e.op !== 'LOST') what.push(whyOf(e.why, e));
       if (e.hurt) what.push(T.hurt(e.hurt));
       for (const k of e.goals ?? []) what.push(T.done(copy.marsRover.goals[k]));
@@ -674,6 +688,64 @@ export class MarsPanel {
       .map((e) => line(e, true));
     if (fresh) rows[0].classList.add('new');
     return el('div', 'mr-log open', head, el('div', 'mr-loglines', ...rows));
+  }
+
+  /** The survey reports, a column a landing (this rover's first), folded under their head as the log is: the site, its
+   *  latitude, the ice found, the sun, the ground, the photo and the air, facts only. */
+  private renderReport(): HTMLElement {
+    const m = this.mine!;
+    const R = T.report;
+    const head = button(`mr-logh${this.reportOpen ? ' open' : ''}`, '', () => this.toggleReport());
+    head.setAttribute('aria-expanded', String(this.reportOpen));
+    head.append(el('span', 'mr-arrow', '▸'), el('span', 'mr-logtitle', R.title), el('span', 'small muted', R.count(m.reports.length)));
+    if (!this.reportOpen) return el('div', 'mr-log mr-report', head);
+    const dash = R.none;
+    const air = (a: AirSample | undefined): (string | Node)[] =>
+      a ? [R.pa(a.pa), el('br'), R.c(a.c), el('br'), R.dust(a.dust)] : [dash];
+    const rows: [string, (s: SurveyReport) => (string | Node)[]][] = [
+      [R.latitude, (s) => [R.lat(s.lat)]],
+      [R.state, (s) => [s.lost ? R.lost : s.done ? R.done : R.working]],
+      [R.ice, (s) => [s.ice ? R.cm(s.ice.cm) : dash]],
+      [R.siteIce, (s) => [s.site ? R.cm(s.site.iceCm) : dash]],
+      [R.daylight, (s) => [s.dayH !== undefined ? R.h(s.dayH) : dash]],
+      [R.night, (s) => [s.nightH !== undefined ? R.h(s.nightH) : dash]],
+      [R.rock, (s) => [R.pct(s.rock)]],
+      [R.sand, (s) => [R.pct(s.sand)]],
+      [R.photo, (s) => [s.photo ? when(s.photo.at) : dash]],
+      [R.hill, (s) => [s.photo ? R.m(s.photo.hillM) : dash]],
+      [R.airDay, (s) => air(s.air.day)],
+      [R.airNight, (s) => air(s.air.night)],
+    ];
+    const table = el('table', 'mr-rtable');
+    const top = el('tr', '', el('th', '', R.site));
+    for (const s of m.reports) {
+      const go = button('mr-rsite', T.tile(s.x, s.y), () => this.actions.flyToTile(s.x + 0.5, s.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
+      top.append(el('th', '', go));
+    }
+    table.append(top, ...rows.map(([label, cell]) => el('tr', '', el('th', 'muted', label), ...m.reports.map((s) => el('td', '', ...cell(s))))));
+    return el('div', 'mr-log mr-report open', head, el('div', 'mr-rwrap', table));
+  }
+  private toggleReport(on = !this.reportOpen): void {
+    this.reportOpen = on;
+    try {
+      localStorage.setItem(REPORT_KEY, on ? '1' : '0');
+    } catch {
+      /* (for as long as the page is open) */
+    }
+    this.render();
+  }
+  /** The survey report, open (its news, the inbox): to the panel, with the report open. */
+  openReport(): void {
+    if (!this.mine?.reports.length) return;
+    this.reportOpen = true;
+    try {
+      localStorage.setItem(REPORT_KEY, '1');
+    } catch {
+      /* (for as long as the page is open) */
+    }
+    this.show();
+    this.changed();
+    this.root.querySelector('.mr-report')?.scrollIntoView({ block: 'nearest' });
   }
 
   // ---- the program: as in the test yard (in orbit, one Land)
