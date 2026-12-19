@@ -4078,13 +4078,16 @@ body.on-venus #toasts {
   top: 4px;
   pointer-events: none;
 }
+#roverYard .ry-listing .arcs {
+  shape-rendering: crispEdges;
+}
 #roverYard .arc {
   fill: none;
-  stroke-width: 1.5;
-  opacity: 0.75;
+  stroke-width: 2;
+  opacity: 0.8;
 }
 #roverYard .arc.on {
-  stroke-width: 2.5;
+  stroke-width: 3;
   opacity: 1;
 }
 #roverYard .ry-line {
@@ -4103,7 +4106,7 @@ body.on-venus #toasts {
   text-align: right;
   color: #4a5468;
   font-size: 12px;
-  margin-right: 30px;
+  margin-right: var(--gutter, 30px);
   flex: none;
 }
 #roverYard .ry-line .small {
@@ -4129,35 +4132,179 @@ body.on-venus #toasts {
 #roverYard .ry-line.end .muted {
   color: #4a5468;
 }
-/* one colour for each label */
+/* a label: a header for the lines after it */
+#roverYard .ry-line.label {
+  background: color-mix(in srgb, var(--lc) 12%, transparent);
+}
+#roverYard .ry-line.label.sel {
+  background: color-mix(in srgb, var(--lc) 12%, #16233a);
+}
+#roverYard .ry-line.label.now {
+  background: #3a3212;
+}
+#roverYard .ry-line .ry-lhead {
+  color: var(--lc);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+#roverYard .ry-line .ry-lhead .lab {
+  font-size: 17px;
+}
+#roverYard .ry-line .ry-rule {
+  flex: 1;
+  min-width: 8px;
+  height: 2px;
+  background: var(--lc);
+  opacity: 0.5;
+}
+/* dragging a line (or a key into the listing): pressed on, a swipe still scrolls; held, it's lifted */
+#roverYard .ry-line,
+#roverYard .ry-add {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+#roverYard .ry-listing.locked .ry-line {
+  cursor: default;
+}
+#roverYard .ry-line.lifted {
+  opacity: 0.3;
+}
+#roverYard .ry-line.lifted.gone {
+  background: #3a1418;
+}
+#roverYard .ry-ghost {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: #1a2233;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
+}
+#roverYard .ry-line.ry-ghost {
+  font-size: 14px;
+  height: 36px;
+  box-sizing: border-box;
+}
+#roverYard .ry-ghost.out {
+  border-color: var(--bad);
+  background: #3a1418;
+  opacity: 0.85;
+}
+#roverYard .ry-ghost.out > * {
+  text-decoration: line-through;
+}
+#roverYard .ry-ghost.away {
+  opacity: 0.6;
+}
+#roverYard .ry-mark {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  /* (over the dragged copy too) */
+  z-index: 60;
+  background: var(--accent);
+  pointer-events: none;
+}
+#roverYard .ry-mark::before,
+#roverYard .ry-mark::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+#roverYard .ry-mark::before {
+  left: 0;
+}
+#roverYard .ry-mark::after {
+  right: 0;
+}
+#roverYard.ry-dragging,
+#roverYard.ry-dragging * {
+  cursor: grabbing !important;
+}
+/* each line's remove: on hover, or on the line picked (a touch screen has no hover) */
+#roverYard .ry-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--font);
+  cursor: pointer;
+  visibility: hidden;
+}
+#roverYard .ry-line.sel .ry-x {
+  visibility: visible;
+}
+@media (hover: hover) {
+  #roverYard .ry-line:hover .ry-x {
+    visibility: visible;
+  }
+}
+#roverYard .ry-x:hover {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+#roverYard .ry-listing.locked .ry-x,
+#roverYard.ry-dragging .ry-x {
+  visibility: hidden;
+}
+/* one colour for each label: its letter, its row, its jumps' arcs */
 #roverYard .lA {
+  --lc: #58c4ff;
   color: #58c4ff;
   stroke: #58c4ff;
   fill: #58c4ff;
 }
 #roverYard .lB {
+  --lc: #ff9f43;
   color: #ff9f43;
   stroke: #ff9f43;
   fill: #ff9f43;
 }
 #roverYard .lC {
+  --lc: #7bd88f;
   color: #7bd88f;
   stroke: #7bd88f;
   fill: #7bd88f;
 }
 #roverYard .lD {
+  --lc: #e07be0;
   color: #e07be0;
   stroke: #e07be0;
   fill: #e07be0;
 }
 #roverYard .lE {
+  --lc: #ffd75e;
   color: #ffd75e;
   stroke: #ffd75e;
   fill: #ffd75e;
 }
-#roverYard .lF,
-#roverYard .lG,
+#roverYard .lF {
+  --lc: #3fe0c0;
+  color: #3fe0c0;
+  stroke: #3fe0c0;
+  fill: #3fe0c0;
+}
+#roverYard .lG {
+  --lc: #a58cff;
+  color: #a58cff;
+  stroke: #a58cff;
+  fill: #a58cff;
+}
 #roverYard .lH {
+  --lc: #c9d3e6;
   color: #c9d3e6;
   stroke: #c9d3e6;
   fill: #c9d3e6;

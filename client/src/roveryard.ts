@@ -43,6 +43,9 @@ const DRAFTS_KEY = 'globalcity.roverYard';
 /** a phone: the program under the map */
 const NARROW = '(max-width: 760px)';
 const ROW = 36;
+/** the jump arcs' lanes in the listing's margin: how far apart, how many */
+const LANE = 7;
+const LANES = 6;
 /** how long each instruction shows (ms), at 1× */
 const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, WAIT: 260 };
 
@@ -94,6 +97,32 @@ function whyText(why: string, n?: number): string {
   const w = copy.roverYard.why;
   if (why === 'power') return w.power(n ?? 0);
   return Object.hasOwn(w, why) ? (w[why as Exclude<keyof typeof w, 'power'>] as string) : why;
+}
+
+/** A line or a key being dragged: a line to move (out of the listing: removed), a key to insert where it's dropped. */
+interface Drag {
+  what: { line: number } | { op: Op };
+  id: number;
+  src: HTMLElement;
+  touch: boolean;
+  /** where it was pressed, where the pointer is */
+  x0: number;
+  y0: number;
+  x: number;
+  y: number;
+  /** moved far enough (or held, on a touch screen): it's a drag, not a click */
+  live: boolean;
+  /** the touch screen's hold */
+  timer: number;
+  raf: number;
+  ghost: HTMLElement | null;
+  mark: HTMLElement | null;
+  /** where in the ghost it's held */
+  gx: number;
+  gy: number;
+  /** where it would land: before line `gap`; `out` off the listing */
+  gap: number;
+  out: boolean;
 }
 
 interface Drafts {
@@ -149,6 +178,9 @@ export class RoverYardPanel {
   private ready = false;
   /** a level was picked, a program changed or run since the panel opened */
   private picked = true;
+  private drag: Drag | null = null;
+  /** a drag just ended: the click that follows it isn't one */
+  private noClick = false;
 
   constructor(
     private readonly state: AppState,
@@ -191,6 +223,17 @@ export class RoverYardPanel {
       if (e.target === this.picker) this.picker.classList.add('hidden');
     });
     this.root.addEventListener('keydown', (e) => this.key(e));
+    // (a drag on a touch screen: the page holds still, no menu for the long press)
+    this.root.addEventListener(
+      'touchmove',
+      (e) => {
+        if (this.drag?.live) e.preventDefault();
+      },
+      { passive: false },
+    );
+    this.root.addEventListener('contextmenu', (e) => {
+      if (this.drag) e.preventDefault();
+    });
     this.panels.register(this.root, {
       onClose: () => {
         this.halt();
@@ -288,6 +331,7 @@ export class RoverYardPanel {
   }
   /** Stops what runs, back to the shown test's start. */
   private halt(): void {
+    this.endDrag(false);
     this.mode = '';
     this.anim = null;
     clearTimeout(this.waiting);
@@ -368,24 +412,42 @@ export class RoverYardPanel {
   }
 
   // --- the listing ---------------------------------------------------------------------------------------------------------
+  /** running or stepping: the program can't be changed */
+  private get locked(): boolean {
+    return !!this.mode || !!this.anim || !!this.waiting;
+  }
   private listing(): void {
-    const p = this.program;
+    const p = this.program,
+      locked = this.locked;
+    this.listingBox.classList.toggle('locked', locked);
     const running = this.mode !== '' || this.anim ? (this.anim ? this.anim.ev.line : this.run.m.pc) : -1;
     const rows = p.map((l, i) => {
-      const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === running ? ' now' : ''}${l.op === 'LABEL' ? ' label' : ''}`);
+      const label = l.op === 'LABEL';
+      const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === running ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}`);
       const power = SPEC[l.op].power;
-      row.append(
-        el('span', 'num', String(i + 1)),
-        opIcon(l.op),
-        rich('', lineWords(l)),
-        el('span', 'ry-spacer'),
-        el('span', 'small muted', power ? T.wh(power) : ''),
-      );
+      // (a label heads what follows it: its letter and a rule in its colour, no picture)
+      if (label) row.append(el('span', 'num', String(i + 1)), rich('ry-lhead', lineWords(l)), el('span', 'ry-rule'));
+      else
+        row.append(
+          el('span', 'num', String(i + 1)),
+          opIcon(l.op),
+          rich('', lineWords(l)),
+          el('span', 'ry-spacer'),
+          el('span', 'small muted', power ? T.wh(power) : ''),
+        );
+      const x = button('ry-x', '✕', () => {}, locked, T.remove);
+      x.onclick = (e) => {
+        e.stopPropagation();
+        if (!this.noClick && !this.locked) this.removeAt(i);
+      };
+      x.onpointerdown = (e) => e.stopPropagation();
+      row.append(x);
       row.onclick = () => {
-        if (this.mode) return;
+        if (this.mode || this.noClick) return;
         this.sel = this.sel === i ? -1 : i;
         this.render();
       };
+      row.onpointerdown = (e) => this.grab(e, row, { line: i });
       return row;
     });
     // where it ends: insert here
@@ -396,31 +458,41 @@ export class RoverYardPanel {
       el('span', 'muted', p.length ? '' : '…'),
     );
     end.onclick = () => {
-      if (this.mode) return;
+      if (this.mode || this.noClick) return;
       this.sel = p.length;
       this.render();
     };
-    // the jumps: arcs in the margin from each jump to its label
+    // the jumps: arcs in the margin from each jump to its label, in the label's colour; each in its own lane, the
+    // shortest inside, one that spans others outside them
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'arcs');
-    svg.setAttribute('width', '30');
-    svg.setAttribute('height', String((p.length + 1) * ROW));
     const jumps = p
-      .map((l, i) => ({ l, i, to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -2 }))
-      .filter((j) => j.to !== -2)
+      .map((l, i) => ({ l, i, to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1 }))
+      .filter((j) => j.to >= 0)
       .sort((a, b) => Math.abs(a.i - a.to) - Math.abs(b.i - b.to));
+    const lanes: { lo: number; hi: number; lane: number }[] = [];
+    for (const j of jumps) {
+      const lo = Math.min(j.i, j.to),
+        hi = Math.max(j.i, j.to);
+      const lane = Math.min(LANES - 1, lanes.reduce((m, o) => (o.lo <= hi && lo <= o.hi ? Math.max(m, o.lane + 1) : m), 0));
+      lanes.push({ lo, hi, lane });
+    }
+    const most = lanes.reduce((m, o) => Math.max(m, o.lane), 0),
+      gutter = Math.max(30, 10 + LANE * most);
+    this.listingBox.style.setProperty('--gutter', `${gutter}px`);
+    svg.setAttribute('width', String(gutter));
+    svg.setAttribute('height', String((p.length + 1) * ROW));
     jumps.forEach((j, k) => {
-      if (j.to < 0) return;
-      const x = 26 - Math.min(5, k) * 4,
+      const x = gutter - 7 - LANE * lanes[k].lane,
         y1 = j.i * ROW + ROW / 2,
         y2 = j.to * ROW + ROW / 2,
         lab = j.l.args[j.l.args.length - 1];
       const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', `M30 ${y1} H${x} V${y2} H27`);
+      path.setAttribute('d', `M${gutter} ${y1} H${x} V${y2} H${gutter - 4}`);
       path.setAttribute('class', `arc l${lab}${j.i === this.sel ? ' on' : ''}`);
       const head = document.createElementNS(NS, 'path');
-      head.setAttribute('d', `M30 ${y2} l-4 -3 v6 z`);
+      head.setAttribute('d', `M${gutter} ${y2} l-5 -4 v8 z`);
       head.setAttribute('class', `head l${lab}`);
       svg.append(path, head);
     });
@@ -475,12 +547,18 @@ export class RoverYardPanel {
     this.editorBox.replaceChildren(el('div', 'ry-edit', ...parts));
   }
   private remove(): void {
-    if (this.sel < 0 || this.sel >= this.program.length) return;
-    this.program.splice(this.sel, 1);
+    this.removeAt(this.sel);
+  }
+  /** Takes out line i; what was picked stays picked (the line after, if it was this one). */
+  private removeAt(i: number): void {
+    if (i < 0 || i >= this.program.length) return;
+    this.program.splice(i, 1);
+    if (this.sel > i) this.sel--;
     this.sel = Math.min(this.sel, this.program.length - 1);
     this.changed();
   }
-  private insert(op: Op): void {
+  /** A new line for `op`, after the line picked, or before line `at`. */
+  private insert(op: Op, at?: number): void {
     const have = this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]);
     const args = SPEC[op].args.map((kind) => {
       if (kind === 'reg') return 'a';
@@ -490,7 +568,7 @@ export class RoverYardPanel {
       return have[have.length - 1] ?? 'A';
     });
     if (op === 'JMPIF') args[0] = 'a';
-    const at = this.sel < 0 || this.sel >= this.program.length ? this.program.length : this.sel + 1;
+    at ??= this.sel < 0 || this.sel >= this.program.length ? this.program.length : this.sel + 1;
     this.program.splice(at, 0, { op, args });
     this.sel = at;
     this.changed();
@@ -500,12 +578,176 @@ export class RoverYardPanel {
     const jumps = kit.ops.has('JMP') || kit.ops.has('JMPIF');
     this.paletteBox.replaceChildren(
       ...OPS.filter((o) => kit.ops.has(o) || (o === 'LABEL' && jumps)).map((o) => {
-        const b = button(`ry-add${this.level.adds.includes(o) ? ' new' : ''}`, '', () => this.insert(o), !!this.mode);
+        const b = button(
+          `ry-add${this.level.adds.includes(o) ? ' new' : ''}`,
+          '',
+          () => {
+            if (!this.noClick && !this.locked) this.insert(o);
+          },
+          !!this.mode,
+        );
         b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', T.wh(SPEC[o].power))));
+        b.onpointerdown = (e) => this.grab(e, b, { op: o });
         return b;
       }),
     );
   }
+
+  // --- dragging: a line up or down, off the listing, or a key into it ---------------------------------------------------
+  /** Pressed on a line or a key: a drag once it moves a little (with a mouse) or is held (on a touch screen, where a
+   *  swipe scrolls). */
+  private grab(e: PointerEvent, src: HTMLElement, what: Drag['what']): void {
+    if (e.button !== 0 || this.locked || this.drag || ('line' in what && this.textMode)) return;
+    const touch = e.pointerType === 'touch';
+    this.drag = {
+      what,
+      id: e.pointerId,
+      src,
+      touch,
+      x0: e.clientX,
+      y0: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      live: false,
+      timer: touch ? window.setTimeout(() => this.lift(), 280) : 0,
+      raf: 0,
+      ghost: null,
+      mark: null,
+      gx: 0,
+      gy: 0,
+      gap: -1,
+      out: false,
+    };
+    addEventListener('pointermove', this.onDragMove);
+    addEventListener('pointerup', this.onDragUp);
+    addEventListener('pointercancel', this.onDragCancel);
+    addEventListener('keydown', this.onDragKey, true);
+  }
+  private readonly onDragMove = (e: PointerEvent): void => {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!d.live) {
+      const far = Math.hypot(d.x - d.x0, d.y - d.y0);
+      // (a touch that moves before it's held is a scroll)
+      if (d.touch && far > 8) this.endDrag(false);
+      else if (!d.touch && far > 5) this.lift();
+      return;
+    }
+    e.preventDefault();
+    this.place();
+  };
+  private readonly onDragUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.drag?.id) this.endDrag(true);
+  };
+  private readonly onDragCancel = (e: PointerEvent): void => {
+    if (e.pointerId === this.drag?.id) this.endDrag(false);
+  };
+  private readonly onDragKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || !this.drag) return;
+    e.stopPropagation();
+    e.preventDefault();
+    this.endDrag(false);
+  };
+  /** It's a drag: a copy of the line or key under the pointer, the line itself faded, a mark where it lands. */
+  private lift(): void {
+    const d = this.drag;
+    if (!d || d.live) return;
+    if (this.locked) return this.endDrag(false);
+    d.live = true;
+    const r = d.src.getBoundingClientRect();
+    d.gx = Math.max(0, Math.min(r.width, d.x - r.left));
+    d.gy = Math.max(0, Math.min(r.height, d.y - r.top));
+    const g = d.src.cloneNode(true) as HTMLElement;
+    g.querySelector('.ry-x')?.remove();
+    g.classList.remove('sel', 'now', 'new');
+    g.classList.add('ry-ghost');
+    g.removeAttribute('aria-label');
+    g.style.width = `${r.width}px`;
+    g.style.left = '0px';
+    g.style.top = '0px';
+    this.root.append(g);
+    d.ghost = g;
+    d.mark = el('div', 'ry-mark hidden');
+    this.listingBox.append(d.mark);
+    if ('line' in d.what) d.src.classList.add('lifted');
+    this.root.classList.add('ry-dragging');
+    if (d.touch) navigator.vibrate?.(12);
+    this.place();
+    d.raf = requestAnimationFrame(this.dragTick);
+  }
+  /** near the listing's top or bottom it scrolls */
+  private readonly dragTick = (): void => {
+    const d = this.drag;
+    if (!d?.live) return;
+    const box = this.listingBox,
+      r = box.getBoundingClientRect(),
+      EDGE = 32;
+    if (!d.out && r.height > 0) {
+      const up = r.top + EDGE - d.y,
+        down = d.y - (r.bottom - EDGE);
+      if (up > 0) box.scrollTop -= Math.min(14, 2 + Math.floor(up / 4));
+      else if (down > 0) box.scrollTop += Math.min(14, 2 + Math.floor(down / 4));
+    }
+    this.place();
+    d.raf = requestAnimationFrame(this.dragTick);
+  };
+  /** The ghost under the pointer; where it lands, or (a line) that it goes. */
+  private place(): void {
+    const d = this.drag;
+    if (!d?.live || !d.ghost || !d.mark) return;
+    const box = this.listingBox,
+      r = box.getBoundingClientRect(),
+      n = this.program.length;
+    d.out = this.textMode || r.height === 0 || d.x < r.left - 16 || d.x > r.right + 16 || d.y < r.top - 24 || d.y > r.bottom + 24;
+    d.gap = Math.max(0, Math.min(n, Math.round((d.y - r.top - box.clientTop + box.scrollTop - 4) / ROW)));
+    const line = 'line' in d.what ? d.what.line : -1,
+      still = line >= 0 && (d.gap === line || d.gap === line + 1);
+    d.mark.classList.toggle('hidden', d.out || still);
+    d.mark.style.top = `${4 + d.gap * ROW - 1}px`;
+    // (the ghost is placed in the panel, which may be what `fixed` is measured from)
+    const g = d.ghost,
+      at = g.getBoundingClientRect(),
+      ox = at.left - parseFloat(g.style.left),
+      oy = at.top - parseFloat(g.style.top);
+    g.style.left = `${Math.round(d.x - d.gx - ox)}px`;
+    g.style.top = `${Math.round(d.y - d.gy - oy)}px`;
+    if (line >= 0) {
+      g.classList.toggle('out', d.out);
+      d.src.classList.toggle('gone', d.out);
+    } else g.classList.toggle('away', d.out);
+  }
+  /** Let go: dropped (moved, removed, inserted) or not. */
+  private endDrag(drop: boolean): void {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    clearTimeout(d.timer);
+    cancelAnimationFrame(d.raf);
+    removeEventListener('pointermove', this.onDragMove);
+    removeEventListener('pointerup', this.onDragUp);
+    removeEventListener('pointercancel', this.onDragCancel);
+    removeEventListener('keydown', this.onDragKey, true);
+    d.ghost?.remove();
+    d.mark?.remove();
+    d.src.classList.remove('lifted', 'gone');
+    this.root.classList.remove('ry-dragging');
+    if (!d.live) return;
+    this.noClick = true;
+    setTimeout(() => (this.noClick = false));
+    if (!drop || this.locked) return this.render();
+    if ('op' in d.what) return d.out ? this.render() : this.insert(d.what.op, d.gap);
+    const i = d.what.line;
+    if (d.out) return this.removeAt(i);
+    if (d.gap === i || d.gap === i + 1) return this.render();
+    const [l] = this.program.splice(i, 1);
+    const to = d.gap > i ? d.gap - 1 : d.gap;
+    this.program.splice(to, 0, l);
+    this.sel = to;
+    this.changed();
+  }
+
   private changed(): void {
     this.score = null;
     this.marks = this.level.tests.map(() => '');
@@ -652,9 +894,12 @@ export class RoverYardPanel {
     } else this.result.classList.add('hidden');
     // the program
     this.counter();
-    if (!this.textMode) this.listing();
+    // (not while something is dragged: its line and key stay)
+    if (!this.drag?.live) {
+      if (!this.textMode) this.listing();
+      this.palette();
+    }
     this.editor();
-    this.palette();
     const busy = this.mode === 'run';
     this.runBtn.disabled = this.over || !this.program.length || busy;
     this.stepBtn.disabled = this.over || !this.program.length || busy || !!this.anim || !!this.waiting;
