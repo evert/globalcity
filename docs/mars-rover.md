@@ -98,8 +98,8 @@ city's rover.
 | 4   | Count       | drill the tile a ahead                   | DEC WHILE   |     3 |   5 |
 | 5   | Survey line | drill every a-th tile                    | SET INC     |     3 |   8 |
 | 6   | Boulders    | the flag past rocks and sand             | LOOK IF (L) |     3 |  14 |
-| 7   | Coordinates | the flag at (a, b)                       | BCK (X Y)   |     3 |  30 |
-| 8   | Base site   | drill a 4x4 square at (a, b)             | ADD SUB     |     3 |  30 |
+| 7   | Coordinates | the flag at (a, b)                       | BCK (X Y)   |     3 |  40 |
+| 8   | Base site   | drill a 4x4 square at (a, b)             | ADD SUB     |     3 |  40 |
 | 9   | Shallow ice | drill the marks, end on the least ice    | (D)         |     3 |   – |
 | 10  | Battery     | the flag, 20 tiles off                   | WAIT (P)    |     3 |   8 |
 | 11  | Long haul   | drill a tile a east, b south, past rocks | –           |     3 |  26 |
