@@ -40,11 +40,16 @@ export const techIcon = (t: TechDef): ToolId => t.icon ?? t.tools[0] ?? 'univers
 /** The first technology (bike lanes) takes 40,000 science: ten universities at standard funding about five and a half
  *  hours (10 x 720 an hour)... */
 export const FIRST_TECH_NEED = 40_000;
-/** ... and each one after it this much more science than the one before. */
+/** ... and each one after it this much more science than the one before... */
 export const TECH_NEED_GROWTH = 1.75;
+/** ... up to this one: every technology after it takes the same science as the one before it (Dec 19: Mars rovers had
+ *  grown too dear). */
+export const TECH_NEED_LAST_GROWN = 'heatproof';
+/** ... times this (Dec 19: halved again, the user's call). */
+export const TECH_NEED_AFTER = 0.5;
 
 /** The technologies in the order they are researched (each takes TECH_NEED_GROWTH times the science of the one
- *  before). Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
+ *  before, till TECH_NEED_LAST_GROWN; then the need of the one before that). Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
  *  after Offshore wind before its year was Sputnik's). */
 export const TECHS: readonly TechDef[] = (() => {
   const list: Omit<TechDef, 'need' | 'cost'>[] = [
@@ -155,11 +160,18 @@ export const TECHS: readonly TechDef[] = (() => {
     },
   ];
   let need = FIRST_TECH_NEED,
-    cost = 0;
+    before = need,
+    cost = 0,
+    growing = true;
   return list.map((t) => {
     cost += Math.round(need); // (the rounded needs add up to the cost exactly)
     const def: TechDef = Object.assign(t, { need: Math.round(need), cost });
-    need *= TECH_NEED_GROWTH;
+    if (t.id === TECH_NEED_LAST_GROWN) {
+      growing = false;
+      need = before * TECH_NEED_AFTER;
+    }
+    before = need;
+    if (growing) need *= TECH_NEED_GROWTH;
     return def;
   });
 })();

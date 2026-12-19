@@ -381,6 +381,10 @@ describe('launches', () => {
     const news = copy.launchEvents.arrived.yourProbeReachedVenusAnd(MISSIONS.venusprobe.emoji, ` ${scienceNews(MISSIONS.venusprobe.science)}.`);
     expect(toasts).toContain(news);
     expect(news, 'nothing of what comes next').not.toMatch(/lander/i);
+    // the others hear of the landers with no "a" (Dec 19: "launches a Venus landers")
+    expect(l.launch(p, 'venus', f.arriveAt)).toBeNull();
+    expect(toasts).toContain(copy.launchEvents.launch.launches(p.cityName, missionLower('venus')));
+    expect(toasts).toContain(copy.launchEvents.launch.launches(p.cityName, `a ${missionLower('venusprobe')}`));
   });
 
   for (const k of ['mars', 'venusprobe'] as const)
