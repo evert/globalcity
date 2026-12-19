@@ -121,7 +121,9 @@ each is kept. **Solving gives no science** (the prototype gave some; see the que
 ### What the server keeps
 
 Per mayor, `PlayerRecord.roverYard` (`server/src/roveryard.ts`): for each level solved, its best scores and the program
-that last solved it (at most `MAX_LINES` lines, so at most 11 short programs a mayor). It is the mayor's, as what they
+that last solved it (at most `MAX_LINES` lines, so at most 11 short programs a mayor). With it, since Dec 19,
+`roverYardSolves`: for each level the first solve and the best of each score, each with its program and time, and a
+count (`keepSolve`). These are kept on the server only, for the leaderboards. It is the mayor's, as what they
 have learnt: kept through a fresh start and an abandoned city, not handed to a monument. The firmware, the
 instructions and registers the real rover may use, is worked out from it (`firmware`), never stored.
 
@@ -135,6 +137,29 @@ send a few a minute at most (a token bucket per socket); each run is at most `MA
   with `yard.solved[level] = { size, cycles, power, program }`.
 - `{ t: 'roverSolve', level, program }`: a solution. Answered with `roverYard` (to every page of the mayor) when it
   counts; a toast when it doesn't (`roverYard.notSolved`, which shouldn't happen from an honest page).
+- `{ t: 'roverBoard', level }`: a level's leaderboard. Answered `{ t: 'roverBoard', level, board }` once the mayor has
+  solved it, `{ t: 'roverBoard', level }` (no board) before.
+- `{ t: 'roverRanks' }`: the mayor's best rank on each level solved; answered `{ t: 'roverRanks', ranks }`.
+
+### Leaderboards (Dec 19)
+
+The user: "lets add a leaderboard to each mars lander test run. You can see it once you complete each test". Each
+level has one, which a mayor sees only once they have solved the level: the server answers nothing else
+(`boardOf` in `server/src/roveryard.ts`). It has three lists, one for each score: fewest instructions, fewest cycles
+and least power. Each list holds the top 10 (`BOARD_TOP`), with the mayor's name, city name, city colour, the score
+and when it was reached, and the asker's own row, whether or not it is in the top 10. Of equal scores, the earlier is
+ahead (a time not known counts as the earliest). Monuments are left out. Names and scores only: other mayors'
+programs never leave the server.
+
+The scores come from the solves kept since Dec 19 (`roverYardSolves`: the best solve of each score and when, kept
+for this). A best from before then is in `roverYard` alone, so that one counts with the level's first solve as its time.
+It is worked out on asking, over every mayor (a few hundred records; a page may ask a few times a second at most, a
+token bucket per socket). Nothing is cached.
+
+In the panel: a solved level's result shows its leaderboard under the scores, a tab a score, the mayor's own row
+lit, and their own row under a gap if they are not in the top 10. It is asked for again after each solve, so a new
+rank shows. In the overview each solved level has a chip with the mayor's best rank of its three scores. A click
+on it shows that leaderboard in place of the list, on the score of that rank. Levels not solved have none.
 
 ### The building
 
