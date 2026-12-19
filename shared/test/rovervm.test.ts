@@ -136,6 +136,12 @@ describe('rover machine', () => {
     ).toBe(0);
   });
 
+  it('reads instructions written out in full, and writes them back short', () => {
+    const { program, error } = parse('WHILE X < a\n  FORWARD\nEND\nright\nBack; Left; Drill; Photo\n@A\njump @A');
+    expect(error).toBe(-1);
+    expect(programText(program)).toBe('WHILE X < a\n  FWD\nEND\nRGT\nBCK\nLFT\nDRL\nPIC\n@A:\nJMP @A');
+  });
+
   it('reads the battery shown as 🔋 as P', () => {
     expect(parse('SET a 🔋').program).toEqual([{ op: 'SET', args: ['a', 'P'] }]);
   });

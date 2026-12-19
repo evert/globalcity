@@ -210,6 +210,17 @@ export const size = (p: Program): number => p.filter((l) => l.op !== 'LABEL' && 
 /** What line i costs each time it runs (an If's End: nothing). */
 export const linePower = (p: Program, i: number): number => (ifEnd(p, i) ? 0 : SPEC[p[i].op].power);
 
+/** Instructions written out in full, as their keys say, read as their short names (and written back short). */
+const ALIASES: Readonly<Record<string, string>> = {
+  FORWARD: 'FWD',
+  BACK: 'BCK',
+  BACKWARD: 'BCK',
+  LEFT: 'LFT',
+  RIGHT: 'RGT',
+  DRILL: 'DRL',
+  PHOTO: 'PIC',
+  JUMP: 'JMP',
+};
 /** The listing from text, one instruction a line (or split by ;). `error`: the first line (0 on) that doesn't read,
  *  uses what the kit hasn't got, or opens or closes a block that isn't closed or open (blocks()), -1 when all do;
  *  `program` has the lines before it. */
@@ -231,7 +242,7 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
       program.push({ op: 'LABEL', args: [t[0].slice(1).toUpperCase()] });
       continue;
     }
-    const op = t[0].toUpperCase();
+    const op = ALIASES[t[0].toUpperCase()] ?? t[0].toUpperCase();
     if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || (kit && !kitHas(kit, op as Op))) return { program, error: k };
     const spec = SPEC[op as Op].args;
     if (t.length - 1 !== spec.length) return { program, error: k };

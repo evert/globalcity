@@ -49,7 +49,7 @@ import { linkView, panelModel, shownNext, shownRover, type PanelModel } from './
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
-import { drawListing, valueField } from './roverlisting.ts';
+import { drawListing, showTextError, valueField } from './roverlisting.ts';
 import { opIcon, opName, regLabel, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
@@ -148,6 +148,7 @@ export class MarsPanel {
   private readonly paletteBox = el('div', 'ry-palette');
   private readonly logBox = el('div', 'mr-log');
   private readonly text = el('textarea', 'ry-text') as HTMLTextAreaElement;
+  private readonly textErr = el('div', 'ry-texterr hidden');
   private readonly sendBtn: HTMLButtonElement;
   private readonly stopBtn: HTMLButtonElement;
   private folded = false;
@@ -779,7 +780,7 @@ export class MarsPanel {
       ...(p.head ? [el('span', `ry-count${n > ROVER_MEMORY ? ' bad' : ' muted'}`, T.memory(n, ROVER_MEMORY)), el('span', 'ry-spacer'), text] : []),
     );
     if (this.textMode && p.head) {
-      this.progBox.replaceChildren(tabs, this.text);
+      this.progBox.replaceChildren(tabs, this.text, this.textErr);
       return;
     }
     this.listing(p);
@@ -938,6 +939,8 @@ export class MarsPanel {
     }
   }
   private toggleText(): void {
+    // (text that doesn't read stays text, its error shown, rather than be lost)
+    if (this.textMode && parse(this.text.value, this.kit).error >= 0) return void this.text.focus();
     this.textMode = !this.textMode;
     if (this.textMode) this.text.value = programText(this.program);
     else this.readText(true);
@@ -946,7 +949,7 @@ export class MarsPanel {
   }
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
-    this.text.classList.toggle('error', r.error >= 0);
+    showTextError(this.text, this.textErr, r.error);
     if (r.error >= 0) return;
     this.program = r.program as Line[];
     this.saveDraft();

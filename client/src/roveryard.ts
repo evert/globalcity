@@ -51,7 +51,7 @@ import { linkView, type Link } from './marsprogram.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
-import { ROW, drawListing, valueField } from './roverlisting.ts';
+import { ROW, drawListing, showTextError, valueField } from './roverlisting.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.roverYard.panel;
@@ -166,6 +166,7 @@ export class RoverYardPanel {
   private readonly regs = el('div', 'ry-regs');
   private readonly listingBox = el('div', 'ry-listing');
   private readonly text = el('textarea', 'ry-text hidden') as HTMLTextAreaElement;
+  private readonly textErr = el('div', 'ry-texterr hidden');
   private readonly editorBox = el('div', 'ry-editor');
   private readonly paletteBox = el('div', 'ry-palette');
   private readonly count = el('span', 'ry-count');
@@ -250,6 +251,7 @@ export class RoverYardPanel {
       this.regs,
       this.listingBox,
       this.text,
+      this.textErr,
       this.editorBox,
       this.paletteBox,
       this.linkBox.root,
@@ -362,7 +364,7 @@ export class RoverYardPanel {
     this.pick = -1;
     this.tip.open = false;
     if (this.textMode) this.text.value = read.error >= 0 ? text : programText(this.program);
-    this.text.classList.toggle('error', read.error >= 0);
+    showTextError(this.text, this.textErr, this.textMode ? read.error : -1);
     this.loadTest();
     this.save();
     this.fit();
@@ -800,6 +802,8 @@ export class RoverYardPanel {
   }
   private toggleText(): void {
     if (this.locked) return;
+    // (text that doesn't read stays text, its error shown, rather than be lost)
+    if (this.textMode && parse(this.text.value, kitOf(this.level.id)).error >= 0) return void this.text.focus();
     this.textMode = !this.textMode;
     if (this.textMode) {
       this.text.value = programText(this.program);
@@ -809,7 +813,7 @@ export class RoverYardPanel {
   }
   private readText(done: boolean): void {
     const r = parse(this.text.value, kitOf(this.level.id));
-    this.text.classList.toggle('error', r.error >= 0);
+    showTextError(this.text, this.textErr, r.error);
     if (r.error >= 0) return this.save();
     this.program = r.program;
     if (done) {

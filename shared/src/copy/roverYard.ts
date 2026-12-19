@@ -132,6 +132,8 @@ export const roverYard = {
     levels: 'Levels',
     program: 'Program',
     text: 'Text',
+    // under the text of a program that doesn't read: the first line that doesn't
+    textError: (line: number) => `Error on line ${line}`,
     // Send is the Mars rover panel's (marsRover.panel.send), as is its status block's other words: a program sent
     // takes 5 s to reach the yard's rover, as one sent to Mars takes the light time. The leg out, over its countdown:
     toRover: 'Reaches the rover in',

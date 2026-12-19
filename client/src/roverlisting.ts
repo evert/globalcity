@@ -171,3 +171,20 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
   return box;
 }
 let fields = 0;
+
+/** Under a program's text: the line (counted as the text area shows them) of parse()'s `error`, the first piece that
+ *  doesn't read (pieces are split by newlines and ;, blank ones left out); nothing when it all reads. */
+export function showTextError(area: HTMLTextAreaElement, box: HTMLElement, error: number): void {
+  area.classList.toggle('error', error >= 0);
+  box.classList.toggle('hidden', error < 0);
+  if (error < 0) return;
+  let piece = 0,
+    line = 1;
+  for (const row of area.value.split('\n')) {
+    const n = row.split(';').filter((s) => s.trim()).length;
+    if (piece + n > error) break;
+    piece += n;
+    line++;
+  }
+  box.textContent = copy.roverYard.panel.textError(line);
+}

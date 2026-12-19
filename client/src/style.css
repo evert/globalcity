@@ -5205,3 +5205,9 @@ body.on-venus #toasts {
 :is(#roverYard, #marsPanel) .ry-val.bad {
   border-color: #c0503a;
 }
+/* under a program's text that doesn't read: its first bad line (roverlisting.ts showTextError) */
+:is(#roverYard, #marsPanel) .ry-texterr {
+  color: var(--bad);
+  font-size: 13px;
+  padding: 2px 0;
+}
