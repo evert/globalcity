@@ -567,7 +567,7 @@ export class MarsRovers {
     const x = land?.x ?? r.m.pose.x,
       y = land?.y ?? r.m.pose.y;
     const share = this.heights ? groundShare(this.heights, x, y, r.goals) : { rock: 0, sand: 0 };
-    rep = { id: r.id, x, y, lat: Math.round(latOf(y) * 10) / 10, landedAt: r.landedAt, goals: { ...(r.met ?? {}) }, ...share, air: [] };
+    rep = { id: r.id, x, y, lat: Math.round(latOf(y) * 10) / 10, landedAt: r.landedAt, goals: { ...r.met }, ...share, air: [] };
     list.push(rep);
     this.boundReports(city);
     if (!r.met) {
@@ -805,7 +805,7 @@ export class MarsRovers {
     const lost = !!last && seen.some((e) => e.op === 'LOST');
     return {
       ...base,
-      done: { ...(r.met ?? {}) },
+      done: { ...r.met },
       stage: lost ? 'lost' : r.parked ? 'parked' : 'ground',
       last,
       running,

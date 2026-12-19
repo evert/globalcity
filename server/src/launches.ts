@@ -611,4 +611,4 @@ export class Launches {
 }
 
 /** "a probe", "an ...", and no article for a plural ("Venus landers") */
-const a = (name: string): string => (/s$/.test(name) ? name : `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`);
+const a = (name: string): string => (name.endsWith('s') ? name : `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`);
