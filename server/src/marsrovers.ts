@@ -554,6 +554,7 @@ export class MarsRovers {
   /** p's city is gone: its rover is left where it is, a wreck, and what it did with it. */
   cityEnded(id: string, now = Date.now()): void {
     const r = this.rovers.get(id);
+    if (!r && !this.cities.has(id)) return;
     if (r && !r.lost) {
       r.wear = ROVER_WORN;
       this.checkLost(r, now);

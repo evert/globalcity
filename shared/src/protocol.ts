@@ -14,6 +14,7 @@ import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import type { YardInfo } from './roveryard.ts';
+import type { MarsRoverInfo, MarsWreck, MyMarsRover } from './marsrover.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -413,6 +414,13 @@ export type ClientMsg =
   | { t: 'roverYard' }
   /** a solution of yard level `level` (the server runs it on every test before it counts; answered with 'roverYard') */
   | { t: 'roverSolve'; level: number; program: string }
+  /** my rover on Mars (answered with 'marsRover'; marsrover.ts) */
+  | { t: 'marsRover' }
+  /** land my rover, in orbit round Mars, on tile (x, y) of its map */
+  | { t: 'roverLand'; x: number; y: number }
+  /** send my rover a program; Stop it (each reaches it a light time later) */
+  | { t: 'roverUplink'; program: string }
+  | { t: 'roverStop' }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -533,6 +541,10 @@ export type ServerMsg =
   | { t: 'myVenus'; mine: MyVenus | null }
   /** my rover test yard: the levels I have solved (roveryard.ts) */
   | { t: 'roverYard'; yard: YardInfo }
+  /** my rover on Mars as the Earth sees it now (null: none) */
+  | { t: 'marsRover'; mine: MyMarsRover | null; now: number }
+  /** every rover and wreck on Mars, as the Earth sees them now: for those watching its map */
+  | { t: 'marsRovers'; rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; now: number }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
   | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */

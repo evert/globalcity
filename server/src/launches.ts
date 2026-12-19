@@ -43,6 +43,7 @@ import { atomicWrite } from './persist.ts';
 import { SpaceFlights, type FlightRec } from './spaceflights.ts';
 import type { Splashdowns } from './splash.ts';
 import type { VenusMissions } from './venusmissions.ts';
+import type { MarsRovers } from './marsrovers.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
@@ -96,6 +97,8 @@ export class Launches {
   site: LaunchSite | null = null;
   /** the cities' work on Venus */
   venus: VenusMissions | null = null;
+  /** the cities' rovers on Mars */
+  mars: MarsRovers | null = null;
 
   /** file: where they are saved; players: the Earth's mayors; rand: the dice (failures, hazards; seeded in tests);
    *  store: every flight (spaceflights.ts; by default one of its own, beside `file`). */
@@ -226,7 +229,20 @@ export class Launches {
         (settings.venusLanders || !!this.waitsFor('venus')) &&
         (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'))
       );
+    if (kind === 'marsrover')
+      return this.hasDone(p.id, 'mars') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.hasRover(p.id);
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
+  }
+  /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */
+  marsRoverFlight(id: string): { arriveAt: number; arrived: boolean } | null {
+    const f = this.flights.find((x) => x.ownerId === id && x.kind === 'marsrover');
+    return f ? { arriveAt: f.arriveAt, arrived: !!f.arrived } : null;
+  }
+  /** Mayor `id`'s rover has landed: its flight is over. */
+  marsRoverLanded(id: string): void {
+    this.store.dropWhere((f) => f.kind === 'marsrover' && f.ownerId === id);
+    this.hooks.changed();
+    this.hooks.changedFor(id);
   }
 
   /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's. */
@@ -242,6 +258,10 @@ export class Launches {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
+    } else if (kind === 'marsrover') {
+      if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
+      if (this.mars?.hasRover(p.id) || this.flights.some((f) => f.ownerId === p.id && f.kind === kind))
+        return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (m.satellite && !m.repeatable) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
@@ -335,6 +355,11 @@ export class Launches {
       this.venus?.shipThere(id);
       this.own(f, copy.venusMissions.news.shipTitle, copy.venusMissions.news.ship(m.emoji));
       this.all(f, copy.venusMissions.news.sShip(m.emoji, this.cityOf(id)));
+    } else if (f.kind === 'marsrover') {
+      // (in orbit, till its mayor picks where it lands: marsrovers.ts)
+      this.succeeded(id, 'marsrover');
+      this.own(f, copy.marsRover.news.orbitTitle, copy.marsRover.news.orbit(m.emoji));
+      this.all(f, copy.marsRover.news.sOrbit(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'probe') {
       const sci = this.succeeded(id, 'probe');
       this.own(f, copy.launchEvents.arrived.probeInOrbit, copy.launchEvents.arrived.yourProbeInOrbitAnd(this.afterProbe(), sci));
@@ -503,6 +528,7 @@ export class Launches {
     const gone = this.store.dropWhere((s) => s.kind !== 'lander' && s.ownerId === p.id);
     const had = [this.done, this.madeIt, this.flown].map((m) => m.delete(p.id)).some(Boolean);
     this.venus?.cityEnded(p.id); // (last: they aren't told of the landers any more)
+    this.mars?.cityEnded(p.id);
     if (!gone && !had) return;
     this.save();
     this.hooks.changed();
@@ -524,6 +550,13 @@ export class Launches {
         this.hooks.changed();
       }
       if (k === 'venus') this.venus?.shipThere(p.id);
+      // (a Mars rover: in orbit there, waiting for its landing spot)
+      if (k === 'marsrover' && !this.mars?.hasRover(p.id) && !this.flights.some((f) => f.kind === k && f.ownerId === p.id && f.arrived)) {
+        const at = this.now() - 60_000;
+        this.store.dropWhere((f) => f.kind === k && f.ownerId === p.id);
+        this.store.add({ id: crypto.randomUUID(), kind: k, ownerId: p.id, launchAt: at - 60_000, arriveAt: at, leaveAt: null, endAt: null, arrived: true });
+        this.hooks.changed();
+      }
       this.markDone(p.id, k);
     }
     this.save();

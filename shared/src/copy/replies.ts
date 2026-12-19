@@ -74,6 +74,7 @@ export const replies = {
     comms: 'Your communications satellite is on its way to its orbit.',
     crewed: 'Your astronauts are on their way to orbit.',
     mars: 'Your probe is on its way to Mars.',
+    marsrover: 'Your rover is on its way to Mars.',
     venusprobe: 'Your probe is on its way to Venus.',
     venus: 'Your ship is on its way to Venus.',
   },

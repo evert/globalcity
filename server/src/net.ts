@@ -13,6 +13,7 @@
 // unknown message.
 
 import type { VenusMissions } from './venusmissions.ts';
+import type { MarsRovers } from './marsrovers.ts';
 import type { LandingsChange } from './venuslandings.ts';
 import { settings } from './settings.ts';
 import http from 'node:http';
@@ -350,6 +351,9 @@ export class Net {
   }
   private get moonBases(): MoonBases | null {
     return this.game.moonBases;
+  }
+  private get mars(): MarsRovers | null {
+    return this.game.mars;
   }
   private get venus(): VenusMissions | null {
     return this.game.venus;
@@ -899,6 +903,22 @@ export class Net {
       this.sendRaw(client, { t: 'devVenus', ok });
       return true;
     }
+    if (m.t === 'devRover') {
+      // {t:'devRover', orbit?, skip?, clear?}: this player's Mars rover: gone (clear), a new one in orbit there (orbit),
+      // run `skip` minutes ahead at once; answered {t:'devRover', ok}
+      const l = this.moonBases?.launches;
+      const ok = !!this.mars && !!l && !!client.player;
+      if (ok) {
+        const p = client.player!;
+        if (m.clear === true) this.mars!.devClear(p.id);
+        if (m.orbit === true) l.devDone(p, ['mars', 'marsrover']);
+        if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) this.mars!.devSkip(p.id, m.skip * 60_000);
+        this.myMarsRoverChanged(p.id);
+        this.marsRoversChanged();
+      }
+      this.sendRaw(client, { t: 'devRover', ok });
+      return true;
+    }
     if (m.t === 'devMoonCargo') {
       // {t:'devMoonCargo', cargo: {pad: 1}}: put cargo on this player's Moon base, unplaced; answered {t:'devMoonCargo', ok}
       this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
@@ -1130,6 +1150,12 @@ export class Net {
         break;
       case 'roverSolve':
         this.onYardSolve(client, p, msg.level, msg.program);
+        break;
+      case 'marsRover':
+      case 'roverLand':
+      case 'roverUplink':
+      case 'roverStop':
+        if (this.mars) this.onMarsMessage(client, p, this.mars, msg);
         break;
       case 'inboxSeen': {
         // (never past now: a client's clock can't mark news that hasn't come yet as read)
@@ -1447,6 +1473,10 @@ export class Net {
       this.send(client, this.shippingMsg());
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
+    if (map.id === 'mars' && this.mars) {
+      this.send(client, this.marsRoversMsg());
+      if (client.player) this.send(client, this.myMarsRoverMsg(client.player));
+    }
     if (map.id === 'venus' && this.venus) {
       this.send(client, this.venusMsg());
       if (client.player) this.send(client, this.myVenusMsg(client.player));
@@ -1834,6 +1864,38 @@ export class Net {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Mars (marsrovers.ts)
+  // ---------------------------------------------------------------------------
+
+  private marsRoversMsg(): ServerMsg {
+    const now = Date.now();
+    return { t: 'marsRovers', ...this.mars!.map(now), now };
+  }
+  /** p's own rover: nothing while they aren't told of the mission (launches.ts knows). */
+  private myMarsRoverMsg(p: PlayerRecord): ServerMsg {
+    const now = Date.now();
+    const told = !!this.moonBases?.launches?.knows(p, 'marsrover');
+    const mine = told && this.mars ? this.mars.mine(p, now) : null;
+    return { t: 'marsRover', mine: mine && this.devHooks ? { ...mine, dev: true } : mine, now };
+  }
+  /** What everyone sees on Mars changed: those watching its map hear. */
+  marsRoversChanged(): void {
+    if ([...this.clients].some((c) => c.world === 'mars')) this.toWatchers('mars', this.marsRoversMsg());
+  }
+  myMarsRoverChanged(id: string): void {
+    for (const c of this.socketsOf(id)) this.send(c, this.myMarsRoverMsg(c.player!));
+  }
+  private onMarsMessage(client: Client, p: PlayerRecord, mars: MarsRovers, msg: ClientMsg): void {
+    if (client.venusAsks.take() > 0) return;
+    if (msg.t === 'marsRover') return this.send(client, this.myMarsRoverMsg(p));
+    let why: string | null = null;
+    if (msg.t === 'roverLand') why = mars.land(p, msg.x, msg.y);
+    else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
+    else if (msg.t === 'roverStop') why = mars.stop(p);
+    if (why) this.toast(client, why, 'error');
+  }
+
   /** A rover test yard solution from p's page: it counts once it runs through every test here, for a city with a yard
    *  (roveryard.ts); then all of p's pages hear. One that doesn't count is told so. */
   private onYardSolve(client: Client, p: PlayerRecord, level: number, program: string): void {
@@ -2219,6 +2281,14 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.x) && isInt(m.y) ? { t: 'venusDrop', x: m.x, y: m.y, pack: m.pack, jobs: m.jobs, quick: m.quick === true } : null;
     case 'roverYard':
       return { t: 'roverYard' };
+    case 'marsRover':
+      return { t: 'marsRover' };
+    case 'roverStop':
+      return { t: 'roverStop' };
+    case 'roverLand':
+      return isInt(m.x) && isInt(m.y) ? { t: 'roverLand', x: m.x, y: m.y } : null;
+    case 'roverUplink':
+      return typeof m.program === 'string' && m.program.length <= MAX_TEXT ? { t: 'roverUplink', program: m.program } : null;
     case 'roverSolve':
       return isInt(m.level) && typeof m.program === 'string' && m.program.length <= MAX_TEXT ? { t: 'roverSolve', level: m.level, program: m.program } : null;
     case 'bodiesSeen':
@@ -2243,6 +2313,7 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   comms: copy.replies.launchNews.comms,
   crewed: copy.replies.launchNews.crewed,
   mars: copy.replies.launchNews.mars,
+  marsrover: copy.replies.launchNews.marsrover,
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
 };

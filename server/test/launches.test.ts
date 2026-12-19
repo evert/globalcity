@@ -628,3 +628,41 @@ describe('launches', () => {
     expect(splashes.current(f.endAt! + FLOAT_MS), 'picked up').toHaveLength(0);
   });
 });
+
+describe('the Mars rover mission', () => {
+  it('flies once the city has its Mars probe there and the research, waits in orbit, and lands from there', async () => {
+    const { MarsRovers } = await import('../src/marsrovers.ts');
+    const { l, p, players } = setup();
+    const mars = new MarsRovers(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-')), 'marsrovers.json'), { at: () => 0 });
+    l.mars = mars;
+    mars.hooks.flight = (id) => l.marsRoverFlight(id);
+    mars.hooks.landed = (id) => l.marsRoverLanded(id);
+    p.discovered = [discoveryOf('mars')!.id];
+    fly(l, p, 'probe', T0);
+    expect(l.knows(p, 'marsrover'), 'not before the probe is there').toBe(false);
+    fly(l, p, 'mars', T0 + DAY);
+    expect(l.knows(p, 'marsrover')).toBe(true);
+    players.science = techById('heatproof')!.cost;
+    expect(l.cantLaunch(p, 'marsrover')).toBe(needsResearchFor('marsrovers'));
+    players.science = techById('marsrovers')!.cost;
+    const t = T0 + 40 * DAY;
+    expect(l.launch(p, 'marsrover', t)).toBeNull();
+    expect(l.cantLaunch(p, 'marsrover', t + 1)).toMatch(/under ?way/i);
+    const f = l.list().find((x) => x.kind === 'marsrover')!;
+    expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('marsrover', t)));
+    expect(mars.mine(p, f.arriveAt - 1)!.stage).toBe('flying');
+    l.tick(f.arriveAt);
+    expect(mars.mine(p, f.arriveAt)!.stage).toBe('orbit');
+    expect(l.cantLaunch(p, 'marsrover', f.arriveAt)).not.toBeNull();
+    // it lands: its flight is over, its rover on the ground; another only once it is lost
+    let y = 2000;
+    while (mars.land(p, 3000, y, f.arriveAt + 1)) y++;
+    expect(l.list().some((x) => x.kind === 'marsrover')).toBe(false);
+    expect(mars.mine(p, f.arriveAt + 1)!.stage).toBe('ground');
+    expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('marsrover')));
+    // its city gone: a wreck
+    l.cityEnded(p);
+    expect(mars.map(f.arriveAt + DAY).wrecks.length).toBe(1);
+  });
+});
+const needsResearchFor = (id: string): string => copy.missions.needsResearch.needsResearch(techById(id)!.name);

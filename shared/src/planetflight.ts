@@ -25,6 +25,7 @@ type Vec3 = readonly number[];
  *  closer in. */
 export const PLANET_ORBIT: Readonly<Record<PlanetKind, { mu: number; r: number; orbitKm: number }>> = {
   mars: { mu: 42_828, r: 3_396, orbitKm: 4_900 },
+  marsrover: { mu: 42_828, r: 3_396, orbitKm: 4_200 },
   venusprobe: { mu: 324_859, r: 6_051.8, orbitKm: 8_700 },
   venus: { mu: 324_859, r: 6_051.8, orbitKm: 7_600 },
 };

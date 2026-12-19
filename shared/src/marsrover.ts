@@ -85,6 +85,8 @@ export interface MyMarsRover {
   done: Partial<Record<MarsGoalKind, number>>;
   landedAt: number;
   light: number;
+  /** a test server's: its dev buttons */
+  dev?: boolean;
 }
 /** A rover on everyone's Mars map (ServerMsg 'marsRovers'), as the Earth sees it now. */
 export interface MarsRoverInfo {

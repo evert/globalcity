@@ -22,6 +22,11 @@ export const missions = {
       where: 'Mars orbit',
       does: 'Orbits Mars and sends back pictures',
     },
+    marsrover: {
+      name: 'Mars rover',
+      where: 'Mars',
+      does: 'A rover you program from home. You pick where it lands',
+    },
     venusprobe: {
       name: 'Venus probe',
       where: 'Venus orbit',

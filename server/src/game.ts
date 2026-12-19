@@ -13,6 +13,7 @@ import { History } from './history.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
+import { MarsRovers } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
@@ -49,6 +50,8 @@ export class Game {
   launches: Launches | null = null;
   /** the cities' landers on Venus, and what goes on there */
   venus: VenusMissions | null = null;
+  /** the cities' rovers on Mars */
+  mars: MarsRovers | null = null;
   private venusTimer: NodeJS.Timeout | null = null;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
@@ -108,6 +111,7 @@ export class Game {
 
   /** The Moon bases, launches and flights, from the save (again after a devReset, and when the Moon is made later). */
   private startSpace(): void {
+    this.mars?.flush(); // (the one before, made again below)
     const { saveDir, notify } = this.opts;
     const { players, sim, net } = this;
     const earth = { world: this.earth.world, players, persist: this.earth.persist };
@@ -161,6 +165,18 @@ export class Game {
       busy: () => this.watchVenus(),
     };
     for (const [id, n] of venus.answers()) launches.venusAnswered(id, n);
+    const marsMap = this.maps.get('mars');
+    const mars =
+      (this.mars =
+      launches.mars =
+        new MarsRovers(path.join(saveDir, 'marsrovers.json'), marsMap?.elevation.available ? { at: (x, y) => marsMap.elevation.at(x, y) } : null));
+    mars.hooks = {
+      toast: hooks.toast,
+      mine: (id) => net.myMarsRoverChanged(id),
+      map: () => net.marsRoversChanged(),
+      landed: (id) => launches.marsRoverLanded(id),
+      flight: (id) => launches.marsRoverFlight(id),
+    };
     this.watchVenus();
     launches.placeOldInRing(); // (satellites from before their places were picked)
     bases.launches = launches;
@@ -195,7 +211,7 @@ export class Game {
     this.net.addMap(map);
     if (map.savedChunks > 0) this.saved.add(map.id);
     if (this.started) map.persist.start();
-    if (map.id === 'moon' || map.id === 'venus') this.startSpace();
+    if (map.id === 'moon' || map.id === 'venus' || map.id === 'mars') this.startSpace();
   }
 
   /** One step of the game, and what came of it to the clients; a failing simulation step is logged and the next tick
@@ -212,6 +228,11 @@ export class Game {
     this.moonBases?.tick();
     this.launches?.tick();
     if (this.venus?.tick()) this.watchVenus();
+    try {
+      this.mars?.tick();
+    } catch (e) {
+      warn('Mars:', e);
+    }
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */
@@ -237,6 +258,7 @@ export class Game {
 
   /** The final save (shutdown). */
   flush(): void {
+    this.mars?.flush();
     for (const m of this.maps.values())
       try {
         m.flush();
@@ -263,6 +285,7 @@ export class Game {
     this.moonBases?.reset();
     this.launches?.reset();
     this.venus?.reset();
+    this.mars?.reset();
     this.flights?.reset();
     this.startSpace(); // (with the new players)
     resetConfig();
