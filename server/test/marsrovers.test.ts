@@ -77,15 +77,21 @@ describe('Mars rovers', () => {
     const lt = lightMs(T0);
     r.tick(T0 + lt - 1000);
     expect(r.mine(p, T0 + lt - 1000)!.running).toBe(false);
+    expect(r.mine(p, T0 + lt - 1000)!.uplink?.arrives).toBe(T0 + lt);
+    expect(r.mine(p, T0 + lt - 1000)!.upBack).toBeNull();
     r.tick(T0 + lt + 6 * MIN + 1000);
     // on Mars it has driven 3 tiles; the Earth has seen none of that yet
     const now = T0 + lt + 6 * MIN + 1000;
     expect(r.mine(p, now)!.last!.x).toBe(at.x);
+    // (it has arrived, and when that is seen here is known)
+    expect(r.mine(p, now)!.uplink).toBeNull();
+    expect(r.mine(p, now)!.upBack).toEqual({ arrives: T0 + lt, seen: T0 + lt + lightMs(T0 + lt) });
     const later = now + lt + 1000;
     r.tick(later);
     const seen = r.mine(p, later)!;
     expect(seen.last!.x).toBe(at.x + 3);
     expect(seen.running).toBe(false);
+    expect(seen.upBack).toBeNull();
     expect(seen.program).toBe('FWD\nFWD\nFWD');
     expect(seen.log.filter((e) => e.op === 'FWD').map((e) => e.at - (T0 + lt))).toEqual([0, 2 * MIN, 4 * MIN]);
     const map = r.map(later);

@@ -26,6 +26,7 @@ import {
   type Program,
   type RoverLogEntry,
   type Sensor,
+  unlockedBy,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
@@ -38,6 +39,8 @@ import type { AppState } from './state.ts';
 const T = copy.marsRover.panel,
   Y = copy.roverYard.panel;
 const DRAFT_KEY = 'globalcity.marsRover';
+/** is the log open ('1'), kept in the browser */
+const LOG_KEY = 'globalcity.marsRover.log';
 /** How much of a phone's height it takes, open and half open (style.css, as Venus'). */
 const FULL = 0.56,
   HALF = 0.3;
@@ -71,6 +74,38 @@ const bar = (share: number, warn = false): HTMLElement => {
 };
 const hhmm = (ms: number): string => new Date(ms).toTimeString().slice(0, 5);
 const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60_000)));
+/** a countdown: "4:07", "1:02:07" */
+const clock = (ms: number): string => {
+  const s = Math.max(0, Math.ceil(ms / 1000)),
+    h = Math.floor(s / 3600),
+    mm = Math.floor((s % 3600) / 60),
+    ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+};
+/** how long ago, to the minute past one */
+const ago = (ms: number): string => T.ago(fmtDuration(ms < 60_000 ? ms : Math.floor(ms / 60_000) * 60_000));
+/** the instruction that does each goal (its icon) */
+const GOAL_OP: Readonly<Record<MarsGoal['kind'], Op>> = {
+  ice: 'DRL',
+  site: 'DRL',
+  far: 'FWD',
+  photo: 'PIC',
+  air: 'AIR',
+};
+/** A program or Stop sent: when it left, reaches the rover, and what it does there is seen here. */
+interface Link {
+  stop: boolean;
+  sent: number;
+  arrives: number;
+  seen: number;
+}
+/** a link as drawn, the parts the clock changes */
+interface LinkView {
+  link: Link;
+  label: HTMLElement;
+  clock: HTMLElement;
+  fill: HTMLElement;
+}
 /** The rover's registers in the log's order (RoverLogEntry regs). */
 const LOG_REGS = ['a', 'b', 'c', 'L', 'D', 'P'] as const;
 
@@ -81,8 +116,11 @@ export class MarsPanel {
   private readonly arrow = el('button', 'vp-fold', '▾') as HTMLButtonElement;
   private readonly body = el('div', 'vp-body');
   private readonly foot = el('div', 'vp-foot');
-  /** what changes by the clock (the times), drawn again every second */
+  /** how it is: the stage, battery, wear, where, the sun, the light time, what it does */
   private readonly live = el('div', 'mr-live');
+  /** what is on its way, over the Send and Stop buttons */
+  private readonly linkBox = el('div', 'mr-links');
+  private readonly btns = el('div', 'mr-btns');
   private readonly goalsBox = el('div', 'mr-goals');
   private readonly progBox = el('div', 'mr-prog');
   private readonly listingBox = el('div', 'ry-listing');
@@ -105,7 +143,19 @@ export class MarsPanel {
   private textMode = false;
   /** where it is to land (in orbit) */
   private spot: { x: number; y: number } | null = null;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  /** what tick() changes in place: last heard, the sun, the countdowns (and which phases they were drawn in) */
+  private heardEl: HTMLElement | null = null;
+  private sunEl: HTMLElement | null = null;
+  /** the sun where it is to land (in orbit) */
+  private spotSunEl: HTMLElement | null = null;
+  private links: LinkView[] = [];
+  private linkKey = '';
+  private logOpen = false;
+  /** the keys still locked shown */
+  private lockedOpen = false;
+  /** the newest log entry drawn (a newer one flashes) */
+  private logAt = 0;
   /** it opened, closed, or has news (UI.refreshDock) */
   onChange: () => void = () => {};
 
@@ -128,6 +178,11 @@ export class MarsPanel {
     this.sendBtn = button('btn primary', T.send, () => this.send());
     this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send({ t: 'roverStop' }));
     this.landBtn = button('btn primary vp-go', T.land, () => this.land());
+    try {
+      this.logOpen = localStorage.getItem(LOG_KEY) === '1';
+    } catch {
+      /* (closed) */
+    }
     this.text.spellcheck = false;
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
@@ -141,7 +196,11 @@ export class MarsPanel {
     draggableSheet(
       this.root,
       this.head,
-      () => ({ folded: this.head.offsetHeight + 1, half: innerHeight * HALF, full: innerHeight * FULL }),
+      () => ({
+        folded: this.head.offsetHeight + 1,
+        half: innerHeight * HALF,
+        full: innerHeight * FULL,
+      }),
       () => {
         this.half = false;
         this.fold(false);
@@ -218,16 +277,19 @@ export class MarsPanel {
     this.onChange();
     const m = this.mine;
     if (m?.stage !== 'orbit') this.spot = null;
-    this.renderer.marsMine = there && m ? { goals: m.goals, done: m.done, pick: m.stage === 'orbit' ? this.spot : null } : null;
+    this.renderer.marsMine =
+      there && m
+        ? {
+            goals: m.goals,
+            done: m.done,
+            site: m.progress.site,
+            shade: isOpen && m.stage === 'orbit',
+            pick: m.stage === 'orbit' ? this.spot : null,
+          }
+        : null;
     this.renderer.invalidate();
-    if (isOpen && !this.timer)
-      this.timer = setInterval(() => {
-        if (!this.isOpen) {
-          clearInterval(this.timer!);
-          this.timer = null;
-        } else this.renderLive();
-      }, 1000);
     if (isOpen) this.render();
+    else this.stopTimer();
   }
 
   // ---- what shows
@@ -236,13 +298,18 @@ export class MarsPanel {
     this.root.classList.toggle('folded', this.folded);
     this.root.classList.toggle('half', this.half);
     this.arrow.setAttribute('aria-expanded', String(!this.folded));
-    this.count.textContent = m.stage === 'ground' && m.last ? `${m.last.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
-    if (this.folded) return;
+    this.linkKey = '?'; // (drawn anew)
+    if (this.folded) {
+      this.heardEl = this.sunEl = null;
+      return this.tick();
+    }
     const scroll = this.body.scrollTop;
     const parts: HTMLElement[] = [this.live];
-    const foot: HTMLElement[] = [];
+    let foot = false;
+    this.renderLive();
     if (m.stage === 'orbit') {
-      if (this.spot) foot.push(this.landBtn);
+      foot = !!this.spot;
+      this.btns.replaceChildren(this.landBtn);
     } else if (m.stage === 'ground' && m.last) {
       // (nothing written here yet: the program it runs, to start from)
       if (!this.written && m.program && !this.textMode) {
@@ -251,13 +318,11 @@ export class MarsPanel {
       }
       this.renderGoals();
       this.renderProgram();
-      parts.push(el('h3', '', T.goals), this.goalsBox, el('h3', '', T.program), this.progBox);
-      foot.push(this.stopBtn, el('span', 'ry-spacer'), this.sendBtn);
+      parts.push(el('h3', '', T.goals), this.goalsBox, this.progBox);
+      foot = true;
+      this.btns.replaceChildren(this.stopBtn, el('span', 'ry-spacer'), this.sendBtn);
     }
-    if (m.log.length) {
-      this.renderLog();
-      parts.push(el('h3', '', T.log), this.logBox);
-    }
+    if (m.log.length) parts.push(this.renderLog());
     if (m.dev)
       parts.push(
         el(
@@ -268,82 +333,197 @@ export class MarsPanel {
           button('btn', T.devSkip(120), () => this.dev({ skip: 120 })),
         ),
       );
-    this.renderLive();
     this.body.replaceChildren(...parts);
-    this.foot.replaceChildren(...foot);
-    this.foot.classList.toggle('hidden', !foot.length);
+    this.foot.replaceChildren(this.linkBox, this.btns);
+    this.foot.classList.toggle('hidden', !foot);
     this.body.scrollTop = scroll;
+    this.tick();
   }
   /** (a test server takes it: net.ts onDevMessage) */
   private dev(o: object): void {
     this.actions.net.send({ t: 'devRover', ...o } as never);
   }
+  private get now(): number {
+    return Date.now() + this.state.serverOffset;
+  }
 
-  /** The rows that go by the clock: the stage, battery, wear, where, the sun, the light time, what is on its way. */
+  /** How it is, as last heard: the stage, battery, wear, where, the sun, the light time, what it does, its registers. */
   private renderLive(): void {
-    const m = this.mine;
-    if (!m || this.folded) return;
-    const now = Date.now() + this.state.serverOffset,
+    const m = this.mine!,
+      now = this.now,
       out: HTMLElement[] = [];
+    this.heardEl = this.sunEl = this.spotSunEl = null;
     if (m.stage === 'orbit') {
       out.push(el('div', 'vp-hint', T.pickSpot));
-      if (this.spot) out.push(row2(T.place, T.tile(this.spot.x, this.spot.y)));
+      if (this.spot) {
+        this.spotSunEl = el('span', '', '');
+        out.push(row2(T.place, T.tile(this.spot.x, this.spot.y)), row2(T.sun, this.spotSunEl));
+      }
     } else if (!m.last) out.push(el('div', 'vp-hint', T.landing));
     else {
       const l = m.last;
       const P = l.regs[5],
         lost = m.stage === 'lost';
       if (lost) out.push(el('div', 'vp-hint bad', T.lost));
+      const stat = (label: string, value: HTMLElement | string, more?: HTMLElement): HTMLElement =>
+        el('div', 'mr-stat', el('span', 'small muted', label), typeof value === 'string' ? el('span', '', value) : value, ...(more ? [more] : []));
+      const place = button('mr-stat mr-place', '', () => this.actions.flyToTile(l.x + 0.5, l.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
+      place.append(el('span', 'small muted', T.place), el('span', '', T.tile(l.x, l.y)));
+      this.sunEl = el('span', '', '');
+      this.heardEl = el('span', '', '');
       out.push(
-        el('div', 'vp-row', el('span', 'muted', T.battery), el('span', '', `${P} / ${ROVER_CAP} Wh`)),
-        bar(P / ROVER_CAP, P < ROVER_CAP / 5),
-        el('div', 'vp-row', el('span', 'muted', T.wear), el('span', l.wear >= ROVER_WORN / 2 ? 'bad' : '', `${l.wear}%`)),
-        bar(l.wear / ROVER_WORN, true),
+        el(
+          'div',
+          'mr-stats',
+          stat(T.battery, el('span', P < ROVER_CAP / 5 ? 'bad' : '', `${P} / ${ROVER_CAP} Wh`), bar(P / ROVER_CAP, P < ROVER_CAP / 5)),
+          stat(T.wear, el('span', l.wear >= ROVER_WORN / 2 ? 'bad' : '', `${l.wear}%`), bar(l.wear / ROVER_WORN, true)),
+          stat(T.sun, this.sunEl),
+          place,
+          stat(T.light, minutes(lightMs(now))),
+          stat(T.heard, this.heardEl),
+        ),
       );
-      const place = button('vp-line mr-place', '', () => this.actions.flyToTile(l.x + 0.5, l.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
-      place.append(el('span', 'muted', T.place), el('span', 'ry-spacer'), el('span', '', T.tile(l.x, l.y)));
-      out.push(place);
-      out.push(row2(T.sun, sunAt(l.x, l.y, now - lightMs(now)) > 0 ? T.day : T.night));
-      out.push(row2(T.light, minutes(lightMs(now))), row2(T.heard, T.ago(fmtDuration(now - l.at))));
       if (!lost) {
-        out.push(
-          row2(
-            '',
-            m.running ? T.running(l.line + 1) : l.why ? whyOf(l.why, l) : T.idle,
-            m.running ? 'good' : l.why && l.why !== 'end' && l.why !== 'stop' ? 'bad' : '',
-          ),
-        );
-        const regs = m.regs.filter((r) => (LOG_REGS as readonly string[]).includes(r)) as (typeof LOG_REGS)[number][];
+        const ops = new Set(m.ops),
+          mine = ['SET', 'ADD', 'SUB', 'INC', 'DEC', 'JMPIF'].some((o) => ops.has(o as Op));
+        const regs = m.regs.filter(
+          (r) => (LOG_REGS as readonly string[]).includes(r) && (mine || !(MINE as readonly string[]).includes(r)),
+        ) as (typeof LOG_REGS)[number][];
+        const why = !m.running && l.why && l.why !== 'end' && l.why !== 'stop';
         out.push(
           el(
             'div',
-            'ry-row ry-regline',
-            ...regs.map((r) =>
-              el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', r), String(l.regs[LOG_REGS.indexOf(r)])),
-            ),
+            'mr-state',
+            el('span', `mr-dot${m.running ? ' good' : why ? ' bad' : ''}`),
+            el('span', m.running ? 'good' : why ? 'bad' : '', m.running ? T.running(l.line + 1) : l.why ? whyOf(l.why, l) : T.idle),
           ),
+          ...(regs.length
+            ? [
+                el(
+                  'div',
+                  'ry-row ry-regline',
+                  ...regs.map((r) =>
+                    el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', r), String(l.regs[LOG_REGS.indexOf(r)])),
+                  ),
+                ),
+              ]
+            : []),
         );
       }
-      const back = (arrives: number): string => T.arrives(fmtDuration(arrives - now), fmtDuration(arrives + lightMs(arrives) - now));
-      if (m.uplink) out.push(row2(T.sent, back(m.uplink.arrives)));
-      if (m.stop) out.push(row2(T.stopSent, back(m.stop.arrives)));
     }
     this.live.replaceChildren(...out);
-    this.sendBtn.disabled = !!m.uplink || !this.program.length || size(this.program) > ROVER_MEMORY || m.stage !== 'ground';
-    this.stopBtn.disabled = !!m.stop || m.stage !== 'ground' || (!m.running && !m.uplink);
+  }
+
+  /** A program and Stop on their way, or arrived and not yet seen to. */
+  private linksNow(now: number): Link[] {
+    const m = this.mine;
+    if (!m || m.stage !== 'ground') return [];
+    const out: Link[] = [];
+    const add = (stop: boolean, on: { at: number; arrives: number } | null, back: { arrives: number; seen: number } | null): void => {
+      if (on)
+        out.push({
+          stop,
+          sent: on.at,
+          arrives: on.arrives,
+          seen: on.arrives + lightMs(on.arrives),
+        });
+      else if (back) out.push({ stop, sent: back.arrives - lightMs(back.arrives), ...back });
+    };
+    add(false, m.uplink, m.upBack);
+    add(true, m.stop, m.stopBack);
+    return out.filter((k) => now < k.seen);
+  }
+  /** The countdowns, drawn anew when one starts, changes leg or ends. */
+  private renderLinks(links: Link[], now: number): void {
+    this.links = links.map((link) => {
+      const label = el('span', 'mr-what', ''),
+        clk = el('b', 'mr-clock', ''),
+        fill = el('i', 'fill');
+      const mid = el('i', 'mid');
+      mid.style.left = `${(100 * (link.arrives - link.sent)) / (link.seen - link.sent)}%`;
+      const view = el(
+        'div',
+        `mr-link${link.stop ? ' stop' : ''}${now < link.arrives ? ' up' : ' back'}`,
+        el('div', 'mr-linkrow', label, clk),
+        el('div', 'mr-track', fill, mid),
+        el('div', 'mr-times small muted', el('span', '', hhmm(link.sent)), el('span', '', hhmm(link.arrives)), el('span', '', hhmm(link.seen))),
+      );
+      view.setAttribute('role', 'timer');
+      this.linkBox.append(view);
+      return { link, label, clock: clk, fill };
+    });
+  }
+  /** What goes by the clock, changed in place: the countdowns, last heard, the sun, the buttons. Again in a second while
+   *  something counts down, else when last heard next changes; never while the panel is shut. */
+  private tick(): void {
+    this.stopTimer();
+    const m = this.mine;
+    if (!m || !this.isOpen) return;
+    const now = this.now;
+    const links = this.linksNow(now);
+    const key = links.map((k) => `${+k.stop}${+(now < k.arrives)}${k.arrives}`).join();
+    if (key !== this.linkKey) {
+      this.linkKey = key;
+      this.linkBox.replaceChildren();
+      this.links = [];
+      if (!this.folded) this.renderLinks(links, now);
+    }
+    for (const v of this.links) {
+      const k = v.link,
+        up = now < k.arrives;
+      v.label.textContent = k.stop ? (up ? T.stopTo : T.stopBack) : up ? T.upTo : T.upBack;
+      v.clock.textContent = clock((up ? k.arrives : k.seen) - now);
+      v.fill.style.width = `${Math.min(100, (100 * (now - k.sent)) / (k.seen - k.sent))}%`;
+    }
+    const l = m.last;
+    if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
+    if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now - lightMs(now)) > 0 ? T.day : T.night;
+    const spot = m.stage === 'orbit' && this.spotSunEl && this.spot;
+    if (spot) this.spotSunEl!.textContent = landingSun(spot.x, spot.y, now);
+    // (folded: the countdown in its head)
+    const first = links[0];
+    const power = m.stage === 'ground' && l ? `${l.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
+    this.count.textContent = this.folded && first ? `${power} · ${clock((now < first.arrives ? first.arrives : first.seen) - now)}` : power;
+    this.buttons(now);
+    const wait = spot ? 30_000 : links.length ? 1000 - (now % 1000) + 10 : l && now - l.at >= 60_000 ? 60_000 - ((now - l.at) % 60_000) + 10 : l ? 1000 : 0;
+    if (wait) this.timer = setTimeout(() => this.tick(), wait);
+  }
+  private stopTimer(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+  /** Send while no program is on its way (busy while one is), Stop while there is something to stop. */
+  private buttons(now = this.now): void {
+    const m = this.mine;
+    if (!m) return;
+    const upOn = !!m.uplink && now < m.uplink.arrives,
+      stopOn = !!m.stop && now < m.stop.arrives;
+    this.sendBtn.disabled = upOn || !this.program.length || size(this.program) > ROVER_MEMORY || m.stage !== 'ground';
+    this.sendBtn.classList.toggle('busy', upOn);
+    this.stopBtn.disabled = stopOn || m.stage !== 'ground' || (!m.running && !m.uplink && !m.upBack);
+    this.stopBtn.classList.toggle('busy', stopOn);
   }
 
   private renderGoals(): void {
     const m = this.mine!;
+    const how = T.goalHow;
     this.goalsBox.replaceChildren(
       ...m.goals.map((g) => {
         const done = m.done[g.kind] !== undefined;
-        const b = button(`vp-ask mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
-        const more: string[] = [];
-        if (!done && g.kind === 'site') more.push(T.siteDrilled(bits(m.progress.site), g.w * g.h));
-        if (!done && g.kind === 'air') more.push(`${T.airDay} ${m.progress.airDay ? '✓' : '–'} · ${T.airNight} ${m.progress.airNight ? '✓' : '–'}`);
-        if (g.kind !== 'air') more.push(T.tile(g.x, g.y));
-        b.append(el('span', 'vp-box', done ? '✓' : ''), el('div', '', copy.marsRover.goals[g.kind], ...more.map((t) => el('div', 'small muted', t))));
+        const b = button(`mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
+        const mark = (on: boolean): string => (on ? '✓' : '–');
+        const what =
+          g.kind === 'site'
+            ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
+            : g.kind === 'air'
+              ? how.air(mark(done || m.progress.airDay), mark(done || m.progress.airNight))
+              : how[g.kind];
+        b.append(
+          el('span', 'vp-box', done ? '✓' : ''),
+          opIcon(GOAL_OP[g.kind]),
+          el('span', 'mr-gtext', el('span', '', copy.marsRover.goals[g.kind]), el('span', 'small muted', what)),
+          el('span', 'small muted', g.kind === 'air' ? '' : T.tile(g.x, g.y)),
+        );
         return b;
       }),
     );
@@ -356,44 +536,70 @@ export class MarsPanel {
     }
   }
 
-  private renderLog(): void {
+  /** The log: folded, its newest line only (one newer than last drawn flashes); open, the latest LOG_SHOWN. */
+  private renderLog(): HTMLElement {
     const m = this.mine!;
-    this.logBox.replaceChildren(
-      ...m.log
-        .slice(-LOG_SHOWN)
-        .reverse()
-        .map((e) => {
-          const what: string[] = [logWords(e)];
-          if (e.op === 'DRL' && e.value !== undefined) what.push(T.ice(e.value));
-          if (e.why && e.op !== 'STOP' && e.op !== 'LOST') what.push(whyOf(e.why, e));
-          if (e.hurt) what.push(T.hurt(e.hurt));
-          for (const k of e.goals ?? []) what.push(T.done(copy.marsRover.goals[k]));
-          return el(
-            'div',
-            `mr-logline${e.hurt || e.op === 'LOST' ? ' bad' : e.goals ? ' good' : ''}`,
-            el('span', 'small muted', hhmm(e.at)),
-            el('span', '', what.join(' · ')),
-            el('span', 'ry-spacer'),
-            el('span', 'small muted', T.tile(e.x, e.y)),
-          );
-        }),
-    );
+    const newest = m.log[m.log.length - 1];
+    const fresh = this.logAt > 0 && newest.at > this.logAt;
+    this.logAt = newest.at;
+    const line = (e: RoverLogEntry, tile: boolean): HTMLElement => {
+      const what: string[] = [logWords(e)];
+      if (e.op === 'DRL' && e.value !== undefined) what.push(T.ice(e.value));
+      if (e.why && e.op !== 'STOP' && e.op !== 'LOST') what.push(whyOf(e.why, e));
+      if (e.hurt) what.push(T.hurt(e.hurt));
+      for (const k of e.goals ?? []) what.push(T.done(copy.marsRover.goals[k]));
+      return el(
+        'span',
+        `mr-logline${e.hurt || e.op === 'LOST' ? ' bad' : e.goals ? ' good' : ''}`,
+        el('span', 'small muted', hhmm(e.at)),
+        el('span', 'mr-logwhat', what.join(' · ')),
+        ...(tile ? [el('span', 'ry-spacer'), el('span', 'small muted', T.tile(e.x, e.y))] : []),
+      );
+    };
+    const head = button(`mr-logh${this.logOpen ? ' open' : ''}`, '', () => {
+      this.logOpen = !this.logOpen;
+      try {
+        localStorage.setItem(LOG_KEY, this.logOpen ? '1' : '0');
+      } catch {
+        /* (for as long as the page is open) */
+      }
+      this.render();
+    });
+    head.setAttribute('aria-expanded', String(this.logOpen));
+    head.append(el('span', 'mr-arrow', '▸'), el('span', 'mr-logtitle', T.log));
+    if (!this.logOpen) {
+      const last = line(newest, false);
+      if (fresh) last.classList.add('new');
+      head.append(last);
+      return el('div', 'mr-log', head);
+    }
+    const rows = m.log
+      .slice(-LOG_SHOWN)
+      .reverse()
+      .map((e) => line(e, true));
+    if (fresh) rows[0].classList.add('new');
+    return el('div', 'mr-log open', head, el('div', 'mr-loglines', ...rows));
   }
 
   // ---- the program: as in the test yard
   private get kit(): Kit {
     const m = this.mine;
-    return { ops: new Set((m?.ops ?? []) as Op[]), regs: new Set((m?.regs ?? []).filter((r) => !(MINE as readonly string[]).includes(r)) as Sensor[]) };
+    return {
+      ops: new Set((m?.ops ?? []) as Op[]),
+      regs: new Set((m?.regs ?? []).filter((r) => !(MINE as readonly string[]).includes(r)) as Sensor[]),
+    };
   }
   private renderProgram(): void {
     const n = size(this.program);
+    const text = button(`btn small${this.textMode ? ' on' : ''}`, T.text, () => this.toggleText());
+    text.setAttribute('aria-pressed', String(this.textMode));
     const tabs = el(
       'div',
-      'vp-steps',
-      button(`btn${this.textMode ? '' : ' on'}`, T.program, () => this.textMode && this.toggleText()),
-      button(`btn${this.textMode ? ' on' : ''}`, T.text, () => !this.textMode && this.toggleText()),
-      el('span', 'ry-spacer'),
+      'mr-proghead',
+      el('h3', '', T.program),
       el('span', `ry-count${n > ROVER_MEMORY ? ' bad' : ' muted'}`, T.memory(n, ROVER_MEMORY)),
+      el('span', 'ry-spacer'),
+      text,
     );
     if (this.textMode) {
       this.progBox.replaceChildren(tabs, this.text);
@@ -448,7 +654,11 @@ export class MarsPanel {
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'arcs');
     const jumps = p
-      .map((l, i) => ({ l, i, to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1 }))
+      .map((l, i) => ({
+        l,
+        i,
+        to: l.op === 'JMP' || l.op === 'JMPIF' ? p.findIndex((x) => x.op === 'LABEL' && x.args[0] === l.args[l.args.length - 1]) : -1,
+      }))
       .filter((j) => j.to >= 0)
       .sort((a, b) => Math.abs(a.i - a.to) - Math.abs(b.i - b.to));
     const lanes: { lo: number; hi: number; lane: number }[] = [];
@@ -521,16 +731,32 @@ export class MarsPanel {
     );
     this.editorBox.replaceChildren(el('div', 'ry-edit', ...parts));
   }
+  /** The keys of what it can run; then, folded under a toggle, the ones the yard has yet to unlock, each with its level. */
   private palette(): void {
     const kit = this.kit;
-    const jumps = kit.ops.has('JMP') || kit.ops.has('JMPIF');
-    this.paletteBox.replaceChildren(
-      ...OPS.filter((o) => kit.ops.has(o) || (o === 'LABEL' && jumps)).map((o) => {
-        const b = button('ry-add', '', () => this.insert(o));
-        b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', Y.wh(SPEC[o].power))));
-        return b;
-      }),
-    );
+    const key = (o: Op): HTMLButtonElement => {
+      const b = button('ry-add', '', () => this.insert(o));
+      b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', Y.wh(SPEC[o].power))));
+      return b;
+    };
+    const locked = OPS.filter((o) => !kit.ops.has(o) && unlockedBy(o)).sort((a, b) => unlockedBy(a) - unlockedBy(b));
+    const out: HTMLElement[] = OPS.filter((o) => kit.ops.has(o)).map(key);
+    if (locked.length) {
+      const t = button(`mr-more${this.lockedOpen ? ' open' : ''}`, '', () => {
+        this.lockedOpen = !this.lockedOpen;
+        this.render();
+      });
+      t.setAttribute('aria-expanded', String(this.lockedOpen));
+      t.append(el('span', 'mr-arrow', '▸'), el('span', '', T.locked(locked.length)));
+      out.push(t);
+      if (this.lockedOpen)
+        for (const o of locked) {
+          const b = button('ry-add locked', '', () => {}, true);
+          b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', T.yardLevel(unlockedBy(o)))));
+          out.push(b);
+        }
+    }
+    this.paletteBox.replaceChildren(...out);
   }
   private insert(op: Op): void {
     const have = this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]);
@@ -579,19 +805,37 @@ export class MarsPanel {
     this.program = r.program as Line[];
     this.saveDraft();
     if (done) this.render();
-    else this.renderLive();
+    else this.buttons();
   }
 
   private send(): void {
     if (this.textMode) this.readText(true);
     if (!this.program.length) return;
-    this.actions.net.send({ t: 'roverUplink', program: programText(this.program) });
+    this.actions.net.send({
+      t: 'roverUplink',
+      program: programText(this.program),
+    });
   }
   private land(): void {
     if (this.spot) this.actions.net.send({ t: 'roverLand', x: this.spot.x, y: this.spot.y });
   }
 }
 
+/** The sun where a rover lands now (it touches down as Land here reaches the server): day or night, and how long till
+ *  that changes, to the minute ("Day · 5 h 20 min of light left"); just day or night where it doesn't change in a sol. */
+function landingSun(x: number, y: number, now: number): string {
+  const day = sunAt(x, y, now) > 0;
+  const SOL = 24.7 * 3_600_000,
+    STEP = 600_000;
+  let t = now + STEP;
+  while (t < now + SOL && sunAt(x, y, t) > 0 === day) t += STEP;
+  if (t >= now + SOL) return day ? T.day : T.night;
+  // (to the minute, within the last ten)
+  t -= STEP;
+  while (sunAt(x, y, t) > 0 === day) t += 60_000;
+  const left = fmtDuration(Math.max(60_000, Math.round((t - now) / 60_000) * 60_000));
+  return day ? T.landDay(left) : T.landNight(left);
+}
 /** How many tiles of the site are drilled (bits set). */
 const bits = (n: number): number => {
   let k = 0;

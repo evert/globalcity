@@ -487,6 +487,8 @@ export class MarsRovers {
         program: '',
         uplink: null,
         stop: null,
+        upBack: null,
+        stopBack: null,
         log: [],
         goals: [],
         progress: noProgress(),
@@ -505,6 +507,11 @@ export class MarsRovers {
       if (e.why) running = false;
     }
     const lost = !!last && seen.some((e) => e.op === 'LOST');
+    // (a program or Stop that has arrived, its arrival not yet seen here)
+    const back = (op: 'UP' | 'STOP'): { arrives: number; seen: number } | null => {
+      for (let i = r.log.length - 1; i >= 0 && r.log[i].seen > now; i--) if (r.log[i].op === op) return { arrives: r.log[i].at, seen: r.log[i].seen };
+      return null;
+    };
     // (what it has done of its goals, as seen: the site's tiles drilled, its samples)
     const progress = noProgress();
     for (const e of seen) {
@@ -519,6 +526,8 @@ export class MarsRovers {
       program: r.programs.filter((q) => q.seen <= now).pop()?.text ?? '',
       uplink: r.uplink && { ...r.uplink },
       stop: r.stop && { ...r.stop },
+      upBack: back('UP'),
+      stopBack: back('STOP'),
       log: seen.slice(-LOG_SENT),
       goals: r.goals,
       progress,

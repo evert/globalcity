@@ -80,6 +80,9 @@ export interface MyMarsRover {
   uplink: { program: string; at: number; arrives: number } | null;
   /** Stop on its way */
   stop: { at: number; arrives: number } | null;
+  /** a program, or Stop, that has reached it, what it did not yet seen on the Earth: when it arrived, and when that is seen */
+  upBack: { arrives: number; seen: number } | null;
+  stopBack: { arrives: number; seen: number } | null;
   /** the latest of what it did, the newest last */
   log: RoverLogEntry[];
   goals: MarsGoal[];

@@ -4501,14 +4501,83 @@ body.on-venus #toasts {
 }
 
 /* ---- the Mars rover's panel (marspanel.ts): the Venus panel's looks, the test yard's listing */
-#marsPanel .mr-place {
-  display: flex;
-  min-height: 0;
-  padding: 2px 0;
-  background: none;
+#marsPanel h3 {
+  margin: 12px 0 4px;
 }
+/* how it is: three to a row, a small label over each */
+#marsPanel .mr-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 2px 0 8px;
+}
+#marsPanel .mr-stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+#marsPanel .mr-stat > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#marsPanel .mr-stat .vp-bar {
+  height: 4px;
+  margin: 3px 0 0;
+  border-radius: 0;
+}
+#marsPanel .mr-place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-place:hover > :last-child {
+  color: var(--accent);
+}
+/* what it does, as last heard */
+#marsPanel .mr-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+#marsPanel .mr-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--muted);
+}
+#marsPanel .mr-dot.good {
+  background: var(--good);
+}
+#marsPanel .mr-dot.bad {
+  background: var(--bad);
+}
+#marsPanel .ry-regline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 4px;
+}
+#marsPanel .ry-reg {
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 13px;
+}
+/* the goals: done box, the instruction that does it, its name and how, where */
 #marsPanel .mr-goal {
+  display: grid;
+  grid-template-columns: 16px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+  padding: 2px 4px;
   border: 1px solid transparent;
   border-radius: 4px;
   background: none;
@@ -4517,18 +4586,122 @@ body.on-venus #toasts {
   text-align: left;
   cursor: pointer;
 }
+#marsPanel .mr-goal .vp-box {
+  margin: 0;
+}
 #marsPanel .mr-goal:hover:enabled {
   border-color: var(--accent);
 }
 #marsPanel .mr-goal:disabled {
   cursor: default;
 }
+#marsPanel .mr-goal.done .ry-icon,
+#marsPanel .mr-goal.done .mr-gtext {
+  opacity: 0.55;
+}
+#marsPanel .mr-gtext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+#marsPanel .mr-gtext > *,
+#marsPanel .mr-goal > :last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* the program: its head, the listing, the keys */
+#marsPanel .mr-proghead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+#marsPanel .mr-proghead h3 {
+  margin: 0;
+}
+#marsPanel .mr-proghead .btn.small {
+  padding: 2px 10px;
+}
+#marsPanel .mr-proghead .btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 #marsPanel .mr-prog .ry-listing {
   max-height: none;
+  margin-bottom: 6px;
 }
 #marsPanel .mr-prog .ry-text {
   width: 100%;
   min-height: 180px;
+}
+#marsPanel .ry-edit {
+  margin-bottom: 6px;
+}
+#marsPanel .mr-more {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-more:hover {
+  color: var(--fg);
+}
+#marsPanel .ry-add.locked {
+  opacity: 0.45;
+  background: none;
+  border-style: dashed;
+  cursor: default;
+}
+#marsPanel .ry-add.locked .ry-icon {
+  filter: grayscale(1);
+}
+/* the log: folded, its newest line beside its head */
+#marsPanel .mr-arrow {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  color: var(--muted);
+}
+#marsPanel .open > .mr-arrow,
+#marsPanel .mr-more.open > .mr-arrow {
+  transform: rotate(90deg);
+}
+#marsPanel .mr-log {
+  margin-top: 12px;
+}
+#marsPanel .mr-logh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--panel-border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-logtitle {
+  flex: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: bold;
+}
+#marsPanel .mr-logh .mr-logline {
+  flex: 1;
+  min-width: 0;
+  border: 0;
 }
 #marsPanel .mr-logline {
   display: flex;
@@ -4537,9 +4710,16 @@ body.on-venus #toasts {
   padding: 2px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
-#marsPanel .mr-logline > :first-child,
-#marsPanel .mr-logline > :last-child {
+#marsPanel .mr-logline > * {
   white-space: nowrap;
+}
+#marsPanel .mr-logwhat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#marsPanel .mr-loglines .mr-logwhat {
+  white-space: normal;
 }
 #marsPanel .mr-logline.bad {
   color: #ff8a5c;
@@ -4547,16 +4727,100 @@ body.on-venus #toasts {
 #marsPanel .mr-logline.good {
   color: var(--good);
 }
+#marsPanel .mr-logline.new {
+  animation: mr-new 2.4s steps(6) 1;
+}
+@keyframes mr-new {
+  from {
+    background: rgba(88, 196, 255, 0.35);
+  }
+  to {
+    background: transparent;
+  }
+}
+/* the foot: what is on its way, over Stop and Send */
 #marsPanel .vp-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#marsPanel .mr-links:empty {
+  display: none;
+}
+#marsPanel .mr-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#marsPanel .mr-link {
+  --lc: var(--accent);
+}
+#marsPanel .mr-link.stop {
+  --lc: #ff8a5c;
+}
+#marsPanel .mr-linkrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+#marsPanel .mr-what {
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--lc);
+}
+#marsPanel .mr-clock {
+  font-size: 26px;
+  line-height: 1.1;
+  color: var(--lc);
+  font-variant-numeric: tabular-nums;
+}
+/* (a pixel bar: square, in blocks, a notch where it reaches Mars) */
+#marsPanel .mr-track {
+  position: relative;
+  height: 10px;
+  margin: 4px 0 2px;
+  border: 1px solid var(--panel-border);
+  background: #070a10;
+}
+#marsPanel .mr-track .fill {
+  position: absolute;
+  inset: 1px auto 1px 1px;
+  max-width: calc(100% - 2px);
+  background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
+}
+#marsPanel .mr-track .mid {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+}
+#marsPanel .mr-times {
+  display: flex;
+  justify-content: space-between;
+}
+#marsPanel .mr-btns {
   display: flex;
   gap: 8px;
 }
 #marsPanel .ry-spacer {
   flex: 1;
 }
-#marsPanel .ry-regline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 6px;
+/* Send while a program is on its way: busy, in stripes */
+#marsPanel .btn.busy:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0 4px, transparent 4px 8px);
+  border-color: var(--panel-border);
+}
+/* (a phone: the foot smaller, so the half sheet keeps room) */
+@media (max-width: 760px) {
+  #marsPanel .mr-clock {
+    font-size: 22px;
+  }
+  #marsPanel .mr-times {
+    display: none;
+  }
 }

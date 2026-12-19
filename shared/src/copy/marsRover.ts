@@ -39,6 +39,9 @@ export const marsRover = {
     dockHelp: 'Your Mars rover (H)',
     reachesMars: (t: string) => `Reaches Mars in ${t}`,
     pickSpot: 'Tap where it lands',
+    // the sun where it would land now, and how long till sunset or sunrise there
+    landDay: (t: string) => `Day · ${t} of light left`,
+    landNight: (t: string) => `Night · sunrise in ${t}`,
     land: 'Land here',
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     landing: 'Landing',
@@ -56,17 +59,27 @@ export const marsRover = {
     ago: (t: string) => `${t} ago`,
     running: (line: number) => `Running line ${line}`,
     idle: 'Waiting',
-    // a program or Stop sent: when it reaches the rover, and when what it does is seen here
-    sent: 'Sent',
-    stopSent: 'Stop sent',
-    arrives: (to: string, back: string) => `Arrives in ${to} · seen in ${back}`,
+    // a program or Stop sent, by the Send and Stop buttons, over a big countdown: on its way to Mars, then arrived and
+    // what it does on its way back
+    upTo: 'Program reaches Mars in',
+    upBack: 'Program arrived · seen in',
+    stopTo: 'Stop reaches Mars in',
+    stopBack: 'Stop arrived · seen in',
     goals: 'Goals',
-    siteDrilled: (n: number, of: number) => `${n} of ${of} drilled`,
-    airDay: 'Day',
-    airNight: 'Night',
+    // what does each goal, under its name, by the icon of its instruction
+    goalHow: {
+      ice: 'Drill · shallowest of 3x3',
+      site: (n: number, of: number) => `Drill · ${n} of ${of}`,
+      far: 'Drive onto the flag',
+      photo: 'Photo · facing the hill',
+      air: (day: string, night: string) => `Air · Day ${day} Night ${night}`,
+    },
     program: 'Program',
     text: 'Text',
     memory: (n: number, of: number) => `${n}/${of}`,
+    // the instruction keys the test yard has yet to unlock: a toggle, and on each the level that does
+    locked: (n: number) => `${n} more from the test yard`,
+    yardLevel: (n: number) => `Yard ${n}`,
     send: 'Send',
     stop: 'Stop',
     log: 'Log',

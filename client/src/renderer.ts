@@ -118,6 +118,8 @@ import { StationTiles } from './firestations.ts';
 
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
+/** The night side again while a Mars landing spot is picked (alpha), so day and night read plainly. */
+const MARS_PICK_NIGHT = 0.55;
 const DIM = `rgba(${OVERLAY_DIM.join(',')})`;
 /** How strong the city lights are on the world map once they are on. */
 const NIGHT_MAP_LIGHTS = 0.8;
@@ -2663,6 +2665,15 @@ export class Renderer extends Emitter<RendererEvents> {
   private drawMarsRovers(g: CanvasRenderingContext2D): void {
     const { marsRovers, marsWrecks, myMars, me } = this.state;
     if (!marsRovers.length && !marsWrecks.length && !this.marsMine) return;
+    // (picking where to land: the night side darker, in the night grid's own blocks)
+    if (myMars && this.marsMine?.shade) {
+      this.night.update();
+      const nc = this.night.canvas;
+      g.imageSmoothingEnabled = false;
+      g.globalAlpha = MARS_PICK_NIGHT;
+      this.drawWorldImage(g, nc, nc.width, nc.height, 0, 0, g.canvas.width, g.canvas.height);
+      g.globalAlpha = 1;
+    }
     const img = this.customs.ready(ROVER_IMAGE);
     const ms = drawMars(
       g,

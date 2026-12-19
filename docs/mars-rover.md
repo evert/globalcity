@@ -190,6 +190,13 @@ that waits for power.
   the wrecks. The tick runs each rover's instructions as their times come; a restart catches up from the saved times.
 - **Log and tracks**: the last 200 things it did (moves, turns, looks, drills, photos, samples, stops), with when they
   reach the Earth; its last 300 tiles of tracks.
+- **The panel** (`client/src/marspanel.ts`): in orbit the Mars map shades the night side, and the picked spot says
+  day or night there now and how long till that changes (it lands as Land here reaches the server). On the ground:
+  its state in a compact grid, the goals each with the icon of the instruction that does it, the program, and the
+  log folded to its newest line (open or shut kept in the browser). Over Send and Stop, a countdown for a program or
+  Stop on its way: to Mars, then till what it does is seen here (`upBack`, `stopBack`), with a bar notched at Mars.
+  On the map, the drill goals are taped areas with a mark on each tile (a hole once drilled), the photo's place a
+  blue flag with dots to its hill.
 - **Messages**: `marsRover` (my rover: as seen from the Earth, its program, log and goals), `marsRovers` (everyone's
   rovers, tracks and wrecks, for the map), `roverUplink` (a program), `roverStop`, `roverLand` (the landing tile).
 

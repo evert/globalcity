@@ -35,6 +35,10 @@ const CORNERS: readonly (readonly [number, number, number, number])[] = [
 export interface MarsMine {
   goals: readonly MarsGoal[];
   done: Partial<Record<MarsGoalKind, number>>;
+  /** the base site's tiles drilled, as seen (a bit a tile, row by row) */
+  site: number;
+  /** a landing spot is being picked: the night side shaded (renderer.ts) */
+  shade: boolean;
   pick: { x: number; y: number } | null;
 }
 
@@ -91,18 +95,33 @@ export function drawMars(
       if (goal.kind === 'air') continue;
       const gx = near(goal.x, v);
       const done = mine.done[goal.kind] !== undefined;
-      // (the photo's hill a few tiles off: in view on its own)
-      if (goal.hill && inView(near(goal.hill.x, v), goal.hill.y, v, 2)) peak(g, v, near(goal.hill.x, v), goal.hill.y, u, done);
+      // (the photo's hill a few tiles off, and the way to look at it from its place: in view on their own)
+      if (goal.hill) {
+        const hx = near(goal.hill.x, v);
+        if (!done && (inView(gx, goal.y, v, 8) || inView(hx, goal.hill.y, v, 8))) sight(g, v, gx, goal.y, hx, goal.hill.y, u);
+        if (inView(hx, goal.hill.y, v, 2)) peak(g, v, hx, goal.hill.y, u, done);
+      }
       if (!inView(gx, goal.y, v, goal.w + 1)) continue;
       if (goal.kind === 'far') flag(g, v, gx, goal.y, u, done);
       else if (goal.kind === 'photo') {
         flag(g, v, gx, goal.y, u, done, true);
-      } else if (goal.kind === 'site') {
-        cone(g, v, gx, goal.y, u, done);
-        cone(g, v, gx + goal.w - 1, goal.y, u, done);
-        cone(g, v, gx, goal.y + goal.h - 1, u, done);
-        cone(g, v, gx + goal.w - 1, goal.y + goal.h - 1, u, done);
-      } else for (let dy = 0; dy < goal.h; dy++) for (let dx = 0; dx < goal.w; dx++) stake(g, v, gx + dx, goal.y + dy, u, done);
+      } else {
+        // a drill area: taped round, a mark on each tile to drill (a hole once drilled), the site's corners coned
+        tape(g, v, gx, goal.y, goal.w, goal.h, u, done);
+        for (let dy = 0; dy < goal.h; dy++)
+          for (let dx = 0; dx < goal.w; dx++) {
+            const holed = goal.kind === 'site' && (done || (mine.site >> (dy * goal.w + dx)) & 1);
+            if (holed) hole(g, v, gx + dx, goal.y + dy, u);
+            else if (goal.kind === 'ice') stake(g, v, gx + dx, goal.y + dy, u, done);
+            else drillMark(g, v, gx + dx, goal.y + dy, u);
+          }
+        if (goal.kind === 'site') {
+          cone(g, v, gx, goal.y, u, done);
+          cone(g, v, gx + goal.w - 1, goal.y, u, done);
+          cone(g, v, gx, goal.y + goal.h - 1, u, done);
+          cone(g, v, gx + goal.w - 1, goal.y + goal.h - 1, u, done);
+        }
+      }
     }
   }
   // wrecks: the rover greyed, on its side of the tile
@@ -183,6 +202,52 @@ function stake(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number
   px(g, v, tx, ty, 8, 11, 2, 1, u, SHADOW);
   px(g, v, tx, ty, 7, 7, 1, 4, u, WHITE);
   px(g, v, tx, ty, 6, 6, 3, 2, u, done ? DONE : ORANGE);
+}
+/** A drill area's tape: orange and white dashes round w x h tiles, an art pixel inside their edge. */
+function tape(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, w: number, h: number, u: number, done: boolean): void {
+  const x0 = Math.round(v.dx(tx) + u),
+    y0 = Math.round(v.dy(ty) + u),
+    x1 = Math.round(v.dx(tx + w) - u),
+    y1 = Math.round(v.dy(ty + h) - u),
+    t = Math.max(1, Math.round(u)),
+    d = Math.max(2, Math.round(3 * u));
+  // (each edge's dashes taking turns from its own corner, orange first)
+  const dash = (k: number, x: number, y: number, dw: number, dh: number): void => {
+    g.fillStyle = done ? DONE : k % 2 ? WHITE : ORANGE;
+    g.fillRect(x, y, dw, dh);
+  };
+  for (let x = x0, k = 0; x < x1; x += d, k++) {
+    const dw = Math.min(d, x1 - x);
+    dash(k, x, y0, dw, t);
+    dash(k, x, y1 - t, dw, t);
+  }
+  for (let y = y0 + d, k = 1; y < y1 - t; y += d, k++) {
+    const dh = Math.min(d, y1 - t - y);
+    dash(k, x0, y, t, dh);
+    dash(k, x1 - t, y, t, dh);
+  }
+}
+/** A tile of the site still to drill: a small cross. */
+function drillMark(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number): void {
+  px(g, v, tx, ty, 6, 7, 4, 2, u, ORANGE);
+  px(g, v, tx, ty, 7, 6, 2, 4, u, ORANGE);
+}
+/** A tile drilled: a dark hole, its spoil round it. */
+function hole(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number): void {
+  px(g, v, tx, ty, 5, 7, 6, 3, u, '#c9a27a');
+  px(g, v, tx, ty, 6, 7, 4, 2, u, '#2a160c');
+}
+/** The way to look at the photo's hill from its place: white dots between them. */
+function sight(g: CanvasRenderingContext2D, v: RoverView, ax: number, ay: number, bx: number, by: number, u: number): void {
+  const x0 = v.dx(ax + 0.5),
+    y0 = v.dy(ay + 0.5),
+    x1 = v.dx(bx + 0.5),
+    y1 = v.dy(by + 0.5);
+  const len = Math.hypot(x1 - x0, y1 - y0),
+    step = 5 * u,
+    s = Math.max(1, Math.round(u));
+  g.fillStyle = WHITE;
+  for (let k = 8 * u; k < len - 6 * u; k += step) g.fillRect(Math.round(x0 + ((x1 - x0) * k) / len), Math.round(y0 + ((y1 - y0) * k) / len), s, s);
 }
 /** The photo's hill: a little white peak. */
 function peak(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, u: number, done: boolean): void {
