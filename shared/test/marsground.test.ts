@@ -11,6 +11,10 @@ import {
   iceAt,
   inGoal,
   landable,
+  landingGoals,
+  reachable,
+  steep,
+  offMap,
   marsGround,
   noProgress,
   shallowestOf,
@@ -105,7 +109,7 @@ describe('Mars ground', () => {
 
 describe('Landing goals', () => {
   const landing = { x: 1200, y: 1500 };
-  const goals = goalsFor(hills, landing.x, landing.y);
+  const goals = goalsFor(hills, landing.x, landing.y)!;
   const far = (g: MarsGoal): number => Math.hypot(g.x - landing.x, g.y - landing.y);
   it('are the same for the same tile, and differ elsewhere', () => {
     expect(goalsFor(hills, landing.x, landing.y)).toEqual(goals);
@@ -156,6 +160,78 @@ describe('Landing goals', () => {
     expect(met('AIR', 0, 0, 0, t + 60_000)).toEqual([]);
     while (sunAt(0, 0, t) > 0) t += 600_000;
     expect(met('AIR', 0, 0, 0, t)).toEqual(['air']);
+  });
+});
+
+describe('Dead ends', () => {
+  /** Every tile reachable from (x, y) by the rover's moves, filled over the whole map band (no bound, a Set). */
+  const fill = (h: Heights, x: number, y: number, r: number): Set<number> => {
+    const seen = new Set([x * 8192 + y]),
+      q = [[x, y]];
+    while (q.length) {
+      const [ax, ay] = q.pop()!;
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const bx = wrapX(ax + dx),
+          by = ay + dy;
+        const key = bx * 8192 + by;
+        if (Math.abs(bx - x) > r || Math.abs(by - y) > r || offMap(by) || seen.has(key) || steep(h, ax, ay, bx, by)) continue;
+        seen.add(key);
+        q.push([bx, by]);
+      }
+    }
+    return seen;
+  };
+  /** A plain with a cliff-walled pocket 20 tiles across round (2000, 2000). */
+  const pocket: Heights = {
+    at: (x, y) => {
+      const d = Math.max(Math.abs(x - 2000), Math.abs(y - 2000));
+      return d === 10 ? 3000 : 0;
+    },
+  };
+  it('refuses a landing walled in, takes one on an open plain', () => {
+    expect(landable(pocket, 2000, 2000)).toBe(true);
+    expect(reachable(pocket, 2000, 2000).size).toBe(19 * 19);
+    expect(landingGoals(pocket, 2000, 2000)).toBeNull();
+    expect(landingGoals(flat, 2000, 2000)?.length).toBe(5);
+    // (outside the pocket, the same plain is open)
+    expect(landingGoals(pocket, 2100, 2000)?.length).toBe(5);
+  });
+  it('puts every goal where the rover can drive to', () => {
+    // canyons: walls a cliff high across the hills, with gaps
+    const canyons: Heights = {
+      at: (x, y) => hills.at(x, y) + ((x % 40 === 0 && y % 50 > 6) || (y % 35 === 0 && x % 45 > 8) ? 2500 : 0),
+    };
+    let accepted = 0,
+      refused = 0;
+    for (let k = 0; k < 24; k++) {
+      const x = 1000 + k * 37,
+        y = 1400 + ((k * 53) % 300);
+      if (!landable(canyons, x, y)) continue;
+      const goals = landingGoals(canyons, x, y);
+      if (!goals) {
+        refused++;
+        continue;
+      }
+      accepted++;
+      const can = fill(canyons, x, y, 150);
+      for (const g of goals) {
+        if (g.kind === 'air') continue;
+        for (let dy = 0; dy < g.h; dy++) for (let dx = 0; dx < g.w; dx++) expect(can.has(wrapX(g.x + dx) * 8192 + g.y + dy)).toBe(true);
+        if (g.hill) expect(can.has(g.hill.x * 8192 + g.hill.y)).toBe(true);
+      }
+    }
+    expect(accepted).toBeGreaterThan(5);
+    expect(refused).toBeGreaterThan(0);
+  });
+  it('is quick enough for every pick', () => {
+    const t0 = performance.now();
+    for (let k = 0; k < 10; k++) landingGoals(hills, 1200 + k * 11, 1500);
+    expect((performance.now() - t0) / 10).toBeLessThan(50);
   });
 });
 

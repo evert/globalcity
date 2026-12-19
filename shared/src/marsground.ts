@@ -125,21 +125,88 @@ export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [n
   photo: [20, 30],
 };
 const SIZE: Readonly<Record<MarsGoalKind, number>> = { ice: 3, site: 4, far: 1, photo: 1, air: 0 };
+/** How far round where a goal should be its clear ground is looked for (tiles), and the photo's hill round its place. */
+const NEAR_R = 8,
+  HILL_R = 8;
 
-/** Every tile of an area clear (and landable ground, so it can be driven onto and worked on). */
-function clearArea(h: Heights, x: number, y: number, n: number): boolean {
-  for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (!landable(h, x + dx, y + dy)) return false;
+// --- where a rover can get to ----------------------------------------------------------------------------------------
+
+/** How far from a landing (tiles, each way) the drive is followed: the farthest goal, the room looked round it for clear
+ *  ground, and its size, with a margin. */
+export const REACH_R = GOAL_FAR.far[1] + NEAR_R + 4 + 4;
+/** The tiles a rover landed on (x, y) can drive to, within `r` tiles of it each way: moves to the next tile east, west,
+ *  north or south, blocked only by a step too steep and the poles (rocks and sand are hazards to go round, not walls). */
+export interface Reach {
+  x: number;
+  y: number;
+  r: number;
+  /** how many tiles */
+  size: number;
+  has(x: number, y: number): boolean;
+}
+/** Flood-fills the tiles a rover can drive to from (x, y), within `r` each way: (2r+1)² heights read once, then each
+ *  tile's four steps compared. REACH_R: about 37,000 tiles, a few ms. */
+export function reachable(h: Heights, x: number, y: number, r = REACH_R): Reach {
+  x = wrapX(x);
+  const n = 2 * r + 1,
+    seen = new Uint8Array(n * n);
+  const reach: Reach = {
+    x,
+    y,
+    r,
+    size: 0,
+    has(tx, ty) {
+      let dx = wrapX(tx) - x;
+      if (dx > MARS_W / 2) dx -= MARS_W;
+      if (dx < -MARS_W / 2) dx += MARS_W;
+      const dy = ty - y;
+      return Math.abs(dx) <= r && Math.abs(dy) <= r && seen[(dy + r) * n + dx + r] === 1;
+    },
+  };
+  if (offMap(y)) return reach;
+  // (the heights, once: NaN off the drivable band)
+  const hs = new Float64Array(n * n);
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++) hs[(dy + r) * n + dx + r] = offMap(y + dy) ? NaN : h.at(wrapX(x + dx), y + dy);
+  const q = new Int32Array(n * n);
+  let head = 0,
+    tail = 0;
+  q[tail++] = r * n + r;
+  seen[r * n + r] = 1;
+  while (head < tail) {
+    const i = q[head++],
+      ix = i % n,
+      iy = (i - ix) / n,
+      v = hs[i];
+    for (let d = 0; d < 4; d++) {
+      const jx = ix + (d === 1 ? 1 : d === 3 ? -1 : 0),
+        jy = iy + (d === 2 ? 1 : d === 0 ? -1 : 0);
+      if (jx < 0 || jy < 0 || jx >= n || jy >= n) continue;
+      const j = jy * n + jx;
+      // (NaN: the poles, never within STEEP_M)
+      if (seen[j] || !(Math.abs(hs[j] - v) <= STEEP_M)) continue;
+      seen[j] = 1;
+      q[tail++] = j;
+    }
+  }
+  reach.size = tail;
+  return reach;
+}
+
+/** Every tile of an area clear (landable ground, so it can be driven onto and worked on) and within reach. */
+function clearArea(h: Heights, reach: Reach, x: number, y: number, n: number): boolean {
+  for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (!reach.has(x + dx, y + dy) || !landable(h, x + dx, y + dy)) return false;
   return true;
 }
-/** The nearest clear n x n area to (x, y), searching outwards up to `r` tiles; null if there is none. */
-function clearNear(h: Heights, x: number, y: number, n: number, r = 8): { x: number; y: number } | null {
+/** The nearest clear n x n area within reach to (x, y), searching outwards up to `r` tiles; null if there is none. */
+function clearNear(h: Heights, reach: Reach, x: number, y: number, n: number, r = NEAR_R): { x: number; y: number } | null {
   for (let d = 0; d <= r; d++)
     for (let dy = -d; dy <= d; dy++)
       for (let dx = -d; dx <= d; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
         const cx = wrapX(x + dx),
           cy = y + dy;
-        if (clearArea(h, cx, cy, n)) return { x: cx, y: cy };
+        if (clearArea(h, reach, cx, cy, n)) return { x: cx, y: cy };
       }
   return null;
 }
@@ -152,43 +219,53 @@ export function facingTo(a: { x: number; y: number }, b: { x: number; y: number 
   return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 3) : dy >= 0 ? 2 : 0;
 }
 
-/** The goals of a landing on (x, y): each a different way, its distance in GOAL_FAR; one that finds no clear ground
- *  near where it should be is left out. The same for the same tile. */
-export function goalsFor(h: Heights, x: number, y: number): MarsGoal[] {
+/** The goals of a landing on (x, y): each a different way, its distance in GOAL_FAR, all on ground the rover can drive
+ *  to from there (`reach`). Null when one finds none near where it should be: a dead end, no landing there. The same
+ *  for the same tile. (A rover keeps the goals it landed with: server marsrovers.ts.) */
+export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reachable(h, x, y)): MarsGoal[] | null {
   const out: MarsGoal[] = [];
   const turn = hash(x, y, 31) * Math.PI * 2;
   const kinds = ['ice', 'site', 'far', 'photo'] as const;
-  kinds.forEach((kind, k) => {
+  for (let k = 0; k < kinds.length; k++) {
+    const kind = kinds[k];
     const [lo, hi] = GOAL_FAR[kind];
     const d = lo + hash(x, y, 40 + k) * (hi - lo);
     const a = turn + (k * Math.PI) / 2 + (hash(x, y, 50 + k) - 0.5) * 0.6;
     const n = SIZE[kind];
     const ty = Math.max(POLE_ROWS + 1, Math.min(MARS_H - POLE_ROWS - 1 - n, Math.round(y + d * Math.sin(a)))),
       tx = wrapX(Math.round(x + d * Math.cos(a)));
-    const at = clearNear(h, tx, ty, n);
-    if (!at) return;
+    const at = clearNear(h, reach, tx, ty, n);
+    if (!at) return null;
     const g: MarsGoal = { kind, x: at.x, y: at.y, w: n, h: n };
     if (kind === 'photo') {
-      // the highest ground 3 to 8 tiles round the place
-      let best = { x: at.x, y: at.y - 3 },
+      // the highest ground within reach 3 to 8 tiles round the place
+      let best: { x: number; y: number } | null = null,
         top = -Infinity;
-      for (let dy = -8; dy <= 8; dy++)
-        for (let dx = -8; dx <= 8; dx++) {
+      for (let dy = -HILL_R; dy <= HILL_R; dy++)
+        for (let dx = -HILL_R; dx <= HILL_R; dx++) {
           const r = Math.max(Math.abs(dx), Math.abs(dy));
-          if (r < 3 || offMap(at.y + dy)) continue;
+          if (r < 3 || !reach.has(at.x + dx, at.y + dy)) continue;
           const v = h.at(wrapX(at.x + dx), at.y + dy);
           if (v > top) {
             top = v;
             best = { x: wrapX(at.x + dx), y: at.y + dy };
           }
         }
+      if (!best) return null;
       g.hill = best;
       g.facing = facingTo(at, best);
     }
     out.push(g);
-  });
+  }
   out.push({ kind: 'air', x, y, w: 0, h: 0 });
   return out;
+}
+/** Can a rover land on (x, y), and what are its goals there? Null: no. Clear ground, off the poles, nothing too steep
+ *  round it, and every goal within its reach (goalsFor). Quick enough to ask on every pick (reachable). */
+export function landingGoals(h: Heights, x: number, y: number): MarsGoal[] | null {
+  x = wrapX(Math.round(x));
+  y = Math.round(y);
+  return landable(h, x, y) ? goalsFor(h, x, y) : null;
 }
 /** Is tile (x, y) in goal g's area? */
 export const inGoal = (g: MarsGoal, x: number, y: number): boolean => {

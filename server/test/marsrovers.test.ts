@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, ROVER_CAP, ROVER_LANDING_MS, WEAR, groundAt, landable, lightMs, sunAt, type Heights } from '@globalcity/shared';
+import { AHEAD, ROVER_CAP, copy, ROVER_LANDING_MS, WEAR, groundAt, landable, lightMs, sunAt, type Heights } from '@globalcity/shared';
 import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, TRACKS_MAX } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
@@ -61,6 +61,11 @@ describe('Mars rovers', () => {
     expect(r.land(p, at.x, at.y, T0)).toBeNull();
     expect(r.land(p, at.x, at.y, T0)).not.toBeNull();
     expect(r.hasRover('m1')).toBe(true);
+    // (not walled in: every goal must be within the rover's drive; marsground.ts landingGoals)
+    const walled: Heights = { at: (x, y) => (Math.max(Math.abs(x - 3000), Math.abs(y - 2000)) === 6 ? 3000 : 0) };
+    const w = rovers(walled).r;
+    expect(w.land(mayor('m2'), 3000, 2000, T0)).toBe(copy.marsRover.cant.notThere);
+    expect(w.land(mayor('m2'), 3100, 2000, T0)).toBeNull();
     // it comes down, and the Earth hears of it a light time later
     const down = T0 + ROVER_LANDING_MS;
     expect(r.mine(p, T0)!.last).toBeNull();

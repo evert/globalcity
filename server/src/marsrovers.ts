@@ -18,10 +18,9 @@ import {
   SPEC,
   WEAR,
   boot,
-  goalsFor,
   goalsMet,
   halt,
-  landable,
+  landingGoals,
   lightMs,
   marsGround,
   noProgress,
@@ -190,7 +189,8 @@ export class MarsRovers {
     if (!this.heights || !f?.arrived || this.hasRover(p.id)) return copy.marsRover.cant.notInOrbit;
     x = wrapX(Math.round(x));
     y = Math.round(y);
-    if (!landable(this.heights, x, y)) return copy.marsRover.cant.notThere;
+    const goals = landingGoals(this.heights, x, y);
+    if (!goals) return copy.marsRover.cant.notThere;
     const m = boot({ x, y, dir: 1 }, {}, ROVER_CAP);
     m.end = 'pass';
     // (it comes down first: on the ground, its battery and heaters and what it is sent count from then)
@@ -213,7 +213,7 @@ export class MarsRovers {
       nightAt: 0,
       uplink: null,
       stop: null,
-      goals: goalsFor(this.heights, x, y),
+      goals,
       progress: noProgress(),
       log: [],
       programs: [],
