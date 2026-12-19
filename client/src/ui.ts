@@ -241,11 +241,10 @@ const priceLabel = (id: ToolId): string =>
 const HELI_BASE_KEY = { color: '#3ad16b', label: copy.overlays.overlayInfo.fire.legend.helicopterBase.label };
 
 /** ☰'s one item for the dock's my-… buttons: its icon and label, by which the world has. */
-const HOME_ITEM: Record<'myCity' | 'myBase' | 'myLanders' | 'myRover', readonly [UiIcon, string]> = {
+const HOME_ITEM: Record<'myCity' | 'myBase' | 'myLanders', readonly [UiIcon, string]> = {
   myCity: ['city', copy.topbar.dock.myCity],
   myBase: ['base', copy.topbar.dock.myBase],
   myLanders: ['landers', copy.topbar.topBar.myLanders],
-  myRover: ['rover', copy.topbar.topBar.myRover],
 };
 /** Toolbar icon size in CSS px (16 px tiles at 2x); wide buildings are cropped to a square from their middle. */
 const TOOL_ICON_PX = 32;
@@ -422,7 +421,6 @@ export class UI {
   private venusBtn!: HTMLButtonElement;
   /** on Mars: my rover's panel, and my rover */
   private marsBtn!: HTMLButtonElement;
-  private myRoverBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
@@ -765,9 +763,8 @@ export class UI {
     // (on Venus: my landers, the mission's panel and its stats)
     this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
     this.venusBtn = dockBtn('venusBtn', 'orbiter', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
-    // (on Mars: my rover's panel and my rover, as Venus' mission and landers)
+    // (on Mars: my rover's panel, which flies to my rover too)
     this.marsBtn = dockBtn('marsBtn', 'control', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.openRover());
-    this.myRoverBtn = dockBtn('myRoverBtn', 'rover', copy.topbar.topBar.myRover, copy.topbar.topBar.flyYourRover, () => this.toMyRover());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
@@ -788,7 +785,6 @@ export class UI {
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
       // (each world's in its own order: WORLD_DEFS dock, refreshDock)
       this.marsBtn,
-      this.myRoverBtn,
       this.homeBtn,
       this.myBaseBtn,
       this.landersBtn,
@@ -864,7 +860,6 @@ export class UI {
       myCity: [this.homeBtn, this.homeItem],
       myBase: [this.myBaseBtn, this.homeItem],
       myLanders: [this.landersBtn, this.homeItem],
-      myRover: [this.myRoverBtn, this.homeItem],
       milestones: [this.msBtn, this.msItem],
       research: [this.researchBtn, this.researchItem],
       budget: [this.budgetBtn, this.budgetItem],
@@ -1750,7 +1745,6 @@ export class UI {
       myCity: city,
       myBase: landed,
       myLanders: venus && this.myLanders().length > 0,
-      myRover: !!this.myRoverAt(),
       milestones: city,
       research: uni,
       budget: city,

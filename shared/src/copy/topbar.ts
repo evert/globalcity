@@ -53,9 +53,6 @@ export const topbar = {
     playersOnline: 'Players online',
     worldPopulation: 'World population: click for the world stats',
     connectingServer: 'Connecting…',
-    // the dock's on Mars, as My landers on Venus
-    myRover: 'My rover',
-    flyYourRover: 'Fly to your rover (G)',
   },
   rci: {
     crime: '⚠ crime',
