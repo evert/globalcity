@@ -529,7 +529,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.animated = opts.animated ?? true;
     this.weather = opts.weather ?? new WeatherLayer();
     this.night = new NightLayer(state.here.world);
-    this.aurora = new AuroraLayer(this.night);
+    this.aurora = new AuroraLayer();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;

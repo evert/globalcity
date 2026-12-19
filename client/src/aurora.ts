@@ -1,9 +1,10 @@
 // Auroras on the Earth's map while a solar storm is at the Earth (docs/solar-storms.md; flares.ts): a band of green
 // light round each magnetic pole, a few thin arcs with folds and brighter stretches, a red glow on its side towards the
-// equator, on the night side only. Like the night (night.ts), a grid of the whole world (a quarter degree), stretched
-// over the map; worked out once a minute while a storm is on (the arcs drift a little each time), nothing at all otherwise.
-import { stormAt, type FlareInfo } from '@globalcity/shared';
-import type { NightLayer } from './night.ts';
+// equator, on the Earth's night side only (whichever world is on the screen). Like the night (night.ts), a grid of the
+// whole world (a quarter degree), stretched over the map and wrapped round the globe (spacetex.ts); worked out once a
+// minute while a storm is on (the arcs drift a little each time), nothing at all otherwise.
+import { nightLevelOn, stormAt, subsolarPointOn, sunElevation, type FlareInfo } from '@globalcity/shared';
+import { sunNow } from './night.ts';
 
 const W = 1440,
   H = 720;
@@ -51,13 +52,15 @@ export class AuroraLayer {
   version = 0;
   /** is there anything to draw? */
   on = false;
+  /** the canvas's pixels (RGBA, W x H) while on, for the globe */
+  pixels: Uint8ClampedArray | null = null;
   private computedAt = -Infinity;
   /** each cell's magnetic latitude and longitude (degrees), worked out at the first storm */
   private mag: { lat: Float32Array; lon: Float32Array } | null = null;
   private flares: readonly FlareInfo[] = [];
   private offset = 0;
 
-  constructor(private readonly night: NightLayer) {
+  constructor() {
     this.canvas.width = W;
     this.canvas.height = H;
   }
@@ -78,6 +81,7 @@ export class AuroraLayer {
     if (!storm) {
       if (!this.on) return false;
       this.on = false;
+      this.pixels = null;
       this.version++;
       return true;
     }
@@ -116,6 +120,7 @@ export class AuroraLayer {
     const g = this.canvas.getContext('2d')!;
     const img = g.createImageData(W, H);
     const d = img.data;
+    const sub = subsolarPointOn('earth', sunNow());
     // (the arcs drift a little each minute)
     const ph = minute * 0.07;
     for (let y = 0; y < H; y++) {
@@ -125,7 +130,7 @@ export class AuroraLayer {
         const m = Math.abs(mlat[i]);
         if (m < FROM_MLAT) continue;
         const lon = (x + 0.5) / PER_DEG - 180;
-        const dark = this.night.levelAt(lat, lon);
+        const dark = nightLevelOn('earth', sunElevation(lat, lon, sub));
         if (dark <= 0.05) continue;
         const ml = mlon[i],
           south = mlat[i] < 0 ? 1 : 0;
@@ -157,5 +162,6 @@ export class AuroraLayer {
       }
     }
     g.putImageData(img, 0, 0);
+    this.pixels = d;
   }
 }

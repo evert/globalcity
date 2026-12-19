@@ -241,6 +241,7 @@ async function boot(): Promise<void> {
       },
     },
     weather,
+    renderer.aurora,
   );
   weather.start();
   /** the globe opened or closed: the UI and the address follow */
@@ -546,8 +547,8 @@ async function boot(): Promise<void> {
   });
   state.on('flares', () => {
     if (devFlare && net.send(devFlare as unknown as Parameters<typeof net.send>[0])) devFlare = null;
-    globe.invalidate();
     renderer.setFlares(state.flares, state.flaresOffset);
+    globe.invalidate();
   });
   state.on('venus', () => {
     if (state.here.world === 'venus') showDescents();

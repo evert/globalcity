@@ -36,6 +36,8 @@ uniform float uAlpha;    // all of it, faded in or out
 uniform float uHasTex;
 uniform sampler2D uDay, uLights, uClouds;
 uniform float uCloudsOn;
+uniform sampler2D uAurora; // auroras, while a solar storm is at the Earth (aurora.ts)
+uniform float uAuroraOn;
 // the part on the screen in the flat map's own detail (its region images at its level), and where it is (uv: u0 v0 u1 v1)
 uniform sampler2D uDetail, uDetailLights;
 uniform vec4 uDetailRect;
@@ -147,6 +149,11 @@ void main() {
         vec4 cl = sampleMap(uClouds, uv);
         col = mix(col, mix(cl.rgb, nightRGB, night * 0.6), cl.a);
       }
+      // the auroras, high over the clouds, added as on the flat map
+      if (uAuroraOn > 0.5) {
+        vec4 au = sampleMap(uAurora, uv);
+        col += au.rgb * au.a;
+      }
       // (over the night, as on the flat map: as plain to read on that side)
       if (uViewOn > 0.5) {
         vec4 v = sampleMap(uView, uv);
@@ -211,6 +218,8 @@ const UNIFORMS = [
   'uLights',
   'uClouds',
   'uCloudsOn',
+  'uAurora',
+  'uAuroraOn',
   'uDetail',
   'uDetailLights',
   'uDetailRect',
@@ -224,6 +233,8 @@ export interface BodyTextures {
   lights?: WebGLTexture | null;
   clouds?: WebGLTexture | null;
   cloudsOn?: boolean;
+  /** the auroras (null: none now) */
+  aurora?: WebGLTexture | null;
   /** a map view over it */
   view?: WebGLTexture | null;
   /** the part on the screen in more detail: its day and lights, and where it is (uv: u0, v0, u1, v1) */
@@ -302,6 +313,7 @@ export class SpaceGL {
     gl.uniform1i(uni.uDetail, 3);
     gl.uniform1i(uni.uDetailLights, 4);
     gl.uniform1i(uni.uView, 5);
+    gl.uniform1i(uni.uAurora, 6);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -396,6 +408,8 @@ export class SpaceGL {
       bind(3, det?.day);
       bind(4, det?.lights);
       bind(5, b.tex?.view);
+      bind(6, b.tex?.aurora);
+      gl.uniform1f(u.uAuroraOn, b.tex?.aurora ? 1 : 0);
       gl.uniform1f(u.uViewOn, b.tex?.view ? 1 : 0);
       gl.uniform4f(u.uDetailRect, det?.rect[0] ?? 0, det?.rect[1] ?? 0, det?.rect[2] ?? 0, det?.rect[3] ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

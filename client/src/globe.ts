@@ -109,6 +109,7 @@ import { sunAt, sunNow } from './night.ts';
 import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, VENUS_CHUTES, VENUS_POD, drawPixels, drawPlasma } from './capsule.ts';
 import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type VenusCraftLook } from './venuscraft.ts';
 import type { WeatherLayer } from './weather.ts';
+import type { AuroraLayer } from './aurora.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawBurst } from './burst.ts';
 import { climbOf, climbRange } from './climbrange.ts';
@@ -489,6 +490,8 @@ export class GlobeView {
     after: HTMLElement,
     private readonly host: GlobeHost,
     weather: WeatherLayer,
+    /** the Earth's auroras, while a solar storm is there */
+    aurora: AuroraLayer | null = null,
   ) {
     Object.assign(this.canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', touchAction: 'none', cursor: 'grab' });
     Object.assign(this.sky.style, {
@@ -548,6 +551,7 @@ export class GlobeView {
           () => this.invalidate(),
           weather,
           () => this.home,
+          aurora,
         )
       : null;
     // the GPU can drop the context (a driver reset, too many tabs): forget the program and textures, and build them
