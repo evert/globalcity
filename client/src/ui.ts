@@ -657,6 +657,7 @@ export class UI {
     this.dock = el(
       'nav',
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
+      this.marsBtn, // (first: the rover is what a mayor checks on most)
       this.homeBtn,
       this.myBaseBtn,
       this.landersBtn,
@@ -665,7 +666,6 @@ export class UI {
       this.budgetBtn,
       this.baseBtn,
       this.venusBtn,
-      this.marsBtn,
       this.missionsBtn,
       this.worldBtn, // (last: the world's, not the city's)
       this.moonStatsBtn,
@@ -716,13 +716,13 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
+      (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.mars.toggle())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
       (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
       (this.venusItem = item('venus', copy.worlds.worldNames.venus, () => this.venus.toggle())),
-      (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.mars.toggle())),
       (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
