@@ -230,11 +230,17 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
     const kind = kinds[k];
     const [lo, hi] = GOAL_FAR[kind];
     const d = lo + hash(x, y, 40 + k) * (hi - lo);
-    const a = turn + (k * Math.PI) / 2 + (hash(x, y, 50 + k) - 0.5) * 0.6;
+    const a0 = turn + (k * Math.PI) / 2 + (hash(x, y, 50 + k) - 0.5) * 0.6;
     const n = SIZE[kind];
-    const ty = Math.max(POLE_ROWS + 1, Math.min(MARS_H - POLE_ROWS - 1 - n, Math.round(y + d * Math.sin(a)))),
-      tx = wrapX(Math.round(x + d * Math.cos(a)));
-    const at = clearNear(h, reach, tx, ty, n);
+    // (no clear ground in reach that way: the same distance a little round, either side, a sixteenth of a turn at a
+    // time up to a quarter; none at all, a dead end)
+    let at: { x: number; y: number } | null = null;
+    for (let t = 0; t <= 8 && !at; t++) {
+      const a = a0 + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * (Math.PI / 8);
+      const ty = Math.max(POLE_ROWS + 1, Math.min(MARS_H - POLE_ROWS - 1 - n, Math.round(y + d * Math.sin(a)))),
+        tx = wrapX(Math.round(x + d * Math.cos(a)));
+      at = clearNear(h, reach, tx, ty, n);
+    }
     if (!at) return null;
     const g: MarsGoal = { kind, x: at.x, y: at.y, w: n, h: n };
     if (kind === 'photo') {
