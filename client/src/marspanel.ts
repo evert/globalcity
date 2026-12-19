@@ -110,7 +110,10 @@ export class MarsPanel {
   private readonly count = el('span', 'vp-count');
   private readonly arrow = el('button', 'vp-fold', '▾') as HTMLButtonElement;
   private readonly body = el('div', 'vp-body');
-  private readonly foot = el('div', 'vp-foot');
+  /** what it does now (Running line n, End of program) and its registers: under the program */
+  private readonly stateBox = el('div', 'mr-statebox');
+  /** what is on its way, over Stop and Send: under the program, over the report and the log */
+  private readonly actionsBox = el('div', 'mr-actions');
   /** how it is: the stage, battery, wear, where, the sun, the light time, what it does */
   private readonly live = el('div', 'mr-live');
   /** what is on its way, over the Send and Stop buttons (linkstatus.ts) */
@@ -175,7 +178,7 @@ export class MarsPanel {
       this.half = false;
       this.fold(!this.folded);
     });
-    this.root = el('div', 'panel side hidden', this.head, this.body, this.foot);
+    this.root = el('div', 'panel side hidden', this.head, this.body);
     this.root.id = 'marsPanel';
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', T.open);
@@ -353,6 +356,8 @@ export class MarsPanel {
       this.renderProgram(p);
       parts.push(this.progBox);
     }
+    if (this.stateBox.childElementCount) parts.push(this.stateBox);
+    if (p.buttons.length) parts.push(this.actionsBox);
     this.btns.replaceChildren(...p.buttons.flatMap((b, i) => (b === 'stop' ? [this.stopBtn] : i ? [el('span', 'ry-spacer'), this.sendBtn] : [this.sendBtn])));
     if (m.reports.length) parts.push(this.renderReport());
     if (m.log.length) parts.push(this.renderLog());
@@ -370,8 +375,7 @@ export class MarsPanel {
       );
     this.body.replaceChildren(...parts);
     this.linkBox.draw(p.links, now);
-    this.foot.replaceChildren(this.linkBox.root, this.btns);
-    this.foot.classList.toggle('hidden', !p.buttons.length);
+    this.actionsBox.replaceChildren(this.linkBox.root, this.btns);
     this.body.scrollTop = scroll;
     this.tick();
   }
@@ -390,6 +394,7 @@ export class MarsPanel {
       now = this.now,
       out: HTMLElement[] = [];
     this.heardEl = this.sunEl = this.spotSunEl = null;
+    this.stateBox.replaceChildren();
     if (m.stage === 'orbit' && !this.spot) out.push(el('div', 'vp-hint', T.pickSpot));
     else if (p.stats && m.last) {
       const l = m.last;
@@ -423,7 +428,7 @@ export class MarsPanel {
           (r) => (LOG_REGS as readonly string[]).includes(r) && (mine || !(MINE as readonly string[]).includes(r)),
         ) as (typeof LOG_REGS)[number][];
         const why = !m.running && l.why && l.why !== 'end' && l.why !== 'stop';
-        out.push(
+        this.stateBox.replaceChildren(
           el(
             'div',
             'mr-state',
@@ -522,7 +527,12 @@ export class MarsPanel {
     const m = this.mine;
     if (!m) return;
     const now = this.now;
-    const next = m.landing && now < m.landing.arrives ? { kind: 'land' as const, at: m.landing.arrives, x: m.landing.x, y: m.landing.y } : m.uplink && now < m.uplink.arrives && m.last ? { kind: 'up' as const, at: m.uplink.arrives, x: m.last.x, y: m.last.y } : null;
+    const next =
+      m.landing && now < m.landing.arrives
+        ? { kind: 'land' as const, at: m.landing.arrives, x: m.landing.x, y: m.landing.y }
+        : m.uplink && now < m.uplink.arrives && m.last
+          ? { kind: 'up' as const, at: m.uplink.arrives, x: m.last.x, y: m.last.y }
+          : null;
     if (!next || this.warned.has(next.at)) return;
     const wait = next.at - HEADS_UP_MS - now;
     if (wait > 0) {
@@ -643,8 +653,7 @@ export class MarsPanel {
     head.append(el('span', 'mr-arrow', '▸'), el('span', 'mr-logtitle', R.title), el('span', 'small muted', R.count(m.reports.length)));
     if (!this.reportOpen) return el('div', 'mr-log mr-report', head);
     const dash = R.none;
-    const air = (a: AirSample | undefined): (string | Node)[] =>
-      a ? [R.pa(a.pa), el('br'), R.c(a.c), el('br'), R.dust(a.dust)] : [dash];
+    const air = (a: AirSample | undefined): (string | Node)[] => (a ? [R.pa(a.pa), el('br'), R.c(a.c), el('br'), R.dust(a.dust)] : [dash]);
     const rows: [string, (s: SurveyReport) => (string | Node)[]][] = [
       [R.latitude, (s) => [R.lat(s.lat)]],
       [R.state, (s) => [s.lost ? R.lost : s.done ? R.done : R.working]],
@@ -821,19 +830,20 @@ export class MarsPanel {
     const parts: HTMLElement[] = [el('span', 'op', opName(l.op))];
     // (Land's tile is the one picked on the map)
     if (l.op === 'LAND') parts.push(el('span', '', T.tile(+l.args[0], +l.args[1])));
-    else SPEC[l.op].args.forEach((kind, k) => {
-      const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
-      const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
-      const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
-      if (!opts.includes(l.args[k])) opts.push(l.args[k]);
-      for (const o of opts) s.append(new Option(kind === 'label' ? `@${o}` : o, o));
-      s.value = l.args[k];
-      s.onchange = () => {
-        l.args[k] = s.value;
-        this.edited();
-      };
-      parts.push(s);
-    });
+    else
+      SPEC[l.op].args.forEach((kind, k) => {
+        const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
+        const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
+        const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
+        if (!opts.includes(l.args[k])) opts.push(l.args[k]);
+        for (const o of opts) s.append(new Option(kind === 'label' ? `@${o}` : o, o));
+        s.value = l.args[k];
+        s.onchange = () => {
+          l.args[k] = s.value;
+          this.edited();
+        };
+        parts.push(s);
+      });
     const move = (d: number): void => {
       const j = this.sel + d;
       if (j < 0 || j >= this.program.length) return;
@@ -843,9 +853,7 @@ export class MarsPanel {
     };
     parts.push(
       el('span', 'ry-spacer'),
-      ...(m.lines.length > 1
-        ? [button('btn small', '↑', () => move(-1), false, Y.moveUp), button('btn small', '↓', () => move(1), false, Y.moveDown)]
-        : []),
+      ...(m.lines.length > 1 ? [button('btn small', '↑', () => move(-1), false, Y.moveUp), button('btn small', '↓', () => move(1), false, Y.moveDown)] : []),
       button('btn small danger', '✕', () => this.remove(), false, Y.remove),
     );
     this.editorBox.replaceChildren(el('div', 'ry-edit', ...parts));
