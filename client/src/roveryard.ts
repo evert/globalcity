@@ -941,15 +941,23 @@ export class RoverYardPanel {
           el('span', 'ry-val', unit(v)),
           el('span', 'muted ry-best', best === undefined ? '' : T.best(unit(best))),
         );
+      // (the way back next to Solved, in sight however tall the level)
       this.result.replaceChildren(
-        el('div', 'ry-row', el('strong', 'ry-big good', T.solved)),
+        el(
+          'div',
+          'ry-row',
+          el('strong', 'ry-big good', T.solved),
+          el('span', 'ry-spacer'),
+          button('btn primary', `← ${T.levels}`, () => this.showOverview()),
+        ),
         row(T.instructions, s.size, b?.size),
         row(T.cycles, s.cycles, b?.cycles),
         row(T.power, s.power, b?.power, T.wh),
         ...(b ? [this.board(l.id)] : []),
-        button('btn primary ry-wide', `← ${T.levels}`, () => this.showOverview()),
       );
+      const shown = this.result.classList.contains('hidden');
       this.result.classList.remove('hidden');
+      if (shown) this.result.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } else this.result.classList.add('hidden');
     // the program
     this.counter();
