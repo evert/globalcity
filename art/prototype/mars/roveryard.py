@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The rover test yard (docs/mars-rover.md), 5x3: where a city practises for its Mars rover. A fenced field of red
-sand with a few rocks, a dune, a marked tile and a flag, the twin of the city's rover out on it with its tracks
-behind it, and a small control shed with a dish in the corner. The shed is cast as the originals' buildings are
+sand with a few rocks, a dune, a marked tile and a flag, the worn tracks of the course the city's rover drives, and a
+small control shed with a dish in the corner. The shed is cast as the originals' buildings are
 (_civ.block: the lit west wall and the darker south wall slant down-left from the roof, shadows fall east); the
-rover is the Moon rover's sprite (../moon/rover.py), upright as small craft are.
+rover is not in the picture: the game drives the Moon rover's sprite (../moon/rover.py, upright as small craft are)
+round COURSE over it (client/src/yardrover.ts).
 
 The lawn around it takes the biome's colours in the game (CustomDef.biomeArt). Night lights: the shed's windows and
-a lamp over its door.
+a lamp over its door, and the aerial's light blinking (two frames).
 
 Writes roveryard.png, roveryard-night.png (and @4x previews, a composite beside the originals) here and to
 client/public/assets/buildings.
@@ -42,6 +43,26 @@ def number(im, n):
             if bit == '1': im.putpixel((x0 + i * 4 + k % 3, NUMBER['y'] + k // 3), DARK)
 
 
+# The rover's course, driven round and round by the game (client/src/yardrover.ts COURSE, keep the two alike): the
+# sprite's top left in the art's pixels, and how long it stands there (ms). Out of the shed's door, a scan on the marked
+# tile, a slalom west between the rocks, a scan by the flag, back east along the top and in at the door.
+COURSE = [(44, 19, 3000), (44, 25, 2500), (60, 33, 0), (48, 29, 0), (38, 34, 0), (28, 29, 0), (18, 34, 0),
+          (11, 25, 2500), (22, 15, 0), (36, 15, 0)]
+RW, RH = 14, 10                               # the rover sprite
+FEET = (7, 8)                                 # where its wheels meet the ground, from its top left
+
+
+def course_points():
+    """Every pixel the rover's feet pass over, round the loop."""
+    pts = []
+    loop = COURSE + COURSE[:1]
+    for (ax, ay, _), (bx, by, _) in zip(loop, loop[1:]):
+        n = max(abs(bx - ax), abs(by - ay))
+        for k in range(n):
+            pts.append((round(ax + (bx - ax) * k / n) + FEET[0], round(ay + (by - ay) * k / n) + FEET[1]))
+    return pts
+
+
 def in_field(x, y):
     """The field of red sand: most of the plot, ragged at its edges, clear of the shed in the top right corner."""
     j = (rnd(x // 2, y // 2, 'edge') % 3) - 1
@@ -66,17 +87,11 @@ def field(im):
 
 
 def tracks(im):
-    """Two tread lines behind the rover, from the shed's door round the rocks to where it stands."""
-    path = [(49, 22), (45, 25), (40, 27), (35, 29), (30, 31), (26, 33)]
-    pts = []
-    for (ax, ay), (bx, by) in zip(path, path[1:]):
-        n = max(abs(bx - ax), abs(by - ay))
-        for k in range(n):
-            pts.append((round(ax + (bx - ax) * k / n), round(ay + (by - ay) * k / n)))
-    for k, (x, y) in enumerate(pts):
-        if k % 4 == 3: continue
-        for dx, dy in ((-1, -2), (2, 1)):
-            if in_field(x + dx, y + dy): im.putpixel((x + dx, y + dy), SAND)
+    """The course's worn tracks: two tread lines under the rover's wheels, broken here and there."""
+    for k, (x, y) in enumerate(course_points()):
+        if k % 5 == 4: continue
+        for dx, dy in ((-3, -1), (2, 0)):
+            if in_field(x + dx, y + dy) and im.getpixel((x + dx, y + dy)) == DIRT: im.putpixel((x + dx, y + dy), SAND)
 
 
 def cone(im, x, y):
@@ -148,14 +163,11 @@ def base():
     field(im)
     tracks(im)
     marked(im, 58, 31)
-    for (cx, cy, rx, ry, s) in ((38, 39, 3, 2, 'a'), (30, 18, 2, 2, 'b'), (48, 30, 2, 1, 'c'), (72, 38, 2, 2, 'd'), (52, 41, 2, 1, 'e')):
+    for (cx, cy, rx, ry, s) in ((41, 30, 2, 2, 'a'), (29, 27, 2, 2, 'b'), (55, 43, 2, 1, 'c'), (35, 44, 2, 1, 'e')):
         rock(im, cx, cy, rx, ry, s)
     flag(im, 7, 30)
     for (x, y) in ((5, 15), (5, 44), (76, 44), (76, 25)): cone(im, x, y)
     shed(im)
-    # the twin rover, facing east, on the field (its sprite is see-through round it)
-    rover = Image.open(os.path.join(HERE, '..', 'moon', 'moon-rover.png')).convert('RGBA').crop((0, 0, 14, 10))
-    put(im, rover, 15, 29)
     return im
 
 
@@ -178,8 +190,9 @@ def lights():
     lit[(x + 1, y + d + 1)] = WARM                           # the lamp over the door
     for k, a in enumerate((90, 60, 35)):
         for dx in (-1, 0, 1): lit[(x - 8 + dx - k, y + d + 9 + k)] = (255, 214, 120, a)
-    lit[(x + 18, y - 3)] = BEACON                            # the aerial's light
-    return [lit]
+    blink = dict(lit)
+    blink[(x + 18, y - 3)] = BEACON                          # the aerial's light, on every other frame
+    return [blink, lit]
 
 
 if __name__ == '__main__':
@@ -188,13 +201,17 @@ if __name__ == '__main__':
     im.save(os.path.join(HERE, 'roveryard.png'))
     im.resize((W * 4, H * 4), Image.NEAREST).save(os.path.join(HERE, 'roveryard@4x.png'))
     im.save(os.path.join(BUILDINGS, 'roveryard.png'))
-    night = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    for (x, y), c in lights()[0].items(): night.putpixel((x, y), c)
+    frames = lights()
+    night = Image.new('RGBA', (W * len(frames), H), (0, 0, 0, 0))
+    for i, lit in enumerate(frames):
+        for (x, y), c in lit.items(): night.putpixel((i * W + x, y), c)
     for d in (HERE, BUILDINGS): night.save(os.path.join(d, 'roveryard-night.png'))
     # beside the originals it has to fit in with
     others = ['observatory', 'helibase', 'moonrockmuseum']
     ims = [Image.open(os.path.join(BUILDINGS, f'{n}.png')).convert('RGBA') for n in others]
     shown = im.copy(); number(shown, 7)
+    rover = Image.open(os.path.join(HERE, '..', 'moon', 'moon-rover.png')).convert('RGBA')
+    put(shown, rover.crop((0, 0, RW, RH)), *COURSE[1][:2])
     comp = Image.new('RGBA', (W + sum(o.width + 8 for o in ims), max([H] + [o.height for o in ims])), (0, 0, 0, 255))
     x = 0
     for o in [shown.convert('RGBA')] + ims:
