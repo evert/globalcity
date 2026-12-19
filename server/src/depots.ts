@@ -133,6 +133,22 @@ export function marsRewards(p: PlayerRecord, done: MarsGoalKind[]): { depot: boo
   return { depot: after.depot && !before.depot, zones: after.zones && !before.zones };
 }
 
+/** The crews' path search's scratch, the size of a depot's reach (DEPOT_REACH, and 2 tiles round it): one search
+ *  runs at a time (the server's one thread), each stamped with its number (gen) so none is cleared. */
+const SCRATCH_SIDE = 2 * (DEPOT_REACH + 2) + 1,
+  SCRATCH_CELLS = SCRATCH_SIDE * SCRATCH_SIDE;
+const scratch = {
+  gen: 0,
+  seen: new Uint32Array(SCRATCH_CELLS),
+  /** ms to drive onto a cell: 0 can't, -1 a goal */
+  walk: new Int32Array(SCRATCH_CELLS),
+  dist: new Int32Array(SCRATCH_CELLS),
+  prev: new Int32Array(SCRATCH_CELLS),
+  // (a cell is pushed at most once for each of its 4 sides)
+  heapCost: new Int32Array(4 * SCRATCH_CELLS + 4),
+  heapAt: new Int32Array(4 * SCRATCH_CELLS + 4),
+};
+
 export class Depots {
   /** what is to be rebuilt, by city, the oldest first */
   private readonly damage = new Map<string, Damage[]>();
@@ -352,59 +368,71 @@ export class Depots {
   private search(d: DepotSite, from: readonly number[], goal: (i: number) => boolean): number[] | null {
     const w = this.host.world,
       W = w.W;
-    const cx = (d.i % W) + 1,
-      cy = Math.floor(d.i / W) + 1;
     const R = DEPOT_REACH + 2,
       S = 2 * R + 1,
-      x0 = cx - R,
-      y0 = cy - R;
-    const loc = (i: number): number => {
-      const x = (i % W) - x0,
-        y = Math.floor(i / W) - y0;
-      return x < 0 || y < 0 || x >= S || y >= S ? -1 : y * S + x;
-    };
-    const dist = new Float64Array(S * S).fill(Infinity),
-      prev = new Int32Array(S * S).fill(-1);
-    // a binary heap of [cost, local index]
-    const heap: number[] = [];
+      x0 = (d.i % W) + 1 - R,
+      y0 = Math.floor(d.i / W) + 1 - R;
+    // (the scratch arrays are shared and stamped with the search's number, so nothing is cleared or made a search)
+    const g = ++scratch.gen;
+    const { seen, dist, prev, heapCost, heapAt, walk } = scratch;
+    let n = 0;
     const push = (cost: number, j: number): void => {
-      heap.push(cost, j);
-      let k = heap.length / 2 - 1;
+      let k = n++;
       while (k > 0) {
         const p = (k - 1) >> 1;
-        if (heap[2 * p] <= heap[2 * k]) break;
-        [heap[2 * p], heap[2 * k]] = [heap[2 * k], heap[2 * p]];
-        [heap[2 * p + 1], heap[2 * k + 1]] = [heap[2 * k + 1], heap[2 * p + 1]];
+        if (heapCost[p] <= cost) break;
+        heapCost[k] = heapCost[p];
+        heapAt[k] = heapAt[p];
         k = p;
       }
+      heapCost[k] = cost;
+      heapAt[k] = j;
     };
-    const pop = (): [number, number] => {
-      const top: [number, number] = [heap[0], heap[1]];
-      const lc = heap.pop()!,
-        lj = heap.pop()!;
-      if (heap.length) {
-        heap[0] = lj;
-        heap[1] = lc;
-        let k = 0;
-        const n = heap.length / 2;
-        for (;;) {
-          const a = 2 * k + 1,
-            b = a + 1;
-          let m = k;
-          if (a < n && heap[2 * a] < heap[2 * m]) m = a;
-          if (b < n && heap[2 * b] < heap[2 * m]) m = b;
-          if (m === k) break;
-          [heap[2 * m], heap[2 * k]] = [heap[2 * k], heap[2 * m]];
-          [heap[2 * m + 1], heap[2 * k + 1]] = [heap[2 * k + 1], heap[2 * m + 1]];
-          k = m;
+    // (the top's cost and place, read before popping)
+    const pop = (): void => {
+      const cost = heapCost[--n],
+        j = heapAt[n];
+      let k = 0;
+      for (;;) {
+        let m = 2 * k + 1;
+        if (m >= n) break;
+        if (m + 1 < n && heapCost[m + 1] < heapCost[m]) m++;
+        if (heapCost[m] >= cost) break;
+        heapCost[k] = heapCost[m];
+        heapAt[k] = heapAt[m];
+        k = m;
+      }
+      heapCost[k] = cost;
+      heapAt[k] = j;
+    };
+    /** what it takes to drive onto local cell j (ms; -1: a goal, reached from beside it whatever it is; 0: can't) */
+    const onto = (j: number): number => {
+      if (seen[j] === g) return walk[j];
+      const gx = x0 + (j % S),
+        gy = y0 + Math.floor(j / S);
+      let v = 0;
+      if (gx >= 0 && gy >= 0 && gx < W && gy < w.H) {
+        const gi = gy * W + gx;
+        if (goal(gi)) v = -1;
+        else {
+          const ms = driveMs(w.tiles[gi]);
+          v = ms === Infinity ? 0 : ms;
         }
       }
-      return top;
+      seen[j] = g;
+      walk[j] = v;
+      dist[j] = 0x7fffffff;
+      prev[j] = -1;
+      return v;
     };
     for (const i of from) {
-      const j = loc(i);
-      if (j < 0) continue;
+      const x = (i % W) - x0,
+        y = Math.floor(i / W) - y0;
+      if (x < 0 || y < 0 || x >= S || y >= S) continue;
+      const j = y * S + x;
+      onto(j);
       dist[j] = 0;
+      prev[j] = -1;
       push(0, j);
     }
     const back = (j: number): number[] => {
@@ -412,34 +440,26 @@ export class Depots {
       for (let k = j; k >= 0; k = prev[k]) path.push((y0 + Math.floor(k / S)) * W + x0 + (k % S));
       return path.reverse();
     };
-    while (heap.length) {
-      const [cost, j] = pop();
+    while (n > 0) {
+      const cost = heapCost[0],
+        j = heapAt[0];
+      pop();
       if (cost > dist[j]) continue;
-      const lx = j % S,
-        ly = Math.floor(j / S);
-      const i = (y0 + ly) * W + x0 + lx;
-      if (goal(i)) return back(j);
-      // (a goal is reached from beside it, whatever it is; other tiles only if they can be driven on)
-      if (cost > 0 && driveMs(w.tiles[i]) === Infinity) continue;
-      for (const [ax, ay] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const nx = lx + ax,
-          ny = ly + ay;
-        if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
-        const gx = x0 + nx,
-          gy = y0 + ny;
-        if (gx < 0 || gy < 0 || gx >= W || gy >= w.H) continue;
-        const k = ny * S + nx,
-          gi = gy * W + gx;
-        const step = goal(gi) ? CREW_OFFROAD_MS : driveMs(w.tiles[gi]);
-        if (step === Infinity || cost + step >= dist[k]) continue;
-        dist[k] = cost + step;
+      const here = walk[j];
+      if (here === -1) return back(j);
+      // (a start is left whatever it is; other tiles only if they can be driven on)
+      if (cost > 0 && here === 0) continue;
+      const lx = j % S;
+      for (let a = 0; a < 4; a++) {
+        const k = a === 0 ? (lx + 1 < S ? j + 1 : -1) : a === 1 ? (lx > 0 ? j - 1 : -1) : a === 2 ? (j + S < S * S ? j + S : -1) : j - S;
+        if (k < 0) continue;
+        const v = onto(k);
+        if (v === 0) continue;
+        const c = cost + (v === -1 ? CREW_OFFROAD_MS : v);
+        if (c >= dist[k]) continue;
+        dist[k] = c;
         prev[k] = j;
-        push(cost + step, k);
+        push(c, k);
       }
     }
     return null;

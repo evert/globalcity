@@ -453,7 +453,7 @@ Built with these defaults, to confirm:
   drum and slabs.
 - **Its crews**: two a depot (`CREWS_A_DEPOT`), small upright yellow robots on tracks (`crew.png`, 11x9, east and
   west, driving and working). Parked in their bays while home. A crew with nothing to do takes the nearest thing to
-  rebuild within 32 tiles of its depot (`DEPOT_REACH`) it can drive to, drives there tile by tile (a road tile 0.4 s,
+  rebuild within 64 tiles of its depot (a 128x128 square) (`DEPOT_REACH`) it can drive to, drives there tile by tile (a road tile 0.4 s,
   open ground 0.9 s: they keep to the roads), works there (4 s for a line, 10 s for a zone; done at the next
   simulation step after), lays it again, then the next, or home. Everyone sees the same drive: the server sends each
   leg as it starts (`{ t: 'crews', legs }`), the client plays it from the clock (`crewNow`).
@@ -466,7 +466,7 @@ Built with these defaults, to confirm:
 - **Waiting and forgetting**: a tile still burning, flooded or under fallout waits; one the mayor built something else
   on is forgotten. An unpowered depot's crews stay home.
 - **Bounds** (the server runs for months): at most 500 records a city (the oldest go first), 2 crews a depot and 4
-  depots a city, one search a crew a step over the depot's reach only (a 69x69 box). A city without a depot has
+  depots a city, one search a crew a step over the depot's reach only (a 133x133 box). A city without a depot has
   nothing written down; one that loses its last depot loses its list. The list is saved (`depots.json`), the crews
   aren't (they are home after a restart).
 - **Drawing**: zoomed in only (12 device px a tile or more), only those in view, one sprite a crew plus a few spark
@@ -499,6 +499,6 @@ Built with these defaults, to confirm:
     `CLAIM_APART` 30 tiles: enough room, too much? Should Land refuse a spot whose base site is too near another city's
     claim (default: no, the survey still counts)?
 14. Phase 3: the depot: which goal unlocks it (default: any of rim, riverbed, heat shield), and the ice for zones?
-    Its price ($15,000), upkeep ($300 a year), 4 a city, 2 crews, 32 tiles of reach? Should it count towards the
+    Its price ($15,000), upkeep ($300 a year), 4 a city, 2 crews, 64 tiles of reach (128x128, set by the user Dec 19)? Should it count towards the
     milestones' share? Should crews also rebuild custom buildings, or clear rubble on the way? The photo and the air
     samples still bring nothing.

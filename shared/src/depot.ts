@@ -31,8 +31,8 @@ export const ZONE_LAYS: readonly RepairLay[] = ['residential', 'commercial', 'in
 export const DEPOTS_MAX = 4;
 /** Crews a depot has. */
 export const CREWS_A_DEPOT = 2;
-/** How far from its depot a crew goes (tiles, either way). */
-export const DEPOT_REACH = 32;
+/** How far from its depot a crew goes (tiles, either way): a 128x128 square round it. */
+export const DEPOT_REACH = 64;
 /** How long a crew takes over a tile driven (ms): a little quicker on a road. */
 export const CREW_ROAD_MS = 400,
   CREW_OFFROAD_MS = 900;
