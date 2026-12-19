@@ -23,7 +23,7 @@ export const marsRover = {
   // news, as it reaches the Earth
   news: {
     orbitTitle: 'Rover at Mars',
-    orbit: (emoji: string) => `${emoji} Your rover is in orbit round Mars. Pick where it lands on the Mars map.`,
+    orbit: (emoji: string) => `${emoji} Your rover is in orbit round Mars. Choose its landing site on the Mars map.`,
     sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s rover has reached Mars.`,
     landed: 'Your rover has landed on Mars.',
     sLanded: (city: string) => `${city}'s rover has landed on Mars.`,
@@ -38,7 +38,7 @@ export const marsRover = {
     dock: 'Rover',
     dockHelp: 'Your Mars rover (H)',
     reachesMars: (t: string) => `Reaches Mars in ${t}`,
-    pickSpot: 'Pick where it lands',
+    pickSpot: 'Choose landing site',
     // the sun where it would land now, and how long till sunset or sunrise there
     landDay: (t: string) => `Day · sunset in ${t}`,
     landNight: (t: string) => `Night · sunrise in ${t}`,

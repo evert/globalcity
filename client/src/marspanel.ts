@@ -225,10 +225,10 @@ export class MarsPanel {
   private get mine(): MyMarsRover | null {
     return this.state.myMars ?? null;
   }
-  /** On Mars' own map, once it is open to us. */
+  /** On Mars (its map or its globe), once my rover is there. */
   private get there(): boolean {
     const m = this.mine;
-    return this.state.here.world === 'mars' && !this.globe && !!m && m.stage !== 'flying';
+    return this.state.here.world === 'mars' && !!m && m.stage !== 'flying';
   }
   get isOpen(): boolean {
     return this.there && !this.closed;
