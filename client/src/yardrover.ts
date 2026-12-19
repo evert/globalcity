@@ -1,9 +1,11 @@
-// The rover on a rover test yard: the Moon rover's sprite (rovers.ts ROVER_IMAGE) driving the yard's course round and
+// The rover on a rover test yard: the Mars rover's sprite (marsroversprite.ts) driving the yard's course round and
 // round over the art (art/prototype/mars/roveryard.py COURSE, which draws its worn tracks), an art pixel at a time:
 // out of the shed's door, a drill on the marked tile, a slalom between the rocks, a drill by the flag, back to the door.
 // Every page sees the same (wall clock); each yard is at its own place in the loop.
+import { MARS_ROVER } from "./marsroversprite.ts";
 
-/** The course: the sprite's top left in the yard's 80x48 art pixels, how long it stands there (ms), and whether it
+/** The course: a 14x10 sprite's top left in the yard's 80x48 art pixels (the Moon rover's, which drove it first:
+ *  the Mars rover's middle goes where its middle was, COURSE_MID), how long it stands there (ms), and whether it
  *  drills while it does. Keep it as roveryard.py COURSE has it. */
 const COURSE: readonly (readonly [
   x: number,
@@ -23,9 +25,14 @@ const COURSE: readonly (readonly [
   [36, 15, 0, false],
 ];
 const ART_W = 80;
-/** the sprite (rovers.ts ROVER_W x ROVER_H): facing east, then west */
-const SPRITE_W = 14,
-  SPRITE_H = 10;
+/** the sprite: facing east, then west */
+const SPRITE_W = MARS_ROVER.w,
+  SPRITE_H = MARS_ROVER.h;
+/** where the middle is in COURSE's 14x10 box, and so how far the sprite's top left is from the course's */
+const COURSE_MID_X = 7,
+  COURSE_MID_Y = 6,
+  OFF_X = COURSE_MID_X - MARS_ROVER.midX,
+  OFF_Y = COURSE_MID_Y - MARS_ROVER.midY;
 /** an art pixel driven every STEP_MS */
 const STEP_MS = 160;
 /** each picture of a drill: the head two pixels down, a puff of dust, the head two pixels up */
@@ -134,51 +141,52 @@ const RIG_LIT = "#bfbfbf",
   TIP = "#ff7f00",
   DUST_LIGHT = "#bfbfbf",
   DUST_DARK = "#997f4c";
-/** the rig's pixels from its foot up (the sprite's pixels; the side one to the right of each), facing east and west */
+/** the rig's pixels from its foot up (the sprite's pixels; the side one to the right of each), facing east and west:
+ *  in front of the front wheels, under the deck's tip */
 const RIG = [
   [
-    [13, 8],
-    [13, 7],
-    [13, 6],
-    [14, 5],
-    [14, 4],
-    [14, 3],
+    [15, 9],
+    [15, 8],
+    [15, 7],
+    [16, 6],
+    [16, 5],
+    [16, 4],
   ],
   [
-    [0, 8],
-    [0, 7],
-    [0, 6],
-    [1, 5],
-    [1, 4],
-    [1, 3],
+    [-2, 9],
+    [-2, 8],
+    [-2, 7],
+    [-1, 6],
+    [-1, 5],
+    [-1, 4],
   ],
 ] as const;
 /** two puffs of dust at its foot, shown in turn, facing east and west */
 const DUST = [
   [
     [
-      [12, 9],
-      [15, 9],
-      [16, 8],
+      [14, 10],
+      [17, 10],
+      [18, 9],
     ],
     [
-      [11, 9],
-      [12, 10],
-      [16, 9],
-      [17, 8],
+      [13, 10],
+      [14, 11],
+      [18, 10],
+      [19, 9],
     ],
   ],
   [
     [
-      [-1, 9],
-      [2, 9],
-      [3, 8],
+      [-3, 10],
+      [0, 10],
+      [1, 9],
     ],
     [
-      [-2, 9],
-      [-1, 10],
-      [3, 9],
-      [4, 8],
+      [-4, 10],
+      [-3, 11],
+      [1, 10],
+      [2, 9],
     ],
   ],
 ] as const;
@@ -233,8 +241,8 @@ export function drawYardRover(
     at.head = -1;
   }
   // (in whole art pixels, as the yard is drawn)
-  const left = Math.round(x0 + at.x * k),
-    top = Math.round(y0 + at.y * k),
+  const left = Math.round(x0 + (at.x + OFF_X) * k),
+    top = Math.round(y0 + (at.y + OFF_Y) * k),
     w = Math.round(SPRITE_W * k),
     h = Math.round(SPRITE_H * k);
   g.drawImage(img, at.frame * SPRITE_W, 0, SPRITE_W, SPRITE_H, left, top, w, h);

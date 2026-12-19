@@ -3,8 +3,8 @@
 sand with a few rocks, a dune, a marked tile and a flag, the worn tracks of the course the city's rover drives, and a
 small control shed with a dish in the corner. The shed is cast as the originals' buildings are
 (_civ.block: the lit west wall and the darker south wall slant down-left from the roof, shadows fall east); the
-rover is not in the picture: the game drives the Moon rover's sprite (../moon/rover.py, upright as small craft are)
-round COURSE over it (client/src/yardrover.ts).
+rover is not in the picture: the game drives the Mars rover's sprite (rover.py, upright as small craft are) round
+COURSE over it (client/src/yardrover.ts), its middle where a 14x10 sprite's middle would be.
 
 The lawn around it takes the biome's colours in the game (CustomDef.biomeArt). Night lights: the shed's windows and
 a lamp over its door, and the aerial's light blinking (two frames).
@@ -48,7 +48,7 @@ def number(im, n):
 # tile, a slalom west between the rocks, a drill by the flag, back east along the top and in at the door.
 COURSE = [(44, 19, 3000), (47, 25, 2500), (60, 33, 0), (48, 29, 0), (38, 34, 0), (28, 29, 0), (18, 34, 0),
           (11, 25, 2500), (22, 15, 0), (36, 15, 0)]
-RW, RH = 14, 10                               # the rover sprite
+RW, RH = 14, 10                               # the box COURSE places (the Mars rover's 16x11 is one up-left of it)
 FEET = (7, 8)                                 # where its wheels meet the ground, from its top left
 
 
@@ -210,8 +210,8 @@ if __name__ == '__main__':
     others = ['observatory', 'helibase', 'moonrockmuseum']
     ims = [Image.open(os.path.join(BUILDINGS, f'{n}.png')).convert('RGBA') for n in others]
     shown = im.copy(); number(shown, 7)
-    rover = Image.open(os.path.join(HERE, '..', 'moon', 'moon-rover.png')).convert('RGBA')
-    put(shown, rover.crop((0, 0, RW, RH)), *COURSE[1][:2])
+    rover = Image.open(os.path.join(HERE, 'mars-rover.png')).convert('RGBA')
+    put(shown, rover.crop((0, 0, 16, 11)), COURSE[1][0] - 1, COURSE[1][1] - 1)
     comp = Image.new('RGBA', (W + sum(o.width + 8 for o in ims), max([H] + [o.height for o in ims])), (0, 0, 0, 255))
     x = 0
     for o in [shown.convert('RGBA')] + ims:

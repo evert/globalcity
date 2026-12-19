@@ -111,7 +111,7 @@ send a few a minute at most (a token bucket per socket); each run is at most `MA
 and the city has found Mars (`milestone: 'discover_mars'`: before that there is no such tool, space stays a secret). In
 the toolbar's Education group, by the observatory. The art (`art/prototype/mars/roveryard.py`): a field of red sand
 with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
-oblique view, and the twin rover (the Moon rover's sprite, upright) on the field,
+oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
 driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.
 
 Clicking the city's own yard with the query tool opens the **Test yard** panel: a dialog (`.panel.card`) with the

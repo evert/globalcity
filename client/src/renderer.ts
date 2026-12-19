@@ -110,6 +110,7 @@ import { drawMars, type MarsMine } from './marsmap.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
+import { MARS_ROVER } from './marsroversprite.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
@@ -1734,7 +1735,7 @@ export class Renderer extends Emitter<RendererEvents> {
         if (img && b.kind === 'roveryard') {
           const n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.yardLevel;
           if (n) drawYardNumber(g, n, x0, y0, x1, y1);
-          const rover = this.customs.ready(ROVER_IMAGE);
+          const rover = this.customs.ready(MARS_ROVER.image);
           if (rover) customAnimMs = Math.min(customAnimMs, drawYardRover(g, rover, b.x, b.y, x0, y0, x1, Date.now(), this.animated));
         }
         if (img && b.kind === 'helibase' && !this.fireHelis.out(b.x + 1, b.y + 1)) {
