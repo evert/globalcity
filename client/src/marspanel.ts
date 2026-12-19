@@ -43,7 +43,7 @@ import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
-import { landLine, linkView, panelModel, type PanelModel } from './marsprogram.ts';
+import { landLine, linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { lineWords, opIcon, opName, rich, whyText } from './roveryard.ts';
@@ -250,8 +250,10 @@ export class MarsPanel {
     state.on('roverYard', () => this.changed());
   }
 
+  /** my rover as shown: in step with its sprite on the map (marsprogram.ts shownRover) */
   private get mine(): MyMarsRover | null {
-    return this.state.myMars ?? null;
+    const m = this.state.myMars;
+    return m ? shownRover(m, this.now) : null;
   }
   /** On Mars (its map or its globe), once my rover is there (or while another is on its way, a survey reported). */
   private get there(): boolean {
@@ -343,7 +345,7 @@ export class MarsPanel {
   }
   /** What tick() redraws the panel for: the commands' phases, the line lit. */
   private keyOf(p: PanelModel, now: number): string {
-    return `${p.links.map((k) => `${k.kind}${+(now < k.arrives)}${k.arrives}`).join()}|${p.lit}|${+p.landing}|${this.spotOk}`;
+    return `${p.links.map((k) => `${k.kind}${+(now < k.arrives)}${k.arrives}`).join()}|${p.lit}|${+p.landing}|${this.spotOk}|${this.mine?.last?.seen}`;
   }
 
   // ---- what shows
@@ -514,7 +516,9 @@ export class MarsPanel {
               : l
                 ? 1000
                 : 0;
-    if (wait) this.timer = setTimeout(() => this.tick(), wait);
+    // (and when what is held back for the map's rover is shown)
+    const held = this.state.myMars ? shownNext(this.state.myMars, now) - now + 10 : Infinity;
+    if (wait || held < Infinity) this.timer = setTimeout(() => this.tick(), Math.min(wait || Infinity, held));
   }
   private stopTimer(): void {
     if (this.timer) clearTimeout(this.timer);

@@ -7,6 +7,7 @@ import { MARS_W, type MarsGoal, type MarsGoalKind, type MarsRoverInfo, type Mars
 import type { RoverView } from './rovers.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, landingAge, landingInView } from './marslanding.ts';
+import { DRAWN_BEHIND_MS, drawnPose } from './marsprogram.ts';
 
 /** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels. */
 const { w: ROVER_W, h: ROVER_H, midX: MID_X, midY: MID_Y } = MARS_ROVER;
@@ -49,8 +50,9 @@ const near = (x: number, v: RoverView): number => {
 };
 const inView = (x: number, y: number, v: RoverView, pad: number): boolean => x > v.x0 - pad && x < v.x1 + pad && y > v.y0 - pad && y < v.y1 + pad;
 
-/** Draws them; returns ms till a rover in view has moved an art pixel on (Infinity: none moving). `close`: the map's
- *  tiles are drawn (else the overview: rovers as dots, no markers). */
+/** Draws them, each rover DRAWN_BEHIND_MS behind `now` (marsprogram.ts drawnPose); returns ms till one in view moves
+ *  (0: one does now, Infinity: none will). `close`: the map's tiles are drawn (else the overview: rovers as dots, no
+ *  markers). */
 export function drawMars(
   g: CanvasRenderingContext2D,
   v: RoverView,
@@ -66,23 +68,26 @@ export function drawMars(
 ): number {
   const u = v.tile / 16;
   let next = Infinity;
+  // (where each is drawn: a moment behind, through its latest steps)
+  const drawnAt = now - DRAWN_BEHIND_MS;
+  const poses = rovers.map((r) => (r.path?.length ? drawnPose(r.path, drawnAt) : { x: r.x, y: r.y, dir: r.dir, ahead: 0, k: 1, wait: Infinity }));
   // tracks: two ruts from tile to tile
   if (close) {
     g.strokeStyle = RUT;
     g.lineWidth = Math.max(1, Math.round(u));
     g.beginPath();
-    for (const r of rovers) {
-      const t = r.tracks;
-      // (the tile it is driving onto: its ruts only as far as the rover has got)
-      const f = r.from,
-        k = f && t.at(-2) === r.x && t.at(-1) === r.y ? Math.max(0, (now - f.at) / f.ms) : 1;
-      for (let i = 0; i + 3 < t.length; i += 2) {
+    for (let n = 0; n < rovers.length; n++) {
+      // (only as far as it is drawn: none on the tiles it has yet to reach, the one it drives onto part way)
+      const { ahead, k } = poses[n],
+        t = rovers[n].tracks,
+        end = t.length - 2 * ahead;
+      for (let i = 0; i + 3 < end; i += 2) {
         const ax = near(t[i], v),
           ay = t[i + 1];
         let bx = near(t[i + 2], v);
         if (Math.abs(bx - ax) > 1) bx = ax + Math.sign(bx - ax); // (across the wrap)
         let by = t[i + 3];
-        if (i + 4 === t.length && k < 1) {
+        if (i + 4 === end && k < 1) {
           bx = ax + (bx - ax) * k;
           by = ay + (by - ay) * k;
         }
@@ -142,20 +147,12 @@ export function drawMars(
     v.hits?.around('tile', null, v.dx(x + 0.5), v.dy(w.y + 0.5), close ? 8 * u : 6, w.x, w.y);
   }
   // the rovers, driving where they are on their way to the next tile
-  for (const r of rovers) {
-    let x = near(r.x, v) + 0.5,
-      y = r.y + 0.5;
-    const f = r.from;
-    if (f) {
-      const k = (now - f.at) / f.ms;
-      if (k < 1) {
-        const fx = near(f.x, v) + 0.5;
-        const kk = Math.max(0, k);
-        x = fx + (x - fx) * kk;
-        y = f.y + 0.5 + (y - f.y - 0.5) * kk;
-        if (inView(x, y, v, 2)) next = Math.min(next, Math.max(250, f.ms / 16));
-      }
-    }
+  for (let n = 0; n < rovers.length; n++) {
+    const r = rovers[n],
+      pose = poses[n];
+    const x = near(pose.x, v) + 0.5,
+      y = pose.y + 0.5;
+    if (pose.wait < Infinity && inView(x, y, v, 2)) next = Math.min(next, pose.wait);
     // (coming down: till the rover is out of its lander, the landing alone; nothing before it starts)
     const age = landingAge(r.landed, now);
     if (age < LANDING_SHOWN_MS) {
@@ -172,7 +169,7 @@ export function drawMars(
       }
     }
     if (!inView(x, y, v, 2)) continue;
-    if (close && img) sprite(g, v, img, x, y, r.dir === 3 ? 1 : 0, u);
+    if (close && img) sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
     else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
     v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
   }
@@ -185,9 +182,9 @@ export function drawMars(
 }
 
 function sprite(g: CanvasRenderingContext2D, v: RoverView, img: CanvasImageSource, x: number, y: number, frame: number, u: number): void {
-  // (in whole art pixels, as the Moon's)
-  const left = Math.round(v.dx(Math.round(x * 16 - MID_X) / 16)),
-    top = Math.round(v.dy(Math.round(y * 16 - MID_Y) / 16));
+  // (in whole screen pixels, not art ones: smooth on its way, a tile's middle the same either way)
+  const left = Math.round(v.dx(x - MID_X / 16)),
+    top = Math.round(v.dy(y - MID_Y / 16));
   g.drawImage(img, frame * ROVER_W, 0, ROVER_W, ROVER_H, left, top, Math.round(ROVER_W * u), Math.round(ROVER_H * u));
 }
 /** A rover far out: a dot in its city's colour, ringed (mine in white). */

@@ -62,6 +62,7 @@ import {
   type MyMarsRover,
   type Program,
   type RoverLogEntry,
+  type RoverStep,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import type { PlayerRecord } from './players.ts';
@@ -81,6 +82,10 @@ export const LOG_MAX = 200,
 /** Pages hear of a landing this long before it is seen starting, so they show it from its start (the tick is a few
  *  seconds); they draw nothing of it till then. */
 export const LANDING_LEAD_MS = 10_000;
+/** A rover on the map is sent its steps (MarsRoverInfo.path) that ended this recently, and the one before: at most
+ *  PATH_MAX. */
+export const PATH_MS = 4_000,
+  PATH_MAX = 10;
 /** What a page is sent of the log. */
 export const LOG_SENT = 40;
 /** Wrecks kept: of each city, and in all. */
@@ -169,6 +174,13 @@ function seenAsDone(r: Rover): Rover {
 }
 
 /** Its landing, while the log has it. */
+/** A rover's steps seen by `now` that ended within PATH_MS, and the one before (where it stood): none if none did. */
+function pathOf(seen: readonly RoverLogEntry[], now: number): RoverStep[] | undefined {
+  let i = seen.length;
+  while (i > 0 && seen[i - 1].seen + seen[i - 1].ms >= now - PATH_MS) i--;
+  if (i === seen.length) return undefined;
+  return seen.slice(Math.max(0, i - 1, seen.length - PATH_MAX)).map((e) => ({ op: e.op, x: e.x, y: e.y, dir: e.dir, at: e.seen, ms: e.ms }));
+}
 const landOf = (r: Rover): RoverLogEntry | undefined => (r.log[0]?.op === 'LAND' ? r.log[0] : r.log.find((e) => e.op === 'LAND'));
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
 
@@ -779,26 +791,41 @@ export class MarsRovers {
 
   /** Every rover and wreck, as the Earth sees them now. */
   map(now = Date.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[] } {
-    const rovers: MarsRoverInfo[] = [];
+    const rovers: MarsRoverInfo[] = [],
+      parkedPaths = new Map<string, RoverStep[]>();
     for (const r of this.rovers.values()) {
       const seen = r.log.filter((e) => e.seen <= now);
       // (coming down, or about to be seen to: the landing's place till anything else of it is seen)
       const land = landOf(r),
         last = seen[seen.length - 1] ?? (land && now >= land.seen - ROVER_LANDING_MS - LANDING_LEAD_MS ? land : undefined);
+      // (just parked: its last steps, to the place it parks)
+      const path = pathOf(seen, now);
+      if (r.parked && path) parkedPaths.set(r.ownerId, path);
       if (!last || r.parked || seen.some((e) => e.op === 'LOST')) continue;
       const tracks: number[] = [];
       for (let i = 0; i < r.tracks.length; i += 3) if (r.tracks[i + 2] <= now) tracks.push(r.tracks[i], r.tracks[i + 1]);
       const info: MarsRoverInfo = { ownerId: r.ownerId, cityName: r.cityName, color: r.color, x: last.x, y: last.y, dir: last.dir, tracks };
       if (land) info.landed = land.seen;
-      const prev = seen[seen.length - 2];
-      if ((last.op === 'FWD' || last.op === 'BCK') && prev && (prev.x !== last.x || prev.y !== last.y))
-        info.from = { x: prev.x, y: prev.y, at: last.seen, ms: last.ms };
+      if (path) info.path = path;
       rovers.push(info);
     }
     const wrecks = this.wrecks.filter((w) => w.seen <= now).map(({ ownerId: _o, seen: _s, ...w }) => w);
     // (parked, their surveys done: drawn as rovers, with their tracks)
     for (const q of this.parked)
-      if (q.at <= now) rovers.push({ ownerId: q.ownerId, cityName: q.cityName, color: q.color, x: q.x, y: q.y, dir: q.dir, tracks: q.tracks, parked: q.at });
+      if (q.at <= now) {
+        const path = q.at >= now - PATH_MS ? parkedPaths.get(q.ownerId) : undefined;
+        rovers.push({
+          ownerId: q.ownerId,
+          cityName: q.cityName,
+          color: q.color,
+          x: q.x,
+          y: q.y,
+          dir: q.dir,
+          tracks: q.tracks,
+          parked: q.at,
+          ...(path ? { path } : {}),
+        });
+      }
     return { rovers, wrecks };
   }
 

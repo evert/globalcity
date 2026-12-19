@@ -4,7 +4,20 @@
 // map, and the kit that one instruction; on the ground it is the program being written and what the rover can run.
 // Pure: no DOM, so it can be tested (client/test/marsprogram.test.ts).
 import type { LinkLook } from './linkstatus.ts';
-import { ORBIT_KIT, copy, lightMs, programText, type Kit, type MyMarsRover, type Op, type Program, type Sensor, MINE } from '@globalcity/shared';
+import {
+  ORBIT_KIT,
+  copy,
+  lightMs,
+  programText,
+  type Dir,
+  type Kit,
+  type MyMarsRover,
+  type Op,
+  type Program,
+  type RoverStep,
+  type Sensor,
+  MINE,
+} from '@globalcity/shared';
 
 const T = copy.marsRover.panel;
 
@@ -111,4 +124,61 @@ export function linkView(k: Link, now: number, toWhere: string = T.cmd.toMars): 
     return { title: T.cmd.running.land, label: T.cmd.touchdown, clock: end - now, fill: mid + Math.min(1, share) * (100 - mid), mid, running: false };
   }
   return { title: T.cmd.running.up, label: T.cmd.runFor, clock: now - k.arrives, fill: 100, mid, running: true };
+}
+
+/** Rovers on Mars' map are drawn this long behind the news of them (marsmap.ts), so that each step is known before it
+ *  is drawn (the server tells once a second); my rover's panel shows it as of then too (shownRover). */
+export const DRAWN_BEHIND_MS = 1500;
+
+/** Where a rover is drawn at `t` from its latest steps (MarsRoverInfo.path, oldest first): on its way between two tiles
+ *  (x, y fractional) or turning (facing the new way from halfway); `ahead` its steps onto a tile still to come, `k` how
+ *  far onto the newest tile it reached (1: there), `wait` ms till it next moves (0: moving now, Infinity: done). */
+export interface DrawnPose {
+  x: number;
+  y: number;
+  dir: Dir;
+  ahead: number;
+  k: number;
+  wait: number;
+}
+const moved = (a: RoverStep, b: RoverStep): boolean => a.x !== b.x || a.y !== b.y;
+export function drawnPose(path: readonly RoverStep[], t: number): DrawnPose {
+  // (the last step begun by t; the steps after it not)
+  let i = path.length - 1;
+  while (i > 0 && path[i].at > t) i--;
+  let ahead = 0;
+  for (let j = i + 1; j < path.length; j++) if (moved(path[j - 1], path[j])) ahead++;
+  const next = path[i + 1],
+    wait = next ? Math.max(0, next.at - t) : Infinity;
+  // (the last step begun that moved or turned it: a log line of no time after it, as Stop or the end, takes nothing)
+  let j = i;
+  while (j > 0 && !moved(path[j - 1], path[j]) && path[j - 1].dir === path[j].dir) j--;
+  const e = path[i],
+    s = path[j],
+    was = path[j - 1];
+  if (!was || t < s.at || t >= s.at + s.ms) return { x: e.x, y: e.y, dir: e.dir, ahead, k: 1, wait };
+  const k = (t - s.at) / s.ms;
+  if (!moved(was, s)) return { x: s.x, y: s.y, dir: k < 0.5 ? was.dir : s.dir, ahead, k: 1, wait: Math.min(wait, k < 0.5 ? s.ms / 2 - (t - s.at) : wait) };
+  // (across the map's wrap: the short way)
+  let dx = s.x - was.x;
+  if (Math.abs(dx) > 1) dx = -Math.sign(dx);
+  return { x: was.x + dx * k, y: was.y + (s.y - was.y) * k, dir: s.dir, ahead, k, wait: 0 };
+}
+
+/** My rover as it was DRAWN_BEHIND_MS before `now`, in step with its sprite on the map: its log and last line then, and
+ *  whether it ran. As it is while what is newer starts a program (its first line and the news come together). */
+export function shownRover(m: MyMarsRover, now: number): MyMarsRover {
+  if (m.stage !== 'ground' || !m.last) return m;
+  const t = now - DRAWN_BEHIND_MS,
+    n = m.log.findIndex((e) => e.seen > t);
+  if (n <= 0) return m;
+  const hidden = m.log.slice(n);
+  if (hidden.some((e) => e.op === 'UP')) return m;
+  const last = m.log[n - 1];
+  return { ...m, log: m.log.slice(0, n), last, running: !last.why && (m.running || hidden.some((e) => !!e.why)) };
+}
+/** When shownRover(m) next changes (Infinity: not while nothing newer is held back). */
+export function shownNext(m: MyMarsRover, now: number): number {
+  const e = m.log.find((q) => q.seen > now - DRAWN_BEHIND_MS);
+  return e ? e.seen + DRAWN_BEHIND_MS : Infinity;
 }

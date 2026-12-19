@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AHEAD, AIR_SAMPLES, ROVER_CAP, copy, ROVER_LANDING_MS, SPEC, WEAR, groundAt, landable, lightMs, sunAt, type Heights, type RoverLogEntry } from '@globalcity/shared';
-import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, TRACKS_MAX } from '../src/marsrovers.ts';
+import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, PATH_MAX, PATH_MS, TRACKS_MAX } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
 const flat: Heights = { at: () => 0 };
@@ -138,6 +138,17 @@ describe('Mars rovers', () => {
     expect(seen.log.filter((e) => e.op === 'FWD').map((e) => e.at - (T0 + lt))).toEqual([0, FWD_MS, 2 * FWD_MS]);
     const map = r.map(later);
     expect(map.rovers[0].tracks).toEqual([at.x + 1, at.y, at.x + 2, at.y, at.x + 3, at.y]);
+    // (its latest steps, to draw it driving a moment behind: the start pose first, then each step's)
+    const path = map.rovers[0].path!;
+    expect(path.filter((e) => e.op === 'FWD').map((e) => [e.x, e.at - (T0 + lt), e.ms])).toEqual([
+      [at.x + 1, 0, FWD_MS],
+      [at.x + 2, FWD_MS, FWD_MS],
+      [at.x + 3, 2 * FWD_MS, FWD_MS],
+    ]);
+    expect(path.length).toBeLessThanOrEqual(PATH_MAX);
+    // (none once it has stood still a while)
+    r.tick(later + PATH_MS + 3 * FWD_MS);
+    expect(r.map(later + PATH_MS + 3 * FWD_MS).rovers[0].path).toBeUndefined();
   });
 
   it('runs its base and what the yard taught, and what fits in its memory', () => {

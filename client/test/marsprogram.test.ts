@@ -1,8 +1,8 @@
 // The Mars rover panel's model (marsprogram.ts): orbit, the landing and the ground are one panel, the same listing,
 // keys, Send and status block, with only the data changed: in orbit a kit of one Land and a program of one line.
 import { describe, expect, it } from 'vitest';
-import { ROVER_LANDING_MS, lightMs, noProgress, parse, type MyMarsRover, type RoverLogEntry } from '@globalcity/shared';
-import { MARS_AT, linkView, linksOf, panelModel } from '../src/marsprogram.ts';
+import { ROVER_LANDING_MS, lightMs, noProgress, parse, type MyMarsRover, type RoverLogEntry, type RoverStep } from '@globalcity/shared';
+import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, linkView, linksOf, panelModel, shownNext, shownRover } from '../src/marsprogram.ts';
 
 const T0 = Date.UTC(2027, 0, 10, 12);
 const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
@@ -24,7 +24,19 @@ const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
   light: lightMs(T0),
   ...o,
 });
-const entry = (o: Partial<RoverLogEntry>): RoverLogEntry => ({ at: T0, seen: T0, op: 'LAND', line: -1, x: 10, y: 20, dir: 1, regs: [0, 0, 0, 0, 0, 200], wear: 0, ms: 0, ...o });
+const entry = (o: Partial<RoverLogEntry>): RoverLogEntry => ({
+  at: T0,
+  seen: T0,
+  op: 'LAND',
+  line: -1,
+  x: 10,
+  y: 20,
+  dir: 1,
+  regs: [0, 0, 0, 0, 0, 200],
+  wear: 0,
+  ms: 0,
+  ...o,
+});
 const draft = parse('FWD; LFT; FWD').program;
 
 describe('the rover panel, one for every stage', () => {
@@ -82,5 +94,51 @@ describe('the rover panel, one for every stage', () => {
     const ground = base({ stage: 'ground', running: true, last: entry({ op: 'FWD', line: 0 }), log: [entry({ op: 'UP', at: T0 + lt, line: 0 })] });
     expect(linksOf(ground, T0 + lt + 60_000).map((k) => k.kind)).toEqual(['up']);
     expect(linksOf({ ...ground, running: false }, T0 + lt + 60_000)).toEqual([]);
+  });
+});
+
+describe('a rover on the map, drawn a moment behind', () => {
+  const step = (op: RoverStep['op'], x: number, y: number, dir: RoverStep['dir'], at: number, ms: number): RoverStep => ({ op, x, y, dir, at, ms });
+  // (stood at 10,20 facing east; two tiles east, a turn south, a tile south; then Stop, of no time)
+  const path = [
+    step('UP', 10, 20, 1, 0, 0),
+    step('FWD', 11, 20, 1, 0, 1200),
+    step('FWD', 12, 20, 1, 1200, 1200),
+    step('RGT', 12, 20, 2, 2400, 200),
+    step('FWD', 12, 21, 2, 2600, 1200),
+    step('STOP', 12, 21, 2, 3000, 0),
+  ];
+
+  it('drives smoothly from tile to tile through its steps, its ruts only where it has been', () => {
+    expect(drawnPose(path, 600)).toMatchObject({ x: 10.5, y: 20, dir: 1, ahead: 2, k: 0.5, wait: 0 });
+    expect(drawnPose(path, 1200)).toMatchObject({ x: 11, y: 20, ahead: 1, k: 0 });
+    // (no stop between two steps: as far each frame)
+    const xs = Array.from({ length: 25 }, (_, i) => drawnPose(path, i * 100).x);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeCloseTo(1 / 12);
+    // a turn: the new way from halfway, standing still
+    expect(drawnPose(path, 2450)).toMatchObject({ x: 12, y: 20, dir: 1, wait: 50 });
+    expect(drawnPose(path, 2550)).toMatchObject({ x: 12, y: 20, dir: 2 });
+    // Stop on its way (of no time) does not cut the tile short
+    expect(drawnPose(path, 3200)).toMatchObject({ x: 12, y: 20.5, ahead: 0, k: 0.5, wait: 0 });
+    expect(drawnPose(path, 9999)).toMatchObject({ x: 12, y: 21, ahead: 0, k: 1, wait: Infinity });
+    // across the map's wrap: the short way
+    expect(drawnPose([step('UP', 0, 5, 3, 0, 0), step('FWD', 8191, 5, 3, 0, 1200)], 300).x).toBeCloseTo(-0.25);
+  });
+
+  it('shows my rover in its panel as of the same moment', () => {
+    const lt = lightMs(T0);
+    const up = entry({ op: 'UP', at: T0, seen: T0, line: 0 }),
+      f1 = entry({ op: 'FWD', at: T0, seen: T0, line: 0, x: 11, ms: 1200 }),
+      f2 = entry({ op: 'FWD', at: T0 + 1200, seen: T0 + 1200, line: 1, x: 12, ms: 1200 }),
+      end = entry({ op: 'END', at: T0 + 2400, seen: T0 + 2400, line: 2, x: 12, why: 'end' });
+    const m = base({ stage: 'ground', running: false, program: 'FWD\nFWD', last: end, log: [up, f1, f2, end], light: lt });
+    // (the program's first line comes with the news of it)
+    expect(shownRover({ ...m, running: true, last: f1, log: [up, f1] }, T0 + 500)).toMatchObject({ running: true, last: f1 });
+    // its second step, then its end, each DRAWN_BEHIND_MS after the news
+    expect(shownRover(m, T0 + 2400 + 100)).toMatchObject({ running: true, last: f1 });
+    expect(shownRover(m, T0 + 1200 + DRAWN_BEHIND_MS)).toMatchObject({ running: true, last: f2 });
+    expect(shownRover(m, T0 + 2400 + DRAWN_BEHIND_MS)).toBe(m);
+    expect(shownNext(m, T0 + 2500)).toBe(T0 + 1200 + DRAWN_BEHIND_MS);
+    expect(shownNext(m, T0 + 9999)).toBe(Infinity);
   });
 });

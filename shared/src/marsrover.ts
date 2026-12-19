@@ -115,14 +115,24 @@ export interface MarsRoverInfo {
   x: number;
   y: number;
   dir: Dir;
-  /** its last move, to draw it driving: from, starting at, for */
-  from?: { x: number; y: number; at: number; ms: number };
+  /** its latest steps, oldest first, while it is (or was a moment ago) busy: to draw it driving a moment behind
+   *  (client marsmap.ts). The first only where it stood. */
+  path?: RoverStep[];
   /** the tiles it drove over, oldest first: x, y pairs */
   tracks: number[];
   /** when its landing is over (ms): it is seen coming down for ROVER_LANDING_MS before */
   landed?: number;
   /** its survey done (when): parked there for good, drawn as a rover with its tracks */
   parked?: number;
+}
+/** A step of a rover (a log entry): what it was, its pose after it, its start and how long it took (ms). */
+export interface RoverStep {
+  op: RoverLogEntry['op'];
+  x: number;
+  y: number;
+  dir: Dir;
+  at: number;
+  ms: number;
 }
 /** A rover parked for good, its survey done (kept as wrecks are). */
 export interface MarsParked {
