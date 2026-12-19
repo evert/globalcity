@@ -101,8 +101,9 @@ const SAVE_MS = 30_000;
 /** At most this many instructions a rover runs in one go (a restart after a long time catches up over a few ticks). */
 const STEPS_A_TICK = 20_000;
 
-/** The instructions that do something out there: these are logged (the sums and jumps only when a run ends on them). */
-const OUT_THERE = new Set(['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'PIC', 'AIR', 'WAIT']);
+/** The instructions logged: all but labels (the sums and jumps too, 0.1 s each, so the line running is always seen;
+ *  the log is bounded, LOG_MAX). */
+const OUT_THERE = { has: (op: string): boolean => op !== 'LABEL' };
 
 interface Rover {
   id: string;
