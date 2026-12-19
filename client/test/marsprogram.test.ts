@@ -73,6 +73,9 @@ describe('the rover panel, one for every stage', () => {
     // a landing: going out, then its descent till touchdown
     const land = { kind: 'land' as const, sent: T0, arrives: T0 + lt, end: T0 + lt + ROVER_LANDING_MS };
     expect(linkView(land, T0 + lt + ROVER_LANDING_MS / 2)).toMatchObject({ clock: ROVER_LANDING_MS / 2, fill: MARS_AT + (100 - MARS_AT) / 2 });
+    // the test yard's: the same block, its leg out to the rover named its own way
+    expect(linkView(up, T0 + lt / 2, 'leg').label).toBe('leg');
+    expect(linkView(up, T0 + lt + 5000, 'leg')).toEqual(run);
     // Stop: only going
     expect(linkView({ kind: 'stop', sent: T0, arrives: T0 + lt }, T0).mid).toBe(100);
     // a program running is in the block for as long as it runs
