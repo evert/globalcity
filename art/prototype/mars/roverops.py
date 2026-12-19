@@ -23,7 +23,7 @@ YELLOW, ORANGE, RED = V['YELLOW'], V['ORANGE'], V['RED']
 WATER, BLUE = V['WATER'], V['BLUE']
 SAND, ellipse = V['SAND'], V['ellipse']
 
-ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF']
+ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
@@ -126,6 +126,17 @@ def JMPIF(im):
     # round and back again, or carry on
     solid(im, loop(11, 13, 8, 4, 3), *GOLD)
     solid(im, mask([(23, 2), (27, 2), (27, 16), (31, 16), (25, 23), (19, 16), (23, 16)]), *GREY)
+
+
+
+def PIC(im):
+    # the camera, and its flash
+    V['camera'](im)
+    for (x, y) in [(25, 3), (27, 5), (29, 3), (27, 1), (27, 3), (26, 4), (28, 2), (26, 2), (28, 4)]: px(im, x, y, YELLOW)
+    px(im, 27, 3, WHITE)
+
+
+def AIR(im): V['air'](im)
 
 
 out = Image.new('RGBA', (32 * len(ORDER), 32), GROUND)

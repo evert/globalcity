@@ -47,7 +47,7 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   LABEL: { args: ['label'], power: 0, secs: 0 },
 };
 /** Every instruction, in the order the keys show them. */
-export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'PIC', 'AIR', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF'];
+export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF', 'PIC', 'AIR'];
 export const MINE = ['a', 'b', 'c'] as const;
 export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];

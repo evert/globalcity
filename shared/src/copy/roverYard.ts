@@ -76,6 +76,9 @@ export const roverYard = {
     LABEL: 'Label',
     JMP: 'Jump',
     JMPIF: 'Jump if',
+    // (the real rover's own, on Mars)
+    PIC: 'Photo',
+    AIR: 'Air sample',
   },
   // a line of the program in words (the other instructions are their names): r a register, v a number or register,
   // l a label, c a comparison (< > = ≠)
