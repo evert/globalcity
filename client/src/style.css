@@ -4446,11 +4446,6 @@ body.on-venus #toasts {
 :is(#roverYard, #marsPanel) .ry-controls .btn {
   min-width: 56px;
 }
-/* (Run, bold as the Venus panel's go button) */
-#roverYard .ry-controls .btn.primary {
-  min-width: 80px;
-  font-weight: bold;
-}
 
 /* the overview of the levels, in their two groups: each a row with its number, name, state and the instructions it
    unlocks (or practises) */
@@ -4903,56 +4898,56 @@ body.on-venus #toasts {
   gap: 8px;
 }
 #marsPanel .mr-btns:empty,
-#marsPanel .mr-links:empty {
+:is(#marsPanel, #roverYard) .mr-links:empty {
   display: none;
 }
-#marsPanel .mr-links {
+:is(#marsPanel, #roverYard) .mr-links {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-#marsPanel .mr-link {
+:is(#marsPanel, #roverYard) .mr-link {
   --lc: var(--accent);
 }
-#marsPanel .mr-link.stop {
+:is(#marsPanel, #roverYard) .mr-link.stop {
   --lc: #ff8a5c;
 }
-#marsPanel .mr-linkrow {
+:is(#marsPanel, #roverYard) .mr-linkrow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
 }
-#marsPanel .mr-what {
+:is(#marsPanel, #roverYard) .mr-what {
   font-size: 13px;
   font-weight: bold;
   color: var(--lc);
 }
-#marsPanel .mr-leg {
+:is(#marsPanel, #roverYard) .mr-leg {
   font-size: 13px;
   color: var(--muted);
 }
-#marsPanel .mr-clock {
+:is(#marsPanel, #roverYard) .mr-clock {
   font-size: 26px;
   line-height: 1.1;
   color: var(--lc);
   font-variant-numeric: tabular-nums;
 }
 /* (a pixel bar: square, in blocks, a notch where it reaches Mars) */
-#marsPanel .mr-track {
+:is(#marsPanel, #roverYard) .mr-track {
   position: relative;
   height: 10px;
   margin: 4px 0 2px;
   border: 1px solid var(--panel-border);
   background: #070a10;
 }
-#marsPanel .mr-track .fill {
+:is(#marsPanel, #roverYard) .mr-track .fill {
   position: absolute;
   inset: 1px auto 1px 1px;
   max-width: calc(100% - 2px);
   background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
 }
-#marsPanel .mr-track .mid {
+:is(#marsPanel, #roverYard) .mr-track .mid {
   position: absolute;
   top: -3px;
   bottom: -3px;
@@ -4960,19 +4955,19 @@ body.on-venus #toasts {
   margin-left: -1px;
   background: var(--fg);
 }
-#marsPanel .mr-times {
+:is(#marsPanel, #roverYard) .mr-times {
   position: relative;
   display: flex;
   justify-content: space-between;
 }
 /* (the time it reaches Mars, under the notch) */
-#marsPanel .mr-times .mr-at {
+:is(#marsPanel, #roverYard) .mr-times .mr-at {
   position: absolute;
   top: 0;
   transform: translateX(-50%);
 }
 /* a program running: its part of the bar, after the notch, marching */
-#marsPanel .mr-track.running .fill {
+:is(#marsPanel, #roverYard) .mr-track.running .fill {
   background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
   animation: mr-march 0.8s steps(3) infinite;
 }
@@ -4997,7 +4992,7 @@ body.on-venus #toasts {
   flex: 1;
 }
 /* Send while a program is on its way: busy, in stripes */
-#marsPanel .btn.busy:disabled {
+:is(#marsPanel, #roverYard) .btn.busy:disabled {
   opacity: 1;
   color: var(--muted);
   background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0 4px, transparent 4px 8px);
@@ -5005,10 +5000,10 @@ body.on-venus #toasts {
 }
 /* (a phone: the foot smaller, so the half sheet keeps room) */
 @media (max-width: 760px) {
-  #marsPanel .mr-clock {
+  :is(#marsPanel, #roverYard) .mr-clock {
     font-size: 22px;
   }
-  #marsPanel .mr-times {
+  :is(#marsPanel, #roverYard) .mr-times {
     display: none;
   }
 }

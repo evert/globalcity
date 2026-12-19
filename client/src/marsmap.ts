@@ -73,12 +73,19 @@ export function drawMars(
     g.beginPath();
     for (const r of rovers) {
       const t = r.tracks;
+      // (the tile it is driving onto: its ruts only as far as the rover has got)
+      const f = r.from,
+        k = f && t.at(-2) === r.x && t.at(-1) === r.y ? Math.max(0, (now - f.at) / f.ms) : 1;
       for (let i = 0; i + 3 < t.length; i += 2) {
         const ax = near(t[i], v),
           ay = t[i + 1];
         let bx = near(t[i + 2], v);
         if (Math.abs(bx - ax) > 1) bx = ax + Math.sign(bx - ax); // (across the wrap)
-        const by = t[i + 3];
+        let by = t[i + 3];
+        if (i + 4 === t.length && k < 1) {
+          bx = ax + (bx - ax) * k;
+          by = ay + (by - ay) * k;
+        }
         if (!inView(ax, ay, v, 2)) continue;
         for (const off of RUTS) {
           const ox = ay === by ? 0 : off,

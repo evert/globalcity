@@ -1,7 +1,10 @@
 // The rover test yard's panel (docs/mars-rover.md): a click on the city's own yard opens it, on the overview of its
 // levels (Basic Movement, Advanced Controls), a click on a level opens it. A level's map and its tests,
-// the registers, and the program as a listing beside it (under it on a phone), Run, Step, Stop; solved, the program goes
-// to the server, which runs it on every test before it unlocks the level's instructions for the city's Mars rover.
+// the registers, and the program as a listing beside it (under it on a phone), Send, Step, Stop; solved, the program
+// goes to the server, which runs it on every test before it unlocks the level's instructions for the city's Mars rover.
+// Send works as the Mars rover's (marspanel.ts): the program takes 5 s to reach the rover, its status block
+// (linkstatus.ts) counting down, then the rover runs it; the listing can be changed meanwhile, which changes nothing
+// sent. Step and Stop are at once.
 // Rebuilt from the prototype (tools/prototype/mars-rover/game.ts, branch mars-rover). Programs being written are kept in
 // the browser, solved ones on the server.
 import {
@@ -37,11 +40,15 @@ import {
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import { versioned } from './assets.ts';
+import { LinkStatus } from './linkstatus.ts';
+import { linkView, type Link } from './marsprogram.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.roverYard.panel;
+/** How long a program sent takes to reach the rover (ms): Mars' light time, made short. */
+export const YARD_DELAY_MS = 5000;
 const DRAFTS_KEY = 'globalcity.roverYard';
 /** a phone: the program under the map */
 const NARROW = '(max-width: 760px)';
@@ -157,7 +164,9 @@ export class RoverYardPanel {
   private readonly paletteBox = el('div', 'ry-palette');
   private readonly count = el('span', 'ry-count');
   private readonly textBtn: HTMLButtonElement;
-  private readonly runBtn: HTMLButtonElement;
+  private readonly sendBtn: HTMLButtonElement;
+  /** a program on its way, or running, over the buttons (as on Mars) */
+  private readonly linkBox = new LinkStatus((k, now) => linkView(k, now, T.toRover), false);
   private readonly stepBtn: HTMLButtonElement;
   private readonly stopBtn: HTMLButtonElement;
   private readonly speedBtn: HTMLButtonElement;
@@ -180,6 +189,12 @@ export class RoverYardPanel {
   private run!: YardRun;
   /** running: 'run' plays on by itself, 'step' waits */
   private mode: '' | 'run' | 'step' = '';
+  /** a program sent, on its way to the rover: what was sent, when, and when it arrives (Date.now ms) */
+  private uplink: { program: Program; sent: number; arrives: number } | null = null;
+  /** when the program running arrived, if it was sent (0: stepped, or nothing runs) */
+  private since = 0;
+  /** what runs: the program sent, or (stepping) the listing */
+  private ran: Program = [];
   private fast = false;
   private anim: { ev: Event; t0: number; ms: number } | null = null;
   /** the way the picture faces: 1 east, -1 west */
@@ -205,7 +220,7 @@ export class RoverYardPanel {
     const close = button('btn ghost round close', '×', () => this.panels.close(this.root), false, T.close);
     this.backBtn = button('btn ghost round ry-back', '←', () => this.showOverview(), false, T.back);
     this.textBtn = button('btn small', T.text, () => this.toggleText());
-    this.runBtn = button('btn primary', T.run, () => this.start());
+    this.sendBtn = button('btn primary', copy.marsRover.panel.send, () => this.send());
     this.stepBtn = button('btn', T.step, () => this.stepOnce());
     this.stopBtn = button('btn', T.stop, () => this.stop());
     this.speedBtn = button('btn', T.speedN(1), () => {
@@ -225,7 +240,8 @@ export class RoverYardPanel {
       this.text,
       this.editorBox,
       this.paletteBox,
-      el('div', 'ry-row ry-controls', this.runBtn, this.stepBtn, this.stopBtn, el('span', 'ry-spacer'), this.speedBtn),
+      this.linkBox.root,
+      el('div', 'ry-row ry-controls', this.sendBtn, this.stepBtn, this.stopBtn, el('span', 'ry-spacer'), this.speedBtn),
     );
     this.main = el('div', 'ry-main', left, el('div', 'ry-right', prog));
     this.root = el('div', 'panel card hidden', close, head, this.overBox, this.main);
@@ -340,13 +356,19 @@ export class RoverYardPanel {
     this.face = this.run.m.pose.dir === 3 ? -1 : 1;
     this.painter.sync(this.run);
   }
-  /** Stops what runs, back to the shown test's start. */
-  private halt(): void {
-    this.endDrag(false);
+  /** Stops what runs, and what is on its way. */
+  private stopRun(): void {
     this.mode = '';
     this.anim = null;
     clearTimeout(this.waiting);
     this.waiting = 0;
+    this.uplink = null;
+    this.since = 0;
+  }
+  /** Stops what runs and what is on its way, and a drag. */
+  private halt(): void {
+    this.endDrag(false);
+    this.stopRun();
   }
   private reset(): void {
     this.halt();
@@ -357,9 +379,19 @@ export class RoverYardPanel {
   private get over(): boolean {
     return !fits(this.level, this.program);
   }
+  /** On its way, or running from a Send: its status block (linkstatus.ts). */
+  private get links(): Link[] {
+    const u = this.uplink;
+    if (u) return [{ kind: 'up', sent: u.sent, arrives: u.arrives }];
+    if (this.since && this.mode === 'run') return [{ kind: 'up', sent: this.since - YARD_DELAY_MS, arrives: this.since }];
+    return [];
+  }
+  private get sending(): boolean {
+    return !!this.uplink || (!!this.since && this.mode === 'run');
+  }
   private advance(): void {
     if (this.run.m.end) return this.finish();
-    const ev = yardStep(this.level, this.level.tests[this.test], this.program, this.run);
+    const ev = yardStep(this.level, this.level.tests[this.test], this.ran, this.run);
     if (!ev) return this.finish();
     this.anim = { ev, t0: performance.now(), ms: (MS[ev.op] ?? 90) / (this.fast ? 5 : 1) };
     this.render();
@@ -392,29 +424,49 @@ export class RoverYardPanel {
       return;
     }
     this.mode = '';
-    this.score = judge(this.level, this.program);
+    this.score = judge(this.level, this.ran);
     this.marks = this.score.pass.map((p) => (p ? 'pass' : 'fail'));
     if (this.score.pass.every(Boolean)) {
       const after = LEVELS[LEVELS.indexOf(this.level) + 1];
       this.fresh = { solved: this.level.id, opened: after && !this.isLevelOpen(after.id) ? after.id : 0, at: 0 };
-      this.actions.solveYard(this.level.id, programText(this.program));
+      this.actions.solveYard(this.level.id, programText(this.ran));
     }
     this.save();
     this.render();
   }
-  private start(): void {
-    if (this.over || !this.program.length) return;
-    if (this.mode === '' || this.run.m.end) this.reset();
+  /** Send: the listing as it is now goes to the rover, which runs it from the shown test's start once it arrives
+   *  (arrive). One sent while another runs takes over when it arrives, as on Mars; not while one is on its way. */
+  private send(): void {
+    if (this.over || !this.program.length || this.uplink) return;
+    if (this.mode !== 'run') this.reset();
     this.score = null;
-    this.mode = 'run';
-    if (!this.anim && !this.waiting) this.advance();
+    const now = Date.now();
+    this.uplink = { program: structuredClone(this.program), sent: now, arrives: now + YARD_DELAY_MS };
     this.render();
   }
+  /** What was sent reaches the rover: it runs it, from the shown test's start. */
+  private arrive(): void {
+    const u = this.uplink!;
+    this.stopRun();
+    this.runs(u.program);
+    this.since = u.arrives;
+    this.score = null;
+    this.loadTest();
+    this.mode = 'run';
+    this.advance();
+  }
+  /** What runs from now on: the tests it passed are those of what ran before, if it's the same. */
+  private runs(p: Program): void {
+    if (programText(p) !== programText(this.ran)) this.marks = this.level.tests.map(() => '');
+    this.ran = p;
+  }
+  /** Step: at once, the listing itself (it can't be changed while stepping). */
   private stepOnce(): void {
-    if (this.over || !this.program.length || this.anim || this.waiting) return;
+    if (this.over || !this.program.length || this.anim || this.waiting || this.sending) return;
     if (this.mode === '' || this.run.m.end) {
       this.reset();
       this.score = null;
+      this.runs(structuredClone(this.program));
     }
     this.mode = 'step';
     this.advance();
@@ -425,15 +477,16 @@ export class RoverYardPanel {
   }
 
   // --- the listing ---------------------------------------------------------------------------------------------------------
-  /** running or stepping: the program can't be changed */
+  /** stepping: the program can't be changed (while what was sent runs, it can: that changes nothing sent) */
   private get locked(): boolean {
-    return !!this.mode || !!this.anim || !!this.waiting;
+    return !this.sending && (!!this.mode || !!this.anim || !!this.waiting);
   }
   private listing(): void {
     const p = this.program,
       locked = this.locked;
     this.listingBox.classList.toggle('locked', locked);
-    const running = this.mode !== '' || this.anim ? (this.anim ? this.anim.ev.line : this.run.m.pc) : -1;
+    // (the line it runs, if what is in the listing is what it runs)
+    const running = (this.mode !== '' || this.anim) && programText(p) === programText(this.ran) ? (this.anim ? this.anim.ev.line : this.run.m.pc) : -1;
     const rows = p.map((l, i) => {
       const label = l.op === 'LABEL';
       const row = el('div', `ry-line${i === this.sel ? ' sel' : ''}${i === running ? ' now' : ''}${label ? ` label l${l.args[0]}` : ''}`);
@@ -456,7 +509,7 @@ export class RoverYardPanel {
       x.onpointerdown = (e) => e.stopPropagation();
       row.append(x);
       row.onclick = () => {
-        if (this.mode || this.noClick) return;
+        if (this.locked || this.noClick) return;
         this.sel = this.sel === i ? -1 : i;
         this.render();
       };
@@ -471,7 +524,7 @@ export class RoverYardPanel {
       el('span', 'muted', p.length ? '' : '…'),
     );
     end.onclick = () => {
-      if (this.mode || this.noClick) return;
+      if (this.locked || this.noClick) return;
       this.sel = p.length;
       this.render();
     };
@@ -531,7 +584,7 @@ export class RoverYardPanel {
   }
   private editor(): void {
     const l = this.program[this.sel];
-    if (!l || this.mode) return void this.editorBox.replaceChildren();
+    if (!l || this.locked) return void this.editorBox.replaceChildren();
     const parts: HTMLElement[] = [el('span', 'op', opName(l.op))];
     SPEC[l.op].args.forEach((kind, k) => {
       const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
@@ -600,7 +653,7 @@ export class RoverYardPanel {
           () => {
             if (!this.noClick && !this.locked) this.insert(o);
           },
-          !!this.mode,
+          this.locked,
         );
         b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', T.wh(SPEC[o].power))));
         b.onpointerdown = (e) => this.grab(e, b, { op: o });
@@ -765,13 +818,18 @@ export class RoverYardPanel {
   }
 
   private changed(): void {
-    this.score = null;
-    this.marks = this.level.tests.map(() => '');
+    this.unjudged();
     this.save();
     this.render();
   }
+  /** The listing changed: its tests not yet run (while what was sent runs, they are that program's). */
+  private unjudged(): void {
+    if (this.sending) return;
+    this.score = null;
+    this.marks = this.level.tests.map(() => '');
+  }
   private toggleText(): void {
-    if (this.mode) return;
+    if (this.locked) return;
     this.textMode = !this.textMode;
     if (this.textMode) {
       this.text.value = programText(this.program);
@@ -788,14 +846,14 @@ export class RoverYardPanel {
       this.sel = this.program.length - 1;
       return this.changed();
     }
-    this.score = null;
-    this.marks = this.level.tests.map(() => '');
+    this.unjudged();
     this.save();
     this.counter();
+    this.buttons();
   }
   private key(e: KeyboardEvent): void {
     if (this.onOverview) return;
-    if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || this.mode || this.textMode) return;
+    if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || this.locked || this.textMode) return;
     if (e.key === 'ArrowUp') this.sel = Math.max(0, this.sel - 1);
     else if (e.key === 'ArrowDown') this.sel = Math.min(this.program.length, this.sel + 1);
     else if (e.key === 'Delete' || e.key === 'Backspace') return void (this.remove(), e.preventDefault());
@@ -861,7 +919,7 @@ export class RoverYardPanel {
                 `ry-tab${k === this.test ? ' on' : ''} ${this.marks[k]}`,
                 [String(k + 1), ...Object.entries(x.regs).map(([r, v]) => `${r}=${v}`)].join(' '),
                 () => {
-                  if (this.mode) return;
+                  if (this.mode || this.uplink) return;
                   this.test = k;
                   this.pick = -1;
                   this.reset();
@@ -924,15 +982,24 @@ export class RoverYardPanel {
       this.palette();
     }
     this.editor();
-    const busy = this.mode === 'run';
-    this.runBtn.disabled = this.over || !this.program.length || busy;
-    this.stepBtn.disabled = this.over || !this.program.length || busy || !!this.anim || !!this.waiting;
-    this.stopBtn.disabled = !this.mode && !m.end && m.cycles === 0;
+    this.linkBox.show(this.links, Date.now());
+    this.buttons();
     this.speedBtn.textContent = T.speedN(this.fast ? 5 : 1);
     this.textBtn.classList.toggle('on', this.textMode);
-    this.textBtn.disabled = !!this.mode;
+    this.textBtn.disabled = this.locked;
     this.listingBox.classList.toggle('hidden', this.textMode);
     this.text.classList.toggle('hidden', !this.textMode);
+  }
+
+  /** Send while nothing is on its way (busy while it is, as on Mars); Step at once, while nothing sent runs; Stop
+   *  while there is something to stop. */
+  private buttons(): void {
+    const m = this.run.m,
+      bad = this.over || !this.program.length;
+    this.sendBtn.disabled = bad || !!this.uplink;
+    this.sendBtn.classList.toggle('busy', !!this.uplink);
+    this.stepBtn.disabled = bad || this.sending || this.mode === 'run' || !!this.anim || !!this.waiting;
+    this.stopBtn.disabled = !this.mode && !this.uplink && !m.end && m.cycles === 0;
   }
 
   // --- the overview ----------------------------------------------------------------------------------------------------------
@@ -1007,6 +1074,9 @@ export class RoverYardPanel {
   private frame(now: number): void {
     this.frameId = 0;
     if (!this.isOpen) return;
+    const t = Date.now();
+    if (this.uplink && t >= this.uplink.arrives) this.arrive();
+    this.linkBox.show(this.links, t);
     const m = this.run.m;
     const a: Anim = { x: midX(m.pose.x), y: midY(m.pose.y), dir: m.pose.dir, face: this.face, sunk: m.why === 'sand' };
     if (this.anim) {
@@ -1056,7 +1126,7 @@ export class RoverYardPanel {
         this.sel = -1;
         this.changed();
       },
-      run: () => this.start(),
+      send: () => this.send(),
       fast: () => (this.fast = true),
       test: (k: number) => {
         this.test = k;

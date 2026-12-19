@@ -3,6 +3,7 @@
 // while Land here is on its way and the rover comes down) the program is a single Land, its tile the one picked on the
 // map, and the kit that one instruction; on the ground it is the program being written and what the rover can run.
 // Pure: no DOM, so it can be tested (client/test/marsprogram.test.ts).
+import type { LinkLook } from './linkstatus.ts';
 import { ORBIT_KIT, copy, lightMs, programText, type Kit, type MyMarsRover, type Op, type Program, type Sensor, MINE } from '@globalcity/shared';
 
 const T = copy.marsRover.panel;
@@ -95,13 +96,14 @@ export function linksOf(m: MyMarsRover, now: number): Link[] {
 /** Where on the bar a command reaches Mars (%): the leg out, then the run. Stop has no run. */
 export const MARS_AT = 70;
 
-/** A link as drawn at `now`: its title, its leg's label and big clock (ms: left, or run so far), the bar filled (%), the
- *  notch where it reaches Mars (%), and whether it runs with no end in sight. */
-export function linkView(k: Link, now: number): { title: string; label: string; clock: number; fill: number; mid: number; running: boolean } {
+/** A link as drawn at `now` (linkstatus.ts): its title, its leg's label and big clock (ms: left, or run so far), the bar
+ *  filled (%), the notch where it reaches Mars (%), and whether it runs with no end in sight. `toWhere` is the leg out's
+ *  label (the test yard's: to the rover). */
+export function linkView(k: Link, now: number, toWhere: string = T.cmd.toMars): LinkLook {
   const mid = k.kind === 'stop' ? 100 : MARS_AT;
   if (now < k.arrives) {
     const share = (now - k.sent) / Math.max(1, k.arrives - k.sent);
-    return { title: T.cmd.sent[k.kind], label: T.cmd.toMars, clock: k.arrives - now, fill: Math.max(0, share) * mid, mid, running: false };
+    return { title: T.cmd.sent[k.kind], label: toWhere, clock: k.arrives - now, fill: Math.max(0, share) * mid, mid, running: false };
   }
   if (k.kind === 'land') {
     const end = k.end ?? k.arrives;

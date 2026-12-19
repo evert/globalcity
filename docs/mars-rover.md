@@ -17,7 +17,7 @@ rover in a small assembly language and practises at home first. The prototype th
   (a rock type no level used). Now DRL is the one measurement and reads the ice depth; the rock type is gone. Air
   samples are for the real rover on Mars (Phase 2), not the yard; photos are in both (Dec 19).
 - **A home test yard**: a building in the city, for practice while the real rover flies (about 3 real days to Mars).
-  Practice levels as in the prototype: several test maps a level, Run, Step, Stop, Reset, scores. **Solving a level
+  Practice levels as in the prototype: several test maps a level, Send (5 s delay), Step, Stop, Reset, scores. **Solving a level
   unlocks its instructions for the city's real rover** (its firmware). The yard has a twin of the rover in its art.
 - **The real rover on the real Mars map** (Phase 2): one map, so no tests to pass. FWD takes 2 real minutes a tile
   (a Mars tile is about 2.6 km), and some goals are far, so a long row of FWDs doesn't fit in its memory: it needs
@@ -45,7 +45,7 @@ to drill) is checked by whoever runs it, after each step.
   what it did (`Event`: the line, the instruction, where from and to, the tile it read). Why a run stopped is an id
   (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, and the level's own), never a sentence: the words are copy.
 - **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 10, turns 3, LOOK 2, the rest 1),
-  DRL 15, and how long it takes on Mars (FWD 2 min, a turn 20 s, LOOK 10 s, DRL 3 min, WAIT 10 min, the rest a
+  DRL 15, and how long it takes on Mars (FWD 1.2 s, a turn 0.2 s (100x faster from Dec 19; Mars ticks each second while a rover is busy), LOOK 10 s, DRL 3 min, WAIT 10 min, the rest a
   second). The yard goes by power alone.
 - **A battery** (`P`, chosen now so Mars can use the same machine). Every run starts with the battery full; an
   instruction that costs more than is left stops the run (`power`). In the first nine levels the battery is the level's
@@ -137,7 +137,14 @@ A click on a level opens it; a back arrow in the header goes back to the overvie
 with a button back to the overview, never the next level by itself; there the level just solved and the one it opened
 light up for a moment. A level is a dialog (`.panel.card`) with the prototype's page rebuilt inside it
 (`client/src/roverpaint.ts`): the goal and limits, the tests as tabs, the map, the registers, the listing with its
-arcs, the instruction keys, Run, Step, Stop (which resets) and the speed.
+arcs, the instruction keys, Send, Step, Stop (which resets) and the speed. Send is the Mars panel's (Dec 19, the user:
+"add a 5 second delay to the test site too to get users familiar"): the program takes 5 s to reach the yard's rover,
+shown in the Mars panel's status block (`client/src/linkstatus.ts`, both panels': "Program sent", "Reaches the rover
+in" counting down, then "Program running" with the rows lighting up). The listing can be changed meanwhile, which
+changes nothing sent (its rows light only while it is what runs); Send again waits till nothing is on its way, and
+one sent while another runs takes over when it arrives. Step and Stop are at once: Step is the debugger (not while
+something sent runs), Stop also cancels a program on its way. The speed button speeds up the run, never the 5 s. The
+solve is checked and sent to the server as before, with the program that ran.
 It looks like the Venus lander's panel: the keys are its job buttons (an icon,
 `art/prototype/mars/roverops.py`, a plain name, the cost in Wh), the listing reads in words ("Jump to A if `a` > 0")
 with a coloured dot per kind of line, and power is in Wh throughout. The Text view keeps the assembly (`JMPIF a > 0

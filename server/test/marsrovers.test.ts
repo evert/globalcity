@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, AIR_SAMPLES, ROVER_CAP, copy, ROVER_LANDING_MS, WEAR, groundAt, landable, lightMs, sunAt, type Heights, type RoverLogEntry } from '@globalcity/shared';
+import { AHEAD, AIR_SAMPLES, ROVER_CAP, copy, ROVER_LANDING_MS, SPEC, WEAR, groundAt, landable, lightMs, sunAt, type Heights, type RoverLogEntry } from '@globalcity/shared';
 import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, TRACKS_MAX } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
@@ -110,7 +110,7 @@ describe('Mars rovers', () => {
     expect(r.mine(p, T0 + 1 + 3 * lightMs(T0))!.log.find((e) => e.op === 'UP')!.at).toBeGreaterThanOrEqual(down);
   });
 
-  it('runs what it is sent a light time later, two minutes a tile, seen as it does', () => {
+  it('runs what it is sent a light time later, a tile at a time, seen as it does', () => {
     const { r } = rovers();
     const p = mayor();
     const at = clearRow(flat, 3);
@@ -128,13 +128,14 @@ describe('Mars rovers', () => {
     expect(first.running).toBe(true);
     expect(first.last!.x).toBe(at.x + 1);
     expect(first.last!.line).toBe(0);
-    const later = T0 + lt + 6 * MIN + 1000;
+    const FWD_MS = SPEC.FWD.secs * 1000;
+    const later = T0 + lt + 3 * FWD_MS + 1000;
     r.tick(later);
     const seen = r.mine(p, later)!;
     expect(seen.last!.x).toBe(at.x + 3);
     expect(seen.running).toBe(false);
     expect(seen.program).toBe('FWD\nFWD\nFWD');
-    expect(seen.log.filter((e) => e.op === 'FWD').map((e) => e.at - (T0 + lt))).toEqual([0, 2 * MIN, 4 * MIN]);
+    expect(seen.log.filter((e) => e.op === 'FWD').map((e) => e.at - (T0 + lt))).toEqual([0, FWD_MS, 2 * FWD_MS]);
     const map = r.map(later);
     expect(map.rovers[0].tracks).toEqual([at.x + 1, at.y, at.x + 2, at.y, at.x + 3, at.y]);
   });

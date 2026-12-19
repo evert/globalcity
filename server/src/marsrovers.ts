@@ -317,6 +317,12 @@ export class MarsRovers {
 
   // --- time going by -------------------------------------------------------------------------------------------------
 
+  /** Is any rover running, or a command or a landing on its way? (Then the game ticks Mars every second.) */
+  busy(now = Date.now()): boolean {
+    for (const r of this.rovers.values()) if (!r.lost && !r.parked && (r.running || r.uplink || r.stop || r.landedAt > now - ROVER_LANDING_MS)) return true;
+    return false;
+  }
+
   /** Every rover's instructions as their times come, and what reaches the Earth told. */
   tick(now = Date.now()): void {
     let map = false;
@@ -553,7 +559,16 @@ export class MarsRovers {
   }
   /** What rover r found, into its report: the shallowest ice drilled, the base site's ice once all drilled, the photo
    *  and the hill's height, the air samples that counted, the goals done. */
-  private survey(r: Rover, op: string, t: number, x: number, y: number, value: number | undefined, air: ReturnType<typeof airAt> | null, goals: MarsGoalKind[]): void {
+  private survey(
+    r: Rover,
+    op: string,
+    t: number,
+    x: number,
+    y: number,
+    value: number | undefined,
+    air: ReturnType<typeof airAt> | null,
+    goals: MarsGoalKind[],
+  ): void {
     const h = this.heights;
     if (!h) return;
     const rep = this.reportOf(r);
@@ -782,7 +797,8 @@ export class MarsRovers {
     }
     const wrecks = this.wrecks.filter((w) => w.seen <= now).map(({ ownerId: _o, seen: _s, ...w }) => w);
     // (parked, their surveys done: drawn as rovers, with their tracks)
-    for (const q of this.parked) if (q.at <= now) rovers.push({ ownerId: q.ownerId, cityName: q.cityName, color: q.color, x: q.x, y: q.y, dir: q.dir, tracks: q.tracks, parked: q.at });
+    for (const q of this.parked)
+      if (q.at <= now) rovers.push({ ownerId: q.ownerId, cityName: q.cityName, color: q.color, x: q.x, y: q.y, dir: q.dir, tracks: q.tracks, parked: q.at });
     return { rovers, wrecks };
   }
 

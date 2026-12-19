@@ -40,7 +40,8 @@ import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, type FlightCard } from './flightcard.ts';
-import { MARS_AT, landLine, linkView, panelModel, type Link, type PanelModel } from './marsprogram.ts';
+import { LinkStatus, clock, hhmm } from './linkstatus.ts';
+import { landLine, linkView, panelModel, type PanelModel } from './marsprogram.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { lineWords, opIcon, opName, rich, whyText } from './roveryard.ts';
@@ -84,18 +85,9 @@ const bar = (share: number, warn = false): HTMLElement => {
   i.style.width = `${Math.max(0, Math.min(100, share * 100))}%`;
   return el('div', 'vp-bar', i);
 };
-const hhmm = (ms: number): string => new Date(ms).toTimeString().slice(0, 5);
 /** A day and time, for the report. */
 const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${hhmm(ms)}`;
 const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60_000)));
-/** a countdown: "4:07", "1:02:07" */
-const clock = (ms: number): string => {
-  const s = Math.max(0, Math.ceil(ms / 1000)),
-    h = Math.floor(s / 3600),
-    mm = Math.floor((s % 3600) / 60),
-    ss = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
-};
 /** how long ago, to the minute past one */
 const ago = (ms: number): string => T.ago(fmtDuration(ms < 60_000 ? ms : Math.floor(ms / 60_000) * 60_000));
 /** the instruction that does each goal (its icon) */
@@ -106,15 +98,6 @@ const GOAL_OP: Readonly<Record<MarsGoal['kind'], Op>> = {
   photo: 'PIC',
   air: 'AIR',
 };
-/** a link as drawn, the parts the clock changes */
-interface LinkView {
-  link: Link;
-  title: HTMLElement;
-  label: HTMLElement;
-  clock: HTMLElement;
-  fill: HTMLElement;
-  track: HTMLElement;
-}
 /** A heads-up this long before a command reaches Mars, if the player isn't watching (ms). */
 const HEADS_UP_MS = 20_000;
 /** The zoom the map flies to, to watch the rover (its landing reads well there). */
@@ -131,8 +114,8 @@ export class MarsPanel {
   private readonly foot = el('div', 'vp-foot');
   /** how it is: the stage, battery, wear, where, the sun, the light time, what it does */
   private readonly live = el('div', 'mr-live');
-  /** what is on its way, over the Send and Stop buttons */
-  private readonly linkBox = el('div', 'mr-links');
+  /** what is on its way, over the Send and Stop buttons (linkstatus.ts) */
+  private readonly linkBox = new LinkStatus(linkView);
   private readonly btns = el('div', 'mr-btns');
   private readonly goalsBox = el('div', 'mr-goals');
   private readonly progBox = el('div', 'mr-prog');
@@ -168,7 +151,6 @@ export class MarsPanel {
   private sunEl: HTMLElement | null = null;
   /** the sun where it is to land (in orbit) */
   private spotSunEl: HTMLElement | null = null;
-  private links: LinkView[] = [];
   private logOpen = false;
   private reportOpen = false;
   /** the keys still locked shown */
@@ -350,8 +332,7 @@ export class MarsPanel {
     this.arrow.setAttribute('aria-expanded', String(!this.folded));
     const p = this.model(now);
     this.drawnKey = this.keyOf(p, now);
-    this.links = [];
-    this.linkBox.replaceChildren();
+    this.linkBox.clear();
     if (this.folded) {
       this.heardEl = this.sunEl = this.spotSunEl = null;
       return this.tick();
@@ -389,8 +370,8 @@ export class MarsPanel {
         ),
       );
     this.body.replaceChildren(...parts);
-    this.renderLinks(p.links, now);
-    this.foot.replaceChildren(this.linkBox, this.btns);
+    this.linkBox.draw(p.links, now);
+    this.foot.replaceChildren(this.linkBox.root, this.btns);
     this.foot.classList.toggle('hidden', !p.buttons.length);
     this.body.scrollTop = scroll;
     this.tick();
@@ -467,37 +448,6 @@ export class MarsPanel {
     this.live.replaceChildren(...out);
   }
 
-  /** The status of each command on its way, or running: what was sent, its leg and big clock, the bar (out to Mars, a
-   *  notch there, then the run). */
-  private renderLinks(links: Link[], now: number): void {
-    this.links = links.map((link) => {
-      const title = el('div', 'mr-what', ''),
-        label = el('span', 'mr-leg', ''),
-        clk = el('b', 'mr-clock', ''),
-        fill = el('i', 'fill'),
-        mid = el('i', 'mid'),
-        track = el('div', 'mr-track', fill);
-      const v = linkView(link, now);
-      if (v.mid < 100) {
-        mid.style.left = `${v.mid}%`;
-        track.append(mid);
-      }
-      const times = [link.sent, link.arrives];
-      const view = el(
-        'div',
-        `mr-link ${link.kind}${now < link.arrives ? ' up' : ' run'}`,
-        title,
-        el('div', 'mr-linkrow', label, clk),
-        track,
-        el('div', 'mr-times small muted', ...times.map((t, i) => el('span', i === 1 && v.mid < 100 ? 'mr-at' : '', hhmm(t)))),
-      );
-      const at = view.querySelector<HTMLElement>('.mr-at');
-      if (at) at.style.left = `${MARS_AT}%`;
-      view.setAttribute('role', 'timer');
-      this.linkBox.append(view);
-      return { link, title, label, clock: clk, fill, track };
-    });
-  }
   /** What goes by the clock, changed in place: the commands' clocks, last heard, the sun, the buttons; the panel drawn
    *  anew when a phase begins or ends. Again in a second while something counts, else when last heard next changes;
    *  never while the panel is shut. */
@@ -510,14 +460,7 @@ export class MarsPanel {
     if (m.stage === 'orbit' && this.spot && this.spotOk === null) this.check();
     const p = this.model(now);
     if (this.keyOf(p, now) !== this.drawnKey) return this.changed();
-    for (const v of this.links) {
-      const k = linkView(v.link, now);
-      v.title.textContent = k.title;
-      v.label.textContent = k.label;
-      v.clock.textContent = clock(k.clock);
-      v.fill.style.width = `${Math.min(100, k.fill)}%`;
-      v.track.classList.toggle('running', k.running);
-    }
+    this.linkBox.tick(now);
     const l = m.last;
     if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
     if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now) > 0 ? T.day : T.night;

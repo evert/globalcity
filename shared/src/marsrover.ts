@@ -68,7 +68,7 @@ export interface RoverLogEntry {
   air?: [number, number, number];
   /** AIR: the sample didn't count for the air goal, too close to one that did */
   close?: true;
-  /** how long it took (ms): FWD's two minutes */
+  /** how long it took (ms): FWD's 1.2 seconds */
   ms: number;
 }
 
