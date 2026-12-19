@@ -21,7 +21,7 @@ export const roverYard = {
     count: {
       name: 'Count',
       goal: 'Drill the marked tile and no other. It is `a` tiles ahead.',
-      tip: "Use `a` as a counter: count it down after each Forward, and jump back while it's above 0.",
+      tip: 'Use `a` as a counter. While it is above 0, go Forward and count it down. The lines up to End repeat.',
     },
     surveyLine: {
       name: 'Survey line',
@@ -31,7 +31,7 @@ export const roverYard = {
     boulders: {
       name: 'Boulders',
       goal: 'Reach the flag, around rocks and sand.',
-      tip: "Look before each Forward: `L` is 0 when the way is clear. Rocks never sit side by side, and the row above the rover's is always clear.",
+      tip: "Look before each Forward: `L` is 0 when the way is clear. If it isn't, go round. Rocks never sit side by side, and the row above the rover's is always clear.",
     },
     coordinates: {
       name: 'Coordinates',
@@ -51,7 +51,7 @@ export const roverYard = {
     battery: {
       name: 'Battery',
       goal: 'Reach the flag. `P` is the battery, and Wait charges it.',
-      tip: 'Forward takes 5 Wh and a jump 1 Wh. Before each Forward, wait until `P` covers the whole loop.',
+      tip: 'Forward takes 5 Wh, a While and a Jump 1 Wh each. Before each Forward, wait until `P` covers the whole loop.',
     },
     longHaul: {
       name: 'Long haul',
@@ -73,8 +73,13 @@ export const roverYard = {
     SUB: 'Subtract',
     INC: 'Count up',
     DEC: 'Count down',
+    IF: 'If',
+    WHILE: 'While',
+    // (closes an If or a While)
+    END: 'End',
     LABEL: 'Label',
     JMP: 'Jump',
+    // (in the text only: If and While have its keys' place)
     JMPIF: 'Jump if',
     // (the real rover's own, on Mars)
     PIC: 'Photo',
@@ -90,6 +95,8 @@ export const roverYard = {
     SUB: (r: string, v: string) => `Subtract ${v} from ${r}`,
     INC: (r: string) => `Count up ${r}`,
     DEC: (r: string) => `Count down ${r}`,
+    IF: (v: string, c: string, w: string) => `If ${v} ${c} ${w}`,
+    WHILE: (v: string, c: string, w: string) => `While ${v} ${c} ${w}`,
     LABEL: (l: string) => `Label ${l}`,
     JMP: (l: string) => `Jump to ${l}`,
     JMPIF: (v: string, c: string, w: string, l: string) => `Jump to ${l} if ${v} ${c} ${w}`,
@@ -99,6 +106,8 @@ export const roverYard = {
   why: {
     end: 'End of program',
     label: 'No label',
+    // an If or While without its End (only a program that never reads can have one)
+    block: 'No End',
     power: (wh: number) => `Battery too low: ${wh} Wh left`,
     edge: 'Stopped: edge',
     rock: 'Stopped: rock',

@@ -140,8 +140,8 @@ function levels(): Level[] {
     for (const x of [2, 5, 6, 9, 13]) t.rocks.add(tileAt(t, x, x % 2 ? 0 : 2));
     return t;
   });
-  // 4: count down: the marked tile is a tiles ahead
-  add('count', 4, { goal: 'drill', adds: ['DEC', 'JMPIF'], max: 5, power: 400, x0: 20, y0: 21 }, 3, (k, _r, cap) => {
+  // 4: count down: the marked tile is a tiles ahead (a While; it added Jump if until Dec 19, which comes with it now)
+  add('count', 4, { goal: 'drill', adds: ['DEC', 'WHILE'], max: 5, power: 400, x0: 20, y0: 21 }, 3, (k, _r, cap) => {
     const t = blank(12, 3, { x: 0, y: 1, dir: E }, 40 + k, cap);
     const d = [4, 9, 6][k];
     t.regs.a = d;
@@ -158,8 +158,8 @@ function levels(): Level[] {
     for (const x of [1, 6, 11, 14]) t.rocks.add(tileAt(t, x, (x + k) % 2 ? 0 : 2));
     return t;
   });
-  // 6: rocks in the way
-  add('boulders', 6, { goal: 'flag', adds: ['LOOK'], reads: ['L'], max: 14, power: 900, x0: 22, y0: 8 }, 3, (k, r, cap) => {
+  // 6: rocks in the way (an If round each)
+  add('boulders', 6, { goal: 'flag', adds: ['LOOK', 'IF'], reads: ['L'], max: 14, power: 900, x0: 22, y0: 8 }, 3, (k, r, cap) => {
     const t = blank(14, 5, { x: 0, y: 2, dir: E }, 60 + k, cap);
     t.flag = tileAt(t, 13, 2);
     // on the rover's row, never two side by side, never just before the flag; the row above clear

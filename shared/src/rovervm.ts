@@ -2,7 +2,9 @@
 // (roveryard.ts) and, later, the city's rover on Mars. It knows nothing of levels or of Mars: the ground comes through
 // `Ground`, and what a run is for (a flag, tiles to drill) is checked by whoever runs it, after each step.
 //
-// A program is a listing: one instruction a line, labels on lines of their own. Registers: a, b, c (the program's),
+// A program is a listing: one instruction a line, labels on lines of their own. If and While open a block that the
+// End after them closes (blocks nest): If's runs its lines once if its condition holds, While's over and over while
+// it holds. Jump if (JMPIF) is the same jump done by hand; it has no key but reads and runs from the text. Registers: a, b, c (the program's),
 // and, read only, X and Y (where the rover is), P (its battery) and one for each sensor's last reading: L (LOOK: what
 // is ahead), D (DRL: how deep the ice is under it, cm).
 
@@ -31,6 +33,9 @@ export type Op =
   | 'SUB'
   | 'INC'
   | 'DEC'
+  | 'IF'
+  | 'WHILE'
+  | 'END'
   | 'JMP'
   | 'JMPIF'
   | 'LABEL'
@@ -60,6 +65,11 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   SUB: { args: ['reg', 'val'], power: 1, secs: 0.1 },
   INC: { args: ['reg'], power: 1, secs: 0.1 },
   DEC: { args: ['reg'], power: 1, secs: 0.1 },
+  // (a block's condition is Jump if's, and costs what it does; a While's End costs a Jump: it is the jump back, which
+  // checks the condition again. An If's End is passed like a label, for nothing)
+  IF: { args: ['val', 'cmp', 'val'], power: 1, secs: 0.1 },
+  WHILE: { args: ['val', 'cmp', 'val'], power: 1, secs: 0.1 },
+  END: { args: [], power: 1, secs: 0.1 },
   JMP: { args: ['label'], power: 1, secs: 0.1 },
   JMPIF: { args: ['val', 'cmp', 'val', 'label'], power: 1, secs: 0.1 },
   LABEL: { args: ['label'], power: 0, secs: 0 },
@@ -81,6 +91,9 @@ export const OPS: readonly Op[] = [
   'SUB',
   'INC',
   'DEC',
+  'IF',
+  'WHILE',
+  'END',
   'LABEL',
   'JMP',
   'JMPIF',
@@ -88,6 +101,9 @@ export const OPS: readonly Op[] = [
   'AIR',
   'LAND',
 ];
+/** The instructions with a key, in OPS order: all but End, which comes with each If and While, and Jump if, which
+ *  only the text has. */
+export const KEYS: readonly Op[] = OPS.filter((o) => o !== 'END' && o !== 'JMPIF');
 export const MINE = ['a', 'b', 'c'] as const;
 export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
@@ -127,17 +143,72 @@ export interface Kit {
   ops: ReadonlySet<Op>;
   regs: ReadonlySet<Sensor>;
 }
+/** Can a program with this kit use `op`? End and Jump if come with If or While; labels with the jumps. */
+export function kitHas(kit: Kit, op: Op): boolean {
+  const block = kit.ops.has('IF') || kit.ops.has('WHILE');
+  if (op === 'END') return block;
+  if (op === 'JMPIF') return block || kit.ops.has('JMPIF');
+  if (op === 'LABEL') return kit.ops.has('JMP') || kitHas(kit, 'JMPIF');
+  return kit.ops.has(op);
+}
+const opens = (op: Op): boolean => op === 'IF' || op === 'WHILE';
+
+/** The blocks of a listing: for each If, While and End the line of the other end of its block (-1: none, or not one
+ *  of them); how deep in blocks each line is (an If and its End as deep as what holds them); and the first line of
+ *  one that doesn't close (an End with nothing to close; an If or While with no End), -1 when all do. */
+export function blocks(p: readonly Line[]): { match: number[]; depth: number[]; error: number } {
+  const match = p.map(() => -1),
+    depth = p.map(() => 0),
+    open: number[] = [];
+  let error = -1;
+  p.forEach((l, i) => {
+    depth[i] = open.length;
+    if (opens(l.op)) open.push(i);
+    else if (l.op === 'END') {
+      const o = open.pop();
+      if (o === undefined) {
+        if (error < 0) error = i;
+        return;
+      }
+      match[o] = i;
+      match[i] = o;
+      depth[i] = open.length;
+    }
+  });
+  if (open.length && (error < 0 || open[0] < error)) error = open[0];
+  return { match, depth, error };
+}
+/** The End that closes the block line i opens, or the If or While that opens the one line i closes (-1: none). */
+function partner(p: Program, i: number): number {
+  const back = p[i].op === 'END',
+    d = back ? -1 : 1;
+  let n = 0;
+  for (let j = i + d; j >= 0 && j < p.length; j += d) {
+    const o = p[j].op;
+    if (back ? o === 'END' : opens(o)) n++;
+    else if (back ? opens(o) : o === 'END') {
+      if (!n) return j;
+      n--;
+    }
+  }
+  return -1;
+}
+/** Is line i an End that closes an If (passed for nothing, as a label is)? */
+const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner(p, i)]?.op === 'IF';
 
 /** An operand as written: "@A" for a label. */
 export const argText = (l: Line, k: number): string => (SPEC[l.op].args[k] === 'label' ? `@${l.args[k]}` : l.args[k]);
 /** "JMPIF a < 3 @A", "@A:" */
 export const lineText = (l: Line): string => (l.op === 'LABEL' ? `@${l.args[0]}:` : [l.op, ...l.args.map((_, k) => argText(l, k))].join(' '));
 export const programText = (p: Program): string => p.map(lineText).join('\n');
-/** Instructions, not counting labels. */
-export const size = (p: Program): number => p.filter((l) => l.op !== 'LABEL').length;
+/** Instructions, not counting labels and Ends. */
+export const size = (p: Program): number => p.filter((l) => l.op !== 'LABEL' && l.op !== 'END').length;
+/** What line i costs each time it runs (an If's End: nothing). */
+export const linePower = (p: Program, i: number): number => (ifEnd(p, i) ? 0 : SPEC[p[i].op].power);
 
-/** The listing from text, one instruction a line (or split by ;). `error`: the first line (0 on) that doesn't read or
- *  uses what the kit hasn't got, -1 when all do; `program` has the lines before it. */
+/** The listing from text, one instruction a line (or split by ;). `error`: the first line (0 on) that doesn't read,
+ *  uses what the kit hasn't got, or opens or closes a block that isn't closed or open (blocks()), -1 when all do;
+ *  `program` has the lines before it. */
 export function parse(text: string, kit?: Kit): { program: Program; error: number } {
   const program: Program = [];
   if (text.length > MAX_TEXT) return { program, error: 0 };
@@ -146,7 +217,9 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
     .map((s) => s.trim())
     .filter(Boolean);
   if (lines.length > MAX_LINES) return { program, error: MAX_LINES };
-  const jumps = !kit || kit.ops.has('JMP') || kit.ops.has('JMPIF');
+  const jumps = !kit || kitHas(kit, 'LABEL');
+  /** the blocks open: their lines */
+  const open: number[] = [];
   for (let k = 0; k < lines.length; k++) {
     const t = lines[k].replace(/:$/, '').split(/\s+/);
     if (/^@[A-H]$/i.test(t[0]) && t.length === 1) {
@@ -155,7 +228,7 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
       continue;
     }
     const op = t[0].toUpperCase();
-    if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || (kit && !kit.ops.has(op as Op))) return { program, error: k };
+    if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || (kit && !kitHas(kit, op as Op))) return { program, error: k };
     const spec = SPEC[op as Op].args;
     if (t.length - 1 !== spec.length) return { program, error: k };
     const args: string[] = [];
@@ -179,8 +252,13 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
       if (!ok) return { program, error: k };
       args.push(v);
     }
+    // (an End with nothing to close)
+    if (op === 'END' && open.pop() === undefined) return { program, error: k };
+    if (opens(op as Op)) open.push(k);
     program.push({ op: op as Op, args });
   }
+  // (an If or While never closed)
+  if (open.length) return { program: program.slice(0, open[0]), error: open[0] };
   return { program, error: -1 };
 }
 
@@ -196,9 +274,10 @@ export interface Ground {
   sun(m: Machine): number;
 }
 
-/** Why a run stopped: the machine's own ('end' of the listing, a 'label' jumped to that isn't there, out of 'power',
- *  the 'edge' of the map, a 'rock' driven into, stuck in 'sand', too many steps: 'time'), or its runner's. */
-export type Why = 'end' | 'label' | 'power' | 'edge' | 'rock' | 'sand' | 'time' | (string & {});
+/** Why a run stopped: the machine's own ('end' of the listing, a 'label' jumped to that isn't there, a 'block' with
+ *  no End (or an End with no block: never in a listing that reads), out of 'power', the 'edge' of the map, a 'rock'
+ *  driven into, stuck in 'sand', too many steps: 'time'), or its runner's. */
+export type Why = 'end' | 'label' | 'block' | 'power' | 'edge' | 'rock' | 'sand' | 'time' | (string & {});
 
 export interface Machine {
   pose: Pose;
@@ -250,10 +329,11 @@ export function halt(m: Machine, why: Why, n?: number): void {
 const value = (m: Machine, v: string): number => (/^-?\d+$/.test(v) ? Number(v) : m.regs[v as Reg]);
 const compare = (a: number, c: string, b: number): boolean => (c === '<' ? a < b : c === '>' ? a > b : c === '=' ? a === b : a !== b);
 
-/** Runs one instruction (labels are skipped); null when it has ended or ends now without running one. */
+/** Runs one instruction (labels, and an If's End, are skipped); null when it has ended or ends now without running
+ *  one. */
 export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES): Event | null {
   if (m.end) return null;
-  while (m.pc < p.length && p[m.pc].op === 'LABEL') m.pc++;
+  while (m.pc < p.length && (p[m.pc].op === 'LABEL' || ifEnd(p, m.pc))) m.pc++;
   if (m.pc >= p.length) {
     halt(m, 'end');
     return null;
@@ -326,6 +406,23 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     case 'DEC':
       m.regs[a0]--;
       break;
+    case 'IF':
+    case 'WHILE': {
+      // (false: on after its End)
+      if (!compare(value(m, ins.args[0]), ins.args[1], value(m, ins.args[2]))) {
+        const end = partner(p, line);
+        if (end < 0) halt(m, 'block');
+        else m.pc = end + 1;
+      }
+      break;
+    }
+    case 'END': {
+      // (a While's: back to the line after it while its condition holds)
+      const w = partner(p, line);
+      if (w < 0) halt(m, 'block');
+      else if (compare(value(m, p[w].args[0]), p[w].args[1], value(m, p[w].args[2]))) m.pc = w + 1;
+      break;
+    }
     case 'JMP':
     case 'JMPIF': {
       if (ins.op === 'JMP' || compare(value(m, ins.args[0]), ins.args[1], value(m, ins.args[2]))) {

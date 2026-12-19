@@ -13,6 +13,10 @@ rover in a small assembly language and practises at home first. The prototype th
   `@A`..`@H`. Registers `a b c` are the program's; `X Y L D P` can only be read. Each sensor's last reading has a
   register of its own: `L` what LOOK saw ahead, `D` how deep the ice is under the tile DRL drilled (cm). The listing
   is vertical, one instruction a line, with the jumps drawn as arcs in its margin.
+- **If and While blocks** (Dec 19, the user: "i wonder if an If Block and a While block are easier primitives than JMP
+  / JMPIF"): `IF` and `WHILE` take Jump if's condition (`WHILE a > 0`) and open a block that `END` closes; blocks nest.
+  They are the keys now; Jump (and labels) stay, Jump if has no key but still reads and runs from the Text tab, so old
+  programs and text users still work.
 - **Drill, no scan** (Dec 18, the user: "I like drill instead of scan"): the prototype had SCAN (ice depth) and DRL
   (a rock type no level used). Now DRL is the one measurement and reads the ice depth; the rock type is gone. Air
   samples are for the real rover on Mars (Phase 2), not the yard; photos are in both (Dec 19).
@@ -41,6 +45,14 @@ to drill) is checked by whoever runs it, after each step.
 
 - `parse(text, kit)` and `programText`: one instruction a line (or split by `;`). A line that doesn't read, or uses an
   instruction or register outside the kit, is an error at that line. Programs are at most `MAX_LINES` (64) lines.
+- **Blocks**: an If whose condition fails goes on after its End; a While's does the same. A While's End is the jump
+  back: it checks the condition again and goes back to the line after the While while it holds (so a While loop costs
+  what a Jump if loop does: the While once, then its lines and the End each time round). An If's End is passed like a
+  label. Costs: If and While 1 Wh and 0.1 s, as Jump if; a While's End 1 Wh and 0.1 s, as Jump; an If's End nothing (and,
+  like a label, it isn't logged or lit). On Mars each If, While and End run is logged and lit, as every instruction is.
+  **Ends don't count** towards a program's size, as labels don't, so a block is no bigger than the jump it replaces.
+  An End with no block, or a block with no End, is an error on that line (`blocks()`); jumps into and out of blocks
+  are fine (the machine keeps no stack).
 - `boot(start, regs, cap)` and `step(program, machine, ground)`: runs one instruction (labels are skipped) and says
   what it did (`Event`: the line, the instruction, where from and to, the tile it read). Why a run stopped is an id
   (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, and the level's own), never a sentence: the words are copy.
@@ -53,7 +65,8 @@ to drill) is checked by whoever runs it, after each step.
   charges the battery (`Ground.sun`): in the yard a test's fixed amount, on Mars by the time of day there (nothing at
   night). A run has at most `MAX_CYCLES` steps (`time`), so a loop of WAITs ends.
 
-That makes 15 instructions and 8 registers in all; WAIT and P are the only ones the prototype didn't have.
+That made 15 instructions and 8 registers; WAIT and P are the only ones the prototype didn't have. PIC, AIR and LAND came
+with Phase 2, IF, WHILE and END on Dec 19.
 
 ### The levels (`shared/src/roveryard.ts`)
 
@@ -66,9 +79,9 @@ city's rover.
 | 1   | Forward     | drill the marked tile straight ahead     | FWD DRL     |     1 |   – |
 | 2   | Turning     | a photo of the target from a marked tile | LFT RGT PIC |     1 |   – |
 | 3   | Long drive  | the flag                                 | JMP, labels |     1 |   2 |
-| 4   | Count       | drill the tile a ahead                   | DEC JMPIF   |     3 |   5 |
+| 4   | Count       | drill the tile a ahead                   | DEC WHILE   |     3 |   5 |
 | 5   | Survey line | drill every a-th tile                    | SET INC     |     3 |   8 |
-| 6   | Boulders    | the flag past rocks and sand             | LOOK (L)    |     3 |  14 |
+| 6   | Boulders    | the flag past rocks and sand             | LOOK IF (L) |     3 |  14 |
 | 7   | Coordinates | the flag at (a, b)                       | BCK (X Y)   |     3 |  16 |
 | 8   | Base site   | drill a 4x4 square at (a, b)             | ADD SUB     |     3 |  14 |
 | 9   | Shallow ice | drill the marks, end on the least ice    | (D)         |     3 |   – |
@@ -86,6 +99,9 @@ city's rover.
   in the way like a rock) is to its west, so it takes a turn to get there and another to face it. A photo (PIC, its
   Mars cost, 5 Wh) passes from the marked tile facing the target (goal `photo`, as the Mars photo goal's `facing`);
   one from anywhere else is just a photo.
+- **Count** (4) teaches While (a counting loop), **Boulders** (6) If (round a rock), Dec 19; Count added Jump if
+  before. A While or If unlocks End and Jump if (in the text) with it (`kitHas`), so a level solved with Jump if stays
+  solved and its rover keeps running Jump if programs; the ids are the same. The reference solutions use blocks.
 - **Shallow ice** (9): drill every marked tile, then end the program on the one with the shallowest ice: keep the
   least `D` and its `X`, and drive back.
 - **Battery** (10): a long straight drive on a small battery that the sun charges a bit with each WAIT; capacity and sun
@@ -146,9 +162,13 @@ one sent while another runs takes over when it arrives. Step and Stop are at onc
 something sent runs), Stop also cancels a program on its way. The speed button speeds up the run, never the 5 s. The
 solve is checked and sent to the server as before, with the program that ran.
 It looks like the Venus lander's panel: the keys are its job buttons (an icon,
-`art/prototype/mars/roverops.py`, a plain name, the cost in Wh), the listing reads in words ("Jump to A if `a` > 0")
-with a coloured dot per kind of line, and power is in Wh throughout. The Text view keeps the assembly (`JMPIF a > 0
-@A`). On a phone it fills the screen and the program goes under the map, its listing short enough that the map stays in
+`art/prototype/mars/roverops.py`, a plain name, the cost in Wh), the listing reads in words ("While `a` > 0", "Jump
+to A if `a` > 0") with a coloured dot per kind of line, and power is in Wh throughout. The Text view keeps the assembly
+(`WHILE a > 0` ... `END`, `JMPIF a > 0 @A`). Blocks in the listing (`client/src/roverlisting.ts`, the yard's and the
+Mars panel's): each its own colour, its If or While row a header, the lines in it indented behind a bar in that colour,
+its End a rule. The If and While keys add the block with its End (what is added next goes in it); taking out an If,
+a While or an End takes out both and keeps what was in it; dragging or nudging an If or While moves its whole block,
+an End moves alone, and a move that would leave a block open is refused (`client/src/roveredit.ts`). On a phone it fills the screen and the program goes under the map, its listing short enough that the map stays in
 sight while it runs. Programs being written are kept in the
 browser (`localStorage`), solved ones on the server. Other mayors' yards show their card only.
 
@@ -165,7 +185,7 @@ Each level solved keeps the time it was first solved (`YardBest.at`).
 
 The user hasn't answered the Phase 2 questions yet. It is built with these:
 
-- **Memory**: 24 instructions, labels free.
+- **Memory**: 24 instructions, labels and Ends free.
 - **One rover a city** at a time: on its way, waiting in orbit, or on the ground. A lost one can be followed by another.
 - **No repair**. Worn out, a rover stops for good and its wreck stays on the map for everyone. Kept: the last 3 wrecks
   of each city, 100 in all (the oldest go first).
@@ -186,7 +206,7 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
 - **A base kit** (Dec 18, the user: "Basic ones like forward, left, right and photo/air sample are the only ones truly
   required to finish the real job"): every rover runs `FWD LFT RGT DRL PIC AIR` without the yard (`ROVER_BASE`). DRL is
   in it because Shallow ice and Base site need it; the drill's depth shows in the log ("Ice 120 cm"), so `D` isn't
-  needed to find the shallowest tile. Everything else (BCK, LOOK, WAIT, labels and jumps, SET ADD SUB INC DEC, and the
+  needed to find the shallowest tile. Everything else (BCK, LOOK, WAIT, labels and jumps, If and While, SET ADD SUB INC DEC, and the
   registers X Y L D P) comes only from yard levels solved: more levels, shorter work. The panel shows the keys still
   locked, dimmed, with the level that unlocks each.
 - **The mission**: `marsrover` at the spaceport, $3,000,000, once the city's Mars probe is there and the world has the

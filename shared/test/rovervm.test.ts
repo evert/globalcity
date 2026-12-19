@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AHEAD, MAX_LINES, OPS, SPEC, boot, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
+import { AHEAD, KEYS, MAX_LINES, OPS, SPEC, blocks, boot, kitHas, linePower, parse, programText, size, step, type Ground } from '../src/rovervm.ts';
 import { copy } from '../src/copy/index.ts';
 import {
   LEVELS,
@@ -19,11 +19,24 @@ import {
 } from '../src/roveryard.ts';
 import { ROVER_BASE, roverKit, unlockedBy } from '../src/marsrover.ts';
 
-/** A reference solution for every level, by id (the prototype's for 3 to 9). */
+/** A reference solution for every level, by id (the prototype's for 3 to 9, with If and While since Dec 19). */
 export const GOOD: Record<number, string> = {
   12: 'FWD; FWD; FWD; FWD; DRL',
   13: 'FWD; FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC',
   3: '@A; FWD; JMP @A',
+  4: 'WHILE a > 0; FWD; DEC a; END; DRL',
+  5: '@A; SET b 0; WHILE b < a; FWD; INC b; END; DRL; JMP @A',
+  6: '@A; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; END; FWD; JMP @A',
+  7: 'WHILE X < a; FWD; END; WHILE X > a; BCK; END; LFT; WHILE Y > b; FWD; END; WHILE Y < b; BCK; END',
+  8: 'SET c a; ADD c 3; FWD; @A; DRL; WHILE X < c; FWD; DRL; END; RGT; FWD; LFT; WHILE X > a; BCK; END; JMP @A',
+  9: 'FWD; DRL; SET b D; SET c X; WHILE X < 9; FWD; DRL; IF D < b; SET b D; SET c X; END; END; WHILE X > c; BCK; END',
+  10: '@A; WHILE P < 7; WAIT; END; FWD; JMP @A',
+  11:
+    'ADD a X; ADD b Y; WHILE X < a; WHILE P < 76; WAIT; END; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' +
+    'IF L = 0; FWD; END; END; WHILE P < 76; WAIT; END; RGT; WHILE Y < b; FWD; END; DRL',
+};
+/** The reference solutions from before If and While (Dec 19), with Jump if: they still read, run and solve. */
+const OLD: Record<number, string> = {
   4: '@A; FWD; DEC a; JMPIF a > 0 @A; DRL',
   5: '@A; SET b 0; @B; FWD; INC b; JMPIF b < a @B; DRL; JMP @A',
   6: '@A; LOOK; JMPIF L ≠ 0 @B; FWD; JMP @A; @B; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A',
@@ -41,27 +54,34 @@ const BAD: Record<number, string[]> = {
   12: ['FWD; FWD; FWD; DRL', 'FWD; FWD; FWD; FWD; FWD; DRL'],
   // facing away; from the tile before; facing it, but from off the mark
   13: ['FWD; FWD; FWD; FWD; LFT; FWD; FWD; PIC', 'FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC', 'FWD; FWD; FWD; FWD; LFT; FWD; LFT; PIC'],
-  4: ['FWD; FWD; FWD; FWD; DRL', '@A; FWD; JMPIF a > 0 @A; DRL'],
+  // the first test's; one short; never counts down
+  4: ['FWD; FWD; FWD; FWD; DRL', 'WHILE a > 1; FWD; DEC a; END; DRL', '@A; FWD; JMPIF a > 0 @A; DRL'],
   5: ['@A; FWD; FWD; FWD; DRL; JMP @A', '@A; FWD; DRL; JMP @A'],
-  6: ['@A; LOOK; JMPIF L = 1 @B; FWD; JMP @A; @B; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A', '@A; FWD; JMP @A'],
-  7: ['@A; JMPIF X = a @B; FWD; JMP @A; @B; LFT; @D; JMPIF Y > b @E; BCK; JMP @D; @E; FWD; JMP @D'],
-  8: ['FWD; @A; DRL; JMPIF X = 5 @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > 2 @B; JMP @A'],
-  // stops at the first shallow one; ends on the last mark; goes back to the first; drills but doesn't end there
-  9: [
-    'FWD; @A; DRL; JMPIF D < 200 @D; FWD; JMP @A; @D',
-    'FWD; @A; DRL; JMPIF X = 9 @D; FWD; JMP @A; @D',
-    'FWD; DRL; @A; FWD; DRL; JMPIF X < 9 @A; @B; BCK; JMPIF X > 2 @B',
-    'FWD; DRL; SET b D; SET c X; @A; FWD; DRL; JMPIF D > b @B; SET b D; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D; FWD',
+  // goes round rocks but into sand; never looks
+  6: ['@A; LOOK; IF L = 1; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; END; FWD; JMP @A', '@A; FWD; JMP @A'],
+  // never backs up (twice)
+  7: [
+    'WHILE X < a; FWD; END; LFT; WHILE Y > b; FWD; END; WHILE Y < b; BCK; END',
+    '@A; JMPIF X = a @B; FWD; JMP @A; @B; LFT; @D; JMPIF Y > b @E; BCK; JMP @D; @E; FWD; JMP @D',
   ],
-  // no battery care; waits too little (the JMPIF's own power); waits a fixed number of times
-  10: ['@A; FWD; JMP @A', '@A; JMPIF P > 4 @B; WAIT; JMP @A; @B; FWD; JMP @A', '@A; FWD; FWD; WAIT; WAIT; WAIT; JMP @A'],
+  // the first test's site
+  8: ['FWD; @A; DRL; WHILE X < 5; FWD; DRL; END; RGT; FWD; LFT; WHILE X > 2; BCK; END; JMP @A'],
+  // stops at the first shallow one; ends on the last mark; goes back to the first; drives back but not to stay
+  9: [
+    'FWD; DRL; WHILE D > 199; FWD; DRL; END',
+    'FWD; DRL; WHILE X < 9; FWD; DRL; END',
+    'FWD; DRL; WHILE X < 9; FWD; DRL; END; WHILE X > 2; BCK; END',
+    `${GOOD[9]}; FWD`,
+  ],
+  // no battery care; waits too little (not for the While's own power); waits a fixed number of times
+  10: ['@A; FWD; JMP @A', '@A; WHILE P < 6; WAIT; END; FWD; JMP @A', '@A; FWD; FWD; WAIT; WAIT; WAIT; JMP @A'],
   11: [
     // never looks
-    'ADD a X; ADD b Y; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; FWD; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
+    'ADD a X; ADD b Y; WHILE X < a; WHILE P < 76; WAIT; END; FWD; END; WHILE P < 76; WAIT; END; RGT; WHILE Y < b; FWD; END; DRL',
     // never waits
-    'ADD a X; ADD b Y; @A; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; @C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
+    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
     // the first test's numbers
-    'SET a 17; SET b 4; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; @C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
+    GOOD[11].replace('ADD a X; ADD b Y', 'SET a 17; SET b 4'),
   ],
 };
 
@@ -87,6 +107,97 @@ describe('rover machine', () => {
     expect(parse('@A', kitOf(13)).error).toBe(0); // (labels come with the jumps)
     expect(parse('PIC', kitOf(13)).error).toBe(-1); // (a photo in the yard, from Turning on)
     expect(parse('LFT', kitOf(12)).error).toBe(0);
+    // (While from Count on, If from Boulders; End and Jump if come with them)
+    expect(parse('JMP @A; @A; WHILE a > 0; END', kitOf(3)).error).toBe(2);
+    expect(parse('JMPIF a > 0 @A', kitOf(3)).error).toBe(0);
+    expect(parse('WHILE a > 0; DEC a; END; @A; JMPIF a > 0 @A', kitOf(4)).error).toBe(-1);
+    expect(parse('IF a > 0; END', kitOf(5)).error).toBe(0);
+    expect(parse('IF L = 0; FWD; END', kitOf(6)).error).toBe(-1);
+  });
+
+  it('reads blocks, and an End without a block or a block without an End as an error on its line', () => {
+    expect(parse('FWD; END').error).toBe(1);
+    expect(parse('IF a > 0; END; END').error).toBe(2);
+    // (not closed: the error is the block's first line, the program what comes before it)
+    const unclosed = parse('FWD; WHILE a > 0; FWD');
+    expect([unclosed.error, unclosed.program.length]).toEqual([1, 1]);
+    expect(parse('IF a > 0; WHILE b < 1; END').error).toBe(0);
+    expect(parse('WHILE a; END').error).toBe(0);
+    expect(parse('END a').error).toBe(0);
+    const b = blocks(parse('WHILE a < 3; IF b = 0; FWD; END; LFT; END; RGT').program);
+    expect(b).toEqual({ match: [5, 3, -1, 1, -1, 0, -1], depth: [0, 1, 2, 1, 1, 0, 0], error: -1 });
+    expect(blocks(parse('FWD; WHILE a < 3').program).error).toBe(-1); // (the lines before the error)
+    expect(blocks([{ op: 'END', args: [] }]).error).toBe(0);
+    expect(
+      blocks([
+        { op: 'IF', args: ['a', '<', '1'] },
+        { op: 'FWD', args: [] },
+      ]).error,
+    ).toBe(0);
+  });
+
+  it('writes blocks back as it reads them', () => {
+    const { program, error } = parse('while a < 3\n  if L != 0\n fwd\nend\nEnd');
+    expect(error).toBe(-1);
+    const text = programText(program);
+    expect(text).toBe('WHILE a < 3\nIF L ≠ 0\nFWD\nEND\nEND');
+    expect(parse(text).program).toEqual(program);
+  });
+
+  it('runs If and While blocks, nested', () => {
+    const clear: Ground = { at: () => AHEAD.clear, ice: () => 100, sun: () => 0 };
+    const { program } = parse('WHILE a < 4; INC a; IF a > 2; INC b; END; IF a = 1; WHILE c < 3; INC c; END; END; END; FWD');
+    const m = boot({ x: 0, y: 0, dir: 1 }, {}, 1000);
+    while (!m.end) step(program, m, clear);
+    expect([m.why, m.regs.a, m.regs.b, m.regs.c, m.pose.x]).toEqual(['end', 4, 2, 3, 1]);
+    // (a jump out of a block, and back into one, as anywhere)
+    const j = parse('@A; INC a; WHILE a < 9; IF a = 3; JMP @A; END; INC a; END');
+    const n = boot({ x: 0, y: 0, dir: 1 }, {}, 1000);
+    while (!n.end) step(j.program, n, clear);
+    expect([n.why, n.regs.a]).toEqual(['end', 9]);
+  });
+
+  it("counts and charges blocks fairly: Ends free in size, a While's End a jump, an If's End nothing", () => {
+    const clear: Ground = { at: () => AHEAD.clear, ice: () => 100, sun: () => 0 };
+    const run = (text: string, a = 0) => {
+      const { program } = parse(text);
+      const m = boot({ x: 0, y: 0, dir: 1 }, { a }, 1000);
+      const lines: number[] = [];
+      for (let ev = step(program, m, clear); ev; ev = step(program, m, clear)) lines.push(ev.line);
+      return { m, lines, program };
+    };
+    // (the same as a Jump if loop: a While, its lines, and an End each time round)
+    const w = run('WHILE a < 2; INC a; END');
+    expect(size(w.program)).toBe(2);
+    expect(w.lines).toEqual([0, 1, 2, 1, 2]);
+    expect(w.m.used).toBe(5 * SPEC.INC.power);
+    expect(w.m.secs).toBeCloseTo(SPEC.WHILE.secs + 2 * SPEC.INC.secs + 2 * SPEC.END.secs);
+    expect(linePower(w.program, 2)).toBe(SPEC.JMP.power);
+    const old = run('@A; INC a; JMPIF a < 2 @A');
+    expect(size(old.program)).toBe(size(w.program));
+    // (an If's End is passed, as a label is)
+    const t = run('IF a = 0; INC a; END; FWD');
+    expect(t.lines).toEqual([0, 1, 3]);
+    expect(t.m.used).toBe(SPEC.IF.power + SPEC.INC.power + SPEC.FWD.power);
+    expect(linePower(t.program, 2)).toBe(0);
+    expect(size(t.program)).toBe(3);
+    // (false: on past its End)
+    const f = run('IF a = 1; INC a; END; FWD');
+    expect(f.lines).toEqual([0, 3]);
+    expect(run('WHILE a > 0; INC a; END; FWD').lines).toEqual([0, 3]);
+  });
+
+  it('still runs Jump if from the text', () => {
+    const clear: Ground = { at: () => AHEAD.clear, ice: () => 100, sun: () => 0 };
+    const { program, error } = parse('@A; DEC a; JMPIF a > 0 @A; FWD', kitOf(4));
+    expect(error).toBe(-1);
+    const m = boot({ x: 0, y: 0, dir: 1 }, { a: 3 }, 100);
+    while (!m.end) step(program, m, clear);
+    expect([m.why, m.regs.a, m.pose.x]).toEqual(['end', 0, 1]);
+    // (no key for it, nor for End)
+    expect(KEYS.includes('JMPIF')).toBe(false);
+    expect(KEYS.includes('END')).toBe(false);
+    expect(KEYS.includes('WHILE') && KEYS.includes('IF')).toBe(true);
   });
 
   it('drives, turns, and stops at the edge', () => {
@@ -219,12 +330,29 @@ describe('rover test yard', () => {
 
   it("unlocks the solved levels' instructions for the rover", () => {
     const kit = firmware([12, 13, 6]);
-    expect([...kit.ops].sort()).toEqual(['DRL', 'FWD', 'LFT', 'LOOK', 'PIC', 'RGT']);
+    expect([...kit.ops].sort()).toEqual(['DRL', 'FWD', 'IF', 'LFT', 'LOOK', 'PIC', 'RGT']);
     expect([...kit.regs].sort()).toEqual(['L']);
     expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L']);
     // (reading D comes with Shallow ice)
     expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L', 'D']);
-    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(16);
+    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(17);
+  });
+
+  it('keeps the solves and unlocks of before If and While (Dec 19): Count unlocks While, and Jump if in the text', () => {
+    const upTo = (n: number) => (id: number) => (levelById(id)?.n ?? 99) <= n;
+    for (const [id, text] of Object.entries(OLD)) {
+      const l = levelById(Number(id))!;
+      expect(checkSolution(l.id, text, upTo(l.n - 1)), `level ${id}`).not.toBeNull();
+    }
+    // (a mayor who solved Count when it added Jump if: their rover has While, and Jump if still reads)
+    const kit = roverKit([12, 13, 3, 4]);
+    expect(kit.ops.has('WHILE')).toBe(true);
+    expect(kit.ops.has('IF')).toBe(false);
+    expect(kitHas(kit, 'JMPIF') && kitHas(kit, 'END') && kitHas(kit, 'LABEL')).toBe(true);
+    expect(parse(OLD[4], kit).error).toBe(-1);
+    expect(parse(OLD[11], roverKit(LEVELS.map((l) => l.id))).error).toBe(-1);
+    expect(kitHas(roverKit([12, 13]), 'JMPIF')).toBe(false);
+    expect([unlockedBy('WHILE'), unlockedBy('IF'), unlockedBy('JMPIF'), unlockedBy('END')]).toEqual([4, 6, 0, 0]);
   });
 
   it('keeps solves of levels no longer there, and counts them for nothing', () => {
@@ -252,10 +380,13 @@ describe('rover test yard', () => {
   it('unlocks every instruction from a level, or has it on every rover', () => {
     // (every rover drives, turns, drills and takes photos without the yard)
     expect(['FWD', 'LFT', 'RGT', 'DRL', 'PIC'].every((o) => roverKit([]).ops.has(o as never))).toBe(true);
-    for (const o of OPS) {
+    for (const o of KEYS) {
       if ((o as string) === 'LAND' || ROVER_BASE.includes(o)) continue;
       expect(unlockedBy(o), o).toBeGreaterThan(0);
     }
+    // (End and Jump if come with If and While)
+    const all = roverKit(LEVELS.map((l) => l.id));
+    for (const o of OPS) if (o !== 'LAND') expect(kitHas(all, o), o).toBe(true);
   });
 
   it("splits the overview into what every rover has and the rest, from the levels' kits", () => {
