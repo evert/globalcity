@@ -131,8 +131,9 @@ export function linkView(k: Link, now: number, toWhere: string = T.cmd.toMars): 
 export const DRAWN_BEHIND_MS = 1500;
 
 /** Where a rover is drawn at `t` from its latest steps (MarsRoverInfo.path, oldest first): on its way between two tiles
- *  (x, y fractional) or turning (facing the new way from halfway); `ahead` its steps onto a tile still to come, `k` how
- *  far onto the newest tile it reached (1: there), `wait` ms till it next moves (0: moving now, Infinity: done). */
+ *  (x, y fractional) or turning (facing the new way from halfway), or doing something where it stands; `ahead` its
+ *  steps onto a tile still to come, `k` how far onto the newest tile it reached (1: there), `wait` ms till it next
+ *  moves (0: moving now, Infinity: done). */
 export interface DrawnPose {
   x: number;
   y: number;
@@ -140,7 +141,11 @@ export interface DrawnPose {
   ahead: number;
   k: number;
   wait: number;
+  /** what it does where it stands (DRL, AIR, PIC, LOOK, WAIT): which, since when, for how long */
+  doing?: RoverStep;
 }
+/** what a rover is seen doing on the map where it stands */
+const DOINGS: ReadonlySet<string> = new Set(['DRL', 'AIR', 'PIC', 'LOOK', 'WAIT']);
 const moved = (a: RoverStep, b: RoverStep): boolean => a.x !== b.x || a.y !== b.y;
 export function drawnPose(path: readonly RoverStep[], t: number): DrawnPose {
   // (the last step begun by t; the steps after it not)
@@ -156,7 +161,10 @@ export function drawnPose(path: readonly RoverStep[], t: number): DrawnPose {
   const e = path[i],
     s = path[j],
     was = path[j - 1];
-  if (!was || t < s.at || t >= s.at + s.ms) return { x: e.x, y: e.y, dir: e.dir, ahead, k: 1, wait };
+  if (!was || t < s.at || t >= s.at + s.ms) {
+    const doing = DOINGS.has(e.op) && t >= e.at && t < e.at + e.ms ? e : undefined;
+    return { x: e.x, y: e.y, dir: e.dir, ahead, k: 1, wait, ...(doing ? { doing } : {}) };
+  }
   const k = (t - s.at) / s.ms;
   if (!moved(was, s)) return { x: s.x, y: s.y, dir: k < 0.5 ? was.dir : s.dir, ahead, k: 1, wait: Math.min(wait, k < 0.5 ? s.ms / 2 - (t - s.at) : wait) };
   // (across the map's wrap: the short way)

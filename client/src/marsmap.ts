@@ -3,11 +3,13 @@
 // the map, only what is in view, with nothing made anew each frame. The rover is its own sprite with solar panels, upright
 // (marsroversprite.ts), coming down as marslanding.ts draws it; its tracks two dark ruts, its goals small markers in
 // the yard's pixel style: stakes, cones, a flag.
-import { MARS_W, type MarsGoal, type MarsGoalKind, type MarsRoverInfo, type MarsWreck } from '@globalcity/shared';
+import { MARS_W, sunAt, type Dir, type MarsGoal, type MarsGoalKind, type MarsRoverInfo, type MarsWreck, type RoverStep } from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, landingAge, landingInView } from './marslanding.ts';
 import { DRAWN_BEHIND_MS, drawnPose } from './marsprogram.ts';
+import { chevron, doingOver, doingUnder, type Doing, type Dot } from './roverpaint.ts';
+import { drawDrill } from './yardrover.ts';
 
 /** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels. */
 const { w: ROVER_W, h: ROVER_H, midX: MID_X, midY: MID_Y } = MARS_ROVER;
@@ -169,8 +171,14 @@ export function drawMars(
       }
     }
     if (!inView(x, y, v, 2)) continue;
-    if (close && img) sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
-    else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
+    const d = close && img ? pose.doing : undefined;
+    if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, false));
+    if (close && img) {
+      sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
+      if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, true));
+      // (the way it faces, as on the test yard: not once parked, nor while its drill out in front says so)
+      if (r.parked === undefined && !(d?.op === 'DRL' && pose.dir % 2)) chevron(artDot(g, v.dx(x), v.dy(y), u), 0, 0, pose.dir);
+    } else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
     v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
   }
   // where I mean it to land
@@ -186,6 +194,45 @@ function sprite(g: CanvasRenderingContext2D, v: RoverView, img: CanvasImageSourc
   const left = Math.round(v.dx(x - MID_X / 16)),
     top = Math.round(v.dy(y - MID_Y / 16));
   g.drawImage(img, frame * ROVER_W, 0, ROVER_W, ROVER_H, left, top, Math.round(ROVER_W * u), Math.round(ROVER_H * u));
+}
+/** Puts art pixels (whole ones) round (cx, cy) on the canvas, `u` device px each: the test yard's drawings on the map. */
+const artDot =
+  (g: CanvasRenderingContext2D, cx: number, cy: number, u: number): Dot =>
+  (ax, ay, c, w = 1, h = 1) => {
+    const x0 = Math.round(cx + Math.round(ax) * u),
+      y0 = Math.round(cy + Math.round(ay) * u);
+    g.fillStyle = c;
+    g.fillRect(x0, y0, Math.max(1, Math.round(cx + (Math.round(ax) + w) * u) - x0), Math.max(1, Math.round(cy + (Math.round(ay) + h) * u) - y0));
+  };
+/** Each of the rovers' doings a loop this long (ms): Air's specks, Photo's flash and wedge, Look's beam, the sun's
+ *  glint while it Waits; and their pictures this far apart. */
+const LOOPS: Partial<Record<RoverStep['op'], number>> = { AIR: 1200, PIC: 2500, LOOK: 1500, WAIT: 3000 },
+  DOING_FRAME_MS = 100;
+const DOING: Partial<Record<RoverStep['op'], Doing>> = { AIR: 'air', PIC: 'photo', LOOK: 'look', WAIT: 'sun' };
+/** What rover (x, y) does where it stands, `t` (its drawn time), as the test yard draws it (roverpaint.ts doingUnder,
+ *  doingOver; the drill as the yard's, yardrover.ts drawDrill): under its sprite or `over` it. Returns ms till it next
+ *  looks different. */
+function doing(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, dir: Dir, d: RoverStep, t: number, u: number, over: boolean): number {
+  const el = t - d.at,
+    face = dir === 3 ? -1 : 1,
+    cx = v.dx(x),
+    cy = v.dy(y);
+  if (d.op === 'DRL') {
+    if (!over) return Infinity;
+    return drawDrill(g, face > 0 ? 0 : 1, el, d.ms, Math.round(v.dx(x - MID_X / 16)), Math.round(v.dy(y - MID_Y / 16)), u);
+  }
+  const what = DOING[d.op],
+    loop = LOOPS[d.op];
+  if (!what || !loop) return Infinity;
+  // (the sun's glint by day only)
+  if (what === 'sun' && sunAt(d.x, d.y, t) <= 0) return Math.min(d.at + d.ms - t, 60_000);
+  const put = artDot(g, cx, cy, u);
+  const k = (el % loop) / loop;
+  if (over) doingOver(put, 0, 0, face, what, k);
+  else doingUnder(put, 0, 0, dir, what, k);
+  // (the glint's loop is mostly still)
+  if (what === 'sun' && k >= 0.4) return loop - (el % loop);
+  return DOING_FRAME_MS - (el % DOING_FRAME_MS);
 }
 /** A rover far out: a dot in its city's colour, ringed (mine in white). */
 function dot(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, color: string, u: number, close: boolean, me = false): void {

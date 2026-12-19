@@ -191,6 +191,100 @@ export interface Anim {
   t?: number;
 }
 
+/** What a rover does where it stands, round its middle (x, y), in art pixels put down by `put`; here and on Mars' map
+ *  (marsmap.ts). Under the rover: Photo's flash and what the camera takes in (a widening wedge ahead, gone at 0.6),
+ *  Look's beam to the tile ahead. Over it: Drill's dust (`t` thrice round), Air's specks drawn into the intake at the
+ *  mast, the sun's glint running along the solar deck (Wait, by day). `t`: how far through (0..1). */
+export type Doing = 'drill' | 'look' | 'photo' | 'air' | 'sun';
+export type Dot = (x: number, y: number, c: string, w?: number, h?: number) => void;
+export function doingUnder(put: Dot, x: number, y: number, dir: Dir, doing: Doing, t: number): void {
+  const dx = [0, 1, 0, -1][dir],
+    dy = [-1, 0, 1, 0][dir];
+  if (doing === 'photo') {
+    if (t < 0.6)
+      for (let k = 6; k < 6 + Math.round((t / 0.6) * 26); k += 2)
+        for (const s of [-1, 1]) {
+          const w = Math.round(((k - 6) / 26) * 9) * s;
+          put(x + dx * k - dy * w, y - 1 + dy * k + dx * w, '#fff6c8');
+        }
+    if (t < 0.2) put(x - 1 + dx * 4, y - 2 + dy * 4, WHITE, 3, 3);
+  }
+  if (doing === 'look') for (let k = 6; k < 6 + Math.round(t * 14); k += 2) put(x + dx * k, y - 1 + dy * k, '#ff5f5f');
+}
+/** the air intake by the mast's foot, from the middle (facing east; mirrored west) */
+const INTAKE = [3, -6] as const;
+/** the solar deck's top row, from the middle: its first and last pixel */
+const DECK = [-3, -7, 6] as const;
+export function doingOver(put: Dot, x: number, y: number, face: 1 | -1, doing: Doing, t: number): void {
+  if (doing === 'drill')
+    for (let k = 0; k < 6; k++) {
+      const p = (t * 3 + k / 6) % 1;
+      put(x + (face > 0 ? 7 : -8) + (hash(k, 1) - 0.5) * 6 * p, y + 4 - p * 7, css(SPECK[4 - (k % 3)]));
+    }
+  if (doing === 'air') {
+    // (four specks, each from its own way, closing on the intake)
+    const ix = x + (face > 0 ? INTAKE[0] : -INTAKE[0] - 1),
+      iy = y + INTAKE[1];
+    for (let k = 0; k < 4; k++) {
+      const p = (t + k / 4) % 1,
+        a = (k / 4) * Math.PI * 2 + 0.6,
+        r = 8 * (1 - p);
+      put(ix + Math.cos(a) * r * (face > 0 ? 1 : -1), iy + Math.sin(a) * r * 0.7, css(k % 2 ? SPECK[5] : GROUND[5]));
+    }
+    put(ix, iy, BLACK);
+  }
+  if (doing === 'sun' && t < 0.4) {
+    // (a glint along the deck, then a while of none)
+    const [dy, x0, x1] = DECK,
+      gx = Math.round(x0 + ((x1 - x0) * t) / 0.4);
+    put(x + (face > 0 ? gx : -gx - 1), y + dy, WHITE);
+    put(x + (face > 0 ? gx - 1 : -gx), y + dy + 1, '#cfe3ff');
+  }
+}
+
+/** A small chevron on the side a rover faces, round its middle (cx, cy) (east and west: clear of its deck's tips); here
+ *  and on Mars' map (marsmap.ts). */
+export function chevron(put: Dot, cx: number, cy: number, dir: Dir): void {
+  const [ox, oy] = [
+    [0, -10],
+    [11, 0],
+    [0, 8],
+    [-11, 0],
+  ][dir];
+  const pts = [
+    [
+      [0, 0],
+      [-1, 1],
+      [1, 1],
+      [-2, 2],
+      [2, 2],
+    ],
+    [
+      [0, 0],
+      [-1, -1],
+      [-1, 1],
+      [-2, -2],
+      [-2, 2],
+    ],
+    [
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+      [-2, -1],
+      [2, -1],
+    ],
+    [
+      [0, 0],
+      [1, -1],
+      [1, 1],
+      [2, -2],
+      [2, 2],
+    ],
+  ][dir];
+  for (const [u, v] of pts) put(cx + ox + u + 1, cy + oy + v + 1, BLACK);
+  for (const [u, v] of pts) put(cx + ox + u, cy + oy + v, WHITE);
+}
+
 export class Painter {
   readonly w: number;
   readonly h: number;
@@ -373,8 +467,7 @@ export class Painter {
     dot(g, x0 + 6, y0 + 14, '#45362d', 4, 1);
     // the board: an outline, then 2x2 squares, black and white by turns
     dot(g, x0 + 3, y0 + 1, BLACK, 10, 10);
-    for (let v = 0; v < 4; v++)
-      for (let u = 0; u < 4; u++) dot(g, x0 + 4 + u * 2, y0 + 2 + v * 2, (u + v) % 2 ? '#1c1c1c' : WHITE, 2, 2);
+    for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) dot(g, x0 + 4 + u * 2, y0 + 2 + v * 2, (u + v) % 2 ? '#1c1c1c' : WHITE, 2, 2);
     // (a red middle, to aim at)
     dot(g, x0 + 7, y0 + 5, '#ff5f5f', 2, 2);
   }
@@ -405,68 +498,11 @@ export class Painter {
     ])
       dot(g, cx + u, cy + v, c);
   }
-  /** A small chevron on the side the rover faces (east and west: clear of its deck's tips). */
-  private tick(g: CanvasRenderingContext2D, cx: number, cy: number, dir: Dir): void {
-    const [ox, oy] = [
-      [0, -10],
-      [11, 0],
-      [0, 8],
-      [-11, 0],
-    ][dir];
-    const pts = [
-      [
-        [0, 0],
-        [-1, 1],
-        [1, 1],
-        [-2, 2],
-        [2, 2],
-      ],
-      [
-        [0, 0],
-        [-1, -1],
-        [-1, 1],
-        [-2, -2],
-        [-2, 2],
-      ],
-      [
-        [0, 1],
-        [-1, 0],
-        [1, 0],
-        [-2, -1],
-        [2, -1],
-      ],
-      [
-        [0, 0],
-        [1, -1],
-        [1, 1],
-        [2, -2],
-        [2, 2],
-      ],
-    ][dir];
-    for (const [u, v] of pts) dot(g, cx + ox + u + 1, cy + oy + v + 1, BLACK);
-    for (const [u, v] of pts) dot(g, cx + ox + u, cy + oy + v, WHITE);
-  }
   private rover(g: CanvasRenderingContext2D, a: Anim, now: number): void {
     const x = Math.round(a.x),
       y = Math.round(a.y);
-    if (a.doing === 'photo' && a.t !== undefined) {
-      // a flash, and what the camera takes in: a widening wedge ahead, gone as it ends
-      const dx = [0, 1, 0, -1][a.dir],
-        dy = [-1, 0, 1, 0][a.dir];
-      if (a.t < 0.6)
-        for (let k = 6; k < 6 + Math.round((a.t / 0.6) * 26); k += 2)
-          for (const s of [-1, 1]) {
-            const w = Math.round(((k - 6) / 26) * 9) * s;
-            dot(g, x + dx * k - dy * w, y - 1 + dy * k + dx * w, '#fff6c8');
-          }
-      if (a.t < 0.2) dot(g, x - 1 + dx * 4, y - 2 + dy * 4, WHITE, 3, 3);
-    }
-    if (a.doing === 'look' && a.t !== undefined) {
-      // a beam to the tile ahead
-      const dx = [0, 1, 0, -1][a.dir],
-        dy = [-1, 0, 1, 0][a.dir];
-      for (let k = 6; k < 6 + Math.round(a.t * 14); k += 2) dot(g, x + dx * k, y - 1 + dy * k, '#ff5f5f');
-    }
+    const put: Dot = (px, py, c, w, h) => dot(g, px, py, c, w, h);
+    if (a.doing && a.t !== undefined) doingUnder(put, x, y, a.dir, a.doing, a.t);
     // (sunk: its wheels under the sand, the dune over its legs)
     const { w, h, midX, midY } = MARS_ROVER,
       sh = a.sunk ? h - 2 : h;
@@ -475,11 +511,7 @@ export class Painter {
     if (a.doing === 'drill' && a.t !== undefined) sx += Math.floor(now / 60) % 2;
     if (roverImg) g.drawImage(roverImg, a.face > 0 ? 0 : w, 0, w, sh, sx, sy, w, sh);
     if (a.sunk) for (let k = 0; k < w; k++) if (k % 3 !== 1) dot(g, sx + k, sy + h - 3, css(k % 2 ? DUNE : DUNE_CREST), 1, 2);
-    if (a.doing === 'drill' && a.t !== undefined)
-      for (let k = 0; k < 6; k++) {
-        const p = (a.t * 3 + k / 6) % 1;
-        dot(g, x + (a.face > 0 ? 7 : -8) + (hash(k, 1) - 0.5) * 6 * p, y + 4 - p * 7, css(SPECK[4 - (k % 3)]));
-      }
-    this.tick(g, x, y, a.dir);
+    if (a.doing && a.t !== undefined) doingOver(put, x, y, a.face, a.doing, a.t);
+    chevron(put, x, y, a.dir);
   }
 }

@@ -2,17 +2,12 @@
 // round over the art (art/prototype/mars/roveryard.py COURSE, which draws its worn tracks), an art pixel at a time:
 // out of the shed's door, a drill on the marked tile, a slalom between the rocks, a drill by the flag, back to the door.
 // Every page sees the same (wall clock); each yard is at its own place in the loop.
-import { MARS_ROVER } from "./marsroversprite.ts";
+import { MARS_ROVER } from './marsroversprite.ts';
 
 /** The course: a 14x10 sprite's top left in the yard's 80x48 art pixels (the Moon rover's, which drove it first:
  *  the Mars rover's middle goes where its middle was, COURSE_MID), how long it stands there (ms), and whether it
  *  drills while it does. Keep it as roveryard.py COURSE has it. */
-const COURSE: readonly (readonly [
-  x: number,
-  y: number,
-  stopMs: number,
-  drill: boolean,
-])[] = [
+const COURSE: readonly (readonly [x: number, y: number, stopMs: number, drill: boolean])[] = [
   [44, 19, 3000, false],
   [47, 25, 2500, true],
   [60, 33, 0, false],
@@ -106,17 +101,7 @@ function place(bx: number, by: number, now: number): number {
         at.head = -1;
         return l.stop - t + 5;
       }
-      // the head down the rig, dust puffs in turn while it is in, and back up
-      const top = RIG[0].length - 1,
-        k = Math.floor(t / DRILL_STEP_MS),
-        left = Math.floor((l.stop - 1 - t) / DRILL_STEP_MS);
-      if (2 * k < top) at.head = top - 2 * k;
-      else if (2 * left < top) at.head = top - 2 * left;
-      else {
-        at.head = 0;
-        at.dust = k % 2;
-      }
-      return Math.min(DRILL_STEP_MS - (t % DRILL_STEP_MS), l.stop - t) + 5;
+      return drillHead(t, l.stop);
     }
     const d = t - l.stop,
       k = Math.floor(d / STEP_MS);
@@ -135,12 +120,12 @@ function place(bx: number, by: number, now: number): number {
 const DRILL_X = 4,
   DRILL_W = SPRITE_W + 2 * DRILL_X,
   DRILL_H = SPRITE_H + 1;
-const RIG_LIT = "#bfbfbf",
-  RIG_SIDE = "#7f7f7f",
-  HEAD = "#000000",
-  TIP = "#ff7f00",
-  DUST_LIGHT = "#bfbfbf",
-  DUST_DARK = "#997f4c";
+const RIG_LIT = '#bfbfbf',
+  RIG_SIDE = '#7f7f7f',
+  HEAD = '#000000',
+  TIP = '#ff7f00',
+  DUST_LIGHT = '#bfbfbf',
+  DUST_DARK = '#997f4c';
 /** the rig's pixels from its foot up (the sprite's pixels; the side one to the right of each), facing east and west:
  *  in front of the front wheels, under the deck's tip */
 const RIG = [
@@ -196,10 +181,10 @@ function drillImage(frame: number, head: number, dust: number): HTMLCanvasElemen
   const i = (frame * RIG[0].length + head) * 3 + dust + 1;
   let c = drills[i];
   if (!c) {
-    c = document.createElement("canvas");
+    c = document.createElement('canvas');
     c.width = DRILL_W;
     c.height = DRILL_H;
-    const g = c.getContext("2d")!;
+    const g = c.getContext('2d')!;
     const px = (x: number, y: number, colour: string): void => {
       g.fillStyle = colour;
       g.fillRect(DRILL_X + x, y, 1, 1);
@@ -216,6 +201,31 @@ function drillImage(frame: number, head: number, dust: number): HTMLCanvasElemen
     drills[i] = c;
   }
   return c;
+}
+
+/** A drill `t` ms into its `ms`: the head down the rig, dust puffs in turn while it is in, and back up (into `at`);
+ *  returns ms till it next looks different. */
+function drillHead(t: number, ms: number): number {
+  const top = RIG[0].length - 1,
+    k = Math.floor(t / DRILL_STEP_MS),
+    left = Math.floor((ms - 1 - t) / DRILL_STEP_MS);
+  at.dust = -1;
+  if (2 * k < top) at.head = top - 2 * k;
+  else if (2 * left < top) at.head = top - 2 * left;
+  else {
+    at.head = 0;
+    at.dust = k % 2;
+  }
+  return Math.min(DRILL_STEP_MS - (t % DRILL_STEP_MS), ms - t) + 5;
+}
+
+/** A rover's drill, `t` ms into its `ms`, as the yard's: over the sprite drawn facing `frame` (0 east, 1 west) with
+ *  its top left at (left, top), `k` device px an art pixel (Mars' map, marsmap.ts). Returns ms till it next looks
+ *  different. */
+export function drawDrill(g: CanvasRenderingContext2D, frame: number, t: number, ms: number, left: number, top: number, k: number): number {
+  const next = drillHead(t, ms);
+  g.drawImage(drillImage(frame, at.head, at.dust), left - Math.round(DRILL_X * k), top, Math.round(DRILL_W * k), Math.round(DRILL_H * k));
+  return next;
 }
 
 /** Draws the rover of the yard at tile (bx, by), drawn at (x0, y0)–(x1, …) on `g`, with `img` the rover sprite.
@@ -246,7 +256,6 @@ export function drawYardRover(
     w = Math.round(SPRITE_W * k),
     h = Math.round(SPRITE_H * k);
   g.drawImage(img, at.frame * SPRITE_W, 0, SPRITE_W, SPRITE_H, left, top, w, h);
-  if (at.head >= 0)
-    g.drawImage(drillImage(at.frame, at.head, at.dust), left - Math.round(DRILL_X * k), top, Math.round(DRILL_W * k), Math.round(DRILL_H * k));
+  if (at.head >= 0) g.drawImage(drillImage(at.frame, at.head, at.dust), left - Math.round(DRILL_X * k), top, Math.round(DRILL_W * k), Math.round(DRILL_H * k));
   return next;
 }

@@ -121,6 +121,11 @@ describe('a rover on the map, drawn a moment behind', () => {
     // Stop on its way (of no time) does not cut the tile short
     expect(drawnPose(path, 3200)).toMatchObject({ x: 12, y: 20.5, ahead: 0, k: 0.5, wait: 0 });
     expect(drawnPose(path, 9999)).toMatchObject({ x: 12, y: 21, ahead: 0, k: 1, wait: Infinity });
+    // doing something where it stands: which, while it lasts
+    const drill = [...path, step('DRL', 12, 21, 2, 3800, 180_000)];
+    expect(drawnPose(drill, 3700).doing).toBeUndefined();
+    expect(drawnPose(drill, 60_000)).toMatchObject({ x: 12, y: 21, doing: { op: 'DRL', at: 3800, ms: 180_000 } });
+    expect(drawnPose(drill, 3800 + 180_000).doing).toBeUndefined();
     // across the map's wrap: the short way
     expect(drawnPose([step('UP', 0, 5, 3, 0, 0), step('FWD', 8191, 5, 3, 0, 1200)], 300).x).toBeCloseTo(-0.25);
   });
