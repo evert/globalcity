@@ -472,50 +472,58 @@ describe('Mars rovers', () => {
   });
 
   it('names its goals after the crater and valley they are at, and reports what it found there', () => {
-    // a crater 12 tiles round 50 tiles west of the landing, a channel falling east south of it
+    // a crater 12 tiles round 50 tiles west of the landing, and (with `channel`) a channel falling east south of it
     const R = 12;
-    const h: Heights = {
+    const heights = (channel: boolean): Heights => ({
       at: (x, y) => {
         const d = Math.hypot(x - 2000, y - 2000) / R;
         const c = d < 0.6 ? -900 : d < 1 ? -900 + 1200 * ((d - 0.6) / 0.4) : d < 1.6 ? 300 * (1 - (d - 1) / 0.6) : 0;
-        return Math.round(c) + (x >= 1960 && x <= 2100 && Math.abs(y - 2040) <= 1 ? -400 - 8 * (x - 1960) : 0);
+        return Math.round(c) + (channel && x >= 1960 && x <= 2100 && Math.abs(y - 2040) <= 1 ? -400 - 8 * (x - 1960) : 0);
       },
+    });
+    const run = (channel: boolean) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsrovers-'));
+      dirs.push(dir);
+      const placesFile = path.join(dir, 'places.json');
+      fs.writeFileSync(
+        placesFile,
+        JSON.stringify({
+          places: [
+            ['Testa', 2000, 2000, Math.round((2 * R * MARS_TILE_KM) ** 2 * 20), 'Crater'],
+            ['Test Vallis', 2030, 2040, Math.round((140 * MARS_TILE_KM) ** 2 * 10), 'Vallis'],
+            ['Test Mons', 2010, 2010, 1000, 'Mons'],
+          ],
+        }),
+      );
+      const r = new MarsRovers(path.join(dir, 'marsrovers.json'), heights(channel), readMarsPlaces(placesFile));
+      r.hooks.flight = () => ({ arriveAt: 0, arrived: true });
+      const news: string[] = [];
+      r.hooks.toast = (q) => news.push(q.msg);
+      const p = mayor();
+      expect(r.land(p, 2050, 2010, T0)).toBeNull();
+      const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+      r.tick(t);
+      const goals = r.mine(p, t)!.goals;
+      // (its heat shield fell all the same, not a goal)
+      expect(r.map(t).shields.length).toBe(1);
+      expect(r.devDone('m1', t)).toBe(true);
+      return { goals, rep: r.mine(p, t)!.reports[0], news };
     };
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsrovers-'));
-    dirs.push(dir);
-    const placesFile = path.join(dir, 'places.json');
-    fs.writeFileSync(
-      placesFile,
-      JSON.stringify({
-        places: [
-          ['Testa', 2000, 2000, Math.round((2 * R * MARS_TILE_KM) ** 2 * 20), 'Crater'],
-          ['Test Vallis', 2030, 2040, Math.round((140 * MARS_TILE_KM) ** 2 * 10), 'Vallis'],
-          ['Test Mons', 2010, 2010, 1000, 'Mons'],
-        ],
-      }),
-    );
-    const r = new MarsRovers(path.join(dir, 'marsrovers.json'), h, readMarsPlaces(placesFile));
-    r.hooks.flight = () => ({ arriveAt: 0, arrived: true });
-    const news: string[] = [];
-    r.hooks.toast = (q) => news.push(q.msg);
-    const p = mayor();
-    expect(r.land(p, 2050, 2010, T0)).toBeNull();
-    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
-    r.tick(t);
-    const goals = r.mine(p, t)!.goals;
-    expect(goals.map((g) => g.kind)).toEqual(['ice', 'site', 'rim', 'river', 'photo', 'air']);
-    expect(goals.find((g) => g.kind === 'rim')!.name).toBe('Testa');
-    expect(goals.find((g) => g.kind === 'river')!.name).toBe('Test Vallis');
-    // (its heat shield fell all the same, not a goal)
-    expect(r.map(t).shields.length).toBe(1);
-    expect(r.devDone('m1', t)).toBe(true);
-    const rep = r.mine(p, t)!.reports[0];
-    expect(rep.rim).toMatchObject({ name: 'Testa' });
-    expect(rep.rim!.depthM).toBeGreaterThan(1000);
-    expect(rep.river).toMatchObject({ name: 'Test Vallis' });
-    expect(rep.river!.iceCm).toBeGreaterThan(0);
-    expect(rep.shield).toBeUndefined();
-    expect(news).toContain(copy.marsRover.news.goal(copy.marsRover.named.rim('Testa')));
+    // a riverbed and a crater both in range: the riverbed alone
+    const both = run(true);
+    expect(both.goals.map((g) => g.kind)).toEqual(['ice', 'site', 'river', 'photo', 'air']);
+    expect(both.goals.find((g) => g.kind === 'river')!.name).toBe('Test Vallis');
+    expect(both.rep.river).toMatchObject({ name: 'Test Vallis' });
+    expect(both.rep.river!.iceCm).toBeGreaterThan(0);
+    expect(both.rep.rim).toBeUndefined();
+    expect(both.rep.shield).toBeUndefined();
+    // the crater alone: its rim
+    const crater = run(false);
+    expect(crater.goals.map((g) => g.kind)).toEqual(['ice', 'site', 'rim', 'photo', 'air']);
+    expect(crater.goals.find((g) => g.kind === 'rim')!.name).toBe('Testa');
+    expect(crater.rep.rim).toMatchObject({ name: 'Testa' });
+    expect(crater.rep.rim!.depthM).toBeGreaterThan(1000);
+    expect(crater.news).toContain(copy.marsRover.news.goal(copy.marsRover.named.rim('Testa')));
   });
 
   it("keeps an old rover's long drive, as it was", () => {

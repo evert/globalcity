@@ -358,9 +358,9 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 7. Phase 2: where rocks and sand come from on the Mars map: its roughness alone, or a hash on top so they're there to
    find? (Default: both.)
 8. Phase 2: which goals on Mars, how far apart, and which reward each brings. (Proposed above.) The rim and riverbed:
-   are 20–90 tiles right, and should a site with both keep both (two drives) or one? The riverbed's channels are found
-   in the heights and some are troughs that aren't riverbeds; most aren't named. Should the heat shield of a site with
-   a rim or a riverbed still lie on the map (it does now: every landing drops one)?
+   decided Dec 19: 20–90 tiles is right; a site with both gets one, the riverbed (the rarer); the heat shield always
+   lies on the map, a goal or not. Still open: the riverbed's channels are found in the heights and some are troughs
+   that aren't riverbeds; most aren't named.
 9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
 10. Phase 2: can a city have more than one rover at once? (Default: no.)
 11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR,

@@ -428,9 +428,9 @@ describe('A drive with a reason', () => {
     expect(goalsMet(h, goals, new Set(), p, { op: 'DRL', x: river.x, y: river.y, dir: 1, at: 0 })).toEqual(['river']);
     // unnamed without the names
     expect(landingGoals(h, x, y, [])!.find((g) => g.kind === 'river')!.name).toBeUndefined();
-    // a crater and a riverbed both in range: both
+    // a crater and a riverbed both in range: the riverbed alone
     const both = landingGoals(crater(2000, 2080, h), x, y + 20, places)!;
-    expect(both.filter((g) => g.kind === 'rim' || g.kind === 'river').length).toBe(2);
+    expect(both.filter((g) => g.kind === 'rim' || g.kind === 'river').map((g) => g.kind)).toEqual(['river']);
   });
   it('falls back on the heat shield with neither in range', () => {
     for (const [hh, x, y] of [

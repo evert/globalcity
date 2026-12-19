@@ -674,8 +674,9 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
     const { dips, tiles, label } = dipsOf(reach);
     const rim = rimGoal(h, reach, places, dips),
       river = riverGoal(h, reach, places, dips, tiles, label);
-    if (rim) drive.push(rim);
+    // (one of them: the riverbed where there is one, the rarer; else the rim)
     if (river) drive.push(river);
+    else if (rim) drive.push(rim);
   }
   if (!drive.length) drive.push({ kind: 'shield', x: shield.x, y: shield.y, w: 1, h: 1 });
   out.splice(1, 0, { kind: 'site', x: site.x, y: site.y, w: SIZE.site, h: SIZE.site }, ...drive);
