@@ -44,6 +44,8 @@ export interface MarsMine {
   /** a landing spot is being picked: the night side shaded (renderer.ts) */
   shade: boolean;
   pick: { x: number; y: number } | null;
+  /** the base site a landing there would have: the plot picked with it */
+  plot?: { x: number; y: number; w: number; h: number } | null;
 }
 
 /** A tile's x as close to the view as the map's wrap allows (the rover near x 0 seen from x 8191). */
@@ -200,7 +202,12 @@ export function drawMars(
     } else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
     v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
   }
-  // where I mean it to land
+  // where I mean it to land, and the plot of its base site
+  const plot = mine?.plot;
+  if (plot && close) {
+    const x = near(plot.x, v);
+    if (inView(x, plot.y, v, plot.w + 1)) tape(g, v, x, plot.y, plot.w, plot.h, u, false, true);
+  }
   if (mine?.pick) {
     const x = near(mine.pick.x, v);
     if (inView(x, mine.pick.y, v, 1)) target(g, v, x, mine.pick.y, close ? u : Math.max(u, 1));
@@ -292,8 +299,9 @@ function stake(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number
   px(g, v, tx, ty, 7, 7, 1, 4, u, WHITE);
   px(g, v, tx, ty, 6, 6, 3, 2, u, done ? DONE : ORANGE);
 }
-/** A drill area's tape: orange and white dashes round w x h tiles, an art pixel inside their edge. */
-function tape(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, w: number, h: number, u: number, done: boolean): void {
+/** A drill area's tape: orange and white dashes round w x h tiles, an art pixel inside their edge (`plain`: white
+ *  dashes and gaps, the plot picked to land on). */
+function tape(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number, w: number, h: number, u: number, done: boolean, plain = false): void {
   const x0 = Math.round(v.dx(tx) + u),
     y0 = Math.round(v.dy(ty) + u),
     x1 = Math.round(v.dx(tx + w) - u),
@@ -302,7 +310,8 @@ function tape(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number,
     d = Math.max(2, Math.round(3 * u));
   // (each edge's dashes taking turns from its own corner, orange first)
   const dash = (k: number, x: number, y: number, dw: number, dh: number): void => {
-    g.fillStyle = done ? DONE : k % 2 ? WHITE : ORANGE;
+    if (plain && k % 2) return;
+    g.fillStyle = done ? DONE : k % 2 || plain ? WHITE : ORANGE;
     g.fillRect(x, y, dw, dh);
   };
   for (let x = x0, k = 0; x < x1; x += d, k++) {

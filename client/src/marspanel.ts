@@ -166,6 +166,8 @@ export class MarsPanel {
    *  null while the map's heights round it load */
   private spot: { x: number; y: number } | null = null;
   private spotOk: boolean | null = null;
+  /** the base site a landing there would have (the plot picked with it), once checked */
+  private spotSite: MarsGoal | null = null;
   /** the panel as last drawn: what tick() compares with (a phase begun or ended, a line lit: drawn anew) */
   private drawnKey = '';
   /** the heads-up: its timer, and the arrivals already told of */
@@ -313,6 +315,7 @@ export class MarsPanel {
     if (!this.isOpen || this.folded || this.mine?.stage !== 'orbit') return false;
     this.spot = { x, y };
     this.spotOk = null;
+    this.spotSite = null;
     this.check();
     this.changed();
     return true;
@@ -335,6 +338,7 @@ export class MarsPanel {
             site: m.progress.site,
             shade: isOpen && m.stage === 'orbit',
             pick: pick && { x: pick.x, y: pick.y },
+            plot: m.stage === 'orbit' ? this.spotSite : null,
           }
         : null;
     this.renderer.invalidate();
@@ -543,13 +547,21 @@ export class MarsPanel {
   }
 
   /** Can it land on the tile picked? Its goals must all be in its reach (landingGoals), worked out from the map's
-   *  heights round it; while they load, not yet known (tick asks again). */
+   *  heights round it, and its base site (the plot picked with it) shown; while they load, not yet known (tick asks
+   *  again). */
   private check(): void {
     const s = this.spot;
     if (!s) return;
     const h = this.renderer.marsHeights;
     if (!h.ready(s.x - REACH_R - 2, s.y - REACH_R - 2, s.x + REACH_R + 2, s.y + REACH_R + 2)) return;
-    this.spotOk = landingGoals(h, s.x, s.y) !== null;
+    const goals = landingGoals(h, s.x, s.y);
+    this.spotOk = goals !== null;
+    this.spotSite = goals?.find((g) => g.kind === 'site') ?? null;
+    const mm = this.renderer.marsMine;
+    if (mm) {
+      mm.plot = this.spotSite;
+      this.renderer.invalidate();
+    }
   }
 
   /** 20 s before a command reaches Mars (Land, a program), when what it does starts to show: if the player isn't

@@ -135,7 +135,7 @@ export const AIR_SAMPLES = 3,
  *  the riverbed: past a battery's worth of driving (20 FWDs) and inside the reach (REACH_R), as the long drive was. */
 export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [number, number]>> = {
   ice: [25, 30],
-  site: [30, 40],
+  site: [0, 3],
   rim: [20, 90],
   river: [20, 90],
   shield: [40, 80],
@@ -601,7 +601,27 @@ function near(x: number, y: number, ok: (x: number, y: number) => boolean): { x:
   return null;
 }
 
-/** The goals of a landing on (x, y): each a different way, its distance in GOAL_FAR, all on ground the rover can drive
+/** How far from the landing tile its base site may be (tiles, to the site's nearest tile). */
+export const SITE_NEAR = 3;
+/** The base site of a landing on (x, y) (Dec 19: picking where to land is picking the plot of the city's Mars base,
+ *  docs/mars-colony.md): the 4x4 of clear ground within reach nearest it, one with the landing tile in it if it can,
+ *  else one at most SITE_NEAR tiles off. Null: no room for a base there. */
+export function baseSiteAt(h: Heights, reach: Reach, x: number, y: number): { x: number; y: number } | null {
+  const n = SIZE.site;
+  let best: { x: number; y: number } | null = null,
+    bestD = Infinity;
+  for (let dy = -SITE_NEAR - n + 1; dy <= SITE_NEAR; dy++)
+    for (let dx = -SITE_NEAR - n + 1; dx <= SITE_NEAR; dx++) {
+      // (nearest by its middle; the same way every time)
+      const d = Math.hypot(dx + (n - 1) / 2, dy + (n - 1) / 2);
+      if (d >= bestD || !clearArea(h, reach, wrapX(x + dx), y + dy, n)) continue;
+      bestD = d;
+      best = { x: wrapX(x + dx), y: y + dy };
+    }
+  return best;
+}
+
+/** The goals of a landing on (x, y): the base site at the landing (baseSiteAt), the rest each a different way, its distance in GOAL_FAR, all on ground the rover can drive
  *  to from there (`reach`). Null when one finds none near where it should be: a dead end, no landing there (the heat
  *  shield's place too, needed or not). The same for the same tile. (A rover keeps the goals it landed with: server
  *  marsrovers.ts.) The drive with a reason: a crater's rim and an old riverbed, either or both if in range (`places`
@@ -610,8 +630,11 @@ function near(x: number, y: number, ok: (x: number, y: number) => boolean): { x:
 export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reachable(h, x, y), places: readonly MarsPlace[] | null = null): MarsGoal[] | null {
   const out: MarsGoal[] = [];
   const turn = hash(x, y, 31) * Math.PI * 2;
-  const kinds = ['ice', 'site', 'photo'] as const;
-  const ks = [0, 1, 3];
+  // (the base site where it lands: the plot picked; none with room for it near by, no landing there)
+  const site = baseSiteAt(h, reach, x, y);
+  if (!site) return null;
+  const kinds = ['ice', 'photo'] as const;
+  const ks = [0, 3];
   for (let j = 0; j < kinds.length; j++) {
     const kind = kinds[j],
       k = ks[j];
@@ -654,7 +677,7 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
     if (river) drive.push(river);
   }
   if (!drive.length) drive.push({ kind: 'shield', x: shield.x, y: shield.y, w: 1, h: 1 });
-  out.splice(2, 0, ...drive);
+  out.splice(1, 0, { kind: 'site', x: site.x, y: site.y, w: SIZE.site, h: SIZE.site }, ...drive);
   out.push({ kind: 'air', x, y, w: 0, h: 0 });
   return out;
 }

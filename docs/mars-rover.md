@@ -241,16 +241,60 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
 Each landing has its goals, picked from the landing tile (the same spot gives the same goals), in any order. Only the
 rover's own city sees them, on the Mars map and in its panel. Each is done once a city, and stays done for its next
 rover; the city keeps when (`done`), for Phase 3 to hook in. Distances are tiles from the landing (a tile is 2.6 km),
-each a different way; none is in reach of 24 FWDs, and every one past a battery's worth (20 FWDs), so each takes a loop
-that waits for power.
+each a different way; except the base site none is in reach of 24 FWDs, and every one past a battery's worth (20 FWDs),
+so each takes a loop that waits for power.
 
-| Goal      | What                                               | Where       | Reward (Phase 3, to confirm)      |
-| --------- | -------------------------------------------------- | ----------- | --------------------------------- |
-| Ice       | drill the shallowest tile of a marked 3x3 patch    | 25–30 tiles | depot crews rebuild buildings     |
-| Base site | drill all 16 tiles of a marked 4x4 site, all clear | 30–40 tiles | the Mars base site, claimed       |
-| Long way  | drive to a flag                                    | 60–80 tiles | the repair depot (roads, lines)   |
-| Photo     | PIC on a marked tile, facing the marked hill       | 20–30 tiles | a picture in the city (to decide) |
-| Air       | air samples from 3 places, each 15 tiles apart     | anywhere    | (to decide)                       |
+| Goal         | What                                                  | Where        | Reward (Phase 3, to confirm)      |
+| ------------ | ----------------------------------------------------- | ------------ | --------------------------------- |
+| Ice          | drill the shallowest tile of a marked 3x3 patch       | 25–30 tiles  | depot crews rebuild buildings     |
+| Base site    | drill all 16 tiles of a marked 4x4 site, all clear    | the landing  | the Mars base site, claimed       |
+| Crater rim   | PIC on a marked rim tile, facing the crater's middle  | 20–90 tiles  | the repair depot (roads, lines)   |
+| Old riverbed | DRL on a marked tile where a dry channel ends         | 20–90 tiles  | (as the rim: to decide)           |
+| Heat shield  | PIC from a tile beside it, facing it                  | 40–80 tiles  | (as the rim: to decide)           |
+| Photo        | PIC on a marked tile, facing the marked hill          | 20–30 tiles  | a picture in the city (to decide) |
+| Air          | air samples from 3 places, each 15 tiles apart        | anywhere     | (to decide)                       |
+
+- **The base site is chosen at landing** (Dec 19, the user: "the base site should probably be in the plot that the user
+  clicked on for landing because it's kind of like picking the first plot"): the 4x4 site is the clear 4x4 within reach
+  nearest the landing tile, one with the landing tile in it if there is one, else one at most 3 tiles off
+  (`SITE_NEAR`, `baseSiteAt`); with none, no landing there ("It can't land there"), as for a dead end. Picking a spot
+  in orbit shows that plot (white dashes) round the landing target. The Mars base and colony (docs/mars-colony.md) stand
+  on it, so picking where to land is picking where the base goes. About 12% of the landable tiles of the real map have
+  no room for a base. Rovers landed before keep their site where it was.
+- **A drive with a reason** (Dec 19, the user: "i don't like 'long drive' can we think of another more specific goal";
+  then "i like 2 and 3 if they are within a reasonable range. if neither are do 1"): the long drive (`far`, a flag
+  60–80 tiles off) is gone for new landings. In its place a site gets the **crater rim** if a crater's rim is in range,
+  the **old riverbed** if a channel's end is, either or both; with neither, the **heat shield**. Range: 20 to 90 tiles
+  straight from the landing (`GOAL_FAR`): past a battery's worth (200 Wh at 10 Wh a FWD) as every far goal, inside the
+  reach followed (`REACH_R`, 96, so nothing is placed that the dead-end check hasn't seen); 90 tiles is 900 Wh, four to
+  five batteries and their WAITs, about what the long drive's 60–80 tiles were, and under two minutes of driving.
+  - **Crater rim**: the IAU's named craters (`data/world-mars/places.json`, `marsPlaces`: its 4th field is the size
+    weighted by kind, a crater's diameter² x 20) at least 2.5 tiles round, else bowls found in the heights (round dips,
+    below), named after the named crater they are in. The rim is the highest tile 0.6 to 1.4 radii out along a few dozen
+    ways from the middle (wider east-west away from the equator, as tiles are narrower there), 150 m over the floor (the
+    lowest tile within 0.4 radii); the nearest such tile in range, in reach and clear. The goal: PIC there facing the
+    middle (`facing`, the larger way). Its row: "Rim of Gusev" or "Crater rim"; its marker the photo's blue flag with
+    dots a few tiles in towards the middle. The report: the crater's name, the rim's height over the floor.
+  - **Old riverbed**: channels found in the heights: a dip is a tile 150 m lower than the highest ground 2 to 6 tiles
+    from it on both sides, one way across at least; dips joined up that are long (30 tiles end to end, at least 8 times
+    as long as wide, at most 10 wide), deep (250 m on average) and run downhill (the lowest tile 300 m under the highest,
+    the two half its length apart) are a channel; not the ring of a named crater, and not past 65° (the caps' layered
+    troughs). "Downhill to where it ends" at 2.6 km a tile: its lowest tile is its end, and where the channel runs on out
+    of range the goal is the lowest of its tiles in range, in reach and clear. Named after a named valley whose middle it
+    passes within 4 tiles of (few are: most valleys' middles are far off); named ones first, then the longest. The goal:
+    DRL there. Its row: the valley's name or "Old riverbed"; its marker a taped tile with a drill mark (a hole once
+    done). The report: its name, the ice drilled there.
+  - **Heat shield**: every landing drops its heat shield, needed or not: under the packed lander, it lets go 4 s into
+    the landing (`SHIELD_DROP_MS`) and streaks off to its spot over 5 s (`SHIELD_FALL_MS`), throwing up dust there; then
+    it lies there on everyone's map (art `art/prototype/mars/heatshield.py`, upright), kept as wrecks are (the last 3 a
+    city, 100 in all). Its spot: 40–80 tiles off the way the long drive's flag was, a clear tile in reach with a clear
+    one in reach beside it (`heatShieldAt`); a landing with no such spot is refused, so whether a site can land doesn't
+    depend on the names. Only with no rim and no riverbed is it a goal: PIC from a tile beside it, facing it. Its marker:
+    blue corners round it. The report: how far it fell (km).
+  - On the real map (5,000 random landable tiles, the 88% with room for a base): a rim only 67%, a rim and a riverbed 14%, a riverbed only under 1%,
+    the heat shield 19%; the rim named 43%, the riverbed named 1.6%. A landing's goals take about 2 ms (the server, at
+    Land; up to ~10 ms); the panel's check on every pick skips the rim and the riverbed (0.5 ms, as before).
+  - **Rovers landed before** keep their long drive: the flag, its row "Long drive" ("Reach the flag"), driven onto.
 
 - **Air samples from places apart** (Dec 19, the user): the goal was one sample by day and one at night, but that could
   mean a long wait for night. Now it is 3 samples (`AIR_SAMPLES`), each counted only if taken at least 15 tiles
@@ -287,7 +331,8 @@ that waits for power.
   it) flies the map there; a hidden tab gets the notification the player already allowed. The reports under it all,
   a column a site; a dev build has +1, +10 and +120 min and "goals done" buttons.
   On the map, the drill goals are taped areas with a mark on each tile (a hole once drilled), the photo's place a
-  blue flag with dots to its hill.
+  blue flag with dots to its hill, the rim's a blue flag with dots in towards the crater's middle, the riverbed's end
+  a taped tile, the heat shield blue corners round it.
 - **Messages**: `marsRover` (my rover: as seen from the Earth, its program, log and goals), `marsRovers` (everyone's
   rovers, tracks and wrecks, for the map), `roverUplink` (a program), `roverStop`, `roverLand` (the landing tile).
 
@@ -310,7 +355,10 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 6. Phase 2: how much wear each failure costs, and can a worn rover be repaired? (Default: as above; no repair.)
 7. Phase 2: where rocks and sand come from on the Mars map: its roughness alone, or a hash on top so they're there to
    find? (Default: both.)
-8. Phase 2: which goals on Mars, how far apart, and which reward each brings. (Proposed above.)
+8. Phase 2: which goals on Mars, how far apart, and which reward each brings. (Proposed above.) The rim and riverbed:
+   are 20–90 tiles right, and should a site with both keep both (two drives) or one? The riverbed's channels are found
+   in the heights and some are troughs that aren't riverbeds; most aren't named. Should the heat shield of a site with
+   a rim or a riverbed still lie on the map (it does now: every landing drops one)?
 9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
 10. Phase 2: can a city have more than one rover at once? (Default: no.)
 11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR,

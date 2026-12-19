@@ -8,6 +8,7 @@ import {
   MARS_TILE_KM,
   MARS_W,
   POLE_ROWS,
+  SITE_NEAR,
   airAt,
   daylightH,
   goalsFor,
@@ -129,6 +130,8 @@ describe('Landing goals', () => {
     expect(goals.map((g) => g.kind).sort()).toEqual(['air', 'ice', 'photo', 'shield', 'site']);
     for (const g of goals) {
       if (g.kind === 'air') continue;
+      for (let dy = 0; dy < g.h; dy++) for (let dx = 0; dx < g.w; dx++) expect(landable(hills, g.x + dx, g.y + dy)).toBe(true);
+      if (g.kind === 'site') continue;
       const [lo, hi] = GOAL_FAR[g.kind];
       expect(far(g)).toBeGreaterThan(lo - 10);
       expect(far(g)).toBeLessThan(hi + 10);
@@ -138,6 +141,33 @@ describe('Landing goals', () => {
     const photo = goals.find((g) => g.kind === 'photo')!;
     expect(photo.hill).toBeDefined();
     expect(photo.facing).toBeGreaterThanOrEqual(0);
+  });
+  it('put the base site where it lands: with the landing tile in it, or a few tiles off; none with no room', () => {
+    // (on clear ground, with the landing tile in it; a rock or two by it: the nearest clear 4x4 within SITE_NEAR)
+    let holds = 0,
+      refused = 0;
+    for (let k = 0; k < 60; k++) {
+      const x = 1300 + k * 17,
+        y = 1600;
+      if (!landable(hills, x, y)) continue;
+      const g = landingGoals(hills, x, y);
+      if (!g) {
+        refused++;
+        continue;
+      }
+      if (inGoal(g.find((q) => q.kind === 'site')!, x, y)) holds++;
+      const s = g.find((q) => q.kind === 'site')!;
+      expect(Math.max(s.x - x, x - (s.x + 3), 0)).toBeLessThanOrEqual(SITE_NEAR);
+      expect(Math.max(s.y - y, y - (s.y + 3), 0)).toBeLessThanOrEqual(SITE_NEAR);
+      for (const o of g) if (o !== s && o.kind !== 'air') for (let dy = 0; dy < o.h; dy++) for (let dx = 0; dx < o.w; dx++) expect(inGoal(s, o.x + dx, o.y + dy)).toBe(false);
+    }
+    expect(holds).toBeGreaterThan(3);
+    expect(refused).toBeGreaterThan(0);
+    // (a hollow 3 tiles across, cliffs round it: no room for a base)
+    const x = [2000, 2001, 2002, 2003, 2004, 2005].find((q) => landable(flat, q, 2000))!;
+    const hollow: Heights = { at: (qx, qy) => (Math.max(Math.abs(qx - x), Math.abs(qy - 2000)) <= 1 ? 0 : 3000) };
+    expect(landable(hollow, x, 2000)).toBe(true);
+    expect(landingGoals(hollow, x, 2000)).toBeNull();
   });
   it('are met by the right step', () => {
     const done = new Set<MarsGoalKind>();
@@ -305,12 +335,13 @@ describe('Survey readings', () => {
   });
   it('measures the ground surveyed and the hill', () => {
     const flat: Heights = { at: () => 0 };
-    const goals = goalsFor(flat, 3000, 2000)!;
-    expect(groundShare(flat, 3000, 2000, goals)).toEqual(
+    const goals = goalsFor(flat, 2000, 2000)!;
+    expect(groundShare(flat, 2000, 2000, goals)).toEqual(
       expect.objectContaining({ rock: expect.any(Number), sand: expect.any(Number) }),
     );
     const hilly: Heights = { at: (x, y) => ((x * 7 + y * 13) % 11) * 40 };
-    const g = goalsFor(hilly, 3000, 2000)!.find((q) => q.kind === 'photo')!;
+    const at = [3000, 3010, 3020, 3030, 3040].find((x) => goalsFor(hilly, x, 2000))!;
+    const g = goalsFor(hilly, at, 2000)!.find((q) => q.kind === 'photo')!;
     expect(hillHeight(hilly, g)).toBe(hilly.at(g.hill!.x, g.hill!.y) - hilly.at(g.x, g.y));
   });
 });

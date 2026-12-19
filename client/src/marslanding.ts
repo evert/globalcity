@@ -352,11 +352,11 @@ export function drawShieldFall(
       sgx = gx0 + h.ax * u;
     const at = (k: number): [number, number] => [sgx + (gx1 - sgx) * k ** 1.5, gy0 + (gy1 - gy0) * k ** 1.5 - h.up * u * (1 - k * k)];
     const k = (t - SHIELD_DROP_MS) / SHIELD_FALL_MS;
-    g.lineWidth = Math.max(1, Math.round(u));
-    for (let i = 1; i <= 6; i++) {
-      const a = at(Math.max(0, k - i * 0.03)),
-        b = at(Math.max(0, k - (i - 1) * 0.03));
-      g.globalAlpha = 0.35 * (1 - i / 7);
+    g.lineWidth = Math.max(1, Math.round(1.5 * u));
+    for (let i = 1; i <= 10; i++) {
+      const a = at(Math.max(0, k - i * 0.025)),
+        b = at(Math.max(0, k - (i - 1) * 0.025));
+      g.globalAlpha = 0.7 * (1 - i / 11);
       g.strokeStyle = '#f4ecdc';
       g.beginPath();
       g.moveTo(Math.round(a[0]), Math.round(a[1]));

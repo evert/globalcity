@@ -15,6 +15,7 @@ import {
   WEAR,
   groundAt,
   landable,
+  landingGoals,
   lightMs,
   sunAt,
   type Heights,
@@ -54,12 +55,12 @@ function rovers(h: Heights = flat, file?: string): { r: MarsRovers; file: string
   r.hooks.landed = (id) => inOrbit.delete(id);
   return { r, file, inOrbit };
 }
-/** A landable tile with `n` clear tiles east of it, on y. */
+/** A tile a rover can land on (room for its base site by it) with `n` clear tiles east of it, on y. */
 function clearRow(h: Heights, n: number, y = 2000): { x: number; y: number } {
   for (let x = 100; x < 8000; x++) {
     let ok = landable(h, x, y);
     for (let k = 1; ok && k <= n; k++) ok = groundAt(h, x + k, y) === AHEAD.clear;
-    if (ok) return { x, y };
+    if (ok && landingGoals(h, x, y)) return { x, y };
   }
   throw new Error('no clear row');
 }
