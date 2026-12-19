@@ -28,7 +28,6 @@ const ICE_LIGHT = '#d2e6f4',
   ORANGE = '#ff7f00',
   YELLOW = '#ffcf3f',
   MUTED = '#8b95a8';
-const ROCK_COLOUR = ['#000000', '#4c4c4c', '#c8b88c', '#f0dc78'];
 
 const MIX = { base: 2.2, shade: 0.3, elev: 0.35, lit: 0.8, div: 300, rim: 1.2, shadow: 1.3 };
 const TERRACE0 = -3480,
@@ -186,7 +185,7 @@ export interface Anim {
   /** the way the picture faces: 1 east, -1 west */
   face: 1 | -1;
   sunk: boolean;
-  doing?: 'scan' | 'drill' | 'look';
+  doing?: 'drill' | 'look';
   /** how far through it (0..1) */
   t?: number;
 }
@@ -297,16 +296,15 @@ export class Painter {
     for (let x = 0; x < t.w; x++) number(g, x, midX(x), 1, MUTED);
     for (let y = 0; y < t.h; y++) number(g, y, ML / 2 - 0.5, midY(y) - 2, MUTED);
     for (let y = 1; y < t.h; y++) for (let x = 1; x < t.w; x++) dot(g, ML + x * CELL, MT + y * CELL, 'rgba(30,20,15,0.45)');
-    for (const i of t.marks) this.mark(g, i % t.w, Math.floor(i / t.w), m.scanned.has(i));
+    for (const i of t.marks) this.mark(g, i % t.w, Math.floor(i / t.w), m.drilled.has(i));
     if (pick >= 0) this.corners(g, pick % t.w, Math.floor(pick / t.w));
     for (const i of t.rocks) this.rock(g, i % t.w, Math.floor(i / t.w), i);
-    for (const [i, rock] of m.drilled) this.hole(g, i % t.w, Math.floor(i / t.w), rock);
-    for (const [i, ice] of m.scanned) this.reading(g, i % t.w, Math.floor(i / t.w), ice);
+    for (const [i, ice] of m.drilled) this.hole(g, i % t.w, Math.floor(i / t.w), ice);
     if (t.flag >= 0) this.flag(g, t.flag % t.w, Math.floor(t.flag / t.w), now);
     this.rover(g, a, now);
   }
 
-  /** a marked tile: a dotted square inside it, yellow until scanned */
+  /** a marked tile: a dotted square inside it, yellow until drilled */
   private mark(g: CanvasRenderingContext2D, x: number, y: number, done: boolean): void {
     const x0 = ML + x * CELL + 1,
       y0 = MT + y * CELL + 1,
@@ -358,8 +356,10 @@ export class Painter {
     dot(g, px + 1, py + 2, ORANGE, 4 + wave, 2);
     dot(g, px + 1, py + 4, '#c85a00', 3, 1);
   }
-  private reading(g: CanvasRenderingContext2D, x: number, y: number, ice: number): void {
-    // a small diamond at the tile's lower left: the shallower the ice, the lighter
+  /** a drill hole, and by it a small diamond, the ice it found: the shallower, the lighter */
+  private hole(g: CanvasRenderingContext2D, x: number, y: number, ice: number): void {
+    dot(g, ML + x * CELL + 10, MT + y * CELL + 9, BLACK, 2, 2);
+    dot(g, ML + x * CELL + 10, MT + y * CELL + 11, css(SHADOW), 2, 1);
     const cx = ML + x * CELL + 4,
       cy = MT + y * CELL + 11;
     const c = ice <= 150 ? WHITE : ice <= 300 ? ICE_LIGHT : ice <= 450 ? ICE_DARK : '#6a8fb0';
@@ -382,15 +382,6 @@ export class Painter {
       [0, 1],
     ])
       dot(g, cx + u, cy + v, c);
-  }
-  private hole(g: CanvasRenderingContext2D, x: number, y: number, rock: number): void {
-    const cx = ML + x * CELL + 11,
-      cy = MT + y * CELL + 10,
-      c = ROCK_COLOUR[rock] ?? WHITE;
-    dot(g, cx - 1, cy - 2, c, 2, 1);
-    dot(g, cx - 2, cy - 1, c, 4, 2);
-    dot(g, cx - 1, cy + 1, c, 2, 1);
-    dot(g, cx - 1, cy - 1, BLACK, 2, 2);
   }
   /** A small chevron on the side the rover faces. */
   private tick(g: CanvasRenderingContext2D, cx: number, cy: number, dir: Dir): void {
@@ -436,14 +427,6 @@ export class Painter {
   private rover(g: CanvasRenderingContext2D, a: Anim, now: number): void {
     const x = Math.round(a.x),
       y = Math.round(a.y);
-    if (a.doing === 'scan' && a.t !== undefined)
-      for (const r of [a.t * 14, a.t * 14 - 6]) {
-        if (r < 2) continue;
-        for (let k = 0; k < 40; k += 2) {
-          const t = (k / 40) * Math.PI * 2;
-          dot(g, x + Math.cos(t) * r, y + 3 + Math.sin(t) * r * 0.6, r > 10 ? ICE_DARK : ICE_LIGHT);
-        }
-      }
     if (a.doing === 'look' && a.t !== undefined) {
       // a beam to the tile ahead
       const dx = [0, 1, 0, -1][a.dir],

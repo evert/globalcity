@@ -1,10 +1,10 @@
 // The Mars rover's machine (docs/mars-rover.md): a small assembly language, the same for the home test yard
 // (roveryard.ts) and, later, the city's rover on Mars. It knows nothing of levels or of Mars: the ground comes through
-// `Ground`, and what a run is for (a flag, tiles to scan) is checked by whoever runs it, after each step.
+// `Ground`, and what a run is for (a flag, tiles to drill) is checked by whoever runs it, after each step.
 //
 // A program is a listing: one instruction a line, labels on lines of their own. Registers: a, b, c (the program's),
 // and, read only, X and Y (where the rover is), P (its battery) and one for each sensor's last reading: L (LOOK: what
-// is ahead), S (SCAN: the ice under it, cm), D (DRL: the rock drilled).
+// is ahead), D (DRL: how deep the ice is under it, cm).
 
 export type Dir = 0 | 1 | 2 | 3;
 /** north, east, south, west */
@@ -16,7 +16,7 @@ export interface Pose {
   dir: Dir;
 }
 
-export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'SCAN' | 'DRL' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL';
+export type Op = 'FWD' | 'BCK' | 'LFT' | 'RGT' | 'LOOK' | 'DRL' | 'WAIT' | 'SET' | 'ADD' | 'SUB' | 'INC' | 'DEC' | 'JMP' | 'JMPIF' | 'LABEL';
 /** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label */
 export type Arg = 'reg' | 'val' | 'cmp' | 'label';
 export interface OpSpec {
@@ -32,8 +32,7 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   LFT: { args: [], power: 3, secs: 20 },
   RGT: { args: [], power: 3, secs: 20 },
   LOOK: { args: [], power: 2, secs: 10 },
-  SCAN: { args: [], power: 5, secs: 30 },
-  DRL: { args: [], power: 20, secs: 120 },
+  DRL: { args: [], power: 15, secs: 180 },
   WAIT: { args: [], power: 0, secs: 600 },
   SET: { args: ['reg', 'val'], power: 1, secs: 1 },
   ADD: { args: ['reg', 'val'], power: 1, secs: 1 },
@@ -45,9 +44,9 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   LABEL: { args: ['label'], power: 0, secs: 0 },
 };
 /** Every instruction, in the order the keys show them. */
-export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'SCAN', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF'];
+export const OPS: readonly Op[] = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'LABEL', 'JMP', 'JMPIF'];
 export const MINE = ['a', 'b', 'c'] as const;
-export const SENSORS = ['X', 'Y', 'L', 'S', 'D', 'P'] as const;
+export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
 export type Sensor = (typeof SENSORS)[number];
 export type Reg = Mine | Sensor;
@@ -150,8 +149,6 @@ export interface Ground {
   at(x: number, y: number): Ahead;
   /** ice under tile (x, y): how deep, cm */
   ice(x: number, y: number): number;
-  /** the rock under tile (x, y), a number */
-  rock(x: number, y: number): number;
   /** what a WAIT charges the battery with, now (m.secs on) */
   sun(m: Machine): number;
 }
@@ -176,7 +173,7 @@ export interface Machine {
   /** '' while it runs */
   end: '' | 'pass' | 'fail';
   why: Why;
-  /** a number that goes with why (the ice where a drill went wrong) */
+  /** a number that goes with why */
   whyN?: number;
 }
 /** What one step did. */
@@ -185,14 +182,14 @@ export interface Event {
   op: Op;
   from: Pose;
   to: Pose;
-  /** SCAN, DRL: what it read */
+  /** DRL: what it read */
   value?: number;
 }
 
 export function boot(start: Pose, regs: Partial<Record<Mine, number>>, cap: number): Machine {
   return {
     pose: { ...start },
-    regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, L: UNREAD, S: UNREAD, D: UNREAD, P: cap },
+    regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, L: UNREAD, D: UNREAD, P: cap },
     pc: 0,
     cycles: 0,
     used: 0,
@@ -262,11 +259,8 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     case 'LOOK':
       m.regs.L = ahead(m.pose.dir);
       break;
-    case 'SCAN':
-      ev.value = m.regs.S = g.ice(m.pose.x, m.pose.y);
-      break;
     case 'DRL':
-      ev.value = m.regs.D = g.rock(m.pose.x, m.pose.y);
+      ev.value = m.regs.D = g.ice(m.pose.x, m.pose.y);
       break;
     case 'WAIT':
       m.regs.P = Math.min(m.cap, m.regs.P + Math.max(0, g.sun(m)));

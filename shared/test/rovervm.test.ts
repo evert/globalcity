@@ -6,41 +6,47 @@ import { LEVELS, better, checkSolution, firmware, fits, judge, kitOf, levelOpen,
 /** A reference solution for every level (the prototype's for 1 to 9). */
 export const GOOD: Record<number, string> = {
   1: 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD',
-  2: 'FWD; FWD; SCAN; FWD; FWD; SCAN; RGT; FWD; FWD; SCAN',
+  2: 'FWD; FWD; DRL; FWD; FWD; DRL; RGT; FWD; FWD; DRL',
   3: '@A; FWD; JMP @A',
-  4: '@A; FWD; DEC a; JMPIF a > 0 @A; SCAN',
-  5: '@A; SET b 0; @B; FWD; INC b; JMPIF b < a @B; SCAN; JMP @A',
+  4: '@A; FWD; DEC a; JMPIF a > 0 @A; DRL',
+  5: '@A; SET b 0; @B; FWD; INC b; JMPIF b < a @B; DRL; JMP @A',
   6: '@A; LOOK; JMPIF L ≠ 0 @B; FWD; JMP @A; @B; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A',
   7: '@A; JMPIF X = a @B; JMPIF X < a @C; BCK; JMP @A; @C; FWD; JMP @A; @B; LFT; @D; JMPIF Y > b @E; BCK; JMP @D; @E; FWD; JMP @D',
-  8: 'SET c a; ADD c 3; FWD; @A; SCAN; JMPIF X = c @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > a @B; JMP @A',
-  9: 'FWD; SCAN; SET b S; SET c X; @A; FWD; SCAN; JMPIF S > b @B; SET b S; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D; DRL',
+  8: 'SET c a; ADD c 3; FWD; @A; DRL; JMPIF X = c @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > a @B; JMP @A',
+  9: 'FWD; DRL; SET b D; SET c X; @A; FWD; DRL; JMPIF D > b @B; SET b D; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D',
   10: '@A; JMPIF P > 11 @B; WAIT; JMP @A; @B; FWD; JMP @A',
   11:
-    'ADD a X; ADD b Y; @A; JMPIF P > 60 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; ' +
-    '@C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; SCAN',
+    'ADD a X; ADD b Y; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; ' +
+    '@C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
 };
 /** Programs that must not pass: hard-coded for one test, or wrong in some other plain way. */
 const BAD: Record<number, string[]> = {
-  4: ['FWD; FWD; FWD; FWD; SCAN', '@A; FWD; JMPIF a > 0 @A; SCAN'],
-  5: ['@A; FWD; FWD; FWD; SCAN; JMP @A', '@A; FWD; SCAN; JMP @A'],
+  4: ['FWD; FWD; FWD; FWD; DRL', '@A; FWD; JMPIF a > 0 @A; DRL'],
+  5: ['@A; FWD; FWD; FWD; DRL; JMP @A', '@A; FWD; DRL; JMP @A'],
   6: ['@A; LOOK; JMPIF L = 1 @B; FWD; JMP @A; @B; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A', '@A; FWD; JMP @A'],
   7: ['@A; JMPIF X = a @B; FWD; JMP @A; @B; LFT; @D; JMPIF Y > b @E; BCK; JMP @D; @E; FWD; JMP @D'],
-  8: ['FWD; @A; SCAN; JMPIF X = 5 @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > 2 @B; JMP @A'],
-  9: ['FWD; @A; SCAN; JMPIF S < 200 @D; FWD; JMP @A; @D; DRL', 'FWD; FWD; FWD; DRL'],
+  8: ['FWD; @A; DRL; JMPIF X = 5 @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > 2 @B; JMP @A'],
+  // stops at the first shallow one; ends on the last mark; goes back to the first; drills but doesn't end there
+  9: [
+    'FWD; @A; DRL; JMPIF D < 200 @D; FWD; JMP @A; @D',
+    'FWD; @A; DRL; JMPIF X = 9 @D; FWD; JMP @A; @D',
+    'FWD; DRL; @A; FWD; DRL; JMPIF X < 9 @A; @B; BCK; JMPIF X > 2 @B',
+    'FWD; DRL; SET b D; SET c X; @A; FWD; DRL; JMPIF D > b @B; SET b D; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D; FWD',
+  ],
   // no battery care; waits too little (the JMPIF's own power); waits a fixed number of times
   10: ['@A; FWD; JMP @A', '@A; JMPIF P > 9 @B; WAIT; JMP @A; @B; FWD; JMP @A', '@A; FWD; FWD; WAIT; WAIT; WAIT; JMP @A'],
   11: [
     // never looks
-    'ADD a X; ADD b Y; @A; JMPIF P > 60 @B; WAIT; JMP @A; @B; JMPIF X = a @D; FWD; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; SCAN',
+    'ADD a X; ADD b Y; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; FWD; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
     // never waits
-    'ADD a X; ADD b Y; @A; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; @C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; SCAN',
+    'ADD a X; ADD b Y; @A; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; @C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
     // the first test's numbers
-    'SET a 17; SET b 4; @A; JMPIF P > 60 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; @C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; SCAN',
+    'SET a 17; SET b 4; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; @C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
   ],
 };
 
 describe('rover machine', () => {
-  const open: Ground = { at: (x, y) => (x < 0 || y < 0 || x > 9 || y > 9 ? AHEAD.edge : AHEAD.clear), ice: () => 100, rock: () => 1, sun: () => 7 };
+  const open: Ground = { at: (x, y) => (x < 0 || y < 0 || x > 9 || y > 9 ? AHEAD.edge : AHEAD.clear), ice: () => 100, sun: () => 7 };
 
   it('reads and writes listings', () => {
     const { program, error } = parse('fwd\n@a:\nJMPIF a != 3 @A; set B x');
@@ -55,7 +61,7 @@ describe('rover machine', () => {
 
   it('keeps a program to its kit', () => {
     const kit = kitOf(4);
-    expect(parse('@A; FWD; DEC a; JMPIF a > 0 @A; SCAN', kit).error).toBe(-1);
+    expect(parse('@A; FWD; DEC a; JMPIF a > 0 @A; DRL', kit).error).toBe(-1);
     expect(parse('FWD; LOOK', kit).error).toBe(1);
     expect(parse('JMPIF L = 0 @A', kit).error).toBe(0); // (L comes with LOOK, later)
     expect(parse('@A', kitOf(2)).error).toBe(0); // (labels come with the jumps)
@@ -93,9 +99,10 @@ describe('rover machine', () => {
 
   it('takes Mars time', () => {
     const m = boot({ x: 0, y: 0, dir: 1 }, {}, 100);
-    const { program } = parse('FWD; RGT; SCAN');
+    const { program } = parse('FWD; RGT; DRL');
     while (!m.end) step(program, m, open);
-    expect(m.secs).toBe(120 + 20 + 30);
+    expect(m.secs).toBe(120 + 20 + 180);
+    expect(m.regs.D).toBe(100);
   });
 });
 
@@ -154,6 +161,8 @@ describe('rover test yard', () => {
     expect(checkSolution(4, 'FWD; LOOK', upTo(3))).toBeNull(); // (not in the kit)
     expect(checkSolution(3, 'FWD; FWD; FWD; JMP @A; @A', upTo(2))).toBeNull(); // (over the limit)
     expect(checkSolution(99, GOOD[1], upTo(99))).toBeNull();
+    // (a program kept from when there was a SCAN is no solution, and no error)
+    expect(checkSolution(2, 'FWD; FWD; SCAN; FWD; FWD; SCAN; RGT; FWD; FWD; SCAN', upTo(1))).toBeNull();
     expect(levelOpen(1, none)).toBe(true);
   });
 
@@ -168,9 +177,11 @@ describe('rover test yard', () => {
 
   it("unlocks the solved levels' instructions for the rover", () => {
     const kit = firmware([1, 2, 6]);
-    expect([...kit.ops].sort()).toEqual(['FWD', 'LFT', 'LOOK', 'RGT', 'SCAN']);
-    expect([...kit.regs].sort()).toEqual(['L', 'S']);
-    expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L', 'S']);
-    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(16);
+    expect([...kit.ops].sort()).toEqual(['DRL', 'FWD', 'LFT', 'LOOK', 'RGT']);
+    expect([...kit.regs].sort()).toEqual(['L']);
+    expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L']);
+    // (reading D comes with Shallow ice)
+    expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L', 'D']);
+    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(15);
   });
 });

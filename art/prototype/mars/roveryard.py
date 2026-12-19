@@ -44,9 +44,9 @@ def number(im, n):
 
 
 # The rover's course, driven round and round by the game (client/src/yardrover.ts COURSE, keep the two alike): the
-# sprite's top left in the art's pixels, and how long it stands there (ms). Out of the shed's door, a scan on the marked
-# tile, a slalom west between the rocks, a scan by the flag, back east along the top and in at the door.
-COURSE = [(44, 19, 3000), (44, 25, 2500), (60, 33, 0), (48, 29, 0), (38, 34, 0), (28, 29, 0), (18, 34, 0),
+# sprite's top left in the art's pixels, and how long it stands there (ms). Out of the shed's door, a drill on the marked
+# tile, a slalom west between the rocks, a drill by the flag, back east along the top and in at the door.
+COURSE = [(44, 19, 3000), (47, 25, 2500), (60, 33, 0), (48, 29, 0), (38, 34, 0), (28, 29, 0), (18, 34, 0),
           (11, 25, 2500), (22, 15, 0), (36, 15, 0)]
 RW, RH = 14, 10                               # the rover sprite
 FEET = (7, 8)                                 # where its wheels meet the ground, from its top left
@@ -119,7 +119,7 @@ def rock(im, cx, cy, rx, ry, seed):
 
 
 def marked(im, x0, y0, n=8):
-    """A tile marked to scan: a dotted yellow square painted on the sand."""
+    """A tile marked to drill: a dotted yellow square painted on the sand."""
     for k in range(0, n, 2):
         for (x, y) in ((x0 + k, y0), (x0 + n - 1 - k, y0 + n - 1), (x0, y0 + n - 1 - k), (x0 + n - 1, y0 + k)):
             im.putpixel((x, y), YELLOW)

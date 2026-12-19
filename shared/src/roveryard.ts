@@ -32,13 +32,11 @@ export interface YardTest {
   start: Pose;
   rocks: Set<number>;
   sand: Set<number>;
-  /** tiles to scan, or to choose from */
+  /** tiles to drill */
   marks: number[];
   flag: number;
   /** ice under each tile (cm) */
   ice: Int16Array;
-  /** rock under each tile */
-  rock: Int8Array;
   /** registers set at the start */
   regs: Partial<Record<Mine, number>>;
   /** the battery, full */
@@ -46,7 +44,8 @@ export interface YardTest {
   /** what a WAIT charges */
   sun: number;
 }
-export type Goal = 'flag' | 'scan' | 'drill';
+/** the flag; every marked tile drilled; every marked tile drilled, then ending on the one with the shallowest ice */
+export type Goal = 'flag' | 'drill' | 'shallow';
 export interface Level {
   id: number;
   name: string;
@@ -78,13 +77,9 @@ function rng(seed: number): () => number {
   return () => hash(seed, k++, 77);
 }
 function blank(w: number, h: number, start: Pose, seed: number, cap: number): YardTest {
-  const ice = new Int16Array(w * h),
-    rock = new Int8Array(w * h);
-  for (let i = 0; i < w * h; i++) {
-    ice[i] = 60 + Math.floor(hash(seed, i, 1) * 500);
-    rock[i] = hash(seed, i, 2) < 0.8 ? 1 : 2;
-  }
-  return { w, h, start, rocks: new Set(), sand: new Set(), marks: [], flag: -1, ice, rock, regs: {}, cap, sun: 0 };
+  const ice = new Int16Array(w * h);
+  for (let i = 0; i < w * h; i++) ice[i] = 60 + Math.floor(hash(seed, i, 1) * 500);
+  return { w, h, start, rocks: new Set(), sand: new Set(), marks: [], flag: -1, ice, regs: {}, cap, sun: 0 };
 }
 export const tileAt = (t: { w: number }, x: number, y: number): number => y * t.w + x;
 const E = 1 as Dir;
@@ -120,7 +115,7 @@ function levels(): Level[] {
     return t;
   });
   // 2: readings
-  add('readings', { goal: 'scan', adds: ['SCAN'], reads: ['S'], max: 0, power: 300, x0: 13, y0: 17 }, 1, (_k, _r, cap) => {
+  add('readings', { goal: 'drill', adds: ['DRL'], max: 0, power: 300, x0: 13, y0: 17 }, 1, (_k, _r, cap) => {
     const t = blank(8, 5, { x: 1, y: 2, dir: E }, 2, cap);
     t.marks = [tileAt(t, 3, 2), tileAt(t, 5, 2), tileAt(t, 5, 4)];
     for (const [x, y] of [
@@ -140,7 +135,7 @@ function levels(): Level[] {
     return t;
   });
   // 4: count down: the marked tile is a tiles ahead
-  add('count', { goal: 'scan', adds: ['DEC', 'JMPIF'], max: 5, power: 400, x0: 20, y0: 21 }, 3, (k, _r, cap) => {
+  add('count', { goal: 'drill', adds: ['DEC', 'JMPIF'], max: 5, power: 400, x0: 20, y0: 21 }, 3, (k, _r, cap) => {
     const t = blank(12, 3, { x: 0, y: 1, dir: E }, 40 + k, cap);
     const d = [4, 9, 6][k];
     t.regs.a = d;
@@ -149,7 +144,7 @@ function levels(): Level[] {
     return t;
   });
   // 5: every n-th tile
-  add('surveyLine', { goal: 'scan', adds: ['SET', 'INC'], max: 8, power: 600, x0: 12, y0: 2 }, 3, (k, _r, cap) => {
+  add('surveyLine', { goal: 'drill', adds: ['SET', 'INC'], max: 8, power: 600, x0: 12, y0: 2 }, 3, (k, _r, cap) => {
     const t = blank(16, 3, { x: 0, y: 1, dir: E }, 50 + k, cap);
     const n = [3, 2, 4][k];
     t.regs.a = n;
@@ -193,7 +188,7 @@ function levels(): Level[] {
     return t;
   });
   // 8: every tile of a square somewhere
-  add('baseSite', { goal: 'scan', adds: ['ADD', 'SUB'], max: 14, power: 1200, x0: 18, y0: 2 }, 3, (k, r, cap) => {
+  add('baseSite', { goal: 'drill', adds: ['ADD', 'SUB'], max: 14, power: 1200, x0: 18, y0: 2 }, 3, (k, r, cap) => {
     const t = blank(10, 7, { x: 0, y: 0, dir: E }, 80 + k, cap);
     const a = [2, 1, 5][k],
       b = [1, 2, 0][k];
@@ -208,8 +203,8 @@ function levels(): Level[] {
     }
     return t;
   });
-  // 9: the shallowest ice
-  add('shallowIce', { goal: 'drill', adds: ['DRL'], reads: ['D'], max: 0, power: 900, x0: 6, y0: 22 }, 3, (k, _r, cap) => {
+  // 9: the shallowest ice: drill them all, keep the least D and where, go back there
+  add('shallowIce', { goal: 'shallow', adds: [], reads: ['D'], max: 0, power: 900, x0: 6, y0: 22 }, 3, (k, _r, cap) => {
     const t = blank(12, 3, { x: 1, y: 1, dir: E }, 90 + k, cap);
     for (let x = 2; x <= 9; x++) t.marks.push(tileAt(t, x, 1));
     for (const x of [3, 8, 11]) t.rocks.add(tileAt(t, x, k % 2 ? 2 : 0));
@@ -226,7 +221,7 @@ function levels(): Level[] {
     return t;
   });
   // 11: everything at once, as on Mars: a tile a east and b south, rocks and sand on the way, the battery
-  add('longHaul', { goal: 'scan', adds: [], max: 26, power: 90, x0: 8, y0: 19 }, 3, (k, r) => {
+  add('longHaul', { goal: 'drill', adds: [], max: 26, power: 90, x0: 8, y0: 19 }, 3, (k, r) => {
     const sy = [1, 2, 1][k],
       a = [17, 21, 19][k],
       b = [3, 2, 4][k];
@@ -292,46 +287,48 @@ export function yardGround(t: YardTest): Ground {
       return t.rocks.has(i) ? AHEAD.rock : t.sand.has(i) ? AHEAD.sand : AHEAD.clear;
     },
     ice: (x, y) => t.ice[tileAt(t, x, y)],
-    rock: (x, y) => t.rock[tileAt(t, x, y)],
     sun: () => t.sun,
   };
 }
 /** A run on a test: the machine and what it left (for the pictures). */
 export interface YardRun {
   m: Machine;
-  scanned: Map<number, number>;
+  /** tile: the ice its drill found (cm) */
   drilled: Map<number, number>;
   /** each move: from tile, to tile */
   tracks: [number, number][];
 }
-export const startRun = (t: YardTest): YardRun => ({ m: boot(t.start, t.regs, t.cap), scanned: new Map(), drilled: new Map(), tracks: [] });
+export const startRun = (t: YardTest): YardRun => ({ m: boot(t.start, t.regs, t.cap), drilled: new Map(), tracks: [] });
 
 /** The shallowest ice under the marked tiles (any tile with it will do). */
 export const shallowest = (t: YardTest): number => Math.min(...t.marks.map((i) => t.ice[i]));
-function done(l: Level, t: YardTest, r: YardRun): boolean {
-  if (l.goal === 'flag') return tileAt(t, r.m.pose.x, r.m.pose.y) === t.flag;
-  if (l.goal === 'scan') return t.marks.every((i) => r.scanned.has(i));
-  return t.marks.some((i) => r.drilled.has(i) && t.ice[i] === shallowest(t));
-}
+const allDrilled = (t: YardTest, r: YardRun): boolean => t.marks.every((i) => r.drilled.has(i));
 
 /** Runs one line of a test, and checks the level's goal; null when it has ended. A run fails on the level's own
- *  terms too: a SCAN of an unmarked tile ('unmarked') where tiles are marked to scan, a drill of the wrong tile
- *  ('drill', with its ice in whyN). */
+ *  terms too: a drill of an unmarked tile ('unmarked'); on Shallow ice, the program ending with every mark drilled
+ *  but the rover off the shallowest ice ('park'). */
 export function yardStep(l: Level, t: YardTest, p: Program, r: YardRun, g: Ground = yardGround(t)): Event | null {
   const m = r.m;
   const ev = step(p, m, g);
-  if (!ev) return null;
+  if (!ev) {
+    // (Shallow ice is done when the program ends, so it can drive back first)
+    if (l.goal === 'shallow' && m.why === 'end' && allDrilled(t, r)) {
+      const here = tileAt(t, m.pose.x, m.pose.y);
+      if (t.marks.includes(here) && t.ice[here] === shallowest(t)) {
+        m.end = 'pass';
+        m.why = '';
+      } else m.why = 'park';
+    }
+    return null;
+  }
   const here = tileAt(t, m.pose.x, m.pose.y);
   if (here !== tileAt(t, ev.from.x, ev.from.y)) r.tracks.push([tileAt(t, ev.from.x, ev.from.y), here]);
-  if (ev.op === 'SCAN') {
-    r.scanned.set(here, ev.value!);
-    if (l.goal === 'scan' && !m.end && !t.marks.includes(here)) halt(m, 'unmarked');
-  }
   if (ev.op === 'DRL') {
     r.drilled.set(here, ev.value!);
-    if (l.goal === 'drill' && !m.end && (!t.marks.includes(here) || t.ice[here] !== shallowest(t))) halt(m, 'drill', t.ice[here]);
+    if (l.goal !== 'flag' && !m.end && !t.marks.includes(here)) halt(m, 'unmarked');
   }
-  if (!m.end && done(l, t, r)) m.end = 'pass';
+  if (!m.end && l.goal === 'flag' && here === t.flag) m.end = 'pass';
+  if (!m.end && l.goal === 'drill' && allDrilled(t, r)) m.end = 'pass';
   return ev;
 }
 /** Runs a test to its end. */

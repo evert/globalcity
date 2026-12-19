@@ -1,18 +1,18 @@
 // The rover on a rover test yard: the Moon rover's sprite (rovers.ts ROVER_IMAGE) driving the yard's course round and
 // round over the art (art/prototype/mars/roveryard.py COURSE, which draws its worn tracks), an art pixel at a time:
-// out of the shed's door, a scan on the marked tile, a slalom between the rocks, a scan by the flag, back to the door.
+// out of the shed's door, a drill on the marked tile, a slalom between the rocks, a drill by the flag, back to the door.
 // Every page sees the same (wall clock); each yard is at its own place in the loop.
 
 /** The course: the sprite's top left in the yard's 80x48 art pixels, how long it stands there (ms), and whether it
- *  scans while it does. Keep it as roveryard.py COURSE has it. */
+ *  drills while it does. Keep it as roveryard.py COURSE has it. */
 const COURSE: readonly (readonly [
   x: number,
   y: number,
   stopMs: number,
-  scan: boolean,
+  drill: boolean,
 ])[] = [
   [44, 19, 3000, false],
-  [44, 25, 2500, true],
+  [47, 25, 2500, true],
   [60, 33, 0, false],
   [48, 29, 0, false],
   [38, 34, 0, false],
@@ -28,8 +28,8 @@ const SPRITE_W = 14,
   SPRITE_H = 10;
 /** an art pixel driven every STEP_MS */
 const STEP_MS = 160;
-/** the camera's light while it scans: on, then off */
-const SCAN_BLINK_MS = 300;
+/** each picture of a drill: the head two pixels down, a puff of dust, the head two pixels up */
+const DRILL_STEP_MS = 200;
 /** below this many device pixels a tile the rover stands at the door (an art pixel on is less than half a pixel) */
 const YARD_ROVER_MIN_TILE = 8;
 
@@ -40,7 +40,7 @@ type Leg = {
   dy: number;
   n: number;
   stop: number;
-  scan: boolean;
+  drill: boolean;
   facing: number;
   stopFacing: number;
   ms: number;
@@ -58,7 +58,7 @@ let LOOP_MS = 0;
     return 0;
   };
   for (let i = 0; i < COURSE.length; i++) {
-    const [x, y, stop, scan] = COURSE[i],
+    const [x, y, stop, drill] = COURSE[i],
       [bx, by] = COURSE[(i + 1) % COURSE.length];
     const n = Math.max(Math.abs(bx - x), Math.abs(by - y));
     const leg = {
@@ -68,7 +68,7 @@ let LOOP_MS = 0;
       dy: by - y,
       n,
       stop,
-      scan,
+      drill,
       facing: facing(i),
       stopFacing: facing(i - 1),
       ms: stop + n * STEP_MS,
@@ -78,8 +78,9 @@ let LOOP_MS = 0;
   }
 }
 
-/** Where the rover is (its sprite's top left, art pixels), its frame, and its scan light: one object, reused. */
-const at = { x: 0, y: 0, frame: 0, light: -1 };
+/** Where the rover is (its sprite's top left, art pixels), its frame, and its drill (head -1: none): one object,
+ *  reused. */
+const at = { x: 0, y: 0, frame: 0, head: -1, dust: -1 };
 
 /** The rover of a yard at tile (bx, by) at `now`; returns ms till it next looks different. */
 function place(bx: number, by: number, now: number): number {
@@ -93,69 +94,118 @@ function place(bx: number, by: number, now: number): number {
       at.x = l.x;
       at.y = l.y;
       at.frame = l.stopFacing;
-      if (!l.scan) {
-        at.light = -1;
+      at.dust = -1;
+      if (!l.drill) {
+        at.head = -1;
         return l.stop - t + 5;
       }
-      // (blinking: on, off)
-      at.light = Math.floor(t / SCAN_BLINK_MS) % 2;
-      return Math.min(SCAN_BLINK_MS - (t % SCAN_BLINK_MS), l.stop - t) + 5;
+      // the head down the rig, dust puffs in turn while it is in, and back up
+      const top = RIG[0].length - 1,
+        k = Math.floor(t / DRILL_STEP_MS),
+        left = Math.floor((l.stop - 1 - t) / DRILL_STEP_MS);
+      if (2 * k < top) at.head = top - 2 * k;
+      else if (2 * left < top) at.head = top - 2 * left;
+      else {
+        at.head = 0;
+        at.dust = k % 2;
+      }
+      return Math.min(DRILL_STEP_MS - (t % DRILL_STEP_MS), l.stop - t) + 5;
     }
     const d = t - l.stop,
       k = Math.floor(d / STEP_MS);
     at.x = l.x + Math.round((l.dx * k) / l.n);
     at.y = l.y + Math.round((l.dy * k) / l.n);
     at.frame = l.facing;
-    at.light = -1;
+    at.head = -1;
     return STEP_MS - (d % STEP_MS) + 5;
   }
   return STEP_MS;
 }
 
-// ---- the scan: the camera lit yellow, a dotted beam from it down to the ground ahead, its dots running down. Drawn
-// once per facing and blink (pictures SCAN_W wide, the sprite's left at SCAN_X in them).
-const SCAN_X = 6,
-  SCAN_W = SPRITE_W + 2 * SCAN_X;
-const YELLOW = "#ffff00";
-/** the camera, then the beam's dots ahead of it (the sprite's pixels), facing east and facing west (its mast leans
- *  up-right either way, so not a mirror) */
-const LENS = [
-  [11, 0],
-  [6, 0],
-] as const;
-const BEAM = [
+// ---- the drill: a rig at the rover's front, leaning up-right as heights do, its head running down it into the ground,
+// dust kicked up at its foot while it turns, then the head back up. Drawn once per facing, head and dust (pictures
+// DRILL_W wide and DRILL_H high, the sprite's top left at DRILL_X, 0 in them).
+const DRILL_X = 4,
+  DRILL_W = SPRITE_W + 2 * DRILL_X,
+  DRILL_H = SPRITE_H + 1;
+const RIG_LIT = "#bfbfbf",
+  RIG_SIDE = "#7f7f7f",
+  HEAD = "#000000",
+  TIP = "#ff7f00",
+  DUST_LIGHT = "#bfbfbf",
+  DUST_DARK = "#997f4c";
+/** the rig's pixels from its foot up (the sprite's pixels; the side one to the right of each), facing east and west */
+const RIG = [
   [
-    [12, 1],
-    [13, 2],
+    [13, 8],
+    [13, 7],
+    [13, 6],
+    [14, 5],
     [14, 4],
-    [15, 5],
-    [16, 7],
-    [17, 8],
+    [14, 3],
   ],
   [
-    [4, 1],
-    [3, 2],
+    [0, 8],
+    [0, 7],
+    [0, 6],
+    [1, 5],
     [1, 4],
-    [0, 5],
-    [-2, 7],
-    [-3, 8],
+    [1, 3],
   ],
 ] as const;
-const scans: HTMLCanvasElement[] = [];
-function scanImage(frame: number, light: number): HTMLCanvasElement {
-  const i = frame * 2 + light;
-  let c = scans[i];
+/** two puffs of dust at its foot, shown in turn, facing east and west */
+const DUST = [
+  [
+    [
+      [12, 9],
+      [15, 9],
+      [16, 8],
+    ],
+    [
+      [11, 9],
+      [12, 10],
+      [16, 9],
+      [17, 8],
+    ],
+  ],
+  [
+    [
+      [-1, 9],
+      [2, 9],
+      [3, 8],
+    ],
+    [
+      [-2, 9],
+      [-1, 10],
+      [3, 9],
+      [4, 8],
+    ],
+  ],
+] as const;
+const drills: HTMLCanvasElement[] = [];
+/** `head`: where the head is on the rig (0 its foot); `dust`: which puff, -1 none */
+function drillImage(frame: number, head: number, dust: number): HTMLCanvasElement {
+  const i = (frame * RIG[0].length + head) * 3 + dust + 1;
+  let c = drills[i];
   if (!c) {
     c = document.createElement("canvas");
-    c.width = SCAN_W;
-    c.height = SPRITE_H;
+    c.width = DRILL_W;
+    c.height = DRILL_H;
     const g = c.getContext("2d")!;
-    g.fillStyle = YELLOW;
-    if (light === 0) g.fillRect(SCAN_X + LENS[frame][0], LENS[frame][1], 1, 1);
-    BEAM[frame].forEach(([x, y], k) => {
-      if (Math.floor(k / 2) % 2 === light) g.fillRect(SCAN_X + x, y, 1, 1);
-    });
-    scans[i] = c;
+    const px = (x: number, y: number, colour: string): void => {
+      g.fillStyle = colour;
+      g.fillRect(DRILL_X + x, y, 1, 1);
+    };
+    const rig = RIG[frame];
+    for (const [x, y] of rig) {
+      px(x, y, RIG_LIT);
+      px(x + 1, y, RIG_SIDE);
+    }
+    px(rig[rig.length - 1][0], rig[rig.length - 1][1] - 1, TIP);
+    px(rig[head][0], rig[head][1], HEAD);
+    px(rig[head][0] + 1, rig[head][1], HEAD);
+    if (dust >= 0) DUST[frame][dust].forEach(([x, y], k) => px(x, y, k % 2 ? DUST_LIGHT : DUST_DARK));
+    drills[i] = c;
   }
   return c;
 }
@@ -180,7 +230,7 @@ export function drawYardRover(
     at.x = COURSE[0][0];
     at.y = COURSE[0][1];
     at.frame = LEGS[0].stopFacing;
-    at.light = -1;
+    at.head = -1;
   }
   // (in whole art pixels, as the yard is drawn)
   const left = Math.round(x0 + at.x * k),
@@ -188,15 +238,7 @@ export function drawYardRover(
     w = Math.round(SPRITE_W * k),
     h = Math.round(SPRITE_H * k);
   g.drawImage(img, at.frame * SPRITE_W, 0, SPRITE_W, SPRITE_H, left, top, w, h);
-  if (at.light >= 0) {
-    const s = scanImage(at.frame, at.light);
-    g.drawImage(
-      s,
-      left - Math.round(SCAN_X * k),
-      top,
-      Math.round(SCAN_W * k),
-      h,
-    );
-  }
+  if (at.head >= 0)
+    g.drawImage(drillImage(at.frame, at.head, at.dust), left - Math.round(DRILL_X * k), top, Math.round(DRILL_W * k), Math.round(DRILL_H * k));
   return next;
 }

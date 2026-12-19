@@ -6,7 +6,7 @@ import { TestClient, resetServer, settle, textRe, waitFor } from './support/clie
 import { at } from './support/fixture.ts';
 
 type Yard = Extract<ServerMsg, { t: 'roverYard' }>;
-const GOOD = { 1: 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD', 2: 'FWD; FWD; SCAN; FWD; FWD; SCAN; RGT; FWD; FWD; SCAN' };
+const GOOD = { 1: 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD', 2: 'FWD; FWD; DRL; FWD; FWD; DRL; RGT; FWD; FWD; DRL' };
 
 describe('rover test yard', () => {
   let a: TestClient, b: TestClient;

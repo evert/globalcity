@@ -9,9 +9,9 @@ export const roverYard = {
       tip: 'FWD moves one tile the way the rover faces. LFT and RGT turn it on the spot.',
     },
     readings: {
-      name: 'Readings',
-      goal: 'Scan the marked tiles and no others.',
-      tip: 'SCAN reads the tile the rover is on, not the one ahead. Find a path over all three marks.',
+      name: 'Drill',
+      goal: 'Drill the marked tiles and no others.',
+      tip: 'DRL drills the tile the rover is on, not the one ahead. Find a path over all three marks.',
     },
     longDrive: {
       name: 'Long drive',
@@ -20,13 +20,13 @@ export const roverYard = {
     },
     count: {
       name: 'Count',
-      goal: 'Scan the marked tile and no other. It is `a` tiles ahead.',
+      goal: 'Drill the marked tile and no other. It is `a` tiles ahead.',
       tip: "Use `a` as a counter: DEC it after each FWD, and JMPIF back while it's above 0.",
     },
     surveyLine: {
       name: 'Survey line',
-      goal: 'Scan the marked tiles and no others. There is one every `a` tiles ahead.',
-      tip: 'Count the tiles since the last scan in `b`. INC it after each FWD, and SET it back to 0 after each SCAN.',
+      goal: 'Drill the marked tiles and no others. There is one every `a` tiles ahead.',
+      tip: 'Count the tiles since the last drill in `b`. INC it after each FWD, and SET it back to 0 after each DRL.',
     },
     boulders: {
       name: 'Boulders',
@@ -40,13 +40,13 @@ export const roverYard = {
     },
     baseSite: {
       name: 'Base site',
-      goal: 'Scan all 16 tiles of the site and no others. Its top left tile is at `X` = `a`, `Y` = `b`.',
-      tip: 'Keep the `X` of the right edge in `c`: `a` plus 3. Scan a row up to it, move down a row, and BCK to `X` = `a`.',
+      goal: 'Drill all 16 tiles of the site and no others. Its top left tile is at `X` = `a`, `Y` = `b`.',
+      tip: 'Keep the `X` of the right edge in `c`: `a` plus 3. Drill a row up to it, move down a row, and BCK to `X` = `a`.',
     },
     shallowIce: {
       name: 'Shallow ice',
-      goal: 'Drill the marked tile with the shallowest ice. A SCAN puts the ice depth in `S`.',
-      tip: 'Scan every marked tile, and keep the smallest `S` and its `X` in `b` and `c`. Then drive back to that `X` and drill.',
+      goal: 'Drill the marked tiles, then end on the one with the shallowest ice. DRL puts the ice depth in `D`.',
+      tip: 'Keep the smallest `D` and its `X` in `b` and `c`. After the last mark, drive back to that `X` and end there.',
     },
     battery: {
       name: 'Battery',
@@ -55,7 +55,7 @@ export const roverYard = {
     },
     longHaul: {
       name: 'Long haul',
-      goal: 'Scan the marked tile and no other. It is `a` tiles east and `b` tiles south.',
+      goal: 'Drill the marked tile and no other. It is `a` tiles east and `b` tiles south.',
       tip: "First turn `a` and `b` into the tile's `X` and `Y` with ADD. Then WAIT for power, LOOK for rocks and sand, and turn south at that `X`.",
     },
   },
@@ -69,7 +69,7 @@ export const roverYard = {
     sand: 'Stopped: sand',
     time: 'Stopped: time',
     unmarked: 'Stopped: unmarked tile',
-    drill: (cm: number) => `Stopped: drilled at ${cm} cm`,
+    park: 'Ended off the shallowest ice',
   },
   panel: {
     title: 'Test yard',
