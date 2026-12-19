@@ -49,7 +49,7 @@ import { linkView, panelModel, shownNext, shownRover, type PanelModel } from './
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
-import { drawListing, showTextError, valueField } from './roverlisting.ts';
+import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
 import { opIcon, opName, regLabel, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
@@ -149,6 +149,7 @@ export class MarsPanel {
   private readonly logBox = el('div', 'mr-log');
   private readonly text = el('textarea', 'ry-text') as HTMLTextAreaElement;
   private readonly textErr = el('div', 'ry-texterr hidden');
+  private readonly textBox = numberedText(this.text);
   private readonly sendBtn: HTMLButtonElement;
   private readonly stopBtn: HTMLButtonElement;
   private folded = false;
@@ -780,7 +781,7 @@ export class MarsPanel {
       ...(p.head ? [el('span', `ry-count${n > ROVER_MEMORY ? ' bad' : ' muted'}`, T.memory(n, ROVER_MEMORY)), el('span', 'ry-spacer'), text] : []),
     );
     if (this.textMode && p.head) {
-      this.progBox.replaceChildren(tabs, this.text, this.textErr);
+      this.progBox.replaceChildren(tabs, this.textBox, this.textErr);
       return;
     }
     this.listing(p);

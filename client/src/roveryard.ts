@@ -51,7 +51,7 @@ import { linkView, type Link } from './marsprogram.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
-import { ROW, drawListing, showTextError, valueField } from './roverlisting.ts';
+import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.roverYard.panel;
@@ -167,6 +167,7 @@ export class RoverYardPanel {
   private readonly listingBox = el('div', 'ry-listing');
   private readonly text = el('textarea', 'ry-text hidden') as HTMLTextAreaElement;
   private readonly textErr = el('div', 'ry-texterr hidden');
+  private readonly textBox = numberedText(this.text);
   private readonly editorBox = el('div', 'ry-editor');
   private readonly paletteBox = el('div', 'ry-palette');
   private readonly count = el('span', 'ry-count');
@@ -250,7 +251,7 @@ export class RoverYardPanel {
       el('div', 'ry-row', el('strong', '', T.program), el('span', 'ry-spacer'), this.count, this.textBtn),
       this.regs,
       this.listingBox,
-      this.text,
+      this.textBox,
       this.textErr,
       this.editorBox,
       this.paletteBox,
@@ -974,6 +975,7 @@ export class RoverYardPanel {
     this.textBtn.disabled = this.locked;
     this.listingBox.classList.toggle('hidden', this.textMode);
     this.text.classList.toggle('hidden', !this.textMode);
+    this.textBox.classList.toggle('hidden', !this.textMode);
   }
 
   /** Send while nothing is on its way (busy while it is, as on Mars); Step at once, while nothing sent runs; Stop

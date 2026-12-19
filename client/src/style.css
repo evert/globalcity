@@ -5211,3 +5211,33 @@ body.on-venus #toasts {
   font-size: 13px;
   padding: 2px 0;
 }
+/* a program's text with its line numbers (roverlisting.ts numberedText) */
+:is(#roverYard, #marsPanel) .ry-textbox {
+  flex: 1;
+  display: flex;
+  min-height: 200px;
+}
+:is(#roverYard, #marsPanel) .ry-textbox .ry-text {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  white-space: pre;
+  overflow-x: auto;
+}
+:is(#roverYard, #marsPanel) .ry-textnums {
+  flex: none;
+  overflow: hidden;
+  min-width: 3ch;
+  padding: 5px 6px 4px;
+  background: #0b0f17;
+  border: 1px solid var(--panel-border);
+  border-right: none;
+  border-radius: 3px 0 0 3px;
+  color: var(--muted);
+  font: 14px/24px var(--font);
+  text-align: right;
+  user-select: none;
+}
+:is(#roverYard, #marsPanel) .ry-textnums .bad {
+  color: var(--bad);
+  font-weight: bold;
+}

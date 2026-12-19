@@ -175,9 +175,10 @@ let fields = 0;
 /** Under a program's text: the line (counted as the text area shows them) of parse()'s `error`, the first piece that
  *  doesn't read (pieces are split by newlines and ;, blank ones left out); nothing when it all reads. */
 export function showTextError(area: HTMLTextAreaElement, box: HTMLElement, error: number): void {
+  counters.get(area)?.();
   area.classList.toggle('error', error >= 0);
   box.classList.toggle('hidden', error < 0);
-  if (error < 0) return;
+  if (error < 0) return void area.parentElement?.querySelector('.ry-textnums .bad')?.classList.remove('bad');
   let piece = 0,
     line = 1;
   for (const row of area.value.split('\n')) {
@@ -187,4 +188,38 @@ export function showTextError(area: HTMLTextAreaElement, box: HTMLElement, error
     line++;
   }
   box.textContent = copy.roverYard.panel.textError(line);
+  // (and its number marked, where the area has numbers)
+  const nums = area.parentElement?.querySelector('.ry-textnums');
+  nums?.querySelectorAll('.bad').forEach((n) => n.classList.remove('bad'));
+  nums?.children[line - 1]?.classList.add('bad');
 }
+
+/** A program's text area with its line numbers beside it (kept in step as it's typed and scrolled; lines don't wrap,
+ *  so a number stays with its line). The box to place in the panel instead of the area. */
+export function numberedText(area: HTMLTextAreaElement): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'ry-textbox';
+  const nums = document.createElement('div');
+  nums.className = 'ry-textnums';
+  area.wrap = 'off';
+  let shown = 0;
+  const count = (): void => {
+    const n = area.value.split('\n').length;
+    if (n !== shown) {
+      shown = n;
+      nums.replaceChildren(...Array.from({ length: n }, (_, i) => Object.assign(document.createElement('div'), { textContent: String(i + 1) })));
+    }
+    nums.scrollTop = area.scrollTop;
+  };
+  area.addEventListener('input', count);
+  area.addEventListener('focus', count);
+  area.addEventListener('scroll', () => (nums.scrollTop = area.scrollTop));
+  // (the area's value is also set from code: counted again when it's shown, and on each read: showTextError)
+  new MutationObserver(count).observe(box, { attributes: true, attributeFilter: ['class'] });
+  counters.set(area, count);
+  box.append(nums, area);
+  queueMicrotask(count);
+  return box;
+}
+
+const counters = new WeakMap<HTMLTextAreaElement, () => void>();
