@@ -16,6 +16,7 @@ import {
   type RoverPos,
 } from '@globalcity/shared';
 import type { CustomLayer } from './custom.ts';
+import type { Hits } from './hits.ts';
 
 /** The images (custom.ts loads them): the rover facing east then west, ROVER_W x ROVER_H art pixels each; the ice,
  *  one tile (art/prototype/moon/rover.py). */
@@ -46,6 +47,8 @@ export interface RoverView {
   dy(ty: number): number;
   /** a tile's size, device px */
   tile: number;
+  /** what is drawn is added here, for a click to find (hits.ts) */
+  hits?: Hits;
 }
 
 export class RoverLayer {
@@ -111,11 +114,15 @@ export class RoverLayer {
     const u = v.tile / 16;
     let next = Infinity;
     const away = new Set<string>();
-    const draw = (src: CanvasImageSource, frame: number, ax: number, ay: number): void => {
+    // (a click on it: its garage's, at (gx, gy))
+    const draw = (src: CanvasImageSource, frame: number, ax: number, ay: number, gx: number, gy: number): void => {
       // (in whole art pixels, as the modules are drawn)
       const left = Math.round(v.dx(ax / 16)),
-        top = Math.round(v.dy(ay / 16));
-      g.drawImage(src, frame * ROVER_W, 0, ROVER_W, ROVER_H, left, top, Math.round(ROVER_W * u), Math.round(ROVER_H * u));
+        top = Math.round(v.dy(ay / 16)),
+        w = Math.round(ROVER_W * u),
+        h = Math.round(ROVER_H * u);
+      g.drawImage(src, frame * ROVER_W, 0, ROVER_W, ROVER_H, left, top, w, h);
+      v.hits?.add('tile', null, left, top, left + w, top + h, gx, gy);
     };
     for (const b of bases) {
       if (!b.rover || b.cx === null || b.cy === null) continue;
@@ -129,14 +136,14 @@ export class RoverLayer {
       const ax = Math.round((p.x + 0.5) * 16) - MID_X,
         ay = Math.round((p.y + 0.5) * 16) - MID_Y;
       if (ax + ROVER_W < v.x0 * 16 || ax > v.x1 * 16 || ay + ROVER_H < v.y0 * 16 || ay > v.y1 * 16) continue;
-      draw(b.rover.out ? img : (dim(b.rover.x, b.rover.y) ?? img), p.facing > 0 ? 0 : 1, ax, ay);
+      draw(b.rover.out ? img : (dim(b.rover.x, b.rover.y) ?? img), p.facing > 0 ? 0 : 1, ax, ay, b.rover.x, b.rover.y);
       if (b.rover.out) next = Math.min(next, ROVER_PIXEL_MS);
     }
     // the rest parked, facing out of the door
     for (const m of this.customs.within(Math.floor(v.x0) - 1, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1) + 1)) {
       if (m.kind !== 'moon_garage' || away.has(`${m.x},${m.y}`)) continue;
       const src = dim(m.x, m.y) ?? img;
-      draw(src, 1, m.x * 16 + PARK_X, m.y * 16 + PARK_Y);
+      draw(src, 1, m.x * 16 + PARK_X, m.y * 16 + PARK_Y, m.x, m.y);
     }
     return next;
   }

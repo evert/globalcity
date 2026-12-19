@@ -1,0 +1,50 @@
+// A mission's craft clicked on a flat map (hits.ts): whose it is and when it is down, in the space view's words for it
+// (globe.ts), as the Query tool's card.
+import { copy, fmtHe3, groundLegAt, missionLower, shownHe3, type FlightInfo } from '@globalcity/shared';
+import { fmtDuration } from './moonui.ts';
+
+export interface FlightCard {
+  title: string;
+  color: string;
+  rows: { text: string; muted?: boolean }[];
+}
+
+/** Flight `f`'s card at `now` (the server's clock); null when no flat map shows it then. */
+export function flightCard(f: FlightInfo, now: number): FlightCard | null {
+  const leg = groundLegAt(f, now);
+  if (!leg) return null;
+  const C = copy.space.card,
+    n = (k: number | undefined): string => ((k ?? 1) > 1 ? ` ${k}` : ''),
+    left = (t: number): string => fmtDuration(t - now),
+    rows: FlightCard['rows'] = [];
+  const crew = (): void => {
+    if (f.crew) rows.push({ text: C.crewAboard(f.crew) });
+  };
+  let title: string;
+  if (leg.world === 'venus') {
+    title = C.sLander(f.cityName, n(f.drop?.n), false);
+    rows.push({ text: C.touchdownIn(left(leg.to)) });
+  } else if (leg.world === 'moon' && leg.way === 'down') {
+    title = C.sLander(f.cityName, n(f.n), false);
+    rows.push({ text: C.touchdownIn(left(leg.to)) });
+  } else if (leg.world === 'moon') {
+    title = C.sLander(f.cityName, n(f.n), true);
+    crew();
+    const he3 = shownHe3(f.he3);
+    if (he3) rows.push({ text: C.he3Aboard(fmtHe3(he3)) });
+    else if (!f.crew) rows.push({ text: C.noOneAboard });
+    rows.push({ text: C.landerSplashdownIn(left(f.arriveAt)) });
+  } else if (leg.way === 'down') {
+    title = copy.space.drawSplashdowns.sCapsule(f.cityName);
+    crew();
+    if (now < leg.to) rows.push({ text: C.splashdownIn(left(leg.to)) });
+  } else {
+    // (off its pad)
+    title = f.kind === 'lander' ? C.sLander(f.cityName, n(f.n), false) : `${f.cityName}’s ${missionLower(f.kind)}`;
+    const pct = Math.max(0, Math.min(100, ((now - f.launchAt) / Math.max(1, f.arriveAt - f.launchAt)) * 100));
+    rows.push({ text: C.onItsWayUp(C.way(pct < 10 ? pct.toFixed(1) : Math.floor(pct))) });
+    crew();
+  }
+  rows.push({ text: C.mayor(f.mayor), muted: true }, { text: C.doubleClickFollowIt, muted: true });
+  return { title, color: f.color, rows };
+}
