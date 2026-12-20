@@ -156,8 +156,8 @@ import {
   type TechDef,
 } from '@globalcity/shared';
 import {
-  FACILITY_ENOUGH,
   FACILITY_NAG_BELOW,
+  FACILITY_SHOW_WITHOUT,
   PARK_REACH,
   UNIVERSITY_SCHOOL_RANGE,
   PARKS_FROM,
@@ -1175,11 +1175,11 @@ export class UI {
     }
   }
 
-  /** The facilities line: homes with a school and with a park nearby; red while residents feel a gap. */
+  /** The facilities line: homes with a school and with a park nearby, while many go without (FACILITY_SHOW_WITHOUT). */
   private refreshFacilities(f: PlayerStats['facilities']): void {
-    // each part only while it holds residential demand back (residents expect it, and some homes go without)
+    // each part only while residents expect it and more than FACILITY_SHOW_WITHOUT of homes go without
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
-    const felt = (share: number, strength: number): boolean => strength > 0 && share < FACILITY_ENOUGH;
+    const felt = (share: number, strength: number): boolean => strength > 0 && 1 - share > FACILITY_SHOW_WITHOUT;
     const school = !!f && felt(f.school, f.schoolStrength),
       park = !!f && felt(f.park, f.parkStrength);
     this.facilityText.classList.toggle('hidden', !school && !park);

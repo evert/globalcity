@@ -44,12 +44,14 @@ function city(peak: number) {
   p.peakPop = peak;
   const sim = new Sim(world, players, { randomFires: false });
   let now = T0;
+  /** before each tick (default: no school or park expected yet, the smog alone) */
+  let before = (): void => void (p.facilityMonths = 0);
   const tick = (n = 1): void => {
     for (let k = 0; k < n; k++) {
       now += 5000;
       vi.setSystemTime(now);
       p.lastSeen = now;
-      p.facilityMonths = 0; // (no school or park expected yet: the smog alone)
+      before();
       sim.tick();
     }
   };
@@ -59,8 +61,19 @@ function city(peak: number) {
   };
   const clean = (): void => b('bulldozer', h.x + 3, h.y);
   /** the query tool's word on the home */
-  const why = () => sim.zoneGrowth(h.x, h.y);
-  return { sim, p, h, tick, density, clean, world, why };
+  const why = () => {
+    before();
+    return sim.zoneGrowth(h.x, h.y);
+  };
+  /** from now on, a city that covers enough of its homes with parks and schools (FACILITY_ENOUGH), its residents'
+   *  expectations in full, though this home has no park */
+  const covered = (): void => {
+    before = () => {
+      p.facilityMonths = 24;
+      p.stats.facilities = { school: 1, park: 1, schoolStrength: 1, parkStrength: 1 };
+    };
+  };
+  return { sim, p, h, tick, density, clean, world, why, covered };
 }
 
 const routeCheck = config.routeCheck;
@@ -73,7 +86,10 @@ describe('homes in smog', () => {
   it('thin out over years in a big city, and grow back once the smog is gone', { timeout: 60_000 }, () => {
     config.routeCheck = false; // (a road within reach will do: no jobs here)
     const c = city(2_000_000);
+    // (no dice going its way yet)
+    const dice = vi.spyOn(Math, 'random').mockReturnValue(0.99);
     c.tick(2);
+    dice.mockRestore();
     expect(c.density()).toBe(3);
     // the query tool says so
     expect(c.why()).toEqual({ stuck: ['full'], shrink: ['smog'] });
@@ -138,5 +154,39 @@ describe('homes without a park', () => {
     // (a smaller city's: as tall as they get)
     for (let k = 0; k < 200; k++) step(3, false);
     expect(c.density()).toBe(3);
+  });
+});
+
+describe('a home without a park in a city with parks enough elsewhere', () => {
+  it('shrinks to FACILITY_PARK_CAP in a big city', { timeout: 60_000 }, () => {
+    config.routeCheck = false;
+    const c = city(2_000_000);
+    c.clean(); // (no smog)
+    c.covered();
+    const dice = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    c.tick(2);
+    dice.mockRestore();
+    expect(c.density()).toBe(3);
+    expect(c.why()?.shrink).toEqual(['noPark']);
+    let months = 0;
+    while (c.density() > FACILITY_PARK_CAP && months < 600) {
+      c.tick(STEPS);
+      months++;
+    }
+    expect(c.density(), `after ${months} months`).toBe(FACILITY_PARK_CAP);
+    c.tick(12 * STEPS);
+    expect(c.density(), 'no lower, no taller').toBe(FACILITY_PARK_CAP);
+    expect(c.why()?.stuck).toContain('noPark');
+    expect(c.why()?.shrink).toEqual([]);
+  });
+
+  it("leaves a smaller city's alone", { timeout: 60_000 }, () => {
+    config.routeCheck = false;
+    const c = city(RES_DECLINE_FROM - 1);
+    c.clean();
+    c.covered();
+    c.tick(100 * STEPS);
+    expect(c.density()).toBe(3);
+    expect(c.why()).toEqual({ stuck: ['full'], shrink: [] });
   });
 });

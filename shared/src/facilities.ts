@@ -2,8 +2,9 @@
 // Judged per home (each residential lot, weighted by the people living there): a powered school (an elementary school
 // within SCHOOL_RANGE of the lot's centre, or a university within UNIVERSITY_SCHOOL_RANGE), and a park within PARK_REACH, where a stadium, a Christmas tree, natural woods and water count as parks too (woods only as
 // long as they stand). A home without a school stops growing past medium density; one without a park gets one step
-// less land value, so cheaper buildings (in a big city it stops growing past FACILITY_PARK_CAP too); and the share of
-// homes without either drags the city's residential demand. A home already taller than that loses a floor now and then
+// less land value, so cheaper buildings (in a big city, resDeclineStrength, it stops growing past FACILITY_PARK_CAP
+// too, however many of the city's homes have one); and the share of homes without either drags the city's
+// residential demand. A home already taller than that loses a floor now and then
 // (RES_DECLINE_YEARS; big cities only, resDeclineStrength), and grows back once the school or park is there.
 // It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
 // cliff, and a city that was already big when this came in gets FACILITY_GRACE_MONTHS before it bites in full.
@@ -50,6 +51,9 @@ export const FACILITY_GRACE_MONTHS = 12;
 export const FACILITY_NAG_MONTHS = 24;
 /** ... "many": fewer than this share of homes have it. */
 export const FACILITY_NAG_BELOW = 0.7;
+/** The R/C/I panel's facilities line shows a school or a park only once more than this share of homes go without
+ *  one: a few homes without are the mayor's to find (the Query tool, the Facilities view). */
+export const FACILITY_SHOW_WITHOUT = 0.25;
 
 /** A city with this share of its homes covered meets the expectation: the last few homes don't count. */
 export const FACILITY_ENOUGH = 0.9;

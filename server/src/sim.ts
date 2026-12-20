@@ -1725,7 +1725,7 @@ export class Sim {
       checkStep = (t.month % RES_CHECK_MONTHS) * STEPS + (t.step ?? 0),
       smogFelt = this.curPeak >= SMOG_FROM_PEAK,
       declineP = RES_DECLINE_P * resDeclineStrength(peak), // (none in a new or small city)
-      parkCapped = declineP > 0; // (FACILITY_PARK_CAP: only where homes decline too)
+      parkCapped = declineP > 0; // (FACILITY_PARK_CAP: only where homes decline too, and there for every home without one)
     let smogRes = 0,
       smogIn = 0;
     // homes (by residents) within reach of a police station, for the crime level (crime.ts)
@@ -1933,7 +1933,8 @@ export class Sim {
             const school = judge && this.schoolNear(x, y);
             const park = judge && this.parkNear(x, y);
             const noSchool = schoolStrength > 0 && !school && !schoolsMet,
-              noPark = parkStrength > 0 && !park && !parksMet;
+              noPark = parkStrength > 0 && !park && !parksMet,
+              parkCap = parkCapped && parkStrength > 0 && !park; // (FACILITY_ENOUGH or not)
             // once every RES_CHECK_MONTHS (each lot on its own step of them): the smog at home, and a home taller than
             // its block allows now may lose a floor (RES_DECLINE_YEARS)
             let shrinkTo = 3,
@@ -1943,10 +1944,10 @@ export class Sim {
               const smogCap = smogFelt ? this.smogCapFor(this.smogAt(x, y)) : 3;
               inSmog = smogCap < 3;
               if (smogCap < 3 && chance(declineP)) shrinkTo = smogCap;
-              if (noPark && chance(declineP * parkStrength)) shrinkTo = Math.min(shrinkTo, FACILITY_PARK_CAP);
+              if (parkCap && chance(declineP * parkStrength)) shrinkTo = Math.min(shrinkTo, FACILITY_PARK_CAP);
               if (noSchool && chance(declineP * schoolStrength)) shrinkTo = Math.min(shrinkTo, FACILITY_SCHOOL_CAP);
             }
-            const units = this.stepRes(x, y, v, served, demand.r, wantCivic, noSchool, noPark, shrinkTo, noPark && parkCapped);
+            const units = this.stepRes(x, y, v, served, demand.r, wantCivic, noSchool, noPark, shrinkTo, parkCap);
             if (checkNow && smogFelt) {
               smogRes += units;
               if (inSmog) smogIn += units;
@@ -2728,19 +2729,19 @@ export class Sim {
       const f = this.facilitiesOf(p),
         peak = p.peakPop ?? 0;
       const noSchool = f.schoolStrength > 0 && !(f.judge && this.schoolNear(z.cx, z.cy)) && !f.schoolsMet,
-        noPark = f.parkStrength > 0 && !(f.judge && this.parkNear(z.cx, z.cy)) && !f.parksMet;
+        parkCap = resDeclineStrength(peak) > 0 && f.parkStrength > 0 && !(f.judge && this.parkNear(z.cx, z.cy));
       const smogCap = peak >= SMOG_FROM_PEAK ? this.smogCapFor(this.smogAt(z.cx, z.cy)) : 3;
       full = density >= maxDensity('res', z.cx, z.cy);
       if (full) stuck.push('full');
       else {
         if (density >= smogCap) stuck.push('smog');
         if (noSchool && density >= FACILITY_SCHOOL_CAP) stuck.push('noSchool');
-        if (noPark && resDeclineStrength(peak) > 0 && density >= FACILITY_PARK_CAP) stuck.push('noPark');
+        if (parkCap && density >= FACILITY_PARK_CAP) stuck.push('noPark');
       }
       if (resDeclineStrength(peak) > 0) {
         if (density > smogCap) shrink.push('smog');
         if (noSchool && density > FACILITY_SCHOOL_CAP) shrink.push('noSchool');
-        if (noPark && density > FACILITY_PARK_CAP) shrink.push('noPark');
+        if (parkCap && density > FACILITY_PARK_CAP) shrink.push('noPark');
       }
     } else if (kind === 'com' && id !== COMCLR) {
       full = Math.floor((id - CZB) / 9) % 5 >= maxDensity('com', z.cx, z.cy);
