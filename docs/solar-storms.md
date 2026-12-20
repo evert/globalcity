@@ -63,6 +63,7 @@ The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide
 | Length                          | 6 h                                                          | `STORM_LENGTH` |
 | Dose outside                    | 50 mSv an hour: 300 a storm                                  | `DOSE_OUT`     |
 | Dose in a work module or lander | 10 mSv an hour: 60 a storm                                   | `DOSE_IN`      |
+| By lunar night (Dec 20)         | half of either, hour by hour at the base's own sun           | `NIGHT_DOSE`   |
 | Dose in a habitat               | 0                                                            |                |
 | Limit                           | 600 mSv (NASA's career limit)                                | `DOSE_LIMIT`   |
 | Recovery                        | −10 mSv a day (an outside storm is gone in 30 days)          | `DOSE_HEAL`    |
