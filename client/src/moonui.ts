@@ -2230,15 +2230,17 @@ export class MoonToolbar {
   private landAt = '';
 }
 
-/** The solar storm at the Moon (the Earth's: flares.ts) coming or on, as a line; null: none. */
-function stormLine(state: AppState): { text: string; on: boolean } | null {
+/** The solar storm at the Moon (the Earth's: flares.ts) coming or on, as a line; null: none. `minutes`: to the
+ *  minute (the alert tray, redrawn every 15 s). */
+export function stormLine(state: AppState, minutes = false): { text: string; on: boolean } | null {
   const now = Date.now() + state.flaresOffset;
   // (heard of at the flare with a solar watch probe, else shortly before: sunwatch.ts)
   const s = stormHeard(state.flares, 'earth', now, watchesSun(state));
   if (!s) return null;
+  const t = (ms: number): string => fmtDuration(minutes ? Math.ceil(ms / 60_000) * 60_000 : ms);
   return s.start > now
-    ? { text: copy.moonPanel.basePanel.stormIn(fmtDuration(s.start - now)), on: false }
-    : { text: copy.moonPanel.basePanel.stormLeft(fmtDuration(s.end - now)), on: true };
+    ? { text: copy.moonPanel.basePanel.stormIn(t(s.start - now)), on: false }
+    : { text: copy.moonPanel.basePanel.stormLeft(t(s.end - now)), on: true };
 }
 
 /** Has this city's solar watch probe got to its place (sunwatch.ts)? Its storms are heard of at the flare. */

@@ -126,7 +126,7 @@ import { VenusPanel, landedRows } from './venuspanel.ts';
 import { MarsPanel } from './marspanel.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
-import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
+import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
@@ -1652,9 +1652,10 @@ export class UI {
       this.refreshDock();
       this.refreshAlerts();
     });
-    // a Moon base's supplies run down by the clock, not by messages
+    this.state.on('flares', () => this.refreshAlerts());
+    // a Moon base's supplies and a solar storm's countdown run down by the clock, not by messages
     setInterval(() => {
-      if (this.state.myMoonBase) this.refreshAlerts();
+      if (this.state.myMoonBase || this.state.flares.length) this.refreshAlerts();
     }, 15_000);
     this.state.on('stats', () => {
       this.rciBox.classList.toggle('hidden', !this.state.hasCity);
@@ -1962,6 +1963,16 @@ export class UI {
           act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() },
         });
     }
+    // a solar storm coming or on, for as long as it lasts (the Earth's and the Moon's: flares.ts)
+    const storm = this.state.hasCity || b ? stormLine(this.state, true) : null;
+    if (storm)
+      out.push({
+        id: 'storm',
+        icon: '☀',
+        text: storm.text.replace(/^\P{L}+/u, ''),
+        level: storm.on ? 'bad' : 'warn',
+        ...(b?.life?.crew ? { act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() } } : {}),
+      });
     this.alerts.set(out);
   }
 
