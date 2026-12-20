@@ -1333,6 +1333,7 @@ export class Sim {
       p.stats.powerImported = 0;
       p.stats.powerExported = 0;
       p.stats.powerTradeNet = 0;
+      p.stats.brownout = 0;
     }
 
     const fill = (start: number): void => {
@@ -1556,6 +1557,7 @@ export class Sim {
     for (const c of cs) {
       const powered = Math.min(c.supply, c.zones.length) + c.bought;
       const z = c.zones;
+      if (z.length > powered) c.p.stats.brownout = (c.p.stats.brownout ?? 0) + z.length - powered;
       if (this.frozen.has(c.p.id)) {
         for (let k = powered; k < z.length; k++) brownout.add(z[k]);
         continue;

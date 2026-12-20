@@ -105,6 +105,8 @@ export const topbar = {
     firesBurningInYourCity: (fires: number) => `${plural(fires, 'fire', 'fires')} burning in your city`,
     goThere: 'Go there ›',
     buildingsHaveNoPower: (unpowered: number) => `${plural(unpowered, 'building has', 'buildings have')} no power`,
+    brownouts: (n: number) => `Brownouts: ${plural(n, 'building', 'buildings')} short of power`,
+    energy: 'Energy ›',
     yourCityNearlyBroke: 'Your city is nearly broke: an emergency loan is available',
     lifeline: 'Lifeline ›',
     yourCityBrokeAndAlready: 'Your city is broke and has used its lifeline: you can start over',

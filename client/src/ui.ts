@@ -1900,7 +1900,7 @@ export class UI {
     }
   }
 
-  /** What needs the mayor now (the alert pill beside the 🔔): fires, buildings without power, the lifeline or
+  /** What needs the mayor now (the alert pill beside the 🔔): fires, buildings without power, brownouts, the lifeline or
    *  abandoning a broke city, my Moon base in trouble. */
   private refreshAlerts(): void {
     const s = this.state.stats,
@@ -1924,6 +1924,16 @@ export class UI {
         text: copy.topbar.alerts.buildingsHaveNoPower(unpowered),
         level: 'warn',
         act: { label: copy.topbar.alerts.goThere, run: () => this.nextUnpowered() },
+      });
+    const brownout = s?.brownout ?? 0;
+    if (brownout > 0)
+      out.push({
+        id: 'brownout',
+        icon: '🔌',
+        short: String(brownout),
+        text: copy.topbar.alerts.brownouts(brownout),
+        level: 'warn',
+        act: { label: copy.topbar.alerts.energy, run: () => this.toggleEnergy() },
       });
     if (s?.lifelineAvailable)
       out.push({
