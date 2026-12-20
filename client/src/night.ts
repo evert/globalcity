@@ -1,7 +1,9 @@
 // Real-time night for the world map: a 1-degree grid of how dark it is right now, drawn stretched (smoothed)
 // over the map, so the line between day and night sweeps across the world as the Earth turns. Recomputed at
-// most once a minute; the renderer asks for a redraw on the same cadence. `?day=<minutes>` speeds the day up.
+// most once a minute; the renderer asks for a redraw on the same cadence. `?day=<minutes>` speeds the day up. In low
+// graphics (lowgfx.ts) the grid is one flat shade with a hard edge, drawn in its blocks (not smoothed).
 import { nightLevelOn, subsolarPointOn, sunElevation, type WorldId } from '@globalcity/shared';
+import { LOW_NIGHT, LOW_NIGHT_EDGE, lowGraphics, onLowGraphics } from './lowgfx.ts';
 
 const W = 360,
   H = 180;
@@ -35,6 +37,8 @@ export class NightLayer {
   readonly mask = document.createElement('canvas');
   private computedAt = -Infinity;
   private sub: { lat: number; lon: number };
+  /** as drawn last: low graphics' hard edge */
+  private hard = lowGraphics();
   /** bumped every time the shade is recomputed */
   version = 0;
 
@@ -43,6 +47,12 @@ export class NightLayer {
     this.sub = subsolarPointOn(world, sunNow());
     this.canvas.width = this.mask.width = W;
     this.canvas.height = this.mask.height = H;
+    onLowGraphics(() => (this.computedAt = -Infinity));
+  }
+
+  /** Drawn with the hard edge (low graphics): to be stretched over the map unsmoothed. */
+  get blocky(): boolean {
+    return this.hard;
   }
 
   /** Another world's from now on: worked out again at the next update. */
@@ -58,6 +68,7 @@ export class NightLayer {
     this.computedAt = now;
     this.sub = subsolarPointOn(this.world, now);
     this.version++;
+    this.hard = lowGraphics();
     const g = this.canvas.getContext('2d')!;
     const img = g.createImageData(W, H);
     const mg = this.mask.getContext('2d')!;
@@ -66,14 +77,15 @@ export class NightLayer {
       const lat = 90 - (y + 0.5);
       for (let x = 0; x < W; x++) {
         const lon = x + 0.5 - 180;
-        const a = nightLevelOn(this.world, sunElevation(lat, lon, this.sub)) * NIGHT_MAX;
+        const level = nightLevelOn(this.world, sunElevation(lat, lon, this.sub));
+        const a = this.hard ? (level >= LOW_NIGHT_EDGE ? LOW_NIGHT : 0) : level * NIGHT_MAX;
         const i = (y * W + x) * 4;
         img.data[i] = NIGHT_RGB[0];
         img.data[i + 1] = NIGHT_RGB[1];
         img.data[i + 2] = NIGHT_RGB[2];
         img.data[i + 3] = Math.round(a * 255);
         mimg.data[i] = mimg.data[i + 1] = mimg.data[i + 2] = 255;
-        mimg.data[i + 3] = Math.round(Math.min(1, (a / NIGHT_MAX) * 2.5) * 255); // lights come on at dusk
+        mimg.data[i + 3] = this.hard ? (a ? 255 : 0) : Math.round(Math.min(1, (a / NIGHT_MAX) * 2.5) * 255); // lights come on at dusk
       }
     }
     g.putImageData(img, 0, 0);
@@ -81,8 +93,11 @@ export class NightLayer {
     return true;
   }
 
-  /** How dark it is (0..1) at a latitude/longitude, from the last update. */
+  /** How dark it is (0..1) at a latitude/longitude, from the last update. In low graphics 0 or 1, as its block is. */
   levelAt(lat: number, lon: number): number {
-    return nightLevelOn(this.world, sunElevation(lat, lon, this.sub));
+    if (!this.hard) return nightLevelOn(this.world, sunElevation(lat, lon, this.sub));
+    const cy = Math.min(H - 1, Math.max(0, Math.floor(90 - lat))),
+      cx = ((Math.floor(lon + 180) % W) + W) % W;
+    return nightLevelOn(this.world, sunElevation(90 - (cy + 0.5), cx + 0.5 - 180, this.sub)) >= LOW_NIGHT_EDGE ? 1 : 0;
   }
 }

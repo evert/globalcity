@@ -2,7 +2,7 @@
 // light round each magnetic pole, a few thin arcs with folds and brighter stretches, a red glow on its side towards the
 // equator, on the Earth's night side only (whichever world is on the screen). Like the night (night.ts), a grid of the
 // whole world (a quarter degree), stretched over the map and wrapped round the globe (spacetex.ts); worked out once a
-// minute while a storm is on (the arcs drift a little each time), nothing at all otherwise.
+// minute while a storm is on (the arcs drift a little each time), nothing at all otherwise, nor in low graphics.
 import {
   AURORA_BAND_MLAT as BAND_LAT,
   AURORA_FROM_MLAT as FROM_MLAT,
@@ -14,6 +14,7 @@ import {
   type FlareInfo,
 } from '@globalcity/shared';
 import { sunNow } from './night.ts';
+import { lowGraphics, onLowGraphics } from './lowgfx.ts';
 
 const W = 1440,
   H = 720;
@@ -82,6 +83,7 @@ export class AuroraLayer {
   constructor() {
     this.canvas.width = W;
     this.canvas.height = H;
+    onLowGraphics(() => (this.computedAt = -Infinity));
   }
 
   /** The flares that show, and the server's clock less ours: worked out again at the next update. */
@@ -96,7 +98,7 @@ export class AuroraLayer {
     if (now - this.computedAt < EVERY_MS) return false;
     this.computedAt = now;
     const t = now + this.offset;
-    const storm = stormAt(this.flares, 'earth', t);
+    const storm = lowGraphics() ? null : stormAt(this.flares, 'earth', t);
     if (!storm) {
       if (!this.on) return false;
       this.on = false;

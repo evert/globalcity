@@ -171,6 +171,7 @@ import { iconDpr, ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
+import { lowGraphics, lowGraphicsSwitch, onLowGraphics } from './lowgfx.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -2431,6 +2432,7 @@ export class UI {
       el('h2', { text: copy.mayorPanel.mayor.mayor }),
       form,
       this.mayorStart,
+      lowGraphicsSwitch(),
     );
     this.panels.register(this.mayorPanel);
     this.root.append(this.mayorPanel);
@@ -2612,6 +2614,11 @@ export class UI {
     this.refreshWeatherBtn();
     this.refreshOverlayMode();
     this.renderer.on('camera', () => this.refreshOverlayMode());
+    // (low graphics has no clouds: no Weather switch)
+    onLowGraphics(() => {
+      this.overlayTileMode = null;
+      this.refreshOverlayMode();
+    });
   }
   /** Map views on this world: a city's where there can be a city, the ground's on Venus (style.css hides the menu's button
    *  elsewhere; this keeps its buttons and V from showing there too). */
@@ -2651,7 +2658,10 @@ export class UI {
     const focus = this.globeOpen ? this.globeFocus : this.state.here.world;
     // (the ground's show at every zoom, and on its globe; a city's only where there can be one: not on the Moon)
     const views = this.hasViews() && (tile || (def.views === 'ground' && !this.flatLocked && focus === this.state.here.world));
-    this.weatherBtn.classList.toggle('hidden', tile || (!this.globeOpen && !def.weather) || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())));
+    this.weatherBtn.classList.toggle(
+      'hidden',
+      tile || lowGraphics() || (!this.globeOpen && !def.weather) || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())),
+    );
     this.globeBtn.classList.toggle('hidden', tile || !this.onGlobeToggle || !this.globeUnlocked || this.flatLocked || !isWorldId(focus));
     this.overlayToggle.classList.toggle('hidden', !views);
     this.overlayBody.classList.toggle('hidden', !views || this.overlayToggle.getAttribute('aria-expanded') !== 'true');
@@ -4648,7 +4658,7 @@ export class UI {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.imageSmoothingEnabled = true;
     g.drawImage(this.minimap.image, 0, 0, this.minimap.width, this.minimap.height, 0, 0, cssW, cssH);
-    g.imageSmoothingEnabled = true;
+    g.imageSmoothingEnabled = !night.blocky;
     g.drawImage(night.canvas, 0, 0, cssW, cssH);
     g.imageSmoothingEnabled = false;
     // claimed chunks as tiny dots
