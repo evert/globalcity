@@ -334,6 +334,22 @@ describe('Mars rovers', () => {
     expect(s.log.some((e) => e.op === 'DRL')).toBe(false);
   });
 
+  it("gives its mayor a copy of its progress that stays as it was (the feed's last one sent, compared with the next)", () => {
+    const { r } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 1);
+    r.land(p, at.x, at.y, T0);
+    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    const before = r.mine(p, t)!;
+    const air = before.progress.air.length;
+    r.uplink(p, 'AIR', t);
+    const end = t + 2 * lightMs(t) + 30 * MIN;
+    r.tick(end);
+    expect(r.mine(p, end)!.progress.air.length).toBe(air + 1);
+    expect(before.progress.air.length).toBe(air);
+  });
+
   it('is lost when worn out: a wreck for everyone, and its mayor can land another', () => {
     const { r, inOrbit } = rovers();
     const p = mayor();

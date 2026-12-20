@@ -908,7 +908,8 @@ export class MarsRovers {
           : null,
       log: seen.slice(-LOG_SENT),
       goals: r.goals,
-      progress: { ...r.progress },
+      // (a copy all the way down: the feed compares it with the last one sent, which must not change as the rover does)
+      progress: { ...r.progress, air: r.progress.air.map((a) => [...a] as typeof a) },
       landedAt: r.landedAt,
     };
   }
