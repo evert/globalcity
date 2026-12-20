@@ -8,6 +8,7 @@ import type {
   LeaderboardEntry,
   MonumentEntry,
   QueryInfo,
+  ZoneWhy,
   ServerMsg,
   ToolId,
   WorldId,
@@ -66,6 +67,7 @@ import {
   Biome,
   BIOME_LABELS,
   GROUND_PALETTES,
+  SMOG_ALERT_SHARE,
   copy,
 } from '@globalcity/shared';
 import {
@@ -154,8 +156,7 @@ import {
   type TechDef,
 } from '@globalcity/shared';
 import {
-  FACILITY_ENOUGH,
-  FACILITY_NAG_BELOW,
+  FACILITY_SHOW_WITHOUT,
   PARK_REACH,
   UNIVERSITY_SCHOOL_RANGE,
   PARKS_FROM,
@@ -1177,16 +1178,17 @@ export class UI {
     }
   }
 
-  /** The facilities line: homes with a school and with a park nearby; red while residents feel a gap. */
+  /** The facilities line: homes with a school and with a park nearby, while many go without (FACILITY_SHOW_WITHOUT). */
   private refreshFacilities(f: PlayerStats['facilities']): void {
-    // each part only while it holds residential demand back (residents expect it, and some homes go without)
+    // each part only while residents expect it and more than FACILITY_SHOW_WITHOUT of homes go without
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
-    const felt = (share: number, strength: number): boolean => strength > 0 && share < FACILITY_ENOUGH;
+    const felt = (share: number, strength: number): boolean => strength > 0 && 1 - share > FACILITY_SHOW_WITHOUT;
     const school = !!f && felt(f.school, f.schoolStrength),
       park = !!f && felt(f.park, f.parkStrength);
     this.facilityText.classList.toggle('hidden', !school && !park);
     if (!f || (!school && !park)) return;
-    const part = (icon: string, share: number): HTMLElement => el('span', { class: share < FACILITY_NAG_BELOW ? 'bad' : 'warn' }, `${icon} ${pct(share)}`);
+    // (shown only once it is out of hand: red)
+    const part = (icon: string, share: number): HTMLElement => el('span', { class: 'bad' }, `${icon} ${pct(share)}`);
     this.facilityText.replaceChildren(
       ...(school ? [part('🏫', f.school)] : []),
       ...(school && park ? [' · '] : []),
@@ -1938,6 +1940,22 @@ export class UI {
         text: copy.topbar.alerts.brownouts(brownout),
         level: 'warn',
         act: { label: copy.topbar.alerts.energy, run: () => this.toggleEnergy() },
+      });
+    const smog = s?.smog ?? 0;
+    if (smog >= SMOG_ALERT_SHARE)
+      out.push({
+        id: 'smog',
+        icon: '🏭',
+        short: `${Math.round(smog * 100)}%`,
+        text: copy.topbar.alerts.residentsInSmog(Math.round(smog * 100)),
+        level: 'warn',
+        act: {
+          label: copy.topbar.alerts.mapView(OVERLAY_INFO.pollution.name),
+          run: () => {
+            this.autoOverlay = null;
+            this.setOverlay('pollution');
+          },
+        },
       });
     if (s?.lifelineAvailable)
       out.push({
@@ -4107,6 +4125,18 @@ export class UI {
     return true;
   }
 
+  /** A zone: why it isn't growing, one reason a line, and why it is shrinking (the server's QueryInfo.growth). */
+  private growthRows(info: QueryInfo): HTMLElement[] {
+    const g = info.growth;
+    if (!g) return [];
+    const label = (w: ZoneWhy): string => copy.query.zoneWhy[w];
+    return [
+      ...(g.stuck.length ? [el('div', { class: 'qrow muted', text: copy.query.query.notGrowing })] : []),
+      ...g.stuck.map((w) => el('div', { class: `qrow${w === 'full' ? '' : ' bad'}`, text: label(w) })),
+      ...g.shrink.map((w) => el('div', { class: 'qrow bad', text: copy.query.query.shrinking(label(w)) })),
+    ];
+  }
+
   /** Fly to the next of your buildings without power (the server's list, stats.unpoweredAt; cycles). */
   nextUnpowered(): boolean {
     const all = this.state.stats?.unpoweredAt ?? [];
@@ -4341,6 +4371,7 @@ export class UI {
             }),
           ]
         : []),
+      ...this.growthRows(info),
       ...this.landerRows(info.x, info.y),
       ...this.richPatchRows(info.x, info.y),
       ...this.fireStationRows(info),

@@ -107,6 +107,8 @@ export const topbar = {
     buildingsHaveNoPower: (unpowered: number) => `${plural(unpowered, 'building has', 'buildings have')} no power`,
     brownouts: (n: number) => `Brownouts: ${plural(n, 'building', 'buildings')} short of power`,
     energy: 'Energy ›',
+    residentsInSmog: (pct: number) => `${pct}% of residents live in smog`,
+    mapView: (name: string) => `${name} ›`,
     yourCityNearlyBroke: 'Your city is nearly broke: an emergency loan is available',
     lifeline: 'Lifeline ›',
     yourCityBrokeAndAlready: 'Your city is broke and has used its lifeline: you can start over',

@@ -134,6 +134,9 @@ export interface PlayerStats {
    *  servers), and the centres of the first UNPOWERED_LIST of them */
   unpowered?: number;
   unpoweredAt?: { x: number; y: number }[];
+  /** the share (0..1) of its residents whose homes are in smog (POLLUTION_HIGH or more at the lot), sampled over the
+   *  last three game months; absent in a city too small to feel smog (SMOG_FROM_PEAK) and from old servers */
+  smog?: number;
   /** its buildings on a grid that lose power this step for want of supply (a brownout; absent from old servers) */
   brownout?: number;
   // Fire
@@ -342,7 +345,15 @@ export interface QueryInfo {
   routeBy?: 'walk' | 'bike';
   /** that route rides a train part of the way */
   routeByTrain?: boolean;
+  /** a city's zone: why it isn't growing now, and why it is shrinking (the checks its step makes, for this lot; absent
+   *  from old servers) */
+  growth?: { stuck: ZoneWhy[]; shrink: ZoneWhy[] };
 }
+
+/** Why a zone isn't growing or is shrinking (QueryInfo.growth): no power, no road within reach (route check off) or no
+ *  route (on), fallout beside it, beside a launch pad, its grid tripped (a solar storm), demand at or below zero, as
+ *  tall as the lot gets, smog, no school or no park nearby (facilities.ts). */
+export type ZoneWhy = 'noPower' | 'noRoad' | 'noRoute' | 'radiation' | 'launchPad' | 'gridDown' | 'lowDemand' | 'full' | 'smog' | 'noSchool' | 'noPark';
 
 /** A tile on a world: where news happened. */
 export interface Place {

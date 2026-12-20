@@ -407,6 +407,7 @@ export class Net {
       tripModeAt: (x, y) => this.sim.routeMode(x, y),
       trainAt: (x, y) => this.sim.routeByTrain(x, y),
       plantAt: (x, y) => this.sim.plantPower(x, y),
+      growthAt: (x, y) => this.sim.zoneGrowth(x, y),
     };
   }
 
