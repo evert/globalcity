@@ -1701,7 +1701,7 @@ export class MoonBases {
   ): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
-    if (!b || !mod) return copy.moonEvents.switch.noModuleYourBaseThere;
+    if (!b || !mod) return `no module of the base at ${x}, ${y}`; // (only a stale or hand-made request: not player copy)
     const def = MODULES[mod.id],
       name = def.name.toLowerCase();
     if (on !== undefined || night !== undefined) {
@@ -1760,7 +1760,7 @@ export class MoonBases {
   setTank(p: PlayerRecord, x: number, y: number, holds: TankHolds, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
-    if (!b || !mod) return copy.moonEvents.tank.noModuleYourBaseThere;
+    if (!b || !mod) return `no module of the base at ${x}, ${y}`; // (only a stale or hand-made request: not player copy)
     if (mod.id !== 'tank') return copy.moonEvents.tank.isntStorageTank(MODULES[mod.id].name.toLowerCase());
     if (!isTankHolds(holds)) return copy.moonEvents.tank.storageTankHolds(TANK_HOLDS.join(', ').replace(/, (?=[^,]*$)/, ' or '));
     this.live(b, now);
