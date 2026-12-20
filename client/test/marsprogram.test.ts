@@ -71,7 +71,7 @@ describe('the rover panel, one for every stage', () => {
     expect(going).toMatchObject({ landing: true, editable: false, lit: -1, buttons: ['send'] });
     expect(going.lines).toEqual([{ op: 'LAND', args: ['7', '8'] }]);
     expect(going.links).toEqual([{ kind: 'land', sent: T0, arrives, end: down }]);
-    expect(panelModel(m, null, draft, arrives + 1000).lit).toBe(0);
+    expect(panelModel(m, null, draft, arrives + 1000)).toMatchObject({ lit: 0, litUntil: down });
     // (on the ground: the same panel, with its ops)
     const ground = panelModel({ ...m, landing: null, last: entry({ at: down }) }, null, draft, down);
     expect(ground).toMatchObject({ landing: false, editable: true, buttons: ['stop', 'send'], head: true, stats: true, goals: true, lines: draft });
@@ -80,9 +80,9 @@ describe('the rover panel, one for every stage', () => {
   });
 
   it('lights the line a program runs, when the listing is that program', () => {
-    const m = base({ stage: 'ground', running: true, program: 'FWD\nLFT\nFWD', last: entry({ op: 'LFT', line: 1 }) });
-    expect(panelModel(m, null, draft, T0).lit).toBe(1);
-    expect(panelModel(m, null, parse('FWD').program, T0).lit).toBe(-1);
+    const m = base({ stage: 'ground', running: true, program: 'FWD\nLFT\nFWD', last: entry({ op: 'LFT', line: 1, at: T0, ms: 180_000 }) });
+    expect(panelModel(m, null, draft, T0)).toMatchObject({ lit: 1, litUntil: T0 + 180_000 });
+    expect(panelModel(m, null, parse('FWD').program, T0)).toMatchObject({ lit: -1, litUntil: 0 });
   });
 
   it("lights an If's End as the run passes it (true or false), as it does a While's", () => {

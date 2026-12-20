@@ -232,13 +232,17 @@ function partner(p: Program, i: number): number {
 const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner(p, i)]?.op === 'IF';
 
 /** An operand as written: "@A" for a label. */
-export const argText = (l: Line, k: number): string => (SPEC[l.op].args[k] === 'label' ? `@${l.args[k]}` : l.args[k]);
+/** An operand as the text writes it: a label with its @, the battery as the panels show it (🔋; parse reads P too). */
+export const argText = (l: Line, k: number): string => {
+  const kind = SPEC[l.op].args[k];
+  return kind === 'label' ? `@${l.args[k]}` : kind === 'val' && l.args[k] === 'P' ? '🔋' : l.args[k];
+};
 /** "JMPIF a < 3 @A", "@A:", "a = 0", "a++", "# a comment" */
 export const lineText = (l: Line): string =>
   l.op === 'LABEL'
     ? `@${l.args[0]}:`
     : l.op === 'SET'
-      ? `${l.args[0]} = ${l.args[1]}`
+      ? `${l.args[0]} = ${argText(l, 1)}`
       : l.op === 'INC' || l.op === 'DEC'
         ? `${l.args[0]}${l.op === 'INC' ? '++' : '--'}`
         : l.op === 'NOTE'

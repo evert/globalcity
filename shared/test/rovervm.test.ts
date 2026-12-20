@@ -424,6 +424,14 @@ describe('calls and comments', () => {
     expect(parse('IF b=c\nEND').error).toBe(-1);
   });
 
+  it('writes the battery as 🔋, and reads it back', () => {
+    const { program } = parse('WHILE P<7; WAIT; END; a = 🔋');
+    expect(program[0].args).toEqual(['P', '<', '7']);
+    const text = programText(program);
+    expect(text).toBe('WHILE 🔋 < 7\n  WAIT\nEND\na = 🔋');
+    expect(parse(text).program).toEqual(program);
+  });
+
   it('says why a line does not read, and what about', () => {
     const why = (t: string, kit?: ReturnType<typeof roverKit>) => {
       const r = parse(t, kit);

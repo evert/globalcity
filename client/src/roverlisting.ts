@@ -28,6 +28,8 @@ export interface ListingLook {
   lit: number;
   /** the row after the last, to add to */
   endRow: boolean;
+  /** a place on the lit row for how long what it does still takes (filled in by the caller, as the clock goes) */
+  countdown?: boolean;
   /** each row once made: its remove button and what a click does */
   row?: (row: HTMLElement, i: number) => void;
   end?: (row: HTMLElement) => void;
@@ -85,6 +87,10 @@ export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLE
     o.row?.(row, i);
     return row;
   });
+  if (o.countdown && rows[o.lit]) {
+    const r = rows[o.lit];
+    r.insertBefore(el('span', 'ry-left'), r.querySelector(':scope > .small.muted'));
+  }
   const ends: HTMLElement[] = [];
   if (o.endRow) {
     const end = el(

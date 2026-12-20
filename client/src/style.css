@@ -4233,6 +4233,12 @@ body.on-venus #toasts {
 :is(#roverYard, #marsPanel) .ry-line.now .num {
   color: var(--warn);
 }
+/* ...and how long what it does still takes (marspanel.ts left) */
+:is(#roverYard, #marsPanel) .ry-line .ry-left {
+  color: var(--warn);
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
 :is(#roverYard, #marsPanel) .ry-line.end .muted {
   color: #4a5468;
 }

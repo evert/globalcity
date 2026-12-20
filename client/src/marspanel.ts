@@ -515,6 +515,7 @@ export class MarsPanel {
     const p = this.model(now);
     if (this.keyOf(p, now) !== this.drawnKey) return this.changed();
     this.linkBox.tick(now);
+    this.left(p, now);
     const l = m.last;
     if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
     if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now) > 0 ? T.day : T.night;
@@ -528,7 +529,7 @@ export class MarsPanel {
     const wait =
       spot && this.spotOk === null
         ? 300
-        : p.links.length
+        : p.links.length || p.litUntil > now
           ? 1000 - (now % 1000) + 10
           : spot
             ? 30_000
@@ -540,6 +541,11 @@ export class MarsPanel {
     // (and when what is held back for the map's rover is shown)
     const held = this.state.myMars ? shownNext(this.state.myMars, now) - now + 10 : Infinity;
     if (wait || held < Infinity) this.timer = setTimeout(() => this.tick(), Math.min(wait || Infinity, held));
+  }
+  /** Beside the lit line: how long what it does still takes ("2:14"), nothing for what is over in a moment. */
+  private left(p: PanelModel, now: number): void {
+    const e = this.listingBox.querySelector<HTMLElement>('.ry-left');
+    if (e) e.textContent = p.litUntil - now >= 1500 ? clock(p.litUntil - now) : '';
   }
   private stopTimer(): void {
     if (this.timer) clearTimeout(this.timer);
@@ -814,6 +820,7 @@ export class MarsPanel {
       return;
     }
     this.listing(p);
+    this.left(p, this.now);
     this.editor(p);
     this.palette(p);
     this.progBox.replaceChildren(tabs, this.listingBox, ...this.spotLine(p), this.editorBox, this.paletteBox);
@@ -832,6 +839,7 @@ export class MarsPanel {
     drawListing(this.listingBox, p, {
       sel: this.sel,
       lit: m.lit,
+      countdown: true,
       // (the line after the last, to add to: not where the program is one Land, nor while it can't be changed)
       endRow: m.editable && !(m.landing && p.length),
       row: (row, i) => {

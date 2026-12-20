@@ -41,6 +41,8 @@ export interface PanelModel {
   lines: Program;
   /** the line lit as running now (-1: none) */
   lit: number;
+  /** when what the lit line does is done (ms; 0: none): its countdown beside it */
+  litUntil: number;
   /** the foot's buttons */
   buttons: ('stop' | 'send')[];
   /** the program's memory count and its Text toggle (not for one Land) */
@@ -68,6 +70,7 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
       kit: { ops: new Set(ORBIT_KIT), regs: new Set() },
       lines: at ? [landLine(at.x, at.y)] : [],
       lit: coming ? 0 : -1,
+      litUntil: coming ? m.landing!.down : 0,
       buttons: ['send'],
       head: false,
       stats: false,
@@ -76,13 +79,15 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
     };
   }
   const ground = m.stage === 'ground';
+  const lit = ground && m.running && m.last && m.last.line >= 0 && programText(draft) === m.program ? m.last.line : -1;
   return {
     landing,
     editable: ground,
     kit: { ops: new Set(m.ops as Op[]), regs: new Set(m.regs.filter((r) => !(MINE as readonly string[]).includes(r)) as Sensor[]) },
     lines: draft,
     // (the line it runs, if what is in the listing is what it runs)
-    lit: ground && m.running && m.last && m.last.line >= 0 && programText(draft) === m.program ? m.last.line : -1,
+    lit,
+    litUntil: lit >= 0 ? m.last!.at + m.last!.ms : 0,
     buttons: ground ? ['stop', 'send'] : [],
     head: true,
     stats: true,
