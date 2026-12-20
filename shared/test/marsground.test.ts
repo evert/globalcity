@@ -21,6 +21,7 @@ import {
   inGoal,
   landable,
   landingGoals,
+  landingWhy,
   marsApart,
   marsPlaces,
   reachable,
@@ -156,11 +157,19 @@ describe('Landing goals', () => {
         refused++;
         continue;
       }
-      if (inGoal(g.find((q) => q.kind === 'site')!, x, y)) holds++;
+      if (
+        inGoal(
+          g.find((q) => q.kind === 'site')!,
+          x,
+          y,
+        )
+      )
+        holds++;
       const s = g.find((q) => q.kind === 'site')!;
       expect(Math.max(s.x - x, x - (s.x + 3), 0)).toBeLessThanOrEqual(SITE_NEAR);
       expect(Math.max(s.y - y, y - (s.y + 3), 0)).toBeLessThanOrEqual(SITE_NEAR);
-      for (const o of g) if (o !== s && o.kind !== 'air') for (let dy = 0; dy < o.h; dy++) for (let dx = 0; dx < o.w; dx++) expect(inGoal(s, o.x + dx, o.y + dy)).toBe(false);
+      for (const o of g)
+        if (o !== s && o.kind !== 'air') for (let dy = 0; dy < o.h; dy++) for (let dx = 0; dx < o.w; dx++) expect(inGoal(s, o.x + dx, o.y + dy)).toBe(false);
     }
     expect(holds).toBeGreaterThan(3);
     expect(refused).toBeGreaterThan(0);
@@ -212,7 +221,11 @@ describe('Landing goals', () => {
     expect(met('AIR', 5 + AIR_APART, y + AIR_APART - 1)).toEqual([]);
     expect(p.air.length).toBe(2);
     expect(met('AIR', 5 - AIR_APART, y)).toEqual(['air']);
-    expect(p.air).toEqual([[5, y], [5 + AIR_APART, y], [MARS_W + 5 - AIR_APART, y]]);
+    expect(p.air).toEqual([
+      [5, y],
+      [5 + AIR_APART, y],
+      [MARS_W + 5 - AIR_APART, y],
+    ]);
     expect(AIR_SAMPLES).toBe(3);
   });
 });
@@ -337,9 +350,7 @@ describe('Survey readings', () => {
   it('measures the ground surveyed and the hill', () => {
     const flat: Heights = { at: () => 0 };
     const goals = goalsFor(flat, 2000, 2000)!;
-    expect(groundShare(flat, 2000, 2000, goals)).toEqual(
-      expect.objectContaining({ rock: expect.any(Number), sand: expect.any(Number) }),
-    );
+    expect(groundShare(flat, 2000, 2000, goals)).toEqual(expect.objectContaining({ rock: expect.any(Number), sand: expect.any(Number) }));
     const hilly: Heights = { at: (x, y) => ((x * 7 + y * 13) % 11) * 40 };
     const at = [3000, 3010, 3020, 3030, 3040].find((x) => goalsFor(hilly, x, 2000))!;
     const g = goalsFor(hilly, at, 2000)!.find((q) => q.kind === 'photo')!;
@@ -494,5 +505,19 @@ describe('A drive with a reason', () => {
       }
     }
     expect(found).toBeGreaterThan(5);
+  });
+
+  it("says why a rover can't land, and nothing where it can", () => {
+    const seen = new Set<string>();
+    for (const h of [flat, hills])
+      for (let k = 0; k < 400; k++) {
+        const x = 100 + ((k * 97) % 7000),
+          y = k < 10 ? k : 300 + ((k * 61) % 3400);
+        const why = landingWhy(h, x, y);
+        expect(why === null, `${x},${y}`).toBe(landingGoals(h, x, y) !== null);
+        if (why) seen.add(why);
+      }
+    expect(seen.has('pole')).toBe(true);
+    expect(seen.has('rock') || seen.has('sand')).toBe(true);
   });
 });

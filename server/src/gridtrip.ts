@@ -22,13 +22,7 @@ export class GridTrips {
 
   /** One step at `now`, with the flares shown and the cities being played (`lines`: a city's power line tiles,
    *  counted only when it's rolled; `watched`: its solar watch probe in place). Returns the cities that tripped now. */
-  step(
-    now: number,
-    flares: readonly FlareInfo[],
-    playing: readonly TripCity[],
-    lines: (id: string) => number,
-    watched: (id: string) => boolean,
-  ): string[] {
+  step(now: number, flares: readonly FlareInfo[], playing: readonly TripCity[], lines: (id: string) => number, watched: (id: string) => boolean): string[] {
     for (const [id, t] of this.until) if (now >= t) this.until.delete(id);
     const storm = stormAt(flares, 'earth', now);
     if (!storm) {

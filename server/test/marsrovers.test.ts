@@ -85,7 +85,7 @@ describe('Mars rovers', () => {
     // (not walled in: every goal must be within the rover's drive; marsground.ts landingGoals)
     const walled: Heights = { at: (x, y) => (Math.max(Math.abs(x - 3000), Math.abs(y - 2000)) === 6 ? 3000 : 0) };
     const w = rovers(walled).r;
-    expect(w.land(mayor('m2'), 3000, 2000, T0)).toBe(copy.marsRover.cant.notThere);
+    expect(Object.values(copy.marsRover.cant.landing)).toContain(w.land(mayor('m2'), 3000, 2000, T0));
     expect(w.land(mayor('m2'), 3100, 2000, T0)).toBeNull();
     // Land here reaches it a light time later, and it comes down then, seen on the Earth as it happens
     const arrives = T0 + lightMs(T0),

@@ -144,7 +144,11 @@ export class Inbox {
             'div',
             { class: 'inbox-time' },
             el('span', { text: ago(now - i.time) }),
-            i.open ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.open }) : i.at ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.goThere }) : '',
+            i.open
+              ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.open })
+              : i.at
+                ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.goThere })
+                : '',
           ),
         );
         const at = i.at,

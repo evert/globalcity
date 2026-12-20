@@ -1308,7 +1308,8 @@ export class Sim {
         });
       return n;
     };
-    for (const id of this.gridTrips.step(now, this.storms.flares(), playing, lines, this.storms.watching)) log(`Solar storm: ${this.players.players.get(id)?.cityName ?? id}'s power grid tripped`);
+    for (const id of this.gridTrips.step(now, this.storms.flares(), playing, lines, this.storms.watching))
+      log(`Solar storm: ${this.players.players.get(id)?.cityName ?? id}'s power grid tripped`);
     this.gridOut.clear();
     if (this.gridTrips.any) for (const p of cities) if (this.gridTrips.out(p.id, now)) this.gridOut.add(p.id);
   }

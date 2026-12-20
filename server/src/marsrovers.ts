@@ -34,6 +34,7 @@ import {
   goalsMet,
   halt,
   landingGoals,
+  landingWhy,
   lightMs,
   marsGround,
   noProgress,
@@ -330,7 +331,7 @@ export class MarsRovers {
     x = wrapX(Math.round(x));
     y = Math.round(y);
     const goals = landingGoals(this.heights, x, y, this.places);
-    if (!goals) return copy.marsRover.cant.notThere;
+    if (!goals) return copy.marsRover.cant.landing[landingWhy(this.heights, x, y) ?? 'boxed'];
     // (its heat shield falls there whether or not it is a goal: landingGoals made sure it can)
     const sg = goals.find((g) => g.kind === 'shield'),
       shield = sg ? { x: sg.x, y: sg.y } : heatShieldAt(this.heights, x, y)!;

@@ -23,6 +23,15 @@ export const marsRover = {
   cant: {
     notInOrbit: 'No rover waiting in orbit',
     notThere: "It can't land there",
+    // why it can't land there (marsground.ts landingWhy)
+    landing: {
+      pole: 'Too near the pole',
+      rock: 'Rock there',
+      sand: 'Sand there',
+      steep: 'Too steep',
+      site: 'No room for a base site',
+      boxed: 'Hemmed in',
+    },
     noRover: 'No rover on Mars',
     onItsWay: 'A program is already on its way',
     line: (n: number) => `Line ${n} won't run`,

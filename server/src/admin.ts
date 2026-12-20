@@ -38,7 +38,9 @@ export type TellResult = { ok: true; id: string; name: string; cityName: string;
 export type ScienceResult = { ok: true; id?: string; name?: string; science?: number; pool: number } | { ok: false; error: string };
 export type Who = { id?: string; name?: string; city?: string };
 /** the flare fired: its id, where it's aimed, how wide, and the worlds it hits when */
-export type FlareResult = { ok: true; id: number; lon: number; half: number; hits: { world: string; start: number; end: number }[] } | { ok: false; error: string };
+export type FlareResult =
+  | { ok: true; id: number; lon: number; half: number; hits: { world: string; start: number; end: number }[] }
+  | { ok: false; error: string };
 
 export class Admin {
   version = '';
@@ -357,7 +359,8 @@ export class Admin {
           return;
         }
         const r = this.onFlare(aim, half);
-        if (r.ok) log(`admin: solar flare #${r.id} at ${r.lon}°, ${r.half}° each side${r.hits.length ? `, hits ${r.hits.map((h) => h.world).join(', ')}` : ''}`);
+        if (r.ok)
+          log(`admin: solar flare #${r.id} at ${r.lon}°, ${r.half}° each side${r.hits.length ? `, hits ${r.hits.map((h) => h.world).join(', ')}` : ''}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

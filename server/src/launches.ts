@@ -237,7 +237,8 @@ export class Launches {
         (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'))
       );
     // (the solar watch probe: a secret till the Sun is found in space, or one has flown)
-    if (kind === 'sunprobe') return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
+    if (kind === 'sunprobe')
+      return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
     if (kind === 'marsrover')
       return this.hasDone(p.id, 'mars') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.hasRover(p.id);
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
@@ -549,7 +550,9 @@ export class Launches {
         }
     }
     // a solar storm at the Earth, once at its start (one that was over while the server was down: none)
-    const starts = this.flares().flatMap((f) => f.hits.filter((h) => h.world === 'earth' && h.start <= now && now < h.end && h.start > this.stormRolled).map((h) => h.start));
+    const starts = this.flares().flatMap((f) =>
+      f.hits.filter((h) => h.world === 'earth' && h.start <= now && now < h.end && h.start > this.stormRolled).map((h) => h.start),
+    );
     if (starts.length) {
       this.stormRolled = Math.max(...starts);
       const at = atWork().filter((x) => MISSIONS[x.kind].stormLoss > 0); // (the probes at Mars and Venus are out of its way)

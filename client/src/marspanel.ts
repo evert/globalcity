@@ -22,6 +22,7 @@ import {
   copy,
   kitHas,
   landingGoals,
+  landingWhy,
   lightMs,
   marsGoalName,
   parse,
@@ -32,6 +33,7 @@ import {
   sunPower,
   type Kit,
   type Line,
+  type LandingWhy,
   type MarsGoal,
   type MyMarsRover,
   type Op,
@@ -167,6 +169,8 @@ export class MarsPanel {
    *  null while the map's heights round it load */
   private spot: { x: number; y: number } | null = null;
   private spotOk: boolean | null = null;
+  /** why it can't land on the tile picked (spotOk false) */
+  private spotWhy: LandingWhy | null = null;
   /** the base site a landing there would have (the plot picked with it), once checked */
   private spotSite: MarsGoal | null = null;
   /** the panel as last drawn: what tick() compares with (a phase begun or ended, a line lit: drawn anew) */
@@ -566,6 +570,7 @@ export class MarsPanel {
     if (!h.ready(s.x - REACH_R - 2, s.y - REACH_R - 2, s.x + REACH_R + 2, s.y + REACH_R + 2)) return;
     const goals = landingGoals(h, s.x, s.y);
     this.spotOk = goals !== null;
+    this.spotWhy = goals ? null : landingWhy(h, s.x, s.y);
     this.spotSite = goals?.find((g) => g.kind === 'site') ?? null;
     const mm = this.renderer.marsMine;
     if (mm) {
@@ -817,7 +822,7 @@ export class MarsPanel {
   private spotLine(p: PanelModel): HTMLElement[] {
     const m = this.mine!;
     if (!p.landing || m.stage !== 'orbit' || !this.spot) return [];
-    if (this.spotOk === false) return [el('div', 'mr-spot bad', copy.marsRover.cant.notThere)];
+    if (this.spotOk === false) return [el('div', 'mr-spot bad', copy.marsRover.cant.landing[this.spotWhy ?? 'boxed'])];
     if (this.spotOk === null) return [el('div', 'mr-spot muted', T.checking)];
     this.spotSunEl = el('span', '', landingSun(this.spot.x, this.spot.y, this.now));
     return [el('div', 'mr-spot', el('span', 'muted', T.sun), this.spotSunEl)];

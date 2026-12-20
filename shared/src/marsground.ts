@@ -683,6 +683,21 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
   out.push({ kind: 'air', x, y, w: 0, h: 0 });
   return out;
 }
+/** Why a rover can't land on (x, y), null if it can: the pole, rock or sand on the tile, steep ground round it, no
+ *  base site near, or its goals out of its reach. (As landingGoals, without the crater and valley names.) */
+export type LandingWhy = 'pole' | 'rock' | 'sand' | 'steep' | 'site' | 'boxed';
+export function landingWhy(h: Heights, x: number, y: number): LandingWhy | null {
+  x = wrapX(Math.round(x));
+  y = Math.round(y);
+  if (offMap(y - 1) || offMap(y + 1)) return 'pole';
+  const g = groundAt(h, x, y);
+  if (g === AHEAD.rock) return 'rock';
+  if (g === AHEAD.sand) return 'sand';
+  if (!landable(h, x, y)) return 'steep';
+  const reach = reachable(h, x, y);
+  if (!baseSiteAt(h, reach, x, y)) return 'site';
+  return goalsFor(h, x, y, reach) ? null : 'boxed';
+}
 /** Can a rover land on (x, y), and what are its goals there? Null: no. Clear ground, off the poles, nothing too steep
  *  round it, and every goal within its reach (goalsFor; `places` as there: null, only whether it can land, quick
  *  enough to ask on every pick). */

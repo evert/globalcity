@@ -110,8 +110,7 @@ export function stormHeard(flares: readonly FlareInfo[], world: FlareWorld, ms: 
   let best: FlareHit | null = null;
   for (const f of flares) {
     if (f.at > ms) continue;
-    for (const h of f.hits)
-      if (h.world === world && ms < h.end && ms >= stormHeardAt(h, f.at, watch) && (!best || h.start < best.start)) best = h;
+    for (const h of f.hits) if (h.world === world && ms < h.end && ms >= stormHeardAt(h, f.at, watch) && (!best || h.start < best.start)) best = h;
   }
   return best;
 }
