@@ -26,6 +26,7 @@ import {
   type MarsMapState,
   type MyMarsRover,
   MAX_TEXT,
+  type SandboxMap,
   type WorldId,
   WORLD_IDS,
   SCIENCE_TOP,
@@ -116,7 +117,7 @@ import {
 } from './players.ts';
 import { milestoneNews, type Sim, type TickResult, type SimToast } from './sim.ts';
 import { applyBuild, countCustom, queryTile, type BuildCtx } from './tools.ts';
-import { boardOf, ranksOf, solveLevel, yardOf } from './roveryard.ts';
+import { boardOf, changePrograms, keepSandbox, programsOf, ranksOf, solveLevel, yardOf } from './roveryard.ts';
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
 import { log, warn } from './util.ts';
@@ -157,6 +158,9 @@ const YARD_PER_SEC = 0.5;
 /** questions about the yard's leaderboards: a page opening asks a few at once */
 const BOARD_BURST = 20;
 const BOARD_PER_SEC = 2;
+/** the yard sandbox's map kept, stored programs asked for, saved, renamed, deleted */
+const KEEP_BURST = 20;
+const KEEP_PER_SEC = 1;
 /** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
 const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
@@ -189,6 +193,8 @@ interface Client {
   yardTries: TokenBucket;
   /** rover test yard leaderboards asked for (BOARD_BURST) */
   boardAsks: TokenBucket;
+  /** the sandbox's map and stored programs (KEEP_BURST) */
+  yardKeeps: TokenBucket;
   /** its mayor; null: an onlooker, who can only look (a hello to another world without a mayor's id and token) */
   player: PlayerRecord | null;
   /** the world it watches: whose map (tiles, claims, presence, ...) it gets; null until its hello */
@@ -232,6 +238,7 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
     yardTries: new TokenBucket(YARD_BURST, YARD_PER_SEC),
     boardAsks: new TokenBucket(BOARD_BURST, BOARD_PER_SEC),
+    yardKeeps: new TokenBucket(KEEP_BURST, KEEP_PER_SEC),
     player: null,
     world: null,
     subs: new Set(),
@@ -1226,6 +1233,13 @@ export class Net {
       case 'roverRanks':
         this.onYardBoard(client, p, msg);
         break;
+      case 'roverSandbox':
+      case 'roverPrograms':
+      case 'roverProgramSave':
+      case 'roverProgramRename':
+      case 'roverProgramDelete':
+        this.onYardKeep(client, p, msg);
+        break;
       case 'marsRover':
       case 'roverLand':
       case 'roverUplink':
@@ -2032,6 +2046,25 @@ export class Net {
     this.send(client, board ? { t: 'roverBoard', level: msg.level, board } : { t: 'roverBoard', level: msg.level });
   }
 
+  /** The yard sandbox's map to keep (no answer: the page has it), or p's stored programs asked for or changed: then
+   *  all of p's pages hear; a change refused is told why (roveryard.ts). */
+  private onYardKeep(
+    client: Client,
+    p: PlayerRecord,
+    msg: Extract<ClientMsg, { t: 'roverSandbox' | 'roverPrograms' | 'roverProgramSave' | 'roverProgramRename' | 'roverProgramDelete' }>,
+  ): void {
+    if (client.yardKeeps.take() > 0) return;
+    if (msg.t === 'roverSandbox') {
+      if (keepSandbox(p, msg.map)) this.players.dirty = true;
+      return;
+    }
+    if (msg.t === 'roverPrograms') return this.send(client, { t: 'roverPrograms', programs: programsOf(p) });
+    const why = changePrograms(p, msg);
+    if (why) return this.toast(client, copy.roverYard.programs.why[why], 'error');
+    this.players.dirty = true;
+    for (const c of this.socketsOf(p.id)) this.send(c, { t: 'roverPrograms', programs: programsOf(p) });
+  }
+
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */
   private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number, opts: BuildOpts = {}): void {
     const moon = client.world === 'moon' ? this.moonBases : null;
@@ -2281,6 +2314,8 @@ function statOrNull(file: string): fs.Stats | null {
 // ---------------------------------------------------------------------------
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isInt = (v: unknown): v is number => Number.isInteger(v);
+/** a stored program's name as sent (its shape checked where it is kept: roversandbox.ts PROGRAM_NAME) */
+const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
 
 /** A graph's range from a client message: game years back, or nothing (all of it). */
 const range = (r: unknown): { range?: number } => (typeof r === 'number' && r > 0 && r <= 1e5 ? { range: r } : {});
@@ -2424,6 +2459,19 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isInt(m.level) ? { t: 'roverBoard', level: m.level } : null;
     case 'roverRanks':
       return { t: 'roverRanks' };
+    case 'roverSandbox':
+      // (its map checked in full as it is kept: roversandbox.ts sandboxMap)
+      return m.map && typeof m.map === 'object' ? { t: 'roverSandbox', map: m.map as SandboxMap } : null;
+    case 'roverPrograms':
+      return { t: 'roverPrograms' };
+    case 'roverProgramSave':
+      return isName(m.name) && typeof m.program === 'string' && m.program.length <= MAX_TEXT
+        ? { t: 'roverProgramSave', name: m.name, program: m.program }
+        : null;
+    case 'roverProgramRename':
+      return isName(m.name) && isName(m.to) ? { t: 'roverProgramRename', name: m.name, to: m.to } : null;
+    case 'roverProgramDelete':
+      return isName(m.name) ? { t: 'roverProgramDelete', name: m.name } : null;
     case 'roverSolve':
       return isInt(m.level) && typeof m.program === 'string' && m.program.length <= MAX_TEXT ? { t: 'roverSolve', level: m.level, program: m.program } : null;
     case 'bodiesSeen':

@@ -211,6 +211,33 @@ export const roverYard = {
     you: 'You',
     // a place on a leaderboard; by a solved level in the list, my best place on its board
     rankN: (n: number) => `#${n}`,
+    // the sandbox: a map of the mayor's own, in the level list after the levels, full screen once opened
+    sandbox: 'Sandbox',
+    // its map's tools: lay rocks, lay sand, clear a tile, put the rover down (again on it: it turns)
+    tools: { rock: 'Rock', sand: 'Sand', erase: 'Erase', rover: 'Rover' },
+  },
+  // the mayor's stored programs, by name: in the sandbox, the levels and the Mars rover's panel
+  programs: {
+    title: 'Programs',
+    // the name box's placeholder
+    name: 'name',
+    save: 'Save',
+    // Save again, over a stored program of that name
+    replace: 'Replace',
+    load: 'Load',
+    rename: 'Rename',
+    delete: 'Delete',
+    cancel: 'Cancel',
+    // how many are kept, of the most
+    countOf: (n: number, max: number) => `${n}/${max}`,
+    // why the server didn't take a change
+    why: {
+      name: 'Not a valid name',
+      program: 'Program has errors',
+      full: 'No room for more programs',
+      taken: 'Name taken',
+      missing: 'No such program',
+    },
   },
   // the server didn't take a solution
   notSolved: 'Not solved',

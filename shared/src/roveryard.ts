@@ -4,6 +4,7 @@
 // is what its solves are kept by: a level redone gets a new one, never one used before (1 and 2 are gone, Dec 19). The server
 // checks a solution by running it here (server/src/roveryard.ts), the page plays the same runs to watch them.
 import { copy } from './copy/index.ts';
+import type { SandboxMap } from './roversandbox.ts';
 import {
   AHEAD,
   MINE,
@@ -48,8 +49,8 @@ export interface YardTest {
   sun: number;
 }
 /** the flag; every marked tile drilled; every marked tile drilled, then ending on the one with the shallowest ice; a
- *  photo from a marked tile, facing the target */
-export type Goal = 'flag' | 'drill' | 'shallow' | 'photo';
+ *  photo from a marked tile, facing the target; none (the sandbox: roversandbox.ts) */
+export type Goal = 'flag' | 'drill' | 'shallow' | 'photo' | 'free';
 export interface Level {
   /** what its solves are kept by (never reused) */
   id: number;
@@ -83,7 +84,8 @@ function rng(seed: number): () => number {
   let k = 0;
   return () => hash(seed, k++, 77);
 }
-function blank(w: number, h: number, start: Pose, seed: number, cap: number): YardTest {
+/** A test's map of w x h clear tiles, its ice from `seed`. */
+export function blank(w: number, h: number, start: Pose, seed: number, cap: number): YardTest {
   const ice = new Int16Array(w * h);
   for (let i = 0; i < w * h; i++) ice[i] = 60 + Math.floor(hash(seed, i, 1) * 500);
   return { w, h, start, rocks: new Set(), sand: new Set(), marks: [], flag: -1, target: -1, ice, regs: {}, cap, sun: 0 };
@@ -419,6 +421,8 @@ export interface YardBest {
 /** What the server keeps of a mayor's yard, and sends them. */
 export interface YardInfo {
   solved: Record<number, YardBest>;
+  /** the sandbox's map (roversandbox.ts; absent: none kept yet) */
+  sandbox?: SandboxMap;
 }
 
 /** The server's check of a solution sent: a program for level `id` that reads with the level's kit, fits its limit and

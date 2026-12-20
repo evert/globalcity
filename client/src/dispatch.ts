@@ -98,6 +98,9 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'roverRanks':
       state.setRoverRanks(msg.ranks);
       break;
+    case 'roverPrograms':
+      state.setRoverPrograms(msg.programs);
+      break;
     case 'marsRover':
       state.setMyMars(msg.mine, msg.now, msg.v);
       break;

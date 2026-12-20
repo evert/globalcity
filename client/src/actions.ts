@@ -1,5 +1,5 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds } from '@globalcity/shared';
+import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -87,6 +87,23 @@ export class Actions {
   }
   askRoverRanks(): boolean {
     return this.net.send({ t: 'roverRanks' });
+  }
+  /** Keep my yard sandbox's map (no answer). */
+  keepSandbox(map: SandboxMap): boolean {
+    return this.net.send({ t: 'roverSandbox', map });
+  }
+  /** My stored programs; keep one, rename one, delete one (each answered with 'roverPrograms', or a toast why not). */
+  askRoverPrograms(): boolean {
+    return this.net.send({ t: 'roverPrograms' });
+  }
+  saveRoverProgram(name: string, program: string): boolean {
+    return this.net.send({ t: 'roverProgramSave', name, program });
+  }
+  renameRoverProgram(name: string, to: string): boolean {
+    return this.net.send({ t: 'roverProgramRename', name, to });
+  }
+  deleteRoverProgram(name: string): boolean {
+    return this.net.send({ t: 'roverProgramDelete', name });
   }
 
   /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */

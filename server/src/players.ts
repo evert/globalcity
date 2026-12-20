@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import {
   type YardBest,
   type YardSolves,
+  type RoverProgram,
+  type SandboxMap,
   STARTING_FUNDS,
   startClimate,
   climateYear,
@@ -131,6 +133,10 @@ export interface PlayerRecord {
   /** ...and, by level, the programs behind its first solve and its best scores, with when (shared keepSolve): for
    *  the leaderboards (roveryard.ts boardOf). Kept on the server only */
   roverYardSolves?: Record<number, YardSolves>;
+  /** the yard sandbox's map (shared roversandbox.ts): the mayor's, kept through a fresh start */
+  roverSandbox?: SandboxMap;
+  /** the mayor's stored rover programs (MAX_PROGRAMS at most): theirs, kept through a fresh start */
+  roverPrograms?: RoverProgram[];
   /** set by the admin: the mayor and city names can no longer be changed by the player */
   namesLocked?: boolean;
   /** a retired city kept as a monument (a record of its own, no player behind it): frozen, never released */
