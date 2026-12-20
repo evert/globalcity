@@ -123,7 +123,7 @@ export const buildings = {
     },
     depot: {
       name: 'Repair Depot',
-      tradeoff: 'Its robot crews rebuild what disasters knock down, for the price. Needs power.',
+      tradeoff: 'Its robot crews automatically rebuild infrastructure after disasters',
     },
   },
   milestoneBuildings: {

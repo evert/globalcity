@@ -184,6 +184,7 @@
   "buildings.tools.coal.tradeoff": "{coalPower}, cheap. Its smog lowers land value for a dozen tiles around.",
   "buildings.tools.commercial.name": "Commercial zone",
   "buildings.tools.depot.name": "Repair Depot",
+  "buildings.tools.depot.tradeoff": "Its robot crews automatically rebuild infrastructure after disasters",
   "buildings.tools.fire.name": "Fire station",
   "buildings.tools.fusion.name": "Fusion power plant",
   "buildings.tools.fusion.tradeoff": "{fusionPower} of clean, steady power. Burns {fusionBurnKgDay} kg of helium 3 a day, flown home from your Moon base.",
