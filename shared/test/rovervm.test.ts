@@ -369,7 +369,8 @@ describe('calls and comments', () => {
     expect(long.length).toBe(MAX_NOTE);
     expect(parse('# a\u0007b\u202ec\r').program[0].args[0]).toBe('a b c');
     // (the longest listing, deep in blocks and full of long comments, reads back as it is written)
-    const deep = [...Array(21).fill('WHILE -9999 ≠ -9999'), ...Array(22).fill(`# ${'x'.repeat(MAX_NOTE)}`), ...Array(21).fill('END')];
+    const half = (MAX_LINES - 2) / 3;
+    const deep = [...Array(half).fill('WHILE -9999 ≠ -9999'), ...Array(MAX_LINES - 2 * half).fill(`# ${'x'.repeat(MAX_NOTE)}`), ...Array(half).fill('END')];
     const full = parse(deep.join('\n'));
     expect([full.error, full.program.length]).toEqual([-1, MAX_LINES]);
     expect(parse(programText(full.program)).program).toEqual(full.program);

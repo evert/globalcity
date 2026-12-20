@@ -245,8 +245,9 @@ Each level solved keeps the time it was first solved (`YardBest.at`).
 
 The user hasn't answered the Phase 2 questions yet. It is built with these:
 
-- **Memory**: 10 instructions with no yard level solved, more with each (MEMORY_BY_LEVEL): 12, 14, 16, 20, 24, 28, 32,
-  38, 42, 46 and 50 after the last. Labels, Ends and comments are free. (Dec 19, the user: "lets make instruction count
+- **Memory**: 10 instructions with no yard level solved, more with each (MEMORY_BY_LEVEL): 12, 14, 16, 20, 24, 28, 30
+  (Heading), then 40, 60, 70, 80 and 100 after the last (Dec 20, the user: room for a go-to routine and a whole
+  survey; 32 to 50 before). Labels, Ends and comments are free; a listing has at most 200 lines with them (64 before). (Dec 19, the user: "lets make instruction count
   fully dependent on the level. starting with 10 instructions".)
 - **One rover a city** at a time: on its way, waiting in orbit, or on the ground. A lost one can be followed by another.
 - **No repair**. Worn out, a rover stops for good and its wreck stays on the map for everyone. Kept: the last 3 wrecks

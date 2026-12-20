@@ -146,11 +146,11 @@ export const UNREAD = -1;
 export const AHEAD = { clear: 0, rock: 1, sand: 2, edge: 3 } as const;
 export type Ahead = (typeof AHEAD)[keyof typeof AHEAD];
 
-/** The longest listing, labels counted. */
-export const MAX_LINES = 64;
+/** The longest listing, labels, Ends and comments counted (200 since Dec 20, 64 before: room for 100 instructions). */
+export const MAX_LINES = 200;
 /** The longest program text read: room for any listing as programText() writes it back, indented and its comments
  *  MAX_NOTE long (the server keeps a program so, and reads it again). */
-export const MAX_TEXT = 8192;
+export const MAX_TEXT = 32_768;
 /** Numbers in a program: -9999 to 9999. */
 export const MAX_NUMBER = 9999;
 /** The most Calls not yet returned from: one more halts the run ('stack'). */
