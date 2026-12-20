@@ -159,7 +159,7 @@ function levels(): Level[] {
     return t;
   });
   // 6: rocks in the way (an If round each)
-  add('boulders', 6, { goal: 'flag', adds: ['LOOK', 'IF'], reads: ['L'], max: 14, power: 900, x0: 22, y0: 8 }, 3, (k, r, cap) => {
+  add('boulders', 6, { goal: 'flag', adds: ['LOOK', 'IF'], reads: ['L'], max: 20, power: 900, x0: 22, y0: 8 }, 3, (k, r, cap) => {
     const t = blank(14, 5, { x: 0, y: 2, dir: E }, 60 + k, cap);
     t.flag = tileAt(t, 13, 2);
     // on the rover's row, never two side by side, never just before the flag; the row above clear
