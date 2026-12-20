@@ -27,7 +27,7 @@ import { addressOf, hashFor, readHash, setWorldGoer, worldOf, type HashView, typ
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { baseCentre, fmtDuration } from './moonui.ts';
+import { baseCentre, fmtDuration, watchesSun } from './moonui.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -230,6 +230,7 @@ async function boot(): Promise<void> {
       view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
+      sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
       landed: (key) => journey.landed(key),
       arrived: (id) => {

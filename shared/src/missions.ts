@@ -4,6 +4,7 @@
 //          ├─ communications satellite
 //          ├─ Mars probe
 //          ├─ Venus probe ── Venus landers (venuslander.ts): a ship with five of them
+//          ├─ solar watch probe (sunwatch.ts): kept secret till its city has found the Sun
 //          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
@@ -23,7 +24,7 @@ import { AU_KM, heliocentric } from './sky.ts';
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'venusprobe' | 'venus' | 'crewed' | 'lander';
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -203,6 +204,27 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  // (SOHO took four months to L1: ten days here, one at the server's pace; a city's one for good, out of every hazard)
+  sunprobe: {
+    kind: 'sunprobe',
+    name: copy.missions.missions.sunprobe.name,
+    emoji: '☀️',
+    where: copy.missions.missions.sunprobe.where,
+    does: copy.missions.missions.sunprobe.does,
+    needs: 'probe',
+    tech: null,
+    science: 100_000,
+    price: 1_500_000,
+    legs: ['climb'],
+    flightMs: 10 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   crewed: {
     kind: 'crewed',
     name: copy.missions.missions.crewed.name,
@@ -297,7 +319,8 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
 /** The missions a mayor is shown, in order: those the server tells them of (it leaves out those to a planet they
  *  haven't found, and the Venus landers till their probe is there: launches.ts knows); before it has told, none to a
  *  planet. */
-export const missionsShown = (space: SpaceProgram | null): MissionKind[] => MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k)));
+export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
+  MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe'));
 /** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
  *  planet they aren't told of (missionsShown). */
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
@@ -320,7 +343,7 @@ export type LaunchKind = Exclude<MissionKind, 'lander'>;
 export const LAUNCH_KINDS = MISSION_KINDS.filter((k): k is LaunchKind => k !== 'lander');
 export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) && v !== 'lander';
 /** The satellites (each stays in place once there): the Mars and Venus probes too. */
-export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe';
+export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe' | 'sunprobe';
 export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
 
 /** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,

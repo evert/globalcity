@@ -150,6 +150,7 @@ import {
   shelters,
   stormOn,
   stormsOn,
+  stormHeardAt,
   copy,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
@@ -342,6 +343,8 @@ export class MoonBases {
   hooks: MoonBaseHooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   /** the solar flares that have flashed (flares.ts): the Earth's storms are the Moon's */
   flares: () => readonly FlareInfo[] = () => [];
+  /** Has mayor `id` a solar watch probe in place (sunwatch.ts)? They hear of a storm at its flare. */
+  watching: (id: string) => boolean = () => false;
   /** capsules down at sea (crews home from orbit and from the Moon) */
   readonly splashes = new Splashdowns();
   /** the Moon's clock runs this far ahead of the real one (devMoon: tests skip hours of life) */
@@ -1027,6 +1030,7 @@ export class MoonBases {
   /** Life on the bases goes on (the landers' flights are the store's: spaceflights.ts, which brings their steps). */
   tick(now = this.now()): void {
     for (const b of this.bases.values()) this.live(b, now);
+    this.stormNews(now);
   }
 
   /** Lander `f` is in lunar orbit: a base's first, with no plot yet, waits there for its mayor to pick one. */
@@ -1312,20 +1316,27 @@ export class MoonBases {
   /** The flares changed (one flashed): the mayors whose crew would be out in a storm coming to the Moon hear of it,
    *  once a storm. A base whose outside work shelters (or has none then) hears nothing. */
   flaresChanged(now = this.now()): void {
-    const coming = stormsOn(this.flares(), 'earth').filter(([s]) => s > now);
+    this.stormNews(now);
+  }
+  /** The storms coming that mayors hear of by `now`: with a solar watch probe at the flare, else STORM_SHORT_WARN_MS
+   *  before (flares.ts stormHeardAt). Each is told once, and only to a mayor whose crew would take an outside dose. */
+  private stormNews(now: number): void {
+    const coming = this.flares().flatMap((f) => f.hits.filter((h) => h.world === 'earth' && h.start > now).map((h) => ({ at: f.at, start: h.start })));
     if (!coming.length) return;
     let told = false;
     for (const b of this.bases.values()) {
       if (!b.ownerId || b.cx === null || b.crew <= 0 || b.emergency) continue;
-      for (const [start] of coming) {
-        if ((b.stormTold ?? 0) >= start) continue;
+      const watch = this.watching(b.ownerId);
+      for (const { at, start } of coming) {
+        if ((b.stormTold ?? 0) >= start || now < stormHeardAt({ start }, at, watch)) continue;
         this.live(b, now);
         const lb = this.lifeBase(b);
         const out = lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, gridFloor(start)).sunUp, true).outside;
         if (out <= 0) continue;
         b.stormTold = start;
         told = true;
-        this.tell(b, copy.moonEvents.storm.stormIn(Math.max(1, Math.round((start - now) / HOUR_MS))), {
+        const min = Math.max(1, Math.round((start - now) / 60_000));
+        this.tell(b, copy.moonEvents.storm.stormIn(min >= 90 ? Math.round(min / 60) : 0, min), {
           title: copy.moonEvents.storm.title,
           flight: `storm-${b.id}`,
           url: MOON_PAGE,

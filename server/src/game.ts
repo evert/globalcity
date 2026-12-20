@@ -122,6 +122,7 @@ export class Game {
     const flights = (this.flights = new SpaceFlights(path.join(saveDir, 'flights.json')));
     const bases = (this.moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon, Math.random, flights));
     bases.flares = () => this.flares.flashed(bases.now()); // (the Earth's solar storms are the Moon's)
+    bases.watching = (id) => launches.working(id, 'sunprobe');
     moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
     const hooks: MoonBaseHooks = {
       changed: () => net.moonBasesChanged(),

@@ -226,6 +226,8 @@ export class Launches {
         (settings.venusLanders || !!this.waitsFor('venus')) &&
         (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'))
       );
+    // (the solar watch probe: a secret till the Sun is found in space, or one has flown)
+    if (kind === 'sunprobe') return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
 
@@ -335,6 +337,17 @@ export class Launches {
       this.venus?.shipThere(id);
       this.own(f, copy.venusMissions.news.shipTitle, copy.venusMissions.news.ship(m.emoji));
       this.all(f, copy.venusMissions.news.sShip(m.emoji, this.cityOf(id)));
+    } else if (f.kind === 'sunprobe') {
+      // (in place: storms heard at the flare, and the ground station unlocked: sunwatch.ts)
+      const sci = this.succeeded(id, 'sunprobe');
+      const o = this.players.players.get(id);
+      if (o) {
+        o.sunWatch = true;
+        this.players.dirty = true;
+        this.hooks.cityChanged?.(o);
+      }
+      this.own(f, copy.launchEvents.arrived.sunProbeInPlace, copy.launchEvents.arrived.yourSunProbeInPlace(m.emoji, sci));
+      this.all(f, copy.launchEvents.arrived.sSunProbeInPlace(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'probe') {
       const sci = this.succeeded(id, 'probe');
       this.own(f, copy.launchEvents.arrived.probeInOrbit, copy.launchEvents.arrived.yourProbeInOrbitAnd(this.afterProbe(), sci));
@@ -517,13 +530,18 @@ export class Launches {
   devDone(p: PlayerRecord, kinds: MissionKind[]): void {
     for (const k of kinds) {
       // (a Venus ship: in orbit there, full; a probe at work there, as after its flight)
-      if ((k === 'venus' || k === 'venusprobe') && !this.flights.some((f) => f.kind === k && f.ownerId === p.id && f.arrived)) {
+      if ((k === 'venus' || k === 'venusprobe' || k === 'sunprobe') && !this.flights.some((f) => f.kind === k && f.ownerId === p.id && f.arrived)) {
         const at = this.now() - 60_000;
         this.store.dropWhere((f) => f.kind === k && f.ownerId === p.id);
         this.store.add({ id: crypto.randomUUID(), kind: k, ownerId: p.id, launchAt: at - 60_000, arriveAt: at, leaveAt: null, endAt: null, arrived: true });
         this.hooks.changed();
       }
       if (k === 'venus') this.venus?.shipThere(p.id);
+      if (k === 'sunprobe') {
+        p.sunWatch = true;
+        this.players.dirty = true;
+        this.hooks.cityChanged?.(p);
+      }
       this.markDone(p.id, k);
     }
     this.save();

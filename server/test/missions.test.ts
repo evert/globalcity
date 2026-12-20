@@ -246,4 +246,31 @@ describe('missions', () => {
     await refused('venus');
     expect(a.stats!.unlocked).toContain('helibase');
   }, 120_000);
+
+  it('keeps the solar watch probe secret till the Sun is found; in place, it unlocks the ground station', async () => {
+    const { x, y } = site;
+    const station = async (dx: number): Promise<string> => {
+      const r = await a.build('groundstation', x + dx, y + 12);
+      return r.ok ? 'ok' : (r.toasts.at(-1)?.msg ?? '');
+    };
+    expect(missionsShown((await mine(a)).space!)).not.toContain('sunprobe');
+    let n = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'sunprobe' });
+    await a.toastAfter(n, /error: No such mission/);
+    expect(await station(4)).toBe(copy.buildRules.applyBuildRules.unknownTool);
+    const l = a.log.length;
+    a.sendRaw({ t: 'bodiesSeen', ids: ['sun'] });
+    const told = await waitFor(() => a.log.slice(l).find((m): m is Mine => m.t === 'myMoonBase' && 'sunprobe' in m.space!.cant), 'the mission, unasked');
+    expect(told.space!.cant.sunprobe).toBeNull();
+    n = a.toasts.length;
+    a.sendRaw({ t: 'launch', kind: 'sunprobe' });
+    await a.toastAfter(n, /Liftoff! Your solar watch probe is on its way/);
+    await a.toastAfter(n, textRe(copy.launchEvents.arrived.yourSunProbeInPlace(MISSIONS.sunprobe.emoji, ` ${scienceNews(MISSIONS.sunprobe.science)}.`)), 15_000);
+    await waitFor(() => a.stats!.unlocked.includes('groundstation'), 'the ground station in the toolbar', 2000);
+    expect((await mine(a)).space!.done).toContain('sunprobe');
+    expect(await station(4)).toBe('ok');
+    expect(await station(8), 'one a city').toBe(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
+    // (one city's probe: it stays, and no second one flies)
+    expect((await mine(a)).space!.cant.sunprobe).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('sunprobe')));
+  }, 60_000);
 });

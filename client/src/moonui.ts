@@ -2,7 +2,8 @@
 // the lander). On the Moon: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
-  stormNext,
+  stormHeard,
+  climbEnd,
   arrivesAt,
   awaitingSite,
   chunkKey,
@@ -496,7 +497,14 @@ export class LaunchPanel {
       return { text: copy.venusMissions.panel.left(this.state.myVenus?.ship?.landers ?? 0), cls: 'go' };
     // (one that others follow on from is done once it's there)
     if (mine && flightStage(mine, this.now()) === 'there' && !m.crew)
-      return { text: MISSION_KINDS.some((j) => MISSIONS[j].needs === k) ? copy.moonPanel.status.done : copy.moonPanel.status.inOrbit, cls: 'ok' };
+      return {
+        text: MISSION_KINDS.some((j) => MISSIONS[j].needs === k)
+          ? copy.moonPanel.status.done
+          : k === 'sunprobe'
+            ? copy.moonPanel.status.inPlace
+            : copy.moonPanel.status.inOrbit,
+        cls: 'ok',
+      };
     if (mine) return { text: copy.moonPanel.status.underWay, cls: 'go' };
     if (k === 'lander') {
       const b = this.state.myMoonBase;
@@ -616,7 +624,9 @@ export class LaunchPanel {
       head =
         f.kind === 'mars'
           ? copy.moonPanel.flightCard.onWayMars
-          : isPlanetKind(f.kind)
+          : f.kind === 'sunprobe' && now >= climbEnd(f)
+            ? copy.moonPanel.flightCard.onWaySun
+            : isPlanetKind(f.kind)
             ? copy.moonPanel.flightCard.onWayVenus
             : copy.moonPanel.flightCard.climbingOrbit;
       line =
@@ -624,7 +634,9 @@ export class LaunchPanel {
           ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
           : f.kind === 'venus' || f.kind === 'venusprobe'
             ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+            : f.kind === 'sunprobe'
+              ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
+              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: a full bar)
       from = to = f.arriveAt;
@@ -633,11 +645,15 @@ export class LaunchPanel {
           ? copy.moonPanel.flightCard.roundMars
           : f.kind === 'venusprobe'
             ? copy.moonPanel.flightCard.roundVenus
-            : copy.moonPanel.flightCard.inOrbitAtWork;
+            : f.kind === 'sunprobe'
+              ? copy.moonPanel.flightCard.atWorkSun
+              : copy.moonPanel.flightCard.inOrbitAtWork;
       line =
         f.kind === 'venusprobe'
           ? copy.moonPanel.flightCard.atVenusFor(fmtDuration(now - f.arriveAt))
-          : copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
+          : f.kind === 'sunprobe'
+            ? copy.moonPanel.flightCard.upFor(fmtDuration(now - f.arriveAt))
+            : copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
     } else if (stage === 'there' && f.kind === 'venus') {
       from = to = f.arriveAt;
       head = copy.moonPanel.flightCard.shipRoundVenus;
@@ -2192,9 +2208,13 @@ export class MoonToolbar {
 /** The solar storm at the Moon (the Earth's: flares.ts) coming or on, as a line; null: none. */
 function stormLine(state: AppState): { text: string; on: boolean } | null {
   const now = Date.now() + state.flaresOffset;
-  const s = stormNext(state.flares, 'earth', now);
+  // (heard of at the flare with a solar watch probe, else shortly before: sunwatch.ts)
+  const s = stormHeard(state.flares, 'earth', now, watchesSun(state));
   if (!s) return null;
   return s.start > now
     ? { text: copy.moonPanel.basePanel.stormIn(fmtDuration(s.start - now)), on: false }
     : { text: copy.moonPanel.basePanel.stormLeft(fmtDuration(s.end - now)), on: true };
 }
+
+/** Has this city's solar watch probe got to its place (sunwatch.ts)? Its storms are heard of at the flare. */
+export const watchesSun = (state: Pick<AppState, 'space'>): boolean => !!state.space?.done.includes('sunprobe');

@@ -99,6 +99,23 @@ export function stormNext(flares: readonly FlareInfo[], world: FlareWorld, ms: n
   return best;
 }
 
+/** A storm is heard of this long before it comes by a city without a solar watch probe (sunwatch.ts); one with it
+ *  hears at the flare, STORM_WARN_MS before. */
+export const STORM_SHORT_WARN_MS = 30 * 60_000;
+/** When a city hears of storm `h`: at its flare with a solar watch probe (`watch`), else STORM_SHORT_WARN_MS before. */
+export const stormHeardAt = (h: Pick<FlareHit, 'start'>, flareAt: number, watch: boolean): number =>
+  watch ? flareAt : Math.max(flareAt, h.start - STORM_SHORT_WARN_MS);
+/** stormNext, as a city hears of it at `ms` (stormHeardAt): one that hasn't come yet is left out till it is heard of. */
+export function stormHeard(flares: readonly FlareInfo[], world: FlareWorld, ms: number, watch: boolean): FlareHit | null {
+  let best: FlareHit | null = null;
+  for (const f of flares) {
+    if (f.at > ms) continue;
+    for (const h of f.hits)
+      if (h.world === world && ms < h.end && ms >= stormHeardAt(h, f.at, watch) && (!best || h.start < best.start)) best = h;
+  }
+  return best;
+}
+
 /** A direction at ecliptic longitude and latitude (degrees) as a skyUnit vector (J2000 equator: solarSystem's axes). */
 export function eclipticDir(lon: number, lat = 0): [number, number, number] {
   const c = Math.cos(lat * RAD);

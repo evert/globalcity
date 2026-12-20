@@ -1,6 +1,7 @@
 # Solar storms
 
-Status: design. Flares (step A) being built on branch solar-storms; the Moon's dose (step B) not yet. A Moon hazard
+Status: built on branch solar-storms: flares (step A), the Moon's dose (step B), the solar watch probe. Flares fire
+by themselves only with the `solarFlares` setting on (off by default). A Moon hazard
 on top of Moon survival (docs/moon-survival.md).
 
 ## Goal
@@ -134,6 +135,20 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
   like everyone else.
 - **Milestone:** grounding isn't an emergency, so it doesn't break the full-cycle run.
 - **Forecast:** unchanged (simple on purpose). The storm line is the warning.
+
+## Solar watch probe (Dec 19)
+
+A probe parked between the Sun and the Earth, as SOHO is at L1 (1.5 million km sunward), sees a flare's cloud leave.
+
+- **Without one**, a city hears of a storm `STORM_SHORT_WARN_MS` (30 min) before it hits: the base panel's line and
+  the push. The flash on the Sun shows to everyone with an observatory; the cone doesn't.
+- **With one**, its own city (no one else) hears at the flare, 3 h ahead, and sees the cone in the space view.
+- **Secret:** the mission row appears only once the city has found the Sun (double-click in the space view,
+  `bodiesSeen`), like the planets' probes; no locked row or hint before that.
+- **Mission** (`missions.ts` `sunprobe`, `sunwatch.ts`): after the first probe, no research, $1.5M, 100,000 science,
+  10 days out (1 at the server's pace), then it stays round a slow halo loop at L1, out of every hazard. One a city.
+- **City reward:** its arrival unlocks the **ground station** (2x2, $20,000, one a city, needs power), a dish with a
+  blinking beacon at night (`art/prototype/groundstation`). Hidden until then.
 
 ## Code
 

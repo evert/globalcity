@@ -27,6 +27,7 @@ export const moonPanel = {
   },
   status: {
     inOrbit: 'In orbit',
+    inPlace: 'In place',
     underWay: 'Under way',
     done: '✓ Done',
     darkLunarNight: 'Dark: lunar night',
@@ -70,6 +71,10 @@ export const moonPanel = {
     roundVenus: 'in orbit of Venus',
     atVenusFor: (now: string) => `at Venus for ${now}`,
     inOrbitAtWork: 'in orbit, at work',
+    onWaySun: 'on the way out',
+    reachesPlaceIn: (arriveAt: string) => `in place in ${arriveAt}`,
+    atWorkSun: 'in place, at work',
+    upFor: (now: string) => `up for ${now}`,
     atMarsUpFor: (isMars: boolean, now: string) => `${isMars ? 'at Mars' : 'up'} for ${now}`,
     inOrbitBeeping: 'in orbit, beeping',
     inOrbitOnly: 'in orbit',

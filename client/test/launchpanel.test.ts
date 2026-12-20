@@ -30,15 +30,16 @@ describe('a locked mission in the Launch panel', () => {
     expect(missionLock('mars', program([]))).toEqual({ text: '🔒 Probe', why: 'First fly the probe' });
   });
 
-  it('what flies to a planet has no row until the server tells of it', () => {
+  it('what flies to a planet, and the solar watch probe, has no row until the server tells of it', () => {
     const p = program(['probe']);
-    const { mars: _m, venusprobe: _p, venus: _v, ...cant } = p.cant;
-    const others = MISSION_KINDS.filter((k) => !['mars', 'venusprobe', 'venus'].includes(k));
+    const { mars: _m, venusprobe: _p, venus: _v, sunprobe: _s, ...cant } = p.cant;
+    const others = MISSION_KINDS.filter((k) => !['mars', 'venusprobe', 'venus', 'sunprobe'].includes(k));
     expect(missionsShown(null), 'not told yet').toEqual(others);
     expect(missionsShown({ ...p, cant })).toEqual(others);
     expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'Venus found: its probe only').toEqual(
-      MISSION_KINDS.filter((k) => k !== 'mars' && k !== 'venus'),
+      MISSION_KINDS.filter((k) => k !== 'mars' && k !== 'venus' && k !== 'sunprobe'),
     );
+    expect(missionsShown({ ...p, cant: { ...cant, sunprobe: null } }), 'the Sun found').toContain('sunprobe');
     for (const k of ['mars', 'venusprobe'] as const) expect(missionLock(k, p), k).toBeNull();
   });
 

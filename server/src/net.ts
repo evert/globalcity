@@ -2243,4 +2243,5 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   mars: copy.replies.launchNews.mars,
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
+  sunprobe: copy.replies.launchNews.sunprobe,
 };

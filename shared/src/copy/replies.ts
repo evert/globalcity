@@ -76,5 +76,6 @@ export const replies = {
     mars: 'Your probe is on its way to Mars.',
     venusprobe: 'Your probe is on its way to Venus.',
     venus: 'Your ship is on its way to Venus.',
+    sunprobe: 'Your solar watch probe is on its way.',
   },
 };

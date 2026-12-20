@@ -392,6 +392,25 @@ describe('a Moon base', () => {
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'work' || null, 'back to work in storms');
   });
 
+  it('tells of a storm half an hour ahead, or at its flare with a solar watch probe', async () => {
+    const told = /Solar storm at your Moon base in/;
+    // (by day: its ice mine runs, out in the storm)
+    for (let h = 0; h < 40 && !(await mine(m)).base!.life!.sunUp; h++) await moonSkip(12, true);
+    expect((await mine(m)).base!.life!.sunUp).toBe(true);
+    let n = m.toasts.length;
+    await moonFlare();
+    await m.waitTicks(2);
+    expect(m.hasToast(told, n), 'not yet: no probe').toBe(false);
+    await moonSkip(2.6);
+    await m.toastAfter(n, /Solar storm at your Moon base in 2\d min$/, 10_000);
+    // with the probe in place: at the flare, three hours ahead
+    a.sendRaw({ t: 'devSpace', done: ['sunprobe'] });
+    await a.sync();
+    n = m.toasts.length;
+    await moonFlare();
+    await m.toastAfter(n, /Solar storm at your Moon base in 3 h$/, 10_000);
+  });
+
   it('takes up the cable a habitat’s power runs through: the habitat just has no power, and no one is hurt', async () => {
     a.sendRaw({ t: 'devMoonCargo', cargo: { habitat: 1 } });
     await until(async () => (await mine(m)).base!.stock.habitat === 1, 'the habitat landed');

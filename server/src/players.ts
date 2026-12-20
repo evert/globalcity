@@ -99,6 +99,8 @@ export interface PlayerRecord {
   helium3?: boolean;
   /** its own fusion plant has powered it (helium3.ts: the fusion power milestone), for good */
   fusionPower?: boolean;
+  /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
+  sunWatch?: boolean;
   /** the bodies of the solar system the mayor has flown to in space (double-clicked) (solar.ts ids): named from then on; the mayor's,
    *  kept through a fresh start */
   bodiesSeen?: string[];
@@ -390,6 +392,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
+      ...(p.sunWatch ? ['groundstation'] : []),
     ]),
   ];
 }
@@ -749,6 +752,7 @@ export class Players {
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.helium3;
     delete p.fusionPower;
+    delete p.sunWatch;
     delete p.he3; // (its stock would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;

@@ -365,6 +365,8 @@ export interface GlobeHost {
   flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[]; bursts?: readonly BurstInfo[] };
   /** the solar flares that have flashed and still show (flares.ts), the server's clock less ours */
   flares?(): { list: readonly FlareInfo[]; offset: number };
+  /** has this city's solar watch probe got to its place (sunwatch.ts)? Only then a flare's cone shows */
+  sunWatch?(): boolean;
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
   /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
@@ -1461,6 +1463,8 @@ export class GlobeView {
     const side = Math.min(w, h);
     const zoomFade = Math.max(0, Math.min(1, (auPx - 25) / 40) * Math.min(1, (side * 4 - auPx) / (side * 2)));
     let flashing = false;
+    // (the cone: only through the city's own solar watch probe; the flash, to everyone who looks)
+    const cones = !!this.host.sunWatch?.();
     g.save();
     for (const f of fl.list) {
       const age = t - f.at;
@@ -1468,7 +1472,7 @@ export class GlobeView {
       // (out to its reach, then fading over a storm's length)
       const past = age - STORM_WARN_MS * FLARE_REACH_AU;
       const fade = past <= 0 ? 1 : Math.max(0, 1 - past / STORM_MS);
-      if (zoomFade > 0 && fade > 0) this.drawCone(g, dpr, f, sun.pos, Math.min(FLARE_REACH_AU, flareFront(f, t)), zoomFade * fade);
+      if (cones && zoomFade > 0 && fade > 0) this.drawCone(g, dpr, f, sun.pos, Math.min(FLARE_REACH_AU, flareFront(f, t)), zoomFade * fade);
       if (this.drawFlash(g, dpr, f, sun.pos, sunPx, age, fade)) flashing = true;
     }
     g.restore();
@@ -1950,7 +1954,8 @@ export class GlobeView {
       } else if (!locked) {
         if (f.drop) hit = this.drawDrop(g, dpr, f, serverNow, offset);
         else if (toPlanet(f) && serverNow >= cruiseStart(f)) hit = this.drawPlanetFlight(g, dpr, f, serverNow, offset);
-        else if (!earthSmall) hit = this.drawOrbiter(g, dpr, f, serverNow, offset);
+        // (the solar watch probe, out of its parking orbit: far from the Earth, seen however small that is)
+        else if (!earthSmall || (f.kind === 'sunprobe' && serverNow >= climbEnd(f))) hit = this.drawOrbiter(g, dpr, f, serverNow, offset);
       }
       if (hit) this.flightHits.push({ ...hit, key: f.id, f });
     }
