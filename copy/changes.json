@@ -1,4 +1,8 @@
 {
+  "buildings.tools.depot.tradeoff": {
+    "text": "Its robot crews rebuild what disasters knock down, for the price. Needs power.",
+    "new": "Its robot crews automatically rebuild infrastructure after disasters"
+  },
   "moonEvents.switch.noModuleYourBaseThere": {
     "text": "No module of your base there",
     "comment": "internal"
