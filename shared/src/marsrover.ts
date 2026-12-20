@@ -62,13 +62,14 @@ export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes
 export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
 
 /** Something the rover did, as the Earth sees it: an instruction (only those that do something out there, and the
- *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'DONE' a run ended without an instruction (an End is the instruction), 'NIGHT' the battery
+ *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'DONE' a run ended without an instruction (an End is the instruction), 'CHARGE' too little
+ *  battery for its line: it waits there, charging, and goes on, 'NIGHT' the battery
  *  ran out in the dark, 'LOST'). With where it was after it, its battery, wear and registers. */
 export interface RoverLogEntry {
   /** when it happened on Mars (ms epoch); `seen` is the same (seen as it happens; kept for saves and pages) */
   at: number;
   seen: number;
-  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'NIGHT' | 'LOST' | 'PARK';
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'CHARGE' | 'NIGHT' | 'LOST' | 'PARK';
   /** the program's line (-1: none) */
   line: number;
   x: number;

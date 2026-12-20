@@ -265,7 +265,11 @@ describe('missions', () => {
     n = a.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'sunprobe' });
     await a.toastAfter(n, /Liftoff! Your solar watch probe is on its way/);
-    await a.toastAfter(n, textRe(copy.launchEvents.arrived.yourSunProbeInPlace(MISSIONS.sunprobe.emoji, ` ${scienceNews(MISSIONS.sunprobe.science)}.`)), 15_000);
+    await a.toastAfter(
+      n,
+      textRe(copy.launchEvents.arrived.yourSunProbeInPlace(MISSIONS.sunprobe.emoji, ` ${scienceNews(MISSIONS.sunprobe.science)}.`)),
+      15_000,
+    );
     await waitFor(() => a.stats!.unlocked.includes('groundstation'), 'the ground station in the toolbar', 2000);
     expect((await mine(a)).space!.done).toContain('sunprobe');
     expect(await station(4)).toBe('ok');

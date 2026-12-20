@@ -136,6 +136,9 @@ interface Rover {
   running: boolean;
   /** the running instruction is over then: the next one starts */
   busyUntil: number;
+  /** too little battery for its line (Dec 20, the user: it goes on after a charge): the Wh it waits for, charging in
+   *  the sun, looked at again every SEG_MS */
+  need?: number;
   /** the battery and heaters are counted up to here */
   clock: number;
   /** charge and heat not yet a whole unit */
@@ -457,6 +460,7 @@ export class MarsRovers {
           halt(r.m, 'stop');
           r.running = false;
         }
+        delete r.need;
         this.entry(r, next, 'STOP', r.m.pc, 0, { why: 'stop' });
       } else if (next === tUp) {
         const u = r.uplink!;
@@ -465,6 +469,7 @@ export class MarsRovers {
         r.m = boot(r.m.pose, {}, ROVER_CAP);
         Object.assign(r.m.regs, { P: old.P, L: old.L, D: old.D });
         r.program = u.program;
+        delete r.need;
         this.programs.delete(r.id);
         r.running = true;
         r.busyUntil = next;
@@ -493,7 +498,7 @@ export class MarsRovers {
         n.start = null;
       }
       if (night) r.frac -= HEAT_PER_H * h;
-      else if (!r.running) r.frac += sunPower(x, y, mid) * h * 6;
+      else if (!r.running || r.need) r.frac += sunPower(x, y, mid) * h * 6;
       r.clock = end;
       const whole = Math.trunc(r.frac);
       if (!whole) continue;
@@ -523,6 +528,13 @@ export class MarsRovers {
     const h = this.heights!;
     let p = this.programs.get(r.id);
     if (!p) this.programs.set(r.id, (p = parse(r.program).program));
+    if (r.need) {
+      if (r.m.regs.P < r.need) {
+        r.busyUntil = t + SEG_MS;
+        return;
+      }
+      delete r.need;
+    }
     const m = r.m,
       before = poseKey(m),
       looked = r.look === before && m.regs.L === AHEAD.rock;
@@ -535,6 +547,16 @@ export class MarsRovers {
         () => t,
       ),
     );
+    if (!ev && m.why === 'power') {
+      // (too little for this line: it waits on it, charging, and goes on)
+      r.need = SPEC[p[m.pc].op].power;
+      m.end = '';
+      m.why = '';
+      delete m.whyN;
+      r.busyUntil = t + SEG_MS;
+      this.entry(r, t, 'CHARGE', m.pc, 0);
+      return;
+    }
     if (!ev) {
       // (ended without running one: the end of the listing, out of power, a label missing, too many steps)
       r.running = false;

@@ -25,7 +25,8 @@ function city(cx: number, cy: number, dice = 0) {
   expect(players.claim(p, cx, cy).ok).toBe(true);
   const x0 = cx * 64,
     y0 = cy * 64;
-  const b = (tool: string, x: number, y: number) => expect(applyBuild({ world, players } as never, p, tool as never, x0 + x, y0 + y, { ignoreMilestones: true })).toMatchObject({ ok: true });
+  const b = (tool: string, x: number, y: number) =>
+    expect(applyBuild({ world, players } as never, p, tool as never, x0 + x, y0 + y, { ignoreMilestones: true })).toMatchObject({ ok: true });
   b('coal', 2, 2);
   for (let x = 5; x < 12; x++) b('wire', x, 3);
   b('residential', 13, 3);
@@ -127,7 +128,14 @@ describe('power grids in a solar storm', () => {
     const flares: FlareInfo[] = [{ id: 1, at: start - 3_600_000, lon: 0, lat: 0, half: 20, hits: [{ world: 'earth', start, end: start + STORM_MS }] }];
     const oslo = { id: 'o', lat: 59.9, lon: 10.7 };
     const odds = gridTripChance(magLat(oslo.lat, oslo.lon), 200, false);
-    const roll = (watched: boolean): string[] => new GridTrips(() => odds * 0.75).step(start + 1000, flares, [oslo], () => 200, () => watched);
+    const roll = (watched: boolean): string[] =>
+      new GridTrips(() => odds * 0.75).step(
+        start + 1000,
+        flares,
+        [oslo],
+        () => 200,
+        () => watched,
+      );
     expect(roll(false)).toEqual(['o']);
     expect(roll(true)).toEqual([]);
   });

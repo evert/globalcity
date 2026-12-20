@@ -236,7 +236,6 @@ describe('launches', () => {
     expect(toasts.join()).toMatch(/Debris destroyed your weather satellite/);
     expect(l.cantLaunch(p, 'weather'), 'its slot free again').toBeNull();
     expect(l.hasDone(p.id, 'weather'), 'flown, once').toBe(true);
-
   });
 
   it('puts the satellites in Earth orbit at risk once at the start of each solar storm at the Earth, less with a solar watch probe', () => {
@@ -738,7 +737,10 @@ describe('the Mars rover mission', () => {
     const g = l.list().find((x) => x.kind === 'marsrover')!;
     l.tick(g.arriveAt);
     mars.tick(g.arriveAt + 1);
-    expect(l.list().some((x) => x.id === g.id), 'the next one stays in orbit').toBe(true);
+    expect(
+      l.list().some((x) => x.id === g.id),
+      'the next one stays in orbit',
+    ).toBe(true);
     y = 2300;
     while (mars.land(p, 3000, y, g.arriveAt + 1)) y++;
     // its city gone: the working one a wreck, the parked one parked still

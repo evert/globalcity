@@ -483,7 +483,11 @@ export class MarsPanel {
             'div',
             'mr-state',
             el('span', `mr-dot${m.running ? ' good' : why ? ' bad' : ''}`),
-            el('span', m.running ? 'good' : why ? 'bad' : '', m.running ? T.running(l.line + 1) : l.why ? whyOf(l.why, l) : T.idle),
+            el(
+              'span',
+              m.running ? 'good' : why ? 'bad' : '',
+              m.running ? (l.op === 'CHARGE' ? logWords(l) : T.running(l.line + 1)) : l.why ? whyOf(l.why, l) : T.idle,
+            ),
           ),
           ...(regs.length
             ? [

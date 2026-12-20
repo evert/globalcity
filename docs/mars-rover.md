@@ -201,9 +201,9 @@ that there is no such tool. In the toolbar's Education group, by the observatory
   tick.
 - The Research panel still names the Mars rover as what the research unlocks: the research's own name says as much, so
   it is no secret (missions.ts `techUnlocksFor`). The art (`art/prototype/mars/roveryard.py`): a field of red sand
-with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
-oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
-driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.
+  with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
+  oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
+  driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.
 
 Clicking the city's own yard with the query tool opens the **Rover Test Yard** panel (`client/src/roveryard.ts`), always
 on the **overview** of the levels (Dec 19): the two groups, a row a level with its number, name, state (solved with its
@@ -256,6 +256,10 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
 - **Damage adds up** (wear, 0 to 100; at 100 the rover is lost): driving into a rock it didn't LOOK at first 30, into
   sand 20, the battery empty at night 25 (once a night). Safe stops cost nothing: a rock LOOK saw, a slope, the poles,
   out of power, the end of the program.
+- **Out of power, it goes on after a charge** (Dec 20, the user: "i feel this might be more fun"): too little battery
+  for its line, the rover waits on that line (logged `CHARGE`, the panel says Charging), charges in the sun and runs
+  it once it has enough. At night it can only wait, and an empty battery in the dark still costs 25 wear. The yard
+  stays strict: there, out of power ends the run.
 - **Time**: FWD and BCK 2 real minutes a tile; the other instructions as `SPEC`. Real time, not the server's mission pace.
 - **Light time, commands only** (Dec 18, the user: "i only want there to be a command delay, not a result-viewing
   delay"): Land, a program and Stop reach the rover `planetKm('mars', now) / c` later (4 to 24 minutes). What it does
@@ -313,15 +317,15 @@ rover; the city keeps when (`done`), for Phase 3 to hook in. Distances are tiles
 each a different way; except the base site none is in reach of 24 FWDs, and every one past a battery's worth (20 FWDs),
 so each takes a loop that waits for power.
 
-| Goal         | What                                                  | Where        | Reward (Phase 3, to confirm)      |
-| ------------ | ----------------------------------------------------- | ------------ | --------------------------------- |
-| Ice          | drill the shallowest tile of a marked 3x3 patch       | 25–30 tiles  | depot crews rebuild zones (built) |
-| Base site    | drill all 16 tiles of a marked 4x4 site, all clear    | the landing  | the Mars base site, claimed (built) |
-| Crater rim   | PIC on a marked rim tile, facing the crater's middle  | 20–90 tiles  | the repair depot (built)          |
-| Old riverbed | DRL on a marked tile where a dry channel ends         | 20–90 tiles  | the repair depot (built)          |
-| Heat shield  | PIC from a tile beside it, facing it                  | 40–80 tiles  | the repair depot (built)          |
-| Photo        | PIC on a marked tile, facing the marked hill          | 20–30 tiles  | a picture in the city (to decide) |
-| Air          | air samples from 3 places, each 15 tiles apart        | anywhere     | (to decide)                       |
+| Goal         | What                                                 | Where       | Reward (Phase 3, to confirm)        |
+| ------------ | ---------------------------------------------------- | ----------- | ----------------------------------- |
+| Ice          | drill the shallowest tile of a marked 3x3 patch      | 25–30 tiles | depot crews rebuild zones (built)   |
+| Base site    | drill all 16 tiles of a marked 4x4 site, all clear   | the landing | the Mars base site, claimed (built) |
+| Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–90 tiles | the repair depot (built)            |
+| Old riverbed | DRL on a marked tile where a dry channel ends        | 20–90 tiles | the repair depot (built)            |
+| Heat shield  | PIC from a tile beside it, facing it                 | 40–80 tiles | the repair depot (built)            |
+| Photo        | PIC on a marked tile, facing the marked hill         | 20–30 tiles | a picture in the city (to decide)   |
+| Air          | air samples from 3 places, each 15 tiles apart       | anywhere    | (to decide)                         |
 
 - **The base site is chosen at landing** (Dec 19, the user: "the base site should probably be in the plot that the user
   clicked on for landing because it's kind of like picking the first plot"): the 4x4 site is the clear 4x4 within reach
@@ -480,7 +484,6 @@ Built with these defaults, to confirm:
   aren't (they are home after a restart).
 - **Drawing**: zoomed in only (12 device px a tile or more), only those in view, one sprite a crew plus a few spark
   pixels while it works; nothing is made per frame. It redraws every frame only while a crew is driving in view.
-
 
 1. Should solving yard levels give science, as the prototype did (20,000 to 120,000 a level)? Left out for now.
 2. The yard's progress is the mayor's and survives a fresh start. Or should it go with the city, as the fire level does?

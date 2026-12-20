@@ -204,9 +204,9 @@ one is up. Snow on the ground stays for everyone.
 **Space hazards.** Space is a risk, like the natural disasters on the ground (`disasters.ts`). Two hazards, checked
 in real time, since the game's clock runs far too fast for them:
 
-| Hazard        | How often                                                                        | What it hits                                                                                                       |
-| ------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Debris strike | each satellite in Earth orbit: 1 chance in 1,000 per real day (about 3% a month) | that one satellite                                                                                                 |
+| Hazard        | How often                                                                        | What it hits                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Debris strike | each satellite in Earth orbit: 1 chance in 1,000 per real day (about 3% a month) | that one satellite                                                                                                                          |
 | Solar storm   | each storm at the Earth (docs/solar-storms.md), once at its start                | every satellite in Earth orbit, each lost with 1 chance in 10; the geostationary ring 1 in 5; half that for a city with a solar watch probe |
 
 - A satellite expects to last about a year and a half: long enough to be worth it, short enough that losing one
