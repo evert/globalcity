@@ -8,7 +8,7 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#f4f4f1,#17181a);--panel:light-dark(#fff,#212326);--ink:light-dark(#17191c,#eceae4);--soft:light-dark(#5c6066,#a3a6a9);
   --line:light-dark(#d9d9d3,#3a3d41);--road:light-dark(#2b2e33,#0e0f10);--yellow:#ffd23e;--yes:light-dark(#1d6b35,#7fd495);--yesbg:light-dark(#e3f1e5,#1f3426);
-  --new:light-dark(#8a4b00,#ffc766);--newbg:light-dark(#fff3cf,#3a3018);--val:light-dark(#e7e9ee,#34383f)}
+  --new:light-dark(#8a4b00,#ffc766);--newbg:light-dark(#fff3cf,#3a3018);--val:light-dark(#e7e9ee,#34383f);--bad:light-dark(#a3261b,#ff9a8a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
@@ -58,6 +58,8 @@ ul{margin:0;padding-left:18px;color:var(--soft);font-size:14px}
 .where{margin-left:auto;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
 textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:9px 11px;font-size:16px;resize:vertical}
+.warn{margin:0;color:var(--bad);font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.warn:empty{display:none}
 .empty{padding:40px 0;color:var(--soft);font-size:18px}
 @media(max-width:760px){.page{display:block}nav{position:static;max-height:none;padding:14px 16px 0}nav button{display:none}#pick{display:block}header{position:static}h2{font-size:25px}.where{margin-left:0;flex-basis:100%}}
 </style>
@@ -74,7 +76,8 @@ textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:6
   <nav id="nav" aria-label="Screens"><select id="pick" aria-label="Screen"></select></nav>
   <main id="main"><p class="empty">Loading the texts…</p></main>
 </div>
-<script>
+<script type="module">
+import { drops } from './shape.js';
 {
 const $ = (id) => document.getElementById(id);
 const h = (tag, props, ...kids) => {
@@ -126,6 +129,9 @@ function say(text) {
   walk(p, false);
   return p;
 }
+
+// what new words lose of the text: its values, choices, links, the emoji in front
+const lost = (t, words) => { const l = drops(t.text, words); return l.length ? 'Drops ' + l.join(', ') : ''; };
 
 const done = (t) => !!(made[t.id] && made[t.id].s);
 const hits = (t) => {
@@ -191,11 +197,12 @@ function card(t) {
   const box = h('div', { class: 't' + (d.s ? ' ok' : ''), id: t.id });
   const redraw = (focus) => { const c = card(t); box.replaceWith(c); if (focus) c.querySelector(focus)?.focus(); };
   const set = (f) => { decide([t], () => f); redraw('button'); };
-  const now = h('div', { class: d.s === 'new' ? 'gone' : '' }, t.suggestion || d.s === 'new' || t.was ? h('p', { class: 'lab' }, 'Now') : null, say(t.text));
+  const now = h('div', { class: d.s === 'new' ? 'gone' : '' }, t.suggestion || d.s === 'new' || t.was || t.asked !== undefined ? h('p', { class: 'lab' }, 'Now') : null, say(t.text));
   const two = h('div', { class: 'two' });
   if (t.was) two.append(h('div', { class: 'gone' }, h('p', { class: 'lab' }, 'Approved before'), say(t.was)));
   two.append(now);
-  if (d.s === 'new') two.append(h('div', { class: 'new' }, h('p', { class: 'lab' }, 'New'), say(d.n)));
+  if (d.s === 'new') two.append(h('div', { class: 'new' }, h('p', { class: 'lab' }, 'New'), say(d.n), h('p', { class: 'warn' }, lost(t, d.n))));
+  else if (t.asked !== undefined) two.append(h('div', { class: 'gone' }, h('p', { class: 'lab' }, 'Asked for older words'), say(t.asked)));
   else if (t.suggestion) two.append(h('div', { class: d.s ? 'gone' : 'new' }, h('p', { class: 'lab' }, 'Suggestion'), say(t.suggestion)));
   box.append(two);
   if (t.note) box.append(h('p', { class: 'lab' }, 'Shown as: ' + t.note));
@@ -210,14 +217,16 @@ function card(t) {
     box.querySelector('.form')?.remove();
     const edit = kind === 'edit';
     const area = h('textarea', { id: kind + t.id });
-    area.value = edit ? d.n || t.suggestion || t.text : d.c || '';
+    area.value = edit ? d.n || t.text : d.c || '';
+    const warn = h('p', { class: 'warn', role: 'status' });
+    if (edit) { const check = () => { warn.textContent = lost(t, area.value); }; area.addEventListener('input', check); check(); }
     const save = () => {
       const v = edit ? area.value : area.value.trim();
       if (edit && !v.trim()) return;
       set(edit ? (v === t.text ? { s: 'ok', n: '' } : { s: 'new', n: v }) : { c: v });
     };
     area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); if (e.key === 'Escape') redraw(); });
-    box.append(h('div', { class: 'form' }, h('label', { for: kind + t.id }, edit ? 'New text (keep the {values})' : 'Comment'), area,
+    box.append(h('div', { class: 'form' }, h('label', { for: kind + t.id }, edit ? 'New text (keep the {values})' : 'Comment'), area, edit ? warn : null,
       h('div', { class: 'acts' }, h('button', { class: 'go', onclick: save }, 'Save'), h('button', { onclick: () => redraw() }, 'Cancel'))));
     area.focus();
   };
