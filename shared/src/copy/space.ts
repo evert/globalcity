@@ -15,9 +15,6 @@ export const space = {
   nameIn: {
     the: (idName: string) => `the ${idName}`,
   },
-  drawOrbiter: {
-    home: (cityName: string) => `${cityName} · home`,
-  },
   drawSplashdowns: {
     sCapsule: (cityName: string) => `${cityName}’s capsule`,
   },
