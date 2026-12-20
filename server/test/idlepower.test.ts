@@ -93,6 +93,8 @@ describe('an idle city’s power', () => {
     expect(surplus, 'S has a little power left over').toBeGreaterThan(0);
     expect(surplus, 'less than B lacks').toBeLessThan(BUYER_ZONES);
     expect(B.stats!.powerImported, 'B buys the surplus').toBe(surplus);
+    expect(B.stats!.brownout, 'the rest of B goes dark').toBe(BUYER_ZONES - surplus);
+    expect(S.stats!.brownout, 'none in S').toBe(0);
   });
 
   it('sells only its surplus while its mayor is away, and is paid for it', { timeout: FREEZE + 30 * TICK + 10_000 }, async () => {

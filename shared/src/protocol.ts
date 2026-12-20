@@ -134,6 +134,8 @@ export interface PlayerStats {
    *  servers), and the centres of the first UNPOWERED_LIST of them */
   unpowered?: number;
   unpoweredAt?: { x: number; y: number }[];
+  /** its buildings on a grid that lose power this step for want of supply (a brownout; absent from old servers) */
+  brownout?: number;
   // Fire
   fires: number; // burning tiles in this city right now
   fireStations: number; // powered fire stations
