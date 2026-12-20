@@ -503,6 +503,11 @@ export function applyBuildRules(
 
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
   if (toolId === 'helibase' && !opts.ignoreMilestones && !p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+  // The ground station: a city has it once its solar watch probe is in place (sunwatch.ts), one; before that, no word of it.
+  if (toolId === 'groundstation' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes('groundstation')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+    if (p.countCustom('groundstation') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
+  }
 
   // The fusion plant: hidden until the city's Moon base has mined helium 3 (helium3.ts); before that, no such tool.
   if (!opts.ignoreMilestones && toolHidden(toolId, p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
@@ -578,6 +583,7 @@ export function applyBuildRules(
     case 'christmastree':
     case 'moonrockmuseum':
     case 'helibase':
+    case 'groundstation':
     case 'tidal':
     case 'fusion':
     case 'spaceport':

@@ -14,6 +14,7 @@ export const buildRules = {
     moonBaseModulesBuiltOn: 'Moon base modules are built on the Moon',
     moonRockMuseumUnlocksWhen: 'The Moon rock museum unlocks when you build a Moon base',
     yourCityAlreadyHasMoon: 'Your city already has a Moon rock museum (one per city)',
+    yourCityAlreadyHasGroundStation: 'Your city already has a ground station (one per city)',
     unlocksAtPeople: (m: string, pop: number) => `The ${m} unlocks at ${n(pop)} people`,
     canOnlyBeBuiltIn: (m: string, seasonName: undefined | string) => `The ${m} can only be built in ${seasonName}`,
     yourCityAlreadyHas: (m: string) => `Your city already has a ${m} (one per city)`,

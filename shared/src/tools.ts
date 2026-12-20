@@ -62,6 +62,7 @@ export type ToolId =
   | 'spaceport'
   | 'moonrockmuseum'
   | 'helibase'
+  | 'groundstation'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
   | 'moon_lander'
   | 'moon_habitat'
@@ -257,6 +258,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.helibase.tradeoff,
   },
+  // the solar watch probe's (sunwatch.ts): hidden until it is in place
+  groundstation: {
+    id: 'groundstation',
+    name: copy.buildings.tools.groundstation.name,
+    cost: 20_000,
+    size: 3,
+    w: 2,
+    h: 2,
+    custom: 'groundstation',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+  },
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
@@ -303,6 +316,7 @@ export const TOOL_ORDER: ToolId[] = [
   'school',
   'university',
   'observatory',
+  'groundstation',
   'moonrockmuseum',
   'stadium',
   'seaport',
@@ -772,6 +786,16 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     h: 4,
     image: '/assets/buildings/helibase.png',
     nightFrames: 3,
+    nightFrameMs: 700,
+    biomeArt: true,
+  },
+  // its dish's beacon blinks at night (art/prototype/groundstation)
+  groundstation: {
+    name: copy.buildings.customBuildings.groundstation.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/groundstation.png',
+    nightFrames: 2,
     nightFrameMs: 700,
     biomeArt: true,
   },

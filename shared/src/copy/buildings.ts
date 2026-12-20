@@ -114,6 +114,9 @@ export const buildings = {
       name: 'Firefighter helicopter base',
       tradeoff: 'Its helicopter puts out fires anywhere in your city. Needs power.',
     },
+    groundstation: {
+      name: 'Ground station',
+    },
   },
   milestoneBuildings: {
     fire: {
@@ -289,6 +292,9 @@ export const buildings = {
     },
     helibase: {
       name: 'Firefighter helicopter base',
+    },
+    groundstation: {
+      name: 'Ground station',
     },
   },
   grandCentral: {

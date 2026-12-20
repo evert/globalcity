@@ -203,7 +203,7 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
   { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
-  { id: 'education', name: copy.toolbar.toolGroups.education.name, members: ['school', 'university', 'observatory', 'moonrockmuseum'] },
+  { id: 'education', name: copy.toolbar.toolGroups.education.name, members: ['school', 'university', 'observatory', 'groundstation', 'moonrockmuseum'] },
   { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {
@@ -1894,11 +1894,11 @@ export class UI {
           : copy.toolbar.tools.moonRockMuseumHelp(priceLabel(id), MOONBASE_MILESTONE.benefits.join('. '));
         continue;
       }
-      if (id === 'helibase') {
-        // the fourth Venus lander's (venus.ts); hidden until then
+      if (id === 'helibase' || id === 'groundstation') {
+        // the fourth Venus lander's (venus.ts), the solar watch probe's (sunwatch.ts); hidden until then
         const unlocked = st?.unlocked?.includes(id) ?? false;
         btn.classList.toggle('hidden', !unlocked);
-        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}. ${TOOLS[id].tradeoff}`;
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.${TOOLS[id].tradeoff ? ` ${TOOLS[id].tradeoff}` : ''}`;
         continue;
       }
       const found = discoveryFor(id);
