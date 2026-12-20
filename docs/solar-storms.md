@@ -1,6 +1,7 @@
 # Solar storms
 
-Status: built on branch solar-storms: flares (step A), the Moon's dose (step B), the solar watch probe. Flares fire
+Status: built on branch solar-storms: flares (step A), the Moon's dose (step B), the solar watch probe, satellites
+and power grids on the Earth. Flares fire
 by themselves only with the `solarFlares` setting on (off by default). A Moon hazard
 on top of Moon survival (docs/moon-survival.md).
 
@@ -150,7 +151,22 @@ A probe parked between the Sun and the Earth, as SOHO is at L1 (1.5 million km s
 - **City reward:** its arrival unlocks the **ground station** (2x2, $20,000, one a city, needs power), a dish with a
   blinking beacon at night (`art/prototype/groundstation`). Hidden until then.
 
-## Code
+## On the Earth (Dec 19)
+
+- **Satellites:** each satellite in Earth orbit rolls its `stormLoss` once at the start of each storm at the Earth
+  (launches.ts), halved (`STORM_LOSS_WATCHED`) for a city with its solar watch probe in place. The old random storm
+  (about every 91 days) is gone, its `stormAt` dropped from launches.json. No flares, no losses.
+- **Power grids** (`server/src/gridtrip.ts`, `shared/src/geomag.ts`): a city under the aurora band, round either
+  magnetic pole (the auroras' tilted dipole), day side or night side, is rolled once a storm, the first moment its
+  mayor is playing in it: the disasters' rule (last seen within `FIRE_OWNER_ONLINE_MS`, online for
+  `DISASTER_JOIN_GRACE_MS`), so idle and frozen cities are never hit. Odds: 0 below magnetic latitude 45, rising to
+  full at 55 (the red glow); full odds `0.15 + 0.0015` per power-line tile, at most 0.6; halved with a solar watch
+  probe. A trip puts the city's whole grid out for 5 minutes (`GRID_TRIP_MS`), then power comes back by itself: the
+  usual bolts and dark zones, no news line. In memory only (a restart mid-storm may roll a city again). `devTrip`
+  (DEV_HOOKS) trips a city by name.
+- In a pure dipole the southern band sits lower: Hobart and Dunedin get about half odds, Patagonia almost none;
+  Scandinavia, Canada, St Petersburg full; London, Amsterdam, Toronto, Chicago most; Paris, New York about half.
+
 
 - `shared/src/flares.ts` (new): `FlareInfo`, the spiral (`SPIRAL`, `footOf`), whom a flare hits (`flareHits`), the
   cone's edges for drawing, and the dose constants. Tests in `shared/test/flares.test.ts`.

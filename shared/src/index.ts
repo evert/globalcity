@@ -50,4 +50,5 @@ export * from './venusground.ts';
 export * from './fireheli.ts';
 export * from './flares.ts';
 export * from './sunwatch.ts';
+export * from './geomag.ts';
 export * from './copy/index.ts';

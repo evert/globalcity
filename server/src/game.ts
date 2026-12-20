@@ -108,6 +108,8 @@ export class Game {
   private newSim(): Sim {
     const sim = new Sim(this.earth.world, this.players, this.simOptions);
     this.simOptions.shippingWater = sim.shipping.water;
+    // (a solar storm at the Earth trips power grids: gridtrip.ts)
+    sim.storms = { flares: () => this.flares.flashed(Date.now()), watching: (id) => this.launches?.working(id, 'sunprobe') ?? false };
     return sim;
   }
 

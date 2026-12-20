@@ -9,7 +9,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3, {t:'devFlare', aim, half, ago} fires a solar flare. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3, {t:'devFlare', aim, half, ago} fires a solar flare, {t:'devTrip', city} trips a city's power grid. Any other time these messages are silently dropped like any
 // unknown message.
 
 import type { VenusMissions } from './venusmissions.ts';
@@ -870,6 +870,14 @@ export class Net {
       const now = m.moon === true && this.moonBases ? this.moonBases.now() : Date.now();
       const flare = this.game.fireFlare(now, aim, half, ago);
       this.sendRaw(client, { t: 'devFlare', ok: true, flare });
+      return true;
+    }
+    if (m.t === 'devTrip') {
+      // {t:'devTrip', city}: the power grid of the city named `city` trips, as in a solar storm (gridtrip.ts: screenshots);
+      // answered {t:'devTrip', ok}
+      const p = [...this.players.players.values()].find((x) => x.cityName === m.city);
+      if (p) this.sim.gridTrips.trip(p.id, Date.now());
+      this.sendRaw(client, { t: 'devTrip', ok: !!p });
       return true;
     }
     if (m.t === 'devMoon') {

@@ -3,7 +3,17 @@
 // equator, on the Earth's night side only (whichever world is on the screen). Like the night (night.ts), a grid of the
 // whole world (a quarter degree), stretched over the map and wrapped round the globe (spacetex.ts); worked out once a
 // minute while a storm is on (the arcs drift a little each time), nothing at all otherwise.
-import { nightLevelOn, stormAt, subsolarPointOn, sunElevation, type FlareInfo } from '@globalcity/shared';
+import {
+  AURORA_BAND_MLAT as BAND_LAT,
+  AURORA_FROM_MLAT as FROM_MLAT,
+  AURORA_RED_MLAT as RED_LAT,
+  GEOMAG_AXIS,
+  nightLevelOn,
+  stormAt,
+  subsolarPointOn,
+  sunElevation,
+  type FlareInfo,
+} from '@globalcity/shared';
 import { sunNow } from './night.ts';
 
 const W = 1440,
@@ -11,13 +21,7 @@ const W = 1440,
 /** cells a degree */
 const PER_DEG = W / 360;
 const RAD = Math.PI / 180;
-/** The geomagnetic north pole (IGRF, 2025); the south one is opposite. */
-const POLE = { lat: 80.8, lon: -72.6 };
-/** Magnetic latitude of the band's middle in a storm (about 67 quiet), and how far towards the equator its red glow reaches. */
-const BAND_LAT = 61,
-  RED_LAT = 55;
-/** The band's cells are all within this magnetic latitude of the equator or more. */
-const FROM_MLAT = 44;
+// (the magnetic pole and the band's latitudes: shared geomag.ts, which the power grids that trip in a storm use too)
 /** Minutes to brighten at the storm's start, and to fade at its end. */
 const RAMP_MS = 40 * 60_000;
 /** Recomputed this often. */
@@ -96,7 +100,7 @@ export class AuroraLayer {
     if (this.mag) return this.mag;
     const lat = new Float32Array(W * H),
       lon = new Float32Array(W * H);
-    const p = [Math.cos(POLE.lat * RAD) * Math.cos(POLE.lon * RAD), Math.cos(POLE.lat * RAD) * Math.sin(POLE.lon * RAD), Math.sin(POLE.lat * RAD)];
+    const p = GEOMAG_AXIS;
     // (the magnetic longitude's axes: e1 at right angles to the pole and the Earth's axis, e2 = p x e1)
     const n1 = Math.hypot(p[1], p[0]);
     const e1 = [-p[1] / n1, p[0] / n1, 0];
@@ -107,7 +111,7 @@ export class AuroraLayer {
         const lo = ((x + 0.5) / PER_DEG - 180) * RAD;
         const v = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
         const i = y * W + x;
-        lat[i] = Math.asin(Math.max(-1, Math.min(1, v[0] * p[0] + v[1] * p[1] + v[2] * p[2]))) / RAD;
+        lat[i] = Math.asin(Math.max(-1, Math.min(1, v[0] * p[0] + v[1] * p[1] + v[2] * p[2]))) / RAD; // (geomag.ts magLat)
         lon[i] = Math.atan2(v[0] * e2[0] + v[1] * e2[1] + v[2] * e2[2], v[0] * e1[0] + v[1] * e1[1] + v[2] * e1[2]) / RAD;
       }
     }
