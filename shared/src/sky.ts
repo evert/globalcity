@@ -168,10 +168,16 @@ function helioEcliptic(id: Orbit, t: number): [number, number, number] {
 /** J2000 obliquity of the ecliptic. */
 const EPS = 23.43928 * RAD;
 /** An ecliptic vector (x to the equinox, y to longitude 90, z north) as a skyUnit vector on the J2000 equator. */
-const eclToSky = (v: readonly number[]): [number, number, number] => [
+export const eclToSky = (v: readonly number[]): [number, number, number] => [
   v[1] * Math.cos(EPS) - v[2] * Math.sin(EPS),
   v[1] * Math.sin(EPS) + v[2] * Math.cos(EPS),
   v[0],
+];
+/** A skyUnit vector on the J2000 equator as an ecliptic one (eclToSky's other way). */
+export const skyToEcl = (v: readonly number[]): [number, number, number] => [
+  v[2],
+  v[0] * Math.cos(EPS) + v[1] * Math.sin(EPS),
+  -v[0] * Math.sin(EPS) + v[1] * Math.cos(EPS),
 ];
 
 /** The Moon's centre from the Earth's, AU, as a skyUnit vector on the J2000 equator. */

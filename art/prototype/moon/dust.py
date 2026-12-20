@@ -8,6 +8,8 @@ the sun). Never darker than the clean panel: one that's switched off is drawn da
   moon_solar-dusty.png      2x2  dusty: drifts along the foot of each row
   moon_solar-verydusty.png  2x2  very dusty: grey all over, blue only here and there along the top
   moon_solar-cleaner.png    16x8 px frames: an astronaut with a long brush, walking and brushing
+  moon_crew-walk.png        16x8 px frames: the same astronaut with nothing in hand, walking (to shelter from a solar
+                            storm and back: cleaner.ts)
 
 Run from anywhere, after moonbase.py: python3 art/prototype/moon/dust.py
 """
@@ -60,7 +62,7 @@ STROKES = (
 FW, FH, FX = 16, 8, 7                  # a frame, and the column of the body's west side in it; the feet on its last row
 
 
-def cleaner_frame(west, legs, stroke):
+def cleaner_frame(west, legs, stroke, brush=True):
     im = Image.new('RGB', (FW, FH), KEY)
     f = FH - 1
     X = lambda c: FX + 2 - c if west else FX - 1 + c
@@ -72,6 +74,8 @@ def cleaner_frame(west, legs, stroke):
         for i in range(n + 1): at(round(c0 + (c1 - c0) * i / n), round(h0 + (h1 - h0) * i / n), BLACK)    # the handle
         for c in (-1, 0, 1): at(c1 + c, up, ORANGE)                                                     # the brush
         for c, h in dust: at(c1 + c, h, LIGHT)
+    elif not brush:                                                # hands free: the arm swings with the step
+        at(3, 2, LIGHT if legs == STEPS[0] else MID)
     else:                                                          # carried upright in front, like a broom
         for h in range(5): at(3, h, BLACK)
         for c in (2, 3, 4): at(c, 5, ORANGE)
@@ -93,8 +97,16 @@ def cleaner():
     return strip
 
 
+def walker():
+    """Crew walking with nothing in hand (client/src/cleaner.ts walkAt): facing east then west, two steps each."""
+    frames = [cleaner_frame(west, legs, None, brush=False) for west in (False, True) for legs in STEPS]
+    strip = Image.new('RGBA', (FW * len(frames), FH), (0, 0, 0, 0))
+    for f, im in enumerate(frames): strip.paste(im, (f * FW, 0))
+    return strip
+
+
 if __name__ == '__main__':
-    for name, im in (('dusty', dusty(1)), ('verydusty', dusty(2)), ('cleaner', cleaner())):
-        im.save(os.path.join(HERE, f'moon_solar-{name}.png'))
-        im.save(os.path.join(MOON_BUILDINGS, f'moon_solar-{name}.png'))
-        im.resize((im.width * 4, im.height * 4), Image.NEAREST).save(os.path.join(HERE, f'moon_solar-{name}@4x.png'))
+    for name, im in (('solar-dusty', dusty(1)), ('solar-verydusty', dusty(2)), ('solar-cleaner', cleaner()), ('crew-walk', walker())):
+        im.save(os.path.join(HERE, f'moon_{name}.png'))
+        im.save(os.path.join(MOON_BUILDINGS, f'moon_{name}.png'))
+        im.resize((im.width * 4, im.height * 4), Image.NEAREST).save(os.path.join(HERE, f'moon_{name}@4x.png'))

@@ -32,6 +32,11 @@ export const missions = {
       where: 'Venus orbit',
       does: 'Orbits Venus and sends back pictures',
     },
+    sunprobe: {
+      name: 'Solar watch probe',
+      where: 'Between the Sun and Earth, 1.5 million km out',
+      does: 'Watches the Sun',
+    },
     venus: {
       name: 'Venus landers',
       where: 'Venus orbit',

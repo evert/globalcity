@@ -70,6 +70,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'disasters':
       renderer.setDisasters(msg.list);
       break;
+    case 'flares':
+      state.setFlares(msg.list, msg.now);
+      renderer.invalidate();
+      break;
     case 'moonBases':
       state.setMoonBases(msg.bases, msg.flights ?? [], msg.now, msg.splashdowns ?? [], msg.pads ?? [], msg.bursts ?? []);
       break;

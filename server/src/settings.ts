@@ -9,6 +9,8 @@
 //                      bring; false: nobody can fly that mission, and it is only shown, locked, while it waits for its
 //                      research (launches.ts knows). What a city has of them by then it keeps, and one under way
 //                      finishes.
+//   solarFlares        true: the Sun's active regions fire flares by themselves (flares.ts: storms, auroras, the Moon's
+//                      dose); false: none but those fired by hand (admin.sh flare)
 import fs from 'node:fs';
 import path from 'node:path';
 import { log, warn } from './util.ts';
@@ -16,8 +18,9 @@ import { log, warn } from './util.ts';
 export interface Settings {
   releaseIdleCities: boolean;
   venusLanders: boolean;
+  solarFlares: boolean;
 }
-const DEFAULTS: Settings = { releaseIdleCities: true, venusLanders: false };
+const DEFAULTS: Settings = { releaseIdleCities: true, venusLanders: false, solarFlares: false };
 
 /** The live settings: read them where they are used. */
 export const settings: Settings = { ...DEFAULTS };

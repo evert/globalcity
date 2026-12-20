@@ -95,6 +95,13 @@ import {
   dropId,
   dropPath,
   type DropPath,
+  type FlareInfo,
+  eclipticDir,
+  flareFront,
+  FLARE_REACH_AU,
+  SPIRAL,
+  STORM_MS,
+  STORM_WARN_MS,
   MARS_W,
   MARS_H,
   MARS_ENTRY,
@@ -116,6 +123,7 @@ import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type Venu
 import { MARS_CRAFT_CELL, MARS_PART_X, marsCraftFrame, marsPartFrame, type MarsPart } from './marscraft.ts';
 import { drawMarsFar } from './marslanding.ts';
 import type { WeatherLayer } from './weather.ts';
+import type { AuroraLayer } from './aurora.ts';
 import { presenceLabel, type PresenceTracker } from './presence.ts';
 import { drawBurst } from './burst.ts';
 import { climbOf, climbRange } from './climbrange.ts';
@@ -178,6 +186,11 @@ const GROUND_K = 2;
 /** A world's map view marks what is too small to see on it from this size of it on (its radius, CSS px). */
 const VIEW_SMALL_FROM = 60;
 const SPACE = '#03040a';
+/** A solar flare's flash on the Sun: ms it lasts, and ms it takes to flare up. */
+const FLASH_MS = 90_000,
+  FLASH_UP_MS = 3000;
+/** a flare's cone: its warm light, as r,g,b */
+const FLARE_RGB = '255,214,140';
 /** A place (degrees) as a unit vector, in a world's axes (x towards longitude 90, y north, z longitude 0). */
 const unitOf = (p: { lat: number; lon: number }): [number, number, number] => {
   const la = (p.lat * Math.PI) / 180,
@@ -364,6 +377,10 @@ export interface GlobeHost {
   /** every flight (missions.ts FlightInfo: the landers and the other missions), the server's clock less ours (ms),
    *  and the capsules at sea */
   flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[]; bursts?: readonly BurstInfo[] };
+  /** the solar flares that have flashed and still show (flares.ts), the server's clock less ours */
+  flares?(): { list: readonly FlareInfo[]; offset: number };
+  /** has this city's solar watch probe got to its place (sunwatch.ts)? Only then a flare's cone shows */
+  sunWatch?(): boolean;
   /** a body of the solar system found for the first time (double-clicked: flown to) */
   discovered?(name: string): void;
   /** the camera got to a body it flew to (now turning round it): another world, and the page goes there (main.ts) */
@@ -489,6 +506,8 @@ export class GlobeView {
     after: HTMLElement,
     private readonly host: GlobeHost,
     weather: WeatherLayer,
+    /** the Earth's auroras, while a solar storm is there */
+    aurora: AuroraLayer | null = null,
   ) {
     Object.assign(this.canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'none', touchAction: 'none', cursor: 'grab' });
     Object.assign(this.sky.style, {
@@ -548,6 +567,7 @@ export class GlobeView {
           () => this.invalidate(),
           weather,
           () => this.home,
+          aurora,
         )
       : null;
     // the GPU can drop the context (a driver reset, too many tabs): forget the program and textures, and build them
@@ -1098,6 +1118,7 @@ export class GlobeView {
     const top = this.marksLayer(W, H, true);
     this.drawViewSmall(top, dpr);
     this.drawOrbits(top, dpr, now);
+    const flashing = this.drawFlares(top, dpr);
     this.nameAsks = [];
     this.solids = [];
     this.bodyNames = [];
@@ -1126,7 +1147,7 @@ export class GlobeView {
       this.lon -= (Math.min(100, t - this.spinAt) / 1000 / SPIN_SECONDS) * 2 * Math.PI; // (a hidden tab doesn't jump on its return)
       this.spinAt = t;
     }
-    if (this.spinning || this.fly || this.ground || this.distTo !== null || this.inCockpit) this.invalidate();
+    if (this.spinning || this.fly || this.ground || this.distTo !== null || this.inCockpit || flashing) this.invalidate();
   }
 
   /** Every body placed for this frame (this.placed) and what the GPU draws of them, back to front. */
@@ -1439,6 +1460,168 @@ export class GlobeView {
       g.stroke();
     }
     g.restore();
+  }
+
+  /**
+   * The solar flares that still show (flares.ts): each one's flash on the Sun where its region is, and its cone on the
+   * plane of the planets, growing out from the Sun as its particles go, bent along the field's spiral, fading once it
+   * is past. Like the orbits, the cone shows only while the planets' orbits are a sensible size on the screen. Returns
+   * true while a flash is on (it wants the next frame).
+   */
+  private drawFlares(g: CanvasRenderingContext2D, dpr: number): boolean {
+    const fl = this.host.flares?.();
+    const sun = this.sys.get('sun');
+    if (!fl?.list.length || !sun || this.host.spaceLocked?.(false)) return false;
+    const t = Date.now() + fl.offset;
+    const { w, h } = this.host.cssSize();
+    const d = Math.max(1, len(sub(sun.pos, this.cam.pos)));
+    const auPx = (this.cam.f * AU_KM) / d,
+      sunPx = (this.cam.f * sun.def.r) / d;
+    const side = Math.min(w, h);
+    const zoomFade = Math.max(0, Math.min(1, (auPx - 25) / 40) * Math.min(1, (side * 4 - auPx) / (side * 2)));
+    let flashing = false;
+    // (the cone: only through the city's own solar watch probe; the flash, to everyone who looks)
+    const cones = !!this.host.sunWatch?.();
+    g.save();
+    for (const f of fl.list) {
+      const age = t - f.at;
+      if (age < 0) continue;
+      // (out to its reach, then fading over a storm's length)
+      const past = age - STORM_WARN_MS * FLARE_REACH_AU;
+      const fade = past <= 0 ? 1 : Math.max(0, 1 - past / STORM_MS);
+      if (cones && zoomFade > 0 && fade > 0) this.drawCone(g, dpr, f, sun.pos, Math.min(FLARE_REACH_AU, flareFront(f, t)), zoomFade * fade);
+      if (this.drawFlash(g, dpr, f, sun.pos, sunPx, age, fade)) flashing = true;
+    }
+    g.restore();
+    return flashing;
+  }
+
+  /** A flare's cone out to `reach` AU, its alpha `a`: filled faintly, its edges and a few field lines along the spiral,
+   *  its front brighter while it grows. */
+  private drawCone(g: CanvasRenderingContext2D, dpr: number, f: FlareInfo, sunPos: readonly number[], reach: number, a: number): void {
+    const r0 = 0.03;
+    if (reach <= r0) return;
+    const at = (lon: number, r: number) => this.place(add(sunPos, eclipticDir(lon, 0), r * AU_KM), false, 1e9);
+    const edge = (k: number, r: number) => at(f.lon + k * f.half - SPIRAL * r, r);
+    const N = Math.max(8, Math.ceil(reach * 24));
+    const rs = Array.from({ length: N + 1 }, (_, i) => r0 + ((reach - r0) * i) / N);
+    // the outline: one edge out, along the front, the other edge back
+    const outline: { x: number; y: number }[] = [];
+    let whole = true;
+    const push = (p: { x: number; y: number } | null) => (p ? outline.push(p) : (whole = false));
+    for (const r of rs) push(edge(1, r));
+    const M = Math.max(6, Math.ceil(f.half / 4));
+    for (let i = 1; i < M; i++) push(edge(1 - (2 * i) / M, reach));
+    for (let i = rs.length - 1; i >= 0; i--) push(edge(-1, rs[i]));
+    const s = this.place(sunPos, false, 1e9);
+    if (!whole || !s || outline.length < 3) return;
+    const far = Math.max(...outline.map((p) => Math.hypot(p.x - s.x, p.y - s.y)));
+    const grad = g.createRadialGradient(s.x * dpr, s.y * dpr, 0, s.x * dpr, s.y * dpr, Math.max(1, far * dpr));
+    grad.addColorStop(0, `rgba(${FLARE_RGB},${0.16 * a})`);
+    grad.addColorStop(0.3, `rgba(${FLARE_RGB},${0.05 * a})`);
+    grad.addColorStop(1, `rgba(${FLARE_RGB},${0.015 * a})`);
+    g.beginPath();
+    outline.forEach((p, i) => (i ? g.lineTo(p.x * dpr, p.y * dpr) : g.moveTo(p.x * dpr, p.y * dpr)));
+    g.closePath();
+    g.fillStyle = grad;
+    g.fill();
+    const line = (k: number, alpha: number, dash: number[]) => {
+      g.beginPath();
+      rs.forEach((r, i) => {
+        const p = edge(k, r)!;
+        if (i) g.lineTo(p.x * dpr, p.y * dpr);
+        else g.moveTo(p.x * dpr, p.y * dpr);
+      });
+      g.setLineDash(dash.map((v) => v * dpr));
+      g.strokeStyle = `rgba(${FLARE_RGB},${alpha * a})`;
+      g.stroke();
+    };
+    g.lineWidth = dpr;
+    line(1, 0.5, []);
+    line(-1, 0.5, []);
+    for (const k of [-0.5, 0, 0.5]) line(k, 0.22, [2, 5]);
+    g.setLineDash([]);
+    // the front, while it grows
+    if (reach < FLARE_REACH_AU) {
+      g.beginPath();
+      for (let i = 0; i <= M; i++) {
+        const p = edge(1 - (2 * i) / M, reach)!;
+        if (i) g.lineTo(p.x * dpr, p.y * dpr);
+        else g.moveTo(p.x * dpr, p.y * dpr);
+      }
+      g.lineWidth = 2 * dpr;
+      g.strokeStyle = `rgba(255,226,160,${0.75 * a})`;
+      g.stroke();
+    }
+  }
+
+  /** A flare's flash on the Sun, `age` ms after it, where its region is (on the Sun's far side, round its edge), and
+   *  after it a bright spot there while it shows (`fade`). Returns true while the flash is on. */
+  private drawFlash(g: CanvasRenderingContext2D, dpr: number, f: FlareInfo, sunPos: readonly number[], sunPx: number, age: number, fade: number): boolean {
+    const R = BODY.sun.r;
+    const dir = eclipticDir(f.lon, f.lat);
+    const toCam = unitVec(sub(this.cam.pos, sunPos));
+    const facing = dot(dir, toCam);
+    // (on the far side: where it shows over the edge)
+    const seen =
+      facing >= 0
+        ? dir
+        : unitVec(
+            sub(
+              dir,
+              toCam.map((v) => v * facing),
+            ),
+          );
+    const p = this.place(add(sunPos, seen, R * (facing >= 0 ? 1 : 1.02)), false, 1e9);
+    const c = this.place(sunPos, false, 1e9);
+    if (!p || !c) return false;
+    // (too small a Sun to place it on: at its middle)
+    const x = (sunPx < 4 ? c.x : p.x) * dpr,
+      y = (sunPx < 4 ? c.y : p.y) * dpr;
+    g.globalCompositeOperation = 'lighter';
+    const on = age < FLASH_MS;
+    if (on) {
+      const k = (age < FLASH_UP_MS ? age / FLASH_UP_MS : Math.exp(-(age - FLASH_UP_MS) / 22_000)) * (facing >= 0 ? 1 : 0.6);
+      // the whole Sun brightens a moment (seen at any size), and the flare itself flashes where it is
+      const cx = c.x * dpr,
+        cy = c.y * dpr,
+        R0 = Math.max(2, sunPx * 0.95) * dpr,
+        R1 = Math.max(14, sunPx * 2.4) * dpr;
+      const halo = g.createRadialGradient(cx, cy, R0, cx, cy, R1);
+      halo.addColorStop(0, `rgba(255,246,220,${0.45 * k})`);
+      halo.addColorStop(1, 'rgba(255,230,180,0)');
+      g.fillStyle = halo;
+      g.fillRect(cx - R1, cy - R1, 2 * R1, 2 * R1);
+      const r = Math.min(90, Math.max(sunPx * 0.3, 6)) * (1 + 1.5 * k) * dpr;
+      const glow = g.createRadialGradient(x, y, 0, x, y, r);
+      glow.addColorStop(0, `rgba(255,255,255,${k})`);
+      glow.addColorStop(0.25, `rgba(255,244,214,${0.7 * k})`);
+      glow.addColorStop(1, 'rgba(255,214,140,0)');
+      g.fillStyle = glow;
+      g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      // (four rays, as a bright star's)
+      const ray = Math.min(r * 1.8, 140 * dpr) * k;
+      g.strokeStyle = `rgba(255,250,230,${0.8 * k})`;
+      g.lineWidth = dpr;
+      g.beginPath();
+      g.moveTo(x - ray, y);
+      g.lineTo(x + ray, y);
+      g.moveTo(x, y - ray);
+      g.lineTo(x, y + ray);
+      g.stroke();
+    }
+    // the bright spot, where it flared, while it shows (big enough a Sun to see it on)
+    if (facing > 0 && sunPx >= 6 && fade > 0) {
+      const r = Math.min(10, Math.max(1.5, sunPx * 0.025)) * dpr;
+      const spot = g.createRadialGradient(x, y, 0, x, y, r * 2.5);
+      spot.addColorStop(0, `rgba(255,255,245,${0.95 * fade})`);
+      spot.addColorStop(0.4, `rgba(255,236,190,${0.6 * fade})`);
+      spot.addColorStop(1, 'rgba(255,220,160,0)');
+      g.fillStyle = spot;
+      g.fillRect(x - r * 2.5, y - r * 2.5, r * 5, r * 5);
+    }
+    g.globalCompositeOperation = 'source-over';
+    return on;
   }
 
   /** The names of the bodies small enough on screen to need one (a moon once it stands apart from its planet). */
@@ -1792,7 +1975,8 @@ export class GlobeView {
       } else if (!locked) {
         if (f.drop) hit = this.drawDrop(g, dpr, f, serverNow, offset);
         else if (toPlanet(f) && serverNow >= cruiseStart(f)) hit = this.drawPlanetFlight(g, dpr, f, serverNow, offset);
-        else if (!earthSmall) hit = this.drawOrbiter(g, dpr, f, serverNow, offset);
+        // (the solar watch probe, out of its parking orbit: far from the Earth, seen however small that is)
+        else if (!earthSmall || (f.kind === 'sunprobe' && serverNow >= climbEnd(f))) hit = this.drawOrbiter(g, dpr, f, serverNow, offset);
       }
       if (hit) this.flightHits.push({ ...hit, key: f.id, f });
     }

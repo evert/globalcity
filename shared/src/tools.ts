@@ -63,6 +63,7 @@ export type ToolId =
   | 'spaceport'
   | 'moonrockmuseum'
   | 'helibase'
+  | 'groundstation'
   | 'roveryard'
   | 'depot'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
@@ -260,6 +261,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.helibase.tradeoff,
   },
+  // the solar watch probe's (sunwatch.ts): hidden until it is in place
+  groundstation: {
+    id: 'groundstation',
+    name: copy.buildings.tools.groundstation.name,
+    cost: 20_000,
+    size: 3,
+    w: 2,
+    h: 2,
+    custom: 'groundstation',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+  },
   // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until 10 minutes after
   // the city's first rover lifted off (discover.ts ROVER_LAUNCH_MILESTONE)
   roveryard: {
@@ -337,6 +350,7 @@ export const TOOL_ORDER: ToolId[] = [
   'school',
   'university',
   'observatory',
+  'groundstation',
   'moonrockmuseum',
   'roveryard',
   'stadium',
@@ -810,6 +824,16 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     h: 4,
     image: '/assets/buildings/helibase.png',
     nightFrames: 3,
+    nightFrameMs: 700,
+    biomeArt: true,
+  },
+  // its dish's beacon blinks at night (art/prototype/groundstation)
+  groundstation: {
+    name: copy.buildings.customBuildings.groundstation.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/groundstation.png',
+    nightFrames: 2,
     nightFrameMs: 700,
     biomeArt: true,
   },

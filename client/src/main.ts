@@ -27,7 +27,7 @@ import { addressOf, hashFor, readHash, setWorldGoer, worldOf, type HashView, typ
 import { handleServerMsg } from './dispatch.ts';
 import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
-import { baseCentre, fmtDuration } from './moonui.ts';
+import { baseCentre, fmtDuration, watchesSun } from './moonui.ts';
 import { Updater } from './updater.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
@@ -45,6 +45,20 @@ import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
 import { Journey } from './journey.ts';
 import { addShortcuts } from './keys.ts';
+
+/** Dev only (?flare=earth|mars|none|any, with &ago=minutes back, &half=degrees each side): fire a solar flare once
+ *  connected (a DEV_HOOKS server), and take the asking out of the address so a reload doesn't fire another. */
+let devFlare: Record<string, unknown> | null = (() => {
+  if (!import.meta.env.DEV) return null;
+  const q = new URLSearchParams(location.search);
+  const aim = q.get('flare');
+  if (aim === null) return null;
+  const num = (k: string) => (q.get(k) !== null && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : undefined);
+  const ask = { t: 'devFlare', ...(aim === 'any' || aim === '' ? {} : { aim }), ago: num('ago'), half: num('half') };
+  for (const k of ['flare', 'ago', 'half']) q.delete(k);
+  history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+  return ask;
+})();
 
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
@@ -216,6 +230,8 @@ async function boot(): Promise<void> {
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
       view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
+      flares: () => ({ list: state.flares, offset: state.flaresOffset }),
+      sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
       landed: (key) => journey.landed(key),
       arrived: (id) => {
@@ -227,6 +243,7 @@ async function boot(): Promise<void> {
       },
     },
     weather,
+    renderer.aurora,
   );
   weather.start();
   /** the globe opened or closed: the UI and the address follow */
@@ -535,6 +552,11 @@ async function boot(): Promise<void> {
     ui.setFlatLocked(!state.canLookAt());
     if (!state.homeUnheard) whenHeard?.();
     followDrop();
+  });
+  state.on('flares', () => {
+    if (devFlare && net.send(devFlare as unknown as Parameters<typeof net.send>[0])) devFlare = null;
+    renderer.setFlares(state.flares, state.flaresOffset);
+    globe.invalidate();
   });
   state.on('mars', () => {
     ui.setFlatLocked(!state.canLookAt());

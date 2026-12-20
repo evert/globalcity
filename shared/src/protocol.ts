@@ -1,5 +1,6 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { HeliLeg } from './fireheli.ts';
+import type { FlareInfo } from './flares.ts';
 import type { CrewLeg } from './depot.ts';
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
@@ -402,7 +403,17 @@ export type ClientMsg =
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
-  | { t: 'moonSwitch'; x: number; y: number; on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds }
+  | {
+      t: 'moonSwitch';
+      x: number;
+      y: number;
+      on?: boolean;
+      night?: boolean;
+      workers?: number;
+      mode?: FuelCellMode;
+      holds?: TankHolds;
+      storm?: 'work' | 'shelter';
+    }
   /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
    *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any */
   | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
@@ -541,6 +552,7 @@ export type ServerMsg =
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
+  | { t: 'flares'; list: FlareInfo[]; now: number } // solar flares that have flashed and still show (flares.ts): on hello, and when one flashes or is over
   /** the repair depots' crews' legs as they start (`all`: every one's, on starting to watch; depot.ts); `now` the server clock */
   | { t: 'crews'; legs: CrewLeg[]; now: number; all?: boolean }
   | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock

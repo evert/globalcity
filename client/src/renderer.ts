@@ -39,6 +39,8 @@ import {
   MELTDOWN_RADIUS,
   TICK_MS,
   type ActiveDisaster,
+  type FlareInfo,
+  stormsOn,
   DIRT,
   isCustomTile,
   SLEIGH_TILES,
@@ -103,7 +105,7 @@ import {
 } from './venuslanders.ts';
 import { VenusScrapLayer } from './venusscrap.ts';
 import { VenusSurfaceLayer } from './venussurface.ts';
-import { CleanerLayer } from './cleaner.ts';
+import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
@@ -118,10 +120,13 @@ import { craftAt, lookOf } from './crafts.ts';
 import { Hits, type Hit } from './hits.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
+import { AuroraLayer } from './aurora.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
 import { StationTiles } from './firestations.ts';
 
+/** How strong the auroras are over the zoomed-in city (they're overhead: a glow over it all). */
+const AURORA_CITY = 0.35;
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
 /** The night side again while a Mars landing spot is picked (alpha), so day and night read plainly. */
@@ -346,7 +351,7 @@ const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bul
 
 /** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
  *  square, in the game's own palette. */
-const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry', { fill: string; glyph: string; bits: string[] }> = {
+const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry' | 'storm', { fill: string; glyph: string; bits: string[] }> = {
   // switched off: pause bars on slate
   off: {
     fill: '#5a6478',
@@ -370,6 +375,12 @@ const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry', { fil
     fill: '#b8322c',
     glyph: '#ffd84a',
     bits: ['.....###.', '....###..', '...###...', '..######.', '.######..', '...###...', '..###....', '.###.....', '.##......'],
+  },
+  // its crew sheltering from a solar storm: the sun, yellow on violet
+  storm: {
+    fill: '#5b3a8c',
+    glyph: '#ffd84a',
+    bits: ['#...#...#', '.#.....#.', '...###...', '..#####..', '#.#####.#', '..#####..', '...###...', '.#.....#.', '#...#...#'],
   },
   // hydroponics with no water to use: a drop, blue on the same red
   dry: {
@@ -477,6 +488,11 @@ export class Renderer extends Emitter<RendererEvents> {
   private readonly rovers = new RoverLayer(this.customs);
   /** the crew out cleaning the Moon's solar arrays (cleaner.ts) */
   private readonly cleaners = new CleanerLayer(this.customs);
+  /** the crew walking to shelter from a solar storm and back (cleaner.ts), the storms at the Moon, and the timer for
+   *  the next walks to begin */
+  private readonly shelters = new ShelterLayer(this.customs);
+  private moonStorms: [number, number][] = [];
+  private shelterTimer: { at: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private roverTimer: ReturnType<typeof setTimeout> | null = null;
   /** pending redraw for the next frame of an animated custom building on screen */
   private customAnimTimer: ReturnType<typeof setTimeout> | null = null;
@@ -511,6 +527,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private lightsLayer: HTMLCanvasElement | null = null;
   /** real-time day and night (the actual sun over the actual Earth) */
   readonly night: NightLayer;
+  /** auroras on the Earth while a solar storm is there (aurora.ts) */
+  readonly aurora: AuroraLayer;
   /** the real weather, the Earth's (weather.ts; the globe shares it) */
   readonly weather: WeatherLayer;
   /** the weather over the map on the screen: clouds over it, overcast and rain or snow zoomed in. Away from the Earth
@@ -548,6 +566,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.animated = opts.animated ?? true;
     this.weather = opts.weather ?? new WeatherLayer();
     this.night = new NightLayer(state.here.world);
+    this.aurora = new AuroraLayer();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;
@@ -604,7 +623,8 @@ export class Renderer extends Emitter<RendererEvents> {
     // day and night move with the real sun: check once a minute and redraw when the shade changed
     if (this.animated)
       setInterval(() => {
-        if (this.night.update()) this.invalidate();
+        const night = this.night.update();
+        if (this.aurora.update() || night) this.invalidate();
       }, NIGHT_REFRESH_MS);
     if (this.animated) {
       this.weather.onChange = () => {
@@ -1174,6 +1194,18 @@ export class Renderer extends Emitter<RendererEvents> {
     this.setCamera(f.from.x + (f.to.x - f.from.x) * e, f.from.y + (f.to.y - f.from.y) * e, zoom);
     if (t >= 1) this.fly = null;
     else this.invalidate();
+  }
+
+  /** The solar flares that show (flares.ts), the server's clock less ours: auroras while a storm is at the Earth. */
+  setFlares(list: readonly FlareInfo[], offset: number): void {
+    this.aurora.setFlares(list, offset);
+    this.moonStorms = stormsOn(list, 'earth');
+    this.night.update();
+    if (this.aurora.update()) this.invalidate();
+  }
+  /** Are auroras to be drawn now (on the Earth, a storm there)? */
+  private auroraShown(): boolean {
+    return this.aurora.on && this.state.here.world === 'earth';
   }
 
   /** New list of disasters on the go: tornadoes glide from where they were to where they are now. */
@@ -1911,6 +1943,16 @@ export class Renderer extends Emitter<RendererEvents> {
         g.globalAlpha = 1;
       }
     }
+    // auroras overhead, while a solar storm is at the Earth (aurora.ts)
+    if (this.auroraShown()) {
+      g.imageSmoothingEnabled = true;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = AURORA_CITY;
+      this.drawWorldImage(g, this.aurora.canvas, this.aurora.canvas.width, this.aurora.canvas.height, 0, 0, W, H);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      g.imageSmoothingEnabled = false;
+    }
     // (my rover's goals' flags and pegs on Mars: over the shade, to read at night)
     if (this.state.here.world === 'mars') this.drawMarsMarks(g);
     lap('r.night');
@@ -2135,7 +2177,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const zoom = this.cam.zoom,
       zooming = zoom !== this.ovLastZoom;
     this.ovLastZoom = zoom;
-    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}|${this.overlay.mode}${venusGroundLoader.get() ? 1 : 0}|${this.passing}`;
+    const key = `${zoom}|${this.dpr}|${W}x${H}|${this.claimsVersion}|${this.mapTiles.version}|${this.night.version}|${this.sky.version}|${this.state.me?.id ?? ''}|${this.overlay.mode}${venusGroundLoader.get() ? 1 : 0}|${this.passing}|${this.auroraShown() ? this.aurora.version : ''}`;
     let c = this.ovCache;
     // the cache's position is kept relative to the world's top-left corner, so it moves with the map
     const fits = !!c && c.key === key && vx0 - left >= c.x && vy0 - top >= c.y && vx1 - left <= c.x + c.canvas.width && vy1 - top <= c.y + c.canvas.height;
@@ -2292,6 +2334,12 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.sky.cloudsShown && !this.passing) {
       const clouds = this.sky.shadedClouds(this.night.canvas, this.night.version);
       this.drawWorldImage(g, clouds, clouds.width, clouds.height, rx0, ry0, rx1, ry1);
+    }
+    // auroras, high over the clouds (aurora.ts)
+    if (this.auroraShown()) {
+      g.globalCompositeOperation = 'lighter';
+      this.drawWorldImage(g, this.aurora.canvas, this.aurora.canvas.width, this.aurora.canvas.height, rx0, ry0, rx1, ry1);
+      g.globalCompositeOperation = 'source-over';
     }
     g.imageSmoothingEnabled = false;
     // Venus' map views show out here too (a city's only over its tiles)
@@ -2827,7 +2875,23 @@ export class Renderer extends Emitter<RendererEvents> {
     // (dust over the helium 3 mines at work)
     const digging: CustomBuilding[] = [];
     if (this.animated && v.tile >= MINE_DUST_MIN_TILE) for (const m of this.customs.ofKind('moon_he3mine')) if (!off.has(`${m.x},${m.y}`)) digging.push(m);
-    const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now));
+    const walks = this.shelters.draw(g, bases, v, now, off, this.moonStorms);
+    const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now), walks.next);
+    // (the next walks to shelter, or back, begin: drawn from then on)
+    const at = now + walks.begins;
+    if (walks.begins < Infinity && this.animated && this.shelterTimer?.at !== at) {
+      if (this.shelterTimer) clearTimeout(this.shelterTimer.timer);
+      this.shelterTimer = {
+        at,
+        timer: setTimeout(
+          () => {
+            this.shelterTimer = null;
+            this.invalidate();
+          },
+          Math.min(walks.begins + 50, 2 ** 31 - 1),
+        ),
+      };
+    }
     if (ms < Infinity && this.animated && !this.roverTimer)
       this.roverTimer = setTimeout(
         () => {

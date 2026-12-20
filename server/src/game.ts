@@ -3,7 +3,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, scienceNews, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
 import { Players } from './players.ts';
 import { marsRewards } from './depots.ts';
@@ -16,6 +17,7 @@ import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
+import { Flares } from './flares.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
@@ -57,6 +59,8 @@ export class Game {
   private marsTimer: NodeJS.Timeout | null = null;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
+  /** the Sun's active regions and their flares (docs/solar-storms.md) */
+  readonly flares: Flares;
   private readonly places = new Places();
   private readonly simOptions: SimOptions;
   /** the parts of the save it booted from (the players, worlds built on): devReset refuses then */
@@ -78,6 +82,7 @@ export class Game {
       `${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'A fresh game'}; clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
     );
     this.history = new History(path.join(saveDir, 'history.db'));
+    this.flares = new Flares(path.join(saveDir, 'flares.json'));
     this.simOptions = {
       randomFires: !devHooks,
       hazards: this.loadHazards(),
@@ -115,6 +120,8 @@ export class Game {
   private newSim(): Sim {
     const sim = new Sim(this.earth.world, this.players, this.simOptions);
     this.simOptions.shippingWater = sim.shipping.water;
+    // (a solar storm at the Earth trips power grids: gridtrip.ts)
+    sim.storms = { flares: () => this.flares.flashed(Date.now()), watching: (id) => this.launches?.working(id, 'sunprobe') ?? false };
     return sim;
   }
 
@@ -129,6 +136,8 @@ export class Game {
     moonReset({ saveDir, earth, moon, notify });
     const flights = (this.flights = new SpaceFlights(path.join(saveDir, 'flights.json')));
     const bases = (this.moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon, Math.random, flights));
+    bases.flares = () => this.flares.flashed(bases.now()); // (the Earth's solar storms are the Moon's)
+    bases.watching = (id) => launches.working(id, 'sunprobe');
     moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
     const hooks: MoonBaseHooks = {
       changed: () => net.moonBasesChanged(),
@@ -147,6 +156,7 @@ export class Game {
     bases.hooks = hooks;
     flights.changed = hooks.changed;
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
+    launches.flares = () => this.flares.flashed(bases.now()); // (a storm at the Earth puts its satellites at risk)
     launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
     const venusMap = this.maps.get('venus');
@@ -281,6 +291,20 @@ export class Game {
       warn('Mars:', e);
     }
     if (this.mars?.busy()) this.watchMars();
+    if (this.flares.tick(Date.now(), settings.solarFlares)) this.flaresChanged();
+  }
+
+  /** A flare flashed or one is over: every page hears, and the Moon's mayors whose crew would be out in its storm. */
+  flaresChanged(): void {
+    this.net.flaresChanged();
+    this.moonBases?.flaresChanged();
+  }
+  /** A flare fired by hand (admin.ts /admin/flare, devFlare: Flares.devFire), heard at once. */
+  fireFlare(now: number, aim: FlareWorld | 'none' | number | null, half?: number, ago = 0): FlareInfo {
+    const f = this.flares.devFire(now, aim, half, ago);
+    this.flares.tick(Date.now(), settings.solarFlares);
+    this.flaresChanged();
+    return f;
   }
 
   /** While a rover drives (a tile takes about a second) or something is on its way, Mars goes by the second. */
@@ -353,6 +377,7 @@ export class Game {
     this.venus?.reset();
     this.mars?.reset();
     this.flights?.reset();
+    this.flares.reset();
     this.startSpace(); // (with the new players)
     resetConfig();
     this.opts.weather.override = null;

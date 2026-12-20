@@ -765,6 +765,9 @@ export interface MoonBaseInfo {
   /** its modules that need power or crew and aren't running now (MoonModuleInfo.state), each [x, y], its top-left
    *  tile: drawn standing still on every map. Absent: all at work (or an older server) */
   stopped?: [x: number, y: number][];
+  /** its modules whose crew shelter in a habitat in a solar storm and would be at work now but for one, each [x, y,
+   *  crew], its top-left tile (the walk there and back: cleaner.ts). Absent: none */
+  shelter?: [x: number, y: number, crew: number][];
   /** when a lander last brought it supplies (food, water, oxygen or hydrogen), ms epoch. Absent: not known (or an
    *  older server) */
   suppliedAt?: number;
@@ -787,7 +790,7 @@ export interface MoonModuleInfo {
   /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
    *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
    *  standing still for want of water */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry';
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there */
@@ -801,6 +804,8 @@ export interface MoonModuleInfo {
   mode?: FuelCellMode;
   /** a storage tank's contents (always given for one) */
   holds?: TankHolds;
+  /** an outside module's storm switch (lunarlife.ts StormSwitch; always given for one) */
+  storm?: 'work' | 'shelter';
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
   /** a running hydroponics bay's: the water it uses now, kg a day, and whether the water isn't enough for all it could
@@ -817,6 +822,10 @@ export interface MoonLife {
   crew: number;
   /** crew in the habitats with no work (crew in a lander can't work) */
   idle: number;
+  /** each crew member's dose from solar storms, mSv, least first (flares.ts DOSE_*); absent from older servers */
+  dose?: number[];
+  /** the crew over DOSE_LIMIT: no work till a lander takes them home */
+  grounded?: number;
   /** crew who can still be given work: the crew there (not those on their way), as far as the habitats with power
    *  house them (lunarlife.ts cantHire), less the jobs given */
   free: number;

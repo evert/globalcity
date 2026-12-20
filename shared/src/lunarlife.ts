@@ -25,6 +25,7 @@ import {
   type TankHolds,
 } from './lunar.ts';
 import { moveDust } from './lunardust.ts';
+import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT } from './flares.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -123,7 +124,17 @@ export interface LifeModule {
   /** the helium 3 mines near a solar array (indices into the base's modules), and what each throws on it in a day while
    *  it works (lunardust.ts mineDust) */
   mines?: readonly { mine: number; dust: number }[];
+  /** an outside module's (STORM_OUTSIDE) storm switch: its crew work on through a solar storm, or shelter in a habitat
+   *  and it stands still; absent: STORM_WORK_DEFAULT */
+  storm?: StormSwitch;
 }
+export type StormSwitch = 'work' | 'shelter';
+export const isStormSwitch = (v: unknown): v is StormSwitch => v === 'work' || v === 'shelter';
+/** Does module `m` have the storm switch? */
+export const hasStormSwitch = (id: ModuleId): boolean => (STORM_OUTSIDE as readonly ModuleId[]).includes(id);
+/** Does module `m` stand still in a solar storm, its crew in a habitat? */
+export const shelters = (m: Pick<LifeModule, 'id' | 'storm'>): boolean =>
+  hasStormSwitch(m.id) && (m.storm ?? (STORM_WORK_DEFAULT ? 'work' : 'shelter')) === 'shelter';
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
 
@@ -138,6 +149,39 @@ export interface LifeBase {
   seats?: number;
   /** the solar array the crew is cleaning (an index into `modules`), absent: none begun */
   cleaning?: number;
+  /** the solar storms at the Moon (flares.ts: the Earth's), each start and end, ms epoch; absent: none */
+  storms?: readonly (readonly [number, number])[];
+  /** each crew member's dose, mSv (flares.ts DOSE_*), as many as the crew; absent: all 0 */
+  dose?: readonly number[];
+}
+
+/** Is a solar storm on at the base at `ms`? */
+export const stormOn = (base: Pick<LifeBase, 'storms'>, ms: number): boolean => !!base.storms?.some(([a, b]) => a <= ms && ms < b);
+/** The crew over DOSE_LIMIT: grounded, no work and no cleaning. */
+export const groundedOf = (dose: readonly number[] | undefined): number => (dose ?? []).filter((d) => d >= DOSE_LIMIT).length;
+/** `dose` as many as `crew`: the ones who left are those with the most (the grounded first), the ones who came start
+ *  at 0. */
+export function doseFor(dose: readonly number[] | undefined, crew: number): number[] {
+  const d = [...(dose ?? [])].sort((a, b) => a - b).slice(0, Math.max(0, crew));
+  while (d.length < crew) d.unshift(0);
+  return d;
+}
+
+/**
+ * A step of `h` hours in a storm with `out` crew outside and `inside` in a work module or a lander: the dose, given to
+ * the crew with the least first (the outside work rotates; the grounded last, as they don't work), then (storm or not)
+ * everyone not grounded heals a little. In place.
+ */
+export function stepDose(dose: number[], out: number, inside: number, h: number): void {
+  if (out + inside > 0) {
+    const over = (i: number) => (dose[i] >= DOSE_LIMIT ? 1 : 0);
+    const order = dose.map((_, i) => i).sort((a, b) => over(a) - over(b) || dose[a] - dose[b] || a - b);
+    order.forEach((i, k) => {
+      const rate = k < out ? DOSE_OUT : k < out + inside ? DOSE_IN : 0;
+      if (rate) dose[i] = Math.min(DOSE_MAX, dose[i] + rate * h);
+    });
+  }
+  for (let i = 0; i < dose.length; i++) if (dose[i] < DOSE_LIMIT && dose[i] > 0) dose[i] = Math.max(0, dose[i] - (DOSE_HEAL * h) / 24);
 }
 
 /** Who works first when not everyone given work can (a habitat lost its power): the most needed first. Taking work away
@@ -286,6 +330,16 @@ export interface LifeFlows {
   /** of those housed, the ones with no job: they clean the solar arrays. (Crew given work in a module that stands
    *  still, off for the night, short of water or power or of its shift, have a job.) */
   idle: number;
+  /** a solar storm is on: the modules set to shelter stand still, no one cleans */
+  storm: boolean;
+  /** the idle crew out cleaning the solar arrays (none in a storm) */
+  cleaners: number;
+  /** the crew over DOSE_LIMIT: they don't work or clean */
+  grounded: number;
+  /** in a storm: the crew outside (at a running mine, driving the rover), and inside a running work module or a
+   *  lander; else 0 */
+  outside: number;
+  inside: number;
   /** the power ran out for the crew: a habitat linked to power was shut down for want of it, and the crew fits in
    *  neither the habitats still running nor the parked landers' seats (a habitat linked to nothing that makes power
    *  just doesn't work, as one not yet placed: the crew stays in the lander, as when it lands) */
@@ -295,17 +349,19 @@ export interface LifeFlows {
 /** How the base runs with `stocks` at a moment when the sun is up or not. Each power grid (LifeModule.grid) balances
  *  its own power: its solar arrays and fuel cell plants feed only the modules on it. The stores (water, oxygen,
  *  hydrogen, food) are the whole base's, shared in grid order. */
-export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean): LifeFlows {
+export function lifeFlows(base: LifeBase, stocks: LifeStocks, sunUp: boolean, storm = false): LifeFlows {
   // Only the crew the habitats house works: the server keeps the base's jobs within them (moonbases.ts fitWorkers),
   // but between its checks a habitat can lose power partway through a stretch of steps. So: first the base as if all
   // the crew could work, for which habitats have power (the habitats are shed last, so the crew's work only takes
   // their power on a grid that can't carry them anyway); then, if fewer are housed than work, with only those at work
   // (least needed first to stop, STAFF_ORDER). Less work only frees power, so the habitats that ran still run.
-  const all = flowsWith(base, stocks, sunUp, workersAt(base));
-  return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sunUp, workersAt(base, all.housed)) : all;
+  // (the grounded crew don't work)
+  const able = Math.max(0, base.crew - groundedOf(base.dose));
+  const all = flowsWith(base, stocks, sunUp, storm, workersAt(base, able));
+  return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sunUp, storm, workersAt(base, Math.min(able, all.housed))) : all;
 }
 
-function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: number[]): LifeFlows {
+function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, storm: boolean, workers: number[]): LifeFlows {
   const f: LifeFlows = {
     sunUp,
     running: [],
@@ -324,12 +380,18 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
     housed: 0,
     inLander: 0,
     idle: 0,
+    storm,
+    cleaners: 0,
+    grounded: groundedOf(base.dose),
+    outside: 0,
+    inside: 0,
     powerOut: false,
   };
   if (base.crew <= 0) return f; // standby: nothing runs
   const mods = base.modules;
   // (a habitat that's off draws nothing and houses no one; on, it runs by night too. A fuel cell plant is always on)
-  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && (m.id === 'habitat' || sunUp || m.night)));
+  // (in a storm, a module set to shelter stands still, as one off for the night)
+  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && (m.id === 'habitat' || sunUp || m.night) && !(storm && shelters(m))));
   // (the crew walks to any grid)
   const staffed = mods.map((m, i) => MODULES[m.id].workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);
@@ -420,7 +482,13 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunUp: boolean, workers: 
   f.room = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
   f.housed = Math.min(base.crew, f.room);
   f.inLander = base.crew - f.housed;
-  f.idle = Math.max(0, f.housed - mods.reduce((t, m) => t + m.workers, 0));
+  f.idle = Math.max(0, Math.min(f.housed, base.crew - f.grounded) - mods.reduce((t, m) => t + m.workers, 0));
+  f.cleaners = storm ? 0 : f.idle;
+  if (storm) {
+    const at = (ids: readonly ModuleId[]) => f.running.reduce((t, i) => t + (ids.includes(mods[i].id) ? workers[i] : 0), 0);
+    f.outside = at(STORM_OUTSIDE);
+    f.inside = at(STORM_INSIDE) + f.inLander;
+  }
   // (the crew the habitats can't house moves into the landers, and stops work: the power has run out only when the
   // landers can't seat them either)
   f.powerOut = f.shed.some((i) => mods[i].id === 'habitat') && f.inLander > (base.seats ?? 0);
@@ -456,6 +524,10 @@ export interface LifeResult {
   /** the modules' dust then (0 for all but the solar arrays), and the array being cleaned (LifeBase.cleaning) */
   dust: number[];
   cleaning?: number;
+  /** each crew member's dose then (LifeBase.dose, as many as the crew) */
+  dose: number[];
+  /** the first step on which more of the crew were grounded than at `from`, or null */
+  grounded: number | null;
 }
 
 const gridFloor = (ms: number) => Math.floor(ms / LIFE_STEP_MS) * LIFE_STEP_MS;
@@ -485,8 +557,8 @@ function step(
   s: LifeStocks,
   ms: number,
   cap: LifeStocks,
-): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean; running: number[] } {
-  const f = lifeFlows(base, s, sunAt(base, ms));
+): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean; running: number[]; f: LifeFlows } {
+  const f = lifeFlows(base, s, sunAt(base, ms), stormOn(base, ms));
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
   const count = (id: ModuleId) => f.running.reduce((t, i) => t + (base.modules[i].id === id ? workers[i] : 0), 0);
@@ -526,9 +598,10 @@ function step(
     labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')),
     rover: Math.min(1, count('garage')),
     inLander: f.inLander,
-    idle: f.idle,
+    idle: f.cleaners,
     dry: f.dry.length > 0,
     running: f.running,
+    f,
   };
 }
 
@@ -550,6 +623,11 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   const dust = arrays.map((i) => modules[i].dust ?? 0);
   const mined = arrays.some((i) => modules[i].mines?.length);
   let cleaning = base.cleaning === undefined ? -1 : arrays.indexOf(base.cleaning);
+  // (the doses move on with each step too: who is grounded changes who works)
+  const dose = doseFor(base.dose, base.crew);
+  now.dose = dose;
+  const wasGrounded = groundedOf(dose);
+  let grounded: number | null = null;
   const done = (at: number, ranOut: Resource | null): LifeResult => ({
     stocks: s,
     at,
@@ -560,6 +638,8 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     dry,
     dust: modules.map((m) => m.dust ?? 0),
     ...(cleaning >= 0 ? { cleaning: arrays[cleaning] } : {}),
+    dose: [...dose],
+    grounded,
   });
   if (base.crew <= 0 || t >= end) return done(Math.max(t, end), null);
   const cap = lifeCaps(base.modules, false);
@@ -572,6 +652,10 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
       const thrown = mined ? arrays.map((i) => (modules[i].mines ?? []).reduce((sum, m) => sum + (r.running.includes(m.mine) ? m.dust : 0), 0)) : undefined;
       cleaning = moveDust(dust, STEP_H, r.idle, cleaning, thrown);
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
+    }
+    if (dose.length) {
+      stepDose(dose, r.f.outside, r.f.inside, STEP_H);
+      if (grounded === null && groundedOf(dose) > wasGrounded) grounded = t;
     }
     if (r.inLander > 0) lander ??= t;
     if (r.dry) dry ??= t;
@@ -611,7 +695,7 @@ export interface LifeForecast {
  *  to work out (Dec 16). */
 export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): LifeForecast {
   const t0 = gridFloor(from);
-  const now = lifeFlows(base, stocks, sunAt(base, t0));
+  const now = lifeFlows(base, stocks, sunAt(base, t0), stormOn(base, t0));
   const rates = lifeRates(base, stocks, t0);
   // (the water a fuel cell plant splits doesn't count: it stops by itself, well above the crew's reserve)
   rates.water += now.splitKw / SPLIT_KWH_PER_KG;
@@ -643,7 +727,7 @@ export function dustTrouble(base: LifeBase, stocks: LifeStocks, from: number, ho
   if (!base.modules.some((m) => m.id === 'solar')) return null;
   const t0 = gridFloor(from);
   // (crew already living in a lander: no trouble still to come)
-  const housed = lifeFlows(base, stocks, sunAt(base, t0)).inLander === 0;
+  const housed = lifeFlows(base, stocks, sunAt(base, t0), stormOn(base, t0)).inLander === 0;
   const trouble = (q: LifeResult) => (housed ? q.lander : null) ?? (q.ranOut ? q.at : null);
   const at = trouble(advanceLife(base, stocks, t0, t0 + horizonMs));
   if (at === null) return null;

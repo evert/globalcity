@@ -4,6 +4,7 @@
 //          ├─ communications satellite
 //          ├─ Mars probe
 //          ├─ Venus probe ── Venus landers (venuslander.ts): a ship with five of them
+//          ├─ solar watch probe (sunwatch.ts): kept secret till its city has found the Sun
 //          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
 //
 // Each mission has a fixed price and flight. Rockets aren't designed: a launch fails now and then, less often as the
@@ -23,7 +24,7 @@ import { AU_KM, heliocentric } from './sky.ts';
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'marsrover' | 'venusprobe' | 'venus' | 'crewed' | 'lander';
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'marsrover' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -72,7 +73,8 @@ const VENUS_FLIGHT_MS = 20 * DAY;
 /** A communications satellite's productivity: the city's tax income goes up by this share. */
 export const COMMS_INCOME_BONUS = 0.05; // (was 0.1 till Dec 15)
 
-/** A solar storm destroys each satellite with this chance (the geostationary ring, out of the Earth's shelter, more). */
+/** A solar storm at the Earth destroys each satellite in Earth orbit with this chance (the geostationary ring, out of
+ *  the Earth's shelter, more): launches.ts, at the storm's start. */
 export const STORM_LOSS = 0.1;
 export const STORM_LOSS_GEO = 0.2;
 
@@ -224,6 +226,27 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  // (SOHO took four months to L1: ten days here, one at the server's pace; a city's one for good, out of every hazard)
+  sunprobe: {
+    kind: 'sunprobe',
+    name: copy.missions.missions.sunprobe.name,
+    emoji: '☀️',
+    where: copy.missions.missions.sunprobe.where,
+    does: copy.missions.missions.sunprobe.does,
+    needs: 'probe',
+    tech: null,
+    science: 100_000,
+    price: 1_500_000,
+    legs: ['climb'],
+    flightMs: 10 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   crewed: {
     kind: 'crewed',
     name: copy.missions.missions.crewed.name,
@@ -318,7 +341,8 @@ export function missionLock(k: MissionKind, space: SpaceProgram | null): { text:
 /** The missions a mayor is shown, in order: those the server tells them of (it leaves out those to a planet they
  *  haven't found, and the Venus landers till their probe is there: launches.ts knows); before it has told, none to a
  *  planet. */
-export const missionsShown = (space: SpaceProgram | null): MissionKind[] => MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k)));
+export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
+  MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe'));
 /** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
  *  planet they aren't told of (missionsShown). */
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
@@ -343,7 +367,7 @@ export type LaunchKind = Exclude<MissionKind, 'lander'>;
 export const LAUNCH_KINDS = MISSION_KINDS.filter((k): k is LaunchKind => k !== 'lander');
 export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) && v !== 'lander';
 /** The satellites (each stays in place once there): the Mars and Venus probes too. */
-export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe';
+export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe' | 'sunprobe';
 export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
 
 /** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,
@@ -372,19 +396,11 @@ export function rocketArrives(ms: number): string {
  *  left the flat map (FAIL_LEAST_MS). */
 export const FAIL_AFTER_MS = 2 * MIN;
 
-/** Debris strikes each satellite in Earth orbit with this chance per real day (about 3% a month)... */
+/** Debris strikes each satellite in Earth orbit with this chance per real day (about 3% a month). A solar storm at
+ *  the Earth (flares.ts) takes each with its stormLoss once, at the storm's start... */
 export const DEBRIS_PER_DAY = 1 / 1000;
-/** ...and a solar storm comes about this often (real days, on average). */
-export const STORM_EVERY_DAYS = 91;
-
-/** A satellite's chance (0..1) to be lost over `days` real days, its storms counted at their average rate. */
-export function lossChance(kind: MissionKind, days: number): number {
-  const m = MISSIONS[kind];
-  if (!m.satellite) return 0;
-  const debris = m.earthOrbit ? DEBRIS_PER_DAY : 0;
-  const keep = (1 - debris) ** days * (1 - m.stormLoss / STORM_EVERY_DAYS) ** days;
-  return 1 - keep;
-}
+/** ...times this for a city whose solar watch probe is in place (sunwatch.ts). */
+export const STORM_LOSS_WATCHED = 0.5;
 
 /**
  * A flight, as everyone sees it (ServerMsg 'moonBases': the space view, its city's panels): every mission in one

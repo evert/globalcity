@@ -504,6 +504,11 @@ export function applyBuildRules(
 
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
   if (toolId === 'helibase' && !opts.ignoreMilestones && !p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+  // The ground station: a city has it once its solar watch probe is in place (sunwatch.ts), one; before that, no word of it.
+  if (toolId === 'groundstation' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes('groundstation')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+    if (p.countCustom('groundstation') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
+  }
 
   // The rover test yard: one per city (it needs the research and Mars found: below).
   if (toolId === 'roveryard' && !opts.ignoreMilestones && p.countCustom('roveryard') >= 1)
@@ -586,6 +591,7 @@ export function applyBuildRules(
     case 'christmastree':
     case 'moonrockmuseum':
     case 'helibase':
+    case 'groundstation':
     case 'roveryard':
     case 'depot':
     case 'tidal':

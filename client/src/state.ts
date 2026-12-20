@@ -1,6 +1,6 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
-import type { ClaimInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
+import type { ClaimInfo, FlareInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
 import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, WORLD_IDS, copy, groundLegAt } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
@@ -57,6 +57,8 @@ export type StateEvents = {
   moon: void;
   /** what goes on on Venus, or my own work there, changed (venuslander.ts) */
   venus: void;
+  /** a solar flare flashed, or one is over (flares.ts) */
+  flares: void;
   /** my rover test yard's solved levels came (roveryard.ts) */
   roverYard: void;
   /** a yard level's leaderboard, or my ranks on them, came */
@@ -214,6 +216,14 @@ export class AppState extends Emitter<StateEvents> {
   /** the spaceports waiting for their next rocket, by mayor (some may have it by now: rocketWait) */
   pads = new Map<string, PadWait>();
   serverOffset = 0;
+  /** solar flares that have flashed and still show (flares.ts), and the server's clock less ours as they came */
+  flares: FlareInfo[] = [];
+  flaresOffset = 0;
+  setFlares(list: FlareInfo[], now: number): void {
+    this.flares = list;
+    this.flaresOffset = now - Date.now();
+    this.emit('flares', undefined);
+  }
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
    *  (Till then the Moon is only seen from space.) */
   moonReached(): boolean {

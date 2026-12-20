@@ -106,6 +106,8 @@ export interface PlayerRecord {
   helium3?: boolean;
   /** its own fusion plant has powered it (helium3.ts: the fusion power milestone), for good */
   fusionPower?: boolean;
+  /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
+  sunWatch?: boolean;
   /** when its first Mars rover lifted off (the Moon's clock, launches.ts; one that failed on its climb too) */
   roverLiftoffAt?: number;
   /** ...and YARD_AFTER_LAUNCH_MS after that, the rover milestone (discover.ts ROVER_LAUNCH_MILESTONE), which unlocks
@@ -413,6 +415,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(depotOf(p.marsDone).depot ? [DEPOT_MILESTONE.id] : []),
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
+      ...(p.sunWatch ? ['groundstation'] : []),
     ]),
   ];
 }
@@ -772,6 +775,7 @@ export class Players {
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.helium3;
     delete p.fusionPower;
+    delete p.sunWatch;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
     delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)

@@ -2,7 +2,7 @@
 // screen needs. A game world's is the server's zoomed-out map (maptiles.ts: its own region images, at the level whose
 // pixels are about one screen pixel round the ball, up to MAX_TEX_W across), with its city lights; the Earth's also
 // with the real clouds, and the real snow while the page shows the Earth (the weather's squares are the Earth's tiles
-// then). Any other body has its own map in two sizes (assets/space/<id>-512.jpg and -2048.jpg): the small one as soon
+// then), and the auroras while a solar storm is at the Earth (aurora.ts). Any other body has its own map in two sizes (assets/space/<id>-512.jpg and -2048.jpg): the small one as soon
 // as it is more than a dot, the large one only while it is big on the screen, let go again a minute after it last was.
 import { MAP_REGION, mapLevels, type BodyId, type WorldId } from '@globalcity/shared';
 import { versioned } from './assets.ts';
@@ -13,6 +13,7 @@ import { globeViewsOf } from './globeviews.ts';
 import type { OverlayMode } from './overlays.ts';
 import type { BodyTextures, SpaceGL } from './spacegl.ts';
 import type { WeatherLayer } from './weather.ts';
+import type { AuroraLayer } from './aurora.ts';
 
 /** A game world's map texture is never wider than this (4096 is 128 region images on the Earth). */
 const MAX_TEX_W = 4096;
@@ -51,11 +52,12 @@ class WorldMap {
   readonly tiles: MapTileLayer;
   private readonly day = document.createElement('canvas');
   private readonly lights = document.createElement('canvas');
-  private gpu: { day: WebGLTexture; lights: WebGLTexture; clouds: WebGLTexture } | null = null;
+  private gpu: { day: WebGLTexture; lights: WebGLTexture; clouds: WebGLTexture; aurora: WebGLTexture | null } | null = null;
   private level = -1;
   private composedVersion = -1;
   private uploadedVersion = -1;
   private cloudVersion = -1;
+  private auroraVersion = -1;
   private composeTimer: ReturnType<typeof setTimeout> | null = null;
   /** composed afresh since the last upload */
   private dirty = false;
@@ -66,6 +68,7 @@ class WorldMap {
     private readonly redraw: () => void,
     private readonly weather: WeatherLayer | null,
     here: () => WorldId,
+    private readonly aurora: AuroraLayer | null = null,
   ) {
     const foreign = (): boolean => world !== here();
     this.tiles = new MapTileLayer(mapBase(world), foreign);
@@ -81,7 +84,7 @@ class WorldMap {
 
   lost(): void {
     this.gpu = null;
-    this.uploadedVersion = this.cloudVersion = -1;
+    this.uploadedVersion = this.cloudVersion = this.auroraVersion = -1;
     this.det.gpu = null;
     this.det.key = '';
   }
@@ -141,7 +144,7 @@ class WorldMap {
       this.dirty = true;
     }
     const gl = this.gl.gl;
-    this.gpu ??= { day: this.gl.texture(gl.NEAREST), lights: this.gl.texture(gl.NEAREST), clouds: this.gl.texture(gl.LINEAR) };
+    this.gpu ??= { day: this.gl.texture(gl.NEAREST), lights: this.gl.texture(gl.NEAREST), clouds: this.gl.texture(gl.LINEAR), aurora: null };
     if (this.dirty || this.uploadedVersion < 0) {
       this.dirty = false;
       this.uploadedVersion = this.composedVersion;
@@ -161,9 +164,27 @@ class WorldMap {
       const img = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height);
       this.gl.upload(this.gpu.clouds, c.width, c.height, img.data);
     }
+    // the auroras: a texture only while a storm is on, sent again as they're worked out anew (once a minute)
+    const au = this.aurora;
+    const auPx = au?.on ? au.pixels : null;
+    if (!auPx) {
+      this.gl.deleteTexture(this.gpu.aurora);
+      this.gpu.aurora = null;
+      this.auroraVersion = -1;
+    } else if (this.auroraVersion !== au!.version || !this.gpu.aurora) {
+      this.auroraVersion = au!.version;
+      this.gpu.aurora ??= this.gl.texture(gl.LINEAR_MIPMAP_LINEAR);
+      this.gl.upload(this.gpu.aurora, au!.canvas.width, au!.canvas.height, auPx, true);
+    }
     // (nothing drawn yet: the plain colour, not a blank map)
     const has = this.composedVersion >= 0 && this.tiles.ready;
-    return { day: has ? this.gpu.day : null, lights: this.gpu.lights, clouds: this.gpu.clouds, cloudsOn: !!wx?.cloudsShown && globeClouds() };
+    return {
+      day: has ? this.gpu.day : null,
+      lights: this.gpu.lights,
+      clouds: this.gpu.clouds,
+      cloudsOn: !!wx?.cloudsShown && globeClouds(),
+      aurora: this.gpu.aurora,
+    };
   }
 
   /**
@@ -319,6 +340,8 @@ export class SpaceMaps {
     private readonly weather: WeatherLayer,
     /** the world on the screen */
     private readonly here: () => WorldId,
+    /** the Earth's auroras (aurora.ts) */
+    private readonly aurora: AuroraLayer | null = null,
   ) {}
 
   /** The GPU lost everything: start again. */
@@ -335,7 +358,11 @@ export class SpaceMaps {
   private world(id: WorldId): WorldMap {
     let w = this.worlds.get(id);
     // (the real weather is the Earth's)
-    if (!w) this.worlds.set(id, (w = new WorldMap(id, this.gl, this.redraw, WORLD_DEFS[id].weather ? this.weather : null, this.here)));
+    if (!w)
+      this.worlds.set(
+        id,
+        (w = new WorldMap(id, this.gl, this.redraw, WORLD_DEFS[id].weather ? this.weather : null, this.here, id === 'earth' ? this.aurora : null)),
+      );
     return w;
   }
 

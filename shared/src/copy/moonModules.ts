@@ -16,6 +16,8 @@ export const moonModules = {
     switchedOff: 'Switched off',
     // a hydroponics bay standing still
     notEnoughWater: 'Not enough water',
+    // its crew in a habitat while a solar storm is on
+    sheltering: 'Crew sheltering',
   },
   workOutput: {
     workers: (count: number) => plural(count, 'worker', 'workers'),

@@ -23,6 +23,12 @@ export const moonEvents = {
     title: 'Moon base',
     powerRunsShort: (days: number) => `⚠ Dust on your Moon base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
   },
+  storm: {
+    title: 'Moon base',
+    stormIn: (h: number, min: number) => `☀ Solar storm at your Moon base in ${h ? `${h} h` : `${min} min`}`,
+    overLimit: (count: number, mSv: number) => `☀ ${count} crew at your Moon base ${count === 1 ? 'is' : 'are'} over ${mSv} mSv`,
+    stormSwitchOnly: (name: string) => `The ${name} has no storm setting`,
+  },
   noPad: {
     everyLandingPadTaken: 'Every landing pad is taken: place another pad, scrap a lander or fly one home',
     placeYourLandingPadFirst: 'Place your landing pad first: a lander needs a free one',

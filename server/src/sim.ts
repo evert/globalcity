@@ -257,8 +257,15 @@ import {
   RADIATION_REACH,
   zoneSizeForCenter,
   copy,
+  tileToLonLat,
+  POWERBASE,
+  RAILVPOWERH,
+  HROADPOWER,
+  VROADPOWER,
+  type FlareInfo,
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
+import { GridTrips } from './gridtrip.ts';
 import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo, ToastOpen } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
@@ -752,6 +759,14 @@ export class Sim {
   private lastFade = 0;
   /** ids of cities frozen this tick (mayor away >= CITY_FREEZE_MS) */
   readonly frozen = new Set<string>();
+  /** power grids tripped by a solar storm (gridtrip.ts), and the storms: the flares shown and whose solar watch probe
+   *  is in place (game.ts; none: no storms) */
+  readonly gridTrips = new GridTrips();
+  storms: { flares: () => readonly FlareInfo[]; watching: (id: string) => boolean } | null = null;
+  /** the cities whose grid is out this tick */
+  private gridOut = new Set<string>();
+  /** the city being stepped has its grid out: its zones are held as they are (decide) */
+  private zonesHeld = false;
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
   private lastRegrow = Date.now();
   isFrozen(id: string): boolean {
@@ -972,6 +987,7 @@ export class Sim {
     const withLand = [...this.players.players.values()].filter((p) => p.active && p.chunks.length > 0);
     const cities = withLand.filter((p) => !this.frozen.has(p.id));
     this.he3Step(withLand, now);
+    this.stormTrips(cities, now);
     const power = this.powerScan(cities, withLand);
     this.lap('power');
     const claimsChanged: ClaimInfo[] = [];
@@ -1267,6 +1283,34 @@ export class Sim {
   //    supply go without, so it can't lose money while nobody watches; what it sells it is paid here.
   //    A monument's zones are left as they were; its plants feed the grid, unpaid.
   // -------------------------------------------------------------------------
+  /** A solar storm at the Earth trips the grids of cities under the aurora band (gridtrip.ts): only those being
+   *  played, and for a while, as disasters strike (DISASTER_JOIN_GRACE_MS). Sets gridOut for this tick. */
+  private stormTrips(cities: PlayerRecord[], now: number): void {
+    if (!this.storms) return;
+    const grace = config.disasterEveryMs ? 0 : DISASTER_JOIN_GRACE_MS;
+    const playing = [];
+    for (const p of cities) {
+      if (p.monument || !p.chunks.length || now - p.lastSeen >= FIRE_OWNER_ONLINE_MS) continue;
+      const since = this.onlineSince.get(p.id);
+      if (since === undefined || now - since < grace) continue;
+      const { cx, cy } = parseChunkKey(p.chunks[0]);
+      playing.push({ id: p.id, ...tileToLonLat((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK, this.world.W, this.world.H) });
+    }
+    const lines = (id: string): number => {
+      const p = this.players.players.get(id);
+      let n = 0;
+      if (p)
+        this.forEachChunkTile(p, (i) => {
+          const k = this.world.tiles[i] & LOMASK;
+          if ((k >= POWERBASE && k <= RAILVPOWERH) || k === HROADPOWER || k === VROADPOWER) n++;
+        });
+      return n;
+    };
+    for (const id of this.gridTrips.step(now, this.storms.flares(), playing, lines, this.storms.watching)) log(`Solar storm: ${this.players.players.get(id)?.cityName ?? id}'s power grid tripped`);
+    this.gridOut.clear();
+    if (this.gridTrips.any) for (const p of cities) if (this.gridTrips.out(p.id, now)) this.gridOut.add(p.id);
+  }
+
   private powerScan(cities: PlayerRecord[], seedCities: PlayerRecord[] = cities): PowerScan {
     const tiles = this.world.tiles;
     // next epoch; on wrap-around clear the stamps (every 255 ticks, a single 32 MB fill)
@@ -1340,6 +1384,7 @@ export class Sim {
 
     // Seed fills from every plant in every active city (frozen ones and monuments too).
     for (const p of seedCities) {
+      if (this.gridOut.has(p.id)) continue; // (a grid a solar storm tripped: out, gridtrip.ts)
       this.forEachChunkTile(p, (i) => {
         if (this.isPlant(i, tiles[i]) && !grid.has(i)) fill(i);
       });
@@ -1349,9 +1394,10 @@ export class Sim {
     // loses power on its whole footprint, not just its centre, so none of it stays lit at night.
     const dark = brownout.size > 0 ? this.footprintsOf(brownout) : brownout;
     for (const p of settled) {
+      const out = this.gridOut.has(p.id);
       this.forEachChunkTile(p, (i, x, y) => {
         const v = tiles[i];
-        const want = (v & CONDBIT) !== 0 && grid.has(i) && !dark.has(i);
+        const want = !out && (v & CONDBIT) !== 0 && grid.has(i) && !dark.has(i);
         if (want !== ((v & PWRBIT) !== 0)) this.world.set(x, y, v ^ PWRBIT);
       });
     }
@@ -1606,6 +1652,8 @@ export class Sim {
   // -------------------------------------------------------------------------
   private cityStep(p: PlayerRecord, power: PowerScan, newMonth: boolean): void {
     const tiles = this.world.tiles;
+    // (a grid a solar storm tripped: its zones neither grow nor decline while it's out, gridtrip.ts)
+    this.zonesHeld = this.gridOut.has(p.id);
     // snow on the city's roads (real weather, at its first plot) slows its drives: more traffic on the roads
     const first = p.chunks[0] ? parseChunkKey(p.chunks[0]) : null;
     const wx = first ? this.weather?.at((first.cx + 0.5) * CHUNK, (first.cy + 0.5) * CHUNK, this.world.W, this.world.H) : null;
@@ -1895,6 +1943,7 @@ export class Sim {
           break;
       }
     });
+    this.zonesHeld = false;
     this.roadCount.set(p.id, c.roads);
     if (radiation > 0) this.radiated.add(p.id);
     else this.radiated.delete(p.id);
@@ -2436,6 +2485,7 @@ export class Sim {
 
   /** Grow (true) / shrink (false) / nothing (null) decision shared by all zone kinds. */
   private decide(serviced: boolean, demand: number, growP: number, x: number, y: number): boolean | null {
+    if (this.zonesHeld) return null;
     if (!serviced) return chance(NO_SERVICE_SHRINK_P) ? false : null;
     // next to a launch pad nobody wants to live or work: no growth, and it empties as at strongly negative demand
     if (this.spaceports.length && this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_DANGER_RANGE))

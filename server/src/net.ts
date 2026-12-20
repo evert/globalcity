@@ -9,7 +9,7 @@
 // keeping the loaded world (answered {t:'devReset', ok, ms}), {t:'devConfig', ...settings} changes the
 // settings in config.ts (answered {t:'devConfig', ok, config} or {ok: false, error}), and {t:'devWeather', ...}
 // sets the weather everywhere (wind and solar output, snowy roads, floods; answered {t:'devWeather', ok});
-// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3. Any other time these messages are silently dropped like any
+// {t:'devScience', amount} adds to the research pool, {t:'devMoon', hours} runs the Moon's clock ahead, {t:'devMoonCargo', cargo} puts cargo on my Moon base, {t:'devSpace', done} marks missions flown, {t:'devHe3', kg} sets my city's helium 3, {t:'devFlare', aim, half, ago} fires a solar flare, {t:'devTrip', city} trips a city's power grid. Any other time these messages are silently dropped like any
 // unknown message.
 
 import type { VenusMissions } from './venusmissions.ts';
@@ -79,6 +79,7 @@ import {
   type Manifest,
   isFuelCellMode,
   isTankHolds,
+  isStormSwitch,
   type MissionKind,
   type SpaceProgram,
   MISSION_KINDS,
@@ -359,6 +360,10 @@ export class Net {
       (who) => this.adminResetCity(who),
       (who, amount) => this.adminScience(who, amount),
       (who, msg) => this.adminTell(who, msg),
+      (aim, half) => {
+        const f = this.game.fireFlare(Date.now(), aim, half);
+        return { ok: true, id: f.id, lon: f.lon, half: f.half, hits: f.hits };
+      },
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -903,6 +908,26 @@ export class Net {
       this.weather.override = Object.keys(set).length ? set : null;
       log(`devWeather ${JSON.stringify(this.weather.override)}`);
       this.sendRaw(client, { t: 'devWeather', ok: true, weather: this.weather.override });
+      return true;
+    }
+    if (m.t === 'devFlare') {
+      // {t:'devFlare', aim?: 'earth'|'mars'|'none', half?, ago?}: a solar flare now (or `ago` minutes back), aimed at a
+      // world (or away from both; absent: anywhere), `half` degrees each side; `moon`: on the Moon's clock (devMoon
+      // skips it ahead: tests); answered {t:'devFlare', ok, flare}
+      const aim = m.aim === 'earth' || m.aim === 'mars' || m.aim === 'none' ? m.aim : null;
+      const half = isNum(m.half) && m.half > 0 && m.half <= 180 ? m.half : undefined;
+      const ago = isNum(m.ago) && m.ago > 0 ? m.ago * 60_000 : 0;
+      const now = m.moon === true && this.moonBases ? this.moonBases.now() : Date.now();
+      const flare = this.game.fireFlare(now, aim, half, ago);
+      this.sendRaw(client, { t: 'devFlare', ok: true, flare });
+      return true;
+    }
+    if (m.t === 'devTrip') {
+      // {t:'devTrip', city}: the power grid of the city named `city` trips, as in a solar storm (gridtrip.ts: screenshots);
+      // answered {t:'devTrip', ok}
+      const p = [...this.players.players.values()].find((x) => x.cityName === m.city);
+      if (p) this.sim.gridTrips.trip(p.id, Date.now());
+      this.sendRaw(client, { t: 'devTrip', ok: !!p });
       return true;
     }
     if (m.t === 'devMoon') {
@@ -1453,6 +1478,7 @@ export class Net {
     this.send(client, this.welcomeMsg(client, map));
     this.sendMap(client, map);
     if (map.id !== 'moon' && this.moonBases) this.send(client, this.moonBasesMsg());
+    this.send(client, this.flaresMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
     if (p) this.welcomeMayor(client, p, map);
     const ann = this.admin.active();
@@ -1825,6 +1851,13 @@ export class Net {
       : null;
     return { t: 'myMoonBase', base, cantLaunch, space, now: Date.now() };
   }
+  private flaresMsg(): ServerMsg {
+    return { t: 'flares', list: this.game.flares.list(), now: Date.now() };
+  }
+  /** A solar flare flashed, or one is over: everyone hears (docs/solar-storms.md). */
+  flaresChanged(): void {
+    this.toAll(this.flaresMsg());
+  }
   /** The bases changed: everyone hears, and those watching the Moon get its plots. */
   moonBasesChanged(): void {
     if (!this.moonBases) return;
@@ -1865,7 +1898,10 @@ export class Net {
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
     } else if (msg.t === 'moonSwitch') {
-      const why = msg.holds !== undefined ? mb.setTank(p, msg.x, msg.y, msg.holds) : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode);
+      const why =
+        msg.holds !== undefined
+          ? mb.setTank(p, msg.x, msg.y, msg.holds)
+          : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
@@ -2352,6 +2388,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
             ...(isTankHolds(m.holds) ? { holds: m.holds } : {}),
+            ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
           }
         : null;
     case 'moonSendHome':
@@ -2413,4 +2450,5 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   marsrover: copy.replies.launchNews.marsrover,
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
+  sunprobe: copy.replies.launchNews.sunprobe,
 };
