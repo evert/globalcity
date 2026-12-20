@@ -10,6 +10,7 @@
 // that choice is remembered. `?weather=rain|snow|storm|broken|clear` overrides what falls at the camera, to look at the effect.
 import { WORLD_H, WORLD_W } from '@globalcity/shared';
 import { reducedMotion } from './motion.ts';
+import { lowGraphics, onLowGraphics } from './lowgfx.ts';
 import { perfEnd, perfNow } from './perf.ts';
 
 const W = 720,
@@ -104,11 +105,19 @@ export class WeatherLayer {
   constructor() {
     this.clouds.width = this.shade.width = W;
     this.clouds.height = this.shade.height = H;
+    onLowGraphics(() => {
+      this.version++;
+      this.changed();
+    });
   }
 
-  /** the zoomed-out clouds are showing: on and loaded */
+  /** the zoomed-out clouds are showing: on and loaded (and not low graphics) */
   get cloudsShown(): boolean {
-    return this.enabled && this.ready;
+    return this.enabled && this.ready && !lowGraphics();
+  }
+  /** the zoomed-in cloud shadows and rain gloom are showing: loaded, and not low graphics */
+  get shadeShown(): boolean {
+    return this.ready && !lowGraphics();
   }
 
   setEnabled(on: boolean): void {
@@ -431,7 +440,7 @@ export class WeatherOverlay {
     const day = 1 - this.view.night.levelAt(90 - (y / WORLD_H) * 180, (x / WORLD_W) * 360 - 180);
     // shadows anywhere on screen: cloud at the centre, a corner or an edge
     let shadows = false;
-    if (day > 0.03 && this.view.sky.ready) {
+    if (day > 0.03 && this.view.sky.shadeShown) {
       const half = (Math.max(innerWidth, innerHeight) / this.view.tilePx()) * 0.75;
       for (const [dx, dy] of [
         [0, 0],

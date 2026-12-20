@@ -5,6 +5,7 @@
 // ones behind. Modes: a game world (the map's own colours, the night side shaded as on the flat map, city lights and
 // clouds), a world with its own map (lit by the sun), the sun (glowing, darker to its edge), and a dot (too small
 // for its map). Saturn's rings are worked out in the same pass, in front of and behind the planet.
+import { LOW_NIGHT, LOW_NIGHT_EDGE, lowGraphics } from './lowgfx.ts';
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -43,6 +44,7 @@ uniform sampler2D uDetail, uDetailLights;
 uniform vec4 uDetailRect;
 uniform sampler2D uView;   // a map view over it all (globeviews.ts)
 uniform float uViewOn;
+uniform float uLow;      // low graphics (lowgfx.ts): the night one flat shade with a hard edge, in the flat map's blocks
 out vec4 outColor;
 const float PI = 3.14159265359;
 
@@ -138,16 +140,28 @@ void main() {
       bool inDetail = uDetailRect.z > uDetailRect.x && all(greaterThanEqual(du, vec2(0.0))) && all(lessThanEqual(du, vec2(1.0)));
       vec4 dd = sampleMap(uDetail, du), dl = sampleMap(uDetailLights, du);
       col = inDetail ? dd.rgb : uHasTex > 0.5 ? sampleMap(uDay, uv).rgb : uColour;
-      float elev = degrees(asin(clamp(dot(normalize(pt), uSun), -1.0, 1.0)));
+      vec3 here = normalize(pt);
+      if (uLow > 0.5) {
+        // (the middle of its one-degree block of the night grid, night.ts)
+        vec2 cell = (floor(uv * vec2(360.0, 180.0)) + 0.5) / vec2(360.0, 180.0);
+        float la = (0.5 - cell.y) * PI, lo = (cell.x - 0.5) * 2.0 * PI;
+        here = vec3(cos(la) * sin(lo), sin(la), cos(la) * cos(lo));
+      }
+      float elev = degrees(asin(clamp(dot(here, uSun), -1.0, 1.0)));
       float t = clamp((2.0 - elev) / 12.0, 0.0, 1.0);
       float night = t * t * (3.0 - 2.0 * t);
+      float shade = 0.6;
+      if (uLow > 0.5) {
+        night = step(${LOW_NIGHT_EDGE.toFixed(3)}, night);
+        shade = ${LOW_NIGHT.toFixed(3)};
+      }
       vec3 nightRGB = vec3(6.0, 10.0, 34.0) / 255.0;
-      col = mix(col, nightRGB, night * 0.6);
+      col = mix(col, nightRGB, night * shade);
       vec4 lights = inDetail ? dl : sampleMap(uLights, uv);
       col = mix(col, lights.rgb, min(1.0, night * 2.5) * lights.a * 0.8);
       if (uCloudsOn > 0.5) {
         vec4 cl = sampleMap(uClouds, uv);
-        col = mix(col, mix(cl.rgb, nightRGB, night * 0.6), cl.a);
+        col = mix(col, mix(cl.rgb, nightRGB, night * shade), cl.a);
       }
       // the auroras, high over the clouds, added as on the flat map
       // (sampled only away from the tropics: none of the band comes nearer than 35 degrees of latitude; the gradients
@@ -232,6 +246,7 @@ const UNIFORMS = [
   'uDetailRect',
   'uView',
   'uViewOn',
+  'uLow',
 ] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
@@ -377,6 +392,7 @@ export class SpaceGL {
     const u = this.uni!;
     gl.uniform2f(u.uRes, W, H);
     gl.uniform1f(u.uF, f * dpr);
+    gl.uniform1f(u.uLow, lowGraphics() ? 1 : 0);
     const bind = (unit: number, t: WebGLTexture | null | undefined): void => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t ?? this.blank);
