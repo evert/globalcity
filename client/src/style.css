@@ -3842,3 +3842,27 @@ body.on-venus #toasts {
     display: none;
   }
 }
+/* a solar storm coming, or on, at the Moon; the crew's doses (docs/solar-storms.md) */
+#moonHud .mb-hud-storm,
+.mb-panel .mb-storm {
+  color: #f2c94c;
+}
+#moonHud .mb-hud-storm.on,
+.mb-panel .mb-storm.on {
+  color: #ff9f5a;
+}
+.mb-panel .mb-storm,
+.mb-panel .mb-dose {
+  margin: 2px 0;
+}
+.mb-panel .mb-dose {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mb-panel .mb-dose.bad {
+  color: #ff6b5c;
+}
+/* an outside module's storm setting: a row of its own under on and night */
+#modulePanel .mb-toggle.mb-storm-toggle {
+  flex-basis: 100%;
+}

@@ -164,6 +164,10 @@ export const moonPanel = {
     modules: 'Modules',
     clickOneManageIt: 'click one to manage it',
     nothingBuiltYet: 'Nothing built yet. Place modules from the toolbar.',
+    stormIn: (t: string) => `☀ Solar storm in ${t}`,
+    stormLeft: (t: string) => `☀ Solar storm: ${t} left`,
+    dose: (doses: string) => `Dose ${doses} mSv`,
+    grounded: (count: number) => `Grounded: ${count}`,
   },
   canisterRows: {
     clickForFirstOnesDialog: (canisterName: string, blurb: string) => `${canisterName}s: ${blurb}. Click for the first one’s dialog`,
@@ -189,6 +193,8 @@ export const moonPanel = {
     on: 'On',
     off: 'Off',
     runsAtNight: 'Runs at night',
+    worksInStorms: 'Works in storms',
+    sheltersInStorms: 'Shelters in storms',
     runsAtNightHelp: 'Runs at night: click to switch it off at night',
     offAtNight: 'Off at night: click to keep it running at night',
   },
@@ -329,6 +335,8 @@ export const moonPanel = {
     keepItRunningInLunar: 'Keep it running at night, on hydrogen',
     runsAtNight: '🌙 Runs at night',
     offAtNight: '🌙 Off at night',
+    worksInStorms: '☀ Works in storms',
+    sheltersInStorms: '☀ Shelters in storms',
     atNightOnlyFuelCells: 'At night only hydrogen gives power',
   },
   flyHome: {

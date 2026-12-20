@@ -3,6 +3,8 @@
 // and home again. Every page works the trip out from the base's public list and the modules on its plot, on the wall
 // clock, so all players see about the same without the server sending positions. Positions are art pixels (a 16th of a
 // tile), of where the cleaner stands: 2 px wide and 2 deep, the feet on the lower row; the rest of them rises over it.
+// In a solar storm (docs/solar-storms.md) the crew of each module set to shelter (MoonBaseInfo.shelter) walk to the
+// nearest habitat as it starts, and back as it ends, one behind another, the same way on every page.
 import { CHUNK, type MoonBaseInfo } from '@globalcity/shared';
 import type { CustomLayer } from './custom.ts';
 import type { RoverView } from './rovers.ts';
@@ -36,6 +38,12 @@ const HATCH = { x: 12, y: 41 },
   HABITAT_FOOT = 41;
 /** smaller than this on the canvas (device px a tile) nobody is drawn */
 const MIN_TILE = 12;
+/** The crew walking to shelter and back, hands free (art/prototype/moon/dust.py walker): east then west, two steps. */
+export const CREW_WALK = 'moon_crew-walk';
+/** ms between one crew member setting out and the next */
+const STAGGER_MS = 1600;
+/** at most this many walk from one module (a helium 3 mine's 9: the rest are already in) */
+const WALKERS_MAX = 5;
 
 interface Px {
   x: number;
@@ -189,6 +197,56 @@ export function cleanerAt(trip: CleanerTrip, t: number): (Px & { frame: number; 
   };
 }
 
+/** A walk from `from` to `to` (px) round `blocks`: its legs; null: no way. */
+export function walkTrip(from: Px, to: Px, blocks: readonly Block[]): CleanerTrip | null {
+  const way = wayRound(from, to, blocks);
+  if (!way) return null;
+  const legs: Leg[] = [];
+  let here = from,
+    t = 0,
+    west = false;
+  for (const p of way) {
+    const ms = Math.max(Math.abs(p.x - here.x), Math.abs(p.y - here.y)) * WALK_MS;
+    if (p.x !== here.x) west = p.x < here.x;
+    if (ms) legs.push({ from: here, to: p, at: t, ms, brush: false, west });
+    t += ms;
+    here = p;
+  }
+  return { legs, ms: t };
+}
+
+/** The way from module `m` (tiles) to the nearest of `homes`' hatches they can walk to: out of the middle of its
+ *  south side (or else its east, west or north side); null: none. */
+export function shelterTrip(m: Block, homes: readonly Px[], blocks: readonly Block[]): CleanerTrip | null {
+  const x0 = m.x * 16,
+    y0 = m.y * 16,
+    w = m.w * 16,
+    h = m.h * 16;
+  const doors = [
+    { x: x0 + w / 2, y: y0 + h },
+    { x: x0 + w + 1, y: y0 + h - 2 },
+    { x: x0 - 2, y: y0 + h - 2 },
+    { x: x0 + w / 2, y: y0 - 2 },
+  ];
+  const near = [...homes].sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y) || a.x - b.x || a.y - b.y);
+  for (const home of near)
+    for (const door of doors) {
+      const t = walkTrip(door, { x: home.x * 16 + HATCH.x, y: home.y * 16 + HATCH.y }, blocks);
+      if (t) return t;
+    }
+  return null;
+}
+
+const reversed = (trip: CleanerTrip): Leg[] =>
+  [...trip.legs].reverse().map((l): Leg => ({
+    from: l.to,
+    to: l.from,
+    at: trip.ms - l.at - l.ms,
+    ms: l.ms,
+    brush: false,
+    west: l.to.x === l.from.x ? !l.west : l.to.x > l.from.x,
+  }));
+
 export class CleanerLayer {
   /** each base's trip under way (by base id): the array it's to, when it began */
   private readonly trips = new Map<string, { x: number; y: number; from: number; trip: CleanerTrip }>();
@@ -250,5 +308,89 @@ export class CleanerLayer {
       );
     }
     return next;
+  }
+}
+
+/** The crew walking to shelter from a solar storm as it starts, and back to work as it ends (MoonBaseInfo.shelter). */
+export class ShelterLayer {
+  /** the walks worked out (by base, module and the habitats they could go to), and the way back */
+  private readonly trips = new Map<string, { trip: CleanerTrip | null; back: CleanerTrip | null }>();
+
+  constructor(private readonly customs: CustomLayer) {}
+
+  private walk(b: MoonBaseInfo, at: readonly number[], off: ReadonlySet<string>): { trip: CleanerTrip | null; back: CleanerTrip | null } {
+    const x0 = b.cx! * CHUNK,
+      y0 = b.cy! * CHUNK;
+    const blocks = [...this.customs.within(x0, y0, x0 + CHUNK, y0 + CHUNK)];
+    const homes = blocks.filter((m) => m.kind === 'moon_habitat' && !off.has(`${m.x},${m.y}`));
+    const key = `${b.id}|${at[0]},${at[1]}|${blocks.length}|${homes.map((h) => `${h.x},${h.y}`).join(';')}`;
+    let t = this.trips.get(key);
+    if (!t) {
+      const m = blocks.find((q) => q.x === at[0] && q.y === at[1]);
+      const trip = m ? shelterTrip(m, homes, blocks) : null;
+      t = { trip, back: trip && { legs: reversed(trip), ms: trip.ms } };
+      if (this.trips.size > 200) this.trips.clear();
+      this.trips.set(key, t);
+    }
+    return t;
+  }
+
+  /** Draw them at `now` (the server's clock) for `storms` (each start and end at the Moon). `off`: my base's habitats
+   *  that don't run ("x,y"). Returns ms till one out moves (Infinity: none out in view), and till the next walks begin
+   *  (Infinity: none to come). */
+  draw(
+    g: CanvasRenderingContext2D,
+    bases: readonly MoonBaseInfo[],
+    v: RoverView,
+    now: number,
+    off: ReadonlySet<string>,
+    storms: readonly (readonly [number, number])[],
+  ): { next: number; begins: number } {
+    let next = Infinity,
+      begins = Infinity;
+    // (the walks begin at the storms' starts and ends)
+    for (const [s, e] of storms) for (const t of [s, e]) if (t > now) begins = Math.min(begins, t - now);
+    const img = this.customs.ready(CREW_WALK);
+    if (!img || v.tile < MIN_TILE) return { next, begins };
+    const u = v.tile / 16;
+    for (const b of bases) {
+      if (!b.shelter?.length || b.cx === null || b.cy === null) continue;
+      if ((b.cx + 1) * CHUNK < v.x0 || b.cx * CHUNK > v.x1 || (b.cy + 1) * CHUNK < v.y0 || b.cy * CHUNK > v.y1) continue;
+      for (const at of b.shelter) {
+        const n = Math.min(WALKERS_MAX, at[2]);
+        for (const [s, e] of storms)
+          for (const [from, back] of [
+            [s, false],
+            [e, true],
+          ] as const) {
+            if (now < from || now > from + 600_000) continue; // (a walk takes well under 10 minutes)
+            const w = this.walk(b, at, off);
+            const trip = back ? w.back : w.trip;
+            if (!trip) continue;
+            for (let k = 0; k < n; k++) {
+              const t = now - from - k * STAGGER_MS;
+              if (t < 0) next = Math.min(next, -t);
+              const p = cleanerAt(trip, t);
+              if (!p || t < 0) continue;
+              next = Math.min(next, p.next);
+              const frame = p.frame >= STEPS ? STEPS + (p.frame % STEPS) : p.frame % STEPS;
+              const ax = p.x - BODY_X,
+                ay = p.y - BODY_Y;
+              g.drawImage(
+                img,
+                frame * FRAME_W,
+                0,
+                FRAME_W,
+                FRAME_H,
+                Math.round(v.dx(ax / 16)),
+                Math.round(v.dy(ay / 16)),
+                Math.round(FRAME_W * u),
+                Math.round(FRAME_H * u),
+              );
+            }
+          }
+      }
+    }
+    return { next, begins };
   }
 }

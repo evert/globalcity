@@ -2,6 +2,7 @@
 // the lander). On the Moon: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
+  stormNext,
   arrivesAt,
   awaitingSite,
   chunkKey,
@@ -1050,6 +1051,7 @@ export class BasePanel {
     this.root = el('div', { id: 'basePanel', class: 'panel card mb-panel hidden' }, close, el('h2', { text: copy.moonPanel.basePanel.moonBase }), this.body);
     this.panels.register(this.root);
     state.on('moon', () => this.render());
+    state.on('flares', () => this.render());
   }
 
   private now(): number {
@@ -1090,6 +1092,11 @@ export class BasePanel {
         text: copy.moonPanel.basePanel.lunarDayLunarNightSunrise(life.sunUp, sun.sunUp, fmtDuration(sun.at - now)),
       }),
     );
+    // solar storms: the one coming or on, and the crew's doses
+    const storm = life.crew > 0 ? stormLine(this.state) : null;
+    if (storm) parts.push(el('p', { class: `mb-storm${storm.on ? ' on' : ''}`, text: storm.text }));
+    if (life.dose?.some((d) => d > 0)) parts.push(el('p', { class: 'mb-dose', text: copy.moonPanel.basePanel.dose(life.dose.join(' · ')) }));
+    if (life.grounded) parts.push(el('p', { class: 'mb-dose bad', text: copy.moonPanel.basePanel.grounded(life.grounded) }));
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.inMemoryCrewLostHere(b.lost) }));
     // the search for ice (rover.ts) and the rover: the find, and the rover while a garage stands
     const rv = roverStatus(b, life, now);
@@ -1274,8 +1281,22 @@ export class BasePanel {
       );
       night.disabled = !m.on;
       night.onclick = () => this.actions.moonSwitch(m.x, m.y, { night: !m.night });
+      // (an outside module: whether its crew work on through a solar storm)
+      const works = m.storm === 'work';
+      const storm = el(
+        'button',
+        {
+          class: `btn small mb-nightbtn${works ? ' active' : ''}`,
+          type: 'button',
+          'aria-pressed': String(works),
+          'aria-label': copy.moonPanel.moduleRow.worksInStorms,
+          title: works ? copy.moonPanel.moduleRow.worksInStorms : copy.moonPanel.moduleRow.sheltersInStorms,
+        },
+        '☀',
+      );
+      storm.onclick = () => this.actions.moonSwitch(m.x, m.y, { storm: works ? 'shelter' : 'work' });
       // (a habitat: no night setting, its crew sleeps there)
-      ctl.append(on, ...(m.id === 'habitat' ? [] : [night]));
+      ctl.append(on, ...(m.id === 'habitat' ? [] : [night]), ...(m.storm ? [storm] : []));
     }
     row.append(ctl);
     return row;
@@ -1303,6 +1324,7 @@ export class MoonHud {
     this.box.onclick = open;
     state.on('moon', () => this.render());
     state.on('world', () => this.render());
+    state.on('flares', () => this.render());
     setInterval(() => this.render(), 15_000); // (the countdowns)
     this.render();
   }
@@ -1371,8 +1393,11 @@ export class MoonHud {
       : p.fuelCell > 0
         ? copy.moonPanel.moonHud.fromHydrogen(kw(p.fuelCell))
         : copy.moonPanel.moonHud.noSun;
+    const storm = life.crew > 0 ? stormLine(this.state) : null;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
+      ...(storm ? [el('div', { class: `mb-hud-storm${storm.on ? ' on' : ''}`, text: storm.text })] : []),
+      ...(life.grounded ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.basePanel.grounded(life.grounded) })] : []),
       row('water', copy.moonPanel.moonHud.water(kg(st.water), kg(cap.water)), kg(st.water), out === 'water' || low('water')),
       row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen')),
       row('food', copy.moonPanel.moonHud.food(kg(st.food), kg(cap.food)), kg(st.food), out === 'food' || low('food')),
@@ -1952,10 +1977,22 @@ export class ModulePanel {
     );
     night.disabled = !m.on;
     night.onclick = () => this.actions.moonSwitch(m.x, m.y, { night: !m.night });
+    // (an outside module: whether its crew work on through a solar storm)
+    const works = m.storm === 'work';
+    const storm = m.storm
+      ? [
+          el(
+            'button',
+            { class: `btn mb-toggle mb-storm-toggle${works ? ' active' : ''}`, type: 'button', 'aria-pressed': String(works) },
+            works ? copy.moonPanel.power.worksInStorms : copy.moonPanel.power.sheltersInStorms,
+          ),
+        ]
+      : [];
+    for (const s of storm) s.onclick = () => this.actions.moonSwitch(m.x, m.y, { storm: works ? 'shelter' : 'work' });
     return [
       sect(copy.moonPanel.power.power),
       draw,
-      el('div', { class: 'mb-switches' }, on, night),
+      el('div', { class: 'mb-switches' }, on, night, ...storm),
       ...(life.sunUp ? [] : [el('p', { class: 'muted small', text: copy.moonPanel.power.atNightOnlyFuelCells })]),
     ];
   }
@@ -2150,4 +2187,14 @@ export class MoonToolbar {
   }
   /** the plot "Land here" was last worked out for */
   private landAt = '';
+}
+
+/** The solar storm at the Moon (the Earth's: flares.ts) coming or on, as a line; null: none. */
+function stormLine(state: AppState): { text: string; on: boolean } | null {
+  const now = Date.now() + state.flaresOffset;
+  const s = stormNext(state.flares, 'earth', now);
+  if (!s) return null;
+  return s.start > now
+    ? { text: copy.moonPanel.basePanel.stormIn(fmtDuration(s.start - now)), on: false }
+    : { text: copy.moonPanel.basePanel.stormLeft(fmtDuration(s.end - now)), on: true };
 }

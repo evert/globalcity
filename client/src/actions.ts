@@ -67,7 +67,11 @@ export class Actions {
 
   /** Switch my Moon base's module at (x, y) on or off, or set whether it runs at night. */
   /** Switch my base's module at (x, y): on, its night setting, its workers, or a fuel cell plant's mode. */
-  moonSwitch(x: number, y: number, sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds }): boolean {
+  moonSwitch(
+    x: number,
+    y: number,
+    sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; storm?: 'work' | 'shelter' },
+  ): boolean {
     return this.net.send({ t: 'moonSwitch', x, y, ...sw });
   }
 

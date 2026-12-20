@@ -78,6 +78,8 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>): 
       return { icon: '⚠', text: copy.moonModules.moduleStatus.noPower, level: 'bad' };
     case 'dry':
       return { icon: '⚠', text: copy.moonModules.moduleStatus.notEnoughWater, level: 'bad' };
+    case 'storm':
+      return { icon: '☀', text: copy.moonModules.moduleStatus.sheltering, level: 'idle' };
     case 'off':
       return m.on && !m.night && !life.sunUp
         ? { icon: '🌑', text: copy.moonModules.moduleStatus.offForLunarNight, level: 'idle' }

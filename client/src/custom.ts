@@ -3,7 +3,7 @@
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
 import { CUSTOM_BUILDINGS, workImage, type CustomBuilding } from '@globalcity/shared';
 import { versioned } from './assets.ts';
-import { SOLAR_CLEANER } from './cleaner.ts';
+import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
@@ -56,7 +56,7 @@ export class CustomLayer {
     this.images.set(OFFSHORE_ROTOR, rotor);
     // the Moon's dusty solar arrays, its rovers, the ice and the rich patches they find (rovers.ts), Venus' landers, and a fire helicopter on its pad
     const sprites = [HELI_PARKED, VENUS_LANDER_IMAGE, VENUS_WRECK_IMAGE, VENUS_SCRAP_IMAGE, ROVER_IMAGE, ICE_IMAGE, ...Object.values(DEPOSIT_IMAGES)];
-    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER]) {
+    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER, CREW_WALK]) {
       const img = new Image();
       img.onload = () => this.onChange();
       img.src = versioned(`/assets/buildings/${name}.png`);

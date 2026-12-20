@@ -40,6 +40,7 @@ import {
   TICK_MS,
   type ActiveDisaster,
   type FlareInfo,
+  stormsOn,
   DIRT,
   isCustomTile,
   SLEIGH_TILES,
@@ -104,7 +105,7 @@ import {
 } from './venuslanders.ts';
 import { VenusScrapLayer } from './venusscrap.ts';
 import { VenusSurfaceLayer } from './venussurface.ts';
-import { CleanerLayer } from './cleaner.ts';
+import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
@@ -337,7 +338,7 @@ const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bul
 
 /** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
  *  square, in the game's own palette. */
-const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry', { fill: string; glyph: string; bits: string[] }> = {
+const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry' | 'storm', { fill: string; glyph: string; bits: string[] }> = {
   // switched off: pause bars on slate
   off: {
     fill: '#5a6478',
@@ -361,6 +362,12 @@ const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry', { fil
     fill: '#b8322c',
     glyph: '#ffd84a',
     bits: ['.....###.', '....###..', '...###...', '..######.', '.######..', '...###...', '..###....', '.###.....', '.##......'],
+  },
+  // its crew sheltering from a solar storm: the sun, yellow on violet
+  storm: {
+    fill: '#5b3a8c',
+    glyph: '#ffd84a',
+    bits: ['#...#...#', '.#.....#.', '...###...', '..#####..', '#.#####.#', '..#####..', '...###...', '.#.....#.', '#...#...#'],
   },
   // hydroponics with no water to use: a drop, blue on the same red
   dry: {
@@ -456,6 +463,11 @@ export class Renderer extends Emitter<RendererEvents> {
   private readonly rovers = new RoverLayer(this.customs);
   /** the crew out cleaning the Moon's solar arrays (cleaner.ts) */
   private readonly cleaners = new CleanerLayer(this.customs);
+  /** the crew walking to shelter from a solar storm and back (cleaner.ts), the storms at the Moon, and the timer for
+   *  the next walks to begin */
+  private readonly shelters = new ShelterLayer(this.customs);
+  private moonStorms: [number, number][] = [];
+  private shelterTimer: { at: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private roverTimer: ReturnType<typeof setTimeout> | null = null;
   /** pending redraw for the next frame of an animated custom building on screen */
   private customAnimTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1159,6 +1171,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** The solar flares that show (flares.ts), the server's clock less ours: auroras while a storm is at the Earth. */
   setFlares(list: readonly FlareInfo[], offset: number): void {
     this.aurora.setFlares(list, offset);
+    this.moonStorms = stormsOn(list, 'earth');
     this.night.update();
     if (this.aurora.update()) this.invalidate();
   }
@@ -2716,7 +2729,23 @@ export class Renderer extends Emitter<RendererEvents> {
     // (dust over the helium 3 mines at work)
     const digging: CustomBuilding[] = [];
     if (this.animated && v.tile >= MINE_DUST_MIN_TILE) for (const m of this.customs.ofKind('moon_he3mine')) if (!off.has(`${m.x},${m.y}`)) digging.push(m);
-    const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now));
+    const walks = this.shelters.draw(g, bases, v, now, off, this.moonStorms);
+    const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now), walks.next);
+    // (the next walks to shelter, or back, begin: drawn from then on)
+    const at = now + walks.begins;
+    if (walks.begins < Infinity && this.animated && this.shelterTimer?.at !== at) {
+      if (this.shelterTimer) clearTimeout(this.shelterTimer.timer);
+      this.shelterTimer = {
+        at,
+        timer: setTimeout(
+          () => {
+            this.shelterTimer = null;
+            this.invalidate();
+          },
+          Math.min(walks.begins + 50, 2 ** 31 - 1),
+        ),
+      };
+    }
     if (ms < Infinity && this.animated && !this.roverTimer)
       this.roverTimer = setTimeout(
         () => {
