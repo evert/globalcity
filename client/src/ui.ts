@@ -4207,6 +4207,7 @@ export class UI {
       return last.el;
     }
     const t = el('div', { class: `toast ${kind}${big ? ' big' : ''}`, text: msg });
+    t.onclick = () => this.dismissToast(t); // (a click puts any toast away; one with a place goes there too)
     if (at) this.toastGoes(t, msg, at);
     this.toasts.append(t);
     while (this.toasts.children.length > 5) this.toasts.firstElementChild?.remove();
