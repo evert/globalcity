@@ -8,6 +8,7 @@ import type {
   LeaderboardEntry,
   MonumentEntry,
   QueryInfo,
+  ZoneWhy,
   ServerMsg,
   ToolId,
   WorldId,
@@ -66,6 +67,7 @@ import {
   Biome,
   BIOME_LABELS,
   GROUND_PALETTES,
+  SMOG_ALERT_SHARE,
   copy,
 } from '@globalcity/shared';
 import {
@@ -1934,6 +1936,22 @@ export class UI {
         text: copy.topbar.alerts.brownouts(brownout),
         level: 'warn',
         act: { label: copy.topbar.alerts.energy, run: () => this.toggleEnergy() },
+      });
+    const smog = s?.smog ?? 0;
+    if (smog >= SMOG_ALERT_SHARE)
+      out.push({
+        id: 'smog',
+        icon: '🏭',
+        short: `${Math.round(smog * 100)}%`,
+        text: copy.topbar.alerts.residentsInSmog(Math.round(smog * 100)),
+        level: 'warn',
+        act: {
+          label: copy.topbar.alerts.mapView(OVERLAY_INFO.pollution.name),
+          run: () => {
+            this.autoOverlay = null;
+            this.setOverlay('pollution');
+          },
+        },
       });
     if (s?.lifelineAvailable)
       out.push({
@@ -4103,6 +4121,18 @@ export class UI {
     return true;
   }
 
+  /** A zone: why it isn't growing, one reason a line, and why it is shrinking (the server's QueryInfo.growth). */
+  private growthRows(info: QueryInfo): HTMLElement[] {
+    const g = info.growth;
+    if (!g) return [];
+    const label = (w: ZoneWhy): string => copy.query.zoneWhy[w];
+    return [
+      ...(g.stuck.length ? [el('div', { class: 'qrow muted', text: copy.query.query.notGrowing })] : []),
+      ...g.stuck.map((w) => el('div', { class: `qrow${w === 'full' ? '' : ' bad'}`, text: label(w) })),
+      ...g.shrink.map((w) => el('div', { class: 'qrow bad', text: copy.query.query.shrinking(label(w)) })),
+    ];
+  }
+
   /** Fly to the next of your buildings without power (the server's list, stats.unpoweredAt; cycles). */
   nextUnpowered(): boolean {
     const all = this.state.stats?.unpoweredAt ?? [];
@@ -4337,6 +4367,7 @@ export class UI {
             }),
           ]
         : []),
+      ...this.growthRows(info),
       ...this.landerRows(info.x, info.y),
       ...this.richPatchRows(info.x, info.y),
       ...this.fireStationRows(info),

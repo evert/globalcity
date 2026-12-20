@@ -124,6 +124,8 @@ export interface BuildCtx {
   trainAt?: (x: number, y: number) => boolean;
   /** the power plant centred at (x, y): what it makes now and at most (optional) */
   plantAt?: (x: number, y: number) => QueryInfo['power'] | null;
+  /** why a zone isn't growing or is shrinking (optional) */
+  growthAt?: (x: number, y: number) => QueryInfo['growth'];
 }
 
 /** For the query tool: also another world than the Earth, where no city has plots (`players` null). */
@@ -240,6 +242,8 @@ export function queryTile(ctx: QueryCtx, x: number, y: number): QueryInfo {
     const mode = route === 'ok' ? ctx.tripModeAt?.(x, y) : undefined;
     if (mode === 'walk' || mode === 'bike') info.routeBy = mode;
     else if (mode === 'car' && ctx.trainAt?.(x, y)) info.routeByTrain = true;
+    const growth = ctx.growthAt?.(x, y);
+    if (growth) info.growth = growth;
   }
   return info;
 }

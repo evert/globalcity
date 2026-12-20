@@ -61,6 +61,9 @@ import {
   FACILITY_NAG_BELOW,
   FACILITY_NAG_MONTHS,
   FACILITY_SCHOOL_CAP,
+  FACILITY_PARK_CAP,
+  RES_DECLINE_YEARS,
+  resDeclineStrength,
   FACILITY_WARN_AHEAD,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
@@ -266,7 +269,7 @@ import {
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
 import { GridTrips } from './gridtrip.ts';
-import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo, ToastOpen } from '@globalcity/shared';
+import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo, ToastOpen, ZoneWhy } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
 import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats, taxParts, bookTaxParts } from './players.ts';
@@ -291,6 +294,10 @@ const HOUSE_GROW_P = 0.6;
 const DENSITY_GROW_P = 0.25;
 const NO_SERVICE_SHRINK_P = 1 / 8;
 const NEG_DEMAND_SHRINK_P = 1 / 32;
+/** Each home lot is checked for smog (stats.smog) and decline once in this many game months, on a step of its own. */
+const RES_CHECK_MONTHS = 3;
+/** A home taller than its block allows (facilities.ts RES_DECLINE_YEARS) loses a floor at this chance each check. */
+const RES_DECLINE_P = RES_CHECK_MONTHS / (12 * RES_DECLINE_YEARS);
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
 const zeroBuilt = (): Record<string, number> =>
@@ -769,6 +776,8 @@ export class Sim {
   private gridOut = new Set<string>();
   /** the city being stepped has its grid out: its zones are held as they are (decide) */
   private zonesHeld = false;
+  /** per city, this check round's (RES_CHECK_MONTHS) home lots so far: residents, and those of them in smog (stats.smog) */
+  private smogTally = new Map<string, { res: number; smog: number }>();
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
   private lastRegrow = Date.now();
   isFrozen(id: string): boolean {
@@ -1707,17 +1716,18 @@ export class Sim {
     this.curPeak = p.peakPop ?? 0;
     // facilities (facilities.ts): how hard residents' expectations bite now, and the homes (by residents) with each
     const peak = p.peakPop ?? 0;
-    const judge = peak >= PARKS_FROM - FACILITY_WARN_AHEAD;
-    const grace = Math.min(1, (p.facilityMonths ?? 0) / FACILITY_GRACE_MONTHS);
-    const parkStrength = facilityStrength(peak, PARKS_FROM) * grace,
-      schoolStrength = facilityStrength(peak, SCHOOLS_FROM) * grace;
-    // a city that covered enough of its homes last tick doesn't hold the rest back
-    const covered = p.stats.facilities,
-      schoolsMet = (covered?.school ?? 0) >= FACILITY_ENOUGH,
-      parksMet = (covered?.park ?? 0) >= FACILITY_ENOUGH;
+    const { judge, parkStrength, schoolStrength, schoolsMet, parksMet } = this.facilitiesOf(p);
     let homes = 0,
       homesSchool = 0,
       homesPark = 0;
+    // residents checked for smog at home this step, and those in it (stats.smog)
+    const t = this.players.time,
+      checkStep = (t.month % RES_CHECK_MONTHS) * STEPS + (t.step ?? 0),
+      smogFelt = this.curPeak >= SMOG_FROM_PEAK,
+      declineP = RES_DECLINE_P * resDeclineStrength(peak), // (none in a new or small city)
+      parkCapped = declineP > 0; // (FACILITY_PARK_CAP: only where homes decline too)
+    let smogRes = 0,
+      smogIn = 0;
     // homes (by residents) within reach of a police station, for the crime level (crime.ts)
     let allHomes = 0,
       homesPolice = 0;
@@ -1924,7 +1934,23 @@ export class Sim {
             const park = judge && this.parkNear(x, y);
             const noSchool = schoolStrength > 0 && !school && !schoolsMet,
               noPark = parkStrength > 0 && !park && !parksMet;
-            const units = this.stepRes(x, y, v, served, demand.r, wantCivic, noSchool, noPark);
+            // once every RES_CHECK_MONTHS (each lot on its own step of them): the smog at home, and a home taller than
+            // its block allows now may lose a floor (RES_DECLINE_YEARS)
+            let shrinkTo = 3,
+              inSmog = false;
+            const checkNow = checkStep === Math.floor(lotHash(x, y, 5) * STEPS * RES_CHECK_MONTHS);
+            if (checkNow) {
+              const smogCap = smogFelt ? this.smogCapFor(this.smogAt(x, y)) : 3;
+              inSmog = smogCap < 3;
+              if (smogCap < 3 && chance(declineP)) shrinkTo = smogCap;
+              if (noPark && chance(declineP * parkStrength)) shrinkTo = Math.min(shrinkTo, FACILITY_PARK_CAP);
+              if (noSchool && chance(declineP * schoolStrength)) shrinkTo = Math.min(shrinkTo, FACILITY_SCHOOL_CAP);
+            }
+            const units = this.stepRes(x, y, v, served, demand.r, wantCivic, noSchool, noPark, shrinkTo, noPark && parkCapped);
+            if (checkNow && smogFelt) {
+              smogRes += units;
+              if (inSmog) smogIn += units;
+            }
             if (judge) {
               // weighted by residents (+1: a lot zoned for homes counts before anyone lives there)
               homes += units + 1;
@@ -2047,6 +2073,19 @@ export class Sim {
     s.policeStations = c.police;
     s.unpowered = c.unpowered;
     s.unpoweredAt = c.unpoweredAt;
+    // the share of residents in smog, over RES_CHECK_MONTHS of checks (each home lot once)
+    if (smogFelt) {
+      const tally = this.smogTally.get(p.id) ?? { res: 0, smog: 0 };
+      tally.res += smogRes;
+      tally.smog += smogIn;
+      if (newMonth && t.month % RES_CHECK_MONTHS === 0) {
+        s.smog = tally.res > 0 ? round4(tally.smog / tally.res) : 0;
+        this.smogTally.delete(p.id);
+      } else this.smogTally.set(p.id, tally);
+    } else {
+      delete s.smog;
+      this.smogTally.delete(p.id);
+    }
     s.specials = { stadium: c.stadium, seaport: c.seaport, airport: connected ? c.airport : 0 };
     s.crime = round4(crime);
     if (bite > 0) this.crimeNews(p);
@@ -2427,7 +2466,12 @@ export class Sim {
       r.result = result;
       r.at = this.tickCount;
     }
-    return r.result !== 'noRoad' && r.fails < ROUTE_FAILS_TO_DECLINE;
+    return this.routeOk(i);
+  }
+  /** Does the zone centred at tile i count as having a route, by its last check (a zone not checked yet does)? */
+  private routeOk(i: number): boolean {
+    const r = this.routes.get(i);
+    return !r || (r.result !== 'noRoad' && r.fails < ROUTE_FAILS_TO_DECLINE);
   }
 
   /** the kind of custom building covering (x, y), for findRoute (its JOB_BUILDINGS) */
@@ -2638,11 +2682,87 @@ export class Sim {
     });
   }
 
-  /** Smog caps how tall homes grow: one step in smog, none in heavy smog (not in a small city). Existing buildings
-   *  don't shrink. */
+  /** How a city's residents' expectations (facilities.ts) bite now: whether its homes are judged at all, each
+   *  expectation's strength, and whether the city covered enough of its homes last step to hold none back. */
+  private facilitiesOf(p: PlayerRecord): { judge: boolean; parkStrength: number; schoolStrength: number; schoolsMet: boolean; parksMet: boolean } {
+    const peak = p.peakPop ?? 0;
+    const grace = Math.min(1, (p.facilityMonths ?? 0) / FACILITY_GRACE_MONTHS);
+    const covered = p.stats.facilities;
+    return {
+      judge: peak >= PARKS_FROM - FACILITY_WARN_AHEAD,
+      parkStrength: facilityStrength(peak, PARKS_FROM) * grace,
+      schoolStrength: facilityStrength(peak, SCHOOLS_FROM) * grace,
+      schoolsMet: (covered?.school ?? 0) >= FACILITY_ENOUGH,
+      parksMet: (covered?.park ?? 0) >= FACILITY_ENOUGH,
+    };
+  }
+
+  /** For Query: why the zone at (x, y) isn't growing now (`stuck`), and why it is shrinking, by the checks its step
+   *  makes (decide, stepRes, the monthly decline in cityStep), worked out for this one lot. Undefined off a city's zone. */
+  zoneGrowth(x: number, y: number): QueryInfo['growth'] {
+    const w = this.world;
+    const z = findZoneCenter(w, x, y);
+    if (!z) return undefined;
+    const v = w.get(z.cx, z.cy),
+      kind = zoneKind(v);
+    if (kind !== 'res' && kind !== 'com' && kind !== 'ind') return undefined;
+    const p = this.players.ownerOf(Math.floor(z.cx / CHUNK), Math.floor(z.cy / CHUNK));
+    if (!p) return undefined;
+    const i = z.cy * w.W + z.cx,
+      id = v & LOMASK;
+    const stuck: ZoneWhy[] = [],
+      shrink: ZoneWhy[] = [];
+    // a tripped grid holds every zone (decide)
+    if (this.gridOut.has(p.id)) return { stuck: ['gridDown'], shrink };
+    // not served (decide): nobody moves in, and the lot empties
+    if ((v & PWRBIT) === 0) stuck.push('noPower');
+    if (!(config.routeCheck ? this.routeOk(i) : this.hasRoadAccess(z.cx, z.cy))) stuck.push(config.routeCheck ? 'noRoute' : 'noRoad');
+    if (this.radiated.has(p.id) && this.radiationNear(z.cx, z.cy)) stuck.push('radiation');
+    if (stuck.length) return { stuck, shrink: stuck.slice() };
+    if (this.spaceports.length && this.spaceports.some((o) => chebyshev(o, z.cx, z.cy, w.W) <= SPACEPORT_DANGER_RANGE))
+      return { stuck: ['launchPad'], shrink: ['launchPad'] };
+    const demand = p.stats.demand?.[kind === 'res' ? 'r' : kind === 'com' ? 'c' : 'i'] ?? 0;
+    let full = false;
+    if (kind === 'res' && id !== FREEZ) {
+      const density = Math.floor((id - RZB) / 9) % 4;
+      const f = this.facilitiesOf(p),
+        peak = p.peakPop ?? 0;
+      const noSchool = f.schoolStrength > 0 && !(f.judge && this.schoolNear(z.cx, z.cy)) && !f.schoolsMet,
+        noPark = f.parkStrength > 0 && !(f.judge && this.parkNear(z.cx, z.cy)) && !f.parksMet;
+      const smogCap = peak >= SMOG_FROM_PEAK ? this.smogCapFor(this.smogAt(z.cx, z.cy)) : 3;
+      full = density >= maxDensity('res', z.cx, z.cy);
+      if (full) stuck.push('full');
+      else {
+        if (density >= smogCap) stuck.push('smog');
+        if (noSchool && density >= FACILITY_SCHOOL_CAP) stuck.push('noSchool');
+        if (noPark && resDeclineStrength(peak) > 0 && density >= FACILITY_PARK_CAP) stuck.push('noPark');
+      }
+      if (resDeclineStrength(peak) > 0) {
+        if (density > smogCap) shrink.push('smog');
+        if (noSchool && density > FACILITY_SCHOOL_CAP) shrink.push('noSchool');
+        if (noPark && density > FACILITY_PARK_CAP) shrink.push('noPark');
+      }
+    } else if (kind === 'com' && id !== COMCLR) {
+      full = Math.floor((id - CZB) / 9) % 5 >= maxDensity('com', z.cx, z.cy);
+      if (full) stuck.push('full');
+    } else if (kind === 'ind' && id !== INDCLR) {
+      full = Math.floor((id - IZB) / 9) % 4 >= maxDensity('ind', z.cx, z.cy);
+      if (full) stuck.push('full');
+    }
+    // (at zero demand or less, only now and then a trickle; strongly negative, lots empty)
+    if (!full && demand <= 0) stuck.push('lowDemand');
+    if (demand <= -0.5) shrink.push('lowDemand');
+    return { stuck, shrink };
+  }
+
+  /** Smog caps how tall homes grow: one step in smog, none in heavy smog (not in a small city). Taller ones already
+   *  there come down to it over the years (RES_DECLINE_YEARS, in cityStep). */
   private resSmogCap(x: number, y: number): number {
     if (this.curPeak < SMOG_FROM_PEAK) return 3;
-    const p = this.smogAt(x, y);
+    return this.smogCapFor(this.smogAt(x, y));
+  }
+  /** The density cap (0..3) for homes at smog level `p` (smogAt). */
+  private smogCapFor(p: number): number {
     return p >= POLLUTION_SEVERE ? 0 : p >= POLLUTION_HIGH ? 1 : 3;
   }
 
@@ -3078,8 +3198,10 @@ export class Sim {
 
   // ---- residential ----
   /** A residential lot's step. `noSchool`, `noPark`: its residents expect one nearby and there is none (facilities.ts):
-   *  no school, it grows no taller than FACILITY_SCHOOL_CAP; no park, its new buildings get one step less land value. */
-  private stepRes(x: number, y: number, v: number, serviced: boolean, demand: number, wantCivic = false, noSchool = false, noPark = false): number {
+   *  no school, it grows no taller than FACILITY_SCHOOL_CAP; no park, its new buildings get one step less land value,
+   *  and with `parkCap` (a big city) it grows no taller than FACILITY_PARK_CAP. A building taller than `shrinkTo` loses a floor (it declines as at no
+   *  demand), unless the city's zones are held. */
+  private stepRes(x: number, y: number, v: number, serviced: boolean, demand: number, wantCivic = false, noSchool = false, noPark = false, shrinkTo = 3, parkCap = false): number {
     const w = this.world;
     const id = v & LOMASK;
     const valueHere = (): number => Math.max(0, this.landValue(x, y) - (noPark ? 1 : 0));
@@ -3105,13 +3227,13 @@ export class Sim {
     }
     const density = Math.floor((id - RZB) / 9) % 4;
     const value = Math.floor((id - RZB) / 36);
-    const action = this.decide(serviced, demand, DENSITY_GROW_P, x, y);
+    const action = density > shrinkTo && !this.zonesHeld ? false : this.decide(serviced, demand, DENSITY_GROW_P, x, y);
     if (action === true && wantCivic && density >= 1 && Math.random() < CIVIC_P) {
       // Micropolis sprinkles hospitals and churches into growing residential areas.
       plopZone(w, x, y, lotHash(x, y, 3) < 0.5 ? HOSPITALBASE : CHURCHBASE);
       return 0;
     }
-    if (action === true && density < maxDensity('res', x, y) && density < this.resSmogCap(x, y) && !(noSchool && density >= FACILITY_SCHOOL_CAP)) {
+    if (action === true && density < maxDensity('res', x, y) && !(noSchool && density >= FACILITY_SCHOOL_CAP) && !(parkCap && density >= FACILITY_PARK_CAP) && density < this.resSmogCap(x, y)) {
       const centre = resBuildingCenter(density + 1, valueHere());
       plopZone(w, x, y, centre - 4);
       return resZonePop(centre);

@@ -2,7 +2,9 @@
 // Judged per home (each residential lot, weighted by the people living there): a powered school (an elementary school
 // within SCHOOL_RANGE of the lot's centre, or a university within UNIVERSITY_SCHOOL_RANGE), and a park within PARK_REACH, where a stadium, a Christmas tree, natural woods and water count as parks too (woods only as
 // long as they stand). A home without a school stops growing past medium density; one without a park gets one step
-// less land value, so cheaper buildings; and the share of homes without either drags the city's residential demand.
+// less land value, so cheaper buildings (in a big city it stops growing past FACILITY_PARK_CAP too); and the share of
+// homes without either drags the city's residential demand. A home already taller than that loses a floor now and then
+// (RES_DECLINE_YEARS; big cities only, resDeclineStrength), and grows back once the school or park is there.
 // It starts by peak population (like the milestones), phased in over FACILITY_RAMP people, so no city falls off a
 // cliff, and a city that was already big when this came in gets FACILITY_GRACE_MONTHS before it bites in full.
 // Once FACILITY_ENOUGH of its homes have one, the rest don't matter: no drag, and those homes aren't held back.
@@ -28,6 +30,20 @@ export const FACILITY_WARN_AHEAD = 15_000;
 export const FACILITY_DRAG = 0.15;
 /** The highest density (0..3) a home without a school grows to: medium. */
 export const FACILITY_SCHOOL_CAP = 1;
+/** The highest density (0..3) a home without a park grows to: one below the top, so no park, no tower. Milder than
+ *  the school's cap: woods and water count as parks, so most homes that lack one sit in a dense, grey block. */
+export const FACILITY_PARK_CAP = 2;
+/** A home taller than its block allows now (no school, no park, smog: see the server's resSmogCap) loses one density
+ *  step about once in this many game years (a chance every few game months), so a bad block thins over years. */
+export const RES_DECLINE_YEARS = 2;
+/** ... but only in a big city: none below this peak population (new mayors still learn to keep factories from homes),
+ *  coming in over RES_DECLINE_RAMP people, in full from RES_DECLINE_FROM + RES_DECLINE_RAMP. */
+export const RES_DECLINE_FROM = 500_000;
+export const RES_DECLINE_RAMP = 500_000;
+/** How hard the decline bites (0..1) at peak population `peak`. */
+export const resDeclineStrength = (peak: number): number => Math.max(0, Math.min(1, (peak - RES_DECLINE_FROM) / RES_DECLINE_RAMP));
+/** A city is told (the alert pill) when at least this share of its residents live in smog. */
+export const SMOG_ALERT_SHARE = 0.1;
 /** A city that was already past the thresholds when facilities came in gets this many game months to catch up. */
 export const FACILITY_GRACE_MONTHS = 12;
 /** Residents complain this often (game months) while a facility is missing for many homes. */

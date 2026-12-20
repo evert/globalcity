@@ -14,11 +14,27 @@ export const query = {
     noRoad: '🚗 No road',
     noRouteJobs: '🚗 No route to jobs',
     noRouteHomes: '🚗 No route to homes',
+    notGrowing: 'Not growing',
+    shrinking: (why: string) => `Shrinking: ${why.toLowerCase()}`,
     renameCity: '✎ Rename city',
     missions: '🚀 Missions',
     /** a tile a rover marked as a rich patch (rover.ts Deposit) */
     richPatch: (isIce: boolean, pct: number) =>
       `${isIce ? '🧊 Ice' : '⚛ Helium 3'}-rich patch: ${isIce ? 'an ice mine' : 'a helium 3 mine'} on it or beside it digs ${pct}% faster`,
+  },
+  /** why a zone isn't growing or is shrinking (QueryInfo.growth) */
+  zoneWhy: {
+    noPower: 'No power',
+    noRoad: 'No road',
+    noRoute: 'No route',
+    radiation: 'Radiation',
+    launchPad: 'Launch pad nearby',
+    gridDown: 'Grid down',
+    lowDemand: 'Low demand',
+    full: 'Full',
+    smog: 'Smog',
+    noSchool: 'No school nearby',
+    noPark: 'No park nearby',
   },
   plantRow: {
     helium3: (stock: string) => `Helium 3: ${stock}`,
